@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import {
   agentInRole,
@@ -403,4 +403,88 @@ describe("steer history", () => {
       restarted.db.close();
     }
   });
+});
+
+test("stopMainSession emits life_ask_stopped with phase (streaming, tool_running, queued) and elapsedBucket once per active ask", async () => {
+  const reporting = await import("../../core/developer-reporting");
+  const send = spyOn(reporting, "reportToDeveloper").mockImplementation(
+    () => undefined
+  );
+  try {
+    // 1. Streaming ask stopped after words.
+    const streaming = askLife(
+      t.agentService,
+      { key: "stop-stream", words: "Tell me a story" },
+      () => undefined
+    );
+    await flush();
+    const ref1 = t.fake.said[0]?.ref ?? "";
+    t.fake.hear(ref1, { kind: "words", text: "Once upon..." });
+    expect(
+      await stopMainSession(t.agentService, "stop-stream")
+    ).toBeUndefined();
+    await streaming;
+    // Stopping an already-settled or unknown ask does not emit.
+    expect(await stopMainSession(t.agentService, "stop-stream")).toBe(
+      "Life is not answering anything now."
+    );
+    expect(await stopMainSession(t.agentService, "missing-key")).toBe(
+      "Life is not answering anything now."
+    );
+
+    // 2. Tool-running ask stopped after a tool step, plus a queued ask behind it.
+    t.fake.isSteerless = true;
+    const running = askLife(
+      t.agentService,
+      { key: "stop-tool", words: "Check my calendar" },
+      () => undefined
+    );
+    await flush();
+    const ref2 = t.fake.said[1]?.ref ?? "";
+    t.fake.hear(ref2, {
+      id: "cal",
+      kind: "working",
+      state: "in_progress",
+      title: "read_life_calendar_appointment",
+    });
+    const queued = askLife(
+      t.agentService,
+      { key: "stop-queued", words: "And my email" },
+      () => undefined
+    );
+    await flush();
+    expect(
+      await stopMainSession(t.agentService, "stop-queued")
+    ).toBeUndefined();
+    await queued;
+    expect(await stopMainSession(t.agentService, "stop-tool")).toBeUndefined();
+    await running;
+
+    const stoppedEvents = send.mock.calls
+      .map(([, event]) => event)
+      .filter(
+        (
+          e
+        ): e is {
+          event: "life_ask_stopped";
+          phase: string;
+          elapsedBucket: string;
+        } =>
+          typeof e === "object" &&
+          e !== null &&
+          "event" in e &&
+          e.event === "life_ask_stopped"
+      );
+    expect(stoppedEvents).toStrictEqual([
+      { event: "life_ask_stopped", phase: "streaming", elapsedBucket: "<2s" },
+      { event: "life_ask_stopped", phase: "queued", elapsedBucket: "<2s" },
+      {
+        event: "life_ask_stopped",
+        phase: "tool_running",
+        elapsedBucket: "<2s",
+      },
+    ]);
+  } finally {
+    send.mockRestore();
+  }
 });

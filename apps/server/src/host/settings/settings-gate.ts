@@ -1,8 +1,14 @@
 import { z } from "zod";
 
-import { SECOND } from "../../core/clock";
+import { clock, MIN, SECOND } from "../../core/clock";
+import {
+  countBucketOf,
+  reportToDeveloper,
+  type SettingToggledKey,
+} from "../../core/developer-reporting";
 import type { EngineChoice } from "../../core/engine";
 import { isOn, off } from "../../core/outputs";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
@@ -152,6 +158,90 @@ function checkedOf({ key, value }: SettingChange) {
 /** A value as the owner changes say it: none is "not set". */
 const shownOf = (v: unknown) =>
   v === null || v === undefined ? "not set" : JSON.stringify(v);
+
+// Closed allowlist of settings tracked for `setting_toggled`; never includes `reporting.*` or raw keys/values.
+const SETTING_TOGGLE_KEYS: Record<string, SettingToggledKey> = {
+  agentService: "agentService",
+  backup: "backup",
+  connector: "connector",
+  updateChecks: "updateChecks",
+  "host.neverSleep": "neverSleep",
+  "host.screenOnPhone": "screenOnPhone",
+  "host.unlockFromPhone": "unlockFromPhone",
+  "voice.speakers": "voice_speakers",
+  "voice.listensToCalls": "voice_listensToCalls",
+  "voice.transcriber": "voice_transcriber",
+  "phone.siri": "phone_siri",
+  "phone.androidSyncOn": "phone_androidSyncOn",
+  "messaging.readReceipts": "messaging_readReceipts",
+  "messaging.typing": "messaging_typing",
+  "messaging.agentReplies": "messaging_agentReplies",
+};
+const toggleTimestamps = new Map<SettingToggledKey, number[]>();
+
+const toggleDirectionOf = (
+  key: string,
+  before: unknown,
+  after: unknown
+): "on" | "off" | undefined => {
+  if (typeof after === "boolean") {
+    return before === after ? undefined : after ? "on" : "off";
+  }
+  if (key === "voice.transcriber") {
+    if (shownOf(before) === shownOf(after)) {
+      return undefined;
+    }
+    return after === "hybrid" || after === "mai" ? "on" : "off";
+  }
+  if (isObject(after)) {
+    const countTrue = (v: unknown) =>
+      isObject(v) ? Object.values(v).filter((x) => x === true).length : 0;
+    const beforeOn = countTrue(before);
+    const afterOn = countTrue(after);
+    return afterOn === beforeOn ? undefined : afterOn > beforeOn ? "on" : "off";
+  }
+  return undefined;
+};
+
+/** Emits a closed-enum `setting_toggled` event with a 60s rolling bucket when an allowlisted toggle changes. */
+export function reportSettingToggle(
+  key: string,
+  before: unknown,
+  after: unknown,
+  now = clock().getTime()
+): void {
+  if (key.startsWith("reporting.")) {
+    return;
+  }
+  const settingKey = SETTING_TOGGLE_KEYS[key];
+  if (settingKey === undefined) {
+    return;
+  }
+  const to = toggleDirectionOf(key, before, after);
+  if (to === undefined) {
+    return;
+  }
+  const recent = (toggleTimestamps.get(settingKey) ?? []).filter(
+    (t) => now - t <= MIN
+  );
+  recent.push(now);
+  toggleTimestamps.set(settingKey, recent);
+  reportToDeveloper(
+    LIFE_STATE_DIR,
+    {
+      event: "setting_toggled",
+      settingKey,
+      to,
+      togglesIn60sBucket: countBucketOf(recent.length),
+    },
+    now
+  );
+}
+
+/** Clears in-memory setting toggle timestamps (for tests). */
+export const resetSettingToggleWindow = (): void => {
+  toggleTimestamps.clear();
+};
 
 /**
  * What the voice server is told for `checked`: its own settings and `voice.transcriber` (explicit choice, or reset
@@ -707,6 +797,7 @@ async function changePartsOf(
           ? `${def.key} reset to default ${shownOf(def.default)} (was ${was})`
           : `${def.key} set to ${shownOf(after[i])} (was ${was})`,
     });
+    reportSettingToggle(def.key, before[i], after[i]);
   }
   const pluginResults = applyPluginChanges();
   clearDisplayProbes();

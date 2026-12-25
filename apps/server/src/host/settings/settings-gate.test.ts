@@ -38,7 +38,11 @@ import * as unlockMac from "../platform/unlock-mac";
 import * as voice from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { readSettingsView } from "../setup/settings-view";
-import { changeSetting } from "./settings-gate";
+import {
+  changeSetting,
+  reportSettingToggle,
+  resetSettingToggleWindow,
+} from "./settings-gate";
 
 const BEFORE: Settings = readSettings();
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
@@ -1169,4 +1173,79 @@ test("one-ai-for-all: another AI for agents takes Ask Life and each scope's star
     defaultSelection: on("claudeAgent"),
     scopes: { "area:home": { allowed: ["claudeAgent"] } },
   });
+});
+
+test("setting_toggled emits closed-enum toggles with 60s bucket progression and ignores unknown or reporting.* keys", async (): Promise<void> => {
+  resetSettingToggleWindow();
+  const reporting = await import("../../core/developer-reporting");
+  const send = spyOn(reporting, "reportToDeveloper").mockImplementation(
+    () => undefined
+  );
+  try {
+    // Allowlisted boolean through changeSetting: 1st, 2nd, 3rd toggle within 60s.
+    await set("phone.siri", false);
+    await set("phone.siri", true);
+    await set("phone.siri", false);
+    // No-op write (already false) does not emit.
+    await set("phone.siri", false);
+    // Non-allowlisted boolean and reporting.* never emit.
+    await set("phone.haptics", false);
+    await set("reporting.analytics", false);
+    await set("reporting.diagnostics", false);
+    // Unknown key directly to helper never emits.
+    reportSettingToggle("unknown.secretKey", false, true, 1_000);
+    // Rolling 60s window expires after 60s and restarts at "1".
+    reportSettingToggle("host.neverSleep", true, false, 1_000);
+    reportSettingToggle("host.neverSleep", false, true, 20_000);
+    reportSettingToggle("host.neverSleep", true, false, 40_000);
+    reportSettingToggle("host.neverSleep", false, true, 120_000);
+
+    expect(send.mock.calls.map(([, event]) => event)).toStrictEqual([
+      {
+        event: "setting_toggled",
+        settingKey: "phone_siri",
+        to: "off",
+        togglesIn60sBucket: "1",
+      },
+      {
+        event: "setting_toggled",
+        settingKey: "phone_siri",
+        to: "on",
+        togglesIn60sBucket: "2",
+      },
+      {
+        event: "setting_toggled",
+        settingKey: "phone_siri",
+        to: "off",
+        togglesIn60sBucket: "3+",
+      },
+      {
+        event: "setting_toggled",
+        settingKey: "neverSleep",
+        to: "off",
+        togglesIn60sBucket: "1",
+      },
+      {
+        event: "setting_toggled",
+        settingKey: "neverSleep",
+        to: "on",
+        togglesIn60sBucket: "2",
+      },
+      {
+        event: "setting_toggled",
+        settingKey: "neverSleep",
+        to: "off",
+        togglesIn60sBucket: "3+",
+      },
+      {
+        event: "setting_toggled",
+        settingKey: "neverSleep",
+        to: "on",
+        togglesIn60sBucket: "1",
+      },
+    ]);
+  } finally {
+    send.mockRestore();
+    resetSettingToggleWindow();
+  }
 });

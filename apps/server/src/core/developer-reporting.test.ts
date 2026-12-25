@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 import {
   captureOf,
+  countBucketOf,
+  durationBucketOf,
   PhoneEvent,
   providerDiagnosticOf,
   Reporting,
@@ -438,6 +440,22 @@ describe("developer reporting", (): void => {
     ]) {
       expect(PhoneEvent.safeParse(bad).success).toBe(false);
     }
+  });
+
+  it("buckets durations and toggle counts cleanly", () => {
+    expect(durationBucketOf(0)).toBe("<2s");
+    expect(durationBucketOf(1999)).toBe("<2s");
+    expect(durationBucketOf(2000)).toBe("2-10s");
+    expect(durationBucketOf(9999)).toBe("2-10s");
+    expect(durationBucketOf(10_000)).toBe("10-60s");
+    expect(durationBucketOf(59_999)).toBe("10-60s");
+    expect(durationBucketOf(60_000)).toBe("60-300s");
+    expect(durationBucketOf(299_999)).toBe("60-300s");
+    expect(durationBucketOf(300_000)).toBe("300s+");
+    expect(countBucketOf(1)).toBe("1");
+    expect(countBucketOf(2)).toBe("2");
+    expect(countBucketOf(3)).toBe("3+");
+    expect(countBucketOf(9)).toBe("3+");
   });
 });
 

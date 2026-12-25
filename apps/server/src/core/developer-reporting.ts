@@ -327,6 +327,17 @@ const DiagnosticContext = z
 type DiagnosticContext = z.infer<typeof DiagnosticContext>;
 
 const DurationBucket = z.enum(["<2s", "2-10s", "10-60s", "60-300s", "300s+"]);
+type DurationBucket = z.infer<typeof DurationBucket>;
+const durationBucketOf = (ms: number): DurationBucket =>
+  ms < 2_000
+    ? "<2s"
+    : ms < 10_000
+      ? "2-10s"
+      : ms < 60_000
+        ? "10-60s"
+        : ms < 300_000
+          ? "60-300s"
+          : "300s+";
 const LatencyBucket = z.enum([
   "<100ms",
   "100-500ms",
@@ -338,6 +349,9 @@ const Arch = z.enum(["arm64", "x64", "other"]);
 const OsMajor = z.string().regex(/^[a-z0-9_]{1,20}$/u);
 const RamBucket = z.enum(["<8gb", "8-16gb", "16-32gb", ">32gb"]);
 const CountBucket = z.enum(["1", "2", "3+"]);
+type CountBucket = z.infer<typeof CountBucket>;
+const countBucketOf = (count: number): CountBucket =>
+  count <= 1 ? "1" : count === 2 ? "2" : "3+";
 
 const InstallActiveEvent = z.strictObject({
   event: z.literal("install_active"),
@@ -440,6 +454,7 @@ const SettingToggledEvent = z.strictObject({
   to: z.enum(["on", "off"]),
   togglesIn60sBucket: CountBucket,
 });
+type SettingToggledKey = z.infer<typeof SettingToggledEvent>["settingKey"];
 
 const AppSessionEvent = z.strictObject({
   event: z.literal("app_session"),
@@ -915,8 +930,10 @@ const drainReporting = async (): Promise<void> => {
 export {
   basePropertiesOf,
   captureOf,
+  countBucketOf,
   DiagnosticContext,
   drainReporting,
+  durationBucketOf,
   InstallActiveEvent,
   PhoneEvent,
   RepeatBucket,
@@ -925,6 +942,7 @@ export {
   runFailureOf,
   sendToDeveloper,
   ServerAnalyticsEvent,
+  type SettingToggledKey,
   UiFailureEvent,
   UiSurface,
   VoiceStage,
