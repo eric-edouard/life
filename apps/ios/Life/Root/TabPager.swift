@@ -14,6 +14,7 @@ struct TabPager<Life: View, Messaging: View>: View {
     @ViewBuilder let life: () -> Life
     @ViewBuilder let messaging: () -> Messaging
 
+    @Environment(\.homeIndicatorRoom) private var homeIndicatorRoom
     @State private var scrolledTab: AppTab?
     @State private var keyboardOverlap: CGFloat = 0
 
@@ -53,12 +54,17 @@ struct TabPager<Life: View, Messaging: View>: View {
             notice in
             let end = notice.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect ?? .zero
             let screen = (notice.object as? UIScreen)?.bounds
-            let overlap: CGFloat =
-                if let screen, KeyboardNotice.isOnScreen(end: end, screen: screen) {
-                    max(0, screen.maxY - end.minY)
+            let rawOverlap: CGFloat =
+                if KeyboardNotice.isOnScreen(end: end, screen: screen) {
+                    if let screen {
+                        max(0, screen.maxY - end.minY)
+                    } else {
+                        max(0, end.height)
+                    }
                 } else {
                     0
                 }
+            let overlap = max(0, rawOverlap - homeIndicatorRoom)
             let duration = notice.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
             withAnimation(.easeOut(duration: duration)) {
                 keyboardOverlap = overlap
