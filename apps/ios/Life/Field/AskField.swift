@@ -149,6 +149,7 @@ struct AskField: View {
         switch draftEdit?.kind {
         case .byHand: return "Your message"
         case .byWords: return "What should Life change?"
+        case .toWrite: return "What should it be about?"
         case nil: break
         }
         return contextPrompt
@@ -215,7 +216,7 @@ struct AskField: View {
                 heldRun: dictationRun
             )
             .identified(
-                draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }
+                draftEdit.map { edit in !edit.isByHand ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }
             )
             .composerGlassRow(hasLeadingKey: isAttaching)
         }

@@ -65,6 +65,10 @@ public struct DraftView: View {
     public var confirmed: Int
     /// What Life is doing while it writes the draft; nil once it has words.
     public var step: String?
+    /// What it could be about, when nothing obvious waits to be written (`DraftSuggestions`); nil for a draft.
+    public var suggestions: [LifeBlock.Question.Answer]?
+    /// His pick of one; nil while Life can't take it.
+    public var pickSuggestion: ((String) -> Void)?
     /// How its words come to the page.
     public var reveal: DraftReveal
     /// Life's check line, in its flag tone ("Guess: …"), under the draft.
@@ -101,7 +105,9 @@ public struct DraftView: View {
     public init(
         card: String, draft: RequestForOwner.Draft, recipient: Recipient, context: Context,
         delivery: DraftDelivery = .notSent, note: String? = nil, isHandEdited: Bool = false, isSending: Bool = false,
-        confirmed: Int = 0, step: String? = nil, reveal: DraftReveal = .still,
+        confirmed: Int = 0, step: String? = nil,
+        suggestions: [LifeBlock.Question.Answer]? = nil, pickSuggestion: ((String) -> Void)? = nil,
+        reveal: DraftReveal = .still,
         check: String? = nil, isRedrafting: Bool = false, edit: ((Int) -> Void)? = nil, editing: Int? = nil,
         isAside: Bool = false, thumbnails: DraftThumbnails? = nil, landed: Int = 0, continuesRun: Bool = false,
         isBoxed: Bool = false, maxChatHeight: CGFloat? = nil, openChat: ((String?) -> Void)? = nil,
@@ -114,6 +120,7 @@ public struct DraftView: View {
         (self.delivery, self.note, self.check, self.isRedrafting) = (delivery, note, check, isRedrafting)
         (self.isHandEdited, self.isSending, self.confirmed) = (isHandEdited, isSending, confirmed)
         (self.step, self.reveal) = (step, reveal)
+        (self.suggestions, self.pickSuggestion) = (suggestions, pickSuggestion)
         (self.edit, self.thumbnails, self.landed, self.isBoxed) = (edit, thumbnails, landed, isBoxed)
         (self.editing, self.isAside) = (editing, isAside)
         (self.continuesRun, self.maxChatHeight, self.openChat) = (continuesRun, maxChatHeight, openChat)
@@ -553,7 +560,15 @@ public struct DraftView: View {
     }
 
     /// The draft's own bubble: its subject (a new issue's title), the message it replies to, its photos/first file, its words.
-    private var draftContent: some View {
+    @ViewBuilder private var draftContent: some View {
+        if let suggestions {
+            DraftSuggestions(suggestions: suggestions, look: look, pick: pickSuggestion)
+        } else {
+            messageContent
+        }
+    }
+
+    private var messageContent: some View {
         let layout =
             draft.quoted != nil
             ? AnyLayout(BubbleHuggingColumn(spacing: Metrics.Spacing.xs))

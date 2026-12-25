@@ -444,6 +444,11 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "A turn of the reserved `reminders` agent: something his reminder waits for came, or its time to look (`wakeDue`). It ends with `settle_reminder`.",
   },
+  "draft-ask": {
+    frame: "brief",
+    subgroup: "Briefs",
+    when: "Added to his ask's message when a chat page asked for a draft (`draftAskLineOf`, `agent-service/main-session/main-session-prompt.ts`): the sparkle, a suggestion he picked, or his own words on what it should be about.",
+  },
   "setup-interview": {
     frame: "brief",
     subgroup: "Briefs",

@@ -159,7 +159,9 @@ struct ChatComposer: View {
     /// His edit stands while its card is on the page in the words he opened: on a new version of them (his last Done) it
     /// goes on, naming that one. The words changed under it, or the card went: what he wrote is his own message now.
     private func followDraft() {
-        guard page.read.value != nil, let submission = cards.captureDraftEditSubmission(in: target) else { return }
+        guard page.read.value != nil, let submission = cards.captureDraftEditSubmission(in: target),
+            submission.edit.kind != .toWrite
+        else { return }
         let shown: LifeWire.ChatPage.DraftCard? = page.draftCard(submission.edit.ref)
         guard shown?.cardVersion != submission.edit.cardVersion,
             // Not read yet: the page still has the version his last Done replaced.
@@ -170,6 +172,7 @@ struct ChatComposer: View {
             case .byHand(let original): shown?.draft?.bubbleWords == original
             // What to change stays his while the draft he sees moves.
             case .byWords: shown?.canRevise == true
+            case .toWrite: true
             }
         if stands {
             var edit = submission.edit
@@ -398,6 +401,10 @@ struct ChatComposer: View {
     /// What he wrote goes, or is saved to his draft: as he typed it, or as its review showed it.
     private func go(isTranslated: Bool = false) {
         if let submission = cards.captureDraftEditSubmission(in: target) {
+            if submission.edit.kind == .toWrite {
+                Motion.animate(Motion.keyboard) { cards.cancelDraftEdit(in: target) }
+                return reply.write(about: submission.words.joined(separator: "\n"))
+            }
             submission.edit.isByHand ? life.saveDraftEdit(submission, in: target) : changeDraft(submission)
             return
         }

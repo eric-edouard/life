@@ -62,7 +62,7 @@ import {
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
 import { askLife, keepMainSession } from "./main-session";
-import { SETUP_INTERVIEW } from "./main-session-prompt";
+import { DRAFT_ASK, SETUP_INTERVIEW } from "./main-session-prompt";
 import { receiveSpokenAndForwardedOwnerAsks } from "./spoken-and-told-ask-intake";
 
 // The main session (Ask Life, slice 1): registered on his first words, one agent service turn per ask on a session the runtime
@@ -200,6 +200,31 @@ test("his next words go to the same session without its brief, with his screen's
   expect(agentInRole(t.agentService.db, "main")?.id).toBe(main()?.id);
   expect(t.fake.stopped).toEqual([]);
   expect(main()).toMatchObject({ brief: readMainBrief(), session: first.ref });
+});
+
+test("a chat page's draft ask says what that page can show; no other ask does", async () => {
+  const first = await asked("Hello", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Hi." })
+  );
+  const screens = [
+    { open: "chat:whatsapp|1@s.whatsapp.net", tab: DRAFT_ASK },
+    { open: "chat:whatsapp|1@s.whatsapp.net", tab: "thread" },
+    { tab: DRAFT_ASK },
+  ];
+  for (const [i, screen] of screens.entries()) {
+    const next = askLife(
+      t.agentService,
+      { screen, words: "Draft a reply" },
+      () => undefined
+    );
+    await flush();
+    expect(
+      t.fake.said[i + 1]?.message.includes("Asked from the chat open on Test's")
+    ).toBe(i === 0);
+    t.fake.hear(first.ref, { kind: "words", text: "Done." });
+    t.fake.exit(first.ref);
+    await next;
+  }
 });
 
 test("the setup interview's line comes after his screen only while his phone's tab is the setup interview", async () => {

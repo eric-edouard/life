@@ -28,7 +28,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Memory · Files and photos | [message-file-description](#message-file-description), [photo-description](#photo-description) |
 | Memory · Imports | [import-keep](#import-keep) |
 | Memory · Evals | [eval-judge](#eval-judge) |
-| Agents · Briefs | [agent-service-brief](#agent-service-brief), [answer-first](#answer-first), [connector-instructions](#connector-instructions), [event-message](#event-message), [first-turn](#first-turn), [host-access](#host-access), [life-voice](#life-voice), [main-session](#main-session), [main-session-carried](#main-session-carried), [main-session-health](#main-session-health), [main-session-steer](#main-session-steer), [move-lines](#move-lines), [owner-rule](#owner-rule), [reminder-judge](#reminder-judge), [send-guard-t3-refusal](#send-guard-t3-refusal), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [spending-stop-waiting](#spending-stop-waiting), [worker-brief](#worker-brief) |
+| Agents · Briefs | [agent-service-brief](#agent-service-brief), [answer-first](#answer-first), [connector-instructions](#connector-instructions), [draft-ask](#draft-ask), [event-message](#event-message), [first-turn](#first-turn), [host-access](#host-access), [life-voice](#life-voice), [main-session](#main-session), [main-session-carried](#main-session-carried), [main-session-health](#main-session-health), [main-session-steer](#main-session-steer), [move-lines](#move-lines), [owner-rule](#owner-rule), [reminder-judge](#reminder-judge), [send-guard-t3-refusal](#send-guard-t3-refusal), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [spending-stop-waiting](#spending-stop-waiting), [worker-brief](#worker-brief) |
 | Agents · Cards | [ask-access-page](#ask-access-page), [ask-account-page](#ask-account-page), [ask-admin-page](#ask-admin-page), [ask-pages](#ask-pages), [ask-push-page](#ask-push-page), [ask-qr-page](#ask-qr-page), [ask-sign-in-page](#ask-sign-in-page), [ask-visual-backfill](#ask-visual-backfill), [event-revision-asked](#event-revision-asked), [owner-request-rules](#owner-request-rules), [owner-request-self-check](#owner-request-self-check) |
 | Messaging · Replies | [messaging-translate](#messaging-translate), [messaging-translate-received](#messaging-translate-received) |
 | Messaging · Chat filters | [messaging-chat-filters](#messaging-chat-filters) |
@@ -2902,6 +2902,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [agent-service-brief](#agent-service-brief) | v24 | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
 | [answer-first](#answer-first) | v3 | Answer and evidence guidance in the main session’s `answerFirst` fill (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [connector-instructions](#connector-instructions) | v4 | Every client of the connector, at its start: the rules every tool shares, said once (`createMcp`, `host/http/mcp.ts`). |
+| [draft-ask](#draft-ask) | v1 | Added to his ask's message when a chat page asked for a draft (`draftAskLineOf`, `agent-service/main-session/main-session-prompt.ts`): the sparkle, a suggestion he picked, or his own words on what it should be about. |
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [host-access](#host-access) | v1 | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
@@ -3003,6 +3004,27 @@ Before {{owner}} writes to, calls or meets someone: `read_people_and_organizatio
 Write only what {{owner}} asked in this chat or an ask, `said` {{owner}}'s own words verbatim, never your summary. "{{owner}}'s token only": an agent is refused.
 Only draft via `submit_request_for_owner`. Send exactly as shown only after {{owner}} explicitly approves the draft. Silence never sends.
 Full help: `fetch("ask/<tool>")`. Cite ids
+````
+
+</details>
+
+#### draft-ask
+
+| | |
+|---|---|
+| File | [prompts/draft-ask.v1.md](../prompts/draft-ask.v1.md), v1 |
+| Used when | Added to his ask's message when a chat page asked for a draft (`draftAskLineOf`, `agent-service/main-session/main-session-prompt.ts`): the sparkle, a suggestion he picked, or his own words on what it should be about. |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage draft-ask: 3/3 passed (live claude/haiku, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
+| Frame | [An agent's standing text](#brief-frame) |
+| Parts | none |
+| Params | `{{owner}}` |
+
+<details><summary>Full text</summary>
+
+````md
+Asked from the chat open on {{owner}}'s screen: {{owner}} tapped "Draft a reply" there, or said there what a draft should be about. That chat shows two things from this turn: the draft, on a card you ask into that chat, or the answers of a `life:question` block. Your other words show in the Life tab alone.
+{{owner}} wants to write to them, so that nothing waits for a reply is never the outcome. When one message is clearly the one to write, from the chat or from what is going on between them, draft it. Otherwise don't guess a draft: offer the two or three messages {{owner}} would most likely want to send them now, best first, as one question in the `questions` form. Each is a different message drawn from something real and current between them: `answer` is the message in two to six words, as something to do ("Ask who brings the tent"), and `why` what makes it timely, ten words at most. Never offer sending nothing: the chat has its own way out, and its own way to say something else. Once {{owner}} picked one or said what it should be about, draft exactly that.
 ````
 
 </details>
@@ -3193,7 +3215,7 @@ Still open from it: work handed on whose result is owed, and cards waiting on {{
 |---|---|
 | File | [prompts/main-session-health.v3.md](../prompts/main-session-health.v3.md), v3 |
 | Used when | On a main-session ask or steer with fresh problems observed by background checks. |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live claude/haiku, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Only confirmed issues, with versions and confirmation location, provider families or messaging reach. |
@@ -3216,7 +3238,7 @@ Sign-in belongs in AI accounts in Life’s computer menu. A signed-out network m
 |---|---|
 | File | [prompts/main-session-steer.v3.md](../prompts/main-session-steer.v3.md), v3 |
 | Used when | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 5/5 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 5/5 passed (live claude/haiku, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | After it, his new message. |
@@ -3344,7 +3366,7 @@ This `t3-code` MCP server is Life's own embedded runtime, not {{owner}}'s person
 |---|---|
 | File | [prompts/setup-interview.v3.md](../prompts/setup-interview.v3.md), v3 |
 | Used when | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `agent-service/main-session/main-session-prompt.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live claude/haiku, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |

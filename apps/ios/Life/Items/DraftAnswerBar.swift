@@ -4,7 +4,8 @@ import SwiftUI
 
 /// What he can do with a draft, one row under its bubble on his side, the same on every page: a trash discards it, the
 /// pencil lets him write in it, the sparkle asks Life to change it, and Send, the one word, is filled in its network's
-/// colour. Where the draft stands picks the row (`DraftBarState.controls`): Stop while Life writes, Try again once it did
+/// colour. Where the draft stands picks the row (`DraftBarState.controls`): Stop while Life writes, Something else while it
+/// suggests what to write, Try again once it did
 /// not go, the network's app once it may have. Under it, quieter and never in the chat, Later (Life's own return time
 /// beside it), and on the card what else its asker offers. Which answer is which is the option's role, never its words
 /// (`DraftAnswers`). Value inputs and closures only: the store and the send are `DraftCard`'s.
@@ -38,6 +39,9 @@ struct DraftAnswerBar: View {
     var canDiscard = true
     var canChange = true
     var stop: () -> Void = { /* nothing is being written */  }
+    /// Nothing obvious to write: he lets it go, or says what it should be about himself.
+    var dismiss: () -> Void = { /* nothing is suggested */  }
+    var somethingElse: () -> Void = { /* nothing is suggested */  }
     /// Opens the chat in its network's app, to look whether it went.
     var check: (() -> Void)?
     /// He is editing its words in the field: the field's send is the one primary, so this Send waits (it would send the
@@ -101,7 +105,7 @@ struct DraftAnswerBar: View {
         case .mayHaveGone: (words: PhoneCopy.mayHaveGoneLine(destination.network ?? "Mail"), isTrouble: true)
         case .later(let until?): (words: LaterWords.backLine(until, now: now), isTrouble: false)
         case .open(nil), .busy: (notice ?? whyNotSend).map { (words: $0, isTrouble: notice != nil) }
-        case .writing, .redrafting, .later(nil), .sending, .done: nil
+        case .writing, .suggesting, .redrafting, .later(nil), .sending, .done: nil
         }
     }
 
@@ -115,6 +119,11 @@ struct DraftAnswerBar: View {
         case .stop:
             Button(GlanceCopy.stop, action: stop).buttonStyle(DraftPill())
                 .accessibilityIdentifier(AID.askAnswer(ref, "stop"))
+        case .dismiss:
+            mark(.trash, "Discard", act: dismiss).accessibilityIdentifier(AID.askAnswer(ref, "dismiss"))
+        case .somethingElse:
+            Button("Something else", action: somethingElse).buttonStyle(DraftPill()).disabled(!canChange)
+                .accessibilityIdentifier(AID.askAnswer(ref, "something-else"))
         case .discard:
             if let discard = answers.discard {
                 mark(.trash, discard.label) { pick(discard) }.disabled(isBusy || !canDiscard)
@@ -167,7 +176,7 @@ struct DraftAnswerBar: View {
         guard context == .card || context == .matter else { return false }
         return switch state {
         case .open, .notSent, .busy: answers.hasLater || (context == .card && (answers.closes != nil || !more.isEmpty))
-        case .writing, .redrafting, .later, .sending, .done, .mayHaveGone: false
+        case .writing, .suggesting, .redrafting, .later, .sending, .done, .mayHaveGone: false
         }
     }
 

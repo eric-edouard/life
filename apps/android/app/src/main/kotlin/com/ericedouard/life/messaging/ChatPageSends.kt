@@ -421,8 +421,9 @@ private fun WritingDraftBubble(step: String, onStop: () -> Unit) {
                 .dashedOutline(brand.muted)
                 .padding(horizontal = 14.dp, vertical = 14.dp)
                 .semantics(mergeDescendants = true) { stateDescription = step },
+            contentAlignment = Alignment.Center,
         ) {
-            BasicText(step, style = body(brand.muted))
+            BasicText(step, style = body(brand.muted).copy(textAlign = TextAlign.Center))
         }
         Pill("Stop", primary = false, onClick = onStop)
     }

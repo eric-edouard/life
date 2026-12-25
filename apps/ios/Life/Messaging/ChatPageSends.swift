@@ -34,7 +34,7 @@ struct ChatPageSends: View {
                 let joins: Bool =
                     slot.active != nil && slot.id == slots.first?.id && sends.outgoing.isEmpty
                     && continuesRun(slot.active?.draft.draft?.channel)
-                draftCard(slot, joins: joins, stop: reply.stop)
+                draftCard(slot, joins: joins, reply: reply)
                     .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
                     .appears(
                         slot.active == nil ? Self.launch : Self.launchThenGone,
@@ -56,7 +56,9 @@ struct ChatPageSends: View {
         var draft: LifeWire.ChatPage.DraftCard?
         var active: ChatSends.ActiveDraftSend?
         /// What moves the foot when it changes.
-        var pose: [String] { [id, draft?.cardVersion ?? "", active == nil ? "" : "sent"] }
+        var pose: [String] {
+            [id, draft?.cardVersion ?? "", active == nil ? "" : "sent", writing?.suggestions == nil ? "" : "suggests"]
+        }
     }
 
     /// Up from the field, as a message he sends; gone, its room closes as it shrinks and fades so nothing jumps.
@@ -98,13 +100,13 @@ struct ChatPageSends: View {
     }
 
     /// One view whatever its slot holds, so the bubble stays the same one.
-    private func draftCard(_ slot: Slot, joins: Bool, stop: @escaping () -> Void) -> DraftCard {
+    private func draftCard(_ slot: Slot, joins: Bool, reply: DraftReply) -> DraftCard {
         if let draft = slot.draft {
             return DraftCard(
                 pageDraft: draft, chat: chat, target: target, active: slot.active, continuesRun: joins)
         }
         let writing = slot.writing ?? DraftReply.Writing(id: slot.id, channel: nil, step: UICopy.thinking)
-        return DraftCard(writing: writing, chat: chat, target: target, stop: stop)
+        return DraftCard(writing: writing, chat: chat, target: target, reply: reply)
     }
 
     /// Whether what he sends now joins his last message on the page.

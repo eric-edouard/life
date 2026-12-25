@@ -89,6 +89,15 @@ export const durationOf = (ms: number) =>
 const setupInterviewLineOf = (screen?: MainSessionScreen) =>
   screen?.tab === SETUP_INTERVIEW ? briefText("setup-interview.v3") : undefined;
 
+/** The screen tab a chat page sends with its draft ask, its chat open (the phones' `DraftReplyAsk`): a chat page asks nothing else. */
+export const DRAFT_ASK = "messaging";
+
+/** What a chat page can show of the answer to its draft ask (`prompts/draft-ask.v1.md`): the draft, or ideas for one. */
+const draftAskLineOf = (screen?: MainSessionScreen) =>
+  screen?.tab === DRAFT_ASK && screen.open?.startsWith("chat:") === true
+    ? briefText("draft-ask.v1")
+    : undefined;
+
 /** When words he wrote offline went over a minute later: both times, for the prompt only (the order stays `asked_at`). */
 const lateOf = (wroteAt?: string) => {
   const sent = clock().toISOString();
@@ -463,12 +472,13 @@ export const healthLinesOf = (
 /**
  * The message of one ask: what Life posted in his thread since his last ask (given its entry), his words as he sent them (or spoke them: the recording around them), the files he attached (their paths), when he wrote them if
  * they went late, his screen's refs, what changed on his phone and, given its entry, his reactions since
- * his last ask, his open reminders and Life's questions still open (data, never his words: the `said` gate reads `words` alone), the setup interview's line when it is on, and how long each kind of
+ * his last ask, his open reminders and Life's questions still open (data, never his words: the `said` gate reads `words` alone), the setup interview's line when it is on, the draft ask's from a chat page, and how long each kind of
  * handed work takes now; and the cards it tells (`told`), for its caller to record with the entry (`recordTold`).
  */
 export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
   const health = mainSessionHealthAt(realTime());
   const setup = setupInterviewLineOf(ask.screen);
+  const draftAsk = draftAskLineOf(ask.screen);
   const reactions = entry === undefined ? [] : reactionsSinceOf(db, entry);
   const allCards = entry === undefined ? undefined : readAll();
   const { posted, told } =
@@ -533,6 +543,7 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
       : []),
     ...healthLinesOf(health),
     ...(setup === undefined ? [] : [setup]),
+    ...(draftAsk === undefined ? [] : [draftAsk]),
     `Handed work takes about: ${HANDED_KINDS.map((k) => `${k} ${durationOf(estimateOf(db, k))}`).join(", ")}.`,
   ].join("\n");
   return { interruptedEntries: interrupted.map((e) => e.entry), text, told };

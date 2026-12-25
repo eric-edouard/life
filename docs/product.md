@@ -530,6 +530,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - A chat's composer is one row: the +, the words, the microphone, and a sparkle that drafts a reply and becomes Send
   once he writes. On a merged chat Send wears the small mark of the app it sends through on its lower right corner; a
   tap sends, a long press opens the others, picked by gliding the finger or with a tap (the owner, 23 Dec 2026). With a draft open the sparkle is in the draft's row alone.
+  A draft he asks for never ends in "nothing to send" (the owner, 25 Dec 2026): when no message is clearly the one to
+  write, the bubble Life worked in says so, asks "What should it be about?" and offers up to three messages drawn from
+  that person and that chat. A tap writes that one in the same bubble; "Something else" takes his own words in the
+  composer; the trash lets it go. On iPhone; Android shows the ideas in the Life tab only.
 - A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message over
   the blurred page with its reaction bar and one menu, always whole on screen; swipe replies, and the menu offers Forward
   and Translate. Voice notes light their words as they play.

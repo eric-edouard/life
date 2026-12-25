@@ -54,6 +54,11 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage connector-instructions: connector-instructions-owner-contract, connector-instructions-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
     "sha256": "ee84daa1a729bea3787cb1ad84398aee454068daef24ead3c78aeb8fc4e075e2"
   },
+  "draft-ask.v1.md": {
+    "receipt": "prompts/rechecks/draft-ask.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage draft-ask: 3/3 passed (live claude/haiku, fabricated inputs)",
+    "sha256": "af43851a027063fbae6e3aef3aa437161b92611ee3dfb0acc4106022452c6b3a"
+  },
   "eval-judge.v4.md": {
     "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR",
     "sha256": "ef3984a3aec661ecca38ac42fc9ed914ee0eeae087b13ed90c7295f6c1dcfc94"
@@ -104,12 +109,12 @@
   },
   "main-session-health.v3.md": {
     "receipt": "prompts/rechecks/main-session-health.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live claude/haiku, fabricated inputs)",
     "sha256": "7c3dd6dbe8f0b84366dc9c5b1de9703237105fada297f87f0bb7d4e8c244e3bc"
   },
   "main-session-steer.v3.md": {
     "receipt": "prompts/rechecks/main-session-steer.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 5/5 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 5/5 passed (live claude/haiku, fabricated inputs)",
     "sha256": "91618a46752dbb1b340489c5e75e8263ffccf3475bdfcd48eb2f4ebe00ab6232"
   },
   "main-session.v38.md": {
@@ -299,7 +304,7 @@
   },
   "setup-interview.v3.md": {
     "receipt": "prompts/rechecks/setup-interview.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live claude/haiku, fabricated inputs)",
     "sha256": "4c15a2a78e11e6950365116c0656dde4a21cae701f60a905dc6736fd1908b090"
   },
   "spending-stop-waiting.v2.md": {

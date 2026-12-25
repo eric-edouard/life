@@ -274,6 +274,7 @@ extension CatalogView {
                 FieldBar(kind: .editingDraft(message: 2, of: 3)) {}
                 FieldBar(kind: .changingDraft, quickEdits: ["Shorter", "Warmer"]) {}
                 FieldBar(kind: .changingDraft, isBusy: true) {}
+                FieldBar(kind: .writingDraft) {}
             },
             Sample("ChatListEmpty", route: ("messaging", 16)) {
                 ChatListEmpty(

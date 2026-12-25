@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 export const SESSION_STAGES = new Set([
+  "draft-ask",
   "main-session-carried",
   "main-session-health",
   "main-session-steer",
@@ -21,7 +22,7 @@ export const readSessionMessage = async (
   stage: string,
   item: { id: string; input?: unknown }
 ): Promise<string> => {
-  const { healthLinesOf, messageOf, SETUP_INTERVIEW, steeredOf } =
+  const { DRAFT_ASK, healthLinesOf, messageOf, SETUP_INTERVIEW, steeredOf } =
     await import("@life/server/src/agent-service/main-session/main-session-prompt");
   if (stage === "main-session-health") {
     if (item.id === "main-session-health-whatsapp") {
@@ -56,7 +57,7 @@ export const readSessionMessage = async (
     await import("@life/server/src/agent-service/store/agent-service-writes");
   const { LIFE_STATE_DIR } = await import("@life/server/src/core/paths");
   const db = openAgentServiceStore(
-    stage === "setup-interview"
+    stage === "setup-interview" || stage === "draft-ask"
       ? join(LIFE_STATE_DIR, "prompt-cases.sqlite")
       : ":memory:"
   );
@@ -72,6 +73,15 @@ export const readSessionMessage = async (
         answerEntry(db, openEntry(db, { words }), { refs: [], text });
       }
       return carriedOf(db, TALK.length + 1);
+    }
+    if (stage === "draft-ask") {
+      return messageOf(db, {
+        screen: {
+          open: "chat:whatsapp|15550100@s.whatsapp.net",
+          tab: DRAFT_ASK,
+        },
+        words: "Draft a reply",
+      }).text;
     }
     return messageOf(db, {
       screen: { tab: SETUP_INTERVIEW },

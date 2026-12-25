@@ -239,6 +239,9 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
   "ask-pages": [],
   "ask-push-page": [],
   "ask-visual-backfill": [],
+  "draft-ask": [
+    "apps/server/src/agent-service/main-session/main-session-prompt.ts",
+  ],
   "first-turn": [
     "apps/server/src/test-data/agent-prompt-context.json",
     "apps/server/src/agent-service/assignments/first-turns.ts",
