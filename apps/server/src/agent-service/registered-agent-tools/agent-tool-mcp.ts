@@ -25,6 +25,7 @@ import { agentToolCallerOf } from "./agent-tool-caller";
 import { artifactToolsOf } from "./artifact-tools";
 import { mainSessionToolsOf } from "./main-session-tools";
 import { outsideWorkToolsOf } from "./outside-work-tools";
+import { peerToolsOf } from "./peer-tools";
 import { pictureToolsOf } from "./picture-tools";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import { agentToolRoleOf, ANY_TURN } from "./registered-agent-tool";
@@ -109,6 +110,7 @@ const registeredAgentToolsOf = (agentService: AgentService, id: string) => [
   ...mainSessionToolsOf(agentService),
   ...artifactToolsOf(agentService),
   ...outsideWorkToolsOf(agentService, id),
+  ...peerToolsOf(agentService),
   ...pictureToolsOf(agentService),
 ];
 

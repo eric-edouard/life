@@ -253,8 +253,8 @@ const ENUMS: Record<string, readonly string[]> = {
     todo: true,
   }),
   ProjectStatus: Project.shape.status.options,
-  // The reminders' own agent stays on the Mac (`agentsNow`).
-  "RegisteredAgent.Role": AgentRole.exclude(["reminders"]).options,
+  // Reserved agents (`reminders`, `peers`) stay internal (`agentsNow`).
+  "RegisteredAgent.Role": AgentRole.exclude(["peers", "reminders"]).options,
   "RegisteredAgent.RuntimeSwitch.Phase": valuesOf<AgentSwitchPhase>({
     done: true,
     failed: true,

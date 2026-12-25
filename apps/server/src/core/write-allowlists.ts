@@ -38,6 +38,8 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   memory: ["answer-request-for-owner", "correct", "delete"],
   // Pairing, including listing grants, belongs to the owner; registered agents use their existing door.
   pair: true,
+  // Peer pairing, trust widening, pause/resume and unpairing belong to the owner alone.
+  peer: true,
   settings: [
     "choose",
     "set",

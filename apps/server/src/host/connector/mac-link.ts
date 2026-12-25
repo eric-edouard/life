@@ -19,6 +19,12 @@ import type { MacLinkAddress } from "./connector-http";
 import { PUBLIC_PORT, WEB_PORT } from "./connector-http";
 import { provePairing } from "./oauth";
 import { isPairedPhone } from "./oauth-store";
+import {
+  handlePeerConnection,
+  handlePeerPairConnection,
+  PEER_ALPN,
+  PEER_PAIR_ALPN,
+} from "./peer-link";
 
 // The Mac link: the iPhone app reaches this Mac by its key from anywhere, with nothing to set up. Only a phone Life
 // paired gets through: its first connection proves the pairing code from the Mac's QR (`life/pair/1`) and binds its
@@ -97,25 +103,55 @@ export function startMacLinkOnceKeyed() {
 }
 
 let bound: Promise<IrohEndpoint> | undefined;
+let startedLoop = false;
 /** The bound endpoint's relay watch (`bindMacLink`). */
 let relayWatch: WatchHandle | undefined;
 
-/** The Mac link's endpoint, once it is bound (`startMacLinkOnceKeyed`): the web address asks the relay through it. */
+/** The Mac link's endpoint, once it is bound (`startMacLinkOnceKeyed` or `ensureMacLinkStarted`). */
 export function macLinkEndpoint(): Promise<IrohEndpoint> {
   if (!bound) {
-    throw new Error("the Mac link is not started: pair the phone first");
+    throw new Error("the Mac link is not started: pair a phone or peer first");
   }
   return bound;
 }
 
-async function startMacLink() {
+/** Ensures the Mac link is keyed and bound immediately (e.g. for peer pairing before a phone is paired). */
+export function ensureMacLinkStarted(): Promise<IrohEndpoint> {
+  if (bound) {
+    return bound;
+  }
+  // Mint the Mac link key if absent so `bindMacLink` can bind immediately.
+  keyBytes();
+  let resolveInitial!: (p: Promise<IrohEndpoint>) => void;
+  const initial = new Promise<IrohEndpoint>((resolve, reject) => {
+    resolveInitial = (p) => p.then(resolve, reject);
+  });
+  bound = initial;
+  if (!startedLoop) {
+    startedLoop = true;
+    startMacLink(resolveInitial).catch((error: unknown) =>
+      log("run.error", { ...errorOf(error), step: "mac-link.start" })
+    );
+  }
+  return bound;
+}
+
+async function startMacLink(
+  onInitialBind?: (binding: Promise<IrohEndpoint>) => void
+) {
+  startedLoop = true;
   // A missing addon turns the link off here, once: only a bound endpoint that later closes is bound again.
   const iroh = await import("@number0/iroh");
+  let handedInitial = false;
   await keepMacLinkBound({
     bind: () => bindMacLink(iroh),
     carry: carryConnection,
     onBind: (binding) => {
       bound = binding;
+      if (!handedInitial && onInitialBind) {
+        handedInitial = true;
+        onInitialBind(binding);
+      }
     },
   });
 }
@@ -201,7 +237,14 @@ async function bindMacLink({
   presetMinimal(builder);
   builder.relayMode(macLinkRelayModeOf(RelayMode));
   builder.secretKey(keyBytes());
-  builder.alpns([ALPN, PAIR_ALPN, WEB_ALPN, ACME_ALPN]);
+  builder.alpns([
+    ALPN,
+    PAIR_ALPN,
+    WEB_ALPN,
+    ACME_ALPN,
+    PEER_PAIR_ALPN,
+    PEER_ALPN,
+  ]);
   const endpoint = await builder.bind();
   // Kept: a dropped handle stops the watch. Beside the phone's `maclink.dial_failed`, a burst of these lines says the
   // Mac's side was cut off. No state is logged: iroh still names the relay while its connection is down (1.2.0).
@@ -265,6 +308,22 @@ export async function handleConnection(
   if (alpn.equals(Buffer.from(PAIR_ALPN))) {
     try {
       await pairConnection(connection, id);
+    } finally {
+      connection.close(0n, []);
+    }
+    return;
+  }
+  if (alpn.equals(Buffer.from(PEER_PAIR_ALPN))) {
+    try {
+      await handlePeerPairConnection(connection, id);
+    } finally {
+      connection.close(0n, []);
+    }
+    return;
+  }
+  if (alpn.equals(Buffer.from(PEER_ALPN))) {
+    try {
+      await handlePeerConnection(connection, id);
     } finally {
       connection.close(0n, []);
     }

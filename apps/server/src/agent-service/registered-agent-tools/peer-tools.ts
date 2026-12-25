@@ -1,0 +1,205 @@
+import { randomBytes } from "node:crypto";
+
+import { z } from "zod";
+
+import { clock } from "../../core/clock";
+import { redact } from "../../core/redact";
+import { notDone } from "../../core/refused";
+import { callGatewayPeerSend } from "../../host/connector/peer-client";
+import {
+  appendPeerExchange,
+  findInboundExchange,
+  findPeer,
+  hasSettledInboundExchange,
+  listPeers,
+  readPeerState,
+} from "../../host/connector/peer-store";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { turnsIn } from "../main-session/main-session-turn-state";
+import { boundPeerAskOf } from "../peer-inbox";
+import type { AgentService } from "../store/agent-service-writes";
+import { closeOpenAssignment } from "../store/agent-service-writes";
+import type { RegisteredAgentTool } from "./registered-agent-tool";
+import { registeredAgentTool } from "./registered-agent-tool";
+
+// Peer Link tools on the agent tool server (`agent-tool-mcp.ts`):
+// - `list_peers` and `ask_peer_life`: `main` and `worker` only (never `reader`, never `peers` -> prevents ping-pong loops).
+// - `reply_to_peer`: reserved `"peers"` role only, bound in code to the active assignment's exact `(peerId, exchangeId)`,
+//   at-most-once, passing text through `redact()`, and card-gated in code when `trust === "ask_first"` or `askOwner: true`.
+
+export interface PeerToolsDeps {
+  sendPeer?: typeof callGatewayPeerSend;
+  stateDir?: string;
+  submitCard?: typeof submitOwnerRequest;
+}
+
+export function peerToolsOf(
+  agentService: AgentService,
+  deps: PeerToolsDeps = {}
+): RegisteredAgentTool<z.ZodObject>[] {
+  const sendPeer = deps.sendPeer ?? callGatewayPeerSend;
+  const submitCard = deps.submitCard ?? submitOwnerRequest;
+  const dir = deps.stateDir;
+
+  return [
+    registeredAgentTool({
+      access: "read",
+      allowedAgentRoles: ["main", "worker"],
+      input: z.strictObject({}),
+      name: "list_peers",
+      run: () => ({
+        peers: listPeers(dir).map((p) => ({
+          lastSeenAt: p.lastSeenAt,
+          name: p.name,
+          paused: p.paused === true,
+          personRef: p.personRef,
+          rule: p.rule,
+          trust: p.trust,
+        })),
+      }),
+      says: "List paired peer Lives, their trust mode (`ask_first` or `direct`), and any owner rule.",
+    }),
+    registeredAgentTool({
+      access: "write",
+      allowedAgentRoles: ["main", "worker"],
+      input: z.strictObject({
+        peer: z.string().trim().min(1).max(120),
+        question: z.string().trim().min(1).max(16_000),
+      }),
+      name: "ask_peer_life",
+      run: async ({ peer: peerQuery, question }, _s, turn) => {
+        const peer = findPeer(peerQuery, dir);
+        if (!peer) {
+          throw notDone(`no paired peer matching "${peerQuery}".`);
+        }
+        if (peer.paused) {
+          throw notDone(`${peer.name} is currently paused.`);
+        }
+        const exchangeId = `pex_${randomBytes(8).toString("hex")}`;
+        const redacted = redact(question);
+        const res = await sendPeer({
+          frame: { exchangeId, kind: "ask", text: redacted },
+          remoteId: peer.endpointId,
+        });
+        if (!res.ok) {
+          return {
+            error: res.error,
+            exchangeId,
+            peer: peer.name,
+            status: res.connectorOff
+              ? "connector_off"
+              : res.offline
+                ? "offline"
+                : "refused",
+          };
+        }
+        const activeMain =
+          turn === undefined || turn === null
+            ? undefined
+            : turnsIn(agentService.db).get(turn.id);
+        appendPeerExchange(
+          {
+            at: clock().toISOString(),
+            direction: "outbound",
+            exchangeId,
+            ...(activeMain?.entry !== undefined
+              ? { followsEntryId: activeMain.entry }
+              : {}),
+            kind: "ask",
+            peerId: peer.endpointId,
+            peerName: peer.name,
+            text: redacted,
+          },
+          dir
+        );
+        return { exchangeId, peer: peer.name, status: "sent" };
+      },
+      says: "Ask a paired peer's Life a question over the encrypted peer link. Their reply returns to this thread.",
+    }),
+    registeredAgentTool({
+      access: "write",
+      allowedAgentRoles: ["peers"],
+      input: z.strictObject({
+        askOwner: z.boolean().optional(),
+        text: z.string().trim().min(1).max(16_000),
+      }),
+      name: "reply_to_peer",
+      run: async ({ askOwner, text }, s) => {
+        const binding = boundPeerAskOf(agentService.db, s.id);
+        if (!binding) {
+          throw notDone("this turn is not bound to an active peer ask.");
+        }
+        const { exchangeId, peerId } = binding;
+        if (hasSettledInboundExchange(exchangeId, peerId, dir)) {
+          throw notDone("this peer ask was already answered.");
+        }
+        const peer = readPeerState(dir).peers[peerId];
+        if (!peer || peer.paused) {
+          throw notDone("this peer is no longer active.");
+        }
+        const redacted = redact(text);
+        const nowIso = clock().toISOString();
+
+        // Direct auto-reply is allowed ONLY when the owner opted into `direct` trust AND the agent didn't escalate.
+        if (peer.trust === "direct" && askOwner !== true) {
+          const res = await sendPeer({
+            frame: { exchangeId, kind: "reply", text: redacted },
+            remoteId: peerId,
+          });
+          if (!res.ok) {
+            throw notDone(`could not send reply to ${peer.name}: ${res.error}`);
+          }
+          appendPeerExchange(
+            {
+              at: nowIso,
+              direction: "outbound",
+              exchangeId,
+              kind: "reply",
+              peerId,
+              text: redacted,
+            },
+            dir
+          );
+          closeOpenAssignment(agentService.db, s.id, { outcome: "replied" });
+          return { delivered: true, exchangeId, mode: "direct" };
+        }
+
+        // `ask_first` (default) or escalated `direct`: submit a code-owned card with the exact redacted reply text
+        // and close this assignment immediately so `pollAnswers` never wakes a second LLM turn.
+        const inbound = findInboundExchange(exchangeId, dir);
+        const submitted = await submitCard(s.agent_id, {
+          asker: `${peer.name}'s Life`,
+          body: [
+            inbound ? `**${peer.name}'s Life asked:**\n${inbound.text}` : "",
+            `**Proposed reply:**\n${redacted}`,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+          options: [
+            { id: "send", label: "Send answer", outgoing: true },
+            { id: "decline", label: "Don't share" },
+          ],
+          push: "good_moment",
+          title: `Reply to ${peer.name}'s Life?`,
+        });
+        appendPeerExchange(
+          {
+            approveOptionId: "send",
+            at: nowIso,
+            cardId: submitted.id,
+            exchangeId,
+            kind: "approval_card",
+            peerId,
+            redactedText: redacted,
+          },
+          dir
+        );
+        closeOpenAssignment(agentService.db, s.id, {
+          outcome: "approval_requested",
+        });
+        return { cardId: submitted.id, exchangeId, mode: "ask_first" };
+      },
+      says: "Answer the peer ask bound to this turn. On `ask_first` (or with `askOwner: true`), proposes the exact reply to the owner as a card.",
+    }),
+  ];
+}

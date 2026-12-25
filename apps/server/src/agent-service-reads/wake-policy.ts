@@ -30,6 +30,8 @@ import type { EventRow } from "./agent-service-read";
 export const ASSIGNMENT_RESUMED = "assignment.resumed";
 /** Event name for facts-only matter wakes (`host/matters/matter-waits.ts`). */
 export const MATTER_WOKE_EVENT = "matter.woke";
+/** Event name for an inbound peer ask routed to the reserved `"peers"` agent (`agent-service/peer-inbox.ts`). */
+export const PEER_ASK_EVENT = "peer.ask";
 
 interface WakePolicy {
   /**
@@ -84,6 +86,7 @@ const WAKE_POLICY = {
   [ASSIGNMENT_RESUMED]: { ...FOLLOW_THROUGH, actedAt: "subject" },
   [MATTER_HANDED_BACK]: { ...FOLLOW_THROUGH, actedAt: "subject" },
   // At once, but no word of his.
+  [PEER_ASK_EVENT]: { ...FOLLOW_THROUGH, cause: "event" },
   [WORK_REPORTED]: { ...FOLLOW_THROUGH, cause: "event" },
   [OWNER_REQUEST_ANSWERED]: { ...HIS_ANSWER, actedAt: "answer" },
   [OWNER_REQUEST_REVISION_ASKED]: { ...HIS_ANSWER, actedAt: "revision" },
