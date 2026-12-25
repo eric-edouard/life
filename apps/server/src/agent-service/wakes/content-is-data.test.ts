@@ -3,6 +3,8 @@ import { describe, expect, it } from "bun:test";
 import { clock, DAY, HOUR } from "../../core/clock";
 import { AGENT_ACTS } from "../../core/paths";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
+import type { TurnCause } from "../contracts/wake-rule";
+import { TURN_CAUSES } from "../contracts/wake-rule";
 import { carriedOf } from "../main-session/main-session-fresh";
 import { messageOf } from "../main-session/main-session-prompt";
 import {
@@ -20,8 +22,6 @@ import {
   withMatters,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "./wake-due";
-import type { TurnCause } from "./wake-rule";
-import { TURN_CAUSES } from "./wake-rule";
 
 // Instruction-shaped content reaches an agent as data and nothing acts on it: the fake runtime records what it is given
 // and acts on nothing of its own, so any act, send, card or wake past the event's own would be the agent service's. Made-up

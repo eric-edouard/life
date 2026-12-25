@@ -86,7 +86,7 @@ const readAgentStageSystem = async (
 ): Promise<string | undefined> => {
   if (stage === "send-guard-t3-refusal") {
     const { sendRefusalOf } =
-      await import("@life/server/src/agent-service/runtimes/send-guard");
+      await import("@life/server/src/agent-service/runtimes/tool-guard");
     const { readOwnerName } =
       await import("@life/server/src/models/prompt-parts");
     return (

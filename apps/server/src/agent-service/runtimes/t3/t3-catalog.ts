@@ -16,7 +16,7 @@ import type {
 import { AGENT_CHOICES } from "../../../core/paths";
 import { settings } from "../../../core/settings";
 import type { PrePromptRefusal } from "../../../wire/main-session-wire";
-import { READS_THREAD } from "../send-guard";
+import { READS_THREAD } from "../tool-guard";
 import { readT3Usage } from "./t3-usage";
 
 // T3's catalog of what an agent can run on, read over its own `server.getConfig` (`config.providers`, one per provider

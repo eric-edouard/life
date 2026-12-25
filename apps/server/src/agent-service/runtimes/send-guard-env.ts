@@ -16,8 +16,8 @@ import {
 } from "../../core/paths";
 import { UNDER_AGENT } from "../../core/write-allowlists";
 import { readOwnerName } from "../../models/prompt-parts";
-import type { SendFacts } from "./send-guard";
-import { SEND_FACTS_ENV } from "./send-guard";
+import type { SendFacts } from "./tool-guard";
+import { SEND_FACTS_ENV } from "./tool-guard";
 
 // How the embedded T3 runs the send guard's hook (`send-guard-hook.ts`): as its `toolHooks`, before and after every tool
 // call of every driver (`guardToolHooksOf`), in the environment T3 and its instances run in (`agentEnvOf`).

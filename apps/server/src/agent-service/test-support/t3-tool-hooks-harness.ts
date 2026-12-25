@@ -15,8 +15,7 @@ import { z } from "zod";
 
 import { AGENT_ACTS_ENV } from "../../core/agent-acts";
 import { embeddedT3Dir } from "../../core/platform";
-import { READS_SERVER } from "../runtimes/contract";
-import { SEND_FACTS_ENV } from "../runtimes/send-guard";
+import { READS_SERVER } from "../contracts/contract";
 import { guardToolHooksOf } from "../runtimes/send-guard-env";
 import { REAL_T3_CLIENT_DEPS, t3ClientOf } from "../runtimes/t3/t3-client";
 import { runFollowerOf } from "../runtimes/t3/t3-run-events";
@@ -25,6 +24,7 @@ import {
   REAL_T3_SERVER_DEPS,
   startT3Server,
 } from "../runtimes/t3/t3-server";
+import { SEND_FACTS_ENV } from "../runtimes/tool-guard";
 
 // Shared harness for `t3-tool-hooks*.test.ts`: runs real Codex, Claude Code and Pi in full-access mode against
 // a local embedded T3 server and a scripted fake model endpoint.

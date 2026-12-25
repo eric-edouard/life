@@ -32,13 +32,13 @@ import {
   register,
   replaceMatterWorkNotes,
 } from "../assignments/assignment-writes";
+import { nextWakeOf, waitOf } from "../contracts/wake-rule";
 import {
   callAgentToolOf,
   flush,
   setup,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
-import { nextWakeOf, waitOf } from "../wakes/wake-rule";
 import { askLife } from "./main-session";
 import { receiveSpokenAndForwardedOwnerAsks } from "./spoken-and-told-ask-intake";
 
