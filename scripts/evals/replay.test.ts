@@ -11,6 +11,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Intent } from "../../apps/server/src/core/replay-intent";
+import { CORRECT_MEMORY } from "../../apps/server/src/host/http/tools/memory-correction-tools";
+import { SUBMIT_REQUEST_FOR_OWNER } from "../../apps/server/src/host/http/tools/owner-request-tools";
+import { CHANGE_TODO_ITEM } from "../../apps/server/src/host/http/tools/todo-list-tools";
 import {
   answersScoreOf,
   assertReplayWindow,
@@ -100,6 +103,35 @@ test("the timeline: the window's arrivals but the screen's, then his answers, in
   expect(events[0]?.at).toBe("2026-03-02T10:02:00.000Z");
 });
 
+const TOOL_SCHEMAS = new Map<
+  string,
+  { parse: (v: unknown) => Record<string, unknown> }
+>([
+  ["change_todo_item", CHANGE_TODO_ITEM.input.strict()],
+  ["correct_memory", CORRECT_MEMORY.input.strict()],
+  ["submit_request_for_owner", SUBMIT_REQUEST_FOR_OWNER.input.strict()],
+]);
+
+const parseIntentArgs = (tool: string, args: unknown): unknown => {
+  const schema = TOOL_SCHEMAS.get(tool);
+  if (!schema) {
+    return args;
+  }
+  if (
+    tool === "submit_request_for_owner" &&
+    args !== null &&
+    typeof args === "object" &&
+    "previewed" in args
+  ) {
+    const { previewed, ...rest } = args;
+    return {
+      ...schema.parse(rest),
+      previewed,
+    };
+  }
+  return schema.parse(args);
+};
+
 const intent = (
   at: string,
   tool: string,
@@ -107,25 +139,46 @@ const intent = (
   agent = "orbit"
 ): Intent => ({
   agent,
-  args,
+  args: parseIntentArgs(tool, args),
   at,
   tool,
+});
+
+test("intent fixtures are parsed through each tool's real input schema", () => {
+  expect(() =>
+    intent("2026-03-02T00:00:00.000Z", "submit_request_for_owner", {
+      draft: { text: "missing to" },
+    })
+  ).toThrow();
+  expect(() =>
+    intent("2026-03-02T00:00:00.000Z", "change_todo_item", {
+      kind: "done",
+      ref: "obs_aaaaaaaaaaaa",
+    })
+  ).toThrow();
+  expect(() =>
+    intent("2026-03-02T00:00:00.000Z", "correct_memory", {
+      kind: "not-a-kind",
+    })
+  ).toThrow();
 });
 
 test("only a draft, a to-do item done or a closed matter earns credit; an offer or a reminder does not", () => {
   expect(
     [
       intent("2026-03-02T00:00:00.000Z", "submit_request_for_owner", {
-        draft: { text: "x" },
+        draft: { text: "x", to: "person:a" },
       }),
       intent("2026-03-02T00:00:00.000Z", "submit_request_for_owner", {
         question: "Start?",
       }),
       intent("2026-03-02T00:00:00.000Z", "change_todo_item", {
         kind: "add",
+        title: "Call plumber",
       }),
       intent("2026-03-02T00:00:00.000Z", "change_todo_item", {
         kind: "done",
+        title: "Call plumber",
       }),
       intent("2026-03-02T00:00:00.000Z", "correct_memory", {
         correction: { kind: "outdated", matter: "matter_x" },
@@ -145,15 +198,16 @@ test("each agent's first useful result on a row, against his first step by hand"
       question: "obs_aaaaaaaaaaaa",
     }),
     intent("2026-03-03T09:00:00.000Z", "submit_request_for_owner", {
-      draft: { text: "Hi" },
-      sources: ["matter_bbbbbbbbbbbb"],
+      draft: { text: "Hi", to: "person:a" },
+      subject: "matter_bbbbbbbbbbbb",
     }),
     intent(
       "2026-03-04T09:00:00.000Z",
       "change_todo_item",
       {
         kind: "done",
-        ref: "obs_aaaaaaaaaaaa",
+        target: "obs_aaaaaaaaaaaa",
+        title: "Call plumber",
       },
       "late-agent"
     ),
@@ -320,7 +374,7 @@ test("the handle report: each handle row's best result, and cards given up for a
         question: "matter_bbbbbbbbbbbb",
       }),
       life("2026-03-03T09:00:00.000Z", "submit_request_for_owner", {
-        draft: { text: "Hi" },
+        draft: { text: "Hi", to: "person:a" },
         previewed: "abc",
         subject: "matter_bbbbbbbbbbbb",
       }),

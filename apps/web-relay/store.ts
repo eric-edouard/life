@@ -23,10 +23,15 @@ export function openStore(path: string) {
     mac_id TEXT NOT NULL UNIQUE,
     account_uri TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    last_seen TEXT NOT NULL, -- read by nothing; kept so the previous image, which writes it, still runs on this store
     own_domain TEXT UNIQUE,
     retired_at TEXT
   )`);
+  const columns = db
+    .query<{ name: string }, []>("PRAGMA table_info(names)")
+    .all();
+  if (columns.some((c) => c.name === "last_seen")) {
+    db.run("ALTER TABLE names DROP COLUMN last_seen");
+  }
   // A row here pauses every new sign-up (the kill switch, admin.ts); the previous image ignores the table.
   db.run("CREATE TABLE IF NOT EXISTS signups_paused (since TEXT NOT NULL)");
   db.run(`CREATE TABLE IF NOT EXISTS aliases (
@@ -50,8 +55,8 @@ export function openStore(path: string) {
   return {
     add(name: string, macId: string, accountUri: string, at = now()): void {
       db.query(
-        "INSERT INTO names (name, mac_id, account_uri, created_at, last_seen) VALUES (?, ?, ?, ?, ?)"
-      ).run(name, macId, accountUri, at, at);
+        "INSERT INTO names (name, mac_id, account_uri, created_at) VALUES (?, ?, ?, ?)"
+      ).run(name, macId, accountUri, at);
     },
     byMac: (macId: string): NameRow | null =>
       db

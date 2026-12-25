@@ -16,10 +16,9 @@ const TABS_ONCE_SET_UP =
 const FROSTED_GLASS = /glassEffect\(\.regular/u;
 /** The system's own search field and glass button, frosted (`clear-nav-glass`). */
 const SYSTEM_GLASS = /buttonStyle\(\.glass/u;
-/** The rail's flag set around the door, whose sheets read it (`phone` drops whole-line comments, not their line ends). */
-const DOOR_THEN_RAIL = `.outsideThreadDoor(door)
-
-        .environment(\\.hasTrailingSideBar`;
+/** The rail's flag set around the door, whose sheets read it. */
+const DOOR_THEN_RAIL =
+  /\.outsideThreadDoor\(door\)\s+\.environment\(\\\.hasTrailingSideBar/u;
 /** The bars' glass of 16 Dec (`clear-bar-glass`), superseded by `soft-glass-composer`. */
 const CLEAR_BAR_RECIPE = /\.clear\.tint|floatingGlass/u;
 /** `ItemRow` opens the ask card, or directly opens his computer's screen when that is all it asks. */
@@ -61,12 +60,14 @@ const askScreen = () =>
 
 /** What a file under `apps/ios/` lacks (`code`) or still has (`gone`), for a pick checked across many files. */
 const barGlassProblemsOf = (
-  files: [path: string, code: string, gone?: RegExp][]
+  files: [path: string, code: string | RegExp, gone?: RegExp][]
 ): string[] =>
   files.flatMap(([path, code, gone]) => {
     const text = phone(`${path}.swift`);
+    const hasCode =
+      typeof code === "string" ? text.includes(code) : code.test(text);
     return [
-      ...(text.includes(code) ? [] : [`${path} lacks ${code}`]),
+      ...(hasCode ? [] : [`${path} lacks ${code}`]),
       ...(gone?.test(text) ? [`${path} still has ${gone}`] : []),
     ];
   });
