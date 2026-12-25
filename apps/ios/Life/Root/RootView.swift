@@ -286,7 +286,10 @@ struct RootView: View {
         // Messaging's held poll while it is in front; the tab badge's reads while Life is; neither in the background
         // nor before a pairing.
         .onChange(
-            of: MessagingFront(isActive: scenePhase == .active && life.isPaired, tab: door.selectedTab), initial: true
+            of: MessagingFront(
+                isActive: scenePhase == .active && life.isPaired,
+                // A chat over Life's search is as live as on its own tab.
+                tab: door.chatInFront == nil ? door.selectedTab : .messaging), initial: true
         ) {
             _, front in messaging.follow(isActive: front.isActive, tab: front.tab)
         }
@@ -539,11 +542,14 @@ struct RootView: View {
             }
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
-                if page.what.hidesTabs {
+                // A chat found from search has its own composer over the tabs' room.
+                if case .chatPage = page.what {
+                    OverlayPage(door: door, page: page)
+                } else if page.what.hidesTabs {
                     OverlayPage(door: door, page: page)
                 } else {
                     OverlayPage(door: door, page: page)
-                        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page.what) }
+                        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page) }
                 }
             }
         }
@@ -678,13 +684,13 @@ struct RootView: View {
     /// content softens in the scroll's own edge, as on a chat page (owner, 17 and 23 Dec 2026). The floating scroll-to-bottom button lives in
     /// `lifeStack`'s `ZStack(alignment: .bottom)` so it stays inside hit-testable bounds without ever changing
     /// `safeAreaBar`'s measured height (`docs/design/thread-scroll-acceptance.md` #4).
-    private func bottomBar(under page: OutsideThread? = nil) -> some View {
-        let hasComposer = !isTypingSecret && (page?.isFieldPage ?? true)
+    private func bottomBar(under page: OutsideThreadDoor.Shown? = nil) -> some View {
+        let hasComposer = !isTypingSecret && (page?.what.isFieldPage ?? true)
         return VStack(spacing: Metrics.Spacing.zero) {
-            if !isTypingSecret { AgentWorkPillSlot(under: page, isAsking: isAsking) }
+            if !isTypingSecret { AgentWorkPillSlot(under: page?.what, isAsking: isAsking) }
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
             if hasComposer { askField }
-            CompactTabsSlot()
+            CompactTabsSlot(layer: page?.id.uuidString ?? AppTab.life.rawValue)
         }
         // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur higher above the composer.
         .padding(.top, hasComposer ? Metrics.Spacing.l : Metrics.Spacing.zero)
@@ -924,6 +930,8 @@ struct RootView: View {
 
     /// Puts `words` in the field to send or change, and focuses it.
     private func fillAsk(_ words: String) {
+        // Asked from a page without the field (a chat over search): it is on the thread.
+        if !door.hasLifeComposer { door.closeOverlays() }
         text = words
         isAsking = true
     }

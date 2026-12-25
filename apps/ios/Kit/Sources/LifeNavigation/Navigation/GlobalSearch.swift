@@ -32,6 +32,38 @@ public enum GlobalSearch {
         return queryTokens.allSatisfy { folded.contains($0) }
     }
 
+    /// Where the tokens stand in `text`, in order and never overlapping: what a result draws in full ink.
+    public static func matchRanges(in text: String, tokens queryTokens: [String]) -> [Range<String.Index>] {
+        var found: [Range<String.Index>] = []
+        for token in queryTokens {
+            var from = text.startIndex
+            while let range = text.range(
+                of: token, options: [.caseInsensitive, .diacriticInsensitive], range: from..<text.endIndex)
+            {
+                found.append(range)
+                from = range.upperBound
+            }
+        }
+        found.sort { $0.lowerBound < $1.lowerBound }
+        return found.reduce(into: []) { kept, range in
+            guard let last = kept.last, range.lowerBound < last.upperBound else { return kept.append(range) }
+            kept[kept.count - 1] = last.lowerBound..<max(last.upperBound, range.upperBound)
+        }
+    }
+
+    /// `text` on one line, from a few words before its first match when that match stands too deep for a row to show.
+    public static func excerpt(of text: String, tokens queryTokens: [String], lead: Int = 24) -> String {
+        let flat = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard let first = matchRanges(in: flat, tokens: queryTokens).first,
+            flat.distance(from: flat.startIndex, to: first.lowerBound) > lead * 2
+        else { return flat }
+        let start = flat.index(first.lowerBound, offsetBy: -lead)
+        guard let space = flat[start..<first.lowerBound].firstIndex(of: " ") else {
+            return "…" + flat[first.lowerBound...]
+        }
+        return "…" + flat[flat.index(after: space)...]
+    }
+
     /// Strips `chat-search.sqlite`'s `\u{0002}` / `\u{0003}` snippet highlight markers for plain display.
     public static func plainSnippet(_ raw: String) -> String {
         raw.replacingOccurrences(of: "\u{0002}", with: "").replacingOccurrences(of: "\u{0003}", with: "")

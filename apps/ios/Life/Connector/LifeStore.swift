@@ -476,6 +476,17 @@ final class LifeStore {
         return thread.showsRing(of: id, since: since)
     }
 
+    /// Shows one exchange where it stands in the thread, reading the page that ends on it when this phone doesn't hold it.
+    func openTurn(_ entry: Int, askedAt: Date?) async {
+        thread.focusExchange(entryId: entry)
+        guard let askedAt, !thread.entries.contains(where: { $0.entry == entry }) else { return }
+        let resetEpoch = hiddenResetEpoch
+        let page = try? await api.readLifeConversation(
+            before: (askedAt + 1).formatted(.wire), beforeId: entry + 1, ifNot: nil)
+        guard resetEpoch == hiddenResetEpoch, case .value(let read, _)? = page else { return }
+        thread.adoptFocusedExchange(read)
+    }
+
     /// A tapped notification that opens the thread: fetches the exact exchange (by `pushId` when present,
     /// including exchanges older than the 3-day window) alongside the full thread read, revealing it cleanly.
     func readForTap(pushId: String?, entryId: Int?, calendar: Calendar) async {

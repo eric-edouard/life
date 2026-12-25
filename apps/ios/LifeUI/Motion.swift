@@ -8,6 +8,9 @@ public enum Motion {
     /// The keyboard's own curve (UIKit's keyboard spring): what moves with the keyboard (the composer taking its stacked
     /// shape, the thread keeping its bottom) moves as one with it, never on a curve of its own.
     public static let keyboard = Animation.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)
+    /// The room the keyboard takes, resized by its own notice: as fast as iOS 27's keys (measured frame by frame, 25 Dec
+    /// 2026), so a field stays over them.
+    public static let keyboardRoom = Animation.spring(response: 0.21, dampingFraction: 1)
     /// Something arriving: the selection bar, a card appearing.
     public static let rise = Animation.spring(duration: 0.35, bounce: 0.12)
     /// A reaction landing on a bubble: a quick, springy pop, as a message reaction does.

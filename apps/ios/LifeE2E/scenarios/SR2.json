@@ -1,0 +1,27 @@
+{
+  "name": "Global search with nothing found: Life is asked instead",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "wire/life/read_life_conversation.json",
+        "read_chat_list": "wire/life/read_chat_list_merged.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page.json",
+        "read_people_and_organizations": "wire/life/read_people_and_organizations.json",
+        "read_settings": "wire/life/read_settings.json",
+        "search_chat_messages": "e2e/search_chat_messages_none.json",
+        "search_phone": "e2e/search_phone_none.json",
+        "fetch": "e2e/recording_fetch.txt"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "slow": {
+    "search_chat_messages": 0.4,
+    "search_phone": 0.8
+  },
+  "text": "Dinner is on Friday at 8."
+}

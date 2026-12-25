@@ -14,8 +14,14 @@ struct TabPager<Life: View, Messaging: View>: View {
     @ViewBuilder let life: () -> Life
     @ViewBuilder let messaging: () -> Messaging
 
+    @Environment(OutsideThreadDoor.self) private var door
     @State private var scrolledTab: AppTab?
-    @State private var keyboardOverlap: CGFloat = 0
+
+    /// The window's own, which the keyboard never swells.
+    private static var homeIndicator: CGFloat {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets
+            .bottom ?? 0
+    }
 
     init(
         isSwipeEnabled: Bool,
@@ -47,33 +53,29 @@ struct TabPager<Life: View, Messaging: View>: View {
         .scrollIndicators(.hidden)
         .scrollDisabled(!isSwipeEnabled)
         .scrollPosition(id: $scrolledTab)
+        // The keyboard's room is made here, once: the padding stands inside what ignores the system's own (outside it, every
+        // field in both tabs was lifted twice).
+        .padding(.bottom, door.keyboardRoom)
         .ignoresSafeArea(.keyboard)
-        .padding(.bottom, keyboardOverlap)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) {
             notice in
             let end = notice.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect ?? .zero
             let screen = (notice.object as? UIScreen)?.bounds
             let overlap: CGFloat =
                 if KeyboardNotice.isOnScreen(end: end, screen: screen) {
-                    if let screen {
-                        max(0, screen.maxY - end.minY)
-                    } else {
-                        max(0, end.height)
-                    }
+                    // The keyboard's height counts the home indicator's room, already left. One point clear of its edge: a
+                    // scroll view that touches it stretches under the keyboard.
+                    max(0, (screen.map { $0.maxY - end.minY } ?? end.height) - Self.homeIndicator + 1)
                 } else {
                     0
                 }
-            let duration = notice.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
-            withAnimation(.easeOut(duration: duration)) {
-                keyboardOverlap = overlap
-            }
+            Motion.animate(Motion.keyboardRoom) { door.keyboardRoom = overlap }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { notice in
-            let duration = notice.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
-            withAnimation(.easeOut(duration: duration)) {
-                keyboardOverlap = 0
-            }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            Motion.animate(Motion.keyboardRoom) { door.keyboardRoom = 0 }
         }
+        // Gone with the keyboard up (the Duo turned to its side rail), it would miss the keyboard leaving.
+        .onDisappear { door.keyboardRoom = 0 }
         .onChange(of: scrolledTab) { _, tab in
             guard let tab, tab != selection else { return }
             selection = tab

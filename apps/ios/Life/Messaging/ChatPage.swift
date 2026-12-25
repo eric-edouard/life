@@ -87,10 +87,6 @@ struct ChatPage: View {
     }
 
     private var page: ChatPageStore { messaging.page(presentation.target) }
-    /// The chats Messaging's path still shows a page of.
-    private var shownTargets: Set<ChatPageTarget> {
-        Set(door.messagingPath.compactMap { if case .chatPage(let shown) = $0.what { shown.target } else { nil } })
-    }
     private var chat: ChatPageChat? { page.read.value?.chat }
     private var canDraw: Bool { page.canDraw(around: presentation.around, hasOpened: didOpen) }
 
@@ -106,7 +102,7 @@ struct ChatPage: View {
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
                 VStack(spacing: Metrics.Spacing.zero) {
                     ChatComposer(target: presentation.target, review: $review)
-                    CompactTabsSlot()
+                    CompactTabsSlot(layer: pageID?.uuidString ?? AppTab.messaging.rawValue)
                 }
                 .padding(.top, Metrics.Spacing.l)
             }
@@ -133,7 +129,7 @@ struct ChatPage: View {
                 await parties.pictures.want(pictureIDs)
             }
             // A tab switch hides the page without closing it; it closes once no page of this chat is left on the path.
-            .onDisappear { messaging.closePages(notIn: shownTargets) }
+            .onDisappear { messaging.closePages(notIn: door.openChatTargets) }
             .timesFirstRender("chatPage", ready: canDraw, rows: page.shown.count)
     }
 
@@ -553,7 +549,8 @@ struct ChatPage: View {
         if page.messages.contains(where: { $0.id == message }) {
             Task { await land(on: message) }
         } else if let there = page.target.pageAround(in: chat) {
-            door.open(.chatPage(ChatPagePresentation(target: there, around: message)), zoom: .system)
+            door.open(.chatPage(ChatPagePresentation(target: there, around: message)), on: door.selectedTab,
+                zoom: .system)
         } else {
             Task {
                 await page.open(around: message, isJump: true)

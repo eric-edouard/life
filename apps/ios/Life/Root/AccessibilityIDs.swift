@@ -24,6 +24,10 @@ enum AID {
     static let sessionPillChangeModel = "thread.sessionPill.changeModel"
     static let pageLoading = "page.loading"
     static let agentWorkPage = "agentWork.page"
+    static let search = "search"
+    static let searchPage = "search.page"
+    static let searchResult = "search.result"
+    static let searchAskLife = "search.askLife"
     static let messagingTab = "messaging.tab"
     static let messagingList = "messaging.list"
     static func chatReconnect(_ source: String) -> String { "messaging.reconnect.\(source)" }

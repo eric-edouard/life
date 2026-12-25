@@ -589,11 +589,11 @@ export const undeletedThreadEntriesOf = (db: Database) =>
     .query<
       Pick<
         ThreadEntryRow,
-        "acts" | "answer" | "askKey" | "id" | "refs" | "wakeStart" | "words"
+        "acts" | "answer" | "asked_at" | "askKey" | "id" | "refs" | "wakeStart" | "words"
       >,
       []
     >(
-      "select id, ask_key as askKey, wake_start as wakeStart, words, answer, refs, acts from thread_entry where deleted_at is null order by id"
+      "select id, asked_at, ask_key as askKey, wake_start as wakeStart, words, answer, refs, acts from thread_entry where deleted_at is null order by id"
     )
     .all();
 

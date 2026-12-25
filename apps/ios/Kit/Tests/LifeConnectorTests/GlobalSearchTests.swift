@@ -25,6 +25,21 @@ import Testing
     #expect(GlobalSearch.plainSnippet("Meet at \u{0002}Kyoto\u{0003} station") == "Meet at Kyoto station")
 }
 
+@Test func globalSearchFindsWhatToEmphasize() {
+    let text = "Café in Kyoto, kyoto again"
+    let found = GlobalSearch.matchRanges(in: text, tokens: ["kyoto", "cafe", "kyo"]).map { String(text[$0]) }
+    #expect(found == ["Café", "Kyoto", "kyoto"])
+    #expect(GlobalSearch.matchRanges(in: text, tokens: ["osaka"]).isEmpty)
+}
+
+@Test func globalSearchExcerptStartsNearADeepMatch() {
+    let long = "We talked about the trains, the hotel, the weather and what to pack before Kyoto came up."
+    let excerpt = GlobalSearch.excerpt(of: long, tokens: ["kyoto"])
+    #expect(excerpt.hasPrefix("…") && excerpt.hasSuffix("before Kyoto came up."))
+    #expect(excerpt.count < long.count)
+    #expect(GlobalSearch.excerpt(of: "Kyoto\nis next", tokens: ["kyoto"]) == "Kyoto is next")
+}
+
 @Test func phoneSearchDecodesServerFixtureAndUnknownValues() throws {
     let reply = try PhoneSearchReply.parsed(wireText("life/search_phone.json"))
     #expect(reply.tier == .deep)

@@ -140,7 +140,7 @@ test("the views holding the thread layer only its fixed frame", () => {
     "Root/RootView.swift: .overlay(alignment: .top) { ToastHost() }",
     "Root/RootView.swift: .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { topControls }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }",
-    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page.what) }",
+    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page) }",
   ]);
 });
 
@@ -156,7 +156,7 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
     files.filter(
       (file) =>
         !file.startsWith("DesignSystem/Catalog/") &&
-        code(file).some((line) => line.includes("CompactTabsSlot()"))
+        code(file).some((line) => line.includes("CompactTabsSlot(layer:"))
     )
   ).toEqual([
     "Messaging/ChatPage.swift",
@@ -170,8 +170,8 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
   ).toEqual([
     // Its search field and its filters, over the list's top (`clear-nav-glass`, the owner, 17 Dec 2026).
     ".safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {",
-    ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom }",
-    "destination.safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom }",
+    ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom(under: AppTab.messaging.rawValue) }",
+    "destination.safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {",
   ]);
 });
 

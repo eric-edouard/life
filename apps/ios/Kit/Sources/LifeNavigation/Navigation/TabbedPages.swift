@@ -130,9 +130,10 @@ public final class TabbedPages<Page: TabbedPage> {
         return isKeyboardUp || isFieldFocused || isHiddenByPage ? .hidden : .compact
     }
 
-    /// Opens `what` over whatever is open; a page of the other tab selects it.
-    public func open(_ what: Page, zoomFrom: String? = nil, closed: (() -> Void)? = nil) {
-        let tab = what.tab ?? selectedTab
+    /// Opens `what` over whatever is open; a page of the other tab selects it, unless it is opened on `tab` (a chat found
+    /// from Life's search stays over that search).
+    public func open(_ what: Page, on tab: AppTab? = nil, zoomFrom: String? = nil, closed: (() -> Void)? = nil) {
+        let tab = tab ?? what.tab ?? selectedTab
         if what.isPushed { selectedTab = tab }
         shown.append(Shown(what: what, tab: tab, zoomFrom: zoomFrom, closed: closed))
     }

@@ -21,7 +21,7 @@ struct CompactTabs: View {
                     Spacer(minLength: Metrics.Spacing.zero)
                     Button {
                         Haptics.play(.selection)
-                        door.open(.search(SearchPresentation(origin: door.selectedTab)), zoom: .of("search.compact"))
+                        door.openSearch()
                     } label: {
                         Glyph(.search, size: 18)
                             .foregroundStyle(Palette.fg)
@@ -30,8 +30,8 @@ struct CompactTabs: View {
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.bar.interactive(), in: .circle)
-                    .pageZoomSource("search.compact")
                     .accessibilityLabel("Search Life")
+                    .accessibilityIdentifier(AID.search)
                     .padding(.trailing, Metrics.Spacing.l)
                 }
             }

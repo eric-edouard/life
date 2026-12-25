@@ -8,13 +8,23 @@ import { searchPhone } from "./phone-search";
 
 const emptyDeletions = (refs: string[] = []): Deletions => ({
   cuts: new Map(),
-  obs: new Set(),
+  hidden: new Map(),
+  oldHashes: new Set(),
   refs: new Set(refs),
 });
 
 describe("searchPhone", () => {
   afterEach(() => {
-    setSettings({ memory: null });
+    setSettings({ agentService: null, memory: null });
+  });
+
+  test("finds nothing in Life's answers, without failing, while agents are off", async () => {
+    setSettings({ agentService: { off: true } });
+    const reply = await searchPhone(
+      { query: "kyoto", tier: "fast" },
+      { deletions: emptyDeletions() }
+    );
+    expect(reply.hits).toEqual([]);
   });
 
   test("returns empty hits for blank queries without calling voice search", async () => {
@@ -32,27 +42,28 @@ describe("searchPhone", () => {
     expect(reply).toEqual({ hits: [], tier: "deep" });
   });
 
-  test("fast tier searches typed and spoken Life turns newest-first, handles null wakeStart, and excludes deleted turns", async () => {
+  test("fast tier searches typed and spoken Life turns newest-first, with when he asked and the words around the match, and excludes deleted turns", async () => {
     const rows = [
       {
-        answer: "First Kyoto answer",
+        answer:
+          "**Trains first.** They run all day and the last one leaves late in the evening from Kyoto station.\n\n```life:items\n[]\n```",
+        asked_at: "2026-12-19T08:00:00+07:00",
         id: 10,
         refs: "[]",
-        wakeStart: null,
         words: "Kyoto flights",
       },
       {
         answer: "Deleted Kyoto note",
+        asked_at: "2026-12-20T08:00:00+07:00",
         id: 11,
         refs: "[]",
-        wakeStart: "2026-12-21T08:00:00+07:00",
         words: "Kyoto deleted",
       },
       {
         answer: "Newest Kyoto answer",
+        asked_at: "2026-12-21T08:00:00+07:00",
         id: 12,
         refs: "[]",
-        wakeStart: null,
         words: "Kyoto ryokan",
       },
     ];
@@ -66,13 +77,14 @@ describe("searchPhone", () => {
     expect(reply.tier).toBe("fast");
     expect(reply.hits.map((h) => h.turnId)).toEqual([12, 10]);
     expect(reply.hits[0]).toMatchObject({
-      at: "",
+      at: "2026-12-21T08:00:00+07:00",
       id: "thread:12",
       kind: "life_turn",
       snippet: "Newest Kyoto answer",
       title: "Kyoto ryokan",
       turnId: 12,
     });
+    expect(reply.hits[1]?.snippet).toBe("…in the evening from Kyoto station.");
   });
 
   test("deep tier maps voice hits, excludes deleted turns across turn range, and degrades gracefully on voice error", async () => {

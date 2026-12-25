@@ -26,6 +26,7 @@ The logic without a screen is next door, in `../Kit` and `../LifeWire`.
 | `Connection/`     | Whether the phone reaches Life, and pairing it.                             |
 | `Onboarding/`     | The first run.                                                              |
 | `LiveActivity/`   | What shows on the Lock Screen and in the Dynamic Island while Life works.   |
+| `Search/`         | Global search, over the page it was asked from.                             |
 | `Settings/`       | Every setting.                                                              |
 | `Export/`         | Backup and restore, on the phone.                                           |
 | `Health/`         | Apple Health, and reporting the app's own errors.                           |
