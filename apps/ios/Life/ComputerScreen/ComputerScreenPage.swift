@@ -278,13 +278,24 @@ struct ComputerScreenPage: View {
         guard closeGate.take() else { return }
         if popUnderlyingCard, let ref = presentation?.cardRef {
             _ = door.dismissHiddenPages { page in
-                if case .ask(let askPage) = page {
-                    return cards.openRef(onTop: [askPage.id]) == ref
-                }
-                return false
+                isUnderlyingCard(page, ref: ref)
             }
         }
         close()
+    }
+
+    private func isUnderlyingCard(_ page: OutsideThread, ref: String) -> Bool {
+        guard case .ask(let askPage) = page else { return false }
+        if cards.openRef(onTop: [askPage.id]) == ref { return true }
+        switch askPage.kind {
+        case .ref(let pageRef, _, _):
+            return pageRef == ref || cards.latestRef(from: pageRef) == ref
+        case .notification(_, let kept, _, _):
+            guard let kept else { return false }
+            return kept == ref || cards.latestRef(from: kept) == ref
+        case .evidence, .voices, .people:
+            return false
+        }
     }
 
     /// Tells the computer, given the few seconds iOS leaves an app that goes.
