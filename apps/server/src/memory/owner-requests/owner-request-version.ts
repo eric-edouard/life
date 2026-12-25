@@ -71,7 +71,7 @@ export const OwnerAnswerFields = {
     .max(50)
     .optional()
     .describe(
-      "Voice keys (`<jobId>:<speakerLabel>`) taken out as a different voice on a mixed voice card so they are left unnamed instead of joining this answer."
+      "Voice keys from `clips[].voiceKey` (`<jobId> <speakerLabel>`) taken out as a different voice on a mixed voice card so they are left unnamed instead of joining this answer."
     ),
   name: z
     .string()

@@ -281,6 +281,7 @@ export const Clip = z.object({
   before: ClipBefore.nullable().optional(),
   conversationId: z.string().optional(),
   jobId: z.string().optional(),
+  speakerLabel: z.string().nullable().optional(),
   text: z.string(),
   turnIndex: z.number().optional(),
   until: z.string().nullable(),

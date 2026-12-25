@@ -161,7 +161,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public var conversation: String?
         /// What was said immediately before this clip, when the wire provides it.
         public let before: Before?
-        /// Recording + speaker label key (`<jobId>:<speakerLabel>`) for excluding outlier clips on a mixed voice card.
+        /// Recording + speaker label key (`<jobId> <speakerLabel>`) for excluding outlier clips on a mixed voice card.
         public let voiceKey: String?
 
         public init(

@@ -123,6 +123,17 @@ export async function answerVoice(
     speakerLabel,
   }));
   const excluded = new Set(excludeVoices ?? []);
+  if (excluded.size > 0) {
+    const knownKeys = new Set(
+      allVoices.map((v) => voiceKey(v.jobId, v.speakerLabel))
+    );
+    const unknown = [...excluded].filter((k) => !knownKeys.has(k));
+    if (unknown.length > 0) {
+      throw notDone(
+        `excludeVoices contains unknown voice key(s) for this card: ${unknown.join(", ")}.`
+      );
+    }
+  }
   const kept =
     excluded.size > 0
       ? allVoices.filter(

@@ -724,3 +724,66 @@ test("clips[].before requires jobId and turnIndex, resolves by in Life from pers
     rmSync(episodeFile, { force: true });
   }
 });
+
+test("Clip.parse preserves speakerLabel and emits clip.voiceKey + different-people on multi-voice cards", () => {
+  const clipA = Clip.parse({
+    at: "2026-10-14T10:00:00.000Z",
+    audio: { end: 1500, jobId: "job-1", start: 0 },
+    conversationId: "c1",
+    jobId: "job-1",
+    speakerLabel: "A",
+    text: "First voice.",
+    turnIndex: 0,
+    until: null,
+    words: [[0, 400, 5]],
+  });
+  const clipB = Clip.parse({
+    at: "2026-10-14T10:05:00.000Z",
+    audio: { end: 1500, jobId: "job-2", start: 0 },
+    conversationId: "c2",
+    jobId: "job-2",
+    speakerLabel: "B",
+    text: "Second voice.",
+    turnIndex: 0,
+    until: null,
+    words: [[0, 400, 6]],
+  });
+
+  const multiItem: GuessedQueueItem = {
+    clips: [clipA, clipB],
+    conversations: 2,
+    evidence: [],
+    guessed: [],
+    id: "v-multi",
+    isLikely: false,
+    kind: "new_person",
+    likely: [],
+    name: null,
+    personId: null,
+    voices: [
+      { conversationId: "c1", jobId: "job-1", speakerLabel: "A" },
+      { conversationId: "c2", jobId: "job-2", speakerLabel: "B" },
+    ],
+    words: 20,
+  };
+  const [multiCard] = voiceConfirmationsOf(people, [multiItem]);
+  expect(multiCard?.check.clips.map((c) => c.voiceKey)).toEqual([
+    "job-1 A",
+    "job-2 B",
+  ]);
+  expect(multiCard?.check.options.map((o) => o.id)).toContain(
+    "different-people"
+  );
+
+  const singleItem: GuessedQueueItem = {
+    ...multiItem,
+    clips: [clipA],
+    conversations: 1,
+    id: "v-single",
+    voices: [{ conversationId: "c1", jobId: "job-1", speakerLabel: "A" }],
+  };
+  const [singleCard] = voiceConfirmationsOf(people, [singleItem]);
+  expect(singleCard?.check.options.map((o) => o.id)).not.toContain(
+    "different-people"
+  );
+});

@@ -224,6 +224,16 @@ test("excludeVoices omits removed clips so only kept voices are named, and exclu
     ]);
 
     send.mockClear();
+    await expect(
+      answerRequest(voice, {
+        excludeVoices: ["job-1:A"],
+        options: ["this-is"],
+        person: "person:dana",
+      })
+    ).rejects.toThrow("unknown voice key");
+    expect(send.mock.calls.length).toBe(0);
+
+    send.mockClear();
     await answerRequest(voice, { options: ["different-people"] });
     expect(send.mock.calls).toEqual([
       [

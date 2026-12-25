@@ -32,7 +32,7 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     public var stopRevise: Bool?
     /// Set by this iPhone app only after Face ID or passcode passed on a `verifiesOwner` option.
     public var ownerVerified: Bool?
-    /// Voice keys (`<jobId>:<speakerLabel>`) taken out as a different voice on a mixed voice card.
+    /// Voice keys from `clips[].voiceKey` (`<jobId> <speakerLabel>`) taken out as a different voice on a mixed voice card.
     public var excludeVoices: [String]?
 
     /// His hand edit (`answer_request_for_owner`'s `edit`): every bubble he changed, by its index (a one-text draft's is 0).

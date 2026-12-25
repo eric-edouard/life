@@ -115,6 +115,7 @@ const PHONE_KEYS: Record<string, string[]> = {
     "ref",
     "options",
     "ownerVerified",
+    "excludeVoices",
     "note",
     "person",
     "name",
