@@ -131,9 +131,6 @@ class MacPassword(
     /** Whether this phone keeps a password for `link`: metadata only, never prompts biometrics. */
     fun isKept(link: String?): Boolean = !link.isNullOrBlank() && stored().any { it.link == link }
 
-    /** Whether this phone keeps any computer password (for Saved logins). */
-    val isKeptAny: Boolean get() = stored().isNotEmpty()
-
     /**
      * One explicit tap on "Run once".
      * - `typed != null`: confirms owner first (behind `BIOMETRIC_STRONG` encrypt cipher when `canKeep`, else device
@@ -188,7 +185,7 @@ class MacPassword(
             Verdict.Accepted -> {
                 if (typed != null && canKeep && pairing == sweeps && encryptCipher != null) {
                     withContext(Dispatchers.IO) {
-                        sealAndStore(password, link, encryptCipher)
+                        sealAndStore(password, link, encryptCipher, expectedSweeps = pairing)
                     }
                 }
             }
@@ -267,9 +264,11 @@ class MacPassword(
 
     /** Unpaired, or paired with another computer: deletes every password whose link ID is not `keeping`. */
     fun sweep(keeping: String?) {
-        synchronized(this) { sweeps++ }
-        val emptyAfter = writeStored { list ->
-            if (keeping.isNullOrBlank()) emptyList() else list.filter { it.link == keeping }
+        val emptyAfter = synchronized(this) {
+            sweeps++
+            writeStored { list ->
+                if (keeping.isNullOrBlank()) emptyList() else list.filter { it.link == keeping }
+            }
         }
         if (emptyAfter) key.delete()
     }
@@ -286,11 +285,17 @@ class MacPassword(
         return checkNotNull(key.cipher(null))
     }
 
-    private fun sealAndStore(password: String, link: String, cipher: Cipher): Boolean = runCatching {
+    private fun sealAndStore(
+        password: String,
+        link: String,
+        cipher: Cipher,
+        expectedSweeps: Int? = null,
+    ): Boolean = runCatching {
         cipher.updateAAD(boundTo(link))
         val sealed = Base64.getEncoder().encodeToString(cipher.iv + cipher.doFinal(password.toByteArray(Charsets.UTF_8)))
         var wrote = false
         synchronized(this) {
+            if (expectedSweeps != null && sweeps != expectedSweeps) return@synchronized
             val before = prefs.getString(PREF_KEY, null)
             val next = stored().filterNot { it.link == link } + Stored(link, sealed)
             wrote = prefs.edit().putString(PREF_KEY, Json.encodeToString(next)).commit()

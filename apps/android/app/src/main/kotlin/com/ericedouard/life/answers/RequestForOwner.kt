@@ -248,6 +248,9 @@ enum class AnswerIcon(override val wire: String) : WireWord {
         val available: Boolean? = null,
     ) {
         val isAvailable: Boolean get() = available != false
+        val isChanged: Boolean get() = changed == true
+        val isPhoto: Boolean get() = mime.startsWith("image/")
+        val isPDF: Boolean get() = mime == "application/pdf"
     }
 
     /** One step of a plan: who does it, its words, when, and where it happens. */

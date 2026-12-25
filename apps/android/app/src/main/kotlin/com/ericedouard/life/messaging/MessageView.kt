@@ -101,7 +101,15 @@ internal fun MessageView(
     onTapReaction: ((ChatMessage.Reaction) -> Unit)? = null,
 ) {
     val message = row.message
-    if (message.isLine) return ChatLine(message.call?.line(time) ?: message.text.ifEmpty { wordOf(message.kind) }, isProblem = message.call?.missed == true)
+    message.call?.let { call ->
+        row.newNetwork?.let { network ->
+            Box(Modifier.fillMaxWidth().padding(top = 12.dp), if (message.fromMe) Alignment.CenterEnd else Alignment.CenterStart) {
+                NetworkMark(network, Modifier.size(16.dp).semantics { contentDescription = networkName(network) })
+            }
+        }
+        return CallCard(call, fromMe = message.fromMe, time = time, network = sourceOf(message.chat), isFlashed = isFlashed)
+    }
+    if (message.isLine) return ChatLine(message.text.ifEmpty { wordOf(message.kind) })
     val sender = message.sender.takeIf { isGroup && !message.fromMe }
     row.newNetwork?.let { network ->
         Box(Modifier.fillMaxWidth().padding(top = 12.dp), if (message.fromMe) Alignment.CenterEnd else Alignment.CenterStart) {

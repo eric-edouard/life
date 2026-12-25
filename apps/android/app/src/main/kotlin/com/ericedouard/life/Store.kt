@@ -16,10 +16,16 @@ import com.ericedouard.life.connection.SystemComputerNotice
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.connector.PhoneRinging
+import com.ericedouard.life.connector.PhoneRings
+import com.ericedouard.life.connector.ReminderAnswer
+import com.ericedouard.life.connector.ReminderAnswered
+import com.ericedouard.life.connector.answerReminderResult
 import com.ericedouard.life.connector.answerRequestForOwner
 import com.ericedouard.life.connector.submitTypedMessage
 import com.ericedouard.life.connector.hostUpdate
 import com.ericedouard.life.connector.readLifeConversation
+import com.ericedouard.life.connector.ringing
 import com.ericedouard.life.files.PhoneFiles
 import com.ericedouard.life.home.HomeGlanceStore
 import com.ericedouard.life.home.HomeWidget
@@ -69,17 +75,26 @@ import com.ericedouard.life.signin.PhoneBiometry
 import com.ericedouard.life.signin.SavedLogins
 import com.ericedouard.life.signin.SignInWorker
 import com.ericedouard.life.signin.SiteSignIns
+import com.ericedouard.life.thread.LocalRing
+import com.ericedouard.life.thread.ReminderRinger
+import com.ericedouard.life.thread.ReminderRingerStore
+import com.ericedouard.life.thread.ReminderRingingAPI
 import com.ericedouard.life.thread.Reply
+import com.ericedouard.life.thread.SystemRingAlarmScheduler
 import com.ericedouard.life.thread.SystemThreadNotices
+import com.ericedouard.life.thread.Told
 import com.ericedouard.life.thread.ToldStore
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.voice.AndroidAudioRouteMonitor
+import com.ericedouard.life.voice.ClipAudio
 import com.ericedouard.life.voice.FileQuietRangeOutbox
 import com.ericedouard.life.voice.MediaPlayerBackend
 import com.ericedouard.life.voice.OwnerVoiceAPI
 import com.ericedouard.life.voice.PlaybackStore
 import com.ericedouard.life.voice.PrefsSpeedPreference
 import com.ericedouard.life.voice.QuietRangesAPI
+import com.ericedouard.life.voice.RecordingPlayCoordinator
+import com.ericedouard.life.voice.RecordingsAPI
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -97,6 +112,8 @@ import java.io.File
  */
 class Store(private val context: Context) {
     private val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
+    /** Eagerly constructed before `PairingStore` so `knownAlarmIds` is seeded before `OF_PAIRING` can wipe `prefs`. */
+    val reminderRingerStore = ReminderRingerStore(prefs)
 
     val standIns = SystemStandIns(context)
     private val cardNotices = SystemCardNotices(context, standIns) { pairing.load() }
@@ -109,12 +126,14 @@ class Store(private val context: Context) {
 
     val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = {
         syncVoicePairingId()
+        scope.launch(Dispatchers.IO) { clipAudioOrNull?.clearOthers(currentVoicePairingId()) }
         UploadWorker.start(context, now = true, hasPaired = true)
         settlePushToken()
     }, moved = {
         syncVoicePairingId()
         fixes.clear()
         playbackOrNull?.forget()
+        clearClipCache()
     }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
@@ -165,10 +184,42 @@ class Store(private val context: Context) {
     private val macLink by lazy { AppMacLink.of(context) }
     private val client by lazy { MCPClient(pairing, macLink::client) }
 
+    /** Self-ringing reminder engine (T3a). Uses credential-encrypted `prefs` only, never device-protected storage. */
+    private val ringScheduler by lazy { SystemRingAlarmScheduler(context) }
+    val reminderRinger: ReminderRinger by lazy {
+        ReminderRinger(
+            api = object : ReminderRingingAPI {
+                override suspend fun ringing(request: PhoneRinging): PhoneRings =
+                    (api() ?: throw LifeError.NotPaired).ringing(request)
+
+                override suspend fun answerReminder(answer: ReminderAnswer): ReminderAnswered =
+                    (api() ?: throw LifeError.NotPaired).answerReminderResult(answer)
+            },
+            scheduler = ringScheduler,
+            permission = ringScheduler,
+            store = reminderRingerStore,
+            markTold = { pairingId, reminder -> told.markRingTold(pairingId, reminder) },
+        )
+    }
+
+    /** Posts a locally sounded reminder notification after `onRingFired` already marked it told. */
+    fun postLocalRing(ring: LocalRing) {
+        notices.post(
+            Told.News(
+                tag = Told.tagOf(ring.reminderId),
+                text = ring.body,
+                title = ring.title,
+                reminder = ring.toReminder(),
+            ),
+            alerts = true,
+        )
+    }
+
     /** A pairing with Life ended, the app open or not: its notifications, its sign-ins, its kept pages and what he put away go. */
     private fun left() {
         notices.clear()
         cardNotices.clear()
+        scope.launch { reminderRinger.forget() }
         signIns.forget()
         adminRuns.forget()
         macPassword.sweep(keeping = pairedMacLink())
@@ -180,6 +231,7 @@ class Store(private val context: Context) {
         HomeWidget.refresh(context)
         settings.forgetReminders()
         playbackOrNull?.forget()
+        clearClipCache()
     }
 
     /** Mac link ID of the currently paired computer; null when unpaired or paired without a Mac link. */
@@ -195,6 +247,13 @@ class Store(private val context: Context) {
     /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
     fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
 
+    /** Cited recording lookups (`/turns/clip`, `/conversations/{id}`, `/transcripts/{id}/audio`), under the active voice pairing. */
+    fun recordings(): RecordingsAPI? = pairing.pairing?.let { RecordingsAPI(it, macLink.client(it.macLink)) }
+
+    /** Recordings API bound to `expectedPairingId`; null when unpaired or re-paired to a different voice server. */
+    fun recordingsFor(expectedPairingId: String): RecordingsAPI? =
+        pairing.pairing?.takeIf { voicePairingId(it) == expectedPairingId }?.let { RecordingsAPI(it, macLink.client(it.macLink)) }
+
     /** Voice API bound to `expectedPairingId`; null when unpaired or re-paired to a different voice server. */
     fun ownerVoiceFor(expectedPairingId: String): OwnerVoiceAPI? =
         pairing.pairing?.takeIf { voicePairingId(it) == expectedPairingId }?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
@@ -207,6 +266,26 @@ class Store(private val context: Context) {
     }
 
     @Volatile private var playbackOrNull: PlaybackStore? = null
+    @Volatile private var clipAudioOrNull: ClipAudio? = null
+
+    /** Pairing-isolated cache of voice-server clip files (`cacheDir/clips/<hash(voicePairingId)>/<job>.ogg`). */
+    val clipAudio by lazy {
+        ClipAudio(
+            folder = File(context.cacheDir, CLIPS_DIR),
+            pairingIdOf = ::voicePairingId,
+            activePairing = { pairing.pairing },
+            fetchAudio = { target, job -> RecordingsAPI(target, macLink.client(target.macLink)).jobAudio(job) },
+        ).also { clipAudioOrNull = it }
+    }
+
+    private fun clearClipCache() {
+        clipAudioOrNull?.clear() ?: runCatching { File(context.cacheDir, CLIPS_DIR).deleteRecursively() }
+    }
+
+    /** One shared clip-download & rapid-tap coordinator for `ReadAlong` and `MatterEvidenceRow`. */
+    val recordingPlay by lazy {
+        RecordingPlayCoordinator(playback, clipAudio, ::currentVoicePairingId)
+    }
 
     /** Persisted local quiet-range outbox (`quiet-ranges-outbox.json`, excluded by `no_backup.xml`). */
     val quietOutbox by lazy { FileQuietRangeOutbox(File(context.filesDir, FileQuietRangeOutbox.FILE_NAME)) }
@@ -237,18 +316,6 @@ class Store(private val context: Context) {
     /** Whoever may push to this phone may have changed: a pairing, or whether he lets Life notify. */
     fun settlePushToken() {
         scope.launch(Dispatchers.IO) { if (pushToken.isDue()) PushTokenWorker.start(context) }
-    }
-    // After `pushToken`: it runs at once.
-    init {
-        syncVoicePairingId()
-        if (Half.Life !in pairing.status.value.unread) macPassword.sweep(keeping = pairedMacLink())
-        scope.launch {
-            pairing.status.collect { status ->
-                syncVoicePairingId()
-                if (Half.Life !in status.unread) macPassword.sweep(keeping = pairedMacLink())
-                settlePushToken()
-            }
-        }
     }
 
     /** The app's, while it runs (`PushWake.showInFront`). */
@@ -304,6 +371,19 @@ class Store(private val context: Context) {
         )
     }
 
+    // After `pushToken`, `ownerPrompt` and `macPassword`: it runs at once.
+    init {
+        syncVoicePairingId()
+        if (Half.Life !in pairing.status.value.unread) macPassword.sweep(keeping = pairedMacLink())
+        scope.launch {
+            pairing.status.collect { status ->
+                syncVoicePairingId()
+                if (Half.Life !in status.unread) macPassword.sweep(keeping = pairedMacLink())
+                settlePushToken()
+            }
+        }
+    }
+
     /** Tap-only approvals for admin command cards (`POST /admin/run`), in memory alone. */
     val adminRuns by lazy {
         AdminRuns(
@@ -319,6 +399,7 @@ class Store(private val context: Context) {
     val askRecords = AnswerStore(prefs)
 
     companion object {
+        const val CLIPS_DIR = "clips"
         @Volatile private var shared: Store? = null
 
         fun of(context: Context) = shared ?: synchronized(this) {

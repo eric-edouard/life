@@ -12,6 +12,8 @@ import SwiftUI
 struct ThreadView: View {
     let thread: LifeThread
     @Binding var isInterviewShown: Bool
+    /// Kept clear under the session pill: a sent bubble pinned at the top rests this far below it.
+    var topRoom: CGFloat = 0
     @State private var position = ScrollPosition(idType: UUID.self)
     @State private var scrollState = ThreadScrollState()
     @State private var place = ThreadPlace()
@@ -539,6 +541,8 @@ struct ThreadView: View {
                     #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
         }
+        // The scroll's own safe area: a jump to a turn, the pinned turn's height and the held place all count it already.
+        .safeAreaPadding(.top, topRoom)
         // Margins, not padding: a scroll to a turn centers it across too, and uneven padding would shift the thread sideways.
         .contentMargins(.leading, catalog.number("thread.gutter"), for: .scrollContent)
         .contentMargins(

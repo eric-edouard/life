@@ -172,7 +172,6 @@ class MacPasswordTest {
         assertEquals(listOf("Run"), passcodePrompts)
         assertTrue(biometricPrompts.isEmpty())
         assertFalse(passwords.isKept(link))
-        assertFalse(passwords.isKeptAny)
         assertEquals(null, key.key)
     }
 
@@ -195,7 +194,6 @@ class MacPasswordTest {
         // Unpaired (`keeping = null`): everything goes and Keystore alias is deleted.
         passwords.sweep(keeping = null)
         assertFalse(passwords.isKept(link))
-        assertFalse(passwords.isKeptAny)
         assertEquals(null, key.key)
     }
 
@@ -240,6 +238,17 @@ class MacPasswordTest {
 
         biometry = false
         assertFalse(passwords.keep("nope", link = other, reason = "Save"))
+        assertFalse(passwords.isKept(other))
+    }
+
+    @Test fun tamperedLinkInStoredJsonFailsAadAndDeletesEntry() = runBlocking {
+        val passwords = store()
+        passwords.approve(typed = "kept-pass", link = link, reason = "Run") { MacPassword.Verdict.Accepted }
+        val raw = checkNotNull(prefs.getString("macPasswords", null))
+        assertTrue(raw.contains(link))
+        prefs.edit().putString("macPasswords", raw.replace(link, other)).commit()
+
+        assertEquals(MacPassword.Kept.Gone, passwords.kept(other, "Run"))
         assertFalse(passwords.isKept(other))
     }
 }

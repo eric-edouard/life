@@ -157,7 +157,7 @@ fun AdminForm(
                 )
             }
             Pill(
-                label = "Run once",
+                text = "Run once",
                 primary = true,
                 modifier = Modifier.fillMaxWidth().alpha(if (canRun) 1f else 0.4f),
                 onClick = ::submit,
