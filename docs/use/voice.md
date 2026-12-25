@@ -49,7 +49,7 @@ pendant, on your own. When it reaches the computer, usually in about a minute, p
 
 Life acts on “Hey Life” only in your voice, so until your voice is set up it answers each one with
 **Life doesn’t know your voice yet** and says where to teach it: Life’s setup on your computer, or
-**Settings → Pendant → Hey Life** on iPhone.
+**Settings → Pendant → Hey Life** on your phone.
 Closing it during setup returns you to the same page. You can try again if you haven’t saved a profile.
 
 On your iPhone:

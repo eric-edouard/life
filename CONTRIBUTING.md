@@ -3,6 +3,7 @@
 Windows and macOS are first-class hosts. For a shared host change, exercise the common behavior and check each
 platform's setup, permissions and restart behavior where affected. Say which checks ran on which platform and what
 still needs a real installation. See the [pilot checklist](docs/plans/2026-12-06-pilot-go-live-checklist.md).
+iOS and Android are first-class phone apps: user-facing phone work ships on both platforms together (or states an explicit owner-approved platform difference).
 
 [How code moves](docs/workflow.md) maps the whole path and its priorities in diagrams. Use your own editor, agent and review process. Start with [Life’s boundaries](AGENTS.md#boundaries) and the instructions in the area you change. Work outside the running checkout. Use only synthetic fixtures. Never bring personal data, account tokens or signing keys into a development environment.
 

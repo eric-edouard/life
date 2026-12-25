@@ -25,8 +25,9 @@ In this order: each one makes the next one simpler.
 
 ## The pilot
 
-Windows and macOS are first-class hosts. Pair either [a Windows PC](use/windows.md) or
-[a Mac](use/install.md#on-your-mac) with [Life on iPhone](use/install.md#on-your-iphone).
+Windows and macOS are first-class hosts; iOS and Android are first-class phone apps. Pair either
+[a Windows PC](use/windows.md) or [a Mac](use/install.md#on-your-mac) with
+[Life on iPhone](use/install.md#on-your-iphone) or [Life on Android](use/android.md).
 Track installation, provider sign-in, pairing and restart separately on each host in the
 [pilot checklist](plans/2026-12-06-pilot-go-live-checklist.md).
 
