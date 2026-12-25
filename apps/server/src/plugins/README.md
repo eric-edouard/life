@@ -15,8 +15,18 @@ Each plugin lives in its own immediate subdirectory named after its `PluginId`:
 | File | What it does |
 | --- | --- |
 | `contract.ts` | `PluginManifest` schema, `PluginSource`, and `LifePlugin` interface. |
+| `plugin-state.ts` | Persists `<pluginsDir>/state.json` (`disabled` list), inspects installed plugins without executing them, and handles local install/enable/disable/remove. |
 | `plugin-process.ts` | Out-of-process stdio JSON-RPC 2.0 host with scrubbed `env`, `command[0]` confinement, per-call timeouts, and sync-safe `source` cache. |
-| `loader.ts` | Scans `$LIFE_STATE_DIR/plugins`, enforces path containment, dispatches ESM vs subprocess plugins, registers capabilities, and exports `closePlugins()`. |
+| `loader.ts` | Scans `$LIFE_STATE_DIR/plugins`, skips disabled plugins, enforces path containment, dispatches ESM vs subprocess plugins, registers capabilities, and exports `closePlugins()`. |
+
+## CLI
+
+Owner-only lifecycle commands (`plugin` write verbs are in `OWNER_WRITES`, refused under registered agents):
+
+- `bun life plugin list` / `bun life plugin status` — lists installed plugins (id, mode, enabled/disabled, declared permissions).
+- `bun life plugin install <path> [--force]` — validates and copies a local plugin directory into `$LIFE_STATE_DIR/plugins/<id>`.
+- `bun life plugin enable <id>` / `bun life plugin disable <id>` — toggles a plugin in `state.json`.
+- `bun life plugin remove <id> [--purge-data]` — removes the plugin folder and optionally deletes `$LIFE_STATE_DIR/plugin-data/<id>`.
 
 ## Security boundary
 

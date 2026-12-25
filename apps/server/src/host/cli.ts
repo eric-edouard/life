@@ -52,6 +52,7 @@ import { buildInstructionsCommand } from "./commands/instructions-command";
 import { buildMemoryCommand } from "./commands/memory-command";
 import { buildMoveCommand } from "./commands/move-command";
 import { buildPeerCommand } from "./commands/peer-command";
+import { buildPluginCommand } from "./commands/plugin-command";
 import { buildSettingsCommand } from "./commands/settings-command";
 import { buildSignInCommand } from "./commands/sign-in-command";
 import { buildVoiceCommand, voiceCommand } from "./commands/voice-command";
@@ -295,6 +296,7 @@ export function buildProgram(
     buildMoveCommand,
     buildPairCommand,
     buildPeerCommand,
+    buildPluginCommand,
     buildSettingsCommand,
     buildSignInCommand,
     buildVoiceCommand,

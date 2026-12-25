@@ -25,6 +25,7 @@ import {
   PluginSourceKindSchema,
 } from "./contract";
 import { createSubprocessPlugin } from "./plugin-process";
+import { readPluginState } from "./plugin-state";
 
 const activeSubprocesses = new Set<{ close: () => void }>();
 let exitHookRegistered = false;
@@ -235,7 +236,15 @@ export async function loadPlugins(
     return { loaded, skipped: [{ dir, reason }] };
   }
 
+  const disabled = new Set(readPluginState(dir).disabled);
+
   for (const dirName of dirs) {
+    if (disabled.has(dirName)) {
+      const reason = "disabled";
+      log("plugins.skip", { dir: dirName, reason });
+      skipped.push({ dir: dirName, reason });
+      continue;
+    }
     try {
       loaded.push(await loadOnePlugin(dir, dirName));
     } catch (error) {
