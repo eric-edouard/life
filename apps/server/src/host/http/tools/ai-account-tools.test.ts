@@ -10,19 +10,28 @@ import * as setup from "../../connector/provider-setup-call";
 import * as changes from "../../health/owner-changes";
 import { OWNER_CHANGES } from "../../health/owner-changes";
 
-const Answer = z.object({
-  result: z.object({
-    content: z.array(z.object({ text: z.string() })),
-    isError: z.boolean(),
+const Answer = z.union([
+  z.object({
+    result: z.object({
+      content: z.array(z.object({ text: z.string() })),
+      isError: z.boolean(),
+    }),
   }),
-});
+  z.object({ error: z.object({ message: z.string() }) }),
+]);
 const call = async (bearer: string, args: object) => {
   const response = await rpc(bearer, "tools/call", {
     arguments: args,
     name: "change_ai_account",
   });
-  const { result } = Answer.parse(response.json);
-  return { isError: result.isError, text: result.content[0]?.text ?? "" };
+  const answer = Answer.parse(response.json);
+  if ("error" in answer) {
+    return { isError: true, text: answer.error.message };
+  }
+  return {
+    isError: answer.result.isError,
+    text: answer.result.content[0]?.text ?? "",
+  };
 };
 const phone = () =>
   token({ agent: undefined, client_id: "phone", phone: true });

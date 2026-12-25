@@ -34,14 +34,26 @@ test("read_people_and_organizations' page tells only of the parts whose add-on i
   }
 });
 
-test("each tool's description stays within 600 characters, all within 16,000, and `fetch` opens the tool page of each tool that has one", async () => {
+test("each tool's description stays within 600 characters, all within 16,000, no {{owner}} leaks, and `fetch` opens the tool page of each tool that has one", async () => {
   const bearer = await token();
+  const phoneBearer = await token({
+    agent: undefined,
+    client_id: "phone",
+    phone: true,
+  });
   const { json } = await rpc(bearer, "tools/list");
+  const { json: phoneJson } = await rpc(phoneBearer, "tools/list");
   const tools: Tool[] = json.result.tools;
+  const phoneTools: Tool[] = phoneJson.result.tools;
+  expect(phoneTools.length).toBeGreaterThan(tools.length);
+  for (const list of [tools, phoneTools]) {
+    const said = list.map((t) => t.description ?? "");
+    expect(Math.max(...said.map((d) => d.length))).toBeLessThanOrEqual(600);
+    expect(said.join("")).not.toContain("{{owner}}");
+  }
   const said = tools.map((t) => t.description ?? "");
-  expect(Math.max(...said.map((d) => d.length))).toBeLessThanOrEqual(600);
   // 16,000 since the tool clarity pass (19 Dec 2026): each line says when to use it over its neighbor and what it
-  // changes; the detail moved to tool pages, and the workers' and readers' listings fell by 7,000 characters.
+  // changes; the detail moved to tool pages, and phone-only RPCs stay off non-phone listings.
   expect(said.join("").length).toBeLessThanOrEqual(16_000);
   for (const id of new Set(said.join(" ").match(/ask\/(card|options)/g))) {
     expect(readAskPage(id), id).toBeTruthy();
@@ -50,15 +62,22 @@ test("each tool's description stays within 600 characters, all within 16,000, an
   expect(paged.length).toBeGreaterThan(15);
   const missed = await Promise.all(
     paged.map(async (t) => {
-      const { json: r } = await rpc(bearer, "tools/call", {
+      const { json: r } = await rpc(phoneBearer, "tools/call", {
         arguments: { id: `ask/${t.name}` },
         name: "fetch",
       });
-      return r.result.content[0].text.includes("no page ask/") ? [t.name] : [];
+      const text: string = r.result.content[0].text;
+      if (text.includes("no page ask/")) {
+        return [`missing:${t.name}`];
+      }
+      if (text.includes("{{owner}}")) {
+        return [`template-leak:${t.name}`];
+      }
+      return [];
     })
   );
   expect(missed.flat()).toEqual([]);
-  // A reads-only server holds only its reads' pages.
+  // A reads-only server holds only its reads' pages and omits connector write instructions.
   const reads = buildServer("reads");
   expect(reads.pages.get("read_pending_owner_requests")).toBeTruthy();
   expect(reads.pages.get("correct_memory")).toBeUndefined();

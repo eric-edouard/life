@@ -445,6 +445,7 @@ export function messagingToolsOf(
       isHisOnly: true,
       isOffered,
       name: "act_in_chat",
+      phoneOnly: true,
       run: (a, caller) =>
         actInChatByHisWord(a, {
           clientId: caller.reader.kind === "app" ? caller.reader.clientId : "",
@@ -463,6 +464,7 @@ export function messagingToolsOf(
       input: PhoneNetworkReconnect,
       isHisOnly: true,
       name: "reconnect_messaging_network",
+      phoneOnly: true,
       run: (a, caller) =>
         reconnect(a, { isHisPhone: caller.isHisPhone === true }, caller.report),
       says: "Connects a messaging app from his phone.",

@@ -11,7 +11,7 @@ import { connector, connectorOrigin } from "../connector/connector-http";
 import type { Admitted } from "./auth";
 import { SCOPES } from "./auth";
 import type { LifeServer } from "./mcp-tool";
-import { lifeServerOf, tool } from "./mcp-tool";
+import { isPhoneAuth, lifeServerOf, tool } from "./mcp-tool";
 import { AGENT_TOOLS } from "./tools/agent-tools";
 import { AI_ACCOUNT_TOOLS } from "./tools/ai-account-tools";
 import { APPOINTMENT_TOOLS } from "./tools/appointment-tools";
@@ -68,13 +68,19 @@ export const CONNECTOR_TOOLS = [
 // At most 512 characters (OpenAI's guidance; a test checks it): the rules every tool shares, said once.
 const instructions = () => briefText("connector-instructions.v4");
 
+export interface BuildServerOptions {
+  excludeTools?: readonly string[];
+  isPhone?: boolean;
+}
+
 /**
  * The connector's tools, without its transport or auth: `createMcp` serves it over HTTP; `reads`: only the
  * tools that read are registered, none that writes or acts, served by the agent tool server (`/reads/<agt_…>`) to every agent
  * session of his own Life (`isReadingThisLife`).
  */
 export function buildServer(
-  mode: "connector" | "reads" = "connector"
+  mode: "connector" | "reads" = "connector",
+  options?: BuildServerOptions
 ): LifeServer {
   // For registered agents (reads only) the connector may be off: no icons.
   const origin = connectorOrigin();
@@ -101,10 +107,16 @@ export function buildServer(
     {
       // Each request builds its own server: the list never changes under one, so no client is told to keep listening.
       capabilities: { tools: { listChanged: false } },
-      instructions: instructions(),
+      ...(mode === "connector" ? { instructions: instructions() } : {}),
     }
   );
   const server = lifeServerOf(mode, mcp);
+  if (options?.isPhone !== undefined) {
+    server.isPhone = options.isPhone;
+  }
+  if (options?.excludeTools?.length) {
+    server.excludeTools = new Set(options.excludeTools);
+  }
   for (const t of CONNECTOR_TOOLS) {
     tool(server, t);
   }
@@ -362,9 +374,15 @@ export async function maybeGzipMcpResponse(
 export function createMcp(issuer: string) {
   const { resource } = connector();
   // The SDK's own rejections (a request it refuses before any handler) are logged by their class: its text can quote the request.
-  const handler = createMcpHandler(() => buildServer().mcp, {
-    onerror: () => log("mcp.call", { error: true, refused: "rejected" }),
-  });
+  const onerror = () => log("mcp.call", { error: true, refused: "rejected" });
+  const phoneHandler = createMcpHandler(
+    () => buildServer("connector", { isPhone: true }).mcp,
+    { onerror }
+  );
+  const appHandler = createMcpHandler(
+    () => buildServer("connector", { isPhone: false }).mcp,
+    { onerror }
+  );
   const resourceMetadata = () =>
     Response.json({
       authorization_servers: [issuer],
@@ -375,11 +393,13 @@ export function createMcp(issuer: string) {
   const app = new Hono<Admitted>()
     .all("/mcp", async (c) => {
       const req = c.req.raw;
+      const auth = c.get("auth");
       // A call may run for minutes (Ask Life's turn): Bun's longest idle wait, not its 10 s default.
       (c.env as Bun.Server<undefined> | undefined)?.timeout(req, 255);
+      const handler = isPhoneAuth(auth) ? phoneHandler : appHandler;
       return await maybeGzipMcpResponse(
         req,
-        await handler.fetch(req, { authInfo: c.get("auth") })
+        await handler.fetch(req, { authInfo: auth })
       );
     })
     .all("/.well-known/oauth-protected-resource", resourceMetadata)

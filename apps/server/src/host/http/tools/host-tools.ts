@@ -23,6 +23,7 @@ export const SLEEP_HOST = connectorTool({
   }),
   isHisOnly: true,
   name: "sleep_host",
+  phoneOnly: true,
   run: async (
     _args: { confirmed: true },
     caller: Caller<LifeServer>

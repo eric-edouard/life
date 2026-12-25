@@ -100,12 +100,14 @@ export interface ToolDefinition<S extends z.ZodObject> {
 
 /** One of the connector's tools (`host/http/tools/`), whatever its input: `surfaces`, the servers it is on (`reads`: a read alone). */
 export interface ConnectorTool extends ToolDefinition<z.ZodObject> {
+  /** Registered only on phone-authenticated connector sessions (`isPhone !== false`). */
+  phoneOnly?: true;
   surfaces: readonly ("connector" | "reads")[];
 }
 
 /** `def` as its family lists it, its `run` typed by its own `input`. */
 export const connectorTool = <S extends z.ZodObject>(
-  def: ToolDefinition<S> & Pick<ConnectorTool, "surfaces">
+  def: ToolDefinition<S> & Pick<ConnectorTool, "phoneOnly" | "surfaces">
 ): ConnectorTool => def;
 
 const respond = (body: string, isError: boolean, refusal?: RefusalKind) => ({
@@ -421,11 +423,12 @@ export const callerOf = (auth?: AuthInfo, reader = readerOf(auth)) => ({
 });
 export const agentIn = (auth?: AuthInfo) =>
   typeof auth?.extra?.agent === "string" ? auth.extra.agent : undefined;
+/** Whether `auth` proves his phone's Life app (`phone` claim and no agent claim). Nothing else sets it. */
+export const isPhoneAuth = (auth?: AuthInfo) =>
+  auth?.extra?.phone === true && agentIn(auth) === undefined;
 /** Whether a call is his phone's Life app: the `phone` claim (`auth.ts`, a native QR-only proof or existing Mac-link proof) and no agent, on the connector. Nothing else sets it. */
 export const phoneIn = (server: LifeServer, auth?: AuthInfo) =>
-  server.mode === "connector" &&
-  auth?.extra?.phone === true &&
-  agentIn(auth) === undefined;
+  server.mode === "connector" && isPhoneAuth(auth);
 /**
  * Who a call's answer is handed to: the agent its grant claims or the agent tool server authenticated (a registered agent call’s `extra.agent`,
  * a reads call’s `extra.readsFor`, which no guard reads), else the OAuth client's app. None is `owner` until pairing
@@ -527,8 +530,12 @@ export const compiledToolOf = <S extends z.ZodObject>({
  * its description, so a client loads it only for a tool it uses.
  */
 export interface LifeServer {
+  /** Tools omitted when building a narrowed server (e.g. narrow `/reads` roles). */
+  excludeTools?: ReadonlySet<string>;
   /** Serves the main session, whose own conversation his Ask Life thread is. */
   isMainSession?: true;
+  /** False on non-phone connector sessions so `phoneOnly` tools stay off `tools/list`. */
+  isPhone?: boolean;
   spokenEvidence?: FetchOptions["spokenEvidence"];
   mcp: McpServer;
   mode: "connector" | "registered-agent-tools" | "reads";
@@ -593,7 +600,8 @@ const pageArgsOf = (
  */
 export function tool<S extends z.ZodObject>(
   server: LifeServer,
-  def: ToolDefinition<S> & Partial<Pick<ConnectorTool, "surfaces">>
+  def: ToolDefinition<S> &
+    Partial<Pick<ConnectorTool, "phoneOnly" | "surfaces">>
 ) {
   const {
     access,
@@ -601,6 +609,7 @@ export function tool<S extends z.ZodObject>(
     isHisOnly,
     isOffered,
     name,
+    phoneOnly,
     says: description,
     surfaces,
   } = def;
@@ -608,7 +617,12 @@ export function tool<S extends z.ZodObject>(
   if (access !== "read" && on.includes("reads")) {
     throw new Error(`${name} is not a read: never on the reads-only server.`);
   }
-  if (!on.includes(server.mode) || isOffered?.() === false) {
+  if (
+    !on.includes(server.mode) ||
+    isOffered?.() === false ||
+    (phoneOnly === true && server.isPhone === false) ||
+    server.excludeTools?.has(name) === true
+  ) {
     return;
   }
   const annotations = ANNOTATIONS[access];

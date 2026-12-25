@@ -63,6 +63,14 @@ function roleLineOf(
     : "";
 }
 
+/** System/design reads omitted from narrow roles (`reminders`, `peers`) so their `/reads` stays focused. */
+const NARROW_ROLE_EXCLUDED_READS = [
+  "read_design_catalog",
+  "read_processing_runs",
+  "read_memory_changes",
+  "read_system_resource_samples",
+] as const;
+
 /**
  * The connector's reads agent `id` gets beside its agent tool server (`/reads/<agt_…>`): `buildServer("reads")`, with the tool
  * pages of every tool its role holds (its turn's, `grant`), which its agent tool server points to (`registeredAgentToolServer`).
@@ -72,8 +80,13 @@ export function readsServerOf(
   id: string,
   grant?: TurnCredentialGrant
 ) {
-  const server = buildServer("reads");
   const role = agentToolRoleOf(agentOf(agentService.db, id), grant?.power);
+  const server = buildServer(
+    "reads",
+    role === "reminders" || role === "peers"
+      ? { excludeTools: NARROW_ROLE_EXCLUDED_READS }
+      : undefined
+  );
   if (role === "main") {
     server.isMainSession = true;
     server.spokenEvidence = (conversation, refs) =>

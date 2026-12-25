@@ -51,7 +51,7 @@ const agent = (brief = "Test brief: a made-up bakery's order"): string => {
 };
 
 /** The one agent of a standing role (`one_agent_per_role`), made once. */
-const ofRole = (role: "main") => {
+const ofRole = (role: "main" | "peers" | "reminders") => {
   const held = agentInRole(service.db, role)?.id;
   if (held !== undefined && held !== "") {
     return held;
@@ -114,11 +114,14 @@ const ConnectorToolsResponse = z.object({
 // on its reads, and a Life tool it is shown but cannot call is named only to say who does that (the reviewed list
 // below), never as a step for it to take.
 const NAMED_FOR_ANOTHER_ROLE = [
+  "main: ask/draft names read_events_since_cursor",
   "main: ask/read_matters names read_people_and_organization_pictures",
   "main: ask/read_pending_owner_requests names answer_request_for_owner",
   "main: ask/read_people_and_organizations names answer_request_for_owner",
   "main: ask/submit_request_for_owner names read_contested_request",
+  "main: ask/submit_request_for_owner names read_events_since_cursor",
   "main: read_pending_owner_requests names answer_request_for_owner",
+  "reader: ask/draft names read_events_since_cursor",
   "reader: ask/read_instructions names apply_owner_instruction",
   "reader: ask/read_instructions names delete_from_memory",
   "reader: ask/read_matters names read_people_and_organization_pictures",
@@ -130,10 +133,12 @@ const NAMED_FOR_ANOTHER_ROLE = [
   "reader: ask/read_settings names open_mac_setup_step",
   "reader: ask/read_settings names revoke_paired_app",
   "reader: ask/submit_request_for_owner names read_contested_request",
+  "reader: ask/submit_request_for_owner names read_events_since_cursor",
   "reader: read_life_calendar_appointment names remove_or_restore_life_appointment",
   "reader: read_open_todo_items names change_todo_item",
   "reader: read_pending_owner_requests names answer_request_for_owner",
   "worker: ask/change_setting names apply_owner_instruction",
+  "worker: ask/draft names read_events_since_cursor",
   "worker: ask/read_instructions names apply_owner_instruction",
   "worker: ask/read_instructions names delete_from_memory",
   "worker: ask/read_matters names read_people_and_organization_pictures",
@@ -143,6 +148,7 @@ const NAMED_FOR_ANOTHER_ROLE = [
   "worker: ask/read_registered_agents names change_registered_agent",
   "worker: ask/read_settings names open_mac_setup_step",
   "worker: ask/read_settings names revoke_paired_app",
+  "worker: ask/submit_request_for_owner names read_events_since_cursor",
   "worker: read_life_calendar_appointment names remove_or_restore_life_appointment",
   "worker: read_open_todo_items names change_todo_item",
   "worker: read_pending_owner_requests names answer_request_for_owner",
@@ -357,6 +363,30 @@ test("each role's agent tool server lists its own tools alone, within its descri
     const sizes = tools.map((t) => t.description.length);
     expect(Math.max(...sizes)).toBeLessThanOrEqual(longest);
     expect(sizes.reduce((n, size) => n + size, 0)).toBeLessThanOrEqual(total);
+    expect(tools.map((t) => t.description).join("")).not.toContain("{{owner}}");
+  }
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  try {
+    for (const narrow of ["reminders", "peers"] as const) {
+      const readNames = new Set(
+        (await readsListOf(ofRole(narrow), "reads")).map((t) => t.name)
+      );
+      for (const omitted of [
+        "read_agent_work",
+        "read_design_catalog",
+        "read_events_since_cursor",
+        "read_memory_changes",
+        "read_processing_runs",
+        "read_system_resource_samples",
+      ]) {
+        expect(
+          readNames.has(omitted),
+          `${narrow} /reads omits ${omitted}`
+        ).toBe(false);
+      }
+    }
+  } finally {
+    own.mockRestore();
   }
 });
 

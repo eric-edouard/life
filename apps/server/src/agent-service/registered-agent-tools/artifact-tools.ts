@@ -214,7 +214,7 @@ export function artifactToolsOf(
       name: "read_web_pages",
       run: () => ({ ...readArtifactCapabilities() }),
       says: [
-        "Read the owner's web page defaults, recent drafts and what is public now, before `create_web_page_draft`.",
+        "Read the owner's web page defaults, recent drafts, and what is public now.",
         "Returns `preferences` (`useLifeTheme`, `footer`, `themeSwitch`), `recentDrafts`, and `published`: every public page with its `url` and the revision it shows (`url` null: the address or the connector is off). `transport.webAddress` with `connectorOn` is where pages are published.",
       ],
     }),
@@ -250,7 +250,7 @@ export function artifactToolsOf(
         }
       },
       says: [
-        "Store a private draft of a web page (`markdown` or `html`; `life:artifact:<id>/<rev>`), then `publish_web_page` when the owner asked for a page. Making a page takes minutes: the main session hands it to a worker, which publishes it too, and does only a quick fix itself. Before writing `html`, read Life's `frontend-design` skill, unless the owner asked for another skill or look.",
+        "Store a private draft of a web page (`markdown` or `html`; `life:artifact:<id>/<rev>`), then `publish_web_page` if the owner asked to publish it. Life's `frontend-design` skill is available as a reference for `html` pages when the owner has not asked for another look.",
         [
           `Looks: the owner's own words and standing instructions win over the skill (\`${lifeSkillFileOf("frontend-design")}\`) and over this. Design for this very subject, from a phone's width up, in light and dark, by touch and by keyboard. Life's own look is the ground to start from (its colours, type and spacing as CSS variables, body padding, headings, links, tables): keep its calm where the subject asks for nothing else, and override what the design does not want, like the padding on a full-bleed page or a game that must fit the screen. Life adds the footer after the page, its mark included: never draw another, and leave it room.`,
           "Use the project's own brand when the page is for one of the owner's projects, with `useLifeTheme` off in `style`. `style` changes this page only, never the owner's defaults.",

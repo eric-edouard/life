@@ -9,18 +9,24 @@ import { expectWire } from "../../../test-data/connector/wire-fixture";
 import { OWNER_CHANGES } from "../../health/owner-changes";
 import { hostPlatform } from "../../platform/host-platform";
 
-const Answer = z.object({
-  result: z.object({
-    content: z.array(z.object({ text: z.string() })),
-    isError: z.boolean(),
+const Answer = z.union([
+  z.object({
+    result: z.object({
+      content: z.array(z.object({ text: z.string() })),
+      isError: z.boolean(),
+    }),
   }),
-});
+  z.object({ error: z.object({ message: z.string() }) }),
+]);
 const call = async (bearer: string, args: object) => {
   const response = await rpc(bearer, "tools/call", {
     arguments: args,
     name: "sleep_host",
   });
   const answer = Answer.parse(response.json);
+  if ("error" in answer) {
+    return { isError: true, text: answer.error.message };
+  }
   return {
     isError: answer.result.isError,
     text: answer.result.content[0]?.text,
