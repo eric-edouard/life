@@ -7,6 +7,7 @@ import {
   iconOf,
   spinner,
 } from "./overview-draw.js";
+import { SCREEN_CONTROL } from "./overview-screen.js";
 
 // One node opened, over the map's far side: how it is, what it holds, and the one thing he can do about it. And the
 // import of an assistant's export, which says what is in the file before anything is read.
@@ -66,8 +67,12 @@ function accountBar({ isAgents, left, level, name, use, words }) {
   );
 }
 
-/** @param {OverviewControl} control @param {Work} work @param {{ act: (does: OverviewAction) => void, choose: (choice: Choice) => void }} given */
-function controlOf(control, work, { act, choose }) {
+/** `openScreen`: to what is one level under it. `isUnderItsName`: its name is the page's title, so the row says how it is. @param {OverviewControl} control @param {Work} work @param {{ act: (does: OverviewAction) => void, choose: (choice: Choice) => void, isUnderItsName?: boolean, openScreen?: () => void }} given */
+export function controlOf(
+  control,
+  work,
+  { act, choose, isUnderItsName = false, openScreen }
+) {
   const { choices, detail, fix, label, look } = control;
   const isBusy = work.busy !== undefined && work.canPressAgain !== true;
   const now =
@@ -160,12 +165,26 @@ function controlOf(control, work, { act, choose }) {
   return h(
     "li",
     { class: "control", "data-control": control.id, "data-look": look },
-    h("div", { class: "pair" }, h("span", {}, label), ...parts),
-    (detail !== null || fix !== null) &&
+    h(
+      "div",
+      { class: "pair" },
+      isUnderItsName
+        ? h("span", {}, detail ?? (now === "on" ? "On" : "Off"))
+        : openScreen && control.id === SCREEN_CONTROL
+          ? h(
+              "button",
+              { class: "deeper", click: openScreen, type: "button" },
+              label,
+              glyph("deeper", 12)
+            )
+          : h("span", {}, label),
+      ...parts
+    ),
+    ((detail !== null && !isUnderItsName) || fix !== null) &&
       h(
         "div",
         { class: "pair small" },
-        h("span", {}, detail ?? ""),
+        h("span", {}, isUnderItsName ? "" : (detail ?? "")),
         fix &&
           h(
             "button",
@@ -217,8 +236,8 @@ export function askFirst({ button, title, words }) {
   });
 }
 
-/** @param {{ act: (does?: OverviewAction) => void, choose: (choice: Choice) => void, close: () => void, node: OverviewNode, work: Work }} given */
-export function detailOf({ act, choose, close, node, work }) {
+/** @param {{ act: (does?: OverviewAction) => void, choose: (choice: Choice) => void, close: () => void, node: OverviewNode, openScreen: () => void, work: Work }} given */
+export function detailOf({ act, choose, close, node, openScreen, work }) {
   const isBad =
     work.busy === undefined &&
     (work.problem !== undefined || node.health === "broken");
@@ -272,7 +291,9 @@ export function detailOf({ act, choose, close, node, work }) {
       h(
         "ul",
         { class: "controls" },
-        ...node.controls.map((one) => controlOf(one, work, { act, choose }))
+        ...node.controls.map((one) =>
+          controlOf(one, work, { act, choose, openScreen })
+        )
       ),
     node.recentTitle !== null &&
       node.recent.length > 0 &&

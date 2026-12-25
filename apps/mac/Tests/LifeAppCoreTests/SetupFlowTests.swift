@@ -777,7 +777,7 @@ func replayEverySetupPage() async throws {
     #expect(setup.step == .computer)
     setup.begin()
     #expect(setup.step == .computerScreen)
-    await setup.leaveScreenOff()
+    for _ in ScreenUse.allCases { await setup.leaveScreenOff() }
     #expect(setup.step == .you)
     setup.name = "Sample Owner"
     #expect(setup.youAnswer != nil)

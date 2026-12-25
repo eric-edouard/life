@@ -34,6 +34,11 @@ declare module "*/overview-panel.js" {
   export default path;
 }
 
+declare module "*/overview-screen.js" {
+  const path: string;
+  export default path;
+}
+
 declare module "*/overview-settings.js" {
   const path: string;
   export default path;

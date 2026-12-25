@@ -1,5 +1,6 @@
 // DOM wiring, click/answer dispatch, and agent-account tap handlers for the Windows setup page (`setup.js`).
 
+import pageNow from "../page-clock.js";
 import {
   AGENTS,
   defaultBackupModelOf,
@@ -23,7 +24,6 @@ import {
   invalidPhone,
   isBackupSet,
   isKeyUnread,
-  pageNow,
   progressOf,
 } from "./setup-steps.js";
 

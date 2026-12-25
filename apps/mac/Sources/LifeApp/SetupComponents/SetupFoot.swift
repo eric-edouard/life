@@ -56,11 +56,19 @@ struct SetupFoot: View {
             if setup.step == .voice, let quiet = setup.voiceQuietAnswer {
                 QuietChip(words: quiet) { setup.leaveVoiceScreen() }.disabled(setup.voice.isSaving)
             }
+            // macOS still keeps the screen: the only ways on are "Not now" and its pane again.
+            if setup.step == .computerScreen, setup.refusedPart == .screen {
+                Chip(words: "Open again", act: openScreenAgain)
+            }
             if let answer {
                 Button(answer, action: act).buttonStyle(CreamButton()).disabled(!isAnswerOn)
             }
         }
         .padding(.top, Brand.Spacing.m)
+    }
+
+    private func openScreenAgain() {
+        Task { await setup.ask(.screen) }
     }
 
     private func leaveScreenOff() {

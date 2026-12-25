@@ -111,6 +111,7 @@ import com.ericedouard.life.settings.phone.HeartbeatSchedule
 import com.ericedouard.life.settings.phone.LatestTurnsAPI
 import com.ericedouard.life.settings.phone.PhoneProgressReporter
 import com.ericedouard.life.settings.phone.SettingsStore
+import com.ericedouard.life.settings.phone.ScreenTodayModel
 import com.ericedouard.life.settings.phone.SleepChoices
 import com.ericedouard.life.settings.phone.VoiceReportAPI
 import com.ericedouard.life.settings.privacy.BackupKeys
@@ -388,6 +389,7 @@ class Store(private val context: Context) {
     val aiAccounts by lazy { AiAccountActs(::api, settingsModel, scope) }
     val memorySwitch by lazy { SettingSwitch(settingsModel, scope, SettingsMap.MEMORY_AI) }
     val sleepChoices by lazy { SleepChoices(settingsModel, scope) }
+    val screenToday by lazy { ScreenTodayModel(::api, settingsModel, scope) }
     val profileChanges by lazy { ProfileChanges(settingsModel, scope) }
     val pairedApps by lazy { PairedApps(settingsModel, scope) { pairing.load()?.endpoint?.clientId } }
 

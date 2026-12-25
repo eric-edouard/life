@@ -1,4 +1,5 @@
 import AppKit
+import Foundation
 import LifeAppCore
 import Testing
 @testable import LifeApp
@@ -9,67 +10,67 @@ import Testing
 internal struct SetupComputerScreenRenderedUITests {
     @MainActor
     private final class MadeUpMac {
-        var isChosen: Bool?
+        var settings: [String: [String: Bool]] = [:]
         var access: [String: String] = [
             "screen_recording": "needed", "microphone": "needed", "accessibility": "needed",
         ]
 
         func answer(_ args: [String]) -> SetupHost.Ran {
-            if args.starts(with: ["settings", "set", "host.screenOnPhone"]) { isChosen = args[3] == "true" }
-            if args == ["settings"] {
-                let host: String = isChosen.map { "\"screenOnPhone\":\($0)" } ?? ""
-                return (0, "{\"sources\":[],\"host\":{\(host)}}", "")
+            if args.starts(with: ["settings", "set"]), args.count > 3 {
+                let key: [String] = args[2].split(separator: ".").map(String.init)
+                if key.count == 2 { settings[key[0], default: [:]][key[1]] = args[3] == "true" }
             }
-            if args == ["computer-screen", "status"] {
-                let read: String = access.map { "\"\($0.key)\":\"\($0.value)\"" }.joined(separator: ",")
-                return (0, "{\(read)}", "")
-            }
+            if args == ["settings"] { return (0, json(settings), "") }
+            if args == ["computer-screen", "status"] { return (0, json(access), "") }
             return (0, "{}", "")
+        }
+
+        private func json(_ value: some Encodable) -> String {
+            guard let data: Data = try? JSONEncoder().encode(value) else { return "{}" }
+            return String(bytes: data, encoding: .utf8) ?? "{}"
         }
     }
 
-    @Test("rendered-computer-screen: first look, waiting, one refused, everything on")
+    @Test("rendered-computer-screen: each use, macOS asked, the microphone refused, everything on")
     internal func everyState() async throws {
         let mac: MadeUpMac = .init()
         let page: Page = try .init(
             info: ["started": false, "fullDiskAccess": true], step: .computerScreen, run: { mac.answer($0) })
         defer { page.close() }
-        await page.show { page.says("Let your computer reach you") }
-        for line in [
-            "Let your computer reach you", "Screen and computer sound", "Microphone", "Control",
-            "Only your phone can see your screen.",
-        ] {
-            #expect(page.says(line), "\(line)")
-        }
+        await page.show { page.says("Find anything you saw") }
+        #expect(page.says("Password managers are never read.") && !page.says("Remember your calls"))
         #expect(page.button("Turn it on") != nil && page.button("Not now") != nil && page.button("Open again") == nil)
-        try await page.capture("mac-computer-screen-1-first")
+        try await page.capture("mac-computer-screen-1-find")
 
         await page.setup.answerScreen()
-        await page.settle { page.says("Waiting for you to allow Life…") }
-        #expect(page.button("Open again") != nil && page.button("Next: Microphone") != nil)
-        try await page.capture("mac-computer-screen-2-waiting")
+        await page.settle { page.says("Turn on Life in the list") }
+        #expect(page.button("Open again") != nil && page.button("Not now") != nil && page.button("Turn it on") == nil)
+        try await page.capture("mac-computer-screen-2-macos-asks")
 
         mac.access["screen_recording"] = "done"
         await page.setup.refresh()
         await page.setup.answerScreen()
-        await page.setup.answerScreen()
-        mac.access["accessibility"] = "done"
-        await page.setup.refresh()
-        await page.settle { page.button("Continue") != nil }
-        #expect(page.says("Off: only the other side of a call is remembered") && page.button("Not now") == nil)
-        try await page.capture("mac-computer-screen-3-microphone-refused")
+        await page.settle { page.says("Remember your calls") }
+        #expect(page.button("Allow microphone") != nil && page.says("Telling them is up to you."))
+        try await page.capture("mac-computer-screen-3-calls")
 
-        mac.access["microphone"] = "done"
-        await page.setup.refresh()
-        await page.settle { !page.says("Off: ") }
-        #expect(!page.says("Off: ") && page.button("Open again") == nil)
-        try await page.capture("mac-computer-screen-4-on")
+        await page.setup.answerScreen()
+        await page.settle { page.says("The microphone is off for Life") }
+        #expect(page.button("Open again") != nil && page.button("Continue") != nil && page.button("Not now") == nil)
+        try await page.capture("mac-computer-screen-4-microphone-refused")
+
+        await page.setup.answerScreen()
+        await page.settle { page.says("Use this computer from your phone") }
+        #expect(page.button("Allow control") != nil && page.says("Only your phone can see your screen."))
+        try await page.capture("mac-computer-screen-5-phone")
     }
 
     @Test("rendered-computer-screen-alone: from his settings on a Mac already set up, it ends where it began")
     internal func openedAlone() async throws {
         let mac: MadeUpMac = .init()
-        mac.isChosen = true
+        mac.settings = [
+            "host": ["screenOnPhone": true], "screen": ["remembersWords": true], "voice": ["listensToCalls": true],
+        ]
         mac.access = ["screen_recording": "done", "microphone": "done", "accessibility": "done"]
         let page: Page = try .init(
             info: ["started": true, "fullDiskAccess": true], step: .computerScreen, run: { mac.answer($0) })
@@ -77,6 +78,6 @@ internal struct SetupComputerScreenRenderedUITests {
         await page.show { page.button("Done") != nil }
         #expect(page.button("Done") != nil && page.button("Continue") == nil)
         #expect(page.button("Not now") == nil && page.button("Back") == nil && !page.says("Step "))
-        try await page.capture("mac-computer-screen-5-alone")
+        try await page.capture("mac-computer-screen-6-alone")
     }
 }

@@ -32,5 +32,5 @@
   "apps/server/src/agent-service/wakes/steer-running-turns.ts:policy_violations:agent-service-sql:db.query": 1,
   "apps/server/src/agent-service/wakes/steer-running-turns.ts:policy_violations:agent-service-sql:db.transaction": 1,
   "apps/server/src/agent-service/contracts/wake-rule.ts:policy_violations:agent-service-sql:db.query": 1,
-  "apps/server/src/host/windows/setup/setup-steps.js:policy_violations:clock:Date.now": 1
+  "apps/server/src/host/windows/page-clock.js:policy_violations:clock:Date.now": 1
 }

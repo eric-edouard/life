@@ -69,7 +69,10 @@ public enum SettingsMap {
     /// Whether See my computer may open.
     public static let screenOnPhone = "host.screenOnPhone"
     /// What the computer's screen permission serves.
-    static let computerScreen = [screenOnPhone, "screen.remembersWords", "voice.listensToCalls"]
+    static let computerScreen = [screenOnPhone, remembersScreen, "voice.listensToCalls"]
+    /// Remember the screen, and the apps it leaves out: on its own page.
+    public static let remembersScreen = "screen.remembersWords"
+    public static let excludedApps = "screen.excludedApps"
     /// Unlock from iPhone: turned on and finished in its own sheet, never by its switch alone.
     public static let unlockFromPhone = "host.unlockFromPhone"
     /// How far back Life reads: changed on its own bar, in a sheet over Data sources.
@@ -158,6 +161,8 @@ public enum SettingsMap {
     private static let computerPages: [String: [SettingsPath]] = [
         "host.neverSleep": [.area(.computer), .computerSleep],
         "agentService.keepAwake": [.area(.computer), .computerSleep],
+        remembersScreen: [.area(.computer), .rememberedScreen],
+        excludedApps: [.area(.computer), .rememberedScreen],
         "connector": [.area(.computer), .connectionAndSetup, .phone(.connection)],
         "connector.origin": [.area(.computer), .connectionAndSetup, .phone(.connection)],
         "backup": [.area(.computer)],
@@ -173,8 +178,7 @@ public enum SettingsMap {
 
     private static let privacy: [PrivacyPart: [Group]] = [
         .sources: [
-            Group(title: "", entries: [history, "describePhotos.from", "deviceNames"].map(Entry.one)),
-            Group(title: "Computer screen", entries: ["screen.remembersWords", "screen.excludedApps"].map(Entry.one)),
+            Group(title: "", entries: [history, "describePhotos.from", "deviceNames"].map(Entry.one))
         ],
         .aboutYou: [
             Group(

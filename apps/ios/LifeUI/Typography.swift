@@ -109,7 +109,7 @@ public struct TypeStep: Equatable {
 
     /// The step at a Dynamic Type size. Body/UI text uses native SF Pro (with true italics & optical sizing);
     /// large display titles (`isDisplay`) use the brand accent face.
-    func font(at size: DynamicTypeSize, italic: Bool = false) -> Font {
+    public func font(at size: DynamicTypeSize, italic: Bool = false) -> Font {
         let font = Font(uiFont(at: size, italic: italic))
         return hasFixedDigits ? font.monospacedDigit() : font
     }

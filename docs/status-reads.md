@@ -114,6 +114,14 @@ No model call, no telemetry, nothing leaves the computer; IDs, counts and times 
 the last line still said to Life, or null for no answer. One call on the `instant` tier, at most 3 seconds, never asked
 again, nothing kept (`readHeyLifeRequestEnd`, `host/status/hey-life-request-end.ts`; `SECURITY.md`, "What leaves the Mac").
 
+## today's screen
+
+`read_screen_words_today`, his token only (an agent's is refused; the tokenless server has none): the windows Life read on his
+computer's screen today, for Settings → Computer → Remember the screen, never the words (`readScreenWordsToday`,
+`host/status/screen-words-today.ts`; the computer's own window prints it with `life computer-screen today`).
+`from` is when his day began, `count` the windows, `marks` each one newest first (`at`, `app`, `appName`, `title`), and
+`apps` those seen today or left out (`app`, `name`, `excludedAs`: the `screen.excludedApps` entry that leaves it out, or null).
+
 ## resource samples
 
 `read_system_resource_samples`, his token only (an agent's is refused; the tokenless server has none): what loads the computer Life runs on,

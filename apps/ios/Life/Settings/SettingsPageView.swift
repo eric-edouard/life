@@ -87,6 +87,8 @@ struct SettingsPageView: View {
         case .reconnectNetwork(let source, let label): NetworkSignIn(source: source, label: label)
         case .chatFilter(let id): ChatFilterPage(id: id)
         case .computerSleep: ComputerSleepPage()
+        case .rememberedScreen:
+            RememberedScreenPage(way: life.screenTodayWay, held: life.screenTodayStore.value)
         case .connectionAndSetup: ConnectionAndSetupPage()
         case .computerSetup: ComputerSetupPage()
         case .messagingNetworks: MessagingNetworksPage()
@@ -117,7 +119,9 @@ extension SettingsPath {
         case .phone, .textAndSpacing: .phone
         case .privacy(.connectedApps), .vault: .security
         case .privacy, .profile, .goalEdit, .addLanguage: .privacy
-        case .computerSleep, .computerSetup, .connectionAndSetup, .connectionDetails, .updates, .developer: .computer
+        case .computerSleep, .rememberedScreen, .computerSetup, .connectionAndSetup, .connectionDetails, .updates,
+            .developer:
+            .computer
         case .agents, .agent: .automation
         case .preferences, .preference, .learnedSkill: .preferences
         default: .home
