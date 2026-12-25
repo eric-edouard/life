@@ -7,6 +7,7 @@ import com.ericedouard.life.answers.DraftDestination
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.canSend
 import com.ericedouard.life.answers.isAdmin
 import com.ericedouard.life.answers.isRecipientGuessed
 import com.ericedouard.life.answers.isRedoing
