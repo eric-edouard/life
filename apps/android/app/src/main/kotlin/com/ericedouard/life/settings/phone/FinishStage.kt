@@ -57,7 +57,7 @@ data class FinishWindow(val title: String, val button: String, val tab: String? 
             FinishStep.Screen -> when (use) {
                 ScreenUse.Find -> FinishWindow("Find anything you saw", "Turn it on")
                 ScreenUse.Calls -> FinishWindow("Remember your calls", "Turn it on")
-                ScreenUse.Phone -> FinishWindow("Use this Mac from your phone", "Turn it on")
+                ScreenUse.Phone -> FinishWindow("Use this computer from your phone", "Turn it on")
             }
         }
 

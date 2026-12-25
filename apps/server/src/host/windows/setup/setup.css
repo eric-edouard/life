@@ -909,7 +909,7 @@ h2.q {
 }
 
 /* "Let your computer reach you", one use at a time (25 Dec 2026): a picture, its title and words, and what is missing.
- * First "Use this PC from your phone": a check on the computer, solved by a tap on the phone */
+ * First "Use this computer from your phone": a check on the computer, solved by a tap on the phone */
 .reach {
   /* a sheet on the tile: the dark theme's paper is the tile's own colour, near enough to vanish on it */
   --reach-paper: light-dark(

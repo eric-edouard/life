@@ -450,7 +450,7 @@ try {
   for (const [use, name] of [
     ["Find anything you saw", "find"],
     ["Remember your calls", "calls"],
-    ["Use this PC from your phone", "phone"],
+    ["Use this computer from your phone", "phone"],
   ] as const) {
     await heading(tab, use);
     await settle(tab, `1-computer-screen-${name}`);

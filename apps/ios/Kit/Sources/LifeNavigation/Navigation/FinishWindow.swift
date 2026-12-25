@@ -35,7 +35,7 @@ public struct FinishWindow: Hashable, Sendable {
         case .backup: FinishWindow(title: "Where should Life keep a copy?", button: "Back up here")
         case .screen where use == .find: FinishWindow(title: "Find anything you saw", button: "Turn it on")
         case .screen where use == .calls: FinishWindow(title: "Remember your calls", button: "Turn it on")
-        case .screen: FinishWindow(title: "Use this Mac from your phone", button: "Turn it on")
+        case .screen: FinishWindow(title: "Use this computer from your phone", button: "Turn it on")
         }
     }
 

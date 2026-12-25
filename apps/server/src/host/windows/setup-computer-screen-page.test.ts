@@ -127,7 +127,7 @@ const left = (page: Page) =>
   page.locator("h2.reach-title").waitFor({ state: "detached" });
 const FIND = "Find anything you saw";
 const CALLS = "Remember your calls";
-const PHONE = "Use this PC from your phone";
+const PHONE = "Use this computer from your phone";
 
 test.skipIf(!browser)(
   "each yes turns on its own use and shows the next, where Windows keeps nothing",

@@ -3,6 +3,7 @@
 // helper commands through the supervisor (`POST /run`, allowlisted there): a step whose answer is known is skipped, and every
 // answer is one command, one settings write or one page in his browser.
 
+import pageNow from "../page-clock.js";
 import { createSetupActions } from "./setup-actions.js";
 import { fillWebStatus, isWebAddressSettling } from "./setup-address.js";
 import {
@@ -59,7 +60,6 @@ import {
   invalidPhone,
   isBackupSet,
   isKeyUnread,
-  pageNow,
   speechScopeOf,
   speechStatusOf,
   stepAnswerOf,

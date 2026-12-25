@@ -1,5 +1,6 @@
 // Async setup step actions (web address, sources, backup, AI/voice flows, phone pairing) for the Windows setup page (`setup.js`).
 
+import pageNow from "../page-clock.js";
 import { createAddressActions } from "./setup-address.js";
 import { CANCELLED } from "./setup-agents.js";
 import {
@@ -18,7 +19,6 @@ import {
 import {
   aiCardStatusOf,
   createClaudeLines,
-  pageNow,
   runFlowSteps,
 } from "./setup-steps.js";
 

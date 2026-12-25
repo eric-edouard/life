@@ -2,10 +2,11 @@
 // helper says what the step shows (`life voice owner-turns`), the words are the setup catalog's, and nothing is saved
 // before "That's me". It reads only while this page is shown, and every command has a time limit.
 
+import pageNow from "../page-clock.js";
 import { esc, mark, whyLine } from "./setup-agents.js";
 import SETUP_CATALOG from "./setup-catalog.js";
 import { json } from "./setup-run.js";
-import { elapsedClock, pageNow } from "./setup-steps.js";
+import { elapsedClock } from "./setup-steps.js";
 
 /** @typedef {{ end: number, jobId: string, start: number, text: string, turnIndex: number }} Turn */
 /** @typedef {{ id: string, line?: string }} Notice */

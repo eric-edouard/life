@@ -60,7 +60,7 @@ internal struct SetupComputerScreenRenderedUITests {
         try await page.capture("mac-computer-screen-4-microphone-refused")
 
         await page.setup.answerScreen()
-        await page.settle { page.says("Use this Mac from your phone") }
+        await page.settle { page.says("Use this computer from your phone") }
         #expect(page.button("Allow control") != nil && page.says("Only your phone can see your screen."))
         try await page.capture("mac-computer-screen-5-phone")
     }

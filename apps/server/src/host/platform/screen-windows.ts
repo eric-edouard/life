@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { allowlistEnv, exec } from "../../core/proc";
@@ -171,6 +173,12 @@ export const readIsLockedOnWindows = async () => {
 export const isValidBcp47Tag = (tag: string) =>
   /^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/u.test(tag);
 
+/** What `life-screen.exe ocr-status` prints. */
+const OcrStatusOutput = z.object({
+  language: z.unknown(),
+  ok: z.unknown(),
+});
+
 /** Parses `life-screen.exe ocr-status` stdout into `{ ok, language? }` (pure). */
 export function parseWindowsOcrStatus({
   code,
@@ -183,10 +191,7 @@ export function parseWindowsOcrStatus({
     return { ok: true };
   }
   try {
-    const parsed = JSON.parse(stdout.trim()) as {
-      language?: unknown;
-      ok?: unknown;
-    };
+    const parsed = OcrStatusOutput.parse(JSON.parse(stdout.trim()));
     const language =
       typeof parsed.language === "string" && isValidBcp47Tag(parsed.language)
         ? parsed.language

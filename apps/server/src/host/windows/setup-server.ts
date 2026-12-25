@@ -47,6 +47,7 @@ import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer, setupCatalogOf } from "../status/app-answer";
 import { overviewFileOf, overviewRoutes } from "./overview/overview-page";
 import type { OverviewPageHost } from "./overview/overview-page";
+import pageClockJs from "./page-clock.js" with { type: "file" };
 import type { NetworkSignInHost } from "./setup-network-sign-in";
 import {
   NETWORK_SIGN_IN_HOST,
@@ -118,6 +119,10 @@ const STATIC: Record<string, { file: string; type: string }> = {
   "/marks/providers/openai.svg": {
     file: openaiMark,
     type: "image/svg+xml",
+  },
+  "/page-clock.js": {
+    file: pageClockJs,
+    type: "text/javascript; charset=utf-8",
   },
   "/setup-agents.js": {
     file: setupAgentsJs,

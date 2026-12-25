@@ -77,7 +77,7 @@ struct ComputerScreenStep: View {
             )
         case .phone:
             (
-                "Use this Mac from your phone",
+                "Use this computer from your phone",
                 "When something needs you, see your screen on your phone and take care of it there.",
                 "Only your phone can see your screen."
             )

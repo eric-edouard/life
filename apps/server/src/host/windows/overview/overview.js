@@ -1,3 +1,4 @@
+import pageNow from "../page-clock.js";
 import { createActivity } from "./overview-activity.js";
 import { chip, h } from "./overview-draw.js";
 import { createMap } from "./overview-map.js";
@@ -138,7 +139,8 @@ function draw() {
     typeof document.startViewTransition === "function" &&
     !matchMedia("(prefers-reduced-motion: reduce)").matches
   ) {
-    document.startViewTransition(drawNow);
+    // A newer draw cuts this fade short; its page is drawn all the same.
+    document.startViewTransition(drawNow).ready.catch(() => undefined);
     return;
   }
   drawNow();
@@ -469,7 +471,7 @@ function changeScreen(change) {
 }
 
 function openScreen() {
-  screen = { forgetting: "idle", isAway: false, readAt: Date.now() };
+  screen = { forgetting: "idle", isAway: false, readAt: pageNow() };
   draw();
   panel.scrollTop = 0;
   /** @type {HTMLElement | null} */ (panel.querySelector(".close"))?.focus({
@@ -504,7 +506,7 @@ async function readScreen() {
     JSON.stringify(today) === JSON.stringify(screen.today);
   changeScreen({
     isAway: today === undefined,
-    ...(today && !isSame && { readAt: Date.now(), today }),
+    ...(today && !isSame && { readAt: pageNow(), today }),
   });
 }
 
@@ -518,7 +520,7 @@ function chooseSpan(span) {
     forgetting: "idle",
     isLong: false,
     span: isSame ? undefined : span,
-    start: isSame ? undefined : startOf(screen.today, span, Date.now()),
+    start: isSame ? undefined : startOf(screen.today, span, pageNow()),
   });
 }
 
@@ -531,7 +533,7 @@ async function forget() {
   let isForgotten = false;
   try {
     // The command counts back from when it starts, a moment after his press.
-    const minutes = (Date.now() - start + 3000) / 60_000;
+    const minutes = (pageNow() - start + 3000) / 60_000;
     ({ isForgotten } = /** @type {{ isForgotten: boolean }} */ (
       await post("/overview/screen/forget", {
         minutes: Math.min(1440, Math.max(1, minutes)),

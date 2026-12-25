@@ -118,6 +118,7 @@ class PhoneAndComputerPictures : Pictures() {
     ) { see("Life 4.18.0 is ready") }
 
     @Test fun setup() = at("settings-setup", "Settings, Computer setup", "The steps left at the computer.", "computer") {
+        scrollTo("Connection and setup")
         tap("Connection and setup")
         tap("Computer setup")
         see("These steps finish")

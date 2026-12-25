@@ -712,6 +712,7 @@ def main():
         "read_hey_life_readiness",
         "read_hey_life_request_end",
         "read_next_calendar_event",
+        "read_screen_words_today",
         "read_signed_in_site",
         "read_web_pages",
         "change_reminder",

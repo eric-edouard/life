@@ -32,7 +32,7 @@ import Wire
     }
     #expect(try title(["screen.remembersWords", "host.screenOnPhone"]) == "Find anything you saw")
     #expect(try title(["voice.listensToCalls"]) == "Remember your calls")
-    #expect(try title(["host.screenOnPhone"]) == "Use this Mac from your phone")
+    #expect(try title(["host.screenOnPhone"]) == "Use this computer from your phone")
     #expect(try title([]) == "Find anything you saw")
 }
 

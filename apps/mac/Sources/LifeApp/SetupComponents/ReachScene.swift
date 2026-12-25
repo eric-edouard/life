@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The picture of "Use this Mac from your phone": his computer is stuck on a check, his phone shows it, one tap solves it
+/// The picture of "Use this computer from your phone": his computer is stuck on a check, his phone shows it, one tap solves it
 /// and Life carries on. One 9 s loop, drawn at the design's own times; under Reduce Motion it stands still, solved.
 /// Windows' twin is `.reach` in `setup.css`.
 struct ReachScene: View {

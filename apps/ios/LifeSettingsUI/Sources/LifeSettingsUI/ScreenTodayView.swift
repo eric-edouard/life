@@ -27,6 +27,7 @@ public struct ScreenTodayView<Icon: View>: View {
     private let store: ScreenTodayStore
     private let look: ScreenTodayLook
     private let computer: String
+    private let isWindows: Bool
     /// Life isn't reading now: what is there stays, quieter.
     private let isQuiet: Bool
     /// He can't reach his computer: what he sees stays, and nothing can be asked of it.
@@ -38,13 +39,14 @@ public struct ScreenTodayView<Icon: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showsAll = false
 
-    /// `computer` is his own word for it: "Mac" or "PC".
+    /// `computer` is what this app calls it. `isWindows`: it has no Safari to warn about.
     public init(
-        store: ScreenTodayStore, look: ScreenTodayLook, computer: String, isQuiet: Bool = false, isOff: Bool = false,
+        store: ScreenTodayStore, look: ScreenTodayLook, computer: String, isWindows: Bool = false,
+        isQuiet: Bool = false, isOff: Bool = false,
         excludeOther: @escaping () -> Void,
         @ViewBuilder icon: @escaping (_ app: String, _ name: String, _ size: CGFloat) -> Icon
     ) {
-        (self.store, self.look, self.computer) = (store, look, computer)
+        (self.store, self.look, self.computer, self.isWindows) = (store, look, computer, isWindows)
         (self.isQuiet, self.isOff, self.excludeOther, self.icon) = (isQuiet, isOff, excludeOther, icon)
     }
 
@@ -253,7 +255,7 @@ public struct ScreenTodayView<Icon: View>: View {
                 title("Always skipped")
                 Text(
                     "Password managers and private windows."
-                        + (computer == "PC"
+                        + (isWindows
                             ? "" : " Safari’s private windows can slip through: exclude Safari to be sure.")
                 )
                 .font(look.line).foregroundStyle(theme.muted)

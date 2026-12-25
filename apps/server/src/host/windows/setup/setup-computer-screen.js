@@ -79,7 +79,7 @@ const USES = {
     part: "accessibility",
     privacy: "Only your phone can see your screen.",
     scene: () => REACH,
-    title: "Use this PC from your phone",
+    title: "Use this computer from your phone",
     without: [
       "Control is off for Life",
       "Your phone shows your screen, but can’t click or type",

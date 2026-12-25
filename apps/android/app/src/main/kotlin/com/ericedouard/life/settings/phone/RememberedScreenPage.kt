@@ -122,7 +122,7 @@ internal fun RememberedScreenRow(
  * `RememberedScreenPage`). */
 @Composable
 internal fun RememberedScreenContent(
-    view: SettingsView, settings: SettingsModel, model: ScreenTodayModel, computer: String, isOff: Boolean,
+    view: SettingsView, settings: SettingsModel, model: ScreenTodayModel, isWindows: Boolean, isOff: Boolean,
     excludeOther: () -> Unit, allow: @Composable () -> Unit,
 ) {
     val screen = RememberedScreen.of(view, model.today?.count, settings::shown)
@@ -147,7 +147,7 @@ internal fun RememberedScreenContent(
     val today = model.today
     if (today == null) {
         if (model.isAway || isOff) {
-            Said("Your $computer isn’t answering. This page fills in by itself when it’s back.")
+            Said("Your computer isn’t answering. This page fills in by itself when it’s back.")
         } else {
             Said("One moment")
         }
@@ -155,14 +155,14 @@ internal fun RememberedScreenContent(
     }
     DayStrip(today, model, isQuiet = !screen.isOn || screen.needsHim || screen.isWaiting)
     if (today.marks.isEmpty()) Said("Each window you use leaves a mark here.")
-    if (today.marks.isNotEmpty() || model.forgetting == ScreenTodayModel.Forgetting.Done) Forget(model, computer, isOff)
+    if (today.marks.isNotEmpty() || model.forgetting == ScreenTodayModel.Forgetting.Done) Forget(model, isOff)
     Apps(today, model, isOff, excludeOther)
     SettingsHeading("Always skipped")
     Said(
         "Password managers and private windows." +
-            if (computer == "PC") "" else " Safari’s private windows can slip through: exclude Safari to be sure.",
+            if (isWindows) "" else " Safari’s private windows can slip through: exclude Safari to be sure.",
     )
-    Said("Words only, never pictures. They stay on your $computer. Only your AI reads them, to answer you.")
+    Said("Words only, never pictures. They stay on your computer. Only your AI reads them, to answer you.")
 }
 
 /** His day so far: a mark for each window, those he would forget shrunk under a band. */
@@ -221,7 +221,7 @@ private fun DayStrip(today: ScreenToday, model: ScreenTodayModel, isQuiet: Boole
 private const val PLACES = 56f
 
 @Composable
-private fun Forget(model: ScreenTodayModel, computer: String, isOff: Boolean) {
+private fun Forget(model: ScreenTodayModel, isOff: Boolean) {
     val brand = Brand.current
     val isRunning = model.forgetting == ScreenTodayModel.Forgetting.Running
     SettingsHeading("Forget recent screen")
@@ -255,7 +255,7 @@ private fun Forget(model: ScreenTodayModel, computer: String, isOff: Boolean) {
     going.take(if (showsAll) going.size else SHOWN).forEach { Going(it, clock.format(Date.from(it.time))) }
     if (!showsAll && going.size > SHOWN) Pill("Show all ${going.size}", primary = false, Modifier.inset.padding(vertical = 4.dp)) { showsAll = true }
     if (model.forgetting == ScreenTodayModel.Forgetting.Unsure) {
-        Said("Your $computer didn’t answer, so Life can’t tell if they’re gone. Trying again is safe.", isProblem = true)
+        Said("Your computer didn’t answer, so Life can’t tell if they’re gone. Trying again is safe.", isProblem = true)
     }
     Pill(
         when (model.forgetting) {

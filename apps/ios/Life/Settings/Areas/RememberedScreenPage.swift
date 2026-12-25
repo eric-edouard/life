@@ -100,7 +100,7 @@ struct RememberedScreenPage: View {
                 if let store {
                     ScreenTodayView(
                         store: store, look: look,
-                        computer: hostUpdates.status?.platform == .windows ? "PC" : "Mac",
+                        computer: "computer", isWindows: hostUpdates.status?.platform == .windows,
                         isQuiet: !screen.isOn || screen.needsHim || screen.isWaiting, isOff: reachability.isOutOfReach,
                         excludeOther: { door.openSettings(.value(SettingsMap.excludedApps), zoom: .system) },
                         icon: { ScreenAppIcon(app: $0, name: $1, size: $2) }

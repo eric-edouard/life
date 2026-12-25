@@ -108,7 +108,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         SettingsFrame(app, "Remember the screen", "Find anything you saw on your computer.", SettingsAsk.of(SettingsArea.Computer)) {
             RememberedScreenContent(
                 it, app.store.settingsModel, app.store.screenToday,
-                computer = if (ComputerSystem.of(app.hostUpdates.status?.platform) == ComputerSystem.Windows) "PC" else "Mac",
+                isWindows = ComputerSystem.of(app.hostUpdates.status?.platform) == ComputerSystem.Windows,
                 isOff = app.isLifeReached == false,
                 excludeOther = { app.openSettings(SettingsOpening(listOf(SettingsPath.Value(SettingsMap.EXCLUDED_APPS)))) },
             ) { OnComputer(app, COMPUTER_SCREEN_STEP, "Allow", isPrimary = true) }
