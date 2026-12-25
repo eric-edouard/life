@@ -85,8 +85,8 @@ Move universal backend-driven settings primitives and reusable SwiftUI setting e
 ## Milestones
 
 - [x] Plan review · M01
-- [ ] Server local settings endpoints · M02
-- [ ] Shared LifeSettingsUI Swift package · M03
+- [x] Server local settings endpoints · M02
+- [x] Shared LifeSettingsUI Swift package · M03
 - [ ] Mac app Settings screen & gear button · M04
 - [ ] iOS adoption of shared settings primitives · M05
 - [ ] Tests, gates & PR review · M06
