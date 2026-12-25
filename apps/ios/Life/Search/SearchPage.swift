@@ -19,6 +19,7 @@ struct SearchPage: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.pageID) private var pageID
+    @Environment(\.systemRailEdge) private var sideBar
 
     @State private var query = ""
     @State private var store = SearchStore()
@@ -53,6 +54,9 @@ struct SearchPage: View {
                 .padding(.top, Metrics.Spacing.xs)
                 .padding(.bottom, Metrics.Spacing.s)
         }
+        // When compact tabs are at the bottom, TabPager already shrinks the NavigationStack by keyboardOverlap;
+        // ignore keyboard safe-area here so the search composer isn't lifted twice.
+        .ignoresSafeArea(sideBar == nil ? .keyboard : [], edges: .bottom)
         .navigationTitle(presentation.origin == .messaging ? "Search Messaging" : "Search")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarTitleDisplayMode(.inline)
