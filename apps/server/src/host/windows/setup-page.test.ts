@@ -1161,6 +1161,15 @@ test.skipIf(!browser)(
       await retry.click();
       expect(await pressableOf(page, false, controls)).toEqual([true, true]);
       await page.locator("#go").click();
+      await page
+        .locator("h2.q", { hasText: "Find anything you saw" })
+        .waitFor();
+      await page.locator("#skip", { hasText: "Not now" }).click();
+      await page.locator("h2.q", { hasText: "Remember your calls" }).waitFor();
+      await page.locator("#skip", { hasText: "Not now" }).click();
+      await page
+        .locator("h2.q", { hasText: "Use this computer from your phone" })
+        .waitFor();
       await page.locator("#skip", { hasText: "Not now" }).click();
       await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
     } finally {
@@ -1180,6 +1189,15 @@ test.skipIf(!browser)(
     try {
       await page.getByText("Sample PC").waitFor();
       await page.locator("#go").click();
+      await page
+        .locator("h2.q", { hasText: "Find anything you saw" })
+        .waitFor();
+      await page.locator("#skip", { hasText: "Not now" }).click();
+      await page.locator("h2.q", { hasText: "Remember your calls" }).waitFor();
+      await page.locator("#skip", { hasText: "Not now" }).click();
+      await page
+        .locator("h2.q", { hasText: "Use this computer from your phone" })
+        .waitFor();
       await page.locator("#skip", { hasText: "Not now" }).click();
       const name = page.locator("#name");
       await name.fill("Sample");
@@ -1891,6 +1909,15 @@ test.skipIf(!browser)(
 
       await page.goto(setup.url);
       await page.locator("#go", { hasText: "Start" }).click();
+      await page
+        .locator("h2.q", { hasText: "Find anything you saw" })
+        .waitFor();
+      await page.locator("#skip", { hasText: "Not now" }).click();
+      await page.locator("h2.q", { hasText: "Remember your calls" }).waitFor();
+      await page.locator("#skip", { hasText: "Not now" }).click();
+      await page
+        .locator("h2.q", { hasText: "Use this computer from your phone" })
+        .waitFor();
       await page.locator("#skip", { hasText: "Not now" }).click();
       await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
       expect(await page.locator("#name").inputValue()).toBe("Sam Rivera");
