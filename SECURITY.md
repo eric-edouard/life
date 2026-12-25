@@ -25,7 +25,7 @@ agents that act for him. This page says what it protects and what it does not.
   It hides deleted entries immediately. The next agent service tick blanks their words, answers,
   file names and screen in place. A later answer cannot write back onto them. An offline phone learns about a
   deletion on refresh. Instructions are hidden at read and their stored lines remain.
-- Search by meaning embeds on the Mac: Life sends the texts it searches only to voice's embedder on loopback
+- Search by meaning embeds on the computer (macOS and Windows): Life sends the texts it searches only to voice's embedder on loopback
   (`EMBEDDER_URL`, a constant in `core/embedder.ts`, the voice server's too); their vectors are derived
   (`derived/memory/vectors.sqlite`), kept out of exports.
 - Secrets are files, each named in `SECRETS` (`apps/server/src/core/secret.ts`), mode 600, under Life's state or voice's
@@ -866,8 +866,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   instead: Life calls `disable_telemetry_events()` right after loading it. One start event may come first, and Windows can
   turn the events back on when a trace session starts or changes. Windows' diagnostic data setting decides whether any
   of it leaves.
-- Downloads, which carry nothing of his but the Mac's IP address: the local semantic search model (EmbeddingGemma-300M,
-  ~318 MB, `EMBEDDER_FILE`, `host/processes/embedder-model.ts`) downloaded on demand on macOS as soon as setup is
+- Downloads, which carry nothing of his but the computer's IP address: the local semantic search model (EmbeddingGemma-300M,
+  ~318 MB, `EMBEDDER_FILE`, `host/processes/embedder-model.ts`) downloaded on demand on macOS and Windows as soon as setup is
   complete and a phone is paired (`isSetUp() && hasPairedPhone()`) from Hugging Face
   (`huggingface.co`) and its verified CDN redirect hosts (`cdn-lfs.huggingface.co`, `cdn-lfs-us-1.huggingface.co`,
   `cdn-lfs.hf.co`, `cdn-lfs-us-1.hf.co`, `cas-bridge.xethub.hf.co`, `transfer.xethub.hf.co`, `us.aws.cdn.hf.co`,

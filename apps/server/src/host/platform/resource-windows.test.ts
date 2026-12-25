@@ -40,6 +40,7 @@ test("Life's processes are the supervisor's tree, never another program's, and o
     [12, 10, "powershell.exe", 12], // its tray
     [13, 10, "life.exe", 13],
     [14, 13, "codex.exe", 14],
+    [15, 13, "llama-server.exe", 15],
     // Older than pid 13: a dead parent's pid, reused by one of Life's.
     [20, 13, "outlook.exe", 2],
     [30, 1, "chrome.exe", 30],
@@ -47,9 +48,9 @@ test("Life's processes are the supervisor's tree, never another program's, and o
   ]);
   const procs = lifeProcessesOf(kernel, 11);
   expect(procs.map((p) => p.pid).sort((a, b) => a - b)).toEqual([
-    10, 11, 12, 13, 14,
+    10, 11, 12, 13, 14, 15,
   ]);
-  expect([...new Set(asked)].sort((a, b) => a - b)).toEqual([10, 11, 13]);
+  expect([...new Set(asked)].sort((a, b) => a - b)).toEqual([10, 11, 13, 15]);
   expect(procs.find((p) => p.pid === 12)).toMatchObject({
     cmd: "powershell.exe",
     privateKb: 20,

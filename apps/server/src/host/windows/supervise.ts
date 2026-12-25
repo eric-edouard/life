@@ -46,6 +46,7 @@ import { letGoOfScreenOnWindows } from "../platform/screen-windows";
 import { speechToRecheck } from "../platform/speech-windows";
 import { publishLinkFailure } from "../platform/whatsapp-link-health";
 import { whatsappLive } from "../platform/whatsapp-live";
+import { readEmbedderModelStatus } from "../processes/embedder-model";
 import { readVoiceFingerprint } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { isSetUp } from "../setup/init";
@@ -674,22 +675,26 @@ export async function superviseCommand(): Promise<number> {
       return true;
     },
     fingerprints: async () => {
-      const [server, identity] = await Promise.all([
+      const [server, identity, embedder] = await Promise.all([
         readVoiceFingerprint("server"),
         readVoiceFingerprint("identity"),
+        readVoiceFingerprint("embedder"),
       ]);
       const restart = readRestartAsked();
       return {
         ...(restart !== undefined && { "bridge run": restart }),
         ...(server !== undefined && { "voice run server": server }),
         ...(identity !== undefined && { "voice run identity": identity }),
+        ...(embedder !== undefined && { "voice run embedder": embedder }),
       };
     },
     letGoOfScreen: () => letGoOfScreenOnWindows(),
     menu: async () =>
       trayMenuOf(
         diagnostics.integrations(await integrationsNow()),
-        readComputerHandoffs()
+        readComputerHandoffs(),
+        undefined,
+        readEmbedderModelStatus()
       ),
     start: (name, args, fingerprint) => {
       const child = startChild(

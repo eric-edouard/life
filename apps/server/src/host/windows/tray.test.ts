@@ -25,6 +25,7 @@ import {
 import type { TrayUpdateAction } from "./tray";
 import {
   clickOf,
+  embedderTrayRowOf,
   failureClickOf,
   handoffAckOf,
   handoffClickOf,
@@ -544,8 +545,63 @@ test("Imports and Voice sit before AI accounts, the words both menus share in th
     script.indexOf('("AI accounts"')
   );
   expect(script.match(/\.Enabled = -not \$running/gu)).toHaveLength(2);
-  // Windows never downloads the search model, so its tray shows no download of it.
+  // Embedder download progress is rendered via standard connecting rows from `tray.ts`, never hardcoded in `tray.ps1`.
   expect(script).not.toContain("semantic search");
+});
+
+test("Windows tray shows semantic search download progress only while downloading, without marking the icon broken", () => {
+  const totalBytes = 333_590_944;
+  expect(
+    embedderTrayRowOf({ downloadedBytes: 0, state: "pending", totalBytes })
+  ).toBeUndefined();
+  expect(
+    embedderTrayRowOf({ downloadedBytes: 0, state: "disabled", totalBytes })
+  ).toBeUndefined();
+  expect(
+    embedderTrayRowOf({
+      downloadedBytes: totalBytes,
+      state: "ready",
+      totalBytes,
+    })
+  ).toBeUndefined();
+
+  const downloading = {
+    downloadedBytes: 140_509_184,
+    state: "downloading" as const,
+    totalBytes,
+  };
+  expect(embedderTrayRowOf(downloading)).toEqual({
+    dot: "connecting",
+    line: "134 of 318 MB · keyword search works now",
+    text: "Downloading semantic search (42%)",
+  });
+  expect(
+    embedderTrayRowOf({
+      downloadedBytes: totalBytes + 5_000_000,
+      state: "downloading",
+      totalBytes,
+    })
+  ).toEqual({
+    dot: "connecting",
+    line: "318 of 318 MB · keyword search works now",
+    text: "Downloading semantic search (100%)",
+  });
+
+  const menu = trayMenuOf(
+    [integration({ name: "Google", state: "working" })],
+    [],
+    undefined,
+    downloading
+  );
+  expect(menu.broken).toBe(false);
+  expect(menu.rows).toEqual([
+    { dot: "ok", text: "Google" },
+    {
+      dot: "connecting",
+      line: "134 of 318 MB · keyword search works now",
+      text: "Downloading semantic search (42%)",
+    },
+  ]);
 });
 
 test("S6 Windows tray: handed-off steps sit first with flag dot and broken badge, and ack/click lines parse cleanly", () => {
