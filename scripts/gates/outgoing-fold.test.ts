@@ -131,6 +131,28 @@ describe("outgoing fold admission: picks", () => {
       repo.admits(edited, repo.foldOf(edited, repo.mainTree))
     ).toThrow();
   });
+
+  it("admits a verified path-scoped pick and refuses a tampered one", async () => {
+    await using repo = await repoOf();
+    const scoped = repo.commitOf(
+      repo.pin,
+      "bad.md",
+      "fixed",
+      `Fix\n\nPicked-from-main: ${repo.fix}\nPicked-paths: bad.md`
+    );
+    expect(() =>
+      repo.admits(scoped, repo.foldOf(scoped, repo.mainTree))
+    ).not.toThrow();
+    const tampered = repo.commitOf(
+      repo.pin,
+      "bad.md",
+      "tampered",
+      `Fix\n\nPicked-from-main: ${repo.fix}\nPicked-paths: bad.md`
+    );
+    expect(() =>
+      repo.admits(tampered, repo.foldOf(tampered, repo.mainTree))
+    ).toThrow();
+  });
 });
 
 describe("outgoing fold admission: merges", () => {

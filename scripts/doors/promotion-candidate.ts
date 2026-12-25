@@ -1,3 +1,9 @@
+import { randomUUID } from "node:crypto";
+import { rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import process from "node:process";
+
 import { untracedOf } from "./merge-trace";
 import type { Io } from "./promotion-io";
 import type { PromotionState, RepairCause } from "./promotion-state";
@@ -6,6 +12,20 @@ import { nextVersionOf, promotionTitleOf } from "./promotion-version";
 
 /** The trailer a picked fix carries: the main commit it was picked from (publication.py and outgoing.ts read it). */
 const PICK_TRAILER = "Picked-from-main";
+/** Optional trailer when a pick is scoped to specific repo-relative file paths of the main commit. */
+const PICK_PATHS_TRAILER = "Picked-paths";
+
+const INVALID_PICK_PATH = /^(?:\/)|(?:\/$)|(?:\/\/)|[,\r\n\t\0\\]/u;
+
+const isValidPickPath = (path: string): boolean =>
+  path.length > 0 &&
+  !INVALID_PICK_PATH.test(path) &&
+  !path
+    .split("/")
+    .some((seg: string): boolean => seg === "" || seg === "." || seg === "..");
+
+const canonicalPickPaths = (paths: string[]): string[] =>
+  [...new Set(paths)].toSorted();
 
 /** Keeps the batch's picked candidate reachable in the promoter's checkout until the batch ends. */
 const PICKED_REF = "refs/life-promotion/picked";
@@ -176,12 +196,105 @@ class PickConflictError extends Error {
   }
 }
 
-/** One fix picked onto `onto` by plumbing; a fix whose parent is `onto` is taken as is. Throws PickConflictError on merge conflict. */
-const pickOnto = (io: Io, onto: string, fix: string): string => {
+interface TreeEntry {
+  mode: string;
+  oid: string;
+  type: string;
+}
+
+const treeEntryOf = (
+  io: Io,
+  commit: string,
+  path: string
+): TreeEntry | undefined => {
+  const out = io.git(["ls-tree", `${commit}^{tree}`, "--", path]);
+  if (out === "") {
+    return undefined;
+  }
+  const [meta = ""] = out.split("\t");
+  const [mode = "", type = "", oid = ""] = meta.split(" ");
+  return mode !== "" && type !== "" && oid !== ""
+    ? { mode, oid, type }
+    : undefined;
+};
+
+/** Builds a synthetic tree equal to `parent^{tree}` except at `paths`, which take `fix^{tree}` (or deletion). */
+const scopedTreeOf = (
+  io: Io,
+  parent: string,
+  fix: string,
+  paths: string[]
+): string => {
+  const indexFile = join(
+    tmpdir(),
+    `life-pick-${process.pid}-${randomUUID()}.idx`
+  );
+  const env = { GIT_INDEX_FILE: indexFile };
+  try {
+    io.git(["read-tree", `${parent}^{tree}`], undefined, undefined, env);
+    for (const path of paths) {
+      if (!isValidPickPath(path)) {
+        throw new PickConflictError(`invalid pick path: ${path}`);
+      }
+      const inFix = treeEntryOf(io, fix, path);
+      const inParent = treeEntryOf(io, parent, path);
+      if (inFix === undefined && inParent === undefined) {
+        throw new PickConflictError(
+          `path ${path} not found in ${fix} or its parent`
+        );
+      }
+      if (
+        (inFix !== undefined && inFix.type !== "blob") ||
+        (inParent !== undefined && inParent.type !== "blob")
+      ) {
+        throw new PickConflictError(
+          `path ${path} must be a file, not a ${inFix?.type ?? inParent?.type}`
+        );
+      }
+      if (inFix !== undefined) {
+        io.git(
+          [
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            `${inFix.mode},${inFix.oid},${path}`,
+          ],
+          undefined,
+          undefined,
+          env
+        );
+      } else {
+        io.git(
+          ["update-index", "--force-remove", "--", path],
+          undefined,
+          undefined,
+          env
+        );
+      }
+    }
+    return io.git(["write-tree"], undefined, undefined, env);
+  } finally {
+    rmSync(indexFile, { force: true });
+  }
+};
+
+/** One fix picked onto `onto` by plumbing; a whole-commit fix whose parent is `onto` is taken as is. Throws PickConflictError on merge conflict. */
+const pickOnto = (
+  io: Io,
+  onto: string,
+  fix: string,
+  paths?: string[]
+): string => {
   const parent = io.git(["rev-parse", `${fix}^`]);
-  if (parent === onto) {
+  const scoped =
+    paths !== undefined && paths.length > 0
+      ? canonicalPickPaths(paths)
+      : undefined;
+  if (parent === onto && scoped === undefined) {
     return fix;
   }
+  const source =
+    scoped === undefined ? fix : scopedTreeOf(io, parent, fix, scoped);
   let treeOut: string;
   try {
     treeOut = io.git([
@@ -190,7 +303,7 @@ const pickOnto = (io: Io, onto: string, fix: string): string => {
       "--merge-base",
       parent,
       onto,
-      fix,
+      source,
     ]);
   } catch (error) {
     const detail = String(error);
@@ -205,15 +318,12 @@ const pickOnto = (io: Io, onto: string, fix: string): string => {
   const [an = "", ae = "", ad = "", cn = "", ce = "", cd = ""] = io
     .git(["log", "-1", "--format=%an%x1f%ae%x1f%aI%x1f%cn%x1f%ce%x1f%cI", fix])
     .split("\x1f");
+  const trailers =
+    scoped === undefined
+      ? `${PICK_TRAILER}: ${fix}`
+      : `${PICK_TRAILER}: ${fix}\n${PICK_PATHS_TRAILER}: ${scoped.join(", ")}`;
   return io.git(
-    [
-      "commit-tree",
-      tree,
-      "-p",
-      onto,
-      "-m",
-      `${message}\n\n${PICK_TRAILER}: ${fix}`,
-    ],
+    ["commit-tree", tree, "-p", onto, "-m", `${message}\n\n${trailers}`],
     undefined,
     undefined,
     {
@@ -238,23 +348,45 @@ const pickedCandidateOf = (
   causes: RepairCause[],
   main: string
 ): PickResult => {
-  const resolvedFixes: string[] = [];
-  for (const raw of fixesOf(causes)) {
-    let sha: string;
-    try {
-      sha = io.git(["rev-parse", "--verify", `${raw}^{commit}`]);
-    } catch (error) {
-      return {
-        detail: `could not resolve commit: ${String(error)}`,
-        kind: "infra",
-        sha: raw,
-      };
+  // null = whole commit; Set<string> = union of requested repo-relative paths for that commit.
+  const scopeBySha = new Map<string, Set<string> | null>();
+  for (const cause of causes) {
+    if (cause.status !== "fixed") {
+      continue;
     }
-    if (!io.gitOk(["merge-base", "--is-ancestor", sha, pin])) {
-      resolvedFixes.push(sha);
+    const causePaths =
+      cause.paths !== undefined && cause.paths.length > 0
+        ? cause.paths
+        : undefined;
+    for (const raw of cause.landed ?? []) {
+      let sha: string;
+      try {
+        sha = io.git(["rev-parse", "--verify", `${raw}^{commit}`]);
+      } catch (error) {
+        return {
+          detail: `could not resolve commit: ${String(error)}`,
+          kind: "infra",
+          sha: raw,
+        };
+      }
+      if (io.gitOk(["merge-base", "--is-ancestor", sha, pin])) {
+        continue;
+      }
+      if (causePaths === undefined) {
+        scopeBySha.set(sha, null);
+      } else {
+        const existing = scopeBySha.get(sha);
+        if (existing === undefined) {
+          scopeBySha.set(sha, new Set(causePaths));
+        } else if (existing !== null) {
+          for (const path of causePaths) {
+            existing.add(path);
+          }
+        }
+      }
     }
   }
-  const uniqueFixes = [...new Set(resolvedFixes)];
+  const uniqueFixes = [...scopeBySha.keys()];
   let line: string[];
   try {
     line = firstParentLineOf(io, pin, main);
@@ -298,8 +430,11 @@ const pickedCandidateOf = (
   }
   let candidate = pin;
   for (const fix of ordered) {
+    const scope = scopeBySha.get(fix);
+    const paths =
+      scope === null || scope === undefined ? undefined : [...scope];
     try {
-      candidate = pickOnto(io, candidate, fix);
+      candidate = pickOnto(io, candidate, fix, paths);
     } catch (error) {
       return {
         detail: String(error),
@@ -428,10 +563,13 @@ const pinCandidate = async (
 
 export type { PickFailure };
 export {
+  canonicalPickPaths,
   dropPickedRef,
   firstFixedSnapshot,
   heldCaseFixesOf,
   heldCasesRecheckOf,
+  isValidPickPath,
+  PICK_PATHS_TRAILER,
   PICK_TRAILER,
   PICKED_REF,
   pinCandidate,

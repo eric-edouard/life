@@ -460,6 +460,40 @@ class Admission(Fixture):
         self.assertEqual(turn.git("rev-list", "--parents", "-n", "1", fold).split()[1:], [main, production])
         self.assertEqual(turn.git("rev-parse", f"{fold}^{{tree}}"), turn.git("rev-parse", f"{main}^{{tree}}"))
 
+    def test_promote_and_fold_verify_path_scoped_picks(self):
+        production = self.base
+        self.commit("post-batch-only", "post.md")
+        # Multi-file main commit touching both a pinned-batch file and a post-batch file.
+        Path("fix.md").write_text("fixed\n")
+        Path("post.md").write_text("post-updated\n")
+        turn.git("add", "fix.md", "post.md")
+        turn.git("commit", "-q", "-m", "bundled fix")
+        main = turn.git("rev-parse", "HEAD")
+
+        scoped_tree = turn.scoped_tree_of(f"{main}^", main, ["fix.md"])
+        self.assertIsNotNone(scoped_tree)
+        merged_tree = turn.git("merge-tree", "--write-tree", "--merge-base", f"{main}^", production, scoped_tree).split()[0]
+        scoped_pick = turn.git(
+            "commit-tree", merged_tree, "-p", production,
+            "-m", f"Fix\n\n{turn.PICK_TRAILER}: {main}\n{turn.PICK_PATHS_TRAILER}: fix.md",
+        )
+        self.assertNotIn("post.md", turn.git("ls-tree", "--name-only", scoped_pick))
+        turn.require_promotable(production, scoped_pick, main)
+        self.assertTrue(turn.is_picked_only(scoped_pick, main))
+
+        # Tampering with the tree or Picked-paths trailer is refused.
+        full_tree = turn.git("rev-parse", f"{main}^{{tree}}")
+        tampered = turn.git(
+            "commit-tree", full_tree, "-p", production,
+            "-m", f"Fix\n\n{turn.PICK_TRAILER}: {main}\n{turn.PICK_PATHS_TRAILER}: fix.md",
+        )
+        self.assertFalse(turn.is_verified_pick(tampered, main))
+        bad_path = turn.git(
+            "commit-tree", merged_tree, "-p", production,
+            "-m", f"Fix\n\n{turn.PICK_TRAILER}: {main}\n{turn.PICK_PATHS_TRAILER}: ../fix.md",
+        )
+        self.assertFalse(turn.is_verified_pick(bad_path, main))
+
     def test_door_measure_trigger_runs_detached_after_lock_release(self):
         # Parses verified squash SHA from merge-pr.ts's stable verification line only.
         squash_a = "a" * 40

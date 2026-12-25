@@ -1,5 +1,8 @@
-import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import process from "node:process";
 
 import { gitOut } from "@life/server/src/core/git";
 
@@ -105,6 +108,112 @@ const isVerifiedPromotion = (
 };
 
 const PICK_SOURCE = "%(trailers:key=Picked-from-main,valueonly)";
+const PICK_PATHS_SOURCE = "%(trailers:key=Picked-paths,valueonly)";
+const INVALID_PICK_PATH = /^(?:\/)|(?:\/$)|(?:\/\/)|[,\r\n\t\0\\]/u;
+const isValidPickPath = (path: string): boolean =>
+  path.length > 0 &&
+  !INVALID_PICK_PATH.test(path) &&
+  !path
+    .split("/")
+    .some((seg: string): boolean => seg === "" || seg === "." || seg === "..");
+
+const parsePickPaths = (raw: string): string[] | false | undefined => {
+  if (raw === "") {
+    return undefined;
+  }
+  const paths = raw.split(",").map((p: string): string => p.trim());
+  if (
+    paths.length === 0 ||
+    paths.some((p: string): boolean => !isValidPickPath(p))
+  ) {
+    return false;
+  }
+  const canonical = [...new Set(paths)].toSorted();
+  if (
+    canonical.length !== paths.length ||
+    canonical.some((p: string, i: number): boolean => p !== paths[i])
+  ) {
+    return false;
+  }
+  return paths;
+};
+
+const treeEntryOf = (
+  dir: string,
+  commit: string,
+  path: string
+): { mode: string; oid: string; type: string } | undefined => {
+  const res = execSyncResult(
+    ["git", "ls-tree", `${commit}^{tree}`, "--", path],
+    { cwd: dir }
+  );
+  if (res.code !== 0) {
+    return undefined;
+  }
+  const out = res.stdout.trim();
+  if (out === "") {
+    return undefined;
+  }
+  const [meta = ""] = out.split("\t");
+  const [mode = "", type = "", oid = ""] = meta.split(" ");
+  return mode !== "" && type !== "" && oid !== ""
+    ? { mode, oid, type }
+    : undefined;
+};
+
+const scopedTreeOf = (
+  dir: string,
+  sourceParent: string,
+  source: string,
+  paths: string[]
+): string | undefined => {
+  const indexFile = join(
+    tmpdir(),
+    `life-pick-${process.pid}-${randomUUID()}.idx`
+  );
+  const env = { ...Bun.env, GIT_INDEX_FILE: indexFile };
+  try {
+    if (
+      execSyncResult(["git", "read-tree", `${sourceParent}^{tree}`], {
+        cwd: dir,
+        env,
+      }).code !== 0
+    ) {
+      return undefined;
+    }
+    for (const path of paths) {
+      const inFix = treeEntryOf(dir, source, path);
+      const inParent = treeEntryOf(dir, sourceParent, path);
+      if (inFix === undefined && inParent === undefined) {
+        return undefined;
+      }
+      if (
+        (inFix !== undefined && inFix.type !== "blob") ||
+        (inParent !== undefined && inParent.type !== "blob")
+      ) {
+        return undefined;
+      }
+      const cmd =
+        inFix !== undefined
+          ? [
+              "git",
+              "update-index",
+              "--add",
+              "--cacheinfo",
+              `${inFix.mode},${inFix.oid},${path}`,
+            ]
+          : ["git", "update-index", "--force-remove", "--", path];
+      if (execSyncResult(cmd, { cwd: dir, env }).code !== 0) {
+        return undefined;
+      }
+    }
+    const written = execSyncResult(["git", "write-tree"], { cwd: dir, env });
+    return written.code === 0 ? written.stdout.trim() : undefined;
+  } finally {
+    rmSync(indexFile, { force: true });
+  }
+};
+
 const parentsOf = (dir: string, commit: string): string[] =>
   gitOut(dir, ["rev-list", "--parents", "-n", "1", commit])
     .trim()
@@ -117,7 +226,7 @@ const isAncestor = (dir: string, ancestor: string, head: string): boolean =>
 
 /**
  * A verified pick: one parent, a Picked-from-main source that is a one-parent main commit, and exactly that source's
- * change rebuilt onto the pick's parent (the promoter's own merge-tree). A trailer alone, or edited content, is no pick.
+ * change (or its declared Picked-paths subset) rebuilt onto the pick's parent. A trailer alone, or edited content, is no pick.
  */
 const isVerifiedPick = (dir: string, main: string, commit: string): boolean => {
   const source = gitOut(dir, ["log", "-1", `--format=${PICK_SOURCE}`, commit]);
@@ -134,6 +243,23 @@ const isVerifiedPick = (dir: string, main: string, commit: string): boolean => {
   if (sourceParent === undefined || sourceOthers.length > 0) {
     return false;
   }
+  const rawPaths = gitOut(dir, [
+    "log",
+    "-1",
+    `--format=${PICK_PATHS_SOURCE}`,
+    commit,
+  ]);
+  const paths = parsePickPaths(rawPaths);
+  if (paths === false) {
+    return false;
+  }
+  const pickSource =
+    paths === undefined
+      ? source
+      : scopedTreeOf(dir, sourceParent, source, paths);
+  if (pickSource === undefined) {
+    return false;
+  }
   const rebuilt = execSyncResult(
     [
       "git",
@@ -142,7 +268,7 @@ const isVerifiedPick = (dir: string, main: string, commit: string): boolean => {
       "--merge-base",
       sourceParent,
       parent,
-      source,
+      pickSource,
     ],
     { cwd: dir }
   );
