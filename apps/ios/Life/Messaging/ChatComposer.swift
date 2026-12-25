@@ -3,6 +3,7 @@ import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
+import UIKit
 
 /// A chat page's field (§10.5): his words for this chat, kept in its `ComposerStore` slot (they survive tabs, chats,
 /// sheets and the page being popped), in one row: the +, the words, the microphone, and the sparkle
@@ -418,6 +419,8 @@ struct ChatComposer: View {
         }
         sentInto = into
         composers[target].clear()
+        isFocused = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         Task { await sends.send(card) }
     }
 

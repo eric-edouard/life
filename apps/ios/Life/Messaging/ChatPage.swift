@@ -243,10 +243,10 @@ struct ChatPage: View {
             .motion(Motion.turn, value: page.arrivals)
             .motion(Motion.turn, value: dated)
             .coordinateSpace(.named(ScrollPlace.content))
-            .background { EnclosingScrollView { [place] in place.scroll = $0 } }
+            .background { EnclosingScrollView(dismissesKeyboardOnDrag: true) { [place] in place.scroll = $0 } }
         }
         .contentMargins(.top, Metrics.Spacing.l, for: .scrollContent)
-        .scrollDismissesKeyboard(.immediately)
+        .scrollDismissesKeyboard(.never)
         .scrollPosition($position)
         .onChange(of: messaging.sends(presentation.target).outgoing.map(\.id)) { old, new in
             guard let last = new.last, !old.contains(last) else { return }

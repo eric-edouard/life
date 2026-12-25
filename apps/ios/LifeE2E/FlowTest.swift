@@ -19,7 +19,7 @@ class FlowTest: XCTestCase {
     private static let animatedFlows: Set<String> = [
         "C24LongAnswerAfterRelaunchTests", "MS19DraftSuggestionsOnChatTests", "NP1SwipeBackTests",
         "PH1PhoneHeaderTests",
-        "SF1SpeaksFirstTests", "TS1TabSwipeTests",
+        "SF1SpeaksFirstTests",
     ]
     private func watchPause() { if Self.isWatched { Thread.sleep(forTimeInterval: 1.5) } }
 

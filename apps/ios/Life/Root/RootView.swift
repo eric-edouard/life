@@ -825,6 +825,9 @@ struct RootView: View {
                 draftEdit: activeDraftEdit,
                 send: isNaming
                     ? { _, _ in
+                        isAsking = false
+                        UIApplication.shared.sendAction(
+                            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                         let target = life.pairedLife
                         Task { await life.nameTyped(for: target) }
                     } : { send($0, input: $1) },
@@ -1215,6 +1218,8 @@ struct RootView: View {
             (thread.replyTarget, thread.changedReminder) = (nil, nil)
             text = ""
             isAsking = false
+            UIApplication.shared.sendAction(
+                #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             return
         }
         // Clear the shared composer state before popping overlays so the main thread's composer underneath never
@@ -1222,6 +1227,8 @@ struct RootView: View {
         (thread.replyTarget, thread.changedReminder) = (nil, nil)
         text = ""
         isAsking = false
+        UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         attachments = []
         let sent =
             if let about {

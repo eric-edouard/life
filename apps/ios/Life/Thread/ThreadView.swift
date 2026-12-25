@@ -623,7 +623,7 @@ struct ThreadView: View {
             .padding(.vertical, catalog.number("thread.gutter"))
             .coordinateSpace(.named(Self.space))
             .background {
-                EnclosingScrollView { [place] scroll in
+                EnclosingScrollView(dismissesKeyboardOnDrag: true) { [place] scroll in
                     place.scroll = scroll
                     // Bottom-anchored chat: never let UIKit's tab-reselect or status-bar scroll-to-top jump upward.
                     scroll?.scrollsToTop = false
@@ -647,7 +647,7 @@ struct ThreadView: View {
         .pageLoading(timeline.lines.isEmpty && cards.read.isAwaitingFirstValue && !life.isOutOfReach)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollBounceBehavior(.always, axes: .vertical)
-        .scrollDismissesKeyboard(.immediately)
+        .scrollDismissesKeyboard(.never)
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
