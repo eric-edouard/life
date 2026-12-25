@@ -17,6 +17,9 @@ struct PhoneControls: ViewModifier {
     @Environment(\.pageZoom) private var zoom
     @Environment(CaptureStore.self) private var capture
     @Environment(OnboardingStore.self) private var onboarding
+    @Environment(OutsideThreadDoor.self) private var door
+
+    @State private var places = BarButtonPlaces()
 
     private var isShown: Bool { rail != nil || !isRailOnly }
     /// Unfolded Duo portrait: no vertical rail, regular width — Pendant sits cleanly to the left of Settings.
@@ -25,23 +28,26 @@ struct PhoneControls: ViewModifier {
     func body(content: Content) -> some View {
         let pendantPlacement: ToolbarItemPlacement = isDuoPortrait ? .topBarLeading : .topBarTrailing
         let settingsPlacement: ToolbarItemPlacement = rail == nil ? .topBarLeading : .topBarTrailing
-        return content.toolbar {
-            if isShown, let zoom {
+        return content.overlay {
+            if isShown, let zoom { BarZoomSources(places: places, zoom: zoom) }
+        }
+        .toolbar {
+            if isShown {
                 if !onboarding.hasOnlyPhone(hasKnownPendant: capture.hasKnownPendant) {
-                    ToolbarItem(placement: pendantPlacement) { PendantButton(scope: scope) }
-                        .matchedTransitionSource(id: PendantButton.zoomID(scope), in: zoom)
-                        .prefersVerticalRail()
+                    ToolbarItem(placement: pendantPlacement) {
+                        measured(PendantButton(scope: scope), PendantButton.zoomID(scope))
+                    }
+                    .prefersVerticalRail()
                     if rail != nil || isDuoPortrait { ToolbarSpacer(.fixed, placement: pendantPlacement) }
                 }
                 ToolbarItem(placement: settingsPlacement) {
-                    SettingsButton(scope: scope)
+                    measured(SettingsButton(scope: scope), SettingsButton.zoomID(scope))
                         .onGeometryChange(for: CGFloat.self) {
                             $0.frame(in: .global).midY
                         } action: { y in
-                            if rail == nil, y > 0 { centerY?.wrappedValue = y }
+                            if rail == nil, y > 0, door.isFrontLayer(scope) { centerY?.wrappedValue = y }
                         }
                 }
-                .matchedTransitionSource(id: SettingsButton.zoomID(scope), in: zoom)
                 .prefersVerticalRail()
                 if rail != nil {
                     ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -52,6 +58,10 @@ struct PhoneControls: ViewModifier {
                 }
             }
         }
+    }
+
+    private func measured(_ button: some View, _ id: String) -> some View {
+        button.zoomPlace(id, in: places) { door.isFrontLayer(scope) }
     }
 }
 

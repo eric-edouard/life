@@ -36,22 +36,29 @@ struct TabPager<Life: View, Messaging: View>: View {
     }
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Metrics.Spacing.zero) {
-                life()
-                    .containerRelativeFrame(.horizontal)
-                    .id(AppTab.life)
-                messaging()
-                    .containerRelativeFrame(.horizontal)
-                    .id(AppTab.messaging)
+        GeometryReader { room in
+            ScrollView(.horizontal) {
+                HStack(spacing: Metrics.Spacing.zero) {
+                    life()
+                        .safeAreaPadding(.top, room.safeAreaInsets.top)
+                        .containerRelativeFrame(.horizontal)
+                        .id(AppTab.life)
+                    messaging()
+                        .safeAreaPadding(.top, room.safeAreaInsets.top)
+                        .containerRelativeFrame(.horizontal)
+                        .id(AppTab.messaging)
+                }
+                .scrollTargetLayout()
+                .background(PagerScrollBridge())
             }
-            .scrollTargetLayout()
-            .background(PagerScrollBridge())
+            .scrollTargetBehavior(.paging)
+            .scrollIndicators(.hidden)
+            .scrollDisabled(!isSwipeEnabled)
+            .scrollPosition(id: $scrolledTab)
+            // To the screen's top, with the same room left to the tabs: on the Duo unfolded and upright the system draws the
+            // bar's buttons above the safe area, and no touch reaches them outside the scroll view.
+            .ignoresSafeArea(.container, edges: .top)
         }
-        .scrollTargetBehavior(.paging)
-        .scrollIndicators(.hidden)
-        .scrollDisabled(!isSwipeEnabled)
-        .scrollPosition(id: $scrolledTab)
         // The keyboard's room is made here, once: the padding stands inside what ignores the system's own (outside it, every
         // field in both tabs was lifted twice).
         .padding(.bottom, door.keyboardRoom)

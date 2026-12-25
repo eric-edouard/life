@@ -207,11 +207,12 @@ export function extraDesignDecisionChecksOf({
         /\.modifier\(\s*PhoneControls\(scope: Self\.lifeScope, isRailOnly: isSessionPillExpanded, centerY: \$settingsCenterY\)\s*\)/
       );
       expect(phoneControls).toContain(
-        ".matchedTransitionSource(id: SettingsButton.zoomID(scope), in: zoom)"
+        "measured(SettingsButton(scope: scope), SettingsButton.zoomID(scope))"
       );
       expect(phoneControls).toContain(
-        ".matchedTransitionSource(id: PendantButton.zoomID(scope), in: zoom)"
+        "measured(PendantButton(scope: scope), PendantButton.zoomID(scope))"
       );
+      expect(phoneControls).toContain("BarZoomSources(places: places,");
       expect(phoneControls).toContain("door.open(.settings(nil),");
       const door = app("Root/OutsideThread");
       expect(door).toContain("case settings(SettingsPlace?)");
