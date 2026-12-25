@@ -2285,7 +2285,7 @@ One JSON object and nothing else. Read `message` once more first: each thing it 
 |---|---|
 | File | [prompts/matter-briefing.v2.md](../prompts/matter-briefing.v2.md), v2 |
 | Used when | Every 5 minutes and as a request opens or closes, for each open matter whose words or requests changed or one of whose days passed (`writeMatterBriefingsNow`, `host/matters/matter-briefing-inputs.ts`). |
-| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage matter-briefing: 9/9 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, 25 Dec 2026). v2: people as a friend names them, told who each is, and no number worked out; v1's words fail both new cases (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/pages/matter-briefing-pass.ts](../apps/server/src/memory/pages/matter-briefing-pass.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the open matter's name, goal, body, status, deadline, next step, visible people, sources and steps, unknowns and watch, its open `requests` and `allowedRefs`. |
@@ -2309,7 +2309,7 @@ Return JSON only:
 - `date`: the one day that piece turns on (an appointment, a deadline, when an answer is expected), or null. The page sets it large beside the piece, so `text` never repeats it.
 - Life's own work between two of {{owner}}'s decisions is not a piece: a check it will make, something it builds or fixes. Say what it changes for {{owner}} in the piece it serves, or leave it out.
 - Never show how Life works: its notes, tools, files, branches, cards, or any id or account number. A doubt that changes what {{owner}} would do stays, said plainly.
-- It may be read hours or days after you write, so every sentence must still be true then: name days by day and month only ("30 December"), never "today" or "tomorrow". Use only facts in the input, amounts and dates exactly as given. Short warm words, no em dashes.
+- It may be read hours or days after you write, so every sentence must still be true then: name days by day and month only ("30 December"), never "today" or "tomorrow". Use only facts in the input, amounts and dates exactly as given. Never work out a number yourself, not even a total of two amounts: a text with a number the input does not state is thrown away. Short warm words, no em dashes.
 - `visual`: only when seeing shows what reading the parts makes {{owner}} work out: stays or trips that overlap or leave a gap, options weighed on several points, amounts that add up or fall short, one thing holding up several others, or a subject with a natural shape, like a trip with its flights and nights. It draws that one relation and nothing the page already says: the pieces already stand in a list with their dates, so never draw a list of dates or steps. Otherwise `null`: most matters have none.
 - `visual.html`: a fragment of HTML/CSS/SVG, no script, no `<html>`, no external URL. Phone-first (340 to 390 pt wide), no borders or shadows, `tabular-nums`. Use Life's CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`) and helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`). Links: only `life:` refs from `allowedRefs`, listed in `refs`. `fallback`: the same relation in one or two plain sentences.
 ````

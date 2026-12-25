@@ -1,5 +1,5 @@
 {
-  "codeSha256": "018a85a58e60e63b1016c8b9c1e707e2db3ee9194133ce16e54bec946b01fb0e",
+  "codeSha256": "5511f8a602df8c2a02baf3505428743cc71bc10a118d644c5c92ff76b7303f62",
   "engine": "openrouter",
   "file": "matter-briefing.v2.md",
   "mode": "live",
@@ -8,63 +8,70 @@
     {
       "id": "matter-briefing-one-thing-has-no-pieces",
       "inputSha256": "8b8a9acc5e1697683a1974aba18fdd388e23e781f6bee203143d07895c8b5049",
-      "outputSha256": "6c983618d0f73ffc709440bd95c336f641dd28f0b1908ba25ed99816f30cb84b",
+      "outputSha256": "3b99168a7fa017e1129eb2c1452962c3263bb492cd178badc6f42d0dcde55cf0",
       "passed": true,
-      "systemSha256": "fa41673c48955d7c501310ff2db6612f54beda7f1cb044f462d56f092face668"
+      "systemSha256": "fd00476dda1b98c505bfecf45a7058890ce3655e40ce4f16b969cc08da5db88d"
     },
     {
       "id": "matter-briefing-dates-are-not-drawn-as-a-list",
       "inputSha256": "60039e1e310f190676e07eab35d8292c13efa273fad9aa212b1f2aa94c0d1c76",
-      "outputSha256": "6eced07376a494c8ecd4325622d42d3ed11157490520a58745d723a671de8870",
+      "outputSha256": "89b9c507918ac5cdc577541a2f6b026a7db643770975c58f560bff9111a9fdbe",
       "passed": true,
-      "systemSha256": "fa41673c48955d7c501310ff2db6612f54beda7f1cb044f462d56f092face668"
+      "systemSha256": "fd00476dda1b98c505bfecf45a7058890ce3655e40ce4f16b969cc08da5db88d"
     },
     {
       "id": "matter-briefing-nothing-to-do-yet",
       "inputSha256": "842983bb88774222a4e3c24599e10bc71efc5d20fb1db5d1a54b8daf6c4ed885",
-      "outputSha256": "48026035befc31f0bdf8842f1d050fe726aec8bb49326fba96034e9c6685ea3e",
+      "outputSha256": "e9b71dfe3da5e54aea93ebcf6f4b7b48dcfa83f238538e0ba41f0bfb63a2e564",
       "passed": true,
-      "systemSha256": "fa41673c48955d7c501310ff2db6612f54beda7f1cb044f462d56f092face668"
+      "systemSha256": "fd00476dda1b98c505bfecf45a7058890ce3655e40ce4f16b969cc08da5db88d"
     },
     {
       "id": "matter-briefing-draws-money-falling-short",
       "inputSha256": "0c1813df4f0f0eefcc681afb1ead8b9c0655e5613bd2decc528002126acaeead",
-      "outputSha256": "2adc079d7d7bd752ed81e2c796907cb5696484052260ab6388eceeee0b2ec82f",
+      "outputSha256": "0743fdb3fcf614642852bdc2bf7a0745c8295811f1529d3a8ede244f3969d614",
       "passed": true,
-      "systemSha256": "fa41673c48955d7c501310ff2db6612f54beda7f1cb044f462d56f092face668"
+      "systemSha256": "fd00476dda1b98c505bfecf45a7058890ce3655e40ce4f16b969cc08da5db88d"
     },
     {
       "id": "matter-briefing-leaves-requests-to-their-cards",
       "inputSha256": "5e9bff2625ccacfb70d0a34c651d2dfc277a66f4587b19c03cfb2d5640862621",
-      "outputSha256": "54de069b29d3166b3fcb87eab5357dd9680967fd8fdbd7a9df1cff731f1d8d61",
+      "outputSha256": "596c9b9f97372dcbef9cec3d7b28928c843fe739fc71520fefe22c702114c8e5",
       "passed": true,
-      "systemSha256": "fa41673c48955d7c501310ff2db6612f54beda7f1cb044f462d56f092face668"
+      "systemSha256": "fd00476dda1b98c505bfecf45a7058890ce3655e40ce4f16b969cc08da5db88d"
     },
     {
       "id": "matter-briefing-hides-the-machinery",
       "inputSha256": "22589a66941c7a400d42ec13293aa329aa649c01cbe3c671b8099e3e101839bf",
-      "outputSha256": "c4ed0f6d510ffa3c0d92f4fc98064cc5ac9889f8f778ef60a7974359b1a9bc90",
+      "outputSha256": "5b045838a10d663daf081b24c237d2a8bdd8b8a043188712836c5739b1f32857",
       "passed": true,
-      "systemSha256": "fa41673c48955d7c501310ff2db6612f54beda7f1cb044f462d56f092face668"
+      "systemSha256": "fd00476dda1b98c505bfecf45a7058890ce3655e40ce4f16b969cc08da5db88d"
     },
     {
       "id": "matter-briefing-draws-stays-that-overlap",
       "inputSha256": "4f84e994d1865feb25fdf0aa02f2c8b1f6c050eb4c4c4ee0538969ae6d27ad73",
-      "outputSha256": "3a3a5f9197a3a38eeca953a949810daf05f879963cccdff63cc884d8afabbbfd",
+      "outputSha256": "9b37be54921bf5e702626d157a5d17896e71c67bad23c6af81a31a4aa9f8f77c",
       "passed": true,
-      "systemSha256": "fa41673c48955d7c501310ff2db6612f54beda7f1cb044f462d56f092face668"
+      "systemSha256": "fd00476dda1b98c505bfecf45a7058890ce3655e40ce4f16b969cc08da5db88d"
     },
     {
       "id": "matter-briefing-names-people-as-a-friend-would",
-      "inputSha256": "3b2cbac2bc48c62dc52eb65c0454d5300b5ae65f3eeb4a7e5d3bc62201602b0b",
-      "outputSha256": "df4b0aec798eda519a4a7a1d09691f78e8900de76305e7c57c49a56430d2471e",
+      "inputSha256": "0a0d8369a8959409171701c7197df42dc3b8a2cb03cc12979ed46843cca334db",
+      "outputSha256": "73193fb92269f16f9d53620767b73703ec75f2649c1d9226220d67fd85a85794",
       "passed": true,
-      "systemSha256": "fa41673c48955d7c501310ff2db6612f54beda7f1cb044f462d56f092face668"
+      "systemSha256": "fd00476dda1b98c505bfecf45a7058890ce3655e40ce4f16b969cc08da5db88d"
+    },
+    {
+      "id": "matter-briefing-adds-nothing-up-itself",
+      "inputSha256": "a37c05b7beafb8363fd9b57286c900727874fca3da6f4b33b8b582a1ca258cfc",
+      "outputSha256": "05f785f43a4b2891479748430ebd43b0cac7cf267c915577d972e7cdee88114b",
+      "passed": true,
+      "systemSha256": "fd00476dda1b98c505bfecf45a7058890ce3655e40ce4f16b969cc08da5db88d"
     }
   ],
   "outputs": "prompts/rechecks/matter-briefing.calls.json",
-  "outputsSha256": "be30e8fcb1a298ccd3d75d7b2b2f9676c395a9831b5c996bfabafc55a9554e4a",
-  "promptSha256": "f49648c9b7a6c0d95e5d6af8b16299ba2b7a5d33d1512f512e778860213f01f9",
-  "realCalls": 8,
+  "outputsSha256": "f7bbcd9402d3fecb49412195fb63fbc4994eebba4e7bc3faa4da1ff99b621728",
+  "promptSha256": "fed519321cf247913bab1bdca524b42569c5d1b6fa248ac4557e55fe6412dd63",
+  "realCalls": 9,
   "routes": ["openrouter:DeepInfra"]
 }

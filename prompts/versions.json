@@ -124,8 +124,8 @@
   },
   "matter-briefing.v2.md": {
     "receipt": "prompts/rechecks/matter-briefing.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage matter-briefing: 8/8 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, 25 Dec 2026). v2: people as a friend names them, told who each is; v1's words fail the new case",
-    "sha256": "f49648c9b7a6c0d95e5d6af8b16299ba2b7a5d33d1512f512e778860213f01f9"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage matter-briefing: 9/9 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, 25 Dec 2026). v2: people as a friend names them, told who each is, and no number worked out; v1's words fail both new cases",
+    "sha256": "fed519321cf247913bab1bdca524b42569c5d1b6fa248ac4557e55fe6412dd63"
   },
   "memory-appointments.v3.md": {
     "receipt": "prompts/rechecks/memory-appointments.json",

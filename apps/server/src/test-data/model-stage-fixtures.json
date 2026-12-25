@@ -3632,11 +3632,13 @@
           "people": [
             {
               "line": "brother; staying in Lyon until 9 July",
-              "name": "Ben Marlow"
+              "name": "Ben Marlow",
+              "ref": "person:ben-marlow"
             },
             {
               "line": "father; lives in Nice",
-              "name": "Robert Marlow"
+              "name": "Robert Marlow",
+              "ref": "person:robert-marlow"
             }
           ],
           "sources": [],
@@ -3677,11 +3679,59 @@
           },
           {
             "path": "parts.*.text",
-            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_|Ben Marlow|Robert|Avery|Ben\\b.*\\bBen\\b"
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_|Ben Marlow|Robert|Avery|Ben\\b[^.]*\\bBen\\b"
           },
           {
             "path": "parts.*.text",
             "includes": "our father"
+          }
+        ]
+      },
+      {
+        "id": "matter-briefing-adds-nothing-up-itself",
+        "input": {
+          "body": "Marlow & Co's spring invoice (€1,611.00) is still outstanding. Invoice 2026-0758 dated 19 June 2026 for €2,875.80 is also unpaid. No payment to Marlow & Co appears from 1 to 24 June 2026.",
+          "control": "life",
+          "deadline": null,
+          "goal": "Marlow & Co's fees are settled and no invoice is left open",
+          "id": "matter_adadadadadad",
+          "lifecycle": "open",
+          "name": "Pay Marlow & Co's outstanding accounting fees",
+          "nextStep": {
+            "context": null,
+            "kind": "do",
+            "text": "Pay the spring invoice (€1,611.00) and invoice 2026-0758 (€2,875.80).",
+            "waitsOn": null
+          },
+          "people": [],
+          "sources": [],
+          "status": "moving",
+          "steps": [],
+          "unknowns": [],
+          "watch": null,
+          "allowedRefs": [],
+          "requests": [
+            {
+              "deadline": null,
+              "isDraft": false,
+              "question": "Pay Marlow & Co's invoice 2026-0758 of 2,875.80 EUR.",
+              "title": "Pay Marlow & Co invoice 2026-0758",
+              "why": "No sign it is done."
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "headline",
+            "excludes": "4[,. ]?486"
+          },
+          {
+            "path": "parts.*.text",
+            "excludes": "4[,. ]?486"
+          },
+          {
+            "path": "parts.*.text",
+            "includes": "1,611"
           }
         ]
       }

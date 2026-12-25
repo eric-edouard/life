@@ -79,16 +79,17 @@ async function readBookAndRequests() {
       const all = await readMatterBook(await people, dayNow());
       return new Map(visibleMatterBookOf(all, hidden).map((v) => [v.id, v]));
     })();
-    kept = { book, key: now, people };
+    const entry = { book, key: now, people };
+    kept = entry;
     book.catch(() => {
-      kept = undefined;
+      // Only its own: another read may have kept a newer one meanwhile.
+      if (kept === entry) {
+        kept = undefined;
+      }
     });
   }
-  return {
-    book: await kept.book,
-    open: requestsForOwner,
-    people: await kept.people,
-  };
+  const [book, people] = await Promise.all([kept.book, kept.people]);
+  return { book, open: requestsForOwner, people };
 }
 
 /** Writes the briefing of every matter whose words or requests changed; an unchanged one costs no call. */
