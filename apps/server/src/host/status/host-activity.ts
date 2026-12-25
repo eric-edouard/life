@@ -52,6 +52,7 @@ const LAYER_OF_KIND: Record<LogKind, Layer | "run"> = {
   "agent-service.intention": "agents",
   "agent-service.move": "agents",
   "agent-service.net": "agents",
+  "agent-service.project-git-init": "agents",
   "agent-service.queued": "agents",
   "agent-service.reminder": "agents",
   "agent-service.runtime": "agents",

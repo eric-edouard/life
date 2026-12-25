@@ -309,6 +309,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
   "agent-service.intention": upkeep("Agents’ background work"),
   "agent-service.move": upkeep("Moved an agent"),
   "agent-service.net": upkeep("Agents’ background work"),
+  "agent-service.project-git-init": upkeep("Agents’ background work"),
   "agent-service.queued": upkeep("Told an agent about news"),
   "agent-service.reminder": upkeep("Rang a reminder"),
   "agent-service.runtime": (line) =>
