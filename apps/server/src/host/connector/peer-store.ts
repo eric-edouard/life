@@ -346,10 +346,7 @@ export function updatePeerTrust(
   update: { rule?: string | null; trust: PeerTrust },
   dir = peersDirOf()
 ): PeerRecord | undefined {
-  type ProveResult =
-    | { error: string; ok: false }
-    | { name: string; ok: true; peer: PeerRecord };
-  return withPeerState<ProveResult>((s) => {
+  return withPeerState((s) => {
     const found = findInPeers(s.peers, query);
     if (!found) {
       return { result: undefined };
@@ -377,10 +374,7 @@ export function setPeerPaused(
   paused: boolean,
   dir = peersDirOf()
 ): PeerRecord | undefined {
-  type ProveResult =
-    | { error: string; ok: false }
-    | { name: string; ok: true; peer: PeerRecord };
-  return withPeerState<ProveResult>((s) => {
+  return withPeerState((s) => {
     const found = findInPeers(s.peers, query);
     if (!found) {
       return { result: undefined };
@@ -402,10 +396,7 @@ export function unpairPeer(
   query: string,
   dir = peersDirOf()
 ): PeerRecord | undefined {
-  type ProveResult =
-    | { error: string; ok: false }
-    | { name: string; ok: true; peer: PeerRecord };
-  return withPeerState<ProveResult>((s) => {
+  return withPeerState((s) => {
     const found = findInPeers(s.peers, query);
     if (!found) {
       return { result: undefined };
