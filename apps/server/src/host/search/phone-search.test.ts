@@ -32,9 +32,9 @@ describe("searchPhone", () => {
     const reply = await searchPhone(
       { query: "   ", tier: "deep" },
       {
-        voiceSearch: async () => {
+        voiceSearch: () => {
           called = true;
-          return [];
+          return Promise.resolve([]);
         },
       }
     );
@@ -100,7 +100,10 @@ describe("searchPhone", () => {
 
     const ok = await searchPhone(
       { query: "kyoto", tier: "deep" },
-      { deletions: emptyDeletions(), voiceSearch: async () => [sampleHit] }
+      {
+        deletions: emptyDeletions(),
+        voiceSearch: () => Promise.resolve([sampleHit]),
+      }
     );
     expect(ok.tier).toBe("deep");
     expect(ok.hits).toHaveLength(1);
@@ -119,7 +122,7 @@ describe("searchPhone", () => {
       { query: "kyoto", tier: "deep" },
       {
         deletions: emptyDeletions(["job_1:5"]),
-        voiceSearch: async () => [sampleHit],
+        voiceSearch: () => Promise.resolve([sampleHit]),
       }
     );
     expect(afterDelete.hits).toEqual([]);
@@ -129,9 +132,7 @@ describe("searchPhone", () => {
       { query: "kyoto", tier: "deep" },
       {
         deletions: emptyDeletions(),
-        voiceSearch: async () => {
-          throw new Error("voice server offline");
-        },
+        voiceSearch: () => Promise.reject(new Error("voice server offline")),
       }
     );
     expect(failed.hits).toEqual([]);
@@ -148,9 +149,9 @@ describe("searchPhone", () => {
       { query: "kyoto", tier: "deep" },
       {
         deletions: emptyDeletions(),
-        voiceSearch: async () => {
+        voiceSearch: () => {
           called = true;
-          return [];
+          return Promise.resolve([]);
         },
       }
     );
