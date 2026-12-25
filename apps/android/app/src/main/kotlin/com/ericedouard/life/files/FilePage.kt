@@ -6,6 +6,10 @@ import android.content.Intent
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.text.format.Formatter
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -28,9 +32,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,11 +64,13 @@ import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import java.io.File
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** One file of his thread, full page: a photo, its small picture at once and then whole, to pinch or tap twice; any
@@ -133,7 +139,9 @@ data class ChatFilePage(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize().padding(padding),
             ) { pageIndex ->
-                Box(Modifier.fillMaxSize(), Alignment.Center) { ShownChatFile(app, effectiveItems[pageIndex]) }
+                Box(Modifier.fillMaxSize(), Alignment.Center) {
+                    ShownChatFile(app, effectiveItems[pageIndex], isActive = pagerState.currentPage == pageIndex)
+                }
             }
         }
     }
@@ -171,7 +179,7 @@ private fun Shown(app: App, file: ThreadFile) {
 }
 
 @Composable
-private fun ShownChatFile(app: App, page: ChatFileItem) {
+private fun ShownChatFile(app: App, page: ChatFileItem, isActive: Boolean = true) {
     val context = LocalContext.current
     val openLink = LocalOpenLink.current
     val openId = remember(page.token) { "chat-${UUID.randomUUID()}" }
@@ -217,7 +225,7 @@ private fun ShownChatFile(app: App, page: ChatFileItem) {
         } else {
             CircularProgressIndicator(Modifier.size(28.dp).semantics { contentDescription = "Opening the file" }, color = Brand.current.muted, strokeWidth = 3.dp)
         }
-        is Opened.Photo -> ZoomedPhoto(shown.picture, page.name)
+        is Opened.Photo -> ZoomedPhoto(shown.picture, page.name, isActive = isActive)
         is Opened.Other -> OtherFile(app, openId, page.name, page.mime, shown.copy, page.openLabel, page.openUrl)
         Opened.Nothing -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
             QuietNote("Life couldn’t open this file.")
@@ -229,27 +237,60 @@ private fun ShownChatFile(app: App, page: ChatFileItem) {
 }
 
 /** Fitted to the page; pinched up to five times, or tapped twice for two and a half, there and back.
- * At 1x scale, single-finger horizontal drags pass through unconsumed so a surrounding `HorizontalPager` can swipe. */
+ * At 1x scale, single-finger horizontal drags pass through unconsumed so a surrounding `HorizontalPager` can swipe.
+ * Double-tap animates with a crisp spring, and zoom resets when swiped off-page. */
 @Composable
-internal fun ZoomedPhoto(picture: ImageBitmap, name: String) {
-    var scale by remember(picture) { mutableFloatStateOf(1f) }
-    var offset by remember(picture) { mutableStateOf(Offset.Zero) }
-    fun zoom(to: Float, around: Offset, pan: Offset, size: IntSize) {
+internal fun ZoomedPhoto(picture: ImageBitmap, name: String, isActive: Boolean = true) {
+    val scale = remember(picture) { Animatable(1f) }
+    val offset = remember(picture) { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val scope = rememberCoroutineScope()
+    val reducedMotion = isReducedMotion
+
+    LaunchedEffect(isActive) {
+        if (!isActive && scale.value > 1f) {
+            scale.snapTo(1f)
+            offset.snapTo(Offset.Zero)
+        }
+    }
+
+    fun targetFor(to: Float, around: Offset, pan: Offset, size: IntSize): Pair<Float, Offset> {
         val next = to.coerceIn(1f, 5f)
         // What is under his fingers stays under them, from the middle of the page.
         val from = around - Offset(size.width / 2f, size.height / 2f)
-        val moved = from - (from - offset) * (next / scale) + pan
+        val moved = from - (from - offset.value) * (next / scale.value) + pan
         val room = Offset(size.width * (next - 1) / 2, size.height * (next - 1) / 2)
-        scale = next
-        offset = Offset(moved.x.coerceIn(-room.x, room.x), moved.y.coerceIn(-room.y, room.y))
+        return next to Offset(moved.x.coerceIn(-room.x, room.x), moved.y.coerceIn(-room.y, room.y))
     }
-    fun toggle(around: Offset, size: IntSize) = zoom(if (scale > 1f) 1f else 2.5f, around, Offset.Zero, size)
+
+    fun snapZoom(to: Float, around: Offset, pan: Offset, size: IntSize) {
+        val (nextScale, nextOffset) = targetFor(to, around, pan, size)
+        scope.launch {
+            scale.snapTo(nextScale)
+            offset.snapTo(nextOffset)
+        }
+    }
+
+    fun toggle(around: Offset, size: IntSize) {
+        val (nextScale, nextOffset) = targetFor(if (scale.value > 1f) 1f else 2.5f, around, Offset.Zero, size)
+        scope.launch {
+            if (reducedMotion) {
+                scale.snapTo(nextScale)
+                offset.snapTo(nextOffset)
+            } else {
+                val floatSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
+                val offsetSpring = spring<Offset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
+                launch { scale.animateTo(nextScale, floatSpring) }
+                launch { offset.animateTo(nextOffset, offsetSpring) }
+            }
+        }
+    }
+
     Image(
         bitmap = picture,
         contentDescription = name,
         contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize().clipToBounds()
-            .pointerInput(Unit) {
+            .pointerInput(picture) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     do {
@@ -257,7 +298,7 @@ internal fun ZoomedPhoto(picture: ImageBitmap, name: String) {
                         val zoomChange = event.calculateZoom()
                         val panChange = event.calculatePan()
                         val pointerCount = event.changes.count { it.pressed }
-                        if (pointerCount > 1 || scale > 1f) {
+                        if (pointerCount > 1 || scale.value > 1f) {
                             val rawCentroid = event.calculateCentroid(useCurrent = false)
                             val centroid = if (rawCentroid == Offset.Unspecified) {
                                 Offset(size.width / 2f, size.height / 2f)
@@ -265,20 +306,28 @@ internal fun ZoomedPhoto(picture: ImageBitmap, name: String) {
                                 rawCentroid
                             }
                             if (zoomChange != 1f || panChange != Offset.Zero) {
-                                zoom(scale * zoomChange, centroid, panChange, size)
+                                snapZoom(scale.value * zoomChange, centroid, panChange, size)
                                 event.changes.forEach { if (it.positionChanged()) it.consume() }
                             }
                         }
                     } while (event.changes.any { it.pressed })
                 }
             }
-            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { toggle(it, size) }) }
-            .semantics { onClick(if (scale > 1f) "Zoom out" else "Zoom in") { scale = if (scale > 1f) 1f else 2.5f; offset = Offset.Zero; true } }
+            .pointerInput(picture) { detectTapGestures(onDoubleTap = { toggle(it, size) }) }
+            .semantics {
+                onClick(if (scale.value > 1f) "Zoom out" else "Zoom in") {
+                    scope.launch {
+                        scale.snapTo(if (scale.value > 1f) 1f else 2.5f)
+                        offset.snapTo(Offset.Zero)
+                    }
+                    true
+                }
+            }
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                translationX = offset.x
-                translationY = offset.y
+                scaleX = scale.value
+                scaleY = scale.value
+                translationX = offset.value.x
+                translationY = offset.value.y
             },
     )
 }

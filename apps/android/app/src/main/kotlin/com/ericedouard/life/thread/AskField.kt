@@ -1,5 +1,6 @@
 package com.ericedouard.life.thread
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -51,6 +52,7 @@ import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isLargeText
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 
 /** Ask Life, the one field under the thread and a card: his words, sent with the button or not at all. `prompt`
@@ -127,7 +129,8 @@ fun AskField(
     val isWriting = isFocused && words.isNotEmpty()
     LaunchedEffect(isWriting) { if (isWriting && !thread.isWorking) thread.keepWarm() }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+    val sizeMod = if (isReducedMotion) Modifier else Modifier.animateContentSize()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).then(sizeMod)) {
         // It fills the field and leaves the keyboard down: nothing moves under a second tap, and nothing is sent.
         if (offered != null) {
             SuggestionChip(
@@ -139,7 +142,7 @@ fun AskField(
                 colors = SuggestionChipDefaults.suggestionChipColors(containerColor = brand.tint, labelColor = brand.ink),
             )
         }
-        Column(Modifier.fillMaxWidth().background(brand.tint, RoundedCornerShape(Brand.panel))) {
+        Column(Modifier.fillMaxWidth().background(brand.tint, RoundedCornerShape(Brand.panel)).then(sizeMod)) {
             if (answering != null) {
                 AnsweringBar(answering.quote) { thread.answeringQuestion = null }
             } else if (replying != null) {

@@ -1,5 +1,6 @@
 package com.ericedouard.life.messaging
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,6 +64,7 @@ import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -366,8 +368,9 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     }
 
     val firstName = chat?.name?.substringBefore(' ').orEmpty().ifEmpty { null }
+    val sizeMod = if (isReducedMotion) Modifier else Modifier.animateContentSize()
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).then(sizeMod),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         // Notices over the field: pair again, thread moved, humanized refusal, or draft-ask failure.

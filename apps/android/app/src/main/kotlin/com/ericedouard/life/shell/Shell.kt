@@ -2,6 +2,14 @@ package com.ericedouard.life.shell
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +17,8 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -27,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -65,8 +76,10 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LifeTheme
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.clampedTabFontScale
+import com.ericedouard.life.ui.isReducedMotion
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -148,7 +161,8 @@ private val Tab.icon
         Tab.Messaging -> R.drawable.ic_chat
     }
 
-/** The pages of the tab he is on, over Life's: back from another tab's root is Life. On a wide window a tab's root
+/** The pages of each tab side by side in a pager (swipeable at tab roots only, so inner horizontal gestures like
+ * swipe-to-reply never conflict): back from another tab's root returns to Life. On a wide window a tab's root
  * stays beside its page. Every tab keeps its pages' state (their scroll, a field's words) while another is shown;
  * only his chats come back no further down than the newest page of them. */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
@@ -173,14 +187,79 @@ private fun Pages(app: App) {
         )
     }
     val selected = app.pages.selected
-    NavDisplay(
-        entries = if (selected == Tab.Life) entries.getValue(Tab.Life) else entries.getValue(Tab.Life) + entries.getValue(selected),
-        sceneStrategies = listOf(
-            rememberListDetailSceneStrategy(backNavigationBehavior = BackNavigationBehavior.PopLatest),
-            SinglePaneSceneStrategy(),
-        ),
-        onBack = app.pages::back,
-    )
+    val selectedIndex = Tab.entries.indexOf(selected)
+    val haptics = LocalHapticFeedback.current
+    val reducedMotion = isReducedMotion
+    val pagerState = rememberPagerState(initialPage = selectedIndex) { Tab.entries.size }
+
+    LaunchedEffect(selectedIndex) {
+        if (pagerState.currentPage != selectedIndex) {
+            if (reducedMotion) pagerState.scrollToPage(selectedIndex)
+            else pagerState.animateScrollToPage(selectedIndex)
+        }
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { scrolling ->
+                if (!scrolling) {
+                    val tab = Tab.entries[pagerState.settledPage]
+                    if (app.pages.selected != tab) {
+                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        app.pages.tap(tab)
+                    }
+                }
+            }
+    }
+    // Back from Messaging's root returns to Life; inner pages are popped by the active tab's NavDisplay.
+    BackHandler(enabled = selected != Tab.Life && app.pages.stack(selected).size == 1) {
+        app.pages.back()
+    }
+
+    HorizontalPager(
+        state = pagerState,
+        modifier = Modifier.fillMaxSize(),
+        beyondViewportPageCount = 1,
+        userScrollEnabled = app.pages.top.page == null,
+    ) { pageIndex ->
+        val tab = Tab.entries[pageIndex]
+        val tabEntries = entries.getValue(tab)
+        // Inactive tab renders only its top entry so its NavDisplay never intercepts system Back.
+        val shownEntries = if (tab == selected) tabEntries else listOf(tabEntries.last())
+        NavDisplay(
+            entries = shownEntries,
+            sceneStrategies = listOf(
+                rememberListDetailSceneStrategy(backNavigationBehavior = BackNavigationBehavior.PopLatest),
+                SinglePaneSceneStrategy(),
+            ),
+            transitionSpec = {
+                if (reducedMotion) {
+                    fadeIn(tween(150)) togetherWith fadeOut(tween(150))
+                } else {
+                    (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 4 } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it / 6 } + fadeOut(tween(180)))
+                }
+            },
+            popTransitionSpec = {
+                if (reducedMotion) {
+                    fadeIn(tween(150)) togetherWith fadeOut(tween(150))
+                } else {
+                    (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 6 } + fadeIn(tween(200))) togetherWith
+                        (slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 4 } + fadeOut(tween(180)))
+                }
+            },
+            predictivePopTransitionSpec = { swipeEdge ->
+                if (reducedMotion) {
+                    fadeIn(tween(150)) togetherWith fadeOut(tween(150))
+                } else {
+                    val dir = if (swipeEdge == 1) -1 else 1
+                    (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -dir * it / 6 } + fadeIn(tween(200))) togetherWith
+                        (slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { dir * it / 4 } + fadeOut(tween(180)))
+                }
+            },
+            onBack = app.pages::back,
+        )
+    }
 }
 
 @Composable
