@@ -11,9 +11,56 @@ import type {
   IntegrationTerms,
 } from "../wire/integration";
 
+export const PluginCapability = z.enum([
+  "actions",
+  "payments",
+  "source",
+  "todoList",
+  "tools",
+]);
+export type PluginCapability = z.infer<typeof PluginCapability>;
+
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+export const PluginSettingFieldSchema = z
+  .object({
+    caption: z.string().min(1).max(200).optional(),
+    choices: z.array(z.string().min(1).max(80)).min(1).max(20).optional(),
+    default: z.union([z.boolean(), z.number(), z.string()]).optional(),
+    key: z
+      .string()
+      .regex(/^[a-z][a-zA-Z0-9_]{0,39}$/)
+      .refine((k) => !FORBIDDEN_KEYS.has(k), "reserved setting key"),
+    label: z.string().min(1).max(80),
+    type: z.enum(["boolean", "choice", "number", "string"]),
+  })
+  .strict()
+  .refine(
+    (f) =>
+      f.type !== "choice" || (f.choices !== undefined && f.choices.length > 0),
+    'choice setting requires non-empty "choices"'
+  )
+  .refine((f) => {
+    if (f.default === undefined) {
+      return true;
+    }
+    if (f.type === "boolean") return typeof f.default === "boolean";
+    if (f.type === "number") return typeof f.default === "number";
+    if (f.type === "string") return typeof f.default === "string";
+    return (
+      typeof f.default === "string" && (f.choices?.includes(f.default) ?? false)
+    );
+  }, "setting default must match declared type and choices");
+
+export type PluginSettingField = z.infer<typeof PluginSettingFieldSchema>;
+
 const PluginPermissions = z
   .object({
     dataDir: z.boolean().optional(),
+    memoryRead: z
+      .array(z.enum(["day", "matters", "observations", "people", "places"]))
+      .max(10)
+      .optional(),
     network: z.array(z.string().min(1).max(120)).max(20).optional(),
     secrets: z
       .array(z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/))
@@ -25,11 +72,20 @@ const PluginPermissions = z
 /** On-disk manifest (`<pluginDir>/plugin.json`) required for every owner-installed plugin. */
 export const PluginManifest = z
   .object({
+    capabilities: z.array(PluginCapability).max(5).optional(),
     command: z.array(z.string().min(1)).min(1).optional(),
     entry: z.string().min(1).optional(),
     id: PluginId,
     name: z.string().min(1).max(80),
     permissions: PluginPermissions.optional(),
+    settings: z
+      .array(PluginSettingFieldSchema)
+      .max(20)
+      .refine(
+        (fields) => new Set(fields.map((f) => f.key)).size === fields.length,
+        "duplicate plugin setting key"
+      )
+      .optional(),
     timeoutMs: z.int().min(500).max(60_000).optional(),
   })
   .refine(
@@ -96,8 +152,6 @@ const PluginToolParamSchema = z
   })
   .strict();
 
-const FORBIDDEN_PARAM_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
 export const PluginToolMetaSchema = z
   .object({
     description: z.string().min(1).max(600),
@@ -106,7 +160,7 @@ export const PluginToolMetaSchema = z
         z
           .string()
           .regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/)
-          .refine((k) => !FORBIDDEN_PARAM_KEYS.has(k), "reserved param name"),
+          .refine((k) => !FORBIDDEN_KEYS.has(k), "reserved param name"),
         PluginToolParamSchema
       )
       .optional(),

@@ -177,7 +177,11 @@ export const hostZones = (): Zone[] => [
     [`${HOST_DIR}${folder}/**`],
     [
       ...HOST_OUTSIDE,
-      ...(folder === "search" || folder === "commands" || folder === "http"
+      ...(folder === "search" ||
+      folder === "commands" ||
+      folder === "http" ||
+      folder === "settings" ||
+      folder === "setup"
         ? ["plugins"]
         : []),
       ...HOST_FOLDERS.slice(0, at)

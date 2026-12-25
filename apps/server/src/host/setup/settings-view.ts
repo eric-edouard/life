@@ -24,6 +24,7 @@ import {
   openRouterSettingOverlay,
   readOpenRouterCatalog,
 } from "../../models/runtime-auth";
+import { listPluginSettingRows } from "../../plugins/plugin-settings";
 import { goalPartsOf } from "../../records/owner-text";
 import { ownerNameOf } from "../../records/people-file";
 import {
@@ -450,7 +451,12 @@ export async function readSettingsView(
       (q.key === undefined ? d.isUnlisted !== true : d.key === q.key) &&
       (q.section === undefined || d.section === q.section)
   );
-  if (q.key !== undefined && defs.length === 0) {
+  const pluginRows = listPluginSettingRows().filter(
+    (r) =>
+      (q.key === undefined || r.key === q.key) &&
+      (q.section === undefined || r.section === q.section)
+  );
+  if (q.key !== undefined && defs.length === 0 && pluginRows.length === 0) {
     throw new Error(
       `Not done: no setting \`${q.key}\`. Settings: ${keysNear(q.key)}.`
     );
@@ -602,11 +608,12 @@ export async function readSettingsView(
     sections: SETTING_SECTIONS.filter(
       (s) =>
         defs.some((d) => d.section === s.id) ||
+        pluginRows.some((r) => r.section === s.id) ||
         steps.some((m) => m.section === s.id)
     ).map((section) => ({
       ...section,
       title: platform.sectionTitle(section.id, section.title),
     })),
-    settings: rows,
+    settings: [...rows, ...pluginRows],
   };
 }

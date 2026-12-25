@@ -4,6 +4,7 @@ import { isAbsolute, resolve } from "node:path";
 import { z } from "zod";
 
 import { MODEL_ENV } from "../core/cli-env";
+import { clock } from "../core/clock";
 import { pathInside } from "../core/path-inside";
 import { allowlistEnv, killProcess } from "../core/proc";
 import { isObject } from "../core/settings-schema";
@@ -107,9 +108,13 @@ function formatRpcError(error: unknown): string {
 }
 
 const MAX_STDOUT_BUFFER = 16 * 1024 * 1024;
+const DEFAULT_BACKOFF_BASE_MS = 500;
+const MAX_BACKOFF_MS = 30_000;
 
 class PluginProcess implements SubprocessHandle {
+  private backoffUntilMs = 0;
   private readonly cmd: string[];
+  private crashCount = 0;
   private readonly cwd: string;
   private readonly defaultTimeoutMs: number;
   private readonly env: Record<string, string | undefined>;
@@ -137,12 +142,30 @@ class PluginProcess implements SubprocessHandle {
     this.initParams = initParams;
   }
 
+  private recordCrash(): void {
+    if (this.closed) {
+      return;
+    }
+    this.crashCount += 1;
+    const delay = Math.min(
+      MAX_BACKOFF_MS,
+      DEFAULT_BACKOFF_BASE_MS * 2 ** (this.crashCount - 1)
+    );
+    this.backoffUntilMs = clock().getTime() + delay;
+  }
+
   private ensureStarted(): Bun.Subprocess<"pipe", "pipe", "ignore"> {
     if (this.closed) {
       throw new Error(`plugin "${this.id}" is closed`);
     }
     if (this.proc !== null && this.proc.exitCode === null) {
       return this.proc;
+    }
+    const remaining = this.backoffUntilMs - clock().getTime();
+    if (remaining > 0) {
+      throw new Error(
+        `plugin "${this.id}" backing off for ${remaining}ms after ${this.crashCount} crash(es)`
+      );
     }
     const proc = Bun.spawn(this.cmd, {
       cwd: this.cwd,
@@ -223,6 +246,7 @@ class PluginProcess implements SubprocessHandle {
       if (this.proc === proc) {
         this.proc = null;
         this.initPromise = null;
+        this.recordCrash();
         this.rejectAll(new Error(`plugin "${this.id}" exited unexpectedly`));
       }
     }
@@ -241,6 +265,9 @@ class PluginProcess implements SubprocessHandle {
     const proc = this.proc;
     this.proc = null;
     this.initPromise = null;
+    if (!this.closed) {
+      this.recordCrash();
+    }
     this.rejectAll(new Error(reason));
     if (proc !== null) {
       killProcess(proc);
@@ -319,7 +346,10 @@ class PluginProcess implements SubprocessHandle {
     timeoutMs?: number
   ): Promise<unknown> {
     await this.initialize(timeoutMs);
-    return await this.sendRpc(method, params, timeoutMs);
+    const result = await this.sendRpc(method, params, timeoutMs);
+    this.crashCount = 0;
+    this.backoffUntilMs = 0;
+    return result;
   }
 
   close(): void {
@@ -404,7 +434,8 @@ function buildSubprocessTools(
 export async function createSubprocessPlugin(
   manifest: PluginManifest,
   realPluginDir: string,
-  dataDir: string
+  dataDir: string,
+  settings: Record<string, unknown> = {}
 ): Promise<{ handle: SubprocessHandle; plugin: LifePlugin }> {
   if (manifest.command === undefined) {
     throw new Error(`plugin "${manifest.id}" has no command`);
@@ -420,6 +451,7 @@ export async function createSubprocessPlugin(
     {
       dataDir: manifest.permissions?.dataDir === false ? null : dataDir,
       id: manifest.id,
+      settings,
     }
   );
 

@@ -16,8 +16,9 @@ Each plugin lives in its own immediate subdirectory named after its `PluginId`:
 | --- | --- |
 | `contract.ts` | `PluginManifest` schema, `PluginSource`, and `LifePlugin` interface. |
 | `plugin-state.ts` | Persists `<pluginsDir>/state.json` (`disabled` list), inspects installed plugins without executing them, and handles local install/enable/disable/remove. |
-| `plugin-process.ts` | Out-of-process stdio JSON-RPC 2.0 host with scrubbed `env`, `command[0]` confinement, per-call timeouts, and sync-safe `source` cache. |
-| `loader.ts` | Scans `$LIFE_STATE_DIR/plugins`, skips disabled plugins, enforces path containment, dispatches ESM vs subprocess plugins, registers capabilities, and exports `closePlugins()`. |
+| `plugin-settings.ts` | Persists declarative per-plugin settings (`$LIFE_STATE_DIR/plugin-data/<id>/settings.json`) and adapts them to Settings wire rows and writes. |
+| `plugin-process.ts` | Out-of-process stdio JSON-RPC 2.0 host with scrubbed `env`, `command[0]` confinement, per-call timeouts, crash backoff, and sync-safe `source` cache. |
+| `loader.ts` | Scans `$LIFE_STATE_DIR/plugins`, skips disabled plugins, enforces path containment and declared capabilities, passes resolved settings, dispatches ESM vs subprocess plugins, registers capabilities, and exports `closePlugins()`. |
 
 ## CLI
 

@@ -19,6 +19,7 @@ import {
 } from "../wire/integration";
 import type {
   LifePlugin,
+  PluginCapability,
   PluginSource,
   PluginSourceKind,
   PluginTool,
@@ -33,6 +34,7 @@ import {
   parsePluginToolAnswer,
 } from "./contract";
 import { createSubprocessPlugin } from "./plugin-process";
+import { readPluginSettings } from "./plugin-settings";
 import { readPluginState } from "./plugin-state";
 
 export interface RegisteredPluginTool {
@@ -261,6 +263,34 @@ function asLifePlugin(raw: unknown, expectedId: string): LifePlugin {
   };
 }
 
+type PluginConfigureFn = (ctx: {
+  dataDir: string;
+  settings: Record<string, unknown>;
+}) => void;
+
+const isConfigureFn = (value: unknown): value is PluginConfigureFn =>
+  typeof value === "function";
+
+function assertDeclaredCapabilities(
+  manifest: PluginManifest,
+  plugin: LifePlugin
+): void {
+  if (manifest.capabilities === undefined) {
+    return;
+  }
+  const allowed = new Set<PluginCapability>(manifest.capabilities);
+  const attempted: PluginCapability[] = [];
+  if (plugin.payments !== undefined) attempted.push("payments");
+  if (plugin.source !== undefined) attempted.push("source");
+  if (plugin.tools !== undefined) attempted.push("tools");
+  const undeclared = attempted.filter((cap) => !allowed.has(cap));
+  if (undeclared.length > 0) {
+    throw new Error(
+      `plugin "${manifest.id}" registers undeclared capability: ${undeclared.join(", ")}`
+    );
+  }
+}
+
 async function loadOnePlugin(dir: string, dirName: string): Promise<string> {
   const pluginDir = join(dir, dirName);
   const manifest = PluginManifest.parse(
@@ -272,14 +302,19 @@ async function loadOnePlugin(dir: string, dirName: string): Promise<string> {
     );
   }
   const realPluginDir = realpathSync(pluginDir);
+  const dataDir = join(LIFE_STATE_DIR, "plugin-data", manifest.id);
+  const resolvedSettings = manifest.settings
+    ? readPluginSettings(manifest.id, manifest.settings)
+    : {};
   let handle: { close: () => void } | undefined;
   let raw: unknown;
+  let configureFn: PluginConfigureFn | undefined;
   if (manifest.command !== undefined) {
-    const dataDir = join(LIFE_STATE_DIR, "plugin-data", manifest.id);
     const created = await createSubprocessPlugin(
       manifest,
       realPluginDir,
-      dataDir
+      dataDir,
+      resolvedSettings
     );
     handle = created.handle;
     raw = created.plugin;
@@ -291,13 +326,18 @@ async function loadOnePlugin(dir: string, dirName: string): Promise<string> {
     }
     const mod: unknown = await import(pathToFileURL(realEntry).href);
     raw = isObject(mod) ? (mod.default ?? mod.plugin) : undefined;
+    if (isObject(mod) && isConfigureFn(mod.configure)) {
+      configureFn = mod.configure;
+    }
   }
   try {
     const plugin = asLifePlugin(raw, manifest.id);
+    assertDeclaredCapabilities(manifest, plugin);
     const preparedTools =
       plugin.tools === undefined
         ? []
         : preparePluginTools(plugin.id, plugin.tools);
+    configureFn?.({ dataDir, settings: resolvedSettings });
     if (plugin.payments !== undefined) {
       registerPaymentsBackend(plugin.id, plugin.payments);
     }

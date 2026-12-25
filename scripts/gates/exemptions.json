@@ -397,5 +397,29 @@
     "match": "host-tests->plugins",
     "path": ".fallowrc.json",
     "reason": "Plugin SDK: host HTTP plugin-tools test loads and cleans up plugins via plugins/loader; keep until main baseline records the edge"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "plugins->core-clock",
+    "path": ".fallowrc.json",
+    "reason": "Plugin SDK: subprocess crash backoff reads monotonic clock from core/clock; keep until main baseline records the edge"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "host-settings->plugins",
+    "path": ".fallowrc.json",
+    "reason": "Plugin SDK: settings-gate routes declarative plugin.<id>.<field> writes to plugins/plugin-settings; keep until main baseline records the edge"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "host-setup->plugins",
+    "path": ".fallowrc.json",
+    "reason": "Plugin SDK: settings-view exposes declarative plugin settings rows from plugins/plugin-settings; keep until main baseline records the edge"
   }
 ]
