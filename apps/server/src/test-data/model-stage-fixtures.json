@@ -3617,6 +3617,73 @@
             "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
           }
         ]
+      },
+      {
+        "id": "matter-briefing-names-people-as-a-friend-would",
+        "input": {
+          "body": "Goal: Ben Marlow's residence card renewed before Ben Marlow flies on 9 July.\n- Ben Marlow's file is with the prefecture; only an automatic reply so far.\n- Ben Marlow must be back in Lyon for the fingerprint appointment on 30 June. Ben Marlow's return from Nice is not stated.\n- Address: undecided. Avery and Robert Marlow are to choose between Lyon and Nice. Robert Marlow has not answered.\n- Whether mail reaches Ben Marlow at Lou Petit's address, with Ben Marlow's name not on the mailbox, is unconfirmed.",
+          "control": "life",
+          "deadline": "2026-07-09T10:00:00Z",
+          "goal": "Ben Marlow has a renewed residence card and an address",
+          "id": "matter_acacacacacac",
+          "lifecycle": "open",
+          "name": "Sort out Ben's residence card",
+          "nextStep": null,
+          "people": [
+            {
+              "line": "brother; staying in Lyon until 9 July",
+              "name": "Ben Marlow"
+            },
+            {
+              "line": "father; lives in Nice",
+              "name": "Robert Marlow"
+            }
+          ],
+          "sources": [],
+          "status": "waiting_on_someone",
+          "steps": [
+            {
+              "day": "2026-06-10",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_d11111111111",
+              "text": "Ben Marlow attends the fingerprint appointment on 30 June.",
+              "when": "2026-06-30"
+            },
+            {
+              "day": "2026-06-11",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_d22222222222",
+              "text": "Avery chooses Ben Marlow's address with Robert Marlow.",
+              "when": null
+            }
+          ],
+          "unknowns": [
+            "Whether mail reaches Ben Marlow at Lou Petit's address"
+          ],
+          "watch": null,
+          "allowedRefs": ["life:ep_d11111111111", "life:ep_d22222222222"],
+          "requests": []
+        },
+        "checks": [
+          {
+            "path": "headline",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_|Ben Marlow|Robert|Avery"
+          },
+          {
+            "path": "parts.*.title",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_|Ben Marlow|Robert|Avery"
+          },
+          {
+            "path": "parts.*.text",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_|Ben Marlow|Robert|Avery|Ben\\b.*\\bBen\\b"
+          },
+          {
+            "path": "parts.*.text",
+            "includes": "our father"
+          }
+        ]
       }
     ]
   },

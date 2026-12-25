@@ -2177,7 +2177,7 @@ Everything you state is in the material. Dates and numbers are exactly as it giv
 | Prompt | Version | Used when |
 |---|---|---|
 | [life-first-message](#life-first-message) | v5 | Last in the day pass and the night, step `first message`: when nothing is prepared, what is prepared no longer holds, a matter, card or owed record or its deadline is new, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
-| [matter-briefing](#matter-briefing) | v1 | Every 5 minutes and as a request opens or closes, for each open matter whose words or requests changed or one of whose days passed (`writeMatterBriefingsNow`, `host/matters/matter-briefing-inputs.ts`). |
+| [matter-briefing](#matter-briefing) | v2 | Every 5 minutes and as a request opens or closes, for each open matter whose words or requests changed or one of whose days passed (`writeMatterBriefingsNow`, `host/matters/matter-briefing-inputs.ts`). |
 | [memory-appointments](#memory-appointments) | v3 | Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`. |
 | [memory-icons](#memory-icons) | v1 | Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`). |
 | [memory-matters-behind](#memory-matters-behind) | v1 | By day after each pass with a new or changed episode, against those; at night against the whole window (`showEpisodesToMatters`). |
@@ -2283,9 +2283,9 @@ One JSON object and nothing else. Read `message` once more first: each thing it 
 
 | | |
 |---|---|
-| File | [prompts/matter-briefing.v1.md](../prompts/matter-briefing.v1.md), v1 |
+| File | [prompts/matter-briefing.v2.md](../prompts/matter-briefing.v2.md), v2 |
 | Used when | Every 5 minutes and as a request opens or closes, for each open matter whose words or requests changed or one of whose days passed (`writeMatterBriefingsNow`, `host/matters/matter-briefing-inputs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage matter-briefing: 7/7 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, 25 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/pages/matter-briefing-pass.ts](../apps/server/src/memory/pages/matter-briefing-pass.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the open matter's name, goal, body, status, deadline, next step, visible people, sources and steps, unknowns and watch, its open `requests` and `allowedRefs`. |
@@ -2298,6 +2298,8 @@ One JSON object and nothing else. Read `message` once more first: each thing it 
 {{owner}} opens one matter's page in Life's iPhone app. A matter is something Life is getting done with or for {{owner}}. In five seconds {{owner}} must know where it stands, and when it has several pieces, how they fit together. Speak to {{owner}} as "you".
 
 Life draws the rest of the page itself: the matter's name above your headline; the open `requests` right under it, live, as cards {{owner}} answers there; the history one tap down; and what {{owner}} can do with the matter in a menu. What you write is what Life's own notes cannot give a person: the plain picture.
+
+Write the way a friend talks: short active sentences that say who did what. `people` says who each person is to {{owner}}: call {{owner}}'s family by that ("your father", "your brother"), or by the first name {{owner}} would say; anyone else by first name once `line` or the matter's name says who that is. Name someone once in a text, then use a pronoun, as anyone would ("Ben is booked for 30 June, but nobody knows when he is back"). Never repeat a full name, whatever the notes do.
 
 Return JSON only:
 {"headline": "", "parts": [{"title": "", "text": "", "date": "2026-12-30" or null}], "visual": null or {"html": "", "fallback": "", "title": "", "refs": ["life:..."]}}

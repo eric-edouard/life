@@ -195,7 +195,8 @@ export const MATTER_TOOLS = [
                     visibleMatterBookOf(found.book).find(
                       (m) => m.id === matter.id
                     ),
-                    open
+                    open,
+                    people
                   )
                 : {}),
             };
