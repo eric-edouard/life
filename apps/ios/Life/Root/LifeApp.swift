@@ -656,7 +656,8 @@ extension View {
             .environment(life.hostUpdates).environment(life.parties).environment(life.toasts)
             .environment(life.designReadStore).environment(life.settingsStore).environment(life.instructionsStore)
             .environment(life.integrationsStore).environment(life.agentsStore).environment(life.agentWorkStore)
-            .environment(life.peopleStore).environment(life.personStore).environment(life.mattersStore)
+            .environment(life.peopleStore).environment(life.personStore).environment(life.personReachStore)
+            .environment(life.mattersStore)
             .environment(life.linksStore)
     }
 }

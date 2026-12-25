@@ -187,6 +187,8 @@ extension LifeStore {
         hiddenResetEpoch &+= 1
         messaging.purgeHiddenCaches(closeOpenPages: false, includeLists: false)
         personStore.startOver()
+        personReachStore.startOver()
+        personCache?.clear()
         mattersStore.startOver()
         linksStore.startOver()
         cards.trimMatterChecks(to: [])
@@ -206,6 +208,8 @@ extension LifeStore {
         ThreadNotificationCache.clearExchanges(in: AppGroup.defaults)
         if clearDetailPages {
             personStore.startOver()
+            personReachStore.startOver()
+            personCache?.clear()
             mattersStore.startOver()
             linksStore.startOver()
             parties.clearMemory(removingPictureIDs: hiddenInLife.pictureIDs)

@@ -163,14 +163,11 @@ const PersonRead = z.object({
 });
 
 /** The person now for the parts being sent (`readPersonNow`), without what was coming and has passed; undefined when none may show or it can't be told. */
-async function personNowOfRead({
-  ref,
-  situation,
-}: Pick<z.infer<typeof PersonRead>, "ref" | "situation">): Promise<
-  PersonNow | undefined
-> {
+async function personNowOfRead(
+  { ref, situation }: Pick<z.infer<typeof PersonRead>, "ref" | "situation">,
+  people: People
+): Promise<PersonNow | undefined> {
   try {
-    const people = await readPeople();
     const input = await personNowInputNow(ref, people, situation);
     const kept = input && readPersonNow(ref, input, citesStandWith(people));
     const today = dayNow();
@@ -190,17 +187,15 @@ async function personNowOfRead({
 }
 
 /** `details` with each home's city, as his Contacts hold it apart from the address; a home without one stays as it is. */
-async function withCities({
-  details,
-  ref,
-}: Pick<z.infer<typeof PersonRead>, "details" | "ref">) {
+function withCities(
+  { details, ref }: Pick<z.infer<typeof PersonRead>, "details" | "ref">,
+  people: People
+) {
   if (!details.some((d) => d.kind === "home")) {
     return details;
   }
   const cities = new Map(
-    readCards(await readPeople())(ref).flatMap((c) =>
-      Object.entries(c.cities ?? {})
-    )
+    readCards(people)(ref).flatMap((c) => Object.entries(c.cities ?? {}))
   );
   return details.map((d) => {
     const city = d.kind === "home" ? cities.get(d.text) : undefined;
@@ -218,14 +213,15 @@ export async function withPhoneParts(read: string | Record<string, unknown>) {
   if (typeof read === "string" || !now.success) {
     return read;
   }
-  const personNow = await personNowOfRead(now.data);
+  const people = await readPeople();
+  const personNow = await personNowOfRead(now.data, people);
   const exchangeCounts = exchangeYearsOf(
     readExchangeCounts()?.people[now.data.ref] ?? []
   );
-  const portrait = await readPersonPortraitNow(now.data.ref);
+  const portrait = await readPersonPortraitNow(now.data.ref, people);
   return {
     ...read,
-    details: await withCities(now.data),
+    details: withCities(now.data, people),
     ...(exchangeCounts ? { exchangeCounts } : {}),
     ...(personNow ? { personNow } : {}),
     ...(portrait ? { portrait } : {}),
