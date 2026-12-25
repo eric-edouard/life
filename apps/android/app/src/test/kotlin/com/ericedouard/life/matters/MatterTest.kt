@@ -203,7 +203,7 @@ class MatterTest {
         val history = told.historyEntries(asks, clock24, now)
         assertTrue(history.first() is MatterHistoryEntry.AskEntry)
 
-        // History quotes name channels properly ("WhatsApp", "Gmail") with time only, never raw ISO dates.
+        // History quotes name channels as every screen does ("WhatsApp", "Mail") with time only, never raw ISO dates.
         val withSources = made(
             """
             "sources":[
@@ -213,7 +213,7 @@ class MatterTest {
             """.trimIndent(),
         )
         val sourceEntries = withSources.historyEntries(emptyList(), clock24, now).filterIsInstance<MatterHistoryEntry.SourceEntry>()
-        assertEquals(listOf("WhatsApp · 13:30", "Gmail · 09:15"), sourceEntries.map { it.about })
+        assertEquals(listOf("WhatsApp · 13:30", "Mail · 09:15"), sourceEntries.map { it.about })
     }
 
     /** Life records it with no words: no empty bubble, and it goes on showing by its files. */
