@@ -1,6 +1,5 @@
 import { clock, DAY, daysBefore } from "../../core/clock";
 import { isNextPageKnown } from "../../core/lists";
-import { SOURCE_NAMES } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
 import { chatGroups, eventKey } from "../../records/source";
 import type { Descriptor } from "../../sources/shared/contract";
@@ -23,7 +22,11 @@ import {
 import type { DayRange, InstantRange } from "../time/zone-time";
 import { inRanges } from "../time/zone-time";
 import type { SourceReader, Tables } from "../units/sources";
-import { chatKeyNormalizerOf, enabledSources } from "../units/sources";
+import {
+  chatKeyNormalizerOf,
+  enabledSources,
+  sourceByName,
+} from "../units/sources";
 import { isLifeOutput, UNKNOWN } from "../units/units";
 
 // Reading chat messages from their sources for `read_chat_history` (`readChatsPage`, words.ts): a range of days, or one person's.
@@ -42,8 +45,6 @@ export const between = (events: SourceEvent[], start: Date, end: Date) =>
     )
     .sort((a, b) => a.at.localeCompare(b.at));
 
-const KNOWN_SOURCE_NAMES = new Set<string>(SOURCE_NAMES);
-
 /** Splits an optional `<source>:<chat>` continuation target into its bare chat key, source name, and single-source reader map. */
 export const scopedChatTargetOf = (
   chat: string | undefined,
@@ -55,7 +56,7 @@ export const scopedChatTargetOf = (
 } => {
   const colon = chat?.indexOf(":") ?? -1;
   const source = colon > 0 && chat !== undefined ? chat.slice(0, colon) : "";
-  if (chat === undefined || !KNOWN_SOURCE_NAMES.has(source)) {
+  if (chat === undefined || sourceByName(source) === undefined) {
     return { chat, sources };
   }
   const key = chat.slice(colon + 1);

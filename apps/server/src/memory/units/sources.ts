@@ -3,6 +3,7 @@ import { unreadable } from "../../core/file-access";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { WINDOWS } from "../../core/platform";
+import { PluginId } from "../../core/plugin-id";
 import { settings } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
 import { SOURCE_NAMES } from "../../core/source-name";
@@ -62,11 +63,12 @@ export const enabledSources = <T extends Descriptor>(
 ) => all.filter((s) => on.includes(s.name));
 
 export type Archived = Descriptor & { store: AppStore };
+const isArchived = (s: Descriptor): s is Archived => Boolean(s.store);
 /**
  * The sources whose app store an archive holds, on any system: an export carries them all, and an archive moved from
  * the Mac keeps its deleted messages.
  */
-export const ARCHIVED = SOURCES.filter((s): s is Archived => Boolean(s.store));
+export const ARCHIVED = SOURCES.filter(isArchived);
 /** The archived sources he turned on that this system copies: no other app is opened, and a Mac-only one only on the Mac. */
 export type CopyingStore = Archived & {
   store: AppStore & { copy: NonNullable<AppStore["copy"]> };
@@ -103,6 +105,19 @@ const BY_NAME = new Map(SOURCES.map((s) => [s.name, s]));
 /** Looks up a registered source descriptor by name, or undefined when not registered. */
 export const sourceByName = (name: string): Descriptor | undefined =>
   BY_NAME.get(name);
+/** Registers a plugin source descriptor at runtime; built-ins and duplicates cannot be overwritten. */
+export function registerSource(descriptor: Descriptor): void {
+  const id = PluginId.parse(descriptor.name);
+  if (BY_NAME.has(id)) {
+    throw new Error(`source already registered: ${id}`);
+  }
+  const wrapped = withArchive(descriptor);
+  SOURCES.push(wrapped);
+  BY_NAME.set(id, wrapped);
+  if (isArchived(wrapped)) {
+    ARCHIVED.push(wrapped);
+  }
+}
 /** A stored source name's descriptor: every name has one (`sources.test.ts`). */
 export const sourceOf = (name: SourceName) => BY_NAME.get(name) as Descriptor;
 export const kindOf = (name: SourceName) => sourceOf(name).kind;

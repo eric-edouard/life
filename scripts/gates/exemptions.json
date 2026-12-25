@@ -341,5 +341,29 @@
     "match": "host-entry->plugins",
     "path": ".fallowrc.json",
     "reason": "LifePlugin v1: host entry loads owner-installed plugins at boot; keep until main baseline records the zone"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "plugins->records",
+    "path": ".fallowrc.json",
+    "reason": "Plugin SDK: data source plugins validate SourceEvent payloads at the boundary; keep until main baseline records the edge"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "plugins->sources",
+    "path": ".fallowrc.json",
+    "reason": "Plugin SDK: data source plugins adapt PluginSource into Descriptor/Holding/Newest; keep until main baseline records the edge"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "plugins->memory-units",
+    "path": ".fallowrc.json",
+    "reason": "Plugin SDK: loader registers validated plugin sources via registerSource; keep until main baseline records the edge"
   }
 ]

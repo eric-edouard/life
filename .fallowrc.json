@@ -654,7 +654,15 @@
       },
       {
         "from": "plugins",
-        "allow": ["core-pure", "core-io", "wire", "payments"]
+        "allow": [
+          "core-pure",
+          "core-io",
+          "wire",
+          "records",
+          "sources",
+          "payments",
+          "memory-units"
+        ]
       },
       {
         "from": "memory-tests",

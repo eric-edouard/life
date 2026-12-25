@@ -2,19 +2,64 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { z } from "zod";
+
 import { log } from "../core/log";
 import { pathInside } from "../core/path-inside";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { isObject } from "../core/settings-schema";
+import { registerSource } from "../memory/units/sources";
 import { registerPaymentsBackend } from "../payments/backend";
 import type { PaymentsBackend } from "../payments/contract";
-import type { LifePlugin } from "./contract";
+import { isoDateTime } from "../records/fields";
+import { SourceEvent } from "../records/source";
+import type { Descriptor, Holding, Newest } from "../sources/shared/contract";
+import {
+  IntegrationAppearanceSchema,
+  IntegrationTermsSchema,
+} from "../wire/integration";
+import type { LifePlugin, PluginSource, PluginSourceKind } from "./contract";
 import { PluginManifest } from "./contract";
 
 interface PluginLoadResult {
   loaded: string[];
   skipped: { dir: string; reason: string }[];
 }
+
+const PluginSourceKindSchema = z.enum([
+  "chat",
+  "mail",
+  "own_writing",
+  "photos",
+]);
+
+const HoldingSchema = z
+  .object({
+    count: z.int().min(0),
+    earliest: isoDateTime.nullable(),
+    noun: z.enum([
+      "calls",
+      "commits",
+      "conversations",
+      "events",
+      "items",
+      "messages",
+      "notes",
+      "photos",
+      "readings",
+      "tasks",
+    ]),
+  })
+  .strict();
+
+const NewestSchema = z
+  .object({
+    at: isoDateTime.nullable(),
+    parts: z
+      .array(z.object({ at: isoDateTime, label: z.string().min(1) }).strict())
+      .optional(),
+  })
+  .strict();
 
 const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -24,6 +69,72 @@ const isPaymentsBackendShape = (value: unknown): value is PaymentsBackend =>
   typeof value.between === "function" &&
   typeof value.readSync === "function" &&
   isObject(value.integration);
+
+const isPluginSourceShape = (value: unknown): value is PluginSource =>
+  isObject(value) &&
+  typeof value.read === "function" &&
+  (value.holding === undefined || typeof value.holding === "function") &&
+  (value.newest === undefined || typeof value.newest === "function");
+
+function parsePluginSource(raw: unknown): PluginSource {
+  if (!isPluginSourceShape(raw)) {
+    throw new TypeError(
+      "plugin source must be an object with read() and optional holding()/newest() functions"
+    );
+  }
+  const label = z.string().min(1).max(80).parse(raw.label);
+  const kind: PluginSourceKind = PluginSourceKindSchema.parse(raw.kind);
+  const integration = IntegrationTermsSchema.parse(raw.integration);
+  const appearance =
+    raw.appearance === undefined
+      ? undefined
+      : IntegrationAppearanceSchema.parse(raw.appearance);
+  return {
+    ...(appearance ? { appearance } : {}),
+    ...(raw.holding ? { holding: raw.holding } : {}),
+    integration,
+    kind,
+    label,
+    ...(raw.newest ? { newest: raw.newest } : {}),
+    read: raw.read,
+  };
+}
+
+function descriptorOf(id: string, source: PluginSource): Descriptor {
+  const { appearance, integration, kind, label } = source;
+  const rawRead = source.read;
+  const rawHolding = source.holding;
+  const rawNewest = source.newest;
+  const read = (since: Date, before?: Date): SourceEvent[] => {
+    const events = z.array(SourceEvent).parse(rawRead(since, before));
+    for (const event of events) {
+      if (event.source !== id) {
+        throw new Error(
+          `plugin "${id}" returned event with forged source "${event.source}"`
+        );
+      }
+    }
+    return events;
+  };
+  const holding = rawHolding
+    ? (): Holding | null => HoldingSchema.nullable().parse(rawHolding())
+    : undefined;
+  const newest = rawNewest
+    ? async (): Promise<Newest> => NewestSchema.parse(await rawNewest())
+    : undefined;
+  return {
+    ...(appearance ? { appearance } : {}),
+    ...(holding ? { holding } : {}),
+    integration,
+    kind,
+    label,
+    name: id,
+    ...(newest ? { newest } : {}),
+    onMap: false,
+    read,
+    silentAfter: Number.POSITIVE_INFINITY,
+  };
+}
 
 function asLifePlugin(raw: unknown, expectedId: string): LifePlugin {
   if (!isObject(raw)) {
@@ -42,10 +153,13 @@ function asLifePlugin(raw: unknown, expectedId: string): LifePlugin {
       "plugin payments must provide between, readSync and integration"
     );
   }
+  const source =
+    raw.source === undefined ? undefined : parsePluginSource(raw.source);
   return {
     id: expectedId,
     name: raw.name,
-    payments: raw.payments,
+    ...(raw.payments === undefined ? {} : { payments: raw.payments }),
+    ...(source === undefined ? {} : { source }),
   };
 }
 
@@ -106,6 +220,9 @@ export async function loadPlugins(
       const plugin = asLifePlugin(raw, manifest.id);
       if (plugin.payments !== undefined) {
         registerPaymentsBackend(plugin.id, plugin.payments);
+      }
+      if (plugin.source !== undefined) {
+        registerSource(descriptorOf(plugin.id, plugin.source));
       }
       loaded.push(plugin.id);
     } catch (error) {

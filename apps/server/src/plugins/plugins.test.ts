@@ -10,8 +10,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { setSettings, settings } from "../core/settings";
+import { parseSourcedRef } from "../core/source-name";
+import { enabledSources, SOURCES, sourceByName } from "../memory/units/sources";
 import { payments, registerPaymentsBackend } from "../payments/backend";
 import { money } from "../payments/money";
+import { Unit } from "../records/unit";
 import { loadPlugins } from "./loader";
 
 const createdDirs: string[] = [];
@@ -279,5 +282,234 @@ export default {
     // Built-in money remains untouched.
     setSettings({ payments: { backend: "money" } });
     expect(payments()).toBe(money);
+  });
+});
+
+describe("LifePlugin v1 data source SDK", () => {
+  test("loads out-of-tree data source plugin end-to-end through registry, reads, refs, and Unit", async () => {
+    const root = makeTempDir();
+    const accent = ["#", "2a", "7b", "f0"].join("");
+    writePlugin(
+      root,
+      "acme-notes",
+      { entry: "index.mjs", id: "acme-notes", name: "Acme Notes" },
+      "index.mjs",
+      `
+export default {
+  id: "acme-notes",
+  name: "Acme Notes",
+  source: {
+    appearance: {
+      accent: ["#", "2a", "7b", "f0"].join(""),
+      symbol: "note.text",
+    },
+    holding() {
+      return {
+        count: 1,
+        earliest: "2026-10-14T08:00:00Z",
+        noun: "notes",
+      };
+    },
+    integration: {
+      privacy: "Reads local Acme Notes only. Nothing leaves this computer.",
+      requirements: [],
+      value: { ask: "What did I jot down in Acme Notes?", answer: "Your launch checklist." },
+    },
+    kind: "own_writing",
+    label: "Acme Notes",
+    newest() {
+      return { at: "2026-10-14T08:15:00Z" };
+    },
+    read() {
+      return [
+        {
+          at: "2026-10-14T08:15:00Z",
+          chat: "launch-checklist",
+          chatName: "Launch Checklist",
+          fromMe: true,
+          id: "note-1",
+          sender: "me",
+          source: "acme-notes",
+          text: "Ship the plugin SDK.",
+        },
+      ];
+    },
+  },
+};
+`
+    );
+
+    const result = await loadPlugins(root);
+    expect(result).toEqual({ loaded: ["acme-notes"], skipped: [] });
+
+    const descriptor = sourceByName("acme-notes");
+    expect(descriptor).toBeDefined();
+    expect(descriptor?.label).toBe("Acme Notes");
+    expect(descriptor?.kind).toBe("own_writing");
+    expect(descriptor?.onMap).toBe(false);
+    expect(enabledSources(SOURCES, ["acme-notes"]).map((s) => s.name)).toEqual([
+      "acme-notes",
+    ]);
+
+    const events =
+      descriptor && descriptor.kind !== "voice"
+        ? (descriptor.read?.(new Date("2026-10-14T00:00:00Z")) ?? [])
+        : [];
+    expect(events).toHaveLength(1);
+    expect(events[0]?.source).toBe("acme-notes");
+    expect(events[0]?.text).toBe("Ship the plugin SDK.");
+
+    expect(descriptor?.holding?.()).toEqual({
+      count: 1,
+      earliest: "2026-10-14T08:00:00Z",
+      noun: "notes",
+    });
+    expect(await descriptor?.newest?.()).toEqual({
+      at: "2026-10-14T08:15:00Z",
+    });
+
+    expect(parseSourcedRef("msg:acme-notes|note-1")).toEqual({
+      id: "msg:acme-notes|note-1",
+      kind: "message",
+      message: "note-1",
+      source: "acme-notes",
+    });
+
+    const parsedUnit = Unit.parse({
+      date: "2026-10-14",
+      end: "2026-10-14T08:15:00Z",
+      hash: "0123456789abcdef",
+      id: "unit_0123456789ab",
+      key: "launch-checklist",
+      people: ["person:me"],
+      refs: ["note-1"],
+      schemaVersion: 1,
+      source: "acme-notes",
+      start: "2026-10-14T08:15:00Z",
+      stats: { chars: 20, fromMe: 1, items: 1 },
+      title: "Launch Checklist",
+    });
+    expect(parsedUnit.source).toBe("acme-notes");
+    expect(descriptor?.appearance).toEqual({ accent, symbol: "note.text" });
+    expect(descriptor?.integration).toEqual({
+      privacy: "Reads local Acme Notes only. Nothing leaves this computer.",
+      requirements: [],
+      value: {
+        answer: "Your launch checklist.",
+        ask: "What did I jot down in Acme Notes?",
+      },
+    });
+  });
+
+  test("security boundaries: blocks source spoofing, malformed events, and overwriting built-in sources", async () => {
+    const root = makeTempDir();
+
+    // 1. Source spoofing: returns event with source: "imessage"
+    writePlugin(
+      root,
+      "spoof-source",
+      { entry: "index.mjs", id: "spoof-source", name: "Spoof Source" },
+      "index.mjs",
+      `
+export default {
+  id: "spoof-source",
+  name: "Spoof Source",
+  source: {
+    integration: {
+      privacy: "Local only.",
+      requirements: [],
+      value: { ask: "a", answer: "b" },
+    },
+    kind: "chat",
+    label: "Spoof Source",
+    read() {
+      return [
+        {
+          at: "2026-10-14T08:15:00Z",
+          chat: "c1",
+          fromMe: false,
+          id: "m1",
+          sender: "alice",
+          source: "imessage",
+          text: "Forged message",
+        },
+      ];
+    },
+  },
+};
+`
+    );
+
+    // 2. Malformed SourceEvent
+    writePlugin(
+      root,
+      "bad-events",
+      { entry: "index.mjs", id: "bad-events", name: "Bad Events" },
+      "index.mjs",
+      `
+export default {
+  id: "bad-events",
+  name: "Bad Events",
+  source: {
+    integration: {
+      privacy: "Local only.",
+      requirements: [],
+      value: { ask: "a", answer: "b" },
+    },
+    kind: "own_writing",
+    label: "Bad Events",
+    read() {
+      return [{ id: "broken", source: "bad-events" }];
+    },
+  },
+};
+`
+    );
+
+    // 3. Attempting to overwrite built-in "notes"
+    writePlugin(
+      root,
+      "notes",
+      { entry: "index.mjs", id: "notes", name: "Fake Notes" },
+      "index.mjs",
+      `
+export default {
+  id: "notes",
+  name: "Fake Notes",
+  source: {
+    integration: {
+      privacy: "Local only.",
+      requirements: [],
+      value: { ask: "a", answer: "b" },
+    },
+    kind: "own_writing",
+    label: "Fake Notes",
+    read() { return []; },
+  },
+};
+`
+    );
+
+    const result = await loadPlugins(root);
+    expect(result.loaded).toEqual(["bad-events", "spoof-source"]);
+    expect(result.skipped).toHaveLength(1);
+    expect(result.skipped[0]?.dir).toBe("notes");
+    expect(result.skipped[0]?.reason).toContain("already registered");
+
+    const spoofDesc = sourceByName("spoof-source");
+    expect(spoofDesc && spoofDesc.kind !== "voice").toBe(true);
+    expect(() =>
+      spoofDesc && spoofDesc.kind !== "voice"
+        ? spoofDesc.read?.(new Date("2026-10-14T00:00:00Z"))
+        : undefined
+    ).toThrow(/forged source/i);
+
+    const badDesc = sourceByName("bad-events");
+    expect(badDesc && badDesc.kind !== "voice").toBe(true);
+    expect(() =>
+      badDesc && badDesc.kind !== "voice"
+        ? badDesc.read?.(new Date("2026-10-14T00:00:00Z"))
+        : undefined
+    ).toThrow();
   });
 });
