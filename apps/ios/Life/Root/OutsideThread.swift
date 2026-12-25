@@ -21,6 +21,8 @@ enum OutsideThread {
     case settingsPage(SettingsPath)
     /// Teaching Life the owner's voice from clips of recent missed requests (`OwnerVoiceClipsSheet`).
     case ownerVoiceClips(OwnerVoiceClipsPresentation)
+    /// Focused search-and-create person picker opened from a voice naming card (`VoiceNamePickerSheet`).
+    case voiceNamePicker(VoiceNamePickerPresentation)
     /// Over Settings: what one setting is (its "i").
     case settingInfo(Setting.Info)
     /// Over Settings: one setting, or a few read as one, changed in place.
@@ -152,7 +154,8 @@ extension OutsideThread: TabbedPage {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
             .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock,
-            .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet, .search:
+            .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet, .search,
+            .voiceNamePicker:
             false
         default: true
         }
@@ -584,6 +587,8 @@ private struct ModalLevel: ViewModifier {
             MessageVersionsSheet(message: message).fittedSheet()
         case .forward(let presentation):
             ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
+        case .voiceNamePicker(let presentation):
+            VoiceNamePickerSheet(presentation: presentation) { door.closeModal(from: level) }
         case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .agentWork, .pendant,
             .settingsPage, .confirm, .filesPicker, .photos, .search:
             EmptyView()

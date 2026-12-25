@@ -966,25 +966,6 @@ extension RequestForOwner {
         return voiceGuesses?.first { $0.person.ref == guess.ref }?.why
     }
 
-    /// Confirmed toast copy for a voice answer keyed strictly on wire option ID (never "<answer>, named").
-    public func voiceToastTitle(forOptionID id: String) -> String? {
-        switch id {
-        case VoiceOptionID.isThem:
-            if let guess = suggestedParty {
-                return guess.isOwner ? "You" : guess.name
-            }
-            return nil
-        case VoiceOptionID.stranger:
-            return "Marked as a stranger"
-        case VoiceOptionID.media:
-            return "Marked as TV or video"
-        case VoiceOptionID.notRelevant:
-            return "Won’t ask again"
-        default:
-            return nil
-        }
-    }
-
     /// The option Life fills (cream) on a voice card: Life’s guess of a person (`is-them`), TV (`media`), or a
     /// stranger (`not-anyone-i-know`). Returns `nil` when Life has no guess (`"Who is this?"`, where `filled` takes a
     /// name), so no pill is cream on an unguessed voice (SHARED-RULES §3, §10).
@@ -1014,43 +995,10 @@ extension RequestForOwner {
         }
     }
 
-    /// Reach line shown above voice answers from wire `conversations` (hidden when absent), or the removal line when
-    /// Life guesses `"TV or video"` directly (SHARED-RULES §10).
-    public var voiceReachLine: String? {
-        guard group == .voice else { return nil }
-        if voiceGuessedOption?.id == VoiceOptionID.media {
-            return "Removes this speech from your conversations"
-        }
-        guard let count = conversations, count > 0 else { return nil }
-        let unit = count == 1 ? "1 conversation" : "\(count) conversations"
-        if let guess = suggestedParty {
-            return guess.isOwner ? "Names you in \(unit)" : "Names \(guess.name) in \(unit)"
-        }
-        return "Names them in \(unit)"
-    }
-
-    /// Visible note explaining what `"TV or video"` does whenever it is offered as a quiet option (SHARED-RULES §10).
-    public var voiceMediaNote: String? {
-        guard group == .voice, voiceGuessedOption?.id != VoiceOptionID.media,
-            options.contains(where: { $0.id == VoiceOptionID.media })
-        else { return nil }
-        return "“TV or video” removes this speech from your conversations"
-    }
-
-    /// Concise row title for the Voices list (`Nina?`, `You?`, `TV or video?`, `A stranger?`, or conversation title).
-    public var voiceListRowTitle: String {
-        if let guess = suggestedParty { return guess.isOwner ? "You?" : "\(guess.name)?" }
-        if voiceGuessedOption?.id == VoiceOptionID.media { return "TV or video?" }
-        if voiceGuessedOption?.id == VoiceOptionID.stranger { return "A stranger?" }
-        if let conversation = latestVoiceClip?.conversation?.wordsOrNil { return conversation }
-        return question.isEmpty ? "Who is this?" : question
-    }
-
-    /// Whether the Voices list row title represents Life’s guess (drawn in `Palette.ai`).
-    public var isVoiceListRowGuess: Bool {
-        suggestedParty != nil
-            || voiceGuessedOption?.id == VoiceOptionID.media
-            || voiceGuessedOption?.id == VoiceOptionID.stranger
+    /// Compact conversation count for the voice card's single subtitle line ("3 conversations"), or nil when absent.
+    public var voiceConversationCountLine: String? {
+        guard group == .voice, let count = conversations, count > 0 else { return nil }
+        return count == 1 ? "1 conversation" : "\(count) conversations"
     }
 
     /// Whether `option` is Life’s draft-closing "No reply needed" option, identified strictly by wire role (`no-reply`)

@@ -237,10 +237,8 @@ extension LifeStore {
         Task { await refreshPeople() }
     }
 
-    /// The field's Send while naming. Routes active voice naming through the voices screen so typed names post the
-    /// same confirmation or queued Undo toast as tapping a candidate or creating a new person.
+    /// The field's Send while naming a person card.
     func nameTyped(for target: PairedLife? = nil) async {
-        if let handler = voiceNameTypedHandler, await handler.handle(target) { return }
         guard let (ownerRequest, request, who) = cards.typedName(among: people.value) else { return }
         await answerNaming(ownerRequest, request, who: who, for: target)
     }

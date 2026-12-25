@@ -1,0 +1,1621 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice naming proposals · Life</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --studio-fg: var(--foreground, #f3f4f5);
+    --studio-muted: var(--muted-foreground, #8a867e);
+    --studio-surface: var(--secondary, rgba(255,255,255,0.06));
+    --studio-border: var(--border, rgba(255,255,255,0.1));
+    --studio-accent: var(--primary, #fff8ea);
+    --studio-accent-fg: var(--primary-foreground, #000000);
+  }
+
+  /* Life brand tokens (assets/brand/tokens.css) scoped to the phone frames */
+  .phone {
+    --bg: #000000;
+    --fg: #fff8ea;
+    --card: #0b0c0e;
+    --tile: #111214;
+    --raised: #1a1c20;
+    --muted: #8a867e;
+    --faint: #6c6964;
+    --line: #1f2024;
+    --flag: #f0896f;
+    --ai: #9aa8ec;
+    --ok: #78b88a;
+    --on: #000000;
+    --tint: rgba(255, 248, 234, 0.10);
+    --glass: rgba(255, 248, 234, 0.14);
+    --bar-glass: rgba(255, 248, 234, 0.16);
+    --wash: rgba(255, 248, 234, 0.05);
+    --face-rose: #ee8fb1;
+    --face-amber: #f2ad5b;
+    --face-sage: #a7cf96;
+    --face-teal: #6cd0c4;
+    --face-sky: #86c5f0;
+    --face-orchid: #c59bf0;
+    --display: "DM Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  }
+
+  [data-theme="light"] .phone {
+    --bg: #f3f4f5;
+    --fg: #0d0e11;
+    --card: #e8e9eb;
+    --tile: #e8e9eb;
+    --raised: #fbfbfa;
+    --muted: #57544f;
+    --faint: #6c6964;
+    --line: #d8d9dc;
+    --flag: #b3412b;
+    --ai: #33468f;
+    --ok: #2c7a4b;
+    --on: #f3f4f5;
+    --tint: rgba(13, 14, 17, 0.08);
+    --glass: rgba(13, 14, 17, 0.11);
+    --bar-glass: rgba(255, 255, 255, 0.78);
+    --wash: rgba(13, 14, 17, 0.045);
+    --face-rose: #a3345e;
+    --face-amber: #8f5510;
+    --face-sage: #3f6b35;
+    --face-teal: #126e66;
+    --face-sky: #1f5f8b;
+    --face-orchid: #6a3ba6;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: transparent;
+    color: var(--studio-fg);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .wrap {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 4px 0 16px;
+  }
+
+  /* Studio Controls */
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--studio-surface);
+  }
+
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: var(--studio-muted);
+    font: 550 12.5px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    padding: 7px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 160ms ease, color 160ms ease;
+    white-space: nowrap;
+  }
+
+  .seg button:hover { color: var(--studio-fg); }
+  .seg button.active {
+    background: var(--studio-accent);
+    color: var(--studio-accent-fg);
+  }
+
+  .theme-btn {
+    border: 0;
+    background: var(--studio-surface);
+    color: var(--studio-fg);
+    font: 550 12.5px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    padding: 8px 13px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  /* Proposal switcher tabs */
+  .proposals-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .prop-tab {
+    text-align: left;
+    border: 1px solid var(--studio-border);
+    background: var(--studio-surface);
+    color: var(--studio-fg);
+    border-radius: 14px;
+    padding: 11px 13px;
+    cursor: pointer;
+    transition: border-color 160ms ease, background 160ms ease;
+  }
+
+  .prop-tab:hover { border-color: var(--studio-muted); }
+  .prop-tab.active {
+    border-color: var(--studio-accent);
+    background: color-mix(in srgb, var(--studio-accent) 10%, transparent);
+  }
+
+  .prop-tab .k {
+    font: 650 13px/1.2 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 3px;
+  }
+
+  .prop-tab .tag {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--studio-surface);
+    color: var(--studio-muted);
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .prop-tab.active .tag {
+    background: var(--studio-accent);
+    color: var(--studio-accent-fg);
+  }
+
+  .prop-tab .d {
+    font-size: 12px;
+    color: var(--studio-muted);
+    line-height: 1.35;
+  }
+
+  /* Stage: phone + concise rationale side by side */
+  .stage {
+    display: grid;
+    grid-template-columns: 356px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  @media (max-width: 700px) {
+    .proposals-nav { grid-template-columns: 1fr; }
+    .stage { grid-template-columns: 1fr; justify-items: center; }
+    .notes { width: 100%; max-width: 356px; }
+  }
+
+  /* iPhone frame */
+  .phone {
+    width: 356px;
+    height: 700px;
+    border-radius: 44px;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--ui);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.38), inset 0 0 0 1px rgba(128,128,128,0.22);
+    user-select: none;
+  }
+
+  .status-bar {
+    height: 44px;
+    padding: 14px 26px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--fg);
+    flex: none;
+    position: relative;
+    z-index: 5;
+  }
+
+  .island {
+    width: 96px;
+    height: 26px;
+    border-radius: 999px;
+    background: #000;
+    position: absolute;
+    left: 50%;
+    top: 10px;
+    transform: translateX(-50%);
+  }
+
+  /* Top navigation bar (Liquid Glass wells, never cropping counter) */
+  .nav-bar {
+    height: 44px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    position: relative;
+    z-index: 5;
+  }
+
+  .glass-btn {
+    border: 0;
+    background: var(--bar-glass);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    color: var(--fg);
+    height: 36px;
+    min-width: 36px;
+    padding: 0 12px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    font: 600 13.5px/1 var(--ui);
+    cursor: pointer;
+    transition: transform 120ms ease, opacity 140ms ease;
+  }
+
+  .glass-btn.icon-only { width: 36px; padding: 0; }
+  .glass-btn:active { transform: scale(0.95); }
+
+  .nav-counter {
+    font: 600 13px/1 var(--ui);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 0;
+    background: transparent;
+  }
+
+  .nav-counter:hover { background: var(--wash); color: var(--fg); }
+
+  /* Scrollable content */
+  .screen {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 20px 104px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    scrollbar-width: none;
+  }
+  .screen::-webkit-scrollbar { display: none; }
+
+  /* Headlines */
+  .title-block { display: flex; flex-direction: column; gap: 5px; }
+  .h1 {
+    font-family: var(--display);
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+    color: var(--fg);
+  }
+  .sub {
+    font-size: 13.5px;
+    color: var(--muted);
+    line-height: 1.35;
+  }
+  .why {
+    font-size: 13.5px;
+    color: var(--ai);
+    line-height: 1.35;
+    margin-top: 2px;
+  }
+
+  /* Swipeable Clip Card — zero progress bar, zero speed pill, zero mystery before-text */
+  .clip-card {
+    background: var(--tint);
+    border-radius: 20px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    position: relative;
+  }
+
+  .clip-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 13px;
+  }
+
+  .play-disc {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 0;
+    background: var(--glass);
+    color: var(--fg);
+    display: grid;
+    place-items: center;
+    flex: none;
+    cursor: pointer;
+    transition: transform 120ms ease, background 160ms ease;
+  }
+  .play-disc:active { transform: scale(0.93); }
+  .play-disc.playing { background: var(--fg); color: var(--on); }
+
+  .transcript {
+    font-size: 17px;
+    line-height: 1.42;
+    font-weight: 450;
+    color: var(--fg);
+    padding-top: 2px;
+  }
+
+  .transcript .w { transition: color 120ms ease; }
+  .transcript .w.unlit { color: var(--muted); }
+
+  .clip-pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 2px;
+  }
+
+  .clip-dots {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--muted);
+    opacity: 0.35;
+    transition: width 180ms ease, opacity 180ms ease, background 180ms ease;
+    border: 0;
+    cursor: pointer;
+    padding: 0;
+  }
+  .dot.active {
+    width: 18px;
+    background: var(--fg);
+    opacity: 0.9;
+  }
+
+  .clip-nav {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .clip-arrow {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 0;
+    background: var(--wash);
+    color: var(--fg);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .clip-arrow:disabled { opacity: 0.25; cursor: default; }
+
+  /* Chips & Faces */
+  .section-label {
+    font-size: 12.5px;
+    font-weight: 550;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .chip {
+    height: 44px;
+    border-radius: 999px;
+    border: 0;
+    background: var(--tint);
+    color: var(--fg);
+    padding: 0 15px 0 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font: 600 14.5px/1 var(--ui);
+    cursor: pointer;
+    transition: transform 120ms ease, background 140ms ease;
+  }
+  .chip:active { transform: scale(0.96); }
+  .chip.add-chip {
+    padding: 0 15px 0 12px;
+    background: var(--glass);
+  }
+  .chip.filled {
+    background: var(--fg);
+    color: var(--on);
+  }
+
+  .face {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 12.5px;
+    font-weight: 650;
+    color: #000;
+    flex: none;
+  }
+  .face.me { background: var(--fg); color: var(--on); }
+  .chip.filled .face.me { background: var(--on); color: var(--fg); }
+
+  /* Action pills */
+  .actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: auto;
+  }
+
+  .pill-primary {
+    width: 100%;
+    min-height: 52px;
+    border-radius: 999px;
+    border: 0;
+    background: var(--fg);
+    color: var(--on);
+    font: 650 15.5px/1 var(--ui);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: transform 120ms ease, background 180ms ease;
+  }
+  .pill-primary:active { transform: scale(0.98); }
+
+  .pill-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .pill-row.three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .pill-quiet {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 0;
+    background: var(--tint);
+    color: var(--fg);
+    font: 550 13.5px/1.15 var(--ui);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-align: center;
+    transition: transform 120ms ease, background 140ms ease;
+  }
+  .pill-quiet:active { transform: scale(0.97); }
+  .pill-quiet.subtle {
+    background: var(--wash);
+    color: var(--muted);
+    font-weight: 500;
+    font-size: 13px;
+  }
+
+  /* Actionable list (Proposal B) */
+  .voice-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .v-row {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 12px;
+    border-radius: 18px;
+    background: var(--tint);
+    transition: opacity 200ms ease, transform 200ms ease;
+  }
+
+  .v-row-main {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .v-row-title {
+    font: 600 15.5px/1.2 var(--ui);
+    color: var(--fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .v-row-title.guess { color: var(--ai); }
+
+  .v-row-sub {
+    font-size: 12.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .quick-ok {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 0;
+    background: var(--fg);
+    color: var(--on);
+    display: grid;
+    place-items: center;
+    flex: none;
+    cursor: pointer;
+    transition: transform 120ms ease;
+  }
+  .quick-ok:active { transform: scale(0.92); }
+  .quick-open {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 0;
+    background: var(--wash);
+    color: var(--muted);
+    display: grid;
+    place-items: center;
+    flex: none;
+    cursor: pointer;
+  }
+
+  /* Floating bottom Liquid Glass bar */
+  .bottom-float {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 20px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .composer-pill {
+    min-height: 48px;
+    border-radius: 999px;
+    background: var(--bar-glass);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    padding: 6px 6px 6px 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.22);
+  }
+
+  .composer-pill input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    font: 450 15px/1.2 var(--ui);
+    outline: none;
+  }
+  .composer-pill input::placeholder { color: var(--muted); }
+
+  .round-key {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 0;
+    background: var(--tint);
+    color: var(--fg);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex: none;
+  }
+  .round-key.send { background: var(--fg); color: var(--on); }
+
+  /* Inline suggestion strip above composer (Proposal C) */
+  .live-suggest {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: var(--raised);
+    border-radius: 18px;
+    padding: 8px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.35);
+  }
+
+  .pick-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    text-align: left;
+    cursor: pointer;
+    width: 100%;
+  }
+  .pick-item:hover { background: var(--tint); }
+  .pick-item .nm { font: 600 14.5px/1.2 var(--ui); }
+  .pick-item .nt { font-size: 12.5px; color: var(--muted); margin-left: auto; }
+
+  /* Focused Bottom Sheet (Proposals A & B) */
+  .sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.52);
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    animation: fadeIn 150ms ease;
+  }
+
+  .sheet {
+    background: var(--raised);
+    border-radius: 26px 26px 0 0;
+    padding: 16px 18px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-height: 76%;
+    animation: slideUp 180ms cubic-bezier(0.2, 0.9, 0.2, 1);
+  }
+
+  .sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sheet-title {
+    font-family: var(--display);
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .sheet-search {
+    height: 44px;
+    border-radius: 999px;
+    background: var(--tint);
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .sheet-search input {
+    flex: 1;
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    font: 450 15px/1 var(--ui);
+    outline: none;
+  }
+  .sheet-search input::placeholder { color: var(--muted); }
+
+  .sheet-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow-y: auto;
+    max-height: 280px;
+  }
+
+  /* Toast (Liquid Glass floating overlay) */
+  .toast {
+    position: absolute;
+    top: 52px;
+    left: 16px;
+    right: 16px;
+    z-index: 30;
+    background: var(--raised);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-radius: 999px;
+    padding: 10px 12px 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+    animation: slideDown 180ms ease;
+  }
+  .toast-tick {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--ok) 18%, transparent);
+    color: var(--ok);
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+  .toast-text { font: 600 13.5px/1.2 var(--ui); flex: 1; }
+  .toast-undo {
+    border: 0;
+    background: var(--tint);
+    color: var(--fg);
+    font: 600 12.5px/1 var(--ui);
+    padding: 7px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  /* Special states (Loading, Failed, Empty) */
+  .center-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 12px;
+    padding: 20px 10px;
+  }
+
+  .spinner {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2.5px solid var(--tint);
+    border-top-color: var(--fg);
+    animation: spin 0.8s linear infinite;
+  }
+
+  .ok-disc {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--ok) 16%, transparent);
+    color: var(--ok);
+    display: grid;
+    place-items: center;
+  }
+
+  .flag-disc {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--flag) 16%, transparent);
+    color: var(--flag);
+    display: grid;
+    place-items: center;
+  }
+
+  /* Side notes panel */
+  .notes {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding-top: 6px;
+  }
+
+  .note-card {
+    background: var(--studio-surface);
+    border-radius: 16px;
+    padding: 15px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .note-card h3 {
+    font-family: "DM Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    font-size: 16px;
+    font-weight: 650;
+    color: var(--studio-fg);
+  }
+
+  .note-card ul {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .note-card li {
+    font-size: 13px;
+    color: var(--studio-muted);
+    line-height: 1.4;
+    padding-left: 14px;
+    position: relative;
+  }
+  .note-card li::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--studio-muted);
+    position: absolute;
+    left: 0;
+    top: 7px;
+  }
+  .note-card li strong { color: var(--studio-fg); font-weight: 600; }
+
+  .try-hint {
+    font-size: 12.5px;
+    color: var(--studio-muted);
+    padding: 10px 13px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--studio-accent) 8%, transparent);
+  }
+  .try-hint strong { color: var(--studio-fg); }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slideUp { from { transform: translateY(36px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  @keyframes slideDown { from { transform: translateY(-16px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="controls">
+    <div class="seg" id="stateSeg" role="tablist" aria-label="Voice state">
+      <button data-state="guessed" class="active">Guessed</button>
+      <button data-state="unguessed">Who is this?</button>
+      <button data-state="tv">TV or video</button>
+      <button data-state="long">Long clip</button>
+      <button data-state="loading">Loading</button>
+      <button data-state="failed">Failed</button>
+      <button data-state="empty">All done</button>
+    </div>
+    <button class="theme-btn" id="themeBtn">Light mode</button>
+  </div>
+
+  <div class="proposals-nav" id="propNav">
+    <button class="prop-tab active" data-prop="A">
+      <div class="k"><span>A · Straight to deck</span><span class="tag">Fastest</span></div>
+      <div class="d">No list hop. Swipe clips (1/3), tap a chip or "+ Name" sheet.</div>
+    </button>
+    <button class="prop-tab" data-prop="B">
+      <div class="k"><span>B · Actionable list</span><span class="tag">Batch clear</span></div>
+      <div class="d">1-tap ✓ on easy guesses right in the list; open hard ones.</div>
+    </button>
+    <button class="prop-tab" data-prop="C">
+      <div class="k"><span>C · Bottom namer</span><span class="tag">Voice first</span></div>
+      <div class="d">No sheet. The bottom bar directly filters, adds or hears names.</div>
+    </button>
+  </div>
+
+  <div class="stage">
+    <div class="phone" id="phone"></div>
+    <div class="notes" id="notes"></div>
+  </div>
+</div>
+
+<script>
+const DIRECTORY = [
+  { name: "Nina", note: "Design partner", color: "var(--face-rose)" },
+  { name: "Paul", note: "Cedar Roasters", color: "var(--face-amber)" },
+  { name: "Clara", note: "Neighbor", color: "var(--face-teal)" },
+  { name: "Sam", note: "Studio", color: "var(--face-sky)" },
+  { name: "Mira", note: "Accountant", color: "var(--face-orchid)" },
+  { name: "Tom", note: "Bike shop", color: "var(--face-sage)" }
+];
+
+const VOICES = [
+  {
+    id: "v1",
+    kind: "guessed",
+    title: "Is this Nina?",
+    listTitle: "Nina?",
+    isGuess: true,
+    meta: "Cedar Roasters · 3 conversations · Today 16:24",
+    why: "Lunch with Nina was on your calendar",
+    primary: "Yes, it's Nina",
+    primaryWho: "Nina",
+    likely: [],
+    clips: [
+      "If we lock the layout tonight I can send the final files before nine tomorrow.",
+      "Did you see the new espresso machine they put by the window?",
+      "Wait, send me the address for Friday so I don't forget."
+    ]
+  },
+  {
+    id: "v2",
+    kind: "unguessed",
+    title: "Who is this?",
+    listTitle: "Cedar Roasters",
+    isGuess: false,
+    meta: "Cedar Roasters · 3 conversations · Wed 11:15",
+    why: null,
+    primary: null,
+    likely: [
+      { name: "Me", isMe: true },
+      { name: "Paul", color: "var(--face-amber)" },
+      { name: "Clara", color: "var(--face-teal)" }
+    ],
+    clips: [
+      "We got the new roast in this morning, I saved two bags behind the counter for you.",
+      "Let me grab the receipt from the back real quick."
+    ]
+  },
+  {
+    id: "v3",
+    kind: "tv",
+    title: "Is this TV or video?",
+    listTitle: "TV or video?",
+    isGuess: true,
+    meta: "At home · 1 conversation · Tue 22:40",
+    why: "Sounds like a broadcast or video",
+    primary: "Yes, TV or video",
+    primaryWho: "Marked as TV or video",
+    likely: [],
+    clips: [
+      "Coming up after the break, we take a closer look at the weekend forecast across the coast."
+    ]
+  },
+  {
+    id: "v4",
+    kind: "long",
+    title: "Who is this?",
+    listTitle: "Studio visit",
+    isGuess: false,
+    meta: "Studio visit · 2 conversations · Mon 14:10",
+    why: null,
+    primary: null,
+    likely: [
+      { name: "Me", isMe: true },
+      { name: "Sam", color: "var(--face-sky)" }
+    ],
+    clips: [
+      "Honestly the lighting in the back room is way better in the afternoon, so if we shoot the product photos around three we won't even need the softboxes, just the reflector by the door.",
+      "I'll bring the tripod and the spare batteries just in case."
+    ]
+  }
+];
+
+const NOTES = {
+  A: {
+    title: "Proposal A · Straight into the deck",
+    bullets: [
+      "<strong>Zero dead-end list:</strong> tapping \"Name 4 voices\" drops you right on 1 / 4. Tap the centered counter if you ever want to jump to another voice.",
+      "<strong>Clean swipeable clip:</strong> 44 pt Play disc + live word highlighting. No progress bar, no 1× speed pill, no \"Another moment\", no mystery muted text above the quote.",
+      "<strong>No more naming dead-end:</strong> \"Who is this?\" puts a <strong>+ Name</strong> chip right beside \"Me\" and likely people. Tapping it pops a focused search &amp; create sheet (try typing \"Owen\").",
+      "<strong>Calm hierarchy:</strong> one context line (place + count + time), zero giant footnotes, quiet bottom exits."
+    ],
+    hint: "Try it: tap Play to watch live word highlight, switch clips with the dots/arrows, or switch to \"Who is this?\" and tap + Name to add Owen."
+  },
+  B: {
+    title: "Proposal B · Actionable quick-clear list",
+    bullets: [
+      "<strong>List actually earns its keep:</strong> high-confidence guesses (Nina?, TV or video?) have inline Play on the left and a <strong>1-tap ✓ button</strong> on the right.",
+      "<strong>Clear easy ones in 3 seconds:</strong> confirm guesses straight from the list without opening a single card; unguessed rows open the clean card directly.",
+      "<strong>Still supports walking:</strong> one floating \"Go through all\" pill at the bottom walks the remaining voices using the same clean card as Proposal A."
+    ],
+    hint: "Try it: tap ✓ right on Nina? or TV or video? to clear them instantly, or tap \"Cedar Roasters\" to open the clean naming card."
+  },
+  C: {
+    title: "Proposal C · Bottom bar IS the namer",
+    bullets: [
+      "<strong>No modal sheet at all:</strong> the floating Liquid Glass composer at the bottom is wired directly to naming the current voice (never silently chatting with Life).",
+      "<strong>Type or speak anyone:</strong> type \"Ow\" and a compact suggestion strip floats right above the bar with 1-tap \"Add Owen\". Hold the mic to say \"That's Owen\".",
+      "<strong>Best of both worlds:</strong> 1-tap \"Yes\" or face chips when Life is right, instant type/voice naming when Life has no clue."
+    ],
+    hint: "Try it: switch to \"Who is this?\" and type \"Owen\" or \"Mi\" in the bottom bar to see instant filter + 1-tap create."
+  }
+};
+
+let state = {
+  prop: "A",
+  mode: "guessed", // guessed | unguessed | tv | long | loading | failed | empty
+  theme: "dark",
+  bView: "list", // list | card
+  voiceIndex: 0,
+  clipIndex: 0,
+  playing: false,
+  litCount: 0,
+  playTimer: null,
+  sheetOpen: false,
+  query: "",
+  toast: null,
+  cleared: new Set()
+};
+
+const ICON = {
+  back: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>`,
+  play: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.5v13l11-6.5-11-6.5z"/></svg>`,
+  pause: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>`,
+  chevL: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>`,
+  chevR: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>`,
+  plus: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
+  check: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>`,
+  x: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>`,
+  search: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>`,
+  mic: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`,
+  up: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>`,
+  alert: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></svg>`
+};
+
+function stopPlayback() {
+  if (state.playTimer) clearInterval(state.playTimer);
+  state.playTimer = null;
+  state.playing = false;
+  state.litCount = 0;
+}
+
+function activeVoice() {
+  const map = { guessed: 0, unguessed: 1, tv: 2, long: 3 };
+  if (map[state.mode] !== undefined) return VOICES[map[state.mode]];
+  return VOICES[state.voiceIndex % VOICES.length];
+}
+
+function togglePlay(text) {
+  if (state.playing) {
+    stopPlayback();
+    render();
+    return;
+  }
+  stopPlayback();
+  const words = text.split(/\s+/);
+  state.playing = true;
+  state.litCount = 1;
+  render();
+  state.playTimer = setInterval(() => {
+    state.litCount++;
+    if (state.litCount > words.length) {
+      stopPlayback();
+    }
+    render();
+  }, 210);
+}
+
+function showToast(label, idToClear) {
+  stopPlayback();
+  state.sheetOpen = false;
+  state.query = "";
+  if (idToClear) state.cleared.add(idToClear);
+  state.toast = { label, id: idToClear };
+  render();
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => {
+    state.toast = null;
+    render();
+  }, 3400);
+}
+
+function undoToast() {
+  if (state.toast?.id) state.cleared.delete(state.toast.id);
+  state.toast = null;
+  render();
+}
+
+function filteredDirectory(q) {
+  const t = q.trim().toLowerCase();
+  const matches = DIRECTORY.filter(p => !t || p.name.toLowerCase().includes(t) || p.note.toLowerCase().includes(t));
+  const exact = DIRECTORY.some(p => p.name.toLowerCase() === t);
+  const newName = t && !exact ? q.trim() : null;
+  return { matches, newName };
+}
+
+function renderClipCard(v) {
+  const clips = v.clips;
+  const idx = Math.min(state.clipIndex, clips.length - 1);
+  const text = clips[idx];
+  const words = text.split(/\s+/);
+  const wordHtml = words.map((w, i) => {
+    const cls = state.playing && i >= state.litCount ? "w unlit" : "w";
+    return `<span class="${cls}">${w}</span>`;
+  }).join(" ");
+
+  const pager = clips.length > 1 ? `
+    <div class="clip-pager">
+      <div class="clip-dots">
+        ${clips.map((_, i) => `<button class="dot ${i === idx ? "active" : ""}" data-clip="${i}" aria-label="Clip ${i+1}"></button>`).join("")}
+      </div>
+      <div class="clip-nav">
+        <span>${idx + 1} / ${clips.length}</span>
+        <button class="clip-arrow" data-clip-step="-1" ${idx === 0 ? "disabled" : ""} aria-label="Previous clip">${ICON.chevL}</button>
+        <button class="clip-arrow" data-clip-step="1" ${idx === clips.length - 1 ? "disabled" : ""} aria-label="Next clip">${ICON.chevR}</button>
+      </div>
+    </div>
+  ` : "";
+
+  return `
+    <div class="clip-card">
+      <div class="clip-top">
+        <button class="play-disc ${state.playing ? "playing" : ""}" id="playBtn" aria-label="${state.playing ? "Pause" : "Play"}">
+          ${state.playing ? ICON.pause : ICON.play}
+        </button>
+        <div class="transcript">${wordHtml}</div>
+      </div>
+      ${pager}
+    </div>
+  `;
+}
+
+function renderSpecialState() {
+  if (state.mode === "loading") {
+    return `
+      <div class="center-state">
+        <div class="spinner"></div>
+        <div class="sub">Reading voices…</div>
+      </div>
+    `;
+  }
+  if (state.mode === "failed") {
+    return `
+      <div class="center-state">
+        <div class="flag-disc">${ICON.alert}</div>
+        <div class="h1" style="font-size:22px">Can’t reach your computer</div>
+        <div class="sub" style="max-width:240px">Your voices are kept on your Mac. Try again once it’s back online.</div>
+        <button class="pill-quiet" style="padding:0 22px;margin-top:6px" id="retryBtn">Try again</button>
+      </div>
+    `;
+  }
+  return `
+    <div class="center-state">
+      <div class="ok-disc">${ICON.check}</div>
+      <div class="h1" style="font-size:24px">All voices named</div>
+      <div class="sub">Nothing left waiting right now.</div>
+      <button class="pill-quiet" style="padding:0 22px;margin-top:6px" id="resetClearedBtn">Back to chat</button>
+    </div>
+  `;
+}
+
+function renderListB() {
+  const remaining = VOICES.filter(v => !state.cleared.has(v.id));
+  if (remaining.length === 0) return renderSpecialState();
+
+  return `
+    <div class="title-block">
+      <div class="h1">${remaining.length} ${remaining.length === 1 ? "voice" : "voices"} to name</div>
+      <div class="sub">Confirm guesses in one tap, or open to name.</div>
+    </div>
+    <div class="voice-list">
+      ${remaining.map((v, i) => `
+        <div class="v-row">
+          <button class="play-disc" style="width:40px;height:40px" data-list-play="${v.id}" aria-label="Play">${ICON.play}</button>
+          <button class="v-row-main" data-open-voice="${v.kind}">
+            <div class="v-row-title ${v.isGuess ? "guess" : ""}">${v.listTitle}</div>
+            <div class="v-row-sub">${v.meta.split(" · ").slice(0, 2).join(" · ")}</div>
+          </button>
+          ${v.isGuess
+            ? `<button class="quick-ok" data-quick-ok="${v.id}" data-who="${v.primaryWho}" aria-label="Confirm ${v.listTitle}">${ICON.check}</button>`
+            : `<button class="quick-open" data-open-voice="${v.kind}" aria-label="Open">${ICON.chevR}</button>`
+          }
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+function renderCard(v) {
+  const isC = state.prop === "C";
+  const hasGuess = Boolean(v.primary);
+
+  const identityBlock = hasGuess ? `
+    <div class="actions">
+      <button class="pill-primary" data-answer="${v.primaryWho}">${v.primary}</button>
+      ${isC
+        ? `<div class="pill-row three">
+             <button class="pill-quiet subtle" data-answer="Marked as a stranger">Stranger</button>
+             <button class="pill-quiet subtle" data-answer="Marked as TV or video">TV or video</button>
+             <button class="pill-quiet subtle" data-answer="Won't ask again">Don't ask</button>
+           </div>`
+        : `<div class="pill-row">
+             <button class="pill-quiet" id="openPickerBtn">Someone else</button>
+             <button class="pill-quiet" data-answer="Marked as a stranger">A stranger</button>
+           </div>
+           <div class="pill-row">
+             <button class="pill-quiet subtle" data-answer="Marked as TV or video">TV or video</button>
+             <button class="pill-quiet subtle" data-answer="Won't ask again">Don't ask again</button>
+           </div>`
+      }
+    </div>
+  ` : `
+    <div>
+      <div class="section-label">Likely people</div>
+      <div class="chips">
+        ${v.likely.map(p => `
+          <button class="chip" data-answer="${p.isMe ? "You" : p.name}">
+            <span class="face ${p.isMe ? "me" : ""}" ${p.color ? `style="background:${p.color}"` : ""}>${p.isMe ? "E" : p.name[0]}</span>
+            <span>${p.isMe ? "It's me" : p.name}</span>
+          </button>
+        `).join("")}
+        ${!isC ? `<button class="chip add-chip" id="openPickerBtn">${ICON.plus}<span>Name someone</span></button>` : ""}
+      </div>
+    </div>
+    <div class="actions">
+      <div class="pill-row three">
+        <button class="pill-quiet subtle" data-answer="Marked as a stranger">Stranger</button>
+        <button class="pill-quiet subtle" data-answer="Marked as TV or video">TV or video</button>
+        <button class="pill-quiet subtle" data-answer="Won't ask again">Don't ask</button>
+      </div>
+    </div>
+  `;
+
+  return `
+    <div class="title-block">
+      <div class="h1">${v.title}</div>
+      <div class="sub">${v.meta}</div>
+      ${v.why ? `<div class="why">${v.why}</div>` : ""}
+    </div>
+    ${renderClipCard(v)}
+    ${identityBlock}
+  `;
+}
+
+function renderSheet() {
+  if (!state.sheetOpen) return "";
+  const { matches, newName } = filteredDirectory(state.query);
+  return `
+    <div class="sheet-backdrop" id="sheetBackdrop">
+      <div class="sheet" onclick="event.stopPropagation()">
+        <div class="sheet-head">
+          <div class="sheet-title">Who is this?</div>
+          <button class="glass-btn icon-only" id="closeSheetBtn" aria-label="Close">${ICON.x}</button>
+        </div>
+        <div class="sheet-search">
+          <span style="color:var(--muted);display:grid">${ICON.search}</span>
+          <input id="sheetInput" type="text" placeholder="Type a name…" value="${state.query.replace(/"/g, "&quot;")}" autocomplete="off">
+        </div>
+        <div class="sheet-list">
+          ${newName ? `
+            <button class="pick-item" data-answer="${newName}">
+              <span class="face" style="background:var(--fg);color:var(--on)">${ICON.plus}</span>
+              <span class="nm">Add “${newName}”</span>
+              <span class="nt">New person</span>
+            </button>
+          ` : ""}
+          ${matches.map(p => `
+            <button class="pick-item" data-answer="${p.name}">
+              <span class="face" style="background:${p.color}">${p.name[0]}</span>
+              <span class="nm">${p.name}</span>
+              <span class="nt">${p.note}</span>
+            </button>
+          `).join("")}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderBottomFloat(isSpecial) {
+  if (isSpecial) return "";
+  if (state.prop === "B" && state.bView === "list") {
+    const left = VOICES.filter(v => !state.cleared.has(v.id)).length;
+    if (left <= 1) return "";
+    return `
+      <div class="bottom-float">
+        <button class="pill-primary" id="startWalkBtn">Go through all ${left}</button>
+      </div>
+    `;
+  }
+  if (state.prop === "C") {
+    const q = state.query.trim();
+    const { matches, newName } = filteredDirectory(state.query);
+    const showSuggest = q.length > 0;
+    return `
+      <div class="bottom-float">
+        ${showSuggest ? `
+          <div class="live-suggest">
+            ${newName ? `
+              <button class="pick-item" data-answer="${newName}">
+                <span class="face" style="background:var(--fg);color:var(--on)">${ICON.plus}</span>
+                <span class="nm">Add “${newName}”</span>
+                <span class="nt">New person</span>
+              </button>
+            ` : ""}
+            ${matches.slice(0, 3).map(p => `
+              <button class="pick-item" data-answer="${p.name}">
+                <span class="face" style="background:${p.color}">${p.name[0]}</span>
+                <span class="nm">${p.name}</span>
+                <span class="nt">${p.note}</span>
+              </button>
+            `).join("")}
+          </div>
+        ` : ""}
+        <div class="composer-pill">
+          <input id="inlineInput" type="text" placeholder="Type or hold to say a name…" value="${state.query.replace(/"/g, "&quot;")}" autocomplete="off">
+          <button class="round-key ${q ? "send" : ""}" id="inlineActionBtn" aria-label="${q ? "Name" : "Dictate"}">
+            ${q ? ICON.up : ICON.mic}
+          </button>
+        </div>
+      </div>
+    `;
+  }
+  return "";
+}
+
+function render() {
+  document.documentElement.setAttribute("data-theme", state.theme);
+  document.getElementById("themeBtn").textContent = state.theme === "dark" ? "Light mode" : "Dark mode";
+
+  document.querySelectorAll("#stateSeg button").forEach(b => b.classList.toggle("active", b.dataset.state === state.mode));
+  document.querySelectorAll("#propNav button").forEach(b => b.classList.toggle("active", b.dataset.prop === state.prop));
+
+  const isSpecial = ["loading", "failed", "empty"].includes(state.mode);
+  const showBList = state.prop === "B" && state.bView === "list" && !isSpecial;
+  const v = activeVoice();
+  const idxMap = { guessed: 1, unguessed: 2, tv: 3, long: 4 };
+  const curNum = idxMap[state.mode] || 1;
+
+  const navCenter = !isSpecial && !showBList
+    ? `<button class="nav-counter" id="counterBtn">${curNum} of 4</button>`
+    : `<span></span>`;
+
+  const navRight = !isSpecial && !showBList
+    ? `<button class="glass-btn" id="skipBtn">Skip</button>`
+    : `<span></span>`;
+
+  const toastHtml = state.toast ? `
+    <div class="toast">
+      <div class="toast-tick">${ICON.check}</div>
+      <div class="toast-text">${state.toast.label}</div>
+      <button class="toast-undo" id="undoBtn">Undo</button>
+    </div>
+  ` : "";
+
+  const screenPaddingBottom = state.prop === "C" || showBList ? "96px" : "32px";
+
+  const phone = document.getElementById("phone");
+  phone.innerHTML = `
+    <div class="status-bar">
+      <span>9:41</span>
+      <div class="island"></div>
+      <span>5G</span>
+    </div>
+    <div class="nav-bar">
+      <button class="glass-btn icon-only" id="backBtn" aria-label="Back">${ICON.back}</button>
+      ${navCenter}
+      ${navRight}
+    </div>
+    ${toastHtml}
+    <div class="screen" style="padding-bottom:${screenPaddingBottom}">
+      ${isSpecial ? renderSpecialState() : showBList ? renderListB() : renderCard(v)}
+    </div>
+    ${renderBottomFloat(isSpecial)}
+    ${renderSheet()}
+  `;
+
+  // Notes panel
+  const n = NOTES[state.prop];
+  document.getElementById("notes").innerHTML = `
+    <div class="note-card">
+      <h3>${n.title}</h3>
+      <ul>${n.bullets.map(b => `<li>${b}</li>`).join("")}</ul>
+    </div>
+    <div class="note-card">
+      <h3>Fixed across all 3 proposals</h3>
+      <ul>
+        <li><strong>No dead-end on “Who is this?”:</strong> you can always name someone new in 2 seconds.</li>
+        <li><strong>Swipeable clips (1 / 3):</strong> progress bar, 1× speed pill, “Another moment” and mystery muted text are gone.</li>
+        <li><strong>No cropped counter:</strong> “2 of 4” sits centered with room to breathe; Skip sits cleanly on the right.</li>
+        <li><strong>Life’s real look:</strong> pure black/light surfaces, DM Sans headlines, quiet fills, Liquid Glass chrome, zero strokes.</li>
+      </ul>
+    </div>
+    <div class="try-hint"><strong>Interactive:</strong> ${n.hint}</div>
+  `;
+
+  bindEvents(v);
+}
+
+function bindEvents(v) {
+  const playBtn = document.getElementById("playBtn");
+  if (playBtn) {
+    playBtn.onclick = () => togglePlay(v.clips[Math.min(state.clipIndex, v.clips.length - 1)]);
+  }
+
+  document.querySelectorAll("[data-clip]").forEach(b => {
+    b.onclick = () => { stopPlayback(); state.clipIndex = Number(b.dataset.clip); render(); };
+  });
+
+  document.querySelectorAll("[data-clip-step]").forEach(b => {
+    b.onclick = () => {
+      stopPlayback();
+      state.clipIndex = Math.max(0, Math.min(v.clips.length - 1, state.clipIndex + Number(b.dataset.clipStep)));
+      render();
+    };
+  });
+
+  document.querySelectorAll("[data-answer]").forEach(b => {
+    b.onclick = () => {
+      const label = b.dataset.answer;
+      showToast(label, v.id);
+      if (state.prop === "B" && state.bView === "card") {
+        state.bView = "list";
+      } else {
+        const order = ["guessed", "unguessed", "tv", "long"];
+        const next = order[(order.indexOf(state.mode) + 1) % order.length];
+        state.mode = next;
+        state.clipIndex = 0;
+      }
+      render();
+    };
+  });
+
+  document.querySelectorAll("[data-quick-ok]").forEach(b => {
+    b.onclick = () => showToast(b.dataset.who, b.dataset.quickOk);
+  });
+
+  document.querySelectorAll("[data-open-voice]").forEach(b => {
+    b.onclick = () => {
+      stopPlayback();
+      state.mode = b.dataset.openVoice;
+      state.bView = "card";
+      state.clipIndex = 0;
+      render();
+    };
+  });
+
+  const startWalkBtn = document.getElementById("startWalkBtn");
+  if (startWalkBtn) {
+    startWalkBtn.onclick = () => {
+      stopPlayback();
+      const first = VOICES.find(x => !state.cleared.has(x.id)) || VOICES[0];
+      state.mode = first.kind;
+      state.bView = "card";
+      state.clipIndex = 0;
+      render();
+    };
+  }
+
+  const openPickerBtn = document.getElementById("openPickerBtn");
+  if (openPickerBtn) {
+    openPickerBtn.onclick = () => {
+      state.sheetOpen = true;
+      state.query = "";
+      render();
+      setTimeout(() => document.getElementById("sheetInput")?.focus(), 40);
+    };
+  }
+
+  const closeSheetBtn = document.getElementById("closeSheetBtn");
+  const sheetBackdrop = document.getElementById("sheetBackdrop");
+  if (closeSheetBtn) closeSheetBtn.onclick = () => { state.sheetOpen = false; render(); };
+  if (sheetBackdrop) sheetBackdrop.onclick = () => { state.sheetOpen = false; render(); };
+
+  const sheetInput = document.getElementById("sheetInput");
+  if (sheetInput) {
+    sheetInput.oninput = (e) => {
+      state.query = e.target.value;
+      const pos = e.target.selectionStart;
+      render();
+      const el = document.getElementById("sheetInput");
+      if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+    };
+  }
+
+  const inlineInput = document.getElementById("inlineInput");
+  if (inlineInput) {
+    inlineInput.oninput = (e) => {
+      state.query = e.target.value;
+      const pos = e.target.selectionStart;
+      render();
+      const el = document.getElementById("inlineInput");
+      if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+    };
+    inlineInput.onkeydown = (e) => {
+      if (e.key === "Enter" && state.query.trim()) {
+        showToast(state.query.trim(), v.id);
+      }
+    };
+  }
+
+  const inlineActionBtn = document.getElementById("inlineActionBtn");
+  if (inlineActionBtn) {
+    inlineActionBtn.onclick = () => {
+      if (state.query.trim()) {
+        showToast(state.query.trim(), v.id);
+      } else {
+        state.query = "Owen";
+        render();
+      }
+    };
+  }
+
+  const skipBtn = document.getElementById("skipBtn");
+  if (skipBtn) {
+    skipBtn.onclick = () => {
+      stopPlayback();
+      const order = ["guessed", "unguessed", "tv", "long"];
+      state.mode = order[(order.indexOf(state.mode) + 1) % order.length];
+      state.clipIndex = 0;
+      render();
+    };
+  }
+
+  const backBtn = document.getElementById("backBtn");
+  if (backBtn) {
+    backBtn.onclick = () => {
+      stopPlayback();
+      if (state.prop === "B" && state.bView === "card") {
+        state.bView = "list";
+        render();
+      }
+    };
+  }
+
+  const undoBtn = document.getElementById("undoBtn");
+  if (undoBtn) undoBtn.onclick = undoToast;
+
+  const retryBtn = document.getElementById("retryBtn");
+  if (retryBtn) retryBtn.onclick = () => { state.mode = "guessed"; render(); };
+
+  const resetClearedBtn = document.getElementById("resetClearedBtn");
+  if (resetClearedBtn) resetClearedBtn.onclick = () => { state.cleared.clear(); state.mode = "guessed"; render(); };
+}
+
+document.querySelectorAll("#stateSeg button").forEach(b => {
+  b.onclick = () => {
+    stopPlayback();
+    state.mode = b.dataset.state;
+    state.clipIndex = 0;
+    state.sheetOpen = false;
+    state.query = "";
+    if (state.prop === "B" && !["loading", "failed", "empty"].includes(state.mode)) {
+      state.bView = "card";
+    }
+    render();
+  };
+});
+
+document.querySelectorAll("#propNav button").forEach(b => {
+  b.onclick = () => {
+    stopPlayback();
+    state.prop = b.dataset.prop;
+    state.sheetOpen = false;
+    state.query = "";
+    state.bView = state.prop === "B" ? "list" : "card";
+    render();
+  };
+});
+
+document.getElementById("themeBtn").onclick = () => {
+  state.theme = state.theme === "dark" ? "light" : "dark";
+  render();
+};
+
+render();
+</script>
+</body>
+</html>

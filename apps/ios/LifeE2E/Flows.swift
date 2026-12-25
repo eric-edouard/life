@@ -834,20 +834,14 @@ import XCTest
     }
 }
 
-/// V1: the voices open on their list; "One by one" walks them, an answer brings the next at once, one Life refused says
-/// why and stays waiting, and the walk's end is the list again with what he named.
+/// V1: voices open straight into the deck (no list hop); an answer advances at once, one Life refused says why and
+/// stays on stage, and skipping through the rest lands on "All voices named".
 @MainActor final class V1NamingAVoiceTests: FlowTest {
     func testNamingAVoice() {
         launch("V1")
         appears(field, "the thread")
         openLink("life://open?screen=voices")
-        // The list: every waiting voice, nothing answered from it, and nothing auto-plays on appear (Rule 10).
-        appears(element(AID.voicesListRow("dec_000000000042")), "the list of voices")
-        appears(app.buttons["Play Clara Hart?"], "Play control on the voices list")
-        XCTAssertFalse(app.buttons["Pause Clara Hart?"].exists, "nothing auto-plays on the voices list")
-        tap(AID.voicesOneByOne)
-        // "Yes" answers the name asked: the question holds Life's guess; transcript shows before Play and nothing
-        // auto-plays on appear (Rule 10).
+        // Opens straight on the first voice: transcript shows before Play and nothing auto-plays on appear.
         appears(element(AID.voicesAnswer("is-them")), "Yes")
         appears(app.staticTexts["Is this Clara Hart?"], "who Yes names")
         appears(
@@ -856,18 +850,18 @@ import XCTest
         appears(app.buttons["Play"], "Play control on the voice screen")
         XCTAssertFalse(app.buttons["Pause"].exists, "nothing auto-plays when a voice opens")
         tap(AID.voicesAnswer("media"))
-        // The next voice has no guess: no Yes, a stranger is one tap, and an immediate tap is accepted (Rule 10).
+        // The next voice has no guess: no Yes, Name someone is right beside likely chips, and immediate tap works.
         appears(element(AID.voicesAnswer("not-anyone-i-know")), "the next voice")
         appears(app.staticTexts["Who is this?"], "the question without a guess")
         XCTAssertFalse(element(AID.voicesAnswer("is-them")).exists, "a Yes with nobody guessed")
         XCTAssertTrue(app.buttons["Me, It’s me"].exists, "him first when nobody is guessed")
+        appears(element(AID.voicesNameSomeone), "Name someone chip on unguessed voice")
         tap(AID.voicesAnswer("not-relevant"))
         appears(element(AID.askFailure("dec_000000000042")), "the reason it did not go")
-        // Skip the rest (every voice answer is live immediately, Rule 10): the walk ends on the list, the one Life
-        // took named, the refused one still waiting.
+        // Skip the rest: the deck ends on the settled "All voices named" screen.
         let skip = element(AID.voicesAnswer("life.skip"))
         let mira = app.staticTexts["Is this Mira Moreau?"]
-        let named = element(AID.voicesNamed("dec_000000000041"))
+        let done = app.staticTexts["All voices named"]
         poll("the voice after the refused one") {
             if element(AID.askFailure("dec_000000000042")).exists { skip.tap() }
             return !element(AID.askFailure("dec_000000000042")).exists
@@ -876,12 +870,10 @@ import XCTest
             if !mira.exists { skip.tap() }
             return mira.exists
         }
-        poll("the list again, with the voice he named") {
-            if !named.exists, skip.exists { skip.tap() }
-            return named.exists
+        poll("the settled empty state") {
+            if !done.exists, skip.exists { skip.tap() }
+            return done.exists
         }
-        appears(element(AID.voicesListRow("dec_000000000042")), "the refused voice still waiting")
-        XCTAssertFalse(element(AID.voicesNamed("dec_000000000042")).exists, "a refused answer is never named")
     }
 }
 

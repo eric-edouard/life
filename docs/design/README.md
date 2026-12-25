@@ -73,6 +73,7 @@ Picked scenes and proposals. A pick governs its scope immediately; "In App v4" r
 
 | Design | What it is | Where it stands |
 |---|---|---|
+| [Voice naming rework](2026-12-25-voice-naming/index.html) | Three structural proposals (straight deck + sheet, actionable quick-clear list, bottom-bar namer) with swipeable clips, no progress bar or speed clutter, and all edge states. | Open |
 | [Everyday actions in Life](2026-12-24-conversation-core.html) | Interactive study of everyday actions in Life's conversation: payments, drafts, choices, links, places, file proofs and agent-drawn comparisons. | Open |
 | [One draft, three levels of detail](2026-12-24-one-draft.html) | Interactive study showing one outgoing draft across catch-up, thread, request and chat views with shared inline editing. | Open |
 | [Requests in conversation](2026-12-24-request-interactions.html) | Interactive study of every request kind and presentation state in conversation, with timeline and progressive disclosure. | Open |

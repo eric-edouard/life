@@ -23,6 +23,7 @@ extension EnvironmentValues {
 /// Non-generic shell so `PageShell.Body` never embeds caller view types (`CardFullScreenView`, `MatterFullScreenView`,
 /// etc.) into one deep `AttributeGraph` metadata chain (preventing Release iOS stack exhaustion on complex cards).
 struct PageShell: View {
+    var centerLabel: String?
     var trailingLabel: String?
     /// The page's first read runs with nothing to draw but what is already known: the spinner stands in the middle of
     /// the screen, over the scroll, and the sections that follow rise in (`arrivesAfterLoading`).
@@ -109,6 +110,7 @@ struct PageShell: View {
     }
 
     init<Content: View, Actions: View, Trailing: View>(
+        centerLabel: String? = nil,
         trailingLabel: String? = nil,
         isLoading: Bool = false,
         hasActions: Bool = true,
@@ -118,6 +120,7 @@ struct PageShell: View {
         @ViewBuilder content: @escaping () -> Content,
         @ViewBuilder actions: @escaping () -> Actions
     ) {
+        self.centerLabel = centerLabel
         self.trailingLabel = trailingLabel
         self.isLoading = isLoading
         self.hasActionsPane = hasActions
@@ -291,6 +294,16 @@ struct PageShell: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if let centerLabel, !centerLabel.isEmpty {
+                ToolbarItem(placement: .principal) {
+                    Text(centerLabel)
+                        .font(.metaStrong)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.muted)
+                        .contentTransition(.numericText())
+                        .accessibleLineLimit()
+                }
+            }
             if let trailingLabel, !trailingLabel.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Text(trailingLabel)
