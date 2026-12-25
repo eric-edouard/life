@@ -92,6 +92,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.OnComputer
@@ -107,6 +108,7 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
+import com.ericedouard.life.unlock.UnlockState
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.math.abs
@@ -1141,16 +1143,22 @@ private fun ComputerScreenNoticeView(
     val brand = Brand.current
     val scope = rememberCoroutineScope()
     var isTurningOn by remember { mutableStateOf(false) }
+    var isUnlocking by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(phase) {
+        failure = null
         if ((phase == ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Off) ||
-                phase == ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Permission)) &&
+                phase == ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Permission) ||
+                phase == ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Locked)) &&
             app.store.settingsModel.view == null
         ) {
             app.store.settingsModel.refresh()
         }
     }
+
+    val canUnlock = phase == ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Locked) &&
+        app.store.unlockStore.state(app.store.settingsModel.view) is UnlockState.Ready
 
     Box(
         Modifier
@@ -1170,14 +1178,17 @@ private fun ComputerScreenNoticeView(
                 BasicText("Getting your computer ready…", style = body(brand.muted))
             } else {
                 val words = ComputerScreenNotice.words(phase)
+                val subtitle = failure
+                    ?: if (canUnlock) app.store.unlockStore.phase.caption ?: "Unlock it to see its screen."
+                    else words.line
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BasicText(words.title, style = heading(brand.ink).copy(textAlign = TextAlign.Center))
-                    (failure ?: words.line)?.let { line ->
+                    subtitle?.let { line ->
                         BasicText(line, style = body(brand.muted).copy(textAlign = TextAlign.Center))
                     }
                 }
-                when (phase) {
-                    ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Off) -> {
+                when {
+                    phase == ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Off) -> {
                         Pill(if (isTurningOn) "Turning on…" else "Turn it on", primary = true) {
                             if (isTurningOn) return@Pill
                             val model = app.store.settingsModel
@@ -1199,7 +1210,25 @@ private fun ComputerScreenNoticeView(
                             }
                         }
                     }
-                    ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Unsupported) -> Unit
+                    canUnlock -> {
+                        Pill(if (isUnlocking) "Unlocking…" else "Unlock", primary = true) {
+                            if (isUnlocking) return@Pill
+                            isUnlocking = true
+                            failure = null
+                            scope.launch {
+                                try {
+                                    when (val outcome = app.unlockHost()) {
+                                        HostUnlock.Outcome.Unlocked -> onOpen()
+                                        HostUnlock.Outcome.Cancelled -> Unit
+                                        is HostUnlock.Outcome.Failed -> failure = outcome.why
+                                    }
+                                } finally {
+                                    isUnlocking = false
+                                }
+                            }
+                        }
+                    }
+                    phase == ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Unsupported) -> Unit
                     else -> {
                         val step = if (phase == ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Permission)) {
                             app.store.settingsModel.view?.macStep("computer_screen")

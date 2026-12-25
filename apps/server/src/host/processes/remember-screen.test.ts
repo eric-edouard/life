@@ -24,6 +24,10 @@ import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import type { ScreenLook } from "../../sources/screen/screen-words";
 import { keepScreenWords } from "../../sources/screen/screen-words";
 import { rowsIn, stage } from "../backups/export";
+import {
+  createComputerScreen,
+  isScreenStreamActive,
+} from "../connector/computer-screen";
 import { searchFor } from "../search/search-worker";
 import { screenWords } from "./remember-screen";
 
@@ -287,3 +291,51 @@ test("screen-words-upgrade: an install from before it is left as it was while of
     rmSync(CORRECTIONS, { force: true });
   }
 }, 30_000);
+
+test("screen-words-pauses-during-stream: live screen stream pauses OCR and resumes cleanly on close", async () => {
+  setSettings({ screen: { remembersWords: true } });
+  const streamLockPath = join(dir, "screen-stream.lock");
+  const pausedMarker = join(dir, "ocr-paused");
+  rmSync(pausedMarker, { force: true });
+  const streamHelper = join(dir, "stream-helper.js");
+  writeFileSync(
+    streamHelper,
+    `process.stdin.on("end", () => process.exit(0)).resume();`
+  );
+  const screen = createComputerScreen({
+    command: () => [process.execPath, streamHelper],
+    isLocked: () => Promise.resolve(false),
+    isOn: () => true,
+    isPaired: () => true,
+    record: () => undefined,
+    streamLockPath,
+    supportsPhoneScreen: false,
+  });
+
+  await running(
+    {
+      command: helper(
+        `look("Before stream"); process.stdin.on("end", () => { require("node:fs").writeFileSync(${JSON.stringify(pausedMarker)}, "1"); process.exit(0); }).resume();`
+      ),
+      isPaused: () => isScreenStreamActive(streamLockPath),
+    },
+    async (kept) => {
+      await until(() => kept.length >= 1);
+      expect(started()).toHaveLength(1);
+
+      const view = screen.open({ clientId: "phone-1" });
+      await until(() => isScreenStreamActive(streamLockPath));
+      // Wait for screenWords's next tick to observe the active stream and stop the OCR helper.
+      await until(() => existsSync(pausedMarker));
+      expect(started()).toHaveLength(1);
+
+      view.close("closed");
+      await view.gone;
+      expect(isScreenStreamActive(streamLockPath)).toBe(false);
+
+      // Once the stream ends, OCR resumes cleanly on the next tick without waiting RESTART_MS.
+      await until(() => started().length >= 2);
+      expect(statusOf()?.lastError).toBeUndefined();
+    }
+  );
+}, 15_000);

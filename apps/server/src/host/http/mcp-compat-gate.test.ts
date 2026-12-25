@@ -505,6 +505,12 @@ const V0_17_0_SETTINGS = z.object({
     memory: z.object({ provider: z.string() }),
   }),
   hostPower: z.object({ isHeld: z.boolean(), state: z.string() }).nullish(),
+  hostScreen: z
+    .object({
+      givesStills: z.boolean(),
+      isLocked: z.boolean().nullable(),
+    })
+    .nullish(),
   hostUnlock: z
     .object({
       isLocked: z.boolean().nullable(),

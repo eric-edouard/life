@@ -31,6 +31,8 @@ data class SettingsView(
     val connectorAddress: String? = null,
     val hostPower: HostPower? = null,
     val aiOverview: AiOverview? = null,
+    /** Screen lock and still capability on his computer (macOS and Windows). */
+    val hostScreen: HostScreen? = null,
     /** Null on a Windows computer. */
     val hostUnlock: HostUnlock? = null,
     /** How many of its rows and parts this app could not read: left out, and said (`unreadLine`). */
@@ -52,6 +54,8 @@ data class SettingsView(
 
     /** What never sleep is doing on his computer now: `needsGrant` waits for the computer's own password step. */
     @Serializable data class HostPower(val state: String, val battery: Int? = null, val isHeld: Boolean = false)
+
+    @Serializable data class HostScreen(val isLocked: Boolean? = null, val givesStills: Boolean = false)
 
     @Serializable data class HostUnlock(val isLocked: Boolean? = null)
 
@@ -134,13 +138,14 @@ data class SettingsView(
             val setupSteps = part("setupSteps")?.let { steps -> reading { steps.jsonArray } }
                 ?.mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<ListedSetupStep>(it) } }
             val hostPower = part("hostPower")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostPower>(it) } }
+            val hostScreen = part("hostScreen")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostScreen>(it) } }
             val hostUnlock = part("hostUnlock")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostUnlock>(it) } }
             val hiddenInLife = part("hiddenInLife")?.let { reading { LifeAPI.json.decodeFromJsonElement<HiddenInLife>(it) } }
             val stepWords = part("macStepWords")?.parts?.get("statuses")?.parts.orEmpty()
                 .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
             return SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
-                hostPower, aiOverview, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
+                hostPower, aiOverview, hostScreen, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
             )
         }
 

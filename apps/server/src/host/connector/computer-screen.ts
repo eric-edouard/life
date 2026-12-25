@@ -7,12 +7,15 @@
 // Settings > Computer's picture is a still (`still`): one small picture from a helper run of its own, never a view.
 
 import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
+import { held, releasePath, takeOwned } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { allowlistEnv, exec } from "../../core/proc";
 import { isScreenOnPhone } from "../../core/settings";
 import { recordOwnerChange } from "../health/owner-changes";
@@ -197,6 +200,13 @@ const endOf = (frame: Buffer): ViewEnd => {
   }
 };
 
+/** Cross-process lockfile held while `life-screen stream` is active so `remember-screen` pauses periodic OCR. */
+export const SCREEN_STREAM_LOCK = join(LIFE_STATE_DIR, "screen-stream.lock");
+
+/** Whether a live screen stream currently holds the cross-process lockfile. */
+export const isScreenStreamActive = (lockPath = SCREEN_STREAM_LOCK) =>
+  held(lockPath) !== null;
+
 export interface ComputerScreenDeps {
   /** The longest a clipboard read or write helper may take. */
   clipboardMs: number;
@@ -219,6 +229,8 @@ export interface ComputerScreenDeps {
   record: (what: string) => void;
   /** The longest one still may take: the helper is killed past it. */
   stillMs: number;
+  /** Cross-process lockfile path held while a live stream is active. */
+  streamLockPath: string;
   /** Whether this host supports temporary portrait virtual displays (macOS only). */
   supportsPhoneScreen: boolean;
   writeClipboard?: (
@@ -255,6 +267,7 @@ const DEPS: ComputerScreenDeps = {
       what,
     }),
   stillMs: 8000,
+  streamLockPath: SCREEN_STREAM_LOCK,
   supportsPhoneScreen: hostPlatform.supportsPhoneScreen,
   writeClipboard: hostPlatform.screenClipboard.write,
 };
@@ -390,6 +403,7 @@ function startView(
   let last = 0;
   let end: ViewEnd | undefined;
   let helper: Helper | undefined;
+  let streamLockOwner: string | null = null;
   let hasPicture = false;
   let phone: ReadableStreamDefaultController<Uint8Array> | undefined;
   /** What the helper was last told of the link: it takes the relay for granted. */
@@ -427,6 +441,10 @@ function startView(
     } catch (error) {
       log("run.error", { ...errorOf(error), step: "computer-screen.end" });
     } finally {
+      if (streamLockOwner !== null) {
+        releasePath(deps.streamLockPath, streamLockOwner);
+        streamLockOwner = null;
+      }
       gone.resolve();
     }
   };
@@ -500,6 +518,7 @@ function startView(
     if (end !== undefined) {
       return;
     }
+    streamLockOwner = takeOwned(deps.streamLockPath, "computer-screen");
     const running: Helper = Bun.spawn([...command, "stream"], {
       env: allowlistEnv(HELPER_ENV),
       stderr: "inherit",

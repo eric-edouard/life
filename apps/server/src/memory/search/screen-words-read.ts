@@ -169,27 +169,30 @@ export function screenWordsFound(words: string, range: DayRange) {
     return stints.length > LIMIT ? "stop" : undefined;
   };
 
-  for (const { from, to } of dayRanges(range.from, range.to).toReversed()) {
-    const ids = searchScreenWordsIndex(words, {
-      deletions: d,
-      from,
-      limit: LIMIT * 20,
-      readRows: readScreenWordRows,
-      to,
-      transformRow: (row) => shownRowOf(row, d, spans),
-    });
-    if (ids === undefined) {
-      // 1–2 char CJK/Thai fallback scan.
+  const ranges = dayRanges(range.from, range.to);
+  if (ranges.length === 0) {
+    return "";
+  }
+  const ids = searchScreenWordsIndex(words, {
+    deletions: d,
+    limit: LIMIT * 20,
+    ranges,
+    readRows: readScreenWordRows,
+    transformRow: (row) => shownRowOf(row, d, spans),
+  });
+  if (ids === undefined) {
+    // 1–2 char CJK/Thai fallback scan.
+    for (const { from, to } of ranges.toReversed()) {
       readRowsLeft({ from, to }, pushRow, d);
-    } else if (ids.length > 0) {
-      readScreenWordRows({ ids }, (row) => {
-        const shown = shownRowOf(row, d, spans);
-        return shown ? pushRow(shown) : undefined;
-      });
+      if (stints.length > LIMIT) {
+        break;
+      }
     }
-    if (stints.length > LIMIT) {
-      break;
-    }
+  } else if (ids.length > 0) {
+    readScreenWordRows({ ids }, (row) => {
+      const shown = shownRowOf(row, d, spans);
+      return shown ? pushRow(shown) : undefined;
+    });
   }
   return stints.length === 0
     ? ""
@@ -410,15 +413,15 @@ export async function screenWordsFoundWithMeaning(
   if (seenRefs.size >= LIMIT) {
     return lexical;
   }
+  const ranges = dayRanges(range.from, range.to);
   const semanticRows: ScreenWordRow[] = [];
-  for (const { from, to } of dayRanges(range.from, range.to).toReversed()) {
+  if (ranges.length > 0) {
     const ids = await searchScreenWordsSemantic(words, {
       deletions: d,
       embedder,
-      from,
       limit: LIMIT * 3,
+      ranges,
       readRows: readScreenWordRows,
-      to,
       transformRow: (row) => shownRowOf(row, d, spans),
     });
     if (ids.length > 0) {
@@ -429,9 +432,6 @@ export async function screenWordsFoundWithMeaning(
         }
         return undefined;
       });
-    }
-    if (semanticRows.length >= LIMIT * 3) {
-      break;
     }
   }
   const extra = collectStints(semanticRows, LIMIT)
