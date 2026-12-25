@@ -299,6 +299,12 @@ struct MenuBar: View {
             .menuRow()
             setupButton("AI accounts…", step: .agents)
             setupButton("Set up Life…", step: Setup.startPage(supervisor.info))
+            if supervisor.info?.started == true || supervisor.info?.moveParked == true {
+                setupButton(
+                    supervisor.info?.moveParked == true ? "Life is ready to move…" : "Move to another computer…",
+                    step: .move
+                )
+            }
             setupButton("Pair an app…", step: .pair)
             if supervisor.info?.started == true { setupButton("Teach Life your voice…", step: .voice) }
             if let updates {

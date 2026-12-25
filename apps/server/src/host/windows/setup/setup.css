@@ -1786,3 +1786,160 @@ h3.grp small {
   color: var(--fg);
   background: transparent;
 }
+
+/* Move Life (docs/design/2026-12-25-move-life) */
+.move-fork {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.move-quiet {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 2px;
+}
+
+.link-btn {
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link-btn:hover {
+  color: var(--fg);
+}
+
+.move-pic {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px 18px;
+  background: var(--fill);
+  border-radius: 14px;
+}
+
+.move-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 92px;
+}
+
+.move-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 46px;
+  background: var(--bg);
+  border-radius: 9px;
+}
+
+.move-l {
+  font-family: "DM Sans", var(--sans);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--fg);
+  transition:
+    opacity 0.35s ease,
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.move-node.solid .move-l {
+  transform: scale(1.06);
+}
+
+.move-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.move-track {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.move-line {
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--fg) 14%, transparent);
+  border-radius: 999px;
+}
+
+.move-fill {
+  height: 100%;
+  background: var(--fg);
+  border-radius: 999px;
+  transition: width 0.85s cubic-bezier(0.45, 0, 0.15, 1);
+}
+
+.move-vault {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.move-stages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  margin: 0;
+  list-style: none;
+  background: var(--fill);
+  border-radius: 12px;
+}
+
+.move-stage {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.move-stage.now {
+  color: var(--fg);
+}
+
+.move-stage.done {
+  color: var(--fg);
+}
+
+.stage-ok {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.stage-dot {
+  width: 6px;
+  height: 6px;
+  margin: 0 4px;
+  background: color-mix(in srgb, var(--fg) 25%, transparent);
+  border-radius: 50%;
+}
+
+.field-lbl {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .body.enter > *,
+  .move-l,
+  .move-fill {
+    animation: none !important;
+    transition: opacity 0.2s ease !important;
+  }
+}

@@ -46,6 +46,11 @@ import {
  *   folders: { path: string }[],
  *   keepsAwake: boolean,
  *   langs: Record<string, boolean>,
+ *   moveError?: string,
+ *   moveErrorCode?: string,
+ *   moveFolder?: string,
+ *   moveKey?: string,
+ *   moveMode?: "arrive" | "leave" | "resting",
  *   name: string,
  *   origin: string,
  *   phone: string,
@@ -102,6 +107,12 @@ import {
  *   draw: () => void,
  *   finish: () => void,
  *   go: (by: number) => void,
+ *   move?: {
+ *     discover: (extraFolder?: string, opts?: { silent?: boolean }) => Promise<void>,
+ *     prepare: () => Promise<void>,
+ *     restore: (takeover?: boolean) => Promise<void>,
+ *     resume: () => Promise<void>
+ *   },
  *   providersAsk: (ask: Record<string, unknown>, isRead?: boolean) => Promise<unknown>,
  *   readApp: () => Promise<void>,
  *   readAgents: (isPoll?: boolean) => Promise<void>,
@@ -112,7 +123,7 @@ import {
  */
 
 const TAP_SELECTOR =
-  "[data-accounts],[data-ai-change],[data-check-far],[data-check-pair],[data-clear-phone],[data-close-page],[data-copy-text],[data-open-step],[data-reload-qr],[data-retry-computer],[data-retry-report],[data-retry-web],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-stop-backup],[data-src],[data-voice-openrouter]";
+  "[data-accounts],[data-ai-change],[data-check-far],[data-check-pair],[data-clear-phone],[data-close-page],[data-copy-text],[data-move-discover],[data-move-open],[data-move-pick],[data-move-prepare],[data-move-restore],[data-move-resume],[data-move-start-fresh],[data-move-takeover],[data-open-step],[data-reload-qr],[data-retry-computer],[data-retry-report],[data-retry-web],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-stop-backup],[data-src],[data-voice-openrouter]";
 
 /** Each plain control's T3 ask, by the data attribute its chip carries. */
 const PLAIN_AGENT_TAPS = [
@@ -700,12 +711,60 @@ export function createSetupHandlers(rawCtx) {
       closePage();
       return;
     }
+    if (
+      data.moveOpen === "arrive" ||
+      data.moveOpen === "leave" ||
+      data.moveOpen === "resting"
+    ) {
+      S.moveMode = data.moveOpen;
+      if (data.moveFolder !== undefined && data.moveFolder !== "") {
+        S.moveFolder = data.moveFolder;
+      }
+      openExplicitStep("move");
+      if (data.moveOpen === "arrive") {
+        void ctx.move?.discover();
+      }
+      return;
+    }
+    if (data.moveStartFresh !== undefined) {
+      go(1);
+      return;
+    }
+    if (data.movePick !== undefined) {
+      S.moveFolder = data.movePick;
+      S.moveError = "";
+      S.moveErrorCode = "";
+      draw();
+      return;
+    }
+    if (data.moveDiscover !== undefined) {
+      void ctx.move?.discover(S.moveFolder);
+      return;
+    }
+    if (data.movePrepare !== undefined) {
+      void ctx.move?.prepare();
+      return;
+    }
+    if (data.moveResume !== undefined) {
+      void ctx.move?.resume();
+      return;
+    }
+    if (data.moveRestore !== undefined) {
+      void ctx.move?.restore(false);
+      return;
+    }
+    if (data.moveTakeover !== undefined) {
+      void ctx.move?.restore(true);
+      return;
+    }
     if (data.openStep !== undefined && data.openStep !== "") {
       openExplicitStep(data.openStep);
       if (data.openStep === "backup") {
         void actions.readFolders();
       } else if (data.openStep === "langs") {
         void actions.readVoiceKey().then(draw);
+      } else if (data.openStep === "move") {
+        void ctx.move?.discover();
       }
       return;
     }
@@ -741,6 +800,32 @@ export function createSetupHandlers(rawCtx) {
 
   /** @param {HTMLElement} body */
   function wireWebInput(body) {
+    const moveFolderInput = body.querySelector("[data-move-folder-input]");
+    if (moveFolderInput instanceof HTMLInputElement) {
+      moveFolderInput.oninput = () => {
+        S.moveFolder = moveFolderInput.value;
+        const btn = body.querySelector("[data-move-restore]");
+        if (btn instanceof HTMLButtonElement) {
+          btn.disabled = !(
+            moveFolderInput.value.trim().length > 0 &&
+            (S.moveKey ?? "").trim().length > 0
+          );
+        }
+      };
+    }
+    const moveKeyInput = body.querySelector("[data-move-key-input]");
+    if (moveKeyInput instanceof HTMLInputElement) {
+      moveKeyInput.oninput = () => {
+        S.moveKey = moveKeyInput.value;
+        const btn = body.querySelector("[data-move-restore]");
+        if (btn instanceof HTMLButtonElement) {
+          btn.disabled = !(
+            (S.moveFolder ?? "").trim().length > 0 &&
+            moveKeyInput.value.trim().length > 0
+          );
+        }
+      };
+    }
     const webInput = body.querySelector("#web-name");
     if (!(webInput instanceof HTMLInputElement)) {
       return;

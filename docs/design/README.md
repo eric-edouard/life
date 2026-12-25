@@ -74,6 +74,7 @@ Picked scenes and proposals. A pick governs its scope immediately; "In App v4" r
 
 | Design | What it is | Where it stands |
 |---|---|---|
+| [Move Life](2026-12-25-move-life/index.html) | End-to-end Mac and Windows flows for moving Life between computers through its encrypted backup: onboarding fork (two equal cards only when a backup is found), filling L picture + ticking checklist, reusing existing onboarding pages for remaining machine-local steps, and symmetric park-and-restore back-and-forth. | Picked |
 | [Remember the screen](2026-12-25-screen-onboarding/index.html) | Two structures for turning on, finding later and controlling what Life remembers of the computer's screen: setup on Mac and Windows (a missing text reading language included), discovery for people already set up, and Settings one level down on iPhone, Android, Mac and Windows. Every state, made-up data. Picked: Variant B. | Picked |
 | [Global search](2026-12-25-global-search/index.html) | Context-aware global search across Life and Messaging, reusing the composer and system search field. | Picked |
 | [Voice naming: mixed speakers](2026-12-25-voice-mixed-people/index.html) | Three structural proposals (Set it aside, Name each moment, Take one out) for handling mixed-speaker voice cards without poisoning profiles. | Picked (Option 3) |

@@ -75,6 +75,7 @@ struct SetupView: View {
             case .far: FarStep(setup: setup)
             case .power: PowerStep(setup: setup)
             case .backup: BackupStep(setup: setup)
+            case .move: MoveStep(setup: setup)
             case .pair: PairStep(setup: setup)
             case .address: AddressStep(setup: setup)
             case .agents: AgentsStep(setup: setup)
