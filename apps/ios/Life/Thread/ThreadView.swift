@@ -819,7 +819,8 @@ private struct EntryView: View {
     private static let reactions = Reaction.rating.map(\.rawValue)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.designCatalog) private var catalog
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
@@ -859,7 +860,7 @@ private struct EntryView: View {
 
     private func line(of work: ThreadWireEntry.Handed) -> (Double, String?) {
         guard let ms = work.estimateMs, let since = work.since else { return (0, nil) }
-        let left = Double(ms) / 1000 - life.now().timeIntervalSince(since)
+        let left = Double(ms) / 1000 - reachability.now().timeIntervalSince(since)
         let minutes = Int((max(left, Metrics.handedLeastSeconds) / 60).rounded(.up))
         let progress = min(max(1 - left / (Double(ms) / 1000), 0), Metrics.handedPieMost)
         return (progress, progress < 0.1 ? "About \(minutes) min" : "About \(minutes) min left")
@@ -870,8 +871,8 @@ private struct EntryView: View {
         door?.open(
             .matter(
                 MatterPresentation(
-                    matterId: matter, title: nil, origin: life.pairedOrigin?.absoluteString,
-                    client: life.pairedClientID, pairing: cards.pairing)),
+                    matterId: matter, title: nil, origin: reachability.pairedOrigin?.absoluteString,
+                    client: reachability.pairedClientID, pairing: cards.pairing)),
             zoom: .from(zoomID(zoomScope, "\(offset)")))
     }
 
@@ -1032,7 +1033,7 @@ private struct EntryView: View {
                             TintPill(title: label)
                         }
                         .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
-                        .disabled(action != .openAgentsSettings && life.isOutOfReach)
+                        .disabled(action != .openAgentsSettings && reachability.isOutOfReach)
                         SettingsFailure(text: stepFailure)
                     }
                 } else if entry.phase == .stopped {
@@ -1089,7 +1090,9 @@ private struct EntryView: View {
         case .openAIAccounts, .signInOnComputer:
             stepFailure = nil
             Task {
-                stepFailure = await life.openMacSetupStep("agents").map { "It didn’t open on your computer. \($0)" }
+                stepFailure = await settingsActions.openMacSetupStep("agents").map {
+                    "It didn’t open on your computer. \($0)"
+                }
             }
         case .unknown:
             break

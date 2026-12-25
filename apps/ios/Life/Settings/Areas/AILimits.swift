@@ -27,7 +27,7 @@ private struct AILimitRow: View {
     let setting: Setting
     @State private var writer = AILimitWriter()
     @State private var dragged: Double?
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OutsideThreadDoor.self) private var door
     @State private var zoomScope = UUID()
 
@@ -56,7 +56,7 @@ private struct AILimitRow: View {
                 DragBar(
                     setting: setting, value: value, range: range, dragged: $dragged, open: { open(zoom: .from(rowID)) }
                 ) {
-                    writer.set(.number($0), of: setting, life: life)
+                    writer.set(.number($0), of: setting, settingsActions: settingsActions)
                 }
             }
             SettingsFailure(text: writer.failure)
@@ -81,7 +81,7 @@ private struct AILimitRow: View {
         return (stored == .null ? setting.default : stored).amount
     }
 
-    func set(_ value: SettingValue, of setting: Setting, life: LifeStore) {
+    func set(_ value: SettingValue, of setting: Setting, settingsActions: LifeSettingsActions) {
         (pending, failure) = (value, nil)
         guard !isWriting else { return }
         isWriting = true
@@ -89,7 +89,7 @@ private struct AILimitRow: View {
             var sent: SettingValue?
             while let next = pending, next != sent, failure == nil {
                 sent = next
-                failure = await life.changeSetting(setting, to: next, confirmed: false).refusal
+                failure = await settingsActions.changeSetting(setting, to: next, confirmed: false).refusal
             }
             (pending, isWriting) = (nil, false)
         }
@@ -102,7 +102,8 @@ struct AILimitSheet: View {
     let close: () -> Void
     @State private var writer = AILimitWriter()
     @State private var dragged: Double?
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var zoomScope = UUID()
@@ -122,18 +123,18 @@ struct AILimitSheet: View {
                     DragBar(
                         setting: setting, value: value, range: range, height: Metrics.Settings.dragBarInSheet,
                         ground: Palette.raised, dragged: $dragged
-                    ) { writer.set(.number($0), of: setting, life: life) }
+                    ) { writer.set(.number($0), of: setting, settingsActions: settingsActions) }
                     dial(dragged ?? value, in: range, of: setting)
                     if let money = WorkLimit.money(dragged ?? value, of: key, in: view) {
                         SettingsNoteLine(text: money)
                     }
                     AmountField(title: "Any number", now: value, range: range) {
-                        writer.set(.number($0), of: setting, life: life)
+                        writer.set(.number($0), of: setting, settingsActions: settingsActions)
                     }
                     DefaultLine(
                         word: setting.default.amount.map { WorkLimit.words($0, of: setting) } ?? SettingRow.notSet,
                         differs: isOwn
-                    ) { writer.set(.null, of: setting, life: life) }
+                    ) { writer.set(.null, of: setting, settingsActions: settingsActions) }
                 } else {
                     Text("Unknown").font(.rowTitle).foregroundStyle(Palette.fg)
                 }
@@ -151,7 +152,7 @@ struct AILimitSheet: View {
                 ReadWait(state: settings[""])
             }
         }
-        .disabled(life.isOutOfReach)
+        .disabled(reachability.isOutOfReach)
         .sheetScroll { SheetHeader(title: setting?.label ?? "Limit", close: close) }
         .fittedSheet()
     }
@@ -174,7 +175,7 @@ struct AILimitSheet: View {
         let next = SpendingLimits.step(value, up: up, in: range)
         let isAtEnd = next == value
         return Button {
-            Motion.animate { writer.set(.number(next), of: setting, life: life) }
+            Motion.animate { writer.set(.number(next), of: setting, settingsActions: settingsActions) }
         } label: {
             Glyph(mark, size: 18).foregroundStyle(Palette.fg)
                 // Dimmed inside the glass: a faded glass loses its material.

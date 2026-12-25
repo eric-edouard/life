@@ -11,7 +11,8 @@ struct HowLifeHandles: View {
     let title: String
     let subject: InstructionSubject
     let name: String
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<InstructionsView>.self) private var instructions
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var failure: String?
@@ -41,10 +42,10 @@ struct HowLifeHandles: View {
                         zoom: .from(ruleSource))
                 }
                 .pageZoomSource(ruleSource)
-                .disabled(life.isOutOfReach)
+                .disabled(reachability.isOutOfReach)
             }
         }
-        .task { if instructions.value == nil { await life.refreshInstructions() } }
+        .task { if instructions.value == nil { await settingsActions.refreshInstructions() } }
     }
 
 }

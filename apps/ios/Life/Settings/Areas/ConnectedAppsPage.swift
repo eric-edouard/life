@@ -7,7 +7,8 @@ import SwiftUI
 /// Everything paired with Life, one row per app however often it was paired.
 struct ConnectedAppsPage: View {
     @State private var zoomScope = UUID()
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
@@ -34,7 +35,8 @@ struct ConnectedAppsPage: View {
                     ForEach(apps, id: \.name) { app in
                         SettingsRowButton(
                             title: app.name,
-                            detail: AppUse.words(app.pairings, ownClient: life.pairedClientID, now: life.now()),
+                            detail: AppUse.words(
+                                app.pairings, ownClient: reachability.pairedClientID, now: reachability.now()),
                             tile: ProductTile(product: KnownProduct(appName: app.name), name: app.name),
                             id: AID.connectedApp(app.name),
                             zooming: {
@@ -50,7 +52,7 @@ struct ConnectedAppsPage: View {
                 ReadWait(state: settings[""])
             }
         }
-        .task { await life.refreshSettings() }
+        .task { await settingsActions.refreshSettings() }
     }
 }
 

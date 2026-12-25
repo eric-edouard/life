@@ -15,7 +15,7 @@ struct LatestTurnsView: View {
     var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
 
     @Environment(SyncStore.self) private var sync
-    @Environment(LifeStore.self) private var life: LifeStore?
+    @Environment(LifeReachability.self) private var reachability: LifeReachability?
     @Environment(\.scenePhase) private var scenePhase
     /// Single batched candidate resolver for all visible "Maybe you" rows on this screen.
     @State private var voiceCandidates = OwnerVoiceCandidateBatcher()
@@ -74,7 +74,7 @@ struct LatestTurnsView: View {
         let guesses = ownerGuessTurns(in: passages)
         let isOnline = loadCandidates != nil || (sync.path.network != .none && isVoiceServerReachable)
         let isSyncHealthy = !sync.pull.hasFailed
-        let isLifeReachable = life.map { !$0.isOutOfReach } ?? true
+        let isLifeReachable = reachability.map { !$0.isOutOfReach } ?? true
         let batchID =
             "\(activePairing ?? ""):\(isOnline):\(isSyncHealthy):\(isLifeReachable):\(scenePhase == .active):\(guesses.map { "\($0.jobId)#\($0.turnIndex)" }.joined(separator: ","))"
         LazyVStack(alignment: .leading, spacing: Metrics.Spacing.xl) {

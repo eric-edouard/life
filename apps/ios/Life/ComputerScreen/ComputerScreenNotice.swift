@@ -9,7 +9,7 @@ import SwiftUI
 struct ComputerScreenNotice: View {
     let phase: ComputerScreenView.Phase
     let open: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @State private var isTurningOn = false
     @State private var failure: String?
@@ -57,7 +57,7 @@ struct ComputerScreenNotice: View {
     private func turnOn() {
         (isTurningOn, failure) = (true, nil)
         Task {
-            failure = await life.turnOnScreenOnPhone()
+            failure = await settingsActions.turnOnScreenOnPhone()
             if failure == nil { open() }
             isTurningOn = false
         }

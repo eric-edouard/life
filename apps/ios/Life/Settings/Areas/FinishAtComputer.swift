@@ -15,7 +15,8 @@ struct FinishAtComputer: View {
     let didNotHold: Bool
     let onDone: () -> Void
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(HostUpdates.self) private var hostUpdates
     @State private var isOpening = false
@@ -41,7 +42,7 @@ struct FinishAtComputer: View {
 
     var body: some View {
         let now = FinishStage(
-            step, view: settings.value, isOutOfReach: life.isOutOfReach, hasJustAsked: hasOpened,
+            step, view: settings.value, isOutOfReach: reachability.isOutOfReach, hasJustAsked: hasOpened,
             didNotHold: didNotHold,
             system: ComputerSystem(hostUpdates.platform))
         // Its page of the phone's setup is leaving: it goes as it was.
@@ -67,7 +68,7 @@ struct FinishAtComputer: View {
         for look in 0..<(Self.soon.looks + Self.later.looks) {
             let gap = look < Self.soon.looks ? Self.soon.gap : Self.later.gap
             do { try await Task.sleep(for: gap) } catch { return }
-            await life.refreshSettings()
+            await settingsActions.refreshSettings()
         }
     }
 
@@ -76,8 +77,8 @@ struct FinishAtComputer: View {
         (isOpening, failure) = (true, nil)
         Task {
             // Back on the network since: only a read says so.
-            if life.isOutOfReach { await life.refreshSettings() }
-            failure = await life.openMacSetupStep(step.rawValue)
+            if reachability.isOutOfReach { await settingsActions.refreshSettings() }
+            failure = await settingsActions.openMacSetupStep(step.rawValue)
             (hasOpened, wasThere) = (failure == nil, false)
             opened += 1
             isOpening = false

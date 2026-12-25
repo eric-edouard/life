@@ -110,7 +110,8 @@ struct SettingsLiveSwitch: View {
 struct LiveSwitch<Look: View>: View {
     let setting: Setting
     @ViewBuilder let look: (_ isOn: Bool, _ failure: String?, _ set: @escaping (Bool) -> Void) -> Look
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var pending: Bool?
     @State private var failure: String?
@@ -119,7 +120,7 @@ struct LiveSwitch<Look: View>: View {
 
     var body: some View {
         look(pending ?? setting.value.isOn, failure, change)
-            .disabled(life.isOutOfReach)
+            .disabled(reachability.isOutOfReach)
             // An older pick landing while a newer one waits leaves the newer one shown.
             .onChange(of: setting.value) { _, now in if now.isOn == pending { pending = nil } }
     }
@@ -130,7 +131,7 @@ struct LiveSwitch<Look: View>: View {
             picks += 1
             let mine = picks
             Task {
-                let save = await life.changeSetting(setting, to: .bool(isOn), confirmed: confirmed)
+                let save = await settingsActions.changeSetting(setting, to: .bool(isOn), confirmed: confirmed)
                 // A newer pick is on its way: this one's end says nothing about it.
                 guard mine == picks else { return }
                 (pending, failure) = (nil, save.refusal)

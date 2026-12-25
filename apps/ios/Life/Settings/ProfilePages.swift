@@ -79,7 +79,7 @@ private struct ProfileWordsEditor: View {
     let initial: String?
     let change: (String) -> DirectoryEntryChange
 
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var failure: String?
@@ -122,7 +122,7 @@ private struct ProfileWordsEditor: View {
         guard !words.isEmpty else { return }
         (isSaving, failure) = (true, nil)
         Task {
-            failure = await life.changeDirectoryEntry(change(words))
+            failure = await settingsActions.changeDirectoryEntry(change(words))
             isSaving = false
             if failure == nil { dismiss() }
         }
@@ -133,7 +133,7 @@ private struct ProfileWordsEditor: View {
 private struct GoalsEditor: View {
     @State private var zoomScope = UUID()
     let goals: [ProfileSummary.Goal]
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var failure: String?
 
@@ -242,7 +242,7 @@ private struct GoalsEditor: View {
 
     private func write(_ change: DirectoryEntryChange) {
         failure = nil
-        Task { failure = await life.changeDirectoryEntry(change) }
+        Task { failure = await settingsActions.changeDirectoryEntry(change) }
     }
 }
 
@@ -275,7 +275,7 @@ struct GoalEditRoute: View {
 /// Edit or add one goal, including goal removal right inside the edit view.
 private struct GoalEditPage: View {
     let goal: ProfileSummary.Goal?
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
@@ -322,7 +322,7 @@ private struct GoalEditPage: View {
         Task {
             let change: DirectoryEntryChange =
                 if let goal { .editGoal(number: goal.number, text: words) } else { .addGoal(words) }
-            failure = await life.changeDirectoryEntry(change)
+            failure = await settingsActions.changeDirectoryEntry(change)
             isSaving = false
             if failure == nil { dismiss() }
         }
@@ -337,7 +337,7 @@ private struct GoalEditPage: View {
                 ) {
                     (isSaving, failure) = (true, nil)
                     Task {
-                        failure = await life.changeDirectoryEntry(.removeGoal(goal))
+                        failure = await settingsActions.changeDirectoryEntry(.removeGoal(goal))
                         isSaving = false
                         if failure == nil { dismiss() }
                     }
@@ -349,7 +349,7 @@ private struct GoalEditPage: View {
 private struct LanguagesEditor: View {
     @State private var zoomScope = UUID()
     let initial: [String]
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var codes: [String] = []
     @State private var failure: String?
@@ -437,7 +437,7 @@ private struct LanguagesEditor: View {
         codes = next
         failure = nil
         Task {
-            let error = await life.changeDirectoryEntry(.languages(next))
+            let error = await settingsActions.changeDirectoryEntry(.languages(next))
             if let error {
                 codes = previous
                 failure = error
@@ -448,7 +448,7 @@ private struct LanguagesEditor: View {
 
 /// Route wrapper for picking a language to add to his profile.
 struct AddLanguageRoute: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(\.dismiss) private var dismiss
     @State private var failure: String?
@@ -465,7 +465,7 @@ struct AddLanguageRoute: View {
         }
         failure = nil
         Task {
-            let error = await life.changeDirectoryEntry(.languages(existing + [code]))
+            let error = await settingsActions.changeDirectoryEntry(.languages(existing + [code]))
             if let error { failure = error } else { dismiss() }
         }
     }

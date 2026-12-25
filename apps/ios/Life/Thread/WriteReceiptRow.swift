@@ -14,7 +14,8 @@ struct WriteReceiptRow: View {
     private static let openAngle = 180.0
 
     let receipt: MemoryReceipt
-    @Environment(LifeStore.self) private var life: LifeStore?
+    @Environment(LifeReachability.self) private var reachability: LifeReachability?
+    @Environment(LifeSettingsActions.self) private var settingsActions: LifeSettingsActions?
     @Environment(ReadStore<InstructionsView>.self) private var instructions: ReadStore<InstructionsView>?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(Toasts.self) private var toasts: Toasts?
@@ -90,16 +91,16 @@ struct WriteReceiptRow: View {
 
     /// Read first: the instruction may have changed since this reply, in another chat or in Settings.
     private func openInstruction(_ id: String) {
-        guard let life, let door, opening == nil else { return }
+        guard let settingsActions, let door, opening == nil else { return }
         opening = id
         Task {
-            let isFresh = await life.rereadInstructions()
+            let isFresh = await settingsActions.rereadInstructions()
             opening = nil
             // He opened something else meanwhile.
             guard door.isTopLayer(nil, in: .life) else { return }
             // An old copy would open the wrong words, or none.
             guard isFresh, let view = instructions?.value else {
-                let why = life.whyOutOfReach ?? "Your computer didn’t answer. Try again."
+                let why = reachability?.whyOutOfReach ?? "Your computer didn’t answer. Try again."
                 toasts?.post(Toast(mark: .alert, title: why), about: .notice("receipt"), stay: .seconds(5))
                 return
             }

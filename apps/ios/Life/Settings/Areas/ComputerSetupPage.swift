@@ -192,7 +192,8 @@ private struct DoneSteps: View {
 
 private struct DoneStepRow: View {
     let step: MacStep
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @State private var isOpening = false
     @State private var failure: String?
 
@@ -211,7 +212,7 @@ private struct DoneStepRow: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .disabled(isOpening || life.isOutOfReach)
+                    .disabled(isOpening || reachability.isOutOfReach)
                     .accessibilityLabel("Open \(step.label)")
                     .accessibilityHint("Opens on your computer")
                     .accessibilityIdentifier(AID.macStep(step.id))
@@ -225,7 +226,7 @@ private struct DoneStepRow: View {
     private func open() {
         (isOpening, failure) = (true, nil)
         Task {
-            failure = await life.openMacSetupStep(step.id)
+            failure = await settingsActions.openMacSetupStep(step.id)
             isOpening = false
         }
     }
@@ -234,7 +235,8 @@ private struct DoneStepRow: View {
 /// One step: what it is now, and the key that opens it on the computer.
 struct ComputerStepRow: View {
     let step: MacStep
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var isOpening = false
@@ -243,7 +245,7 @@ struct ComputerStepRow: View {
     var body: some View {
         ComputerStepLine(
             step: step, word: settings.value?.macStepWords?.word(step.status), isOpening: isOpening,
-            isOutOfReach: life.isOutOfReach, failure: failure, open: open)
+            isOutOfReach: reachability.isOutOfReach, failure: failure, open: open)
     }
 
     private func open() {
@@ -253,7 +255,7 @@ struct ComputerStepRow: View {
         }
         (isOpening, failure) = (true, nil)
         Task {
-            failure = await life.openMacSetupStep(step.id)
+            failure = await settingsActions.openMacSetupStep(step.id)
             isOpening = false
         }
     }

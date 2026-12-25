@@ -18,6 +18,13 @@ const TOP_LEVEL =
   /^(?:(?:@\w+(?:\([^)\n]*\))?|public|internal|private|fileprivate|final|nonisolated)\s+)*(?:struct|class|enum|extension)\s+(\w+)[^\n]*\n[\s\S]*?^\}/gmu;
 const TAKES_LIFE_STORE =
   /@Environment\(LifeStore\.self\)\s+(?:(?:private|internal|fileprivate)\s+)?var\s+(\w+)/u;
+const ENVIRONMENT_LIFE_STORE = /@Environment\(LifeStore\.self\)/gu;
+
+/** Shrinking ratchet for `@Environment(LifeStore.self)` in `apps/ios/Life/`. Registered in `baselines.ts`. */
+const CAPS = {
+  declarations: 110,
+  files: 97,
+};
 
 /** What a view must not read through `LifeStore`: each injected store, and the reads it answers for. Pure. */
 function lockedNamesOf(launch: string) {
@@ -70,6 +77,21 @@ function readsThroughLifeStore(
   });
 }
 
+/** Count `@Environment(LifeStore.self)` declarations and files across Swift sources (comments stripped). Pure. */
+function lifeStoreEnvironmentCounts(sources: Record<string, string>) {
+  let declarations = 0;
+  let files = 0;
+  for (const text of Object.values(sources)) {
+    const count = [...swiftCodeOf(text).matchAll(ENVIRONMENT_LIFE_STORE)]
+      .length;
+    if (count > 0) {
+      declarations += count;
+      files += 1;
+    }
+  }
+  return { declarations, files };
+}
+
 const sources = Object.fromEntries(
   repoFiles(LIFE_CODE_DIR, [APP], [".swift"]).map((file) => [
     file,
@@ -78,6 +100,7 @@ const sources = Object.fromEntries(
 );
 const locked = lockedNamesOf(sources[INJECTED_IN] ?? "");
 const reads = readsThroughLifeStore(sources, locked);
+const environmentCounts = lifeStoreEnvironmentCounts(sources);
 
 test("ios-life-store: a view reads the store it draws from its environment, never through LifeStore", () => {
   expect(locked).toContain("cards");
@@ -85,6 +108,11 @@ test("ios-life-store: a view reads the store it draws from its environment, neve
   expect(
     reads.map(({ file, name, type }) => `${file}: ${type} reads life.${name}`)
   ).toEqual([]);
+});
+
+test("ios-life-store: @Environment(LifeStore.self) usage stays at or below the shrinking cap", () => {
+  expect(environmentCounts.declarations).toBeLessThanOrEqual(CAPS.declarations);
+  expect(environmentCounts.files).toBeLessThanOrEqual(CAPS.files);
 });
 
 test("a made-up view that reads a store through LifeStore is caught, and only that", () => {

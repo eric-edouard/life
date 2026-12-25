@@ -7,7 +7,8 @@ import SwiftUI
 struct MacStepRows: View {
     let steps: [MacStep]
     let words: MacStepWords
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var opening: String?
     @State private var failure: String?
@@ -43,7 +44,7 @@ struct MacStepRows: View {
             }
             if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
         }
-        .disabled(life.isOutOfReach)
+        .disabled(reachability.isOutOfReach)
     }
 
     private func label(_ step: MacStep) -> String {
@@ -66,7 +67,7 @@ struct MacStepRows: View {
         }
         (opening, failure) = (step.id, nil)
         Task {
-            failure = await life.openMacSetupStep(step.id)
+            failure = await settingsActions.openMacSetupStep(step.id)
             opening = nil
         }
     }

@@ -11,10 +11,10 @@ extension SettingsAsk {
 
 /// The phone: how Life looks and feels on it.
 struct PhoneAreaPage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
 
     var body: some View {
-        PhoneAreaContent().task { await life.refreshSettings() }
+        PhoneAreaContent().task { await settingsActions.refreshSettings() }
     }
 }
 

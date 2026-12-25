@@ -11,7 +11,7 @@ struct ReachRow: View {
     let members: [PersonNow.Member]
     /// Whose page it is: the name their chat opens under.
     let name: String
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -71,7 +71,7 @@ struct ReachRow: View {
     }
 
     private func lastUsed(_ account: PersonNow.Reach.Account) -> String? {
-        account.lastAt.map { chatRowTimeOf($0, now: life.now(), calendar: .autoupdatingCurrent) }
+        account.lastAt.map { chatRowTimeOf($0, now: reachability.now(), calendar: .autoupdatingCurrent) }
     }
 
     /// Its app, or its chat in Life's Messaging, pushed under their name like any chat opened from a page.

@@ -21,7 +21,8 @@ struct OwnWords {
 struct OwnWordsSheet: View {
     let own: OwnWords
     let close: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(LifeThread.self) private var thread
     @Environment(OutsideThreadDoor.self) private var door
     @State private var words: String
@@ -36,7 +37,7 @@ struct OwnWordsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            if let status = own.line?.status(at: life.now()) ?? own.scope?.name {
+            if let status = own.line?.status(at: reachability.now()) ?? own.scope?.name {
                 Text(status).font(.rowTitle).foregroundStyle(Palette.fg)
             }
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
@@ -71,7 +72,7 @@ struct OwnWordsSheet: View {
                         .accessibilityIdentifier(AID.wordsRemove)
                 }
             }
-            .disabled(life.isOutOfReach)
+            .disabled(reachability.isOutOfReach)
         }
         .fittedSheet()
         .onAppear { isWriting = own.line == nil }
@@ -101,7 +102,7 @@ struct OwnWordsSheet: View {
             scope: own.scope?.scope ?? own.line?.scope ?? "everything",
             about: own.line?.about ?? own.scope?.scope ?? "all", text: said, said: said, effect: nil,
             until: nil, replaces: own.line?.id)
-        perform { await life.applyOwnerInstruction(request) }
+        perform { await settingsActions.applyOwnerInstruction(request) }
     }
 
     private func remove(_ line: Instruction) {
@@ -110,7 +111,7 @@ struct OwnWordsSheet: View {
                 .init(
                     title: "Remove this?", message: "“\(line.ownWords)”", action: "Remove", isDestructive: true
                 ) {
-                    perform { await life.deleteInstruction(line.id, said: line.text) }
+                    perform { await settingsActions.deleteInstruction(line.id, said: line.text) }
                 }), zoom: .system)
     }
 
@@ -151,7 +152,7 @@ struct OwnWordsList: View {
     var detail: (Instruction) -> String? = { _ in nil }
     let add: () -> Void
     @Environment(OutsideThreadDoor.self) private var door
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(\.dynamicTypeSize) private var size
     @State private var showsAll = false
 
@@ -165,7 +166,7 @@ struct OwnWordsList: View {
             head {
                 Text(title).font(.rowTitle).foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                GlassKey(title: addTitle, mark: .plus, isDisabled: life.isOutOfReach, action: add)
+                GlassKey(title: addTitle, mark: .plus, isDisabled: reachability.isOutOfReach, action: add)
                     .accessibilityIdentifier(addID)
             }
             if lines.isEmpty {
@@ -174,7 +175,7 @@ struct OwnWordsList: View {
             }
             ForEach(isLong && !showsAll ? Array(lines.prefix(Self.shown)) : lines) { line in
                 SettingsRowButton(
-                    title: "“\(line.ownWords)”", detail: detail(line) ?? line.status(at: life.now()),
+                    title: "“\(line.ownWords)”", detail: detail(line) ?? line.status(at: reachability.now()),
                     id: AID.settingsWords(line.id),
                     zooming: {
                         door.open(.ownWords(OwnWords(line: line)), zoom: .from($0))

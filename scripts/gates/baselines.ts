@@ -88,6 +88,7 @@ const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
     "TOTAL_LINE_CAPS",
     "UNGUARDED",
   ],
+  "scripts/gates/ios-life-store.test.ts": ["CAPS"],
   "scripts/gates/projection-engines.test.ts": ["WHOLE_MATTER_LOG_BASELINE"],
   "scripts/gates/refusal-carriers.test.ts": [
     "PREFIX_PARSE_BASELINE",

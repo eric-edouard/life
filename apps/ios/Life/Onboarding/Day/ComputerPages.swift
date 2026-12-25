@@ -25,7 +25,7 @@ struct ComputerMomentPage<Picture: View>: View {
     let isLit: Bool
     let leave: (DayLeave) -> Void
     @ViewBuilder let picture: (Bool) -> Picture
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @State private var isAtComputer = false
     @State private var isTurningOn = false
@@ -61,8 +61,8 @@ struct ComputerMomentPage<Picture: View>: View {
         }
         isTurningOn = true
         Task {
-            _ = await life.changeSetting(never, to: .bool(true), confirmed: true)
-            await life.refreshSettings()
+            _ = await settingsActions.changeSetting(never, to: .bool(true), confirmed: true)
+            await settingsActions.refreshSettings()
             (isTurningOn, isAtComputer) = (false, true)
         }
     }

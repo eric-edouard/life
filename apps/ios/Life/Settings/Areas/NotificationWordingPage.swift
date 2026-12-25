@@ -6,10 +6,10 @@ import SwiftUI
 
 /// How each kind of notification reads, rewritten on the lock screen itself.
 struct NotificationWordingPage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
 
     var body: some View {
-        NotificationWordingContent().task { await life.refreshSettings() }
+        NotificationWordingContent().task { await settingsActions.refreshSettings() }
     }
 }
 
@@ -26,7 +26,7 @@ private struct WordingEdit: Equatable {
 }
 
 private struct NotificationWordingContent: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(Toasts.self) private var toasts
     @State private var edit: WordingEdit?
@@ -146,7 +146,8 @@ private struct NotificationWordingContent: View {
             let why =
                 isTooLong
                 ? Self.tooLong
-                : await life.changeSetting(setting, confirmed: true) { $0.with(part: edit.kind.id, own) }.refusal
+                : await settingsActions.changeSetting(setting, confirmed: true) { $0.with(part: edit.kind.id, own) }
+                    .refusal
             if let why { tell(why, of: edit.kind) }
         }
     }
@@ -174,7 +175,7 @@ private struct NotificationWordingContent: View {
         (isSaving, failure) = (true, nil)
         Task {
             // Done, Usual or a tap on the next one is his yes.
-            let save = await life.changeSetting(setting, confirmed: true) { $0.with(part: kind.id, own) }
+            let save = await settingsActions.changeSetting(setting, confirmed: true) { $0.with(part: kind.id, own) }
             (failure, isSaving) = (save.refusal, false)
             // Refused once he had left: the card that would say so is gone.
             if hasLeft, let why = save.refusal { tell(why, of: kind) }

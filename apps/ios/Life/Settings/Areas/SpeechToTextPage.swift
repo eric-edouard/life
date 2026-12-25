@@ -32,15 +32,16 @@ enum SpeechPlace: Hashable {
 /// Speech to text: where recordings are transcribed, seen before it is chosen, then the other places his voice becomes
 /// text.
 struct SpeechToTextPage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
 
     var body: some View {
-        SpeechToTextContent().task { await life.refreshSettings() }
+        SpeechToTextContent().task { await settingsActions.refreshSettings() }
     }
 }
 
 private struct SpeechToTextContent: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     /// What he slid to and hasn't chosen: nothing is sent anywhere until he taps the button under it.
@@ -95,13 +96,13 @@ private struct SpeechToTextContent: View {
             ) { value in
                 (picked, failure) = (value == now ? nil : value, nil)
             }
-            .disabled(life.isOutOfReach || setting.isUnavailable || isSaving)
+            .disabled(reachability.isOutOfReach || setting.isUnavailable || isSaving)
             if setting.isUnavailable { Text("Unknown").font(.line).foregroundStyle(Palette.muted) }
             if let picked, picked != now {
                 Button(Self.action(from: now.flatMap(SpeechPlace.init), to: SpeechPlace(picked))) {
                     save(picked, to: setting)
                 }
-                .buttonStyle(.pill(.filled, isBusy: isSaving)).disabled(life.isOutOfReach || isSaving)
+                .buttonStyle(.pill(.filled, isBusy: isSaving)).disabled(reachability.isOutOfReach || isSaving)
                 .accessibilityIdentifier(AID.wordsSave)
                 .appears()
             }
@@ -141,7 +142,7 @@ private struct SpeechToTextContent: View {
     private func write(_ value: SettingValue, to setting: Setting, confirmed: Bool) {
         (isSaving, failure) = (true, nil)
         Task {
-            let save = await life.changeSetting(setting, to: value, confirmed: confirmed)
+            let save = await settingsActions.changeSetting(setting, to: value, confirmed: confirmed)
             (failure, isSaving) = (save.refusal, false)
             if save == .saved { picked = nil }
         }

@@ -114,7 +114,8 @@ private struct AskLifeAI: View {
     @State private var edited: AgentMenu?
     @State private var isSaving = false
     @State private var failure: String?
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(LifeThread.self) private var thread: LifeThread?
     @Environment(OutsideThreadDoor.self) private var door
 
@@ -130,7 +131,7 @@ private struct AskLifeAI: View {
                 if let edited {
                     Button("Save") { save(edited, setting) }
                         .buttonStyle(.pill(.filled, isBusy: isSaving))
-                        .disabled(life.isOutOfReach || (edited.account != nil && edited.draft == nil))
+                        .disabled(reachability.isOutOfReach || (edited.account != nil && edited.draft == nil))
                 }
             } else {
                 Text("Unknown").font(.line).foregroundStyle(Palette.muted)
@@ -151,7 +152,7 @@ private struct AskLifeAI: View {
             guard !isSaving else { return }
             (isSaving, failure) = (true, nil)
             Task {
-                let ended = await life.changeSetting(setting, to: value, confirmed: confirmed)
+                let ended = await settingsActions.changeSetting(setting, to: value, confirmed: confirmed)
                 Motion.animate {
                     (failure, isSaving) = (ended.refusal, false)
                     if ended == .saved { edited = nil }

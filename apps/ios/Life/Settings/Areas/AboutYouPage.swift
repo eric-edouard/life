@@ -6,7 +6,7 @@ import SwiftUI
 
 /// Who he told Life he is, as he would introduce himself, and what Life writes about him and his people.
 struct AboutYouPage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
@@ -34,7 +34,7 @@ struct AboutYouPage: View {
                 ReadWait(state: settings[""])
             }
         }
-        .task { await life.refreshSettings() }
+        .task { await settingsActions.refreshSettings() }
     }
 
     @ViewBuilder private func row(_ setting: Setting) -> some View {

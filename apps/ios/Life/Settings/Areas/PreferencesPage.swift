@@ -7,7 +7,8 @@ import SwiftUI
 /// One Preferences view in Settings (approved variant A): lists editable response preferences from `read_instructions`
 /// and offers scoped reset-all for ONLY `personality` and `format` with confirmation, partial-failure handling and Undo.
 struct PreferencesPage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<InstructionsView>.self) private var instructions
     @Environment(OutsideThreadDoor.self) private var door
     @AppStorage(DeveloperPage.shownKey) private var isDeveloper = false
@@ -22,7 +23,7 @@ struct PreferencesPage: View {
             ask: .preferences
         ) {
             if let view = instructions.value {
-                if life.isOutOfReach {
+                if reachability.isOutOfReach {
                     SettingsNoteLine(text: "Last known, from before the connection was lost.")
                         .padding(.bottom, Metrics.Spacing.m)
                 }
@@ -66,13 +67,15 @@ struct PreferencesPage: View {
                         }
                     }
                     .buttonStyle(.pill(.quiet, isBusy: isResetting))
-                    .disabled(life.isOutOfReach || isResetting)
+                    .disabled(reachability.isOutOfReach || isResetting)
                     .padding(.top, Metrics.Spacing.l)
                     .accessibilityIdentifier(AID.preferenceResetAll)
                 }
 
                 if !undoReset.isEmpty {
-                    GlassKey(title: "Undo last reset", mark: .undo, isDisabled: life.isOutOfReach || isResetting) {
+                    GlassKey(
+                        title: "Undo last reset", mark: .undo, isDisabled: reachability.isOutOfReach || isResetting
+                    ) {
                         runUndoReset()
                     }
                     .padding(.top, Metrics.Spacing.m)
@@ -93,7 +96,7 @@ struct PreferencesPage: View {
             }
             developer
         }
-        .task { await life.refreshInstructions() }
+        .task { await settingsActions.refreshInstructions() }
     }
 
     /// Developer mode: its own page's row, and the pendant light's "Off" level.
@@ -114,7 +117,7 @@ struct PreferencesPage: View {
     }
 
     private func retryRefresh() {
-        Task { await life.refreshInstructions() }
+        Task { await settingsActions.refreshInstructions() }
     }
 
     private func skillRow(_ skill: InstructionsView.LearnedSkill) -> some View {
@@ -154,7 +157,7 @@ struct PreferencesPage: View {
         (isResetting, failure) = (true, nil)
         Task {
             let outcome = await PreferenceReset.run(targets: targets) { request in
-                await life.applyOwnerInstruction(request)
+                await settingsActions.applyOwnerInstruction(request)
             }
             isResetting = false
             failure = outcome.failureMessage
@@ -173,7 +176,7 @@ struct PreferencesPage: View {
                 let request = InstructionRequest(
                     scope: snapshot.scope, about: nil, text: snapshot.text, said: snapshot.text,
                     effect: nil, until: nil, replaces: nil)
-                if let reason = await life.applyOwnerInstruction(request) {
+                if let reason = await settingsActions.applyOwnerInstruction(request) {
                     failed.append((snapshot.title, reason))
                 } else {
                     restored.append(snapshot.title)
@@ -202,7 +205,8 @@ struct PreferenceDetailPage: View {
     private enum Tab: Hashable { case current, `default`, history }
 
     let key: String
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<InstructionsView>.self) private var instructions
     @Environment(OutsideThreadDoor.self) private var door
 
@@ -226,7 +230,7 @@ struct PreferenceDetailPage: View {
             ask: isEditing ? nil : .preferences
         ) {
             if let view, let pref {
-                if life.isOutOfReach {
+                if reachability.isOutOfReach {
                     SettingsNoteLine(text: "Last known, from before the connection was lost.")
                         .padding(.bottom, Metrics.Spacing.m)
                 }
@@ -254,12 +258,12 @@ struct PreferenceDetailPage: View {
                             Text("Edit").font(.lineStrong)
                         }
                     }
-                    .disabled(life.isOutOfReach || isSaving)
+                    .disabled(reachability.isOutOfReach || isSaving)
                     .accessibilityIdentifier(AID.preferenceEdit)
                 }
             }
         }
-        .task { await life.refreshInstructions() }
+        .task { await settingsActions.refreshInstructions() }
     }
 
     @ViewBuilder
@@ -284,7 +288,7 @@ struct PreferenceDetailPage: View {
             }
 
             if let undo = undoSnapshot, undo.applied == pref, tab != .history {
-                GlassKey(title: "Undo last change", mark: .undo, isDisabled: life.isOutOfReach || isSaving) {
+                GlassKey(title: "Undo last change", mark: .undo, isDisabled: reachability.isOutOfReach || isSaving) {
                     performUndo(pref, to: undo.prior)
                 }
                 .accessibilityIdentifier(AID.preferenceUndo)
@@ -393,7 +397,7 @@ struct PreferenceDetailPage: View {
                             }
                             if entry.id != pref.line, entry.text != pref.current {
                                 QuietChip(
-                                    title: "Restore", look: .pill, isDisabled: life.isOutOfReach || isSaving
+                                    title: "Restore", look: .pill, isDisabled: reachability.isOutOfReach || isSaving
                                 ) {
                                     restoreHistory(entry, onto: pref)
                                 }
@@ -444,7 +448,7 @@ struct PreferenceDetailPage: View {
 
             Button("Save changes") { saveDraft(pref) }
                 .buttonStyle(.pill(.filled, isBusy: isSaving))
-                .disabled(life.isOutOfReach || isSaving || trimmed.isEmpty)
+                .disabled(reachability.isOutOfReach || isSaving || trimmed.isEmpty)
                 .accessibilityIdentifier(AID.preferenceSave)
 
             Button("Cancel") {
@@ -467,7 +471,7 @@ struct PreferenceDetailPage: View {
             }
         }
         .buttonStyle(.pill(.quiet, isBusy: isSaving))
-        .disabled(life.isOutOfReach || isSaving)
+        .disabled(reachability.isOutOfReach || isSaving)
         .accessibilityIdentifier(AID.preferenceReset)
     }
 
@@ -521,7 +525,7 @@ struct PreferenceDetailPage: View {
         let prior = PreferenceSnapshot(of: pref)
         (isSaving, failure) = (true, nil)
         Task {
-            let reason = await life.applyOwnerInstruction(request)
+            let reason = await settingsActions.applyOwnerInstruction(request)
             isSaving = false
             if let reason {
                 failure = reason
@@ -554,7 +558,7 @@ struct PreferenceDetailPage: View {
         let prior = PreferenceSnapshot(of: pref)
         (isSaving, failure) = (true, nil)
         Task {
-            let reason = await life.applyOwnerInstruction(request)
+            let reason = await settingsActions.applyOwnerInstruction(request)
             isSaving = false
             if let reason {
                 failure = reason
@@ -573,7 +577,7 @@ struct PreferenceDetailPage: View {
         let prior = PreferenceSnapshot(of: pref)
         (isSaving, failure) = (true, nil)
         Task {
-            let reason = await life.applyOwnerInstruction(request)
+            let reason = await settingsActions.applyOwnerInstruction(request)
             isSaving = false
             if let reason {
                 failure = reason
@@ -591,7 +595,7 @@ struct PreferenceDetailPage: View {
         guard !isSaving, let request = pref.undoRequest(to: prior) else { return }
         (isSaving, failure) = (true, nil)
         Task {
-            let reason = await life.applyOwnerInstruction(request)
+            let reason = await settingsActions.applyOwnerInstruction(request)
             isSaving = false
             if let reason {
                 failure = reason

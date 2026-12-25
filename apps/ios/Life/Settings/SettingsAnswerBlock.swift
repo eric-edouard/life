@@ -13,7 +13,7 @@ struct SettingsAnswerBlock: View {
     var offer: LifeBlock.Offer?
     /// Says the offer's words to Life; whether they went.
     var say: ((String) -> Bool)?
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var isOffered = false
@@ -43,7 +43,7 @@ struct SettingsAnswerBlock: View {
                 SettingSwitchRow(title: offer.label, isOn: isOffered) { _ in isOffered = say(offer.label) }
             }
         }
-        .task { if settings.value == nil { await life.refreshSettings() } }
+        .task { if settings.value == nil { await settingsActions.refreshSettings() } }
     }
 
     private func opens(_ title: String, icon: String, _ place: SettingsPlace?) -> some View {

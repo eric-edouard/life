@@ -32,13 +32,13 @@ struct ReminderRows: View {
 struct RingsTogether: View {
     let rings: [ThreadEntry]
     let thread: LifeThread
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
 
     private var reminders: [ThreadWireEntry.Reminder] { rings.compactMap(\.reminder) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            if let line = reminders.waitingLine(now: life.now()) {
+            if let line = reminders.waitingLine(now: reachability.now()) {
                 Text(line).font(.threadBody).foregroundStyle(Palette.fg).contentTransition(.opacity)
                     .motion(Motion.standard, value: line)
             }
@@ -67,7 +67,7 @@ struct ReminderRow: View {
     let isAlone: Bool
     let isLatest: Bool
     @Binding var open: Open?
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(CaptureStore.self) private var capture
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var sending: ReminderAnswer.Word?
@@ -170,7 +170,7 @@ struct ReminderRow: View {
                 Text(reminder.title).font(.rowTitle).strikethrough(isStruck)
                     .foregroundStyle(isStruck ? Palette.muted : Palette.fg)
                     .lineLimit(closedLines)
-                if let line = reminder.rowLine(now: life.now()) {
+                if let line = reminder.rowLine(now: reachability.now()) {
                     Text(line).font(.line).foregroundStyle(Palette.muted).contentTransition(.opacity)
                         .lineLimit(closedLines)
                 }
@@ -208,7 +208,7 @@ struct ReminderRow: View {
 
     /// Later asks when, in place; another time is said in the field.
     private var moments: some View {
-        let offered = ReminderMoment.offered(now: life.now())
+        let offered = ReminderMoment.offered(now: reachability.now())
         return VStack(spacing: Metrics.Spacing.s) {
             pair { ForEach(offered.prefix(2)) { moment($0) } }
             pair {
@@ -251,7 +251,7 @@ struct ReminderRow: View {
         if thread.changedReminder?.reminder.id == reminder.id { thread.changedReminder = nil }
         Task {
             let isSaved = await thread.answerReminder(
-                ReminderAnswer(word, to: reminder, at: at), paired: life.pairedLife)
+                ReminderAnswer(word, to: reminder, at: at), paired: reachability.pairedLife)
             (sending, failed) = (nil, isSaved ? nil : reminder)
             guard isSaved else { return }
             if word == .done { Haptics.play(.success) }

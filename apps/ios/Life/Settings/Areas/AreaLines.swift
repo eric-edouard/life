@@ -36,7 +36,8 @@ struct AreaChoice: View {
     static let off = SettingValue.string("off")
     /// What he picked and Life hasn't kept yet, for the picture under it.
     @Binding var pending: SettingValue?
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OutsideThreadDoor.self) private var door
     @State private var failure: String?
     /// Counts his picks, so an older one of the same value is not taken for the newest.
@@ -50,7 +51,7 @@ struct AreaChoice: View {
                 choices: (off == nil ? [] : [(Self.off, "Off")]) + (setting.choices ?? []).map { ($0.value, $0.label) },
                 selection: setting.isUnavailable ? nil : selection, choose: choose
             )
-            .disabled(life.isOutOfReach || setting.isUnavailable)
+            .disabled(reachability.isOutOfReach || setting.isUnavailable)
             if setting.isUnavailable { Text("Unknown").font(.line).foregroundStyle(Palette.muted) }
             if let failure {
                 Text(failure).font(.line).foregroundStyle(Palette.flag).fixedSize(horizontal: false, vertical: true)
@@ -77,11 +78,12 @@ struct AreaChoice: View {
                 // With an Off level, a brightness also turns it back on: one write, so a later tap can't land between.
                 let save =
                     if let off, !isTurningOff {
-                        await life.changeSettings(
+                        await settingsActions.changeSettings(
                             [.init(key: setting.key, value: written), .init(key: off.key, value: .bool(false))],
                             under: setting.key)
                     } else {
-                        await life.changeSetting(target, to: written, confirmed: confirmed, under: setting.key)
+                        await settingsActions.changeSetting(
+                            target, to: written, confirmed: confirmed, under: setting.key)
                     }
                 // A newer pick is on its way: this one's end says nothing about it.
                 guard mine == picks else { return }

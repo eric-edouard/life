@@ -140,6 +140,8 @@ final class LifeStore {
 
     /// Whether the paired Life can be reached right now, and which pairing is active.
     let reachability: LifeReachability
+    /// Settings, instruction, and profile actions exposed without observing `LifeStore`.
+    @ObservationIgnored lazy var settingsActions = LifeSettingsActions(life: self)
     /// The Life this phone is paired with: set by a pairing, gone once Life no longer knows it (a read says so).
     var pairedOrigin: URL? { reachability.pairedOrigin }
     /// Nonsecret identifier of the active pairing (`endpoint.clientID`), distinguishing Mac Link Macs on loopback.
