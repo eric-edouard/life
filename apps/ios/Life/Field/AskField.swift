@@ -162,6 +162,23 @@ struct AskField: View {
         owner == .thread && draftEdit == nil && messageTarget == nil && contextPrompt == nil && !isWorking
     }
 
+    /// Single unified animation key for all `AskField` chrome banners above `AskComposer`.
+    private struct ChromeMotionState: Equatable {
+        let hasDraftEdit: Bool
+        let messageTarget: FieldBar.Kind?
+        let givenBackCount: Int
+        let pendantNoticeID: UUID?
+    }
+
+    private var chromeMotionState: ChromeMotionState {
+        ChromeMotionState(
+            hasDraftEdit: draftEdit != nil,
+            messageTarget: messageTarget,
+            givenBackCount: givenBack.wrappedValue.count,
+            pendantNoticeID: pendantNotice?.id
+        )
+    }
+
     private var isDraftEditBusy: Bool {
         guard let ref = draftEdit?.ref else { return false }
         return life.state(of: .answer(ref: ref)).isRunning
@@ -223,10 +240,7 @@ struct AskField: View {
             )
             .composerGlassRow(hasLeadingKey: isAttaching)
         }
-        .motion(Motion.keyboard, value: draftEdit != nil)
-        .motion(Motion.keyboard, value: messageTarget)
-        .motion(Motion.keyboard, value: givenBack.wrappedValue.count)
-        .motion(Motion.keyboard, value: pendantNotice?.id)
+        .motion(Motion.keyboard, value: chromeMotionState)
         .task(id: isTakingShares) { await takeShares() }
         .onChange(of: draftEdit?.ref) { _, ref in focusDraftEdit(ref) }
         .onChange(of: owner) { old, new in

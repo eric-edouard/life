@@ -43,7 +43,7 @@ struct Dictating: ViewModifier {
         let dictation = run.dictation
         content
             .motion(target == .composer ? nil : Motion.standard, value: dictation.phase)
-            .motion(Motion.standard, value: dictation.problem)
+            .motion(target == .composer ? nil : Motion.standard, value: dictation.problem)
             // The start's tap is the microphone's, as the finger goes down (`DictationMic`).
             .haptic(trigger: dictation.phase) { old, new in
                 switch (old, new) {

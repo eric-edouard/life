@@ -31,19 +31,18 @@ struct CompactTabsSlot: View {
             if isKept {
                 let blurHeight = height + gap + homeIndicatorRoom + Metrics.Spacing.xxl * 2
                 ScrollEdgePocket(edge: .bottom)
-                // Heavy progressive blur overlay sitting above scroll content and below tabs & composer (only when
-                // bottom tabs are shown, never on Duo side rail). Pairs `.regularMaterial` blur with a `Palette.bg`
-                // fade that neutralizes iOS Material's milky gray tint so pure black stays deep black while scrolling
-                // text and bubbles soften cleanly behind the tabs (owner, 26 Dec 2026).
+                // Breathable progressive blur overlay sitting above scroll content and below tabs & composer (only when
+                // bottom tabs are shown, never on Duo side rail). Pairs `.thickMaterial` for richer blur with a light
+                // `Palette.bg` veil so it stays see-through and never milky gray (owner, 26 Dec 2026).
                 ZStack {
                     Rectangle()
-                        .fill(.regularMaterial)
+                        .fill(.thickMaterial)
                         .mask(
                             LinearGradient(
                                 stops: [
                                     .init(color: .black, location: 0.0),
-                                    .init(color: .black.opacity(0.92), location: 0.50),
-                                    .init(color: .black.opacity(0.35), location: 0.78),
+                                    .init(color: .black.opacity(0.90), location: 0.50),
+                                    .init(color: .black.opacity(0.38), location: 0.78),
                                     .init(color: .clear, location: 1.0),
                                 ],
                                 startPoint: .bottom,
@@ -52,9 +51,9 @@ struct CompactTabsSlot: View {
                         )
                     LinearGradient(
                         stops: [
-                            .init(color: Palette.bg.opacity(0.82), location: 0.0),
-                            .init(color: Palette.bg.opacity(0.62), location: 0.45),
-                            .init(color: Palette.bg.opacity(0.22), location: 0.76),
+                            .init(color: Palette.bg.opacity(0.52), location: 0.0),
+                            .init(color: Palette.bg.opacity(0.34), location: 0.45),
+                            .init(color: Palette.bg.opacity(0.12), location: 0.76),
                             .init(color: Palette.bg.opacity(0.0), location: 1.0),
                         ],
                         startPoint: .bottom,

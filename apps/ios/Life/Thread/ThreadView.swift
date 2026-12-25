@@ -658,14 +658,6 @@ struct ThreadView: View {
         .onChange(of: thread.isWorking) { _, isWorking in
             if !isWorking { thread.drainNextQueuedAskIfIdle() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            guard scrollState.anchorsBottomOnSizeChanges else { return }
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(50))
-                guard scrollState.anchorsBottomOnSizeChanges else { return }
-                place.scrollToBottom(animated: true)
-            }
-        }
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom
         } action: { next in

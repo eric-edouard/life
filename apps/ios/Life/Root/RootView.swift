@@ -194,6 +194,9 @@ struct RootView: View {
                 // ever moves up; it gives it back as soon as the keyboard starts down (a pan dismissal's release).
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) {
                     notice in
+                    // Freeze keyboard/tab chrome while inactive/backgrounded (App Switcher, Control Center) so
+                    // remote InputUI scene detach never flashes or toggles `CompactTabs`.
+                    guard scenePhase == .active else { return }
                     // Turning the Duo posts a show notice for a keyboard of no height, ending under the screen: not up.
                     let end = notice.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
                     let screen = (notice.object as? UIScreen)?.bounds
@@ -201,6 +204,7 @@ struct RootView: View {
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) {
                     _ in
+                    guard scenePhase == .active else { return }
                     isKeyboardUp = false
                 }
                 // The field focused and no software keyboard came (a hardware keyboard, dictation): hidden all the same.
@@ -1290,6 +1294,7 @@ struct RootView: View {
     private static let lifeScope = "life"
 
     private func observeHardwareKeyboard() async {
+        guard scenePhase == .active else { return }
         isFocusedWithoutKeyboard = false
         // ponytail: a fixed wait for the keyboard's notice; read GCKeyboard if it misfires.
         guard isComposerFocused else { return }
@@ -1298,7 +1303,7 @@ struct RootView: View {
         } catch {
             return
         }
-        guard !isKeyboardUp else { return }
+        guard scenePhase == .active, !isKeyboardUp else { return }
         isFocusedWithoutKeyboard = true
     }
 

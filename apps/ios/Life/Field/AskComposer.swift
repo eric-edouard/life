@@ -82,8 +82,26 @@ struct AskComposer<Plus: View>: View {
     @State private var arrivingWords: HeardWords?
     @State private var arrivalTask: Task<Void, Never>?
 
+    /// Single unified animation key for every layout & visibility change inside `AskComposer`.
+    private struct ComposerMotionState: Equatable {
+        let isStacked: Bool
+        let isDictationShown: Bool
+        let isPendantActive: Bool
+        let hidesTextField: Bool
+        let hasProblem: Bool
+        let pendantNoticeID: UUID?
+    }
+
     var body: some View {
         let dictation = run.dictation
+        let motionState = ComposerMotionState(
+            isStacked: isStacked,
+            isDictationShown: isDictationShown,
+            isPendantActive: isPendantActive,
+            hidesTextField: hidesTextField,
+            hasProblem: dictation.problem != nil,
+            pendantNoticeID: pendantNotice?.id
+        )
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             if let problem = dictation.problem {
                 ComposerErrorCard {
@@ -130,7 +148,6 @@ struct AskComposer<Plus: View>: View {
                     )
                     .fixedSize(horizontal: false, vertical: true)
                     .opacity(hidesTextField || arrivingWords != nil ? 0.001 : 1)
-                    .motion(Motion.standard, value: hidesTextField)
                     .accessibilityHidden(hidesTextField || arrivingWords != nil)
                     // Never set `.allowsHitTesting(false)` on `TextField`: in UIKit, `isUserInteractionEnabled = false`
                     // on a first-responder `UITextView` immediately resigns first responder and dismisses the keyboard.
@@ -272,12 +289,8 @@ struct AskComposer<Plus: View>: View {
                 }
             }
             .frame(minHeight: Metrics.Chat.rowFace)
-            .motion(Motion.standard, value: isPendantActive)
-            .motion(Motion.keyboard, value: isDictationShown)
-            .motion(Motion.keyboard, value: isStacked)
         }
-        .motion(Motion.keyboard, value: dictation.problem != nil)
-        .motion(Motion.keyboard, value: pendantNotice?.id)
+        .motion(Motion.keyboard, value: motionState)
         .modifier(
             Dictating(
                 run: run, text: $text, listens: false, focused: focused, resetKey: resetKey,
@@ -384,7 +397,6 @@ struct AskComposer<Plus: View>: View {
         .frame(width: hasLeadingKey ? Metrics.tapTarget : 0)
         // As close to the field's side as to its top and bottom (the owner, 23 Dec 2026).
         .padding(.leading, hasLeadingKey ? -Metrics.Spacing.tight : Metrics.Spacing.zero)
-        .motion(Motion.keyboard, value: isActive)
     }
 
     private var hasLeadingKey: Bool { (plus != nil || isDictationShown) && !isPendantActive }
