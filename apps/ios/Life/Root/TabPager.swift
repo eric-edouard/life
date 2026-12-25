@@ -21,51 +21,9 @@ struct TabPager<Life: View, Messaging: View>: View {
             life: life(),
             messaging: messaging()
         )
+        // Edge-to-edge host; `PagerHostController` pins its `scrollView.bottomAnchor` to UIKit's native
+        // `view.keyboardLayoutGuide.topAnchor` for 1:1 native keyboard tracking (show, hide, interactive swipe-down).
         .ignoresSafeArea()
-        .modifier(TabPagerKeyboardRoom())
-    }
-}
-
-/// Isolated so keyboard-height frames never re-evaluate `PagerController` or reassign both tabs' `rootView`s.
-private struct TabPagerKeyboardRoom: ViewModifier {
-    @Environment(OutsideThreadDoor.self) private var door
-
-    /// The window's own, which the keyboard never swells.
-    private static var homeIndicator: CGFloat {
-        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets
-            .bottom ?? 0
-    }
-
-    private var hidesKeyboardRoom: Bool {
-        !door.modals.isEmpty || door.isSearchInFront || (door.selectedTab == .messaging && door.messagingPath.isEmpty)
-    }
-
-    func body(content: Content) -> some View {
-        content
-            // The keyboard's room is made here, once: the padding stands inside what ignores the system's own (outside
-            // it, every field in both tabs was lifted twice). While Search is in front or Messaging is at its root
-            // chat list (no composer), never shrink the underlying tab with a black keyboard gap.
-            .padding(.bottom, hidesKeyboardRoom ? 0 : door.keyboardRoom)
-            .ignoresSafeArea(.keyboard)
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) {
-                notice in
-                let end = notice.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect ?? .zero
-                let screen = (notice.object as? UIScreen)?.bounds
-                let overlap: CGFloat =
-                    if KeyboardNotice.isOnScreen(end: end, screen: screen) {
-                        // The keyboard's height counts the home indicator's room, already left. One point clear of its
-                        // edge: a scroll view that touches it stretches under the keyboard.
-                        max(0, (screen.map { $0.maxY - end.minY } ?? end.height) - Self.homeIndicator + 1)
-                    } else {
-                        0
-                    }
-                Motion.animate(Motion.keyboardRoom) { door.keyboardRoom = overlap }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                Motion.animate(Motion.keyboardRoom) { door.keyboardRoom = 0 }
-            }
-            // Gone with the keyboard up (the Duo turned to its side rail), it would miss the keyboard leaving.
-            .onDisappear { door.keyboardRoom = 0 }
     }
 }
 
@@ -139,7 +97,17 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.backgroundColor = .clear
         scrollView.delegate = self
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(scrollView)
+        // Pin edge-to-edge under the home indicator when the keyboard is hidden, and track the keyboard's exact top
+        // edge 1:1 on show, hide, and interactive swipe-down dismissal.
+        view.keyboardLayoutGuide.usesBottomSafeArea = false
+        NSLayoutConstraint.activate([
+            scrollView.topAnchor.constraint(equalTo: view.topAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+        ])
 
         let yield = EdgeYieldRecognizer(scrollView: scrollView)
         scrollView.addGestureRecognizer(yield)
@@ -151,16 +119,15 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
             scrollView.addSubview(child.view)
             child.didMove(toParent: self)
         }
+        lifeController.safeAreaRegions = [.container]
+        messagingController.safeAreaRegions = [.container]
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let size = view.bounds.size
+        let size = scrollView.bounds.size
         guard size.width > 0, size.height > 0 else { return }
 
-        if scrollView.frame != view.bounds {
-            scrollView.frame = view.bounds
-        }
         let targetContentSize = CGSize(width: size.width * 2, height: size.height)
         if scrollView.contentSize != targetContentSize {
             scrollView.contentSize = targetContentSize
@@ -170,6 +137,17 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
         let messagingFrame = CGRect(x: size.width, y: 0, width: size.width, height: size.height)
         if lifeController.view.frame != lifeFrame { lifeController.view.frame = lifeFrame }
         if messagingController.view.frame != messagingFrame { messagingController.view.frame = messagingFrame }
+
+        // Continuously cancel the inherited home-indicator safe area as `keyboardLayoutGuide` lifts `scrollView`
+        // off the bottom edge, so the composer sits flush above the keyboard with zero 34pt jump on interactive drag.
+        let lift = max(0, view.bounds.maxY - scrollView.frame.maxY)
+        let bottomCancel = -min(view.safeAreaInsets.bottom, lift)
+        if lifeController.additionalSafeAreaInsets.bottom != bottomCancel {
+            lifeController.additionalSafeAreaInsets.bottom = bottomCancel
+        }
+        if messagingController.additionalSafeAreaInsets.bottom != bottomCancel {
+            messagingController.additionalSafeAreaInsets.bottom = bottomCancel
+        }
 
         if lastBoundsSize.width != size.width {
             lastBoundsSize = size

@@ -141,7 +141,8 @@ struct RootView: View {
                 .tint(Palette.fg)
                 // Drawn once over both tabs in the room each page's own bottom `safeAreaBar` (`CompactTabsSlot`)
                 // reserves, so every vertical scroll view owns its native `.soft` bottom scroll-edge blur directly.
-                .overlay(alignment: .bottom) { CompactTabs() }
+                // Stay pinned at the screen bottom while fading out behind a rising keyboard.
+                .overlay(alignment: .bottom) { CompactTabs().ignoresSafeArea(.keyboard) }
                 .environment(\.areCompactTabsShown, areCompactTabsShown)
                 .environment(\.homeIndicatorRoom, homeIndicatorRoom)
                 .environment(\.nativeTopBarCenterY, settingsCenterY)
@@ -182,15 +183,10 @@ struct RootView: View {
         .motion(Motion.onboardingStep, value: showsDedicatedOnboarding)
         .onPreferenceChange(ChatInteraction.self) { chatInteraction = $0 }
         .onPreferenceChange(SecretFieldFocused.self) { typing in Motion.animate { isTypingSecret = typing } }
-        // Never keep the keyboard or its TabPager room open when presenting or popping a sheet or pushed page
-        // (e.g. Search, ChatPage): clearing keyboardRoom synchronously prevents the parent screen's composer from
-        // floating mid-screen until keyboardWillHide fires after the pop transition finishes.
+        // Never keep the keyboard open when presenting or popping a sheet or pushed page (e.g. Search, ChatPage).
         .onChange(of: door.shown.count) { old, new in
             if new != old {
                 dismissKeyboard()
-                if door.keyboardRoom > 0 {
-                    door.keyboardRoom = 0
-                }
             }
         }
         // Nor over the other tab: a focused Life field never keeps it up over the chat list.

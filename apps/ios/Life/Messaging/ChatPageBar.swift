@@ -45,11 +45,8 @@ struct ChatPageBar: ViewModifier {
             .background {
                 if !hasTrailingSideBar {
                     SwipesBackWithoutBar {
-                        if door.keyboardRoom > 0 {
-                            UIApplication.shared.sendAction(
-                                #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                            door.keyboardRoom = 0
-                        }
+                        UIApplication.shared.sendAction(
+                            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                     }
                 }
             }
@@ -74,11 +71,8 @@ struct ChatPageBar: ViewModifier {
 
     private var back: some View {
         Button {
-            if door.keyboardRoom > 0 {
-                UIApplication.shared.sendAction(
-                    #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                door.keyboardRoom = 0
-            }
+            UIApplication.shared.sendAction(
+                #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             dismiss()
         } label: {
             Glyph(.back).foregroundStyle(Palette.fg)

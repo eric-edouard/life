@@ -478,8 +478,7 @@ private struct SearchEmptyState: View {
 }
 
 /// Isolated bottom composer bar reusing `ComposerGlass` + `AskComposer` in the exact same frame as `AskField`,
-/// lifting locally by `door.keyboardRoom` inside `.safeAreaBar(edge: .bottom)` so the composer rides above the
-/// keyboard and the empty state stays centered without shrinking the underlying tab in `TabPager`.
+/// riding natively above the keyboard via `.safeAreaBar(edge: .bottom)`'s built-in keyboard avoidance.
 private struct SearchComposerBar: View {
     let origin: AppTab
     @Binding var query: String
@@ -487,13 +486,9 @@ private struct SearchComposerBar: View {
     let isOutOfReach: Bool
     let send: (String, MainSessionRequest.Input) -> Void
 
-    @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.systemRailEdge) private var sideBar
 
-    private static let focusDelay: Duration = .milliseconds(280)
-
     var body: some View {
-        let lift = sideBar == nil ? door.keyboardRoom : 0
         ComposerGlass {
             AskComposer(
                 prompt: origin == .messaging ? "Search chats and Life" : "Search Life",
@@ -513,7 +508,6 @@ private struct SearchComposerBar: View {
             )
             .composerGlassRow(hasLeadingKey: true)
         }
-        .composerBarInsets(sideBar: sideBar, isKeyboardUp: lift > 0)
-        .padding(.bottom, lift)
+        .composerBarInsets(sideBar: sideBar, isKeyboardUp: focused.wrappedValue)
     }
 }
