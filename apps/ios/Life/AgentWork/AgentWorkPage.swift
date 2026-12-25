@@ -108,7 +108,7 @@ private struct WorkRow: View {
     let work: AgentWork
     let now: Date
     let zoomScope: UUID
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
@@ -164,8 +164,8 @@ private struct WorkRow: View {
         door?.open(
             .matter(
                 MatterPresentation(
-                    matterId: matter, title: work.title, origin: life.pairedOrigin?.absoluteString,
-                    client: life.pairedClientID, pairing: cards.pairing)),
+                    matterId: matter, title: work.title, origin: reachability.pairedOrigin?.absoluteString,
+                    client: reachability.pairedClientID, pairing: cards.pairing)),
             zoom: .from(zoomID(zoomScope, "turn.\(work.turn)")))
     }
 }

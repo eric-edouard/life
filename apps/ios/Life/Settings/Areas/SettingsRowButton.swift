@@ -101,11 +101,11 @@ struct SettingsNoteLine: View {
 
 /// Over what the computer last said, while it can't be reached: old facts never read as now.
 struct LastKnownLine: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(ReadStore<SettingsView>.self) private var settings
 
     var body: some View {
-        if life.isOutOfReach, settings.value != nil {
+        if reachability.isOutOfReach, settings.value != nil {
             SettingsNoteLine(text: "Last known, from before the connection was lost.")
                 .padding(.bottom, Metrics.Spacing.m)
         }

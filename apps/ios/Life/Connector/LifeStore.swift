@@ -138,10 +138,12 @@ final class LifeStore {
     /// could come from anywhere, so nothing is kept until he says so there.
     var pairOffer: PairOffer?
 
+    /// Whether the paired Life can be reached right now, and which pairing is active.
+    let reachability: LifeReachability
     /// The Life this phone is paired with: set by a pairing, gone once Life no longer knows it (a read says so).
-    private(set) var pairedOrigin: URL?
+    var pairedOrigin: URL? { reachability.pairedOrigin }
     /// Nonsecret identifier of the active pairing (`endpoint.clientID`), distinguishing Mac Link Macs on loopback.
-    private(set) var pairedClientID: String?
+    var pairedClientID: String? { reachability.pairedClientID }
     /// Latest Live Activity push-to-start token from iOS, kept so fresh pairing or re-pairing submits it immediately.
     @ObservationIgnored private var lastLiveActivityStartToken: String?
     /// Live Activity tokens Life hasn't taken yet (`sendLiveActivityTokens`): the latest of each activity.
@@ -149,9 +151,9 @@ final class LifeStore {
     /// A message he approved began to go: what comes back hears how it ended (`SendLiveActivity`).
     @ObservationIgnored var sendBegan: (() -> (ActionState<ActionProof>) -> Void)?
     /// Since when the newest reads have found Life out of reach.
-    private(set) var lostSince: Date?
+    var lostSince: Date? { reachability.lostSince }
     /// When this phone first saw Life out of reach (`noteReach`): a path that is gone makes no read to date it.
-    private(set) var seenOutOfReachAt: Date?
+    var seenOutOfReachAt: Date? { reachability.seenOutOfReachAt }
 
     /// Registers with Life and has the pairing code approve it (`LifeOAuth`); a test or a fixture gives its own.
     typealias Approve = @Sendable (LifePairing) async throws -> LifeCredentials
@@ -177,12 +179,8 @@ final class LifeStore {
     private let setBadge: @MainActor (Int) -> Void
     /// The phone's network path, which the pendant's sync follows too.
     private let path: NetworkPath
-    /// How the newest settled read ended: with the path, whether Life can be reached (`whyOutOfReach`).
-    /// Kept out of observation (its `asked` moves on every read); `lost` is the part a screen watches, set only when it changes.
-    @ObservationIgnored private var connection = LifeConnection()
     /// Empties `Thumbnails` with the file cache: a photo he hid, or another pairing's, is never kept decoded.
     @ObservationIgnored private var thumbnailsDrop: NSObjectProtocol?
-    private var lost: MCPError?
     /// One read of each kind at a time, plus one more pass.
     @ObservationIgnored private var hasReadSinceLaunch = false
 
@@ -265,8 +263,9 @@ final class LifeStore {
         self.path = path
         let endpoint = tokens.load()?.endpoint
         unlock = UnlockStore(passwords: macPassword, device: .iPhone)
-        pairedOrigin = endpoint?.origin
-        pairedClientID = endpoint?.clientID
+        reachability = LifeReachability(
+            path: path, now: now, generation: parties.generation,
+            origin: endpoint?.origin, clientID: endpoint?.clientID)
         cards.setPairingScope(origin: endpoint?.origin, clientID: endpoint?.clientID)
         if let endpoint { unlock.paired(endpoint.computer) }
         if let endpoint, let kept = cache.load(DesignCatalog.cacheKey(clientID: endpoint.clientID)),
@@ -321,25 +320,22 @@ final class LifeStore {
         Task { await messaging.warmFaces(in: parties.pictures) }
     }
 
-    var isPaired: Bool { pairedOrigin != nil }
+    var isPaired: Bool { reachability.isPaired }
     var pairedComputer: String? { tokens.load()?.endpoint.computer }
     /// Whether the phone has a network path at all; back, the reads are made again.
-    var hasPath: Bool { path.network != .none }
+    var hasPath: Bool { reachability.hasPath }
     /// Why Life cannot be reached now (no internet, or the newest read found the Mac out of reach), nil when it can.
-    var whyOutOfReach: String? {
-        _ = lost  // the observed part of `connection`
-        return connection.whyNot(hasPath: hasPath)
-    }
-    var isOutOfReach: Bool { whyOutOfReach != nil }
+    var whyOutOfReach: String? { reachability.whyOutOfReach }
+    var isOutOfReach: Bool { reachability.isOutOfReach }
     /// Since when Life cannot be reached, the same on every screen that says so (`OutOfReachNotice.title(since:)`, `messagingLine(since:)`).
-    var outOfReachSince: Date? { isOutOfReach ? lostSince ?? seenOutOfReachAt : nil }
+    var outOfReachSince: Date? { reachability.outOfReachSince }
     /// Dates the first sight of Life out of reach, for a path that is gone; clears it once Life is back.
     func noteReach() {
-        seenOutOfReachAt = isOutOfReach ? seenOutOfReachAt ?? now() : nil
+        reachability.noteReach()
         thread.reach = !isOutOfReach ? .here : isOffline ? .offline : .computerNotAnswering
     }
     /// Out of reach because the phone has no way out (not because the Mac does not answer).
-    var isOffline: Bool { !hasPath || lost == .offline }
+    var isOffline: Bool { reachability.isOffline }
     /// Whether Life answers: its thread read, the one every screen starts from.
     var link: LinkState { outcome.link(hasRead: cards.read.value != nil) }
 
@@ -402,7 +398,7 @@ final class LifeStore {
     /// (`HeyLifeEnd.holds`), it says at once that Life will hear it once back.
     func noteSpokenWake(start: Date, end: Date) {
         thread.noteSpokenWake(start: start, end: end)
-        tellAskOutOfReach(triedAt: connection.asked)
+        tellAskOutOfReach(triedAt: reachability.lastAsked)
         // Kept even out of reach: a delay, so a cold tap restores it and its entry still moves it on.
         if let endpoint = tokens.load()?.endpoint {
             ThreadNotificationCache.keepPendingWake(
@@ -809,13 +805,10 @@ final class LifeStore {
     }
 
     private func recordConnection<V: Sendable>(_ event: ReadState<V>.Event, asked: Date) {
-        connection.note(event, asked: asked)
-        if lost != connection.lost {
-            lost = connection.lost
-            lostSince = lost == nil ? nil : lostSince ?? asked
+        if reachability.recordConnection(event, asked: asked) {
             noteReach()
         }
-        tellAskOutOfReach(triedAt: connection.asked)
+        tellAskOutOfReach(triedAt: reachability.lastAsked)
     }
 
     /// The post of the "Hey Life" wake at `start` failed: with Life out of reach already, it still is. As for a read
@@ -848,9 +841,7 @@ final class LifeStore {
     // MARK: Pairing
 
     /// The active pairing's read target (`origin` + optional `clientID`), with no generation.
-    var pairedTarget: PairingTarget? {
-        pairedOrigin.map { PairingTarget(origin: $0, clientID: pairedClientID) }
-    }
+    var pairedTarget: PairingTarget? { reachability.pairedTarget }
 
     /// Whether a `.notPaired` reply for `target` applies to the active pairing.
     private func isCurrentPairing(_ target: PairingTarget) -> Bool {
@@ -862,8 +853,7 @@ final class LifeStore {
         tokens.clear()
         macPassword.sweep(keeping: nil)
         guard pairedOrigin != nil else { return }
-        pairedOrigin = nil
-        pairedClientID = nil
+        reachability.setPairing(origin: nil, clientID: nil)
         unlock.paired(nil)
         startOver()
         cards.setPairingScope(origin: nil, clientID: nil)
@@ -872,8 +862,7 @@ final class LifeStore {
     /// The app can start for a background event before its protected files are readable.
     func restoreProtectedCachesIfNeeded() {
         if pairedOrigin == nil, let endpoint = tokens.reload()?.endpoint {
-            pairedOrigin = endpoint.origin
-            pairedClientID = endpoint.clientID
+            reachability.setPairing(origin: endpoint.origin, clientID: endpoint.clientID)
             cards.setPairingScope(origin: endpoint.origin, clientID: endpoint.clientID)
             unlock.paired(endpoint.computer)
             messaging.list.restoreCacheIfNeeded(Self.chatListCache(tokens))
@@ -934,7 +923,7 @@ final class LifeStore {
         instructionsStore.startOver()
         agentsStore.startOver()
         agentWorkStore.startOver()
-        (connection, lost, lostSince) = (LifeConnection(), nil, nil)
+        reachability.resetConnection()
         parties.startOver()
         messaging.startOver(cache: Self.chatListCache(tokens))
         composers.startOver()
@@ -947,8 +936,7 @@ final class LifeStore {
         onStep(.accepting)
         let credentials = try await approve(link)
         guard tokens.save(credentials) else { throw Pairing.NotKept() }
-        pairedOrigin = credentials.endpoint.origin
-        pairedClientID = credentials.endpoint.clientID
+        reachability.setPairing(origin: credentials.endpoint.origin, clientID: credentials.endpoint.clientID)
         unlock.paired(credentials.endpoint.computer)
         // Another Life may be this one: nothing of the last one stays.
         unsentActivityTokens = []

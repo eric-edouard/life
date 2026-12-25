@@ -15,7 +15,7 @@ struct ForwardSheet: View {
     let presentation: ForwardPresentation
     /// Closes the sheet once it went.
     let close: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
     @Namespace private var zoom
@@ -61,7 +61,7 @@ struct ForwardSheet: View {
     }
 
     @ViewBuilder private var empty: some View {
-        if life.isOutOfReach, messaging.list.rows.isEmpty {
+        if reachability.isOutOfReach, messaging.list.rows.isEmpty {
             MessagingOutOfReach().padding(Metrics.gutter)
         } else if messaging.list.rows.isEmpty, case .failed(let why) = messaging.list.read.phase {
             PageLoadNotice.failed(why) { Task { await messaging.list.refresh() } }
@@ -81,7 +81,7 @@ private struct ForwardStep: View {
     let into: ChatRef
     let name: String
     let close: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(MessagingStore.self) private var messaging
     /// The chat's newest second, newest first, read as the preview opens: nil while it is read, empty for a chat with
     /// none.
@@ -103,7 +103,7 @@ private struct ForwardStep: View {
             .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.m)
         }
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: life.isOutOfReach) { if newest == nil { await readNewest() } }
+        .task(id: reachability.isOutOfReach) { if newest == nil { await readNewest() } }
     }
 
     /// "Ben: see you then"; "Nothing here yet" for a chat with none, nil while read.
