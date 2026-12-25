@@ -117,8 +117,6 @@ const NAMED_FOR_ANOTHER_ROLE = [
   "main: ask/read_matters names read_people_and_organization_pictures",
   "main: ask/read_pending_owner_requests names answer_request_for_owner",
   "main: ask/read_people_and_organizations names answer_request_for_owner",
-  "main: ask/signin names act_on_signed_in_site",
-  "main: ask/signin names read_signed_in_site",
   "main: ask/submit_request_for_owner names read_contested_request",
   "main: read_pending_owner_requests names answer_request_for_owner",
   "reader: ask/read_instructions names apply_owner_instruction",
@@ -131,8 +129,6 @@ const NAMED_FOR_ANOTHER_ROLE = [
   "reader: ask/read_settings names change_setting",
   "reader: ask/read_settings names open_mac_setup_step",
   "reader: ask/read_settings names revoke_paired_app",
-  "reader: ask/signin names act_on_signed_in_site",
-  "reader: ask/signin names read_signed_in_site",
   "reader: ask/submit_request_for_owner names read_contested_request",
   "reader: read_life_calendar_appointment names remove_or_restore_life_appointment",
   "reader: read_open_todo_items names change_todo_item",
@@ -150,6 +146,14 @@ const NAMED_FOR_ANOTHER_ROLE = [
   "worker: read_life_calendar_appointment names remove_or_restore_life_appointment",
   "worker: read_open_todo_items names change_todo_item",
   "worker: read_pending_owner_requests names answer_request_for_owner",
+];
+
+// `act_on_signed_in_site` and `read_signed_in_site` are offered (and thus in `lifeTools`) only once Life can sign in on this Mac.
+const SIGN_IN_NAMED_FOR_ANOTHER_ROLE = [
+  "main: ask/signin names act_on_signed_in_site",
+  "main: ask/signin names read_signed_in_site",
+  "reader: ask/signin names act_on_signed_in_site",
+  "reader: ask/signin names read_signed_in_site",
 ];
 
 test("each role opens every tool page it is pointed to and is told to call only its own tools", async () => {
@@ -222,8 +226,13 @@ test("each role opens every tool page it is pointed to and is told to call only 
       }
     }
     expect(missing).toEqual([]);
+    const expected = canSignInNow()
+      ? [...NAMED_FOR_ANOTHER_ROLE, ...SIGN_IN_NAMED_FOR_ANOTHER_ROLE].toSorted(
+          (a, b) => a.localeCompare(b)
+        )
+      : NAMED_FOR_ANOTHER_ROLE;
     expect([...new Set(named)].toSorted((a, b) => a.localeCompare(b))).toEqual(
-      NAMED_FOR_ANOTHER_ROLE
+      expected
     );
   } finally {
     own.mockRestore();
