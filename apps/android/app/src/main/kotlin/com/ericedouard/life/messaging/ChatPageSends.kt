@@ -584,14 +584,14 @@ private fun ReviseInlineBar(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            IconButton(onClick = onCancel, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel", modifier = Modifier.size(16.dp), tint = brand.muted)
             }
             val canGo = enabled && words.isNotBlank()
             IconButton(
                 onClick = { if (canGo) onSubmit(words) },
                 enabled = canGo,
-                modifier = Modifier.size(34.dp).clip(CircleShape).background(if (canGo) brand.ink else brand.tint),
+                modifier = Modifier.size(48.dp).clip(CircleShape).background(if (canGo) brand.ink else brand.tint),
             ) {
                 Icon(
                     painterResource(R.drawable.ic_sparkle),

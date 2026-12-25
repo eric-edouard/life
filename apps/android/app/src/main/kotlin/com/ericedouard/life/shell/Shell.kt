@@ -64,6 +64,7 @@ import com.ericedouard.life.toasts.ToastHost
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LifeTheme
 import com.ericedouard.life.ui.LocalOpenLink
+import com.ericedouard.life.ui.clampedTabFontScale
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -133,7 +134,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
 @Composable
 private fun TabWords(content: @Composable () -> Unit) {
     val density = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.5f)), content)
+    CompositionLocalProvider(LocalDensity provides Density(density.density, clampedTabFontScale(density.fontScale)), content)
 }
 
 private val Tab.icon

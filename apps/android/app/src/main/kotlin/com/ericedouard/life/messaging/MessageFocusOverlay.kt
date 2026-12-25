@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -90,7 +91,7 @@ internal fun MessageFocusOverlay(
                         val isMine = key == mine
                         Box(
                             Modifier
-                                .size(40.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(if (isMine) brand.tint else brand.card)
                                 .clickable(role = Role.Button) {
@@ -106,7 +107,7 @@ internal fun MessageFocusOverlay(
                     if (quick.hasMore) {
                         Box(
                             Modifier
-                                .size(40.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(brand.tint)
                                 .clickable(role = Role.Button) {
@@ -147,6 +148,7 @@ internal fun MessageFocusOverlay(
                     Row(
                         Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clickable(role = Role.Button) {
                                 onDismiss()
                                 onAct(act)

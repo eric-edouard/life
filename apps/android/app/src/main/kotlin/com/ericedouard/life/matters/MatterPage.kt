@@ -463,7 +463,7 @@ private fun Source(app: App, source: Matter.Source, about: String, onClick: () -
                 Box(
                     Modifier
                         .width(2.dp)
-                        .height(32.dp)
+                        .heightIn(min = 32.dp)
                         .padding(top = 4.dp)
                         .background(brand.muted, CircleShape),
                 )
