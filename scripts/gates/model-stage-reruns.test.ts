@@ -86,6 +86,14 @@ const MODEL_STAGES: readonly Stage[] = [
     stage: "project-situations",
   },
   {
+    file: "memory/pages/matter-briefing-pass.ts",
+    key: "each matter's digest: the prompt and exactly what the call is told, its open requests included",
+    prompts: ["matter-briefing.v1"],
+    rerun:
+      "memory/pages/matter-briefing-pass.test.ts::an unchanged matter asks nothing, and one that moved on keeps its words until they are written again",
+    stage: "matter-briefing",
+  },
+  {
     file: "memory/pages/person-now-pass.ts",
     key: "each page's digest: the prompt, name, kind, his instructions that reach a page and exactly the texts it shows",
     prompts: ["person-now.v2"],

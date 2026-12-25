@@ -4,6 +4,10 @@
       "name": "Owner correction on matter",
       "description": "Applies what the owner says about a whole matter to its open steps and to-do items."
     },
+    "apps/server/src/host/matters/matter-briefing-inputs.ts": {
+      "name": "Matter page briefing inputs",
+      "description": "Gathers what a matter page's opening is written from, and adds it to the phone's read."
+    },
     "apps/server/src/host/matters/matter-rows.ts": {
       "name": "Matter rows needing owner",
       "description": "Adds to each matter row its pending owner requests and whether it needs the owner."
@@ -43,6 +47,10 @@
     "apps/server/src/memory/matters/held-matters.ts": {
       "name": "Agent matter assignment rules",
       "description": "Decides which matters agents already hold and which agent takes a new one."
+    },
+    "apps/server/src/memory/matters/matter-briefing-input.ts": {
+      "name": "Matter briefing sources",
+      "description": "Picks the visible words, steps and sources of a matter its page may be written from."
     },
     "apps/server/src/memory/matters/matter-asleep.ts": {
       "name": "Waiting matter period",
@@ -123,14 +131,6 @@
     "apps/server/src/memory/matters/matter-titles.ts": {
       "name": "Visible matter titles",
       "description": "Returns the current names of matters the owner can still see, and those changed last."
-    },
-    "apps/server/src/memory/matters/matter-visual-backfill.ts": {
-      "name": "Matter visual generator",
-      "description": "Generates missing visual briefings for open matters in the background."
-    },
-    "apps/server/src/memory/matters/matter-visual-cache.ts": {
-      "name": "Matter visual cache",
-      "description": "Stores visual briefings with their audio and sources, discarding them when a matter or deletion changes."
     },
     "apps/server/src/memory/matters/matter-writer.ts": {
       "name": "Matter log writer",

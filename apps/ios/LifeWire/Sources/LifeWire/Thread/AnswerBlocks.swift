@@ -1,6 +1,6 @@
 import Foundation
 
-// Mirror of `apps/server/src/wire/answer-blocks.ts` (catalog 6), the source of truth: change that file first, then this.
+// Mirror of `apps/server/src/wire/answer-blocks.ts` (catalog 7), the source of truth: change that file first, then this.
 
 /// One of Life's components in an answer: a fenced block, ```` ```life:<kind> ````, around its JSON
 /// (`wire/answer-blocks.ts`, the one catalog). The server requests every block before the phone sees it; this reads the
@@ -36,6 +36,18 @@ public enum LifeBlock: Equatable, Sendable {
             let digits = trimmed.filter(\.isASCII).filter(\.isNumber)
             guard digits.count >= 7, digits.count <= 15 else { return nil }
             return URL(string: "tel:\(hasPlus ? "+" : "")\(digits)")
+        }
+    }
+    /// One web link card: safe http(s) URL with optional title, keyFact and short line.
+    public struct WebLink: Equatable, Sendable, Identifiable {
+        public var id: String { "\(url.absoluteString)|\(title ?? "")" }
+        public let url: URL
+        public let title: String?
+        public let keyFact: String?
+        public let line: String?
+
+        public init(url: URL, title: String? = nil, keyFact: String? = nil, line: String? = nil) {
+            (self.url, self.title, self.keyFact, self.line) = (url, title, keyFact, line)
         }
     }
     public struct Place: Equatable, Sendable {
@@ -172,6 +184,7 @@ public enum LifeBlock: Equatable, Sendable {
     }
     case contact([Contact])
     case items([String])
+    case links([WebLink])
     case pictures([String])
     case place(Place)
     case questions([Question])
@@ -179,7 +192,7 @@ public enum LifeBlock: Equatable, Sendable {
     case visual(Visual)
 
     /// The version of Life's blocks this phone draws, sent with every ask.
-    public static let catalog = 6
+    public static let catalog = 7
 
     public init?(kind: String, json: Data) {
         guard let body = try? JSONSerialization.jsonObject(with: json, options: .fragmentsAllowed) else { return nil }
@@ -195,6 +208,9 @@ public enum LifeBlock: Equatable, Sendable {
             guard let contacts = Self.contacts(o) else { return nil }
             self = .contact(contacts)
         case "items": self = .items(refs(body))
+        case "links":
+            guard let links = Self.links(o) else { return nil }
+            self = .links(links)
         case "pictures": self = .pictures(strings(body) ?? [])
         case "settings":
             self = .settings(keys: strings(o["keys"]))
@@ -265,6 +281,41 @@ public enum LifeBlock: Equatable, Sendable {
                 kind = .person
             }
             return Contact(name: rawName, number: rawNumber, kind: kind, ref: bareRef)
+        }
+        return parsed.count == items.count ? parsed : nil
+    }
+
+    /// A `links` body's web links (1 to 8): accepts `{links: [...]}` or a single `{url, ...}`, strictly http(s).
+    private static func links(_ body: [String: Any]) -> [WebLink]? {
+        let items: [[String: Any]]
+        if let list = body["links"] as? [[String: Any]] {
+            items = list
+        } else if body["links"] == nil, body["url"] != nil {
+            items = [body]
+        } else {
+            return nil
+        }
+        guard !items.isEmpty, items.count <= 8 else { return nil }
+        let parsed = items.compactMap { item -> WebLink? in
+            guard
+                let rawURL = (item["url"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !rawURL.isEmpty, rawURL.count <= 2000,
+                let url = URL(string: rawURL),
+                let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+                let host = url.host(), !host.isEmpty
+            else { return nil }
+            func opt(_ key: String, max: Int) -> String? {
+                guard let value = (item[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                    !value.isEmpty, value.count <= max
+                else { return nil }
+                return value
+            }
+            return WebLink(
+                url: url,
+                title: opt("title", max: 120),
+                keyFact: opt("keyFact", max: 80),
+                line: opt("line", max: 200)
+            )
         }
         return parsed.count == items.count ? parsed : nil
     }

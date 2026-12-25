@@ -517,6 +517,11 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   leaves the morning's message for the morning. It can name a draft or decision that waits for his answer, never one he
   put off or deleted, one on a matter he snoozed or dismissed, one about someone or something he marked sensitive, nor
   one still waiting its turn.
+- A matter's page says where the whole thing stands in one sentence, then what needs him (its open requests), then the
+  pieces still open that no request covers, with a drawing only when seeing beats reading. Life writes the sentence and
+  the pieces again minutes after something changes; the requests are always live. Once he answers one, the sentence and
+  the drawing leave until they are written again, so the page never counts something he just settled. With nothing
+  written yet it shows its name, its requests and its history. What Life did, and why, is one tap down in History.
 - Where a draft shows follows one rule (`DRAFT_READERS`): the chat page hides a card he put off; its matter's page
   keeps it and says when it comes back, its matter's row still counts it, and his conversation keeps it as put off;
   its notification leaves his phone and none comes while it is put off. A card he deleted, or one on a step he

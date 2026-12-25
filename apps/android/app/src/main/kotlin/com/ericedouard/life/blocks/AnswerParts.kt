@@ -55,6 +55,9 @@ fun AnswerParts(app: App, parts: List<AnswerPart>, say: ((String) -> Boolean)?, 
         is AnswerPart.Words -> AnswerWords(app, part.markdown)
         is AnswerPart.Block -> when (val block = part.block) {
             is LifeBlock.Contact -> ContactBlock(block, app.toasts::say)
+            is LifeBlock.Links -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (link in block.links) LinkCard(link.url, title = link.title, keyFact = link.keyFact, line = link.line)
+            }
             is LifeBlock.Place -> PlaceBlock(block, app.toasts::say)
             is LifeBlock.Question -> QuestionBlock(block, answer)
             is LifeBlock.Visual -> SealedVisualBlock(app, block)

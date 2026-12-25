@@ -48,6 +48,26 @@ import Wire
         ).isEmpty)
 }
 
+@Test func aLinksBlockReadsWebLinksAndDropsUnsafeSchemes() throws {
+    let single = """
+        ```life:links
+        {"title":"Release check","line":"Summary","url":"https://github.com/example/repo/pull/42"}
+        ```
+        """
+    let expectedURL = try #require(URL(string: "https://github.com/example/repo/pull/42"))
+    #expect(
+        AnswerPart.parts(of: single) == [
+            .block(.links([.init(url: expectedURL, title: "Release check", line: "Summary")]))
+        ])
+    for bad in [
+        #"{"url":"javascript:alert(1)"}"#,
+        #"{"url":"life:matter_0a1b2c3d4e5f"}"#,
+        #"{"links":[]}"#,
+    ] {
+        #expect(AnswerPart.parts(of: "```life:links\n\(bad)\n```").isEmpty)
+    }
+}
+
 @Test func aFailedAskSaysItsReasonInPlainWords() {
     var entry = ThreadEntry(id: UUID(), at: Date(), words: "Hi", key: "", phase: .failed)
     #expect(entry.failure == "I couldn’t answer that.")
@@ -913,7 +933,7 @@ func wireEntry(
     let thread = LifeThread(api: life)
     thread.ask("Help", screen: MainSessionScreen())
     let id = try #require(thread.entries.first?.id)
-    try await until { thread.live[id]?.words.count == 4 }
+    try await until { thread.live[id]?.words.count == 3 }
     #expect(thread.live[id]?.words.filter { !$0.isEmpty } == ["Here are your choices."])
     // Regression thread-row-redraws-alone (#2354): words, blocks and steps change the ask's own live answer, never
     // `live` itself (one row redraws, not all).
@@ -1041,7 +1061,7 @@ func wireEntry(
 }
 
 @Test func contactBlockParsesOneOrSeveralAndBuildsSafeDialURLs() throws {
-    #expect(LifeBlock.catalog == 6)
+    #expect(LifeBlock.catalog == 7)
 
     // Single organization contact
     let singleText = """

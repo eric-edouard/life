@@ -89,6 +89,8 @@ struct LinkCard: View {
         Kind(
             hosts: ["ride.bolt.eu", "bolt.eu"], name: "Bolt", background: 0x34D186, foreground: 0xFFFFFF, letter: "B"),
         Kind(hosts: ["grab.com"], name: "Grab", background: 0x00B14F, foreground: 0xFFFFFF, letter: "G"),
+        Kind(hosts: ["github.com"], name: "GitHub", background: 0x24292F, foreground: 0xFFFFFF, letter: "GH"),
+        Kind(hosts: ["t3.codes"], name: "T3 Code", background: 0x111214, foreground: 0xFFF8EA, letter: "T3"),
     ]
 
     private var kind: Kind {
