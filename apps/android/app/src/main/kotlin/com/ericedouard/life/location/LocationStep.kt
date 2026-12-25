@@ -16,14 +16,13 @@ import com.ericedouard.life.onboarding.SetupStep
 import com.ericedouard.life.pendant.SyncService
 import com.ericedouard.life.ui.QuietNote
 
-/** Location: nothing to ask until this phone has its pendant. Android asks in two parts, while he uses the app and all the time;
- * the second is its own choice, in its Settings. */
+/** Location: Android asks in two parts, while he uses the app and all the time; the second is its own choice, in its Settings. */
 object LocationStep : SetupStep {
     override val id = "location"
     override val title = "Location"
-    override val lead = "Life notes where you were every few minutes, also while the app is closed, so your days and conversations show where they happened."
+    override val lead = "Life remembers where you’ve been."
 
-    override fun isDone(app: App) = app.store.pendant.recorder == null || app.getApplication<Application>().mayAlwaysLocate()
+    override fun isDone(app: App) = app.getApplication<Application>().mayAlwaysLocate()
 
     @Composable override fun Content(app: App, leave: () -> Unit) {
         val context = LocalContext.current
@@ -38,10 +37,10 @@ object LocationStep : SetupStep {
             onPauseOrDispose {}
         }
         if (isAllowed) {
-            QuietNote("You allowed it while you use the app. To keep going after your phone restarts, choose “Allow all the time”.")
+            QuietNote("Some places will be missing. Choose “Allow all the time” so Life keeps going after your phone restarts.")
             AskPermission(app.store.refusals, app.setup::refresh, Manifest.permission.ACCESS_BACKGROUND_LOCATION, allow = "Choose in Settings", name = "location all the time")
         } else {
-            if (isRough) QuietNote("With approximate location only, Life records no places. Allow precise location for them.")
+            if (isRough) QuietNote("Some places will be missing. Allow precise location so Life can record where you’ve been.")
             QuietNote("This phone sends it only to your computer. There, the AI that builds your memory gets each day’s places, and your agents can read them.")
             AskPermission(
                 app.store.refusals, app.setup::refresh, Manifest.permission.ACCESS_FINE_LOCATION, allow = "Allow location", name = "precise location",

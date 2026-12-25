@@ -41,8 +41,8 @@ import com.ericedouard.life.health.HealthAvailability
 import com.ericedouard.life.health.HealthConnectReader
 import com.ericedouard.life.health.HealthStep
 import com.ericedouard.life.location.LocationStep
-import com.ericedouard.life.location.mayAlwaysLocate
 import com.ericedouard.life.pendant.PendantStep
+import com.ericedouard.life.pendant.hasBluetoothLe
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.shell.ScrollingColumn
@@ -399,24 +399,21 @@ private fun buildWalk(
     val hasLocationStep = app.setup.has(LocationStep)
     val hasHealthStep = app.setup.has(HealthStep)
     val application = app.getApplication<Application>()
-    val hasLocation = application.mayAlwaysLocate()
     val healthAvailability = HealthConnectReader.availability(application)
     // Interview runs in the thread once setup finishes.
-    // Omit Health when unavailable on this device, and omit location when no pendant is paired and location isn't granted.
+    // Omit Health when unavailable on this device; Place is shown to everyone.
     val phone = buildMap {
         put("notifications", hasNotifications)
         if (healthAvailability != HealthAvailability.Unavailable) {
             put("health", hasHealthStep)
         }
-        if (hasLocation || app.store.pendant.recorder != null) {
-            put("location", hasLocationStep)
-        }
+        put("location", hasLocationStep)
     }
     return SetupWalk(
         list = list,
         integrations = integrations,
         phone = phone,
         hasPendantHere = hasPendant,
-        hasNoPendant = app.setup.record.hasNoPendant,
+        hasNoPendant = app.setup.record.hasNoPendant || !application.hasBluetoothLe(),
     )
 }

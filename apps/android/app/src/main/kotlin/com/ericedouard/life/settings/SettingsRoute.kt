@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -30,8 +31,12 @@ import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.onboarding.SetupRow
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingRoute
+import com.ericedouard.life.pendant.PairPendantPage
 import com.ericedouard.life.pendant.PendantPage
+import com.ericedouard.life.pendant.PendantState
+import com.ericedouard.life.pendant.hasBluetoothLe
 import com.ericedouard.life.pendant.pendantInShort
+import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -105,6 +110,9 @@ private fun Home(app: App) {
         }
     }
     WhileInFront { app.hostUpdates.follow() }
+    val state = pendantState(app)
+    val context = LocalContext.current
+    val hasBle = remember(context) { context.hasBluetoothLe() }
     val pendant = pendantInShort(app)
     val isPushed = remember { app.store.pushToken.isKnownToGoogle() }
     PageFrame(app, "Settings", field = if (isAskBeside(app)) null else { { AskForChange(app, SettingsAsk.home) } }) { padding ->
@@ -141,8 +149,9 @@ private fun Home(app: App) {
             }
             val marked = needs.alerts.firstOrNull()?.thing
             for (area in SettingsArea.entries) {
+                if (area == SettingsArea.Pendant && state == PendantState.None) continue
                 val line = when (area) {
-                    SettingsArea.Pendant -> pendant.words
+                    SettingsArea.Pendant -> if (state == PendantState.Paired) pendant.words else "Pair a pendant"
                     SettingsArea.Computer -> app.computerState.line(app.isLifeReached)
                     SettingsArea.Automation -> automationHomeLine(view?.automation?.title, app.store.agents.work)
                     SettingsArea.AiUsage -> view?.let { AccountShare.line(app.shares(it)) ?: it.homeLine(area, model::shown) }
@@ -150,11 +159,11 @@ private fun Home(app: App) {
                     SettingsArea.Security -> view?.let { "Logins and connected apps" }
                     else -> view?.homeLine(area, model::shown)
                 }
-                val isMarked = marked == area
-                val openArea: () -> Unit = if (area == SettingsArea.Pendant && pendant.needsHim) {
-                    { app.pages.open(PendantPage) }
-                } else {
-                    { app.openSettings(SettingsOpening(listOf(SettingsPath.Area(area)))) }
+                val isMarked = marked == area && (area != SettingsArea.Pendant || state == PendantState.Paired)
+                val openArea: () -> Unit = when {
+                    area == SettingsArea.Pendant && state == PendantState.Undecided -> { { app.pages.open(PairPendantPage) } }
+                    area == SettingsArea.Pendant && pendant.needsHim -> { { app.pages.open(PendantPage) } }
+                    else -> { { app.openSettings(SettingsOpening(listOf(SettingsPath.Area(area)))) } }
                 }
                 PlainRow(
                     area.title,
@@ -162,11 +171,18 @@ private fun Home(app: App) {
                     Modifier.then(
                         if (isMarked) Modifier.semantics { contentDescription = "${area.title}, needs you" } else Modifier,
                     ).clickable(role = Role.Button, onClick = openArea),
-                    isFlagged = area == SettingsArea.Pendant && pendant.needsHim,
+                    isFlagged = area == SettingsArea.Pendant && state == PendantState.Paired && pendant.needsHim,
                     trailing = if (isMarked) {
                         { Box(Modifier.size(8.dp).background(Brand.current.flag, CircleShape)) }
                     } else null,
                 )
+                if (area == SettingsArea.Computer && state == PendantState.None && hasBle) {
+                    PlainRow(
+                        "Add a pendant",
+                        null,
+                        Modifier.clickable(role = Role.Button) { app.pages.open(PairPendantPage) },
+                    )
+                }
             }
             SettingsRow(
                 app,

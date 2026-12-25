@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import com.ericedouard.life.App
+import com.ericedouard.life.pendant.PendantState
+import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.settings.privacy.connectedAppsLine
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
@@ -218,8 +220,10 @@ internal fun SecurityArea(app: App) {
         "Who can use Life, and what opens with your device.",
         SettingsAsk.of(SettingsArea.Security),
     ) { view ->
-        view.listed.firstOrNull { it.key == SettingsMap.HEY_LIFE_CHECK }?.let { setting ->
-            SettingEditorOf(app, view, setting, isNamed = true)
+        if (pendantState(app) == PendantState.Paired) {
+            view.listed.firstOrNull { it.key == SettingsMap.HEY_LIFE_CHECK }?.let { setting ->
+                SettingEditorOf(app, view, setting, isNamed = true)
+            }
         }
         SettingsRow(app, SettingsPath.Vault, "Saved logins", "On this phone, and 1Password")
         SettingsRow(app, SettingsPath.Privacy(PrivacyPage.ConnectedApps), "Connected apps", connectedAppsLine(view.pairedApps))

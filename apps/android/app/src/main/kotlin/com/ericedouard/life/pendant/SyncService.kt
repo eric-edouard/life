@@ -5,18 +5,21 @@ import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.PowerManager
+import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
 import com.ericedouard.life.connection.ComputerReach
 import com.ericedouard.life.location.LocationRecorder
 import com.ericedouard.life.location.mayLocate
 import com.ericedouard.life.settings.phone.HeartbeatSchedule
+import com.ericedouard.life.shell.Shortcuts
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -40,51 +43,80 @@ import kotlinx.coroutines.sync.withLock
  */
 class SyncService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var running: Job? = null
+    private var pendantJob: Job? = null
+    private var locationJob: Job? = null
     private val locator by lazy { LocationRecorder(this, Store.of(this), wakeLock(), isAllowed = ::isLocating) }
 
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val store = Store.of(this)
         // Taken back (Android ends the app then, and starts this again): what waited goes, even if the next line stops us.
-        if (!mayLocate()) Store.of(this).fixes.clear()
+        if (!mayLocate()) store.fixes.clear()
+        val wantsPendant = maySyncPendant(this)
+        val wantsLocation = mayLocateInService(this)
+        if (!wantsPendant && !wantsLocation) return stop()
         try {
-            goForeground()
-        } catch (_: SecurityException) { // Nearby devices was taken back.
-            Store.of(this).reach.forget()
+            goForeground(wantsPendant, wantsLocation)
+        } catch (_: SecurityException) {
+            if (wantsPendant) store.reach.forget()
             return stop()
         } catch (_: ForegroundServiceStartNotAllowedException) { // Restarted by Android out of the background.
             return stop()
         }
-        // Android may start it again after he turned sync off: never past his word.
-        if (!Store.of(this).pendant.isSyncOn) return stop()
-        if (running == null) {
-            running = scope.launch {
-                val store = Store.of(this@SyncService)
-                store.pendant.change { it.copy(syncing = true, queued = store.outbox.count) }
-                launch { keepLink(store) }
-                launch { keepTelling(store) }
-                launch { keepHeartbeat(store) }
-                launch { store.locationSwitch.isEnabled.collect { locator.look() } }
-                launch { locator.run() }
-                launch { wakeLock().let { awake -> store.omiUpdater.keepTime { awake.acquire(UPDATE_AWAKE_MILLIS) } } }
+        if (wantsPendant) {
+            if (pendantJob == null) {
+                pendantJob = scope.launch {
+                    store.pendant.change { it.copy(syncing = true, queued = store.outbox.count) }
+                    launch { keepLink(store) }
+                    launch { keepTelling(store) }
+                    launch { keepHeartbeat(store) }
+                    launch { wakeLock().let { awake -> store.omiUpdater.keepTime { awake.acquire(UPDATE_AWAKE_MILLIS) } } }
+                }
             }
+        } else {
+            pendantJob?.cancel()
+            pendantJob = null
+            store.pendant.change { it.copy(syncing = false, link = PendantLink.Away, apartSince = null, failure = null, catchUp = null) }
         }
-        locator.look()
+        if (wantsLocation) {
+            if (locationJob == null) {
+                locationJob = scope.launch {
+                    launch {
+                        store.locationSwitch.isEnabled.collect { enabled ->
+                            locator.look()
+                            if (!enabled && !maySyncPendant(this@SyncService)) stopSelf()
+                        }
+                    }
+                    launch { locator.run() }
+                }
+            }
+            locator.look()
+        } else {
+            locationJob?.cancel()
+            locationJob = null
+        }
         return START_STICKY
     }
 
-    /** With location, if he allowed it. Allowed only while he uses the app, Android refuses it to a start out of the background: his
-     * next look at the app adds it. */
-    private fun goForeground() {
+    /** Passes ONLY the active job's Android 14+ foreground service type so locating without a pendant never asks for
+     * `connectedDevice` (which would throw `SecurityException` when Nearby devices is not granted). */
+    private fun goForeground(wantsPendant: Boolean, wantsLocation: Boolean) {
         val connected = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-        if (mayLocate()) {
-            try {
-                return startForeground(1, notification(), connected or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-            } catch (_: SecurityException) { // Or Nearby devices was taken back: then the next line says so.
+        val location = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        when {
+            wantsPendant && wantsLocation -> {
+                val note = notification("Pendant sync is on", forPendant = true)
+                try {
+                    startForeground(1, note, connected or location)
+                } catch (_: SecurityException) {
+                    // Background start with foreground-only location permission: keep pendant sync running.
+                    startForeground(1, note, connected)
+                }
             }
+            wantsPendant -> startForeground(1, notification("Pendant sync is on", forPendant = true), connected)
+            else -> startForeground(1, notification("Remembering places", forPendant = false), location)
         }
-        startForeground(1, notification(), connected)
     }
 
     private fun isLocating() = (foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) != 0
@@ -230,14 +262,20 @@ class SyncService : Service() {
     private fun wakeLock() = getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "life:pendant").apply { setReferenceCounted(false) }
 
-    private fun notification(): Notification {
+    private fun notification(text: String, forPendant: Boolean): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("sync", "Sync", NotificationManager.IMPORTANCE_LOW))
+        val tap = if (forPendant) pendantPage(this) else PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         return Notification.Builder(this, "sync")
             .setSmallIcon(R.drawable.ic_mark)
             .setContentTitle("Life")
-            .setContentText("Pendant sync is on")
-            .setContentIntent(pendantPage(this))
+            .setContentText(text)
+            .setContentIntent(tap)
             .setOngoing(true)
             .build()
     }
@@ -277,21 +315,37 @@ class SyncService : Service() {
             UploadWorker.start(context, now = true)
         }
 
-        fun mayRun(context: Context) =
-            mayRun(Store.of(context).pendant.isSyncOn) { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        fun maySyncPendant(context: Context) =
+            context.hasBluetoothLe() &&
+                mayRun(Store.of(context).pendant.isSyncOn) { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+        fun mayLocateInService(context: Context) =
+            context.mayLocate() && Store.of(context).locationSwitch.isEnabled.value
+
+        fun mayRun(context: Context) = maySyncPendant(context) || mayLocateInService(context)
 
         internal fun mayRun(isSyncOn: Boolean, isGranted: (String) -> Boolean) =
             isSyncOn && isGranted(Manifest.permission.BLUETOOTH_SCAN) && isGranted(Manifest.permission.BLUETOOTH_CONNECT)
     }
 }
 
-/** This phone forgets its pendant: never anything on it, and what the phone holds of it still uploads. */
+/** This phone forgets its pendant: clears lastKnown, sends an immediate heartbeat so the server exits Paired, stops the
+ * pendant job (and SyncService if no location job remains), and still uploads what the phone holds. */
 fun forgetPendant(context: Context, store: Store) {
     store.pendant.recorder = null
-    store.fixes.clear()
+    store.pendant.setSync(false, owed = false)
     store.omiUpdater.forget()
     store.pendantAlerts.forget()
     PendantPresence.forget(context)
+    PendantWidget.setEnabled(context, false)
+    PendantRecordingTile.setEnabled(context, false)
+    Shortcuts.offer(context)
+    store.scope.launch { store.sendForgetHeartbeat() }
+    if (SyncService.mayLocateInService(context)) {
+        SyncService.start(context)
+    } else {
+        context.stopService(Intent(context, SyncService::class.java))
+    }
     // What waited for its next recording goes now, on the pendant's own clock: that one may never come here.
     UploadWorker.start(context, now = true)
 }

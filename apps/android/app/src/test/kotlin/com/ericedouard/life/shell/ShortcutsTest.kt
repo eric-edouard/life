@@ -13,6 +13,12 @@ import org.junit.Test
 class ShortcutsTest {
     private val up = PendantStatus(syncing = true, link = PendantLink.Held)
 
+    @Test fun omitsPendantShortcutsWhenNotPaired() {
+        val plan = Shortcuts.plan(hasPendant = false, PendantKind.Omi, PendantStatus(), isSyncOn = false)
+        assertEquals(listOf("ask"), plan.map { it.id })
+        assertFalse(plan.any { it.kind == ShortcutPlan.Kind.Pendant })
+    }
+
     @Test fun pairAgainReplacesSyncWhenBondIsGone() {
         val unbonded = up.copy(link = PendantLink.Away, failure = CopyFailure.NotBonded, recording = RecordingState.Recording)
         val plan = Shortcuts.plan(hasPendant = true, PendantKind.Limitless, unbonded, isSyncOn = true)

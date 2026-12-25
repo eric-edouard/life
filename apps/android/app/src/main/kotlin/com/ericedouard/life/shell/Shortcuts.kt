@@ -32,14 +32,15 @@ object Shortcuts {
     const val PAUSE = "com.ericedouard.life.PAUSE_RECORDING"
     const val RESUME = "com.ericedouard.life.RESUME_RECORDING"
 
-    /** Pure plan (max 4 shortcuts, Android's safe limit). Switches to "Pair again" once the pendant's bond is gone. */
+    /** Pure plan (max 4 shortcuts, Android's safe limit). Pendant shortcuts show only when Paired. */
     fun plan(hasPendant: Boolean, kind: PendantKind, status: PendantStatus, isSyncOn: Boolean): List<ShortcutPlan> = buildList {
         add(ShortcutPlan("ask", "Ask Life", ShortcutPlan.Kind.Ask))
+        if (!hasPendant) return@buildList
         when {
             status.failure == CopyFailure.NotBonded -> add(ShortcutPlan("pair-again", "Pair again", ShortcutPlan.Kind.PairAgain))
-            hasPendant && isSyncOn -> add(ShortcutPlan("sync", "Sync now", ShortcutPlan.Kind.Sync))
+            isSyncOn -> add(ShortcutPlan("sync", "Sync now", ShortcutPlan.Kind.Sync))
         }
-        if (hasPendant && kind == PendantKind.Limitless && status.link.isUp && status.failure != CopyFailure.NotBonded) {
+        if (kind == PendantKind.Limitless && status.link.isUp && status.failure != CopyFailure.NotBonded) {
             when (status.recording) {
                 RecordingState.Recording -> add(ShortcutPlan("pause", "Pause recording", ShortcutPlan.Kind.Pause))
                 RecordingState.Paused -> add(ShortcutPlan("resume", "Resume recording", ShortcutPlan.Kind.Resume))
@@ -112,7 +113,7 @@ class SyncNowActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pendant = Store.of(this).pendant
-        val words = syncNowWords(pendant.status.value, canSync = pendant.recorder != null && SyncService.mayRun(this))
+        val words = syncNowWords(pendant.status.value, canSync = pendant.recorder != null && SyncService.maySyncPendant(this))
         if (words == null) {
             startActivity(Intent(Intent.ACTION_VIEW, ScreenLink.PENDANT_LINK.toUri(), this, MainActivity::class.java))
         } else {

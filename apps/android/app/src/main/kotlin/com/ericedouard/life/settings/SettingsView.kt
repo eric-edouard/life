@@ -144,9 +144,9 @@ data class SettingsView(
             )
         }
 
-        /** How chats are grouped is picked in the chat list. Siri is the iPhone's: this phone has none to turn off, as the
-         * iPhone leaves out this phone's pendant sync. */
-        private val NOT_LISTED = setOf(PhoneSettings.MESSAGING_ROWS, "phone.siri")
+        /** How chats are grouped is picked in the chat list. Siri is the iPhone's. `phone.noPendant` is replaced by
+         * Add a pendant / Pair a pendant / I don't use one. */
+        private val NOT_LISTED = setOf(PhoneSettings.MESSAGING_ROWS, "phone.siri", PhoneSettings.NO_PENDANT)
     }
 }
 

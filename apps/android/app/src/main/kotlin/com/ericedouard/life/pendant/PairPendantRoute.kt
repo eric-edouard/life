@@ -101,10 +101,11 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
     }
 
     val prompt = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
+    val state = pendantState(app)
     val pick: (HeardPendant) -> Unit = { pendant ->
         pickedKind = pendant.kind
         // He has one after all.
-        if (app.setup.record.hasNoPendant) app.sayNoPendant(false)
+        if (app.setup.record.hasNoPendant || app.store.settings.phone.value.hasNoPendant == true) app.sayNoPendant(false)
         // Kept before it runs: it may end at once.
         app.store.scope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -165,6 +166,13 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
             again()
         },
         cancel = cancel,
+        noPendant = if (state == PendantState.Undecided && !isPicked) {
+            {
+                app.sayNoPendant(true)
+                sync.stopLooking()
+                leave()
+            }
+        } else null,
         done = leave, fix = { fix(app, context, it) {} },
         stepsLeft = if (phase == PendantPairing.Paired) stepsLeft(app) else emptyList(),
     )
@@ -186,6 +194,7 @@ private fun stepsLeft(app: App): List<MacStep> {
 fun PairPendantSheet(
     phase: PendantPairing, kind: PendantKind?, allow: () -> Unit, pick: (HeardPendant) -> Unit, scanAgain: () -> Unit, notThisOne: () -> Unit,
     cancel: () -> Unit, done: () -> Unit, fix: (PendantFix) -> Unit, stepsLeft: List<MacStep>,
+    noPendant: (() -> Unit)? = null,
 ) {
     val brand = Brand.current
     BasicText(
@@ -253,6 +262,7 @@ fun PairPendantSheet(
         }
     }
     if (phase != PendantPairing.Paired) {
+        if (noPendant != null) Wide("I don’t use one", primary = false, noPendant)
         Wide("Cancel", primary = false, cancel)
         LightGuide(kind)
     }

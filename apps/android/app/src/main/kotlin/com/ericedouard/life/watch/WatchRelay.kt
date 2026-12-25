@@ -216,8 +216,8 @@ class WatchRelay(
         }
     }
 
-    /** Updates pendant status/recording glance and pushes if paired and meaningfully changed. */
-    fun updateRecording(glance: WatchRecordingGlance) {
+    /** Updates pendant status/recording glance (or null when no pendant is paired) and pushes if paired and changed. */
+    fun updateRecording(glance: WatchRecordingGlance?) {
         synchronized(lock) {
             if (currentPairingId() == null) return
             recording = glance
