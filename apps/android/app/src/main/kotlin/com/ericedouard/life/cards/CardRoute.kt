@@ -1,5 +1,8 @@
 package com.ericedouard.life.cards
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -211,6 +214,7 @@ fun CardRow(
     laterEffect: String? = null,
     onLater: (() -> Unit)? = null,
     onCopyTitle: ((String) -> Unit)? = null,
+    onHide: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val brand = Brand.current
@@ -219,7 +223,7 @@ fun CardRow(
     val queued by answers.queued.collectAsStateWithLifecycle()
     val title = ask.title ?: ask.question ?: ask.ref
     var menuOpen by remember(ask.ref) { mutableStateOf(false) }
-    val hasMenu = (laterEffect != null && onLater != null) || onCopyTitle != null
+    val hasMenu = (laterEffect != null && onLater != null) || onCopyTitle != null || onHide != null
     Box {
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
@@ -237,33 +241,71 @@ fun CardRow(
             }
         }
         if (hasMenu) {
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                if (laterEffect != null && onLater != null) {
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text("Later")
-                                BasicText(laterEffect, style = small(brand.muted))
-                            }
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onLater()
-                        },
-                    )
-                }
-                if (onCopyTitle != null) {
-                    DropdownMenuItem(
-                        text = { Text("Copy title") },
-                        onClick = {
-                            menuOpen = false
-                            onCopyTitle(title)
-                        },
-                    )
-                }
-            }
+            CardRowMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+                title = title,
+                laterEffect = laterEffect,
+                onHide = onHide,
+                onLater = onLater,
+                onCopyTitle = onCopyTitle,
+            )
         }
     }
+}
+
+/** Shared long-press menu for thread/card rows (`Hide from thread` / `Later` / `Copy title`, `#5489`). */
+@Composable
+internal fun CardRowMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    title: String,
+    laterEffect: String?,
+    onHide: (() -> Unit)?,
+    onLater: (() -> Unit)?,
+    onCopyTitle: ((String) -> Unit)? = null,
+) {
+    val brand = Brand.current
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest) {
+        if (onHide != null) {
+            DropdownMenuItem(
+                text = { Text("Hide from thread") },
+                onClick = {
+                    onDismissRequest()
+                    onHide()
+                },
+            )
+        }
+        if (laterEffect != null && onLater != null) {
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text("Later")
+                        BasicText(laterEffect, style = small(brand.muted))
+                    }
+                },
+                onClick = {
+                    onDismissRequest()
+                    onLater()
+                },
+            )
+        }
+        if (onCopyTitle != null) {
+            DropdownMenuItem(
+                text = { Text("Copy title") },
+                onClick = {
+                    onDismissRequest()
+                    onCopyTitle(title)
+                },
+            )
+        }
+    }
+}
+
+internal fun copyCardTitle(context: Context, title: String, onCopied: () -> Unit) {
+    context.getSystemService(ClipboardManager::class.java)
+        ?.setPrimaryClip(ClipData.newPlainText("Title", title))
+    onCopied()
 }
 
 /** An open card's row says how his answer goes, else what the card asks; a closed one, what became of it. */
