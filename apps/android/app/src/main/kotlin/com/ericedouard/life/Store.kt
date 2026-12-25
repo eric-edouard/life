@@ -14,6 +14,7 @@ import com.ericedouard.life.cards.OwnerPrompt
 import com.ericedouard.life.cards.SystemCardNotices
 import com.ericedouard.life.connection.PhoneNetwork
 import com.ericedouard.life.connection.ReachStore
+import com.ericedouard.life.connection.WebAddressProver
 import com.ericedouard.life.connection.SystemComputerNotice
 import com.ericedouard.life.thread.AskRequest
 import com.ericedouard.life.connector.LifeAPI
@@ -239,6 +240,10 @@ class Store(private val context: Context) {
     val setup = SetupStore(prefs)
     val refusals = PermissionRefusals(prefs)
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
+    val webAddressProver by lazy { WebAddressProver(prefs, ::api, { pairing.load()?.pairingId }) }
+    fun proveWebAddress() {
+        scope.launch(Dispatchers.IO) { webAddressProver.prove() }
+    }
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), { pendant.isSyncOn && pendant.recorder != null }, pendant::kind) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
     val homeGlance = HomeGlanceStore(File(context.filesDir, "home-glance")) { pairing.load()?.pairingId }.resetWith {

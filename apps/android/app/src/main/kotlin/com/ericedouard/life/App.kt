@@ -698,6 +698,7 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { store.settingsModel.refresh() }
         viewModelScope.launch { readLook() }
         viewModelScope.launch { laterVersion.read() }
+        store.proveWebAddress()
         return if (thread.refresh()) null else thread.problem
     }
 
