@@ -73,7 +73,7 @@ struct SecurityPage: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(isOn ? Palette.bg : Palette.muted)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, minHeight: Metrics.tapTarget)
+            .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, maxHeight: .infinity)
             .padding(.horizontal, Metrics.Spacing.s)
             .padding(.vertical, Metrics.Spacing.m)
             .background(isOn ? Palette.fg : Palette.wash, in: .rect(cornerRadius: Metrics.Radius.pill))
