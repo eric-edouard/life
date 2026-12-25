@@ -508,7 +508,8 @@ public final class LifeThread {
         return questionPicks.keys.sorted().compactMap { sendQuestionPicks(of: $0, screen: screen) }
     }
 
-    @discardableResult private func sendQuestionPicks(
+    /// The answers he gave entry `number`'s questions go now.
+    @discardableResult public func sendQuestionPicks(
         of number: Int, screen: MainSessionScreen
     ) -> Task<Void, Never>? {
         // An entry not read back yet keeps its answers.

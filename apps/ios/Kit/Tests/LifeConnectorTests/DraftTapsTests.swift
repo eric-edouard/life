@@ -178,6 +178,9 @@ private let redoing = RequestForOwner.Revision(at: "2026-12-23T10:00:00Z", words
     let next = UUID()
     page.asked(next)
     #expect(page.askSlot == ChatSends.slot(of: next))
+    // Nothing was asked: no bubble waits for a draft.
+    page.asked(nil, inPlace: true)
+    #expect(page.askSlot == nil && page.draftAskID == nil)
 }
 
 @Test @MainActor func wordsSweepOncePerVersionAndNeverOnAReopen() {

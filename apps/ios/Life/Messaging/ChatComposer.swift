@@ -73,6 +73,8 @@ struct ChatComposer: View {
 
     /// The messages whose words go translated: a translated chat, its switch on, and words not already in its language.
     private var translated: [Int] {
+        // What he tells Life about a draft is never a message of the chat's.
+        guard draftEdit == nil || handEdit != nil else { return [] }
         guard isTranslated, !sendsAsTyped, !isEditUnchanged, let language else { return [] }
         return bubbles.indices.filter { i in
             let bubble = bubbles[i]
@@ -403,7 +405,8 @@ struct ChatComposer: View {
         if let submission = cards.captureDraftEditSubmission(in: target) {
             if submission.edit.kind == .toWrite {
                 Motion.animate(Motion.keyboard) { cards.cancelDraftEdit(in: target) }
-                return reply.write(about: submission.words.joined(separator: "\n"))
+                reply.write(about: submission.words.joined(separator: "\n"))
+                return
             }
             submission.edit.isByHand ? life.saveDraftEdit(submission, in: target) : changeDraft(submission)
             return

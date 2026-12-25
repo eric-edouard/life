@@ -42,7 +42,7 @@ struct DraftBubble<Content: View>: View {
         }
         .clipShape(shape)
         .contentShape(shape)
-        .onTapGesture { tap?() }
+        .gesture(edit, isEnabled: tap != nil)
         .accessibilityAddTraits(tap == nil ? [] : .isButton)
         .animation(Motion.undrafted, value: isSolid)
         .opacity(isAside ? Metrics.Opacity.pending : 1)
@@ -50,6 +50,8 @@ struct DraftBubble<Content: View>: View {
         .motion(Motion.standard, value: isAside)
         .motion(Motion.turn, value: step == nil)
     }
+
+    private var edit: some Gesture { TapGesture().onEnded { tap?() } }
 }
 
 /// Life's step in the middle of the bubble, one cross-fading into the next, a light running across it. It takes a full

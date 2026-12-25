@@ -181,7 +181,7 @@ public final class ChatSends {
     public func asked(_ id: UUID?, inPlace: Bool = false) {
         let kept = inPlace ? askSlot : nil
         endAsk()
-        (draftAskID, askSlot, isAskStopped) = (id, kept ?? id.map(Self.slot(of:)), false)
+        (draftAskID, askSlot, isAskStopped) = (id, id.map { kept ?? Self.slot(of: $0) }, false)
     }
 
     /// Its answer brought no draft and no suggestion.

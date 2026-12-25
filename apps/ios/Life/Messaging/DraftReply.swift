@@ -64,7 +64,17 @@ import SwiftUI
 
     /// Its answer ended and its draft is on its way to the page.
     var isLanding: Bool { entry.map { $0.phase == .answered && !Self.isUnderWay($0) } ?? false }
-    var isDrafting: Bool { entry.map { Self.isUnderWay($0) || $0.phase == .answered } ?? false }
+    var isDrafting: Bool { entry.map { Self.isUnderWay($0) || $0.phase == .answered } ?? false && !isAnsweredInThread }
+
+    /// He answered its question in Life's thread: that answer's draft is not this ask's, and this page is done with it.
+    var isAnsweredInThread: Bool {
+        guard isLanding, suggestions == nil, let entry else { return false }
+        return !entry.hasCard && !life.thread.questions(in: entry).isEmpty
+    }
+
+    /// He is saying in the composer what it should be about.
+    var isSayingWhat: Bool { life.cards.draftEdit(in: target)?.kind == .toWrite }
+    func stopSayingWhat() { if isSayingWhat { life.cards.cancelDraftEdit(in: target) } }
 
     /// What the bubble shows while Life writes; nil once it does not.
     var writing: Writing? {
@@ -89,22 +99,22 @@ import SwiftUI
         guard let chat = target.chatRef ?? page.messages.last?.chat else { return }
         let screen = DraftReplyAsk.screen(for: chat)
         page.goToFoot()
-        if let entry, let question {
-            let before = Set(life.thread.entries.map(\.id))
-            life.thread.answerQuestion(question.id, in: entry, with: words, screen: screen)
-            // One of several Life asked: what he picked goes now, alone.
-            life.thread.sendQuestionPicks(screen: screen)
-            sends.asked(life.thread.entries.last { !before.contains($0.id) }?.id, inPlace: true)
-        } else {
-            sends.asked(life.thread.ask(words, screen: screen), inPlace: true)
+        guard let entry, let question, let number = entry.entry else {
+            // An answer as a pick is: Life never takes it as his ask to send at once.
+            sends.asked(life.thread.ask(words, screen: screen, key: LifeThread.tapKey()), inPlace: true)
+            return
         }
+        let before = Set(life.thread.entries.map(\.id))
+        guard life.thread.answerQuestion(question.id, in: entry, with: words, screen: screen) else { return }
+        // One of several Life asked: what he picked goes now, alone.
+        life.thread.sendQuestionPicks(of: number, screen: screen)
+        sends.asked(life.thread.entries.last { !before.contains($0.id) }?.id, inPlace: true)
     }
 
     /// An answer with no draft on its way and nothing to pick still never leaves him with nothing.
     func landed() {
         guard let entry, suggestions == nil else { return }
-        // A draft that is coming, or a question he answered in Life's thread: this page is done with it.
-        entry.hasCard || !life.thread.questions(in: entry).isEmpty ? forget() : sends.askEndedEmpty()
+        entry.hasCard || isAnsweredInThread ? forget() : sends.askEndedEmpty()
     }
 
     /// Life's step. Before it has one, "Thinking…": the thread's "Sending…" would read as his message going.
@@ -178,14 +188,19 @@ struct FollowsDraftReply: ViewModifier {
             }
             .onChange(of: page.messages.last?.id) {
                 if page.messages.last?.fromMe == false { sends.newestChanged() }
-                // He wrote himself: nothing left to suggest.
-                if !reply.isDrafting || (reply.suggestions != nil && page.messages.last?.fromMe == true) {
-                    reply.forget()
-                }
+                // The chat moved on, and what Life suggested with it; never under the words he is saying.
+                if !reply.isDrafting || (reply.suggestions != nil && !reply.isSayingWhat) { reply.forget() }
             }
             // An ask begun before this page was drawn (another launch): its bubble is this page's too.
             .onChange(of: reply.entry?.id, initial: true) { _, ask in
                 if sends.draftAskID == nil, let ask { sends.asked(ask) }
+            }
+            .onChange(of: reply.isAnsweredInThread, initial: true) { _, isAnswered in
+                if isAnswered { reply.forget() }
+            }
+            // Its bubble went (a draft landed, or its question was answered elsewhere): nothing left to say here.
+            .onChange(of: reply.suggestions == nil) { _, isGone in
+                if isGone { reply.stopSayingWhat() }
             }
             .task(id: reply.isLanding && reply.suggestions == nil) {
                 guard reply.isLanding, reply.suggestions == nil else { return }

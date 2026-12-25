@@ -25,7 +25,7 @@ struct DraftSuggestions: View {
             .padding(.top, Metrics.Spacing.tight)
             if !suggestions.isEmpty {
                 VStack(spacing: Metrics.Spacing.compact) {
-                    ForEach(Array(suggestions.enumerated()), id: \.element.answer) { at, suggestion in
+                    ForEach(Array(suggestions.enumerated()), id: \.offset) { at, suggestion in
                         row(suggestion).arrives(after: at)
                     }
                 }

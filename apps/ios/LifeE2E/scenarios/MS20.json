@@ -1,0 +1,22 @@
+{
+  "name": "A draft asked for in Ben's chat that Life answers with neither a draft nor a question: the bubble still asks what it should be about, and his own words are an answer, never his ask to send",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/chat-quote.json",
+        "read_chat_list": "wire/life/read_chat_list_draft_send.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "pace": 1,
+  "text": "Nothing waits for a reply with Ben.",
+  "replies": [
+    "Your draft for Ben is ready. [Draft](life:dec_000000000001)"
+  ]
+}
