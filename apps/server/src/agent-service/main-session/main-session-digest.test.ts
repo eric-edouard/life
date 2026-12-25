@@ -552,7 +552,8 @@ it("a run on a backup instance leaves no record from its start, so a restart in 
       },
     },
   };
-  t.agentService.runningMatters = () => Promise.resolve({ matters: [row("a")] });
+  t.agentService.runningMatters = () =>
+    Promise.resolve({ matters: [row("a")] });
   const start = async (words: string) => {
     const answered = askLife(t.agentService, { words }, () => undefined);
     await flush();
