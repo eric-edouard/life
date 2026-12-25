@@ -103,7 +103,6 @@ public struct PendantChangeReducer: Sendable, Codable, Equatable {
 
     /// A Pendant last reported paused isn't capturing, so losing it loses nothing: no notice either way. A pause by
     /// the button seemed to drop the link (Oct 19), and "disconnected" came for a pause just made on the Pendant.
-    /// Days without contact still alert (`IncidentReducer.noContactAfter`).
     private mutating func linkLost(_ now: Date) -> [IncidentEffect] {
         guard wasConnected else { return [] }
         wasConnected = false

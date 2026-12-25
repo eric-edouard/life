@@ -319,16 +319,7 @@ export async function pollChannels(
     try {
       const events = await c.read(t, naming, people);
       reads.set(c.name, { at: t });
-      const refs = new Map(events.map((e) => [e.eventId, e.ref]));
-      const wakes = agentWakesOf(db, assignments, people, events).filter(
-        (w) =>
-          !isEventHandedToAssignment(
-            db,
-            refs.get(w.eventId) ?? w.eventId,
-            w.assignment
-          )
-      );
-      queue(db, c.event, wakes);
+      queue(db, c.event, agentWakesOf(db, assignments, people, events));
     } catch (error) {
       const why = errorOf(error);
       failed(why.error);

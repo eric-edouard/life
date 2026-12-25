@@ -1,4 +1,12 @@
-import { chip, copyChip, h, keyed, spinner } from "./overview-draw.js";
+import {
+  chip,
+  clearUiFailure,
+  copyChip,
+  h,
+  keyed,
+  reportUiFailure,
+  spinner,
+} from "./overview-draw.js";
 
 // Activity: what this PC did, newest first, in the host's words. A line opens to the conversation behind it, and to the
 // log's own line under that. Its words are other people's too: all of it is text.
@@ -119,11 +127,14 @@ export function createActivity({ back, read }) {
         text = from === null ? got.text : `${text}\n${got.text}`;
         isFolded = from === null;
         ({ more, title: name } = got);
+        clearUiFailure("activity");
         drawCard();
       } catch {
+        reportUiFailure("activity", "shown");
         card.replaceChildren(
           h("p", { class: "bad" }, "Life couldn’t read this."),
           chip("Try again", () => {
+            reportUiFailure("activity", "retry");
             void load(from);
           })
         );
@@ -196,6 +207,7 @@ export function createActivity({ back, read }) {
           ? [
               h("span", { class: "bad" }, "Life couldn’t read this."),
               chip("Try again", () => {
+                reportUiFailure("activity", "retry");
                 void readNext();
               }),
             ]

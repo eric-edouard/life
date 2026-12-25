@@ -27,7 +27,7 @@ const CORRECTION_KINDS = z.enum(["memory", ...FORWARD_KINDS]);
  * a whole matter by its id: his word alone, `isHisOnly`). Returns the lines written.
  */
 const MEMORY_CORRECTION_DESCRIBED = MEMORY_CORRECTION.describe(
-  "memory: a Life correction as `bun life memory correct` takes it, e.g. {kind:'wrong', observations:['<obs_ or ep_ id>']}; on a whole matter, `matter` (its id) instead of `observations` or `steps`"
+  "memory: a Life correction object, e.g. {kind:'wrong', observations:['<obs_ or ep_ id>']}; on a whole matter, `matter` (its id) instead of `observations` or `steps`"
 );
 
 export const CORRECT_MEMORY = sharedWrite({

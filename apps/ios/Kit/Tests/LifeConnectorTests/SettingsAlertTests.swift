@@ -312,7 +312,8 @@ private func everyAlert() -> [SettingsAlert] {
         case .memoryAIStopped(.other): .accessGone
         case .accessGone: .backupStopped
         case .backupStopped: .signedOut(source: "signal", name: "Signal")
-        case .signedOut: .pendantFull
+        case .signedOut(_, _, true): .signedOut(source: "whatsapp", name: "WhatsApp", fromPhone: false)
+        case .signedOut(_, _, false): .pendantFull
         case .pendantFull: .stepStopped(id: "power", name: "Never sleep", about: nil)
         case .stepStopped: nil
         }
@@ -342,7 +343,7 @@ private func everyStep() throws -> [String] {
         case .computerStep(let id): #expect(steps.contains(id), "\(id) is no step")
         case .page(let path):
             switch path {
-            case .ai, .reconnectNetwork: break
+            case .ai, .reconnectNetwork, .messagingNetworks: break
             // His computer's page draws this very card, with its Try again, in the keys' place.
             case .area(.computer) where alert == .leftTyped: break
             default: Issue.record("\(alert.id) lands on a general page, \(path)")
@@ -463,4 +464,16 @@ private func everySetupStep() throws -> [(id: String, isSkippable: Bool)] {
         .stepStopped(id: "google", name: "Google", about: nil),
     ]
     #expect(SettingsAlert.unsaid(fixes, by: said).map(\.ref) == Array(refs.suffix(2)))
+}
+
+@Test func aSignedOutAppWithoutPhoneReconnectStillAlerts() throws {
+    let signedOutNoPhone = #","needsSignIn":true"#
+    let apps = try list(
+        integration("network:whatsapp", "waiting_on_user", signedOutNoPhone + held),
+        integration("network:signal", "working", held),
+        integration("network:line", "off", signedOutNoPhone + held))
+    let found = alerts(try view(["messaging": "done"]), apps)
+    #expect(found == [.signedOut(source: "whatsapp", name: "network:whatsapp", fromPhone: false)])
+    #expect(found.first?.fix.button == "Open")
+    #expect(found.first?.fix.landing == .page(.messagingNetworks))
 }

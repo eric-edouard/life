@@ -94,12 +94,3 @@ test("a conversation wakes an agent once, and again each time its end moves", as
   expect(await heard(30, true)).toEqual([at(10), at(30)]);
   expect(await heard(40, true)).toEqual([at(10), at(30), at(40)]);
 });
-
-test("one heard before ids held the end wakes nobody again", async () => {
-  const { assignment, at, db, heard } = await waiting();
-  const eventId = `job-1:0@${at(5)}`;
-  queue(db, "conversation.recorded", [
-    { assignment, eventId, payload: { until: at(10) } },
-  ]);
-  expect(await heard(10, true)).toEqual([at(10)]);
-});

@@ -275,11 +275,21 @@ class Store(private val context: Context) {
     val omiUpdater = OmiUpdater(
         pendant,
         report = { report ->
-            if (diagnosticConsent.isAnalyticsOn) {
-                scope.launch { PhoneProgressReporter.send(api(), report, isSharingEnabled = true) }
+            scope.launch {
+                PhoneProgressReporter.send(api(), report, isSharingEnabled = diagnosticConsent.isAnalyticsOn)
             }
         },
     )
+    val uiFailures = com.ericedouard.life.settings.phone.UiFailureTracker(
+        phoneBuild = com.ericedouard.life.BuildConfig.VERSION_CODE.toString(),
+    )
+
+    fun reportUiFailure(surface: String, action: String) {
+        val report = uiFailures.record(surface, action) ?: return
+        scope.launch {
+            PhoneProgressReporter.send(api(), report, isSharingEnabled = diagnosticConsent.isDiagnosticsOn)
+        }
+    }
     val setup = SetupStore(prefs)
     val refusals = PermissionRefusals(prefs)
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)

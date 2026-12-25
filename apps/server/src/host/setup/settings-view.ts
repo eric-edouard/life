@@ -24,7 +24,7 @@ import {
   openRouterSettingOverlay,
   readOpenRouterCatalog,
 } from "../../models/runtime-auth";
-import { goalsOf } from "../../records/owner-text";
+import { goalPartsOf } from "../../records/owner-text";
 import { ownerNameOf } from "../../records/people-file";
 import {
   hasTimedAlarms,
@@ -126,10 +126,9 @@ function readProfile() {
   return {
     about: me?.about ?? null,
     called: owner ? ownerNameOf(owner) : null,
-    goals: goalsOf(me?.goals).map((g, i) => ({
+    goals: goalPartsOf(me?.goals).map((g, i) => ({
+      ...g,
       number: i + 1,
-      projects: g.projects,
-      text: g.text,
     })),
     languages: owner?.languages ?? [],
     mayKeep: me?.mayKeep ?? null,

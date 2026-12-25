@@ -347,7 +347,7 @@ function waitingStateOf(one: One): State {
 }
 
 function brokenStateOf({ i, r, s }: One): State {
-  if (r.bridges.checking.includes(s.id)) {
+  if (r.bridges.checking.includes(s.id) && i.why !== archiveWhyOf(i.name)) {
     return {
       action: null,
       health: "connecting",

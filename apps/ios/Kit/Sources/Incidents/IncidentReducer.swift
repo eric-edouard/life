@@ -88,6 +88,8 @@ public struct IncidentReducer: Sendable, Codable, Equatable {
     public private(set) var notified: Set<IncidentAlert> = []
     /// The contact time the pending no-contact notification counts from.
     public private(set) var noContactAnchor: Date?
+    /// Whether the Pendant recorded, as it last said; `nil` before it did.
+    private var wasRecording: Bool?
 
     public init() {}
 
@@ -96,9 +98,27 @@ public struct IncidentReducer: Sendable, Codable, Equatable {
         _ status: CaptureStatus, phoneFreeBytes: Int64?, settings: AlertSettings = AlertSettings(),
         pagesWaitingOnOwner: Bool? = nil, now: Date = .now
     ) -> [IncidentEffect] {
+        if case .recording = status.recording {
+            wasRecording = true
+        } else if case .paused = status.recording {
+            wasRecording = false
+        } else if let observed = status.lastKnownRecording?.value {
+            switch observed {
+            case .recording: wasRecording = true
+            case .paused: wasRecording = false
+            case .unrecognized: break
+            }
+        }
+        // Recording is off, and not because it stopped by itself: his choice. Nothing it could lose or miss is news.
+        let isPausedOnPurpose =
+            wasRecording == false && !notified.contains(.recordingStopped)
+            && !status.incidents.contains(.recordingStoppedUnexpectedly)
         var effects: [IncidentEffect] = []
         for alert in IncidentAlert.allCases where alert != .noContact {
-            switch evaluate(alert, status, phoneFreeBytes, settings, pagesWaitingOnOwner, now: now) {
+            switch evaluate(
+                alert, status, phoneFreeBytes, settings, pagesWaitingOnOwner,
+                isPausedOnPurpose: isPausedOnPurpose, now: now)
+            {
             case .active where !notified.contains(alert):
                 notified.insert(alert)
                 effects.append(.post(alert))
@@ -109,7 +129,7 @@ public struct IncidentReducer: Sendable, Codable, Equatable {
                 break
             }
         }
-        return effects + reduceNoContact(status)
+        return effects + reduceNoContact(status, isPausedOnPurpose: isPausedOnPurpose)
     }
 
     private enum Evidence {
@@ -120,7 +140,7 @@ public struct IncidentReducer: Sendable, Codable, Equatable {
 
     private func evaluate(
         _ alert: IncidentAlert, _ status: CaptureStatus, _ phoneFree: Int64?, _ settings: AlertSettings,
-        _ pagesWaitingOnOwner: Bool?, now: Date
+        _ pagesWaitingOnOwner: Bool?, isPausedOnPurpose: Bool, now: Date
     ) -> Evidence {
         let incidents = status.incidents
         switch alert {
@@ -148,7 +168,7 @@ public struct IncidentReducer: Sendable, Codable, Equatable {
         case .pendantStorageLow:
             guard settings.lowPendantStorage, let fraction = status.storage?.value.freeFraction else { break }
             let free = fraction * 100
-            if free < Double(settings.lowPendantStoragePercent) { return .active }
+            if free < Double(settings.lowPendantStoragePercent) { return isPausedOnPurpose ? .undetermined : .active }
             if free >= Double(settings.lowPendantStoragePercent + Self.rearmMargin) { return .recovered }
         case .batteryLow:
             // Live charging, or a level well above the threshold (charged away from the phone), re-arms it.
@@ -156,7 +176,7 @@ public struct IncidentReducer: Sendable, Codable, Equatable {
             if status.isChargingCurrent(now: now) || battery >= settings.lowBatteryPercent + Self.rearmMargin {
                 return .recovered
             }
-            if battery <= settings.lowBatteryPercent { return .active }
+            if battery <= settings.lowBatteryPercent { return isPausedOnPurpose ? .undetermined : .active }
         case .phoneStorageLow:
             guard let phoneFree else { break }
             if phoneFree < Self.phoneLowBelow { return .active }
@@ -168,9 +188,11 @@ public struct IncidentReducer: Sendable, Codable, Equatable {
         return .undetermined
     }
 
-    private mutating func reduceNoContact(_ status: CaptureStatus) -> [IncidentEffect] {
-        // Another app holds the Pendant: the owner chose that and the app says so. Don't count it down.
-        if case .busyElsewhere = status.connection {
+    private mutating func reduceNoContact(_ status: CaptureStatus, isPausedOnPurpose: Bool) -> [IncidentEffect] {
+        // Another app holds the Pendant, or he paused it on purpose: it records nothing, so don't count it down.
+        let isBusyElsewhere: Bool =
+            if case .busyElsewhere = status.connection { true } else { false }
+        if isBusyElsewhere || isPausedOnPurpose {
             guard noContactAnchor != nil else { return [] }
             noContactAnchor = nil
             return [.unschedule(.noContact)]

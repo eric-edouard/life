@@ -22,8 +22,8 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
     case accessGone
     // Something is being lost now.
     case backupStopped
-    /// A messaging app Life is signed out of, by its source and its name.
-    case signedOut(source: String, name: String)
+    /// A messaging app Life is signed out of, by its source and its name; `fromPhone`: a phone can sign it in again.
+    case signedOut(source: String, name: String, fromPhone: Bool = true)
     case pendantFull
     /// Any other computer step that worked and broke.
     case stepStopped(id: String, name: String, about: String?)
@@ -37,7 +37,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
         case .memoryAIStopped: "memoryAI"
         case .accessGone: "access"
         case .backupStopped: "backup"
-        case .signedOut(let source, _): "network:\(source)"
+        case .signedOut(let source, _, _): "network:\(source)"
         case .pendantFull: "pendantFull"
         case .stepStopped(let id, _, _): "step:\(id)"
         }
@@ -52,7 +52,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
         case .memoryAIStopped: "Memory AI"
         case .accessGone: "Access"
         case .backupStopped: "Backup"
-        case .signedOut(_, let name), .stepStopped(_, let name, _): name
+        case .signedOut(_, let name, _), .stepStopped(_, let name, _): name
         case .pendantFull: "Pendant"
         }
     }
@@ -98,7 +98,10 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
         }
         if isBackupStopped(view) { alerts.append(.backupStopped) }
         for app in on where app.isSignedOut && app.holds != nil {
-            if let source = app.network { alerts.append(.signedOut(source: source, name: app.name)) }
+            if let source = app.network {
+                alerts.append(
+                    .signedOut(source: source, name: app.name, fromPhone: app.canReconnectFromPhone == true))
+            }
         }
         if isPendantFull { alerts.append(.pendantFull) }
         let isGoogleGone = on.contains { $0.holds != nil && $0.isMissing("sign_in", with: "google") }
@@ -158,8 +161,8 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
 }
 
 extension Integration {
-    /// Signed out, and this phone can sign it in again.
-    var isSignedOut: Bool { needsSignIn == true && canReconnectFromPhone == true }
+    /// Signed out of its messaging network.
+    var isSignedOut: Bool { needsSignIn == true }
 
     fileprivate func isMissing(_ kind: String, with: String? = nil) -> Bool {
         requirements.contains { $0.kind == kind && $0.done == false && (with == nil || $0.with == with) }

@@ -33,6 +33,7 @@ import {
   parsePluginToolAnswer,
 } from "./contract";
 import { createSubprocessPlugin } from "./plugin-process";
+import { readPluginState } from "./plugin-state";
 
 export interface RegisteredPluginTool {
   description: string;
@@ -334,7 +335,9 @@ export async function loadPlugins(
   }
 
   let dirs: string[];
+  let disabled: Set<string>;
   try {
+    disabled = new Set(readPluginState(dir).disabled);
     const entries = readdirSync(dir, { withFileTypes: true }).toSorted((a, b) =>
       a.name.localeCompare(b.name)
     );
@@ -355,6 +358,12 @@ export async function loadPlugins(
   }
 
   for (const dirName of dirs) {
+    if (disabled.has(dirName)) {
+      const reason = "disabled";
+      log("plugins.skip", { dir: dirName, reason });
+      skipped.push({ dir: dirName, reason });
+      continue;
+    }
     try {
       loaded.push(await loadOnePlugin(dir, dirName));
     } catch (error) {

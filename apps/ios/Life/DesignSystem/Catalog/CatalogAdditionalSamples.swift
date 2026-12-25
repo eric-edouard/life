@@ -180,7 +180,7 @@ extension CatalogView {
                 OnboardingNoteCard(
                     icon: .shield,
                     title: "macbook-pro.local",
-                    message: "End-to-end encrypted.\nYour data stays on your computer."
+                    message: "End-to-end encrypted.\nYour memory is kept on your computer."
                 )
             },
             Sample("ComposerErrorCard") {

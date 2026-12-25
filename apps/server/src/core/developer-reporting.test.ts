@@ -28,6 +28,19 @@ describe("developer reporting", (): void => {
       ["watch.arrivals.voice", "voice_feed_failed"],
       ["watch.hear", "spoken_request_failed"],
       ["watch.hear_press", "pendant_press_failed"],
+      ["archive.whatsapp", "archive_failed"],
+      ["memory.day.today", "memory_failed"],
+      ["bridge.run", "bridge_failed"],
+      ["chat-sync.join", "chat_sync_failed"],
+      ["watch.translations.chat", "translation_failed"],
+      ["watch.today", "watch_failed"],
+      ["windows.tray", "windows_host_failed"],
+      ["windows-update.resume", "windows_host_failed"],
+      ["web-address.state", "web_address_failed"],
+      ["computer-screen.still", "computer_screen_failed"],
+      ["person-pictures.contacts", "person_pictures_failed"],
+      ["host-update.report", "host_update_failed"],
+      ["setup-reporting", "host_setup_failed"],
       ["watch.hear private", "run_error"],
       [{ private: true }, "run_error"],
     ] as const) {
@@ -188,13 +201,15 @@ describe("developer reporting", (): void => {
     ).toBe(false);
   });
 
-  it("only PostHog privacy fields, a random ID and fixed event categories cross the boundary", (): void => {
+  it("only PostHog privacy fields, a random ID, closed platform and fixed event categories cross the boundary", (): void => {
+    const hostPlatform = process.platform === "win32" ? "windows" : "macos";
     const common = Object.fromEntries([
       ["$app_version", "development"],
       ["distinct_id", id],
       ["$geoip_disable", true],
       ["$ip", "0.0.0.0"],
       ["$process_person_profile", false],
+      ["platform", hostPlatform],
     ]);
     expect(captureOf(usage, "life_asked", start)).toStrictEqual({
       event: "life_asked",
@@ -218,6 +233,78 @@ describe("developer reporting", (): void => {
         ],
       ])
     );
+  });
+
+  it("ui_failure is gated by diagnostics alone, preserves phone platform and Android builds, and rejects hostile payloads", (): void => {
+    const report = PhoneEvent.parse({
+      event: "ui_failure",
+      surface: "updates",
+      action: "retry",
+      attempt: 3,
+      prevSurface: "settings",
+      platform: "ios",
+      phoneBuild: "20261225.0900",
+    });
+    expect(captureOf(usage, report, start)).toBeUndefined();
+    expect(captureOf(errors, report, start - 1)).toBeUndefined();
+    expect(captureOf(errors, report, start)).toMatchObject({
+      event: "ui_failure",
+      properties: {
+        distinct_id: id,
+        surface: "updates",
+        action: "retry",
+        attempt: 3,
+        prevSurface: "settings",
+        platform: "ios",
+        phoneBuild: "20261225.0900",
+      },
+    });
+    // Android numeric VERSION_CODE build is accepted.
+    const androidReport = PhoneEvent.parse({
+      event: "ui_failure",
+      surface: "card_action",
+      action: "shown",
+      attempt: 1,
+      platform: "android",
+      phoneBuild: "10000001",
+    });
+    expect(captureOf(errors, androidReport, start)?.properties).toMatchObject({
+      platform: "android",
+      phoneBuild: "10000001",
+    });
+    // Older phone events without `platform` do not get stamped with host OS.
+    const legacyStep = PhoneEvent.parse({
+      event: "onboarding_step_done",
+      seconds: 5,
+      step: "pendant",
+    });
+    expect(
+      captureOf(usage, legacyStep, start)?.properties.platform
+    ).toBeUndefined();
+    // Diagnostic context preserves phone platform, build and httpStatus without leaking raw strings.
+    const withContext = captureOf(errors, "server_error", start, {
+      platform: "android",
+      phoneBuild: "10000001",
+      httpStatus: 503,
+    });
+    expect(withContext?.properties).toMatchObject({
+      platform: "android",
+      phoneBuild: "10000001",
+      httpStatus: 503,
+    });
+    // Hostile payloads are rejected.
+    for (const bad of [
+      { ...report, surface: "private_screen" },
+      { ...report, action: "clicked" },
+      { ...report, attempt: 0 },
+      { ...report, attempt: 21 },
+      { ...report, attempt: 1.5 },
+      { ...report, platform: "linux" },
+      { ...report, phoneBuild: "2026x1225" },
+      { ...report, message: "secret" },
+    ]) {
+      expect(PhoneEvent.safeParse(bad).success).toBe(false);
+    }
   });
 });
 

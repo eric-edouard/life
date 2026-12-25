@@ -107,15 +107,98 @@ public enum ContextMarkdown {
     /// Markdown starts a list right under a line of words only when it starts at 1, so `**Later**` then `4. Call` reads as
     /// one paragraph. The blank line such a list needs is added, and the text read again.
     private static func document(_ markdown: String) -> Document {
+        let written = withLostLines(markdown)
         // The agent's words as written: no smart quotes or dashes.
-        let read = Document(parsing: markdown, options: .disableSmartOpts)
-        var lines = markdown.split(omittingEmptySubsequences: false) { ["\n", "\r\n", "\r"].contains($0) }
+        let read = Document(parsing: written, options: .disableSmartOpts)
+        var lines = written.split(omittingEmptySubsequences: false) { ["\n", "\r\n", "\r"].contains($0) }
         let starts = continuationLines(read).filter {
             lines.indices.contains($0 - 1) && lines[$0 - 1].prefixMatch(of: #/ *[0-9]{1,3}[.)] +[^ ]/#) != nil
         }
         guard !starts.isEmpty else { return read }
         for line in starts.sorted(by: >) { lines.insert("", at: line - 1) }
         return Document(parsing: lines.joined(separator: "\n"), options: .disableSmartOpts)
+    }
+
+    /// `[Ana]: ok` reads as the address of a link named Ana, and is drawn nowhere. One no link opens by is words: its
+    /// bracket is escaped, so its line reads as written.
+    private static func withLostLines(_ markdown: String) -> String {
+        let read = Document(parsing: markdown, options: .disableSmartOpts)
+        let covered = coveredLeafLines(read)
+        var lines = markdown.split(omittingEmptySubsequences: false) { ["\n", "\r\n", "\r"].contains($0) }
+            .map(String.init)
+        var opened: Set<String>?
+        var names: Set<String>?
+        var changed = false
+        for index in lines.indices where !covered.contains(index + 1) {
+            let line = lines[index]
+            guard
+                let match = line.prefixMatch(
+                    of:
+                        #/^(?:[ \t]*>[ \t]?|[ \t]*(?:[-+*]|[0-9]{1,9}[.)])[ \t]+)*[ ]{0,3}(\[)([^\[\]\n]+)\]:[ \t]*(?:<([^>\n]*)>|(\S+))/#
+                )
+            else { continue }
+            let label = normalizedLabel(String(match.2))
+            let destination = String(match.3 ?? match.4 ?? "")
+            let usedDestinations =
+                opened
+                ?? {
+                    let found = usedLinkDestinations(read)
+                    opened = found
+                    return found
+                }()
+            let usedNames =
+                names
+                ?? {
+                    let found = referenceNames(in: markdown)
+                    names = found
+                    return found
+                }()
+            if !destination.isEmpty, usedDestinations.contains(destination), usedNames.contains(label),
+                ContextLink(destination: destination) != nil
+            {
+                continue
+            }
+            lines[index].insert("\\", at: match.1.startIndex)
+            changed = true
+        }
+        return changed ? lines.joined(separator: "\n") : markdown
+    }
+
+    /// Source lines (from 1) covered by a leaf block, so link-reference definitions swallowed outside them stand out.
+    private static func coveredLeafLines(_ markup: any Markup) -> Set<Int> {
+        var lines: Set<Int> = []
+        func walk(_ node: any Markup) {
+            switch node {
+            case is Paragraph, is Heading, is CodeBlock, is HTMLBlock, is Table, is ThematicBreak:
+                if let range = node.range {
+                    for line in range.lowerBound.line...range.upperBound.line { lines.insert(line) }
+                }
+            default:
+                for child in node.children { walk(child) }
+            }
+        }
+        walk(markup)
+        return lines
+    }
+
+    private static func usedLinkDestinations(_ markup: any Markup) -> Set<String> {
+        var found: Set<String> = []
+        func walk(_ node: any Markup) {
+            if let link = node as? Link, let destination = link.destination { found.insert(destination) }
+            if let image = node as? Image, let source = image.source { found.insert(source) }
+            for child in node.children { walk(child) }
+        }
+        walk(markup)
+        return found
+    }
+
+    private static func normalizedLabel(_ label: String) -> String {
+        label.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+    }
+
+    private static func referenceNames(in markdown: String) -> Set<String> {
+        Set(markdown.matches(of: #/\[([^\[\]]+)\](?!:)/#).map { normalizedLabel(String($0.1)) })
     }
 
     /// The source lines, from 1, that go on a paragraph begun on a line above.
@@ -293,7 +376,13 @@ public enum ContextMarkdown {
                 inner.link = image.source.flatMap { ContextLink(destination: $0) }
                 return [run(image.plainText.isEmpty ? image.source ?? "" : image.plainText, inner)]
             case let link as Link:
-                inner.link = link.destination.flatMap { ContextLink(destination: $0, words: link.plainText) }
+                let destination = link.destination
+                if link.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    guard let destination, !destination.isEmpty else { return [] }
+                    inner.link = ContextLink(destination: destination, words: destination)
+                    return [run(destination, inner)]
+                }
+                inner.link = destination.flatMap { ContextLink(destination: $0, words: link.plainText) }
             case is Strong: inner.isBold = true
             case is Emphasis: inner.isItalic = true
             case is Strikethrough: inner.isStrikethrough = true

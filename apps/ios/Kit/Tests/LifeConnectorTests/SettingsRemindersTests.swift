@@ -174,6 +174,19 @@ private func repairs(_ reads: [(day: Int, SolvedNow.Standing?)], _ calendar: Cal
     #expect(defaults.string(forKey: SettingsRepairs.key) == nil)
 }
 
+@Test func anotherComputerStartsWithNoReminders() throws {
+    let suite = "settings.reminders.tests"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var reminders = SettingsReminders()
+    reminders.putAway("backup", .never, now: .now)
+    defaults.set(reminders.rawValue, forKey: SettingsReminders.key)
+    SettingsReminders.startOver(in: defaults)
+    #expect(defaults.string(forKey: SettingsReminders.key) == nil)
+    let after = defaults.string(forKey: SettingsReminders.key).flatMap(SettingsReminders.init) ?? SettingsReminders()
+    #expect(!after.isAway("backup", now: .now))
+}
+
 @Test func whatComesAndGoesByItselfWasNeverFixed() {
     let used = SettingsAlert.memoryAIStopped(.usedUp(name: "Claude", until: .distantFuture))
     var repairs = SettingsRepairs()

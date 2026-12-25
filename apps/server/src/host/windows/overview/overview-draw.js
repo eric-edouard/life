@@ -231,4 +231,50 @@ export const closeButton = (label, press) =>
     glyph("close", 14)
   );
 
+/** @type {Map<string, number>} */
+const uiFailureAttempts = new Map();
+/** @type {string | undefined} */
+let lastUiSurface;
+
+/**
+ * Best-effort post-setup UI failure/retry telemetry (`POST /ui-failure` -> PostHog EU under Share error reports).
+ * Never throws or blocks UI; caps attempts at 20 per surface until `clearUiFailure`.
+ * @param {string} surface
+ * @param {"shown" | "retry"} action
+ */
+export function reportUiFailure(surface, action) {
+  const key = sessionStorage.getItem("key") ?? "";
+  if (key === "") {
+    return;
+  }
+  const prevSurface =
+    lastUiSurface && lastUiSurface !== surface ? lastUiSurface : undefined;
+  lastUiSurface = surface;
+  const current = uiFailureAttempts.get(surface) ?? 0;
+  const attempt =
+    action === "retry" ? Math.min(20, current + 1) : Math.max(1, current);
+  if (action === "retry") {
+    uiFailureAttempts.set(surface, attempt);
+  }
+  void fetch("/ui-failure", {
+    body: JSON.stringify({
+      action,
+      attempt,
+      event: "ui_failure",
+      ...(prevSurface ? { prevSurface } : {}),
+      surface,
+    }),
+    headers: {
+      authorization: `Bearer ${key}`,
+      "content-type": "application/json",
+    },
+    method: "POST",
+  }).catch(() => {});
+}
+
+/** @param {string} surface */
+export function clearUiFailure(surface) {
+  uiFailureAttempts.delete(surface);
+}
+
 export default null;

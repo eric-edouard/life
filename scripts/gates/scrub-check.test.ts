@@ -5,8 +5,10 @@ import { join } from "node:path";
 import { testWorkspace } from "../shared/test-workspace";
 import {
   credentialLines,
+  homePathPatternOf,
   maskCredentials,
   readCredentialFiles,
+  readHomePathFiles,
 } from "./scrub-check";
 
 // Built at run time, so this file never holds a credential-shaped string itself.
@@ -114,4 +116,30 @@ it("script-credentials-split-chunks-masked: every split and unterminated tail is
   expect(maskCredentials(`${begin}\nsecret-body\n${end}`)).toBe("[credential]");
   expect(output).not.toContain("secret-body");
   expect(output).toEndWith("safe\n");
+});
+
+it("scrub catches the owner's home path in tracked files without flagging infrastructure domains or CI runners (#2862)", () => {
+  using ws = testWorkspace();
+  const dir = ws.path;
+  const git = (...args: string[]) =>
+    Bun.spawnSync(["git", ...args], { cwd: dir });
+  git("init", "-q");
+  writeFileSync(
+    join(dir, "leaked-mac.md"),
+    "Run /Users/madeupowner/Work/life/tools/heavy.sh\n"
+  );
+  writeFileSync(
+    join(dir, "leaked-win.md"),
+    "Path C:\\Users\\madeupowner\\Life\n"
+  );
+  writeFileSync(
+    join(dir, "clean-domain.md"),
+    "Package com.madeupowner.life and feedback@madeupowner.com\n"
+  );
+  git("add", ".");
+  expect(
+    readHomePathFiles(["."], dir, undefined, "/Users/madeupowner")
+  ).toStrictEqual(["leaked-mac.md", "leaked-win.md"]);
+  expect(homePathPatternOf("/Users/runner")).toBeUndefined();
+  expect(homePathPatternOf("/home/runner")).toBeUndefined();
 });

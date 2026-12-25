@@ -1,6 +1,6 @@
 import pageNow from "../page-clock.js";
 import { createActivity } from "./overview-activity.js";
-import { chip, h } from "./overview-draw.js";
+import { chip, clearUiFailure, h, reportUiFailure } from "./overview-draw.js";
 import { createMap } from "./overview-map.js";
 import { askFirst, controlOf, detailOf, importOf } from "./overview-panel.js";
 import {
@@ -166,6 +166,11 @@ function drawNow() {
   home.hidden = said !== undefined || isActivity || isSettings;
   if (JSON.stringify(said) !== noticeSeen) {
     noticeSeen = JSON.stringify(said);
+    if (said?.retry === true) {
+      reportUiFailure("host_start", "shown");
+    } else if (said === undefined) {
+      clearUiFailure("host_start");
+    }
     notice.replaceChildren(
       ...(said
         ? [
@@ -179,6 +184,7 @@ function drawNow() {
                     {
                       class: "cream",
                       click: () => {
+                        reportUiFailure("host_start", "retry");
                         failures = 0;
                         void read();
                       },

@@ -655,6 +655,29 @@ an update not taken or stuck. Failures are `$exception_fingerprint` (Share error
 `host_update_rolled_back`, `host_update_needs_help` and `host_migration_failed`. The steps are read each minute, so a
 quick one can be missed. The two switches have different IDs: never join them.
 
+## UI failure states and stuck retry loops
+
+Under Share error reports, post-setup failure states and "Try again" clicks emit `ui_failure` with `surface`, `action`
+(`shown` or `retry`), `attempt` (`1`–`20`), optional `prevSurface`, `platform` (`ios`, `android`, `macos`, `windows`),
+and optional numeric `phoneBuild`. An `attempt >= 2` flags a user stuck in a retry loop:
+
+```sql
+SELECT
+  properties.platform AS platform,
+  properties.surface AS surface,
+  properties.prevSurface AS prev_surface,
+  max(toInt(properties.attempt)) AS max_attempt,
+  count() AS events,
+  uniq(distinct_id) AS installs,
+  max(timestamp) AS last_seen
+FROM events
+WHERE event = 'ui_failure'
+  AND toInt(properties.attempt) >= 2
+  AND timestamp > now() - INTERVAL 7 DAY
+GROUP BY platform, surface, prev_surface
+ORDER BY installs DESC, max_attempt DESC
+```
+
 ## Audits
 
 When the owner says something didn't work, the agent takes it in and a Claude session audits it. An audit changes no

@@ -136,4 +136,64 @@ private let t0 = Date(timeIntervalSince1970: 1_750_000_000)
         #expect(reducer.reduce(busy, phoneFreeBytes: nil) == [.unschedule(.noContact)])
         #expect(reducer.reduce(busy, phoneFreeBytes: nil).isEmpty)
     }
+
+    @Test func aPendantHePausedIsNeverMissed() {
+        var reducer = IncidentReducer()
+        let day = IncidentReducer.noContactAfter
+        let recording = status {
+            $0.lastContact = t0
+            $0.recording = .recording(confirmedAt: t0)
+        }
+        #expect(
+            reducer.reduce(recording, phoneFreeBytes: nil, now: t0) == [
+                .clear(.noContact), .schedule(.noContact, at: t0 + day),
+            ])
+        // Paused on purpose: unschedules noContact and stays quiet about low battery and low storage too.
+        let paused = status {
+            $0.lastContact = t0 + 60
+            $0.recording = .paused(confirmedAt: t0 + 60)
+            $0.batteryPercent = Observed(10, at: t0 + 60)
+            $0.storage = Observed(
+                StorageState(oldestPage: 0, newestPage: 0, session: 1, freePages: 1, totalPages: 100), at: t0 + 60)
+        }
+        #expect(reducer.reduce(paused, phoneFreeBytes: nil, now: t0 + 60) == [.unschedule(.noContact)])
+        // Later contact while still paused schedules nothing.
+        let laterPaused = status {
+            $0.lastContact = t0 + 3600
+            $0.lastKnownRecording = Observed(.paused, at: t0 + 60)
+            $0.batteryPercent = Observed(10, at: t0 + 3600)
+        }
+        #expect(reducer.reduce(laterPaused, phoneFreeBytes: nil, now: t0 + 3600).isEmpty)
+        // Resumed: starts counting noContact again.
+        let resumed = status {
+            $0.lastContact = t0 + 7200
+            $0.recording = .recording(confirmedAt: t0 + 7200)
+        }
+        #expect(
+            reducer.reduce(resumed, phoneFreeBytes: nil, now: t0 + 7200) == [
+                .clear(.noContact), .schedule(.noContact, at: t0 + 7200 + day),
+            ])
+    }
+
+    @Test func oneThatStoppedByItselfIsStillMissed() {
+        var reducer = IncidentReducer()
+        let day = IncidentReducer.noContactAfter
+        let stopped = status {
+            $0.lastContact = t0
+            $0.lastKnownRecording = Observed(.paused, at: t0)
+            $0.incidents = [.recordingStoppedUnexpectedly]
+        }
+        let effects = reducer.reduce(stopped, phoneFreeBytes: nil, now: t0)
+        #expect(effects.contains(.post(.recordingStopped)))
+        #expect(effects.contains(.schedule(.noContact, at: t0 + day)))
+        // On a later snapshot after relaunch (incidents empty, still paused): still missed because it stopped by itself.
+        let later = status {
+            $0.lastContact = t0 + IncidentReducer.rescheduleStep
+            $0.lastKnownRecording = Observed(.paused, at: t0)
+        }
+        #expect(
+            reducer.reduce(later, phoneFreeBytes: nil, now: t0 + IncidentReducer.rescheduleStep) == [
+                .schedule(.noContact, at: t0 + IncidentReducer.rescheduleStep + day)
+            ])
+    }
 }

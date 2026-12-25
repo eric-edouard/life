@@ -177,7 +177,9 @@ export const hostZones = (): Zone[] => [
     [`${HOST_DIR}${folder}/**`],
     [
       ...HOST_OUTSIDE,
-      ...(folder === "search" || folder === "http" ? ["plugins"] : []),
+      ...(folder === "search" || folder === "commands" || folder === "http"
+        ? ["plugins"]
+        : []),
       ...HOST_FOLDERS.slice(0, at)
         .filter((below) => HOST_KEPT_FROM[folder]?.includes(below) !== true)
         .map(hostZoneOf),

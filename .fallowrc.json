@@ -3187,6 +3187,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "plugins",
           "host-platform",
           "host-health",
           "host-open-requests",

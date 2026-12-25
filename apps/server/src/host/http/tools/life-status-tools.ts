@@ -61,7 +61,7 @@ export const LIFE_STATUS_TOOLS = [
     access: "read",
     input: z.object({
       about: optionalFilter.describe(
-        "person:<id>, area:<id>, project:<id> or task:<id> (one ask and, before 2 Nov 2026, its agent's updates and replies)"
+        "person:<id>, area:<id>, project:<id> or task:<id>"
       ),
       run: optionalFilter.describe("A run id"),
       since: optionalFilter.describe("Recorded at or after (ISO)"),
@@ -136,6 +136,7 @@ export const LIFE_STATUS_TOOLS = [
     }),
     isHisOnly: true,
     name: "read_hey_life_request_end",
+    phoneOnly: true,
     run: async ({ lines }, caller) => {
       if (caller.isHisPhone !== true) {
         throw notDone(

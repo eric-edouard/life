@@ -80,7 +80,7 @@ struct AIUsagePage: View {
             if let paused = AccountShare.paused(shares, in: overview) {
                 Text(paused).font(.titleLight).foregroundStyle(Palette.fg).fixedSize(horizontal: false, vertical: true)
             }
-            if let offer = AccountShare.offer(shares, in: overview, choices: choices) {
+            if let offer = AccountShare.offer(shares, in: overview, choices: choices, spending: spending) {
                 ActionPill(isCompact: false, title: "Use \(offer.name)", isBusy: agents.isBusy) {
                     agents.use(AISelection.account(offer.id), named: offer.name, life: life, door: door)
                 }

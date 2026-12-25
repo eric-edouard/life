@@ -475,4 +475,25 @@ describe("option-role-matches-kit: payment preview and wire", () => {
     };
     expect(requestShownOf(ask, draft, "tap")).toContain("Work-mail");
   });
+
+  it("renders a group whose size could not be read (people: 1) as (Group) rather than (1 people)", () => {
+    const ask = baseAsk({
+      options: [{ id: "send", label: "Send", outgoing: true }],
+    });
+    const baseDraft = {
+      channel: "whatsapp",
+      styleDigest: "none",
+      text: "On my way.",
+      to: "Kit",
+    };
+    expect(requestShownOf(ask, { ...baseDraft, people: 1 }, "tap")).toContain(
+      "Draft to Kit (Group) on whatsapp:"
+    );
+    expect(requestShownOf(ask, { ...baseDraft, people: 4 }, "tap")).toContain(
+      "Draft to Kit (4 people) on whatsapp:"
+    );
+    expect(requestShownOf(ask, baseDraft, "tap")).toContain(
+      "Draft to Kit on whatsapp:"
+    );
+  });
 });

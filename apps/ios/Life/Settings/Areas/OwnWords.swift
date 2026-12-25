@@ -88,8 +88,8 @@ struct OwnWordsSheet: View {
             close()
             return
         }
-        if let line = own.line, line.effect != nil {
-            // Its effect was read from the old words, so only Life can say what the new ones do.
+        if let line = own.line, line.effect != nil || line.until != nil {
+            // Its effect or end was read from the old words, so only Life can say what the new ones mean.
             let screen = MainSessionScreen(
                 open: "settings/\(line.isException ? "interruptions" : "automation")", tab: "settings")
             guard thread.ask("Change “\(line.ownWords)” to “\(said)”", screen: screen) != nil else { return }
@@ -97,7 +97,6 @@ struct OwnWordsSheet: View {
             door.closeAll(in: .life)
             return
         }
-        // New words may mean another time: the old end never carries over.
         let request = InstructionRequest(
             scope: own.scope?.scope ?? own.line?.scope ?? "everything",
             about: own.line?.about ?? own.scope?.scope ?? "all", text: said, said: said, effect: nil,

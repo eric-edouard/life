@@ -613,6 +613,31 @@ test("an unsettled add holds only its own title, only until an outcome line or t
   ).toBeUndefined();
 });
 
+test("non-Latin to-do titles (Thai, etc.) are not refused as duplicates of each other, while exact repeats are (#4965)", () => {
+  const open = [{ target: "reminder:1", title: "ซื้อนม" }];
+  expect(duplicateOf({ kind: "add", title: "โทรหาหมอ" }, open)).toBeUndefined();
+  expect(duplicateOf({ kind: "add", title: "ซื้อนม" }, open)).toBe("reminder:1");
+  const at = "2026-12-19T10:00:00.000Z";
+  const intent = {
+    ...line("add", "reminder:new", "connector:thai", at),
+    after: { title: "ซื้อนม" },
+    result: "intent" as const,
+  };
+  expect(
+    unsettledAddOf([intent], "โทรหาหมอ", "2026-12-19T10:05:00.000Z")
+  ).toBeUndefined();
+  expect(unsettledAddOf([intent], "ซื้อนม", "2026-12-19T10:05:00.000Z")).toBe(
+    intent
+  );
+  // Two different Thai titles requested in the same ref must not share an entry id; Latin ids stay unchanged.
+  expect(entryId("session:1", "add", "ซื้อนม")).not.toBe(
+    entryId("session:1", "add", "โทรหาหมอ")
+  );
+  expect(entryId("session:1", "add", "Call Noa")).toBe(
+    entryId("session:1", "add", "call noa!")
+  );
+});
+
 for (const prefix of ["reminder", "gtask"]) {
   test(`${prefix}: an unanswered automatic add suspends its grant without losing its day or observation`, () => {
     const ref = "obs_000000000009";

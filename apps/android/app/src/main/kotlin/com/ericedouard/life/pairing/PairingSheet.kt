@@ -95,7 +95,7 @@ private fun Offer(status: PairingStatus, offer: PairOffer, model: PairingModel, 
     )
     if (offer.phase == PairOffer.Phase.Confirming) {
         Panel { offer.halves.forEach { Line(it.title, brand.ai, offer.address(it)) } }
-        if (offer.isEncryptedLink) BasicText("End-to-end encrypted. Your data stays on your computer.", style = small(brand.muted))
+        if (offer.isEncryptedLink) BasicText("End-to-end encrypted. Your memory is kept on your computer.", style = small(brand.muted))
         val replaced = offer.halves.mapNotNull { half -> before.of(half)?.let { "${half.title} at $it" } ?: half.title.takeIf { half in before.unread } }
         if (replaced.isNotEmpty()) {
             val moved = if (offer.isElsewhere) " Pair only if it moved to the address above." else ""

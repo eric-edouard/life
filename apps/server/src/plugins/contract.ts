@@ -96,12 +96,17 @@ const PluginToolParamSchema = z
   })
   .strict();
 
+const FORBIDDEN_PARAM_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 export const PluginToolMetaSchema = z
   .object({
     description: z.string().min(1).max(600),
     input: z
       .record(
-        z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/),
+        z
+          .string()
+          .regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/)
+          .refine((k) => !FORBIDDEN_PARAM_KEYS.has(k), "reserved param name"),
         PluginToolParamSchema
       )
       .optional(),

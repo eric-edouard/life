@@ -113,6 +113,7 @@ struct DayFinale: View {
             LinkPicture(state: isTrying ? .going : .apart)
         } foot: {
             DayButton(title: "Try again", isBusy: isTrying) {
+                onboarding.reporter.uiFailure("onboarding", action: "retry")
                 isTrying = true
                 Task {
                     await onboarding.rereadComputer()

@@ -182,11 +182,17 @@ data class CardPage(val ref: String) : Page {
                     }
                     CardLoadPhase.OutOfReach -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         QuietNote("Your computer isn’t answering right now.")
-                        Pill("Try again", primary = false) { app.refresh() }
+                        Pill("Try again", primary = false) {
+                            app.store.reportUiFailure("card_action", "retry")
+                            app.refresh()
+                        }
                     }
                     is CardLoadPhase.Failed -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         QuietNote(phase.reason)
-                        Pill("Try again", primary = false) { app.refresh() }
+                        Pill("Try again", primary = false) {
+                            app.store.reportUiFailure("card_action", "retry")
+                            app.refresh()
+                        }
                     }
                     CardLoadPhase.NotFound -> Evidence(app, activeRef)
                     is CardLoadPhase.Ask -> {

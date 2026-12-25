@@ -265,7 +265,8 @@ export async function endByHisWord(
   card?: Pick<
     Extract<Correction, { kind: "move-ended" }>,
     "context" | "ref" | "said" | "title" | "wordsReadAt"
-  >
+  >,
+  said?: string
 ) {
   const items = open.filter((s) => s.kind === "todo_item").map((s) => s.ref);
   const observations = open
@@ -290,7 +291,7 @@ export async function endByHisWord(
   // The close, then at once (no other write between) what it closed, for his Undo (`moveEndToUndoOf`, #2479): a failure
   // before leaves the log open; `outdated` goes before both, since one after `move-ended` settles it.
   const stored = matterId
-    ? storedEndOf(matterId, open, isDropped, closeWhole)
+    ? storedEndOf(matterId, open, isDropped, closeWhole, said)
     : undefined;
   // A Drop of items his list app can't put back (Google Tasks) has no Undo: none is offered.
   const isUndoable = !(isDropped && items.length > 0 && !canRestoreTodoItems());
@@ -320,14 +321,20 @@ function storedEndOf(
   matterId: string,
   open: readonly MatterStepNow[],
   isDropped: boolean,
-  closeWhole: boolean
+  closeWhole: boolean,
+  said?: string
 ): { now: MatterNow; eventId?: string } | undefined {
   const done = closeWhole
-    ? recordMatterControl(matterId, { kind: isDropped ? "dismiss" : "handled" })
+    ? recordMatterControl(
+        matterId,
+        { kind: isDropped ? "dismiss" : "handled" },
+        { said }
+      )
     : endMatterSteps(
         matterId,
         open.map((s) => s.ref),
-        isDropped
+        isDropped,
+        { said }
       );
   return done?.isWritten ? done : undefined;
 }
@@ -545,12 +552,16 @@ export async function correctMatter(
       "recorded",
     ],
   });
+  const hisWords = typeof said.note === "string" ? said.note : undefined;
   const written = await endByHisWord(
     open,
-    typeof said.note === "string" ? said.note : undefined,
+    hisWords,
     (done, of, key) => report({ done, key, of, step: closedStepOf(isDropped) }),
     isDropped,
-    v.id
+    v.id,
+    true,
+    undefined,
+    hisWords
   );
   report({ step: "recorded" });
   return written;

@@ -52,7 +52,7 @@ export const EVENT_TOOLS = [
         `request you asked) and \`${OWNER_REQUEST_LAPSED}\` (one that lapsed unanswered), from the cursor \`submit_request_for_owner\` returned. Poll again from the returned \`cursor\` while \`hasMore\`, else after \`nextPollMs\`.`,
       ].join(" "),
     ],
-    surfaces: ["connector", "reads"],
+    surfaces: ["connector"],
   }),
 ];
 

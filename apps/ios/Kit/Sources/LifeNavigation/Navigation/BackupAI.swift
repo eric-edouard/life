@@ -61,7 +61,7 @@ public struct BackupAI: Sendable, Equatable {
         guard let usual = ask.instanceId else { return .noAccount }
         if ask.source == .custom || ask.source == .handOver { return .ownAI }
         if usual == backup { return .sameAccount }
-        let isFirst = backup == "claudeAgent" || backup == "codex"
+        let isFirst = backup == "claudeAgent" || backup == "codex" || backup == "pi"
         return ask.source == .inheritedSetup && !isFirst ? .fromSetup : nil
     }
 
@@ -88,7 +88,8 @@ public struct BackupAI: Sendable, Equatable {
         case .noAccount: return "Ask Life has no AI yet, so nobody takes over."
         case .ownAI: return "Ask Life has an AI of its own, so it waits when \(who) is used up."
         case .fromSetup where account != nil:
-            return "\(waits) Only your first Claude or ChatGPT account can take over until you choose an Agent AI."
+            return
+                "\(waits) Only your primary Claude, ChatGPT or OpenRouter account can take over until you choose an Agent AI."
         case .sameAccount: return "\(waits) Your backup is on the same account."
         case .fromSetup, nil:
             guard let account else { return waits }

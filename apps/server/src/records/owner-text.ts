@@ -1,9 +1,10 @@
+const LINE_END = /\r?\n/;
 /** The first paragraph of truth/me.md, under `# Me` (none when a `#` heading comes first). */
-export const ABOUT = /^# Me\n\n((?!#)[^\n]+(?:\n(?!#)[^\n]+)*)/;
+export const ABOUT = /^# Me\r?\n\r?\n((?!#)[^\r\n]+(?:\r?\n(?!#)[^\r\n]+)*)/;
 /** The projects a goal serves: the ids in backticks it names. */
 const PROJECT_ID = /`([a-z0-9-]+)`/g;
-/** Where a numbered goal starts. */
-const GOAL_START = /^\d+\.\s/m;
+/** Where a numbered goal starts (requires non-empty text on the same line, never a bare `1.`). */
+const GOAL_START = /^\d+\.[ \t]+(?=\S)/m;
 /** A bracket holding only project ids, with the space before it: "(`shop`, `farm`)". */
 const ID_BRACKET = /\s*\((?:\s*`[a-z0-9-]+`\s*,?)+\)/g;
 const SPACES = /\s+/g;
@@ -17,7 +18,7 @@ export interface OwnerText {
 }
 
 export const parseOwnerText = (text: string): OwnerText => ({
-  about: ABOUT.exec(text)?.[1]?.replaceAll("\n", " "),
+  about: ABOUT.exec(text)?.[1]?.replaceAll(/\r?\n/g, " "),
   goals: sectionText(text, "Goals"),
   mayKeep: sectionText(text, "What Life may keep") || undefined,
   text,
@@ -25,7 +26,8 @@ export const parseOwnerText = (text: string): OwnerText => ({
 
 /** Where `## heading` is in me.md's lines: its line to the next `## ` (or the end), trailing blanks trimmed. */
 export function ownerSection(lines: string[], heading: string) {
-  const at = lines.indexOf(`## ${heading}`);
+  const target = `## ${heading}`;
+  const at = lines.findIndex((l) => l.replace(/\r$/, "") === target);
   if (at === -1) {
     return;
   }
@@ -38,7 +40,7 @@ export function ownerSection(lines: string[], heading: string) {
 }
 
 function sectionText(text: string, heading: string) {
-  const lines = text.split("\n");
+  const lines = text.split(LINE_END);
   const section = ownerSection(lines, heading);
   return section && section.at < lines.length - 1
     ? lines
@@ -90,6 +92,21 @@ export const goalsOf = (goals = "") =>
     .split(GOAL_START)
     .slice(1)
     .map((g) => ({ projects: projectsIn(g), text: goalWordsOf(g) }));
+
+/** Each goal in `## Goals` with its own first line apart from any notes under it (for Settings editing). */
+export const goalPartsOf = (goals = "") =>
+  goals
+    .split(GOAL_START)
+    .slice(1)
+    .map((g) => {
+      const [first = "", ...rest] = g.split(LINE_END);
+      const notes = goalWordsOf(rest.join("\n"));
+      return {
+        ...(notes ? { notes } : {}),
+        projects: projectsIn(g),
+        text: goalWordsOf(first),
+      };
+    });
 
 /** The project ids each of his goals names, in his order: what ranks an open item by the first goal it serves. */
 export const goalProjects = (goals = "") =>

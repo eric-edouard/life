@@ -55,11 +55,7 @@ export interface ChannelEvent {
   /** A payment's payee as the bank names it, whole: read on the Mac to see a card paid (`host/owner-requests/done-seen.ts`), never handed to an agent. */
   payee?: string;
   payload: Record<string, unknown>;
-  /**
-   * What a matter cites and its agent opens, when that isn't the event's id: a conversation's first turn. It was the id
-   * until 23 Dec 2026, so who remembers it heard that conversation. Those checks (`isNew`, `canMatchWatch`, `pollChannels`)
-   * can go once every install has run this for `VOICE_BACK`.
-   */
+  /** What a matter cites and its agent opens, when that isn't the event's id: a conversation's first turn. */
   ref?: string;
 }
 

@@ -185,6 +185,29 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
         ].compactMap(\.self)
     }
 
+    /// What Microsoft gets, then what it never does. A cloud choice for transcripts takes chat voice notes too.
+    public static func microsoftShared(in view: SettingsView) -> (received: [String], notShared: String) {
+        let transcriber = view.setting("voice.transcriber").flatMap { $0.isUnavailable ? nil : $0.value.text }
+        let hearsChats = transcriber == "mai" || transcriber == "hybrid"
+        let received =
+            speechShared(in: view)
+            + (hearsChats ? ["Voice messages in your chats"] : [])
+            + ["Your custom words, so names are spelled right"]
+        return (received, hearsChats ? "Your written messages and notes" : "Your messages and notes")
+    }
+
+    /// What the memory's AI gets of the phone's health and photos, for the sources that are on: never an image.
+    public static func memoryFromPhone(in view: SettingsView) -> String? {
+        guard let setting = view.setting("sources"), !setting.isUnavailable else { return nil }
+        let on = Set(setting.value.items.compactMap(\.text))
+        switch (on.contains("apple-health"), on.contains("photos")) {
+        case (true, true): return "Sleep and workouts, and your photos’ places, dates, words and names"
+        case (true, false): return "Sleep and workouts"
+        case (false, true): return "Your photos’ places, dates, words and names"
+        case (false, false): return nil
+        }
+    }
+
     private static func ai(_ overview: AIAccountsOverview) -> [DataRecipient] {
         var merged: [(id: String, name: String, jobs: [AccountShare.Job])] = []
         for share in AccountShare.of(overview, spending: nil) {

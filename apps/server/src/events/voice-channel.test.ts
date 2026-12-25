@@ -227,9 +227,6 @@ test("conversation.recorded on the connector: a closed conversation with the wor
     const longer = await poll(grown.cursor);
     expect(longer.events).toMatchObject([{ data: { until: at(40) } }]);
     expect((await poll(longer.cursor)).events).toEqual([]);
-    // Heard before ids held the end: its bare turn is remembered.
-    const old = encode({ seen: { [`j1:0@${at(10)}`]: at(20) }, since: START });
-    expect((await poll(old)).events).toEqual([]);
   } finally {
     setSettings(before);
   }

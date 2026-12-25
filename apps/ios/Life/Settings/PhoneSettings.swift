@@ -13,8 +13,6 @@ import SwiftUI
     /// The keys whose picks made on the phone before Life held them went up, each once: a key Life holds later
     /// goes up on its own.
     private static let movedKeysKey = "phoneSettingsMovedKeys"
-    /// Set by the builds that moved every key but how the chat list groups chats at once.
-    private static let firstMoveKey = "phoneSettingsMoved"
     /// His "no pendant" pick Life hasn't taken yet (it was out of reach): it goes again, never overwritten by a read.
     private static let noPendantUnsentKey = "noPendantUnsent"
 
@@ -42,9 +40,7 @@ import SwiftUI
     }
 
     private static var storedMoved: Set<String> {
-        if let keys = UserDefaults.standard.stringArray(forKey: movedKeysKey) { return Set(keys) }
-        let first = Set(PhoneSettingValues.keys).subtracting(["phone.messagingRows"])
-        return UserDefaults.standard.bool(forKey: firstMoveKey) ? first : []
+        Set(UserDefaults.standard.stringArray(forKey: movedKeysKey) ?? [])
     }
 
     /// His "By person" or "By app" in the chat list: shown at once and written to Life; refused, the list goes back and

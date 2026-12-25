@@ -13,10 +13,14 @@ struct AgentsPage: View {
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let lines = agentsRead.value.map(inOrder)
-        SettingsPageScaffold(title: "Agents", question: lines.flatMap(AgentLine.atWork), ask: .automation) {
+        let read = agentsRead.value
+        let isServed = read?.isServed ?? true
+        let lines = read.map(inOrder)
+        SettingsPageScaffold(
+            title: "Agents", question: isServed ? lines.flatMap(AgentLine.atWork) : nil, ask: .automation
+        ) {
             if let lines {
-                AgentRows(lines: lines) {
+                AgentRows(lines: lines, isServed: isServed) {
                     door.open(.aiSheet(.agent($0)), zoom: .system)
                 } ask: {
                     door.open(.settingsAsk(.automation), zoom: .system)
@@ -115,11 +119,16 @@ struct AgentDisc: View {
 
 private struct AgentRows: View {
     let lines: [AgentLine]
+    var isServed = true
     let open: (String) -> Void
     let ask: () -> Void
 
     var body: some View {
-        if lines.isEmpty { empty }
+        if !isServed {
+            SettingsFailure(text: "Life isn’t running your agents.")
+        } else if lines.isEmpty {
+            empty
+        }
         VStack(spacing: Metrics.Spacing.compact) {
             ForEach(lines) { line in
                 Button {

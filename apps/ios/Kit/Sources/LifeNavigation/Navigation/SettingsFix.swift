@@ -56,8 +56,10 @@ extension SettingsAlert {
         case .memoryAIStopped(.other): SettingsFix("Fix Memory AI", .page(.ai(.memory)))
         case .accessGone: SettingsFix("Allow it again", .computerStep(Self.fullDiskAccess))
         case .backupStopped: SettingsFix("Fix backup", .computerStep(FinishStep.backup.rawValue))
-        case .signedOut(let source, let name):
-            SettingsFix("Sign in", .page(.reconnectNetwork(source: source, label: name)))
+        case .signedOut(let source, let name, let fromPhone):
+            fromPhone
+                ? SettingsFix("Sign in", .page(.reconnectNetwork(source: source, label: name)))
+                : SettingsFix("Open", .page(.messagingNetworks))
         case .pendantFull: SettingsFix("Sync now", .syncPendant)
         case .stepStopped(let id, _, _):
             SettingsFix("Fix it", ListedSetupStep.landing(of: id, macStep: nil) ?? .computerStep(id))

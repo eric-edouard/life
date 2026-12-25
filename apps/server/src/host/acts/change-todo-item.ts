@@ -12,7 +12,7 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { TimedOut } from "../../core/proc";
 import { mayHaveHappened } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
-import { normalize } from "../../memory/identity/party";
+import { nameKey, normalize } from "../../memory/identity/party";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { endStepsOnRecords } from "../../memory/matters/matter-controls";
 import { LEDGER } from "../../memory/store/memory-paths";
@@ -47,7 +47,7 @@ import { actFailedReport, sendReport } from "../outputs/report";
 // connector) decide that he asked.
 
 export const entryId = (ref: string, kind: string, title: string) =>
-  `entry_${digest("sha1", `${ref}|${kind}|${normalize(title)}`, 12)}`;
+  `entry_${digest("sha1", `${ref}|${kind}|${normalize(title) || nameKey(title)}`, 12)}`;
 
 /** What a client passes (a Claude session through the CLI, a chat through the connector): a change, his words that asked for it, and why. */
 export const AskedChange = Change.extend({
@@ -69,7 +69,7 @@ export function duplicateOf(
   open: { target: string; title: string }[]
 ) {
   return c.kind === "add"
-    ? open.find((r) => normalize(r.title) === normalize(c.title))?.target
+    ? open.find((r) => nameKey(r.title) === nameKey(c.title))?.target
     : undefined;
 }
 
@@ -94,7 +94,7 @@ export function unsettledAddOf(
       l.kind === "add" &&
       l.result === "intent" &&
       !settled.has(l.id) &&
-      normalize(String(l.after.title ?? "")) === normalize(title) &&
+      nameKey(String(l.after.title ?? "")) === nameKey(title) &&
       Date.parse(now) - Date.parse(l.at) < UNSETTLED_ADD_HOLD_MS
   );
 }

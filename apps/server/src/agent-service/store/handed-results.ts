@@ -363,7 +363,7 @@ export function takeHandedResults(
   const given = unread.length > 0 ? unread : came.slice(-1);
   for (const { entry, result } of given) {
     const { at, isFailure, text } = result;
-    taken.set(at, { entry, isFailure, text });
+    taken.set(`${at}\0${text}`, { entry, isFailure, text });
   }
   return [...taken.values()];
 }
