@@ -143,7 +143,6 @@ const BASELINE: Record<string, Record<string, number>> = {
     "apps/server/src/agent-service/assignments/packet-records.ts": 3,
   },
   "apps/server/src/agent-service/owner-requests:agentQuestionsNow": {
-    "apps/server/src/agent-service/owner-requests/answer-poll.ts": 1,
     "apps/server/src/agent-service/owner-requests/owner-request-asks.ts": 8,
   },
   "apps/server/src/agent-service/registered-agent-tools:agentQuestionsNow": {

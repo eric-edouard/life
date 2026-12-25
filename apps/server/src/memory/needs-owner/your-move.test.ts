@@ -330,7 +330,7 @@ test("quote-channel-fallback: a step on no message quotes the source it was stor
     matters: [{ ...MATTER, openSteps: [spoken], steps: [spoken] }],
   });
   expect(card?.context).toEndWith(
-    `> I need to buy paint for the fence\n\n*[Pendant, 20 Oct](life:${OWN.ref})*`
+    `> I need to buy paint for the fence\n\n*[Recordings, 20 Oct](life:${OWN.ref})*`
   );
 });
 
