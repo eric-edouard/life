@@ -41,6 +41,7 @@ class FakeLife : AutoCloseable {
     /** Each file received, in order; `files` replaces the whole exchange with `/files`. */
     val uploads: MutableList<String> = Collections.synchronizedList(mutableListOf())
     @Volatile var files: ((HttpExchange) -> Unit)? = null
+    @Volatile var artifacts: ((HttpExchange) -> Unit)? = null
 
     class Memory(var held: LifeCredentials? = null) : TokenStore {
         override fun load() = held
@@ -104,6 +105,11 @@ class FakeLife : AutoCloseable {
             if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
             files?.let { custom -> return@createContext custom(it) }
             it.answer(200, "the bytes", "image/jpeg")
+        }
+        server.createContext("/artifacts") {
+            if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
+            artifacts?.let { custom -> return@createContext custom(it) }
+            it.answer(404)
         }
         for (path in listOf("/sign-in", "/vault")) server.createContext(path) {
             if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)

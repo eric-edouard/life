@@ -139,7 +139,7 @@ fun pageAutoReturnTick(
 
 /** Active visual for this card, suppressed once the owner hand-edits the draft (mirrors Swift `RequestForOwner.activeVisual`). */
 val RequestForOwner.activeVisual: LifeBlock.Visual?
-    get() = if (isHandEdited) null else visual?.let { LifeBlock.Visual(it.html, it.fallback, it.title, it.refs) }
+    get() = if (isHandEdited) null else visual?.let { LifeBlock.Visual(it.html, it.fallback, it.title, it.refs, it.digest) }
 
 /** Matter label for a card when attached to one or more matters. */
 fun RequestForOwner.matterLine(): String? =
