@@ -854,7 +854,7 @@ final class LifeStore {
     // MARK: Pairing
 
     /// The active pairing's read target (`origin` + optional `clientID`), with no generation.
-    var pairedTarget: PairingTarget? { reachability.pairedTarget }
+    var pairedTarget: PairingTarget? { reachability.pairedLife?.target }
 
     /// Whether a `.notPaired` reply for `target` applies to the active pairing.
     private func isCurrentPairing(_ target: PairingTarget) -> Bool {
