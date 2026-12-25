@@ -1,9 +1,9 @@
 {
-  "codeSha256": "1a5101cf9749d73f6a9e202be2b2510b7d8e9f3d87047a9f4a759e386cc01715",
-  "engine": "openrouter",
+  "codeSha256": "f2cbca2b39ed0841cbf83c258bf43998bb4c4849408880c166765e7b50baa358",
+  "engine": "claude",
   "file": "setup-interview.v4.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "setup-interview-slots-compose",
@@ -21,8 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/setup-interview.calls.json",
-  "outputsSha256": "140438fff718c3bc439bb2529a8c7ba797e23a642f9c3f19156010d69cce3ac9",
+  "outputsSha256": "c7491c261a336e27558b9e8773c1a35570b4e5f8a31bbf4fc09029da6ab83cab",
   "promptSha256": "d173f841b6e0b7c75a994a92334f3f33e71f77326733e59063bb88203b27b9b8",
-  "realCalls": 2,
-  "routes": ["openrouter:DeepInfra"]
+  "realCalls": 2
 }

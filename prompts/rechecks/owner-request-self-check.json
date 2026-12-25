@@ -1,5 +1,5 @@
 {
-  "codeSha256": "257e17d4fce531b4002b99c10c482008b39c438907ae11f4751d80d0aa752e3a",
+  "codeSha256": "8022fca09feca0953760181ebc2cb375d05e7f5af86b17a61299c8804088a43c",
   "engine": "claude",
   "file": "owner-request-self-check.v2.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/owner-request-self-check.calls.json",
-  "outputsSha256": "8775699cd6e40fd4b55d250e33bef20ce894844e4c9f11af42ff763785b2ac15",
+  "outputsSha256": "0e5491ed3d74f907d8abe6979847e8b88a7d62555df7ffbaa481710a2ae217e4",
   "promptSha256": "f419b3fee68fe03438c655712a64a07fb4f1615ee6b38dab35beedd15bd144c4",
   "realCalls": 2
 }

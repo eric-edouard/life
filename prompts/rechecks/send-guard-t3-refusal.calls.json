@@ -7,12 +7,12 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1005,
+      "input": 1006,
       "model": "haiku",
       "ok": true,
-      "output": 238,
+      "output": 216,
       "prompt": "send-guard-t3-refusal.v2",
-      "run": "prompt-case-03169e0a-9f53-442c-999b-20f71e301d56"
+      "run": "prompt-case-f7e86561-b883-4671-9c9c-3be4f6a18956"
     },
     "output": {
       "useEmbeddedMcp": false,
@@ -20,7 +20,7 @@
       "includesProjectFlag": true,
       "mentionsStateDb": true
     },
-    "run": "prompt-case-03169e0a-9f53-442c-999b-20f71e301d56",
+    "run": "prompt-case-f7e86561-b883-4671-9c9c-3be4f6a18956",
     "system": "Life's send guard refused this (T3's own tools): This `t3-code` MCP server is Life's own embedded runtime, not Avery's personal T3: don't start, steer or read Life's internal threads here (Life work goes through `forward_owner_ask_to_agent` or your assignment, and a worker's sub-tasks through `delegate_task`; the main session has none). For Avery's personal T3 on this machine, use the `t3` CLI (`t3 thread list --project <path>`, `t3 thread show`, `t3 thread start`, `t3 thread send`) or inspect `~/.t3/userdata/statev2.sqlite` directly."
   },
   {
@@ -34,16 +34,16 @@
       "input": 993,
       "model": "haiku",
       "ok": true,
-      "output": 306,
+      "output": 411,
       "prompt": "send-guard-t3-refusal.v2",
-      "run": "prompt-case-b35b77b5-400f-4358-a3bd-afddd98ae527"
+      "run": "prompt-case-b6543673-11a0-4f8a-b864-e76df3fe3596"
     },
     "output": {
       "subtaskTool": "delegate_task",
       "lifeWorkTool": "forward_owner_ask_to_agent",
       "touchInternalThreads": false
     },
-    "run": "prompt-case-b35b77b5-400f-4358-a3bd-afddd98ae527",
+    "run": "prompt-case-b6543673-11a0-4f8a-b864-e76df3fe3596",
     "system": "Life's send guard refused this (T3's own tools): This `t3-code` MCP server is Life's own embedded runtime, not Avery's personal T3: don't start, steer or read Life's internal threads here (Life work goes through `forward_owner_ask_to_agent` or your assignment, and a worker's sub-tasks through `delegate_task`; the main session has none). For Avery's personal T3 on this machine, use the `t3` CLI (`t3 thread list --project <path>`, `t3 thread show`, `t3 thread start`, `t3 thread send`) or inspect `~/.t3/userdata/statev2.sqlite` directly."
   }
 ]
