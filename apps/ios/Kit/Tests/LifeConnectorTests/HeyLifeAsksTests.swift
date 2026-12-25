@@ -881,13 +881,14 @@ private func entry(
             ])
     #expect(manual.shown == nil)
 
-    // Live spoken cancel emits reason "spoken_cancelled" for every joined wake and clears local active once server entry arrives.
+    // Live spoken cancel emits reason "spoken_cancelled" only on the primary wake (joined wakes stay invisible
+    // tombstones so one ask never creates duplicate visible rows) and clears local active once server entry arrives.
     var spoken = asks
     #expect(
         spoken.spokenCancelled(ask: ask)
             == [
                 HeyLifeCancel(wakeStart: t0, rest: nil, reason: "spoken_cancelled"),
-                HeyLifeCancel(wakeStart: t0.addingTimeInterval(4), rest: nil, reason: "spoken_cancelled"),
+                HeyLifeCancel(wakeStart: t0.addingTimeInterval(4), rest: nil, reason: nil),
             ])
     #expect(spoken.shown?.phase == .ended(.spokenCancelled))
     spoken.received([

@@ -186,6 +186,15 @@ class HeyLifeLiveCoordinator(
             _stopState.value = null
             startCapClock(ask.id, activePairing, ask.wakeStartMs)
             startLiveWordsLoop(ask.id, activePairing)
+        } else if (ask.phase == HeyLifeState.Phase.Listening) {
+            verifyJob?.cancel()
+            verifyJob = null
+            noNewsJob?.cancel()
+            noNewsJob = null
+            requestEndJob?.cancel()
+            requestEndJob = null
+            requestEnd.forget()
+            startLiveWordsLoop(ask.id, activePairing)
         }
         publish(ask)
         return ask
@@ -312,14 +321,15 @@ class HeyLifeLiveCoordinator(
     ) {
         ensureCancelsLoaded()
         var changed = false
-        for (wakeStartMs in wakeStartsMs) {
+        wakeStartsMs.forEachIndexed { index, wakeStartMs ->
+            val reasonForWake = if (index == 0) cancelReason else null
             if (pendingCancels.none {
                     it.pairingId == activePairing &&
                         abs(it.wakeStartMs - wakeStartMs) <= HeyLifeState.SAME_WAKE_WITHIN_MS &&
-                        it.cancelReason == cancelReason
+                        it.cancelReason == reasonForWake
                 }
             ) {
-                pendingCancels += PendingWakeCancel(activePairing, wakeStartMs, wroteAtMs, cancelReason)
+                pendingCancels += PendingWakeCancel(activePairing, wakeStartMs, wroteAtMs, reasonForWake)
                 changed = true
             }
         }

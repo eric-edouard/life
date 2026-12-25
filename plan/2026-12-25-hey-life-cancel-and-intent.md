@@ -4,7 +4,7 @@ Created: 2026-12-25
 Updated: 2026-12-25
 Branch: `t3/voice-wake-cancel-intent`
 Worktree: `t3-84f93b32-eb32c45d4978626f`
-PRs: pending
+PRs: #5815
 
 Work-Outcome: Manual in-app wake cancellations block every local/batch voice pickup (including multi-wake asks, continuations, pre-wake-start turns, and offline retries)
 Work-Outcome: Fast instant-tier AI pass detects request end, spoken cancellation, and no-intent accidental wakes across both live and batch wake-word paths

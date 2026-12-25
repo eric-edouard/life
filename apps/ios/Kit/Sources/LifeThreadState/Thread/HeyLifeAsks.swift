@@ -618,7 +618,11 @@ public struct HeyLifeAsks: Equatable, Sendable {
         } else {
             starts = []
         }
-        return starts.map { HeyLifeCancel(wakeStart: $0, rest: nil, reason: reason) }
+        // Stamp `reason` (visible quiet row) only on the primary wake; joined wakes stay invisible tombstones so one
+        // spoken-cancelled ask never creates duplicate visible thread rows.
+        return starts.enumerated().map { index, start in
+            HeyLifeCancel(wakeStart: start, rest: nil, reason: index == 0 ? reason : nil)
+        }
     }
 
     /// Quietly clears a `.transcribing` wake that was held by a quiet range (no error card, no host cancel needed).

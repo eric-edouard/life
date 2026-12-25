@@ -556,6 +556,52 @@ class HeyLifeLiveTest {
             delay(50L)
             assertEquals(listOf(1_000L, 4_000L), delivered.map { it.first })
             assertTrue(stored.isEmpty())
+
+            // Joining a second wake while Transcribing cancels in-flight verification, restarts live words,
+            // and a spoken cancel stamps "spoken_cancelled" only on the primary wake (joined wake stays invisible).
+            val verifyGate = CompletableDeferred<HeyLifeVerified>()
+            var livePollsAfterJoin = 0
+            var verifyCancelled = false
+            val spokenCancels = mutableListOf<Triple<Long, Long, String?>>()
+            val joinCoord = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 2_400L) },
+                fetchWords = {
+                    livePollsAfterJoin++
+                    HeyLifeWords(
+                        text = if (livePollsAfterJoin == 1) "Check demos, skip that" else "Check demos, skip that please",
+                        words = listOf(HeyLifeWords.Word("Check", 0.5, 0.7), HeyLifeWords.Word("skip", 0.8, 1.1)),
+                    )
+                },
+                fetchRequestEnd = { HeyLifeRequestEndReading.Cancelled },
+                fetchVerified = {
+                    try {
+                        verifyGate.await()
+                    } finally {
+                        verifyCancelled = true
+                    }
+                },
+                cancelTurn = { ws, at, reason -> spokenCancels += Triple(ws, at, reason); true },
+                nowMs = { 3_500L },
+                livePollMs = 20L,
+                quietEndMs = 60_000L,
+                maxListeningMs = 60_000L,
+            )
+            joinCoord.onWake(1_000L, 1_300L)
+            joinCoord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
+            joinCoord.onSpeechFrame(2_900L, isVoice = false, frameMs = 100L)
+            assertEquals(HeyLifeState.Phase.Transcribing, joinCoord.state.value?.phase)
+            livePollsAfterJoin = 0
+            joinCoord.onWake(4_000L, 4_300L)
+            assertEquals(HeyLifeState.Phase.Listening, joinCoord.state.value?.phase)
+            delay(140L)
+            assertTrue("in-flight verifyJob must be cancelled on joined wake", verifyCancelled)
+            assertTrue("live word polling must resume after joined wake", livePollsAfterJoin >= 2)
+            assertEquals(
+                listOf(Triple(1_000L, 3_500L, "spoken_cancelled"), Triple(4_000L, 3_500L, null)),
+                spokenCancels,
+            )
         } finally {
             scope.cancel()
         }

@@ -484,6 +484,14 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
           return;
         }
         dispatchSpokenAsk(agentService, a, null, turnsLeftOf(db, a));
+      })
+      .catch((error: unknown) => {
+        screening.delete(a.id);
+        log("agent-service.asks", {
+          ...errorOf(error),
+          ok: false,
+          what: "screen",
+        });
       });
     return;
   }
