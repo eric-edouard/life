@@ -9,7 +9,7 @@ import SwiftUI
 struct SavedWordsSheet: View {
     let words: String
     let close: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(OutsideThreadDoor.self) private var door
     /// Nil: a reply from before saves named their line, read only.
     @State private var removal: SavedLineRemoval?
@@ -42,7 +42,7 @@ struct SavedWordsSheet: View {
             if let removal, removal.phase != .alreadyRemoved {
                 Button("Remove") { ask(removal) }.buttonStyle(.pill(.quiet, isBusy: removal.isBusy))
                     .accessibilityIdentifier(AID.wordsRemove)
-                    .disabled(removal.isBusy || life.isOutOfReach)
+                    .disabled(removal.isBusy || reachability.isOutOfReach)
             }
         }
         .fittedSheet()

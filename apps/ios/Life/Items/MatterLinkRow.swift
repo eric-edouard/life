@@ -7,7 +7,7 @@ struct MatterLinkRow: View {
     let matter: MatterRow
     var origin: String?
     var client: String?
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
@@ -21,8 +21,8 @@ struct MatterLinkRow: View {
                 .matter(
                     MatterPresentation(
                         matterId: matter.id, title: matter.name,
-                        origin: origin ?? life.pairedOrigin?.absoluteString,
-                        client: client ?? life.pairedClientID,
+                        origin: origin ?? reachability.pairedOrigin?.absoluteString,
+                        client: client ?? reachability.pairedClientID,
                         pairing: cards.pairing)),
                 zoom: .from(zoomID(zoomScope, matter.id)))
         }

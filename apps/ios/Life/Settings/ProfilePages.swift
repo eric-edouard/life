@@ -34,7 +34,7 @@ extension ProfilePart {
 /// One editor of his profile.
 struct ProfilePage: View {
     let part: ProfilePart
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(ReadStore<SettingsView>.self) private var settings
 
     private var profile: ProfileSummary? { settings.value?.profile }
@@ -66,7 +66,7 @@ struct ProfilePage: View {
                 SettingsPageScaffold(title: part.title, ask: .privacy) { ReadWait(state: settings[""]) }
             }
         }
-        .disabled(life.isOutOfReach)
+        .disabled(reachability.isOutOfReach)
     }
 }
 
