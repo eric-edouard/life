@@ -4,6 +4,10 @@ import { WAKE_TOLERANCE_MS } from "../../core/quiet";
 import { REPLY_REACTED } from "../../events/events";
 import { spokenAsksOf } from "../../host/life-thread/life-thread";
 import {
+  PARTLY_UNCONFIRMED,
+  TURNED_AWAY,
+} from "../../memory/owner-requests/send-outcome";
+import {
   hasClosedInRecording,
   hasClosedWakeAt,
 } from "../../voice-server/voice-server-speech";
@@ -46,6 +50,7 @@ export const openEntry = (db: AgentService["db"], ask: MainSessionAsk) =>
       ...(ask.wakeStart !== undefined && {
         wake: {
           isClosed: ask.closed === true,
+          isPartlyUnconfirmed: ask.isPartlyUnconfirmed === true,
           sentAt: ask.wroteAt ?? askedAt,
           ...(ask.speechStart !== undefined && {
             speechStart: ask.speechStart,
@@ -242,6 +247,33 @@ export function isRequestClosed(db: AgentService["db"], id: number): boolean {
     (wakeStart !== undefined && hasClosedWakeAt(wakeStart)) ||
     (said?.jobId !== undefined && hasClosedInRecording(said.jobId))
   );
+}
+
+/**
+ * Why a send on entry `id` waits for his own Send, else undefined: partly unconfirmed words (someone near him may have
+ * spoken after his greeting) or a request that closed because he turned to something else.
+ */
+export function requestSendHoldOf(
+  db: AgentService["db"],
+  id: number
+): string | undefined {
+  const entry = requestCloseOf(db, id);
+  if (!entry) {
+    throw new Error(`no thread entry ${id}`);
+  }
+  if (entry.isPartlyUnconfirmed === 1) {
+    return PARTLY_UNCONFIRMED;
+  }
+  if (entry.isMarked === 1) {
+    return TURNED_AWAY;
+  }
+  const said =
+    entry.askKey === null ? undefined : spokenAsksOf([entry]).get(entry.askKey);
+  const wakeStart = entry.wakeStart ?? said?.rootWakeStart;
+  return (wakeStart !== undefined && hasClosedWakeAt(wakeStart)) ||
+    (said?.jobId !== undefined && hasClosedInRecording(said.jobId))
+    ? TURNED_AWAY
+    : undefined;
 }
 
 /** When a pendant ask's speech was said, as the span rule reads it: its matched wake's start, else its first turn's. */
