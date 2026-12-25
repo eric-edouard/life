@@ -133,8 +133,11 @@ function sendOutcome(db: Store, id: number) {
     } else {
       if (item.unsolicited === true) {
         const { badUntil } = await ownerMomentNow(clock());
-        if (badUntil !== undefined && Date.parse(badUntil) > now) {
-          replaceUnsentThreadPush(db, item, { ...item, nextAt: badUntil });
+        if (badUntil !== undefined && badUntil > now) {
+          replaceUnsentThreadPush(db, item, {
+            ...item,
+            nextAt: new Date(badUntil).toISOString(),
+          });
           return;
         }
       }

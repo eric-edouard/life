@@ -657,7 +657,11 @@ async function answerNow(
               end.isContextFull === true
                 ? agentOf(txDb, a.id)?.session
                 : undefined;
-            if (fullSession !== undefined && fullSession !== "") {
+            if (
+              fullSession !== undefined &&
+              fullSession !== null &&
+              fullSession !== ""
+            ) {
               endFullSession(txDb, a.id, fullSession, clock().toISOString());
             }
             owePushIfAway(txDb, entry, kind);
