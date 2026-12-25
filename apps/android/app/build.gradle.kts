@@ -96,6 +96,8 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)
     implementation(libs.work)
+    // Read-only Health Connect sleep and workouts (O2a, C149, B29).
+    implementation(libs.health.connect)
     // Dead proxy for sealed WebViews (`sealedpage/SealedProxy`).
     implementation(libs.webkit)
     // Phone -> Wear OS Data Layer sync (`watch/WatchRelay`).

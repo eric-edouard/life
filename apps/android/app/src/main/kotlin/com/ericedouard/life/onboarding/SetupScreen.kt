@@ -37,6 +37,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.health.HealthAvailability
+import com.ericedouard.life.health.HealthConnectReader
+import com.ericedouard.life.health.HealthStep
 import com.ericedouard.life.location.LocationStep
 import com.ericedouard.life.location.mayAlwaysLocate
 import com.ericedouard.life.pendant.PendantStep
@@ -77,6 +80,7 @@ fun SetupScreen(app: App) {
     val canClose = setup.record.isAgain && stage == DayStage.Intro
     val activePage = (stage as? DayStage.Moment)?.page
     val activePhoneStep: SetupStep? = when (activePage) {
+        SetupPage.Health -> HealthStep
         SetupPage.Notifications -> NotificationsStep
         SetupPage.Pendant -> PendantStep
         SetupPage.Place -> LocationStep
@@ -85,6 +89,10 @@ fun SetupScreen(app: App) {
     val undo: () -> Unit by rememberUpdatedState(activePhoneStep?.onLeave(app) ?: {})
 
     suspend fun reread() = coroutineScope {
+        val granted = runCatching {
+            HealthConnectReader.grantedPermissions(app.getApplication<Application>())
+        }.getOrDefault(emptySet())
+        app.store.setHealthGranted(granted)
         setup.refresh()
         val settingsJob = async { settingsModel.refresh() }
         val integrationsJob = async { settingsModel.refreshIntegrations() }
@@ -307,12 +315,13 @@ fun SetupScreen(app: App) {
                             isLit = isLit,
                             leave = onLeave,
                         )
+                        SetupPage.Health -> PhoneStepInDay(app, HealthStep, isLit, onLeave)
                         SetupPage.Notifications -> PhoneStepInDay(app, NotificationsStep, isLit, onLeave)
                         SetupPage.Place -> PhoneStepInDay(app, LocationStep, isLit, onLeave)
                         SetupPage.Pendant -> PhoneStepInDay(app, PendantStep, isLit, onLeave)
                         SetupPage.Voice -> VoicePage(app, walk, isLit, onLeave)
                         SetupPage.Chats -> ChatsPage(app, walk, isLit, onLeave)
-                        SetupPage.Health, SetupPage.Plate -> Unit
+                        SetupPage.Plate -> Unit
                     }
                 }
                 DayStage.Finale -> DayFinale(
@@ -379,15 +388,21 @@ private fun buildWalk(
         steps == null -> SetupWalk.StepList.Older
         else -> SetupWalk.StepList.Steps(steps)
     }
-    // Unconditionally observe all three steps so permission grants and pendant pairing trigger recomposition.
+    // Unconditionally observe all phone steps so permission grants and pendant pairing trigger recomposition.
     val hasNotifications = app.setup.has(NotificationsStep)
     val hasPendant = app.setup.has(PendantStep)
     val hasLocationStep = app.setup.has(LocationStep)
-    val hasLocation = app.getApplication<Application>().mayAlwaysLocate()
-    // Health Connect is O2; interview runs in the thread once setup finishes.
-    // Omit location when no pendant is paired and location isn't granted so Place stays Absent, not falsely Lit.
+    val hasHealthStep = app.setup.has(HealthStep)
+    val application = app.getApplication<Application>()
+    val hasLocation = application.mayAlwaysLocate()
+    val healthAvailability = HealthConnectReader.availability(application)
+    // Interview runs in the thread once setup finishes.
+    // Omit Health when unavailable on this device, and omit location when no pendant is paired and location isn't granted.
     val phone = buildMap {
         put("notifications", hasNotifications)
+        if (healthAvailability != HealthAvailability.Unavailable) {
+            put("health", hasHealthStep)
+        }
         if (hasLocation || app.store.pendant.recorder != null) {
             put("location", hasLocationStep)
         }
