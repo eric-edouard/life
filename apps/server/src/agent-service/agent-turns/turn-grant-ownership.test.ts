@@ -4,7 +4,7 @@ import { agentOf } from "../../agent-service-reads/agent-service-read";
 import { setSettings } from "../../core/settings";
 import { register } from "../assignments/assignment-writes";
 import { sessionAgentFor } from "../assignments/session-agent";
-import { PrePromptCancelled } from "../runtimes/contract";
+import { PrePromptCancelled } from "../contracts/contract";
 import {
   issueTurnCredential,
   revokeTurnCredential,

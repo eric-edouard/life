@@ -24,7 +24,8 @@ import { reserved, reservePercent } from "../../memory/runs/schedule";
 import { zoneAt } from "../../memory/time/zone-store";
 import {
   hasQuota,
-  providerOf,
+  providerBySetupInstance,
+  PROVIDERS,
   readEngine,
   readLatestMemoryQuota,
 } from "../../models/llm";
@@ -182,11 +183,12 @@ function memoryOverviewOf(
   now: Date,
   quotaPath: string
 ): AIAccountsOverview["memory"] {
-  const provider = providerOf(engine).label;
+  const providerInfo = PROVIDERS[engine];
+  const provider = providerInfo.label;
   const q = readLatestMemoryQuota(engine, now, quotaPath);
   if (!q) {
-    if (engine === "openrouter")
-      return { engine, provider, status: "DeepSeek Flash 1214" };
+    if (providerInfo.defaultMemoryStatus !== undefined)
+      return { engine, provider, status: providerInfo.defaultMemoryStatus };
     return hasQuota(engine)
       ? { engine, provider, status: "Remaining allowance unknown" }
       : { engine, provider };
@@ -242,12 +244,9 @@ function agentsOverviewOf(
   now: Date
 ): AIAccountsOverview["agents"] {
   const selected = selectionOf({});
+  const setupProvider = providerBySetupInstance(service?.setupProvider);
   const effectiveInstanceId =
-    selected?.instanceId ??
-    (service?.setupProvider === "claudeAgent" ||
-    service?.setupProvider === "codex"
-      ? service.setupProvider
-      : undefined);
+    selected?.instanceId ?? setupProvider?.setupInstanceId;
   const reserve =
     selected &&
     subscriptionReserveOf(selected, catalog, reservePercent(), now.getTime());
@@ -279,16 +278,12 @@ function agentsOverviewOf(
       hasNoAccount: true,
     };
   }
-  if (
-    service?.setupProvider === "claudeAgent" ||
-    service?.setupProvider === "codex"
-  ) {
-    const setupName =
-      service.setupProvider === "claudeAgent" ? "Claude" : "ChatGPT";
+  if (setupProvider !== undefined) {
+    const setupName = setupProvider.accountLabel ?? setupProvider.label;
     const effective =
       selected !== undefined
         ? selectionLabelOf(selected, catalog)
-        : accountLabelOf(catalog, service.setupProvider);
+        : accountLabelOf(catalog, setupProvider.setupInstanceId);
     return {
       configured: `From setup: ${setupName}`,
       effective,
@@ -318,11 +313,12 @@ function inheritedSourceOf(service: Settings["agentService"]): {
   if (service?.defaultSelection) {
     return { configured: "Follows Agents run on", source: "inherited_agents" };
   }
-  if (service?.setupProvider === "claudeAgent") {
-    return { configured: "From setup: Claude", source: "inherited_setup" };
-  }
-  if (service?.setupProvider === "codex") {
-    return { configured: "From setup: ChatGPT", source: "inherited_setup" };
+  const setupProvider = providerBySetupInstance(service?.setupProvider);
+  if (setupProvider !== undefined) {
+    return {
+      configured: `From setup: ${setupProvider.accountLabel ?? setupProvider.label}`,
+      source: "inherited_setup",
+    };
   }
   if (service?.setupProvider === "none") {
     return {
@@ -409,10 +405,7 @@ function askLifeOverviewOf(
   const effectiveSelection = standing?.effectiveSelection ?? desired;
   const effectiveInstanceId =
     effectiveSelection?.instanceId ??
-    (service?.setupProvider === "claudeAgent" ||
-    service?.setupProvider === "codex"
-      ? service.setupProvider
-      : undefined);
+    providerBySetupInstance(service?.setupProvider)?.setupInstanceId;
   const effective =
     effectiveSelection !== undefined
       ? selectionLabelOf(effectiveSelection, catalog)

@@ -40,8 +40,9 @@ import {
   tellUnchecked,
 } from "../assignments/reminder-assignment";
 import { sessionAgentFor } from "../assignments/session-agent";
-import type { Run, RunEnd, Usage } from "../runtimes/contract";
-import { SessionLive } from "../runtimes/contract";
+import type { Run, RunEnd, Usage } from "../contracts/contract";
+import { SessionLive } from "../contracts/contract";
+import { defaultWaitOf, failuresOf, MAX_HANDED } from "../contracts/wake-rule";
 import { runtimeFor } from "../runtimes/runtime-for";
 import { issueTurnCredential } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
@@ -57,7 +58,6 @@ import {
   recordTurnUsage,
   setTurnReminded,
 } from "../store/turn-writes";
-import { defaultWaitOf, failuresOf, MAX_HANDED } from "../wakes/wake-rule";
 import {
   activeTurnOf,
   drivenTurnOf,

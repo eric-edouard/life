@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { spendOfTurn } from "../../../memory/runs/spends";
-import type { RunEnd } from "../contract";
+import type { RunEnd } from "../../contracts/contract";
 import { providerTurnUsageOf, runFollowerOf } from "./t3-run-events";
 import { T3TurnItem } from "./t3-wire";
 

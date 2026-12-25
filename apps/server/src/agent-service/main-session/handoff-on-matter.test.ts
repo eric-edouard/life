@@ -21,6 +21,7 @@ import {
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
 import { resumedRecordOf } from "../assignments/packet-records";
+import { assignmentWakeOf } from "../contracts/wake-rule";
 import { applyAgentChanges } from "../moves/agent-changes";
 import {
   recordToldWork,
@@ -43,7 +44,6 @@ import {
 } from "../test-support/test-agent-service";
 import { routeMatterWakes } from "../wakes/arrival-route";
 import { wakeDue } from "../wakes/wake-due";
-import { assignmentWakeOf } from "../wakes/wake-rule";
 import { askLife, stopMainSession } from "./main-session";
 import { assignmentRecordOf } from "./main-session-handed-work";
 import { STOPPED } from "./main-turn-end";

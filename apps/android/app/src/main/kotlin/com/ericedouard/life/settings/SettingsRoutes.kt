@@ -3,7 +3,7 @@ package com.ericedouard.life.settings
 import kotlinx.serialization.Serializable
 import com.ericedouard.life.settings.phone.ComputerSleep
 
-/** One of Settings' seven areas, each with its page. */
+/** One of Settings' eight areas, each with its page (`#5504`). */
 @Serializable enum class SettingsArea(
     val id: String,
     val title: String,
@@ -16,6 +16,7 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     Interruptions("interruptions", "Interruptions", "Alerts and wording"),
     Automation("automation", "Automation", "Agents and apps"),
     Privacy("privacy", "Privacy", "People and services"),
+    Security("security", "Security", "Access and logins"),
     AiUsage("ai-usage", "AI usage", "Accounts and models"),
 }
 
@@ -48,6 +49,10 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     @Serializable data object AiScopes : SettingsPath
     @Serializable data object Developer : SettingsPath
     @Serializable data object Preferences : SettingsPath
+    /** One structured response preference (`personality`, `format`, `#5416`). */
+    @Serializable data class Preference(val key: String) : SettingsPath
+    /** One learned skill from scoped feedback (`#5462`). */
+    @Serializable data class LearnedSkill(val id: String) : SettingsPath
     @Serializable data object Agents : SettingsPath
     @Serializable data object ChatFilters : SettingsPath
     @Serializable data object ComputerSetup : SettingsPath

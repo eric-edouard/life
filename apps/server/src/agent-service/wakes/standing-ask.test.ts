@@ -65,9 +65,9 @@ import { RUN_FAILURE } from "../../wire/main-session-wire";
 import { tick } from "../agent-service-cycle";
 import { reconcileAgentService } from "../agent-turns/recover-agent-turns";
 import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
+import type { RunEnd } from "../contracts/contract";
 import { checkPendingOwnerRequests } from "../owner-requests/gate";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
-import type { RunEnd } from "../runtimes/contract";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import {
   advance,

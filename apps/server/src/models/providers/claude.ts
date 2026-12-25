@@ -262,6 +262,7 @@ export const claude: Provider = {
     };
   },
   contextTokens: 200_000,
+  hasSubscriptionTier: true,
   host: "api.anthropic.com",
   integration: {
     privacy:
@@ -276,4 +277,5 @@ export const claude: Provider = {
   label: "Claude",
   models: CLAUDE_MODELS,
   quota: readClaudeQuota,
+  setupInstanceId: "claudeAgent",
 };

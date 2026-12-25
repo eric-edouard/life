@@ -1180,7 +1180,7 @@ describe("later evidence reconciliation across Attention, wake, withdrawal and p
       receiptItem: ReturnType<typeof screenItem>;
       receiptRef: { at: string; channel: string; quote: string; ref: string };
       reopen: Record<string, unknown>;
-    }) => Promise<void>
+    }) => Promise<unknown>
   ) => {
     cleanFiles();
     const s = setup();

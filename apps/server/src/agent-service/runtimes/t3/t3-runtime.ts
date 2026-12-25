@@ -25,11 +25,16 @@ import { settings } from "../../../core/settings";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
 import { briefText } from "../../../models/prompt-parts";
 import type { PrePromptRefusal } from "../../../wire/main-session-wire";
+import type {
+  Agent,
+  PlanStep,
+  Runtime,
+  Update,
+} from "../../contracts/contract";
+import { PrePromptCancelled, SessionLive } from "../../contracts/contract";
 import { holdTurnSessionInStore } from "../../store/agent-session-writes";
 import { recordTurnPlanInStore } from "../../store/turn-writes";
 import { isReadingThisLife } from "../connector-reads";
-import type { Agent, PlanStep, Runtime, Update } from "../contract";
-import { PrePromptCancelled, SessionLive } from "../contract";
 import { agentEnvOf, guardToolHooksOf } from "../send-guard-env";
 import { inTurnSpendingStop, runningUsdOf } from "../spending-in-turn";
 import {

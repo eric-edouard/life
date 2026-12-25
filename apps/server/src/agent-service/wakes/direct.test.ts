@@ -23,9 +23,13 @@ import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { readPeople } from "../../memory/people/read-people";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { MatterNow } from "../../records/matter-event";
+import {
+  assignmentWakeOf,
+  DEFAULT_SETTLE_MS,
+  nextWakeOf,
+} from "../contracts/wake-rule";
 import { queue } from "../store/agent-service-writes";
 import { advance, on, setup } from "../test-support/test-agent-service";
-import { assignmentWakeOf, DEFAULT_SETTLE_MS, nextWakeOf } from "./wake-rule";
 
 // His decisions of 7 Dec 2026 (refined 24 Dec 2026): the settle is 60 s by default, and "start work on this person's
 // messages immediately" is one instruction (`direct`) that wakes the agent at once on each of their messages and offers

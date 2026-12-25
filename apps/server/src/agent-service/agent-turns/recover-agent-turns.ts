@@ -21,8 +21,15 @@ import { answerRevisionOf } from "../../memory/owner-requests/submitted-request-
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { CUT_BY_RESTART } from "../../wire/main-session-wire";
 import { endAssignment, stopOpenRun } from "../assignments/assignment-writes";
+import type { RunEnd, Runtime } from "../contracts/contract";
+import {
+  BEGIN_WITHIN_MS,
+  failuresOf,
+  isBeginLate,
+  isHoldingHisWords,
+  RETRIES,
+} from "../contracts/wake-rule";
 import { withdrawOrphanedRequests } from "../owner-requests/owner-request-asks";
-import type { RunEnd, Runtime } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -31,13 +38,6 @@ import {
 } from "../store/agent-service-writes";
 import { deliverHandedWork, openCardsAtEndOf } from "../store/handed-results";
 import { endWaitingNotificationAsks } from "../store/thread-writes";
-import {
-  BEGIN_WITHIN_MS,
-  failuresOf,
-  isBeginLate,
-  isHoldingHisWords,
-  RETRIES,
-} from "../wakes/wake-rule";
 import { activeTurnOf, isWatchedTurn } from "./active-turns";
 import {
   closeTurnInTx,

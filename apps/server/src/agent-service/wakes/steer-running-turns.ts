@@ -28,11 +28,11 @@ import { activeTurnOf } from "../agent-turns/active-turns";
 import { handSteeredEventsTo } from "../agent-turns/settle-agent-turn";
 import { forwardedWordsOf } from "../assignments/forwarded-ask";
 import { isUnaskedReplyAssignmentOf } from "../assignments/reply-assignment";
+import type { IsDirect } from "../contracts/wake-rule";
+import { assignmentWakeOf, eventsDataOf } from "../contracts/wake-rule";
 import { runtimeFor } from "../runtimes/runtime-for";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
-import type { IsDirect } from "./wake-rule";
-import { assignmentWakeOf, eventsDataOf } from "./wake-rule";
 
 // A wake for a busy agent steers its running turn; it never queues (his ruling of 4 Dec 2026). What would wake an
 // assignment (`assignmentWakeOf`, the one wake rule) goes into its agent's running turn.

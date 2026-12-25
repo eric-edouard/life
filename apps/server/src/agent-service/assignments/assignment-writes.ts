@@ -57,6 +57,7 @@ import type { MatterWatch } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 import type { OpenedBy, WaitFilter } from "../../records/registered-agent";
 import { MatterId } from "../../wire/matter-id";
+import { waitOf, withStandingOf } from "../contracts/wake-rule";
 import { withdrawOpenRequests } from "../owner-requests/owner-request-asks";
 import { runtimeFor } from "../runtimes/runtime-for";
 import { revokeAgentTurnCredentials } from "../runtimes/session-tool-credentials";
@@ -78,7 +79,6 @@ import {
   repointAssignmentToMatter,
 } from "../store/agent-session-writes";
 import { awaitResults } from "../store/handed-results";
-import { waitOf, withStandingOf } from "../wakes/wake-rule";
 
 // An assignment's lifecycle, written by the agent service and by an agent's registered agent tools (`agent-tool-mcp.ts`, which checks it is
 // active): how an agent is registered, an assignment opened, re-pointed, waited, noted and closed. Each writes its row
