@@ -72,7 +72,10 @@ import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.people.People
 import com.ericedouard.life.people.PersonPage
+import com.ericedouard.life.settings.phone.AndroidDeviceSignals
+import com.ericedouard.life.settings.phone.CrashAndErrorReporter
 import com.ericedouard.life.settings.phone.LookChanges
+import com.ericedouard.life.settings.phone.PhoneProgressReporter
 import com.ericedouard.life.settings.networks.NetworkSignIn
 import com.ericedouard.life.sealedpage.ArtifactPreviewPage
 import com.ericedouard.life.sealedpage.ArtifactRef
@@ -82,6 +85,7 @@ import com.ericedouard.life.settings.HiddenRevealController
 import com.ericedouard.life.settings.PrivacyPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsPathPage
+import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.shouldPublishHomeGlance
 import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.phone.PhoneSettings
@@ -235,6 +239,12 @@ class App(application: Application) : AndroidViewModel(application) {
         isDone = { it.isDone(this) },
         loadCursor = { store.setup.cursor },
         saveCursor = { store.setup.cursor = it },
+        reportProgress = { report ->
+            val sharingOn = store.settingsModel.view?.setting("reporting.analytics")?.value?.isOn == true
+            if (sharingOn) {
+                store.scope.launch { PhoneProgressReporter.send(store.api(), report, isSharingEnabled = true) }
+            }
+        },
     ).resetWith { resetWalk() }
 
     /** Setup fills the screen; chat sign-in (`ReconnectNetwork`) and voice teaching (`RecordVoicePage`) punch through. */
@@ -483,6 +493,15 @@ class App(application: Application) : AndroidViewModel(application) {
         store.showsHiddenInLife = { hidden.showsHiddenInLife }
         store.hiddenEpoch = { hidden.epoch }
         store.faceBitmap = faceBitmap
+        CrashAndErrorReporter.installUncaughtHandler(
+            outbox = store.crashOutbox,
+            build = AndroidDeviceSignals.currentBuild(),
+            isAllowed = { store.diagnosticConsent.isDiagnosticsOn },
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            store.flushReports()
+            store.maybeSendHeartbeat()
+        }
         if (store.pairing.status.value.let { it.life != null || Half.Life in it.unread }) setup.beginClosed()
         // Release hidden page view tokens as soon as those pages leave either tab's stack (#5468).
         viewModelScope.launch {

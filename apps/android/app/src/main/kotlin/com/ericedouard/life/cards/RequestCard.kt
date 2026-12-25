@@ -73,6 +73,7 @@ import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.dictation.DictationHost
 import com.ericedouard.life.signin.AdminPart
 import com.ericedouard.life.signin.AdminRuns
 import com.ericedouard.life.signin.SignInPart
@@ -111,6 +112,7 @@ fun RequestCard(
     onSignInNetwork: ((String) -> Unit)? = null,
     draftEdits: DraftEditStore? = null,
     onCommitEdit: (() -> Unit)? = null,
+    dictationHost: DictationHost? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -269,6 +271,8 @@ fun RequestCard(
                     onWordsChange = draftEdits::setWords,
                     onCancelBubble = draftEdits::undoBubble,
                     onDone = onCommitEdit,
+                    dictationHost = dictationHost,
+                    dictationTarget = "draft-edit:${ask.ref}:${activeEdit.bubble}",
                 )
             }
         }

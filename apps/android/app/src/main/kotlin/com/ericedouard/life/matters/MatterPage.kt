@@ -178,6 +178,7 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
                     visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
                     draftEdits = app.draftEdits,
                     onCommitEdit = { app.commitDraftEdit() },
+                    dictationHost = app.dictationHost,
                 )
             } else if (card != null) CardRow(card, app.store.answers, onClick = open) else Opens(request.title ?: request.question ?: request.ref, open)
         }

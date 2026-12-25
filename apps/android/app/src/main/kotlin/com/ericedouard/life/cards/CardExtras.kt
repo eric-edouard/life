@@ -431,6 +431,7 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                         },
                         draftEdits = app.draftEdits,
                         onCommitEdit = { app.commitDraftEdit() },
+                        dictationHost = app.dictationHost,
                     )
                 } else {
                     QuietNote("All done here.")

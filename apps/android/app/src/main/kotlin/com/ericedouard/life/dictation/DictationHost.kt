@@ -1,6 +1,9 @@
 package com.ericedouard.life.dictation
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -12,26 +15,56 @@ class DictationHost(
     private val scope: CoroutineScope,
     private val resetUpload: suspend () -> Unit = {},
 ) {
-    var owner: ComposerOwner = ComposerOwner.Thread
-        private set
+    private data class Entry(
+        val owner: ComposerOwner,
+        val recoveryTarget: String,
+        val destination: String,
+    )
+
+    private val defaultEntry = Entry(ComposerOwner.Thread, "thread", "thread")
+    private val stack = ArrayDeque<Entry>()
+
+    private val _owner = MutableStateFlow<ComposerOwner>(ComposerOwner.Thread)
+    val ownerFlow: StateFlow<ComposerOwner> = _owner.asStateFlow()
+    val owner: ComposerOwner get() = _owner.value
 
     /** Transitions focus to `next`, preserving active dictation across `resolvedInto` and `Matter -> Thread`. */
     fun focus(next: ComposerOwner, recoveryTarget: String, destination: String) {
-        val previous = owner
-        owner = next
+        val previous = _owner.value
+        val existing = stack.indexOfLast { it.owner == next }
+        if (existing >= 0) stack.removeAt(existing)
+        stack.addLast(Entry(next, recoveryTarget, destination))
+        _owner.value = next
         if (previous != next) {
             when {
                 previous.disarmsPendingSend(next) -> dictation.disarmSend()
-                !previous.continuesComposer(next) -> dictation.suspend(clearProblem = false)
+                !previous.continuesComposer(next) -> dictation.suspend(clearProblem = true)
             }
         }
         dictation.recoveryTarget = recoveryTarget
         dictation.liveDestination = { destination }
     }
 
+    /** Removes `leaving` from the focus stack; if it was on top, suspends and restores the entry underneath. */
+    fun leave(leaving: ComposerOwner) {
+        val idx = stack.indexOfLast { it.owner == leaving }
+        if (idx < 0) return
+        val wasTop = idx == stack.lastIndex
+        stack.removeAt(idx)
+        if (!wasTop) return
+        dictation.suspend(clearProblem = true)
+        val restored = stack.lastOrNull() ?: defaultEntry
+        _owner.value = restored.owner
+        dictation.recoveryTarget = restored.recoveryTarget
+        dictation.liveDestination = { restored.destination }
+    }
+
     /** Pairing ended or switched: stops dictation, wipes recovery audio, resets incremental uploader, resets owner. */
     fun onPairingChanged() {
-        owner = ComposerOwner.Thread
+        stack.clear()
+        _owner.value = ComposerOwner.Thread
+        dictation.recoveryTarget = defaultEntry.recoveryTarget
+        dictation.liveDestination = { defaultEntry.destination }
         dictation.onPairingChanged()
         scope.launch { resetUpload() }
     }

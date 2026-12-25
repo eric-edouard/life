@@ -26,12 +26,14 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -231,13 +233,46 @@ fun DictationStatusBar(
     }
 }
 
+/**
+ * Binds a field's lifecycle to the shared [DictationHost] using a [ComposerOwner.Naming] entry on the focus stack.
+ * Returns `true` when this field currently owns the mic; callers show [DictationStatusBar] and [DictationMicKey] only then.
+ */
+@Composable
+internal fun bindFieldDictation(
+    dictationHost: DictationHost?,
+    dictationTarget: String?,
+    isActive: Boolean = true,
+    onLanded: (Dictation, Dictation.Landed, String) -> Unit,
+): Boolean {
+    if (dictationHost == null || dictationTarget == null || !isActive) return false
+    val fieldOwner = remember(dictationTarget) { ComposerOwner.Naming(dictationTarget) }
+    val activeOwner by dictationHost.ownerFlow.collectAsState()
+    val isOwnerActive = activeOwner == fieldOwner
+    val dictationState by dictationHost.dictation.state.collectAsState()
+    val currentOnLanded by rememberUpdatedState(onLanded)
+    LaunchedEffect(fieldOwner, dictationTarget) {
+        dictationHost.focus(fieldOwner, recoveryTarget = dictationTarget, destination = dictationTarget)
+    }
+    DisposableEffect(fieldOwner) {
+        onDispose { dictationHost.leave(fieldOwner) }
+    }
+    LaunchedEffect(dictationState.landed?.id) {
+        val landed = dictationState.landed ?: return@LaunchedEffect
+        if (dictationHost.owner != fieldOwner) return@LaunchedEffect
+        currentOnLanded(dictationHost.dictation, landed, dictationTarget)
+    }
+    return isOwnerActive
+}
+
 /** Inserts newly landed words at the draft's caret, confirms recovery deletion, and triggers auto-send only when allowed. */
 internal fun consumeDictationLanded(
     dictation: Dictation,
     landed: Dictation.Landed,
     draft: TextFieldState,
-    onAutoSend: () -> Unit,
+    expectedTarget: String? = null,
+    onAutoSend: () -> Unit = {},
 ) {
+    if (expectedTarget != null && (landed.recoveryTarget ?: dictation.recoveryTarget) != expectedTarget) return
     if (!dictation.claimLanded(landed)) return
     val current = draft.text.toString()
     val sel = draft.selection
@@ -250,4 +285,27 @@ internal fun consumeDictationLanded(
     }
     dictation.confirmLanded(landed.recoveryId)
     if (dictation.shouldSend(landed, Dictation.Target.Composer)) onAutoSend()
+}
+
+/**
+ * Pure helper for String-backed fields (`ChatComposer`, `HandEditDraftBar`, `ReviseInlineBar`):
+ * rejects mismatched targets, claims once, inserts trimmed words, confirms recovery only after `onApply`,
+ * and auto-sends only when `dictation.shouldSend` approves (never when unsure).
+ */
+internal fun applyLandedText(
+    dictation: Dictation,
+    landed: Dictation.Landed,
+    expectedTarget: String,
+    currentText: String,
+    onApply: (String) -> Unit,
+    onAutoSend: () -> Unit = {},
+): Boolean {
+    if ((landed.recoveryTarget ?: dictation.recoveryTarget) != expectedTarget) return false
+    if (!dictation.claimLanded(landed)) return false
+    DictatedText.inserting(landed.words, into = currentText)?.let { inserted ->
+        onApply(inserted.text)
+    }
+    dictation.confirmLanded(landed.recoveryId)
+    if (dictation.shouldSend(landed, Dictation.Target.Composer)) onAutoSend()
+    return true
 }
