@@ -151,13 +151,16 @@ test("his first words register the main session and start its session holding it
     what: "the original source",
   });
   const a = main();
+  if (!a) {
+    throw new Error("no main session");
+  }
   expect(a).toMatchObject({ role: "main", session: ref, status: "active" });
-  expect(t.fake.said[0]?.rules).toBe(readMainBrief());
+  expect(t.fake.said[0]?.rules).toBe(rulesOf(a, true));
   expect(t.fake.said[0]?.message).toContain(
     'His words, through Ask Life: "Where is my passport?"'
   );
   await flush();
-  expect(turnsOf(a?.id ?? "")).toEqual([
+  expect(turnsOf(a.id)).toEqual([
     { cause: "main_ask", ended_at: expect.any(String), outcome: "replied" },
   ]);
   expect(
@@ -188,11 +191,15 @@ test("his next words go to the same session without its brief, with his screen's
     (l) => lines.push(l)
   );
   await flush();
+  const currentMain = main();
+  if (!currentMain) {
+    throw new Error("no main session");
+  }
   expect(t.fake.said[1]).toEqual({
     message:
       'His words, through Ask Life: "And this one?"\nOn his screen (refs; `fetch` opens one): {"open":"matter:mat_x","tab":"messaging"}\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min.',
     ref: first.ref,
-    rules: readMainBrief(),
+    rules: rulesOf(currentMain, true),
   });
   t.fake.hear(first.ref, { kind: "words", text: "It waits on Ana." });
   t.fake.exit(first.ref);
