@@ -32,9 +32,9 @@ function lockedNamesOf(launch: string) {
     /func stores\(in life: LifeStore\)[^{]*\{([\s\S]*?)\n {4}\}/u.exec(
       swiftCodeOf(launch)
     ) ?? [];
-  const injected = [...body.matchAll(/\.?environment\(life\.(\w+)\)/gu)].map(
-    ([, name = ""]) => name
-  );
+  const injected = [
+    ...body.matchAll(/\.?environment\(\s*life\.(\w+)\s*\)/gu),
+  ].map(([, name = ""]) => name);
   return injected.flatMap((name) =>
     name === "designReadStore"
       ? [name, "designCatalog"]
@@ -117,10 +117,11 @@ test("ios-life-store: @Environment(LifeStore.self) usage stays at or below the s
 
 test("a made-up view that reads a store through LifeStore is caught, and only that", () => {
   const names = lockedNamesOf(
-    "extension View {\n    private func stores(in life: LifeStore) -> some View {\n        environment(life.cards).environment(life.settingsStore)\n            .environment(life.designReadStore)\n    }\n}"
+    "extension View {\n    private func stores(in life: LifeStore) -> some View {\n        environment(life.cards).environment(\n            life.messaging\n        ).environment(life.settingsStore)\n            .environment(life.designReadStore)\n    }\n}"
   );
   expect(names).toEqual([
     "cards",
+    "messaging",
     "settingsStore",
     "settings",
     "designReadStore",
