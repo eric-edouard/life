@@ -18,6 +18,7 @@ struct SearchPage: View {
     @Environment(MessagingStore.self) private var messaging
     @Environment(LifeThread.self) private var thread
     @Environment(PartyBook.self) private var parties
+    @Environment(ReadStore<PeopleList>.self) private var people
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.isTopLayer) private var isTopLayer
@@ -85,7 +86,7 @@ struct SearchPage: View {
             .padding(.top, Metrics.Spacing.l)
         }
         .task {
-            if life.people.value == nil { await life.refreshPeople() }
+            if people.value == nil { await life.refreshPeople() }
         }
         .task {
             try? await Task.sleep(for: .milliseconds(280))
@@ -98,7 +99,7 @@ struct SearchPage: View {
             refreshLocal(next)
             search()
         }
-        .onChange(of: life.people.value?.people.count) {
+        .onChange(of: people.value?.people.count) {
             if !words.isEmpty { refreshLocal(words) }
         }
         .onChange(of: life.isOutOfReach) { _, isOutOfReach in
@@ -112,7 +113,7 @@ struct SearchPage: View {
         local = LocalFound(
             words,
             origin: presentation.origin,
-            people: life.people.value?.people ?? [],
+            people: people.value?.people ?? [],
             chats: messaging.list.rows,
             settings: settings.value,
             thread: thread
