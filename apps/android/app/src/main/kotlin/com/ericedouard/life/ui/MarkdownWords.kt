@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.R
-import com.ericedouard.life.shell.LinkAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -282,7 +281,7 @@ private fun Table(table: MarkdownBlock.Table, look: WordsLook, opensLinks: Boole
 
 /** The channel a quote came by, from the message its source opens (`life:msg:<source>|<id>`), else from its words. */
 internal fun sourceIcon(source: List<Inline>): Int? {
-    val message = source.firstNotNullOfOrNull { it.link }?.let(LinkAction::decoded)?.takeIf { it.startsWith("life:msg:") }
+    val message = source.firstNotNullOfOrNull { it.link }?.let(::decodeLinkComponent)?.takeIf { it.startsWith("life:msg:") }
     val named = message?.removePrefix("life:msg:")?.substringBefore('|') ?: source.joinToString("") { it.text }
     val words = named.lowercase().split(Regex("\\P{L}+")).toSet()
     return when {

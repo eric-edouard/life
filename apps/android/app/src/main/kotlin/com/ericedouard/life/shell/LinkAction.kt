@@ -3,7 +3,7 @@ package com.ericedouard.life.shell
 import com.ericedouard.life.connector.LifeEndpoint
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStatus
-import java.net.URLDecoder
+import com.ericedouard.life.ui.decodeLinkComponent
 
 /** A screen a `life://open?screen=` link opens. An unknown name is no link, so it never closes what he has open. */
 sealed interface ScreenLink {
@@ -71,7 +71,7 @@ sealed interface LinkAction {
 
     companion object {
         /** A plus is a plus here (a phone number in a ref), never a space. */
-        fun decoded(value: String): String = runCatching { URLDecoder.decode(value.replace("+", "%2B"), "UTF-8") }.getOrDefault("")
+        fun decoded(value: String): String = decodeLinkComponent(value)
 
         /** Whether `ref` is only a name. Life repeats a ref it does not know, so one holding words or an address of its own
          * would speak as Life. */
