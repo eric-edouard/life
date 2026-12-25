@@ -33,6 +33,7 @@ interface PluginState {
 }
 
 export interface InstalledPluginInfo {
+  capabilities?: PluginManifest["capabilities"];
   dir: string;
   enabled: boolean;
   error?: string;
@@ -40,6 +41,7 @@ export interface InstalledPluginInfo {
   mode: "esm" | "invalid" | "subprocess";
   name?: string;
   permissions?: PluginManifest["permissions"];
+  settings?: PluginManifest["settings"];
 }
 
 const defaultPluginsDir = (): string => join(LIFE_STATE_DIR, "plugins");
@@ -160,12 +162,16 @@ export function listInstalledPlugins(
         );
       }
       results.push({
+        ...(manifest.capabilities
+          ? { capabilities: manifest.capabilities }
+          : {}),
         dir: entry.name,
         enabled: !disabled.has(manifest.id),
         id: manifest.id,
         mode: manifest.command !== undefined ? "subprocess" : "esm",
         name: manifest.name,
         ...(manifest.permissions ? { permissions: manifest.permissions } : {}),
+        ...(manifest.settings ? { settings: manifest.settings } : {}),
       });
     } catch (error) {
       results.push({
@@ -243,12 +249,14 @@ export function installPluginFromDir(
 
   setPluginEnabled(manifest.id, true, realPluginsDir);
   return {
+    ...(manifest.capabilities ? { capabilities: manifest.capabilities } : {}),
     dir: manifest.id,
     enabled: true,
     id: manifest.id,
     mode: manifest.command !== undefined ? "subprocess" : "esm",
     name: manifest.name,
     ...(manifest.permissions ? { permissions: manifest.permissions } : {}),
+    ...(manifest.settings ? { settings: manifest.settings } : {}),
   };
 }
 

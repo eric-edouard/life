@@ -18,6 +18,9 @@ function formatPermissions(permissions: PluginManifest["permissions"]): string {
   if (permissions.dataDir !== undefined) {
     parts.push(`dataDir=${String(permissions.dataDir)}`);
   }
+  if (permissions.memoryRead && permissions.memoryRead.length > 0) {
+    parts.push(`memoryRead=[${permissions.memoryRead.join(", ")}]`);
+  }
   if (permissions.network && permissions.network.length > 0) {
     parts.push(`network=[${permissions.network.join(", ")}]`);
   }
@@ -25,6 +28,14 @@ function formatPermissions(permissions: PluginManifest["permissions"]): string {
     parts.push(`secrets=[${permissions.secrets.join(", ")}]`);
   }
   return parts.length > 0 ? parts.join(", ") : "none";
+}
+
+function formatCapabilities(
+  capabilities: PluginManifest["capabilities"]
+): string {
+  return capabilities && capabilities.length > 0
+    ? `  capabilities: [${capabilities.join(", ")}]`
+    : "";
 }
 
 const writeLine = (line: string): void => {
@@ -45,7 +56,7 @@ function printPluginList(): number {
       );
     } else {
       writeLine(
-        `${plugin.id ?? plugin.dir}  ${plugin.mode}  ${state}  permissions: ${formatPermissions(plugin.permissions)}`
+        `${plugin.id ?? plugin.dir}  ${plugin.mode}  ${state}${formatCapabilities(plugin.capabilities)}  permissions: ${formatPermissions(plugin.permissions)}`
       );
     }
   }
@@ -67,7 +78,7 @@ export function buildPluginCommand(slot: ExitSlot): Command {
           force: Boolean(opts.force),
         });
         writeLine(
-          `installed ${info.id ?? info.dir} (${info.mode})  permissions: ${formatPermissions(info.permissions)}`
+          `installed ${info.id ?? info.dir} (${info.mode})${formatCapabilities(info.capabilities)}  permissions: ${formatPermissions(info.permissions)}`
         );
         return 0;
       }),

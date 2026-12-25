@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import {
   mkdirSync,
   mkdtempSync,
@@ -15,7 +15,7 @@ import { enabledSources, SOURCES, sourceByName } from "../memory/units/sources";
 import { payments, registerPaymentsBackend } from "../payments/backend";
 import { money } from "../payments/money";
 import { Unit } from "../records/unit";
-import { closePlugins, loadPlugins } from "./loader";
+import { closePlugins, loadPlugins, registeredPluginTools } from "./loader";
 
 const createdDirs: string[] = [];
 const originalPaymentsSetting = settings().payments;
@@ -41,6 +41,7 @@ function writePlugin(
 }
 
 afterEach(() => {
+  setSystemTime();
   closePlugins();
   delete process.env.LIFE_TEST_ALLOWED_SECRET;
   delete process.env.LIFE_TEST_FORBIDDEN_SECRET;
@@ -780,6 +781,7 @@ for await (const chunk of Bun.stdin.stream()) {
 `
     );
 
+    setSystemTime(new Date("2026-10-14T10:00:00.000Z"));
     expect(await loadPlugins(root)).toEqual({
       loaded: ["sub-respawn"],
       skipped: [],
@@ -787,10 +789,208 @@ for await (const chunk of Bun.stdin.stream()) {
     setSettings({ payments: { backend: "sub-respawn" } });
     // First call crashes the child process.
     await expect(payments()?.readSync()).rejects.toThrow(/exited unexpectedly/);
-    // Second call lazily respawns, re-runs initialize, and succeeds.
+    // Advance past initial 500ms crash backoff so the second call respawns and succeeds.
+    setSystemTime(new Date("2026-10-14T10:00:00.600Z"));
     expect(await payments()?.readSync()).toEqual({
       error: null,
       okAt: "2026-10-14T10:00:00Z",
     });
+  });
+
+  test("escalates subprocess crash backoff (500ms -> 1000ms) without spawning during backoff and resets after a successful call", async () => {
+    const root = makeTempDir();
+    const spawnLog = join(root, "spawns.txt");
+    const callLog = join(root, "calls.txt");
+    writePlugin(
+      root,
+      "sub-backoff",
+      {
+        command: ["bun", "server.mjs"],
+        id: "sub-backoff",
+        name: "Sub Backoff",
+        timeoutMs: 2000,
+      },
+      "server.mjs",
+      `
+import { appendFileSync, readFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+appendFileSync(${JSON.stringify(spawnLog)}, "s\\n");
+const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+const reply = (id, result) =>
+  process.stdout.write(JSON.stringify({ id, jsonrpc: "2.0", result }) + "\\n");
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  const req = JSON.parse(line);
+  if (req.method === "initialize") {
+    return reply(req.id, {
+      id: "sub-backoff",
+      name: "Sub Backoff",
+      tools: [{ description: "Ping", name: "ping" }],
+    });
+  }
+  if (req.method === "tools.call") {
+    appendFileSync(${JSON.stringify(callLog)}, "c\\n");
+    const count = readFileSync(${JSON.stringify(callLog)}, "utf-8").trim().split("\\n").length;
+    if (count <= 2) {
+      process.exit(1);
+    }
+    return reply(req.id, "ok-" + count);
+  }
+});
+`
+    );
+
+    setSystemTime(new Date("2026-10-14T12:00:00.000Z"));
+    expect(await loadPlugins(root)).toEqual({
+      loaded: ["sub-backoff"],
+      skipped: [],
+    });
+    const ping = registeredPluginTools().find(
+      (t) => t.name === "sub_backoff_ping"
+    );
+    expect(ping).toBeDefined();
+
+    // Crash 1 -> backs off 500ms.
+    await expect(ping?.run({})).rejects.toThrow(/exited unexpectedly/);
+    const spawnsAfterCrash1 = (await Bun.file(spawnLog).text())
+      .trim()
+      .split("\n").length;
+    expect(spawnsAfterCrash1).toBe(1);
+
+    // Calling immediately during backoff throws without spawning.
+    await expect(ping?.run({})).rejects.toThrow(
+      /backing off for 500ms after 1 crash/
+    );
+    expect((await Bun.file(spawnLog).text()).trim().split("\n").length).toBe(1);
+
+    // Advance clock past 500ms -> Crash 2 -> backs off 1000ms (initialize alone does not reset crashCount).
+    setSystemTime(new Date("2026-10-14T12:00:00.501Z"));
+    await expect(ping?.run({})).rejects.toThrow(/exited unexpectedly/);
+    expect((await Bun.file(spawnLog).text()).trim().split("\n").length).toBe(2);
+
+    // Still backing off at +900ms after crash 2.
+    setSystemTime(new Date("2026-10-14T12:00:01.401Z"));
+    await expect(ping?.run({})).rejects.toThrow(
+      /backing off for 100ms after 2 crash/
+    );
+    expect((await Bun.file(spawnLog).text()).trim().split("\n").length).toBe(2);
+
+    // Advance past 1000ms -> succeeds and resets crashCount to 0.
+    setSystemTime(new Date("2026-10-14T12:00:01.600Z"));
+    expect(await ping?.run({})).toBe("ok-3");
+    expect((await Bun.file(spawnLog).text()).trim().split("\n").length).toBe(3);
+  });
+
+  test("enforces manifest capabilities and passes resolved settings to subprocess and ESM plugins", async () => {
+    const root = makeTempDir();
+
+    // Undeclared capability: declares only ["tools"], tries to register payments.
+    writePlugin(
+      root,
+      "cap-violation",
+      {
+        capabilities: ["tools"],
+        entry: "index.mjs",
+        id: "cap-violation",
+        name: "Cap Violation",
+      },
+      "index.mjs",
+      `
+export default {
+  id: "cap-violation",
+  name: "Cap Violation",
+  payments: {
+    integration: {
+      privacy: "Local.",
+      requirements: [],
+      value: { ask: "a", answer: "b" },
+    },
+    async between() { return []; },
+    async readSync() { return { error: null, okAt: null }; },
+  },
+};
+`
+    );
+
+    // Valid ESM plugin with declared capabilities + settings + configure().
+    writePlugin(
+      root,
+      "cap-esm",
+      {
+        capabilities: ["tools"],
+        entry: "index.mjs",
+        id: "cap-esm",
+        name: "Cap ESM",
+        settings: [
+          {
+            default: "hello",
+            key: "greeting",
+            label: "Greeting",
+            type: "string",
+          },
+        ],
+      },
+      "index.mjs",
+      `
+let seenSettings = null;
+export function configure(ctx) {
+  seenSettings = ctx.settings;
+}
+export default {
+  id: "cap-esm",
+  name: "Cap ESM",
+  tools: [{
+    description: "Echo configured settings.",
+    name: "echo",
+    async run() { return seenSettings; },
+  }],
+};
+`
+    );
+
+    // Valid subprocess plugin with declared capabilities + settings received in initialize.
+    writePlugin(
+      root,
+      "cap-sub",
+      {
+        capabilities: ["tools"],
+        command: ["bun", "server.mjs"],
+        id: "cap-sub",
+        name: "Cap Sub",
+        settings: [
+          { default: 42, key: "limit", label: "Limit", type: "number" },
+        ],
+      },
+      "server.mjs",
+      rpcServer(`
+if (req.method === "initialize") {
+  globalThis.__initSettings = req.params.settings;
+  return reply(req.id, {
+    id: "cap-sub",
+    name: "Cap Sub",
+    tools: [{ description: "Return init settings.", name: "settings" }],
+  });
+}
+if (req.method === "tools.call") {
+  return reply(req.id, globalThis.__initSettings);
+}
+`)
+    );
+
+    const res = await loadPlugins(root);
+    expect(res.loaded).toEqual(["cap-esm", "cap-sub"]);
+    expect(res.skipped).toHaveLength(1);
+    expect(res.skipped[0]?.dir).toBe("cap-violation");
+    expect(res.skipped[0]?.reason).toContain("undeclared capability: payments");
+
+    const esmTool = registeredPluginTools().find(
+      (t) => t.name === "cap_esm_echo"
+    );
+    expect(await esmTool?.run({})).toEqual({ greeting: "hello" });
+
+    const subTool = registeredPluginTools().find(
+      (t) => t.name === "cap_sub_settings"
+    );
+    expect(await subTool?.run({})).toEqual({ limit: 42 });
   });
 });

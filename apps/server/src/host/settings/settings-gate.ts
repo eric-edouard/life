@@ -20,6 +20,7 @@ import {
 import { dayNow } from "../../memory/time/zone-store";
 import { sourceByName, SOURCES } from "../../memory/units/sources";
 import { PROVIDERS } from "../../models/llm";
+import { changePluginSetting } from "../../plugins/plugin-settings";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { writeVoiceServer } from "../../voice-server/voice-server-call";
 import type { AutomationUndo } from "../../wire/settings/automation-level";
@@ -493,14 +494,49 @@ async function changePartsOf(
   if (changes.length === 0) {
     throw new Error("Not done: name a setting to change.");
   }
+  const pluginChanges = changes.filter((c) => c.key.startsWith("plugin."));
+  const builtInChanges = changes.filter((c) => !c.key.startsWith("plugin."));
+  if (pluginChanges.length > 0 && (from === "spoken" || from === "agent")) {
+    throw new Error(
+      `Not done: \`${pluginChanges[0]?.key}\` changes only on typed words or a tap; ask him to type it or change it in Settings.`
+    );
+  }
+  const applyPluginChanges = (): ChangedSetting[] => {
+    const results: ChangedSetting[] = [];
+    for (const change of pluginChanges) {
+      const updated = changePluginSetting(change.key, change.value);
+      recordOwnerChange({
+        act: "setting",
+        allowedBy,
+        from,
+        ref: change.key,
+        what:
+          change.value === null
+            ? `${change.key} reset to default ${shownOf(updated.default)} (was ${shownOf(updated.before)})`
+            : `${change.key} set to ${shownOf(updated.after)} (was ${shownOf(updated.before)})`,
+      });
+      results.push({
+        changed: shownOf(updated.before) !== shownOf(updated.after),
+        default: updated.default,
+        key: change.key,
+        value: updated.after,
+      });
+    }
+    return results;
+  };
+  if (builtInChanges.length === 0) {
+    const results = applyPluginChanges();
+    clearDisplayProbes();
+    return results;
+  }
   const current = settings();
   // Worked out first, so every check below sees the value itself; again under the writer's lock (`nextOf`).
   const checked = withPhotosStartOf(
-    changes.map((c) => valueIn(c, current)),
+    builtInChanges.map((c) => valueIn(c, current)),
     current
   ).map(checkedOf);
   const again = new Map(
-    changes.filter((c) => isValueFrom(c.value)).map((c) => [c.key, c])
+    builtInChanges.filter((c) => isValueFrom(c.value)).map((c) => [c.key, c])
   );
   const before = await readValuesNow(
     checked.map(({ def }) => def),
@@ -667,15 +703,19 @@ async function changePartsOf(
           : `${def.key} set to ${shownOf(after[i])} (was ${was})`,
     });
   }
+  const pluginResults = applyPluginChanges();
   clearDisplayProbes();
   if (failed) {
     throw failed.error;
   }
-  return checked.map(({ def }, i) => ({
-    // Whether its value moved: a write receipt names only these.
-    changed: shownOf(before[i]) !== shownOf(after[i]),
-    default: def.default,
-    key: def.key,
-    value: after[i],
-  }));
+  return [
+    ...checked.map(({ def }, i) => ({
+      // Whether its value moved: a write receipt names only these.
+      changed: shownOf(before[i]) !== shownOf(after[i]),
+      default: def.default,
+      key: def.key,
+      value: after[i],
+    })),
+    ...pluginResults,
+  ];
 }

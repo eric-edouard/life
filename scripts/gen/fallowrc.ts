@@ -113,7 +113,9 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
   [
     "plugins",
     words("apps/server/src/plugins/**"),
-    words("core-pure core-io wire records sources payments memory-units"),
+    words(
+      "core-pure core-clock core-io wire records sources payments memory-units"
+    ),
   ],
   ...memoryZones(),
   [
