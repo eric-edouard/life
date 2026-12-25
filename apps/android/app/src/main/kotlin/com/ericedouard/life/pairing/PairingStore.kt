@@ -18,6 +18,7 @@ import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.thread.ReplyStore
 import com.ericedouard.life.thread.ReminderRingerStore
 import com.ericedouard.life.thread.ToldStore
+import com.ericedouard.life.unlock.UnlockStore
 import com.ericedouard.life.update.HostUpdates
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -155,7 +156,7 @@ class PairingStore(
             AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, SettingsStore.REMINDERS, HostUpdates.NAME,
             NotificationWordingStore.KEY, ReplyStore.KEY, SetupWalkCursor.KEY,
             ReminderRingerStore.PLAN_KEY, ReminderRingerStore.PAST_KEY, ReminderRingerStore.ALARMS_KEY,
-            ReminderRingerStore.WARNED_INEXACT_KEY,
+            ReminderRingerStore.WARNED_INEXACT_KEY, UnlockStore.PREFIX,
         )
     }
 }

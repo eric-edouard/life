@@ -72,19 +72,19 @@ private fun ComputerPasswordPart(app: App, onKeptChanged: (Boolean) -> Unit) {
     if (!isKept) return
     PlainRow(
         "Computer password",
-        "Kept on this phone for Run once",
+        "Kept on this phone for Unlock and Run once",
         trailing = { RowButton("Delete", "Delete the computer password") { confirmDelete = true } },
     )
     if (confirmDelete) {
         AreYouSure(
             "Delete the computer password?",
-            "You type it again the next time you run something.",
+            "You type it again the next time you unlock or run something.",
             "Delete",
             isDestructive = true,
         ) { isYes ->
             confirmDelete = false
             if (isYes) {
-                app.store.pairedMacLink()?.let(app.store.macPassword::forget)
+                app.store.unlockStore.forget()
                 refreshKept()
             }
         }
