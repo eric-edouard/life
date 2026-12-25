@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Ogg Opus window handed to live preview and verified auto-send. */
@@ -304,6 +305,14 @@ class HeyLifeLiveCoordinator(
                 pendingCancels.remove(next)
                 persistCancels()
             }
+        }
+    }
+
+    /** Suspends until persisted wake cancellations for the active pairing have flushed (or hit an unreachable host). */
+    suspend fun flushPendingCancelsNow() {
+        withContext(scope.coroutineContext) {
+            flushPendingCancels()
+            flushCancelsJob?.join()
         }
     }
 

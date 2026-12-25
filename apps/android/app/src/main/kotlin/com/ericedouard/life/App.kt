@@ -253,9 +253,7 @@ class App(application: Application) : AndroidViewModel(application) {
                 step = step,
             )
         }
-        if (wakeUpdates.isNotEmpty()) {
-            store.syncHeyLifeEntries(wakeUpdates, store.currentVoicePairingId())
-        }
+        store.syncHeyLifeEntries(wakeUpdates, store.currentVoicePairingId())
         withContext(Dispatchers.IO) {
             // An ask may end after he left the app, or behind a page: only the thread in front tells him.
             if (inFront) {
