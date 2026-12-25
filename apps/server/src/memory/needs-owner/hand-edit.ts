@@ -116,7 +116,7 @@ const bubblesByOwnerOf = (edited: StoredDraft, agent: StoredDraft) => {
 export async function editDraftByHand(
   id: string,
   edit: { bubbles: readonly BubbleEdit[] },
-  now = clock(),
+  explicitNow?: Date,
   version?: {
     closures?: readonly RequestVersionClosure[];
     named: string | undefined;
@@ -124,8 +124,9 @@ export async function editDraftByHand(
   onCommitted?: () => void
 ) {
   // Read, check and append in one turn across processes: no answer, send or replacement lands between his read card and his edit.
-  const { cardVersion, card } = await inOwnerRequestsTurn(() => {
-    const read = requireOpenSubmittedRequest(id, now);
+  const { atNow, cardVersion, card } = await inOwnerRequestsTurn(() => {
+    const atNow = explicitNow ?? clock();
+    const read = requireOpenSubmittedRequest(id, atNow);
     if (
       version &&
       agentQuestionVersionOf(read, version.closures) !== version.named
@@ -148,7 +149,7 @@ export async function editDraftByHand(
     storeReadTimeVoid(read);
     appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
       {
-        at: now.toISOString(),
+        at: atNow.toISOString(),
         bubblesByOwner: bubblesByOwnerOf(edited, read.agentDraft ?? draft),
         draft: edited,
         id,
@@ -156,14 +157,15 @@ export async function editDraftByHand(
         schemaVersion: OWNER_REQUESTS_VERSION,
       },
       // Never pushed with his own words: delivered, silent, at his edit, unless the gate already delivered it.
-      ...(deliveryOf(read, now).state === "delivered"
+      ...(deliveryOf(read, atNow).state === "delivered"
         ? []
-        : [silentAt(id, now)]),
+        : [silentAt(id, atNow)]),
     ]);
     // What he committed, read in the same turn: no later edit can stand in for it in his answer.
     const committed = readAll().get(id);
     onCommitted?.();
     return {
+      atNow,
       card: read,
       cardVersion:
         committed === undefined
@@ -172,6 +174,6 @@ export async function editDraftByHand(
     };
   });
   log("requestForOwner.draft_edited", { by: "owner", id });
-  takeMattersHeAnswered([card.matter], now);
+  takeMattersHeAnswered([card.matter], atNow);
   return { cardVersion, id };
 }

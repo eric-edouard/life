@@ -21,6 +21,7 @@ import {
   readSubmittedRequestIdsForRefs,
   readUnsettledRequestIds,
 } from "./owner-request-store";
+import { inOwnerRequestsTurn } from "./owner-requests-lock";
 import { sentDraftsOf } from "./sent-drafts";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import {
@@ -353,6 +354,16 @@ export function agentQuestionsNow(
     until,
   });
   return questions;
+}
+
+/** Reads `now` and `agentQuestionsNow(now)` together inside `inOwnerRequestsTurn`, so a poll's cursor never advances past a writer waiting on the lock. */
+export function readAgentQuestionsSnapshot(opts?: {
+  includeOwnerComposedMessages?: boolean;
+}): Promise<{ now: Date; questions: SubmittedRequestForOwner[] }> {
+  return inOwnerRequestsTurn(() => {
+    const now = clock();
+    return { now, questions: agentQuestionsNow(now, opts) };
+  });
 }
 
 /** Card `d` as its draft contest leaves it (`contestOf`): a merge settles it, whatever its deadline. */

@@ -14,6 +14,7 @@ import { readHeyLifeRequestEnd } from "../../host/status/hey-life-request-end";
 import type { HeyLifeRequestEndResult } from "../../host/status/hey-life-request-end";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { parseLedgerEntry } from "../../memory/ledger/read-ledger";
+import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { LEDGER } from "../../memory/store/memory-paths";
 import {
   dayNow,
@@ -68,10 +69,15 @@ import { sendThreadReceipt, startThreadPushRetries } from "./thread-pushes";
 const ROWS_PER_TICK = 1000;
 
 /**
- * Where his words told to assignment `to` go: there while it is open, else its agent's open assignment outside requests-only mode; no destination when
- * there is none (its agent ended: they go to the default worker, `workerAssignmentOf`).
+ * Where his words told to assignment `to` go: there while it is open, else its agent's open assignment on the same
+ * matter (or both off-matter) outside requests-only mode; no destination when there is none or its agent moved to
+ * another matter (they go to the default worker, `workerAssignmentOf`).
  */
-function toldPlaceOf(db: AgentService["db"], to: string) {
+function toldPlaceOf(
+  db: AgentService["db"],
+  to: string,
+  matterNow: (id: string) => string
+) {
   const s = assignmentOf(db, to);
   if (!s || s.closed_at === null) {
     return s?.id ?? null;
@@ -80,7 +86,18 @@ function toldPlaceOf(db: AgentService["db"], to: string) {
     ownerWorkSince() === undefined
       ? currentAssignmentOf(db, s.agent_id)
       : undefined;
-  return now?.closed_at === null ? now.id : undefined;
+  if (now?.closed_at !== null) {
+    return undefined;
+  }
+  if (s.matter_id === null && now.matter_id === null) {
+    return now.id;
+  }
+  if (s.matter_id === null || now.matter_id === null) {
+    return undefined;
+  }
+  return matterNow(s.matter_id) === matterNow(now.matter_id)
+    ? now.id
+    : undefined;
 }
 
 /** A told ask's `ask.told` facts: where his words are and the assignment they were told to, never the words. */
@@ -534,9 +551,11 @@ export async function receiveSpokenAndForwardedOwnerAsks(
       askSpoken(agentService, a);
     }
   }
+  let resolvedMerges: ((id: string) => string) | undefined;
+  const matterNow = (id: string) => (resolvedMerges ??= readMergedInto())(id);
   const told = all.flatMap((a) => {
     const to = toldToOf(a);
-    return to ? [{ a, place: toldPlaceOf(db, to), to }] : [];
+    return to ? [{ a, place: toldPlaceOf(db, to, matterNow), to }] : [];
   });
   db.transaction(() => {
     for (const { a, place } of told) {

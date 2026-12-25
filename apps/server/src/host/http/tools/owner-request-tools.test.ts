@@ -668,3 +668,58 @@ test("only the paired phone approving the exact edit may send it, once, without 
     agentQuestionsNow(new Date()).find((d) => d.id === other.id)?.state
   ).toBe("open");
 });
+
+test("paired-agent-withdraw-refuses-owner-steered: a paired external agent cannot withdraw a card he hand-edited", async () => {
+  const asked = await call(
+    "submit_request_for_owner",
+    {
+      ask: "Send this message to Mai",
+      context: "A made-up reason to ask.",
+      deadline: new Date(clocks.clock().getTime() + DAY).toISOString(),
+      draft: { ...typedDraft, styleDigest: "none" },
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      push: "none",
+      question: "Send this?",
+      recommended: "send",
+      title: "Send draft",
+    },
+    AGENT
+  );
+  expect(asked.isError, asked.content[0]?.text).toBe(false);
+  const parsed: unknown = JSON.parse(asked.content[0]?.text ?? "{}");
+  const id =
+    typeof parsed === "object" &&
+    parsed !== null &&
+    "id" in parsed &&
+    typeof parsed.id === "string"
+      ? parsed.id
+      : undefined;
+  if (id === undefined) throw new Error("Missing paired agent card id");
+  const current = agentQuestionsNow(new Date()).find((d) => d.id === id);
+  if (!current) throw new Error("Missing paired agent card");
+  const edited = await call(
+    "answer_request_for_owner",
+    {
+      cardVersion: await readSubmittedRequestVersion(current),
+      edit: { bubbles: [{ i: 0, text: "Owner edited text" }] },
+      ref: id,
+    },
+    PHONE
+  );
+  expect(edited.isError, edited.content[0]?.text).toBe(false);
+  const withdrawn = await call(
+    "submit_request_for_owner",
+    { why: "no longer needed", withdraw: id },
+    AGENT
+  );
+  expect(withdrawn.isError).toBe(true);
+  expect(withdrawn.content[0]?.text).toContain(
+    "own edits or a pending change request"
+  );
+  expect(agentQuestionsNow(new Date()).find((d) => d.id === id)?.state).toBe(
+    "open"
+  );
+});

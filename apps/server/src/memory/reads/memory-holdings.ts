@@ -24,6 +24,10 @@ export const readMemoryHoldings = (): Map<string, Holding> | null => {
       );
 };
 
+export {
+  isVoiceTurnDeleted,
+  voiceDeletionScopeOf,
+} from "../index/voice-deletion-scope";
 export { described, readPastEvents } from "./past-events";
 export {
   SCREEN_OF,

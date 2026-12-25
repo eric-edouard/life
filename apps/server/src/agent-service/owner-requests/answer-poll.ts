@@ -30,7 +30,7 @@ import {
 } from "../../memory/owner-requests/draft-contest";
 import { answerRevisionOf } from "../../memory/owner-requests/submitted-request-events";
 import { draftReplyOutcomeOf } from "../../memory/owner-requests/submitted-request-state";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { readAgentQuestionsSnapshot } from "../../memory/owner-requests/submitted-requests";
 import { briefText } from "../../models/prompt-parts";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -126,9 +126,9 @@ const canClaimForCard = (
  * `draft.contested` to the holder of the card a card waits on, `draft.kept` to the waiting card's own (once each,
  * `queue`).
  */
-export function pollAnswers(agentService: AgentService) {
+export async function pollAnswers(agentService: AgentService) {
   const { db } = agentService;
-  const all = agentQuestionsNow();
+  const { now, questions: all } = await readAgentQuestionsSnapshot();
   const reads = REQUEST_WAKES.map(
     (
       name: WakeEventName
@@ -138,7 +138,8 @@ export function pollAnswers(agentService: AgentService) {
         name,
         readCursor(db, name),
         AGENT_SERVICE_ID,
-        all
+        all,
+        now
       ),
     })
   );

@@ -137,6 +137,7 @@ export function submitRequestAtConnector(
             ? {
                 acknowledgeRecentMail: isAcknowledged,
                 alsoRefuses: askFieldsProblemOf,
+                refuseOwnerSteered: true,
               }
             : undefined
         )

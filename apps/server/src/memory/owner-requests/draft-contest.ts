@@ -433,6 +433,27 @@ function revisedOf(
   return d;
 }
 
+/** Refuses a merge when either the held or waiting card was shaped by the owner (`isShapedByHim`). */
+const refuseShapedMerge = (
+  merged:
+    | { held: SubmittedRequestForOwner; waiting: SubmittedRequestForOwner }
+    | undefined
+) => {
+  if (!merged) {
+    return;
+  }
+  const shaped = isShapedByHim(merged.held)
+    ? merged.held
+    : isShapedByHim(merged.waiting)
+      ? merged.waiting
+      : undefined;
+  if (shaped) {
+    throw notDone(
+      `${shaped.id} was edited or shaped by him; read it again and never merge over his words.`
+    );
+  }
+};
+
 /**
  * A new card's place among the cards into its chats: the cards it takes the place of at once (`replacing`: the card
  * it `revises`, or a redraft's, `editReplacesOf`), the card it merges with (`merged`), and the card it waits on
@@ -462,6 +483,7 @@ export function contestOfAskIn(
     throw notDone(`${revised.id} is already being sent; wait until it ends.`);
   }
   const merged = ask.merges ? waitingOnOf(all, ask.merges, by) : undefined;
+  refuseShapedMerge(merged);
   // A merge withdraws the held card at once: past its deadline it stays his until a new card reaches him instead.
   if (merged && Date.parse(merged.held.deadline) <= now.getTime()) {
     throw notDone(
@@ -573,6 +595,7 @@ export function contestOfMainSessionAsk(
     ask.merges !== undefined
       ? waitingOnOf(cards, ask.merges, { asker: OWNER_ASKER })
       : undefined;
+  refuseShapedMerge(merged);
   const pending = same.filter(
     (d) =>
       (isPending(d) || d.state === "held") &&

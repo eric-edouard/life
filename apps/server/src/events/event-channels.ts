@@ -6,7 +6,12 @@ import type { Deletions } from "../memory/corrections/deletions";
 import { deletedWordsOf } from "../memory/corrections/deletions";
 import type { People } from "../memory/people/read-people";
 import { voicePersonOf } from "../memory/people/read-people";
-import { paymentDayOf, paymentWordsOf } from "../memory/reads/memory-holdings";
+import {
+  isVoiceTurnDeleted,
+  paymentDayOf,
+  paymentWordsOf,
+  voiceDeletionScopeOf,
+} from "../memory/reads/memory-holdings";
 import { localDate } from "../memory/time/zone-store";
 import { enabledSources } from "../memory/units/sources";
 import { transcripts, turnsWithDeletedTwin } from "../memory/units/unit-words";
@@ -21,10 +26,7 @@ import {
   WATCH,
   withStore,
 } from "../voice-server/voice-store";
-import type {
-  ClosedConversation,
-  VoiceTurn,
-} from "../voice-server/voice-turns";
+import type { ClosedConversation } from "../voice-server/voice-turns";
 import { readClosedConversations, turnRef } from "../voice-server/voice-turns";
 import type { Matchable } from "./event-match";
 import { matcherOf } from "./event-match";
@@ -286,14 +288,48 @@ const VOICE_OFF = "the lifelog is off";
 /** Each conversation's turns' words, by `id@end`: fetched once per conversation as it stands (late audio that reopens it is a new key). */
 type WordsRead = Map<string, { text: string; turn: string }[]>;
 
+/** The surviving turns of `c` after `hidden` (direct turn, twin, unit or episode deletions); none when all turns are gone. */
+function leftOf(
+  c: ClosedConversation,
+  hidden: Deletions,
+  scope: ReturnType<typeof voiceDeletionScopeOf>
+): ClosedConversation | undefined {
+  const turns = c.turns.filter(
+    (t) =>
+      !isVoiceTurnDeleted(
+        {
+          at: t.at,
+          conversationId: c.id,
+          jobId: t.jobId,
+          turnIndex: t.turnIndex,
+        },
+        hidden,
+        scope
+      )
+  );
+  const [first] = turns;
+  if (!first) {
+    return undefined;
+  }
+  if (turns.length === c.turns.length) {
+    return c;
+  }
+  const endAt = turns.reduce(
+    (latest, t) => ((t.end ?? t.at) > latest ? (t.end ?? t.at) : latest),
+    first.at
+  );
+  return { ...c, endAt, startAt: first.at, turns };
+}
+
 /** The words of `c`, from the cache or the voice server, with what is hidden from its reader once they are read applied again (`deletedWordsOf`). */
 async function readChannelWords(
   c: ClosedConversation,
+  originalEndAt: string,
   readWords: typeof transcripts,
   wordsRead: WordsRead,
   hiddenOf: () => Deletions
 ) {
-  const key = `${c.id}@${c.endAt}`;
+  const key = `${c.id}@${originalEndAt}`;
   let said = wordsRead.get(key);
   if (!said) {
     const jobs = await readWords(c.turns);
@@ -303,12 +339,14 @@ async function readChannelWords(
     }));
     wordsRead.set(key, said);
   }
+  const kept = new Set(c.turns.map((t) => `${t.jobId}:${t.turnIndex}`));
   const hidden = hiddenOf();
   const twinDeleted = turnsWithDeletedTwin(
     c.turns.map((t) => t.jobId),
     hidden
   );
   return said
+    .filter((t) => kept.has(t.turn))
     .map((t) =>
       twinDeleted.has(t.turn) ? "" : deletedWordsOf(t.turn, t.text, hidden)
     )
@@ -332,11 +370,15 @@ const keepOnly = (wordsRead: WordsRead, closed: ClosedConversation[]) => {
  */
 async function readRecordedChannelEvent(
   c: ClosedConversation,
+  originalEndAt: string,
   people: People | undefined,
   texted: EventFilter[],
   words: (c: ClosedConversation) => Promise<string>
 ): Promise<ChannelEvent> {
-  const first = c.turns[0] as VoiceTurn;
+  const [first] = c.turns;
+  if (!first) {
+    throw new Error(`closed conversation ${c.id} has no turns`);
+  }
   const turn = turnRef(first.jobId, first.turnIndex, first.at);
   const on = [
     ...new Set(
@@ -361,7 +403,7 @@ async function readRecordedChannelEvent(
   return {
     at: c.endAt,
     day: localDate(c.endAt),
-    eventId: `${turn}..${c.endAt}`,
+    eventId: `${turn}..${originalEndAt}`,
     matchable: isWanted ? { ...matchable, text: await words(c) } : matchable,
     payload: {
       at: c.startAt,
@@ -404,11 +446,21 @@ export const voiceChannelOf = (
         () => readStore(watchDir)
       );
       keepOnly(wordsRead, closed);
+      const hidden = hiddenOf();
+      const scope = voiceDeletionScopeOf(hidden);
       const texted = (filters ?? []).filter((f) => f.text_matches);
       const events: ChannelEvent[] = [];
       for (const c of closed) {
-        const e = await readRecordedChannelEvent(c, people, texted, (x) =>
-          readChannelWords(x, readWords, wordsRead, hiddenOf)
+        const left = leftOf(c, hidden, scope);
+        if (!left) {
+          continue;
+        }
+        const e = await readRecordedChannelEvent(
+          left,
+          c.endAt,
+          people,
+          texted,
+          (x) => readChannelWords(x, c.endAt, readWords, wordsRead, hiddenOf)
         );
         events.push(e);
       }

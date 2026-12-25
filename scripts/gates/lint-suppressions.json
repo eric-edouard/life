@@ -1849,9 +1849,6 @@
     }
   },
   "apps/server/src/events/event-channels.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "typescript/strict-boolean-expressions": {
       "count": 7
     }
@@ -1881,11 +1878,6 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 13
-    }
-  },
-  "apps/server/src/events/voice-channel.test.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
     }
   },
   "apps/server/src/events/wait-filters.ts": {
