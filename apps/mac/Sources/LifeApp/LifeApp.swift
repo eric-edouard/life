@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var loginChange: Task<Void, Never>?
     private var unlockDaemonChange: Task<Void, Never>?
     private static let unlockDaemonPlist = "com.ericedouard.life.unlock.plist"
-    private static let legacyUnlockDaemonPlist = "com.ericedouard.life.unlock.daemon.plist"
+    private static let supersededUnlockDaemonPlist = "com.ericedouard.life.unlock.daemon.plist"
     let supervisor: Supervisor
     let updates = MacUpdates.release()
     /// The window opened before the helper said whether setup is finished: the first answer corrects it.
@@ -193,9 +193,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         unlockDaemonChange = Task {
             await previous?.value
             guard (supervisor.info?.unlockFromPhone ?? false) == on else { return }
-            let legacy = SMAppService.daemon(plistName: Self.legacyUnlockDaemonPlist)
-            if legacy.status != .notRegistered && legacy.status != .notFound {
-                try? await legacy.unregister()
+            let previousDaemon = SMAppService.daemon(plistName: Self.supersededUnlockDaemonPlist)
+            if previousDaemon.status != .notRegistered && previousDaemon.status != .notFound {
+                do {
+                    try await previousDaemon.unregister()
+                } catch {
+                    Logger(subsystem: "app.life.mac", category: "login")
+                        .error("Could not unregister the superseded unlock daemon")
+                }
             }
             let service = SMAppService.daemon(plistName: Self.unlockDaemonPlist)
             let needsApproval = await Self.syncLoginItem(
