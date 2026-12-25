@@ -38,11 +38,30 @@ test("screen-words-gate: only the helper's process writes them and only the read
 });
 
 test("screen-words-gate: the read door opens for his search, his fetch and his deletion alone", () => {
+  // `search.ts` re-exports `openScreenWords` and `screenWordsFound` for `memory`'s public surface without calling them.
   expect(naming(/screen-words-read"/)).toEqual([
-    "host/http/tools/memory-read-tools.ts",
-    "host/search/search-worker.ts",
     "memory/deletion-targets.ts",
+    "memory/search/search.ts",
   ]);
+  expect(naming(/\bopenScreenWords\b/)).toEqual([
+    "host/http/tools/memory-read-tools.ts",
+    "memory/search/screen-words-read.ts",
+    "memory/search/search.ts",
+  ]);
+  expect(naming(/\bscreenWordsFound\b/)).toEqual([
+    "host/search/search-worker.ts",
+    "memory/search/screen-words-read.ts",
+    "memory/search/search.ts",
+  ]);
+  expect(naming(/\breadScreenWordsToDelete\b/)).toEqual([
+    "memory/deletion-targets.ts",
+    "memory/search/screen-words-read.ts",
+  ]);
+  expect(
+    readFileSync(join(SRC, "memory/search/search.ts"), "utf8").match(
+      /\b(openScreenWords|screenWordsFound)\b/g
+    )
+  ).toEqual(["openScreenWords", "screenWordsFound"]);
   // The one search that asks for them is the connector's tool, and it asks only for his own reads.
   expect(naming(/\bseesScreen\b/)).toEqual([
     "host/http/tools/memory-read-tools.ts",
