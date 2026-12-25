@@ -14,8 +14,9 @@ struct QuestionTurn {
     var keepInView: (CGRect) -> Void = { _ in }
 }
 
-/// Life's questions inside its answer (`docs/design/2026-12-23-questions-in-chat/`): all of them show and one is open. A
-/// tap fills the answer's circle, folds the question into one line and opens the next; any line opens again. One plain
+/// Life's questions inside its answer (`docs/design/2026-12-23-questions-in-chat/`): all of them show and one is open.
+/// Single-choice rows look and act like one-tap action cards (no checkboxes, trailing chevron that flashes a tick on
+/// tap); multi-choice (`several: true`) uses square checkboxes and an explicit sage green Confirm button. One plain
 /// question keeps its two pills (`QuestionBlock`).
 struct QuestionsBlock: View {
     private struct Pick: Equatable {
@@ -31,6 +32,10 @@ struct QuestionsBlock: View {
 
     /// The filled circle shows for a moment before its question folds; the answer is kept at the tap.
     private static let foldsAfter: Duration = .milliseconds(340)
+    private static let singleTickSize: CGFloat = 16
+    private static let chevronSize: CGFloat = 14
+    private static let confirmTickSize: CGFloat = 15
+    private static let halfTurn: Double = 180
 
     let turn: QuestionTurn
     /// The question he opened himself, else the next one waiting.
@@ -102,6 +107,9 @@ struct QuestionsBlock: View {
                     turn.answer(asked.id, $0)
                 }
             } else {
+                if question.isSeveral {
+                    Text("Pick one or more").font(.meta).foregroundStyle(Palette.muted)
+                }
                 ForEach(question.answers, id: \.answer) { answer in row(answer, of: asked) }
                 lastRow(asked)
             }
@@ -115,43 +123,68 @@ struct QuestionsBlock: View {
             question.isSeveral
             ? ticks(asked).contains(answer.answer)
             : filled.map { $0 == Pick(question: asked.id, answer: answer.answer) } ?? (asked.picked == answer.answer)
-        let layout =
+        let multiLayout =
             size.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.m))
             : AnyLayout(HStackLayout(alignment: .top, spacing: Metrics.Spacing.m))
         return Button {
             question.isSeveral ? tick(answer.answer, of: asked) : choose(answer.answer, of: asked)
         } label: {
-            layout {
-                AnswerMark(isOn: isOn, isSquare: question.isSeveral)
-                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
-                            title(answer, of: question, isBeside: true)
-                        }
-                        VStack(alignment: .leading, spacing: Metrics.Spacing.optical) { title(answer, of: question) }
-                    }
-                    if let why = answer.why {
-                        Text(why).font(.body15).foregroundStyle(Palette.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-            .multilineTextAlignment(.leading)
-            .padding(.horizontal, Metrics.Spacing.content).padding(.vertical, Metrics.Spacing.m)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .card(isOn ? Palette.glass : Palette.wash)
-            .contentShape(.rect)
+            rowLabel(answer, of: question, isOn: isOn, multiLayout: multiLayout)
         }
         .buttonStyle(SpringPressStyle(pressedScale: Metrics.Question.pressed))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityHint(question.isSeveral ? "Checkbox" : "Radio button")
+        .accessibilityHint(question.isSeveral ? "Checkbox" : "Chooses this answer")
         .accessibilityFocused(
             $focused,
             equals: Spot(
                 question: asked.id,
                 answer: question.question == nil && answer == question.answers.first ? nil : answer.answer))
+    }
+
+    private func rowLabel(
+        _ answer: LifeBlock.Question.Answer, of question: LifeBlock.Question, isOn: Bool, multiLayout: AnyLayout
+    ) -> some View {
+        Group {
+            if question.isSeveral {
+                multiLayout {
+                    AnswerMark(isOn: isOn)
+                    answerWords(answer, of: question)
+                }
+            } else {
+                HStack(alignment: .center, spacing: Metrics.Spacing.m) {
+                    answerWords(answer, of: question)
+                    Spacer(minLength: Metrics.Spacing.zero)
+                    if isOn {
+                        Glyph(.tick, size: Self.singleTickSize).foregroundStyle(Palette.ok)
+                    } else {
+                        Glyph(.back, size: Self.chevronSize).rotationEffect(.degrees(Self.halfTurn))
+                            .foregroundStyle(Palette.faint)
+                    }
+                }
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, Metrics.Spacing.content).padding(.vertical, Metrics.Spacing.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(isOn ? Palette.glass : question.isSeveral ? Palette.wash : Palette.tint)
+        .contentShape(.rect)
+    }
+
+    private func answerWords(_ answer: LifeBlock.Question.Answer, of question: LifeBlock.Question) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
+                    title(answer, of: question, isBeside: true)
+                }
+                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) { title(answer, of: question) }
+            }
+            if let why = answer.why {
+                Text(why).font(.body15).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     @ViewBuilder private func title(
@@ -185,12 +218,28 @@ struct QuestionsBlock: View {
             .buttonStyle(.plain)
             if asked.question.isSeveral {
                 if !size.isAccessibilitySize { Spacer(minLength: Metrics.Spacing.zero) }
-                let picked = ticks(asked)
-                Button(picked.isEmpty ? "None of these" : "Done") {
-                    turn.answer(asked.id, picked.isEmpty ? "None of these" : asked.question.words(ticked: picked))
-                }
-                .buttonStyle(PillStyle(kind: picked.isEmpty ? .quiet : .filled, size: .compact, isCompactWidth: true))
+                confirmControl(for: asked)
             }
+        }
+    }
+
+    @ViewBuilder private func confirmControl(for asked: AskedQuestion) -> some View {
+        let picked = ticks(asked)
+        if picked.isEmpty {
+            Button("None of these") {
+                turn.answer(asked.id, "None of these")
+            }
+            .buttonStyle(PillStyle(kind: .quiet, size: .compact, isCompactWidth: true))
+        } else {
+            Button {
+                turn.answer(asked.id, asked.question.words(ticked: picked))
+            } label: {
+                HStack(spacing: Metrics.Spacing.xs) {
+                    Glyph(.tick, size: Self.confirmTickSize)
+                    Text(picked.count == 1 ? "Confirm" : "Confirm (\(picked.count))")
+                }
+            }
+            .buttonStyle(PillStyle(kind: .done, size: .compact, isCompactWidth: true))
         }
     }
 
@@ -314,15 +363,13 @@ struct QuestionsBlock: View {
     }
 }
 
-/// A radio button's circle or a checkbox's square, filled with a tick.
+/// A multi-select checkbox square, filled with a tick.
 private struct AnswerMark: View {
     let isOn: Bool
-    let isSquare: Bool
     @ScaledMetric private var side = Metrics.Question.mark
 
     var body: some View {
-        let shape = RoundedRectangle(
-            cornerRadius: side * (isSquare ? Metrics.Question.squareCorner : 0.5), style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: side * Metrics.Question.squareCorner, style: .continuous)
         ZStack {
             if isOn {
                 shape.fill(Palette.fg)

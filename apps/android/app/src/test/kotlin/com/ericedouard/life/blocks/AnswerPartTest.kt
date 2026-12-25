@@ -43,6 +43,9 @@ class AnswerPartTest {
         assertEquals("Which train?\n• 08:10: You land early.\n• 10:40\n\nWhich seats?\n• Window\n• Aisle", two.words)
         val alone = read("""{"questions":[{"answers":[{"answer":"Train","why":"Cheaper."},{"answer":"Plane"}]}]}""")!!
         assertEquals("Cheaper.", alone.tappable?.answers?.first()?.why)
+        val several = read("""{"questions":[{"answers":[{"answer":"Guest list"},{"answer":"Cake"},{"answer":"Music"}],"several":true}]}""")!!
+        assertNull(several.tappable)
+        assertEquals("Guest list, Music", several.asked.single().words(setOf("Music", "Guest list")))
         for (body in listOf(
             """{"answers":["Yes"]}""", """{"questions":[]}""", """{"settles":[{"entry":4}]}""",
             """{"questions":[{"answers":[{"answer":"A"},{"answer":"B"}]},{"answers":[{"answer":"C"},{"answer":"D"}]}]}""",
