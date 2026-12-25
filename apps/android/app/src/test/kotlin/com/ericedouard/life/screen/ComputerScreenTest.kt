@@ -381,8 +381,8 @@ class ComputerScreenTest {
         // B114: host.screenOnPhone is now supported on Android.
         assertFalse("host.screenOnPhone" in SettingNames.notOnAndroid)
 
-        // Never opened directly from external deep links.
-        assertNull(ScreenLink.of("computer-screen"))
+        // External link lands in Settings > Computer (never opens ComputerScreenPage directly).
+        assertEquals(ScreenLink.ComputerScreen, ScreenLink.of("computer-screen"))
         assertNull(ScreenLink.of("computer_screen"))
 
         // Security invariants in ComputerScreenPage.kt.
