@@ -641,7 +641,14 @@ async function submitRequestForOwner(
       (o) => o.id === "later" || o.icon === "later"
     )
       ? effectiveAskAgainAtOf(
-          laterOf({ deadline: deadlineIso }, now, undefined),
+          laterOf(
+            {
+              deadline: deadlineIso,
+              ...(draft ? { draft } : {}),
+              matter: matter ? { id: matter.id } : null,
+            },
+            now
+          ),
           deadlineIso,
           now
         )
