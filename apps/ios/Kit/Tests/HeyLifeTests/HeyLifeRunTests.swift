@@ -90,7 +90,7 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
                     change { $0.speechEnded(wakeStart: wakeStart, at: end, request: request) }
                 },
                 dismissHeld: { [self] ask in change { $0.dismissHeld(ask: ask) } },
-                checking: { [self] ask, isChecking in change { $0.checking(ask: ask, isChecking) } },
+                checking: { [self] ask, wait, end in change { $0.checking(ask: ask, wait, end) } },
                 send: { [self] words, ask, speechEnd in
                     var took = false
                     change {
@@ -305,7 +305,7 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
     }
 
     /// The words on screen say a check only while one is in flight, whatever ends it.
-    @Test(arguments: ["not_his", "request_failed"])
+    @Test(arguments: ["not_his", "request_failed", "no_wake"])
     func theCheckIsSaidOnlyWhileItRuns(why: String) async {
         let world = World()
         world.holdsCheck = true
@@ -313,7 +313,8 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
         await world.askThenQuiet()
         #expect(world.asks.shown?.waitingOn == .confirming)
         await world.release()
-        #expect(world.asks.shown?.waitingOn == .sending)
+        #expect(world.asks.shown?.waitingOn == (why == "no_wake" ? .missedWake : .recording))
+        #expect(world.sent.isEmpty)
     }
 
     @Test func speakingOnSaysNoCheckAndTheNextQuietSaysItAgain() async {

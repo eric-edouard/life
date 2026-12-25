@@ -64,7 +64,7 @@ public final class HeyLifeRun {
         public var speechEnded: @MainActor @Sendable (_ wakeStart: Date, _ at: Date, _ request: String?) -> Void
         public var dismissHeld: @MainActor @Sendable (_ ask: UUID) -> Void
         /// The voice check of this ask began or ended.
-        public var checking: @MainActor @Sendable (_ ask: UUID, _ isChecking: Bool) -> Void
+        public var checking: @MainActor @Sendable (_ ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date) -> Void
         /// Sends his checked words; false when the ask no longer waits for them.
         public var send:
             @MainActor @Sendable (_ words: HeyLifeLiveWords.VerifiedWords, _ ask: UUID, _ speechEnd: Date) -> Bool
@@ -92,7 +92,7 @@ public final class HeyLifeRun {
             heardWords: @escaping @MainActor @Sendable (HeyLifeLiveWords.Preview) -> Void,
             speechEnded: @escaping @MainActor @Sendable (_ wakeStart: Date, _ at: Date, _ request: String?) -> Void,
             dismissHeld: @escaping @MainActor @Sendable (_ ask: UUID) -> Void,
-            checking: @escaping @MainActor @Sendable (_ ask: UUID, _ isChecking: Bool) -> Void,
+            checking: @escaping @MainActor @Sendable (_ ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date) -> Void,
             send:
                 @escaping @MainActor @Sendable (_ words: HeyLifeLiveWords.VerifiedWords, _ ask: UUID, _ speechEnd: Date)
                 -> Bool
@@ -337,16 +337,16 @@ public final class HeyLifeRun {
         silenceWatchdog?.cancel()
         silenceWatchdog = nil
         verifyingTask?.cancel()
-        needs.checking(ask, true)
+        needs.checking(ask, .confirming, end)
         needs.speechEnded(wake.start, end, request)
         verifyingTask = Task {
-            await sendVerifiedWords(
+            let wait = await sendVerifiedWords(
                 ask: ask, speechEnd: end,
                 // A quiet end keeps the padding the recording's fragment keeps: a word may trail off too softly to count as a voice.
                 through: request == nil ? end.addingTimeInterval(Self.speechPadding) : end,
                 isContinuation: isContinuation)
             // Cancelled, whatever cancelled it moved the ask on: a newer check keeps its own word.
-            if !Task.isCancelled { needs.checking(ask, false) }
+            if !Task.isCancelled { needs.checking(ask, wait, end) }
         }
     }
 
@@ -419,7 +419,9 @@ public final class HeyLifeRun {
     /// goes once to the paired computer, which gives his words only when the wake phrase opens them and every turn
     /// is his voice (`POST /dictation/hey-life/verified`). Those words go as his ask with their exact submitted audio
     /// bounds (`LifeThread.sendHeyLifeWords(_:ask:speechEnd:audioStart:audioEnd:)`).
-    private func sendVerifiedWords(ask: UUID, speechEnd: Date, through: Date, isContinuation: Bool) async {
+    private func sendVerifiedWords(ask: UUID, speechEnd: Date, through: Date, isContinuation: Bool) async
+        -> HeyLifeWait?
+    {
         let why = VerdictWhy()
         let isPartlyUnconfirmed = Mutex(false)
         // Where the wait goes, in milliseconds: `builtMs` from this cut to the request leaving (the audio built),
@@ -453,8 +455,9 @@ public final class HeyLifeRun {
             if reason == "held" {
                 // A quiet range held this wake; batch upload will also hold it, so clear the composer.
                 needs.dismissHeld(ask)
+                return nil
             }
-            return
+            return reason == "no_wake" ? .missedWake : .recording
         }
         guard !Task.isCancelled,
             let current = needs.shown(),
@@ -464,7 +467,7 @@ public final class HeyLifeRun {
             needs.log(
                 "hey_life.auto_send_skipped",
                 timing.fields.merging(["sinceSpeechEndS": since, "why": "resumed_speaking"]) { _, new in new })
-            return
+            return nil
         }
         let marked = HeyLifeLiveWords.VerifiedWords(
             text: verified.text, audioStart: verified.audioStart, audioEnd: verified.audioEnd,
@@ -475,9 +478,10 @@ public final class HeyLifeRun {
             needs.log(
                 "hey_life.auto_send_skipped",
                 timing.fields.merging(["sinceSpeechEndS": since, "why": "not_waiting"]) { _, new in new })
-            return
+            return nil
         }
         needs.log("hey_life.auto_sent", timing.fields.merging(["sinceSpeechEndS": since]) { _, new in new })
+        return nil
     }
 
     /// Feeds the page or seeded chunk to its wake's record: a new wake logs the last one's first.

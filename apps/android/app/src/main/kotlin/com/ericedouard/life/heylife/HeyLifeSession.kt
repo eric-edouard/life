@@ -15,6 +15,11 @@ enum class HeyLifeEnd(val isFinal: Boolean) {
     NoNews(true),
 }
 
+enum class HeyLifeWait(val title: String, val compact: String) {
+    MissedWake("Missed “Hey Life”. Checking the recording…", "Missed"),
+    Recording("Waiting for the recording…", "Waiting"),
+}
+
 /** Snapshot of one Hey Life ask across wake, listening, transcribing, answering, answered, ended, or stopped. */
 data class HeyLifeState(
     val id: String,
@@ -29,6 +34,7 @@ data class HeyLifeState(
     val acceptsContinuation: Boolean = true,
     val isPartlyUnconfirmed: Boolean = false,
     val isClosed: Boolean = false,
+    val waitingOn: HeyLifeWait? = null,
 ) {
     sealed interface Phase {
         data object Listening : Phase
@@ -194,6 +200,7 @@ class HeyLifeSession(
         lastVoiceMs = maxOf(lastVoiceMs ?: Long.MIN_VALUE, frameEnd)
         state = current.copy(
             phase = HeyLifeState.Phase.Listening,
+            waitingOn = null,
             joinsUntilMs = maxOf(current.joinsUntilMs, (frameEnd + activeJoinGapMs).coerceAtMost(cap)),
         )
         return true
@@ -228,13 +235,16 @@ class HeyLifeSession(
         if (current.sent != null) return null
         val clean = verified.text?.trim()?.ifEmpty { null }
         if (clean == null) {
-            if (current.phase == HeyLifeState.Phase.Listening) {
-                state = current.copy(phase = HeyLifeState.Phase.Transcribing)
-            }
+            if (!current.isBeforeEntry) return null
+            state = current.copy(
+                phase = HeyLifeState.Phase.Transcribing,
+                waitingOn = if (verified.why == "no_wake") HeyLifeWait.MissedWake else HeyLifeWait.Recording,
+            )
             return null
         }
         state = current.copy(
             sent = clean,
+            waitingOn = null,
             sendHeld = null,
             isPartlyUnconfirmed = verified.isPartlyUnconfirmed == true,
         )

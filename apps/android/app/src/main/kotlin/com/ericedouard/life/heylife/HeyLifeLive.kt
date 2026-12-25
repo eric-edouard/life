@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -412,35 +413,38 @@ class HeyLifeLiveCoordinator(
             val snap = audioWindow(startAfter, windowEndMs) ?: return@launch
             if (snap.ogg.isEmpty()) return@launch
             if (isQuiet(snap.fromMs, snap.toMs)) return@launch
-            val verdict = try {
+            val result = try {
                 withTimeoutOrNull(verifyTimeoutMs) { fetchVerified(snap) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HeyLifeServerError) {
+                if (!isActive || pairingId() != activePairing) return@launch
                 when {
                     e.status == 503 && e.code == "held" -> {
                         session.dismissHeld(askId, activePairing)
                         _state.value = session.state
                         cancelJobs()
+                        return@launch
                     }
                     e.status == 503 && e.code == "transcription_off" -> {
                         session.onEnded(askId, HeyLifeEnd.TranscriptionOff, activePairing)
                         publish(session.state)
                         cancelJobs()
+                        return@launch
                     }
-                    e.status == 503 && e.code == "identity_busy" -> Unit // Leave in Transcribing for pendant fallback.
-                    else -> Unit // Leave in Transcribing for pendant fallback; never retry.
+                    else -> null
                 }
-                return@launch
-            } catch (_: Throwable) {
-                return@launch // Leave in Transcribing for pendant fallback; never retry.
-            } ?: return@launch
-            if (pairingId() != activePairing) return@launch
+            } catch (_: Exception) {
+                null
+            }
+            if (!isActive || pairingId() != activePairing) return@launch
+            val verdict = result ?: HeyLifeVerified()
             val current = session.state ?: return@launch
             if (current.id != askId || current.phase != HeyLifeState.Phase.Transcribing || current.sent != null) return@launch
             if (isQuiet(snap.fromMs, snap.toMs)) return@launch
-            val sentWords = session.onVerdict(askId, verdict, activePairing) ?: return@launch
+            val sentWords = session.onVerdict(askId, verdict, activePairing)
             publish(session.state)
+            if (sentWords == null) return@launch
             val sendPayload = HeyLifeVerifiedSend(
                 askId = askId,
                 text = sentWords,

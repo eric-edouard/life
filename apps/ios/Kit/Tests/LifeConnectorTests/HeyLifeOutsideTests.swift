@@ -138,10 +138,28 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
     #expect(outside.pushed(ask(.transcribing), now: t0) == [])
 }
 
-@Test func aPushArrivingMidCheckKeepsTheCheckSaid() {
+@Test func aLateVerdictCannotReplaceNewSpeech() {
+    var asks = HeyLifeAsks()
+    let wake = HeyLifeState.Wake(start: t0, end: t0.addingTimeInterval(1))
+    let id = HeyLifeState.id(wakeStart: t0)
+    let cut = t0.addingTimeInterval(4)
+    asks.heard(wake, joinGap: 15)
+    asks.speechEnded(wakeStart: t0, at: cut)
+    asks.checking(ask: id, .missedWake, cut)
+    asks.uploaded(through: cut)
+    asks.computerTranscribing(ask: id)
+    #expect(asks.shown.map { HeyLifePresentation($0).title } == "Missed “Hey Life”. Checking the recording…")
+    asks.heard(level: 1, at: t0.addingTimeInterval(6), joinGap: 15)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(8))
+    asks.checking(ask: id, .missedWake, cut)
+    #expect(asks.shown?.waitingOn == .sending)
+}
+
+@Test(arguments: [HeyLifeWait.confirming, .missedWake, .recording])
+func aPushArrivingMidCheckKeepsTheCheckSaid(wait: HeyLifeWait) {
     var outside = HeyLifeOutside()
     var checking = ask(.transcribing)
-    checking.waitingOn = .confirming
+    checking.waitingOn = wait
     _ = outside.follow(checking, now: t0)
     _ = outside.adopted(now: t0)
     let pushed = ask(id: checking.id, .transcribing)
@@ -208,7 +226,7 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
     var asks = HeyLifeAsks()
     let id = HeyLifeState.id(wakeStart: t0)
     asks.heard(.init(start: t0, end: t0.addingTimeInterval(1)), joinGap: 15)
-    asks.checking(ask: id, true)
+    asks.checking(ask: id, .confirming, t0.addingTimeInterval(4))
     asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(4))
     asks.uploaded(through: t0.addingTimeInterval(4))
     #expect(asks.shown?.waitingOn == .confirming)

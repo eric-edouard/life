@@ -201,8 +201,8 @@ public struct HeyLifeOutside: Equatable, Sendable {
         // A wait is only ever this app's own word, perhaps from before a relaunch: what it knows now stands whole.
         var merged = state.waitingOn == nil ? state : current
         merged.words = state.words ?? current.words
-        // The computer's "transcribing" says nothing of the check this phone still has in flight.
-        if state.phase == .transcribing, current.waitingOn == .confirming { merged.waitingOn = .confirming }
+        // The computer knows the audio arrived, but only the phone knows the live verdict.
+        if state.phase == .transcribing, current.waitingOn != .sending { merged.waitingOn = current.waitingOn }
         guard HeyLifePresentation(merged) != HeyLifePresentation(state) else { return [] }
         (sent, sentAt) = (merged, now)
         return [.update(merged)]
