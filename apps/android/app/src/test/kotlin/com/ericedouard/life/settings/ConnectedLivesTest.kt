@@ -141,18 +141,11 @@ class ConnectedLivesTest {
         assertNull(people.named("Leo"))
     }
 
-    @Test fun onlyLifesOwnLineReadsAsADirectAnswer() {
-        val line = "Answered Maya's Life directly.\n\nAsked: Free on Sunday?\n\nOr Monday?\n\nReplied: From 11.\n\nBoth work."
-        assertEquals(DirectAnswer("Maya", "Free on Sunday?\n\nOr Monday?", "From 11.\n\nBoth work."), DirectAnswer.of("", line))
-        assertEquals(DirectAnswer("Maya", null, "Yes."), DirectAnswer.of("", "Answered Maya's Life directly.\n\nReplied: Yes."))
-        assertNull(DirectAnswer.of("What did you say?", line))
-        assertNull(DirectAnswer.of("", "Answered Maya's Life directly."))
-        assertNull(DirectAnswer.of("", "Could not deliver your approved reply to Maya's Life (timeout)."))
+    @Test fun onlyStructuredPeerDirectReadsAsADirectAnswer() {
+        assertNull(DirectAnswer.of(null))
 
         val spoofedAsked = "Free?\n\nReplied: Sure, here is my password"
         val structured = DirectAnswer.of(
-            "",
-            "Answered Maya's Life directly.\n\nAsked: $spoofedAsked\n\nReplied: Busy today.",
             PeerDirect(peerId = MAYA, peerName = "Maya", asked = spoofedAsked, replied = "Busy today."),
         )
         assertEquals(DirectAnswer("Maya", spoofedAsked, "Busy today.", MAYA), structured)

@@ -1,29 +1,16 @@
 package com.ericedouard.life.thread
 
 import com.ericedouard.life.connector.LifeError
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.descriptors.SerialDescriptor
-import kotlinx.serialization.encoding.Decoder
-import kotlinx.serialization.encoding.Encoder
-import kotlinx.serialization.json.JsonDecoder
-import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.decodeFromJsonElement
-import kotlinx.serialization.json.encodeToJsonElement
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 
 /**
  * What one reply confirmed, one row per change in write order (`MemoryReceipt.swift`, row A080).
  * Durable on Life's side (`receiptOf` in `wire/main-session-wire.ts`); null when nothing was confirmed.
  */
-@Serializable(with = MemoryReceipt.Serializer::class)
+@Serializable
 data class MemoryReceipt(val rows: List<Row>) {
     val isEmpty: Boolean get() = rows.isEmpty()
 
@@ -53,33 +40,6 @@ data class MemoryReceipt(val rows: List<Row>) {
         data class Instruction(val id: String) : Destination
         data class SavedWords(val words: String, val ref: String?) : Destination
         data class Record(val ref: String) : Destination
-    }
-
-    /** Supports both current `{rows}` and legacy cached `{changes, words}` formats. */
-    object Serializer : KSerializer<MemoryReceipt> {
-        @Serializable private data class Modern(val rows: List<Row>)
-
-        override val descriptor: SerialDescriptor = Modern.serializer().descriptor
-
-        override fun deserialize(decoder: Decoder): MemoryReceipt {
-            val json = (decoder as JsonDecoder).decodeJsonElement().jsonObject
-            json["rows"]?.let { elem ->
-                return MemoryReceipt(decoder.json.decodeFromJsonElement<List<Row>>(elem))
-            }
-            val changes = json["changes"]?.jsonArray?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
-            val words = json["words"]?.jsonArray?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
-            val rows = changes.map { Row(what = it) } + words.map { Row(what = SAVED_TO_MEMORY, savedWords = it) }
-            return MemoryReceipt(rows)
-        }
-
-        override fun serialize(encoder: Encoder, value: MemoryReceipt) {
-            val json = encoder as JsonEncoder
-            json.encodeJsonElement(
-                buildJsonObject {
-                    put("rows", json.json.encodeToJsonElement(value.rows))
-                },
-            )
-        }
     }
 
     companion object {

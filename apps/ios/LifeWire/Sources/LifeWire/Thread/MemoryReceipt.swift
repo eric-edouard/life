@@ -55,23 +55,4 @@ public struct MemoryReceipt: Codable, Equatable, Sendable {
     }
 
     private static let savedToMemory = "Saved to memory"
-
-    private enum CodingKeys: String, CodingKey { case rows, words, changes }
-
-    /// A receipt this phone cached before `rows` keeps its lines, then the words it saved.
-    public init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        if let rows = try c.decodeIfPresent([Row].self, forKey: .rows) {
-            self.rows = rows
-            return
-        }
-        let changes = try c.decodeIfPresent([String].self, forKey: .changes) ?? []
-        let words = try c.decodeIfPresent([String].self, forKey: .words) ?? []
-        rows = changes.map { Row(what: $0) } + words.map { Row(what: Self.savedToMemory, savedWords: $0) }
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(rows, forKey: .rows)
-    }
 }

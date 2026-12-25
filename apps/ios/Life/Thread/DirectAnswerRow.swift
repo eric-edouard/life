@@ -76,13 +76,15 @@ struct DirectAnswerRow: View {
 #if DEBUG
     #Preview("Answered directly") {
         PrivacyPreview {
-            if let answer = DirectAnswer(
-                words: nil,
-                answer:
-                    "Answered Maya\u{27}s Life directly.\n\nAsked: When do you land on Sunday?\n\nReplied: At 18:40, terminal 2."
-            ) {
-                DirectAnswerRow(answer: answer, at: .now).padding(Metrics.gutter)
-            }
+            let answer = DirectAnswer(
+                ThreadWireEntry.PeerDirect(
+                    peerId: "peer_preview",
+                    peerName: "Maya",
+                    asked: "When do you land on Sunday?",
+                    replied: "At 18:40, terminal 2."
+                )
+            )
+            DirectAnswerRow(answer: answer, at: .now).padding(Metrics.gutter)
         }
     }
 #endif

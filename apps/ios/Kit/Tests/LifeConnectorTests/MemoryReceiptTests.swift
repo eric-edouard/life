@@ -43,15 +43,13 @@ import Testing
     #expect(thread.entries.first?.memoryReceipt?.rows.map(\.title) == ["Dropped a matter"])
 }
 
-/// A receipt cached before rows had an id: the changes stay plain, the saved words still open to be read.
-@Test func aReceiptCachedBeforeRowsKeepsItsLines() throws {
-    let old = try JSONDecoder().decode(
-        MemoryReceipt.self, from: Data(#"{"words":["No ice"],"changes":["Updated your instructions"]}"#.utf8))
-    #expect(old.rows.map(\.title) == ["Updated your instructions", "No ice"])
-    #expect(old.rows.map(\.destination) == [nil, .savedWords("No ice", ref: nil)])
-    #expect(try JSONDecoder().decode(MemoryReceipt.self, from: JSONEncoder().encode(old)) == old)
-    let older = try JSONDecoder().decode(MemoryReceipt.self, from: Data(#"{"words":["No ice"]}"#.utf8))
-    #expect(older.rows.map(\.detail) == ["Saved to memory"])
+/// A receipt round-trips its `rows` cleanly.
+@Test func aReceiptRoundTripsRows() throws {
+    let receipt = MemoryReceipt(rows: [
+        .init(what: "Updated your instructions"),
+        .init(what: "Saved to memory", savedWords: "No ice"),
+    ])
+    #expect(try JSONDecoder().decode(MemoryReceipt.self, from: JSONEncoder().encode(receipt)) == receipt)
 }
 
 /// Each confirmed change's words, muted line and what a tap opens; one with nothing to open is plain.

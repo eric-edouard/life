@@ -182,15 +182,9 @@ data class PeerDirect(val peerId: String, val peerName: String, val asked: Strin
 /** The line the thread keeps of an answer Life gave someone's Life by itself. */
 data class DirectAnswer(val name: String, val asked: String?, val replied: String, val peerId: String? = null) {
     companion object {
-        private val LINE = Regex("""Answered ([^\n]+?)'s Life directly\.(?:\n\nAsked: (.*?))?\n\nReplied: (.*)""", RegexOption.DOT_MATCHES_ALL)
-
-        /** Prefers structured `peerDirect` wire metadata; falls back to prose parsing for legacy SQLite rows. */
-        fun of(words: String, answer: String?, peerDirect: PeerDirect? = null): DirectAnswer? {
-            if (peerDirect != null) return DirectAnswer(peerDirect.peerName, peerDirect.asked, peerDirect.replied, peerDirect.peerId)
-            if (words.isNotEmpty() || answer == null) return null
-            val (name, asked, replied) = LINE.matchEntire(answer)?.destructured ?: return null
-            return DirectAnswer(name, asked.ifEmpty { null }, replied)
-        }
+        /** Builds a `DirectAnswer` solely from structured `peerDirect` wire metadata. */
+        fun of(peerDirect: PeerDirect?): DirectAnswer? =
+            peerDirect?.let { DirectAnswer(it.peerName, it.asked, it.replied, it.peerId) }
     }
 }
 

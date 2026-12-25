@@ -52,12 +52,7 @@ const parseReply = (reply: unknown, count: number): HeyLifeRequestEndResult => {
       ? { intent: "request", last: intentReply.data.last }
       : { intent: intentReply.data.intent, last: null };
   }
-  const legacyLast = z
-    .object({ last: z.int().min(1).max(count) })
-    .safeParse(reply).data?.last;
-  return legacyLast === undefined
-    ? EMPTY_RESULT
-    : { intent: "request", last: legacyLast };
+  return EMPTY_RESULT;
 };
 
 async function askRequestEnd(

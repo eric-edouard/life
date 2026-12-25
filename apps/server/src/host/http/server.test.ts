@@ -65,7 +65,7 @@ it("the connector's origin is the one a tunnel set, else this Mac's loopback, ne
       hasTunnel: true,
       resource: "https://life.example.test/mcp",
     });
-    setSettings({ connector: false });
+    setSettings({ connector: { off: true } });
     expect(connectorOrigin()).toBeUndefined();
     expect(() => connector()).toThrow("Connector is off");
   } finally {
