@@ -1,8 +1,14 @@
+import { readFileSync, rmSync } from "node:fs";
+
+import { z } from "zod";
+
 import { openAssignments } from "../../agent-service-reads/agent-service-read";
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { AGENT_SERVICE_MAIN_TOLD } from "../../core/paths";
+import { writePrivate } from "../../core/secret";
 import {
   callLatestMessages,
   callOwnerSituation,
@@ -19,8 +25,9 @@ import { localDate } from "../../memory/time/zone-store";
 import type { Run } from "../contracts/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import {
+  fingerprintOf,
   situationDigestOf,
-  type ToldSituation,
+  ToldSituation,
 } from "./main-session-situation";
 
 // What the main session is told ahead of his ask (his yes of 22 Dec 2026): his situation, so it answers knowing where he is,
@@ -101,6 +108,7 @@ export const digestLineOf = (m: RunningMatter): string =>
     ...lastOf(m),
   });
 
+/** Each matter told, by id: its line's fingerprint. */
 type Lines = ReadonlyMap<string, string>;
 
 /** What session is told now, and what it holds after: every line when it was told none (`before`), else the changed ones and the ids no longer running. Pure. */
@@ -112,12 +120,14 @@ export const digestOf = (rows: readonly RunningMatter[], before?: Lines) => {
   const known = [...(before ?? [])];
   const left = known.flatMap(([id]) => (running.has(id) ? [] : [id]));
   const lines = [
-    ...named.flatMap(([id, line]) => (before?.get(id) === line ? [] : [line])),
+    ...named.flatMap(([id, line]) => 
+      before?.get(id) === fingerprintOf(line) ? [] : [line]
+    ),
     ...(left.length > 0 ? [JSON.stringify({ noLongerRunning: left })] : []),
   ];
   const holds: Lines = new Map([
     ...known.filter(([id]) => running.has(id)),
-    ...named,
+    ...named.map(([id, line]) => [id, fingerprintOf(line)] as const),
   ]);
   if (lines.length === 0) {
     return { holds, text: "" };
@@ -166,16 +176,29 @@ export const latestMessagesTextOf = (
   return `${label}:\n${asDataOf("latest_messages", latest.chats.map(latestChatLineOf).join("\n"))}\n\n`;
 };
 
-/** What each main session was last told, by its ref. In memory alone: a restart costs one whole digest. */
-const toldIn = new WeakMap<
-  AgentService["db"],
-  {
-    chats?: Readonly<Record<string, string>>;
-    lines?: Lines;
-    ref: string;
-    situation?: ToldSituation | undefined;
+/** What the main session was last told, by its ref. On disk, for a restart resumes the same session, which still holds it. */
+const Told = z.object({
+  chats: z.record(z.string(), z.string()).optional(),
+  lines: z.array(z.tuple([z.string(), z.string()])).optional(),
+  ref: z.string(),
+  situation: ToldSituation.optional(),
+});
+
+/** What session `session` was last told, or undefined when nothing readable says so: the next digest is then whole. */
+const toldTo = (session: string | null) => {
+  try {
+    const told = Told.parse(
+      JSON.parse(readFileSync(AGENT_SERVICE_MAIN_TOLD, "utf8"))
+    );
+    return told.ref === session
+      ? { ...told, lines: told.lines && new Map(told.lines) }
+      : undefined;
+  } catch {
+    return undefined;
   }
->();
+};
+
+const forgetTold = () => rmSync(AGENT_SERVICE_MAIN_TOLD, { force: true });
 
 /** Reads the running matters ahead of his ask, so it finds them ready. */
 export const warmRunningMatters = (agentService: AgentService): void => {
@@ -192,12 +215,11 @@ export async function mainSessionDigest(
   session: string | null
 ) {
   const { db } = agentService;
-  const told = toldIn.get(db);
-  const before = told && told.ref === session ? told : undefined;
+  const before = toldTo(session);
   let isForgotten = false;
   const forget = () => {
     isForgotten = true;
-    toldIn.delete(db);
+    forgetTold();
   };
   const late = Bun.sleep(before ? WAIT_MS.known : WAIT_MS.none).then(
     () => undefined
@@ -232,12 +254,24 @@ export async function mainSessionDigest(
     follow: async (run: Pick<Run, "begun" | "ended"> & { ref: string }) => {
       const [begun] = await Promise.allSettled([run.begun]);
       if (begun.status === "fulfilled" && !isForgotten) {
-        toldIn.set(db, {
+        const lines = digest?.holds ?? before?.lines;
+        const told: z.infer<typeof Told> = {
           chats: latest?.seen ?? before?.chats,
-          lines: digest?.holds ?? before?.lines,
+          lines: lines && [...lines],
           ref: run.ref,
           situation: page ? page.holds : before?.situation,
-        });
+        };
+        try {
+          writePrivate(AGENT_SERVICE_MAIN_TOLD, JSON.stringify(told));
+        } catch (error) {
+          // An older record would claim what this session was not told: none makes the next digest whole.
+          forgetTold();
+          log("agent-service.turn", {
+            ok: false,
+            what: "main.told",
+            ...errorOf(error),
+          });
+        }
       }
       const [ended] = await Promise.allSettled([run.ended]);
       if (ended.status === "fulfilled" && ended.value.usedBackup === true) {

@@ -252,6 +252,8 @@ export const FIRST_MESSAGE_STATE = stateFile("first-message.json");
 export const VISUALS_STATE_DIR = stateFile("visuals");
 /** Why the agent service's helper last parked: the store step's error and when (`agent-service.ts`); the Agents card reads it against the helper's start. */
 export const AGENT_SERVICE_PARKED = agentServicePath("parked.json");
+/** What the main session was last told ahead of an ask, as fingerprints and ids (`main-session-digest.ts`): a restart tells only what changed. */
+export const AGENT_SERVICE_MAIN_TOLD = agentServicePath("main-told.json");
 /** Ephemeral predicted follow-up for the latest completed main-session reply (`{ entry, text }`). */
 export const AGENT_SERVICE_PROMPT_SUGGESTION = agentServicePath(
   "prompt-suggestion.json"
