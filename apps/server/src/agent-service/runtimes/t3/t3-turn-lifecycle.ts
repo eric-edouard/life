@@ -29,10 +29,10 @@ const nextRevision = () => {
   return lastRevision;
 };
 
-export interface HostMcpDoors {
+export type HostMcpDoors = {
   agent_service: { bearer: string; url: string };
   life_connector?: { bearer: string; url: string };
-}
+};
 
 // A thread resumes only at its own kind: a read-only turn's (`READS_THREAD`), which the send guard holds to Life's
 // tools alone (`readsRefusalOf`), or a main-session thread (`MAIN_THREAD`), which T3's patch 0010 allows prompt
