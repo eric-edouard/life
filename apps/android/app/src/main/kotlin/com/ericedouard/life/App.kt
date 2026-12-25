@@ -67,10 +67,12 @@ import com.ericedouard.life.matters.MatterInstructionsPage
 import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.matters.Matters
 import com.ericedouard.life.messaging.CHAT_FILES_DIR
+import com.ericedouard.life.messaging.ArchivedChatsPage
 import com.ericedouard.life.messaging.ChatPage
 import com.ericedouard.life.messaging.ChatRef
 import com.ericedouard.life.messaging.ChatSendDoor
 import com.ericedouard.life.messaging.Chats
+import com.ericedouard.life.messaging.DraftLandingPage
 import com.ericedouard.life.messaging.MessageRef
 import com.ericedouard.life.messaging.OwnerComposedMessage
 import com.ericedouard.life.messaging.target
@@ -78,15 +80,19 @@ import com.ericedouard.life.onboarding.Setup
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingModel
 import com.ericedouard.life.pairing.PairingStatus
+import com.ericedouard.life.pendant.PairPendantPage
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
+import com.ericedouard.life.pendant.ReplacePendantPage
 import com.ericedouard.life.people.People
 import com.ericedouard.life.people.PersonPage
 import com.ericedouard.life.push.LiveNotificationSnapshot
+import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.phone.AndroidDeviceSignals
 import com.ericedouard.life.settings.phone.CrashAndErrorReporter
 import com.ericedouard.life.settings.phone.LookChanges
 import com.ericedouard.life.settings.phone.PhoneProgressReporter
+import com.ericedouard.life.settings.phone.PhoneReport
 import com.ericedouard.life.settings.networks.NetworkSignIn
 import com.ericedouard.life.sealedpage.ArtifactPreviewPage
 import com.ericedouard.life.sealedpage.ArtifactRef
@@ -168,7 +174,19 @@ class App(application: Application) : AndroidViewModel(application) {
     private fun <T> T.resetWith(block: T.() -> Unit): T = apply { registerReset { block() } }
 
     val store = Store.of(application)
-    val pages = TabbedPages()
+    val pages = TabbedPages(
+        surfaceOf = ::pageSurface,
+        onDwell = { surface, prevSurface, dwellSeconds ->
+            store.reportProgress(
+                PhoneReport.screenDwell(
+                    surface = surface,
+                    dwellSeconds = dwellSeconds,
+                    prevSurface = prevSurface,
+                    phoneBuild = store.phoneBuild,
+                ),
+            )
+        },
+    )
     val toasts = Toasts().resetWith { clear() }
     /** Undo stays as long as he set Android to leave what can be tapped, as its toast does. */
     private val undoMillis: Long
@@ -1166,6 +1184,24 @@ internal fun keptFileIds(entries: List<ThreadEntry>): Set<String> = buildSet {
 }
 
 /** Direct page destinations for typed [ScreenLink] routes. */
+internal fun pageSurface(shown: TabbedPages.Shown): String = when (shown.page) {
+    null -> if (shown.tab == Tab.Messaging) "chat_list" else "ask_life"
+    PairPage -> "pairing"
+    PairPendantPage, ReplacePendantPage -> "pendant_pair"
+    PendantPage -> "pendant_sync"
+    is RecordVoicePage, is VoicesPage -> "voice_setup"
+    is ChatPage, is DraftLandingPage -> "chat_send"
+    ArchivedChatsPage -> "chat_list"
+    is CardPage, is AppointmentPage -> "card_action"
+    is ComputerScreenPage -> "computer_screen"
+    is MatterPage, is MatterHistoryPage, is MatterInstructionsPage -> "matter"
+    is PersonPage -> "person"
+    is ArtifactPreviewPage -> "artifact_preview"
+    AgentWorkPage -> "activity"
+    SettingsPage, is SettingsPathPage -> "settings"
+    else -> "other"
+}
+
 internal fun screenLinkPage(screen: ScreenLink): Page? = when (screen) {
     ScreenLink.Pendant, ScreenLink.PendantPair, ScreenLink.PendantLight -> PendantPage
     ScreenLink.AgentWork -> AgentWorkPage

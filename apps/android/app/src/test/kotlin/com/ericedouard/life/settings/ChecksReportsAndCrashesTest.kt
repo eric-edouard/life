@@ -4,9 +4,12 @@ import android.app.ApplicationExitInfo
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connection.ConnectionCheck
+import com.ericedouard.life.onboarding.PermissionRefusals
 import com.ericedouard.life.pendant.OmiFacts
 import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantStatus
+import com.ericedouard.life.shell.Tab
+import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.settings.phone.AndroidDeviceSignals
 import com.ericedouard.life.settings.phone.CrashAndErrorReporter
 import com.ericedouard.life.settings.phone.CrashOutbox
@@ -24,6 +27,7 @@ import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import okhttp3.OkHttpClient
@@ -329,5 +333,135 @@ class ChecksReportsAndCrashesTest {
         // Opt-out guard: refuses immediately even with null/valid API.
         assertFalse(PhoneProgressReporter.send(api = null, report = step, isSharingEnabled = true))
         assertFalse(PhoneProgressReporter.send(api = null, report = step, isSharingEnabled = false))
+    }
+
+    @Test fun wave23BucketHelpersBuildersStrictWireShapesAndHooks() {
+        // DurationBucket boundaries + non-finite safety
+        assertEquals("<2s", PhoneReport.durationBucket(Double.NaN))
+        assertEquals("<2s", PhoneReport.durationBucket(-1.0))
+        assertEquals("<2s", PhoneReport.durationBucket(1.99))
+        assertEquals("2-10s", PhoneReport.durationBucket(2.0))
+        assertEquals("2-10s", PhoneReport.durationBucket(9.9))
+        assertEquals("10-60s", PhoneReport.durationBucket(10.0))
+        assertEquals("60-300s", PhoneReport.durationBucket(60.0))
+        assertEquals("300s+", PhoneReport.durationBucket(300.0))
+        assertEquals("<2s", PhoneReport.durationBucket(Double.POSITIVE_INFINITY))
+
+        // LatencyBucket boundaries
+        assertEquals("<100ms", PhoneReport.latencyBucket(-5L))
+        assertEquals("<100ms", PhoneReport.latencyBucket(99L))
+        assertEquals("100-500ms", PhoneReport.latencyBucket(100L))
+        assertEquals("0.5-2s", PhoneReport.latencyBucket(500L))
+        assertEquals("2-10s", PhoneReport.latencyBucket(2_000L))
+        assertEquals("10s+", PhoneReport.latencyBucket(10_000L))
+
+        // CountBucket boundaries
+        assertEquals("1", PhoneReport.countBucket(0))
+        assertEquals("1", PhoneReport.countBucket(1))
+        assertEquals("2", PhoneReport.countBucket(2))
+        assertEquals("3+", PhoneReport.countBucket(3))
+        assertEquals("3+", PhoneReport.countBucket(9))
+
+        val wire = Json { encodeDefaults = true; explicitNulls = false }
+        fun keysOf(report: PhoneReport): Set<String> =
+            Json.parseToJsonElement(wire.encodeToString(report)).jsonObject.keys
+
+        // app_session
+        val session = PhoneReport.appSession("cold", 15.0, "10000001")!!
+        assertEquals("app_session", session.event)
+        assertEquals("cold", session.startKind)
+        assertEquals("10-60s", session.durationBucket)
+        assertEquals("android", session.platform)
+        assertEquals("10000001", session.phoneBuild)
+        assertEquals(setOf("event", "startKind", "durationBucket", "platform", "phoneBuild"), keysOf(session))
+        assertNull(PhoneReport.appSession("bogus_start", 5.0))
+
+        // screen_dwell
+        val dwell = PhoneReport.screenDwell("settings", 65.0, prevSurface = "ask_life", phoneBuild = "10000001")!!
+        assertEquals("screen_dwell", dwell.event)
+        assertEquals("settings", dwell.surface)
+        assertEquals("ask_life", dwell.prevSurface)
+        assertEquals("60-300s", dwell.dwellBucket)
+        assertEquals(setOf("event", "surface", "prevSurface", "dwellBucket", "platform", "phoneBuild"), keysOf(dwell))
+        assertNull(PhoneReport.screenDwell("settings", 5.0, prevSurface = "settings")!!.prevSurface)
+        assertNull(PhoneReport.screenDwell("settings", 5.0, prevSurface = "not_a_surface")!!.prevSurface)
+        assertNull(PhoneReport.screenDwell("private_screen", 5.0))
+
+        // read_latency
+        val latency = PhoneReport.readLatency("ask_life", 420L, "ok", "10000001")!!
+        assertEquals("read_latency", latency.event)
+        assertEquals("100-500ms", latency.bucketMs)
+        assertEquals("ok", latency.outcome)
+        assertEquals(setOf("event", "surface", "bucketMs", "outcome", "platform", "phoneBuild"), keysOf(latency))
+        assertNull(PhoneReport.readLatency("unknown", 100L, "ok"))
+        assertNull(PhoneReport.readLatency("ask_life", 100L, "cancelled"))
+
+        // network_state_changed
+        val net = PhoneReport.networkStateChanged("host_unreachable", durationSeconds = 4.0, phoneBuild = "10000001")!!
+        assertEquals("network_state_changed", net.event)
+        assertEquals("host_unreachable", net.state)
+        assertEquals("2-10s", net.durationBucket)
+        assertEquals(setOf("event", "state", "durationBucket", "platform", "phoneBuild"), keysOf(net))
+        val netNoDur = PhoneReport.networkStateChanged("offline")!!
+        assertEquals(setOf("event", "state", "platform"), keysOf(netNoDur))
+        assertNull(PhoneReport.networkStateChanged("wifi"))
+
+        // worker_run (durationBucket uses LatencyBucket per developer-reporting.ts)
+        val worker = PhoneReport.workerRun("health_sync", "retry", attempt = 2, durationMs = 1_500L, phoneBuild = "10000001")!!
+        assertEquals("worker_run", worker.event)
+        assertEquals("health_sync", worker.worker)
+        assertEquals("retry", worker.outcome)
+        assertEquals("2", worker.attemptBucket)
+        assertEquals("0.5-2s", worker.durationBucket)
+        assertEquals(setOf("event", "worker", "outcome", "attemptBucket", "durationBucket", "platform", "phoneBuild"), keysOf(worker))
+        assertNull(PhoneReport.workerRun("bogus_worker", "ok"))
+        assertNull(PhoneReport.workerRun("upload", "cancelled"))
+
+        // push_event
+        val push = PhoneReport.pushEvent("card", "received", "10000001")!!
+        assertEquals("push_event", push.event)
+        assertEquals("card", push.kind)
+        assertEquals("received", push.outcome)
+        assertEquals(setOf("event", "kind", "outcome", "platform", "phoneBuild"), keysOf(push))
+        assertNull(PhoneReport.pushEvent("unknown", "received"))
+        assertNull(PhoneReport.pushEvent("token", "dropped"))
+
+        // permission_state
+        val perm = PhoneReport.permissionState("notifications", "denied_permanently", "10000001")!!
+        assertEquals("permission_state", perm.event)
+        assertEquals("notifications", perm.permission)
+        assertEquals("denied_permanently", perm.state)
+        assertEquals(setOf("event", "permission", "state", "platform", "phoneBuild"), keysOf(perm))
+        assertNull(PhoneReport.permissionState("camera", "granted"))
+        assertNull(PhoneReport.permissionState("location", "asked"))
+
+        // TabbedPages dwell callback
+        var clockMs = 1_000L
+        val dwells = mutableListOf<Triple<String, String?, Double>>()
+        val pages = TabbedPages(
+            nowMillis = { clockMs },
+            onDwell = { surface, prev, sec -> dwells += Triple(surface, prev, sec) },
+        )
+        clockMs = 6_000L
+        pages.tap(Tab.Messaging)
+        assertEquals(listOf(Triple("ask_life", null, 5.0)), dwells)
+        clockMs = 9_000L
+        pages.wentAway(clockMs)
+        assertEquals(Triple("chat_list", "ask_life", 3.0), dwells.last())
+
+        // PermissionRefusals outcome callback
+        val outcomes = mutableListOf<Pair<String, String>>()
+        val refusals = PermissionRefusals(FakePreferences()) { p, s -> outcomes += p to s }
+        refusals.isForGood("android.permission.POST_NOTIFICATIONS", isGranted = false, isExplained = true)
+        refusals.isForGood("android.permission.POST_NOTIFICATIONS", isGranted = false, isExplained = false)
+        refusals.isForGood("android.permission.ACCESS_FINE_LOCATION", isGranted = true, isExplained = false)
+        assertEquals(
+            listOf(
+                "notifications" to "denied",
+                "notifications" to "denied_permanently",
+                "location" to "granted",
+            ),
+            outcomes,
+        )
     }
 }
