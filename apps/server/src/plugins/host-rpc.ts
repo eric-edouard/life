@@ -3,7 +3,7 @@ import { isObject } from "../core/settings-schema";
 import type { PluginHostReader, PluginPermissions } from "./contract";
 import { PluginMemoryScope } from "./contract";
 
-export const MAX_HOST_MEMORY_READ_BYTES = 64 * 1024;
+const MAX_HOST_MEMORY_READ_BYTES = 64 * 1024;
 
 export class PluginHostRpcError extends Error {
   readonly code: number;

@@ -108,13 +108,17 @@ async function handleRequest(req) {
       return;
     }
     if (mode === "burst-5") {
-      const replies = await Promise.all([
-        callHost("b1", "host.memoryRead", { query: { n: 1 }, scope: "day" }),
-        callHost("b2", "host.memoryRead", { query: { n: 2 }, scope: "day" }),
-        callHost("b3", "host.memoryRead", { query: { n: 3 }, scope: "day" }),
-        callHost("b4", "host.memoryRead", { query: { n: 4 }, scope: "day" }),
-        callHost("b5", "host.memoryRead", { query: { n: 5 }, scope: "day" }),
-      ]);
+      const reqs = [1, 2, 3, 4, 5].map((n) => ({
+        id: "b" + n,
+        jsonrpc: "2.0",
+        method: "host.memoryRead",
+        params: { query: { n }, scope: "day" },
+      }));
+      const promises = reqs.map(
+        (r) => new Promise((resolve) => pendingHost.set(r.id, resolve))
+      );
+      process.stdout.write(reqs.map((r) => JSON.stringify(r)).join("\\n") + "\\n");
+      const replies = await Promise.all(promises);
       write({ id: req.id, jsonrpc: "2.0", result: replies });
       return;
     }
@@ -267,7 +271,7 @@ describe("plugin host reverse-RPC (host.memoryRead)", () => {
       async read(_scope, query) {
         started += 1;
         if (started === 4) {
-          setTimeout(() => release?.(), 20);
+          queueMicrotask(() => release?.());
         }
         await gate;
         return { n: query.n };

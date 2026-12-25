@@ -13,6 +13,7 @@ import { loadSignInKeys, writeSecret } from "../core/secret";
 import { settings, usesLocalSpeech } from "../core/settings";
 import { OWNER_WRITES, UNDER_AGENT_ENV } from "../core/write-allowlists";
 import { PollParams } from "../events/events";
+import { isSourceHidden } from "../memory/corrections/hidden-sources";
 import { integrity, loadTruth } from "../memory/identity/read-truth";
 import { readObservationsForDays } from "../memory/index/memory-reads";
 import { readOpenMatters } from "../memory/matters/matter-index-reads";
@@ -731,13 +732,16 @@ const pluginHostReader: PluginHostReader = {
           peopleReadsOf(people),
           { dates: [date] }
         );
-        return observations.slice(0, limit).map((o) => ({
-          date: o.date,
-          id: o.id,
-          text: o.text,
-          type: o.type,
-          ...(o.when === null ? {} : { when: o.when }),
-        }));
+        return observations
+          .filter((o) => !isSourceHidden(o.source.channel))
+          .slice(0, limit)
+          .map((o) => ({
+            date: o.date,
+            id: o.id,
+            text: o.text,
+            type: o.type,
+            ...(o.when === null ? {} : { when: o.when }),
+          }));
       }
       case "people": {
         const limit = clampLimit(query.limit, 50, 200);
