@@ -1,3 +1,4 @@
+import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -25,7 +26,25 @@ extension EnvironmentValues {
 
 extension View {
     /// Fades these rows as one block, at `Metrics.Opacity.faded`, when `isFaded`; their pieces don't fade again.
-    func fadedAsBlock(_ isFaded: Bool) -> some View {
-        environment(\.isFadedAsBlock, isFaded).compositingGroup().opacity(isFaded ? Metrics.Opacity.faded : 1)
+    /// Short-circuits when not faded to avoid an unnecessary offscreen `.compositingGroup()` GPU pass.
+    @ViewBuilder func fadedAsBlock(_ isFaded: Bool) -> some View {
+        if isFaded {
+            environment(\.isFadedAsBlock, true).compositingGroup().opacity(Metrics.Opacity.faded)
+        } else {
+            self
+        }
+    }
+
+    /// Reports card visibility to `ThreadRequests` only when rendered inside the main thread, avoiding wasted
+    /// per-frame `.onScrollVisibilityChange` observers on Matter pages and overlays.
+    @ViewBuilder func trackThreadCardVisibility(
+        _ ref: String, row: UUID, isInThread: Bool, cards: ThreadRequests
+    ) -> some View {
+        if isInThread {
+            onScrollVisibilityChange(threshold: 0.5) { cards.show(ref, row: row, isShown: $0) }
+                .onDisappear { cards.show(ref, row: row, isShown: false) }
+        } else {
+            self
+        }
     }
 }
