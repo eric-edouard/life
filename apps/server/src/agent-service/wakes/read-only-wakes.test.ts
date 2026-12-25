@@ -346,6 +346,10 @@ describe("read-only power and sessions", () => {
       openedBy: "agent_service",
     });
     seeding(t.agentService.db).run(
+      "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at) values (?, ?, 'first turn', ?, ?, ?)",
+      [id, work, at, at, at]
+    );
+    seeding(t.agentService.db).run(
       "update assignment set wait_until = ? where id = ?",
       [LATER, work]
     );
@@ -353,6 +357,8 @@ describe("read-only power and sessions", () => {
       "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'e1', ?, '{}', ?)",
       [work, "channel.created", at]
     );
+    // Advance past DEFAULT_SETTLE_MS (60s) so wakeDue actually reaches isRefusedOnItsMatter.
+    advance(60_000);
     try {
       await wakeDue(t.agentService);
       expect(t.fake.said).toHaveLength(0);
