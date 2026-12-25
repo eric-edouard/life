@@ -202,8 +202,7 @@ test("closing keywords refuse guarded epics, count as parent refs, and retiring 
           { length: side === "base" ? 5 : (JSON.parse(head)[0]?.max ?? 0) },
           () => "hit"
         ),
-      }),
-      ALL_OPEN
+      })
     ).errors;
   expect(retiring(mk(3))).toEqual([]);
   // A raised max is scripts/gates/baselines.ts's (baselines.test.ts).
@@ -213,8 +212,7 @@ test("closing keywords refuse guarded epics, count as parent refs, and retiring 
       () => {
         throw new Error("retiring.json was deleted");
       },
-      () => ({ matches: [] }),
-      ALL_OPEN
+      () => ({ matches: [] })
     ).errors[0]
   ).toContain("was deleted");
 });

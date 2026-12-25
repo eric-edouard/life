@@ -17,9 +17,9 @@ import {
   readExemptions,
 } from "./exemptions";
 
-// Honest fixtures (`tooling.gating.honest-fixtures`): every skip is one dated row with an open issue, and a
-// performance or shape gate runs on the production schema. Past-due rows and closed issues fail in the `baselines`
-// step (real date, issue state); here: the rows' shape, that each row is still used, and the test-only-schema scan.
+// Honest fixtures (`tooling.gating.honest-fixtures`): every skip is one dated row (with an optional issue), and a
+// performance or shape gate runs on the production schema. Past-due rows fail in the `baselines` step (real date);
+// here: the rows' shape, that each row is still used, and the test-only-schema scan.
 
 const row = (extra: Partial<Exemption> = {}) => ({
   due: "2026-12-17",
@@ -34,7 +34,10 @@ const parsed = (rows: unknown[]) => () =>
 
 test("exemptions: a row lacking a field, a bad due, a duplicate or a due past the rebuild without a ruling is refused", () => {
   expect(parsed([row()])).not.toThrow();
-  expect(parsed([{ ...row(), issue: undefined }])).toThrow("issue is required");
+  expect(parsed([{ ...row(), issue: undefined }])).not.toThrow();
+  expect(parsed([{ ...row(), issue: 0 }])).toThrow(
+    "issue must be a positive integer"
+  );
   expect(parsed([{ ...row(), reason: "" }])).toThrow("reason is required");
   expect(parsed([row({ due: "17 Dec" })])).toThrow("YYYY-MM-DD");
   expect(parsed([row(), row()])).toThrow("listed twice");

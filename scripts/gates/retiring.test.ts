@@ -58,6 +58,13 @@ test("checkRetiring requires exact equality and fails on rise, drop, or grep err
 
 test("parseRetiringList validates entry shape loudly", () => {
   expect(() => parseRetiringList("{}")).toThrow("expected a JSON array");
+  expect(
+    parseRetiringList(
+      JSON.stringify([
+        { args: ["x"], due: "2026-12-31", max: 0, until: "done" },
+      ])
+    )
+  ).toHaveLength(1);
   expect(() =>
     parseRetiringList(JSON.stringify([{ args: ["x"], issue: "2881", max: 1 }]))
   ).toThrow("issue must be a positive integer");
@@ -154,7 +161,7 @@ test("compat scan: an unlisted legacy identifier fails; a listed or reasoned one
   expect(compatHitsOf(["apps/x/a.test.ts"], read, [])).toEqual([]);
 });
 
-test("checkRetiringMerge lists past-due and closed-issue rows while keeping parse, removal and rising uses blocking", () => {
+test("checkRetiringMerge lists past-due rows while keeping parse, removal and rising uses blocking", () => {
   const mk = (max: number, due = "2026-12-24") =>
     JSON.stringify([
       {
@@ -166,35 +173,35 @@ test("checkRetiringMerge lists past-due and closed-issue rows while keeping pars
       },
     ]);
   const oneHit = () => ({ matches: ["a:1"] });
-  // Existing past-due entry and closed issue become listed, not blocking errors.
-  const pastDue = checkRetiringMerge(
-    () => mk(1),
-    oneHit,
-    () => false,
-    "2026-12-25"
-  );
+  // Existing past-due entry becomes listed, not blocking.
+  const pastDue = checkRetiringMerge(() => mk(1), oneHit, "2026-12-25");
   expect(pastDue.errors).toEqual([]);
   expect(pastDue.listed).toEqual([
     "scripts/gates/retiring.json: #2881 oldHelper is past due (2026-12-24) with 1 uses left",
-    "#2881 is closed but rows in scripts/gates/retiring.json still name it",
   ]);
   // New past-due entry against base stays blocking.
   const newPastDue = checkRetiringMerge(
     (side) => (side === "base" ? "[]" : mk(1)),
     oneHit,
-    () => true,
     "2026-12-25"
   );
   expect(newPastDue.errors).toEqual([
     "scripts/gates/retiring.json: #2881 oldHelper is past due (2026-12-24) with 1 uses left",
   ]);
   expect(newPastDue.listed).toEqual([]);
-  // Parse error, removed entry and rising use all stay blocking.
+  // Removing a zeroed row is allowed without an open-issue check.
+  expect(
+    checkRetiringMerge(
+      (side) => (side === "base" ? mk(0) : "[]"),
+      () => ({ matches: [] }),
+      "2026-12-20"
+    ).errors
+  ).toEqual([]);
+  // Parse error, removed active entry and rising use all stay blocking.
   expect(
     checkRetiringMerge(
       (side) => (side === "base" ? mk(1) : "{bad"),
       oneHit,
-      () => true,
       "2026-12-20"
     ).errors.length
   ).toBeGreaterThan(0);
@@ -202,7 +209,6 @@ test("checkRetiringMerge lists past-due and closed-issue rows while keeping pars
     checkRetiringMerge(
       (side) => (side === "base" ? mk(1) : "[]"),
       () => ({ matches: [] }),
-      () => true,
       "2026-12-20"
     ).errors[0]
   ).toContain("removed entry");
@@ -210,7 +216,6 @@ test("checkRetiringMerge lists past-due and closed-issue rows while keeping pars
     checkRetiringMerge(
       () => mk(1),
       () => ({ matches: ["a:1", "b:2"] }),
-      () => true,
       "2026-12-20"
     ).errors[0]
   ).toContain("rose to 2");

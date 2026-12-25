@@ -13,11 +13,19 @@ export interface RetiringEntry {
   args: string[];
   /** The day the path must be gone; the check fails once it passes with uses left. */
   due: string;
-  issue: number;
+  issue?: number;
   max: number;
   /** The removal condition, in words. */
   until: string;
 }
+
+const retiringIssuePrefix = (issue?: number) =>
+  issue !== undefined ? `#${issue} ` : "";
+
+const retiringLabelOf = (entry: Pick<RetiringEntry, "args" | "issue">) =>
+  entry.issue !== undefined
+    ? `#${entry.issue} (${patternOf(entry.args)})`
+    : patternOf(entry.args);
 
 export interface GrepResult {
   error?: string;
@@ -34,7 +42,10 @@ export function parseRetiringList(
   }
   const entries = parsed.map((item, i): RetiringEntry => {
     const { args, issue, max } = (item ?? {}) as Record<string, unknown>;
-    if (!(typeof issue === "number" && Number.isInteger(issue) && issue > 0)) {
+    if (
+      issue !== undefined &&
+      !(typeof issue === "number" && Number.isInteger(issue) && issue > 0)
+    ) {
       throw new Error(`${src}[${i}]: issue must be a positive integer`);
     }
     if (
@@ -50,12 +61,17 @@ export function parseRetiringList(
     if (!(typeof max === "number" && Number.isInteger(max) && max >= 0)) {
       throw new Error(`${src}[${i}]: max must be a non-negative integer`);
     }
-    return { ...(item as RetiringEntry), args, issue, max };
+    return {
+      ...(item as RetiringEntry),
+      args,
+      ...(issue !== undefined ? { issue } : {}),
+      max,
+    };
   });
   return parseDated<RetiringEntry>(
     entries,
     src,
-    (entry) => JSON.stringify([entry.issue, entry.args]),
+    (entry) => JSON.stringify([entry.issue ?? null, entry.args]),
     ["due", "until"]
   );
 }
@@ -108,16 +124,17 @@ export function checkRetiring(
   const errors: string[] = [];
   for (const { args, issue, max } of entries) {
     const pat = patternOf(args);
+    const label = retiringLabelOf({ args, issue });
     const { error, matches } = run(args);
     if (error) {
-      errors.push(`#${issue} (${pat}): git grep errored: ${error}`);
+      errors.push(`${label}: git grep errored: ${error}`);
     } else if (matches.length > max) {
       errors.push(
-        `new use of something #${issue} retires: ${pat} rose to ${matches.length} (max ${max})`
+        `new use of something ${issue !== undefined ? `#${issue}` : "retiring.json"} retires: ${pat} rose to ${matches.length} (max ${max})`
       );
     } else if (matches.length < max) {
       errors.push(
-        `#${issue} (${pat}) dropped to ${matches.length}; lower max to ${matches.length} in scripts/gates/retiring.json (was ${max})`
+        `${label} dropped to ${matches.length}; lower max to ${matches.length} in scripts/gates/retiring.json (was ${max})`
       );
     }
   }
@@ -152,7 +169,6 @@ export function mergedTreeOf(
 export function checkRetiringMerge(
   read: (side: "base" | "head") => string,
   search: (args: string[], side: "base" | "head") => GrepResult,
-  isOpenIssue: (id: string) => boolean,
   today = clock().toISOString().slice(0, 10)
 ): { errors: string[]; issues: Set<number>; listed: string[] } {
   let base: RetiringEntry[];
@@ -171,19 +187,23 @@ export function checkRetiringMerge(
     };
   }
   const errors = checkRetiring(head, (args) => search(args, "head"));
-  const issues = new Set([...base, ...head].map((entry) => entry.issue));
+  const issues = new Set(
+    [...base, ...head].flatMap((entry) =>
+      entry.issue !== undefined ? [entry.issue] : []
+    )
+  );
   const key = (entry: RetiringEntry) =>
-    JSON.stringify([entry.issue, entry.args]);
+    JSON.stringify([entry.issue ?? null, entry.args]);
+  const patKey = (entry: RetiringEntry) =>
+    `${retiringIssuePrefix(entry.issue)}${patternOf(entry.args)}`;
   const byKey = new Map(head.map((entry) => [key(entry), entry]));
   const baseKeys = new Set(base.map(key));
-  const basePats = new Set(
-    base.map((entry) => `#${entry.issue} ${patternOf(entry.args)}`)
-  );
+  const basePats = new Set(base.map(patKey));
   for (const old of base) {
     const next = byKey.get(key(old));
-    const label = `#${old.issue} (${patternOf(old.args)})`;
+    const label = retiringLabelOf(old);
     if (!next) {
-      if (old.max > 0 || isOpenIssue(String(old.issue))) {
+      if (old.max > 0) {
         errors.push(`scripts/gates/retiring.json removed entry ${label}`);
       }
     } else if (next.max < old.max) {
@@ -193,21 +213,9 @@ export function checkRetiringMerge(
   const listed: string[] = [];
   const activeHead = head.filter((entry) => entry.max > 0);
   for (const entry of overdueOf(activeHead, today)) {
-    const msg = `scripts/gates/retiring.json: #${entry.issue} ${patternOf(entry.args)} is past due (${entry.due}) with ${entry.max} uses left`;
-    const isNew = !(
-      baseKeys.has(key(entry)) ||
-      basePats.has(`#${entry.issue} ${patternOf(entry.args)}`)
-    );
+    const msg = `scripts/gates/retiring.json: ${patKey(entry)} is past due (${entry.due}) with ${entry.max} uses left`;
+    const isNew = !(baseKeys.has(key(entry)) || basePats.has(patKey(entry)));
     (isNew ? errors : listed).push(msg);
-  }
-  for (const issue of [
-    ...new Set(activeHead.map((entry) => entry.issue)),
-  ].toSorted((a, b) => a - b)) {
-    if (!isOpenIssue(String(issue))) {
-      listed.push(
-        `#${issue} is closed but rows in scripts/gates/retiring.json still name it`
-      );
-    }
   }
   return { errors, issues, listed };
 }
@@ -226,14 +234,15 @@ function checkRetiringDrop(
   ];
   const before = search(args, "base");
   const after = search(args, "head");
+  const prefix = old.issue !== undefined ? `#${old.issue}` : "retiring.json";
   if (before.error || after.error) {
     return [
-      `#${old.issue}: broad retirement search failed: ${before.error ?? after.error}`,
+      `${prefix}: broad retirement search failed: ${before.error ?? after.error}`,
     ];
   }
   return before.matches.length - after.matches.length < old.max - max
     ? [
-        `#${old.issue}: ${patternOf(old.args)} lowered max without the same decrease across the tree`,
+        `${prefix}: ${patternOf(old.args)} lowered max without the same decrease across the tree`,
       ]
     : [];
 }

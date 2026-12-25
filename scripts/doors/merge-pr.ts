@@ -603,21 +603,21 @@ const normalizeRetiringBase = (baseRaw: string, headRaw: string): string => {
     const baseList = JSON.parse(baseRaw) as RetiringRow[];
     const headKeys = new Set(
       headList.map((e: RetiringRow): string =>
-        JSON.stringify([e.issue, e.args])
+        JSON.stringify([e.issue ?? null, e.args])
       )
     );
     const headByPat = new Map(
       headList.map((e: RetiringRow): [string, RetiringRow] => [
-        `${e.issue}\0${e.args[0]}`,
+        `${e.issue ?? ""}\0${e.args[0]}`,
         e,
       ])
     );
     return JSON.stringify(
       baseList.map((e: RetiringRow): RetiringRow => {
-        if (headKeys.has(JSON.stringify([e.issue, e.args]))) {
+        if (headKeys.has(JSON.stringify([e.issue ?? null, e.args]))) {
           return e;
         }
-        const moved = headByPat.get(`${e.issue}\0${e.args[0]}`);
+        const moved = headByPat.get(`${e.issue ?? ""}\0${e.args[0]}`);
         return moved && moved.max === e.max ? { ...e, args: moved.args } : e;
       })
     );
@@ -626,11 +626,7 @@ const normalizeRetiringBase = (baseRaw: string, headRaw: string): string => {
   }
 };
 
-const checkRetiringForMerge = (
-  baseOid: string,
-  tree: string,
-  readIssue: (id: string) => { body: string | null; isOpen: boolean }
-) => {
+const checkRetiringForMerge = (baseOid: string, tree: string) => {
   const readRetiringSide = (ref: string): string => {
     const moved = runGitProc(".", [
       "show",
@@ -647,8 +643,7 @@ const checkRetiringForMerge = (
     (grepArgs: string[], side: "base" | "head") =>
       runGitGrep([...grepArgs, ":!scripts/gates/retiring.json"], {
         ref: side === "base" ? baseOid : tree,
-      }),
-    (id: string): boolean => readIssue(id).isOpen
+      })
   );
   for (const item of retiring.listed) {
     process.stdout.write(`listed: ${item}\n`);
@@ -714,7 +709,7 @@ const main = (): void => {
     });
     errors.push(...admission.problems);
     reviewProof = admission.proof;
-    const retiring = checkRetiringForMerge(baseOid, tree, readIssue);
+    const retiring = checkRetiringForMerge(baseOid, tree);
     errors.push(...retiring.errors);
     retiringIssues = retiring.issues;
     if (canRaiseBaselines(files)) {
