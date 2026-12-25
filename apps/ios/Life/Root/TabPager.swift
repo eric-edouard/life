@@ -36,12 +36,16 @@ private struct TabPagerKeyboardRoom: ViewModifier {
             .bottom ?? 0
     }
 
+    private var hidesKeyboardRoom: Bool {
+        door.isSearchInFront || (door.selectedTab == .messaging && door.messagingPath.isEmpty)
+    }
+
     func body(content: Content) -> some View {
         content
             // The keyboard's room is made here, once: the padding stands inside what ignores the system's own (outside
-            // it, every field in both tabs was lifted twice). While Search is in front, Search lifts its own bottom bar
-            // locally so the underlying Life/Messaging/Settings screen never shrinks or floats on Back.
-            .padding(.bottom, door.isSearchInFront ? 0 : door.keyboardRoom)
+            // it, every field in both tabs was lifted twice). While Search is in front or Messaging is at its root
+            // chat list (no composer), never shrink the underlying tab with a black keyboard gap.
+            .padding(.bottom, hidesKeyboardRoom ? 0 : door.keyboardRoom)
             .ignoresSafeArea(.keyboard)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) {
                 notice in
