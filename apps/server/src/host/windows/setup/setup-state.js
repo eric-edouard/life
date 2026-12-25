@@ -250,15 +250,18 @@ export function hasMissingScreenPermission() {
   if (settings?.screen?.remembersWords === true && screenUnread !== "") {
     return true;
   }
+  if (screenAccess === null) {
+    return false;
+  }
   if (
     settings?.voice?.listensToCalls === true &&
-    screenAccess?.microphone !== "done"
+    screenAccess.microphone !== "done"
   ) {
     return true;
   }
   if (
     settings?.host?.screenOnPhone === true &&
-    screenAccess?.accessibility !== "done"
+    screenAccess.accessibility !== "done"
   ) {
     return true;
   }

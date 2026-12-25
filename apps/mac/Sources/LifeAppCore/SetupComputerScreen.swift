@@ -85,7 +85,8 @@ extension Setup {
 
     /// Whether any enabled screen use is missing its required OS permission on this Mac.
     var hasMissingScreenPermission: Bool {
-        ScreenUse.allCases.contains { isOn($0) && !$0.parts.allSatisfy(isAllowed) }
+        guard !screenAccess.isEmpty else { return false }
+        return ScreenUse.allCases.contains { isOn($0) && !$0.parts.allSatisfy(isAllowed) }
     }
 
     public func enterScreen() async {

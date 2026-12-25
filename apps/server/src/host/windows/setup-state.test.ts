@@ -1535,4 +1535,15 @@ describe("move-life post-restore screen handoff and welcome fork UX", () => {
     expect(arriveHtml).toContain("Connected Lives");
     expect(arriveHtml).not.toContain("—");
   });
+
+  it("treats computer_screen as known on an already-started PC when screenAccess has not been read yet", () => {
+    S.app = { started: true };
+    S.screenAccess = null;
+    S.screenUnread = "";
+    S.settings = {
+      host: { screenOnPhone: true },
+      voice: { listensToCalls: true },
+    };
+    expect(isKnown("computer_screen")).toBe(true);
+  });
 });
