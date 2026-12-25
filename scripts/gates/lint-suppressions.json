@@ -2410,9 +2410,6 @@
     "life/no-silent-catch": {
       "count": 6
     },
-    "no-console": {
-      "count": 1
-    },
     "no-promise-executor-return": {
       "count": 1
     },
