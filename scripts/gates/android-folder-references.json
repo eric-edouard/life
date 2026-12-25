@@ -172,7 +172,6 @@
     "unlock",
     "update",
     "voice",
-    "wake",
     "watch"
   ],
   "screen": ["connector", "settings", "shell", "signin", "toasts", "ui"],
@@ -244,11 +243,13 @@
     "answers",
     "cards",
     "connector",
+    "heylife",
     "messaging",
     "settings",
     "shell",
     "toasts",
-    "ui"
+    "ui",
+    "wake"
   ],
   "wake": ["connector"],
   "watch": ["answers", "home", "pendant", "push", "settings", "thread"]
