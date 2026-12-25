@@ -143,8 +143,15 @@ extension Setup {
         await readSettings(refreshVoice: false)
         explicit = nil
         moveMode = nil
-        // Jump into existing onboarding after welcome — restored steps are skipped automatically (Pick #3 B).
-        jump(to: live.first { $0 != .computer } ?? .pair)
+        if !fullDiskAccess {
+            // Fresh Mac after restore: `started` is now true so `isKnown(.fullDiskAccess)` skips it in `live`.
+            // Open `.fullDiskAccess` explicitly; `refresh()` clears `explicit` and advances once granted.
+            explicit = .fullDiskAccess
+            keep(.fullDiskAccess)
+        } else {
+            // Jump into existing onboarding after welcome — restored steps are skipped automatically (Pick #3 B).
+            jump(to: live.first { $0 != .computer } ?? .pair)
+        }
         return true
     }
 }

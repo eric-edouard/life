@@ -2073,3 +2073,54 @@ func farSaveBlocksBackAndDuplicateSubmits() async throws {
     #expect(!setup.savingFar)
     #expect(setup.closingState == .connected)
 }
+
+@MainActor
+@Test("move-restore-fda-handoff: fresh Mac restore prompts for Full Disk Access when missing, then advances")
+func restoreMoveHandsOffToFullDiskAccessWhenMissingAndAdvancesOnceGranted() async throws {
+    let replay = try Replay(started: false, paired: false, fullDiskAccess: false)
+    replay.replies["settings"] = (0, #"{"engine":"claude","sources":["notes"]}"#, "")
+    replay.replies["backup check"] = (0, #"{"ready":true}"#, "")
+    replay.replies["move restore /tmp/backup --key-stdin"] = (0, #"{"ok":true}"#, "")
+    replay.holdRun = { args in
+        if args.prefix(2) == ["move", "restore"] {
+            replay.info = try! answer(started: true, paired: false, wanted: [], fullDiskAccess: false)
+        }
+    }
+
+    let setup = replay.setup(step: .move)
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    setup.moveMode = .arrive
+    setup.moveFolder = "/tmp/backup"
+
+    let ok = await setup.restoreMove(key: "recovery-key-123")
+    #expect(ok)
+    #expect(setup.moveMode == nil)
+    #expect(setup.step == .fullDiskAccess)
+
+    // Once Full Disk Access is granted on the new Mac, refresh() clears explicit FDA and lands on the
+    // first remaining unanswered step (skipping welcome, you, and computerScreen).
+    replay.info = try answer(started: true, paired: false, wanted: [], fullDiskAccess: true)
+    await setup.refresh()
+    #expect(setup.step == .ai)
+
+    // When Full Disk Access is already granted on restore, jump straight past welcome & FDA.
+    let replayGranted = try Replay(started: false, paired: false, fullDiskAccess: true)
+    replayGranted.replies["settings"] = (0, #"{"engine":"claude","sources":["notes"]}"#, "")
+    replayGranted.replies["backup check"] = (0, #"{"ready":true}"#, "")
+    replayGranted.replies["move restore /tmp/backup --key-stdin"] = (0, #"{"ok":true}"#, "")
+    replayGranted.holdRun = { args in
+        if args.prefix(2) == ["move", "restore"] {
+            replayGranted.info = try! answer(started: true, paired: false, wanted: [], fullDiskAccess: true)
+        }
+    }
+    let setupGranted = replayGranted.setup(step: .move)
+    defer { replayGranted.supervisor.stop(); setupGranted.pause() }
+    await setupGranted.refresh()
+    setupGranted.moveMode = .arrive
+    setupGranted.moveFolder = "/tmp/backup"
+
+    let okGranted = await setupGranted.restoreMove(key: "recovery-key-123")
+    #expect(okGranted)
+    #expect(setupGranted.step == .ai)
+}
