@@ -82,4 +82,53 @@ class PushWakeTest {
         came(card) { false }
         assertEquals(0, reads + later + standIns.shown.size)
     }
+
+    @Test fun `told_now thread answered push resolves via readPush without stand-in`() {
+        var readPushCalled = 0
+        runBlocking {
+            PushWake(
+                standIns, cards, { isPaired }, { false }, { reads++; true }, { later++ },
+                CoroutineScope(Dispatchers.Default), budgetMillis = 50,
+                readPush = { readPushCalled++; it.kind == PushKind.ANSWERED },
+            ).came(Push(PushKind.ANSWERED, ID))
+        }
+        assertEquals(1, readPushCalled)
+        assertEquals(0, reads)
+        assertEquals(0, standIns.shown.size)
+    }
+
+    @Test fun `appointment push reads appointment and falls back on failure`() {
+        var appointments = 0
+        runBlocking {
+            PushWake(
+                standIns, cards, { isPaired }, { false }, { true }, { later++ },
+                CoroutineScope(Dispatchers.Default), budgetMillis = 50,
+                readAppointment = { appointments++; true },
+            ).came(Push(PushKind.APPOINTMENT, ID))
+        }
+        assertEquals(1, appointments)
+        assertEquals(0, standIns.shown.size)
+
+        runBlocking {
+            PushWake(
+                standIns, cards, { isPaired }, { false }, { true }, { later++ },
+                CoroutineScope(Dispatchers.Default), budgetMillis = 50,
+                readAppointment = { false },
+            ).came(Push(PushKind.APPOINTMENT, ID))
+        }
+        assertEquals(listOf(PushKind.APPOINTMENT), standIns.kinds)
+    }
+
+    @Test fun `readPush is never called for card pushes`() {
+        var readPushCalled = 0
+        runBlocking {
+            PushWake(
+                standIns, cards, { isPaired }, { false }, { reads++; true }, { later++ },
+                CoroutineScope(Dispatchers.Default), budgetMillis = 50,
+                readPush = { readPushCalled++; true },
+            ).came(Push(PushKind.CARD, ID))
+        }
+        assertEquals(0, readPushCalled)
+        assertEquals(1, reads)
+    }
 }
