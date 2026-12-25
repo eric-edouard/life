@@ -16,7 +16,6 @@ import {
   register,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
-import { queue } from "../store/agent-service-writes";
 import {
   advance,
   ahead,

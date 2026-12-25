@@ -134,7 +134,11 @@ export const RUN_FAILURE = {
 /** What he sees when a restart cut the turn on his ask: never asked again on its own, its acts could run twice. */
 export const CUT_BY_RESTART = "Life restarted before it finished this.";
 
-export type UsageLimitProvider = "Codex" | "Claude" | "AI provider";
+export type UsageLimitProvider =
+  | "Codex"
+  | "Claude"
+  | "OpenRouter"
+  | "AI provider";
 export type UsageWindowKind = "session" | "weekly" | "monthly" | "other";
 
 /** Shape of a verified T3 usage window (`UsageWindow` in `agent-choices.ts`), kept structural for wire purity. */
@@ -169,7 +173,7 @@ const UsageLimitStoredFailure = z
     failure: z.literal("usage_limit"),
     instanceId: z.string().min(1).optional(),
     limit: StoredUsageWindow.optional(),
-    provider: z.enum(["Codex", "Claude", "AI provider"]),
+    provider: z.enum(["Codex", "Claude", "OpenRouter", "AI provider"]),
     resetAt: z.iso.datetime({ offset: true }).optional(),
   })
   .strict();
@@ -321,7 +325,9 @@ const driverOfProvider = (provider: UsageLimitProvider): string | undefined =>
     ? "codex"
     : provider === "Claude"
       ? "claudeAgent"
-      : undefined;
+      : provider === "OpenRouter"
+        ? "pi"
+        : undefined;
 
 /** Live read-only context used to recheck whether a stored limit still blocks Continue. */
 export interface UsageStatusContext {
@@ -869,7 +875,7 @@ export const errorAnswerOf = (
   what: string,
   errorCode?: "interrupted" | "blocked" | "wake_dismissed" | null,
   action?: FailureAction
-): MainSessionAnswer => {
+): Extract<MainSessionAnswer, { kind: "error" }> => {
   const code =
     errorCode === undefined
       ? isInterrupted(what)
