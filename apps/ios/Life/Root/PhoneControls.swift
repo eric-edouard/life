@@ -34,7 +34,7 @@ struct PhoneControls: ViewModifier {
         }
         .toolbar {
             if isShown {
-                if onboarding.pendantState != .none {
+                if onboarding.pendantState != .absent {
                     ToolbarItem(placement: pendantPlacement) {
                         measured(
                             PendantButton(scope: scope, pendantState: onboarding.pendantState),

@@ -88,7 +88,7 @@ private struct ConnectionAndSetupRows: View {
     var body: some View {
         if let view = settings.value {
             let listensToCalls = view.setting("voice.listensToCalls")?.value.isOn == true
-            if onboarding?.pendantState == .none, listensToCalls, !voicePromptDismissed,
+            if onboarding?.pendantState == .absent, listensToCalls, !voicePromptDismissed,
                 sync?.voiceChecks.hasProfile == false
             {
                 TeachVoiceInlineRow(

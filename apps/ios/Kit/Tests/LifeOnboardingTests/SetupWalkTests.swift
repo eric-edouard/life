@@ -99,7 +99,7 @@ struct SetupWalkTests {
 
         var none = try walk(steps(["transcription": .needed, "owner_voice": .needed]), hasPendantHere: false)
         none.hasNoPendant = true
-        #expect(none.pendantState == .none)
+        #expect(none.pendantState == .absent)
         #expect(none.standing(.pendant) == .absent)
         #expect(none.standing(.voice) == .absent)
         #expect(!none.dayPages.contains(.pendant))

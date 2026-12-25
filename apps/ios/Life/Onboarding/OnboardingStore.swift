@@ -94,7 +94,7 @@ final class OnboardingStore {
 
     /// He has no pendant paired and picked "No pendant": pendant UI and voice-server nags stay hidden.
     func hasOnlyPhone(hasKnownPendant: Bool) -> Bool {
-        PendantState(hasKnownPendant: hasKnownPendant, hasNoPendant: record.hasNoPendant) == .none
+        PendantState(hasKnownPendant: hasKnownPendant, hasNoPendant: record.hasNoPendant) == .absent
     }
 
     private func syncPendantState() {

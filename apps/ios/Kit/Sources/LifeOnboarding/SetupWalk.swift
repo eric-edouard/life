@@ -65,7 +65,7 @@ public struct SetupWalk: Equatable, Sendable {
         case .pendant:
             switch pendantState {
             case .paired: .lit
-            case .none: .absent
+            case .absent: .absent
             case .undecided: step("pendant")?.state == .skipped ? .skipped : .open
             }
         }

@@ -70,7 +70,7 @@ private struct SpeechToTextContent: View {
     private var listensToCalls: Bool { settings.value?.setting("voice.listensToCalls")?.value.isOn == true }
     private var showsVoiceIdentity: Bool { pendantState == .paired || listensToCalls }
     private var showsTeachVoicePrompt: Bool {
-        pendantState == .none && listensToCalls && !voicePromptDismissed && sync?.voiceChecks.hasProfile == false
+        pendantState == .absent && listensToCalls && !voicePromptDismissed && sync?.voiceChecks.hasProfile == false
     }
 
     var body: some View {

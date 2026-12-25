@@ -41,8 +41,8 @@ struct RecordingControl: ControlWidget {
             switch pendantState {
             case .undecided:
                 return Value(isOn: false, label: "Pair a pendant", symbol: "plus.circle", pendantState: .undecided)
-            case .none:
-                return Value(isOn: false, label: "No pendant", symbol: "circle.dashed", pendantState: .none)
+            case .absent:
+                return Value(isOn: false, label: "No pendant", symbol: "circle.dashed", pendantState: .absent)
             case .paired:
                 let now = Date.now
                 let snapshot = PendantSnapshot.load() ?? PendantSnapshot(link: .notConnected)

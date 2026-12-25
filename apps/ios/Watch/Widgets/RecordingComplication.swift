@@ -91,7 +91,7 @@ struct ComplicationView: View {
         switch family {
         case .accessoryRectangular:
             HStack(spacing: Metrics.Spacing.s) {
-                Image("life.mark").font(.title3).widgetAccentable()
+                Image(decorative: "life.mark").font(.title3).widgetAccentable()
                 Text(GlanceCopy.openLife).font(.footnote.weight(.semibold))
             }
             .accessibilityLabel(GlanceCopy.openLife)
@@ -99,7 +99,7 @@ struct ComplicationView: View {
             Label {
                 Text(GlanceCopy.life)
             } icon: {
-                Image("life.mark")
+                Image(decorative: "life.mark")
             }
             .accessibilityLabel(GlanceCopy.openLife)
         case .accessoryCorner:
@@ -111,7 +111,7 @@ struct ComplicationView: View {
         default:
             ZStack {
                 AccessoryWidgetBackground()
-                Image("life.mark").font(.title3).widgetAccentable()
+                Image(decorative: "life.mark").font(.title3).widgetAccentable()
             }
             .accessibilityLabel(GlanceCopy.openLife)
         }

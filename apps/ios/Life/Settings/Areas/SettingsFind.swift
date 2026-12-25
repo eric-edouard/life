@@ -95,8 +95,8 @@ struct SettingsFind: Identifiable {
     static func all(
         in view: SettingsView?, includesDeveloper: Bool, pendantState: PendantState? = nil
     ) -> [SettingsFind] {
-        let state = pendantState ?? (view?.phone.hasNoPendant == true ? .none : .paired)
-        let hasPendant = state != .none
+        let state = pendantState ?? (view?.phone.hasNoPendant == true ? .absent : .paired)
+        let hasPendant = state != .absent
         let settings = (view?.settings ?? []).filter {
             $0.key != "phone.noPendant" && $0.isVisible(hasPendant: hasPendant)
         }.compactMap {

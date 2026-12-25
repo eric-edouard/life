@@ -162,7 +162,7 @@ final class CaptureStore {
             hasNoPendant: Onboarding.read(.standard).hasNoPendant)
         // Do not instantiate CoreBluetooth, DrainCoordinator, or FreezeWatch on launch when No pendant is selected,
         // even if Bluetooth was previously authorized.
-        guard pendantState != .none, CBManager.authorization != .notDetermined else { return }
+        guard pendantState != .absent, CBManager.authorization != .notDetermined else { return }
         // The real radio builds its Bluetooth central in its init, here in `AppDelegate.init`, so a background relaunch
         // finds the central with its restore identifier during launch. The store and the drain start in `start()`.
         transport = CoreBluetoothTransport(restoreIdentifier: "pendant")

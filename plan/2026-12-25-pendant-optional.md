@@ -1,4 +1,4 @@
-# Pendant-first, pendant-optional [IMPLEMENTING]
+# Pendant-first, pendant-optional [REVIEWING]
 
 Created: 2026-12-25
 Updated: 2026-12-25
@@ -40,10 +40,10 @@ Make Life work cleanly end-to-end without a pendant across **server, voice-serve
 
 ## Milestones
 
-- [ ] M1: Truth, server, voice-server & prompts · D01
-- [ ] M2: Onboarding across iOS, Android, Mac & Windows · D02
-- [ ] M3: Settings & top chrome (iOS + Android) · D03
-- [ ] M4: Accessories, Android service & Mac/Windows host UI · D04
+- [x] M1: Truth, server, voice-server & prompts · D01
+- [x] M2: Onboarding across iOS, Android, Mac & Windows · D02
+- [x] M3: Settings & top chrome (iOS + Android) · D03
+- [x] M4: Accessories, Android service & Mac/Windows host UI · D04
 
 ## Detailed plan
 

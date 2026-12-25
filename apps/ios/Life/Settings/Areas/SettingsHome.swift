@@ -77,8 +77,9 @@ struct SettingsHome: View {
                     ) {
                         SharingPicture(recipients: shared(view)?.recipients ?? []).frame(maxWidth: .infinity)
                     }
-                    tile(.security, pendantState == .none ? "Face, logins" : "Voice, face, logins", isReading: false) {
-                        SecurityPicture(showsVoice: pendantState != .none)
+                    tile(.security, pendantState == .absent ? "Face, logins" : "Voice, face, logins", isReading: false)
+                    {
+                        SecurityPicture(showsVoice: pendantState != .absent)
                     }
                 }
             }
@@ -145,7 +146,7 @@ struct SettingsHome: View {
     private func things(_ view: SettingsView?, marked: SettingsArea?) -> some View {
         VStack(spacing: Metrics.Spacing.m) {
             HStack(alignment: .bottom, spacing: Metrics.Spacing.row) {
-                if pendantState != .none {
+                if pendantState != .absent {
                     thing(.pendant, needsHim: marked == .pendant) {
                         PendantPicture(light: light(view)).frame(height: Metrics.Settings.pendant)
                     }
@@ -159,7 +160,7 @@ struct SettingsHome: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            if pendantState == .none {
+            if pendantState == .absent {
                 SettingsRowButton(
                     title: "Add a pendant", id: "settings.addPendant",
                     zooming: { door.open(.pendantPair, zoom: .from($0)) }

@@ -84,7 +84,7 @@ struct RecordingWidgetView: View {
     private var now: Date { entry.date }
     private var reading: PendantSnapshot.RecordingReading { snapshot.recording(now: now) }
     private var pending: RecordingIntent? { snapshot.pendingRequest(now: now) }
-    private var unpairedLabel: String { pendantState == .none ? "No pendant" : "Pair a pendant" }
+    private var unpairedLabel: String { pendantState == .absent ? "No pendant" : "Pair a pendant" }
 
     var body: some View {
         Group {
@@ -114,16 +114,17 @@ struct RecordingWidgetView: View {
             ZStack {
                 AccessoryWidgetBackground()
                 VStack(spacing: Metrics.Spacing.hairlineGap) {
-                    Image(systemName: pendantState == .none ? "circle.dashed" : "plus.circle")
+                    Image(systemName: pendantState == .absent ? "circle.dashed" : "plus.circle")
                         .font(.caption.weight(.semibold))
-                    Text(pendantState == .none ? "None" : "Pair")
+                        .accessibilityHidden(true)
+                    Text(pendantState == .absent ? "None" : "Pair")
                         .font(AccessoryType.small)
                         .minimumScaleFactor(0.6)
                 }
             }
             .containerBackground(.clear, for: .widget)
         case .accessoryInline:
-            Label(unpairedLabel, systemImage: pendantState == .none ? "circle.dashed" : "plus.circle")
+            Label(unpairedLabel, systemImage: pendantState == .absent ? "circle.dashed" : "plus.circle")
         default:
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 Text(GlanceCopy.pendant)
