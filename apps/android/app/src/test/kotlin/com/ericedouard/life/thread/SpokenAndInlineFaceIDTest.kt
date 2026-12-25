@@ -33,6 +33,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -475,5 +476,24 @@ class SpokenAndInlineFaceIDTest {
         assertEquals(InlineFaceID.Phase.NotConfirmed, oldCheck.phase)
         assertEquals("dec_new", live.faceID?.ref)
         assertEquals(InlineFaceID.Phase.Confirming, live.faceID?.phase)
+    }
+
+    /** #5737 — `waitForIdle()` never spins when an instant fetch completes on another thread before `start()` returns. */
+    @Test fun candidateBatcherWaitForIdleNeverHangsUnderMultithreadedScope() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val batcher = OwnerVoiceCandidateBatcher(scope = scope)
+            withTimeout(10_000L) {
+                repeat(200) { idx ->
+                    batcher.resolve("voice-a", listOf(VoiceTurn(jobA, idx))) { turns ->
+                        OwnerVoiceExactCandidates(candidates = turns.map { clip(it.jobId, it.turnIndex) })
+                    }
+                    batcher.waitForIdle()
+                    assertNotNull(batcher.candidate("voice-a", jobA, idx))
+                }
+            }
+        } finally {
+            scope.cancel()
+        }
     }
 }
