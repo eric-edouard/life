@@ -29,6 +29,10 @@ struct MatterFullScreenView: View {
     private var read: ReadState<Matter> { matters[presentation.matterId] }
     private var isLoading: Bool { read.isAwaitingFirstValue && !life.isOutOfReach }
     private var isHiddenInLife: Bool {
+        settingsRead.value?.hiddenInLife?.hides(matterID: presentation.matterId) == true
+    }
+
+    private var isExplicitlyHiddenInLife: Bool {
         settingsRead.value?.hiddenInLife?.matterIDs.contains(presentation.matterId) == true
     }
 
@@ -235,12 +239,12 @@ struct MatterFullScreenView: View {
         items.append(
             CardMoreMenu.Item(
                 id: "hide",
-                label: isHiddenInLife ? "Show in Life" : PhoneCopy.hideInLife,
+                label: isExplicitlyHiddenInLife ? "Show in Life" : PhoneCopy.hideInLife,
                 effect: nil,
                 isDisabled: isOffline
             ) {
                 let target = HiddenInLifeTarget.matter(id: id, name: matter.row.name)
-                let hidden = isHiddenInLife
+                let hidden = isExplicitlyHiddenInLife
                 Task { _ = hidden ? await life.showInLife(target) : await life.hideInLife(target) }
             }
         )

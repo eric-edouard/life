@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -20,7 +26,9 @@ import {
   PEER_REPLY_EVENT,
 } from "../agent-service-reads/wake-policy";
 import { clock } from "../core/clock";
+import { writeJson } from "../core/files";
 import { AGENT_SERVICE_ID } from "../core/life-names";
+import { LIFE_STATE_DIR } from "../core/paths";
 import type { PeerSendResult } from "../host/connector/peer-client";
 import type { PeerFrame } from "../host/connector/peer-link";
 import {
@@ -536,6 +544,96 @@ describe("peer-inbox & peer-tools", () => {
       expect(toldNowKeys(svc.db).size).toBe(0);
       expect(readPeerExchanges(dir).length).toBeGreaterThanOrEqual(2);
     } finally {
+      db.close();
+    }
+  });
+
+  test("attaches peer personRef to peer_reply and peer_send_failed refs and skips thread pushes for hidden peers", async () => {
+    const dir = makeDir();
+    const db = openAgentServiceStore(join(dir, "agent-service.sqlite"));
+    const svc = stubSvc(db);
+    const marksPath = join(LIFE_STATE_DIR, "chat-marks.json");
+    const prevMarks = existsSync(marksPath)
+      ? readFileSync(marksPath, "utf-8")
+      : null;
+    try {
+      const hiddenId = peerIdOf("hidden-leo");
+      recordPairedPeer(
+        {
+          endpointId: hiddenId,
+          name: "Leo",
+          personRef: "person:leo",
+          trust: "ask_first",
+        },
+        dir
+      );
+      writeJson(marksPath, {
+        changed: [],
+        chats: {},
+        filters: [],
+        people: { "person:leo": { hiddenInLife: true } },
+        seq: 1,
+        sources: {},
+      });
+
+      appendPeerExchange(
+        {
+          approveOptionId: "send",
+          at: "2026-12-25T10:05:00.000Z",
+          cardId: "req_hidden_fail",
+          exchangeId: "pex_hidden_fail",
+          kind: "approval_card",
+          peerId: hiddenId,
+          redactedText: "Will check tomorrow.",
+        },
+        dir
+      );
+      enqueuePeerInbox(
+        {
+          at: "2026-12-25T10:06:00.000Z",
+          exchangeId: "pex_hidden_reply",
+          id: "pin_hidden_reply",
+          kind: "reply",
+          peerId: hiddenId,
+          peerName: "Leo",
+          text: "Private update.",
+        },
+        dir
+      );
+
+      await drainPeerInbox(svc, {
+        readCards: () => [
+          {
+            answer: { options: ["send"] },
+            id: "req_hidden_fail",
+            state: "answered",
+          },
+        ],
+        sendPeer: () =>
+          Promise.resolve({ error: "peer offline", offline: true, ok: false }),
+        stateDir: dir,
+      });
+
+      const failedRow = svc.db
+        .query<{ id: number; refs: string }, [string]>(
+          "select id, refs from thread_entry where ask_key = ?"
+        )
+        .get("peer_send_failed:pex_hidden_fail");
+      const replyRow = svc.db
+        .query<{ id: number; refs: string }, [string]>(
+          "select id, refs from thread_entry where ask_key = ?"
+        )
+        .get("peer_reply:pex_hidden_reply");
+
+      expect(JSON.parse(failedRow?.refs ?? "[]")).toEqual(["person:leo"]);
+      expect(JSON.parse(replyRow?.refs ?? "[]")).toEqual(["person:leo"]);
+      expect(readUnsentThreadPushes(svc.db)).toEqual([]);
+    } finally {
+      if (prevMarks === null) {
+        rmSync(marksPath, { force: true });
+      } else {
+        writeFileSync(marksPath, prevMarks);
+      }
       db.close();
     }
   });

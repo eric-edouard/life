@@ -162,7 +162,7 @@ export const MATTER_TOOLS = [
       });
       const [row] = matterRowsNowOf([matter], open);
       const talk = readMatterTalk(matter.id);
-      const [sources, steps, told] = await Promise.all([
+      const [sources, steps, told, visibility] = await Promise.all([
         resolveVisibleMatterSourcesOf(readMatterById(matter.id)),
         filterVisibleMatterStepsOf(matter.steps),
         filterVisibleMatterStepsOf(
@@ -172,6 +172,7 @@ export const MATTER_TOOLS = [
               : []
           )
         ),
+        can.isHisRead ? readHiddenSubjectsNow() : Promise.resolve(undefined),
       ]);
       const toldLines = new Set(told.map((s) => s.line));
       // An agent reads the body in `document` alone and each step in `steps` alone.
@@ -196,7 +197,8 @@ export const MATTER_TOOLS = [
                       (m) => m.id === matter.id
                     ),
                     open,
-                    people
+                    people,
+                    visibility
                   )
                 : {}),
             };

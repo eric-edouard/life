@@ -124,7 +124,7 @@ const PHONE_KEYS: Record<string, string[]> = {
     "token",
     "trust",
   ],
-  read_connected_lives: ["limit", "peer", "personRef"],
+  read_connected_lives: ["includeHidden", "limit", "peer", "personRef"],
   answer_request_for_owner: [
     "ref",
     "options",

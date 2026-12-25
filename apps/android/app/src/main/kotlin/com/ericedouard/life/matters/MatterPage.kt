@@ -109,7 +109,8 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
         val isUnsettled = app.matters.isUnsettled(id)
         val actProblem = app.matters.problem(id)
         val canAct = matter != null && !matter.isClosed && !isChanging && !isOutOfReach && !mayHaveGone
-        val isHidden = app.hiddenInLife?.matterIDs?.contains(id) == true
+        val isHidden = app.hiddenInLife?.allHiddenMatterIDs?.contains(id) == true
+        val isExplicitlyHidden = app.hiddenInLife?.matterIDs?.contains(id) == true
 
         LaunchedEffect(app.hiddenInLife == null) {
             if (app.hiddenInLife == null) app.store.settingsModel.refresh()
@@ -126,7 +127,7 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
                     MatterMenu(
                         app = app,
                         matter = matter,
-                        isHidden = isHidden,
+                        isHidden = isExplicitlyHidden,
                         isOutOfReach = isOutOfReach,
                         canAct = canAct,
                         onConfirm = { confirm = it },

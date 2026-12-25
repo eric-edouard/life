@@ -7,10 +7,12 @@ import {
   test,
 } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { McpServer } from "@modelcontextprotocol/server";
 
 import { writeJson } from "../../../core/files";
+import { LIFE_STATE_DIR } from "../../../core/paths";
 import { SECRET_DIRS } from "../../../core/secret";
 import { SETTINGS } from "../../../core/settings";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
@@ -213,5 +215,82 @@ describe("Connected Lives connector tools", () => {
 
     const after = await READ_CONNECTED_LIVES.run({}, phoneCaller);
     expect(after).toMatchObject({ peers: [] });
+  });
+
+  test("read_connected_lives filters hidden-person peers and exchanges unless includeHidden is true", async () => {
+    const marksPath = join(LIFE_STATE_DIR, "chat-marks.json");
+    const prevMarks = existsSync(marksPath)
+      ? readFileSync(marksPath, "utf-8")
+      : null;
+    try {
+      const leo = recordPairedPeer({
+        endpointId: "d".repeat(64),
+        name: "Leo",
+        personRef: "person:leo",
+        trust: "direct",
+      });
+      const sam = recordPairedPeer({
+        endpointId: "e".repeat(64),
+        name: "Sam",
+        personRef: "person:sam",
+        trust: "ask_first",
+      });
+      appendPeerExchange({
+        at: "2026-12-25T10:00:00.000Z",
+        direction: "inbound",
+        exchangeId: "pex_hidden_1",
+        kind: "ask",
+        peerId: leo.endpointId,
+        peerName: "Leo",
+        text: "Secret dinner?",
+      });
+      appendPeerExchange({
+        at: "2026-12-25T10:01:00.000Z",
+        direction: "inbound",
+        exchangeId: "pex_visible_1",
+        kind: "ask",
+        peerId: sam.endpointId,
+        peerName: "Sam",
+        text: "Project update?",
+      });
+      writeJson(marksPath, {
+        changed: [],
+        chats: {},
+        filters: [],
+        people: { "person:leo": { hiddenInLife: true } },
+        seq: 1,
+        sources: {},
+      });
+
+      const hiddenDefault = await READ_CONNECTED_LIVES.run({}, phoneCaller);
+      expect(hiddenDefault).toMatchObject({
+        exchanges: [{ exchangeId: "pex_visible_1" }],
+        peers: [{ name: "Sam" }],
+      });
+
+      const directQueryHidden = await READ_CONNECTED_LIVES.run(
+        { personRef: "person:leo" },
+        phoneCaller
+      );
+      expect(directQueryHidden).toMatchObject({ exchanges: [], peers: [] });
+
+      const revealed = await READ_CONNECTED_LIVES.run(
+        { includeHidden: true },
+        phoneCaller
+      );
+      expect(revealed).toMatchObject({
+        exchanges: [
+          { exchangeId: "pex_hidden_1" },
+          { exchangeId: "pex_visible_1" },
+        ],
+        peers: [{ name: "Leo" }, { name: "Sam" }],
+      });
+    } finally {
+      if (prevMarks === null) {
+        rmSync(marksPath, { force: true });
+      } else {
+        writeFileSync(marksPath, prevMarks);
+      }
+    }
   });
 });

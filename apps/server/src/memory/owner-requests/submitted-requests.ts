@@ -56,7 +56,7 @@ import {
 // withdraws the older card (`replacedBy`). Where each stands is worked out when read (`agentQuestionsNow`); the open ones are
 // checks (`owner-request-model.ts`).
 
-const PROJECT_OR_AREA = /^(?:project|area):/;
+const NON_MATTER_SUBJECT = /^(?:project|area|person):/;
 
 /**
  * Each card that reads the same at any `now` and beside any other card, by its stored object (`readAll` keeps an
@@ -449,6 +449,6 @@ export function readOpenSubmittedRequest(
   return d;
 }
 
-/** Whether a request's subject is a matter step (else a project, an area or none). */
+/** Whether a request's subject is a matter step (else a project, area, person or none). */
 export const isOnMatter = (subject?: string): subject is string =>
-  subject !== undefined && !PROJECT_OR_AREA.test(subject);
+  subject !== undefined && !NON_MATTER_SUBJECT.test(subject);

@@ -3,6 +3,10 @@ import { z } from "zod";
 import { off } from "../../../core/outputs";
 import { notDone } from "../../../core/refused";
 import {
+  hasAnyHidden,
+  readHiddenSubjectsNow,
+} from "../../../memory/reads/hidden-visibility";
+import {
   ensureMacLinkStarted,
   macLinkAddress,
   RELAY,
@@ -35,6 +39,7 @@ export const READ_CONNECTED_LIVES = connectorTool({
   access: "read",
   input: z
     .object({
+      includeHidden: z.boolean().optional(),
       limit: z.number().int().min(1).max(100).optional(),
       peer: z.string().trim().min(1).max(120).optional(),
       personRef: z.string().trim().min(1).max(120).optional(),
@@ -42,9 +47,22 @@ export const READ_CONNECTED_LIVES = connectorTool({
     .strict(),
   isHisOnly: true,
   name: "read_connected_lives",
-  run: (args, _caller: Caller<LifeServer>) => {
+  run: async (args, _caller: Caller<LifeServer>) => {
+    const visibility =
+      args.includeHidden === true ? undefined : await readHiddenSubjectsNow();
     const allPeers = listPeers();
-    const filteredPeers = allPeers.filter((p) => {
+    const hiddenPeerIds = new Set<string>();
+    const visiblePeers =
+      visibility && hasAnyHidden(visibility.hidden)
+        ? allPeers.filter((p) => {
+            if (visibility.isPersonHidden(p.personRef)) {
+              hiddenPeerIds.add(p.endpointId);
+              return false;
+            }
+            return true;
+          })
+        : allPeers;
+    const filteredPeers = visiblePeers.filter((p) => {
       if (args.peer !== undefined) {
         const q = args.peer.toLowerCase();
         const matchesPeer =
@@ -66,13 +84,16 @@ export const READ_CONNECTED_LIVES = connectorTool({
     const peerIds = new Set(filteredPeers.map((p) => p.endpointId));
     const limit = args.limit ?? 30;
     const exchanges = readPeerExchanges()
-      .filter((e) =>
-        args.peer !== undefined || args.personRef !== undefined
+      .filter((e) => {
+        if (hiddenPeerIds.has(e.peerId)) {
+          return false;
+        }
+        return args.peer !== undefined || args.personRef !== undefined
           ? peerIds.has(e.peerId)
-          : true
-      )
+          : true;
+      })
       .slice(-limit);
-    return Promise.resolve({
+    return {
       exchanges,
       peers: filteredPeers.map((p) => ({
         endpointId: p.endpointId,
@@ -84,7 +105,7 @@ export const READ_CONNECTED_LIVES = connectorTool({
         rule: p.rule,
         trust: p.trust,
       })),
-    });
+    };
   },
   says: "Connected Lives & exchanges.",
   surfaces: ["connector"],
