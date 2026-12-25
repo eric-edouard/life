@@ -1,9 +1,9 @@
 {
-  "codeSha256": "396aca87f8b4c2b1a1052b6282a2fe5d7a3cc5486273763e4bcc948c29f6b5ad",
-  "engine": "openrouter",
+  "codeSha256": "da5af2fc9ae1c2eba15a36a90d4c72a978d889ae810204e9bd38cd7515d1dfda",
+  "engine": "claude",
   "file": "event-revision-asked.v3.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "event-revision-asked-owner-contract",
@@ -21,8 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/event-revision-asked.calls.json",
-  "outputsSha256": "50b1a965a855437b94cc4cdcbb1e0680b36e7e66cc27f0ca6957927cf17f4e32",
+  "outputsSha256": "7746e32f798b208e8593c102059617be34a50ef01cf7303f41324f859fa096ba",
   "promptSha256": "132f5c7ff81bf9c794a9a75db9ad1c42bbd244d798a7249ff5bf76934934dd40",
-  "realCalls": 2,
-  "routes": ["openrouter:DeepInfra"]
+  "realCalls": 2
 }
