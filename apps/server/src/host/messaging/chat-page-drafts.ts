@@ -2,9 +2,11 @@ import { isPaymentOf } from "../../memory/asks/needs";
 import { isRevisableOf } from "../../memory/needs-owner/owner-request-revision";
 import { revisionShownOf } from "../../memory/needs-owner/submitted-request-summary";
 import { readSubmittedRequestVersionAndClosures } from "../../memory/needs-owner/submitted-request-version-reads";
+import {
+  effectiveAskAgainAtOf,
+  sinceOf,
+} from "../../memory/owner-requests/defer-owner-request";
 import { isDraftRecipientGuessOf } from "../../memory/owner-requests/draft-ask";
-import { effectiveAskAgainAtOf } from "../../memory/owner-requests/later-time";
-import { sinceOf } from "../../memory/owner-requests/owner-request-send";
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import { isPlainNoOf } from "../../memory/owner-requests/submitted-request-state";
 import {

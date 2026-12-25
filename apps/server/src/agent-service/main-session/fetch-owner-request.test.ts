@@ -26,7 +26,7 @@ import {
 import { readSubmittedRequestVersion } from "../../memory/needs-owner/submitted-request-version-reads";
 import * as draftAsk from "../../memory/owner-requests/draft-ask";
 import * as draftSend from "../../memory/owner-requests/draft-send";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { typedRequestOf } from "../../memory/owner-requests/request-submission";
 import {
   Answered,

@@ -23,11 +23,9 @@ import {
   gateVerdictOf,
 } from "../../memory/owner-requests/gate-verdict";
 import { nextTimeOfDayAt } from "../../memory/owner-requests/later-time";
-import {
-  deliveryOf,
-  recordDelivered,
-} from "../../memory/owner-requests/owner-request-delivery";
+import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import * as problems from "../../memory/owner-requests/owner-request-problems";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { replyHourOf } from "../../memory/people/exchange-counts";

@@ -7,8 +7,10 @@ import { LOG_DIR } from "../../core/log";
 import { shownRecipientOf } from "../../memory/asks/draft";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
-import { readHiddenSteps } from "../../memory/matters/matter-hidden-sources";
-import { readMatterTitles } from "../../memory/matters/matter-titles";
+import {
+  readHiddenSteps,
+  readMatterTitles,
+} from "../../memory/matters/matter-direct";
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import { isHiddenByDeletion } from "../../memory/owner-requests/submitted-request-state";
 import { readSubmittedRequestsByIds } from "../../memory/owner-requests/submitted-requests";

@@ -1,9 +1,7 @@
 import { clock } from "../../core/clock";
-import {
-  isPushToCome,
-  recordDelivered,
-} from "../owner-requests/owner-request-delivery";
+import { isPushToCome } from "../owner-requests/owner-request-delivery";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
+import { recordDelivered } from "../owner-requests/record-delivered";
 import type {
   Delivered,
   DoneSeen,

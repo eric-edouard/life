@@ -23,7 +23,7 @@ import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import {
   readLatestMatterChanges,
   readMatterTitles,
-} from "../../memory/matters/matter-titles";
+} from "../../memory/matters/matter-direct";
 import { readPeople } from "../../memory/people/read-people";
 import { readMemoryHoldings } from "../../memory/reads/memory-holdings";
 import type { JobState } from "../../memory/runs/schedule";

@@ -79,7 +79,9 @@ struct SignInForm: View {
                         .accessibilityIdentifier(AID.signInSaid(requestForOwner.ref))
                 }
                 Text(
-                    "Your password goes only to \(site), through your computer. Life keeps it only if you tap Save, on this phone."
+                    need.interactive == true
+                        ? "Your password goes only to \(site), through your computer. Signing in lets Life act on \(site) for this task. Life keeps your password only if you tap Save, on this phone."
+                        : "Your password goes only to \(site), through your computer. Life keeps it only if you tap Save, on this phone."
                 )
                 .font(.line).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)

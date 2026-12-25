@@ -41,7 +41,7 @@
       "memory/needs-owner/submit-owner-request.ts:appendWithdrawals",
       "memory/needs-owner/submit-owner-request.ts:submitRequestForOwner",
       "memory/needs-owner/submit-owner-request.ts:keepDraft",
-      "memory/owner-requests/owner-request-delivery.ts:recordDelivered",
+      "memory/owner-requests/record-delivered.ts:recordDelivered",
       "memory/needs-owner/owner-request-revision.ts:askRevision",
       "memory/needs-owner/owner-request-revision.ts:stopRevision",
       "memory/owner-requests/owner-request-send.ts:appendOutcome",

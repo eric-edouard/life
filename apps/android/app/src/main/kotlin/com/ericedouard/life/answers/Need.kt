@@ -34,6 +34,8 @@ data class Need(
     val payload: String? = null,
     val source: String? = null,
     val account: String? = null,
+    /** When true, signing in lets the worker act on the site, not only read it (`signin`). */
+    val interactive: Boolean? = null,
     /** What a payment code asks, in Life's words, and whether that is another amount than the card's. */
     val asks: String? = null,
     val asksOther: Boolean? = null,
@@ -81,7 +83,7 @@ data class Need(
             value = o.orNull("value"), currency = o.orNull("currency"), label = o.orNull("label"), text = o.orNull("text"),
             url = o.orNull("url"), vendor = o.orNull("vendor"), place = o.orNull("place"), reminders = o.orNull("reminders"),
             name = o.orNull("name"), copy = o.orNull("copy"), role = o.orNull("role"), payload = o.orNull("payload"),
-            source = o.orNull("source"), account = o.orNull("account"), asks = o.orNull("asks"), asksOther = o.orNull("asksOther"),
+            source = o.orNull("source"), account = o.orNull("account"), interactive = o.orNull("interactive"), asks = o.orNull("asks"), asksOther = o.orNull("asksOther"),
             ref = o.orNull("ref"), googleMapsUrl = o.orNull("googleMapsUrl"), appleMapsUrl = o.orNull("appleMapsUrl"),
             boltUrl = o.orNull("boltUrl"), steps = o.orNull("steps"),
             commandLine = o.orNull("commandLine"), computer = o.orNull("computer"),

@@ -4,7 +4,7 @@ import { rm } from "node:fs/promises";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR } from "../../core/clock";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { MATTER_LOG } from "../../memory/store/memory-paths";

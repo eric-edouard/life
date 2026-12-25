@@ -5,9 +5,9 @@ import type {
 } from "../../agent-service-reads/move-read";
 import { matterWorkOf } from "../../agent-service-reads/move-read";
 import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
+import { visibleRawSourcesSyncOf } from "../../memory/matters/matter-direct";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
-import { visibleRawSourcesSyncOf } from "../../memory/matters/matter-visual-cache";
 import type { MatterNow } from "../../records/matter-event";
 
 // What a matter's conversation adds to `read_matter` (plan step 6, "The matter and its seat"): his words told to its

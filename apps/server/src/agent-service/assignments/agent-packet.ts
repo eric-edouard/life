@@ -30,7 +30,7 @@ import {
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
 import { readPacketMatter } from "../../memory/needs-owner/matter-list";
-import { RECIPIENT_RULE } from "../../memory/owner-requests/owner-request-pages";
+import { RECIPIENT_RULE } from "../../memory/owner-requests/requests-for-owner";
 import { clip } from "../../memory/units/units";
 import { briefText } from "../../models/prompt-parts";
 import { BLOCKS } from "../../wire/answer-blocks";
@@ -54,13 +54,13 @@ import {
 // hold (`rulesOf`): its brief, then the agent tool contract.
 
 /**
- * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v24.md`): the
+ * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v25.md`): the
  * agent tool contract, his one gate (what waits on his yes), where it may write and how it
  * waits; on his own Life, the send guard (`send-guard.ts`).
  */
 function contractOf(id: string, isOwn: boolean) {
   return briefText(
-    "agent-service-brief.v24",
+    "agent-service-brief.v25",
     [isOwn ? "ownLife" : "otherLife", "workerSubject"],
     {
       id,

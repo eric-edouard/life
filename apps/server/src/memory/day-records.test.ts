@@ -4,30 +4,27 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { appendJsonl } from "../../core/jsonl";
-import { stamp } from "../../models/llm";
-import { Correction } from "../../records/correction";
-import { Episode } from "../../records/episode";
-import type { ModelAnalysisResult } from "../../records/model-analysis-result";
-import {
-  DAY_RECORD_READ,
-  DayRecord,
-} from "../../records/model-analysis-result";
-import { buildIndex } from "../../test-data/build-index";
-import { madeBy } from "../../test-data/record-fixtures";
-import { PERSON_PICTURES_INDEX } from "../identity/party";
-import * as matters from "../matters/matters";
-import * as summaries from "../people/conversation-summaries";
-import { readPeopleWithStamp, readPeople } from "../people/read-people";
-import { readReplies } from "../people/read-replies";
-import * as storeReplyFile from "../people/store-reply";
-import { makeReplies, storeReply } from "../people/store-reply";
-import type { Step } from "../runs/run";
-import { readsOf } from "../runs/run";
-import { CORRECTIONS, EPISODES, INDEX } from "../store/memory-paths";
+import { appendJsonl } from "../core/jsonl";
+import { stamp } from "../models/llm";
+import { Correction } from "../records/correction";
+import { Episode } from "../records/episode";
+import type { ModelAnalysisResult } from "../records/model-analysis-result";
+import { DAY_RECORD_READ, DayRecord } from "../records/model-analysis-result";
+import { buildIndex } from "../test-data/build-index";
+import { madeBy } from "../test-data/record-fixtures";
 import { askedDaysOf, dayRecordInputOf, dayRecords } from "./day-records";
-import type { DayParts } from "./read-day";
-import { dayRecordsOf, readDayRecord } from "./read-day";
+import { PERSON_PICTURES_INDEX } from "./identity/party";
+import * as matters from "./matters/matters";
+import * as summaries from "./people/conversation-summaries";
+import { readPeopleWithStamp, readPeople } from "./people/read-people";
+import { readReplies } from "./people/read-replies";
+import * as storeReplyFile from "./people/store-reply";
+import { makeReplies, storeReply } from "./people/store-reply";
+import type { DayParts } from "./reads/read-day";
+import { dayRecordsOf, readDayRecord } from "./reads/read-day";
+import type { Step } from "./runs/run";
+import { readsOf } from "./runs/run";
+import { CORRECTIONS, EPISODES, INDEX } from "./store/memory-paths";
 
 // Made-up days: a dinner with a made-up person, one episode, one fact.
 

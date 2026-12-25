@@ -396,7 +396,7 @@ const warnIfRecentOwnerMail = (
 
 /** Why a `signin` card asked outside a worker's assignment is refused, in words its asker can act on. */
 export const SIGN_IN_IS_A_WORKERS =
-  "a `signin` card is a worker's, asked on its own assignment: once he signs in, only that worker is woken and can read the site (`read_signed_in_site`). Hand the task to a registered agent (the main session: `forward_owner_ask_to_agent`) and let it ask the card";
+  "a `signin` card is a worker's, asked on its own assignment: once he signs in, only that worker is woken and can use the site (`read_signed_in_site`, and `act_on_signed_in_site` when `interactive: true`). Hand the task to a registered agent (the main session: `forward_owner_ask_to_agent`) and let it ask the card";
 
 /** Why an `admin` card asked outside a worker's assignment is refused. */
 export const ADMIN_IS_A_WORKERS =

@@ -128,6 +128,8 @@ const SignIn = z
   .object({
     /** Which of his accounts there, as he'd know it ("work", an email): never a password. */
     account: oneLine(SIGN_IN_ACCOUNT_CHARS).optional(),
+    /** When true, his sign-in lets the worker act on the card's exact origin (`act_on_signed_in_site`), not only read it. */
+    interactive: z.boolean().optional(),
     kind: z.literal("signin"),
     /** The sign-in page: `https`, no user or password in it; its origin (scheme, host, port) is the only place Life fills. */
     url: https.refine((u: string): boolean => {
@@ -276,8 +278,8 @@ const KINDS: {
   signin: {
     about: "a sign-in (url)",
     line: (n: Of<"signin">): string =>
-      `Sign in to ${new URL(n.url).host}${n.account ? ` as ${n.account}` : ""}`,
-    page: briefText("ask-sign-in-page.v2", [], { owner: "{{owner}}" }),
+      `Sign in${n.interactive ? " to act on" : " to"} ${new URL(n.url).host}${n.account ? ` as ${n.account}` : ""}`,
+    page: briefText("ask-sign-in-page.v3", [], { owner: "{{owner}}" }),
   },
   qr: {
     about: "a payee's QR (source)",

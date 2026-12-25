@@ -16,7 +16,7 @@ import { MAIN_QUESTION } from "../../events/events";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import {
   register,

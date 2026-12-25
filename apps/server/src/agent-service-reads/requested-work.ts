@@ -12,9 +12,11 @@ import {
 } from "../core/settings";
 import { WORK_REPORTED } from "../events/events";
 import { refKeyOf } from "../memory/corrections/deletions";
-import { isStandingAskOf } from "../memory/matters/matter-direct";
+import {
+  isStandingAskOf,
+  readIsOwnerHolding,
+} from "../memory/matters/matter-direct";
 import { isEligibleForMatterReview } from "../memory/matters/matter-events";
-import { readIsOwnerHolding } from "../memory/matters/matter-folds";
 import {
   readMatterById,
   readMergedInto,

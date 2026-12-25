@@ -5,7 +5,7 @@ import { clock, MIN } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { writePrivate } from "../../core/secret";
 import { settings } from "../../core/settings";
-import type { SignIn } from "../../memory/owner-requests/fix-owner-requests";
+import type { SignIn } from "../../memory/owner-requests/requests-for-owner";
 import type { MatrixLogin as Login } from "../../sources/matrix/matrix-service";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { NETWORKS } from "../../sources/shared/networks";

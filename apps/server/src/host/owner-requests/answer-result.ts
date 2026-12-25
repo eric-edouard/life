@@ -24,8 +24,8 @@ import { resolveOptionClosureOf } from "../../memory/needs-owner/owner-request-c
 import { askRevision } from "../../memory/needs-owner/owner-request-revision";
 import { agentQuestionCheckOf } from "../../memory/needs-owner/submitted-request-summary";
 import { readVersionClosures } from "../../memory/needs-owner/submitted-request-version-reads";
+import { STALE_WORDS } from "../../memory/owner-requests/defer-owner-request";
 import { STEP } from "../../memory/owner-requests/draft-send-parts";
-import { STALE_WORDS } from "../../memory/owner-requests/owner-request-version";
 import { hasOptionMarkWhere } from "../../memory/owner-requests/request-submission";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type { HeldNow } from "../../memory/owner-requests/send-outcome";

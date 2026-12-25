@@ -20,13 +20,13 @@ import {
 } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { isCut, isGone, refKeyOf } from "../../memory/corrections/deletions";
-import { readAnsweredCorrectionsPage } from "../../memory/index/answered-checks";
+import { readAnsweredCorrectionsPage } from "../../memory/index/memory-reads";
 import {
   INSTRUCTIONS,
   OwnerInstruction,
 } from "../../memory/matters/instructions";
-import { readCardActs } from "../../memory/owner-requests/owner-request-actions";
-import type { CardActRow } from "../../memory/owner-requests/owner-request-store";
+import { readCardActs } from "../../memory/owner-requests/requests-for-owner";
+import type { CardActRow } from "../../memory/owner-requests/requests-for-owner";
 import {
   APPOINTMENT_EVENTS,
   CORRECTIONS,

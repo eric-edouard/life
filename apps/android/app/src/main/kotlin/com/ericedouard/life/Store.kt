@@ -55,8 +55,11 @@ import com.ericedouard.life.pendant.PendantTileState
 import com.ericedouard.life.pendant.PendantWidget
 import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
+import com.ericedouard.life.push.AndroidLiveNotificationSink
 import com.ericedouard.life.push.FirebaseToken
+import com.ericedouard.life.push.LiveNotificationController
 import com.ericedouard.life.push.NewsWorker
+import com.ericedouard.life.push.PrefsLiveDismissedStore
 import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.push.PushToken
 import com.ericedouard.life.push.PushTokenWorker
@@ -600,11 +603,19 @@ class Store(private val context: Context) {
                 attempt { api.setAppointmentKept(appointmentId, isOn = false) }.isSuccess
             },
             dismiss = { tag ->
-                notices.remove(tag)
-                standIns.take { it.pushId != null && tag.endsWith("/${it.pushId}") }
+                if (tag == AndroidLiveNotificationSink.TAG) {
+                    liveNotifications.clear()
+                } else {
+                    notices.remove(tag)
+                    standIns.take { it.pushId != null && tag.endsWith("/${it.pushId}") }
+                }
             },
             failed = { tag, why ->
-                notices.actionFailed(tag, why)
+                if (tag == AndroidLiveNotificationSink.TAG) {
+                    liveNotifications.showActionFailed(why)
+                } else {
+                    notices.actionFailed(tag, why)
+                }
                 android.util.Log.d("LifeThreadActions", why)
             },
         )
@@ -679,6 +690,15 @@ class Store(private val context: Context) {
         )
     }
 
+    /** Single ongoing live notification (C124–C131, A037), eager and cleared on unpair/re-pair. */
+    val liveNotifications = LiveNotificationController(
+        sink = AndroidLiveNotificationSink(context),
+        scope = scope,
+        dismissedStore = PrefsLiveDismissedStore(prefs),
+    ).also { controller ->
+        controller.onPairingChanged(pairing.load()?.pairingId)
+    }.resetWith { clear() }
+
     /** Hardware-backed sealed backup recovery keys (survive unpairing so a dead computer's backup still opens). */
     val backupKeys by lazy { BackupKeys(prefs, KeystoreSeal("backup-key")) }
 
@@ -691,6 +711,7 @@ class Store(private val context: Context) {
         scope.launch {
             pairing.status.collect { status ->
                 syncVoicePairingId()
+                liveNotifications.onPairingChanged(pairing.load()?.pairingId)
                 if (Half.Life !in status.unread) unlockStore.paired(pairedMacLink())
                 settlePushToken()
             }

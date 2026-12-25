@@ -48,6 +48,8 @@ extension RequestForOwner {
         let source: String?
         /// A sign-in's account at its site, as the card names it (`signin`).
         let account: String?
+        /// When true, signing in lets Life act on the site, not only read it (`signin`).
+        public let interactive: Bool?
         /// What a PromptPay code asks, in Life's words, and whether that is another amount than the card's (Life's
         /// reading of the code, `qrAsksOf`, `memory/needs.ts`).
         let asks: String?
@@ -98,6 +100,7 @@ extension RequestForOwner {
             payload = try? c.decodeIfPresent(String.self, forKey: .payload)
             source = try? c.decodeIfPresent(String.self, forKey: .source)
             account = try? c.decodeIfPresent(String.self, forKey: .account)
+            interactive = try? c.decodeIfPresent(Bool.self, forKey: .interactive)
             asks = try? c.decodeIfPresent(String.self, forKey: .asks)
             asksOther = try? c.decodeIfPresent(Bool.self, forKey: .asksOther)
             ref = try? c.decodeIfPresent(String.self, forKey: .ref)
@@ -119,7 +122,8 @@ extension RequestForOwner {
             case kind, line, bank, number, holder, scheme, value, currency, label, text, url, vendor, name, address,
                 role, place,
                 reminders, copy,
-                payload, source, account, asks, asksOther, ref, googleMapsUrl, appleMapsUrl, boltUrl, steps,
+                payload, source, account, interactive, asks, asksOther, ref, googleMapsUrl, appleMapsUrl, boltUrl,
+                steps,
                 commandLine,
                 computer, affects, uses
         }

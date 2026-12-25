@@ -25,7 +25,7 @@ import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
 import * as checks from "../../memory/needs-owner/owner-request-model";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { typedRequestOf } from "../../memory/owner-requests/request-submission";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";

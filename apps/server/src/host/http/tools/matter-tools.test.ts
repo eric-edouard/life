@@ -11,7 +11,7 @@ import * as rule from "../../../memory/lookups/draft-shown";
 import * as matters from "../../../memory/matters/matters";
 import { oneMatter } from "../../../memory/needs-owner/matter-list";
 import { submitOwnerRequest } from "../../../memory/needs-owner/submit-owner-request";
-import { recordDelivered } from "../../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../../memory/owner-requests/record-delivered";
 import { OWNER_REQUESTS } from "../../../memory/owner-requests/submitted-request-events";
 import {
   CORRECTIONS,

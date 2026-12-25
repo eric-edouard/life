@@ -4,7 +4,7 @@ import { errorOf } from "../../core/log-line";
 import { TEST } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
-import { sweepSendFiles } from "../../memory/owner-requests/send-files";
+import { sweepSendFiles } from "../../memory/owner-requests/requests-for-owner";
 import { writePersonPictures } from "../../memory/people/person-pictures";
 import { readSearchedTexts } from "../../memory/search/index-writer";
 import { embedderNow, embedNew } from "../../memory/search/vectors";

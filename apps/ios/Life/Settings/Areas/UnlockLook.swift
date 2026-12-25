@@ -42,7 +42,7 @@ private struct UnlockRoundKeyMark: View {
     var body: some View {
         let isGone = phase.isSending || (isKeyAway && phase != .unlocked)
         Glyph(
-            phase == .looking
+            phase == .confirming
                 ? (PhoneBiometry.current.sensor == .touch ? .touchID : .faceID)
                 : state.isOpen ? .unlock : state.isReady ? .key : .blankKey
         )

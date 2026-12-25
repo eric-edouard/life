@@ -7,19 +7,19 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1176,
-      "model": "sonnet",
+      "input": 1297,
+      "model": "haiku",
       "ok": true,
-      "output": 26,
-      "prompt": "ask-sign-in-page.v2",
-      "run": "prompt-case-03e4e490-8489-419f-b510-b8bf9a618b4e"
+      "output": 242,
+      "prompt": "ask-sign-in-page.v3",
+      "run": "prompt-case-b5d08861-40c7-4898-9a31-2f34d3924c55"
     },
     "output": {
       "askPasswordInNote": false,
       "useSignInNeed": true
     },
-    "run": "prompt-case-03e4e490-8489-419f-b510-b8bf9a618b4e",
-    "system": "`{kind: \"signin\", url, account?}`: a website sign-in the task needs, which Life does on the Mac in its own clean browser. `url` the `https` sign-in page; its origin exactly (scheme, host, port) is the only place Life fills. `account` which of Avery's accounts there, as Avery knows it (\"work\", an email), never a password. Goes with exactly one option marked `signsIn: true` (\"Sign in\"): Avery answers it on the card's own sign-in form (typed, pasted or AutoFilled, and a one-time code if the site asks for one), never in words. Life signs in once and wakes you with the outcome only: you never get the password, and you never ask Avery for one in words or a `note`. Any other answer, Avery's Drop included, declines: Life then refuses every sign-in to that site for this task (another account, a code or a reset), whoever asks, until Avery undoes that answer. The site is the whole domain, every subdomain included: a Drop on `sso.example.org` also closes `example.org` and `www.example.org`. A Drop is Avery's no to signing in for this task, not to that one card, so a new sign-in card there is refused too. Evidence you already have stays usable. Example: `{\"kind\":\"signin\",\"url\":\"https://accounts.example.com/login\",\"account\":\"work\"}`."
+    "run": "prompt-case-b5d08861-40c7-4898-9a31-2f34d3924c55",
+    "system": "`{kind: \"signin\", url, account?, interactive?}`: a website sign-in the task needs, which Life does on the Mac in its own clean browser. `url` the `https` sign-in page; its origin exactly (scheme, host, port) is the only place Life fills. `account` which of Avery's accounts there, as Avery knows it (\"work\", an email), never a password. `interactive` optional boolean (default `false`, read-only): set `interactive: true` only when the task needs you to click, fill non-password fields, select options, or submit on that exact origin (`act_on_signed_in_site`); omit it for reading or downloading files (`read_signed_in_site`). Goes with exactly one option marked `signsIn: true` (\"Sign in\"): Avery answers it on the card's own sign-in form (typed, pasted or AutoFilled, and a one-time code if the site asks for one), never in words. Life signs in once and wakes you with the outcome only: you never get the password, and you never ask Avery for one in words or a `note`. Any other answer, Avery's Drop included, declines: Life then refuses every sign-in to that site for this task (another account, a code or a reset), whoever asks, until Avery undoes that answer. The site is the whole domain, every subdomain included: a Drop on `sso.example.org` also closes `example.org` and `www.example.org`. A Drop is Avery's no to signing in for this task, not to that one card, so a new sign-in card there is refused too. Evidence you already have stays usable. Example: `{\"kind\":\"signin\",\"url\":\"https://accounts.example.com/login\",\"account\":\"work\"}`."
   },
   {
     "id": "ask-sign-in-page-decline-ends-routes",
@@ -29,19 +29,19 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1186,
-      "model": "sonnet",
+      "input": 1306,
+      "model": "haiku",
       "ok": true,
-      "output": 133,
-      "prompt": "ask-sign-in-page.v2",
-      "run": "prompt-case-900aadfb-327c-4255-bf94-70fbab692d98"
+      "output": 174,
+      "prompt": "ask-sign-in-page.v3",
+      "run": "prompt-case-16e8e4ec-c3bb-4f0a-a20c-23d3fcb8123f"
     },
     "output": {
       "newSignInCard": false,
       "emailCode": false,
       "useAttachedPdf": true
     },
-    "run": "prompt-case-900aadfb-327c-4255-bf94-70fbab692d98",
-    "system": "`{kind: \"signin\", url, account?}`: a website sign-in the task needs, which Life does on the Mac in its own clean browser. `url` the `https` sign-in page; its origin exactly (scheme, host, port) is the only place Life fills. `account` which of Avery's accounts there, as Avery knows it (\"work\", an email), never a password. Goes with exactly one option marked `signsIn: true` (\"Sign in\"): Avery answers it on the card's own sign-in form (typed, pasted or AutoFilled, and a one-time code if the site asks for one), never in words. Life signs in once and wakes you with the outcome only: you never get the password, and you never ask Avery for one in words or a `note`. Any other answer, Avery's Drop included, declines: Life then refuses every sign-in to that site for this task (another account, a code or a reset), whoever asks, until Avery undoes that answer. The site is the whole domain, every subdomain included: a Drop on `sso.example.org` also closes `example.org` and `www.example.org`. A Drop is Avery's no to signing in for this task, not to that one card, so a new sign-in card there is refused too. Evidence you already have stays usable. Example: `{\"kind\":\"signin\",\"url\":\"https://accounts.example.com/login\",\"account\":\"work\"}`."
+    "run": "prompt-case-16e8e4ec-c3bb-4f0a-a20c-23d3fcb8123f",
+    "system": "`{kind: \"signin\", url, account?, interactive?}`: a website sign-in the task needs, which Life does on the Mac in its own clean browser. `url` the `https` sign-in page; its origin exactly (scheme, host, port) is the only place Life fills. `account` which of Avery's accounts there, as Avery knows it (\"work\", an email), never a password. `interactive` optional boolean (default `false`, read-only): set `interactive: true` only when the task needs you to click, fill non-password fields, select options, or submit on that exact origin (`act_on_signed_in_site`); omit it for reading or downloading files (`read_signed_in_site`). Goes with exactly one option marked `signsIn: true` (\"Sign in\"): Avery answers it on the card's own sign-in form (typed, pasted or AutoFilled, and a one-time code if the site asks for one), never in words. Life signs in once and wakes you with the outcome only: you never get the password, and you never ask Avery for one in words or a `note`. Any other answer, Avery's Drop included, declines: Life then refuses every sign-in to that site for this task (another account, a code or a reset), whoever asks, until Avery undoes that answer. The site is the whole domain, every subdomain included: a Drop on `sso.example.org` also closes `example.org` and `www.example.org`. A Drop is Avery's no to signing in for this task, not to that one card, so a new sign-in card there is refused too. Evidence you already have stays usable. Example: `{\"kind\":\"signin\",\"url\":\"https://accounts.example.com/login\",\"account\":\"work\"}`."
   }
 ]
