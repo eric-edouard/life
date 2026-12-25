@@ -282,7 +282,9 @@ describe("2. create_matter(attach) and drop_own_matter", () => {
     expect(dropped).toEqual({ id: createdId, state: "dropped" });
     const droppedMatter = readMatterById(createdId);
     expect(
-      droppedMatter !== null && isEligibleForMatterReview(droppedMatter)
+      droppedMatter !== null &&
+        droppedMatter !== undefined &&
+        isEligibleForMatterReview(droppedMatter)
     ).toBe(false);
     expect(assignmentOf(t.agentService.db, asg)?.matter_id).toBeNull();
     expect(openTurn(t.agentService.db, worker)?.matter_id).toBeNull();

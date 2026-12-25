@@ -484,7 +484,6 @@ targets:
     platform: watchOS
     sources:
       - Watch/App
-      - LifeUI/UICopy.swift
       - Shared/SheetRouter.swift
       # The face buttons' intents: named by the complications, run here.
       - Watch/Shared
