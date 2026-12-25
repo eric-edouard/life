@@ -29,7 +29,7 @@ internal fun OwnWordsList(
 ) {
     val model = app.store.instructions
     val clock = hisClock()
-    val held = model.view?.inForce?.filter(lines)?.sortedByDescending { it.at }
+    val held = model.view?.genericLines?.filter(lines)?.sortedByDescending { it.at }
     var showsAll by rememberSaveable { mutableStateOf(false) }
     SettingsHeading(title)
     when {
@@ -59,9 +59,45 @@ private fun NotReadYet(app: App) {
     if (model.problem != null) Pill("Try again", primary = false, Modifier.inset.padding(vertical = 4.dp)) { model.readAgain() }
 }
 
+/** How Life handles one matter or person (`HowLifeHandles.swift`, rows A184 & A187): reuses the exact Settings editor. */
+@Composable
+internal fun HowLifeHandles(
+    app: App,
+    title: String,
+    own: Set<String>,
+    reaching: Set<String>,
+    scope: String,
+    name: String,
+) {
+    val model = app.store.instructions
+    WhileInFront { if (model.view == null) model.refresh() }
+    val (ownLines, broaderLines) = model.view?.handling(own, reaching) ?: (emptyList<Instruction>() to emptyList())
+    val clock = hisClock()
+    val now = Instant.now()
+    SettingsHeading(title)
+    if (ownLines.isEmpty() && broaderLines.isEmpty()) {
+        Said("Follows your defaults.")
+    }
+    ownLines.forEach { line ->
+        SettingsRow("“${line.ownWords}”", line.status(now, clock)) { app.pages.open(OwnWordsPage(line.id)) }
+    }
+    broaderLines.forEach { line ->
+        SettingsRow("“${line.ownWords}”", line.name?.let { "From $it" } ?: line.status(now, clock)) {
+            app.pages.open(OwnWordsPage(line.id))
+        }
+    }
+    Pill("Add rule", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
+        app.pages.open(OwnWordsPage(id = null, defaultScope = scope, scopeLabel = name))
+    }
+}
+
 /** One of his instructions, in his own words, to change or remove; and how Life understands it. Null `id`: a new one, on how
- * Life works. */
-data class OwnWordsPage(val id: String?) : SettingsPlace {
+ * Life works (or on `defaultScope` when opened from a matter or person). */
+data class OwnWordsPage(
+    val id: String?,
+    val defaultScope: String? = null,
+    val scopeLabel: String? = null,
+) : SettingsPlace {
     /** What `InstructionsModel` knows a change made here by. */
     private val subject: String get() = id ?: "instruction.new"
 
@@ -109,7 +145,7 @@ data class OwnWordsPage(val id: String?) : SettingsPlace {
             isTried = true
             when {
                 isEmpty -> {}
-                line == null -> change(app, InstructionChange.Apply(InstructionRequest(EVERYTHING, said, said)))
+                line == null -> change(app, InstructionChange.Apply(InstructionRequest(defaultScope ?: EVERYTHING, said, said, about = defaultScope)))
                 said == line.ownWords -> close(app)
                 else -> line.rewritten(said)?.let { change(app, InstructionChange.Apply(it)) } ?: askLife(app, line, said)
             }
@@ -148,8 +184,9 @@ internal fun EarlierInstructions(app: App) {
     var asked by rememberSaveable { mutableStateOf<String?>(null) }
     WhileInFront { model.refresh() }
     val view = model.view ?: return NotReadYet(app)
-    if (view.history.isEmpty()) Said("No earlier instructions", isLarge = true)
-    for (line in view.history) {
+    val history = view.genericHistory
+    if (history.isEmpty()) Said("No earlier instructions", isLarge = true)
+    for (line in history) {
         val canRestore = line.restoration(Instant.now()) != null
         PlainRow(
             "“${line.ownWords}”", listOfNotNull(clock.moment(line.at), line.understanding, line.status(Instant.now(), clock)).joinToString("\n"),

@@ -89,6 +89,8 @@ import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.settings.AgentWorkPage
+import com.ericedouard.life.settings.AgentWorkPill
 import com.ericedouard.life.voice.OwnerVoiceCandidateBatcher
 import com.ericedouard.life.voice.OwnerVoiceRecovery
 import kotlinx.coroutines.CancellationException
@@ -233,6 +235,8 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
         }
     }
+    LaunchedEffect(Unit) { app.store.agents.refreshWork() }
+    val agentWork = app.store.agents.work
     Box(
         Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }
             // A tap beside the rows puts the keyboard away.
@@ -341,6 +345,13 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             Spinner("Reading earlier messages", Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding() + EDGE))
         }
         AnswerNews(model, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
+        if (agentWork != null && agentWork.running.isNotEmpty()) {
+            AgentWorkPill(
+                agentWork,
+                onOpen = { app.pages.open(AgentWorkPage) },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 8.dp),
+            )
+        }
         ToBottom(list, Modifier.padding(bottom = padding.calculateBottomPadding() + 8.dp)) { model.go(Jump.Target.Bottom) }
     }
 }

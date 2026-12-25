@@ -114,9 +114,121 @@ import kotlinx.serialization.json.putJsonArray
     }
 }
 
-/** Life's answer to `read_agent_work`: the turns under way. */
-@Serializable data class AgentWork(val version: String? = null, val running: List<Turn> = emptyList()) {
-    @Serializable data class Turn(val matter: String? = null, val doing: String? = null)
+/** Calmer agent progress ring rotation in ms (`Spinner.swift`, `#5463`: watched for minutes, never 800 ms). */
+const val AGENT_RING_TURN_MS = 1_800
+
+/** Short 1-2 character provider mark shown inside `WorkRing` (`ProviderMark`, `#5463`). */
+fun providerShortLabel(driver: String?): String = when {
+    driver == null -> "•"
+    driver.contains("claude", ignoreCase = true) -> "C"
+    driver.contains("codex", ignoreCase = true) || driver.contains("openai", ignoreCase = true) -> "O"
+    driver.contains("gemini", ignoreCase = true) || driver.contains("antigravity", ignoreCase = true) -> "G"
+    else -> driver.take(1).uppercase()
+}
+
+/** Life's answer to `read_agent_work`: turns under way and those finished in the last ten minutes (rows A189, A190, #5414, #5463). */
+@Serializable data class AgentWork(
+    val version: String? = null,
+    val running: List<Turn> = emptyList(),
+    val finished: List<Turn> = emptyList(),
+) {
+    /** Compact label shown on the pill above the Life tab's field (`AgentWorkNow.pillLabel`). */
+    val pillLabel: String?
+        get() {
+            if (running.size != 1) return label
+            val work = running.first()
+            val limit = 20
+            val subjects = listOfNotNull(work.doing, work.title.ifBlank { null })
+                .map { it.split(Regex("\\s+")).filter(String::isNotEmpty).joinToString(" ") }
+                .filter { it.isNotEmpty() }
+            subjects.firstOrNull { it.length <= limit }?.let { return it }
+            val title = subjects.lastOrNull() ?: return null
+            val tail = title.takeLast(limit - 2)
+            val space = tail.indexOf(' ')
+            return if (space >= 0) "…${tail.substring(space)}" else "…${title.takeLast(limit - 1)}"
+        }
+
+    /** Full description for TalkBack and multi-agent counts. */
+    val label: String?
+        get() = when (running.size) {
+            0 -> null
+            1 -> running.first().doing?.ifBlank { null } ?: running.first().title.ifBlank { null }
+            else -> "${running.size} agents working"
+        }
+
+    @Serializable data class Steps(val done: Int, val total: Int)
+
+    @Serializable data class RunsOn(
+        val driver: String? = null,
+        val label: String = "",
+        val model: String? = null,
+    ) {
+        val words: String get() = listOfNotNull(label.ifBlank { null }, model?.ifBlank { null }).joinToString(" · ")
+    }
+
+    /** Active subtask reported by a worker turn (`#5414`). */
+    @Serializable data class Subtask(
+        val id: String = "",
+        val title: String,
+        val doing: String? = null,
+        val runsOn: RunsOn? = null,
+    )
+
+    @Serializable data class Turn(
+        val turn: Int = 0,
+        val runsOn: RunsOn? = null,
+        val title: String = "",
+        val matter: String? = null,
+        val doing: String? = null,
+        val steps: Steps? = null,
+        val since: WireInstant? = null,
+        val eta: WireInstant? = null,
+        val isStarting: Boolean = false,
+        val isSilent: Boolean = false,
+        val endedAt: WireInstant? = null,
+        val outcome: String? = null,
+        val subtasks: List<Subtask> = emptyList(),
+    ) {
+        val isDone: Boolean get() = endedAt != null && (outcome == null || outcome == "finished" || outcome == "waited")
+
+        /** Progress in 0..1 from task steps or elapsed/ETA (capped at 0.9 for estimates). */
+        fun progress(now: Instant): Double? {
+            if (steps != null && steps.total > 0) {
+                return (steps.done.toDouble() / steps.total.toDouble()).coerceIn(0.0, 1.0)
+            }
+            val start = since ?: return null
+            val target = eta ?: return null
+            val whole = target.toEpochMilli() - start.toEpochMilli()
+            if (whole <= 0L) return null
+            return ((now.toEpochMilli() - start.toEpochMilli()).toDouble() / whole.toDouble()).coerceIn(0.0, 0.9)
+        }
+
+        /** "Step 3 of 5 · 6 min", "Starting", or "Done 2 min ago". */
+        fun meta(now: Instant): String {
+            val end = endedAt
+            if (end != null) return if (isDone) "Done ${ago(end, now)}" else "Stopped ${ago(end, now)}"
+            val elapsed = since?.let { minutes(it, now) }
+            if (steps != null && steps.total > 0) {
+                val step = minOf(steps.done + 1, steps.total)
+                return listOfNotNull("Step $step of ${steps.total}", elapsed).joinToString(" · ")
+            }
+            return if (isStarting) "Starting" else elapsed ?: "Running"
+        }
+
+        private fun minutes(from: Instant, to: Instant): String {
+            val m = maxOf(0L, (to.toEpochMilli() - from.toEpochMilli()) / 60_000L)
+            return when {
+                m < 1L -> "Just now"
+                m < 60L -> "$m min"
+                else -> "${m / 60L} h ${m % 60L} min"
+            }
+        }
+
+        private fun ago(from: Instant, to: Instant): String {
+            val m = maxOf(0L, (to.toEpochMilli() - from.toEpochMilli()) / 60_000L)
+            return if (m < 1L) "just now" else "$m min ago"
+        }
+    }
 }
 
 /** What his tap changes of an agent; `said`, the words he tapped. */

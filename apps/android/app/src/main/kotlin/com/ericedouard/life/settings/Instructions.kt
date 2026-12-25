@@ -13,12 +13,57 @@ import kotlinx.serialization.Serializable
     val history: List<Instruction> = emptyList(),
     /** His defaults on everything, drawn as rows of settings. */
     val defaults: List<InstructionDefault> = emptyList(),
+    /** Structured response preferences (`personality`, `format`), filtered out of generic instructions (#5416). */
+    val preferences: List<Preference> = emptyList(),
+    /** Learned skills linked from instructions (#5462). */
+    val skills: List<LearnedSkill> = emptyList(),
 ) {
     @Serializable data class Group(val lines: List<Instruction> = emptyList())
 
+    /** Editable preference (`personality`, `format`), owned by Preferences rather than generic instruction lists. */
+    @Serializable data class Preference(
+        val key: String,
+        val title: String,
+        val scope: String,
+        val defaultText: String = "",
+        val current: String = "",
+        val line: String? = null,
+    )
+
+    @Serializable data class LearnedSkill(
+        val id: String = "",
+        val title: String = "",
+        val scope: String = "",
+    )
+
     val inForce: List<Instruction> get() = groups.flatMap { it.lines }
 
-    fun line(id: String): Instruction? = inForce.firstOrNull { it.id == id }
+    /** Exact server scopes owned by structured Preferences so they aren't edited twice (#5416). */
+    val preferenceScopes: Set<String> get() = preferences.mapTo(mutableSetOf()) { it.scope }
+
+    /** Active instructions excluding `preferenceScopes`. */
+    val genericLines: List<Instruction>
+        get() = preferenceScopes.let { scopes -> inForce.filter { it.scope !in scopes } }
+
+    /** Earlier instructions excluding `preferenceScopes` (following revision targets). */
+    val genericHistory: List<Instruction>
+        get() {
+            val scopes = preferenceScopes
+            return history.filter { entry ->
+                val targetId = entry.restoreTarget ?: entry.replacedBy
+                val resolvedScope = targetId?.let { line(it)?.scope } ?: entry.scope
+                resolvedScope !in scopes
+            }
+        }
+
+    /** Instructions for one matter or person: `own` directly, then `broader` still deciding that reach it. */
+    fun handling(own: Set<String>, reaching: Set<String>): Pair<List<Instruction>, List<Instruction>> {
+        val active = inForce.filter { it.replacedBy == null }
+        return active.filter { it.about in own || it.scope in own } to
+            active.filter { (it.about in reaching || it.scope in reaching) && it.deciding != false }
+    }
+
+    fun line(id: String): Instruction? = (inForce + history).firstOrNull { it.id == id }
 
     /** The line currently in force in `id`'s place: itself, else the latest that replaced it; null once ended or deleted. */
     fun inForce(forId: String): Instruction? {
@@ -46,6 +91,7 @@ import kotlinx.serialization.Serializable
     val deciding: Boolean? = null,
     /** The version a restore replaces; null when restoring isn't safe. */
     val restoreTarget: String? = null,
+    val replacedBy: String? = null,
 ) {
     /** What he said, or Life's wording when his was not kept. */
     val ownWords: String get() = said.ifEmpty { text }
