@@ -28,6 +28,7 @@ import { openAssignment } from "./assignments/assignment-writes";
 import { drainPeerInbox } from "./peer-inbox";
 import { agentToolCallerOf } from "./registered-agent-tools/agent-tool-caller";
 import { peerToolsOf } from "./registered-agent-tools/peer-tools";
+import { agentToolCapabilitiesOf } from "./registered-agent-tools/registered-agent-tool";
 import type { AgentService } from "./store/agent-service-writes";
 import { openAgentServiceStore, queue } from "./store/agent-service-writes";
 import { insertAgent } from "./store/agent-session-writes";
@@ -197,12 +198,17 @@ describe("peer-inbox & peer-tools", () => {
       if (!peerAgentRow) {
         return;
       }
+      const peerCall = {
+        agent: peerAgentRow.id,
+        can: agentToolCapabilitiesOf(peerAgentRow),
+        isPhone: false,
+      };
       const peerCaller = agentToolCallerOf(
         svc,
         peerAgentRow,
         askFirstRow,
         undefined,
-        "peers"
+        peerCall
       );
       const askFirstRes = await replyTool.run(
         { text: "Yes, sent yesterday." },
@@ -306,7 +312,7 @@ describe("peer-inbox & peer-tools", () => {
         peerAgentRow,
         directRow,
         undefined,
-        "peers"
+        peerCall
       );
       const directRes = await replyTool.run(
         { text: "Free after 7pm! Card 4111 1111 1111 1111" },
