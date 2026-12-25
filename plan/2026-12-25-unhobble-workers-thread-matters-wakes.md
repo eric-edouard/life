@@ -1,4 +1,4 @@
-# Unhobble Workers: Thread Delivery, Own Matters, Recurring Schedules, and Owner-Day Channel [REVIEWING]
+# Unhobble Workers: Thread Delivery, Own Matters, Recurring Schedules, and Owner-Day Channel [DONE]
 
 Created: 2026-12-25
 Updated: 2026-12-25
@@ -110,7 +110,7 @@ Remove four harness bottlenecks exposed by setting up a daily Morning Brief work
 - [x] Worker `create_matter` `attach` + `drop_own_matter` · M02
 - [x] Recurring wall-time `schedule` on `set_assignment_wake_conditions` · M03
 - [x] `owner_day` event channel (direct + Matter watches + owner ask day start) · M04
-- [ ] Rules, tests, local checks, strict PR review, and merge · M05
+- [x] Rules, tests, local checks, strict PR review, and merge · M05
 
 ## Verification
 
