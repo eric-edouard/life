@@ -12,6 +12,7 @@ import {
   chatPicturesOf,
   ghostPicturesOf,
   homeserverRoomOf,
+  SYNAPSE,
   withBridgeDb,
 } from "../matrix/matrix-homeserver";
 import { isBridgeAdded } from "../matrix/matrix-login";
@@ -133,6 +134,15 @@ function readPortalRows(bridge: string, bridges: string) {
 export const newestBridged = (name: Network["name"], dir = ARCHIVE): Newest =>
   newestArchived(name, "select max(at) as at from messages", dir);
 
+/** A chat's Matrix room when it belongs to `bridge` (has a portal in that bridge's database) and exists on the homeserver. */
+export const bridgedRoomOf = (
+  bridge: string,
+  chat: string,
+  bridges = BRIDGES,
+  synapse = SYNAPSE
+) =>
+  portalOf(bridge, chat, bridges) ? homeserverRoomOf(chat, synapse) : undefined;
+
 /** A bridged network as a source: its archive's copy, its reading and newest. */
 export const bridgedSource = (network: Network): Descriptor => {
   const { appOpenUrl, chatLinkOf, chatOpenOf, label, name } = network;
@@ -170,9 +180,9 @@ export const bridgedSource = (network: Network): Descriptor => {
             readEndedBridgedCalls(network, since, through),
         }
       : {}),
-    // A chat the bridge copied is its room; one an earlier import or export copied is not the bridge's.
+    // A chat the bridge copied is its room; one an earlier import, export or another bridge copied is not this bridge's.
     send: matrixSend(name, {
-      roomOf: homeserverRoomOf,
+      roomOf: (chat) => bridgedRoomOf(name, chat),
     }),
     silentAfter: 72 * HOUR,
     store: {

@@ -15,7 +15,13 @@ import {
   lookForBrokenSetup,
 } from "../status/look-for-broken-setup";
 import type { Check, KeptBroken, Part, SetupRead } from "./broken-setup";
-import { keptAfter, readBroken } from "./broken-setup";
+import {
+  debouncedRedCards,
+  keptAfter,
+  readBroken,
+  recordRedCards,
+  RED_CARD_DEBOUNCE_MS,
+} from "./broken-setup";
 
 const NOW = Date.parse("2026-12-23T09:00:00.000Z");
 const WORKS: SetupRead = {
@@ -309,4 +315,55 @@ test("turned-off-setup: a source he switched off is named, so the line leaves wi
   } finally {
     setSettings({ sources });
   }
+});
+
+test("debouncedRedCards suppresses single-tick transient bursts and surfaces sustained broken sources in-app (#2269)", () => {
+  const redAt = join(dir, "red-cards.json");
+  const gmailRed = {
+    group: "sources" as const,
+    headline: "gog failed: unknown flag -i",
+    id: "gmail",
+    name: "Gmail",
+    tone: "bad" as const,
+    word: "unreadable",
+  };
+  const notesRed = {
+    group: "sources" as const,
+    headline: "Full Disk Access blip",
+    id: "notes",
+    name: "Notes",
+    tone: "bad" as const,
+    word: "unreadable",
+  };
+  const t0 = Date.now() - RED_CARD_DEBOUNCE_MS - 60_000;
+  // First tick: transient burst recorded, nothing confirmed yet.
+  expect(recordRedCards([gmailRed, notesRed], t0, redAt)).toEqual([]);
+  // Next tick after debounce: notes recovered (pruned), gmail stayed broken (confirmed + surfaced in-app).
+  const t1 = t0 + RED_CARD_DEBOUNCE_MS + 1000;
+  const confirmed = recordRedCards([gmailRed], t1, redAt);
+  expect(confirmed.map((c) => c.id)).toEqual(["gmail"]);
+  const shown = readBroken(join(dir, "empty-broken.json"), redAt);
+  expect(shown).toEqual([
+    {
+      line: "gog failed: unknown flag -i",
+      ref: "fix:broken/source/gmail",
+      title: "Gmail unreadable",
+    },
+  ]);
+  // Recovery clears both debounce state and in-app card.
+  expect(recordRedCards([], t1 + 60_000, redAt)).toEqual([]);
+  expect(readBroken(join(dir, "empty-broken.json"), redAt)).toEqual([]);
+  // Pure helper also lets crash-loop cards alert immediately.
+  const crash = {
+    at: new Date(t1).toISOString(),
+    group: "capture" as const,
+    headline: "restarted 5 times",
+    id: "crashes",
+    name: "Crashes",
+    tone: "bad" as const,
+    word: "looping",
+  };
+  expect(debouncedRedCards([crash], { cards: {} }, t1).confirmed).toEqual([
+    crash,
+  ]);
 });

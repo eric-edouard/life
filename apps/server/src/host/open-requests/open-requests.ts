@@ -26,6 +26,7 @@ import {
   byAsked,
   ownerRequestsAndKeyNow,
   readRequestsForOwner,
+  readSingleOpenRequestForOwner,
   requestsOnMatterOf,
 } from "../../memory/needs-owner/owner-request-model";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
@@ -189,8 +190,12 @@ export const readOpenRequestsAndKey = async (
 
 /** The open request `ref`; throws when none is open. */
 export async function readOpenRequestForOwner(ref: string) {
-  const request = (await readOpenRequests()).find((c) => c.ref === ref);
-  if (!request) {
+  const request = await readSingleOpenRequestForOwner(
+    ref,
+    readHeld(),
+    hostChecksNow()
+  );
+  if (!request || !readIsRequestShownTo("openRequests")(request)) {
     throw new Error(NO_LONGER_OPEN);
   }
   return request;
