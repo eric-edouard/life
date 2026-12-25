@@ -41,6 +41,7 @@
   "dictation": ["connector", "ui", "voice"],
   "evidence": ["blocks", "connector", "shell", "ui", "voice"],
   "files": ["answers", "connector", "settings", "shell", "toasts", "ui"],
+  "heylife": ["connector"],
   "home": ["answers", "connector", "settings", "shell", "thread"],
   "location": ["maclink", "onboarding", "pendant", "ui"],
   "matters": [
