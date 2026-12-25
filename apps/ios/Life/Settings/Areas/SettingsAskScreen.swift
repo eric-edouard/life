@@ -65,7 +65,7 @@ struct SettingsAskScreen: View {
             .readingWidth()
         }
         .defaultScrollAnchor(.bottom)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .background(Palette.bg)
         .sheetBars { SheetHeader(close: close) }
         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { field }

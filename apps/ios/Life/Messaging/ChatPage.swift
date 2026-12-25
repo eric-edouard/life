@@ -246,7 +246,7 @@ struct ChatPage: View {
             .background { EnclosingScrollView { [place] in place.scroll = $0 } }
         }
         .contentMargins(.top, Metrics.Spacing.l, for: .scrollContent)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .scrollPosition($position)
         .onChange(of: messaging.sends(presentation.target).outgoing.map(\.id)) { old, new in
             guard let last = new.last, !old.contains(last) else { return }
