@@ -64,6 +64,7 @@ jobs:
             scripts/e2e/snapshot.test.ts \
             scripts/e2e/anonymize-dataset.test.ts \
             apps/server/src/models/mock-url.test.ts \
+            apps/server/src/models/voice-model-call.test.ts \
             apps/voice-server/src/onboarding-voice-handoff.test.ts
       - name: Run drift sweeper
         run: |
@@ -93,11 +94,11 @@ jobs:
       matrix:
         include:
           - leg: mac-e2e
-            label: macOS E2E (Swift + packaged onboarding)
+            label: macOS E2E (packaged onboarding)
             runner: macos-26
             developer_dir: /Applications/Xcode_26.3.app/Contents/Developer
           - leg: ios-e2e
-            label: iOS E2E (Simulator flows)
+            label: Apple E2E (Mac Swift tests + iOS Simulator flows)
             runner: xcode-27
             developer_dir: /Applications/Xcode_27.2.app/Contents/Developer
     runs-on: ${{ matrix.runner }}
@@ -155,13 +156,17 @@ jobs:
           key: swift-deps-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift', 'scripts/packaging/app.ts') }}
           restore-keys: |
             swift-deps-xcode-27.2-
-      - name: Run macOS Swift tests and packaged onboarding
+      - name: Run macOS packaged onboarding
         if: matrix.leg == 'mac-e2e'
+        run: |
+          bun scripts/packaging/app.ts "$RUNNER_TEMP/dist"
+          bun scripts/e2e/packaged-homeserver.ts "$RUNNER_TEMP/dist/Life.app"
+          bun scripts/e2e/packaged-onboarding.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources/life"
+      - name: Run macOS rendered UI Swift tests (Xcode 27.2)
+        if: matrix.leg == 'ios-e2e'
         run: |
           bun scripts/packaging/app.ts --sparkle
           swift test --jobs 4 --package-path apps/mac --scratch-path .build/life-mac --cache-path "$HOME/Library/Caches/life-spm" --quiet
-          bun scripts/packaging/app.ts "$RUNNER_TEMP/dist"
-          bun scripts/e2e/packaged-onboarding.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources/life"
       - name: Install XcodeGen
         if: matrix.leg == 'ios-e2e'
         run: |

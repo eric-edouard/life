@@ -236,9 +236,11 @@ export async function removeDemoSimulator(
   await run(["xcrun", "simctl", "delete", udid]).catch(() => undefined);
 }
 
-/** Waits for an already-booting `udid` to finish booting. */
+/** Waits for an already-booting `udid` to finish booting. Cold CI VMs need more headroom than local Macs. */
 export const bootStatus = (udid: string) =>
-  execOk(["xcrun", "simctl", "bootstatus", udid], { timeout: 300_000 });
+  execOk(["xcrun", "simctl", "bootstatus", udid], {
+    timeout: process.env.CI === "true" ? 900_000 : 300_000,
+  });
 
 export const install = (udid: string, app: string) =>
   execOk(["xcrun", "simctl", "install", udid, app]);
