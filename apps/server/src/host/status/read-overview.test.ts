@@ -316,7 +316,10 @@ test("one health check the voice server missed is not a stop while Life still re
     id,
     name: "Voice",
     privacy: "",
-    requirements: [],
+    requirements:
+      id === "pendant"
+        ? [{ done: true, kind: "device" as const, what: "pendant" as const }]
+        : [],
     source: "voice",
     state,
     value: { answer: "", ask: "" },

@@ -747,7 +747,7 @@ test.skipIf(!browser)(
 for (const [id, name] of [
   ["claude", "Claude"],
   ["codex", "ChatGPT (Codex)"],
-  ["openrouter", "DeepSeek Flash"],
+  ["openrouter", "OpenRouter"],
 ] as const) {
   test.skipIf(!browser)(
     `${name} not signed in can wait: setup goes on, and the finished page says why memory is not ready`,
@@ -2507,18 +2507,18 @@ test.skipIf(!browser)(
       });
 
       // 1. Tray landing screen (`You're connected`) checks `backup check` (never trusting settings.backup alone),
-      // surfaces `Set up voice transcription` from server `transcriptionStatus: "needed"` even when "voice" is in sources,
-      // and keeps persistent Sources and Backup chips under More settings without bypassing discovery via direct URLs.
+      // surfaces `Turn on encrypted backup` (never nagging about voice transcription without a paired pendant),
+      // and keeps persistent Sources and Voice & languages chips under More settings without bypassing discovery via direct URLs.
       await page.goto(setup.url);
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
       expect(backupChecks).toBeGreaterThan(0);
-      await page.getByText("Set up voice transcription").waitFor();
+      await page.getByText("Turn on encrypted backup").waitFor();
       await page.getByText("More settings", { exact: true }).click();
       await page
         .locator('[data-open-step="sources"]', { hasText: "Sources" })
         .waitFor();
       await page
-        .locator('[data-open-step="backup"]', { hasText: "Backup" })
+        .locator('[data-open-step="langs"]', { hasText: "Voice & languages" })
         .waitFor();
       if (captureDir !== undefined && captureDir !== "") {
         await page.waitForTimeout(750);
@@ -2595,11 +2595,10 @@ test.skipIf(!browser)(
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
       expect(savedBackfillFrom).toBe("2025-12-21");
 
-      // 4. Open deferred `backup` via More settings on `You're connected` (even while voice is still skipped):
+      // 4. Open deferred `backup` via the featured next action on `You're connected`:
       // the copy Life already keeps, and that it can't be opened now; verified backupCheck=true removes backup action.
-      await page.getByText("More settings", { exact: true }).click();
       await page
-        .locator('[data-open-step="backup"]', { hasText: "Backup" })
+        .locator('[data-open-step="backup"]', { hasText: "Set up backup" })
         .click();
       await page
         .locator("h2.q", { hasText: "Life already keeps a copy" })
