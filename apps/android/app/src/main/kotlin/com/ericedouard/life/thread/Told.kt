@@ -24,6 +24,8 @@ data class Told(val entries: Set<String> = emptySet()) {
         val context: AskedFrom = AskedFrom(),
         /** The ring it is, which Done and Later answer. */
         val reminder: Reminder? = null,
+        /** True when this reminder sounds on the alarm channel (`USAGE_ALARM`), bypassing silent mode. */
+        val isAlarm: Boolean = false,
     )
 
     /** `page` told after this. Only the newest are kept: the page read is the thread's newest. */
