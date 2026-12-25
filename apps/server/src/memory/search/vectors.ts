@@ -16,19 +16,19 @@ import {
   textHashOf,
   vectorOf,
 } from "../../core/embedder";
+import { settings } from "../../core/settings";
 import { openReadOnly, openWritable } from "../../core/sqlite";
 import { VECTORS } from "../store/memory-paths";
 import { readUserVersion } from "../store/projection";
-import { listening } from "../units/sources";
 
 // Search by meaning's vectors (LIFE_STATE_DIR/memory/vectors.sqlite): one per text, kept under its hash (`textHashOf`), so a
 // text is embedded once whatever holds it and whatever rebuilds the index. Derived and safe to delete: the watcher
 // embeds it all again (`embedNew`). Written outside the memory lock: it holds nothing of memory's.
 
 const HOST_EMBEDDER = embedderAt(EMBEDDER_URL);
-/** The embedder, voice's, one for the process: none when it isn't running, and search ranks by words alone. */
+/** The local embedder, one for the process: null when disabled in settings, and search ranks by words alone. */
 export const embedderNow = (): Embedder | null =>
-  listening() ? HOST_EMBEDDER : null;
+  settings().search?.semanticModel === false ? null : HOST_EMBEDDER;
 
 /** The query's vector, or the one line that says why the search ranks by words alone. */
 export async function embedQuery(
@@ -36,7 +36,7 @@ export async function embedQuery(
   embedder = embedderNow()
 ): Promise<{ note?: string; vector?: number[] }> {
   if (!embedder) {
-    return { note: "(by words only: no voice source, so no embedder)" };
+    return { note: "(by words only: local semantic search is off)" };
   }
   try {
     const [vector] = await embedder.embed([words], "query");

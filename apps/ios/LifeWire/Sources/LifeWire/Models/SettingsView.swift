@@ -488,6 +488,21 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         public let battery: Int?
     }
 
+    /// Screen lock and still capability on his computer (macOS and Windows); nil outside Your Mac/computer.
+    public let hostScreen: HostScreen?
+
+    /// `read_settings`' `hostScreen` (`readDefaultHost`, `host/setup/settings-view.ts`).
+    public struct HostScreen: Decodable, Sendable, Equatable {
+        /// Nil: the computer couldn't read it. Only an explicit false is open.
+        public let isLocked: Bool?
+        /// Whether this host can take screen stills (`life-screen still`).
+        public let givesStills: Bool
+
+        public init(isLocked: Bool? = nil, givesStills: Bool = false) {
+            (self.isLocked, self.givesStills) = (isLocked, givesStills)
+        }
+    }
+
     /// What unlock from iPhone holds on his Mac now; nil outside Your Mac or on Windows.
     public let hostUnlock: HostUnlock?
 
@@ -752,8 +767,8 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     private enum CodingKeys: String, CodingKey {
         case version, aiOverview, sections, settings, macSteps, macStepWords, pairedApps, connectorAddress, profile,
-            hostComputer, hostPower, hostUnlock, automation, yesterday, setupSteps, agentScopes, openPairingExpiresAt,
-            lockedPairingExpiresAt, usedPairingExpiresAt, hiddenInLife
+            hostComputer, hostPower, hostScreen, hostUnlock, automation, yesterday, setupSteps, agentScopes,
+            openPairingExpiresAt, lockedPairingExpiresAt, usedPairingExpiresAt, hiddenInLife
     }
 
     public init(from decoder: any Decoder) throws {
@@ -776,6 +791,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         profile = try c.decodeIfPresent(ProfileSummary.self, forKey: .profile)
         hostComputer = try c.decodeIfPresent(HostComputer.self, forKey: .hostComputer)
         hostPower = try c.decodeIfPresent(HostPower.self, forKey: .hostPower)
+        hostScreen = try c.decodeIfPresent(HostScreen.self, forKey: .hostScreen)
         hostUnlock = try c.decodeIfPresent(HostUnlock.self, forKey: .hostUnlock)
         // Android's own pendant sync never shows on the iPhone.
         settings = try c.decode([Setting].self, forKey: .settings).filter {

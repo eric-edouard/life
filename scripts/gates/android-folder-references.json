@@ -182,7 +182,8 @@
     "shell",
     "signin",
     "toasts",
-    "ui"
+    "ui",
+    "unlock"
   ],
   "sealedpage": ["connector", "shell", "ui"],
   "search": [
