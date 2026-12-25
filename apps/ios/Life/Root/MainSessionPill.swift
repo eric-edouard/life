@@ -62,6 +62,7 @@ struct MainSessionPillHost: ViewModifier {
                         .frame(minHeight: Metrics.tapTarget, alignment: .top)
                         .offset(y: topOffset)
                     }
+                    .ignoresSafeArea(.container, edges: .top)
                 }
             }
     }
@@ -83,11 +84,9 @@ struct MainSessionPillHost: ViewModifier {
         let safeFloor = max(0, safeAreaTop)
         // A rail has no top buttons: rest cleanly below the top safe area.
         guard let settingsCenterY, containerFrame.height > 0 else { return safeFloor + Self.railTop }
-        let gearY = settingsCenterY - containerFrame.minY
-        // The unfolded Duo keeps the place it has (the owner, 25 Dec 2026).
-        if windowSizeClass == .regular { return max(safeFloor, gearY - Metrics.tapTarget / 2) }
-        // Vertically centered with the Settings gear. The tab already starts under the safe area: counted once.
-        return max(safeFloor - containerFrame.minY, gearY - MainSessionPill.height / 2)
+        // The overlay ignores the top container safe area, so y = 0 aligns with the screen's top edge:
+        // center vertically on `settingsCenterY` on both standard iPhones and unfolded Duo portrait.
+        return max(0, settingsCenterY - MainSessionPill.height / 2)
     }
 }
 

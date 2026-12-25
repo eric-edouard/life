@@ -238,7 +238,7 @@ const checks: Record<string, () => void> = {
     const rootView = app("Root/RootView");
     expect(rootView).toContain("CompactTabsSlot(layer:");
     expect(rootView).toContain(
-      ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabs() }"
+      ".overlay(alignment: .bottom) { CompactTabs() }"
     );
     expect(rootView).toContain("isFieldFocused: isFocusedWithoutKeyboard");
     expect(rootView).toContain("UIResponder.keyboardWillShowNotification");
@@ -259,8 +259,8 @@ const checks: Record<string, () => void> = {
     // What scrolls behind them softens in the system's own scroll edge, nothing of Life's.
     expect(app("Root/CompactTabsSlot")).not.toContain(".background");
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot(layer:");
-    expect(app("Messaging/MessagingTab")).toContain(
-      "if showsTabs || !door.isFrontLayer(layer) { CompactTabsSlot("
+    expect(app("Messaging/MessagingTab")).toMatch(
+      /if showsTabs \|\| !door\.isFrontLayer\(layer\) \{\s*CompactTabsSlot\(/
     );
     expect(app("Messaging/ChatPage")).toContain(
       "focus != nil || review != nil"
@@ -357,10 +357,24 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain("if !isPhraseShown, let setupLine");
     expect(rootView).toContain("if sideBar != nil, !isPhraseShown");
     expect(rootView).toContain("ToolbarItem(placement: .principal)");
+    // TabPager must stay a UIKit UIPageViewController (never a SwiftUI ScrollView(.horizontal) or top safeAreaPadding),
+    // otherwise nested vertical scroll views lose their native .soft top/bottom UIScrollEdgeEffect and Duo portrait
+    // headers get double-inset below the top row.
+    const tabPager = app("Root/TabPager");
+    expect(tabPager).toContain("UIPageViewController");
+    expect(tabPager).not.toContain("ScrollView(.horizontal)");
+    expect(tabPager).not.toContain(".safeAreaPadding(.top");
+    expect(rootView).not.toContain(
+      ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabs() }"
+    );
     const messagingTab = app("Messaging/MessagingTab");
     expect(messagingTab).toContain(".toolbarTitleDisplayMode(.inline)");
     expect(messagingTab).toContain(
       "CompactTabsSlot(layer: layer, gap: Metrics.Spacing.l)"
+    );
+    expect(messagingTab).toContain("ScrollEdgePocket(edge: .bottom)");
+    expect(app("Root/CompactTabsSlot")).toContain(
+      "UIScrollEdgeElementContainerInteraction"
     );
     expect(messagingTab).not.toContain(
       "VStack(spacing: Metrics.Spacing.zero) { if hasFilter"

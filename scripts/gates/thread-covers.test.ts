@@ -142,7 +142,7 @@ test("the views holding the thread layer only its fixed frame", () => {
   // the thread's Liquid Glass top bar and the ask field (on each pushed page, then on the thread).
   // ConnectionToast wraps the tabs to post its toast and draws none of its own.
   expect(layered).toEqual([
-    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabs() }",
+    "Root/RootView.swift: .overlay(alignment: .bottom) { CompactTabs() }",
     "Root/RootView.swift: .overlay(alignment: .top) { ToastHost() }",
     "Root/RootView.swift: .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { topControls }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }",

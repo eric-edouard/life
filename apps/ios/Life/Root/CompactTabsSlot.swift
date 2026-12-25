@@ -1,5 +1,6 @@
 import LifeUI
 import SwiftUI
+import UIKit
 
 /// The room one layer (a tab's root or a pushed page) keeps for the compact tabs, which are drawn over both tabs
 /// (`CompactTabs`). Under another layer it keeps what it had, so nothing behind a page moves as the page zooms out of it
@@ -26,10 +27,105 @@ struct CompactTabsSlot: View {
     }
 
     var body: some View {
-        Color.clear.frame(height: isKept ? height + gap : 0)
-            .frame(maxWidth: .infinity)
-            .accessibilityHidden(true)
-            .motion(Motion.keyboard, value: isKept)
-            .onChange(of: isKept, initial: true) { wasShown = isKept }
+        ZStack {
+            if isKept {
+                ScrollEdgePocket(edge: .bottom)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: isKept ? height + gap : 0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .motion(Motion.keyboard, value: isKept)
+        .onChange(of: isKept, initial: true) { wasShown = isKept }
+    }
+}
+
+/// Registers this view's frame with UIKit's native `UIScrollEdgeElementContainerInteraction` so the nearest
+/// vertical scroll view (`ScrollView` or `List`) renders iOS's native `.soft` scroll-edge blur across this bar
+/// even when the bar holds no opaque/glass control of its own (e.g. Messaging chat list above `CompactTabs`).
+struct ScrollEdgePocket: UIViewRepresentable {
+    let edge: UIRectEdge
+
+    func makeUIView(context _: Context) -> PocketView {
+        PocketView(edge: edge)
+    }
+
+    func updateUIView(_ view: PocketView, context _: Context) {
+        view.attachIfNeeded()
+    }
+
+    final class PocketView: UIView {
+        private let edge: UIRectEdge
+        private let interaction = UIScrollEdgeElementContainerInteraction()
+        private let shapeElement: UILabel = {
+            let label = UILabel()
+            label.text = " "
+            label.textColor = .clear
+            label.isUserInteractionEnabled = false
+            label.isAccessibilityElement = false
+            label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            return label
+        }()
+
+        init(edge: UIRectEdge) {
+            self.edge = edge
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+            backgroundColor = .clear
+            shapeElement.frame = bounds
+            addSubview(shapeElement)
+            interaction.edge = edge
+            addInteraction(interaction)
+        }
+
+        @available(*, unavailable) required init?(coder _: NSCoder) { fatalError() }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            attachIfNeeded()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            attachIfNeeded()
+        }
+
+        func attachIfNeeded() {
+            guard interaction.scrollView == nil, let root = window else { return }
+            var ancestor: UIView? = superview
+            while let current = ancestor, current !== root {
+                if let scroll = Self.findVerticalScrollView(in: current, excluding: self) {
+                    if edge.contains(.bottom) {
+                        scroll.bottomEdgeEffect.style = .soft
+                        scroll.bottomEdgeEffect.isHidden = false
+                    }
+                    if edge.contains(.top) {
+                        scroll.topEdgeEffect.style = .soft
+                        scroll.topEdgeEffect.isHidden = false
+                    }
+                    interaction.scrollView = scroll
+                    return
+                }
+                // Never escape above the tab's own NavigationStack / hosting container into UIPageViewController.
+                if current.next is UINavigationController { return }
+                ancestor = current.superview
+            }
+        }
+
+        private static func findVerticalScrollView(in view: UIView, excluding ignored: UIView) -> UIScrollView? {
+            if view === ignored { return nil }
+            if let scroll = view as? UIScrollView,
+                scroll.bounds.height > 120,
+                !String(describing: type(of: scroll)).contains("Queuing"),
+                scroll is UICollectionView || scroll is UITableView || scroll.alwaysBounceVertical
+            {
+                return scroll
+            }
+            for sub in view.subviews {
+                if let found = findVerticalScrollView(in: sub, excluding: ignored) { return found }
+            }
+            return nil
+        }
     }
 }

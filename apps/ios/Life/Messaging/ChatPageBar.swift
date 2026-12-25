@@ -11,7 +11,13 @@ struct ChatPageBar: ViewModifier {
     var zoomFrom: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
+    @Environment(\.windowSizeClass) private var windowSizeClass
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
+    @State private var topSafeInset: CGFloat = 0
+
+    /// Unfolded Duo portrait: no vertical rail, regular width. The system draws top-row controls at `y ≈ 16 pt`
+    /// on the leading side while the status pill occupies the top-right corner.
+    private var isDuoPortrait: Bool { !hasTrailingSideBar && windowSizeClass == .regular }
 
     /// The networks whose app is on the phone; one whose link isn't read yet keeps its place.
     private var opens: [ChatNetworkOpen] {
@@ -25,14 +31,27 @@ struct ChatPageBar: ViewModifier {
             // The Duo's rail is the system's, and holds its Back.
             .toolbar(hasTrailingSideBar ? .visible : .hidden, for: .navigationBar)
             .background { if !hasTrailingSideBar { SwipesBackWithoutBar() } }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.safeAreaInsets.top
+            } action: {
+                topSafeInset = $0
+            }
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
                 HStack(spacing: Metrics.Spacing.s) {
                     if !hasTrailingSideBar { back }
                     head.pageZoomSource(zoomFrom)
-                    Spacer(minLength: Metrics.Spacing.zero)
-                    if !opens.isEmpty { ChatOpenButtons(opens: opens) }
+                    if isDuoPortrait {
+                        if !opens.isEmpty { ChatOpenButtons(opens: opens) }
+                        Spacer(minLength: Metrics.Spacing.zero)
+                    } else {
+                        Spacer(minLength: Metrics.Spacing.zero)
+                        if !opens.isEmpty { ChatOpenButtons(opens: opens) }
+                    }
                 }
-                .padding(.horizontal, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.s)
+                .padding(.leading, Metrics.Spacing.l)
+                .padding(.trailing, isDuoPortrait ? 160 : Metrics.Spacing.l)
+                .padding(.top, isDuoPortrait ? -max(0, topSafeInset - Metrics.Spacing.l) : Metrics.Spacing.zero)
+                .padding(.bottom, Metrics.Spacing.s)
             }
     }
 
