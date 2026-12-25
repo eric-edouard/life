@@ -485,7 +485,7 @@ test("a reply naming nothing, too much or what it was not shown is refused, neve
     "No link at all.",
     ["a", "b", "c", "d"].map(link).join(" "),
     link("unknown"),
-    `${link("a")}\n\`\`\`life:phrase\n{}\n\`\`\``,
+    `${link("a")}\n\`\`\`life:place\n{}\n\`\`\``,
   ]) {
     expect(() => read(bad)).toThrow();
   }

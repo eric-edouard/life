@@ -479,6 +479,17 @@ export const STORE_STEPS: readonly StoreStep[] = [
     isBefore: (db) =>
       hasTable(db, "session") && !hasColumn(db, "session", "is_reads"),
   },
+  {
+    // Answers holding blocks retired on 25 Dec 2026 (`phrase`, `which_person`, `settings.offer`) keep saying the same
+    // words as Markdown (and `settings` keeps its `keys`).
+    change: (db) => {
+      for (const { answer, id } of answersWithRetiredBlocks(db)) {
+        db.run("update thread_entry set answer = ? where id = ?", [answer, id]);
+      }
+    },
+    id: "retired-phrase-and-which-person",
+    isBefore: (db) => answersWithRetiredBlocks(db).length > 0,
+  },
 ];
 
 const MIN_STORE_VERSION = 1;

@@ -55,8 +55,6 @@ struct RootView: View {
     /// What is open over the thread: only `OutsideThread`'s cases.
     @State private var door = OutsideThreadDoor()
     @Namespace private var pageZoom
-    /// A phrase is shown to someone (`PhraseShown`): the field and the top controls fade.
-    @State private var isPhraseShown = false
     /// A password field on a page has focus (`SecretFieldFocused`): no Ask Life field.
     @State private var isTypingSecret = false
     @State private var text = ""
@@ -182,7 +180,6 @@ struct RootView: View {
         }
         .motion(Motion.onboardingStep, value: showsDedicatedOnboarding)
         .onPreferenceChange(ChatInteraction.self) { chatInteraction = $0 }
-        .onPreferenceChange(PhraseShown.self) { shown in Motion.animate { isPhraseShown = shown } }
         .onPreferenceChange(SecretFieldFocused.self) { typing in Motion.animate { isTypingSecret = typing } }
         // Never keep the keyboard open when presenting a new sheet or full-screen Ask/Matter/Profile view.
         .onChange(of: door.shown.count) { old, new in
@@ -485,7 +482,7 @@ struct RootView: View {
             .modifier(
                 MainSessionPillHost(
                     settingsCenterY: sideBar == nil ? settingsCenterY : nil,
-                    isVisible: door.isTopLayer(nil, in: .life) && !isPhraseShown && !showsDedicatedOnboarding,
+                    isVisible: door.isTopLayer(nil, in: .life) && !showsDedicatedOnboarding,
                     isExpanded: $isSessionPillExpanded
                 )
             )
@@ -513,7 +510,7 @@ struct RootView: View {
                     .toastsUnderHeader()
                     .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
                     .environment(\.isInThread, true)
-                ScrollToBottomButton(isPhraseShown: isPhraseShown)
+                ScrollToBottomButton()
             }
             .background {
                 Palette.bg.ignoresSafeArea()
@@ -522,14 +519,13 @@ struct RootView: View {
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { topControls }
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(isPhraseShown ? .hidden : .visible, for: .navigationBar)
             .stationaryNavigationBar()
             .modifier(SetupLineObserver(shown: $setupLine))
             .modifier(
                 PhoneControls(scope: Self.lifeScope, isRailOnly: isSessionPillExpanded, centerY: $settingsCenterY)
             )
             .toolbar {
-                if sideBar != nil, !isPhraseShown {
+                if sideBar != nil {
                     // On Duo's vertical rail all buttons move to the side; a principal item keeps the top navigation
                     // bar present so iOS renders the native `.soft` top scroll-edge blur behind the session pill.
                     ToolbarItem(placement: .principal) {
@@ -597,7 +593,7 @@ struct RootView: View {
     }
 
     @ViewBuilder private var topControls: some View {
-        if !isPhraseShown, let setupLine {
+        if let setupLine {
             SetupLineView(shown: setupLine)
                 .padding(.horizontal, Metrics.Spacing.l)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -677,7 +673,7 @@ struct RootView: View {
     }
     private var isResolvingOverlay: Bool { !fieldOwner.canSend }
     private var isLifeComposerVisible: Bool {
-        !showsDedicatedOnboarding && !isTypingSecret && !isPhraseShown && door.hasLifeComposer
+        !showsDedicatedOnboarding && !isTypingSecret && door.hasLifeComposer
     }
 
     /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it. Behind both,
@@ -803,7 +799,6 @@ struct RootView: View {
             )
         }
         .composerBarInsets(sideBar: sideBar, isKeyboardUp: isKeyboardUp)
-        .opacity(isPhraseShown ? 0 : 1).allowsHitTesting(!isPhraseShown)
     }
 
     /// A pendant ask holds the thread's field; words he typed keep it (`AskComposer.isPendantActive`).
@@ -1219,7 +1214,7 @@ struct RootView: View {
     /// At a tab's root while he isn't typing, where nothing else answers a sideways swipe.
     private var swipesBetweenTabs: Bool {
         door.isTopLayer(nil, in: door.selectedTab) && !isKeyboardUp && !isFocusedWithoutKeyboard
-            && !isSessionPillExpanded && !isPhraseShown
+            && !isSessionPillExpanded
     }
     /// Hidden where Life's compact tabs stand in for it (read on each tab's content, not on the tab view).
     private var systemTabBar: Visibility { isTabBarAtBottom || chatInteraction == .reviewing ? .hidden : .automatic }
@@ -1365,12 +1360,11 @@ extension EnvironmentValues {
 
 /// Isolated observer for `thread.showsScrollToBottom` so crossing the scroll threshold never invalidates `RootView.body`.
 private struct ScrollToBottomButton: View {
-    let isPhraseShown: Bool
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeThread.self) private var thread
 
     var body: some View {
-        let isShown = door.selectedTab == .life && thread.showsScrollToBottom && !isPhraseShown
+        let isShown = door.selectedTab == .life && thread.showsScrollToBottom
         GlassEffectContainer {
             if isShown {
                 Button {

@@ -15,15 +15,6 @@
     "body": ["life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"],
     "kind": "items"
   },
-  "phrase": {
-    "body": {
-      "lang": "th",
-      "mine": "Thank you",
-      "text": "ขอบคุณ",
-      "to": "the driver"
-    },
-    "kind": "phrase"
-  },
   "pictures": {
     "body": ["life:file:whatsapp:1"],
     "kind": "pictures"
@@ -55,20 +46,5 @@
       "title": "Today's spending"
     },
     "kind": "visual"
-  },
-  "which_person": {
-    "body": {
-      "people": [
-        {
-          "line": "Google contact",
-          "name": "Kit Moreau"
-        },
-        {
-          "line": "your sister",
-          "name": "Kit Laurent"
-        }
-      ]
-    },
-    "kind": "which_person"
   }
 }

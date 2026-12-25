@@ -38,11 +38,6 @@ public enum LifeBlock: Equatable, Sendable {
             return URL(string: "tel:\(hasPlus ? "+" : "")\(digits)")
         }
     }
-    public struct Phrase: Equatable, Sendable, Identifiable {
-        public var id: String { text }
-        public let lang, mine, text: String
-        public let to: String?
-    }
     public struct Place: Equatable, Sendable {
         public let address, name: String
 
@@ -97,10 +92,6 @@ public enum LifeBlock: Equatable, Sendable {
     public struct SettledQuestion: Equatable, Sendable {
         public let entry: Int
         public let name, how: String?
-    }
-    /// One setting offered where it helps: `key` the setting, `label` the question, sent as his words on a tap.
-    public struct Offer: Equatable, Sendable {
-        public let key, label: String
     }
     public struct Visual: Equatable, Sendable {
         public static let maxHTMLBytes = 64_000
@@ -181,14 +172,11 @@ public enum LifeBlock: Equatable, Sendable {
     }
     case contact([Contact])
     case items([String])
-    case phrase(Phrase)
     case pictures([String])
     case place(Place)
     case questions([Question])
-    case settings(keys: [String]?, offer: Offer?)
+    case settings(keys: [String]?)
     case visual(Visual)
-    /// Several people a name could be, drawn as face tiles; a tap sends the tile's words, `<name> (<line>)`, as his words.
-    case whichPerson([Party])
 
     /// The version of Life's blocks this phone draws, sent with every ask.
     public static let catalog = 6
@@ -209,22 +197,13 @@ public enum LifeBlock: Equatable, Sendable {
         case "items": self = .items(refs(body))
         case "pictures": self = .pictures(strings(body) ?? [])
         case "settings":
-            let offer = (o["offer"] as? [String: Any]).flatMap { o in
-                (o["key"] as? String).flatMap { key in (o["label"] as? String).map { Offer(key: key, label: $0) } }
-            }
-            self = .settings(keys: strings(o["keys"]), offer: offer)
+            self = .settings(keys: strings(o["keys"]))
         case "place":
             guard let name = string("name"), let address = string("address") else { return nil }
             self = .place(Place(address: address, name: name))
-        case "phrase":
-            guard let lang = string("lang"), let mine = string("mine"), let text = string("text") else { return nil }
-            self = .phrase(Phrase(lang: lang, mine: mine, text: text, to: string("to")))
         case "question":
             guard let questions = Self.questions(o) else { return nil }
             self = .questions(questions)
-        case "which_person":
-            guard let people = Self.people(o["people"]) else { return nil }
-            self = .whichPerson(people)
         case "visual":
             guard let rawHTML = string("html")?.trimmingCharacters(in: .whitespacesAndNewlines),
                 !rawHTML.isEmpty,
@@ -326,26 +305,6 @@ public enum LifeBlock: Equatable, Sendable {
             }
         }
     }
-
-    /// A `which_person` body's people: each a `Party` with an `unknown:` ref, two at least. A tile may name someone Life
-    /// does not hold (a contact), so its ref is `unknown:` plus its words, `<name> (<line>)` (`whichPersonWords`). Nil
-    /// when any of them is missing, so a block that does not read whole is dropped; a name twice is the server's to
-    /// refuse.
-    private static func people(_ value: Any?) -> [Party]? {
-        guard let tiles = value as? [[String: Any]] else { return nil }
-        let people = tiles.compactMap { tile -> Party? in
-            guard let name = tile["name"] as? String, !name.isEmpty,
-                let line = tile["line"] as? String, !line.isEmpty
-            else { return nil }
-            return Party(
-                ref: "unknown:\(name) (\(line))", name: name, kind: .person, line: line, picture: nil)
-        }
-        guard people.count == tiles.count, people.count >= 2 else { return nil }
-        return people
-    }
-
-    /// What a `which_person` tile's tap sends as his words: `<name> (<line>)`, its ref without the `unknown:`.
-    public static func whichPersonWords(of party: Party) -> String { "\(party.name) (\(party.line ?? ""))" }
 }
 
 extension ThreadFile {

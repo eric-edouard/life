@@ -425,16 +425,12 @@ struct CatalogView: View {
                     ),
                 ])
             },
-            Sample("PhraseBlock", route: ("asks", 7), model: .phrase) {
-                PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?", lang: "fr")
-            },
             Sample("PlaceBlock", route: ("asks", 8), model: .place) {
                 // Through an answer's maps chips: every maps app, as the gallery counts them, then this phone's.
                 let place = LifeBlock.Place(address: "12 Rue Neuve, Lille", name: "Café Lune")
                 PlaceAnswer(place: place)
                 PlaceAnswer(place: place).environment(\.isEveryAppInstalled, false)
             },
-            Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
             Sample("RichVisualView", model: .visual) {
                 RichVisualView(
                     visual: LifeBlock.Visual(

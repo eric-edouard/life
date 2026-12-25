@@ -7,7 +7,7 @@ app group (Kit's `SharedInbox`) and links no connector; `Shared/` holds code and
 static framework of the card UI the app and the expanded notification both draw (type, motion, glyphs, Life's words,
 a card's parts and its draft), with `Shared/Palette.swift` and `Shared/Metrics.swift`; anything either uses from it is
 `public`. `project.yml` generates the gitignored `.xcodeproj`, all but its tracked `Package.resolved` (the pinned packages). Life's answer blocks live in
-`Life/Blocks/` (`PhraseBlock`, `QuestionsBlock`, `WhichPersonBlock`, `RichVisualView`), with contact/place answers in
+`Life/Blocks/` (`QuestionsBlock`, `RichVisualView`), with contact/place answers in
 `Life/Thread/`, items/pictures in `Life/Items/`, and settings in `Life/Settings/` (`Thread/BlockView.swift` switches
 over them); a card's parts live in `LifeUI/CardBlocks.swift`, drawn by its one body, `LifeUI/RequestCard.swift`.
 

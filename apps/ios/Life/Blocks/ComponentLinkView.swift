@@ -97,11 +97,8 @@ import Wire
         private static let blocks = [
             "contact":
                 #"{"contacts":[{"name":"Café Lune","number":"+33 1 42 68 50 00","kind":"organization"},{"name":"Claire Moreau","number":"+33 6 12 34 56 78","kind":"person"}]}"#,
-            "phrase": #"{"lang":"fr","mine":"Where is the station?","text":"Où est la gare ?"}"#,
             "place": #"{"name":"Café Lune","address":"12 Rue Neuve, Lille"}"#,
             "question": #"{"answers":["Sunday","Saturday","Neither"],"recommended":"Sunday"}"#,
-            "which_person":
-                #"{"people":[{"name":"Lena Moreau","line":"From climbing"},{"name":"Lena Petit","line":"Next door"}]}"#,
         ]
     }
 #endif

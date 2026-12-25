@@ -38,40 +38,14 @@ import Wire
         ])
 }
 
-@Test func aWhichPersonBlockDrawsItsPeopleOrIsDropped() {
-    let text = """
-        Which one?
-        ```life:which_person
-        {"people":[{"name":"Ana Rivera","line":"Google"},{"name":"Ana Costa","line":"Phone"}]}
-        ```
-        """
+@Test func retiredPhraseAndWhichPersonBlocksAreDropped() {
     #expect(
-        AnswerPart.parts(of: text) == [
-            .markdown("Which one?"),
-            .block(
-                .whichPerson([
-                    .init(
-                        ref: "unknown:Ana Rivera (Google)", name: "Ana Rivera", kind: .person, line: "Google",
-                        picture: nil),
-                    .init(
-                        ref: "unknown:Ana Costa (Phone)", name: "Ana Costa", kind: .person, line: "Phone",
-                        picture: nil),
-                ])),
-        ])
-    // His tap's words: the name and its line.
-    if case .block(.whichPerson(let people)) = AnswerPart.parts(of: text)[1] {
-        #expect(LifeBlock.whichPersonWords(of: people[0]) == "Ana Rivera (Google)")
-    }
-    // One person alone, a person with no line, and a body that is not people at all: dropped, never drawn. A name twice
-    // is not dropped here: the server refuses it.
-    for body in [
-        #"{"people":[{"name":"Ana Rivera","line":"Google"}]}"#,
-        #"{"people":[{"name":"Ana Rivera","line":"Google"},{"name":"Ana Costa"}]}"#,
-        #"{"people":[]}"#,
-        #"{"people":["Ana Rivera"]}"#,
-    ] {
-        #expect(AnswerPart.parts(of: "```life:which_person\n\(body)\n```") == [])
-    }
+        AnswerPart.parts(of: "```life:phrase\n{\"lang\":\"th\",\"mine\":\"Thanks\",\"text\":\"ขอบคุณ\"}\n```").isEmpty)
+    #expect(
+        AnswerPart.parts(
+            of:
+                "```life:which_person\n{\"people\":[{\"name\":\"Ana Rivera\",\"line\":\"Google\"},{\"name\":\"Ana Costa\",\"line\":\"Phone\"}]}\n```"
+        ).isEmpty)
 }
 
 @Test func aFailedAskSaysItsReasonInPlainWords() {
@@ -923,8 +897,7 @@ func wireEntry(
     life.asked = { progress in
         for line in [
             #"{"kind":"words","text":"Here are your choices."}"#,
-            #"{"kind":"block","type":"phrase","block":{"lang":"en","mine":"Hi","text":"Hello"}}"#,
-            #"{"kind":"block","type":"which_person","block":{"people":[{"name":"Amy Example","line":"One"},{"name":"Bob Example","line":"Two"}]}}"#,
+            #"{"kind":"block","type":"place","block":{"name":"Made Up Clinic","address":"1 Made Up Road"}}"#,
             #"{"kind":"block","type":"items","block":["card/sample"]}"#,
         ] {
             progress(Data(line.utf8))

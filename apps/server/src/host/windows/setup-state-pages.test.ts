@@ -245,8 +245,12 @@ describe("windows-setup-closing", () => {
     expect(page).toContain('if (!S.started || stepNow() !== "pair" || S.done)');
     expect(page).toContain('addEventListener("pagehide", () => {');
     expect(page).toContain('abortStreamsOutside("")');
-    expect(page).toContain("if (S.unloading === true) {\n    return Promise.resolve({");
-    expect(page).toContain("if (S.unloading === true) {\n    return;\n  }\n  S.markSvg = drawnMark;");
+    expect(page).toContain(
+      "if (S.unloading === true) {\n    return Promise.resolve({"
+    );
+    expect(page).toContain(
+      "if (S.unloading === true) {\n    return;\n  }\n  S.markSvg = drawnMark;"
+    );
   });
 });
 

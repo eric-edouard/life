@@ -27,12 +27,6 @@
     },
     {
       "asker": "made-up",
-      "block": "phrase",
-      "id": "B-block-phrase",
-      "question": "Say thank you in Thai to the driver"
-    },
-    {
-      "asker": "made-up",
       "block": "pictures",
       "id": "B-block-pictures",
       "question": "Show me the last photo someone sent me"
