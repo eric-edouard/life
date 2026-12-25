@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import type { Tool } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "@modelcontextprotocol/server";
+import { z } from "zod";
 
 import { setSettings, settings } from "../../core/settings";
 import { readAskPage } from "../../memory/owner-requests/owner-request-pages";
@@ -35,6 +36,26 @@ test("read_people_and_organizations' page tells only of the parts whose add-on i
   }
 });
 
+const ToolsListReply = z.object({
+  result: z.object({
+    tools: z.array(
+      z.object({ description: z.string().optional(), name: z.string() })
+    ),
+  }),
+});
+
+const FetchReply = z.object({
+  result: z.object({
+    content: z.array(z.object({ text: z.string() })),
+  }),
+});
+
+const InitReply = z.object({
+  result: z.object({
+    instructions: z.string().optional(),
+  }),
+});
+
 test("each tool's description stays within 600 characters, all within 16,000, no {{owner}} leaks, and `fetch` opens the tool page of each tool that has one", async () => {
   const bearer = await token();
   const phoneBearer = await token({
@@ -42,10 +63,14 @@ test("each tool's description stays within 600 characters, all within 16,000, no
     client_id: "phone",
     phone: true,
   });
-  const { json } = await rpc(bearer, "tools/list");
-  const { json: phoneJson } = await rpc(phoneBearer, "tools/list");
-  const tools: Tool[] = json.result.tools;
-  const phoneTools: Tool[] = phoneJson.result.tools;
+  const listRes = await rpc(bearer, "tools/list");
+  const phoneListRes = await rpc(phoneBearer, "tools/list");
+  const tools: Pick<Tool, "description" | "name">[] = ToolsListReply.parse(
+    listRes.json
+  ).result.tools;
+  const phoneTools: Pick<Tool, "description" | "name">[] = ToolsListReply.parse(
+    phoneListRes.json
+  ).result.tools;
   expect(phoneTools.length).toBeGreaterThan(tools.length);
   for (const list of [tools, phoneTools]) {
     const said = list.map((t) => t.description ?? "");
@@ -59,15 +84,16 @@ test("each tool's description stays within 600 characters, all within 16,000, no
   for (const id of new Set(said.join(" ").match(/ask\/(card|options)/g))) {
     expect(readAskPage(id), id).toBeTruthy();
   }
-  const paged = CONNECTOR_TOOLS.filter((t) => saysOf(t.says)[1]);
+  const paged = CONNECTOR_TOOLS.filter((t) => saysOf(t.says)[1] !== undefined);
   expect(paged.length).toBeGreaterThan(15);
   const missed = await Promise.all(
     paged.map(async (t) => {
-      const { json: r } = await rpc(phoneBearer, "tools/call", {
+      const fetchRes = await rpc(phoneBearer, "tools/call", {
         arguments: { id: `ask/${t.name}` },
         name: "fetch",
       });
-      const text: string = r.result.content[0].text;
+      const text =
+        FetchReply.parse(fetchRes.json).result.content[0]?.text ?? "";
       if (text.includes("no page ask/")) {
         return [`missing:${t.name}`];
       }
@@ -105,7 +131,9 @@ test("each tool's description stays within 600 characters, all within 16,000, no
   );
   const readsBody = await readsInit.text();
   const readsLine = readsBody.split("\n").find((l) => l.startsWith("data:"));
-  const readsJson = JSON.parse(readsLine ? readsLine.slice(5) : readsBody);
+  const readsJson = InitReply.parse(
+    JSON.parse(readsLine !== undefined ? readsLine.slice(5) : readsBody)
+  );
   expect(readsJson.result.instructions).toBeUndefined();
 });
 
@@ -113,7 +141,7 @@ test("a tool's short line names no field its tool page leaves out: a field renam
   const drift = CONNECTOR_TOOLS.flatMap((t) => {
     const [line, page] = saysOf(t.says);
     const fields = Object.keys(t.input.shape);
-    return page
+    return page !== undefined
       ? [...line.matchAll(/`(\w+)`/g)]
           .map((m) => m[1] ?? "")
           .filter((w) => fields.includes(w) && !page.includes(w))
