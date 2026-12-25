@@ -133,11 +133,15 @@ fun RequestCard(
     var moreOpen by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
     var isPickingPerson by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
     var hasMultiSelectTicks by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
+    val isSavingEdit = draftEdits?.isSavingEdit(ask.ref, (card ?: ask.asked)?.cardVersion) == true
+    val isEditingDraft = draftEdits?.isEditing(ask.ref) == true
     LaunchedEffect(state) {
         if (state is ActionState.Failed) tappedId = null
     }
-    LaunchedEffect(ownWords, isPickingPerson, moreOpen, tappedId, hasMultiSelectTicks) {
-        onLocalActivityChanged?.invoke(ownWords.isNotEmpty() || isPickingPerson || moreOpen || tappedId != null || hasMultiSelectTicks)
+    LaunchedEffect(ownWords, isPickingPerson, moreOpen, tappedId, hasMultiSelectTicks, isEditingDraft, isSavingEdit) {
+        onLocalActivityChanged?.invoke(
+            ownWords.isNotEmpty() || isPickingPerson || moreOpen || tappedId != null || hasMultiSelectTicks || isEditingDraft || isSavingEdit,
+        )
     }
     val pairingId = api()?.pairingId
     var failedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
@@ -217,8 +221,6 @@ fun RequestCard(
         card?.plan?.takeIf { it.isNotEmpty() }?.let { PlanSentences(it) }
         card?.takeIf { it.needs.isNotEmpty() }?.let { CardNeedsSection(it, openLink, tell) }
         card?.computerHandoff?.let { handoff -> ComputerHandoffStatusView(handoff, card.desktopSurface) }
-        val isSavingEdit = draftEdits?.isSavingEdit(ask.ref, (card ?: ask.asked)?.cardVersion) == true
-        val isEditingDraft = draftEdits?.isEditing(ask.ref) == true
         val isHoldingSend = isSavingEdit || isEditingDraft
         ask.draft?.let { draft ->
             val shownCard = card ?: ask.asked
