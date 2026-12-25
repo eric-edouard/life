@@ -194,6 +194,9 @@ Life runs as twin hosts (**macOS** and **Windows**) and twin phone apps (**iOS**
 | Remote computer screen, preview still & input control | ✅ | ✅ |
 | Frozen-supervisor detection & recovery | ✅ | ✅ |
 | Encrypted cloud backups & auto-updates | ✅ | ✅ |
+| Connected Lives (peer-to-peer Life links) | ✅ | ✅ |
+| Remember the screen (on-device screen text search) | ✅ | ✅ |
+| Move Life (migrate between computers via backup) | ✅ | ✅ |
 | Local dictation (`hearsDictation`) | ✅ | ❌ |
 | Portrait virtual display ("Phone Screen") | ✅ | ❌ |
 | Unlock from phone & phone-approved admin commands | ✅ | ❌ |
@@ -206,6 +209,7 @@ Life runs as twin hosts (**macOS** and **Windows**) and twin phone apps (**iOS**
 | Life thread, cards, drafts (including files) & multi-question blocks | ✅ | ✅ |
 | Messaging (rooms, swipe-to-reply, reactions, read receipts, media) | ✅ | ✅ |
 | Global Search (local + remote messages, answers & transcripts) | ✅ | ✅ |
+| Connected Lives & Remember the screen controls | ✅ | ✅ |
 | Voice, pendant (Omi & Limitless BLE), Hey Life & dictation | ✅ | ✅ |
 | Remote computer screen, full control, unlock & admin approval | ✅ | ✅ |
 | Home widget (avatars & next event) & earlier-draft comparison | ✅ | ✅ |

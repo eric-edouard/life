@@ -87,3 +87,72 @@ test("shared mac-link connector file does not trigger host parity", () => {
     platformParityIssuesOf(["apps/server/src/host/connector/mac-link.ts"], "")
   ).toEqual([]);
 });
+
+test("watchOS and Wear OS are paired separately from phone apps", () => {
+  const watchOnly = platformParityIssuesOf(
+    ["apps/ios/Watch/LifeWatch/App.swift"],
+    ""
+  );
+  expect(watchOnly).toHaveLength(1);
+  expect(watchOnly[0]).toContain("platform parity (watch)");
+  expect(watchOnly[0]).toContain("changed watchOS");
+  expect(watchOnly[0]).toContain("without touching Wear OS");
+
+  // Editing iOS Watch + Android phone does not satisfy either pair.
+  const mismatched = platformParityIssuesOf(
+    [
+      "apps/ios/Watch/LifeWatch/App.swift",
+      "apps/android/app/src/main/kotlin/App.kt",
+    ],
+    ""
+  );
+  expect(mismatched).toHaveLength(2);
+
+  expect(
+    platformParityIssuesOf(
+      [
+        "apps/ios/Watch/LifeWatch/App.swift",
+        "apps/android/wear/src/main/kotlin/App.kt",
+      ],
+      ""
+    )
+  ).toEqual([]);
+});
+
+test("Parity-exempt trailers are scoped and never short-circuit unrelated pairs", () => {
+  // Unscoped trailer does not exempt multiple unrelated one-sided pairs.
+  const both = platformParityIssuesOf(
+    ["apps/ios/Life/LiveActivity.swift", "apps/mac/Sources/LifeApp/Menu.swift"],
+    "fix(ios): Live Activity crash\n\nParity-exempt: iOS-only ActivityKit crash"
+  );
+  expect(both).toHaveLength(2);
+  expect(both[0]).toContain("Parity-exempt(phone)");
+  expect(both[1]).toContain("Parity-exempt(host)");
+
+  // Scoped trailer exempts only its matching pair.
+  const hostRemaining = platformParityIssuesOf(
+    ["apps/ios/Life/LiveActivity.swift", "apps/mac/Sources/LifeApp/Menu.swift"],
+    "fix(ios): Live Activity crash\n\nParity-exempt(phone): iOS-only ActivityKit crash"
+  );
+  expect(hostRemaining).toHaveLength(1);
+  expect(hostRemaining[0]).toContain("platform parity (host)");
+
+  // Scoped trailer for another pair does not exempt a single unrelated pair.
+  const wrongScope = platformParityIssuesOf(
+    ["apps/mac/Sources/LifeApp/Menu.swift"],
+    "fix(ios): tweak\n\nParity-exempt(phone): iOS-only"
+  );
+  expect(wrongScope).toHaveLength(1);
+  expect(wrongScope[0]).toContain("platform parity (host)");
+
+  // Explicit scoped trailers for each pair clear all.
+  expect(
+    platformParityIssuesOf(
+      [
+        "apps/ios/Life/LiveActivity.swift",
+        "apps/mac/Sources/LifeApp/Menu.swift",
+      ],
+      "fix: platform tweaks\n\nParity-exempt(phone): ActivityKit\nParity-exempt(host): AppKit"
+    )
+  ).toEqual([]);
+});
