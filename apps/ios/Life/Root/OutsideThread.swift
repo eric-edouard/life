@@ -267,8 +267,7 @@ extension OutsideThread: TabbedPage {
         guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .pendant = top.what else { return false }
         return true
     }
-    /// Whether Search is the top pushed page on the active tab (Search lifts its own composer locally so `TabPager`
-    /// never shrinks the underlying Life/Messaging/Settings screen while Search is open).
+    /// Whether Search is the top pushed page on the active tab.
     var isSearchInFront: Bool {
         let path = selectedTab == .life ? lifePath : messagingPath
         guard let top = path.last, case .search = top.what else { return false }

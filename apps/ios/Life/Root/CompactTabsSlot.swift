@@ -43,17 +43,16 @@ struct CompactTabsSlot: View {
                     endPoint: .top
                 )
                 .frame(height: height + gap + homeIndicatorRoom + Metrics.Spacing.xxl + Metrics.Spacing.l)
-                .padding(.bottom, -(height + homeIndicatorRoom))
+                .padding(.bottom, -homeIndicatorRoom)
                 .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity)
-        // `TabPager` reserves the tab bar's bottom safe area monotonically via `max(tabsRoom, keyboardAboveHome)`;
-        // this slot only adds any extra `gap` and draws the bottom scrim + `ScrollEdgePocket` with zero height jump.
-        .frame(height: isKept ? gap : 0, alignment: .bottom)
+        .frame(height: isKept ? height + gap : 0, alignment: .bottom)
         .zIndex(-1)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+        .motion(isKept ? Motion.keyboard : nil, value: isKept)
         .onChange(of: isKept, initial: true) { wasShown = isKept }
     }
 }

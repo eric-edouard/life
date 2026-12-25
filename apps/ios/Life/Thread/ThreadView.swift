@@ -64,25 +64,6 @@ struct ThreadView: View {
         })
     }
 
-    private func syncKeyboardScrollInset(_ notice: Notification) {
-        guard let scroll = place.scroll else { return }
-        let end = notice.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect ?? .zero
-        let screen = (notice.object as? UIScreen)?.bounds
-        let overlap: CGFloat = end.height > 1 ? max(0, screen.map { $0.maxY - end.minY } ?? end.height) : 0
-        let extra = max(0, overlap - scroll.safeAreaInsets.bottom)
-        guard abs(scroll.contentInset.bottom - extra) > 0.5 else { return }
-        let wasAtBottom = scrollState.anchorsBottomOnSizeChanges
-        scroll.contentInset.bottom = extra
-        scroll.verticalScrollIndicatorInsets.bottom = extra
-        if wasAtBottom { place.scrollToBottom(animated: false) }
-    }
-
-    private func clearKeyboardScrollInset() {
-        guard let scroll = place.scroll, scroll.contentInset.bottom != 0 else { return }
-        scroll.contentInset.bottom = 0
-        scroll.verticalScrollIndicatorInsets.bottom = 0
-    }
-
     /// What the turns' stack is called, to place a question in it.
     static let stack = "threadStack"
 
@@ -629,7 +610,10 @@ struct ThreadView: View {
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.width
             } action: {
-                columnWidth = $0
+                if columnWidth != $0 {
+                    columnWidth = $0
+                    fullHeight = 0
+                }
             }
             .padding(.vertical, catalog.number("thread.gutter"))
             .coordinateSpace(.named(Self.space))
@@ -669,18 +653,22 @@ struct ThreadView: View {
         .onChange(of: thread.isWorking) { _, isWorking in
             if !isWorking { thread.drainNextQueuedAskIfIdle() }
         }
-        // Pure UIKit `contentInset.bottom` on keyboard settle keeps the latest message scrollable above the GPU-lifted
-        // composer without mutating SwiftUI safeAreaInsets or rebuilding `ThreadView` during interactive drag.
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) {
-            syncKeyboardScrollInset($0)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-            clearKeyboardScrollInset()
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            guard scrollState.anchorsBottomOnSizeChanges else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(50))
+                guard scrollState.anchorsBottomOnSizeChanges else { return }
+                place.scrollToBottom(animated: true)
+            }
         }
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom
-        } action: {
-            fullHeight = $0
+        } action: { next in
+            // Resting screen height only grows or changes on width/rotation changes — never shrink `fullHeight`
+            // while the keyboard reduces the viewport, or `ThreadView.body` rebuilds 4x+ during interactive drag.
+            if next > fullHeight {
+                fullHeight = next
+            }
         }
         .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
             let top = geometry.contentOffset.y + geometry.contentInsets.top

@@ -86,7 +86,6 @@ struct SearchPage: View {
                 thread.ask(trimmed, screen: MainSessionScreen(tab: "life"), input: input)
             }
             .padding(.top, Metrics.Spacing.l)
-            .keyboardLiftPadding(hasBottomTabs: false)
         }
         .task { await loadPeopleIfNeeded() }
         .task { await focusAfterZoom() }

@@ -142,41 +142,26 @@ struct RootView: View {
                 OnboardingFlowView()
                     .transition(.opacity)
             } else {
-                Group {
-                    if isTabBarAtBottom {
-                        TabPager(
-                            isSwipeEnabled: swipesBetweenTabs,
-                            lifeHasBottomTabs: door.lifePath.isEmpty && !isFocusedWithoutKeyboard,
-                            messagingHasBottomTabs: door.messagingPath.isEmpty && !isFocusedWithoutKeyboard,
-                            selection: tabSelection
-                        ) {
-                            lifeTab
-                        } messaging: {
-                            MessagingTab(settingsCenterY: $settingsCenterY)
-                        }
-                    } else {
-                        TabView(selection: tabSelection) {
-                            // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter in the
-                            // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
-                            // rests on the lens alone.
-                            Tab(value: AppTab.life) {
-                                lifeTab
-                                    .toolbarVisibility(systemTabBar, for: .tabBar)
-                            } label: {
-                                Label(GlanceCopy.life, image: "tab.life")
-                            }
-                            .accessibilityIdentifier(AID.lifeTab)
-                            Tab(value: AppTab.messaging) {
-                                MessagingTab(settingsCenterY: $settingsCenterY)
-                                    .toolbarVisibility(systemTabBar, for: .tabBar)
-                            } label: {
-                                let isOn: Bool = door.selectedTab == .messaging
-                                Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
-                            }
-                            .badge(messaging.list.unreadChats ?? 0)
-                            .accessibilityIdentifier(AID.messagingTab)
-                        }
+                TabView(selection: tabSelection) {
+                    // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter in the
+                    // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
+                    // rests on the lens alone.
+                    Tab(value: AppTab.life) {
+                        lifeTab
+                            .toolbarVisibility(systemTabBar, for: .tabBar)
+                    } label: {
+                        Label(GlanceCopy.life, image: "tab.life")
                     }
+                    .accessibilityIdentifier(AID.lifeTab)
+                    Tab(value: AppTab.messaging) {
+                        MessagingTab(settingsCenterY: $settingsCenterY)
+                            .toolbarVisibility(systemTabBar, for: .tabBar)
+                    } label: {
+                        let isOn: Bool = door.selectedTab == .messaging
+                        Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
+                    }
+                    .badge(messaging.list.unreadChats ?? 0)
+                    .accessibilityIdentifier(AID.messagingTab)
                 }
                 // The chosen tab in cream (`fg`), never the system's white or blue.
                 .tint(Palette.fg)
@@ -562,16 +547,11 @@ struct RootView: View {
         PageRouter(path: Bindable(door).lifePath) {
             ZStack(alignment: .bottom) {
                 ThreadView(thread: thread, isInterviewShown: $isInterviewShown, topRoom: roomUnderPill)
-                    .safeAreaPadding(.bottom, isTypingSecret ? 0 : Metrics.Chat.rowFace + Metrics.Spacing.l)
                     .id(parties.generation.current)
                     .toastsUnderHeader()
                     .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
                     .environment(\.isInThread, true)
-                VStack(spacing: Metrics.Spacing.zero) {
-                    ScrollToBottomButton()
-                    interactiveBottomBar()
-                }
-                .keyboardLiftPadding(hasBottomTabs: door.lifePath.isEmpty && !isFocusedWithoutKeyboard)
+                ScrollToBottomButton()
             }
             .background {
                 Palette.bg.ignoresSafeArea()
@@ -741,29 +721,17 @@ struct RootView: View {
     /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it. Behind both,
     /// content softens in the scroll's own edge, as on a chat page (owner, 17 and 23 Dec 2026). The floating scroll-to-bottom button lives in
     /// `lifeStack`'s `ZStack(alignment: .bottom)` so it stays inside hit-testable bounds without ever changing
-    /// Static resting bottom safe-area pocket on the root thread (so `.soft` edge blur and bottom scrim stay
-    /// intact while the interactive composer + `ScrollToBottomButton` track the keyboard in the sibling `ZStack`), and
-    /// the full bar on pushed Life pages.
+    /// `safeAreaBar`'s measured height (`docs/design/thread-scroll-acceptance.md` #4).
     private func bottomBar(under page: OutsideThreadDoor.Shown? = nil) -> some View {
         let hasComposer = !isTypingSecret && (page?.what.isFieldPage ?? true)
         return VStack(spacing: Metrics.Spacing.zero) {
-            if let page {
-                if !isTypingSecret { AgentWorkPillSlot(under: page.what, isAsking: isAsking) }
-                if hasComposer { askField }
-            }
+            if !isTypingSecret { AgentWorkPillSlot(under: page?.what, isAsking: isAsking) }
+            // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
+            if hasComposer { askField }
             CompactTabsSlot(layer: page?.id.uuidString ?? AppTab.life.rawValue)
         }
         // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur higher above the composer.
-        .padding(.top, page != nil && hasComposer ? Metrics.Spacing.l : Metrics.Spacing.zero)
-        .keyboardLiftPadding(hasBottomTabs: false, isActive: page != nil)
-    }
-
-    private func interactiveBottomBar() -> some View {
-        let hasComposer = !isTypingSecret
-        return VStack(spacing: Metrics.Spacing.zero) {
-            if !isTypingSecret { AgentWorkPillSlot(under: nil, isAsking: isAsking) }
-            if hasComposer { askField }
-        }
+        .padding(.top, hasComposer ? Metrics.Spacing.l : Metrics.Spacing.zero)
     }
 
     private func askRef(of page: OutsideThread, fallbackAskPages: [UUID] = []) -> String? {
@@ -1295,11 +1263,6 @@ struct RootView: View {
             && door.tabsShown(
                 isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFocusedWithoutKeyboard
             ) == .compact
-    }
-    /// At a tab's root while he isn't typing, where nothing else answers a sideways swipe.
-    private var swipesBetweenTabs: Bool {
-        door.isTopLayer(nil, in: door.selectedTab) && !isKeyboardUp && !isFocusedWithoutKeyboard
-            && !isSessionPillExpanded
     }
     /// Hidden where Life's compact tabs stand in for it (read on each tab's content, not on the tab view).
     private var systemTabBar: Visibility { isTabBarAtBottom || chatInteraction == .reviewing ? .hidden : .automatic }
