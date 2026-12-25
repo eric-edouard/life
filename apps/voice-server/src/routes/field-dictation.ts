@@ -91,16 +91,17 @@ const DictationWords = z
 const HEY_LIFE_VERIFIED_DESCRIPTION =
   "A \"Hey Life\" ask's words verified as his, for his phone to send by itself at his speech end: the pendant's Ogg " +
   "Opus from `from` (the wake, with any opening tail) to `to`, held like the preview (a stretch to leave out, Hey " +
-  "Life or transcription off). The Mac's local speech service hears its speaker turns and words, never MAI; every turn " +
-  "holding words in the submitted audio (including any preamble) is embedded on the Mac (quiet ranges checked " +
-  "again first) and judged by the spoken path's owner rule. `text` returns only from the single anchored Life wake by " +
-  "name onward when words follow it, from turns that are clean samples of his voice: after the greeting a turn clearly " +
-  "someone else's is left out, and an unsure or too short one gives none; else `text` is null " +
-  "with `why`, and the pendant's ask stays his ask. Nothing is kept: the server logs a reason, counts and times, never " +
-  "words. Device token only.";
+  "Life or transcription off). The Mac's local speech service hears its speaker turns and words, never MAI. Under " +
+  '`heyLifeCheck` = `wake` (the default), `text` starts at the first "Hey Life" whose voice is confirmed his ' +
+  "(clean >=1.5 s stretch of its turn, or a later turn of the same speaker label), cuts clearly non-owner speakers " +
+  "after it, and sets `isPartlyUnconfirmed: true` when any kept word is not in a turn confirmed his. Under " +
+  "`everything` (and for continuations), every kept word must be in a clean >=1.5 s turn confirmed his, and an " +
+  "unsure or too short post-wake turn gives none; else `text` is null with `why`, and the pendant's ask stays his " +
+  "ask. Nothing is kept: the server logs a reason, counts and times, never words. Device token only.";
 
 const HeyLifeVerifiedWords = z
   .object({
+    isPartlyUnconfirmed: z.literal(true).optional(),
     text: z.string().nullable(),
     why: z.enum(NOT_VERIFIED).optional(),
   })
@@ -306,7 +307,16 @@ export function dictationRoutes({
         { continuation: continuation === "1" }
       );
       if ("text" in said) {
-        return c.json({ text: said.text }, HTTP_OK, NOT_KEPT);
+        return c.json(
+          {
+            ...(said.isPartlyUnconfirmed && {
+              isPartlyUnconfirmed: true as const,
+            }),
+            text: said.text,
+          },
+          HTTP_OK,
+          NOT_KEPT
+        );
       }
       if ("why" in said) {
         return c.json({ text: null, why: said.why }, HTTP_OK, NOT_KEPT);
