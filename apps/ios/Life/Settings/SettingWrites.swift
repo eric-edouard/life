@@ -1,5 +1,6 @@
 import LifeNavigation
 import LifeReadState
+import LifeSettingsCore
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -13,38 +14,15 @@ extension OutsideThreadDoor? {
             self.open(.computerUnlock, zoom: .system)
             return
         }
-        guard setting.needsConfirm(to: value) else { write(false); return }
-        let shown = value == .null ? setting.default : value
-        let title: String
-        let message: String
-        let action: String
-        let destructive = setting.destructiveChange(to: value)
-        switch destructive {
-        case .reset:
-            title = "Reset \(setting.label)?"
-            message =
-                "Clears your current value and puts back the default (\(setting.words(setting.default) ?? SettingRow.notSet))."
-            action = GlanceCopy.reset
-        case .remove(let itemWords):
-            title = "Remove \(itemWords)?"
-            message = "Removes this item from \(setting.label)."
-            action = GlanceCopy.remove
-        case .removeCap:
-            title = "Remove spending cap?"
-            message = "Life will no longer pause model calls at a monthly limit."
-            action = "Remove cap"
-        case .turnOff:
-            title = "Turn off \(setting.label)?"
-            message = setting.info?.effect ?? setting.label
-            action = "Turn off"
-        case nil:
-            title = GlanceCopy.areYouSure
-            message = setting.info?.effect ?? setting.label
-            action = setting.words(shown) ?? SettingRow.notSet
-        }
+        guard let confirm = SettingConfirmation.make(for: setting, to: value) else { write(false); return }
         self?.open(
             .confirm(
-                .init(title: title, message: message, action: action, isDestructive: destructive != nil) {
+                .init(
+                    title: confirm.title,
+                    message: confirm.message,
+                    action: confirm.action,
+                    isDestructive: confirm.isDestructive
+                ) {
                     write(true)
                 }),
             zoom: .system)

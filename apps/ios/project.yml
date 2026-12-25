@@ -7,6 +7,8 @@ options:
 packages:
   LifeKit:
     path: Kit
+  LifeSettingsUI:
+    path: LifeSettingsUI
   LifeWire:
     path: LifeWire
   # lottie-ios (Airbnb, Apache 2.0): draws Messaging's Lottie stickers on the phone and reaches no network. The app's
@@ -112,6 +114,10 @@ targetTemplates:
         product: LifeNavigation
       - package: LifeKit
         product: LifeReadState
+      - package: LifeSettingsUI
+        product: LifeSettingsCore
+      - package: LifeSettingsUI
+        product: LifeSettingsUI
       - package: LifeKit
         product: LifeThreadState
       - package: LifeKit
