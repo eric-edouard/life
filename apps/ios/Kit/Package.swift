@@ -201,7 +201,10 @@ let package = Package(
             name: "HeyLifeTests", dependencies: ["HeyLife", "AudioPipeline", "Glance", "LifeThreadState"],
             swiftSettings: kSettings),
         .target(
-            name: "LifeNavigation", dependencies: [.product(name: "LifeWire", package: "LifeWire")],
+            name: "LifeNavigation",
+            dependencies: [
+                .product(name: "LifeWire", package: "LifeWire"), .product(name: "Wire", package: "LifeWire"),
+            ],
             swiftSettings: kSettings),
         .target(
             name: "LifeReadState",

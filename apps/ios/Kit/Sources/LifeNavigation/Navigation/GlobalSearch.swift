@@ -1,6 +1,5 @@
 import Foundation
 import LifeWire
-import Wire
 
 /// Pure logic for context-biased global search across Life: section ordering by origin tab, case/diacritic-folded
 /// substring matching, and snippet cleanup (`\u{0002}`/`\u{0003}` markers from `chat-search.sqlite`).
@@ -69,32 +68,5 @@ public enum GlobalSearch {
     /// Strips `chat-search.sqlite`'s `\u{0002}` / `\u{0003}` snippet highlight markers for plain display.
     public static func plainSnippet(_ raw: String) -> String {
         raw.replacingOccurrences(of: "\u{0002}", with: "").replacingOccurrences(of: "\u{0003}", with: "")
-    }
-
-    /// Merges deep semantic screen hits into fast lexical hits, skipping duplicates by id, ref, or same
-    /// `(appName, title)` within a 10-minute stint window.
-    public static func mergeScreenHits(fast: [PhoneSearchHit], deep: [PhoneSearchHit]) -> [PhoneSearchHit] {
-        var merged = fast
-        for hit in deep where !merged.contains(where: { isSameScreenStint($0, hit) }) {
-            merged.append(hit)
-        }
-        return merged
-    }
-
-    private static let screenStintWindowSeconds: TimeInterval = 10 * 60
-
-    private static func isSameScreenStint(_ a: PhoneSearchHit, _ b: PhoneSearchHit) -> Bool {
-        if a.id == b.id { return true }
-        if let refA = a.screenRef, let refB = b.screenRef, refA == refB { return true }
-        let titleA = a.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let titleB = b.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !titleA.isEmpty, titleA == titleB else { return false }
-        let appA = (a.appName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let appB = (b.appName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard appA == appB else { return false }
-        guard let dateA = Date(wire: a.at), let dateB = Date(wire: b.at) else {
-            return !a.at.isEmpty && a.at == b.at
-        }
-        return abs(dateA.timeIntervalSince(dateB)) <= screenStintWindowSeconds
     }
 }
