@@ -10,6 +10,7 @@ struct ComposerGlass<Content: View>: View {
         VStack(spacing: Metrics.Spacing.zero) {
             content
         }
+        .clipped()
         // Not `.interactive()`: it takes taps meant for inner controls once the field grows.
         .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
     }
