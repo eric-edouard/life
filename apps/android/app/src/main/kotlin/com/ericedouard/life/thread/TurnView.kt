@@ -244,7 +244,8 @@ private fun Answer(
             if (entry.answer.isNullOrBlank()) {
                 entry.memoryReceipt?.takeIf { !it.isEmpty }?.let { WriteReceiptRow(it, app) }
             }
-            entry.reminder?.let { ReminderAnswers(it, app) }
+            val shownReminders = entry.reminders.ifEmpty { listOfNotNull(entry.reminder) }
+            if (shownReminders.isNotEmpty()) ReminderRows(shownReminders, app, isLatest = isLatest)
             Ending(entry, app, isLatest, voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished)
             HandedRows(entry.handed)
         }
@@ -376,11 +377,13 @@ private fun Ending(
                 voicePairingId = voicePairingId,
                 onConfirmFinished = onVoiceConfirmFinished,
             )
+        } else if (entry.spokenTurn != null) {
+            BasicText(OwnerVoiceRecovery.REFUSAL_MESSAGE, style = body(Brand.current.ink))
         } else {
             Failure(entry.failure)
         }
         when {
-            isVoiceConfirmed || (voiceClip != null && voicePairingId != null) -> {}
+            isVoiceConfirmed || (voiceClip != null && voicePairingId != null) || entry.spokenTurn != null -> {}
             entry.action == FailureAction.AGENTS_SETTINGS -> Pill("Settings › AI usage", primary = false) {
                 app.openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
             }
