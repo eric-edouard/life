@@ -7,5 +7,11 @@
 -dontwarn java.awt.**
 # ONNX Runtime JNI callbacks reach these classes by name.
 -keep class ai.onnxruntime.** { *; }
+# Nordic mcumgr-core deserializes SMP CBOR responses via Jackson reflection and ships no consumer rules.
+-keep class no.nordicsemi.android.mcumgr.response.** { *; }
+-keepclassmembers class * {
+    @com.fasterxml.jackson.annotation.* *;
+}
+-keepattributes *Annotation*,Signature,InnerClasses
 # A crash names the lines of Life's own code; the names are public in this repository.
 -keepattributes SourceFile,LineNumberTable

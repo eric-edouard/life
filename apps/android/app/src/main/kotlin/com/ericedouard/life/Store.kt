@@ -64,6 +64,7 @@ import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.CopyFailure
 import com.ericedouard.life.pendant.LimitlessPage
+import com.ericedouard.life.pendant.OmiUpdater
 import com.ericedouard.life.pendant.Outbox
 import com.ericedouard.life.pendant.PendantAlerts
 import com.ericedouard.life.pendant.PendantLink
@@ -112,6 +113,7 @@ import com.ericedouard.life.settings.phone.CrashOutbox
 import com.ericedouard.life.settings.phone.DiagnosticConsent
 import com.ericedouard.life.settings.phone.HeartbeatSchedule
 import com.ericedouard.life.settings.phone.LatestTurnsAPI
+import com.ericedouard.life.settings.phone.PhoneProgressReporter
 import com.ericedouard.life.settings.phone.SettingsStore
 import com.ericedouard.life.settings.phone.SleepChoices
 import com.ericedouard.life.settings.phone.VoiceReportAPI
@@ -236,6 +238,14 @@ class Store(private val context: Context) {
     }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
+    val omiUpdater = OmiUpdater(
+        pendant,
+        report = { report ->
+            if (diagnosticConsent.isAnalyticsOn) {
+                scope.launch { PhoneProgressReporter.send(api(), report, isSharingEnabled = true) }
+            }
+        },
+    )
     val setup = SetupStore(prefs)
     val refusals = PermissionRefusals(prefs)
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)

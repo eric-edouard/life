@@ -99,10 +99,14 @@ class OmiCopies(
 
     private suspend fun checkVersion(omi: OmiDevice) {
         val revision = attempt { readVersion(omi) }.getOrNull()
-        if (OmiFirmware.isTooOld(revision)) throw FirmwareTooOld(OmiFirmware.words(revision).orEmpty())
+        if (OmiFirmware.isTooOld(revision)) {
+            val offer = OmiUpdate.offerOf(store.status.value.omi.model, revision, store.updatesNotInstalled)
+            throw FirmwareTooOld(OmiFirmware.words(revision).orEmpty(), canUpdate = offer == OmiUpdate.Offer.UpdateLosingRecordings)
+        }
     }
 
-    private suspend fun readVersion(omi: OmiDevice): String? = withTimeout(FACT_MILLIS) {
+    /** Its version, on this link; what the page says of it follows. */
+    suspend fun readVersion(omi: OmiDevice): String? = withTimeout(FACT_MILLIS) {
         val revision = omi.firmware() ?: return@withTimeout null
         val model = omi.model()
         store.change { it.copy(omi = it.omi.copy(firmware = revision, model = model, firmwareAt = now())) }
@@ -122,6 +126,7 @@ fun <L : AutoCloseable> pendantKeeper(
     open: suspend () -> L, serve: suspend (link: L, settled: () -> Unit) -> Unit,
     /** The phone may sleep again. */
     rest: () -> Unit,
+    pause: suspend (Long) -> Unit = { store.nextCopy.pause(it) },
 ) = LinkKeeper(
     open = { alerts.whileLooking(open) },
     serve = serve,
@@ -130,7 +135,7 @@ fun <L : AutoCloseable> pendantKeeper(
         if (state.isPhones()) alerts.saved(false)
         store.change { it.after(state, System.currentTimeMillis()) }
     },
-    pause = { store.nextCopy.pause(it) },
+    pause = pause,
 )
 
 /** `hold`s the link of the pendant he chose while Bluetooth is on. Bluetooth off, or another one chosen, ends what runs and starts over. */

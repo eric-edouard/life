@@ -35,11 +35,13 @@ class OmiUpdateTest {
         assertEquals(Offer.Update, offer("3.0.24", " Omi CV 1\n"))
     }
 
-    private val ready = OmiUpdate.AtTap("Omi CV 1", "3.0.24", battery = 30, isCharging = false, left = 0, acceptsLoss = false)
+    private val ready = OmiUpdate.AtTap("Omi CV 1", "3.0.24", battery = 30, isCharging = false, hasCopied = true, acceptsLoss = false)
 
     @Test fun startsOnlyOnAnOmiThatSaidWhatItIs() {
         assertNull(OmiUpdate.refusal(ready))
-        for (it in listOf(ready.copy(model = null), ready.copy(revision = null), ready.copy(revision = "3.0.21"), ready.copy(revision = "3.0.5"), ready.copy(revision = "3.0.26")))
+        for (it in listOf(ready.copy(model = null), ready.copy(model = " "), ready.copy(revision = null), ready.copy(revision = "?")))
+            assertEquals("$it", Refusal.ModelUnread, OmiUpdate.refusal(it))
+        for (it in listOf(ready.copy(model = "Omi DevKit 2"), ready.copy(revision = "3.0.21"), ready.copy(revision = "3.0.5"), ready.copy(revision = "3.0.26")))
             assertEquals("$it", Refusal.NotOffered, OmiUpdate.refusal(it))
     }
 
@@ -50,14 +52,20 @@ class OmiUpdateTest {
         assertNull(OmiUpdate.refusal(ready.copy(battery = 5, isCharging = true)))
     }
 
-    @Test fun startsOnlyWithNothingLeftOnIt() {
-        assertEquals(Refusal.RecordingsLeft, OmiUpdate.refusal(ready.copy(left = 1, isCharging = true)))
-        assertEquals("not counted is not none", Refusal.RecordingsLeft, OmiUpdate.refusal(ready.copy(left = null)))
-        assertEquals("his yes is for an Omi Life can’t read", Refusal.RecordingsLeft, OmiUpdate.refusal(ready.copy(left = 1, acceptsLoss = true)))
+    @Test fun startsOnlyOnceAWholeCopyEndedOnThisLink() {
+        assertEquals(Refusal.NotCopied, OmiUpdate.refusal(ready.copy(hasCopied = false, isCharging = true)))
+        assertEquals("his yes is for an Omi Life can’t read", Refusal.NotCopied, OmiUpdate.refusal(ready.copy(hasCopied = false, acceptsLoss = true)))
+    }
+
+    @Test fun oneMoreTryThenNone() {
+        for (tries in 0..1) assertNull(OmiUpdate.refusal(ready.copy(notInstalled = tries)))
+        assertEquals(Refusal.NotOffered, OmiUpdate.refusal(ready.copy(notInstalled = 2)))
+        assertNull("it syncs as it is", OmiUpdate.offerOf("Omi CV 1", "3.0.24", notInstalled = 2))
+        assertEquals("Life can’t read it", Offer.Unsupported, OmiUpdate.offerOf("Omi CV 1", "3.0.19", notInstalled = 2))
     }
 
     @Test fun anOmiLifeCantReadStartsOnlyWithHisYesToTheLoss() {
-        val old = ready.copy(revision = "3.0.19", left = null)
+        val old = ready.copy(revision = "3.0.19", hasCopied = false)
         assertEquals(Refusal.LossNotAccepted, OmiUpdate.refusal(old.copy(isCharging = true)))
         assertNull(OmiUpdate.refusal(old.copy(acceptsLoss = true)))
         assertEquals(Refusal.BatteryLow, OmiUpdate.refusal(old.copy(acceptsLoss = true, battery = 29)))
@@ -65,9 +73,9 @@ class OmiUpdateTest {
 
     @Test fun onlyTheReleasedImageIsSent() {
         val bytes = File("../../ios/Life/Pendant/OmiFirmware/omi-cv1-3.0.26.bin").readBytes()
-        assertTrue(OmiImage.isReleased(bytes))
-        assertFalse("cut short", OmiImage.isReleased(bytes.copyOf(bytes.size - 1)))
-        assertFalse("one bit off", OmiImage.isReleased(bytes.copyOf().also { it[bytes.size / 2] = (it[bytes.size / 2].toInt() xor 1).toByte() }))
+        assertTrue(OmiImage.of(bytes)!!.bytes.contentEquals(bytes))
+        assertNull("cut short", OmiImage.of(bytes.copyOf(bytes.size - 1)))
+        assertNull("one bit off", OmiImage.of(bytes.copyOf().also { it[bytes.size / 2] = (it[bytes.size / 2].toInt() xor 1).toByte() }))
         // MCUboot's header: its magic, and at 20 the version it was signed as, which the Omi says once it runs it.
         val header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         assertEquals(0x96f3b83d.toInt(), header.getInt(0))
@@ -123,5 +131,18 @@ class OmiUpdateTest {
         assertEquals(OmiUpdateState.Unreachable, lost.state)
         assertEquals(OmiUpdateState.Installed, lost.after(RevisionRead("3.0.26"), 400_000).state)
         assertEquals(OmiUpdateState.NotInstalled("3.0.19"), lost.after(RevisionRead("3.0.19"), 400_000).state)
+    }
+
+    @Test fun anUploaderThatEndsWithoutSayingItSentAllStillWaitsForTheVersion() {
+        val run = run(5 to Sent(200, 1000), 6 to UploaderEnded(failed = false))
+        assertEquals(OmiUpdateState.Restarting, run.state)
+        assertEquals(OmiUpdateState.NotInstalled("3.0.24"), run.after(RevisionRead("3.0.24"), 20_000).state)
+    }
+
+    @Test fun anUploaderThatNeverEndsRunsOutOfTimeAndOnlyALinkAfterItTells() {
+        val lost = run(20 to Uploaded).at(200_000)
+        assertEquals(OmiUpdateState.Unreachable, lost.state)
+        assertEquals("the uploader may still hold it", lost, lost.after(RevisionRead("3.0.26"), 201_000))
+        assertEquals(OmiUpdateState.Installed, lost.after(UploaderEnded(failed = true), 202_000).after(RevisionRead("3.0.26"), 210_000).state)
     }
 }
