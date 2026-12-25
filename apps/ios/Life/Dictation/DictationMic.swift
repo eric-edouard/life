@@ -72,7 +72,7 @@ struct DictationMic: View {
         let at = Self.now
         act(press.press(at: at, isRunning: dictation.phase != .rest))
         Task {
-            try? await Task.sleep(for: .seconds(DictationPress.holdAfter))
+            do { try await Task.sleep(for: .seconds(DictationPress.holdAfter)) } catch { return }
             if isRunning { press.held(since: at) }
         }
     }

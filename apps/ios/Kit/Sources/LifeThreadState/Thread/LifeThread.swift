@@ -2109,7 +2109,7 @@ public final class LifeThread {
         // An unconfirmed local ask in reconnect backoff (never received by Life and not a pendant wake) drops its
         // local retry loop at once, then sends best-effort stop with its key.
         if let running, !flying.contains(running.id), running.entry == nil,
-            (live[running.id]?.lineCount ?? 0) == 0, running.wakeStart == nil, running.mayHaveGone != true
+            (live[running.id]?.lineCount ?? 0) == 0, running.wakeStart == nil
         {
             live[running.id] = nil
             update(running.id) { $0.phase = .stopped }

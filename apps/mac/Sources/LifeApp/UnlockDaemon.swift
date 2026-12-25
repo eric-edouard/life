@@ -11,7 +11,8 @@ import UnlockRules
 /// `.cghidEventTap` reveal/return events past macOS's Lock Screen Secure Event Input under `app.life.mac`'s own
 /// TCC identity. Never receives text or passwords.
 enum UnlockDaemon {
-    private static let letterKey: CGKeyCode = 0x00  // 'a' (US) / 'q' (AZERTY): unhides Touch ID field, never activates buttons
+    // 'a' (US) / 'q' (AZERTY): unhides Touch ID field, never activates buttons
+    private static let letterKey: CGKeyCode = 0x00
     private static let deleteKey: CGKeyCode = 0x33
     private static let returnKey: CGKeyCode = 0x24
 

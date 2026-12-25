@@ -184,7 +184,7 @@ struct SettingsHome: View {
                     }
                 }
                 Text(area.title).font(.lineStrong).foregroundStyle(Palette.fg)
-                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .lineLimit(2).minimumScaleFactor(0.6)
             }
             .contentShape(.rect)
         }

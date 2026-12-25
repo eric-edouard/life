@@ -995,9 +995,13 @@ private func openAsk(
     ]
     let read = try ThreadRead.parsed(#"{"items":[\#(asks.joined(separator: ","))]}"#)
     cards.read.apply(.succeeded(read, at))
-    let rows = cards.threadRows { _ in false }.map(\.ref)
+    let allRows = cards.threadRows { _ in false }
+    let rows = allRows.filter(\.isAnswerable).map(\.ref)
     #expect(rows == ["dec_1", "dec_2"])
-    #expect(cards.threadRows { $0.ref == "dec_2" }.map(\.ref) == ["dec_1"], "a draft he discarded is no row")
+    #expect(allRows.map(\.ref) == ["dec_1", "dec_2", "dec_later"], "a deferred card stays as a collapsed receipt row")
+    #expect(
+        cards.threadRows { $0.ref == "dec_2" }.filter(\.isAnswerable).map(\.ref) == ["dec_1"],
+        "a draft he discarded is no open row")
     #expect(cards.waitingCount(isDiscarded: { $0.ref == "dec_2" }) == rows.count, "nor in the badge")
     guard case .problem(let broken)? = SetupLine(read) else {
         Issue.record("broken setup has no line")
@@ -1007,7 +1011,7 @@ private func openAsk(
     #expect(cards.waitingCount(isDiscarded: { _ in false }) == rows.count + 1)
     cards.queue(
         AnswerRequest(ref: "dec_1", options: ["done"]), origin: testURL("http://127.0.0.1:4242"), clientID: "a", at: at)
-    #expect(cards.threadRows { _ in false }.map(\.ref) == ["dec_2"])
+    #expect(cards.threadRows { _ in false }.filter(\.isAnswerable).map(\.ref) == ["dec_2"])
     #expect(cards.waitingCount(isDiscarded: { _ in false }) == 2)
 }
 

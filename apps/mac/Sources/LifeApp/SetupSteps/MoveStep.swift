@@ -296,6 +296,9 @@ private struct MovePictureView: View {
     let isLeaving: Bool
     let progress: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let barHeight: CGFloat = 4
+    private static let boxWidth: CGFloat = 64
+    private static let boxHeight: CGFloat = 42
 
     var body: some View {
         Tile {
@@ -315,7 +318,7 @@ private struct MovePictureView: View {
                                 )
                         }
                     }
-                    .frame(height: 4)
+                    .frame(height: Self.barHeight)
                     Text("Backup")
                         .font(Brand.sans(Brand.FontSize.small))
                         .foregroundStyle(Brand.muted)
@@ -335,7 +338,7 @@ private struct MovePictureView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(Brand.bg)
-                    .frame(width: 64, height: 42)
+                    .frame(width: Self.boxWidth, height: Self.boxHeight)
                 if solid || fillingOpacity > 0 {
                     Text("L")
                         .font(Brand.sans(18, Brand.Weight.semibold))
@@ -355,6 +358,7 @@ private struct MovePictureView: View {
 private struct MoveStageListView: View {
     let stages: [String]
     let current: Int
+    private static let dotSize: CGFloat = 6
 
     var body: some View {
         Tile {
@@ -371,7 +375,7 @@ private struct MoveStageListView: View {
                         } else {
                             Circle()
                                 .fill(Brand.fg.opacity(0.25))
-                                .frame(width: 6, height: 6)
+                                .frame(width: Self.dotSize, height: Self.dotSize)
                                 .frame(width: 16)
                         }
                         Text(label)
