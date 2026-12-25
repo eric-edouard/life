@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import com.ericedouard.life.settings.privacy.DataRecipient
 import com.ericedouard.life.settings.phone.PhoneSettings
+import com.ericedouard.life.settings.agents.AgentWork
 import com.ericedouard.life.settings.agents.RegisteredAgents
 
 /** Something he connects to Life (`read_integrations`), as far as Settings reads it. */
@@ -82,11 +83,22 @@ fun SettingsView.homeLine(area: SettingsArea, shown: (Setting) -> JsonElement?):
         SettingsArea.Interruptions -> now(SettingsMap.INTERRUPTION_LEVEL)
         SettingsArea.Automation -> automation?.title
         SettingsArea.Privacy -> held("sources")?.items?.size?.let { if (it == 1) "Life reads 1 source" else "Life reads $it sources" }
+        SettingsArea.Security -> null
         SettingsArea.AiUsage -> listOfNotNull(
             now(SettingsMap.MEMORY_AI),
             held(SettingsMap.SPENDING_LIMIT)?.let { if (it.amount == null) "no spending limit" else "${now(SettingsMap.SPENDING_LIMIT)} a month at most" },
         ).joinToString(", ").replaceFirstChar(Char::uppercase).ifEmpty { null }
     }
+}
+
+/** Automation tile line on Settings home: prefers the real active task title from [AgentWork], else the automation mode (`#5504`). */
+fun automationHomeLine(automationTitle: String?, work: AgentWork?): String? {
+    val running = work?.running.orEmpty()
+    val first = running.firstOrNull { it.title.isNotBlank() }
+    if (first != null) {
+        return if (running.size > 1) "${first.title} · +${running.size - 1}" else first.title
+    }
+    return automationTitle
 }
 
 /** Everyone on Privacy's map counted; a count Life can't be sure of is not given (the iPhone's `sharing`). */
