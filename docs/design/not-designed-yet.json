@@ -110,7 +110,7 @@
   "Notices": "Items/Notices.swift",
   "OmiCustodyCard": "Pendant/OmiCustodyCard.swift",
   "OnboardingAmbientGlow": "Onboarding/OnboardingAmbientGlow.swift",
-  "OnboardingNoteCard": "Onboarding/OnboardingNoteCard.swift",
+  "OnboardingNoteCard": "DesignSystem/OnboardingNoteCard.swift",
   "OnboardingPairStage": "Onboarding/OnboardingPairStage.swift",
   "OpenInAppLink": "LifeUI/OpenInAppLink.swift",
   "OptionCard": "DesignSystem/OptionCard.swift",
