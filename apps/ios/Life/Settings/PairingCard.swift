@@ -229,12 +229,7 @@ struct PairingCard: View {
                     }
                     PairLinkPaste(refusal: $refusal)
                     if let refusal { Text(refusal).font(.line).foregroundStyle(Palette.muted) }
-                    if let policy = URL(string: "https://hostedbyme.app/privacy") {
-                        Button("Privacy policy") { openURL(policy) }
-                            .font(.line).foregroundStyle(Palette.muted)
-                            .frame(minHeight: Metrics.tapTarget)
-                            .accessibilityIdentifier(AID.privacyPolicy)
-                    }
+                    PairingPrivacyPolicyLink()
                 }
             }
             .faces(life.pairOffer == nil ? 0 : phase == .confirming ? 1 : 2)
@@ -339,6 +334,7 @@ struct PairingPage: View {
                     Button("Scan") { beginScanning() }.buttonStyle(.pill(.filled))
                     Button("Paste a link instead") { pasteLink() }.buttonStyle(.pill(.quiet))
                     SettingsFailure(text: refusal).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                    PairingPrivacyPolicyLink()
                 }
             }
         }
@@ -405,6 +401,21 @@ struct PairingPage: View {
                 .accessibilityIdentifier(AID.pairRetry)
             Button(PhoneCopy.cancel) { life.pairOffer = nil }.buttonStyle(.pill(.quiet)).accessibilityIdentifier(
                 AID.pairCancel)
+        }
+    }
+}
+
+/// Quiet link to Life's published privacy policy, visible before pairing for users and App Review.
+private struct PairingPrivacyPolicyLink: View {
+    private static let policy = URL(string: "https://hostedbyme.app/privacy")
+
+    var body: some View {
+        if let url = Self.policy {
+            Link(destination: url) {
+                Text("Privacy policy").font(.line).underline().foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget).contentShape(.rect)
+            }
+            .accessibilityIdentifier(AID.privacyPolicy)
         }
     }
 }

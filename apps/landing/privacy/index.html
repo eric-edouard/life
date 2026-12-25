@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Life Privacy Policy</title>
+    <meta
+      name="description"
+      content="How Life handles your data, Apple Health, Health Connect, Google data, and third-party services."
+    />
+    <meta name="theme-color" content="#000000" />
+    <style>
+      :root {
+        color-scheme: dark light;
+        --bg: #000000;
+        --fg: #fff8ea;
+        --muted: #8a867e;
+        --ai: #9aa8ec;
+        --line: #1f2024;
+      }
+
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #f3f4f5;
+          --fg: #0d0e11;
+          --muted: #57544f;
+          --ai: #33468f;
+          --line: #d8d9dc;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font: 400 16px/1.65 -apple-system, BlinkMacSystemFont, "SF Pro Text",
+          system-ui, "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      main {
+        max-width: 640px;
+        margin: 0 auto;
+        padding: 56px 24px 80px;
+      }
+
+      .back {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 14px;
+        margin-bottom: 32px;
+      }
+
+      .back:hover,
+      .back:focus-visible {
+        color: var(--fg);
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display",
+          system-ui, "Segoe UI", sans-serif;
+        font-size: 32px;
+        font-weight: 550;
+        letter-spacing: -0.025em;
+        line-height: 1.15;
+      }
+
+      .updated {
+        margin: 0 0 36px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      h2 {
+        margin: 36px 0 12px;
+        font-size: 19px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      p,
+      li {
+        color: var(--fg);
+      }
+
+      p {
+        margin: 0 0 14px;
+      }
+
+      ul {
+        margin: 0 0 16px;
+        padding-left: 20px;
+      }
+
+      li {
+        margin-bottom: 10px;
+      }
+
+      strong {
+        font-weight: 600;
+      }
+
+      a {
+        color: var(--ai);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      hr {
+        border: 0;
+        border-top: 1px solid var(--line);
+        margin: 40px 0 24px;
+      }
+
+      .meta {
+        color: var(--muted);
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a class="back" href="/">
+        <svg
+          width="14"
+          height="18"
+          viewBox="0 0 492 625"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+        >
+          <path
+            d="M14 0Q12 0 12.0 6.0Q12 12 14.478260869565217 12Q40.91304347826087 12 54.95652173913044 17.0Q69 22 76.23809523809524 37.0Q83.47619047619048 52 88 81L170 544Q178 587 168.0 600.0Q158 613 119.6 613Q118 613 118.0 619.0Q118 625 120.24242424242425 625Q142.66666666666666 625 170.13636363636363 623.5Q197.6060606060606 622 229 622Q261.1829268292683 622 290.5914634146342 623.5Q320 625 342 625Q344 625 344.0 619.0Q344 613 342 613Q315 613 301.0 607.5Q287 602 280.2142857142857 587.0Q273.42857142857144 572 268 543L187 85Q180 44.88059701492537 187.5 32.940298507462686Q195 21 223 21H249Q323 21 379.0 57.5Q435 94 480 171Q482 173 487.0 172.0Q492 171 491 168Q483 137 472.4347826086956 94.1826923076923Q461.8695652173913 51.36538461538461 456 15Q452.9162790697674 0 439.553488372093 0Z"
+            fill="currentColor"
+            transform="translate(0 625) scale(1 -1)"
+          />
+        </svg>
+        Life
+      </a>
+
+      <h1>Life Privacy Policy</h1>
+      <p class="updated">
+        Last updated: 25 December 2026. Life is open source at
+        <a href="https://github.com/eric-edouard/life">github.com/eric-edouard/life</a>.
+      </p>
+
+      <h2>Where your data lives</h2>
+      <p>
+        Life runs on your own computer. Everything it reads and everything it
+        builds from it is stored locally on your machine. The developer runs no
+        server that receives or stores your personal data.
+      </p>
+
+      <h2>Apple Health and Health Connect</h2>
+      <p>
+        If you turn it on, Life reads sleep and workout summaries from Apple
+        Health (iOS) or Health Connect (Android) and sends them only to your
+        paired computer. Life never writes to Apple Health or Health Connect,
+        does not cache raw health readings on your phone, and never sends health
+        data to the developer or for advertising.
+      </p>
+      <p>
+        On your computer, those sleep and workout summaries are included in your
+        local memory and may be sent to the AI model provider you chose so Life
+        can understand your days. You can revoke Health access at any time in
+        iOS Settings, Health Connect, or Life Settings.
+      </p>
+
+      <h2>Google data</h2>
+      <p>
+        With your consent, Life reads Gmail (read-only), Google Calendar, Google
+        Contacts and Google Tasks through Life's Google OAuth client. Sign-in
+        tokens are stored on your computer only. Google data is never sent to
+        the developer and never sold.
+      </p>
+      <p>
+        Life's use and transfer of information received from Google APIs adheres
+        to the
+        <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+        including the Limited Use requirements.
+      </p>
+      <p>
+        Life uses Google data only to provide its memory features to you, and
+        humans do not read it. The only third party it can reach is the AI model
+        provider you choose below.
+      </p>
+
+      <h2>Third parties and what they receive</h2>
+      <p>Nothing else leaves your computer. Each item can be turned off.</p>
+      <ul>
+        <li>
+          <strong>AI model provider you choose.</strong> Text from the sources
+          you turn on (which may include messages, notes, calendar, Google data,
+          and sleep or workout summaries) goes to the provider you pick: Claude
+          or Codex through your own subscription, or OpenRouter or allmodels.io
+          with your key. The default route uses zero data retention where
+          available.
+        </li>
+        <li>
+          <strong>Speech to text.</strong> Voice notes are transcribed on your
+          computer when possible. Some speech (for example Thai) can be sent to
+          ElevenLabs if enabled.
+        </li>
+        <li>
+          <strong>Web search and Apify.</strong> If you provide a search key,
+          queries go to Tavily, Serper, Brave Search or Perplexity. If you
+          provide an Apify token, runs execute only on your approval.
+        </li>
+        <li>
+          <strong>Messages you approve.</strong> Outgoing messages are sent only
+          as the exact draft you approve, through WhatsApp, Instagram,
+          Messenger, LinkedIn, Messages, Gmail or GitHub.
+        </li>
+        <li>
+          <strong>Phone link and notifications.</strong> If you pair a phone,
+          connection metadata (IP addresses, device keys, timing) passes through
+          the iroh relay while content stays end-to-end encrypted. Push
+          notifications pass through Apple Push Notification service or Firebase
+          Cloud Messaging and carry opaque identifiers only, except Live
+          Activities which show your active request status on your own phone.
+        </li>
+        <li>
+          <strong>Email to you.</strong> Reports and alerts you enable are
+          delivered via Resend.
+        </li>
+        <li>
+          <strong>Updates and downloads.</strong> Model files, tools and app
+          updates download from Hugging Face and GitHub. These services see your
+          IP address and nothing else.
+        </li>
+      </ul>
+      <p>
+        The complete technical inventory of everything that leaves your machine
+        is maintained in
+        <a href="https://github.com/eric-edouard/life/blob/main/SECURITY.md">SECURITY.md</a>.
+      </p>
+
+      <h2>Your control</h2>
+      <p>
+        You choose which sources, integrations and AI provider Life uses. You
+        can delete anything from Life's memory, revoke external permissions at
+        any time, and remove all local data by removing Life from your computer.
+      </p>
+
+      <hr />
+      <p class="meta">
+        Contact: <a href="mailto:feedback@ericedouard.com">feedback@ericedouard.com</a>
+      </p>
+    </main>
+  </body>
+</html>

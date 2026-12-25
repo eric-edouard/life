@@ -48,7 +48,7 @@ class HealthRationaleActivity : ComponentActivity() {
                     style = body(brand.ink),
                 )
                 BasicText(
-                    "Those readings go only to your paired computer. Life does not cache raw health readings on this phone and excludes them from backups.",
+                    "Those readings go only to your paired computer, where the AI provider you chose uses them to understand your days. Life does not cache raw health readings on this phone and excludes them from backups.",
                     style = body(brand.muted),
                 )
                 BasicText(
