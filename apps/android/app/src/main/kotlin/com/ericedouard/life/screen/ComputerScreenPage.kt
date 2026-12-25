@@ -17,7 +17,10 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -266,45 +269,80 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
         }
 
         val screen = view.screen
-        LaunchedEffect(screen) { screen?.let(framing::shown) }
+        var lastScreen by remember { mutableStateOf<ComputerScreen.Screen?>(null) }
+        LaunchedEffect(screen) {
+            if (screen != null) {
+                lastScreen = screen
+                framing.shown(screen)
+            }
+        }
 
         fun close() {
             hands.isTyping = false
             app.store.scope.launch { view.close() }
         }
 
-        // The card is over: the stream closes first, then he reads why, then the page goes.
+        // The card is over: stop input and close the stream immediately while the last frame fades out over 200 ms.
         val finish = card?.finish
         LaunchedEffect(finish) {
             if (finish == null) return@LaunchedEffect
             close()
-            card.leave(this@ComputerScreenPage, finish)
         }
+
+        val liveAlpha by animateFloatAsState(
+            targetValue = if (finish == null) 1f else 0f,
+            animationSpec = tween(ComputerScreenOutcomeTiming.LEAVE_DELAY_MILLIS.toInt()),
+            label = "computerScreenLeave",
+        )
+        val shownScreen = if (finish != null) lastScreen else screen
+        val showLiveSurface = (isLive || (finish != null && liveAlpha > 0f)) && shownScreen != null
+        val density = LocalDensity.current
+        var pageHeightPx by remember { mutableStateOf(0) }
+        var topBarHeightPx by remember { mutableStateOf(0) }
+        var bottomBarHeightPx by remember { mutableStateOf(0) }
+        val maxScrimDp = with(density) { (pageHeightPx * MAX_SCRIM_FRACTION).toDp() }
+        val topScrimDp = with(density) { (topBarHeightPx.toDp() + SCRIM_EXTRA_DP).coerceAtMost(maxScrimDp) }
+        val bottomScrimDp = with(density) { (bottomBarHeightPx.toDp() + SCRIM_EXTRA_DP).coerceAtMost(maxScrimDp) }
 
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black),
+                .background(Brand.current.page)
+                .onSizeChanged { pageHeightPx = it.height },
         ) {
-            if (finish != null) {
-                ComputerScreenFinishView(finish)
-            } else if (isLive && screen != null) {
-                ScreenInputBridge(
-                    isTyping = hands.isTyping,
-                    onType = hands::type,
-                    onKey = hands::pressKey,
-                )
-                InteractiveScreenSurface(
-                    screen = screen,
-                    decoder = decoder,
-                    hands = hands,
-                    framing = framing,
-                    room = if (launch == null) 0.dp else CARD_BAR_ROOM,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (hands.isTyping) Modifier.imePadding() else Modifier),
-                )
-            } else {
+            if (showLiveSurface && shownScreen != null) {
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = liveAlpha }) {
+                    if (finish == null) {
+                        ScreenInputBridge(
+                            isTyping = hands.isTyping,
+                            onType = hands::type,
+                            onKey = hands::pressKey,
+                        )
+                    }
+                    InteractiveScreenSurface(
+                        screen = shownScreen,
+                        decoder = decoder,
+                        hands = hands,
+                        framing = framing,
+                        room = if (launch == null) 0.dp else CARD_BAR_ROOM,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(if (hands.isTyping) Modifier.imePadding() else Modifier),
+                    )
+                    ComputerScreenScrim(
+                        edge = ScrimEdge.Top,
+                        height = topScrimDp,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                    ComputerScreenScrim(
+                        edge = ScrimEdge.Bottom,
+                        height = bottomScrimDp,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .imePadding(),
+                    )
+                }
+            } else if (finish == null) {
                 ComputerScreenNoticeView(
                     app = app,
                     phase = view.phase,
@@ -312,66 +350,80 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                 )
             }
 
-            if (finish == null) {
-                // Top bar: the card's title over what he does here, and Close (matching iOS top safe-area bar).
-                Row(
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (card != null) {
-                        ComputerScreenCardTitle(card.launch.title, Modifier.weight(1f)) {
-                            close()
-                            card.open(this@ComputerScreenPage)
+            if (finish == null || liveAlpha > 0f) {
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = liveAlpha }) {
+                    // Top bar: the card's title over what he does here, and Close (matching iOS top safe-area bar).
+                    Row(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .onSizeChanged { topBarHeightPx = it.height }
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (card != null) {
+                            ComputerScreenCardTitle(card.launch.title, Modifier.weight(1f)) {
+                                if (finish == null) {
+                                    close()
+                                    card.open(this@ComputerScreenPage)
+                                }
+                            }
+                        }
+                        ScreenIconButton(
+                            icon = R.drawable.ic_close,
+                            label = "Close",
+                        ) {
+                            if (finish == null) {
+                                close()
+                                app.pages.back()
+                            }
                         }
                     }
-                    ScreenIconButton(
-                        icon = R.drawable.ic_close,
-                        label = "Close",
+
+                    Column(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .onSizeChanged { bottomBarHeightPx = it.height }
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        close()
-                        app.pages.back()
+                        card?.problem?.let { problem ->
+                            ComputerScreenCardProblem(
+                                problem,
+                                onAgain = card::done,
+                                onCheck = card::check,
+                                onViewCard = {
+                                    close()
+                                    card.open(this@ComputerScreenPage)
+                                },
+                                Modifier.align(Alignment.CenterHorizontally),
+                            )
+                        }
+                        // Bottom bar: banners, modifier/key strip while typing, display/phone-screen picker, clipboard, Type/Done.
+                        if (shownScreen != null) {
+                            ComputerScreenBottomBar(
+                                view = view,
+                                hands = hands,
+                                screen = shownScreen,
+                                onPasteFromPhone = ::pasteFromPhone,
+                                onCopyFromComputer = ::copyFromComputer,
+                                card = card,
+                                onRefocus = if (framing.canRefocus) framing::refocus else null,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
+            }
 
-                Column(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    card?.problem?.let { problem ->
-                        ComputerScreenCardProblem(
-                            problem,
-                            onAgain = card::done,
-                            onCheck = card::check,
-                            onViewCard = {
-                                close()
-                                card.open(this@ComputerScreenPage)
-                            },
-                            Modifier.align(Alignment.CenterHorizontally),
-                        )
-                    }
-                    // Bottom bar: banners, modifier/key strip while typing, display/phone-screen picker, clipboard, Type/Done.
-                    if (isLive && screen != null) {
-                        ComputerScreenBottomBar(
-                            view = view,
-                            hands = hands,
-                            screen = screen,
-                            onPasteFromPhone = ::pasteFromPhone,
-                            onCopyFromComputer = ::copyFromComputer,
-                            card = card,
-                            onRefocus = if (framing.canRefocus) framing::refocus else null,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+            if (finish != null && card != null) {
+                ComputerScreenFinishView(finish) {
+                    card.moveOn(this@ComputerScreenPage, finish)
                 }
             }
         }
@@ -748,8 +800,7 @@ private fun ComputerScreenBottomBar(
                 Modifier
                     .align(Alignment.CenterHorizontally)
                     .widthIn(max = 520.dp)
-                    .clip(RoundedCornerShape(Brand.panel))
-                    .background(brand.card.copy(alpha = 0.9f))
+                    .overScreen(RoundedCornerShape(Brand.panel))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -768,8 +819,7 @@ private fun ComputerScreenBottomBar(
                 Modifier
                     .align(Alignment.CenterHorizontally)
                     .widthIn(max = 520.dp)
-                    .clip(RoundedCornerShape(Brand.panel))
-                    .background(brand.card.copy(alpha = 0.9f))
+                    .overScreen(RoundedCornerShape(Brand.panel))
                     .padding(horizontal = 14.dp, vertical = 10.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite },
                 style = small(brand.ink),
@@ -874,8 +924,7 @@ private fun ModifierKeyStrip(
     val brand = Brand.current
     Row(
         modifier
-            .clip(RoundedCornerShape(Brand.panel))
-            .background(brand.card.copy(alpha = 0.9f))
+            .overScreen(RoundedCornerShape(Brand.panel))
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 6.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -1020,11 +1069,6 @@ private fun ClipboardMenu(
     }
 }
 
-/** A quiet pill stays legible over whatever the computer shows. */
-@Composable
-private fun Modifier.overScreen(): Modifier =
-    clip(RoundedCornerShape(50)).background(Brand.current.card.copy(alpha = 0.9f))
-
 @Composable
 private fun ScreenIconButton(
     icon: Int,
@@ -1035,8 +1079,7 @@ private fun ScreenIconButton(
     Box(
         Modifier
             .size(44.dp)
-            .clip(CircleShape)
-            .background(brand.card.copy(alpha = 0.88f))
+            .overScreen(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
