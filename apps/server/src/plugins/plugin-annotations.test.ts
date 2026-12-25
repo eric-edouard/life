@@ -128,6 +128,33 @@ describe("plugin annotations store", () => {
     );
     expect(afterDisable.get("msg:whatsapp:1")).toEqual([a1]);
 
+    // Enabled plugin without "annotations" capability is ignored even if annotations.json exists on disk.
+    writeSubprocessPlugin(
+      pluginsDir,
+      "gamma",
+      {
+        capabilities: ["tools"],
+        command: ["bun", "server.mjs"],
+        id: "gamma",
+        name: "Gamma",
+      },
+      ""
+    );
+    setPluginAnnotation(
+      "gamma",
+      { id: "msg:whatsapp:1", kind: "message" },
+      { label: "Undeclared", tone: "warning" },
+      dataRoot
+    );
+    expect(
+      annotationsForEntities(
+        "message",
+        ["msg:whatsapp:1"],
+        pluginsDir,
+        dataRoot
+      ).get("msg:whatsapp:1")
+    ).toEqual([a1]);
+
     // Delete alpha's annotation on msg 1.
     expect(
       deletePluginAnnotation(

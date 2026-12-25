@@ -26,7 +26,6 @@ export const PluginAnnotationToneSchema = z.enum([
   "neutral",
   "warning",
 ]);
-export type PluginAnnotationTone = z.infer<typeof PluginAnnotationToneSchema>;
 
 export const PluginAnnotationSchema = z
   .object({
