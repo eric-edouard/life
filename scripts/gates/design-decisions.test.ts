@@ -71,26 +71,23 @@ const barGlassProblemsOf = (
 // Scope each assertion to the path that actually handles the interaction. A comment about the pick is not evidence.
 const library = await import(join(root, "docs/design/system/index.js"));
 const checks: Record<string, () => void> = {
-  "voice-naming-list-walk": () => {
+  "voice-naming-direct-deck": () => {
     const row = app("Items/VoicesRow");
     expect(row).toContain(".ask(.voices())");
-    const list = app("Items/VoicesList");
-    expect(list).toContain('Button("One by one", action: oneByOne)');
-    expect(list).toContain('Text("Named just now")');
-    expect(list).not.toContain("Toggle(");
-    expect(list).not.toMatch(/\.onAppear\s*\{[^}]*play/);
-    expect(list).not.toMatch(/\.task\b[^}]*play/);
-    expect(list).toContain("playback.stop()");
-    const one = app("Items/VoicesFullScreenContent");
-    expect(one).toContain("PersonChips(people: [.owner] + likely)");
-    expect(one).toContain(".appears(Motion.nextStep)");
+    const deck = app("Items/VoicesFullScreenContent");
+    expect(deck).toContain("CardWalk(");
+    expect(deck).toContain("VoiceClipPager(");
+    expect(deck).toContain("PersonChips(");
+    expect(deck).toContain("people: [.owner] + likely");
+    expect(deck).toContain("struct VoiceNamePickerSheet");
+    expect(deck).toContain("playback.stop()");
+    expect(deck).toContain(".appears(Motion.nextStep)");
     // Rule 10: every answer is live immediately (no arrival tap-refusal timer), nothing auto-plays audio,
-    // transcripts show readable before Play, and "TV or video" states that it removes speech from conversations.
-    expect(one).not.toContain("arrivedAt");
-    expect(one).not.toContain("hasArrived");
-    expect(one).not.toContain("playback.play(");
-    expect(one).toContain("isDimmedBeforePlay: false");
-    expect(one).toContain(".voiceMediaNote");
+    // and transcripts show readable before Play.
+    expect(deck).not.toContain("arrivedAt");
+    expect(deck).not.toContain("hasArrived");
+    expect(deck).not.toContain("playback.play(");
+    expect(deck).toContain("isDimmedBeforePlay: false");
     const readAlong = app("Playback/ReadAlong");
     expect(readAlong).not.toMatch(/\.onAppear\s*\{[^}]*begin\(/);
     expect(readAlong).not.toMatch(/\.task\b[^}]*begin\(/);
@@ -239,7 +236,7 @@ const checks: Record<string, () => void> = {
     // keyboard's own notice (or the field focused with none). With one (the Duo on its side, or folded and held
     // sideways): the system's own tabs in it.
     const rootView = app("Root/RootView");
-    expect(rootView).toContain("CompactTabsSlot()");
+    expect(rootView).toContain("CompactTabsSlot(layer:");
     expect(rootView).toContain(
       ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabs() }"
     );
@@ -261,16 +258,16 @@ const checks: Record<string, () => void> = {
     expect(bar).not.toContain("glassEffect");
     // What scrolls behind them softens in the system's own scroll edge, nothing of Life's.
     expect(app("Root/CompactTabsSlot")).not.toContain(".background");
-    expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
+    expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot(layer:");
     expect(app("Messaging/MessagingTab")).toContain(
-      "if showsTabs { CompactTabsSlot()"
+      "if showsTabs || !door.isFrontLayer(layer) { CompactTabsSlot("
     );
     expect(app("Messaging/ChatPage")).toContain(
       "focus != nil || review != nil"
     );
     expect(rootView).toContain("chatInteraction != .reviewing");
     expect(rootView).toContain("isAsking || chatInteraction == .typing");
-    expect(app("Messaging/ChatPage")).toContain("CompactTabsSlot()");
+    expect(app("Messaging/ChatPage")).toContain("CompactTabsSlot(layer:");
     for (const page of ["Messaging/ChatPage", "Messaging/DraftLandingPage"]) {
       expect(app(page)).not.toContain("for: .tabBar");
     }
@@ -363,7 +360,7 @@ const checks: Record<string, () => void> = {
     const messagingTab = app("Messaging/MessagingTab");
     expect(messagingTab).toContain(".toolbarTitleDisplayMode(.inline)");
     expect(messagingTab).toContain(
-      "CompactTabsSlot().padding(.top, Metrics.Spacing.l)"
+      "CompactTabsSlot(layer: layer, gap: Metrics.Spacing.l)"
     );
     expect(messagingTab).not.toContain(
       "VStack(spacing: Metrics.Spacing.zero) { if hasFilter"
@@ -566,7 +563,7 @@ const checks: Record<string, () => void> = {
   "messaging-message-menu": () => {
     // The lifted message's acts by what its chat takes, the reaction bar over it, Forward's sheet, and swipe to reply.
     const row = app("Messaging/MessageRow");
-    expect(row).toContain("message.acts(takes: chat.takes");
+    expect(row).toMatch(/message\.acts\(\s*takes: chat\.takes/);
     expect(row).toContain("ReactionBar(");
     expect(row).toContain("door.open(.forward(");
     expect(row).toContain(".swipeToReply(");

@@ -5,6 +5,43 @@ import SwiftUI
 /// A product's mark alone, in its own colour, grey when off. For a product this app doesn't know, uses its server-sent
 /// `appearance` symbol and accent when present, otherwise the first letter of `name`.
 struct ProductMark: View {
+    private static let symbolMarks: [String: Glyph.Mark] = [
+        "doc": .doc, "doc.text": .doc, "doc.plaintext": .doc, "note.text": .doc, "folder": .doc,
+        "calendar": .calendar,
+        "mail": .mail, "envelope": .mail, "envelope.fill": .mail,
+        "chat": .chat, "bubble": .chat, "bubble.left": .chat, "message": .chat,
+        "phone": .phone,
+        "person": .person,
+        "users": .users, "person.2": .users,
+        "bookmark": .bookmark,
+        "pin": .pin, "mappin": .pin,
+        "clock": .clock,
+        "card": .card, "creditcard": .card,
+        "bank": .bank, "building.columns": .bank,
+        "wave": .wave, "waveform": .wave,
+        "bell": .bell,
+        "heart": .heart,
+        "camera": .camera,
+        "moon": .moon,
+        "pulse": .pulse, "waveform.path.ecg": .pulse,
+        "shield": .shield,
+        "key": .key,
+        "lock": .lock,
+        "pencil": .pencil,
+        "apps": .apps, "square.grid.2x2": .apps, "globe": .apps,
+        "photo": .photo,
+        "clip": .clip, "paperclip": .clip,
+        "mic": .mic,
+        "video": .video,
+        "computer": .computer, "mac": .computer, "macbook": .computer, "desktopcomputer": .computer,
+        "settings": .settings, "gear": .settings, "gearshape": .settings,
+        "wifi": .wifi,
+        "plane": .plane, "paperplane": .plane,
+        "paintbrush": .paintbrush,
+        "search": .search, "magnifyingglass": .search,
+        "archive": .archive, "archivebox": .archive,
+    ]
+
     let product: KnownProduct?
     let name: String
     var size = Metrics.Settings.nameMark
@@ -30,13 +67,18 @@ struct ProductMark: View {
                     .scaledToFit()
             }
         case nil:
-            if let symbol = appearance?.symbol, !symbol.isEmpty {
-                Image(systemName: symbol).resizable().scaledToFit().accessibilityHidden(true)
+            if let glyph = Self.glyph(for: appearance?.symbol) {
+                Glyph(glyph, size: size)
             } else {
                 Text(name.prefix(1).uppercased())
                     .font(size < Metrics.Settings.hiddenBadgeLarge ? .lineStrong : .settingsFigure).fixedSize()
             }
         }
+    }
+
+    private static func glyph(for raw: String?) -> Glyph.Mark? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return symbolMarks[trimmed]
     }
 }
 
