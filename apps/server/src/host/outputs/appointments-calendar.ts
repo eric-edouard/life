@@ -19,37 +19,33 @@ import {
   readPreferences,
   settings,
 } from "../../core/settings";
-import type { Planned } from "../../memory/appointments/appointments";
+import type {
+  Draft,
+  Meeting,
+  Planned,
+  PublishedMeeting,
+} from "../../memory/appointments/calendar-events";
 import {
+  ARRIVAL_APPOINTMENT_DAYS,
+  DESCRIPTION_MAX,
+  arrivalIdOf,
   isAhead,
   isAppointmentEvent,
   isArrival,
-  plannedOf,
-  readAppointmentCalendar,
-  readAppointmentEvents,
-  readCalendarArrivals,
-  readDeletedFacts,
-  readStoredAppointments,
-} from "../../memory/appointments/appointments";
-import type {
-  Meeting,
-  PublishedMeeting,
-} from "../../memory/appointments/arrival-appointments";
-import {
-  ARRIVAL_APPOINTMENT_DAYS,
-  arrivalIdOf,
   isSameMeeting,
+  mapLinksOf,
   meetingTimeOf,
   meetingTimingOf,
   messageOfKey,
+  plannedOf,
   publishedMeetingOf,
+  readAppointmentCalendar,
+  readAppointmentEvents,
   readArrivalAppointments,
   readArrivalEvidence,
-} from "../../memory/appointments/arrival-appointments";
-import type { Draft } from "../../memory/appointments/calendar-events";
-import {
-  DESCRIPTION_MAX,
-  mapLinksOf,
+  readCalendarArrivals,
+  readDeletedFacts,
+  readStoredAppointments,
   reconcile,
 } from "../../memory/appointments/calendar-events";
 import { isChatMessageTouched } from "../../memory/corrections/chat-deletions";

@@ -9,7 +9,7 @@ import { oneAtATimePer } from "../../core/lock";
 import { cardMoved } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import type { Cursor, StoredDraft } from "../asks/draft";
-import { bubblesOf, cursorAt, latestCursorOf } from "../asks/draft";
+import { bubblesOf } from "../asks/draft";
 import { readBrokenReviewFile } from "../asks/review-files";
 import { chatKeyOf, handedIds, ownIdsOf } from "./draft-contest";
 import type { sendDraft } from "./draft-send";
@@ -39,7 +39,7 @@ import {
   SubmittedRequestEvent,
   sentIdsOf,
 } from "./submitted-request-events";
-import { readAll } from "./submitted-request-state";
+import { readAll, sinceOf } from "./submitted-request-state";
 
 // The send of a request's draft on his answer (`answerSubmittedRequest`, which hands it `sendDraft`, the one send): once, with
 // every check of its own, one `sent` or `send-failed` line. Nothing sends twice: only a `not sent:` (nothing went) opens
@@ -51,29 +51,6 @@ type Send = NonNullable<SubmittedRequestForOwner["send"]>;
 
 /** How often a send waiting its turn says so (`queued`): his phone's call never goes quiet. */
 const QUEUED_EVERY_MS = 10_000;
-
-/** The second a message blocked a send in (`SendFailed.wrote`), with what was read in it: seen. */
-const blockedAtOf = (l?: SendFailed): Cursor[] =>
-  l?.wrote
-    ? [{ at: l.wrote.at, id: l.wrote.id, sameSecond: l.wrote.sameSecond }]
-    : [];
-
-/**
- * Where "someone wrote since" counts from: the latest (`latestCursorOf`) of the card's own cursor (a copy's `since`,
- * his typed card's `seenUpTo`, else its ask) and each second a message blocked its send in. Never a `not sent:` line's
- * own instant: a message archived after the block but written before it still counts.
- */
-export const sinceOf = (
-  d: Pick<
-    SubmittedRequestForOwner,
-    "at" | "notSent" | "seenUpTo" | "since" | "voided"
-  >
-) =>
-  latestCursorOf([
-    d.since ?? d.seenUpTo ?? cursorAt(d.at),
-    ...blockedAtOf(d.notSent),
-    ...(d.voided ?? []).flatMap((v) => blockedAtOf(v.notSent)),
-  ]);
 
 /** Each chat's sends in turn, by `chatKeyOf` (in this process: the CLI never sends). */
 const inChat = oneAtATimePer();

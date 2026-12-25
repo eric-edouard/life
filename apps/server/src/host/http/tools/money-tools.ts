@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { readPaymentDays } from "../../../memory/reads/payments-read";
+import { readPaymentDays } from "../../../memory/reads/memory-holdings";
 import { payments } from "../../../payments/backend";
 import { readModelSpending } from "../../status/spending-read";
 import { connectorTool, Day } from "../mcp-tool";

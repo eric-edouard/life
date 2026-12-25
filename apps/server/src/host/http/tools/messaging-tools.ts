@@ -18,7 +18,7 @@ import {
   ChatSearchCursor,
   chatsNamedOf,
   searchChatIndex,
-} from "../../../memory/search/chat-search-index";
+} from "../../../memory/search/search";
 import { decode, encode } from "../../../memory/store/page-cursor";
 import { idPartsOfSource } from "../../../memory/units/sources";
 import { readChatVoiceNoteWords } from "../../../voice-server/voice-notes";

@@ -60,7 +60,7 @@ import { withWakingSenders } from "../../memory/people/read-waking-sender";
 import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { localDate } from "../../memory/time/zone-store";
-import { readUnitDays } from "../../memory/units/read-units";
+import { readUnitDays } from "../../memory/units/units";
 import type { MatterNow } from "../../records/matter-event";
 import {
   activeWaitsOfMatter,

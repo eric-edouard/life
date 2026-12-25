@@ -131,3 +131,28 @@ export function mapLinksOf(p: MapPlace): string[] {
     ? [`Google Maps: ${urls.google}`, `Apple Maps: ${urls.apple}`]
     : [];
 }
+
+export type { Planned } from "./appointments";
+export {
+  isAhead,
+  isAppointmentEvent,
+  isArrival,
+  plannedOf,
+  readAppointmentCalendar,
+  readAppointmentEvents,
+  readCalendarArrivals,
+  readDeletedFacts,
+  readStoredAppointments,
+} from "./appointments";
+export type { Meeting, PublishedMeeting } from "./arrival-appointments";
+export {
+  ARRIVAL_APPOINTMENT_DAYS,
+  arrivalIdOf,
+  isSameMeeting,
+  meetingTimeOf,
+  meetingTimingOf,
+  messageOfKey,
+  publishedMeetingOf,
+  readArrivalAppointments,
+  readArrivalEvidence,
+} from "./arrival-appointments";

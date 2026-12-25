@@ -15,13 +15,13 @@ import { readVoiceUnitsForPeople } from "../memory/index/memory-reads";
 import { pagedNow, YEARS } from "../memory/people/closeness";
 import { readPeopleStamp } from "../memory/people/people-stamp";
 import { readPeople } from "../memory/people/read-people";
-import { meContext } from "../memory/runs/model-context";
 import {
   begin,
   derivedRecordWriter,
   inBatches,
   inputsOf,
   isDue,
+  meContext,
   readsOf,
 } from "../memory/runs/run";
 import { MEMORY, pagePath } from "../memory/store/memory-paths";

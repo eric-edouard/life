@@ -10,13 +10,14 @@ import { refuseOutwardInCopy } from "../../core/replay";
 import { settings } from "../../core/settings";
 import type { Draft } from "../../memory/appointments/calendar-events";
 import { heldOf, reconcile } from "../../memory/appointments/calendar-events";
-import { described, readPastEvents } from "../../memory/reads/past-events";
 import {
-  isBeforeScreenWindow,
   SCREEN_OF,
+  described,
+  isBeforeScreenWindow,
+  readPastEvents,
   screenWindowStart,
   wantedScreen,
-} from "../../memory/reads/screen-blocks";
+} from "../../memory/reads/memory-holdings";
 import { dayNow } from "../../memory/time/zone-store";
 import { enabledSources } from "../../memory/units/sources";
 import { googleCalendar } from "./google-calendar";

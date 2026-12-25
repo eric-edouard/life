@@ -22,13 +22,13 @@ import { isHiddenUntilRedone } from "../memory/corrections/deletions";
 import { heardPersonOf, pagedNow } from "../memory/people/closeness";
 import type { HeldSummary } from "../memory/people/conversation-summaries";
 import { currentSummaries } from "../memory/people/conversation-summaries";
+import { readPeopleStamp } from "../memory/people/people-stamp";
 import {
   batchLines,
   charsOf,
   EXCHANGE_BATCH_CHARS,
   exchangesOf,
-} from "../memory/people/exchanges";
-import { readPeopleStamp } from "../memory/people/people-stamp";
+} from "../memory/people/read-people";
 import type { People } from "../memory/people/read-people";
 import type { Step } from "../memory/runs/run";
 import { begin, inBatches, inputsOf, readsOf } from "../memory/runs/run";

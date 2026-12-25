@@ -5,8 +5,8 @@ import type {
   MatterBatchItem,
 } from "../../memory/matters/matter-direct";
 import { sourceOfChannel } from "../../memory/matters/matter-subject";
-import type { ObserverReaders } from "../../memory/observer/matter-observer-readers";
-import { defaultObserverReaders } from "../../memory/observer/matter-observer-readers";
+import type { ObserverReaders } from "../../memory/observer/matter-sweep";
+import { defaultObserverReaders } from "../../memory/observer/matter-sweep";
 import type { FilterMatchFn } from "../../memory/observer/meaning-waits";
 import type { People } from "../../memory/people/read-people";
 import { chatRefOf } from "../../memory/refs/refs";

@@ -13,7 +13,7 @@ import {
   readMatterById,
   readOpenMatters,
 } from "../../memory/matters/matter-index-reads";
-import type { ObserverReaders } from "../../memory/observer/matter-observer-readers";
+import type { ObserverReaders } from "../../memory/observer/matter-sweep";
 import { sweepMatters } from "../../memory/observer/matter-sweep";
 
 // The memory CLI's matter looks (`bun life memory look-at`, `sweep-matters`): the sweep run by hand, on his Mac or a

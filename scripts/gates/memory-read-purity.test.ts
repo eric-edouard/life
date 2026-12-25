@@ -40,7 +40,7 @@ const MUTATIONS = new Set(
   )
 );
 const READER_FILE =
-  /\/(?:reads\/[^/]+|read-[^/]+|passages|changed-periods)\.ts$/u;
+  /\/(?:(?:reads|lookups)\/[^/]+|read-[^/]+|[^/]+-reads?|[^/]+-readers|passages|changed-periods)\.ts$/u;
 const MUTATING_SQL =
   /^\s*(?:insert|replace|update|delete|create|drop|alter)\s/iu;
 const NAMED_READERS = new Set(["readChangedPeriods", "readChatDirectory"]);
@@ -231,6 +231,14 @@ const OLD_SHAPES: [string, string][] = [
     "units/changed-periods.ts",
     "export const readChangedPeriods = (p) => ({ months: [], commit: (s) => p.commit(s) });",
   ],
+  [
+    "index/memory-reads.ts",
+    'export const readIndex = () => writeFileSync("x", "y");',
+  ],
+  [
+    "lookups/find-refs.ts",
+    'import { describeFiles } from "../units/message-files"; export const findRefs = () => describeFiles;',
+  ],
 ];
 const WRITER_MODULE: Source = {
   file: `${ROOT}memory/units/message-files.ts`,
@@ -253,7 +261,8 @@ describe("memory-reads-never-refresh-writes", (): void => {
         .flatMap((r: Writer): string[] => r.writers)
         .filter(
           (w: string): boolean =>
-            READER_FILE.test(w.split(":")[0] ?? "") ||
+            (w.startsWith("memory/") &&
+              READER_FILE.test(w.split(":")[0] ?? "")) ||
             NAMED_READERS.has(w.split(":")[1] ?? "")
         )
     ).toStrictEqual([]);

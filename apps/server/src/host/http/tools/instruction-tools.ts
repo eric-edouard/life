@@ -8,7 +8,7 @@ import {
   changeLearnedSkill,
   SkillChange,
 } from "../../../memory/observer/change-learned-skill";
-import { readInstructionsView } from "../../../memory/reads/instructions-view";
+import { readInstructionsView } from "../../../memory/reads/memory-holdings";
 import {
   readLearnedSkillsCatalog,
   readSkillDetail,

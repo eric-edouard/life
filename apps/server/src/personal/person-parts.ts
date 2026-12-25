@@ -4,12 +4,12 @@ import {
   pairCountsOf,
   readExchangeCounts,
 } from "../memory/people/exchange-counts";
-import { EXCHANGE_ENDS_AFTER } from "../memory/people/exchanges";
+import { EXCHANGE_ENDS_AFTER } from "../memory/people/read-people";
 import type {
   Dated,
   PartInputs,
   PersonalParts,
-} from "../memory/reads/read-person-page";
+} from "../memory/reads/memory-holdings";
 import {
   ending,
   evidenceRead,
@@ -17,7 +17,7 @@ import {
   paged,
   person,
   readOf,
-} from "../memory/reads/read-person-page";
+} from "../memory/reads/memory-holdings";
 import { dayNow, localDate } from "../memory/time/zone-store";
 import { monthsOf } from "../memory/time/zone-time";
 import { readOwnerName } from "../models/prompt-parts";

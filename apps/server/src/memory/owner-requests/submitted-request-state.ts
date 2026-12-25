@@ -1,7 +1,14 @@
 import type { z } from "zod";
 
 import { MIN } from "../../core/clock";
-import { isNewMessageDraft, isSendable } from "../asks/draft";
+import { refusalDetailOf } from "../../core/refused";
+import type { Cursor } from "../asks/draft";
+import {
+  cursorAt,
+  isNewMessageDraft,
+  isSendable,
+  latestCursorOf,
+} from "../asks/draft";
 import { adminNeedOf, eventOf } from "../asks/needs";
 import { chatKeyOf, isPending } from "./draft-contest";
 import type { CardStep } from "./draft-send-parts";
@@ -805,3 +812,44 @@ export function withOutcomeOf(
     schemaVersion: OWNER_REQUESTS_VERSION,
   });
 }
+
+/** The second a message blocked a send in (`SendFailed.wrote`), with what was read in it: seen. */
+const blockedAtOf = (l?: SendFailed): Cursor[] =>
+  l?.wrote
+    ? [{ at: l.wrote.at, id: l.wrote.id, sameSecond: l.wrote.sameSecond }]
+    : [];
+
+/**
+ * Where "someone wrote since" counts from: the latest (`latestCursorOf`) of the card's own cursor (a copy's `since`,
+ * his typed card's `seenUpTo`, else its ask) and each second a message blocked its send in. Never a `not sent:` line's
+ * own instant: a message archived after the block but written before it still counts.
+ */
+export const sinceOf = (
+  d: Pick<
+    SubmittedRequestForOwner,
+    "at" | "notSent" | "seenUpTo" | "since" | "voided"
+  >
+) =>
+  latestCursorOf([
+    d.since ?? d.seenUpTo ?? cursorAt(d.at),
+    ...blockedAtOf(d.notSent),
+    ...(d.voided ?? []).flatMap((v) => blockedAtOf(v.notSent)),
+  ]);
+
+/** What his last answer's failed send left, for the app: when, why, and whether another tap could work (not when the card's deadline passed before it ended); null when nothing is left. */
+export const notSentOf = (
+  d: Pick<SubmittedRequestForOwner, "deadline" | "notSent">,
+  n = d.notSent
+) =>
+  n
+    ? {
+        at: n.at,
+        canRetry: n.canRetry !== false && n.at < d.deadline,
+        // Its state already says not sent: the reason is the detail alone, which the app shows as is.
+        reason: refusalDetailOf(n.error),
+        // When, by whom, its words: never its read ids, which are the send cursor's alone.
+        wrote: n.wrote
+          ? { at: n.wrote.at, by: n.wrote.by, text: n.wrote.text }
+          : null,
+      }
+    : null;

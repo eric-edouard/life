@@ -34,10 +34,13 @@ import {
   readPlacesVisited,
 } from "../../../memory/people/read-people";
 import { readObservation } from "../../../memory/reads/changes";
-import { openById } from "../../../memory/reads/open-by-id";
-import { area } from "../../../memory/reads/read-area-page";
-import { DAY_SECTIONS, day } from "../../../memory/reads/read-day";
-import { offersOf } from "../../../memory/reads/read-person-page";
+import {
+  DAY_SECTIONS,
+  area,
+  day,
+  offersOf,
+  openById,
+} from "../../../memory/reads/memory-holdings";
 import { SubmittedRequestId } from "../../../memory/refs/ref-kinds";
 import {
   askDeepLinkOf,
@@ -45,7 +48,7 @@ import {
   deepLinkOf,
   parseRef,
 } from "../../../memory/refs/refs";
-import { openScreenWords } from "../../../memory/search/screen-words-read";
+import { openScreenWords } from "../../../memory/search/search";
 import { asData } from "../../../memory/units/unit-lines";
 import { personalParts } from "../../../personal/person-parts";
 import { situationDescriptionSuffix } from "../../../personal/personal-add-ons";

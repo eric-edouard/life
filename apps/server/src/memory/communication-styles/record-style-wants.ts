@@ -184,3 +184,6 @@ export async function readMailStyleNow(
       : { digest: style.digest },
   };
 }
+
+export type { StyleWant } from "./style-wants";
+export { STYLE_WANTS, WANT_KEPT, readStyleWants } from "./style-wants";

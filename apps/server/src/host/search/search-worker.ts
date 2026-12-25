@@ -1,9 +1,8 @@
 import { parentPort } from "node:worker_threads";
 
 import { errorOf } from "../../core/log-line";
-import { screenWordsFound } from "../../memory/search/screen-words-read";
 import type { SearchPhases } from "../../memory/search/search";
-import { search } from "../../memory/search/search";
+import { screenWordsFound, search } from "../../memory/search/search";
 import type { DayRange } from "../../memory/time/zone-time";
 import { situationReadingsNow } from "../../personal/personal-add-ons";
 import { loadPlugins } from "../../plugins/loader";

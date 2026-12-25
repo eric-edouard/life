@@ -10,7 +10,7 @@ import { locked } from "../../memory/store/memory-lock";
 import { localDate } from "../../memory/time/zone-store";
 import type { Window } from "../../memory/time/zone-time";
 import type { Evidence } from "../../memory/units/gather";
-import { prepareHistoricalZones } from "../../memory/units/historical-zones";
+import { prepareHistoricalZones } from "../../memory/units/gather";
 import { llmFor, readMemoryLoginStamp } from "../../models/llm";
 import { supervisedJob } from "../health/job-status";
 import { spendGuard } from "../health/spending";

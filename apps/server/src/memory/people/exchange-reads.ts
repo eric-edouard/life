@@ -3,7 +3,7 @@ import { MENTIONS_READ } from "../../records/model-analysis-result";
 import type { SourceEvent } from "../../records/source";
 import { chatGroups, eventKey } from "../../records/source";
 import { directoryPartiesOf } from "../identity/read-truth";
-import { begin, readsOf } from "../runs/run";
+import { readsOf } from "../runs/run";
 import { READ_REPLIES } from "../store/memory-paths";
 import { dayStart } from "../time/zone-store";
 import type { ChatDirectory } from "../units/changed-periods";
@@ -12,9 +12,8 @@ import { dayUnitId } from "../units/unit-ids";
 import type { WithPeople } from "./closeness";
 import { batchesOf, batchLines, exchangesOf, isFinished } from "./exchanges";
 import type { People } from "./read-people";
-import { hasReplyFor, READS, readReplyIndex } from "./read-replies";
+import { hasReplyFor, readReplyIndex } from "./read-replies";
 import type { Asked } from "./store-reply";
-import { makeReplies } from "./store-reply";
 
 // The exchange reads (docs/glossary.md): the mentions read of every finished exchange of a person's two-way one-to-one
 // chats, each reply stored by `memory/people/read-replies.ts`; the moves are worked out from it when read (`checkedMoves`),
@@ -103,15 +102,4 @@ export function readExchangeReadWork(
     }
   }
   return pending;
-}
-
-/** The night's exchange reads: what is due (`readExchangeReadWork`), asked and stored. A failure costs that call only. */
-export async function exchangeReads(pending: NonNullable<ExchangeReadWork>) {
-  const step = await begin("exchange-reads", "main", {
-    prompts: [READS.mentions.prompt],
-  });
-  return step.end({
-    calls: pending.length,
-    stored: (await makeReplies(pending, step)).stored,
-  });
 }

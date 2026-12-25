@@ -5,7 +5,7 @@ import { TEST } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
 import { sweepSendFiles } from "../../memory/owner-requests/requests-for-owner";
-import { writePersonPictures } from "../../memory/people/person-pictures";
+import { writePersonPictures } from "../../memory/people/mentions-writer";
 import {
   embedNew,
   embedderNow,

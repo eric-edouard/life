@@ -312,7 +312,7 @@ const SURFACE_LAYERS = ["host", "memory", "voice-server"];
 const SURFACE_LIST = "scripts/gates/public-surface.json";
 /** Maximum number of files `memory/` may expose in `public-surface.json`: can only shrink (`baselines.ts`). */
 const PUBLIC_SURFACE_CAPS = {
-  memory: 165,
+  memory: 132,
 };
 
 /**

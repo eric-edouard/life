@@ -4,7 +4,7 @@ import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
 import { log } from "../../core/log";
-import { notDone, refusalDetailOf } from "../../core/refused";
+import { notDone } from "../../core/refused";
 import { recordMatterControl } from "../matters/matter-controls";
 import { readMergedInto } from "../matters/matter-index-reads";
 import { localDate } from "../time/zone-store";
@@ -202,21 +202,3 @@ function withdrawAnswerInTurn(
   });
   return line;
 }
-
-/** What his last answer's failed send left, for the app: when, why, and whether another tap could work (not when the card's deadline passed before it ended); null when nothing is left. */
-export const notSentOf = (
-  d: Pick<SubmittedRequestForOwner, "deadline" | "notSent">,
-  n = d.notSent
-) =>
-  n
-    ? {
-        at: n.at,
-        canRetry: n.canRetry !== false && n.at < d.deadline,
-        // Its state already says not sent: the reason is the detail alone, which the app shows as is.
-        reason: refusalDetailOf(n.error),
-        // When, by whom, its words: never its read ids, which are the send cursor's alone.
-        wrote: n.wrote
-          ? { at: n.wrote.at, by: n.wrote.by, text: n.wrote.text }
-          : null,
-      }
-    : null;

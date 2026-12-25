@@ -6,6 +6,7 @@ import { writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { eventKey } from "../../records/source";
+import { begin } from "../runs/run";
 import { mentionsPath, READ_REPLIES } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
 import type { PeriodDeps } from "../units/changed-periods";
@@ -17,9 +18,11 @@ import {
   readPeriodEvents,
 } from "../units/changed-periods";
 import { prepareChangedPeriods } from "../units/period-writer";
+import type { ExchangeReadWork } from "./exchange-reads";
 import type { Mention } from "./mentions";
 import { MentionsFile, mentionsOf, monthsKept } from "./mentions";
 import { READS, readRepliesOfMonths } from "./read-replies";
+import { makeReplies } from "./store-reply";
 
 // The night's mentions (`mentions.ts`): the months that moved checked again and their files in Life's state rewritten whole.
 
@@ -116,3 +119,20 @@ export function writeMentions(deps?: PeriodDeps) {
     return { failed: 1, mentions: 0 };
   }
 }
+
+/** The night's exchange reads: what is due (`readExchangeReadWork`), asked and stored. A failure costs that call only. */
+export async function exchangeReads(pending: NonNullable<ExchangeReadWork>) {
+  const step = await begin("exchange-reads", "main", {
+    prompts: [READS.mentions.prompt],
+  });
+  return step.end({
+    calls: pending.length,
+    stored: (await makeReplies(pending, step)).stored,
+  });
+}
+
+export { closeness } from "./closeness-writer";
+export { writeContactPeople } from "./contact-people-writer";
+export { conversationSummaries } from "./conversation-summaries-writer";
+export { writeExchangeCounts } from "./exchange-counts-writer";
+export { writePersonPictures } from "./person-pictures";

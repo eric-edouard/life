@@ -6,7 +6,7 @@ import type { Deletions } from "../memory/corrections/deletions";
 import { deletedWordsOf } from "../memory/corrections/deletions";
 import type { People } from "../memory/people/read-people";
 import { voicePersonOf } from "../memory/people/read-people";
-import { paymentDayOf, paymentWordsOf } from "../memory/reads/payments-read";
+import { paymentDayOf, paymentWordsOf } from "../memory/reads/memory-holdings";
 import { localDate } from "../memory/time/zone-store";
 import { enabledSources } from "../memory/units/sources";
 import { transcripts } from "../memory/units/unit-words";

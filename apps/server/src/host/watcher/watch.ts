@@ -33,12 +33,12 @@ import {
   matterBookStampOf,
   readMatterBook,
 } from "../../memory/matters/matters";
-import { withdrawDraftsAnsweredInChat } from "../../memory/needs-owner/answered-himself";
+import { withdrawDraftsAnsweredInChat } from "../../memory/needs-owner/answer-owner-request";
 import {
   shownClipsForQueueOf,
   shownClipsOf,
-} from "../../memory/needs-owner/voice-owner-requests";
-import { runMatterArrival } from "../../memory/observer/matter-arrival";
+} from "../../memory/needs-owner/matter-list";
+import { runMatterArrival } from "../../memory/observer/matter-sweep";
 import { backfillOpenAskVisuals } from "../../memory/owner-requests/requests-for-owner";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import type { readPeople } from "../../memory/people/read-people";
