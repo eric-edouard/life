@@ -137,6 +137,7 @@ class LiveAnswer {
             is MainSessionLine.Status ->
                 if (progress == Stage.Sending || progress == Stage.Received) progress = if (line.isQueued) Stage.Queued else Stage.Received
             is MainSessionLine.Thinking -> { progress = Stage.Thinking; step = null }
+            is MainSessionLine.Compacting -> Unit
             is MainSessionLine.Step -> { progress = Stage.Thinking; step = line; startsRun = true; loadingBlock = null }
             is MainSessionLine.BlockLoading -> { loadingBlock = line.type; step = null }
             MainSessionLine.Block -> { startsRun = true; loadingBlock = null }

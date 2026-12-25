@@ -5,6 +5,12 @@ import android.content.Context
 import android.content.Intent
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
@@ -40,6 +46,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -246,10 +257,14 @@ private fun Answer(
         }
         val isWorking = app.thread.working?.id == entry.id
         if (isWorking || live?.isCutOff == true) {
-            BasicText(
-                live?.line ?: entry.progress?.let { step(it.verb, it.what) } ?: "Thinking…",
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(Brand.current.muted),
-            )
+            if (showsCompactingLine(isWorking = isWorking, isCompacting = app.thread.isCompacting, live = live)) {
+                CompactingLine()
+            } else {
+                BasicText(
+                    live?.line ?: entry.progress?.let { step(it.verb, it.what) } ?: "Thinking…",
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(Brand.current.muted),
+                )
+            }
         }
         if (live == null) {
             if (entry.answer.isNullOrBlank()) {
@@ -379,6 +394,45 @@ internal fun shareAnswerText(context: Context, words: String): Boolean {
 }
 
 private fun step(verb: String, what: String) = if (what.isEmpty()) verb else "$verb $what"
+
+internal fun showsCompactingLine(isWorking: Boolean, isCompacting: Boolean, live: LiveAnswer?): Boolean =
+    isWorking && isCompacting && live?.isCutOff != true &&
+        (live == null || live.stage == LiveAnswer.Stage.Thinking || live.stage == LiveAnswer.Stage.Received)
+
+@Composable
+private fun CompactingLine() {
+    val brand = Brand.current
+    val progress by rememberInfiniteTransition(label = "compactingShimmer").animateFloat(
+        initialValue = -0.3f,
+        targetValue = 1.3f,
+        animationSpec = infiniteRepeatable(tween(3_000, easing = LinearEasing), RepeatMode.Restart),
+        label = "shimmerProgress",
+    )
+    Row(
+        Modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val w = size.width.coerceAtLeast(1f)
+                val center = progress * w
+                val halfBand = 0.25f * w
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(brand.muted, brand.ink, brand.muted),
+                        startX = center - halfBand,
+                        endX = center + halfBand,
+                    ),
+                    blendMode = BlendMode.SrcIn,
+                )
+            },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_compact), contentDescription = null, modifier = Modifier.size(14.dp), tint = brand.muted)
+        BasicText("Compacting…", style = body(brand.muted))
+    }
+}
 
 private val LiveAnswer.line: String
     get() = when (stage) {

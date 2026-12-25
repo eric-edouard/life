@@ -952,7 +952,9 @@ private struct EntryView: View {
                 if showsThinking {
                     WorkingLine(
                         entry: entry, thread: thread,
-                        line: StepsLine(verb: live.step?.verb, what: live.step?.what ?? "", stage: live.stage)
+                        line: StepsLine(
+                            verb: live.step?.verb, what: live.step?.what ?? "", stage: live.stage,
+                            isCompacting: thread.isCompacting)
                     )
                     .appears(Motion.fade)
                 }
@@ -1042,7 +1044,8 @@ private struct EntryView: View {
                     WorkingLine(
                         entry: entry, thread: thread,
                         line: StepsLine(
-                            verb: entry.progress?.verb, what: entry.progress?.what ?? "", stage: .thinking)
+                            verb: entry.progress?.verb, what: entry.progress?.what ?? "", stage: .thinking,
+                            isCompacting: thread.isCompacting)
                     )
                     .appears(Motion.fade)
                     .frame(maxWidth: .infinity, alignment: .leading)
