@@ -88,11 +88,13 @@ class ComputerScreenView(
     var draw: (Heard) -> Boolean = { true }
 
     private var reading: Job? = null
+    private var retrySoon: Job? = null
     private var sending: Job? = null
     private var ackSoon: Job? = null
     private var clipboardRefresh: Job? = null
     private var view: String? = null
     private var batches = 0
+    private var startupAttempt = 0
     private val waiting = ArrayDeque<Input>()
     private var askedDisplay: Long? = null
     private var askedPhoneScreen: PhoneScreen? = null
@@ -107,6 +109,11 @@ class ComputerScreenView(
 
     /** Opens the stream, or reopens after an ending. */
     fun open() {
+        startupAttempt = 0
+        openStream()
+    }
+
+    private fun openStream() {
         stop()
         phase = Phase.Connecting
         val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -311,6 +318,7 @@ class ComputerScreenView(
             }
             is Heard.Format -> draw(heard)
             is Heard.Picture -> {
+                startupAttempt = 0
                 if (!draw(heard)) asksWhole = true
                 taken = heard.seq
                 acknowledgeSoon()
@@ -323,9 +331,25 @@ class ComputerScreenView(
                 notice = Notice(noticeCount, heard.message)
             }
             is Heard.Ended -> {
-                // Only an expired access token after frames were drawn reopens automatically (B128).
-                if (heard.why == Ending.Expired && taken != null) open()
-                else end(Phase.Ended(heard.why))
+                when {
+                    // Only an expired access token after frames were drawn reopens automatically (B128).
+                    heard.why == Ending.Expired && taken != null -> open()
+                    // Transient capture startup glitch before the first frame: stay calmly in Connecting and retry.
+                    heard.why == Ending.Failed && taken == null && startupAttempt < STARTUP_RETRIES -> {
+                        startupAttempt++
+                        val delayMillis = RETRY_AFTER_MILLIS * startupAttempt
+                        stop()
+                        phase = Phase.Connecting
+                        retrySoon = scope.launch {
+                            wait(delayMillis)
+                            if (phase == Phase.Connecting) {
+                                retrySoon = null
+                                openStream()
+                            }
+                        }
+                    }
+                    else -> end(Phase.Ended(heard.why))
+                }
             }
         }
     }
@@ -346,10 +370,12 @@ class ComputerScreenView(
 
     private fun stop() {
         reading?.cancel()
+        retrySoon?.cancel()
         sending?.cancel()
         ackSoon?.cancel()
         clipboardRefresh?.cancel()
         reading = null
+        retrySoon = null
         sending = null
         ackSoon = null
         clipboardRefresh = null
@@ -441,6 +467,7 @@ class ComputerScreenView(
         const val ACK_EVERY_MILLIS = 120L
         const val RETRY_AFTER_MILLIS = 400L
         const val TRIES = 3
+        const val STARTUP_RETRIES = 2
         const val MOST_INPUTS = 64
         const val LONGEST_TEXT = 2000
         const val MOST_WORDS = 4000

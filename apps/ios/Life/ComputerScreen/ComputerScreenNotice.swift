@@ -18,7 +18,7 @@ struct ComputerScreenNotice: View {
         VStack(spacing: Metrics.Spacing.l) {
             if phase == .connecting {
                 Spinner()
-                Text("Opening your computer…").font(.line).foregroundStyle(Palette.muted)
+                Text("Getting your computer ready…").font(.line).foregroundStyle(Palette.muted)
             } else {
                 let words = Self.words(phase)
                 VStack(spacing: Metrics.Spacing.s) {
