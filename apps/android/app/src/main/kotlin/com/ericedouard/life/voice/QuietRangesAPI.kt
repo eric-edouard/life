@@ -18,9 +18,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-/** Writes a padded quiet range to the paired voice server so out-loud playback is kept out of transcription. */
+/** Writes a padded quiet range to the paired voice server so out-loud playback or dictation is kept out of transcription. */
 fun interface QuietRangeWriter {
-    suspend fun write(id: String, span: QuietSpan, pairingId: String): Boolean
+    suspend fun write(id: String, span: QuietSpan, pairingId: String, source: String): Boolean
 }
 
 /**

@@ -139,7 +139,7 @@ class RecordingsTest {
         val playback = PlaybackStore(
             backend = backend,
             routes = routes,
-            quietWriter = { _, _, _ ->
+            quietWriter = { _, _, _, _ ->
                 events += "quietPost"
                 true
             },
@@ -645,7 +645,7 @@ class RecordingsTest {
         val playback = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(listOf(OutputPort(OutputPort.Kind.HEADPHONES))),
-            quietWriter = { _, _, _ -> true },
+            quietWriter = { _, _, _, _ -> true },
             pairingId = { pairingIdOf(pairingA) },
             scope = scope,
             sleepMs = { ms -> if (ms == 33L) tickGate.await() else CompletableDeferred<Unit>().await() },

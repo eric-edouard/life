@@ -21,6 +21,7 @@ class AdminRuns(
     private val scope: CoroutineScope,
     val passwords: MacPassword,
     private val stayAwake: () -> Unit = {},
+    private val onRefused: () -> Unit = {},
 ) {
     /** Per-card UI state for an admin approval form. Never stores the password. */
     data class Flow(
@@ -103,8 +104,10 @@ class AdminRuns(
                         when (approval.verdict) {
                             MacPassword.Verdict.Accepted ->
                                 change(card.ref, targetPairingId) { it.copy(isBusy = false, said = null, accepted = true) }
-                            MacPassword.Verdict.Refused ->
+                            MacPassword.Verdict.Refused -> {
+                                onRefused()
                                 change(card.ref, targetPairingId) { it.copy(isBusy = false, said = "$computer didn’t accept that password.") }
+                            }
                             MacPassword.Verdict.NotAsked ->
                                 change(card.ref, targetPairingId) { it.copy(isBusy = false, said = "macOS didn’t ask for the password, so nothing ran.") }
                         }

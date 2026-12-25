@@ -39,6 +39,7 @@ import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.title
+import com.ericedouard.life.unlock.UnlockPage
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.update.UpdateRow
 import kotlinx.coroutines.awaitCancellation
@@ -133,8 +134,10 @@ private fun Home(app: App) {
                 val line = when (area) {
                     SettingsArea.Pendant -> pendant.words
                     SettingsArea.Computer -> app.computerState.line(app.isLifeReached)
+                    SettingsArea.Automation -> automationHomeLine(view?.automation?.title, app.store.agents.work)
                     SettingsArea.AiUsage -> view?.let { AccountShare.line(app.shares(it)) ?: it.homeLine(area, model::shown) }
                     SettingsArea.Privacy -> view?.let { it.privacySummary(app.store.agents.view, isPushed, model::shown) ?: it.homeLine(area, model::shown) }
+                    SettingsArea.Security -> view?.let { "Logins and connected apps" }
                     else -> view?.homeLine(area, model::shown)
                 }
                 val isMarked = marked == area
@@ -172,6 +175,7 @@ internal suspend fun readHome(model: SettingsModel, updates: HostUpdates, agents
     model.refreshIntegrations()
     updates.refresh()
     agents?.refresh()
+    agents?.refreshWork()
 }
 
 /**
@@ -220,7 +224,13 @@ fun App.openSettings(opening: SettingsOpening) {
     }
     when (val sheet = opening.sheet) {
         is SettingsSheet.Detail -> pages.open(SettingDetailPage(sheet.title, sheet.keys))
-        is SettingsSheet.Own -> pages.open(if (sheet.key == BACKUP) BackupPage else SettingDetailPage(store.settingsModel.view?.setting(sheet.key)?.label.orEmpty(), listOf(sheet.key)))
+        is SettingsSheet.Own -> pages.open(
+            when (sheet.key) {
+                BACKUP -> BackupPage
+                SettingsMap.UNLOCK_FROM_PHONE -> UnlockPage
+                else -> SettingDetailPage(store.settingsModel.view?.setting(sheet.key)?.label.orEmpty(), listOf(sheet.key))
+            },
+        )
         null -> {}
     }
 }

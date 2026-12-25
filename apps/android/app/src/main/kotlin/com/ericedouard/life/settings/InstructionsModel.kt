@@ -36,8 +36,19 @@ class InstructionsModel(private val api: () -> LifeAPI?, private val scope: Coro
         fun isIn(view: InstructionsView): Boolean = when (change) {
             is InstructionChange.Remove -> view.line(change.id) == null
             is InstructionChange.Apply -> change.request.let { request ->
-                if (request.until == InstructionRequest.NOW) view.line(request.replaces.orEmpty()) == null
-                else view.inForce.any { it.id !in before && (it.said == request.said || it.text == request.text) }
+                val sc = request.skillChange
+                when {
+                    sc != null -> view.skill(sc.id)?.let { skill ->
+                        when (sc.kind) {
+                            InstructionsView.SkillChangeKind.Enabled -> skill.status == InstructionsView.LearnedSkillStatus.Active
+                            InstructionsView.SkillChangeKind.Disabled -> skill.status == InstructionsView.LearnedSkillStatus.Disabled
+                            InstructionsView.SkillChangeKind.Removed -> skill.status == InstructionsView.LearnedSkillStatus.Removed
+                            InstructionsView.SkillChangeKind.Edited -> sc.text == null || skill.text == sc.text
+                        }
+                    } == true
+                    request.until == InstructionRequest.NOW -> view.line(request.replaces.orEmpty()) == null
+                    else -> view.inForce.any { it.id !in before && (it.said == request.said || it.text == request.text) }
+                }
             }
         }
     }

@@ -140,6 +140,13 @@ public final class NetworkSignIn {
                 end?(.ok)
             }
         }
+        let perform: StreamingCall = self.call
+        let onStage: Status.SignInStageHandler = { [weak self] reported in
+            Task { @MainActor [weak self] in
+                guard let self, !self.isStopped, self.runGeneration == ownGeneration else { return }
+                self.stage = reported
+            }
+        }
         await BridgeSignInMachine.run(
             initial: first,
             config: .init(
@@ -165,13 +172,8 @@ public final class NetworkSignIn {
                     self.phase = self.ending(error)
                 }
             ),
-            send: { [weak self, call] request in
-                try await call(request) { reported in
-                    Task { @MainActor [weak self] in
-                        guard let self, !self.isStopped, self.runGeneration == ownGeneration else { return }
-                        self.stage = reported
-                    }
-                }
+            send: { request in
+                try await perform(request, onStage)
             }
         )
     }

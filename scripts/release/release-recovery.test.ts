@@ -59,6 +59,10 @@ describe("release-recovery", () => {
     const log = result.read("release.log");
     expect(log).toContain("Error: made-up mac compile failure");
     expect(result.read("mac.failed")).toBe(result.head);
+    const mails = result.calls
+      .split("\n")
+      .filter((line) => line.startsWith("resend emails send"));
+    expect(mails).toHaveLength(0);
   });
 
   it.concurrent("release-rollback-on-failed-probe: recovery verifies after a new image's health probe fails", async () => {

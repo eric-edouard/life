@@ -11,6 +11,7 @@ firebase-messaging = "26.0.3"
 coroutines = "1.11.0"
 serialization = "1.13.0"
 okhttp = "5.5.1"
+onnxruntime = "1.24.2"
 # The version Life's server and the iPhone speak: they move together.
 iroh = "1.2.0"
 # As iroh asks for it: its desktop half, for the tests.
@@ -52,6 +53,8 @@ commonmark-strikethrough = { module = "org.commonmark:commonmark-ext-gfm-striket
 commonmark-tables = { module = "org.commonmark:commonmark-ext-gfm-tables", version.ref = "commonmark" }
 commonmark-tasks = { module = "org.commonmark:commonmark-ext-task-list-items", version.ref = "commonmark" }
 iroh-android = { module = "computer.iroh:iroh-android", version.ref = "iroh" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
+onnxruntime-jvm = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = "onnxruntime" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 junit = { module = "junit:junit", version.ref = "junit" }
 androidx-test-junit = { module = "androidx.test.ext:junit", version.ref = "androidx-test-junit" }
