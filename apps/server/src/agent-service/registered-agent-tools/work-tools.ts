@@ -19,6 +19,7 @@ import { GoalText } from "../../records/matter";
 import { QuietLine } from "../../records/registered-agent";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import {
+  clearWatchOf,
   endAssignment,
   endStepsOfWork,
   replaceMatterWorkNotes,
@@ -151,6 +152,9 @@ export function workToolsOf(
             openCards: openCardsAtEndOf(s),
           });
         });
+        if (s.matter_id !== null) {
+          clearWatchOf(s.matter_id);
+        }
         return "Done.";
       },
       says: [

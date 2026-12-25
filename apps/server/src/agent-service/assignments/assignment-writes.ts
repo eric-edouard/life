@@ -636,9 +636,22 @@ export const clearEndedAssignmentWork = async (
   });
 };
 
-/** Clears matter `matterId`'s watch now: its worker works it no more. */
+/** Clears every active watch on matter `matterId` now: its worker works it no more. */
 export const clearWatchOf = (matterId: string): void => {
-  writeMatterWatch({ matter_id: matterId }, null, clock());
+  const matter = MatterId.safeParse(matterId);
+  if (!matter.success) {
+    return;
+  }
+  const canonical = readMergedInto()(matter.data);
+  const current = readMatterById(canonical);
+  const waitIds = Object.keys(current?.waits ?? {}).filter(
+    (k) => k !== "default"
+  );
+  const at = clock();
+  writeMatterWatch({ matter_id: canonical }, null, at);
+  for (const waitId of waitIds) {
+    writeMatterWatch({ matter_id: canonical }, null, at, { waitId });
+  }
 };
 
 /**

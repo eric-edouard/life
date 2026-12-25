@@ -6,6 +6,7 @@ import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { projectMatterLog } from "../../test-data/test-matters";
 import { register } from "../assignments/assignment-writes";
+import { agentToolRpcOf } from "../test-support/test-agent-service";
 import { setupOversight } from "../test-support/test-oversight";
 
 // #2749: a re-point moves its agent off a matter; the watch its worker set there is cleared once the move commits.
@@ -57,4 +58,61 @@ test("agent-service-re-point-clears-left-watch: a re-point clears the previous m
   });
   expect(r?.error).toBeNull();
   expect(watchOf(left)).toBeUndefined();
+});
+
+test("finish-assignment-clears-matter-watches: finishing a matter assignment clears default and named watches", async () => {
+  const matterId = "matter_00000000e74b";
+  const now = clock().toISOString();
+  appendMatterEvent({
+    at: now,
+    by: "owner",
+    goal: "Pay the hosting invoice",
+    kind: "opened",
+    matterId,
+    origin: "ask",
+    people: [],
+    primary: { at: now, ref: "msg:gmail|open-e74b" },
+    projects: [],
+  });
+  const agent = register(agentService, {
+    brief: "Test brief: hosting invoice",
+    folder,
+    matter: matterId,
+    runtime: "claude",
+  });
+  appendMatterEvent({
+    at: now,
+    by: "code",
+    kind: "watch",
+    matterId,
+    watch: {
+      ends: false,
+      expects: "Payment receipt",
+      triggers: [{ channels: ["gmail"], from_me: false }],
+    },
+  });
+  appendMatterEvent({
+    at: now,
+    by: "code",
+    kind: "watch",
+    matterId,
+    waitId: "receipt-check",
+    watch: {
+      ends: false,
+      expects: "Receipt follow-up",
+      triggers: [{ channels: ["imessage"], from_me: false }],
+    },
+  });
+  const before = projectMatterLog().matters.find((m) => m.id === matterId);
+  expect(before?.watch).toBeDefined();
+  expect(before?.waits?.["receipt-check"]).toBeDefined();
+
+  await agentToolRpcOf(agentService, "mcp", agent, {
+    method: "tools/call",
+    params: { arguments: { outcome: "Paid." }, name: "finish_assignment" },
+  });
+
+  const after = projectMatterLog().matters.find((m) => m.id === matterId);
+  expect(after?.watch).toBeUndefined();
+  expect(after?.waits?.["receipt-check"]).toBeUndefined();
 });
