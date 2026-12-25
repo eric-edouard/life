@@ -2492,12 +2492,15 @@ public final class LifeThread {
             let isWhitespaceOnly = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             // Preserve a pending visual-loading slot across whitespace-only chunks (e.g., blank line between
             // `life:visual:loading` and the opening fence); non-whitespace words mean server validation emitted
-            // plain fallback instead of a block, so remove the pending slot cleanly.
+            // plain fallback instead of a block, so remove the pending slot and start a fresh `.words` part
+            // rather than splicing into the prior `.words` part (which would re-fade settled intro words).
+            var droppedVisualLoading = false
             if answer.parts.last?.isVisualLoading == true {
                 if isWhitespaceOnly { return }
                 answer.parts.removeLast()
+                droppedVisualLoading = true
             }
-            let startsRun: Bool = answer.isPastStep && answer.words.last?.isEmpty == false
+            let startsRun: Bool = (answer.isPastStep && answer.words.last?.isEmpty == false) || droppedVisualLoading
             if answer.words.isEmpty || startsRun { answer.words.append("") }
             (answer.isPastStep, answer.step) = (false, nil)
             answer.words[answer.words.count - 1] += text

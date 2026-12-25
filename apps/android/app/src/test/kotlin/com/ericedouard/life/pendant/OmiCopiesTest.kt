@@ -67,6 +67,21 @@ class OmiCopiesTest {
         assertEquals(clock, store.status.value.omi.copiedAt)
         assertEquals("3.0.24", store.status.value.omi.firmware)
         assertNull("nothing was read", store.status.value.omi.battery)
+        assertEquals(0, store.status.value.emptyDrains)
+    }
+
+    @Test fun consecutiveZeroRecordDrainsIncrementEmptyDrainsUntilAudioArrives() = runBlocking {
+        val ring = omi(0)
+        repeat(3) {
+            ring.connect()
+            copies().copy(Device(ring)) {}
+            clock += 5 * 60_000L
+        }
+        assertEquals(3, store.status.value.emptyDrains)
+        ring.record(5)
+        ring.connect()
+        copies().copy(Device(ring)) {}
+        assertEquals(0, store.status.value.emptyDrains)
     }
 
     @Test fun aWatchedOmiIsAskedForItsBatteryAtMostOnceAMinute() = runBlocking {

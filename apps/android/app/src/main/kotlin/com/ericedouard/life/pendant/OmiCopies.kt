@@ -95,7 +95,7 @@ class OmiCopies(
         }
         settled()
         if (drained.records > 0) store.lastRecordAt = now()
-        store.change { it.copied(now()).copy(queued = outbox.count) }
+        store.change { it.copied(now(), drained.records).copy(queued = outbox.count) }
         upload(drained.records > 0)
         // The recordings are on their way: what follows can fail without holding one back.
         alerts.copied()

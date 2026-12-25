@@ -13,7 +13,7 @@ private func status(_ state: OwnerVoiceState, _ samples: Int? = nil, takesRecord
     #expect(Words.subtitle(status(.needed, 0)) == "Life doesn’t know your voice yet.")
     for unsaid in [nil, status(.busy, 0), status(.unavailable, 0), status(.unknown)] {
         #expect(Words.subtitle(unsaid) == "Life can’t tell yet if it knows your voice.")
-        #expect(Words.standing(unsaid, hasLooked: true).title == "Unknown")
+        #expect(Words.standing(unsaid, hasLooked: true).title == "Can’t check your voice right now")
         // The server sends 0 with these states: never a count.
         #expect(unsaid?.samples == nil)
     }

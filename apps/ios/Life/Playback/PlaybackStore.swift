@@ -184,7 +184,7 @@ final class PlaybackStore {
     }
 
     /// An exact seek: a word tapped plays from that word, and the words light from where the audio really starts.
-    private func seek(to seconds: Double) {
+    func seek(to seconds: Double) {
         position = seconds
         seekStart = seconds
         player.seek(

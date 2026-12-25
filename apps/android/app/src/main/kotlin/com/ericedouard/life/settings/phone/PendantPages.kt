@@ -163,7 +163,11 @@ internal fun PendantMoreRows(app: App, view: SettingsView) {
     SettingsRow(app, SettingsPath.OwnerVoice, "Hey Life", "Readiness, sound’s journey, and just heard")
     SettingsRow(
         app, SettingsPath.VoiceRecognition, "Voice recognition",
-        when (app.voice.status?.isConfirmed) { true -> "Knows your voice"; false -> "Not confirmed"; null -> null },
+        when (app.voice.status?.isConfirmed) {
+            true -> "Knows your voice"
+            false -> "Not confirmed"
+            null -> "Can’t check your voice right now"
+        },
     )
     val alerts = view.listed.filter { it.key in SettingsMap.pendantAlerts }
     if (alerts.isNotEmpty()) {
@@ -275,7 +279,11 @@ internal fun SpeechToTextRows(app: App, view: SettingsView) {
         }
         SettingsRow(
             app, SettingsPath.VoiceRecognition, "Voice recognition",
-            when (app.voice.status?.isConfirmed) { true -> "Knows your voice"; false -> "Not confirmed"; null -> null },
+            when (app.voice.status?.isConfirmed) {
+                true -> "Knows your voice"
+                false -> "Not confirmed"
+                null -> "Can’t check your voice right now"
+            },
         )
     }
     TeachVoiceForCallsOffer(app, view)
@@ -390,7 +398,7 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
         }
     }
     val status = voice.status
-    val canRecord = status?.isConfirmed != null && status.canRecord && activeVoicePairingId != null
+    val canRecord = status?.canRecord != false && activeVoicePairingId != null
     val sampleCount = status?.samples ?: 0
     val clipsLearned = status?.exemplars?.takeIf { status.isConfirmed != null }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -409,7 +417,7 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
         when (status.isConfirmed) {
             true -> "Your voice is confirmed"
             false -> "Your voice isn’t confirmed"
-            null -> "Your computer can’t check your voice now"
+            null -> "Can’t check your voice right now"
         },
         status.unknownLine ?: clipsLearned?.let { if (it == 1) "1 training clip" else "$it training clips" },
     )
@@ -421,7 +429,8 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
         ) {
             app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, activeVoicePairingId))
         }
-    } else if (status?.isConfirmed == null && !(status == null && voice.problem != null)) {
+    }
+    if (status?.isConfirmed == null && !(status == null && voice.problem != null)) {
         Pill("Check again", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
             scope.launch {
                 voice.readStatus()

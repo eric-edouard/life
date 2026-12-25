@@ -375,3 +375,27 @@ import Testing
     #expect(minted.countdownText(at: minted.expiresAt) == nil)
     #expect(minted.remainingSeconds(at: minted.expiresAt.addingTimeInterval(10)) == 0)
 }
+
+@Test func structuredSettingEditsPreserveConcurrentChangesAndInFlightTyping() {
+    // Case 1 (#4800): another client edits field `b` while the form edits field `a` — Save merges onto the fresh read.
+    let baseline: SettingValue = .record(["a": .string("oldA"), "b": .string("oldB")])
+    let draft: SettingValue = .record(["a": .string("newA"), "b": .string("oldB")])
+    let freshHeld: SettingValue = .record(["a": .string("oldA"), "b": .string("fromAgent"), "c": .string("added")])
+    #expect(
+        freshHeld.applyingEdits(from: baseline, to: draft)
+            == .record(["a": .string("newA"), "b": .string("fromAgent"), "c": .string("added")]))
+
+    // Case 2 (#4800): user keeps typing into `a` (and `d`) while Save is in flight; when the server's refresh arrives,
+    // re-applying the user's draft edits onto the incoming value preserves the in-flight typing.
+    let draftWhileSaving: SettingValue = .record(["a": .string("newerA"), "b": .string("oldB"), "d": .string("typed")])
+    let incomingAfterSave: SettingValue = .record(["a": .string("newA"), "b": .string("fromAgent")])
+    #expect(
+        incomingAfterSave.applyingEdits(from: baseline, to: draftWhileSaving)
+            == .record(["a": .string("newerA"), "b": .string("fromAgent"), "d": .string("typed")]))
+
+    // Deleting a field removes only that field while leaving sibling edits intact.
+    let draftDeleted: SettingValue = .record(["b": .string("oldB")])
+    #expect(
+        freshHeld.applyingEdits(from: baseline, to: draftDeleted)
+            == .record(["b": .string("fromAgent"), "c": .string("added")]))
+}

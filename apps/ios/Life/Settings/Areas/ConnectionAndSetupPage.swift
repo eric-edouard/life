@@ -251,7 +251,7 @@ private struct ComputerPlacePicture: View {
             PlaceTile(title: "Screen on your phone", words: "Tap and type", isOn: true) {
                 ComputerPlacePicture(what: .screen)
             }
-            PlaceTile(title: "Listens to calls", words: "People are not told", isOn: false) {
+            PlaceTile(title: "Call recording", words: "People are not told", isOn: false) {
                 ComputerPlacePicture(what: .calls)
             }
             PlaceTile(title: "Open at login", words: "Unknown") { ComputerPlacePicture(what: .login) }

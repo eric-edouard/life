@@ -4,6 +4,7 @@ import LifeNavigation
 import LifeReadState
 import LifeUI
 import LifeWire
+import ServerAPI
 import SwiftUI
 
 /// The pendant's named place: how Life knows voices and words, its light, its alerts, and what stands in for it.
@@ -57,7 +58,7 @@ private struct PendantMoreContent: View {
     @ViewBuilder private var tiles: some View {
         PlaceTile(
             title: "Voice recognition",
-            words: knowsVoice.map { $0 ? "Knows your voice" : "Not confirmed" } ?? "Unknown",
+            words: knowsVoice.map { $0 ? "Knows your voice" : "Not confirmed" } ?? VoiceRecognitionWords.cantCheck,
             zooming: { door.openSettings(.voiceRecognition, zoom: .from($0)) }
         ) { PendantPlacePicture(what: .voice(isKnown: knowsVoice == true)) }
         if let view = settings.value {

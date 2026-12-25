@@ -39,6 +39,7 @@ struct LiveSettingEditor: View {
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var failure: String?
     @State private var added = ""
+    @State private var baseline: SettingValue = .null
     @State private var draft: SettingValue = .null
 
     var body: some View {
@@ -58,9 +59,16 @@ struct LiveSettingEditor: View {
             if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
         }
         .disabled(reachability.isOutOfReach || setting.isUnavailable)
-        .onAppear { draft = setting.value == .null ? setting.editor?.emptyValue ?? .null : setting.value }
+        .onAppear {
+            let initial = setting.value == .null ? setting.editor?.emptyValue ?? .null : setting.value
+            baseline = initial
+            draft = initial
+        }
         .onChange(of: setting.value) {
-            draft = setting.value == .null ? setting.editor?.emptyValue ?? .null : setting.value
+            let incoming = setting.value == .null ? setting.editor?.emptyValue ?? .null : setting.value
+            // Preserve any edits typed while a save or background refresh was in flight.
+            draft = incoming.applyingEdits(from: baseline, to: draft)
+            baseline = incoming
         }
     }
 
@@ -108,7 +116,11 @@ struct LiveSettingEditor: View {
         case .page:
             if let editor = setting.editor {
                 StructuredSettingEditor(editor: editor, value: $draft)
-                Button(GlanceCopy.save) { change(draft) }.buttonStyle(.pill(.filled))
+                Button(GlanceCopy.save) {
+                    let savedBaseline = baseline
+                    let savedDraft = draft
+                    edit { held in held.applyingEdits(from: savedBaseline, to: savedDraft) }
+                }.buttonStyle(.pill(.filled))
             } else {
                 Row(title: setting.words(setting.value) ?? SettingRow.notSet) { EmptyView() }
             }

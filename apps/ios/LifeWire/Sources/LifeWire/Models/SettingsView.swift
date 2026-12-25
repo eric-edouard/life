@@ -57,6 +57,30 @@ public enum SettingValue: Codable, Hashable, Sendable {
         parts[part] = value
         return .record(parts)
     }
+
+    /// Applies only the fields changed between `baseline` and `draft` onto `self`, preserving concurrent edits to
+    /// untouched fields on `self` (and recursing into nested records).
+    public func applyingEdits(from baseline: SettingValue, to draft: SettingValue) -> SettingValue {
+        if draft == baseline { return self }
+        guard case .record(let draftParts) = draft else { return draft }
+        let baseParts: [String: SettingValue] = if case .record(let parts) = baseline { parts } else { [:] }
+        var heldParts: [String: SettingValue] = if case .record(let parts) = self { parts } else { [:] }
+        for key in Set(baseParts.keys).union(draftParts.keys) {
+            let oldValue = baseParts[key]
+            let newValue = draftParts[key]
+            guard oldValue != newValue else { continue }
+            if let newValue {
+                if let heldValue = heldParts[key] {
+                    heldParts[key] = heldValue.applyingEdits(from: oldValue ?? .null, to: newValue)
+                } else {
+                    heldParts[key] = newValue
+                }
+            } else {
+                heldParts.removeValue(forKey: key)
+            }
+        }
+        return .record(heldParts)
+    }
 }
 
 /// How the screen draws a setting (`controlOf` on Life's side): decided there from its definition, so a new setting

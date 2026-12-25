@@ -569,8 +569,9 @@
         }
 
         /// A height reported at another width or text size is no longer this row's.
-        public mutating func dropHeldHeight() {
+        public mutating func dropHeldHeight(hasCachedHeight: Bool = false) {
             heldHeight = nil
+            hasMeasuredHeight = hasCachedHeight
         }
 
         /// Records that WebKit finished navigation and GPU tile commit. Reveals the visual once a height is known.
@@ -597,6 +598,7 @@
             crashCount += 1
             if crashCount <= 1 {
                 hasFinishedNavigation = false
+                hasMeasuredHeight = false
                 hasPainted = false
                 heldHeight = nil
                 reloadGeneration += 1

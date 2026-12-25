@@ -271,7 +271,7 @@ private struct VoicePicture: View {
         }
     }
 
-    private var canRecord: Bool { !isAway && status?.isConfirmed != nil && status?.canRecord == true }
+    private var canRecord: Bool { !isAway && status?.canRecord != false }
 
     private func hear(_ clip: OwnerVoiceCandidate) {
         guard let source = clip.source, !clipPlay.isLoading else { return }
@@ -444,14 +444,15 @@ private struct VoiceChoices: View {
         }
     }
 
-    private var canRecord: Bool { status?.isConfirmed != nil && status?.canRecord == true }
+    private var canRecord: Bool { status?.canRecord != false }
 
     @ViewBuilder private var action: some View {
         if canRecord {
-            let isFirst = (status?.samples ?? 1) == 0
+            let isFirst = (status?.samples ?? 0) == 0
             Button(isFirst ? "Record your voice" : "Record another sample", action: actions.record)
                 .buttonStyle(.pill(isFirst ? .filled : .quiet)).disabled(isAway)
-        } else if !isReading, status?.isConfirmed == nil {
+        }
+        if !isReading, status?.isConfirmed == nil {
             Button("Check again", action: actions.readAgain).buttonStyle(.pill(.quiet))
         }
     }
