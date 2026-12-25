@@ -83,10 +83,8 @@ export function startMacLinkOnceKeyed() {
     if (!existsSync(SECRETS.macLinkKey)) {
       return false;
     }
-    startMacLink().catch((e: unknown) =>
-      console.error(
-        `Life: the Mac link is off: ${e instanceof Error ? e.message : String(e)}`
-      )
+    startMacLink().catch((error: unknown) =>
+      log("run.error", { ...errorOf(error), step: "mac-link.start" })
     );
     return true;
   };
