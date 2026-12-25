@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { digest } from "./hash";
+import { USER_PORT_OFFSET } from "./platform";
 
 // Search by meaning's model, for the voice server's voice and Life's memory alike: EmbeddingGemma-300M (Q8), run on the Mac by
 // llama.cpp's server, voice's `embedder` (`host/processes/voice.ts`, a launchd job). Chosen on 5 Nov 2026 against OpenAI's
@@ -106,7 +107,7 @@ const vectorsOf = (json: unknown) =>
  * Where voice runs the embedder, on this Mac only (`embedderArgsOf`, `host/processes/voice.ts`, takes its port from here): the one
  * address the voice server's search and Life's memory both embed at, so no text leaves the Mac.
  */
-export const EMBEDDER_URL = "http://127.0.0.1:47615";
+export const EMBEDDER_URL = `http://127.0.0.1:${47_615 + USER_PORT_OFFSET}`;
 
 /** How long a query's one text may take: a search waits on it, and falls back to words alone past it. */
 const QUERY_TIMEOUT_MS = 5000;

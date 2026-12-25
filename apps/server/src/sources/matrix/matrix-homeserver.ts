@@ -7,7 +7,11 @@ import { z } from "zod";
 
 import { keptReader } from "../../core/file-read-cache";
 import { parseJsonWith } from "../../core/json";
-import { canDeleteOpenFiles, MACHINE_DIR } from "../../core/platform";
+import {
+  canDeleteOpenFiles,
+  MACHINE_DIR,
+  USER_PORT_OFFSET,
+} from "../../core/platform";
 import { SECRETS } from "../../core/secret";
 import type { StoreShape } from "../../core/sqlite";
 import {
@@ -53,7 +57,7 @@ export const configOf = (bridge: string) =>
     provisioning?: { shared_secret?: string };
   };
 /** The homeserver's address on this Mac. */
-export const HOMESERVER_URL = "http://127.0.0.1:8008";
+export const HOMESERVER_URL = `http://127.0.0.1:${8008 + USER_PORT_OFFSET}`;
 
 const matrixAccountSchema = z.object({
   password: z.string().optional(),

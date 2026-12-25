@@ -6,13 +6,14 @@ import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
+import { USER_PORT_OFFSET } from "../../core/platform";
 import { secretOf } from "../../voice-server/voice-server-call";
 
 // What installing the speech service shares on both hosts: a download's line, and the small file that says how far it
 // is, so any process can tell (`voice-recognition.ts`). `home` is the service's own folder (`voice/identity`).
 
 /** Local speech and speaker recognition share one loopback service. */
-const IDENTITY_PORT = 47_614;
+const IDENTITY_PORT = 47_614 + USER_PORT_OFFSET;
 export const IDENTITY_URL = `http://127.0.0.1:${IDENTITY_PORT}`;
 
 /**
