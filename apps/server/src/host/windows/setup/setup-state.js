@@ -539,6 +539,21 @@ export function notePhoneOnPairStep(app) {
 }
 
 /**
+ * Whether a pendant is actually paired in the live integrations list (`S.ints`), matching `tray.ts` and Mac's `Integration.isPendantPaired`.
+ * @param {readonly { id?: string, state?: string, requirements?: readonly { kind?: string, what?: string, done?: boolean }[] }[] | null | undefined} ints
+ */
+export function hasPairedPendantIn(ints) {
+  const pendant = (ints ?? []).find((i) => i.id === "pendant");
+  if (!pendant || pendant.state === "off") {
+    return false;
+  }
+  const req = (pendant.requirements ?? []).find(
+    (r) => r.kind === "device" && r.what === "pendant"
+  );
+  return req ? req.done !== false : true;
+}
+
+/**
  * The pair step entered, with `/app`'s last answer: none yet notes nothing, and its first answer on this step does
  * (`notePhoneOnPairStep`, #3742).
  * @param {{ phonePaired?: boolean } | null} app

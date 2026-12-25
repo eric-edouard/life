@@ -12,6 +12,7 @@ import {
 import {
   aiCommand,
   aiPicks,
+  hasPairedPendantIn,
   LANGS,
   live,
   nextStep,
@@ -1006,6 +1007,37 @@ describe("languages this PC doesn't cover", () => {
     over({ isCloudForOthers: true, langs: { English: true } });
     expect(speechScopeOf(S)).toBe("local");
     expect(ui.langs()).not.toContain('data-speech="hybrid"');
+  });
+
+  test("hasPairedPendantIn distinguishes paired vs unpaired pendant in S.ints", () => {
+    expect(hasPairedPendantIn([])).toBe(false);
+    expect(
+      hasPairedPendantIn([
+        {
+          id: "pendant",
+          requirements: [{ done: false, kind: "device", what: "pendant" }],
+          state: "connecting",
+        },
+      ])
+    ).toBe(false);
+    expect(
+      hasPairedPendantIn([
+        {
+          id: "pendant",
+          requirements: [{ done: true, kind: "device", what: "pendant" }],
+          state: "working",
+        },
+      ])
+    ).toBe(true);
+    expect(
+      hasPairedPendantIn([
+        {
+          id: "pendant",
+          requirements: [{ done: true, kind: "device", what: "pendant" }],
+          state: "off",
+        },
+      ])
+    ).toBe(false);
   });
 });
 

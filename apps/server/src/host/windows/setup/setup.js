@@ -31,6 +31,7 @@ import {
   enterPair,
   FAR,
   hasEnabledSources,
+  hasPairedPendantIn,
   integrationWithId,
   isAlone,
   isAnswerOff,
@@ -371,6 +372,7 @@ const stepContext = {
   aiPicks,
   FAR,
   hasEnabledSources,
+  hasPairedPendantIn,
   integrationWithId,
   LANGS,
   phoneOriginProblem,
@@ -811,7 +813,7 @@ async function startVoice() {
     }
   }
   // Only offer voice training when a pendant is paired or computer calls are enabled.
-  if (S.app?.showTeachVoice === true || S.steps?.pendant?.state === "done") {
+  if (S.app?.showTeachVoice === true || hasPairedPendantIn(S.ints)) {
     await offerVoiceOr(() => go(1));
   } else {
     go(1);

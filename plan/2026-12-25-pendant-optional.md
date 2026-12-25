@@ -1,9 +1,9 @@
-# Pendant-first, pendant-optional [REVIEWING]
+# Pendant-first, pendant-optional [DONE]
 
 Created: 2026-12-25
 Updated: 2026-12-25
 Branch: t3/pendant-free-life-experience
-PRs: pending
+PRs: https://github.com/eric-edouard/life/pull/5807
 
 ## Objective
 
