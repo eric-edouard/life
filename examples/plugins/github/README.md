@@ -4,7 +4,7 @@ A zero-dependency Life plugin (`id: "github-example"`, distinct from Life's buil
 
 ## Prerequisites
 
-- [GitHub CLI (`gh`)](https://cli.github.com/) installed and authenticated (`gh auth login`), or `GH_TOKEN` set in the environment.
+- [GitHub CLI (`gh`)](https://cli.github.com/) installed and authenticated (`gh auth login`), or `GH_TOKEN` stored via `bun life plugin secret set github-example GH_TOKEN --stdin` (or set in the environment).
 
 ## Quick start
 
@@ -12,15 +12,18 @@ A zero-dependency Life plugin (`id: "github-example"`, distinct from Life's buil
 # Install and enable immediately (omit --yes to send a phone approval card instead)
 bun life plugin install examples/plugins/github --yes
 
+# Optional: store GH_TOKEN privately in SECRET_DIRS.pluginSecrets (excluded from backups)
+bun life plugin secret set github-example GH_TOKEN --stdin
+
 # Check installed status and declared permissions
 bun life plugin status
 
-# Configure declarative settings (also editable in Settings -> Developer)
+# Configure declarative settings (also editable in Settings -> Plugins, alongside _enabled and _chats)
 bun life settings set plugin.github-example.repo octocat/hello-world --said "set default GitHub repo"
 bun life settings set plugin.github-example.maxItems 20 --said "set GitHub maxItems"
 bun life settings set plugin.github-example.includeRead false --said "set GitHub includeRead"
 
-# Remove the plugin and its persisted settings/data
+# Remove the plugin and its persisted settings/data (secrets are removed automatically)
 bun life plugin remove github-example --purge-data
 ```
 

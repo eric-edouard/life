@@ -90,7 +90,7 @@ internal fun parseHexArgb(raw: String): Long? {
 
 /** Maps a server-sent plugin `symbol` name to a bundled Android vector drawable, or null when unmapped. */
 fun pluginSymbolDrawable(raw: String?): Int? = when (raw?.trim()) {
-    "doc", "doc.text", "doc.plaintext", "note.text", "folder" -> R.drawable.ic_doc
+    "doc", "doc.text", "doc.plaintext", "note.text", "folder", "creditcard" -> R.drawable.ic_doc
     "mail", "envelope", "envelope.fill" -> R.drawable.ic_mail
     "chat", "bubble", "bubble.left", "message" -> R.drawable.ic_chat
     "phone" -> R.drawable.ic_phone
@@ -98,15 +98,20 @@ fun pluginSymbolDrawable(raw: String?): Int? = when (raw?.trim()) {
     "clock" -> R.drawable.ic_clock
     "wave", "waveform" -> R.drawable.ic_wave
     "camera" -> R.drawable.ic_camera
-    "lock" -> R.drawable.ic_lock
+    "lock", "shield" -> R.drawable.ic_lock
     "pencil" -> R.drawable.ic_pencil
     "photo" -> R.drawable.ic_photo
     "mic" -> R.drawable.ic_mic
-    "computer", "mac", "macbook", "desktopcomputer" -> R.drawable.ic_computer
+    "computer", "mac", "macbook", "desktopcomputer", "chevron.left.forwardslash.chevron.right" -> R.drawable.ic_computer
     "settings", "gear", "gearshape" -> R.drawable.ic_settings
     "search", "magnifyingglass" -> R.drawable.ic_search
     "archive", "archivebox" -> R.drawable.ic_archive
     "sparkles" -> R.drawable.ic_sparkle
+    "bell" -> R.drawable.ic_mark
+    "link", "globe" -> R.drawable.ic_open
+    "tag" -> R.drawable.ic_pinned
+    "exclamationmark.triangle" -> R.drawable.ic_stop
+    "checkmark.seal" -> R.drawable.ic_tick
     else -> null
 }
 

@@ -6,12 +6,14 @@ import { join } from "node:path";
 import type { PluginSettingField } from "./contract";
 import { PluginManifest, PluginSettingFieldSchema } from "./contract";
 import {
-  preparePluginSettingChange,
   listPluginSettingRows,
   pluginSettingsPath,
+  preparePluginSettingChange,
+  readPluginAllowedChats,
   readPluginSettings,
   writePluginSetting,
 } from "./plugin-settings";
+import { setPluginEnabled, setPluginPendingApproval } from "./plugin-state";
 
 const createdDirs: string[] = [];
 
@@ -202,6 +204,41 @@ describe("plugin-settings read/write/reset & row projection", () => {
     const rows = listPluginSettingRows(pluginsDir, dataRoot);
     expect(rows).toEqual([
       {
+        caption: "Installed plugin.",
+        control: { kind: "switch" },
+        default: true,
+        info: {
+          default: "true",
+          effect: "Enables or disables this plugin.",
+          title: "Acme",
+          what: "Installed plugin.",
+        },
+        isChanged: false,
+        key: "plugin.acme._enabled",
+        label: "Acme",
+        rules: ["typed"],
+        section: "plugins",
+        value: true,
+      },
+      {
+        caption: "Comma-separated chat refs (blank for all chats)",
+        control: { kind: "text" },
+        default: null,
+        info: {
+          default: "all chats",
+          effect:
+            "Restricts message reads and message.received events to these chats.",
+          title: "Acme: Allowed chats",
+          what: "Comma-separated chat refs (blank for all chats)",
+        },
+        isChanged: false,
+        key: "plugin.acme._chats",
+        label: "Acme: Allowed chats",
+        rules: ["typed"],
+        section: "plugins",
+        value: null,
+      },
+      {
         caption: "Enable background sync.",
         control: { kind: "switch" },
         default: true,
@@ -215,7 +252,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
         key: "plugin.acme.autoSync",
         label: "Acme: Auto sync",
         rules: ["typed"],
-        section: "developer",
+        section: "plugins",
         value: true,
       },
       {
@@ -231,7 +268,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
         key: "plugin.acme.maxItems",
         label: "Acme: Max items",
         rules: ["typed"],
-        section: "developer",
+        section: "plugins",
         value: 10,
       },
       {
@@ -251,7 +288,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
         key: "plugin.acme.mode",
         label: "Acme: Mode",
         rules: ["typed"],
-        section: "developer",
+        section: "plugins",
         value: "fast",
       },
       {
@@ -267,7 +304,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
         key: "plugin.acme.endpoint",
         label: "Acme: Endpoint",
         rules: ["typed"],
-        section: "developer",
+        section: "plugins",
         value: null,
       },
     ]);
@@ -300,5 +337,156 @@ describe("plugin-settings read/write/reset & row projection", () => {
         dataRoot
       )
     ).toThrow(/no setting/);
+  });
+
+  test("includes disabled and settings-less plugins, manages _enabled/_chats, and refuses enabling while pendingApproval", () => {
+    const pluginsDir = makeTempDir();
+    const dataRoot = makeTempDir();
+
+    // Plugin with no manifest settings, disabled.
+    const bareDir = join(pluginsDir, "bare");
+    mkdirSync(bareDir, { recursive: true });
+    writeFileSync(
+      join(bareDir, "plugin.json"),
+      JSON.stringify({
+        capabilities: ["events", "annotations"],
+        entry: "index.mjs",
+        id: "bare",
+        name: "Bare Plugin",
+      })
+    );
+    writeFileSync(join(bareDir, "index.mjs"), "export default {};\n");
+    setPluginEnabled("bare", false, pluginsDir);
+
+    // Plugin pending approval.
+    const pendingDir = join(pluginsDir, "pending-one");
+    mkdirSync(pendingDir, { recursive: true });
+    writeFileSync(
+      join(pendingDir, "plugin.json"),
+      JSON.stringify({
+        capabilities: ["actions"],
+        entry: "index.mjs",
+        id: "pending-one",
+        name: "Pending One",
+      })
+    );
+    writeFileSync(join(pendingDir, "index.mjs"), "export default {};\n");
+    setPluginPendingApproval(
+      "pending-one",
+      "req_123",
+      "2026-12-26T00:00:00Z",
+      pluginsDir
+    );
+
+    const rows = listPluginSettingRows(pluginsDir, dataRoot);
+    const bareEnabled = rows.find((r) => r.key === "plugin.bare._enabled");
+    expect(bareEnabled?.value).toBe(false);
+    expect(bareEnabled?.isChanged).toBe(true);
+    expect(bareEnabled?.caption).toBe("events, annotations · disabled");
+
+    const pendingEnabled = rows.find(
+      (r) => r.key === "plugin.pending-one._enabled"
+    );
+    expect(pendingEnabled?.value).toBe(false);
+    expect(pendingEnabled?.caption).toBe("actions · pending approval");
+
+    // Disabled plugin can update _chats and be re-enabled via _enabled.
+    expect(
+      preparePluginSettingChange(
+        "plugin.bare._chats",
+        " wa:1 , tg:2, wa:1 ",
+        pluginsDir,
+        dataRoot
+      ).commit()
+    ).toEqual({
+      after: "wa:1, tg:2",
+      before: null,
+      default: null,
+      label: "Bare Plugin: Allowed chats",
+    });
+    expect(readPluginAllowedChats("bare", dataRoot)).toEqual(["wa:1", "tg:2"]);
+    expect(
+      listPluginSettingRows(pluginsDir, dataRoot).find(
+        (r) => r.key === "plugin.bare._chats"
+      )?.value
+    ).toBe("wa:1, tg:2");
+
+    // Clearing _chats via blank string or null restores unrestricted (null).
+    expect(
+      preparePluginSettingChange(
+        "plugin.bare._chats",
+        "   ",
+        pluginsDir,
+        dataRoot
+      ).commit()
+    ).toEqual({
+      after: null,
+      before: "wa:1, tg:2",
+      default: null,
+      label: "Bare Plugin: Allowed chats",
+    });
+    expect(readPluginAllowedChats("bare", dataRoot)).toBeNull();
+
+    // Enabling a normal disabled plugin succeeds.
+    expect(
+      preparePluginSettingChange(
+        "plugin.bare._enabled",
+        true,
+        pluginsDir,
+        dataRoot
+      ).commit()
+    ).toEqual({
+      after: true,
+      before: false,
+      default: true,
+      label: "Bare Plugin",
+    });
+    expect(
+      listPluginSettingRows(pluginsDir, dataRoot).find(
+        (r) => r.key === "plugin.bare._enabled"
+      )?.caption
+    ).toBe("events, annotations");
+
+    // Strictly refuses changing _enabled on a plugin that is pendingApproval (true, false, or null reset)
+    // so setting false cannot strip pendingApproval and unlock a subsequent enable.
+    expect(() =>
+      preparePluginSettingChange(
+        "plugin.pending-one._enabled",
+        false,
+        pluginsDir,
+        dataRoot
+      )
+    ).toThrow(/pending approval.*bun life plugin enable pending-one --yes/);
+
+    expect(() =>
+      preparePluginSettingChange(
+        "plugin.pending-one._enabled",
+        true,
+        pluginsDir,
+        dataRoot
+      )
+    ).toThrow(/pending approval.*bun life plugin enable pending-one --yes/);
+
+    expect(() =>
+      preparePluginSettingChange(
+        "plugin.pending-one._enabled",
+        null,
+        pluginsDir,
+        dataRoot
+      )
+    ).toThrow(/pending approval.*bun life plugin enable pending-one --yes/);
+
+    // Invalid types for built-in rows are rejected.
+    expect(() =>
+      preparePluginSettingChange(
+        "plugin.bare._enabled",
+        "yes",
+        pluginsDir,
+        dataRoot
+      )
+    ).toThrow(/expects a boolean/);
+    expect(() =>
+      preparePluginSettingChange("plugin.bare._chats", 42, pluginsDir, dataRoot)
+    ).toThrow(/expects a string/);
   });
 });

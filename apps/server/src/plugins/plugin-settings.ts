@@ -4,9 +4,14 @@ import { readJsonIfThere, writeJson } from "../core/files";
 import { pathInside } from "../core/path-inside";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { PluginId } from "../core/plugin-id";
+import { notDone } from "../core/refused";
 import { isObject } from "../core/settings-schema";
 import type { PluginSettingField } from "./contract";
-import { listInstalledPlugins } from "./plugin-state";
+import {
+  type InstalledPluginInfo,
+  listInstalledPlugins,
+  setPluginEnabled,
+} from "./plugin-state";
 
 const defaultDataRoot = (): string => join(LIFE_STATE_DIR, "plugin-data");
 
@@ -159,7 +164,7 @@ export interface PluginSettingRow {
   key: string;
   label: string;
   rules: readonly ["typed"];
-  section: "developer";
+  section: "plugins";
   value: boolean | number | string | null;
 }
 
@@ -172,24 +177,116 @@ function controlForField(
   return { kind: "text" };
 }
 
-/** Returns wire-compatible Settings rows for all enabled installed plugins declaring `settings`. */
+function enabledCaptionOf(plugin: InstalledPluginInfo): string {
+  const parts: string[] = [];
+  if (plugin.capabilities && plugin.capabilities.length > 0) {
+    parts.push(plugin.capabilities.join(", "));
+  }
+  if (plugin.pendingApproval === true) {
+    parts.push("pending approval");
+  } else if (!plugin.enabled) {
+    parts.push("disabled");
+  }
+  return parts.length > 0 ? parts.join(" · ") : "Installed plugin.";
+}
+
+function normalizeAllowedChats(raw: string | null): string | null {
+  if (raw === null) return null;
+  const unique = [
+    ...new Set(
+      raw
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0)
+    ),
+  ];
+  return unique.length > 0 ? unique.join(", ") : null;
+}
+
+function writePluginAllowedChats(
+  id: string,
+  value: string | null,
+  dataRoot: string,
+  label: string
+): {
+  after: string | null;
+  before: string | null;
+  default: null;
+  label: string;
+} {
+  const path = pluginSettingsPath(id, dataRoot);
+  const beforeChats = readPluginAllowedChats(id, dataRoot);
+  const before = beforeChats ? beforeChats.join(", ") : null;
+  const after = normalizeAllowedChats(value);
+  const stored = readStoredObject(path);
+  const nextStored =
+    after === null
+      ? Object.fromEntries(
+          Object.entries(stored).filter(([k]) => k !== "_chats")
+        )
+      : { ...stored, _chats: after };
+  writeJson(path, nextStored);
+  return { after, before, default: null, label };
+}
+
+const CHATS_CAPTION = "Comma-separated chat refs (blank for all chats)";
+
+/** Returns wire-compatible Settings rows for all valid installed plugins (enabled or disabled). */
 export function listPluginSettingRows(
   pluginsDir?: string,
   dataRoot = defaultDataRoot()
 ): PluginSettingRow[] {
   const rows: PluginSettingRow[] = [];
   for (const plugin of listInstalledPlugins(pluginsDir)) {
-    if (
-      !plugin.enabled ||
-      plugin.mode === "invalid" ||
-      plugin.id === undefined ||
-      !plugin.settings ||
-      plugin.settings.length === 0
-    ) {
+    if (plugin.mode === "invalid" || plugin.id === undefined) {
+      continue;
+    }
+    const pluginLabel = plugin.name ?? plugin.id;
+    const enabledCaption = enabledCaptionOf(plugin);
+    rows.push({
+      caption: enabledCaption,
+      control: { kind: "switch" },
+      default: true,
+      info: {
+        default: "true",
+        effect: "Enables or disables this plugin.",
+        title: pluginLabel,
+        what: enabledCaption,
+      },
+      isChanged: !plugin.enabled,
+      key: `plugin.${plugin.id}._enabled`,
+      label: pluginLabel,
+      rules: ["typed"],
+      section: "plugins",
+      value: plugin.enabled,
+    });
+
+    const allowedChats = readPluginAllowedChats(plugin.id, dataRoot);
+    const chatsValue = allowedChats ? allowedChats.join(", ") : null;
+    const chatsLabel = `${pluginLabel}: Allowed chats`;
+    rows.push({
+      caption: CHATS_CAPTION,
+      control: { kind: "text" },
+      default: null,
+      info: {
+        default: "all chats",
+        effect:
+          "Restricts message reads and message.received events to these chats.",
+        title: chatsLabel,
+        what: CHATS_CAPTION,
+      },
+      isChanged: chatsValue !== null,
+      key: `plugin.${plugin.id}._chats`,
+      label: chatsLabel,
+      rules: ["typed"],
+      section: "plugins",
+      value: chatsValue,
+    });
+
+    if (!plugin.settings || plugin.settings.length === 0) {
       continue;
     }
     const resolved = readPluginSettings(plugin.id, plugin.settings, dataRoot);
-    const pluginLabel = plugin.name ?? plugin.id;
     for (const field of plugin.settings) {
       const defaultValue = field.default ?? null;
       const value = Object.hasOwn(resolved, field.key)
@@ -213,7 +310,7 @@ export function listPluginSettingRows(
         key: `plugin.${plugin.id}.${field.key}`,
         label,
         rules: ["typed"],
-        section: "developer",
+        section: "plugins",
         value,
       });
     }
@@ -239,7 +336,7 @@ export function preparePluginSettingChange(
 ): PreparedPluginSettingChange {
   const parts = key.split(".");
   if (parts.length !== 3 || parts[0] !== "plugin") {
-    throw new Error(`Not done: no setting \`${key}\`.`);
+    throw notDone(`no setting \`${key}\`.`);
   }
   const [, rawId, fieldKey] = parts;
   if (
@@ -248,30 +345,68 @@ export function preparePluginSettingChange(
     fieldKey === undefined ||
     fieldKey === ""
   ) {
-    throw new Error(`Not done: no setting \`${key}\`.`);
+    throw notDone(`no setting \`${key}\`.`);
   }
   const plugin = listInstalledPlugins(pluginsDir).find(
-    (p) => p.enabled && p.mode !== "invalid" && p.id === rawId
+    (p) => p.mode !== "invalid" && p.id === rawId
   );
-  if (plugin?.id === undefined || plugin.settings === undefined) {
-    throw new Error(`Not done: no setting \`${key}\`.`);
+  if (plugin?.id === undefined) {
+    throw notDone(`no setting \`${key}\`.`);
+  }
+  const pluginId = plugin.id;
+  const pluginLabel = plugin.name ?? pluginId;
+
+  if (fieldKey === "_enabled") {
+    if (value !== null && typeof value !== "boolean") {
+      throw notDone(`\`plugin.${pluginId}._enabled\` expects a boolean.`);
+    }
+    const nextEnabled = value ?? true;
+    if (plugin.pendingApproval === true) {
+      throw notDone(
+        `plugin "${pluginId}" is pending approval; approve it via the approval card on your phone or run \`bun life plugin enable ${pluginId} --yes\`.`
+      );
+    }
+    const wasEnabled = plugin.enabled;
+    return {
+      commit: () => {
+        setPluginEnabled(pluginId, nextEnabled, pluginsDir);
+        return {
+          after: nextEnabled,
+          before: wasEnabled,
+          default: true,
+          label: pluginLabel,
+        };
+      },
+    };
+  }
+
+  if (fieldKey === "_chats") {
+    if (value !== null && typeof value !== "string") {
+      throw notDone(`\`plugin.${pluginId}._chats\` expects a string.`);
+    }
+    const chatsLabel = `${pluginLabel}: Allowed chats`;
+    return {
+      commit: () =>
+        writePluginAllowedChats(pluginId, value, dataRoot, chatsLabel),
+    };
+  }
+
+  if (plugin.settings === undefined) {
+    throw notDone(`no setting \`${key}\`.`);
   }
   const field = plugin.settings.find((f) => f.key === fieldKey);
   if (!field) {
-    throw new Error(`Not done: no setting \`${key}\`.`);
+    throw notDone(`no setting \`${key}\`.`);
   }
   if (value !== null && !isValidFieldValue(field, value)) {
     const expected =
       field.type === "choice"
         ? `one of [${(field.choices ?? []).join(", ")}]`
         : `a ${field.type}`;
-    throw new Error(
-      `Not done: \`plugin.${plugin.id}.${fieldKey}\` expects ${expected}.`
-    );
+    throw notDone(`\`plugin.${pluginId}.${fieldKey}\` expects ${expected}.`);
   }
-  const pluginId = plugin.id;
   const pluginSettings = plugin.settings;
-  const label = `${plugin.name ?? pluginId}: ${field.label}`;
+  const label = `${pluginLabel}: ${field.label}`;
   return {
     commit: () => ({
       ...writePluginSetting(

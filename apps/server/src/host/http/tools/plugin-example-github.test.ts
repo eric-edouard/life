@@ -217,12 +217,14 @@ describe("examples/plugins/github E2E", () => {
       "includeRead",
     ]);
 
-    // 3. Declarative settings appear under developer and persist via preparePluginSettingChange.
+    // 3. Declarative settings appear under plugins (with built-in _enabled and _chats) and persist via preparePluginSettingChange.
     const settingRows = listPluginSettingRows(pluginsDir, dataRoot);
     expect(settingRows.map((r) => [r.key, r.section])).toEqual([
-      ["plugin.github-example.repo", "developer"],
-      ["plugin.github-example.maxItems", "developer"],
-      ["plugin.github-example.includeRead", "developer"],
+      ["plugin.github-example._enabled", "plugins"],
+      ["plugin.github-example._chats", "plugins"],
+      ["plugin.github-example.repo", "plugins"],
+      ["plugin.github-example.maxItems", "plugins"],
+      ["plugin.github-example.includeRead", "plugins"],
     ]);
     expect(
       preparePluginSettingChange(
