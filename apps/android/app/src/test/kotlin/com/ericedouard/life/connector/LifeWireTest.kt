@@ -23,6 +23,9 @@ import com.ericedouard.life.cards.closedLine
 import com.ericedouard.life.cards.offered
 import com.ericedouard.life.cards.oneTapOptions
 import com.ericedouard.life.cards.primaryOption
+import com.ericedouard.life.thread.AskCode
+import com.ericedouard.life.thread.AskResult
+import com.ericedouard.life.thread.MainSessionLine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import org.junit.Assert.assertEquals

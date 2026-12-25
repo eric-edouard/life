@@ -4,7 +4,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.messaging.NetworkReach
 import com.ericedouard.life.connector.failingAsLifeError
 
 /** The messaging networks he has, from the shortest page of his chats (`read_chat_list`): Life says there how each stands. */

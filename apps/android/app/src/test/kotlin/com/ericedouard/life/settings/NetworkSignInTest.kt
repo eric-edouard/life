@@ -6,6 +6,7 @@ import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.settings.networks.appOf
 import com.ericedouard.life.ui.qrSquares
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.RGBLuminanceSource
