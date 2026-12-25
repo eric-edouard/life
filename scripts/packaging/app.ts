@@ -155,15 +155,15 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 </dict></plist>
 `;
 
-/** Embedded SMAppService root daemon for revealing the Touch ID lock screen and pressing Return (`life-unlock --daemon`). */
+/** Embedded SMAppService root daemon for revealing the Touch ID lock screen and pressing Return (`Life --unlock-daemon`). */
 const UNLOCK_DAEMON_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>com.ericedouard.life.unlock.daemon</string>
-  <key>BundleProgram</key><string>Contents/Helpers/life-unlock</string>
+  <key>BundleProgram</key><string>Contents/MacOS/Life</string>
   <key>ProgramArguments</key><array>
-    <string>Contents/Helpers/life-unlock</string>
-    <string>--daemon</string>
+    <string>Contents/MacOS/Life</string>
+    <string>--unlock-daemon</string>
   </array>
   <key>AssociatedBundleIdentifiers</key><array>
     <string>app.life.mac</string>

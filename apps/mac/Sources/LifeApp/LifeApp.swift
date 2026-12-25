@@ -266,6 +266,10 @@ private struct LifeMenuBarLabel: View {
 @main
 enum Launch {
     @MainActor static func main() {
+        // Root LaunchDaemon (`SMAppService.daemon`): runs under `app.life.mac`'s own TCC identity, before AppKit starts.
+        if CommandLine.arguments.dropFirst() == ["--unlock-daemon"] {
+            UnlockDaemon.run()
+        }
         switch LaunchArgument.use(of: Array(CommandLine.arguments.dropFirst())) {
         case .start:
             LifeApp.main()
