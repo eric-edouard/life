@@ -246,20 +246,23 @@ export function insertPeerEntry(
     refs: readonly string[];
   }
 ) {
-  const id = Number(
-    runWrite(
-      db,
-      "insert into thread_entry (ask_key, asked_at, answer, refs, answered_at, kind) values (?1, ?2, ?3, ?4, ?2, ?5)",
-      [e.key, e.at, e.answer, JSON.stringify(e.refs), e.kind]
-    ).lastInsertRowid
-  );
-  if (e.peerDirect !== undefined) {
-    runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
-      `peer_direct:${id}`,
-      JSON.stringify(e.peerDirect),
-    ]);
-  }
-  return id;
+  return writing(db, () => {
+    const id = Number(
+      runWrite(
+        db,
+        "insert into thread_entry (ask_key, asked_at, answer, refs, answered_at, kind) values (?1, ?2, ?3, ?4, ?2, ?5)",
+        [e.key, e.at, e.answer, JSON.stringify(e.refs), e.kind]
+      ).lastInsertRowid
+    );
+    if (e.peerDirect !== undefined) {
+      runWrite(
+        db,
+        "insert or replace into cursor (name, value) values (?, ?)",
+        [`peer_direct:${id}`, JSON.stringify(e.peerDirect)]
+      );
+    }
+    return id;
+  });
 }
 
 /** Inserts the one line that Life can't judge reminder `e.reminder` now (`tellUnchecked`): once a `key`. */

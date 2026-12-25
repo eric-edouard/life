@@ -138,7 +138,8 @@ object CardNotification {
     fun concernedParty(card: RequestForOwner): Party? {
         if (card.isAboutWho || card.isSignIn) return null
         val party = when {
-            card.draft != null -> if (!card.isRecipientGuessed) card.networkIdentity?.party else null
+            card.draft != null ->
+                if (!card.isRecipientGuessed && card.networkIdentity?.isPartyGuessed != true) card.networkIdentity?.party else null
             card.isPayment -> card.namedPayee
             else -> null
         }
