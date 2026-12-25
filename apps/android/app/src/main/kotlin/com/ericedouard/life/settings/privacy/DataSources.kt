@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import com.ericedouard.life.settings.ChoiceRow
 import com.ericedouard.life.settings.Integration
+import com.ericedouard.life.settings.IntegrationAppearance
 import com.ericedouard.life.settings.PrivacyPage
 import com.ericedouard.life.settings.RemindAgain
 import com.ericedouard.life.settings.Said
@@ -46,6 +47,8 @@ data class DataSource(
     val problem: String?,
     /** Why, in Life's words. */
     val why: String?,
+    /** Optional server-sent visual metadata for plugin sources. */
+    val appearance: IntegrationAppearance? = null,
 ) {
     val use get() = if (!isOn) SourceUse.Off else if (isHidden) SourceUse.Hidden else SourceUse.Shown
 
@@ -65,7 +68,10 @@ data class DataSource(
                 val id = choice.value.text ?: return@mapNotNull null
                 val from = integrations?.firstOrNull { it.source == id || it.network == id }
                 val isOn = choice.value in on
-                DataSource(id, choice.label, from?.holds ?: from?.backfill, isOn, choice.value in hidden, from?.let { problem(it, isOn) }, from?.why)
+                DataSource(
+                    id, choice.label, from?.holds ?: from?.backfill, isOn, choice.value in hidden,
+                    from?.let { problem(it, isOn) }, from?.why, from?.appearance,
+                )
             }
         }
 
