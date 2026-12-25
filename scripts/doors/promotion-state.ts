@@ -26,6 +26,8 @@ interface RepairCause {
   id: string;
   /** The main commits (reviewed landings) that addressed it. */
   landed?: string[];
+  /** Optional repo-relative file paths to pick from `landed` when a main commit also touches post-batch files. */
+  paths?: string[];
   status: "fixed" | "unfixed";
   /** The workers (thread ids) the coordinator dispatched for it. */
   workers?: string[];
