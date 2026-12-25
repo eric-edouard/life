@@ -1,10 +1,14 @@
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
-import { undeletedThreadEntriesOf } from "../../agent-service-reads/thread-reads";
+import {
+  isGoneOf,
+  type ThreadEntryRow,
+  undeletedThreadEntriesOf,
+} from "../../agent-service-reads/thread-reads";
 import { deletionsNow } from "../../memory/corrections/corrections";
+import type { Deletions } from "../../memory/corrections/deletions";
 import { isSourceHidden } from "../../memory/corrections/hidden-sources";
+import { shownVoiceHitsOf } from "../../memory/search/search";
 import { searchVoice } from "../../voice-server/voice-server-search";
-import { turnRef } from "../../voice-server/voice-turns";
-import { isGoneOf } from "../life-thread/life-thread";
 
 export type PhoneSearchTier = "fast" | "deep";
 export type PhoneSearchKind = "life_turn" | "transcript";
@@ -33,6 +37,17 @@ export interface PhoneSearchOptions {
   tier: PhoneSearchTier;
 }
 
+type SearchableThreadRow = Pick<
+  ThreadEntryRow,
+  "answer" | "id" | "refs" | "wakeStart" | "words"
+>;
+
+export interface PhoneSearchDeps {
+  deletions?: Deletions;
+  readThreadRows?: () => SearchableThreadRow[];
+  voiceSearch?: typeof searchVoice;
+}
+
 const DEFAULT_LIMIT = 12;
 const MAX_LIMIT = 30;
 const WORD = /[\p{L}\p{N}]+/gu;
@@ -56,21 +71,23 @@ const matchesAll = (haystack: string, words: readonly string[]) => {
   return words.every((w) => lower.includes(w));
 };
 
-function searchLifeTurns(query: string, limit: number): PhoneSearchHit[] {
+function searchLifeTurns(
+  query: string,
+  limit: number,
+  deletions: Deletions,
+  readThreadRows?: () => SearchableThreadRow[]
+): PhoneSearchHit[] {
   const words = wordsOf(query);
   if (words.length === 0) {
     return [];
   }
-  const db = readAgentServiceStore();
-  if (!db) {
-    return [];
-  }
-  const gone = deletionsNow().refs;
-  const rows = undeletedThreadEntriesOf(db);
+  const rows = readThreadRows
+    ? readThreadRows()
+    : readAgentServiceStore((db) => undeletedThreadEntriesOf(db), []).value;
   const hits: PhoneSearchHit[] = [];
   for (let i = rows.length - 1; i >= 0 && hits.length < limit; i -= 1) {
     const row = rows[i];
-    if (!row || isGoneOf(row.id, gone)) {
+    if (!row || isGoneOf(deletions.refs, row)) {
       continue;
     }
     const asked = row.words ?? "";
@@ -79,7 +96,7 @@ function searchLifeTurns(query: string, limit: number): PhoneSearchHit[] {
       continue;
     }
     hits.push({
-      at: row.wakeStart,
+      at: row.wakeStart ?? "",
       id: `thread:${row.id}`,
       kind: "life_turn",
       snippet: clip(answered || asked, 160),
@@ -93,24 +110,20 @@ function searchLifeTurns(query: string, limit: number): PhoneSearchHit[] {
 async function searchTranscripts(
   query: string,
   limit: number,
-  voiceSearch = searchVoice,
-  gone: ReadonlySet<string> = deletionsNow().refs
+  voiceSearch: typeof searchVoice,
+  deletions: Deletions
 ): Promise<{ hits: PhoneSearchHit[]; notices?: string[] }> {
   if (isSourceHidden("voice")) {
     return { hits: [], notices: ["Voice transcripts are hidden in Privacy."] };
   }
   try {
     const raw = await voiceSearch(query, {}, limit);
-    const hits: PhoneSearchHit[] = [];
-    for (const h of raw) {
-      if (
-        gone.has(h.conversationId) ||
-        gone.has(turnRef(h.conversationId, h.firstTurn))
-      ) {
-        continue;
-      }
+    const visible = shownVoiceHitsOf(raw, deletions).filter(
+      (h) => !deletions.refs.has(h.conversationId)
+    );
+    const hits: PhoneSearchHit[] = visible.map((h) => {
       const who = h.speakers.filter(Boolean).join(", ");
-      hits.push({
+      return {
         at: h.capturedFrom ?? "",
         conversationId: h.conversationId,
         firstTurn: h.firstTurn,
@@ -119,8 +132,8 @@ async function searchTranscripts(
         lastTurn: h.lastTurn,
         snippet: clip(h.text, 160),
         title: who ? `${who} · Pendant` : "Spoken transcript",
-      });
-    }
+      };
+    });
     return { hits };
   } catch {
     return {
@@ -133,10 +146,7 @@ async function searchTranscripts(
 /** Structured tiered search for the owner's phone: fast (Life thread history) or deep (pendant transcripts). */
 export async function searchPhone(
   options: PhoneSearchOptions,
-  deps?: {
-    deletedRefs?: ReadonlySet<string>;
-    voiceSearch?: typeof searchVoice;
-  }
+  deps?: PhoneSearchDeps
 ): Promise<PhoneSearchReply> {
   const query = options.query.trim();
   const limit = Math.min(
@@ -146,14 +156,18 @@ export async function searchPhone(
   if (!query) {
     return { hits: [], tier: options.tier };
   }
+  const deletions = deps?.deletions ?? deletionsNow();
   if (options.tier === "fast") {
-    return { hits: searchLifeTurns(query, limit), tier: "fast" };
+    return {
+      hits: searchLifeTurns(query, limit, deletions, deps?.readThreadRows),
+      tier: "fast",
+    };
   }
   const deep = await searchTranscripts(
     query,
     limit,
     deps?.voiceSearch ?? searchVoice,
-    deps?.deletedRefs ?? deletionsNow().refs
+    deletions
   );
   return {
     hits: deep.hits,

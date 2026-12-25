@@ -107,13 +107,31 @@ struct AskComposer<Plus: View>: View {
                     .allowsHitTesting(!isPendantActive)
                 // Keep the editor mounted, with only the visible surface accepting touches.
                 ZStack(alignment: isStacked ? .topLeading : .leading) {
-                    TextField(
-                        "", text: $text, selection: $run.selection,
-                        prompt: offeredSuggestion == nil && !isPendantActive
-                            ? Text(prompt).foregroundStyle(Palette.fg.opacity(promptOpacity))
-                            : Text(""),
-                        axis: .vertical
-                    )
+                    Group {
+                        if isSearchMode {
+                            TextField(
+                                "", text: $text, selection: $run.selection,
+                                prompt: Text(prompt).foregroundStyle(Palette.fg.opacity(promptOpacity))
+                            )
+                            .submitLabel(.search)
+                            .onSubmit { submit(text) }
+                        } else {
+                            TextField(
+                                "", text: $text, selection: $run.selection,
+                                prompt: offeredSuggestion == nil && !isPendantActive
+                                    ? Text(prompt).foregroundStyle(Palette.fg.opacity(promptOpacity))
+                                    : Text(""),
+                                axis: .vertical
+                            )
+                            .lineLimit(
+                                isStacked
+                                    ? Composer.stackedLineRange
+                                    : (dynamicTypeSize.isAccessibilitySize
+                                        ? Composer.accessibilityLineRange
+                                        : Composer.inlineLineRange)
+                            )
+                        }
+                    }
                     .contentTransition(.identity)
                     .id(textFieldID)
                     .transition(.identity)
@@ -122,19 +140,6 @@ struct AskComposer<Plus: View>: View {
                         offeredSuggestion.map { "\($0), Space to use" } ?? spokenPrompt ?? prompt
                     )
                     .focused(focused)
-                    .submitLabel(isSearchMode ? .search : .return)
-                    .onSubmit {
-                        if isSearchMode { submit(text) }
-                    }
-                    .lineLimit(
-                        isSearchMode
-                            ? 1...1
-                            : (isStacked
-                                ? Composer.stackedLineRange
-                                : (dynamicTypeSize.isAccessibilitySize
-                                    ? Composer.accessibilityLineRange
-                                    : Composer.inlineLineRange))
-                    )
                     .fixedSize(horizontal: false, vertical: true)
                     .opacity(hidesTextField || arrivingWords != nil ? 0 : 1)
                     .motion(nil, value: hidesTextField)

@@ -16,6 +16,7 @@ final class SearchStore {
     private static let debounce: Duration = .milliseconds(180)
     private static let fastLimit = 12
     private static let deepLimit = 8
+    private static let maxQueryLength = 500
 
     private(set) var chatHits: [ChatMessageSearchReply.Hit] = []
     private(set) var lifeHits: [PhoneSearchHit] = []
@@ -29,26 +30,20 @@ final class SearchStore {
     private var task: Task<Void, Never>?
 
     func update(query raw: String, api: any LifeAPI, isOutOfReach: Bool) {
-        let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let query = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxQueryLength))
         guard query != activeQuery else { return }
         activeQuery = query
         task?.cancel()
         task = nil
+        clearRemote()
 
-        guard !query.isEmpty else {
-            clearRemote()
-            return
-        }
+        guard !query.isEmpty else { return }
         if isOutOfReach {
-            clearRemote()
             failedRemote = true
             return
         }
 
-        failedRemote = false
         isSearchingFast = true
-        isSearchingDeep = false
-        notices = []
 
         task = Task { [weak self] in
             do {

@@ -170,8 +170,6 @@ struct SearchPage: View {
             chatsSection
         case .messages:
             messagesSection
-        case .matters:
-            EmptyView()
         case .life:
             lifeSection
         case .transcripts:
@@ -220,7 +218,7 @@ struct SearchPage: View {
                         detail: GlobalSearch.plainSnippet(hit.message.snippet),
                         meta: hit.chat.source,
                         leading: Face(
-                            name: hit.chat.name, kind: hit.chat.kind, pictureID: hit.chat.picture?.id,
+                            name: hit.chat.name, kind: hit.chat.partyKind, pictureID: hit.chat.picture?.id,
                             size: Metrics.Chat.rowFace
                         )
                     )
@@ -481,6 +479,7 @@ struct SearchPage: View {
 
     private func openLifeHit(_ item: LifeHitItem) {
         isFocused = false
+        door.closeOverlays(animated: false)
         door.closeAll(in: .life, animated: false)
         if let localID = item.localID {
             thread.scroll.go(.entry(localID))
@@ -491,6 +490,7 @@ struct SearchPage: View {
 
     private func openTranscriptHit(_ hit: PhoneSearchHit) {
         isFocused = false
+        door.closeOverlays(animated: false)
         door.closeAll(in: .life, animated: false)
         thread.ask(
             "Show me the spoken transcript from \(hit.title): “\(hit.snippet)”",
@@ -501,7 +501,8 @@ struct SearchPage: View {
         isFocused = false
         switch item.target {
         case .setting(let key):
-            door.swap(pageID, for: .settings(.setting(key)))
+            door.closeOverlays(animated: false)
+            door.open(.settings(.setting(key)), zoom: .system)
         case .path(let path):
             door.swap(pageID, for: .settingsPage(path))
         case .computerScreen:
@@ -512,6 +513,7 @@ struct SearchPage: View {
 
     private func escalateToAskLife(_ words: String) {
         isFocused = false
+        door.closeOverlays(animated: false)
         door.closeAll(in: .life, animated: false)
         thread.ask(words, screen: MainSessionScreen(tab: "life"), input: .typed)
     }

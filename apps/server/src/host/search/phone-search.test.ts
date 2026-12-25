@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { setSettings } from "../../core/settings";
+import type { Deletions } from "../../memory/corrections/deletions";
+import { threadEntryRefOf } from "../../memory/refs/refs";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { turnRef } from "../../voice-server/voice-turns";
 import { searchPhone } from "./phone-search";
+
+const emptyDeletions = (refs: string[] = []): Deletions => ({
+  cuts: new Map(),
+  obs: new Set(),
+  refs: new Set(refs),
+});
 
 describe("searchPhone", () => {
   afterEach(() => {
@@ -25,7 +32,50 @@ describe("searchPhone", () => {
     expect(reply).toEqual({ hits: [], tier: "deep" });
   });
 
-  test("deep tier maps voice hits, excludes deleted turns, and degrades gracefully on voice error", async () => {
+  test("fast tier searches typed and spoken Life turns newest-first, handles null wakeStart, and excludes deleted turns", async () => {
+    const rows = [
+      {
+        answer: "First Kyoto answer",
+        id: 10,
+        refs: "[]",
+        wakeStart: null,
+        words: "Kyoto flights",
+      },
+      {
+        answer: "Deleted Kyoto note",
+        id: 11,
+        refs: "[]",
+        wakeStart: "2026-12-21T08:00:00+07:00",
+        words: "Kyoto deleted",
+      },
+      {
+        answer: "Newest Kyoto answer",
+        id: 12,
+        refs: "[]",
+        wakeStart: null,
+        words: "Kyoto ryokan",
+      },
+    ];
+    const reply = await searchPhone(
+      { query: "kyoto", tier: "fast" },
+      {
+        deletions: emptyDeletions([threadEntryRefOf(11)]),
+        readThreadRows: () => rows,
+      }
+    );
+    expect(reply.tier).toBe("fast");
+    expect(reply.hits.map((h) => h.turnId)).toEqual([12, 10]);
+    expect(reply.hits[0]).toMatchObject({
+      at: "",
+      id: "thread:12",
+      kind: "life_turn",
+      snippet: "Newest Kyoto answer",
+      title: "Kyoto ryokan",
+      turnId: 12,
+    });
+  });
+
+  test("deep tier maps voice hits, excludes deleted turns across turn range, and degrades gracefully on voice error", async () => {
     const sampleHit = {
       capturedFrom: "2026-12-20T09:15:00+07:00",
       conversationId: "conv_kyoto_1",
@@ -38,7 +88,7 @@ describe("searchPhone", () => {
 
     const ok = await searchPhone(
       { query: "kyoto", tier: "deep" },
-      { deletedRefs: new Set(), voiceSearch: async () => [sampleHit] }
+      { deletions: emptyDeletions(), voiceSearch: async () => [sampleHit] }
     );
     expect(ok.tier).toBe("deep");
     expect(ok.hits).toHaveLength(1);
@@ -52,11 +102,11 @@ describe("searchPhone", () => {
     });
     expectWire("search_phone", ok);
 
-    // Deleted turn ref is excluded.
+    // Deleted turn ref inside firstTurn..lastTurn is excluded via shownVoiceHitsOf.
     const afterDelete = await searchPhone(
       { query: "kyoto", tier: "deep" },
       {
-        deletedRefs: new Set([turnRef("conv_kyoto_1", 4)]),
+        deletions: emptyDeletions(["job_1:5"]),
         voiceSearch: async () => [sampleHit],
       }
     );
@@ -66,7 +116,7 @@ describe("searchPhone", () => {
     const failed = await searchPhone(
       { query: "kyoto", tier: "deep" },
       {
-        deletedRefs: new Set(),
+        deletions: emptyDeletions(),
         voiceSearch: async () => {
           throw new Error("voice server offline");
         },
@@ -85,6 +135,7 @@ describe("searchPhone", () => {
     const reply = await searchPhone(
       { query: "kyoto", tier: "deep" },
       {
+        deletions: emptyDeletions(),
         voiceSearch: async () => {
           called = true;
           return [];
