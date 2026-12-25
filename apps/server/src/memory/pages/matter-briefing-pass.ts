@@ -43,6 +43,11 @@ export interface MatterBriefingInput {
     allowedRefs: string[];
     deadline: string | null;
     requests: ToldRequest[];
+    watch?: {
+      expects: string;
+      until: string | null;
+      who: string | null;
+    } | null;
   };
   /** What decides whether a text written earlier may still show, never told. */
   shownUnder: { hiddenSources: string[]; requestRefs: string[] };
@@ -182,7 +187,10 @@ export const writeMatterBriefings = ({
       const today = dayNow();
       if (
         kept?.inputHash !== hashOf(input) ||
-        kept.days.some((d) => d < today)
+        kept.days.some((d) => d < today) ||
+        (input.told.watch !== null &&
+          input.told.watch !== undefined &&
+          localDate(kept.readAt) < today)
       ) {
         return false;
       }
@@ -209,12 +217,17 @@ export const writeMatterBriefings = ({
     shownOf: ({ told }) => told,
     timeoutMs: TIMEOUT_MS,
     write: (id, briefing, { hash, input, readAt }) => {
-      const { deadline, requests } = input.told;
+      const { deadline, requests, watch } = input.told;
       const today = dayNow();
-      const instants = [deadline, ...requests.map((r) => r.deadline)];
+      const instants = [
+        deadline,
+        watch?.until ?? null,
+        ...requests.map((r) => r.deadline),
+      ];
       const days = [
         ...briefing.parts.flatMap((p) => p.date ?? []),
         ...instants.flatMap((i) => (i === null ? [] : localDate(i))),
+        ...(watch === null || watch === undefined ? [] : [today]),
       ].filter((d) => d >= today);
       writeJson(pageFileOf(dir, id), {
         briefing,

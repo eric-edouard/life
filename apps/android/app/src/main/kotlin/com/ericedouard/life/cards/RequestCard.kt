@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -129,6 +130,7 @@ fun RequestCard(
     draftEdits: DraftEditStore? = null,
     onCommitEdit: (() -> Unit)? = null,
     dictationHost: DictationHost? = null,
+    partyPicture: (@Composable (Party) -> ImageBitmap?)? = null,
     showHeader: Boolean = true,
     framed: Boolean = true,
     showDeadlineLine: Boolean = true,
@@ -277,6 +279,7 @@ fun RequestCard(
                     words = previous,
                     faceName = faceName,
                     isOrganization = party?.kind == Party.Kind.ORGANIZATION,
+                    picture = party?.let { partyPicture?.invoke(it) },
                 )
             }
             DraftBlock(

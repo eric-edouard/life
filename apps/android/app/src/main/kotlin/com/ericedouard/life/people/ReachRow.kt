@@ -50,6 +50,9 @@ import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.files.FileIntake
 import com.ericedouard.life.files.FilePage
+import com.ericedouard.life.messaging.ChatPage
+import com.ericedouard.life.messaging.ChatRef
+import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.messaging.ChatTile
 import com.ericedouard.life.messaging.NetworkMark
 import com.ericedouard.life.messaging.rowTime
@@ -71,14 +74,24 @@ import java.time.Instant
 /** The ways to reach them, a round button per app in Life's order, with when it was last used; several accounts are its menu.
  * An organization with no way in shows its people instead. */
 @Composable
-internal fun ReachRow(app: App, reach: List<PersonNow.Reach>, members: List<PersonNow.Member> = emptyList()) {
+internal fun ReachRow(
+    app: App,
+    reach: List<PersonNow.Reach>,
+    members: List<PersonNow.Member> = emptyList(),
+    name: String? = null,
+) {
     val open = LocalOpenLink.current
     val clock = hisClock()
     fun lastUsed(account: PersonNow.Account) = account.lastAt?.let { clock.rowTime(it, Instant.now()) }
-    // A chat Life's own Messaging holds opens there.
+    // A chat Life's own Messaging holds opens there, carrying their name so the header draws on frame 0.
     val openAccount = { account: PersonNow.Account ->
         val link = LinkAction.of(account.open.url)
-        if (link is LinkAction.Open) app.openRef(link.ref) else open(account.open.url)
+        if (link is LinkAction.Open) {
+            if (ChatRef.parse(link.ref) != null) app.pages.open(ChatPage(ChatTarget(chat = link.ref), name = name))
+            else app.openRef(link.ref)
+        } else {
+            open(account.open.url)
+        }
     }
     val apps = reach.filter { it.accounts.isNotEmpty() }
     if (apps.isEmpty() && members.isEmpty()) return

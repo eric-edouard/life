@@ -59,9 +59,10 @@ fun HandEditDraftBar(
         runCatching { focus.requestFocus() }.getOrNull()
     }
     val canSave = canDone && !isOutOfReach
-    val isOwnerActive = bindFieldDictation(dictationHost, dictationTarget) { dictation, landed, target ->
+    val fieldDictation = bindFieldDictation(dictationHost, dictationTarget) { dictation, landed, target ->
         applyLandedText(dictation, landed, target, words, onApply = onWordsChange)
     }
+    val isOwnerActive = fieldDictation.isOwnerActive
     Column(
         modifier
             .fillMaxWidth()
@@ -92,6 +93,7 @@ fun HandEditDraftBar(
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(focus)
+                    .then(fieldDictation.modifier)
                     .clip(RoundedCornerShape(12.dp))
                     .background(brand.tint)
                     .padding(horizontal = 12.dp, vertical = 10.dp),

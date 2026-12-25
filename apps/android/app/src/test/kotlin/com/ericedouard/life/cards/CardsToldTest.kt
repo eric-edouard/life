@@ -1,6 +1,7 @@
 package com.ericedouard.life.cards
 
 import com.ericedouard.life.FakePreferences
+import com.ericedouard.life.answers.DraftReadyNotification
 import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.RequestThreadItem.State
@@ -25,6 +26,7 @@ internal fun page(vararg asks: RequestThreadItem) = ThreadPage(emptyList(), asks
 /** The shade: the version each card asks with, or what its answer did. `heard`: those that made a sound. */
 internal class Shade : CardNotices {
     val asks = linkedMapOf<String, String>()
+    val keptDrafts = linkedMapOf<String, DraftReadyNotification.Kept>()
     val said = mutableListOf<SaidOutcome>()
     val heard = mutableListOf<String>()
     val removed = mutableSetOf<String>()
@@ -38,6 +40,7 @@ internal class Shade : CardNotices {
         said += outcome
     }
     override fun asking() = asks.toMap()
+    override fun draftReadyKept(ref: String): DraftReadyNotification.Kept? = keptDrafts[ref]
     override fun removePushed(pushIds: Set<String>) { removed += pushIds }
     override fun remove(refs: Set<String>) {
         asks -= refs

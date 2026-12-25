@@ -155,6 +155,27 @@ test("a day it names has passed: written again once, not at every pass", async (
   expect(ask).toHaveBeenCalledTimes(2);
 });
 
+test("an active watch with no dated parts or deadlines refreshes when the local day rolls over", async () => {
+  input = {
+    ...inputOf("Recurring owner_day check.", []),
+    told: {
+      ...inputOf("Recurring owner_day check.", []).told,
+      watch: { expects: "Daily summary", until: null, who: null },
+    },
+  };
+  ask.mockResolvedValue(said({ headline: "Waiting for today's check." }));
+  await pass();
+  await pass();
+  expect(ask).toHaveBeenCalledTimes(1);
+
+  setSystemTime(new Date(clock().getTime() + DAY));
+  ask.mockResolvedValue(said({ headline: "Waiting for the new day's check." }));
+  await pass();
+  await pass();
+  expect(ask).toHaveBeenCalledTimes(2);
+  expect(shown()?.headline).toBe("Waiting for the new day's check.");
+});
+
 test("a reply with an id of Life's, a made-up amount or a wrong shape is refused; the matter's own amount is not", () => {
   const check = (more: object) => () => checkedBriefing(said(more), inputOf());
   expect(check({ headline: "The movers want €1,250." })).not.toThrow();

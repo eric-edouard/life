@@ -4,6 +4,7 @@ import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.DraftDelivery
+import com.ericedouard.life.answers.DraftReadyNotification
 import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.answers.MemoryRecords
 import com.ericedouard.life.answers.OwnerCheck
@@ -195,5 +196,35 @@ class CardTapsTest {
         )
         assertEquals("Not done Open Life to answer it.", said(fix, CardTap("mac", "dec_fix", "v1", "fix")))
         assertTrue(call.requests.isEmpty())
+    }
+
+    @Test fun `draft-ready notification Send refuses when kept digest no longer matches or is not sendable`() {
+        val item = drafted()
+        shade.keptDrafts["dec_1"] = DraftReadyNotification.Kept(
+            digest = DraftReadyNotification.digest(listOf("Different words")),
+            isSendable = true,
+        )
+        assertEquals("Not sent. ${DraftReadyNotification.CHANGED}", said(item, tap("send")))
+        assertTrue(call.requests.isEmpty())
+
+        shade.keptDrafts["dec_1"] = DraftReadyNotification.Kept(
+            digest = DraftReadyNotification.digest(listOf("See you at eight")),
+            isSendable = false,
+        )
+        assertEquals("Not sent. ${DraftReadyNotification.CHANGED}", said(item, tap("send")))
+        assertTrue(call.requests.isEmpty())
+
+        shade.keptDrafts["dec_1"] = DraftReadyNotification.Kept(
+            digest = DraftReadyNotification.digest(listOf("See you at eight")),
+            isSendable = true,
+        )
+        val sendCall = ScriptedCall({ """{"ref":"dec_1","kind":"agent question","send":{"state":"sent"}}""" })
+        runBlocking { taps(sendCall) { page(item) }.answer(tap("send")) }
+        assertEquals("Sent to Kit.", shade.said.last().line)
+        assertEquals(1, sendCall.requests.size)
+        assertEquals(
+            DraftReadyNotification.Kept("abc123", true),
+            parseDraftReadyKept("""{"digest":"abc123","isSendable":true}"""),
+        )
     }
 }

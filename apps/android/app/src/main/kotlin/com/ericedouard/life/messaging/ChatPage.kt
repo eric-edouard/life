@@ -1,6 +1,10 @@
 package com.ericedouard.life.messaging
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -8,20 +12,31 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.people.PersonPage
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
+import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
+import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LocalOpenLink
+import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.QuietNote
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** A chat, or a person's chats as one, at the newest or `around` a message. `name`: its row's, shown until it is read. */
 data class ChatPage(val target: ChatTarget, val name: String?, val around: String? = null) : Page {
@@ -95,5 +110,81 @@ internal fun TabbedPages.hasChat(target: ChatTarget, around: String? = null): Bo
     stack(tab).any {
         val page = it.page as? ChatPage ?: return@any false
         page.target == target && (target.chat != null || target.person != null || page.around == around)
+    }
+}
+
+/** Resolves a draft-ready notification tap through [DraftLanding], then replaces itself with its chat or card page. */
+data class DraftLandingPage(val ref: String, val name: String? = null) : Page {
+    @Composable override fun Content(app: App) {
+        val scope = rememberCoroutineScope()
+        val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+        val outOfReach = isOutOfReach || app.thread.outOfReachSince != null
+        val landing = remember(ref) {
+            DraftLanding<NotifiedDraft>(
+                scope = scope,
+                read = {
+                    if (app.thread.page == null) app.thread.refresh()
+                    val page = app.thread.page ?: throw LifeError.Unreachable
+                    val activeRef = RequestThreadItem.latestRef(ref, page::card)
+                    val ask = page.card(activeRef) ?: return@DraftLanding null
+                    val card = ask.card ?: return@DraftLanding NotifiedDraft.Card
+                    if (!ask.isAnswerable) NotifiedDraft.Card else NotifiedDraft.of(card)
+                },
+                whyOutOfReach = {
+                    if (app.thread.outOfReachSince != null || app.store.answers.isOutOfReach.value) {
+                        "Your computer isn’t answering right now."
+                    } else null
+                },
+            )
+        }
+        DisposableEffect(landing) { onDispose { landing.cancel() } }
+        val state by landing.state.collectAsStateWithLifecycle()
+        LaunchedEffect(outOfReach) {
+            if (!outOfReach) landing.noteReach()
+        }
+        LaunchedEffect(state) {
+            val end = landing.end ?: return@LaunchedEffect
+            if (app.pages.top.page != this@DraftLandingPage) return@LaunchedEffect
+            when (end) {
+                is NotifiedDraft.Chat -> {
+                    app.pages.back()
+                    app.pages.replace(ChatPage(ChatTarget(chat = end.ref), name = end.name))
+                }
+                NotifiedDraft.Card -> app.pages.replace(CardPage(ref))
+            }
+        }
+        var showSpinner by remember(ref) { mutableStateOf(false) }
+        LaunchedEffect(ref, state) {
+            if (state is DraftLanding.State.Resolving) {
+                delay(300L)
+                showSpinner = true
+            } else {
+                showSpinner = false
+            }
+        }
+        PageFrame(app, name?.takeIf { it.isNotBlank() } ?: "Draft") { padding ->
+            ScrollingColumn(padding) {
+                when (val current = state) {
+                    is DraftLanding.State.OutOfReach -> {
+                        QuietNote(current.why)
+                        Pill("Try again", primary = false) {
+                            scope.launch {
+                                app.thread.refresh()
+                                landing.noteReach()
+                            }
+                        }
+                    }
+                    else -> if (showSpinner) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), Alignment.Center) {
+                            CircularProgressIndicator(
+                                Modifier.size(20.dp).semantics { contentDescription = "Opening draft" },
+                                color = Brand.current.muted,
+                                strokeWidth = 2.dp,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

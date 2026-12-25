@@ -2,6 +2,7 @@ package com.ericedouard.life.cards
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.ericedouard.life.answers.DraftReadyNotification
 import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.SaidOutcome
@@ -19,6 +20,9 @@ interface CardNotices {
 
     /** The version of each card a notification still asks, by the card's ref, or `UNDER_WAY`: never one that says an outcome. */
     fun asking(): Map<String, String>
+
+    /** The draft-ready digest kept on the active notification for `ref`, if it was posted as a draft-ready notice. */
+    fun draftReadyKept(ref: String): DraftReadyNotification.Kept? = null
 
     /** Takes down those of `refs`, together: what heads their stack goes with the last of it. */
     fun remove(refs: Set<String>)
