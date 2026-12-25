@@ -76,6 +76,7 @@ export type LogKind =
   | "perf.heap"
   | "perf.span"
   | "photos.describe"
+  | "plugins.skip"
   | "quota.read"
   | "resource.sample"
   | "run.start"
