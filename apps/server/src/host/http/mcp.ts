@@ -8,7 +8,10 @@ import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { briefText } from "../../models/prompt-parts";
-import { registeredPluginTools } from "../../plugins/loader";
+import {
+  registeredPluginActions,
+  registeredPluginTools,
+} from "../../plugins/loader";
 import { connector, connectorOrigin } from "../connector/connector-http";
 import type { Admitted } from "./auth";
 import { SCOPES } from "./auth";
@@ -152,6 +155,34 @@ export function buildServer(
         }
       },
       says: pt.description,
+      surfaces: ["connector", "reads"],
+    });
+  }
+  for (const pa of registeredPluginActions()) {
+    if (BUILT_IN_TOOL_NAMES.has(pa.name)) {
+      log("plugins.skip", {
+        dir: pa.pluginId,
+        reason: `plugin action "${pa.name}" shadows built-in tool`,
+      });
+      continue;
+    }
+    tool(server, {
+      access: "read",
+      input: pa.input,
+      isData: true,
+      name: pa.name,
+      run: async (args) => {
+        try {
+          return await pa.propose(args);
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error);
+          throw new Error(
+            asDataOf(pa.name, msg.slice(0, MAX_PLUGIN_ERROR_CHARS)),
+            { cause: error }
+          );
+        }
+      },
+      says: `Propose (read-only; returns a card draft for submit_request_for_owner, executes nothing): ${pa.description}`,
       surfaces: ["connector", "reads"],
     });
   }

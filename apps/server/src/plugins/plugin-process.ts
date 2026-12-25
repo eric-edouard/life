@@ -18,6 +18,7 @@ import {
 } from "../wire/integration";
 import type {
   LifePlugin,
+  PluginAction,
   PluginManifest,
   PluginSource,
   PluginTool,
@@ -25,6 +26,7 @@ import type {
 import {
   HoldingSchema,
   NewestSchema,
+  PluginActionProposalSchema,
   PluginSourceKindSchema,
   PluginToolMetaSchema,
   parsePluginToolAnswer,
@@ -427,9 +429,25 @@ function buildSubprocessTools(
   }));
 }
 
+function buildSubprocessActions(
+  proc: PluginProcess,
+  rawActions: unknown
+): PluginAction[] {
+  const metas = z.array(PluginToolMetaSchema).max(20).parse(rawActions);
+  return metas.map((meta) => ({
+    description: meta.description,
+    ...(meta.input === undefined ? {} : { input: meta.input }),
+    name: meta.name,
+    propose: async (args) =>
+      PluginActionProposalSchema.parse(
+        await proc.call("actions.propose", { args, name: meta.name })
+      ),
+  }));
+}
+
 /**
  * Spawns an out-of-process stdio JSON-RPC plugin, runs `initialize`, and adapts its declared
- * capabilities (`payments`, `source`, `tools`) to the `LifePlugin` contract.
+ * capabilities (`actions`, `payments`, `source`, `tools`) to the `LifePlugin` contract.
  */
 export async function createSubprocessPlugin(
   manifest: PluginManifest,
@@ -492,6 +510,10 @@ export async function createSubprocessPlugin(
       };
     }
 
+    const actions =
+      init.actions === undefined
+        ? undefined
+        : buildSubprocessActions(proc, init.actions);
     const source =
       init.source === undefined
         ? undefined
@@ -504,6 +526,7 @@ export async function createSubprocessPlugin(
     return {
       handle: proc,
       plugin: {
+        ...(actions === undefined ? {} : { actions }),
         id: manifest.id,
         name: init.name,
         ...(payments === undefined ? {} : { payments }),

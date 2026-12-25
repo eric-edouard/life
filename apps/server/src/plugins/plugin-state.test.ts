@@ -18,6 +18,8 @@ import {
   readPluginState,
   removeInstalledPlugin,
   setPluginEnabled,
+  setPluginPendingApproval,
+  settlePluginApproval,
 } from "./plugin-state";
 
 const createdDirs: string[] = [];
@@ -265,5 +267,137 @@ export default { id: "corrupt-state-probe", name: "Probe" };`,
     expect(result.skipped).toHaveLength(1);
     expect(result.skipped[0]?.dir).toBe(pluginsDir);
     expect(existsSync(markerPath)).toBe(false);
+  });
+
+  test("pending approval skips plugin fail-closed in loadPlugins, settles allow/deny, and preserves unrelated entries", async () => {
+    const pluginsDir = makeTempDir();
+    const markerA = join(makeTempDir(), "ran-a.txt");
+    const markerB = join(makeTempDir(), "ran-b.txt");
+    const srcA = makeSourcePlugin(
+      { entry: "index.mjs", id: "pending-alpha", name: "Pending Alpha" },
+      {
+        "index.mjs": `import { writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(markerA)}, "ran");
+export default { id: "pending-alpha", name: "Pending Alpha" };`,
+      }
+    );
+    const srcB = makeSourcePlugin(
+      { entry: "index.mjs", id: "pending-beta", name: "Pending Beta" },
+      {
+        "index.mjs": `import { writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(markerB)}, "ran");
+export default { id: "pending-beta", name: "Pending Beta" };`,
+      }
+    );
+
+    installPluginFromDir(srcA, { dir: pluginsDir, enabled: false });
+    installPluginFromDir(srcB, { dir: pluginsDir, enabled: false });
+    setPluginPendingApproval(
+      "pending-alpha",
+      "dec_111111111111",
+      "2026-12-25T10:00:00.000Z",
+      pluginsDir
+    );
+    setPluginPendingApproval(
+      "pending-beta",
+      "dec_222222222222",
+      "2026-12-25T10:01:00.000Z",
+      pluginsDir
+    );
+
+    // listInstalledPlugins reports pendingApproval + requestId without executing either plugin.
+    const listed = listInstalledPlugins(pluginsDir);
+    expect(listed.find((p) => p.id === "pending-alpha")).toMatchObject({
+      enabled: false,
+      pendingApproval: true,
+      requestId: "dec_111111111111",
+    });
+    expect(listed.find((p) => p.id === "pending-beta")).toMatchObject({
+      enabled: false,
+      pendingApproval: true,
+      requestId: "dec_222222222222",
+    });
+
+    // loadPlugins skips both as "pending approval" without executing them.
+    const skipped = await loadPlugins(pluginsDir);
+    expect(skipped.loaded).toEqual([]);
+    expect(skipped.skipped).toEqual([
+      { dir: "pending-alpha", reason: "pending approval" },
+      { dir: "pending-beta", reason: "pending approval" },
+    ]);
+    expect(existsSync(markerA)).toBe(false);
+    expect(existsSync(markerB)).toBe(false);
+
+    // Fast-path no-op for unrelated requestId.
+    expect(
+      settlePluginApproval("dec_999999999999", ["allow"], pluginsDir)
+    ).toBeNull();
+
+    // Settling alpha with "allow" enables alpha and preserves beta's pendingApproval.
+    expect(
+      settlePluginApproval("dec_111111111111", ["allow"], pluginsDir)
+    ).toEqual({ approved: true, id: "pending-alpha" });
+    expect(readPluginState(pluginsDir)).toEqual({
+      disabled: ["pending-beta"],
+      pendingApproval: {
+        "pending-beta": {
+          requestedAt: "2026-12-25T10:01:00.000Z",
+          requestId: "dec_222222222222",
+        },
+      },
+    });
+
+    // Explicitly toggling alpha preserves beta's pendingApproval.
+    setPluginEnabled("pending-alpha", false, pluginsDir);
+    expect(readPluginState(pluginsDir).pendingApproval).toEqual({
+      "pending-beta": {
+        requestedAt: "2026-12-25T10:01:00.000Z",
+        requestId: "dec_222222222222",
+      },
+    });
+    setPluginEnabled("pending-alpha", true, pluginsDir);
+
+    // Settling beta with "deny" clears pendingApproval and keeps beta disabled.
+    expect(
+      settlePluginApproval("dec_222222222222", ["deny"], pluginsDir)
+    ).toEqual({ approved: false, id: "pending-beta" });
+    expect(readPluginState(pluginsDir)).toEqual({
+      disabled: ["pending-beta"],
+    });
+
+    // Now alpha loads and beta is skipped as "disabled".
+    const afterSettle = await loadPlugins(pluginsDir);
+    expect(afterSettle.loaded).toEqual(["pending-alpha"]);
+    expect(afterSettle.skipped).toEqual([
+      { dir: "pending-beta", reason: "disabled" },
+    ]);
+    expect(readFileSync(markerA, "utf-8")).toBe("ran");
+    expect(existsSync(markerB)).toBe(false);
+
+    // Removing a pending-approval plugin cleans its own entry while preserving unrelated pending approvals.
+    setPluginPendingApproval(
+      "pending-alpha",
+      "dec_333333333333",
+      "2026-12-25T10:02:00.000Z",
+      pluginsDir
+    );
+    setPluginPendingApproval(
+      "pending-beta",
+      "dec_444444444444",
+      "2026-12-25T10:03:00.000Z",
+      pluginsDir
+    );
+    expect(removeInstalledPlugin("pending-beta", { dir: pluginsDir })).toBe(
+      true
+    );
+    expect(readPluginState(pluginsDir)).toEqual({
+      disabled: ["pending-alpha"],
+      pendingApproval: {
+        "pending-alpha": {
+          requestedAt: "2026-12-25T10:02:00.000Z",
+          requestId: "dec_333333333333",
+        },
+      },
+    });
   });
 });

@@ -10,6 +10,7 @@ import { insideDataTagOf } from "../../../core/data-tag";
 import {
   closePlugins,
   loadPlugins,
+  registeredPluginActions,
   registeredPluginTools,
 } from "../../../plugins/loader";
 import { buildServer } from "../mcp";
@@ -360,5 +361,165 @@ export default {
     expect(rawText).toContain('<life-data from="err_esm_raw_throw"');
     expect(rawText).toContain("</life-data>");
     expect(insideDataTagOf(rawText)).toContain("raw string boom");
+  });
+
+  test("mounts subprocess plugin actions as read-only card proposals on connector & reads, validates proposals, wraps errors, blocks undeclared actions, and clears on closePlugins", async () => {
+    const root = makeTempDir();
+    writePlugin(
+      root,
+      "sub-actions",
+      {
+        capabilities: ["actions"],
+        command: ["bun", "server.mjs"],
+        id: "sub-actions",
+        name: "Sub Actions",
+      },
+      "server.mjs",
+      `
+import { createInterface } from "node:readline";
+const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+const reply = (id, result) =>
+  process.stdout.write(JSON.stringify({ id, jsonrpc: "2.0", result }) + "\\n");
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  const req = JSON.parse(line);
+  if (req.method === "initialize") {
+    return reply(req.id, {
+      actions: [
+        {
+          description: "Draft a calendar reminder proposal.",
+          input: { topic: { description: "Reminder topic", type: "string" } },
+          name: "draft_reminder",
+        },
+        {
+          description: "Returns malformed proposal.",
+          name: "bad_proposal",
+        },
+        {
+          description: "Throws JSON-RPC error.",
+          name: "fail_proposal",
+        },
+      ],
+      id: "sub-actions",
+      name: "Sub Actions",
+    });
+  }
+  if (req.method === "actions.propose") {
+    if (req.params.name === "draft_reminder") {
+      return reply(req.id, {
+        confirmLabel: "Create reminder",
+        details: "Scheduled for tomorrow at 09:00.",
+        summary: "Remind about " + req.params.args.topic,
+        title: "Create reminder",
+      });
+    }
+    if (req.params.name === "bad_proposal") {
+      return reply(req.id, { extra: "nope", title: "Missing summary" });
+    }
+    if (req.params.name === "fail_proposal") {
+      process.stdout.write(
+        JSON.stringify({
+          error: { code: -32000, message: "proposal failed cleanly" },
+          id: req.id,
+          jsonrpc: "2.0",
+        }) + "\\n"
+      );
+    }
+  }
+});
+`
+    );
+
+    // Plugin declaring capabilities: ["tools"] but attempting to register actions is refused.
+    writePlugin(
+      root,
+      "undeclared-actions",
+      {
+        capabilities: ["tools"],
+        entry: "index.mjs",
+        id: "undeclared-actions",
+        name: "Undeclared Actions",
+      },
+      "index.mjs",
+      `
+export default {
+  actions: [{
+    description: "Should be rejected.",
+    name: "nope",
+    async propose() { return { summary: "x", title: "x" }; },
+  }],
+  id: "undeclared-actions",
+  name: "Undeclared Actions",
+};
+`
+    );
+
+    const loadRes = await loadPlugins(root);
+    expect(loadRes.loaded).toEqual(["sub-actions"]);
+    expect(loadRes.skipped).toHaveLength(1);
+    expect(loadRes.skipped[0]?.dir).toBe("undeclared-actions");
+    expect(loadRes.skipped[0]?.reason).toContain("undeclared capability");
+    expect(loadRes.skipped[0]?.reason).toContain("actions");
+
+    // Both connector and reads expose sub_actions_draft_reminder as read-only.
+    for (const mode of ["connector", "reads"] as const) {
+      const listed = await mcpCall(mode, "tools/list");
+      const tools = listed.result.tools ?? [];
+      const actionTool = tools.find(
+        (t) => t.name === "sub_actions_draft_reminder"
+      );
+      expect(actionTool).toBeDefined();
+      expect(actionTool?.description).toContain("Propose (read-only");
+      expect(actionTool?.description).toContain(
+        "Draft a calendar reminder proposal."
+      );
+      expect(actionTool?.annotations?.readOnlyHint).toBe(true);
+      expect(actionTool?.annotations?.destructiveHint).toBe(false);
+    }
+
+    // Valid proposal returns <life-data>-wrapped PluginActionProposal.
+    const ok = await mcpCall("reads", "tools/call", {
+      arguments: { topic: "dentist" },
+      name: "sub_actions_draft_reminder",
+    });
+    expect(ok.result.isError).toBe(false);
+    const okText = ok.result.content?.[0]?.text ?? "";
+    expect(okText).toContain('<life-data from="sub_actions_draft_reminder"');
+    expect(JSON.parse(insideDataTagOf(okText))).toEqual({
+      confirmLabel: "Create reminder",
+      details: "Scheduled for tomorrow at 09:00.",
+      summary: "Remind about dentist",
+      title: "Create reminder",
+    });
+
+    // Malformed proposal is rejected and error is wrapped in <life-data>.
+    const bad = await mcpCall("reads", "tools/call", {
+      arguments: {},
+      name: "sub_actions_bad_proposal",
+    });
+    expect(bad.result.isError).toBe(true);
+    const badText = bad.result.content?.[0]?.text ?? "";
+    expect(badText).toContain('<life-data from="sub_actions_bad_proposal"');
+
+    // JSON-RPC error is wrapped in <life-data>.
+    const failed = await mcpCall("reads", "tools/call", {
+      arguments: {},
+      name: "sub_actions_fail_proposal",
+    });
+    expect(failed.result.isError).toBe(true);
+    const failedText = failed.result.content?.[0]?.text ?? "";
+    expect(failedText).toContain('<life-data from="sub_actions_fail_proposal"');
+    expect(insideDataTagOf(failedText)).toContain("proposal failed cleanly");
+
+    // closePlugins clears registeredPluginActions.
+    expect(registeredPluginActions().length).toBe(3);
+    closePlugins();
+    expect(registeredPluginActions()).toEqual([]);
+    const afterClose = await mcpCall("connector", "tools/list");
+    expect(
+      (afterClose.result.tools ?? []).some(
+        (t) => t.name === "sub_actions_draft_reminder"
+      )
+    ).toBe(false);
   });
 });

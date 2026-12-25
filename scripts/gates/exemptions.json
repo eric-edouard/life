@@ -421,5 +421,13 @@
     "match": "host-setup->plugins",
     "path": ".fallowrc.json",
     "reason": "Plugin SDK: settings-view exposes declarative plugin settings rows from plugins/plugin-settings; keep until main baseline records the edge"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "host-owner-requests->plugins",
+    "path": ".fallowrc.json",
+    "reason": "Plugin approval cards: owner-request answers settle pending plugin approvals via plugins/plugin-state; keep until main baseline records the edge"
   }
 ]
