@@ -2912,7 +2912,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [move-lines](#move-lines) | v1 | An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `agent-service/moves/moved-lines.ts`). |
 | [owner-rule](#owner-rule) | v1 | First in every model call, before the prompt (`promptText`, `models/prompt-parts.ts`). |
 | [reminder-judge](#reminder-judge) | v1 | A turn of the reserved `reminders` agent: something his reminder waits for came, or its time to look (`wakeDue`). It ends with `settle_reminder`. |
-| [send-guard-t3-refusal](#send-guard-t3-refusal) | v2 | When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`). |
+| [send-guard-t3-refusal](#send-guard-t3-refusal) | v2 | When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/tool-guard.ts`). |
 | [setup-interview](#setup-interview) | v3 | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `agent-service/main-session/main-session-prompt.ts`). |
 | [spending-stop](#spending-stop) | v2 | Inside a turn that reached its assignment's spending stop (`agent-service/owner-requests/spending-stop.ts`). |
 | [spending-stop-waiting](#spending-stop-waiting) | v2 | Inside a turn whose assignment's spending stop card is still open (`spendingStopInTurn`, `agent-service/owner-requests/spending-stop.ts`): every call but the door's is refused with it. |
@@ -3322,9 +3322,9 @@ That line is all you write to {{owner}}. End once it is settled.
 | | |
 |---|---|
 | File | [prompts/send-guard-t3-refusal.v2.md](../prompts/send-guard-t3-refusal.v2.md), v2 |
-| Used when | When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`). |
+| Used when | When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/tool-guard.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage send-guard-t3-refusal: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs), one full run on 24 Dec 2026; re-run because send-guard.ts changed. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/agent-service/runtimes/send-guard.ts](../apps/server/src/agent-service/runtimes/send-guard.ts) |
+| Called from | [apps/server/src/agent-service/runtimes/tool-guard.ts](../apps/server/src/agent-service/runtimes/tool-guard.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
 | Params | `{{owner}}` |

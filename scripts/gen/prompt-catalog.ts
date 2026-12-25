@@ -435,7 +435,7 @@ export const CATALOG: Record<string, Entry> = {
   "send-guard-t3-refusal": {
     frame: "brief",
     subgroup: "Briefs",
-    when: "When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`).",
+    when: "When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/tool-guard.ts`).",
   },
   "reminder-judge": {
     frame: "brief",
