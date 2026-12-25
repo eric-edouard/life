@@ -497,17 +497,18 @@ private fun Failure(why: String) = BasicText(why, Modifier.semantics { liveRegio
 /** Work an agent took over: what it does, how far it is. A tap opens its matter. */
 @Composable
 private fun HandedRows(handed: List<Handed>) {
-    val rows = handed.filter { it.standing != null }
-    if (rows.isEmpty()) return
-    val now by produceState(Instant.now(), rows) {
-        while (rows.any { it.running }) {
+    val now by produceState(Instant.now(), handed) {
+        while (handed.any { it.running || it.waitUntil != null }) {
             value = Instant.now()
             delay(60_000)
         }
     }
+    val zone = java.time.ZoneId.systemDefault()
+    val rows = handed.mapNotNull { work -> work.standing(now, zone)?.let { work to it } }
+    if (rows.isEmpty()) return
     val brand = Brand.current
     val open = LocalOpenLink.current
-    rows.forEach { work ->
+    rows.forEach { (work, standing) ->
         val left = work.left(now)
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
@@ -518,7 +519,7 @@ private fun HandedRows(handed: List<Handed>) {
             if (left != null) CircularProgressIndicator({ left.done }, Modifier.size(20.dp), color = brand.ai, trackColor = brand.tint, strokeWidth = 3.dp)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BasicText(work.title, style = heading(brand.ink))
-                BasicText(listOfNotNull(work.standing, left?.words).joinToString(" · "), style = small(brand.muted))
+                BasicText(listOfNotNull(standing, left?.words).joinToString(" · "), style = small(brand.muted))
             }
         }
     }

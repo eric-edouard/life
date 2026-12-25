@@ -130,6 +130,33 @@ private func entryJSON(
             .status("Agent run failed"),
             nil,
         ])
+    // Explicit wait without a Matter shows its readable title, next check time, and wait reason.
+    let waitJSON = """
+        {
+          "items": [{
+            "kind": "entry", "id": 100, "at": "2026-12-25T15:41:00Z", "words": "Yes, tell me",
+            "answer": "Deal.", "answeredAt": "2026-12-25T15:41:10Z", "error": null, "follows": null,
+            "handed": [{
+              "kind": "other", "running": false, "matter": null,
+              "title": "Watching for the fix to go live",
+              "waitReason": "Waiting for the tapped-answer fix to be merged",
+              "waitUntil": "2026-12-25T16:30:00Z"
+            }],
+            "reactions": [], "refs": []
+          }]
+        }
+        """
+    let waitRead = try ThreadRead.parsed(waitJSON)
+    let waitHanded = try #require(waitRead.entries.first?.handed.first)
+    #expect(waitHanded.title == "Watching for the fix to go live")
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(secondsFromGMT: 0)!
+    let now = try #require(ISO8601DateFormatter().date(from: "2026-12-25T15:45:00Z"))
+    if case .waiting(let line) = waitHanded.presentation(at: now, calendar: utc) {
+        #expect(line.hasPrefix("Next check ") && line.contains("Waiting for the tapped-answer fix to be merged"))
+    } else {
+        Issue.record("Expected explicit wait presentation")
+    }
 }
 
 private func threadNotificationRead(answer: String = "null", error: String = "null", key: String = "null") throws

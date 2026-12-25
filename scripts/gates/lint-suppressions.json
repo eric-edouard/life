@@ -3254,7 +3254,7 @@
       "count": 4
     },
     "typescript/strict-boolean-expressions": {
-      "count": 11
+      "count": 8
     }
   },
   "apps/server/src/host/matters/correct-matter.test.ts": {

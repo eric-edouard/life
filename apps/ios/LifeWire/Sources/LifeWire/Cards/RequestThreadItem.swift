@@ -231,22 +231,28 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     }
 
     /// Grounded presentation of handed work in the thread: running work always shows under way;
-    /// non-running handed work backed by a Matter shows its current grounded Matter status.
+    /// non-running handed work shows its explicit wait or its current grounded Matter status.
     public enum HandedPresentation: Equatable, Sendable {
         case underWay
         case assigned
+        case waiting(String)
         case waitingOnSomeone(String)
         case settled(String)
         case status(String)
     }
 
     /// Work handed on from it: what kind, since when, how long that kind takes (a median of the last, ms), its agent's
-    /// quiet line and the matter it works on.
+    /// quiet line, wait details, and the matter it works on.
     public struct Handed: Codable, Sendable, Equatable {
         /// `HandedKind` (`agent-service-reads/agent-service-turn-reads.ts`): `HANDED_KINDS` and `project`.
         public enum Kind: String, UnknownTolerant, Codable, Sendable {
             case booking, lookup, other, project, redraft, reply, research
             case unknown
+        }
+        private enum CodingKeys: String, CodingKey {
+            case kind, since, estimateMs, running, doing, matter, provider, matterStatus, activity, waitReason,
+                waitUntil
+            case subject = "title"
         }
         public let kind: Kind
         public let since: Date?
@@ -255,6 +261,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         public let running: Bool?
         /// What its agent says it does now, else nil.
         public let doing: String?
+        /// Server-projected plain title (matter title, agent name, quiet line, or owner's words), else nil.
+        public let subject: String?
         /// The matter its work is on, else nil: the page its row opens.
         public let matter: String?
         /// T3's kind of the provider its agent runs on, for its mark; nil when unknown.
@@ -262,28 +270,74 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         /// Current Matter status when known (`open`, `waiting_on_someone`, `closed`, etc.).
         public var matterStatus: String?
         public var activity: String?
+        /// Readable wait reason when the assignment paused with an explicit wait.
+        public var waitReason: String?
+        /// Next scheduled check instant for an explicit wait.
+        public var waitUntil: Date?
 
         public var presentation: HandedPresentation? {
+            presentation(at: nil)
+        }
+
+        public func presentation(at now: Date?, calendar: Calendar = .current) -> HandedPresentation? {
             if running == true { return .underWay }
             if activity == "reported" { return nil }  // The follow-up carries the outcome.
             if activity == "failed" { return .status("Agent run failed") }
+            if let raw = matterStatus?.wordsOrNil, ["done", "closed", "settled", "stuck"].contains(raw) {
+                return raw == "stuck" ? .status("Needs attention") : .settled("Matter closed")
+            }
+            if let wait = waitLine(at: now, calendar: calendar) {
+                return .waiting(wait)
+            }
             guard let raw = matterStatus?.wordsOrNil else {
                 return activity == "unknown" ? .status("Outcome unknown") : .assigned
             }
             return switch raw {
             case "waiting_on_someone": .waitingOnSomeone("Waiting on someone")
-            case "done", "closed", "settled": .settled("Matter closed")
             case "closing": .status("Wrapping up")
-            case "stuck": .status("Needs attention")
             case "moving": .assigned
             case "dormant": .status("Quiet")
             default: .status(raw.replacingOccurrences(of: "_", with: " ").capitalized)
             }
         }
 
-        /// Its row's title: what is being done, its agent's words, else its kind's; never his ask again.
+        /// Plain subtitle for an explicit wait: next check time first when in the future, plus the wait reason when
+        /// it adds detail beyond the row title.
+        private func waitLine(at now: Date?, calendar: Calendar) -> String? {
+            let reason = waitReason?.wordsOrNil.flatMap { $0 == title ? nil : $0 }
+            let check = now.flatMap { current in
+                waitUntil.flatMap { Self.nextCheckText($0, now: current, calendar: calendar) }
+            }
+            switch (check, reason) {
+            case let (check?, reason?): return "\(check) · \(reason)"
+            case let (check?, nil): return check
+            case let (nil, reason?): return reason
+            case (nil, nil): return waitReason?.wordsOrNil != nil || waitUntil != nil ? "Waiting" : nil
+            }
+        }
+
+        private static func nextCheckText(_ until: Date, now: Date, calendar: Calendar) -> String? {
+            guard until > now else { return nil }
+            let time = until.formatted(
+                Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).hour().minute())
+            if calendar.isDate(until, inSameDayAs: now) {
+                return "Next check \(time)"
+            }
+            if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
+                calendar.isDate(until, inSameDayAs: tomorrow)
+            {
+                return "Next check tomorrow \(time)"
+            }
+            let day = until.formatted(
+                Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.abbreviated))
+            return "Next check \(day) \(time)"
+        }
+
+        /// Its row's title: what is being done, its matter/agent title, else its kind's; never his ask again.
         public var title: String {
             if running != true {
+                if let subject = subject?.wordsOrNil { return subject }
+                if let doing = doing?.wordsOrNil { return doing }
                 return switch kind {
                 case .booking: "Booking"
                 case .lookup: "Lookup"
@@ -291,10 +345,11 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
                 case .reply: "Reply"
                 case .redraft: "Redraft"
                 case .project: "Project"
-                case .other, .unknown: "Agent task"
+                case .other, .unknown: "Follow-up"
                 }
             }
             if let doing = doing?.wordsOrNil { return doing }
+            if let subject = subject?.wordsOrNil { return subject }
             return switch kind {
             case .booking: "Booking it"
             case .lookup: "Looking it up"
@@ -302,7 +357,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
             case .reply: "Writing the reply"
             case .redraft: "Redrafting the message"
             case .project: "Working on the project"
-            case .other, .unknown: "An agent is on it"
+            case .other, .unknown: "Working on it"
             }
         }
     }

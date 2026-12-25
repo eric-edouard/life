@@ -196,7 +196,7 @@ struct RootView: View {
         // Nor over the other tab: a focused Life field never keeps it up over the chat list.
         .onChange(of: door.selectedTab) { old, _ in
             dismissKeyboard()
-            if old == .life { sendQuestionPicks() }
+            if old == .life { thread.closeReopenedQuestions() }
         }
         // Suspend Life's shared microphone whenever the visible destination hides the composer (file, artifact,
         // Pendant, Settings, modal, other tab, secret field or phrase), while keeping Matter -> main continuous.
@@ -211,7 +211,7 @@ struct RootView: View {
             if phase == .background {
                 door.wentAway(at: life.now())
                 thread.wentToBackground()
-                sendQuestionPicks()
+                thread.closeReopenedQuestions()
                 life.uploads.left()
                 life.resetHiddenStateForBackground(door: door)
             } else if phase == .active {
@@ -974,19 +974,6 @@ struct RootView: View {
                 question: question)
         }
         if !isFieldHeldByPendant { isAsking = true }
-    }
-
-    /// He leaves the thread: the answers he gave Life's questions go, as one reply to each.
-    private func sendQuestionPicks() {
-        let deliveries = thread.sendQuestionPicks(screen: cards.threadScreen(onTop: door.askPages))
-        guard !deliveries.isEmpty else { return }
-        // Leaving the app does not stop them.
-        let awake = Awake()
-        awake.id = UIApplication.shared.beginBackgroundTask(withName: "question answers") { awake.end() }
-        Task {
-            for delivery in deliveries { await delivery.value }
-            awake.end()
-        }
     }
 
     private func dismissKeyboard() {
