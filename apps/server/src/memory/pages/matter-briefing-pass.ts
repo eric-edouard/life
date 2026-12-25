@@ -199,6 +199,8 @@ export const writeMatterBriefings = ({
           kept.shownUnder.hiddenSources,
           input.shownUnder.hiddenSources
         ) ||
+        (kept.shownUnder.hiddenSubjects ?? "") !==
+          (input.shownUnder.hiddenSubjects ?? "") ||
         hasDeletedSince(new Date(kept.readAt))
       ) {
         writeJson(pageFileOf(dir, id), {

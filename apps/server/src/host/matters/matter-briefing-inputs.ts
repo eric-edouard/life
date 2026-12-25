@@ -26,6 +26,7 @@ import {
   foldChatRef,
   foldStoredChatRef,
   hasAnyHidden,
+  hiddenStampOf,
   hiddenSubjectsOf,
   type HiddenVisibilityNow,
   isPersonHidden,
@@ -46,13 +47,14 @@ import { readOpenRequestsAndKey } from "../open-requests/open-requests";
 
 type BriefingVisibility = Pick<
   HiddenVisibilityNow,
-  "hidden" | "isPersonHidden" | "isRefHidden" | "isRequestHidden"
+  "hidden" | "isPersonHidden" | "isRefHidden" | "isRequestHidden" | "stamp"
 >;
 
 function syncHiddenVisibilityOf(
   people: Partial<Pick<People, "canon" | "resolve">>
 ): BriefingVisibility {
   const marks = readChatMarksFileNow();
+  const stamp = hiddenStampOf(marks);
   const raw = hiddenSubjectsOf(marks);
   if (!hasAnyHidden(raw)) {
     return {
@@ -60,6 +62,7 @@ function syncHiddenVisibilityOf(
       isPersonHidden: () => false,
       isRefHidden: () => false,
       isRequestHidden: () => false,
+      stamp,
     };
   }
   const canon = people.canon ?? ((ref: string) => ref);
@@ -91,6 +94,7 @@ function syncHiddenVisibilityOf(
     isPersonHidden: (ref) => isPersonHidden(hidden, canon, ref),
     isRefHidden: (ref) => isRefHidden(hidden, canon, ref, resolvers),
     isRequestHidden: (card) => isRequestHidden(hidden, canon, card, resolvers),
+    stamp,
   };
 }
 
@@ -205,7 +209,7 @@ export function matterBriefingPartsOf(
   view: MatterView | undefined,
   open: readonly RequestForOwner[],
   people: Pick<People, "partyOf"> & Partial<Pick<People, "canon" | "resolve">>,
-  visibility?: MatterBriefingVisibility
+  visibility?: BriefingVisibility
 ) {
   try {
     const input = view && matterBriefingInputOf(view, open, people, visibility);
