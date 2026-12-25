@@ -7236,7 +7236,7 @@
   },
   "apps/server/src/memory/units/unit-words.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 7
+      "count": 6
     }
   },
   "apps/server/src/memory/units/unit-writer.test.ts": {

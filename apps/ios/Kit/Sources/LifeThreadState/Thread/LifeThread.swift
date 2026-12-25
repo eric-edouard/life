@@ -76,6 +76,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var progress: ThreadWireEntry.Progress?
     public var reminder: ThreadWireEntry.Reminder?
     public var reminders: [ThreadWireEntry.Reminder]?
+    public var peerDirect: ThreadWireEntry.PeerDirect?
     /// The entry whose questions these words answer (`QuestionReply`).
     public var answersQuestionsOf: Int?
     /// His answer tapped in a notification, until Life has it: every attempt says on that notification how it went.
@@ -1173,6 +1174,7 @@ public final class LifeThread {
             handed: w.handed,
             reactions: w.reactions, progress: w.progress, reminder: w.reminder,
             reminders: w.reminders?.compactMap { $0.row(at: now()) },
+            peerDirect: w.peerDirect,
             answersQuestionsOf: QuestionReply.parse(w.askKey)?.entry)
     }
 
@@ -1412,6 +1414,7 @@ public final class LifeThread {
         }
         var merged = incoming
         merged.memoryReceipt = incoming.memoryReceipt ?? current.memoryReceipt
+        merged.peerDirect = incoming.peerDirect ?? current.peerDirect
         keepNewerReminders(of: current, in: &merged)
         if !currentSettled && !incomingSettled, let currentProgress = current.progress {
             let incomingAt = incoming.progress?.at ?? .distantPast

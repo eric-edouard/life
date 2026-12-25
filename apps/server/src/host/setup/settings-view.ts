@@ -80,6 +80,8 @@ const cachedHostComputerProbe = makeDisplayProbeCache<HostComputer>();
 
 const readDefaultHost = async (windows: boolean, scopeKey: string) => {
   const platform = hostPlatformFor(windows);
+  // Lock state changes outside changeSettingOf (iPhone sends key or user locks/unlocks), so never cache it.
+  const isLocked = await platform.readIsLocked();
   return {
     hostComputer: await cachedHostComputerProbe(scopeKey, () =>
       platform.readHostComputer()
@@ -87,8 +89,13 @@ const readDefaultHost = async (windows: boolean, scopeKey: string) => {
     hostPower: await cachedHostPowerProbe(scopeKey, () =>
       readHostPower(platform.power)
     ),
-    // Unlock state changes outside changeSettingOf (iPhone sends key), so never cache it.
-    ...(platform.unlocksFromPhone ? { hostUnlock: await readUnlock() } : {}),
+    hostScreen: {
+      givesStills: platform.screenHelper() !== undefined,
+      isLocked,
+    },
+    ...(platform.unlocksFromPhone
+      ? { hostUnlock: await readUnlock(() => Promise.resolve(isLocked)) }
+      : {}),
   };
 };
 
@@ -395,6 +402,7 @@ export async function readSettingsView(
   windows = hostPlatform.windows,
   readHost?: () => Promise<{
     hostPower: unknown;
+    hostScreen?: unknown;
     hostUnlock?: unknown;
   }>
 ) {

@@ -1,4 +1,5 @@
 import {
+  hasOwnerDaySubscriber,
   OWNER_DAY_CURSOR,
   ownerDayAt,
 } from "../../agent-service-reads/owner-day";
@@ -31,6 +32,9 @@ export async function speakFirstOnOpen(
     }
     return d;
   });
+  if (hasOwnerDaySubscriber(db)) {
+    return false;
+  }
   const prepared = day && (await readFirstMessageToSay(now));
   if (!prepared) {
     return false;

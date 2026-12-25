@@ -258,6 +258,33 @@ test("voiceLines: an unnamed turn lifelog flags as his is the owner's; another u
   )[0];
   expect(ownerLine?.voiceMatch).toBeUndefined();
   expect(ownerLine?.text).toBe("Allo");
+  // Acoustic recognition of the owner keeps `voiceMatch` and `heardAs`; confirmed owner speech stays untagged.
+  const recognizedOwner = { ...t(0, true), basis: "recognized" as const };
+  const recOwnerNearby = voiceLines(
+    [recognizedOwner],
+    jobs,
+    () => null,
+    new Map([["job-1 speaker_0", { kind: "live", withOwner: false }]])
+  )[0];
+  expect(recOwnerNearby?.speaker).toBe(OWNER);
+  expect(recOwnerNearby?.voiceMatch).toBe(true);
+  expect(recOwnerNearby?.text).toBe("(nearby, not talking with him) Salut");
+  const recOwnerMedia = voiceLines(
+    [recognizedOwner],
+    jobs,
+    () => null,
+    new Map([["job-1 speaker_0", { kind: "media", withOwner: false }]])
+  )[0];
+  expect(recOwnerMedia?.voiceMatch).toBe(true);
+  expect(recOwnerMedia?.text).toBe("(from a screen or speaker) Salut");
+  const confirmedOwner = voiceLines(
+    [t(0, true)],
+    jobs,
+    () => null,
+    new Map([["job-1 speaker_0", { kind: "media", withOwner: false }]])
+  )[0];
+  expect(confirmedOwner?.voiceMatch).toBeUndefined();
+  expect(confirmedOwner?.text).toBe("Salut");
 });
 
 /** The `before` a cut chats answer names. */

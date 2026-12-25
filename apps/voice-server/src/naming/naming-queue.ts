@@ -207,10 +207,6 @@ function judge(
   const media = voices
     .filter((v) => v.kind === "media" || v.kind === "announcement")
     .reduce((sum, v) => sum + v.seconds, 0);
-  if (voices.some((v) => v.several)) {
-    // Called several people before: asked again who, whatever the checks below say.
-    return { ...cardOf(group, voices, seconds, exchanges), kind: "several" };
-  }
   if (media * 2 > seconds) {
     return "media";
   }
@@ -218,11 +214,16 @@ function judge(
   // summaries say none talks with him, enough words still warrant asking for a name.
   const told = voices.filter((v) => v.withOwner !== null);
   const overheard = told.length > 0 && !told.some((v) => v.withOwner);
+  if (overheard && words < NAMING.minWords) {
+    return "stranger";
+  }
+  if (voices.some((v) => v.several)) {
+    // Called several people before: asked again who, once media and overheard checks pass.
+    return { ...cardOf(group, voices, seconds, exchanges), kind: "several" };
+  }
   if (
     words < NAMING.minWords &&
-    (overheard ||
-      exchanges < NAMING.minExchanges ||
-      seconds < NAMING.minSeconds)
+    (exchanges < NAMING.minExchanges || seconds < NAMING.minSeconds)
   ) {
     return "stranger";
   }

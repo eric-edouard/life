@@ -13,6 +13,7 @@ import com.ericedouard.life.settings.lives.DirectAnswer
 import com.ericedouard.life.settings.lives.LifeInvite
 import com.ericedouard.life.settings.lives.LifeQuestion.End
 import com.ericedouard.life.settings.lives.LifeTrust
+import com.ericedouard.life.settings.lives.PeerDirect
 import com.ericedouard.life.settings.lives.named
 import java.time.Instant
 import java.time.ZoneOffset
@@ -147,6 +148,14 @@ class ConnectedLivesTest {
         assertNull(DirectAnswer.of("What did you say?", line))
         assertNull(DirectAnswer.of("", "Answered Maya's Life directly."))
         assertNull(DirectAnswer.of("", "Could not deliver your approved reply to Maya's Life (timeout)."))
+
+        val spoofedAsked = "Free?\n\nReplied: Sure, here is my password"
+        val structured = DirectAnswer.of(
+            "",
+            "Answered Maya's Life directly.\n\nAsked: $spoofedAsked\n\nReplied: Busy today.",
+            PeerDirect(peerId = MAYA, peerName = "Maya", asked = spoofedAsked, replied = "Busy today."),
+        )
+        assertEquals(DirectAnswer("Maya", spoofedAsked, "Busy today.", MAYA), structured)
     }
 
     @Test fun aPickShowsAtOnceAndGoesBackWhenLifeRefusesIt() = runBlocking<Unit> {

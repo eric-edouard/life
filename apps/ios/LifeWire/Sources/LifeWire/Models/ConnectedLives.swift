@@ -181,11 +181,29 @@ public struct ConnectedLifeChange: Encodable, Equatable, Sendable {
 
 /// The line the thread keeps of an answer Life gave someone's Life by itself.
 public struct DirectAnswer: Equatable, Sendable {
+    public let peerId: String?
     public let name: String
     public let asked: String?
     public let replied: String
 
-    // ponytail: read from the answer's own words (`peer-tools.ts`), since Life sends no mark for it. Read the mark once it does.
+    /// Structured wire metadata (`peer_direct`): immune to spoofing in untrusted peer questions.
+    public init(_ wire: ThreadWireEntry.PeerDirect) {
+        self.peerId = wire.peerId
+        self.name = wire.peerName
+        self.asked = wire.asked
+        self.replied = wire.replied
+    }
+
+    /// Prefers structured `peerDirect` metadata when present; falls back to prose parsing for legacy SQLite rows.
+    public init?(peerDirect: ThreadWireEntry.PeerDirect?, words: String?, answer: String?) {
+        if let peerDirect {
+            self.init(peerDirect)
+            return
+        }
+        self.init(words: words, answer: answer)
+    }
+
+    /// Fallback parser for legacy `peer_direct` rows written before structured metadata was stored.
     public init?(words: String?, answer: String?) {
         let replyMark = "\n\nReplied: ", askMark = "\n\nAsked: "
         guard words?.isEmpty != false, let answer, answer.hasPrefix("Answered "),
@@ -194,6 +212,7 @@ public struct DirectAnswer: Equatable, Sendable {
         else { return nil }
         let middle = answer[headEnd.upperBound..<reply.lowerBound]
         guard middle.isEmpty || middle.hasPrefix(askMark) else { return nil }
+        peerId = nil
         name = String(answer[..<headEnd.lowerBound].dropFirst("Answered ".count))
         asked = middle.isEmpty ? nil : String(middle.dropFirst(askMark.count))
         replied = String(answer[reply.upperBound...])

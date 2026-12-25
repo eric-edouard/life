@@ -794,3 +794,27 @@ test("a voice marked several people before the multi-select comes back on its ow
   });
   expect(queued()).toEqual([]);
 });
+
+test("media and overheard mixed voices do not force several-speaker naming cards", () => {
+  const me = owner();
+  const tv = conversation(me, talk(4), [
+    identity({ kind: "media", withOwner: false }),
+  ]);
+  const nearby = conversation(me, talk(4), [
+    identity({ kind: "live", withOwner: false }),
+  ]);
+  for (const jobId of [tv.jobId, nearby.jobId]) {
+    env.db
+      .insert(speakerAssignments)
+      .values({
+        jobId,
+        mixed: true,
+        personId: me,
+        source: "recognized",
+        speakerLabel: "speaker_1",
+        status: "person",
+      })
+      .run();
+  }
+  expect(queued()).toEqual([]);
+});

@@ -17,7 +17,7 @@ struct ComputerState: Equatable {
     enum Power: Equatable { case awake, asleep, unknown }
 
     var power = Power.unknown
-    /// Nil where Life can't tell: Windows, or nothing read yet.
+    /// Nil where Life can't tell or nothing read yet.
     var isLocked: Bool?
     var battery: Int?
 
@@ -144,7 +144,8 @@ struct ComputerPage: View {
         if isAsleep { return ComputerState(power: .asleep) }
         guard !life.isOutOfReach, let view = settings.value else { return ComputerState() }
         return ComputerState(
-            power: .awake, isLocked: view.hostUnlock?.isLocked, battery: view.hostPower?.battery)
+            power: .awake, isLocked: view.hostScreen?.isLocked ?? view.hostUnlock?.isLocked,
+            battery: view.hostPower?.battery)
     }
 }
 

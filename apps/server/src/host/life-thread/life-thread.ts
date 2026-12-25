@@ -1,5 +1,7 @@
 import type { Database } from "bun:sqlite";
 
+import { z } from "zod";
+
 import { readAgentChoices } from "../../agent-service-reads/agent-choices";
 import {
   agentOf,
@@ -215,6 +217,35 @@ const usageContextAt = (now: Date): UsageStatusContext => ({
   timeZoneOf: zoneAt,
 });
 
+const PeerDirectWire = z.object({
+  asked: z.string().optional(),
+  peerId: z.string().min(1),
+  peerName: z.string().min(1),
+  replied: z.string(),
+});
+
+function parsePeerDirect(raw: string | null | undefined) {
+  if (raw === null || raw === undefined || raw === "") {
+    return undefined;
+  }
+  try {
+    const parsed = PeerDirectWire.safeParse(JSON.parse(raw));
+    if (parsed.success) {
+      return {
+        ...(parsed.data.asked === undefined
+          ? {}
+          : { asked: parsed.data.asked }),
+        peerId: parsed.data.peerId,
+        peerName: parsed.data.peerName,
+        replied: parsed.data.replied,
+      };
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 function wireThreadEntryOf(
   e: ThreadRow,
   looks: ReadonlyMap<string, { status?: string }>,
@@ -224,6 +255,7 @@ function wireThreadEntryOf(
 ) {
   const presented = presentThreadFailure(e.error, usageCtx);
   const wakeStart = isHisPhone === true ? e.rootWakeStart : e.wakeStart;
+  const peerDirect = parsePeerDirect(e.peerDirect);
   return {
     answer: e.answer,
     answeredAt: e.answered_at,
@@ -247,6 +279,7 @@ function wireThreadEntryOf(
     ...(presented?.isBlocked === true ? { isBlocked: true } : {}),
     kind: "entry" as const,
     memoryReceipt: receiptOfStored(e.acts),
+    ...(peerDirect !== undefined ? { peerDirect } : {}),
     progress: e.progress ?? undefined,
     replyEntry: isHisPhone === true ? (e.replyEntry ?? undefined) : undefined,
     reactions: JSON.parse(e.reactions) as unknown[],
@@ -707,6 +740,7 @@ async function readPushIdConversation(
         ? {
             ...e,
             answer: "Open Life to read.",
+            peerDirect: null,
             refs: "[]",
             reminder: e.reminder
               ? { ...e.reminder, line: undefined, title: "Private reminder" }

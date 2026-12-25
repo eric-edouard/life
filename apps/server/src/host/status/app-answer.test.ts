@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn, test } from "bun:test";
 
 import { readSettings, setSettings } from "../../core/settings";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import { clearParkedState, writeParkedState } from "../backups/move-lease";
 import { hostPlatform } from "../platform/host-platform";
 import { appAnswer, readSupervisedVoice, setupCatalogOf } from "./app-answer";
 
@@ -118,6 +119,28 @@ test("unlock-from-phone-reaches-life-app: host.unlockFromPhone defaults false an
     setSettings({ host: { ...host, unlockFromPhone: false } });
     expect(appAnswer().unlockFromPhone).toBe(false);
   } finally {
+    setSettings({ host: host ?? null });
+  }
+});
+
+test("unlock-from-phone-gated-when-move-parked: parked host reports unlockFromPhone false so the root daemon unregisters", () => {
+  const { host } = readSettings();
+  setSettings({ host: { ...host, unlockFromPhone: true } });
+  writeParkedState({
+    hostId: "host-parked-unlock-test",
+    parkedAt: "2026-12-25T10:00:00.000Z",
+    repository: "/tmp/made-up-backup/restic",
+    version: 1,
+  });
+  try {
+    expect(appAnswer()).toMatchObject({
+      moveParked: true,
+      openAtLogin: false,
+      supervised: [],
+      unlockFromPhone: false,
+    });
+  } finally {
+    clearParkedState();
     setSettings({ host: host ?? null });
   }
 });

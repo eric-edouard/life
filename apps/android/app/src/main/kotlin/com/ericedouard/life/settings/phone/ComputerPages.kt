@@ -200,7 +200,7 @@ data class ComputerState(
         fun of(view: SettingsView?, isReached: Boolean?, isAsleep: Boolean): ComputerState =
             if (isAsleep) ComputerState(Power.Asleep)
             else if (view == null || isReached != true) ComputerState()
-            else ComputerState(Power.Awake, view.hostUnlock?.isLocked, view.hostPower?.battery)
+            else ComputerState(Power.Awake, view.hostScreen?.isLocked ?: view.hostUnlock?.isLocked, view.hostPower?.battery)
     }
 }
 
@@ -226,7 +226,14 @@ internal fun ComputerArea(app: App) {
         }
     }
 
-    val canShowStill = state.power == ComputerState.Power.Awake && state.isLocked != true && app.isLifeReached == true
+    val viewNow = app.store.settingsModel.view
+    val isScreenOn = viewNow?.setting(SettingsMap.SCREEN_ON_PHONE)?.value?.isOn == true
+    val givesStills = viewNow?.let { it.hostScreen?.givesStills ?: (it.hostUnlock != null) } == true
+    val canShowStill = state.power == ComputerState.Power.Awake &&
+        state.isLocked != true &&
+        app.isLifeReached == true &&
+        isScreenOn &&
+        givesStills
     LaunchedEffect(canShowStill, pairingId, lifecycleOwner) {
         if (!canShowStill || pairingId == null) {
             still = null

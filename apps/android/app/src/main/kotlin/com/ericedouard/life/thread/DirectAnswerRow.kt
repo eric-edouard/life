@@ -48,7 +48,9 @@ internal fun DirectAnswerRow(scene: LivesScene, answer: DirectAnswer, at: Instan
     var isOpen by rememberSaveable { mutableStateOf(false) }
     val turn by animateFloatAsState(if (isOpen) 180f else 0f, label = "fold")
     LaunchedEffect(Unit) { if (scene.model.lives == null) scene.model.refresh() }
-    val life = scene.model.lives?.peers?.firstOrNull { it.name == answer.name }
+    val life = answer.peerId?.let { scene.model.lives?.get(it) }
+        ?: if (answer.peerId == null) scene.model.lives?.peers?.firstOrNull { it.name == answer.name } else null
+    val shownName = life?.name ?: answer.name
     Column(Modifier.fillMaxWidth().animateContentSize()) {
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button) { isOpen = !isOpen }
@@ -56,8 +58,8 @@ internal fun DirectAnswerRow(scene: LivesScene, answer: DirectAnswer, at: Instan
                 .heightIn(min = MIN_TOUCH_TARGET_DP.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
-            LifeFace(scene, answer.name, scene.person(life), 28.dp)
-            BasicText("Answered ${answer.name}’s Life", Modifier.weight(1f, fill = false), style = small(brand.muted).copy(fontWeight = FontWeight.Medium))
+            LifeFace(scene, shownName, scene.person(life), 28.dp)
+            BasicText("Answered ${shownName}’s Life", Modifier.weight(1f, fill = false), style = small(brand.muted).copy(fontWeight = FontWeight.Medium))
             Icon(painterResource(R.drawable.ic_chevron_down), contentDescription = null, Modifier.size(14.dp).rotate(turn), tint = brand.muted)
         }
         if (isOpen) {
@@ -67,7 +69,7 @@ internal fun DirectAnswerRow(scene: LivesScene, answer: DirectAnswer, at: Instan
                         answer.asked?.let {
                             Column {
                                 BasicText("“$it”", style = body(brand.muted))
-                                BasicText("${answer.name}’s Life, ${scene.clock(at)}", style = small(brand.muted))
+                                BasicText("${shownName}’s Life, ${scene.clock(at)}", style = small(brand.muted))
                             }
                         }
                         BasicText(answer.replied, style = body(brand.ink))

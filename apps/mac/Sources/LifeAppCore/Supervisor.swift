@@ -95,6 +95,7 @@ public final class Supervisor {
     private var readRetrySeconds = 1
     private var isReading = false
     private var hasPendingRefresh = false
+    private var refreshTask: Task<Void, Never>?
     private var refreshWaiters: [CheckedContinuation<Void, Never>] = []
     private var isStopped = false
     private var admitted = false
@@ -218,17 +219,36 @@ public final class Supervisor {
             return
         }
         isReading = true
-        await runRefreshLoop()
-        isReading = false
+        let task: Task<Void, Never> = Task { @MainActor [weak self] in
+            await self?.runRefreshLoop()
+        }
+        refreshTask = task
+        await task.value
+        if refreshTask == task {
+            refreshTask = nil
+            isReading = false
+            resumeRefreshWaiters()
+        }
+    }
+
+    private func resumeRefreshWaiters() {
         let waiters = refreshWaiters
         refreshWaiters.removeAll()
         for waiter in waiters { waiter.resume() }
     }
 
+    private func cancelInFlightRefresh() {
+        refreshTask?.cancel()
+        refreshTask = nil
+        isReading = false
+        hasPendingRefresh = false
+        resumeRefreshWaiters()
+    }
+
     private func runRefreshLoop() async {
         while true {
             hasPendingRefresh = false
-            guard !isStopped, !isAsleep else { return }
+            guard !Task.isCancelled, !isStopped, !isAsleep else { return }
             let current = generation
             if !admitted {
                 if startGatewayBeforeAdmission {
@@ -239,9 +259,8 @@ public final class Supervisor {
                     }
                 }
                 let code = await admitStartup()
-                guard !isStopped, !isAsleep else { return }
+                guard !Task.isCancelled, !isStopped, !isAsleep, generation == current else { return }
                 if hasPendingRefresh { continue }
-                guard generation == current else { return }
                 if code != 0 {
                     helperFailure = HelperRead.failure(code: code)
                     scheduleRecovery(after: readRetrySeconds)
@@ -251,9 +270,8 @@ public final class Supervisor {
                 admitted = true
             }
             let result = await readInfo()
-            guard !isStopped, !isAsleep else { return }
+            guard !Task.isCancelled, !isStopped, !isAsleep, generation == current else { return }
             if hasPendingRefresh { continue }
-            guard generation == current else { return }
             switch result {
             case .success(let loaded):
                 helperFailure = nil
@@ -560,7 +578,8 @@ public final class Supervisor {
     }
 
     public func stop() {
-        isStopped = true; hasPendingRefresh = false; generation += 1; integrationRead += 1
+        isStopped = true; generation += 1; integrationRead += 1
+        cancelInFlightRefresh()
         recovery?.cancel(); recovery = nil
         handoffsWatcher?.cancel(); handoffsWatcher = nil; handoffs = []; handoffsVersion = nil
         voiceRefresh?.cancel(); voiceRefresh = nil; voiceRefreshNumber += 1
@@ -581,6 +600,7 @@ public final class Supervisor {
     public func restart() async {
         generation += 1
         let restartGeneration = generation
+        cancelInFlightRefresh()
         endServices()
         await start()
         guard !isStopped, !isAsleep, generation == restartGeneration, info?.started == true else { return }
@@ -593,6 +613,7 @@ public final class Supervisor {
 
     public func willSleep() {
         isAsleep = true; generation += 1; integrationRead += 1
+        cancelInFlightRefresh()
         recovery?.cancel(); recovery = nil
         handoffsWatcher?.cancel(); handoffsWatcher = nil
         timer?.invalidate(); timer = nil

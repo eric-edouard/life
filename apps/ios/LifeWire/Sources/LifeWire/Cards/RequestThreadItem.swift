@@ -223,6 +223,21 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         public let at: Date?
     }
 
+    /// Structured metadata for an answer Life gave a peer's Life directly (`peer-tools.ts`).
+    public struct PeerDirect: Codable, Sendable, Equatable {
+        public let peerId: String
+        public let peerName: String
+        public let asked: String?
+        public let replied: String
+
+        public init(peerId: String, peerName: String, asked: String? = nil, replied: String) {
+            self.peerId = peerId
+            self.peerName = peerName
+            self.asked = asked
+            self.replied = replied
+        }
+    }
+
     /// Grounded live progress step recorded while an ask is still running, never invented.
     public struct Progress: Codable, Sendable, Equatable {
         public let verb: String
@@ -469,6 +484,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public var reminder: Reminder?
     /// Those an answer set, changed, stopped or lists.
     public var reminders: [Reminder]?
+    /// Structured metadata for a direct peer answer (`peer_direct`).
+    public var peerDirect: PeerDirect?
 }
 
 /// Main session snapshot carried on the first page of `read_life_conversation` (`main-session-status.ts`).

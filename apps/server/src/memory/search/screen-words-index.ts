@@ -72,9 +72,23 @@ export interface ScreenIndexSearchOptions {
   from?: string;
   limit: number;
   path?: string;
+  ranges?: readonly { from?: string; to?: string }[];
   readRows: ScreenRowReader;
   to?: string;
   transformRow: (row: IndexedScreenRow) => IndexedScreenRow | undefined;
+}
+
+function rangeClauseOf(
+  column: string,
+  ranges: readonly { from: string; to: string }[]
+): { clause: string; params: string[] } {
+  const parts: string[] = [];
+  const params: string[] = [];
+  for (const { from, to } of ranges) {
+    parts.push(`(${column} >= ? and ${column} < ?)`);
+    params.push(from, to);
+  }
+  return { clause: `(${parts.join(" or ")})`, params };
 }
 
 function resetTablesInTx(db: Database) {
@@ -254,6 +268,13 @@ export function searchScreenWordsIndex(
     return undefined;
   }
 
+  const ranges = (
+    options.ranges ?? [{ from: options.from, to: options.to }]
+  ).map((r) => ({ from: r.from ?? "", to: r.to ?? "9999" }));
+  if (ranges.length === 0) {
+    return [];
+  }
+
   const indexPath = options.path ?? SCREEN_WORDS_SEARCH;
   let first: IndexedScreenRow | undefined;
   options.readRows({ afterId: 0 }, (row) => {
@@ -274,11 +295,12 @@ export function searchScreenWordsIndex(
     const matchExpr = isCjkOrThai
       ? terms.map(ftsQuote).join(" ")
       : terms.map((t) => `${ftsQuote(t)}*`).join(" ");
+    const { clause, params } = rangeClauseOf("d.at", ranges);
     const rows = db
-      .query<{ id: number }, [string, string, string, number]>(
-        `select d.id from ${table} f join docs d on d.id = f.rowid where ${table} match ? and d.at >= ? and d.at < ? order by d.at desc, d.id desc limit ?`
+      .query<{ id: number }, (number | string)[]>(
+        `select d.id from ${table} f join docs d on d.id = f.rowid where ${table} match ? and ${clause} order by d.at desc, d.id desc limit ?`
       )
-      .all(matchExpr, options.from ?? "", options.to ?? "9999", options.limit);
+      .all(matchExpr, ...params, options.limit);
     return rows.map((r) => r.id);
   } finally {
     db.close();
@@ -308,12 +330,15 @@ export async function searchScreenWordsSemantic(
   const horizon = new Date(
     now.getTime() - SEMANTIC_WINDOW_DAYS * DAY
   ).toISOString();
-  const effectiveFrom =
-    options.from !== undefined && options.from > horizon
-      ? options.from
-      : horizon;
-  const effectiveTo = options.to ?? "9999";
-  if (effectiveFrom >= effectiveTo) {
+  const effectiveRanges = (
+    options.ranges ?? [{ from: options.from, to: options.to }]
+  )
+    .map((r) => ({
+      from: r.from !== undefined && r.from > horizon ? r.from : horizon,
+      to: r.to ?? "9999",
+    }))
+    .filter((r) => r.from < r.to);
+  if (effectiveRanges.length === 0) {
     return [];
   }
 
@@ -349,13 +374,17 @@ export async function searchScreenWordsSemantic(
       emb.model
     );
 
+    const { clause: docsClause, params: docsParams } = rangeClauseOf(
+      "d.at",
+      effectiveRanges
+    );
     const missingIds = db
-      .query<{ id: number }, [string, string, number]>(
+      .query<{ id: number }, (number | string)[]>(
         `select d.id from docs d left join stint_vectors v on v.id = d.id
-         where v.id is null and d.at >= ? and d.at < ?
+         where v.id is null and ${docsClause}
          order by d.at desc, d.id desc limit ?`
       )
-      .all(effectiveFrom, effectiveTo, SEMANTIC_BATCH_LIMIT)
+      .all(...docsParams, SEMANTIC_BATCH_LIMIT)
       .map((r) => r.id);
 
     if (missingIds.length > 0) {
@@ -391,11 +420,15 @@ export async function searchScreenWordsSemantic(
       }
     }
 
+    const { clause: vecClause, params: vecParams } = rangeClauseOf(
+      "at",
+      effectiveRanges
+    );
     const stored = db
-      .query<{ id: number; vec: Uint8Array }, [string, string, string]>(
-        "select id, vec from stint_vectors where model = ? and at >= ? and at < ? order by at desc, id desc"
+      .query<{ id: number; vec: Uint8Array }, string[]>(
+        `select id, vec from stint_vectors where model = ? and ${vecClause} order by at desc, id desc`
       )
-      .all(emb.model, effectiveFrom, effectiveTo);
+      .all(emb.model, ...vecParams);
 
     const scored: { id: number; sim: number }[] = [];
     for (const item of stored) {

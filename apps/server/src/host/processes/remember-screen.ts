@@ -10,6 +10,7 @@ import {
   appsLeftOut,
   keepScreenWords,
 } from "../../sources/screen/screen-words";
+import { isScreenStreamActive } from "../connector/computer-screen";
 import { supervisedJob } from "../health/job-status";
 import { hostPlatform } from "../platform/host-platform";
 
@@ -78,12 +79,14 @@ export function screenWords({
   command = helperCommand,
   excluded = () => settings().screen?.excludedApps ?? [],
   isOn = remembersWords,
+  isPaused = isScreenStreamActive,
   keep = (look, leftOut) => keepScreenWords(look, { leftOut, now: clock() }),
   now = () => performance.now(),
 }: {
   command?: () => string[];
   excluded?: () => readonly string[];
   isOn?: () => boolean;
+  isPaused?: () => boolean;
   keep?: (look: ScreenLook, leftOut: readonly string[]) => unknown;
   now?: () => number;
 } = {}) {
@@ -101,7 +104,7 @@ export function screenWords({
         const said = HelperLine.parse(JSON.parse(line));
         if ("state" in said) {
           trouble = STATE_TROUBLE[said.state];
-        } else if (!heard.isOff && isOn()) {
+        } else if (!heard.isOff && isOn() && !isPaused()) {
           keep(said, appsLeftOut(excluded()));
         }
       }
@@ -149,6 +152,11 @@ export function screenWords({
     try {
       if (!isOn()) {
         trouble = undefined;
+        if (helper) {
+          turnOff(helper);
+        }
+      } else if (isPaused()) {
+        // Live screen stream is active: pause periodic OCR and resume immediately once it ends.
         if (helper) {
           turnOff(helper);
         }

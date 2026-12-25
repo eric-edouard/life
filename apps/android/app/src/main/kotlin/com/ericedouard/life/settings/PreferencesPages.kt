@@ -8,14 +8,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import com.ericedouard.life.App
 import com.ericedouard.life.pendant.PendantState
 import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.settings.privacy.connectedAppsLine
+import com.ericedouard.life.signin.PhoneBiometry
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.unlock.UnlockPage
 
 private const val MAX_SKILL_TEXT_LENGTH = 2_000
 
@@ -220,12 +223,28 @@ internal fun SecurityArea(app: App) {
         "Who can use Life, and what opens with your device.",
         SettingsAsk.of(SettingsArea.Security),
     ) { view ->
+        val biometry = PhoneBiometry.current(LocalContext.current)
+        val unlockState = app.store.unlockStore.state(view)
+        val unlockDetail = if (unlockState.isReady) "On, with ${biometry.name}" else unlockState.summary(biometry)
+        var savedLoginsCount by remember { mutableStateOf<Int?>(null) }
+        WhileInFront {
+            val logins = app.store.savedLogins.list().size
+            val mac = if (app.store.macPassword.isKept(app.store.pairedMacLink())) 1 else 0
+            savedLoginsCount = logins + mac
+        }
+        val savedLoginsDetail = when (val count = savedLoginsCount) {
+            null -> null
+            0 -> "None yet"
+            1 -> "1 on this phone"
+            else -> "$count on this phone"
+        }
         if (pendantState(app) == PendantState.Paired) {
             view.listed.firstOrNull { it.key == SettingsMap.HEY_LIFE_CHECK }?.let { setting ->
                 SettingEditorOf(app, view, setting, isNamed = true)
             }
         }
-        SettingsRow(app, SettingsPath.Vault, "Saved logins", "On this phone, and 1Password")
+        SettingsRow("Unlock from phone", unlockDetail) { app.pages.open(UnlockPage) }
+        SettingsRow(app, SettingsPath.Vault, "Saved logins", savedLoginsDetail)
         SettingsRow(app, SettingsPath.Privacy(PrivacyPage.ConnectedApps), "Connected apps", connectedAppsLine(view.pairedApps))
         val changed = SettingsMap.changed(SettingsArea.Security, view).size
         SettingsRow(

@@ -12,6 +12,7 @@ struct ComputerScreenNotice: View {
     @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @State private var isTurningOn = false
+    @State private var isUnlocking = false
     @State private var failure: String?
 
     var body: some View {
@@ -23,7 +24,7 @@ struct ComputerScreenNotice: View {
                 let words = Self.words(phase)
                 VStack(spacing: Metrics.Spacing.s) {
                     Text(words.title).font(.header).foregroundStyle(Palette.fg)
-                    if let line = failure ?? lockedLine ?? words.line {
+                    if let line = failure ?? unlockLine ?? lockedLine ?? words.line {
                         Text(line).font(.body15).foregroundStyle(Palette.muted)
                     }
                 }
@@ -31,6 +32,10 @@ struct ComputerScreenNotice: View {
                 if phase == .ended(.off) {
                     Button("Turn it on", action: turnOn)
                         .buttonStyle(.pill(.filled, isBusy: isTurningOn))
+                        .accessibilityIdentifier(AID.computerScreenOpen)
+                } else if canUnlock {
+                    Button("Unlock", action: unlock)
+                        .buttonStyle(.pill(.filled, isBusy: isUnlocking))
                         .accessibilityIdentifier(AID.computerScreenOpen)
                 } else if phase != .ended(.unsupported) {
                     if phase == .ended(.permission), let step = settings.value?.macStep("computer_screen") {
@@ -46,11 +51,38 @@ struct ComputerScreenNotice: View {
         .padding(.horizontal, Metrics.gutter)
         .frame(maxWidth: Metrics.cardReadingWidth)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: phase) {
+            failure = nil
+            if phase == .ended(.locked), settings.value == nil {
+                await settingsActions.refreshSettings()
+            }
+        }
     }
 
-    /// Unlocking is the computer page's key, not this screen's.
+    private var canUnlock: Bool {
+        phase == .ended(.locked) && settingsActions.unlockState(for: settings.value).isReady
+    }
+
+    private var unlockLine: String? {
+        canUnlock ? settingsActions.unlockPhase.caption : nil
+    }
+
+    /// Fallback copy when Mac Unlock is not set up on this phone.
     private var lockedLine: String? {
-        phase == .ended(.locked) ? "Unlock it at the computer to see its screen." : nil
+        phase == .ended(.locked) && !canUnlock ? "Unlock it at the computer to see its screen." : nil
+    }
+
+    private func unlock() {
+        guard !isUnlocking else { return }
+        (isUnlocking, failure) = (true, nil)
+        Task {
+            defer { isUnlocking = false }
+            switch await settingsActions.unlockHostOutcome() {
+            case .unlocked: open()
+            case .cancelled: break
+            case .failed(let why): failure = why
+            }
+        }
     }
 
     /// The same switch as "Screen on your phone" on his computer's page.

@@ -12,8 +12,10 @@ import {
   nearestGroups,
   textHashOf,
 } from "../../core/embedder";
+import { setSettings } from "../../core/settings";
 import { VECTORS } from "../store/memory-paths";
 import {
+  embedderNow,
   embedNew,
   embedQuery,
   readNearest,
@@ -41,11 +43,24 @@ beforeEach(() => {
 
 test("with no embedder, or one down, search says it ranks by words alone", async () => {
   expect(await embedQuery("window", null)).toEqual({
-    note: "(by words only: no voice source, so no embedder)",
+    note: "(by words only: local semantic search is off)",
   });
   expect(
     (await embedQuery("window", embedderAt("http://127.0.0.1:1"))).note
   ).toStartWith("(by words only: the embedder is down");
+});
+
+test("embedderNow works when Voice is off and respects search.semanticModel", () => {
+  try {
+    setSettings({ search: null, sources: ["mail"] });
+    expect(embedderNow()).not.toBeNull();
+    setSettings({ search: { semanticModel: false }, sources: ["mail"] });
+    expect(embedderNow()).toBeNull();
+    setSettings({ search: { semanticModel: true }, sources: [] });
+    expect(embedderNow()).not.toBeNull();
+  } finally {
+    setSettings({ search: null, sources: null });
+  }
 });
 
 test("a hung embedder costs a search its query timeout, not the batch's 120 s", async () => {

@@ -16,6 +16,7 @@ import {
   hasSpokenFirstSince,
   ownerAsksSince,
   toldNowSince,
+  workerUpdatesSince,
 } from "../../agent-service-reads/thread-reads";
 import { clock, DAY, daysBefore, HOUR } from "../../core/clock";
 import { digest } from "../../core/hash";
@@ -552,8 +553,13 @@ const readThread = (now: Date) => {
           ? [{ at: localTime(r.rang_at), title: r.title }]
           : []
       ),
-      told: toldNowSince(db, since)
+      told: [
+        ...toldNowSince(db, since),
+        // Include today's recurring/follow-up worker posts (`insertLateReplyEntry`) so `life-first-message.v5` avoids double-briefing.
+        ...workerUpdatesSince(db, today),
+      ]
         .filter((e) => !isGoneOf(gone, e))
+        .toSorted((a, b) => a.at.localeCompare(b.at) || a.id - b.id)
         .map((e) => ({ at: dayAndTime(e.at), said: e.said })),
     };
   }, undefined);

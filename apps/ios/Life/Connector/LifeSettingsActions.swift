@@ -1,5 +1,8 @@
 import Foundation
+import LifeActions
+import LifeNavigation
 import LifeReadState
+import LifeTransport
 import LifeWire
 import Observation
 
@@ -68,6 +71,18 @@ internal final class LifeSettingsActions {
 
     internal func turnOnScreenOnPhone() async -> String? {
         await life?.turnOnScreenOnPhone()
+    }
+
+    internal func unlockState(for view: SettingsView?) -> UnlockState {
+        life?.unlock.state(view) ?? .unknown
+    }
+
+    internal var unlockPhase: UnlockStore.Phase {
+        life?.unlock.phase ?? .idle
+    }
+
+    internal func unlockHostOutcome() async -> HostUnlockOutcome {
+        await life?.unlockHostOutcome() ?? .cancelled
     }
 
     internal func refreshPeople() async {

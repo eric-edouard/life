@@ -16,6 +16,7 @@ export const QUIT_WAITS_FOR_NIGHTLY_MS = 30 * MIN;
 export interface SupervisorAnswer {
   backupKeyUnsaved?: boolean;
   gatewayFingerprint?: string;
+  moveParked?: boolean;
   nightlyEveryMinutes: number;
   openAtLogin?: boolean;
   /** No phone paired yet: setup's page opens by itself, as the Mac's window does. */

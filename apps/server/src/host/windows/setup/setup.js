@@ -430,6 +430,7 @@ const move = createMoveActions({
   draw,
   nextStepAfterRestore: () => live().find((id) => id !== "computer") ?? "pair",
   readApp,
+  readScreen: () => computerScreen.read(),
   readState,
   S,
 });

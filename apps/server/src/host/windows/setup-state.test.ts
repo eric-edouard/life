@@ -9,10 +9,12 @@ import {
   aiReadinessOf,
   createCodexActions,
 } from "./setup/setup-agents.js";
+import { movePageHtml, welcomeMoveHtml } from "./setup/setup-move.js";
 import {
   aiCommand,
   aiPicks,
   hasPairedPendantIn,
+  isKnown,
   LANGS,
   live,
   nextStep,
@@ -1481,4 +1483,99 @@ describe("D4 independent AI readiness follows effective agent selection", () => 
       }
     }
   );
+});
+
+describe("move-life post-restore screen handoff and welcome fork UX", () => {
+  it("keeps computer_screen in live after restore when an enabled screen use is missing permissions or OCR", () => {
+    S.app = { started: true };
+    S.settings = {};
+    S.screenAccess = { accessibility: "done", microphone: "done" };
+    S.screenUnread = "";
+    expect(isKnown("computer_screen")).toBe(true);
+    expect(live()).not.toContain("computer_screen");
+
+    S.settings = { screen: { remembersWords: true } };
+    S.screenUnread = "fr-FR";
+    expect(isKnown("computer_screen")).toBe(false);
+    expect(live()).toContain("computer_screen");
+
+    S.screenUnread = "";
+    expect(isKnown("computer_screen")).toBe(true);
+
+    S.settings = { voice: { listensToCalls: true } };
+    S.screenAccess = { accessibility: "done", microphone: "missing" };
+    expect(isKnown("computer_screen")).toBe(false);
+
+    S.screenAccess = { accessibility: "done", microphone: "done" };
+    expect(isKnown("computer_screen")).toBe(true);
+
+    S.settings = { host: { screenOnPhone: true } };
+    S.screenAccess = { accessibility: "refused", microphone: "done" };
+    expect(isKnown("computer_screen")).toBe(false);
+  });
+
+  it("hides the redundant footer Start button when the Welcome move fork cards are shown", () => {
+    S.app = { started: false };
+    S.moveSources = [];
+    expect(stepAnswerOf("computer", { S })).toBe("Start");
+
+    S.moveSources = [
+      {
+        activeHost: null,
+        folder: "C:\\Users\\demo\\OneDrive\\LifeBackup",
+        hasConfig: true,
+        name: "OneDrive",
+        repository: "C:\\Users\\demo\\OneDrive\\LifeBackup\\restic",
+      },
+    ];
+    expect(stepAnswerOf("computer", { S })).toBeNull();
+    const fork = welcomeMoveHtml(S);
+    expect(fork).toContain("<span><b>Start a new Life</b><small>");
+    expect(fork).not.toContain("opt-body");
+
+    S.app = { started: true };
+    expect(stepAnswerOf("computer", { S })).toBe("Start");
+  });
+
+  it("renders Move Life inputs with standard .field structure and plain-English old-computer note", () => {
+    S.app = { started: true };
+    S.settings = { backup: { repository: "C:\\Backup\\restic" } };
+    S.moveMode = "leave";
+    const leaveHtml = movePageHtml(S);
+    expect(leaveHtml).toContain("Connected Lives");
+    expect(leaveHtml).toContain("Unlock password");
+    expect(leaveHtml).not.toContain("—");
+
+    S.moveMode = "arrive";
+    S.moveSources = [
+      {
+        activeHost: null,
+        folder: "C:\\Backup",
+        hasConfig: true,
+        name: "OneDrive",
+        repository: "C:\\Backup\\restic",
+      },
+    ];
+    const arriveHtml = movePageHtml(S);
+    expect(arriveHtml).toContain("<span><b>OneDrive</b><small>");
+    expect(arriveHtml).toContain(
+      '<div class="field"><label for="move-folder">'
+    );
+    expect(arriveHtml).toContain('<div class="field"><label for="move-key">');
+    expect(arriveHtml).not.toContain("field-lbl");
+    expect(arriveHtml).not.toContain("opt-body");
+    expect(arriveHtml).toContain("Connected Lives");
+    expect(arriveHtml).not.toContain("—");
+  });
+
+  it("treats computer_screen as known on an already-started PC when screenAccess has not been read yet", () => {
+    S.app = { started: true };
+    S.screenAccess = null;
+    S.screenUnread = "";
+    S.settings = {
+      host: { screenOnPhone: true },
+      voice: { listensToCalls: true },
+    };
+    expect(isKnown("computer_screen")).toBe(true);
+  });
 });

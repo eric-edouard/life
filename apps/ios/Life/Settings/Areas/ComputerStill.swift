@@ -75,8 +75,7 @@ struct ComputerStill: View {
         return ComputerStills.Known(
             isAwake: isAwake, isLocked: state.isLocked, isOutOfReach: isOutOfReach,
             isOn: view?.setting(SettingsMap.screenOnPhone).flatMap { $0.isUnavailable ? nil : $0.value.isOn },
-            // Only a Mac says whether this phone may unlock it.
-            givesStills: view?.hostUnlock != nil)
+            givesStills: view?.hostScreen?.givesStills ?? (view?.hostUnlock != nil))
     }
 
     private func isWatching(_ known: ComputerStills.Known) -> Bool {

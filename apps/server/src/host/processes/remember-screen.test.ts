@@ -24,7 +24,11 @@ import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import type { ScreenLook } from "../../sources/screen/screen-words";
 import { keepScreenWords } from "../../sources/screen/screen-words";
 import { rowsIn, stage } from "../backups/export";
-import { searchFor } from "../search/search-worker";
+import {
+  createComputerScreen,
+  isScreenStreamActive,
+} from "../connector/computer-screen";
+import { SCREEN_HINT_FILE, searchFor } from "../search/search-worker";
 import { screenWords } from "./remember-screen";
 
 // `life-screen words` played by a script: what starts it, what stops it, what is kept and what the status says.
@@ -57,6 +61,7 @@ const LEAVES = `process.stdin.on("end", () => process.exit(0)).resume();`;
 
 afterEach(() => {
   rmSync(starts, { force: true });
+  rmSync(join(LIFE_STATE_DIR, "jobs", "screen-words.json"), { force: true });
   setSettings({ screen: null });
 });
 
@@ -223,9 +228,14 @@ test("screen-words-upgrade: an install from before it is left as it was while of
   try {
     // Off: its first start, a search, a fetch, a deletion and a backup.
     await screenWords({ command: helper(LEAVES) }).tick();
-    expect(
-      await searchFor({ range: {}, seesScreen: true, words: "ferry" })
-    ).not.toContain("screen");
+    const offSearch = await searchFor({
+      range: {},
+      seesScreen: true,
+      words: "ferry",
+    });
+    expect(offSearch).not.toContain("Seen on the owner's screen");
+    expect(offSearch).not.toContain("unavailable");
+    expect(offSearch).toContain('"Remember the screen" is not turned on yet');
     expect(openScreenWords("screen-words:1")).toContain("no screen words");
     await expect(
       deleteFromMemory(
@@ -285,5 +295,59 @@ test("screen-words-upgrade: an install from before it is left as it was while of
     clean();
     rmSync(MATTER_LOG, { force: true });
     rmSync(CORRECTIONS, { force: true });
+    rmSync(SCREEN_HINT_FILE, { force: true });
+    for (const suffix of ["", "-wal", "-shm"]) {
+      rmSync(join(LIFE_STATE_DIR, `screen-words-search.sqlite${suffix}`), {
+        force: true,
+      });
+    }
   }
 }, 30_000);
+
+test("screen-words-pauses-during-stream: live screen stream pauses OCR and resumes cleanly on close", async () => {
+  setSettings({ screen: { remembersWords: true } });
+  const streamLockPath = join(dir, "screen-stream.lock");
+  const pausedMarker = join(dir, "ocr-paused");
+  rmSync(pausedMarker, { force: true });
+  const streamHelper = join(dir, "stream-helper.js");
+  writeFileSync(
+    streamHelper,
+    `process.stdin.on("end", () => process.exit(0)).resume();`
+  );
+  const screen = createComputerScreen({
+    command: () => [process.execPath, streamHelper],
+    isLocked: () => Promise.resolve(false),
+    isOn: () => true,
+    isPaired: () => true,
+    record: () => undefined,
+    streamLockPath,
+    supportsPhoneScreen: false,
+  });
+
+  await running(
+    {
+      command: helper(
+        `look("Before stream"); process.stdin.on("end", () => { require("node:fs").writeFileSync(${JSON.stringify(pausedMarker)}, "1"); process.exit(0); }).resume();`
+      ),
+      isPaused: () => isScreenStreamActive(streamLockPath),
+    },
+    async (kept) => {
+      await until(() => kept.length >= 1);
+      expect(started()).toHaveLength(1);
+
+      const view = screen.open({ clientId: "phone-1" });
+      await until(() => isScreenStreamActive(streamLockPath));
+      // Wait for screenWords's next tick to observe the active stream and stop the OCR helper.
+      await until(() => existsSync(pausedMarker));
+      expect(started()).toHaveLength(1);
+
+      view.close("closed");
+      await view.gone;
+      expect(isScreenStreamActive(streamLockPath)).toBe(false);
+
+      // Once the stream ends, OCR resumes cleanly on the next tick without waiting RESTART_MS.
+      await until(() => started().length >= 2 && kept.length >= 2);
+      expect(statusOf()?.lastError).toBeUndefined();
+    }
+  );
+}, 15_000);
