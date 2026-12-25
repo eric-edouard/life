@@ -728,7 +728,10 @@ test("every model call is made in a known file, and every memory call goes throu
   ]);
   expect(
     importers(["askRoutes", "ROUTERS"], "api-routes", withScripts())
-  ).toEqual(["apps/server/src/models/providers/api-engines.ts"]);
+  ).toEqual([
+    "apps/server/src/models/providers/api-engines.ts",
+    "apps/server/src/models/voice-model-call.ts",
+  ]);
   expect(importers(["startDescriber"], "describer", withScripts())).toEqual([
     "apps/server/src/host/watcher/describe-photos.ts",
   ]);

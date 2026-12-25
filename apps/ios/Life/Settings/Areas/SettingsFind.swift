@@ -84,7 +84,7 @@ struct SettingsFind: Identifiable {
 
     /// Pendant-only pages excluded when the owner has chosen "No pendant".
     private static let pendantOnlyPaths: Set<SettingsPath> = [
-        .more(.pendant), .voiceRecognition, .lightGuide, .ownerVoice,
+        .voiceRecognition, .lightGuide, .ownerVoice,
     ]
 
     private static let addPendant = SettingsFind(
@@ -98,7 +98,7 @@ struct SettingsFind: Identifiable {
         let state = pendantState ?? (view?.phone.hasNoPendant == true ? .absent : .paired)
         let hasPendant = state != .absent
         let settings = (view?.settings ?? []).filter {
-            $0.key != "phone.noPendant" && $0.isVisible(hasPendant: hasPendant)
+            $0.isVisible(hasPendant: hasPendant)
         }.compactMap {
             setting -> SettingsFind? in
             let home = SettingsMap.home(of: setting.key, in: setting.section)
@@ -119,7 +119,10 @@ struct SettingsFind: Identifiable {
             hasPendant
             ? pages
             : pages.compactMap { item in
-                if case .path(let path) = item.target, pendantOnlyPaths.contains(path) { return nil }
+                if case .path(let path) = item.target {
+                    if case .more(.pendant) = path { return nil }
+                    if pendantOnlyPaths.contains(path) { return nil }
+                }
                 if case .path(.area(.security)) = item.target {
                     return SettingsFind(
                         title: item.title, detail: item.detail, target: item.target,

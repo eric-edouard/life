@@ -53,6 +53,7 @@ const WINDOWS_PAGES = new Set([
   "computer_screen",
   "langs",
   "messaging",
+  "move",
   "sources",
   "backup",
   "pair",
