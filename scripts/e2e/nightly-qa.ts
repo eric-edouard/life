@@ -339,7 +339,13 @@ export async function checkInteractiveBusy(
   statusCmd = process.env.LIFE_NIGHTLY_STATUS_CMD
 ): Promise<string | null> {
   if (existsSync(toolsStateDir)) {
-    for (const entry of readdirSync(toolsStateDir, { withFileTypes: true })) {
+    let entries: ReturnType<typeof readdirSync> = [];
+    try {
+      entries = readdirSync(toolsStateDir, { withFileTypes: true });
+    } catch {
+      entries = [];
+    }
+    for (const entry of entries) {
       if (
         !entry.isDirectory() ||
         entry.name === "queue" ||
@@ -348,10 +354,13 @@ export async function checkInteractiveBusy(
         continue;
       }
       const pidFile = join(toolsStateDir, entry.name, "pid");
-      if (!existsSync(pidFile)) {
+      let rawPid = "";
+      try {
+        rawPid = readFileSync(pidFile, "utf8").trim();
+      } catch {
         continue;
       }
-      const pid = Number.parseInt(readFileSync(pidFile, "utf8").trim(), 10);
+      const pid = Number.parseInt(rawPid, 10);
       if (isPidAlive(pid)) {
         return `active heavy lane: ${entry.name}`;
       }

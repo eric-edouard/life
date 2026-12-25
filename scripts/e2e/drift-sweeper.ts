@@ -8,6 +8,7 @@ import {
   SETUP_CATALOG,
 } from "@life/server/src/wire/settings/mac-step-catalog";
 import { Glob } from "bun";
+import { z } from "zod";
 
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 
@@ -107,7 +108,7 @@ export const featureDirOf = (filePath: string): string => {
   }
   if (parts[1] === "android" && parts.includes("life")) {
     const lifeIdx = parts.indexOf("life");
-    if (lifeIdx >= 0 && parts.length > lifeIdx + 1) {
+    if (lifeIdx !== -1 && parts.length > lifeIdx + 1) {
       return parts.slice(0, lifeIdx + 2).join("/");
     }
   }
@@ -279,11 +280,31 @@ export const getFloorplanCommitDelta = (
   return { commitsSinceFloorplan, lastFloorplanCommit: lastSha };
 };
 
+const ProductArchitectureSchema = z.object({
+  ignore: z.array(z.string()).optional(),
+  nodes: z.array(
+    z.object({
+      exclude: z.array(z.string()).optional(),
+      id: z.string(),
+      paths: z.array(z.string()).optional(),
+    })
+  ),
+});
+
+const CoverageMapSchema = z.object({
+  features: z
+    .union([z.array(z.string()), z.record(z.string(), z.unknown())])
+    .optional(),
+  setupSteps: z
+    .union([z.array(z.string()), z.record(z.string(), z.unknown())])
+    .optional(),
+});
+
 export const buildDriftReport = (root: string): DriftReport => {
   const archAbs = join(root, ARCH_REL_PATH);
-  const arch = JSON.parse(
-    readFileSync(archAbs, "utf-8")
-  ) as ProductArchitecture;
+  const arch: ProductArchitecture = ProductArchitectureSchema.parse(
+    JSON.parse(readFileSync(archAbs, "utf-8"))
+  );
   const { commitsSinceFloorplan, lastFloorplanCommit } =
     getFloorplanCommitDelta(root, ARCH_REL_PATH);
 
@@ -295,8 +316,8 @@ export const buildDriftReport = (root: string): DriftReport => {
 
   const coverageAbs = join(root, COVERAGE_MAP_REL_PATH);
   const coverageMapPresent = existsSync(coverageAbs);
-  const coverageMap = coverageMapPresent
-    ? (JSON.parse(readFileSync(coverageAbs, "utf-8")) as CoverageMap)
+  const coverageMap: CoverageMap | null = coverageMapPresent
+    ? CoverageMapSchema.parse(JSON.parse(readFileSync(coverageAbs, "utf-8")))
     : null;
 
   const setupStepIds = [
@@ -343,7 +364,7 @@ export const formatMarkdownReport = (report: DriftReport): string => {
     "",
     "## Floorplan Freshness",
     `- Architecture: \`${report.architecturePath}\``,
-    `- Last touching commit: ${report.lastFloorplanCommit ? `\`${report.lastFloorplanCommit.slice(0, 10)}\`` : "none"}`,
+    `- Last touching commit: ${report.lastFloorplanCommit !== null && report.lastFloorplanCommit !== "" ? `\`${report.lastFloorplanCommit.slice(0, 10)}\`` : "none"}`,
     `- First-parent commits since then: **${report.commitsSinceFloorplan.length}**`,
   ];
   if (report.commitsSinceFloorplan.length > 0) {
@@ -417,7 +438,7 @@ if (import.meta.main) {
   const root = values.root ?? DEFAULT_ROOT;
   const report = buildDriftReport(root);
   if (values.json) {
-    console.log(JSON.stringify(report, null, 2));
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
     process.stdout.write(formatMarkdownReport(report));
   }
