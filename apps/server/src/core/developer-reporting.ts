@@ -98,9 +98,28 @@ const Failures = z
     "web_address_failed",
     "computer_screen_failed",
     "person_pictures_failed",
+    "backup_failed",
+    "backfill_failed",
+    "mac_link_failed",
+    "gateway_failed",
+    "search_worker_failed",
+    "voice_naming_failed",
+    "voice_speech_failed",
+    "import_failed",
+    "restore_failed",
+    "delete_failed",
+    "todo_failed",
+    "calendar_failed",
+    "matter_failed",
+    "unlock_failed",
+    "admin_failed",
+    "sign_in_failed",
+    "draft_send_failed",
+    "email_failed",
+    "agent_cycle_failed",
   ])
   .or(ProviderFailure);
-const SAFE_STEP = /^[a-z0-9_.-]+$/u;
+const SAFE_STEP = /^[a-zA-Z0-9_.-]+$/u;
 /** Never forward a log field. Only a fixed failure category goes to PostHog EU under Share error reports. */
 const runFailureOf = (step: unknown): z.infer<typeof Failures> => {
   switch (step) {
@@ -110,6 +129,9 @@ const runFailureOf = (step: unknown): z.infer<typeof Failures> => {
     case "supervisor":
     case "embedder.model":
     case "setup-reporting":
+    case "setup-steps.read":
+    case "broken-setup.look":
+    case "http.embedder-on-pair":
       return "host_setup_failed";
     case "startup-admission":
       return "host_migration_failed";
@@ -123,6 +145,43 @@ const runFailureOf = (step: unknown): z.infer<typeof Failures> => {
       return "spoken_request_failed";
     case "watch.hear_press":
       return "pendant_press_failed";
+    case "backup":
+      return "backup_failed";
+    case "backfill":
+    case "backfill.week_skipped":
+    case "past":
+      return "backfill_failed";
+    case "bridges":
+      return "bridge_failed";
+    case "archive":
+      return "archive_failed";
+    case "watch":
+      return "watch_failed";
+    case "import":
+      return "import_failed";
+    case "appointments":
+      return "calendar_failed";
+    case "search.worker":
+      return "search_worker_failed";
+    case "naming-queue":
+      return "voice_naming_failed";
+    case "call-sound":
+      return "voice_speech_failed";
+    case "codex.update":
+      return "host_update_failed";
+    case "imessage-automation.check":
+      return "chat_sync_failed";
+    case "daily-todo-limit.commit":
+    case "todo.matter-steps":
+      return "todo_failed";
+    case "move.restore.voice-start":
+      return "restore_failed";
+    case "draft.send-files":
+    case "peer.card_send_failed":
+      return "draft_send_failed";
+    case "meaning.waits":
+    case "rule-matches":
+      return "agent_cycle_failed";
     default:
       break;
   }
@@ -141,6 +200,29 @@ const runFailureOf = (step: unknown): z.infer<typeof Failures> => {
   if (step.startsWith("computer-screen.")) return "computer_screen_failed";
   if (step.startsWith("person-pictures.")) return "person_pictures_failed";
   if (step.startsWith("host-update.")) return "host_update_failed";
+  if (step.startsWith("backup.")) return "backup_failed";
+  if (step.startsWith("mac-link.")) return "mac_link_failed";
+  if (step.startsWith("gateway.")) return "gateway_failed";
+  if (step.startsWith("voice-naming.")) return "voice_naming_failed";
+  if (step.startsWith("voice.")) return "voice_speech_failed";
+  if (step.startsWith("import.")) return "import_failed";
+  if (step.startsWith("delete.")) return "delete_failed";
+  if (step.startsWith("unlock.")) return "unlock_failed";
+  if (step.startsWith("admin.")) return "admin_failed";
+  if (
+    step.startsWith("sign-in.") ||
+    step.startsWith("sign-in-browser.") ||
+    step.startsWith("site-sign-in.")
+  )
+    return "sign_in_failed";
+  if (step.startsWith("appointmentsCalendar.")) return "calendar_failed";
+  if (
+    step.startsWith("matter.") ||
+    step.startsWith("matter-observer.") ||
+    step.startsWith("owner-step-look")
+  )
+    return "matter_failed";
+  if (step.startsWith("email.")) return "email_failed";
   return "run_error";
 };
 const Features = z.enum(["life_asked", "messages_searched"]);
@@ -209,11 +291,37 @@ const UiFailureEvent = z.strictObject({
 });
 type UiFailureEvent = z.infer<typeof UiFailureEvent>;
 
+const VoiceStage = z.enum([
+  "transcribe_job",
+  "cutter",
+  "grouping",
+  "excerpts",
+  "hey_life",
+  "wake_flywheel",
+  "audio_tiering",
+  "cold_pack",
+  "backup",
+  "reconcile",
+  "identity",
+  "http_route",
+  "crash",
+  "other",
+]);
+type VoiceStage = z.infer<typeof VoiceStage>;
+
+const RepeatBucket = z.enum(["1", "2-5", "6-20", "21+"]);
+type RepeatBucket = z.infer<typeof RepeatBucket>;
+
+const repeatBucketOf = (count: number): RepeatBucket =>
+  count <= 1 ? "1" : count <= 5 ? "2-5" : count <= 20 ? "6-20" : "21+";
+
 const DiagnosticContext = z
   .strictObject({
     platform: Platform.optional(),
     phoneBuild: PhoneBuild,
     httpStatus: z.int().min(100).max(599).optional(),
+    voiceStage: VoiceStage.optional(),
+    repeatBucket: RepeatBucket.optional(),
   })
   .optional();
 type DiagnosticContext = z.infer<typeof DiagnosticContext>;
@@ -473,6 +581,12 @@ const captureOf = (
           ...(parsedContext.data.httpStatus !== undefined
             ? { httpStatus: parsedContext.data.httpStatus }
             : {}),
+          ...(parsedContext.data.voiceStage !== undefined
+            ? { voiceStage: parsedContext.data.voiceStage }
+            : {}),
+          ...(parsedContext.data.repeatBucket !== undefined
+            ? { repeatBucket: parsedContext.data.repeatBucket }
+            : {}),
         }
       : {};
   const properties: Record<string, unknown> = {
@@ -568,9 +682,12 @@ export {
   DiagnosticContext,
   drainReporting,
   PhoneEvent,
+  RepeatBucket,
+  repeatBucketOf,
   reportToDeveloper,
   runFailureOf,
   sendToDeveloper,
   UiFailureEvent,
   UiSurface,
+  VoiceStage,
 };

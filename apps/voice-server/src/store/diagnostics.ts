@@ -5,7 +5,11 @@
 
 import { z } from "@hono/zod-openapi";
 import { clock, DAY } from "@life/server/src/core/clock";
-import { reportToDeveloper } from "@life/server/src/core/developer-reporting";
+import {
+  repeatBucketOf,
+  reportToDeveloper,
+  type VoiceStage,
+} from "@life/server/src/core/developer-reporting";
 import type { Db } from "@voice/db";
 import { diagnosticKinds, diagnostics, heartbeats } from "@voice/db/schema";
 import { and, desc, eq, gte, lt } from "drizzle-orm";
@@ -238,7 +242,47 @@ export function pruneDeviceReports(db: Db, now = clock()) {
 
 const PHONE_BUILD = /^(?:[0-9]{8}\.[0-9]{4}|[0-9]{1,10})$/u;
 
-function diagnosticContextOf(d: DiagnosticUpload) {
+function voiceStageOf(d: DiagnosticUpload): VoiceStage | undefined {
+  if (d.kind !== "server_error") {
+    return undefined;
+  }
+  if (d.error?.method !== "background") {
+    return "http_route";
+  }
+  const route = (d.error.route ?? "").toLowerCase();
+  if (
+    route.includes("identity") ||
+    route.includes("embed") ||
+    route.includes("diariz")
+  ) {
+    return "identity";
+  }
+  if (
+    route.includes("job") ||
+    route.includes("transcri") ||
+    route.includes("compress")
+  ) {
+    return "transcribe_job";
+  }
+  if (route.includes("cutter")) return "cutter";
+  if (route.includes("group")) return "grouping";
+  if (route.includes("excerpt")) return "excerpts";
+  if (route.includes("heylife") || route.includes("hey life"))
+    return "hey_life";
+  if (route.includes("wake") || route.includes("flywheel"))
+    return "wake_flywheel";
+  if (route.includes("tier")) return "audio_tiering";
+  if (route.includes("cold pack")) return "cold_pack";
+  if (route.includes("backup")) return "backup";
+  if (route.includes("reconcil")) return "reconcile";
+  if (route.includes("crash")) return "crash";
+  return "other";
+}
+
+function diagnosticContextOf(
+  d: DiagnosticUpload,
+  repeatBucket?: ReturnType<typeof repeatBucketOf>
+) {
   const platform =
     d.kind === "server_error"
       ? process.platform === "win32"
@@ -261,13 +305,18 @@ function diagnosticContextOf(d: DiagnosticUpload) {
     status <= 599
       ? status
       : undefined;
+  const voiceStage = voiceStageOf(d);
   return platform !== undefined ||
     phoneBuild !== undefined ||
-    httpStatus !== undefined
+    httpStatus !== undefined ||
+    voiceStage !== undefined ||
+    repeatBucket !== undefined
     ? {
         ...(platform ? { platform } : {}),
         ...(phoneBuild !== undefined ? { phoneBuild } : {}),
         ...(httpStatus !== undefined ? { httpStatus } : {}),
+        ...(voiceStage !== undefined ? { voiceStage } : {}),
+        ...(repeatBucket !== undefined ? { repeatBucket } : {}),
       }
     : undefined;
 }
@@ -291,14 +340,32 @@ export function storeDiagnostic(db: Db, d: DiagnosticUpload): boolean {
   const isRepeat =
     inserted === undefined &&
     (d.kind === "app_error" || d.kind === "server_error");
+  let previousCount: number | undefined;
   if (isRepeat) {
+    previousCount = (
+      db
+        .select({ body: diagnostics.body })
+        .from(diagnostics)
+        .where(eq(diagnostics.id, d.id))
+        .get()?.body as DiagnosticUpload | undefined
+    )?.error?.count;
     db.update(diagnostics)
       .set({ body: d, signature })
       .where(eq(diagnostics.id, d.id))
       .run();
   }
-  if (inserted !== undefined && d.kind !== "metrics") {
-    const context = diagnosticContextOf(d);
+  const newCount = d.error?.count ?? 1;
+  const newBucket = repeatBucketOf(newCount);
+  const crossedRepeatBucket =
+    isRepeat &&
+    previousCount !== undefined &&
+    newCount > previousCount &&
+    repeatBucketOf(previousCount) !== newBucket;
+  if ((inserted !== undefined || crossedRepeatBucket) && d.kind !== "metrics") {
+    const context = diagnosticContextOf(
+      d,
+      crossedRepeatBucket ? newBucket : undefined
+    );
     if (context) {
       reportToDeveloper(
         Bun.env.LIFE_STATE_DIR,
