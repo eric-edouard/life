@@ -37,6 +37,10 @@ import com.ericedouard.life.dictation.DictationCapture
 import com.ericedouard.life.dictation.DictationRecoveryStore
 import com.ericedouard.life.dictation.OggOpusWriter
 import com.ericedouard.life.files.PhoneFiles
+import com.ericedouard.life.health.HealthConnectReader
+import com.ericedouard.life.health.HealthCursorStore
+import com.ericedouard.life.health.HealthSync
+import com.ericedouard.life.health.HealthSyncWorker
 import com.ericedouard.life.heylife.HeyLifeAPI
 import com.ericedouard.life.heylife.HeyLifeAudioWindow
 import com.ericedouard.life.heylife.HeyLifeCheckMode
@@ -211,6 +215,25 @@ class Store(private val context: Context) {
     private val computerNotice = SystemComputerNotice(context).resetWith { clear() }
     val fixes = FixStore(File(context.filesDir, "location-fixes"))
     val locationSwitch = LocationSwitch(prefs).resetWith { reset() }
+    val healthStore = HealthCursorStore(prefs).resetWith {
+        reset()
+        HealthSyncWorker.cancel(context)
+    }
+    private val _healthGranted = MutableStateFlow<Set<String>>(emptySet())
+    val healthGranted: StateFlow<Set<String>> = _healthGranted.asStateFlow()
+    fun setHealthGranted(granted: Set<String>) {
+        _healthGranted.value = granted
+    }
+    val healthSync by lazy {
+        HealthSync(
+            availability = { HealthConnectReader.availability(context) },
+            grantedPermissions = { HealthConnectReader.grantedPermissions(context).also { _healthGranted.value = it } },
+            cursors = healthStore,
+            currentPairingId = ::currentVoicePairingId,
+            readSleep = { from, to -> HealthConnectReader.readSleep(context, from, to) },
+            readWorkouts = { from, to, kcal -> HealthConnectReader.readWorkouts(context, from, to, kcal) },
+        )
+    }
     private val _voicePairingId = MutableStateFlow<String?>(null)
     /** Reactive identity of the **voice server** pairing (distinct from Life's connector pairing). */
     val voicePairingIdFlow: StateFlow<String?> = _voicePairingId.asStateFlow()
@@ -219,11 +242,14 @@ class Store(private val context: Context) {
         syncVoicePairingId()
         scope.launch(Dispatchers.IO) { clipAudioOrNull?.clearOthers(currentVoicePairingId()) }
         UploadWorker.start(context, now = true, hasPaired = true)
+        if (healthStore.isEnabled.value) HealthSyncWorker.schedule(context)
         settlePushToken()
     }, moved = {
         syncVoicePairingId()
         fixes.clear()
         locationSwitch.reset()
+        healthStore.reset()
+        HealthSyncWorker.cancel(context)
         playbackOrNull?.forget()
         dictationRecovery.clearAll()
         scope.launch { resetComposerUpload() }

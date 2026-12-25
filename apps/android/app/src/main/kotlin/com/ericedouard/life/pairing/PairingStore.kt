@@ -11,6 +11,7 @@ import com.ericedouard.life.cards.CardsTold
 import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
+import com.ericedouard.life.health.HealthCursorStore
 import com.ericedouard.life.maclink.Seal
 import com.ericedouard.life.onboarding.SetupWalkCursor
 import com.ericedouard.life.settings.phone.SettingsStore
@@ -156,7 +157,7 @@ class PairingStore(
             AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, SettingsStore.REMINDERS, HostUpdates.NAME,
             NotificationWordingStore.KEY, ReplyStore.KEY, SetupWalkCursor.KEY,
             ReminderRingerStore.PLAN_KEY, ReminderRingerStore.PAST_KEY, ReminderRingerStore.ALARMS_KEY,
-            ReminderRingerStore.WARNED_INEXACT_KEY, UnlockStore.PREFIX,
+            ReminderRingerStore.WARNED_INEXACT_KEY, UnlockStore.PREFIX, HealthCursorStore.PREFIX,
         )
     }
 }
