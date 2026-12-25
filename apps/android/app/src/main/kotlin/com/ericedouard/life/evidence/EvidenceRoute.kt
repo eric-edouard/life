@@ -14,6 +14,8 @@ import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.WrittenWords
+import com.ericedouard.life.voice.RecordingPlayer
+import com.ericedouard.life.voice.RecordingRef
 
 /** What a `life:` ref names, as Life's own words for it. A kind that gets a page of its own leaves here (`App.openRef`). */
 data class EvidencePage(val ref: String) : Page {
@@ -36,9 +38,13 @@ fun Evidence(app: App, ref: String) {
         QuietNote(it)
         Pill("Try again", primary = false) { attempt++ }
     }
+    val recording = remember(ref) { RecordingRef.parse(ref) }
     when {
         // Life repeats a ref it does not know: a link inside the ref is nobody's.
-        words != null -> WrittenWords(words, hasLinks = LinkAction.isPlain(ref))
+        words != null -> {
+            if (recording != null) RecordingPlayer(recording, app)
+            WrittenWords(words, hasLinks = LinkAction.isPlain(ref))
+        }
         problem == null -> QuietNote("Reading…")
     }
 }

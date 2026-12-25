@@ -354,7 +354,12 @@ class MCPClient(
             if (result["isError"]?.jsonPrimitive?.booleanOrNull == true) {
                 // The refusal's kind is read here, never from its words.
                 val kind = ((result["_meta"] as? JsonObject)?.get("life/refusal") as? JsonPrimitive)?.contentOrNull
-                throw LifeError.Refused(text, isInvalid = kind == "invalid_arguments")
+                val isAlreadyRemoved = kind == "already_removed"
+                throw LifeError.Refused(
+                    why = if (isAlreadyRemoved) LifeError.ALREADY_REMOVED else text,
+                    isInvalid = kind == "invalid_arguments",
+                    isAlreadyRemoved = isAlreadyRemoved,
+                )
             }
             return text
         }

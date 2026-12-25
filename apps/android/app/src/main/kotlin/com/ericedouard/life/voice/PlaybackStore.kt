@@ -124,6 +124,7 @@ class PlaybackStore(
         private set
 
     private var seekStart = 0.0
+    private var spanEndSeconds: Double? = null
     private var onEnded: (() -> Unit)? = null
     private var quiet = PlaybackQuiet()
     private var quietScopeId = ""
@@ -144,8 +145,9 @@ class PlaybackStore(
         backend.setFocusLost(::stop)
         backend.setSeekComplete { landed ->
             if (playingID != null) {
-                seekStart = landed
-                position = landed
+                val bounded = spanEndSeconds?.let { minOf(landed, it) } ?: landed
+                seekStart = bounded
+                position = bounded
             }
         }
         backend.setRouteChanged(::onRouteChanged)
@@ -162,7 +164,7 @@ class PlaybackStore(
         bytes: ByteArray,
         applyPreferredSpeed: Boolean = false,
         onEnd: (() -> Unit)? = null,
-    ): Boolean = begin(id, applyPreferredSpeed, onEnd) { activeRate, done ->
+    ): Boolean = begin(id = id, applyPreferredSpeed = applyPreferredSpeed, onEnd = onEnd) { activeRate, done ->
         backend.loadBytes(bytes, activeRate, done)
     }
 
@@ -174,7 +176,12 @@ class PlaybackStore(
         lengthSeconds: Double? = null,
         applyPreferredSpeed: Boolean = false,
         onEnd: (() -> Unit)? = null,
-    ): Boolean = begin(id, applyPreferredSpeed, onEnd) { activeRate, done ->
+    ): Boolean = begin(
+        id = id,
+        applyPreferredSpeed = applyPreferredSpeed,
+        onEnd = onEnd,
+        spanEnd = lengthSeconds?.let { startSeconds + maxOf(0.0, it) },
+    ) { activeRate, done ->
         backend.loadFile(file, startSeconds, lengthSeconds, activeRate, done).also {
             if (it) {
                 position = startSeconds
@@ -187,6 +194,7 @@ class PlaybackStore(
         id: String,
         applyPreferredSpeed: Boolean,
         onEnd: (() -> Unit)?,
+        spanEnd: Double? = null,
         load: (Float, () -> Unit) -> Boolean,
     ): Boolean {
         val currentPairing = pairingId()
@@ -219,6 +227,7 @@ class PlaybackStore(
         rate = targetRate
         playingID = id
         pendingID = null
+        spanEndSeconds = spanEnd
         duration = backend.durationSeconds
         onEnded = onEnd
         if (!backend.start()) {
@@ -276,7 +285,7 @@ class PlaybackStore(
 
     /** Exact seek: updates `position` and `seekStart` before the player lands; reconciled on `onSeekComplete`. */
     fun seek(toSeconds: Double) {
-        val clamped = maxOf(0.0, toSeconds)
+        val clamped = maxOf(0.0, spanEndSeconds?.let { minOf(toSeconds, it) } ?: toSeconds)
         position = clamped
         seekStart = clamped
         backend.seekTo(clamped)
@@ -307,6 +316,7 @@ class PlaybackStore(
         duration = null
         position = 0.0
         seekStart = 0.0
+        spanEndSeconds = null
         rate = 1f
         closeQuietIfOpen()
     }
@@ -340,6 +350,7 @@ class PlaybackStore(
         duration = null
         position = 0.0
         seekStart = 0.0
+        spanEndSeconds = null
         rate = 1f
         quiet.reset()
         localQuietReservation = null
@@ -538,7 +549,13 @@ class PlaybackStore(
         positionJob?.cancel()
         positionJob = scope.launch {
             while (mine == generation && isPlaying) {
-                position = maxOf(backend.positionSeconds, seekStart)
+                val nowPos = maxOf(backend.positionSeconds, seekStart)
+                val endAt = spanEndSeconds
+                if (endAt != null && nowPos >= endAt) {
+                    completeNaturally(mine)
+                    break
+                }
+                position = nowPos
                 if (duration == null) duration = backend.durationSeconds
                 sleepMs(POSITION_POLL_MS)
             }
