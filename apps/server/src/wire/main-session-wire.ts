@@ -707,9 +707,41 @@ export const ReminderAnswer = z
   );
 export type ReminderAnswer = z.infer<typeof ReminderAnswer>;
 
+/** The kinds of work the main session hands to an agent (`forward_owner_ask_to_agent`). */
+export const HANDED_KINDS = [
+  "booking",
+  "lookup",
+  "other",
+  "redraft",
+  "reply",
+  "research",
+] as const;
+/** ... and `project`, a retired one-off project's handed work (#2443), still read from older rows. */
+export type HandedKind = (typeof HANDED_KINDS)[number] | "project";
+
+/** Plain outcome line shown on a handed-work row once his Undo stopped it. */
+export const stoppedOutcomeOf = (kind: HandedKind): string => {
+  switch (kind) {
+    case "booking":
+      return "Stopped, nothing booked";
+    case "reply":
+    case "redraft":
+      return "Stopped, nothing sent";
+    default:
+      return "Stopped";
+  }
+};
+
+/** His Undo on one handed work row: its thread entry and kind. */
+export const HandedStop = z.strictObject({
+  entry: z.number().int().min(1),
+  kind: z.enum([...HANDED_KINDS, "project"]),
+});
+export type HandedStop = z.infer<typeof HandedStop>;
+
 /**
  * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, the files he attached (`files`, with his words or alone), his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, an offer), so a redraft on them is `edit:tap` (a question's answer goes without it, under the question's own key, `questionAskKeyOf`); with his words or files, `phoneChanges`, `wroteAt` (when he wrote them, his phone's clock: words sent late, offline) and `matter` (the matter open on his screen, carried alongside words and files into Ask Life) and `continues` (the entry of an interrupted ask his Continue takes up: his new words, never a replay). `siri`: Siri handed these words over (his phone's intent, on his unlocked iPhone), so they go with a key and nothing else; they are his ask like any. Or, with
- * no words: `stop` (the ask its `key` names cancelled; refused without one), `react` (his reaction to one of Life's entries, null to take it off: kept
+ * no words: `stop` (the ask its `key` names cancelled, or with `handed` one handed work by entry and kind stopped; refused without one), `react` (his reaction to one of Life's entries, null to take it off: kept
  * on it, one at a time, never his word for an act, and it starts no turn), `opened` (his phone's app opened on the thread, alone: Life may say its first message), `reminder` (his tap on a reminder, alone), or nothing (foreground or composing: prepare T3 without a turn).
  */
 export const MainSessionAskFields = z
@@ -723,6 +755,8 @@ export const MainSessionAskFields = z
     files: z.array(AskFile).min(1).optional(),
     /** His tap on an answer to Life's question in a notification, under that question's key: nobody watches the chat, so its ending always owes his phone a push, and a question that no longer waits refuses it. */
     fromNotification: z.literal(true).optional(),
+    /** Only with `stop: true`: stops the handed work named by entry and kind (his Undo on an under-way row). */
+    handed: HandedStop.optional(),
     /** How he entered his words in Ask Life's composer: typed on keyboard or dictated via speech-to-text (omitted when unknown or from another surface). */
     input: z.enum(["typed", "dictated"]).optional(),
     /** Only with a "Hey Life" wake's words: some kept words after his confirmed greeting were not in a turn confirmed as his voice, so its message card waits for his Send. */
@@ -845,6 +879,11 @@ export const MainSessionAsk = MainSessionAskFields.refine(
       a.fromNotification === undefined ||
       (a.key !== undefined && a.words !== undefined),
     { message: "`fromNotification` goes only with `words` and a key" }
+  )
+  .refine(
+    (a) =>
+      a.handed === undefined || (a.stop === true && a.wakeStart === undefined),
+    { message: "`handed` goes only with `stop` (not `wakeStart`)" }
   );
 export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
 

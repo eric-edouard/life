@@ -40,6 +40,8 @@ struct ThreadItemRow<Detail: View>: View {
     var isInteractive = true
     /// Shown on its own (an ask Life brought, the one ask of an answer): open, it is one dark card.
     var isAlone = false
+    /// Optional trailing pill action (e.g. Undo on an under-way handed work row), outside the row's own tap button.
+    var trailingAction: (title: String, run: () -> Void)? = nil
     let toggle: () -> Void
     @ViewBuilder var detail: Detail
     @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
@@ -61,6 +63,10 @@ struct ThreadItemRow<Detail: View>: View {
                         .accessibilityHint(canFold && !isCard ? (isOpen ? "Folds" : "Unfolds") : "")
                 } else {
                     header
+                }
+                if let trailingAction {
+                    Button(trailingAction.title, action: trailingAction.run)
+                        .buttonStyle(.pill(.quiet, size: .compact))
                 }
             }
             if isOpen {

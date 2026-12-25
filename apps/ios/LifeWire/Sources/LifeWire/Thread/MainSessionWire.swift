@@ -90,6 +90,17 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
         public let entry: Int
         public let with: String
     }
+    /// One handed work row to stop (`ask_life` with `stop: true` and `handed`).
+    public struct HandedStop: Encodable, Sendable, Equatable {
+        public let entry: Int
+        public let kind: String
+    }
+    /// Life's reply to stopping handed work (`{ done, outcome, why }`).
+    public struct HandedStopResult: Decodable, Sendable, Equatable {
+        public let done: Bool
+        public let outcome: String?
+        public let why: String?
+    }
     /// How he entered his words in Ask Life's composer (omitted when unknown or from another surface).
     public enum Input: String, Codable, Sendable, Equatable {
         case typed, dictated
@@ -107,6 +118,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     /// His tap in a notification on an answer to Life's question: nobody watches the chat, so its ending owes his phone
     /// a push, and a question that no longer waits refuses it.
     public var fromNotification: Bool?
+    /// Only with `stop: true`: stops one handed work row by entry and kind.
+    public var handed: HandedStop?
     /// How he entered his words in Ask Life's composer (`typed` or `dictated`).
     public var input: Input?
     /// Some kept words after his confirmed "Hey Life" greeting were not in a turn confirmed as his voice: its message card waits for his Send.
@@ -166,6 +179,10 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     /// An instant to the millisecond, as Life keys a wake by it (`wakeStart`).
     static func instant(_ date: Date) -> String { date.formatted(.wire) }
     public static let stop = Self(stop: true)
+    /// Stops one under-way handed work row by its thread entry and kind.
+    public static func stopHanded(entry: Int, kind: ThreadWireEntry.Handed.Kind) -> Self {
+        Self(handed: HandedStop(entry: entry, kind: kind.rawValue), stop: true)
+    }
 
     /// Cancels an active "Hey Life" wake on the host so neither a racing verified send nor a later batch upload runs it.
     /// Carries the original cancellation instant (`at`) as `wroteAt` so offline retries never widen the cancelled span.

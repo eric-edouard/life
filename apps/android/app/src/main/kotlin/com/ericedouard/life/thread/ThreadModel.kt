@@ -427,6 +427,33 @@ class ThreadModel(
         save()
     }
 
+    /** Stops one under-way handed work row by entry and kind (`ask_life` `stop` + `handed`). Returns null on success, or an error line. */
+    suspend fun stopHanded(rowId: String, kind: String): String? {
+        val api = current() ?: return "Couldn't reach Life."
+        val target = entries.firstOrNull { it.id == rowId } ?: return "Couldn't stop it."
+        val number = target.entry ?: return "Couldn't stop it."
+        return try {
+            val result = api.stopHandedWork(number, kind)
+            if (!holds(api)) return null
+            if (result.done) {
+                val outcome = result.outcome?.trim()?.ifEmpty { null } ?: "Stopped"
+                update(rowId) { entry ->
+                    entry.copy(
+                        handed = entry.handed.map { h ->
+                            if (h.kind == kind) h.copy(running = false, activity = "stopped", outcome = outcome, waiting = false, waitUntil = null)
+                            else h
+                        }
+                    )
+                }
+                null
+            } else {
+                result.why ?: "Couldn't stop it."
+            }
+        } catch (e: LifeError) {
+            e.message ?: "Couldn't reach Life."
+        }
+    }
+
     /** Life's record holds `ask` now, as its entry `entry`, in the same row. */
     /**
      * Owner reaction on an answer or late reply (row A078): never queued behind asks.

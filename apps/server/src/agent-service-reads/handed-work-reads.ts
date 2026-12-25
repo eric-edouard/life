@@ -41,6 +41,8 @@ export interface HandedRecord {
   failureToldAt?: string;
   reportsTo?: string;
   result?: HandedResult;
+  /** When the owner stopped this handed work from the under-way row (`ask_life` `stop` + `handed`). */
+  stoppedAt?: string;
 }
 
 export interface HandedRow {

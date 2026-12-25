@@ -528,6 +528,29 @@ it("handed work carries a readable title and explicit wait details even without 
   const defaultWait = await readHanded();
   expect(defaultWait?.waiting).toBeUndefined();
   expect(defaultWait?.waitUntil).toBeUndefined();
+  // Stopped handed work exposes activity: "stopped" and its plain stopped outcome.
+  db.run(
+    "update handed_work set kind = 'booking' where assignment_id = 'asg_p'"
+  );
+  db.run(
+    "insert or replace into cursor (name, value) values ('work:' || (select entry_id from handed_work where assignment_id = 'asg_p') || ':' || (select ask from handed_work where assignment_id = 'asg_p'), ?)",
+    [
+      JSON.stringify({
+        ask: "a",
+        deliveredAt: at,
+        stoppedAt: at,
+      }),
+    ]
+  );
+  const stoppedRaw = (await readLifeConversation()) as {
+    items: Array<{ handed: Array<Record<string, unknown>> }>;
+  };
+  expect(stoppedRaw.items[0]?.handed[0]).toMatchObject({
+    activity: "stopped",
+    kind: "booking",
+    outcome: "Stopped, nothing booked",
+    running: false,
+  });
 });
 
 it("an entry his deletion names is hidden at read, before the agent service blanks it", async () => {

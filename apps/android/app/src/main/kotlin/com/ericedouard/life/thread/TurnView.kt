@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +69,7 @@ import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.lives.DirectAnswer
 import com.ericedouard.life.settings.livesScene
+import kotlinx.coroutines.launch
 import com.ericedouard.life.settings.OwnWordsPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
@@ -338,7 +340,11 @@ private fun Answer(
                 )
             }
             Ending(entry, app, isLatest, voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished)
-            HandedRows(entry.handed)
+            HandedRows(
+                handed = entry.handed,
+                canUndo = entry.entry != null,
+                onUndo = { kind -> app.thread.stopHanded(entry.id, kind) },
+            )
         }
     }
 }
@@ -547,9 +553,13 @@ private fun Ending(
 @Composable
 private fun Failure(why: String) = BasicText(why, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(Brand.current.flag))
 
-/** Work an agent took over: what it does, how far it is. A tap opens its matter. */
+/** Work an agent took over: what it does, how far it is, and Undo while under way. A tap opens its matter. */
 @Composable
-private fun HandedRows(handed: List<Handed>) {
+private fun HandedRows(
+    handed: List<Handed>,
+    canUndo: Boolean,
+    onUndo: suspend (String) -> String?,
+) {
     val now by produceState(Instant.now(), handed) {
         while (handed.any { it.running || it.waitUntil != null }) {
             value = Instant.now()
@@ -561,19 +571,41 @@ private fun HandedRows(handed: List<Handed>) {
     if (rows.isEmpty()) return
     val brand = Brand.current
     val open = LocalOpenLink.current
+    val scope = rememberCoroutineScope()
+    var undoing by remember { mutableStateOf(emptySet<String>()) }
+    var failures by remember { mutableStateOf(emptyMap<String, String>()) }
     rows.forEach { (work, standing) ->
-        val left = work.left(now)
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
-                .then(work.matter?.let { matter -> Modifier.clickable(onClickLabel = "Open") { open("life:$matter") } } ?: Modifier)
-                .semantics(mergeDescendants = true) {}.padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (left != null) CircularProgressIndicator({ left.done }, Modifier.size(20.dp), color = brand.ai, trackColor = brand.tint, strokeWidth = 3.dp)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                BasicText(work.title, style = heading(brand.ink))
-                BasicText(listOfNotNull(standing, left?.words).joinToString(" · "), style = small(brand.muted))
+        val isUndoing = work.kind in undoing
+        val left = if (isUndoing) null else work.left(now)
+        val showUndo = canUndo && work.running && !isUndoing && work.kind.isNotEmpty()
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
+                    .then(work.matter?.let { matter -> Modifier.clickable(onClickLabel = "Open") { open("life:$matter") } } ?: Modifier)
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (left != null) CircularProgressIndicator({ left.done }, Modifier.size(20.dp), color = brand.ai, trackColor = brand.tint, strokeWidth = 3.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    BasicText(work.title, style = heading(brand.ink))
+                    BasicText(
+                        if (isUndoing) "Undoing…" else listOfNotNull(standing, left?.words).joinToString(" · "),
+                        style = small(brand.muted),
+                    )
+                }
+                if (showUndo) {
+                    Pill("Undo", primary = false) {
+                        undoing = undoing + work.kind
+                        failures = failures - work.kind
+                        scope.launch {
+                            val why = onUndo(work.kind)
+                            undoing = undoing - work.kind
+                            if (why != null) failures = failures + (work.kind to why)
+                        }
+                    }
+                }
             }
+            failures[work.kind]?.let { Failure(it) }
         }
     }
 }

@@ -253,6 +253,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         case waiting(String)
         case waitingOnSomeone(String)
         case settled(String)
+        case stopped(String)
         case status(String)
     }
 
@@ -265,7 +266,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
             case unknown
         }
         private enum CodingKeys: String, CodingKey {
-            case kind, since, estimateMs, running, doing, matter, provider, matterStatus, activity, waiting,
+            case kind, since, estimateMs, running, doing, matter, provider, matterStatus, activity, outcome, waiting,
                 waitUntil
             case subject = "title"
         }
@@ -273,7 +274,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         public let since: Date?
         public let estimateMs: Int?
         /// Whether an agent's turn still runs on it; nil in a copy the phone kept from before Life said it.
-        public let running: Bool?
+        public var running: Bool?
         /// What its agent says it does now, else nil.
         public let doing: String?
         /// Server-projected plain title (matter title, agent name, quiet line, or owner's words), else nil.
@@ -285,6 +286,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         /// Current Matter status when known (`open`, `waiting_on_someone`, `closed`, etc.).
         public var matterStatus: String?
         public var activity: String?
+        /// Plain outcome line when stopped by the owner (e.g. `"Stopped, nothing booked"`).
+        public var outcome: String?
         /// Whether the assignment paused with an explicit wait.
         public var waiting: Bool?
         /// Next scheduled check instant for an explicit wait.
@@ -296,6 +299,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
 
         public func presentation(at now: Date?, calendar: Calendar = .current) -> HandedPresentation? {
             if running == true { return .underWay }
+            if activity == "stopped" { return .stopped(outcome?.wordsOrNil ?? "Stopped") }
             if activity == "reported" { return nil }  // The follow-up carries the outcome.
             if activity == "failed" { return .status("Agent run failed") }
             if let raw = matterStatus?.wordsOrNil, ["done", "closed", "settled", "stuck"].contains(raw) {

@@ -4,6 +4,8 @@ import { z } from "zod";
 
 import type { TurnSpent } from "../memory/runs/run-log";
 import { spendOfTurn } from "../memory/runs/run-log";
+import type { HandedKind } from "../wire/main-session-wire";
+import { HANDED_KINDS } from "../wire/main-session-wire";
 import type { TurnRow } from "./agent-service-read";
 import {
   AGENT_SERVICE_RUN,
@@ -205,17 +207,7 @@ export const matterDirectTurnsOf = (db: Database, matterId: string) =>
     )
     .all(matterId);
 
-/** The kinds of work the main session hands to an agent (`forward_owner_ask_to_agent`). */
-export const HANDED_KINDS = [
-  "booking",
-  "lookup",
-  "other",
-  "redraft",
-  "reply",
-  "research",
-] as const;
-/** ... and `project`, a retired one-off project's handed work (#2443), still read from older rows. */
-export type HandedKind = (typeof HANDED_KINDS)[number] | "project";
+export { HANDED_KINDS, type HandedKind };
 
 /** Each kind's first guess of how long it takes, until it has run five times. */
 const HANDED_GUESS_MS: Record<HandedKind, number> = {

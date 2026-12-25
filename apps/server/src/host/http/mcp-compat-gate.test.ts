@@ -440,6 +440,8 @@ const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
     "v0.14.0 MainSessionAskFields was .strict() and rejected closed; sent only with wakeStart on a Hey Life request that ended because he turned to something else (omitted otherwise); normal asks are unaffected.",
   "ask_life.fromNotification":
     "v0.14.0 MainSessionAskFields was .strict() and rejects fromNotification; sent only with a tap on a question's answer in a notification: an older host refuses that tap and the phone keeps it to send from the app; normal asks are unaffected.",
+  "ask_life.handed":
+    "v0.14.0 MainSessionAskFields was .strict() and rejects handed (#1415); sent only with stop: true when tapping Undo on an under-way handed work row (omitted otherwise); normal asks and main-session stops are unaffected.",
   "ask_life.input":
     "v0.14.0 MainSessionAskFields was .strict() and rejects input (#5337); sent on typed or dictated Ask Life composer messages (omitted when nil, tapped, or Hey Life wake).",
   "ask_life.isPartlyUnconfirmed":

@@ -18,6 +18,11 @@ import {
   currentSubjectOf,
   hasCurrentWait,
 } from "../../agent-service-reads/requested-work";
+import {
+  handedActivityOf,
+  handedWorkOfEntry,
+  threadEntryOf,
+} from "../../agent-service-reads/thread-reads";
 import { requestedWorkSince } from "../../core/settings";
 import { entryId } from "../../host/acts/change-todo-item";
 import { conversationAroundOf } from "../../host/life-thread/life-thread";
@@ -36,12 +41,17 @@ import {
   scopeRefusalOf,
 } from "../../memory/matters/matter-scope";
 import { activeWaitsOfMatter } from "../../records/matter-event";
+import { stoppedOutcomeOf } from "../../wire/main-session-wire";
+import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
+  endAssignment,
   openAssignment,
   tellAssignment,
 } from "../assignments/assignment-writes";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
+import { markHandedStopped } from "../store/handed-results";
+import { postLiveActivities } from "./live-activities";
 import { askAssignment, QUESTION_WAIT } from "./main-questions";
 import { durationOf } from "./main-session-prompt";
 import {
@@ -442,4 +452,46 @@ export function readAssignmentOriginConversation(
         ),
       }
     : { error: `Not done: entry ${entry} was not handed to you.` };
+}
+
+/**
+ * His Undo on one under-way handed work row (`ask_life` `stop: true` + `handed: { entry, kind }`): closes each open
+ * assignment handed from `entry` with `kind`, stops its running turn (if any), and marks its handed record stopped so
+ * no result is owed and the thread read shows the stopped outcome. Safe to repeat once stopped.
+ */
+export async function stopHandedWork(
+  agentService: AgentService,
+  entry: number,
+  kind: HandedKind
+): Promise<{ outcome: string } | { why: string }> {
+  const { db } = agentService;
+  if (!threadEntryOf(db, entry)) {
+    return { why: "Nothing matching is under way." };
+  }
+  const matching = handedWorkOfEntry(db, entry).filter((h) => h.kind === kind);
+  if (matching.length === 0) {
+    return { why: "Nothing matching is under way." };
+  }
+  const outcome = stoppedOutcomeOf(kind);
+  const openAssignments = matching.flatMap((h) => {
+    const s = assignmentOf(db, h.assignment_id);
+    return s && s.closed_at === null ? [s] : [];
+  });
+  if (openAssignments.length === 0) {
+    if (matching.every((h) => handedActivityOf(db, entry, h) === "stopped")) {
+      return { outcome };
+    }
+    return { why: "That work has already finished." };
+  }
+  for (const s of openAssignments) {
+    const open = openTurn(db, s.agent_id);
+    await endAssignment(agentService, s, "stopped by owner", (txDb) => {
+      markHandedStopped(txDb, entry, s.id, kind);
+    });
+    if (open?.assignment_id === s.id) {
+      await stopAndSettleOpenTurn(agentService, s.agent_id, { ok: true }, open);
+    }
+  }
+  void postLiveActivities(db);
+  return { outcome };
 }
