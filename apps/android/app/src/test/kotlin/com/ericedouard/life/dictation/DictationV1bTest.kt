@@ -173,7 +173,7 @@ class DictationV1bTest {
         var offset = 0
         while (offset < bytes.size) {
             assertEquals("OggS", bytes.copyOfRange(offset, offset + 4).decodeToString())
-            val buf = ByteBuffer.wrap(bytes, offset, 27).order(ByteOrder.LITTLE_ENDIAN)
+            val buf = ByteBuffer.wrap(bytes, offset, 27).slice().order(ByteOrder.LITTLE_ENDIAN)
             buf.position(5)
             val headerType = buf.get().toInt() and 0xff
             val granule = buf.getLong()

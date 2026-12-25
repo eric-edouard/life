@@ -320,7 +320,7 @@ class ChatsTest {
     @Test fun aListThatCouldNotBeReadIsReadOnceLifeIsBack() = runBlocking {
         var rounds = 0
         val warned = mutableListOf<Boolean>()
-        val chats = Chats(api, pause = { if (++rounds == 2) life.mcp = null }) { false }
+        val chats = Chats(api, pause = { if (++rounds == 2) life.mcp = null }, enablePrefetch = false) { false }
         val polls = ArrayDeque(
             listOf<() -> String>(
                 { nothing("k1") }, { life.mcp = { exchange, _ -> exchange.close() }; nothing("k2") },

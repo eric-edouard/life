@@ -80,7 +80,7 @@ class MessageActionsTest {
         return JsonObject(
             obj + mapOf(
                 "chats" to JsonArray(emptyList()),
-                "networks" to networks,
+                "networkReach" to networks,
                 "owner" to JsonObject(mapOf("sendsFromHere" to JsonPrimitive(sendsFromHere))),
             ),
         ).toString()
