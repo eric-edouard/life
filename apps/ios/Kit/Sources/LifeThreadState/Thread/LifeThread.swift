@@ -2291,6 +2291,9 @@ public final class LifeThread {
                 )
                 item.lifeReaction = reaction ?? item.lifeReaction
             }
+            if refs.contains(where: { $0.hasPrefix("dec_") }) || text.contains("life:dec_") {
+                Task { [weak self] in await self?.refreshConversation?() }
+            }
             if let wake = e.wakeStart {
                 heyLife.delivered(
                     entry: number, localKey: e.key, wakeStart: wake, answer: text, error: nil, canContinue: false)

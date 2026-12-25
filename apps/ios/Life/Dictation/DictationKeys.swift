@@ -20,50 +20,48 @@ struct DictationKeys: View {
     /// Long-press Queue action while the main session is working (default tap steers).
     var onQueue: (() -> Void)?
 
+    @Namespace private var glassMorph
+
     var body: some View {
-        // A chat's keys are full tap targets side by side; the discs inside them keep the gap.
-        let gap: CGFloat = sparkle != nil ? Metrics.Spacing.zero : isCard ? Metrics.Spacing.xs : Metrics.Spacing.s
+        // Keep enough separation between Mic and Send/Stop so tapping dictation never hits Send or Stop.
+        let gap: CGFloat = isCard ? Metrics.Spacing.s : Metrics.Spacing.s
         if isCard {
             let slot = sparkle != nil ? Metrics.tapTarget : Metrics.Dictation.cardDiscMin
             let hasStop = stop != nil && dictation.phase == .rest
             let showsSparkle = sparkle?.isShown == true && !hasStop && !showsSend
             let showsTrailing = hasStop || sparkle?.holdsSlot == true || (send != nil && showsSend)
-            ZStack(alignment: .trailing) {
-                DictationMic(dictation: dictation, canSend: send != nil, start: start, isCard: true)
-                    .frame(width: slot, height: Metrics.tapTarget)
-                    .offset(x: showsTrailing ? -(slot + gap) : 0)
-                ZStack {
-                    Group {
-                        if let stop, dictation.phase == .rest {
-                            StopKey(stop: stop, isCard: true)
-                        } else if let send {
-                            // Off while a run's words are written: they land first.
-                            SendKey(
-                                dictation: dictation,
-                                isLit: isRunning || (hasWords && dictation.phase == .rest),
-                                send: send, isCard: true, act: act, width: slot, network: network, onQueue: onQueue
-                            )
+            GlassEffectContainer(spacing: gap) {
+                HStack(spacing: gap) {
+                    DictationMic(dictation: dictation, canSend: send != nil, start: start, isCard: true)
+                        .frame(width: slot, height: Metrics.tapTarget)
+                        .glassEffectID("mic", in: glassMorph)
+                    if showsTrailing {
+                        ZStack {
+                            if let stop, dictation.phase == .rest {
+                                StopKey(stop: stop, isCard: true)
+                                    .transition(.scale(scale: 0.78).combined(with: .opacity))
+                            } else if showsSparkle, let sparkle {
+                                SparkleKey(sparkle: sparkle)
+                                    .transition(.scale(scale: 0.78).combined(with: .opacity))
+                            } else if let send {
+                                // Off while a run's words are written: they land first.
+                                SendKey(
+                                    dictation: dictation,
+                                    isLit: isRunning || (hasWords && dictation.phase == .rest),
+                                    send: send, isCard: true, act: act, width: slot, network: network, onQueue: onQueue
+                                )
+                                .transition(.scale(scale: 0.78).combined(with: .opacity))
+                            }
                         }
-                    }
-                    .opacity(showsSparkle ? 0 : 1)
-                    .allowsHitTesting(!showsSparkle)
-                    .accessibilityHidden(showsSparkle)
-                    if let sparkle {
-                        SparkleKey(sparkle: sparkle)
-                            .opacity(showsSparkle ? 1 : 0)
-                            .allowsHitTesting(showsSparkle)
-                            .accessibilityHidden(!showsSparkle)
+                        .frame(width: slot, height: Metrics.tapTarget)
+                        .glassEffectID("trailing", in: glassMorph)
+                        .transition(.scale(scale: 0.72).combined(with: .opacity))
                     }
                 }
-                .offset(x: showsTrailing ? 0 : slot)
-                .opacity(showsTrailing ? 1 : 0)
-                .allowsHitTesting(showsTrailing)
-                .accessibilityHidden(!showsTrailing)
-                .frame(width: slot, height: Metrics.tapTarget)
-                .clipped()
             }
-            .frame(width: showsTrailing ? slot * 2 + gap : slot, height: Metrics.tapTarget, alignment: .trailing)
             .motion(Motion.keyboard, value: showsTrailing)
+            .motion(Motion.standard, value: hasStop)
+            .motion(Motion.standard, value: showsSparkle)
         } else {
             GlassEffectContainer(spacing: gap) {
                 HStack(spacing: gap) {
@@ -111,7 +109,7 @@ private struct StopKey: View {
             Glyph(.stop, size: 14).foregroundStyle(Palette.on).frame(
                 width: Metrics.ratingMark, height: Metrics.ratingMark
             )
-            .background(Palette.fg, in: .circle)
+            .glassEffect(Glass.regular.tint(Palette.fg).interactive(), in: .circle)
             .frame(width: isCard ? Metrics.Dictation.cardDiscMin : Metrics.tapTarget, height: Metrics.tapTarget)
             .contentShape(.rect)
         }

@@ -169,15 +169,24 @@ public struct ThreadTimeline {
                     case .turn(var turn, let day, let apart, let gap) = lines[index],
                     let reply = turn.response, reply.phase == .answered
                 {
-                    let replaces = ask.requestForOwner?.replaces
+                    let replaces = ask.requestForOwner?.replaces ?? ask.asked?.replaces
                     let matchesRef = reply.refs.contains(ask.ref)
                     let matchesReplaced = replaces.map(reply.refs.contains) == true
                     if matchesRef || matchesReplaced {
                         isIndependent = false
-                        if ask.requestForOwner?.draft != nil {
+                        // Keep draft destination suppressed even after the draft settles so the prose link never re-lights.
+                        if ask.requestForOwner?.draft != nil || ask.asked?.draft != nil {
                             if matchesRef { turn.draftDestinations.insert(ask.ref) }
                             if let replaces, matchesReplaced { turn.draftDestinations.insert(replaces) }
                             lines[index] = .turn(turn, day: day, isDayApart: apart, isApart: gap)
+                        }
+                        // If the reply already renders this request inside an `items` block, skip the duplicate row.
+                        if let answer = reply.answer,
+                            answer.contains("\"type\":\"items\"") || answer.contains("\"type\": \"items\""),
+                            answer.contains(ask.ref) || replaces.map(answer.contains) == true
+                        {
+                            asks.removeFirst()
+                            continue
                         }
                     }
                 }

@@ -21,19 +21,7 @@ struct DictationMic: View {
     var body: some View {
         glyph
             .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-            .background {
-                if isCard {
-                    // At rest, the composer's round well; held, running, or waiting for Stop transcript, its disc.
-                    Circle().fill(
-                        isRunning || isWritingStop
-                            ? Palette.tint
-                            : showsCardDisc
-                                ? Palette.fg.opacity(Metrics.Opacity.dim - Metrics.Opacity.faded)
-                                : Palette.fg.opacity(Metrics.Opacity.well)
-                    )
-                }
-            }
-            .modifier(CardOrGlass(isCard: isCard, glass: glass))
+            .glassEffect(glass, in: .circle)
             .scaleEffect(press.isHolding ? Metrics.Dictation.holdScale : 1)
             .motion(Motion.thumbGrows, value: press.isHolding)
             .frame(
@@ -57,7 +45,10 @@ struct DictationMic: View {
     }
 
     private var glass: Glass {
-        isRunning ? .regular.tint(Palette.fg).interactive() : Glass.bar.interactive()
+        if isCard {
+            return (isRunning || isWritingStop) ? .regular.tint(Palette.tint).interactive() : Glass.bar.interactive()
+        }
+        return isRunning ? .regular.tint(Palette.fg).interactive() : Glass.bar.interactive()
     }
 
     @ViewBuilder private var glyph: some View {

@@ -185,16 +185,13 @@ const checks: Record<string, () => void> = {
       ],
       ["Life/Dictation/DictationMic", ": Glass.bar.interactive()"],
       ["Life/Dictation/SendKey", ": Glass.bar.interactive()"],
-      // The +, the resting mic and the unlit Send in one round well.
+      // The +, the resting mic and Send/Stop as native interactive Liquid Glass circles (owner, 25 Dec 2026).
       [
         "Life/Field/AskField",
-        ".background(Palette.fg.opacity(Metrics.Opacity.well), in: .circle)",
+        ".glassEffect(Glass.bar.interactive(), in: .circle)",
       ],
-      [
-        "Life/Dictation/DictationMic",
-        ": Palette.fg.opacity(Metrics.Opacity.well)",
-      ],
-      ["Life/Dictation/SendKey", "Palette.fg.opacity(Metrics.Opacity.well)"],
+      ["Life/Dictation/DictationMic", ".glassEffect(glass, in: .circle)"],
+      ["Life/Dictation/SendKey", ".glassEffect("],
     ]);
     if (problems.length > 0) {
       throw new Error(problems.join("\n"));

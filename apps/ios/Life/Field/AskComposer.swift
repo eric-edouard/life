@@ -348,7 +348,7 @@ struct AskComposer<Plus: View>: View {
             Button(action: run.cancel) {
                 Glyph(.close, size: 16).foregroundStyle(Palette.fg)
                     .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-                    .background(Circle().fill(Palette.tint))
+                    .glassEffect(Glass.bar.interactive(), in: .circle)
                     .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                     .contentShape(.rect)
             }

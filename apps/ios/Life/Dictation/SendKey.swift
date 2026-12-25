@@ -63,11 +63,23 @@ struct SendKey: View {
                 }
             } else if let onQueue {
                 Menu {
-                    Button("Steer") {
+                    Button {
                         if isLit { press() }
+                    } label: {
+                        Label {
+                            Text("Steer")
+                        } icon: {
+                            Glyph.image(.send)
+                        }
                     }
-                    Button("Queue") {
+                    Button {
                         if isLit { onQueue() }
+                    } label: {
+                        Label {
+                            Text("Queue")
+                        } icon: {
+                            Glyph.image(.clock)
+                        }
                     }
                 } label: {
                     face.contentShape(.rect)
@@ -100,17 +112,9 @@ struct SendKey: View {
             }
         }
         .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-        .background {
-            if isCard {
-                Circle().fill(isOn ? Palette.fg : Palette.fg.opacity(Metrics.Opacity.well))
-            }
-        }
-        // Inline fields keep their own glass disc (the bar's clear glass until lit); the card field already sits
-        // inside Liquid Glass.
-        .modifier(
-            CardOrGlass(
-                isCard: isCard, glass: isOn ? Glass.regular.tint(Palette.fg).interactive() : Glass.bar.interactive()
-            )
+        .glassEffect(
+            isOn ? Glass.regular.tint(Palette.fg).interactive() : Glass.bar.interactive(),
+            in: .circle
         )
         .scaleEffect(isCard && !isOn ? 0.96 : 1)
         .motion(Motion.standard, value: isOn)
