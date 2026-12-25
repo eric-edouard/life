@@ -85,6 +85,7 @@ import com.ericedouard.life.voice.AndroidAudioRouteMonitor
 import com.ericedouard.life.voice.ClipAudio
 import com.ericedouard.life.voice.FileQuietRangeOutbox
 import com.ericedouard.life.voice.MediaPlayerBackend
+import com.ericedouard.life.voice.NamedVoices
 import com.ericedouard.life.voice.OwnerVoiceAPI
 import com.ericedouard.life.voice.PlaybackStore
 import com.ericedouard.life.voice.PrefsSpeedPreference
@@ -130,6 +131,7 @@ class Store(private val context: Context) {
         fixes.clear()
         playbackOrNull?.forget()
         clearClipCache()
+        namedVoices.clear()
     }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
@@ -226,6 +228,7 @@ class Store(private val context: Context) {
         settings.forgetReminders()
         playbackOrNull?.forget()
         clearClipCache()
+        namedVoices.clear()
     }
 
     /** Life's connector under the pairing held now; null when not paired. */
@@ -273,10 +276,13 @@ class Store(private val context: Context) {
         clipAudioOrNull?.clear() ?: runCatching { File(context.cacheDir, CLIPS_DIR).deleteRecursively() }
     }
 
-    /** One shared clip-download & rapid-tap coordinator for `ReadAlong` and `MatterEvidenceRow`. */
+    /** One shared clip-download & rapid-tap coordinator for `ReadAlong`, `VoicesList`, and `MatterEvidenceRow`. */
     val recordingPlay by lazy {
         RecordingPlayCoordinator(playback, clipAudio, ::currentVoicePairingId)
     }
+
+    /** Voices answered during this session ("Named just now"), cleared automatically on re-pairing or sign-out. */
+    val namedVoices = NamedVoices()
 
     /** Persisted local quiet-range outbox (`quiet-ranges-outbox.json`, excluded by `no_backup.xml`). */
     val quietOutbox by lazy { FileQuietRangeOutbox(File(context.filesDir, FileQuietRangeOutbox.FILE_NAME)) }
