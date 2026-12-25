@@ -93,7 +93,7 @@ const syntheticCitesOf = (s: MatterStepNow): Cites | undefined => {
     const bar = raw.indexOf("|");
     const channel =
       bar > 0 ? SourceName.safeParse(raw.slice(0, bar)).data : undefined;
-    if (channel) {
+    if (channel !== undefined && channel !== "") {
       return {
         at: s.at,
         date: s.day,
@@ -236,7 +236,7 @@ const paymentLinesOf = async (
     .toSorted();
   const [from] = days;
   const to = days.at(-1);
-  if (!(from && to)) {
+  if (from === undefined || from === "" || to === undefined || to === "") {
     return [];
   }
   const ids = new Set(moments.map((m) => m.id));

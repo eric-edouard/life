@@ -40,7 +40,7 @@ export const source = (
 ): Descriptor => ({
   kind: "chat",
   label: name,
-  name: name as never,
+  name,
   read: () => events,
   send: {
     block: async () =>

@@ -10,17 +10,8 @@ import type { VoiceSpending } from "../../voice-server/voice-server-spending";
 // agent's models; `web_search` stays readable only in the spending days written before turns stopped carrying it), Voice's rows. Pure; the one reading rule. A spend has one basis, never added to the other:
 // `meteredUsageCost`, dollars a provider charges (the local models at $0); `estimatedListPriceCost`, his plans' tokens priced at list.
 
-const SPEND_PROVIDERS = [
-  "elevenlabs",
-  "describer",
-  "apple",
-  "speech",
-  "web_search",
-] as const;
-export type SpendProvider =
-  | "unknown"
-  | Engine
-  | (typeof SPEND_PROVIDERS)[number];
+/** A spend's provider: an `Engine`, `"unknown"`, or a local/cloud resource (`"elevenlabs"`, `"describer"`, `"apple"`, `"speech"`, `"web_search"`). */
+export type SpendProvider = Engine;
 export type Basis = "meteredUsageCost" | "estimatedListPriceCost";
 
 export type SpendKind = "night" | "daytime" | "agents" | "web_search" | "voice";
@@ -75,7 +66,7 @@ export function spendsOfLine(
 ): Spend[] {
   if (e.kind === "model.local") {
     const provider = LOCAL[String(e.model)];
-    return provider
+    return provider !== undefined && provider !== ""
       ? [
           {
             at: e.at,
@@ -109,7 +100,7 @@ export function spendsOfLine(
           {
             ...call,
             basis: "estimatedListPriceCost",
-            provider: engine as Engine,
+            provider: engine,
             tokens,
             ...(tokens
               ? equivalentOf(`${engine}:${String(e.model)}`, e.at, tokens)
@@ -130,7 +121,7 @@ export function spendsOfLine(
     basis: "meteredUsageCost" as const,
     hasCompleteCostData: r.isPriced,
     kind,
-    provider: router as SpendProvider,
+    provider: router,
     tokens: r.tokens,
     usd: r.costUsd,
     ...(router === answeredBy || byRouter.length === 1 ? call : { calls: 0 }),
@@ -167,7 +158,7 @@ const turnCostOf = (
       ? { hasCompleteCostData: false }
       : { hasCompleteCostData: true, usd: t.cost_usd };
   }
-  return t.model && tokens
+  return t.model !== null && t.model !== "" && tokens !== null
     ? {
         ...equivalentOf(t.model, t.ended_at, tokens),
         hasCompleteCostData: isPricedOn(t.model, t.ended_at.slice(0, 10)),
@@ -183,7 +174,7 @@ const turnCostOf = (
 export function spendOfTurn(t: Omit<TurnSpent, "id">): Spend {
   const own = ownSpendOfTurn(t);
   // Its delegated tasks' cost, a list-price estimate whatever the turn's basis, adds to its equivalent.
-  return t.delegated_usd
+  return typeof t.delegated_usd === "number" && t.delegated_usd !== 0
     ? { ...own, equivalentUsd: (own.equivalentUsd ?? 0) + t.delegated_usd }
     : own;
 }
@@ -344,7 +335,7 @@ export function spendsOf(
 ): Spend[] {
   const night = new Set(
     runs
-      .filter((r) => r.processingRun || r.children)
+      .filter((r) => Boolean(r.processingRun) || Boolean(r.children))
       .map((r) => r.id.slice(r.step.length + 1))
   );
   return [

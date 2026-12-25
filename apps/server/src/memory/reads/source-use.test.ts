@@ -128,7 +128,7 @@ test("source use: one step's single-source calls of a day are each charged to th
     ...chat,
     label: "iMessage",
     name: "imessage",
-  } as Descriptor;
+  };
   const use = sourceUseOf(events, [], [chat, imessage], ["2026-11-17"]);
   expect(use.find((u) => u.source === "whatsapp")?.usdADay).toBeCloseTo(0.01);
   expect(use.find((u) => u.source === "imessage")?.usdADay).toBeCloseTo(0.5);

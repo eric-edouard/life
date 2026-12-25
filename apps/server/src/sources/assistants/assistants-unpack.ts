@@ -159,7 +159,7 @@ export async function unpackExport(
   if (!source) {
     throw new ExportRefused(UNREADABLE_EXPORT);
   }
-  if (asked && source !== asked) {
+  if (asked !== undefined && asked !== "" && source !== asked) {
     const label = assistantLabelOf(source);
     throw new ExportRefused(
       `This file is a ${label} export. Add it to ${label} instead.`
