@@ -16,6 +16,7 @@ import {
   failNextBatch,
   failRecheck,
   fakeSha,
+  finishRecheck,
   finishRun,
   git,
   ioOf,
@@ -126,8 +127,7 @@ describe("promotion rehearsal: repair pinned batch", () => {
     expect(recheck).toMatchObject({ phase: "hosted", pinned: batch });
     expect(git(r.trusted, "rev-parse", `${recheck.candidate}^`)).toBe(batch);
     expect(r.runs).toHaveLength(runs + 1);
-    finishRun(r, "success");
-    const promoted = await step(r);
+    const promoted = await finishRecheck(r);
     expect(promoted.phase).toBe("idle");
     expect(promoted.repair).toBeUndefined();
     expect(tip(r, "production")).toBe(recheck.candidate ?? "");
@@ -278,8 +278,7 @@ describe("promotion rehearsal: repair attribution", () => {
     const recheck = await step(r);
     const picked = recheck.candidate ?? "";
     expect(recheck.phase).toBe("hosted");
-    finishRun(r, "success");
-    await step(r);
+    await finishRecheck(r);
     expect(tip(r, "production")).toBe(picked);
     expect(r.mails).toHaveLength(0);
   });
@@ -703,7 +702,11 @@ const promoteWithRealLog = async (r: Rehearsal): Promise<void> => {
   const realLogIo = { ...ioOf(r), log: loggerOf(r.common) };
   await stepPromotion(realLogIo);
   finishRun(r, "success");
-  await stepPromotion(realLogIo);
+  const after = await stepPromotion(realLogIo);
+  if (after.phase === "hosted") {
+    finishRun(r, "success");
+    await stepPromotion(realLogIo);
+  }
 };
 
 const expectedCauseLogEntriesOf = (commits: {

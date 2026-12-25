@@ -36,6 +36,7 @@ import type {
   Repair,
   RepairCause,
   RepairReport,
+  ScopedGroup,
 } from "./promotion-state";
 import {
   evidenceDirOf,
@@ -391,7 +392,8 @@ const failCandidate = async (
   why: string,
   detail: string,
   kind: FailureKind,
-  heldCaseFixes: string[] = []
+  heldCaseFixes: string[] = [],
+  repairGroup?: ScopedGroup
 ): Promise<PromotionState> => {
   deleteBranch(io, state.branch);
   await io.log(`FAILED ${shortOf(state.candidate)} (${kind}): ${why}`);
@@ -400,7 +402,7 @@ const failCandidate = async (
     if (infra > MAX_INFRA_RETRIES) {
       return escalate(
         io,
-        { ...state, infra },
+        { ...state, infra, scopedGroup: undefined },
         `infrastructure failed ${infra} times: ${why} (${detail})`
       );
     }
@@ -411,9 +413,10 @@ const failCandidate = async (
       note: why,
       phase: "approval",
       run: undefined,
+      scopedGroup: undefined,
     });
   }
-  const failed = { ...state, infra: 0, note: why };
+  const failed = { ...state, infra: 0, note: why, scopedGroup: undefined };
   // Cases main already holds need no model: their commits are picked like a round's fixes.
   const held = heldCasesRecheckOf(io, failed, heldCaseFixes, detail);
   if (held !== undefined) {
@@ -454,15 +457,17 @@ const failCandidate = async (
       evidence,
       launchedAt: 0,
       launches: 0,
+      repairGroup,
       rounds: 0,
     });
   }
   // A combined recheck failed. Which cause failed is the next coordinator's to attribute: a recurring cause it reports
-  // again counts against that cause; new work's failure is a new cause.
+  // again counts against that cause; new work's failure is a new cause. Always overwrite repairGroup so a stale group
+  // from an earlier round never leaks across multi-group or local failures.
   return nextRound(
     io,
     failed,
-    { ...state.repair, evidence },
+    { ...state.repair, evidence, repairGroup },
     `recheck of ${shortOf(state.candidate)} failed`
   );
 };

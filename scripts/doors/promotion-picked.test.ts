@@ -19,6 +19,7 @@ import {
   coordinate,
   failNextBatch,
   failRecheck,
+  finishRecheck,
   finishRun,
   git,
   ioOf,
@@ -90,8 +91,7 @@ describe("promotion rehearsal: picked recheck, main keeps breaking", () => {
     expect(git(r.trusted, "rev-parse", PICKED_REF)).toBe(picked);
     // More broken work lands while the recheck runs: it never enters the batch.
     await landReviewed(r, "broken-3.md", "broken");
-    finishRun(r, "success");
-    const promoted = await step(r);
+    const promoted = await finishRecheck(r);
     expect(promoted.lastPromoted?.head).toBe(picked);
     expect(tip(r, "production")).toBe(picked);
     expect(git(r.origin, "tag", "--points-at", picked)).toBe("v0.0.1");
@@ -108,8 +108,7 @@ describe("promotion rehearsal: picked recheck, pick-only fold", () => {
     await repairBehindBrokenWork(r);
     const picked = (await step(r)).candidate ?? "";
     await landReviewed(r, "broken-3.md", "broken");
-    finishRun(r, "success");
-    await step(r);
+    await finishRecheck(r);
     // The fold: production's only own commit is a pick of main's fix, so the fold keeps main's tree as is.
     const { before, fold } = await foldNext(r);
     expect(parentsOf(r, fold)).toStrictEqual([fold, before, picked]);
@@ -148,8 +147,7 @@ describe("promotion rehearsal: picked recheck, overlapping rounds", () => {
     expect(git(r.trusted, "rev-parse", `${picked}~2`)).toBe(batch);
     expect(git(r.trusted, "show", `${picked}:bad.md`)).toBe("fix two");
     expect(filesOf(r, picked)).toStrictEqual(["README.md", "bad.md"]);
-    finishRun(r, "success");
-    await step(r);
+    await finishRecheck(r);
     expect(tip(r, "production")).toBe(picked);
     // Main rewrites the same line before the fold: Git's 3-way merge conflicts, the pick-only fold does not.
     await landReviewed(r, "bad.md", "fix three");
@@ -234,8 +232,7 @@ describe("promotion rehearsal: picked recheck, conflicting pick", () => {
     expect(filesOf(r, picked)).toContain("adapted.md");
     expect(git(r.trusted, "show", `${picked}:other.md`)).toBe("other-fixed");
     expect(filesOf(r, picked)).not.toContain("later.md");
-    finishRun(r, "success");
-    await step(r);
+    await finishRecheck(r);
     expect(tip(r, "production")).toBe(picked);
   });
 
@@ -295,8 +292,7 @@ describe("promotion rehearsal: picked recheck, conflicting pick", () => {
     // Next step succeeds and promotes the exact picked candidate without relaunching repair.
     const recheck = await step(r);
     expect(recheck).toMatchObject({ phase: "hosted", pinned: batch });
-    finishRun(r, "success");
-    const promoted = await step(r);
+    const promoted = await finishRecheck(r);
     expect(tip(r, "production")).toBe(promoted.lastPromoted?.head ?? "");
     expect(repairs(r)).toHaveLength(1);
   });
@@ -770,8 +766,7 @@ describe("promotion rehearsal: path-scoped picks", () => {
     expect(msg).toContain(`${PICK_TRAILER}: ${bundled}`);
     expect(msg).toContain(`${PICK_PATHS_TRAILER}: bad.md`);
 
-    finishRun(r, "success");
-    await step(r);
+    await finishRecheck(r);
     expect(tip(r, "production")).toBe(picked);
     const { before, fold } = await foldNext(r);
     expect(parentsOf(r, fold)).toStrictEqual([fold, before, picked]);

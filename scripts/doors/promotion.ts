@@ -51,12 +51,14 @@ import {
   PROMOTION_GROUPS,
   readJobs,
   readRun,
+  scopedGroupOf,
   STATIC_JOB_LABEL,
   startRunOn,
   verifyRunOf,
+  verifyScopedRunOf,
   writeRunEvidence,
 } from "./promotion-run";
-import type { PromotionState } from "./promotion-state";
+import type { PromotionState, ScopedGroup } from "./promotion-state";
 import { evidenceDirOf, readState, save, shortOf } from "./promotion-state";
 import { hasVersionTag } from "./promotion-version";
 
@@ -107,9 +109,10 @@ const fail = (
   why: string,
   detail: string,
   kind: FailureKind = "check",
-  heldCaseFixes: string[] = []
+  heldCaseFixes: string[] = [],
+  repairGroup?: ScopedGroup
 ): Promise<PromotionState> =>
-  failCandidate(io, state, why, detail, kind, heldCaseFixes);
+  failCandidate(io, state, why, detail, kind, heldCaseFixes, repairGroup);
 
 /** Reconciles an interrupted promotion or sync write once against the remote. */
 const PUBLICATION_RECORDS: Record<string, string> = {
@@ -214,6 +217,7 @@ const repinAfterHotfix = async (
     note: "production moved; re-pin after the fold",
     phase: "idle",
     recheck: isRecheck ? state.candidate : undefined,
+    scopedGroup: undefined,
   });
 };
 
@@ -377,8 +381,8 @@ const dispatchHostedRun = async (
   state: PromotionState
 ): Promise<PromotionState> => {
   const candidate = state.candidate ?? "";
-  const priorRun = latestRunOf(io, state);
-  if (priorRun === undefined) {
+  const latestRun = latestRunOf(io, state);
+  if (latestRun === undefined) {
     return fail(
       io,
       state,
@@ -387,9 +391,12 @@ const dispatchHostedRun = async (
       "infra"
     );
   }
+  const priorRun = Math.max(latestRun, state.run ?? 0);
+  const group = state.repair?.repairGroup;
   const started = startRunOn(io, {
     branch: state.branch ?? "",
     candidate,
+    group,
     push:
       state.pinned === undefined
         ? undefined
@@ -399,7 +406,9 @@ const dispatchHostedRun = async (
   if (started !== "") {
     return fail(io, state, "could not start the hosted run", started, "infra");
   }
-  await io.log(`dispatched ${state.branch} for ${shortOf(candidate)}`);
+  await io.log(
+    `dispatched ${state.branch}${group === undefined ? "" : ` (${group})`} for ${shortOf(candidate)}`
+  );
   return save(io, {
     ...state,
     lastStart: io.now(),
@@ -407,6 +416,8 @@ const dispatchHostedRun = async (
     phase: "hosted",
     priorRun,
     reruns: undefined,
+    run: undefined,
+    scopedGroup: group,
     unreadableSince: undefined,
   });
 };
@@ -572,7 +583,9 @@ const failEarlyOrWait = async (
       state,
       hasStaticFailure ? failed : `${failed} (${RUN_STILL_RUNNING})`,
       hosted.runUrl,
-      "check"
+      "check",
+      [],
+      scopedGroupOf(failedJobs)
     );
   }
   return state.unreadableSince === undefined
@@ -614,13 +627,42 @@ const followHostedRun = async (
       runUrl,
     });
   }
-  const verdict = verifyRunOf(runData, jobs, {
-    branch: state.branch ?? "",
-    candidate: state.candidate ?? "",
-    repository: io.repository,
+  const verdict =
+    state.scopedGroup === undefined
+      ? verifyRunOf(runData, jobs, {
+          branch: state.branch ?? "",
+          candidate: state.candidate ?? "",
+          repository: io.repository,
+        })
+      : verifyScopedRunOf(runData, jobs, {
+          branch: state.branch ?? "",
+          candidate: state.candidate ?? "",
+          group: state.scopedGroup,
+          repository: io.repository,
+        });
+  await writeRunEvidence(io.common, state, {
+    jobs,
+    run: runData,
+    verdict:
+      state.scopedGroup === undefined
+        ? verdict
+        : { ...verdict, scopedGroup: state.scopedGroup },
   });
-  await writeRunEvidence(io.common, state, { jobs, run: runData, verdict });
   if (verdict.problems.length === 0) {
+    if (state.scopedGroup !== undefined) {
+      await io.log(
+        `scoped recheck (${state.scopedGroup}) passed for ${shortOf(state.candidate)}; dispatching full proof`
+      );
+      const cleared: PromotionState = {
+        ...state,
+        repair:
+          state.repair === undefined
+            ? undefined
+            : { ...state.repair, repairGroup: undefined },
+        scopedGroup: undefined,
+      };
+      return dispatchHostedRun(io, cleared);
+    }
     deleteBranch(io, state.branch);
     return runLocal(io, await save(io, { ...state, phase: "local" }));
   }
@@ -645,7 +687,9 @@ const followHostedRun = async (
     state,
     verdict.problems.join("; "),
     runUrl,
-    verdict.isRunnerFault ? "infra" : "check"
+    verdict.isRunnerFault ? "infra" : "check",
+    [],
+    verdict.isRunnerFault ? undefined : scopedGroupOf(failedJobsOf(jobs))
   );
 };
 

@@ -23,6 +23,7 @@ import {
   coordinate,
   FIRST_RUN_ID,
   failNextBatch,
+  finishRecheck,
   finishRun,
   git,
   ioOf,
@@ -588,8 +589,7 @@ describe("promotion rehearsal: immediate combined recheck", () => {
     expect(recheck.repair?.claimedBy).toBeUndefined();
     expect(r.runs).toHaveLength(runsBefore + 1);
     expect(r.runs.at(-1)?.headSha).toBe(fix);
-    finishRun(r, "success");
-    const promoted = await step(r);
+    const promoted = await finishRecheck(r);
     expect(promoted.phase).toBe("idle");
     expect(promoted.repair).toBeUndefined();
     expect(tip(r, "production")).toBe(fix);
