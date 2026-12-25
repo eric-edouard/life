@@ -42,6 +42,7 @@ import {
 import { reportParkedUpdate } from "./host-update-report";
 import { checkMacLoginMigration } from "./mac-login-preflight";
 import {
+  hasRecoveryTransactionFile,
   isParkedPhase,
   readActiveRecoveryTransaction,
   requestWriteBoundary,
@@ -210,6 +211,9 @@ async function runAdmissionSteps(
   }
 
   const journal = staged ? undefined : readActiveRecoveryTransaction(stateDir);
+  if (!staged && !journal && hasRecoveryTransactionFile(stateDir)) {
+    throw new Error("The host update's journal can't be read, so no write yet");
+  }
   const isParked = journal !== undefined && isParkedPhase(journal.phase);
   if (isParked) {
     reportParkedUpdate(journal, stateDir);
