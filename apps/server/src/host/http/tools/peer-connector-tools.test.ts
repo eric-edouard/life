@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setSystemTime,
+  test,
+} from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 import { McpServer } from "@modelcontextprotocol/server";
@@ -6,6 +13,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { writeJson } from "../../../core/files";
 import { SECRET_DIRS } from "../../../core/secret";
 import { SETTINGS } from "../../../core/settings";
+import { expectWire } from "../../../test-data/connector/wire-fixture";
 import {
   appendPeerExchange,
   recordPairedPeer,
@@ -42,10 +50,12 @@ const nonPhoneCaller = callerOf(false);
 
 describe("Connected Lives connector tools", () => {
   beforeEach(() => {
+    setSystemTime(new Date("2026-12-25T10:00:00.000Z"));
     rmSync(peerDir(), { force: true, recursive: true });
   });
 
   afterEach(() => {
+    setSystemTime();
     rmSync(peerDir(), { force: true, recursive: true });
   });
 
@@ -83,6 +93,7 @@ describe("Connected Lives connector tools", () => {
     });
 
     const all = await READ_CONNECTED_LIVES.run({}, phoneCaller);
+    expectWire("read_connected_lives", JSON.stringify(all));
     expect(all).toMatchObject({
       exchanges: [{ exchangeId: "pex_1" }, { exchangeId: "pex_2" }],
       peers: [{ name: "Leo" }, { name: "Sam" }],
@@ -168,6 +179,7 @@ describe("Connected Lives connector tools", () => {
       },
       phoneCaller
     );
+    expectWire("manage_connected_life", JSON.stringify(updated));
     expect(updated).toMatchObject({
       ok: true,
       peer: { rule: "Never spoil surprises.", trust: "direct" },
