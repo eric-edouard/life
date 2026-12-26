@@ -77,6 +77,7 @@ const well: OverviewReads = {
   jobs: () =>
     Promise.resolve({
       isVoiceRead: true,
+      lastCaptureAt: ago(1),
       nights: { failedAt: null, nextAt: ago(-9), okAt: ago(7) },
       phones: [],
       watcher: "ok",
@@ -105,6 +106,8 @@ const well: OverviewReads = {
       speech: undefined,
       unreadable: [],
     }),
+  todoChecks: () => Promise.resolve([]),
+  browser: () => "not_applicable",
   tools: () => "ok",
   waiting: () => Promise.resolve(1),
   work: () => Promise.resolve({ ended: [], state: "on", today: 0, working: 0 }),

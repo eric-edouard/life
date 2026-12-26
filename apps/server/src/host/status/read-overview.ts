@@ -43,9 +43,11 @@ import { appHere, listening, SOURCES } from "../../memory/units/sources";
 import { providerOf, readEngine } from "../../models/llm";
 import { archiveDb } from "../../sources/archive/archived";
 import type { Descriptor, Holding } from "../../sources/shared/contract";
+import { checks as readTodoChecks } from "../../todo-list/backend";
 import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import type { Overview } from "../../wire/overview";
+import { readOrCreateHostId } from "../backups/move-lease";
 import { latestBridgeChecks } from "../bridges/bridge-check";
 import { connectorOrigin } from "../connector/connector-http";
 import { readConnectedApps, readPairedApps } from "../connector/oauth-store";
@@ -65,7 +67,10 @@ import {
 import { readWaitingCount } from "../open-requests/open-requests";
 import { hostPlatform } from "../platform/host-platform";
 import { isHeldByLife } from "../platform/never-sleep";
-import { installedToolHealth } from "../platform/project-tools";
+import {
+  installedBrowserConnection,
+  installedToolHealth,
+} from "../platform/project-tools";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { factWithin, WAIT_MS } from "./fact-within";
 import { readItemsIn } from "./host-activity";
@@ -75,6 +80,7 @@ import {
   agentsNodeOf,
   aiNodeOf,
   backupNodeOf,
+  helperNodesOf,
   isNewMemory,
   memoryNodeOf,
   phoneNodeOf,
@@ -303,6 +309,12 @@ function nightsOf(
   tick: ReturnType<typeof scheduleAt>
 ): NonNullable<MemoryRead["nights"]> {
   return {
+    ...(night?.deliveryError !== undefined
+      ? { deliveryError: night.deliveryError }
+      : {}),
+    ...(night?.deliveryFailedAt !== undefined
+      ? { deliveryFailedAt: night.deliveryFailedAt }
+      : {}),
     failedAt:
       night?.status === "failed" ? (night.failedAt ?? night.lastAt) : null,
     nextAt: nextNight(tick, night).earliest,
@@ -334,6 +346,7 @@ async function readJobs() {
     isVoiceRead:
       health?.consecutiveErrors === 0 &&
       isWatcherPolling(health, now.getTime()),
+    ...(health?.lastOkAt !== undefined && { lastCaptureAt: health.lastOkAt }),
     nights: readNights(tick),
     phones: await readPhoneStatuses(),
     watcher: watcherOf(
@@ -522,8 +535,10 @@ export const OVERVIEW_READS = {
   people: async () => (await readPeople()).truth.people.length,
   spending: () => readPaidThisMonth(),
   today: readToday,
+  todoChecks: () => (isOn("todoList") ? readTodoChecks() : Promise.resolve([])),
   // The number on his phone's badge.
   waiting: readWaitingCount,
+  browser: installedBrowserConnection,
   tools: installedToolHealth,
   work: readAgentWork,
 };
@@ -614,7 +629,9 @@ export function createOverview(
     ),
     spending: factWithin("spending", reads.spending, kept(MIN, 10 * MIN)),
     today: factWithin("today", reads.today, kept(30 * S)),
+    todoChecks: factWithin("todo list", reads.todoChecks, kept(MIN)),
     waiting: factWithin("waiting", reads.waiting, kept(15 * S)),
+    browser: factWithin("browser", reads.browser, kept(MIN, 0)),
     tools: factWithin("agent tools", reads.tools, kept(MIN, 0)),
     work: factWithin("work", reads.work, kept(15 * S)),
     web: factWithin("web address", readWebAddress, kept(5 * S)),
@@ -641,6 +658,8 @@ export function createOverview(
       unreadLanguage,
       spending,
       today,
+      todoChecks,
+      browser,
       tools,
       work,
       web,
@@ -665,6 +684,8 @@ export function createOverview(
       facts.unreadLanguage(),
       facts.spending(),
       facts.today(),
+      facts.todoChecks(),
+      facts.browser(),
       facts.tools(),
       facts.work(),
       facts.web(),
@@ -684,6 +705,9 @@ export function createOverview(
     const { integration, label } = providerOf(engine);
     const memoryRead: MemoryRead = {
       ...(changes && { changes }),
+      ...(jobs?.lastCaptureAt !== undefined && {
+        lastCaptureAt: jobs.lastCaptureAt,
+      }),
       now,
       ...(people !== undefined && { people }),
       ...(jobs?.nights && { nights: jobs.nights }),
@@ -744,15 +768,51 @@ export function createOverview(
           .map((s) => s.name)
       )
     );
+    const missingAgentCli =
+      work?.state === "on" &&
+      accounts !== undefined &&
+      (accounts.agents.status?.startsWith("Not ready on your agents") ===
+        true ||
+        accounts.askLife.status?.startsWith("Not ready on your agents") ===
+          true)
+        ? accounts.agents.effective !== "Not set" &&
+          accounts.agents.effective !== "No account"
+          ? accounts.agents.effective
+          : accounts.askLife.effective
+        : undefined;
+    const paymentsIntegration = integrations?.find((i) => i.id === "payments");
+    const helperNodes = helperNodesOf({
+      payments:
+        paymentsIntegration === undefined || paymentsIntegration.state === "off"
+          ? { state: "off" }
+          : paymentsIntegration.state === "broken"
+            ? { helper: "money", state: "broken" }
+            : { state: "ok" },
+      todoList: !isOn("todoList")
+        ? { state: "off" }
+        : todoChecks === undefined
+          ? { state: "unknown" }
+          : todoChecks.length > 0
+            ? {
+                ...(saved.todoList?.backend === "reminders"
+                  ? { helper: "remctl" }
+                  : {}),
+                state: "broken",
+              }
+            : { state: "ok" },
+    });
     const life = [
       memoryNodeOf(memoryRead),
       agentsNodeOf({
+        browserConnection: browser ?? "unknown",
+        ...(missingAgentCli !== undefined && { missingAgentCli }),
         tools: tools ?? "unknown",
         ...(agentAI !== undefined && work?.state === "on" && { agentAI }),
         now,
         ...(waiting !== undefined && { waiting }),
         ...(work && { work }),
       }),
+      ...helperNodes,
       phoneNodeOf({
         ...(paired && {
           isPaired: paired.hasPhone,
@@ -791,6 +851,7 @@ export function createOverview(
       }),
       backupNodeOf({
         ...(backup && { backup }),
+        hostId: readOrCreateHostId(),
         isPaused: saved.backup !== undefined && !isBackupOn(saved),
         now,
       }),

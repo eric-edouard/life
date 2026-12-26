@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { StoreShapeError } from "../../core/sqlite";
-import { readMailAt, readSkippedMail } from "./mail-lookup";
+import { isMailStoreAbsent, readMailAt, readSkippedMail } from "./mail-lookup";
 
 describe("mail lookups", () => {
   it("source-shape-drift: both readers validate global data and only the date lookup needs date_received", async () => {
@@ -53,6 +53,21 @@ describe("mail lookups", () => {
       expect(readMailAt(id, root)).toStrictEqual({ first: at, last: at });
     } finally {
       await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("isMailStoreAbsent distinguishes missing Mail store from an initialized Envelope Index", async () => {
+    const base = await mkdtemp(join(tmpdir(), "mail-absent-"));
+    try {
+      expect(isMailStoreAbsent(join(base, "nonexistent"))).toBe(true);
+      expect(isMailStoreAbsent(base)).toBe(true);
+      await mkdir(join(base, "V10", "MailData"), { recursive: true });
+      expect(isMailStoreAbsent(base)).toBe(true);
+      using db = new Database(join(base, "V10", "MailData", "Envelope Index"));
+      db.run("create table t (id integer)");
+      expect(isMailStoreAbsent(base)).toBe(false);
+    } finally {
+      await rm(base, { recursive: true, force: true });
     }
   });
 });

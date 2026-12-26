@@ -17,6 +17,8 @@ export interface HeadlineRead {
   today: { emails?: number; messages?: number; speech?: string };
 }
 
+const ORDERED_LIFE = new Set(["memory", "ai", "agents", "phone-app", "backup"]);
+
 const inOrder = (r: HeadlineRead) => {
   const lifeNode = (id: string) => r.life.filter((n) => n.id === id);
   return [
@@ -26,6 +28,7 @@ const inOrder = (r: HeadlineRead) => {
     ...r.sources.filter((n) => n.id === "voice"),
     ...(r.isWatcherStopped ? [] : lifeNode("memory")),
     ...lifeNode("agents"),
+    ...r.life.filter((n) => !ORDERED_LIFE.has(n.id)),
     ...lifeNode("phone-app"),
     ...lifeNode("backup"),
   ];
@@ -97,9 +100,15 @@ export function headlineOf(
       headline:
         first.id === "agents" && r.hasBrokenTools === true
           ? "Some agent tools don’t work"
-          : first.id === "ai"
-            ? "AI usage needs you"
-            : `${first.name} stopped`,
+          : first.id === "agents" && first.line === "Connect Chrome"
+            ? "Chrome isn’t connected"
+            : first.id === "agents" && first.line === "CLI missing"
+              ? "Agent CLI not installed"
+              : first.id === "ai"
+                ? "AI usage needs you"
+                : first.id === "memory" && first.line === "Mail failed"
+                  ? "Nightly report email failed"
+                  : `${first.name} stopped`,
       needsHim: first.id,
     };
   }

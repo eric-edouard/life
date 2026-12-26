@@ -1,5 +1,5 @@
 import { HOUR } from "../../core/clock";
-import { FULL_DISK } from "../../core/file-access";
+import { FULL_DISK, unreadable } from "../../core/file-access";
 import { incomingArchived, readArchivedMessageAt } from "../archive/archived";
 import type { Descriptor } from "../shared/contract";
 import {
@@ -25,7 +25,13 @@ import {
   readOwnMailAddresses,
   readSentMailDates,
 } from "./mail";
-import { mailRoot, readMailAt, readSkippedMail } from "./mail-lookup";
+import {
+  isMailStoreAbsent,
+  mailIndexFileOf,
+  mailRoot,
+  readMailAt,
+  readSkippedMail,
+} from "./mail-lookup";
 import { emlxPart } from "./mail-mime";
 
 // Mail's two sources: the Mail app's store, read in place, and Gmail, archived from its API. Both send through Gmail.
@@ -63,16 +69,23 @@ export const mailSource: Descriptor = {
   activity: { saved: "Mail conversation" },
   macOnly: true,
   messageAt: (id) => readMailAt(id),
-  missing: (): "Full Disk Access for Life" | undefined => {
+  missing: (): string | undefined => {
+    if (isMailStoreAbsent()) {
+      return "Open Mail once";
+    }
     try {
-      mailRoot();
+      return unreadable(
+        mailIndexFileOf(mailRoot()),
+        FULL_DISK,
+        "Open Mail once"
+      );
     } catch {
       return FULL_DISK;
     }
-    return undefined;
   },
   name: "mail",
   newest: newestMail,
+  storeAbsent: () => isMailStoreAbsent(),
   ownAccounts: () => ({
     accounts: readMailAccountsOrNone().map((a) => ({
       address: a.address,

@@ -326,6 +326,7 @@ const sourceFactsOf = (
     isWhatsappLinked:
       hasOwnArchive && bridge?.ok === true && bridge.signedIn === true,
     imported: d.imported,
+    ...(d.retired === true ? { retired: true } : {}),
     kind: "source",
     now: r.t,
     read: read.ok

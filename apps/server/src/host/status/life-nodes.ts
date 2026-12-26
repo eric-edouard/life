@@ -3,7 +3,7 @@ import { providerOf } from "../../models/llm";
 import { formatLocalReset, isActiveReset } from "../../wire/main-session-wire";
 import type { OverviewNode } from "../../wire/overview";
 import { backupProblemOf } from "../health/backup-status";
-import type { ToolHealth } from "../platform/project-tools";
+import type { BrowserConnection, ToolHealth } from "../platform/project-tools";
 import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
 import {
   clockOf,
@@ -43,8 +43,13 @@ const unknownFact = (label: string, value: string | undefined) => ({
 
 export interface MemoryRead {
   changes?: readonly { changedAt: string; id: string; title: string }[];
+  /** When Life last captured new data (voice/archive), surfaced alongside nightly failures. */
+  lastCaptureAt?: string | null;
   /** Absent when Life's own status could not be read. */
   nights?: {
+    /** Report/alert email delivery failure, separate from whether memory itself succeeded. */
+    deliveryError?: string;
+    deliveryFailedAt?: string;
     /** The last full review that failed, when none has succeeded since. */
     failedAt: string | null;
     nextAt: string;
@@ -111,6 +116,15 @@ const memoryStateOf = (
       status: `The last full review was on ${dayWordsOf(okAt, r.now)}. New messages are still saved.`,
     };
   }
+  if (r.nights.deliveryError !== undefined) {
+    return {
+      action: seeAll("memory"),
+      health: "broken",
+      line: "Mail failed",
+      status:
+        "Memory is up to date, but the nightly report email couldn’t be sent.",
+    };
+  }
   return {
     action: seeAll("memory"),
     health: "ok",
@@ -158,6 +172,18 @@ export function memoryNodeOf(r: MemoryRead): OverviewNode {
                   ? "Not finished yet"
                   : momentOf(r.nights.okAt, r.now),
             },
+            ...(r.nights.failedAt !== null &&
+            typeof r.lastCaptureAt === "string"
+              ? [
+                  {
+                    label: "Last capture",
+                    value: momentOf(r.lastCaptureAt, r.now),
+                  },
+                ]
+              : []),
+            ...(r.nights.deliveryError !== undefined
+              ? [{ label: "Report email", value: "Failed" }]
+              : []),
             {
               label: "Next review",
               value: nextReviewOf(r.nights.nextAt, r.now),
@@ -172,6 +198,10 @@ export function memoryNodeOf(r: MemoryRead): OverviewNode {
 // ── agents ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface AgentsRead {
+  /** Layer 4: whether Chrome is attached to Life's Playwriter relay. */
+  browserConnection?: BrowserConnection;
+  /** Name of the missing agent CLI executable/provider when enabled agents cannot run. */
+  missingAgentCli?: string;
   tools?: ToolHealth;
   /** What they run on, by the name he knows. */
   agentAI?: string;
@@ -214,17 +244,48 @@ const toolProblems = {
 
 export function agentsNodeOf(r: AgentsRead): OverviewNode {
   const node = agentWorkNodeOf(r);
-  if (!r.tools || r.tools === "ok" || r.work?.state === "stopped") {
+  if (r.work?.state === "stopped") {
     return node;
   }
-  const unknown = r.tools === "unknown";
-  return {
-    ...node,
-    action: r.work?.state === "off" ? null : node.action,
-    health: unknown ? "unknown" : "broken",
-    line: unknown ? "Tools unchecked" : "Tools broken",
-    status: toolProblems[r.tools],
-  };
+  if (r.work?.state === "on" && r.missingAgentCli !== undefined) {
+    return {
+      ...node,
+      action: page("Change AI", "ai"),
+      health: "broken",
+      line: "CLI missing",
+      status: `${r.missingAgentCli} isn’t installed for Ask Life and Agents.`,
+    };
+  }
+  if (r.tools && r.tools !== "ok") {
+    const unknown = r.tools === "unknown";
+    return {
+      ...node,
+      action: r.work?.state === "off" ? null : node.action,
+      health: unknown ? "unknown" : "broken",
+      line: unknown ? "Tools unchecked" : "Tools broken",
+      status: toolProblems[r.tools],
+    };
+  }
+  if (r.work?.state === "on" && r.browserConnection === "disconnected") {
+    return {
+      ...node,
+      action: null,
+      health: "broken",
+      line: "Connect Chrome",
+      status:
+        "Chrome isn’t connected to Life. Open Chrome and turn on Playwriter.",
+    };
+  }
+  if (r.work?.state === "on" && r.browserConnection === "unknown") {
+    return {
+      ...node,
+      action: null,
+      health: "unknown",
+      line: "Not checked",
+      status: "Life couldn’t check whether Chrome is connected just now.",
+    };
+  }
+  return node;
 }
 
 function agentWorkNodeOf(r: AgentsRead): OverviewNode {
@@ -633,9 +694,13 @@ export interface BackupRead {
     isOn: boolean;
     okAt?: string;
     snapshot?: string;
+    verifiedAt?: string;
+    verifiedHostId?: string;
     verifiedSnapshot?: string;
     verifyError?: string;
   };
+  /** Stable id of THIS computer (`readOrCreateHostId`): a backup verified on another computer is never shown as verified here. */
+  hostId?: string;
   /** He switched it off and kept its disk: never "choose a disk". */
   isPaused?: boolean;
   now: Date;
@@ -651,6 +716,12 @@ const sizeOf = (bytes: number) =>
 export function backupNodeOf(r: BackupRead): OverviewNode {
   const b = r.backup;
   const settings = page("Backup settings", "backup");
+  const isFromOtherHost =
+    b !== undefined &&
+    r.hostId !== undefined &&
+    b.okAt !== undefined &&
+    b.verifiedHostId !== r.hostId &&
+    (b.verifiedHostId !== undefined || b.verifiedAt !== undefined);
   const base = {
     about: "An encrypted copy of your memory, settings and recordings.",
     action: settings,
@@ -658,6 +729,12 @@ export function backupNodeOf(r: BackupRead): OverviewNode {
       ...(b?.okAt === undefined
         ? []
         : [{ label: "Last backup", value: momentOf(b.okAt, r.now) }]),
+      ...(isFromOtherHost
+        ? [{ label: "Verified here", value: "Not yet" }]
+        : b?.verifiedAt !== undefined &&
+            (r.hostId === undefined || b.verifiedHostId === r.hostId)
+          ? [{ label: "Verified here", value: momentOf(b.verifiedAt, r.now) }]
+          : []),
       ...(b?.okAt === undefined || b.bytes === undefined || b.bytes === 0
         ? []
         : [{ label: "Size", value: sizeOf(b.bytes) }]),
@@ -735,6 +812,14 @@ export function backupNodeOf(r: BackupRead): OverviewNode {
       status: `The last backup is from ${dayWordsOf(b.okAt, r.now)}.`,
     });
   }
+  if (isFromOtherHost) {
+    return overviewNodeOf({
+      ...base,
+      health: "unknown",
+      line: "Not verified",
+      status: "No backup has been verified on this Mac yet.",
+    });
+  }
   // "Checked" is this very snapshot's: the state keeps its short id, the check its whole one.
   const isChecked =
     b.snapshot !== undefined &&
@@ -746,4 +831,73 @@ export function backupNodeOf(r: BackupRead): OverviewNode {
     line: last,
     status: isChecked ? "Backed up and checked" : "Backed up. Not checked yet.",
   });
+}
+
+// ── helpers (to-do list, payments) ────────────────────────────────────────────────────────────────────────────────────
+
+export interface HelpersRead {
+  payments?: { helper?: string; state: "broken" | "off" | "ok" | "unknown" };
+  todoList?: { helper?: string; state: "broken" | "off" | "ok" | "unknown" };
+}
+
+/** Nodes for enabled local helpers (`remctl`, `money`) only when broken or unchecked: never blames permissions. */
+export function helperNodesOf(r: HelpersRead): OverviewNode[] {
+  const nodes: OverviewNode[] = [];
+  if (
+    r.todoList &&
+    (r.todoList.state === "broken" || r.todoList.state === "unknown")
+  ) {
+    const helper = r.todoList.helper;
+    nodes.push(
+      overviewNodeOf({
+        about: "Your to-do list, synced by Life.",
+        group: 1,
+        health: r.todoList.state,
+        icon: "memory",
+        id: "todo-list",
+        line:
+          r.todoList.state === "unknown"
+            ? "Not checked"
+            : helper !== undefined
+              ? `No ${helper}`
+              : "Stopped",
+        name: "To-do list",
+        status:
+          r.todoList.state === "unknown"
+            ? "Life couldn’t check your to-do list helper just now."
+            : helper !== undefined
+              ? `The ${helper} helper isn’t working. To-do items wait until it is.`
+              : "Your to-do list helper isn’t working.",
+      })
+    );
+  }
+  if (
+    r.payments &&
+    (r.payments.state === "broken" || r.payments.state === "unknown")
+  ) {
+    const helper = r.payments.helper;
+    nodes.push(
+      overviewNodeOf({
+        about: "Your bank and wallet payments, read locally.",
+        group: 1,
+        health: r.payments.state,
+        icon: "memory",
+        id: "payments",
+        line:
+          r.payments.state === "unknown"
+            ? "Not checked"
+            : helper !== undefined
+              ? `No ${helper}`
+              : "Stopped",
+        name: "Payments",
+        status:
+          r.payments.state === "unknown"
+            ? "Life couldn’t check your payments helper just now."
+            : helper !== undefined
+              ? `The ${helper} helper isn’t working. Payments wait until it is.`
+              : "Your payments helper isn’t working.",
+      })
+    );
+  }
+  return nodes;
 }

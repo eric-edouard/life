@@ -40,6 +40,7 @@ import { freeSpaceOf } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import type { Manifest } from "./export";
 import { stage } from "./export";
+import { readOrCreateHostId } from "./move-lease";
 
 // The daily restic snapshot (docs/operations.md, "Backups and exports") to the `backup` setting's repository, run by
 // the nightly's tick (`afterNightDue`). Without the setting there is no backup, and the report says it is off.
@@ -527,12 +528,16 @@ async function verifySnapshot(
   snapshot: string,
   run: (args: string[]) => Promise<{ code: number; stderr: string }>
 ): Promise<
-  Pick<BackupStatus, "verifyError" | "verifiedAt" | "verifiedSnapshot">
+  Pick<
+    BackupStatus,
+    "verifyError" | "verifiedAt" | "verifiedHostId" | "verifiedSnapshot"
+  >
 > {
   const result = await run(["restic", ...RESTIC_CHECK_ARGS]);
   return result.code === 0
     ? {
         verifiedAt: clock().toISOString(),
+        verifiedHostId: readOrCreateHostId(),
         verifiedSnapshot: snapshot,
         verifyError: undefined,
       }

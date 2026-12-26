@@ -88,6 +88,7 @@ export type IntegrationFacts = {
   | {
       kind: "source";
       imported?: boolean;
+      retired?: boolean;
       read: { ok: true; at: string | null } | { ok: false; error: string };
       isWhatsappLinked?: boolean;
       storeAbsent?: boolean;
@@ -179,6 +180,9 @@ const kindHealthOf = (f: IntegrationFacts): IntegrationHealth => {
 
 /** An integration's state, in the order the user meets it: off, absent local store, a requirement missing, not readable, then by kind. */
 export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
+  if (f.kind === "source" && f.retired === true) {
+    return { state: "off", tone: "idle", word: "retired" };
+  }
   if (!f.on) {
     return { state: "off", tone: "idle", word: "off" };
   }

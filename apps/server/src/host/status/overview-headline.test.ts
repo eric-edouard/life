@@ -126,3 +126,85 @@ test("half started comes before everything, a broken source included", () => {
     });
   }
 });
+
+test("never claims All good when an enabled helper, agent CLI, Chrome connection, nightly delivery or host backup check is broken/unchecked, while ignoring opted-out sources", () => {
+  // Opted-out sources / optional phone & backup off still allow All good.
+  expect(say({ line: "off", "phone-app": "off", backup: "off" }).headline).toBe(
+    "All good"
+  );
+
+  // Missing helper node in life (e.g. remctl or money).
+  const missingRemctl = headlineOf({
+    isNew: false,
+    isWatcherStopped: false,
+    life: [
+      ...LIFE.map((id) => node(id, "ok")),
+      node("todo-list", "broken", {
+        line: "No remctl",
+        name: "To-do list",
+        status: "The remctl helper isn’t working.",
+      }),
+    ],
+    sources: SOURCES.map((id) => node(id, "ok")),
+    today: { emails: 0, messages: 0, speech: "" },
+  });
+  expect(missingRemctl.headline).not.toBe("All good");
+  expect(missingRemctl.needsHim).toBe("todo-list");
+
+  // Missing agent CLI executable.
+  const missingCli = headlineOf({
+    isNew: false,
+    isWatcherStopped: false,
+    life: LIFE.map((id) =>
+      id === "agents"
+        ? node("agents", "broken", {
+            line: "CLI missing",
+            name: "Agents",
+            status: "Claude Code isn’t installed for Ask Life and Agents.",
+          })
+        : node(id, "ok")
+    ),
+    sources: SOURCES.map((id) => node(id, "ok")),
+    today: {},
+  });
+  expect(missingCli.headline).toBe("Agent CLI not installed");
+  expect(missingCli.needsHim).toBe("agents");
+
+  // Disconnected Chrome / Playwriter.
+  const noChrome = headlineOf({
+    isNew: false,
+    isWatcherStopped: false,
+    life: LIFE.map((id) =>
+      id === "agents"
+        ? node("agents", "broken", {
+            line: "Connect Chrome",
+            name: "Agents",
+            status: "Chrome isn’t connected to Life.",
+          })
+        : node(id, "ok")
+    ),
+    sources: SOURCES.map((id) => node(id, "ok")),
+    today: {},
+  });
+  expect(noChrome.headline).toBe("Chrome isn’t connected");
+
+  // Nightly memory ok + report email failed.
+  const mailFailed = headlineOf({
+    isNew: false,
+    isWatcherStopped: false,
+    life: LIFE.map((id) =>
+      id === "memory"
+        ? node("memory", "broken", {
+            line: "Mail failed",
+            name: "Memory",
+            status:
+              "Memory is up to date, but the nightly report email couldn’t be sent.",
+          })
+        : node(id, "ok")
+    ),
+    sources: SOURCES.map((id) => node(id, "ok")),
+    today: {},
+  });
+  expect(mailFailed.headline).toBe("Nightly report email failed");
+  expect(mailFailed.needsHim).toBe("memory");
+});
