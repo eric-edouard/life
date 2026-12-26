@@ -16,6 +16,7 @@ internal object ComputerStepWords {
         "pair" to Words("Claude or ChatGPT can use your memory.", "Use the code it shows in your app"),
         "reach" to Words("Life answers when you are away from home.", "Choose your web address"),
         "computer_screen" to Words("See your computer here, and use it.", "Allow Life when your computer asks"),
+        "unlock" to Words("Unlock your computer from here.", "Allow Life in Login Items and Accessibility"),
         "power" to Words("Life keeps working with the lid closed.", "Enter your computer’s password"),
         "backup" to Words("Your memory survives a broken computer.", "Choose where the copy goes"),
         "permission:full_disk_access" to Words("Life reads your messages, notes and mail.", "Turn on Life under Full Disk Access"),
@@ -103,7 +104,7 @@ data class ComputerStepStage(
                     if (isNetwork) "Now sign in under Messaging networks, here."
                     else step?.let(ComputerStepWords::gain) ?: ComputerStepWords.gain(
                         MacStep(id, id, section = "host", canOpen = false),
-                    ).takeIf { id in setOf("ai", "agents", "transcription", "google", "pair", "reach", "computer_screen", "power", "backup") || id.startsWith("permission:") }.orEmpty()
+                    ).takeIf { id in setOf("ai", "agents", "transcription", "google", "pair", "reach", "computer_screen", "unlock", "power", "backup") || id.startsWith("permission:") }.orEmpty()
                 FinishStage.State.Unknown -> "Life couldn’t read this from your computer."
                 FinishStage.State.Ask, FinishStage.State.LeftOff ->
                     (if (didNotHold) SettingsAlert.DID_NOT_HOLD else "") + (again?.lead ?: step?.let(ComputerStepWords::gain).orEmpty())
