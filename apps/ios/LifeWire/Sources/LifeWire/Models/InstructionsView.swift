@@ -277,7 +277,7 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
     public let text: String
     /// How Life understood it, what starts and stops it included; none on a tap's line.
     public let understood: String?
-    /// His words that gave it.
+    /// His words that gave it or last changed it ("remove that part"): never the instruction itself, which is `text`.
     public let said: String
     public let at: Date
     public let until: Date?
@@ -287,6 +287,9 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
     public let replacedBy: String?
     /// The latest revision as seen when History opened. An ended revision can also be the tip.
     public let restoreTarget: String?
+
+    /// His words where they are not the instruction as it stands.
+    public var saidOtherwise: String? { said.isEmpty || said == text ? nil : said }
 
     public func restoration(at now: Date) -> InstructionRequest? {
         guard let restoreTarget else { return nil }

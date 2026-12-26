@@ -218,8 +218,11 @@ import XCTest
         launch("SE3", open: "life://open?screen=settings")
         tap(AID.settingsArea("automation"))
         tap(AID.settingsWords("ins_000000000022"))
-        let field = text("In your words")
-        appears(field, "his own words, to change")
+        appears(text("You said “Only a few words”"), "the words that gave it, under it")
+        let field = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@ AND value CONTAINS %@", "Life follows this", "Keep answers brief")
+        ).firstMatch
+        appears(field, "the instruction as it stands, to change, never the words he said")
         field.tap()
         field.typeText(" Except for strategy.")
         tap(AID.wordsSave)
@@ -227,6 +230,7 @@ import XCTest
             let writes = self.calls().filter { $0["tool"] as? String == "apply_owner_instruction" }
             return writes.count == 1 && writes[0]["replaces"] as? String == "ins_000000000022"
                 && (writes[0]["text"] as? String)?.contains("strategy") == true
+                && (writes[0]["text"] as? String)?.contains("Keep answers") == true
         }
     }
 }

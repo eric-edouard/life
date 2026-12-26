@@ -98,10 +98,10 @@ class SettingsPictures : Pictures() {
         see("Quiet at dinner")
     }
 
-    @Test fun ownWords() = at("settings-own-words", "One exception", "In his words, how Life understands it, then Save and Remove.", "interruptions", Light, LargeText) {
-        scrollTo("“Always”")
-        tap("“Always”")
-        see("How Life understands it")
+    @Test fun ownWords() = at("settings-own-words", "One exception", "The instruction as it stands, the words he said, then Save and Remove.", "interruptions", Light, LargeText) {
+        scrollTo("“Interrupt me about Test Ana, always”")
+        tap("“Interrupt me about Test Ana, always”")
+        see("You said “Always”")
     }
 
     @Test fun automation() = at("settings-automation", "Settings, Automation", "The one choice, his parts in a sentence, then who does what of three example tasks.", "automation", Light, Dark, LargeText, Wide) { see("Part by part") }

@@ -142,6 +142,7 @@ import kotlinx.serialization.Serializable
     val text: String,
     /** How Life understood it, when recorded. */
     val understood: String? = null,
+    /** His words that gave it or last changed it ("remove that part"): never the instruction itself, which is `text`. */
     val said: String = "",
     val at: WireInstant,
     val until: WireInstant? = null,
@@ -150,14 +151,11 @@ import kotlinx.serialization.Serializable
     val restoreTarget: String? = null,
     val replacedBy: String? = null,
 ) {
-    /** What he said, or Life's wording when his was not kept. */
-    val ownWords: String get() = said.ifEmpty { text }
+    /** His words where they are not the instruction as it stands. */
+    val saidOtherwise: String? get() = said.takeIf { it.isNotEmpty() && it != text }
 
     /** Whether it changes when Life notifies him, rather than how it works. */
     val isException: Boolean get() = effect in EXCEPTIONS
-
-    /** How Life understands it, where that says more than his own words. */
-    val understanding: String? get() = understood ?: text.takeIf { it != ownWords }
 
     /** Whether it applies now or ended, where, and until when: only what Life knows. */
     fun status(now: Instant, clock: HisClock): String? {
@@ -181,7 +179,7 @@ import kotlinx.serialization.Serializable
     /** As it was, put back; null when that isn't safe. */
     fun restoration(now: Instant): InstructionRequest? = restoreTarget?.let {
         InstructionRequest(
-            scope = scope, about = about.takeIf { effect != null && effect != "none" }, text = text, said = ownWords, effect = effect,
+            scope = scope, about = about.takeIf { effect != null && effect != "none" }, text = text, said = text, effect = effect,
             until = until?.takeIf { end -> end > now }?.toString(), replaces = it, restore = id,
         )
     }

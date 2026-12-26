@@ -77,7 +77,7 @@ struct InterruptionsPage: View {
 
     private var lines: [Instruction] { instructionsRead.value?.groups.flatMap(\.lines) ?? [] }
 
-    private func heldWords(_ id: String) -> String? { instructionsRead.value?.line(id)?.ownWords }
+    private func heldWords(_ id: String) -> String? { instructionsRead.value?.line(id)?.text }
 
     /// What it held yesterday when Life noted it, else the list says how it stands.
     private func detail(_ line: Instruction) -> String? {

@@ -48,7 +48,7 @@ internal fun OwnWordsList(
         else -> {
             val isLong = held.size > SHOWN + 1 && !showsAll
             (if (isLong) held.take(SHOWN) else held).forEach { line ->
-                SettingsRow("“${line.ownWords}”", detail(line) ?: line.status(Instant.now(), clock)) { app.pages.open(OwnWordsPage(line.id)) }
+                SettingsRow("“${line.text}”", detail(line) ?: line.status(Instant.now(), clock)) { app.pages.open(OwnWordsPage(line.id)) }
             }
             if (isLong) TextButton({ showsAll = true }, Modifier.padding(horizontal = 4.dp)) { Text("Show all ${held.size}") }
         }
@@ -91,10 +91,10 @@ internal fun HowLifeHandles(
             BasicText("Follows your defaults.", style = small(brand.muted))
         }
         ownLines.forEach { line ->
-            InstructionHandleRow("“${line.ownWords}”", line.status(now, clock)) { app.pages.open(OwnWordsPage(line.id)) }
+            InstructionHandleRow("“${line.text}”", line.status(now, clock)) { app.pages.open(OwnWordsPage(line.id)) }
         }
         broaderLines.forEach { line ->
-            InstructionHandleRow("“${line.ownWords}”", line.name?.let { "From $it" } ?: line.status(now, clock)) {
+            InstructionHandleRow("“${line.text}”", line.name?.let { "From $it" } ?: line.status(now, clock)) {
                 app.pages.open(OwnWordsPage(line.id))
             }
         }
@@ -116,7 +116,7 @@ private fun InstructionHandleRow(words: String, detail: String?, onClick: () -> 
     }
 }
 
-/** One of his instructions, in his own words, to change or remove; and how Life understands it. Null `id`: a new one, on how
+/** One of his instructions, its whole current wording, to change or remove; and how Life understands it. Null `id`: a new one, on how
  * Life works (or on `defaultScope` when opened from a matter or person). */
 data class OwnWordsPage(
     val id: String?,
@@ -148,14 +148,15 @@ data class OwnWordsPage(
     @Composable
     private fun Words(app: App, line: Instruction?) {
         val model = app.store.instructions
-        val words = rememberSaveable(saver = TextFieldState.Saver) { TextFieldState(line?.ownWords.orEmpty()) }
+        val words = rememberSaveable(saver = TextFieldState.Saver) { TextFieldState(line?.text.orEmpty()) }
         var isEmpty by remember { mutableStateOf(false) }
         var isAsking by rememberSaveable { mutableStateOf(false) }
         // Why an earlier new one was not kept says nothing of this one.
         var isTried by rememberSaveable { mutableStateOf(line != null) }
         line?.status(Instant.now(), hisClock())?.let { Said(it, isLarge = true) }
-        SettingField(words, "In your words", dictationHost = app.dictationHost, dictationTarget = "own-words:$subject")
-        line?.understanding?.let {
+        SettingField(words, if (line?.saidOtherwise == null) "In your words" else "Life follows this", dictationHost = app.dictationHost, dictationTarget = "own-words:$subject")
+        line?.saidOtherwise?.let { Said("You said “$it”") }
+        line?.understood?.let {
             SettingsHeading("How Life understands it")
             Said(it)
         }
@@ -170,14 +171,14 @@ data class OwnWordsPage(
             when {
                 isEmpty -> {}
                 line == null -> change(app, InstructionChange.Apply(InstructionRequest(defaultScope ?: EVERYTHING, said, said)))
-                said == line.ownWords -> close(app)
+                said == line.text -> close(app)
                 else -> line.rewritten(said)?.let { change(app, InstructionChange.Apply(it)) } ?: askLife(app, line, said)
             }
         }
         if (line == null) return
         Pill("Remove", primary = false, Modifier.inset.padding(vertical = 4.dp)) { isAsking = true }
         if (!isAsking) return
-        AreYouSure("Remove this?", "“${line.ownWords}”", "Remove", isDestructive = true) { isYes ->
+        AreYouSure("Remove this?", "“${line.text}”", "Remove", isDestructive = true) { isYes ->
             isAsking = false
             if (isYes) change(app, InstructionChange.Remove(line.id, line.text))
         }
@@ -185,7 +186,7 @@ data class OwnWordsPage(
 
     /** What it does was read from his old words, so only Life can say what the new ones do: they go as his ask. */
     private fun askLife(app: App, line: Instruction, said: String) {
-        app.thread.ask("Change “${line.ownWords}” to “$said”", AskedFrom(open = askOf(line).screen, tab = "settings")) ?: return
+        app.thread.ask("Change “${line.text}” to “$said”", AskedFrom(open = askOf(line).screen, tab = "settings")) ?: return
         app.pages.closeAll(Tab.Life)
     }
 
@@ -213,8 +214,8 @@ internal fun EarlierInstructions(app: App) {
     for (line in history) {
         val canRestore = line.restoration(Instant.now()) != null
         PlainRow(
-            "“${line.ownWords}”", listOfNotNull(clock.moment(line.at), line.understanding, line.status(Instant.now(), clock)).joinToString("\n"),
-            trailing = if (canRestore && model.busy == null) { { RowButton("Restore", line.ownWords) { asked = line.id } } } else null,
+            "“${line.text}”", listOfNotNull(clock.moment(line.at), line.understood, line.status(Instant.now(), clock)).joinToString("\n"),
+            trailing = if (canRestore && model.busy == null) { { RowButton("Restore", line.text) { asked = line.id } } } else null,
         )
         if (model.busy == line.id) Said("Restoring…")
         model.refusal(line.id)?.let { Said(it, isProblem = true) }
@@ -222,7 +223,7 @@ internal fun EarlierInstructions(app: App) {
     val line = view.history.firstOrNull { it.id == asked } ?: return
     val request = line.restoration(Instant.now()) ?: return
     val replaced = view.line(request.replaces.orEmpty())
-    val message = (replaced?.let { "This replaces “${it.ownWords}”." } ?: "Life will follow this again.") +
+    val message = (replaced?.let { "This replaces “${it.text}”." } ?: "Life will follow this again.") +
         if (request.until == null) " It will have no end date." else ""
     AreYouSure("Restore this?", message, "Restore", isDestructive = replaced != null) { isYes ->
         asked = null

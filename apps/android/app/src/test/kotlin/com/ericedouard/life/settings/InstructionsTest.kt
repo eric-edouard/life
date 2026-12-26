@@ -22,10 +22,10 @@ class InstructionsTest {
     private val drafts = Instruction("ins_9", "all", label = "", text = "Keep replies short", at = now)
 
     @Test fun lifesAnswerIsReadWhole() {
-        assertEquals(listOf("Keep quiet", "Always"), view.inForce.map { it.ownWords })
+        assertEquals(listOf("Keep quiet", "Interrupt me about Test Ana, always"), view.inForce.map { it.text })
         assertTrue(view.inForce.all { it.isException })
-        assertNull("nothing more to say than his words", view.inForce[0].understanding)
-        assertEquals("Interrupt me about Test Ana, always", view.inForce[1].understanding)
+        assertNull("his words are the instruction", view.inForce[0].saidOtherwise)
+        assertEquals("Always", view.inForce[1].saidOtherwise)
         assertEquals("Applies now. About Test Ana", view.inForce[1].status(now, clock))
         assertEquals("Limit interruptions", view.defaults.single().now)
     }
@@ -42,11 +42,18 @@ class InstructionsTest {
         assertNull("its effect was read from the old words", view.inForce[0].rewritten("Louder"))
     }
 
+    /** 26 Dec 2026: "remove that preference" amended a rule, and its page offered those words to edit as if they were the rule. */
+    @Test fun wordsThatAmendedOneNeverStandInForIt() {
+        val amended = drafts.copy(text = "Open a fresh thread with my exact words", said = "Can you remove that preference?")
+        assertEquals("Can you remove that preference?", amended.saidOtherwise)
+        assertEquals(amended.text, amended.copy(restoreTarget = "ins_10").restoration(now)!!.said)
+    }
+
     @Test fun oneIsRestoredAsItWasWithoutAnEndThatPassed() {
         val old = view.history.single()
         val request = old.restoration(now)!!
         assertEquals(
-            InstructionRequest("person:test-ana", old.text, old.ownWords, "person:test-ana", "interrupt", null, "ins_000000000002", "ins_000000000003"), request,
+            InstructionRequest("person:test-ana", old.text, old.text, "person:test-ana", "interrupt", null, "ins_000000000002", "ins_000000000003"), request,
         )
         assertNull(old.copy(until = now.minusSeconds(60)).restoration(now)!!.until)
         assertEquals("2026-12-23T10:00:00Z", old.copy(until = now.plusSeconds(3600)).restoration(now)!!.until)

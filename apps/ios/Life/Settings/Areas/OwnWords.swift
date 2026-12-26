@@ -17,7 +17,8 @@ struct OwnWords {
     }
 }
 
-/// His own words, read and changed as he says them: no type, date or person to pick. Life shows how it understood them.
+/// One of his instructions, its whole current wording read and changed as he says it: no type, date or person to pick.
+/// Where the words that last changed it differ, they show under it, then how Life understood it.
 struct OwnWordsSheet: View {
     let own: OwnWords
     let close: () -> Void
@@ -32,7 +33,7 @@ struct OwnWordsSheet: View {
 
     init(own: OwnWords, close: @escaping () -> Void) {
         (self.own, self.close) = (own, close)
-        _words = State(initialValue: own.line?.ownWords ?? "")
+        _words = State(initialValue: own.line?.text ?? "")
     }
 
     var body: some View {
@@ -41,17 +42,21 @@ struct OwnWordsSheet: View {
                 Text(status).font(.rowTitle).foregroundStyle(Palette.fg)
             }
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                Text("In your words").font(.line).foregroundStyle(Palette.muted)
+                Text(label).font(.line).foregroundStyle(Palette.muted)
                 DictationField(
-                    prompt: "Say it any way you like", label: "In your words", text: $words, axis: .vertical,
+                    prompt: "Say it any way you like", label: label, text: $words, axis: .vertical,
                     focused: $isWriting
                 )
                 .font(.titleLight).foregroundStyle(Palette.fg)
                 .padding(.horizontal, Metrics.Spacing.content).padding(.vertical, Metrics.Spacing.s)
                 .frame(minHeight: Metrics.Settings.words, alignment: .top)
                 .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
+                if let said = own.line?.saidOtherwise {
+                    Text("You said “\(said)”").font(.line).foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            if let line = own.line, let understood = line.understood ?? (line.text == line.ownWords ? nil : line.text) {
+            if let understood = own.line?.understood {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     Text("How Life understands it").font(.rowTitle).foregroundStyle(Palette.fg)
                     Text(understood).font(.titleLight).foregroundStyle(Palette.muted)
@@ -78,13 +83,16 @@ struct OwnWordsSheet: View {
         .onAppear { isWriting = own.line == nil }
     }
 
+    /// His words only where they are the instruction, else Life's wording of it.
+    private var label: String { own.line?.saidOtherwise == nil ? "In your words" : Instruction.noEffect }
+
     private func save() {
         let said = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !said.isEmpty else {
             failure = "Say what you want first."
             return
         }
-        guard said != own.line?.ownWords else {
+        guard said != own.line?.text else {
             close()
             return
         }
@@ -92,7 +100,7 @@ struct OwnWordsSheet: View {
             // Its effect or end was read from the old words, so only Life can say what the new ones mean.
             let screen = MainSessionScreen(
                 open: "settings/\(line.isException ? "interruptions" : "automation")", tab: "settings")
-            guard thread.ask("Change “\(line.ownWords)” to “\(said)”", screen: screen) != nil else { return }
+            guard thread.ask("Change “\(line.text)” to “\(said)”", screen: screen) != nil else { return }
             thread.scroll.go(.bottom)
             door.closeAll(in: .life)
             return
@@ -108,7 +116,7 @@ struct OwnWordsSheet: View {
         door.open(
             .confirm(
                 .init(
-                    title: "Remove this?", message: "“\(line.ownWords)”", action: "Remove", isDestructive: true
+                    title: "Remove this?", message: "“\(line.text)”", action: "Remove", isDestructive: true
                 ) {
                     perform { await settingsActions.deleteInstruction(line.id, said: line.text) }
                 }), zoom: .system)
@@ -126,9 +134,6 @@ struct OwnWordsSheet: View {
 }
 
 extension Instruction {
-    /// What he said, or Life's wording when his was not kept.
-    var ownWords: String { said.isEmpty ? text : said }
-
     /// Whether it applies now or ended, where, and until when: only what Life knows.
     func status(at now: Date) -> String? {
         let end = until.flatMap { $0 > now ? $0 : nil }.map {
@@ -174,7 +179,7 @@ struct OwnWordsList: View {
             }
             ForEach(isLong && !showsAll ? Array(lines.prefix(Self.shown)) : lines) { line in
                 SettingsRowButton(
-                    title: "“\(line.ownWords)”", detail: detail(line) ?? line.status(at: reachability.now()),
+                    title: "“\(line.text)”", detail: detail(line) ?? line.status(at: reachability.now()),
                     id: AID.settingsWords(line.id),
                     zooming: {
                         door.open(.ownWords(OwnWords(line: line)), zoom: .from($0))
