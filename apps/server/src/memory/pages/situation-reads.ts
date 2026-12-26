@@ -6,6 +6,7 @@ import { readStandingEpisodes } from "../episodes/person-episodes";
 import { OWNER } from "../identity/read-truth";
 import { SITUATIONS, situationPath } from "../store/memory-paths";
 import { localTime } from "../time/zone-store";
+import { readRecentSleep } from "./recent-sleep";
 import {
   OWNER_SITUATION_PROMPT,
   partsCitingOnly,
@@ -92,6 +93,16 @@ const readOwnerSituationNow = () => {
   };
 };
 
+/** His own current situation as both `/owner-situation` and `read_current_situation` return it: narrative plus recent sleep when recorded. */
+const readCurrentSituation = async () => {
+  const page = readOwnerSituationNow();
+  const sleep = await readRecentSleep();
+  return {
+    ...page,
+    text: [page.text, sleep].filter(Boolean).join("\n\n"),
+  };
+};
+
 /** Who has a situation: by their ref, sorted (a folder listing has no order). */
 const readSituationRefs = async () =>
   (await readdir(SITUATIONS).catch(() => [] as string[]))
@@ -104,13 +115,12 @@ export const situationPromptNow = () => promptNameNow(SITUATION_PROMPT);
 
 export {
   citedOf,
+  readCurrentSituation,
   readOwnerSituationNow,
   readSituationNow,
   readSituationParts,
   readSituationRefs,
   standingPartsOf,
 };
-
-export { readRecentSleep } from "./recent-sleep";
 
 export { forReaders } from "./status-inputs";

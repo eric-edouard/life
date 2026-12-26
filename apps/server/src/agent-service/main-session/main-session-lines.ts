@@ -257,6 +257,7 @@ const ACTIVITIES = new Map<string, [string, string]>([
   ["change_todo_item", ["Updating", "your list"]],
   ["correct_memory", ["Updating", "your memory"]],
   ["read_assignment", ["Checking", "the latest update"]],
+  ["read_current_situation", ["Checking", "your current situation"]],
   ["read_day", ["Checking", "your schedule"]],
   ["read_pending_owner_requests", ["Checking", "your pending requests"]],
   ["read_matter", ["Reading", "the matter’s history"]],

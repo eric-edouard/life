@@ -5,10 +5,7 @@ import { off } from "../../core/outputs";
 import { isAbortError } from "../../core/proc";
 import { notDone, refusalOfWords, Refused } from "../../core/refused";
 import { same } from "../../core/secret";
-import {
-  readOwnerSituationNow,
-  readRecentSleep,
-} from "../../memory/pages/situation-reads";
+import { readCurrentSituation } from "../../memory/pages/situation-reads";
 import { isoDate } from "../../records/fields";
 import {
   readVoiceSecrets,
@@ -402,17 +399,9 @@ export function createStatusReads(
           headers: { ...HEADERS, "content-type": "application/json" },
         })
     )
-    .get("/owner-situation", async () => {
-      const page = readOwnerSituationNow();
-      const sleep = await readRecentSleep();
-      return Response.json(
-        {
-          ...page,
-          text: [page.text, sleep].filter(Boolean).join("\n\n"),
-        },
-        { headers: HEADERS }
-      );
-    })
+    .get("/owner-situation", async () =>
+      Response.json(await readCurrentSituation(), { headers: HEADERS })
+    )
     .post("/latest-messages", async (c) => {
       const body: unknown = await c.req.json().catch(() => ({}));
       const parsed = LatestMessagesQuery.safeParse(body);
