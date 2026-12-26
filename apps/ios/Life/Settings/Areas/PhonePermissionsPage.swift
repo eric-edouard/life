@@ -123,7 +123,8 @@ private struct PhonePermissionsView: View {
         }
         guard let kind = PermissionsStore.kind(permission) else { return }
         Task {
-            await permissions.ask(kind)
+            // Focus has its own row here, so Notifications asks for notifications only.
+            await permissions.ask(kind, pick: kind == .notifications ? 1 : 0)
             if kind == .appleHealth { await appleHealth.sync(sync.client) }
         }
     }

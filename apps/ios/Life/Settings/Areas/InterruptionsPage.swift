@@ -127,7 +127,8 @@ private struct NotificationsOffRow: View {
     }
 
     private func ask() {
-        Task { await permissions.ask(.notifications) }
+        // Ask for notifications only; Focus is requested separately when chosen.
+        Task { await permissions.ask(.notifications, pick: 1) }
     }
 }
 
