@@ -6,9 +6,9 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { isRegistrationAssignment } from "../../agent-service-reads/requested-work";
 import {
-  AGENT_ROLE_NAMES,
   type AgentPower,
   type AgentRole,
+  ROLE_NAMES,
 } from "../../core/agent-role";
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { log } from "../../core/log";
@@ -59,8 +59,7 @@ export function sessionTitleOf(
   a: Pick<AgentRow, "name" | "role">,
   matterTitle?: string
 ): string {
-  const base =
-    a.name ?? (a.role ? AGENT_ROLE_NAMES[a.role] : undefined) ?? "Worker";
+  const base = a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? "Worker";
   const matter = matterTitle?.replaceAll(/\s+/g, " ").trim();
   if (a.role !== null || matter === undefined || matter === "") {
     return base;

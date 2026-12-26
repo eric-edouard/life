@@ -10,7 +10,7 @@ export const AgentRole = z.enum(["main", "peers", "reminders"]);
 export type AgentRole = z.infer<typeof AgentRole>;
 
 /** User-facing names of standing roles whose brief is Life's own system prompt. */
-export const AGENT_ROLE_NAMES: Record<AgentRole, string> = {
+export const ROLE_NAMES: Record<AgentRole, string> = {
   main: "Ask Life",
   peers: "Peer Link",
   reminders: "Reminders",
@@ -27,7 +27,7 @@ export function agentDisplayTitleOf(
     return a.name;
   }
   if (a.role !== undefined && a.role !== null) {
-    return AGENT_ROLE_NAMES[a.role];
+    return ROLE_NAMES[a.role];
   }
   if (SYSTEM_WORKER_BRIEF.test(a.brief.trimStart())) {
     return "Worker";
