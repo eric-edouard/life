@@ -293,9 +293,10 @@ export const canRunVoiceServerOf = (
 
 /**
  * Separate-process launch specification for the bundled voice server (`Resources/voice-server/index.js` on macOS,
- * `resources/voice-server/index.js` on Windows): runs via the shared compiled `life` executable under `BUN_BE_BUN=1`
- * with isolated `--config=<bundle>/bunfig.toml --no-env-file --no-install` flags so hostile `.env`/`bunfig.toml` files
- * in `cwd` are never loaded and neither platform ships a duplicate ~160 MiB Bun runtime.
+ * `resources/voice-server/index.js` on Windows): runs via the bundled `bun` runtime (`Helpers/bun` / `bun.exe`),
+ * falling back to `life` / `life.exe` under `BUN_BE_BUN=1` only on off-Windows cross-builds that omit `bun.exe`.
+ * Isolated `--config=<bundle>/bunfig.toml --no-env-file --no-install` flags ensure hostile `.env`/`bunfig.toml`
+ * files in `cwd` are never loaded.
  */
 export function voiceServerLaunchOf(
   at: VoicePaths,
@@ -304,6 +305,10 @@ export function voiceServerLaunchOf(
   env: Record<string, string>
 ): VoiceLaunch {
   const bundleDir = join(at.resources, "voice-server");
+  const platform = hostPlatformFor(windows);
+  const bunPath = join(at.helpers, platform.bunExecutable);
+  const lifePath = join(at.helpers, platform.lifeExecutable);
+  const useLifeFallback = !isThere(bunPath) && isThere(lifePath);
   return {
     args: [
       `--config=${join(bundleDir, "bunfig.toml")}`,
@@ -312,8 +317,8 @@ export function voiceServerLaunchOf(
       join(bundleDir, "index.js"),
       ...extraArgs,
     ],
-    binary: join(at.helpers, hostPlatformFor(windows).lifeExecutable),
-    env: { ...env, BUN_BE_BUN: "1" },
+    binary: useLifeFallback ? lifePath : bunPath,
+    env: useLifeFallback ? { ...env, BUN_BE_BUN: "1" } : { ...env },
   };
 }
 

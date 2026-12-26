@@ -564,6 +564,7 @@ async function build(version: string) {
     })(),
     ...(isWindows
       ? [
+          copyFile(process.execPath, join(APP, "bun.exe")),
           stageScreen(APP),
           stageWindowsSynapse(APP, TAR),
           stageWindowsBridges(APP, join(OUT, "bridge-tools"), unpackArchive),
@@ -576,7 +577,7 @@ async function build(version: string) {
     const dir = join(APP, "t3");
     await stageProjectTools(dir, true);
     if (isWindows) {
-      await smokeProjectTools(dir, join(APP, "life.exe"));
+      await smokeProjectTools(dir, join(APP, "bun.exe"));
     }
   }
   await packReleases(version, shape);

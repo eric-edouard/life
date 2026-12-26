@@ -198,6 +198,7 @@ export const WINDOWS_HOST: HostPlatform = {
       ? ([["voice", "run", "embedder"]] satisfies LifeCommand[])
       : []),
   ],
+  bunExecutable: "bun.exe",
   lifeExecutable: "life.exe",
   windows: true,
   words: (text) =>

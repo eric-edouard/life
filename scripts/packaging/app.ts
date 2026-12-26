@@ -272,11 +272,16 @@ const buildVoiceServer = async (): Promise<void> => {
 
 const buildLifeHelper = async (): Promise<void> => {
   const lifeResources = join(resources, "life");
-  await buildHelper(join(helpers, "life"), lifeResources, version);
+  const bunDest = join(helpers, "bun");
+  await Promise.all([
+    buildHelper(join(helpers, "life"), lifeResources, version),
+    cp(process.execPath, bunDest),
+  ]);
   await Promise.all([
     copyGoogleClient(lifeResources),
     copyTelegramApp(lifeResources),
     signWith(entitlements, join(helpers, "life")),
+    signWith(entitlements, bunDest),
   ]);
 };
 
@@ -489,7 +494,7 @@ await timedStep("parallel parts", () =>
   ])
 );
 
-await smokeProjectTools(join(resources, "t3"), join(helpers, "life"));
+await smokeProjectTools(join(resources, "t3"), join(helpers, "bun"));
 
 await timedStep("bridges", () =>
   bundleBridges(join(helpers, "bridges"), BUILD_CACHE, { sign })
