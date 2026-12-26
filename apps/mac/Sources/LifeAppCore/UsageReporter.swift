@@ -4,7 +4,7 @@ import LifeAppWire
 /// Tracks macOS usage telemetry (`app_session`, `screen_dwell`, `read_latency`, `network_state_changed`,
 /// `permission_state`) in memory and forwards closed-enum JSON best-effort through the helper
 /// (`life settings report-usage <json>`, gated by `reporting.analytics`). Zero PII.
-@MainActor
+@preconcurrency @MainActor
 public final class UsageReporter {
     public static let shared = UsageReporter()
 
@@ -35,11 +35,11 @@ public final class UsageReporter {
     private var networkStateAt: Date?
     private var permissionStates: [String: String] = [:]
 
-    public init(run: (@Sendable ([String]) async -> Void)? = nil) {
+    @preconcurrency public init(run: (@Sendable ([String]) async -> Void)? = nil) {
         self.run = run
     }
 
-    public func configure(run: @escaping @Sendable ([String]) async -> Void) {
+    @preconcurrency public func configure(run: @escaping @Sendable ([String]) async -> Void) {
         self.run = run
     }
 
@@ -163,7 +163,7 @@ public final class UsageReporter {
         }
         guard let json = String(data: data, encoding: .utf8) else { return }
         let args = ["settings", "report-usage", json]
-        Task.detached(priority: .utility) {
+        Task(priority: .utility) {
             await run(args)
         }
     }

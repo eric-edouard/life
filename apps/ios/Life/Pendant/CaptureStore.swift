@@ -107,7 +107,7 @@ final class CaptureStore {
     @ObservationIgnored private var lastBatteryReading: BatteryReading?
     @ObservationIgnored let wakeLogURL: URL
 
-    private nonisolated static let knownDeviceKey = "pendantPeripheral"
+    nonisolated private static let knownDeviceKey = "pendantPeripheral"
     private static let knownKindKey = "pendantKind"
     /// The paired pendant's kind, kept with it: known before it connects.
     /// The storage slot defaults to Limitless. Guidance must never infer a device from that default.
@@ -155,10 +155,11 @@ final class CaptureStore {
         root = support
         wakeLogURL = support.appending(path: "background-wakes.json")
         guard live else { return }
-        if let data = try? Data(contentsOf: wakeLogURL),
-            let log = try? JSONDecoder.json().decode(WakeLog.self, from: data)
-        {
-            wakeLog = log
+        do {
+            let data = try Data(contentsOf: wakeLogURL)
+            wakeLog = try JSONDecoder.json().decode(WakeLog.self, from: data)
+        } catch {
+            // No wake log yet or unreadable; start with empty wake log.
         }
         #if DEBUG
             if FakeScenario.selected != nil { return }
@@ -213,7 +214,11 @@ final class CaptureStore {
         startTransport()
         // The system asks as the central starts: wait for its answer, as an Allow does for location.
         for _ in 0..<200 where CBManager.authorization == .notDetermined {
-            try? await Task.sleep(for: .milliseconds(300))
+            do {
+                try await Task.sleep(for: .milliseconds(300))
+            } catch {
+                break
+            }
         }
     }
 
@@ -289,7 +294,11 @@ final class CaptureStore {
         let deadline = ContinuousClock.now.advanced(by: limit)
         while !done() {
             guard ContinuousClock.now < deadline else { return false }
-            try? await Task.sleep(for: .milliseconds(250))
+            do {
+                try await Task.sleep(for: .milliseconds(250))
+            } catch {
+                return false
+            }
         }
         return true
     }
@@ -568,7 +577,13 @@ final class CaptureStore {
         // ponytail: the change is stored just after the status that confirms it, so this read can miss it; the next
         // report (every few seconds on screen) reads it again.
         if new.recording != old.recording, let sourceStore {
-            Task { recordingChanges = (try? await sourceStore.recordingChanges(deviceID: Self.deviceID)) ?? [] }
+            Task {
+                do {
+                    recordingChanges = try await sourceStore.recordingChanges(deviceID: Self.deviceID)
+                } catch {
+                    recordingChanges = []
+                }
+            }
         }
         if isPairing || hasKnownPendant, !omiUpdate.holdsPairing,
             case .ready(let id) = new.connection,
