@@ -105,9 +105,12 @@ class ComputerScreenControlTest {
         view.open()
         stream.send(Heard.Opened("view-1"))
         stream.send(Heard.Shown(screen(display = 1)))
+        stream.send(Heard.Picture(seq = 1, isKey = true, data = byteArrayOf(1)))
         while (view.phase != ComputerScreenView.Phase.Live) yield()
+        while (batches.size < 1) yield()
+        batches.clear()
 
-        // Hold batch 1 so batch 2 gathers moves and scrolls.
+        // Hold batch 2 so batch 3 gathers moves and scrolls.
         hold = CompletableDeferred()
         view.act(listOf(Input.button(Button.Left, isDown = true, x = 0.1, y = 0.1)))
         while (batches.size < 1) yield()
@@ -124,7 +127,7 @@ class ComputerScreenControlTest {
         hold = null
         while (batches.size < 2) yield()
 
-        assertEquals(listOf(1, 2), batches.map { it.batch })
+        assertEquals(listOf(2, 3), batches.map { it.batch })
         assertEquals(listOf(Input.Kind.Move, Input.Kind.Button, Input.Kind.Scroll), batches[1].inputs!!.map { it.kind })
         assertEquals(0.9, batches[1].inputs!![0].x!!, 1e-6)
         assertEquals(4, batches[1].inputs!![2].dx)
@@ -179,7 +182,10 @@ class ComputerScreenControlTest {
         view.open()
         stream.send(Heard.Opened("view-1"))
         stream.send(Heard.Shown(screen()))
+        stream.send(Heard.Picture(seq = 1, isKey = true, data = byteArrayOf(1)))
         while (view.phase != ComputerScreenView.Phase.Live) yield()
+        while (batches.size < 1) yield()
+        batches.clear()
 
         val words = "👩‍👩‍👧‍👦a".repeat(1500)
         view.type(words)
@@ -223,7 +229,10 @@ class ComputerScreenControlTest {
         view.open()
         stream.send(Heard.Opened("view-1"))
         stream.send(Heard.Shown(screen(display = 1, supportsPhoneScreen = true, isPhoneScreen = false)))
+        stream.send(Heard.Picture(seq = 1, isKey = true, data = byteArrayOf(1)))
         while (view.phase != ComputerScreenView.Phase.Live) yield()
+        while (batches.size < 1) yield()
+        batches.clear()
 
         // Request phone screen; repeated same-dimension request while pending is idempotent.
         view.showPhoneScreen(393.0, 852.0)
@@ -287,7 +296,10 @@ class ComputerScreenControlTest {
         view.open()
         stream.send(Heard.Opened("view-1"))
         stream.send(Heard.Shown(screen(display = 1, canControl = true)))
+        stream.send(Heard.Picture(seq = 1, isKey = true, data = byteArrayOf(1)))
         while (view.phase != ComputerScreenView.Phase.Live) yield()
+        while (batches.size < 1) yield()
+        batches.clear()
 
         assertEquals(ComputerScreenView.ClipboardPasteOutcome.Pasted, view.pasteToComputer("hello mac"))
         assertEquals(listOf(ClipboardWrite("view-1", "hello mac")), writes)

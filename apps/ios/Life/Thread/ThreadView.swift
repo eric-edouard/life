@@ -264,6 +264,7 @@ struct ThreadView: View {
             } else if let response = turn.response, hasResponse {
                 // A late report on another task must not hide Continue on his last ask.
                 EntryView(
+                    life: life,
                     entry: response,
                     thread: thread,
                     isLatestAsk: isLatestAsk,
@@ -956,7 +957,7 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
 
 /// What Life does and says for one of his asks.
 private struct EntryView: View {
-    @Environment(LifeStore.self) private var life
+    let life: LifeStore
     let entry: ThreadEntry
     let thread: LifeThread
     let isLatestAsk: Bool
@@ -1262,6 +1263,17 @@ private struct EntryView: View {
                         .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
                         .disabled(action != .openAgentsSettings && reachability.isOutOfReach)
                         SettingsFailure(text: stepFailure)
+                    }
+                    if isLatestAsk, !isCalmDismissal, !isVoiceConfirmed, voiceCandidate == nil,
+                        entry.spoken?.turn == nil, !entry.isInterrupted,
+                        ![.questionClosed, .wakeAlreadyAsked, .wakeDismissed].contains(entry.code)
+                    {
+                        ThreadProviderDiagnosisRow(
+                            entry: entry,
+                            settings: settings?.value,
+                            integrations: life.integrations.value,
+                            isOutOfReach: reachability.isOutOfReach
+                        )
                     }
                 } else if entry.phase == .stopped {
                     Text(GlanceCopy.stopped).font(.threadCaption).foregroundStyle(Palette.muted)

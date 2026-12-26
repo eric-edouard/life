@@ -111,7 +111,7 @@ export function writePluginSetting(
 ): { after: unknown; before: unknown; default: unknown } {
   const field = fields.find((f) => f.key === fieldKey);
   if (!field) {
-    throw new Error(`Not done: plugin "${id}" has no setting "${fieldKey}".`);
+    throw notDone(`plugin "${id}" has no setting "${fieldKey}".`);
   }
   const path = pluginSettingsPath(id, dataRoot);
   const stored = readStoredObject(path);
@@ -133,9 +133,7 @@ export function writePluginSetting(
         field.type === "choice"
           ? `one of [${(field.choices ?? []).join(", ")}]`
           : `a ${field.type}`;
-      throw new Error(
-        `Not done: \`plugin.${id}.${fieldKey}\` expects ${expected}.`
-      );
+      throw notDone(`\`plugin.${id}.${fieldKey}\` expects ${expected}.`);
     }
     nextStored = { ...stored, [fieldKey]: value };
   }

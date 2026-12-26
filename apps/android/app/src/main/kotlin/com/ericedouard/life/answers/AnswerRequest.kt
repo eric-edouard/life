@@ -39,13 +39,21 @@ enum class RatingMark(override val wire: String) : WireWord {
     /** Only a check of his that passed on this phone makes one (`OwnerProof`). */
     val ownerVerified: OwnerProof? = null,
     val approvedEdit: String? = null,
+    /** Voice keys from `clips[].voiceKey` (`<jobId> <speakerLabel>`) taken out as a different voice on a mixed voice card. */
+    val excludeVoices: List<String>? = null,
 ) {
     /** His hand edit: every bubble he changed, by its index (a one-text draft's is 0). */
     @Serializable data class Edit(val bubbles: List<Bubble>) {
         @Serializable data class Bubble(val i: Int, val text: String, val translation: String? = null)
     }
 
-    val arguments: JsonObject get() = wireJson.encodeToJsonElement(this).jsonObject
+    /** The same answer for the voices he kept: `voices` (their keys) stay unnamed, asked again on their own. */
+    fun leavingOut(voices: List<String>): AnswerRequest = copy(excludeVoices = voices.ifEmpty { null })
+
+    val arguments: JsonObject
+        get() = wireJson.encodeToJsonElement(
+            if (excludeVoices?.isEmpty() == true) copy(excludeVoices = null) else this,
+        ).jsonObject
 
     val isUndo: Boolean get() = undo == true
     private val revises: Boolean get() = revise != null || stopRevise == true

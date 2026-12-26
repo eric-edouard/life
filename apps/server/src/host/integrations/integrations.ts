@@ -168,7 +168,8 @@ export async function readIntegrationReads(now: Date) {
     cached("voice-server", 30_000, () => safe(readVoiceServerStatus)),
     cached("turn", 3000, () => safe(newestTurn)),
     // Who is signed in with Google: gog's own list, read once per 5 minutes and no accounts when it fails.
-    readGoogleAccounts(),
+    // Never write `gog-accounts.json` from a read-only integrations probe.
+    readGoogleAccounts(undefined, { persist: false }),
   ]);
   // Only while Google is set: one cheap read per service per working account proves Google granted what gog asked for
   // (his consent screen lets him untick any, #1667); its answers are dropped. Keep them 6 hours, unless the

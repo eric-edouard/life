@@ -2,6 +2,7 @@ import AppKit
 import LifeAppCore
 import LifeAppWire
 import Observation
+import ServiceManagement
 import SwiftUI
 
 /// Life's setup window: the steps a Mac needs before Life runs on it (the approved design,
@@ -191,6 +192,27 @@ extension SetupHost {
             },
             qrImage: { QR.image($0) },
             defaults: .standard,
-            isWindowVisible: { SetupWindow.isVisible })
+            isWindowVisible: { SetupWindow.isVisible },
+            unlockDaemonStatus: { unlockDaemonStatusOf(SMAppService.daemon(plistName: unlockDaemonPlist).status) },
+            registerUnlockDaemon: {
+                let service = SMAppService.daemon(plistName: unlockDaemonPlist)
+                if service.status != .enabled && service.status != .requiresApproval {
+                    try? service.register()
+                }
+                return unlockDaemonStatusOf(service.status)
+            },
+            openLoginItems: { SMAppService.openSystemSettingsLoginItems() })
+    }
+
+    private static let unlockDaemonPlist = "com.ericedouard.life.unlock.plist"
+
+    private static func unlockDaemonStatusOf(_ status: SMAppService.Status) -> UnlockDaemonStatus {
+        switch status {
+        case .enabled: .enabled
+        case .requiresApproval: .requiresApproval
+        case .notRegistered: .notRegistered
+        case .notFound: .notFound
+        @unknown default: .notFound
+        }
     }
 }

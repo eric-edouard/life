@@ -86,7 +86,6 @@ private fun AskNews(thread: ThreadModel, pages: TabbedPages, toasts: Toasts) {
     }
     OnMore(thread.asksHeld) { thread.entries.lastOrNull { it.phase == ThreadEntry.Phase.Waiting }?.let { say(thread.waitsFor(it)) } }
     OnMore(thread.asksTaken) { say("Life is on it") }
-    OnMore(thread.answersBegun) { haptics.performHapticFeedback(HapticFeedbackType.ContextClick) }
     OnMore(thread.answersLanded) { say("Life answered", tone = Toast.Tone.Done) }
     OnMore(thread.asksFailed) {
         haptics.performHapticFeedback(HapticFeedbackType.Reject)

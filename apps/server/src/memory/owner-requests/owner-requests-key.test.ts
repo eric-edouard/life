@@ -11,7 +11,7 @@ import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { Correction } from "../../records/correction";
 import * as voices from "../../voice-server/voice-server-speakers";
-import * as iconPicks from "../ledger/icon-picks";
+import * as matterIndexReads from "../matters/matter-index-reads";
 import { editDraftByHand } from "../needs-owner/hand-edit";
 import {
   optionClosuresFor,
@@ -269,7 +269,7 @@ describe("matter read isolation", () => {
     const queue = spyOn(voices, "readNamingQueue").mockReturnValue(
       wait.promise
     );
-    const iconSpy = spyOn(iconPicks, "readIconPicks");
+    const dismissedSpy = spyOn(matterIndexReads, "readDismissedMatterIds");
     try {
       setSettings({ preferences: { calendarReminderMinutes: 11 } });
       const full = ownerRequestsAndKeyNow(held);
@@ -284,7 +284,7 @@ describe("matter read isolation", () => {
       wait.resolve([]);
       const answer = await full;
       expect((await ownerRequestsAndKeyNow(held)).key).toBe(answer.key);
-      iconSpy.mockClear();
+      dismissedSpy.mockClear();
       const reduced = await ownerRequestsAndKeyNow(held, undefined, {
         forMatters: true,
       });
@@ -306,11 +306,11 @@ describe("matter read isolation", () => {
         );
       expect(counts(reduced)).toStrictEqual(counts(answer));
       await ownerRequestsAndKeyNow(held);
-      expect(iconSpy).not.toHaveBeenCalled();
+      expect(dismissedSpy).not.toHaveBeenCalled();
     } finally {
       wait.resolve([]);
       setSettings({ preferences: null });
-      iconSpy.mockRestore();
+      dismissedSpy.mockRestore();
       queue.mockRestore();
     }
   });
@@ -356,7 +356,7 @@ describe("open requests recovery", () => {
       await wait.promise;
       return await real();
     });
-    const icons = spyOn(iconPicks, "readIconPicks");
+    const dismissed = spyOn(matterIndexReads, "readDismissedMatterIds");
     const file = join(OWNER_DATA_DIR, "memory", "closeness.jsonl");
     const read = (
       isWriting: boolean
@@ -374,14 +374,14 @@ describe("open requests recovery", () => {
       wait.resolve();
       await old;
       expect((await read(false)).requestsForOwner).toBe(fresh.requestsForOwner);
-      icons.mockImplementationOnce(() => {
+      dismissed.mockImplementationOnce(() => {
         throw new Error("failed read");
       });
       await expect(read(true)).rejects.toThrow("failed read");
       expect((await read(true)).requestsForOwner).toStrictEqual(
         fresh.requestsForOwner
       );
-      icons.mockImplementationOnce(() => {
+      dismissed.mockImplementationOnce(() => {
         throw new Error("failed full read");
       });
       await expect(ownerRequestsAndKeyNow(held)).rejects.toThrow(
@@ -393,7 +393,7 @@ describe("open requests recovery", () => {
     } finally {
       wait.resolve();
       await rm(file, { force: true });
-      icons.mockRestore();
+      dismissed.mockRestore();
       people.mockRestore();
       queue.mockRestore();
     }
@@ -404,7 +404,7 @@ describe("open requests coalescing", () => {
   test("concurrent locked polls coalesce into one base build, one requests build, and one #lock- key", async () => {
     const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
     const peopleSpy = spyOn(who, "readPeople");
-    const iconSpy = spyOn(iconPicks, "readIconPicks");
+    const dismissedSpy = spyOn(matterIndexReads, "readDismissedMatterIds");
     try {
       setSettings({ preferences: { calendarReminderMinutes: 12 } });
       const opts = { isLocked: () => true, nowMs: () => laterPollTime };
@@ -415,10 +415,10 @@ describe("open requests coalescing", () => {
       expect(a.key).toContain("#lock-");
       expect(a.key).toBe(b.key);
       expect(peopleSpy).toHaveBeenCalledTimes(1);
-      expect(iconSpy).toHaveBeenCalledTimes(1);
+      expect(dismissedSpy).toHaveBeenCalledTimes(1);
     } finally {
       setSettings({ preferences: null });
-      iconSpy.mockRestore();
+      dismissedSpy.mockRestore();
       peopleSpy.mockRestore();
       queue.mockRestore();
     }

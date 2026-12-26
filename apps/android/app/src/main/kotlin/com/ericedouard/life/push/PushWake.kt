@@ -25,6 +25,8 @@ class PushWake(
     private val readPush: suspend (Push) -> Boolean = { false },
     /** Reads and posts an appointment notification (`read_life_calendar_appointment`, C114). */
     private val readAppointment: suspend (Push) -> Boolean = { false },
+    /** Handles non-thread pushes in the foreground via [ForegroundNotificationRouter]; true suppresses the system stand-in. */
+    private val onForegroundPush: suspend (Push) -> Boolean = { false },
     private val onTimeout: (Push) -> Unit = {},
 ) {
     suspend fun came(push: Push) {
@@ -46,14 +48,16 @@ class PushWake(
             standIns.post(push)
             return
         }
-        val readResult = if (push.kind.isInThread) {
-            scope.async(Dispatchers.IO) {
-                showInFront() || (push.kind.about != PushKind.About.Card && readPush(push)) || (push.kind.isRead && tellNews())
-            }.let { read -> withTimeoutOrNull(budgetMillis) { read.await() } }
-        } else {
-            false
+        if (!push.kind.isInThread) {
+            val handledInFront = withTimeoutOrNull(budgetMillis) { onForegroundPush(push) } == true
+            if (handledInFront || !isPaired()) return
+            standIns.post(push)
+            return
         }
-        if (push.kind.isInThread && readResult == null) onTimeout(push)
+        val readResult = scope.async(Dispatchers.IO) {
+            showInFront() || (push.kind.about != PushKind.About.Card && readPush(push)) || (push.kind.isRead && tellNews())
+        }.let { read -> withTimeoutOrNull(budgetMillis) { read.await() } }
+        if (readResult == null) onTimeout(push)
         val isTold = readResult == true
         // The read may have found that the pairing ended: nothing of it stays.
         if (isTold || !isPaired()) return

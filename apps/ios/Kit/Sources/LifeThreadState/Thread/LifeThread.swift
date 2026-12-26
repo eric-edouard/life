@@ -2193,7 +2193,7 @@ public final class LifeThread {
     public func stopHanded(_ id: UUID, kind: ThreadWireEntry.Handed.Kind) async -> String? {
         let pairing = currentPairing
         guard let number = entries.first(where: { $0.id == id })?.entry else {
-            return "Couldn't stop it."
+            return "Couldn’t stop it."
         }
         do {
             let text = try await api.askLife(.stopHanded(entry: number, kind: kind), answerKey: nil) { _ in }
@@ -2221,7 +2221,7 @@ public final class LifeThread {
                 save()
                 return nil
             }
-            return result.why ?? "Couldn't stop it."
+            return result.why ?? "Couldn’t stop it."
         } catch {
             return error.localizedDescription
         }

@@ -179,8 +179,9 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val gutter = design[DesignBasic.Gutter].dp
     val turnGap = design[DesignBasic.TurnGap].dp
     val threadCards = remember(lines) { lines.mapNotNull { (it as? Line.Card)?.card } }
+    val allPageCards = model.page?.cards.orEmpty()
     val openPeople = remember(threadCards) { openPeopleRefs(threadCards) }
-    val openVoices = remember(threadCards) { openVoiceRefs(threadCards) }
+    val openVoices = remember(allPageCards, queuedRefs) { openVoiceRefs(allPageCards, queuedRefs) }
     val hasPeopleRow = openPeople.size >= 2 || openVoices.isNotEmpty()
     val timelineIndexByKey = remember(model.timeline.lines) {
         HashMap<String, Int>(model.timeline.lines.size * 2).apply {
@@ -240,7 +241,9 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             model.went(jump)
             val currentLines = currentVisibleLines
             val currentCards = currentLines.mapNotNull { (it as? Line.Card)?.card }
-            val currentHasPeopleRow = openPeopleRefs(currentCards).size >= 2 || openVoiceRefs(currentCards).isNotEmpty()
+            val liveQueuedRefs = model.answers.queued.value.mapTo(mutableSetOf()) { it.request.ref }
+            val currentHasPeopleRow = openPeopleRefs(currentCards).size >= 2 ||
+                openVoiceRefs(model.page?.cards.orEmpty(), liveQueuedRefs).isNotEmpty()
             val index = when (val to = jump.target) {
                 Jump.Target.Bottom -> threadBottomIndex(currentLines.size, currentHasPeopleRow)
                 is Jump.Target.Pin -> {
@@ -472,7 +475,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         } else if (model.isLoadingEarlier && isAtTop) {
             Spinner("Reading earlier messages", Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding() + EDGE))
         }
-        AnswerNews(model, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
+        AnswerNews(model, app.pages.isThreadInFront, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
         val heyLifeState by app.store.heyLife.state.collectAsStateWithLifecycle()
         val heyLifeStop by app.store.heyLife.stopState.collectAsStateWithLifecycle()
         val bottomOverlay = when {
@@ -537,7 +540,11 @@ internal fun threadBottomIndex(lineCount: Int, hasPeopleRow: Boolean): Int =
 
 /** Tells TalkBack that an answer ended: its words come in unsaid, and the line of what Life does only goes away. */
 @Composable
-private fun AnswerNews(model: ThreadModel, modifier: Modifier) {
+private fun AnswerNews(model: ThreadModel, isThreadInFront: Boolean, modifier: Modifier) {
+    val haptics = LocalHapticFeedback.current
+    val inFront by rememberUpdatedState(isThreadInFront)
+    // Felt only with the thread in front (mirrors iOS `ThreadView.swift:784`, gated by `phone.haptics` via `LifeTheme`).
+    OnMore(model.answersBegun) { if (inFront) haptics.performHapticFeedback(HapticFeedbackType.ContextClick) }
     var said by remember { mutableStateOf("") }
     var landed by remember { mutableIntStateOf(0) }
     OnMore(model.answersLanded) { landed++ }

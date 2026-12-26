@@ -16,6 +16,7 @@ import {
 import { homedir } from "node:os";
 import { dirname, extname, join, relative, resolve } from "node:path";
 
+import { clock } from "@life/server/src/core/clock";
 import { git } from "@life/server/src/core/git";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { llmFor } from "@life/server/src/models/llm";
@@ -162,8 +163,7 @@ function resolveWindow(
     if (!Number.isInteger(options.days) || options.days <= 0) {
       throw new Error(`--days must be a positive integer, got ${options.days}`);
     }
-    const to =
-      options.to ?? options.now ?? new Date().toISOString().slice(0, 10);
+    const to = options.to ?? options.now ?? clock().toISOString().slice(0, 10);
     const from = options.from ?? isoDateDaysAgo(to, options.days - 1);
     return { from, to };
   }

@@ -81,7 +81,7 @@ import Testing
         mac.allow(.control)
         await setup.refresh()
         await setup.answerScreen()
-        #expect(mac.screenOnPhone == true && setup.step == .you)
+        #expect(mac.screenOnPhone == true && setup.step == .unlock)
         #expect(mac.asked == ["screen_recording", "microphone", "accessibility"])
     }
 
@@ -95,7 +95,7 @@ import Testing
             #expect(setup.screenAnswer == "Turn it on")
             await setup.answerScreen()
         }
-        #expect(mac.asked.isEmpty && setup.step == .you)
+        #expect(mac.asked.isEmpty && setup.step == .unlock)
         #expect(mac.remembersWords == true && mac.listensToCalls == true && mac.screenOnPhone == true)
     }
 
@@ -125,7 +125,7 @@ import Testing
         while setup.step == .computerScreen {
             if setup.screenUse == off { await setup.leaveScreenOff() } else { await setup.answerScreen() }
         }
-        #expect(mac.asked.isEmpty && setup.step == .you)
+        #expect(mac.asked.isEmpty && setup.step == .unlock)
         #expect(mac.remembersWords == (off != .find))
         #expect(mac.listensToCalls == (off != .calls))
         #expect(mac.screenOnPhone == (off != .phone))

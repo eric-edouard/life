@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 
 import { clock, MIN } from "../../core/clock";
+import { readJson } from "../../core/files";
 import type { GogRunner } from "../../core/gog";
 import {
   GMAIL_SCOPE,
@@ -15,6 +16,7 @@ import type { SourceEvent, SourceFile } from "../../records/source";
 import type { Row } from "../archive/archived";
 import {
   ARCHIVE,
+  archiveCheckpointPath,
   archiveDb,
   archivedMessageId,
   newestArchived,
@@ -503,3 +505,21 @@ export function readGmailSentTo(
 /** Its newest message, for its card. */
 export const newestGmail = (dir = ARCHIVE): Newest =>
   newestArchived("gmail", "select max(at) as at from messages", dir);
+
+/**
+ * Which of `ids` (`gmail:<thread>/<Message-ID>`) Gmail's archive copier last saw in Spam or Trash (`closeJunkedMatters`).
+ */
+export function readSkippedGmailCopy(
+  ids: readonly string[],
+  {
+    archive = ARCHIVE,
+    skippedPath = archiveCheckpointPath("gmail-skipped", archive),
+  }: { archive?: string; skippedPath?: string } = {}
+): Set<string> {
+  if (ids.length === 0) {
+    return new Set();
+  }
+  const byAccount = readJson<Record<string, string[]>>(skippedPath) ?? {};
+  const allSkipped = new Set(Object.values(byAccount).flat());
+  return new Set(ids.filter((id) => allSkipped.has(id)));
+}

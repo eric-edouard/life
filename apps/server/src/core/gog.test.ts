@@ -323,4 +323,18 @@ describe("gog-accounts.json cache", () => {
     ]);
     expect(latestGoogleAccountsIfRead()).toEqual(accounts);
   });
+
+  it("skips writing gog-accounts.json when persist is false, then persists on a normal read", async () => {
+    recordGoogleConsentRevision();
+    const rev = readGoogleConsentRevision();
+    const accounts = await readGoogleAccounts(sampleRun, { persist: false });
+    expect(accounts).toEqual([
+      { address: "ana@example.test", scopes: [GMAIL_SCOPE], valid: true },
+    ]);
+    expect(readJson(cachePath)).toBeUndefined();
+    expect(latestGoogleAccountsIfRead()).toEqual(accounts);
+
+    await readGoogleAccounts(sampleRun);
+    expect(readJson(cachePath)).toEqual({ accounts, revision: rev });
+  });
 });

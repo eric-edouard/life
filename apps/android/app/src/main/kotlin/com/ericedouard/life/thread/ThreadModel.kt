@@ -342,7 +342,8 @@ class ThreadModel(
     private suspend fun restore(api: LifeAPI) {
         if (isRestored || reads == null) return
         isRestored = true
-        val kept = withContext(Dispatchers.IO) { reads.read(api.pairingId, KEPT) }?.let { runCatching { LifeAPI.parseThread(it) }.getOrNull() }
+        val rawKept = withContext(Dispatchers.IO) { reads.read(api.pairingId, KEPT) }
+        val kept = rawKept?.let { withContext(Dispatchers.Default) { runCatching { LifeAPI.parseThread(it) }.getOrNull() } }
         val older = file?.read(api.pairingId) ?: History()
         if (!holds(api)) return
         if (page == null) {

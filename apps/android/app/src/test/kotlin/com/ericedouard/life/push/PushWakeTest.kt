@@ -131,4 +131,37 @@ class PushWakeTest {
         assertEquals(0, readPushCalled)
         assertEquals(1, reads)
     }
+
+    @Test fun `foreground host update push is routed in-app instead of posting a stand-in`() {
+        var routed: Push? = null
+        runBlocking {
+            PushWake(
+                standIns, cards, { isPaired }, { false }, { true }, { later++ },
+                CoroutineScope(Dispatchers.Default), budgetMillis = 50,
+                onForegroundPush = { routed = it; true },
+            ).came(Push(PushKind.COMPUTER_UPDATE))
+        }
+        assertEquals(PushKind.COMPUTER_UPDATE, routed?.kind)
+        assertEquals(0, standIns.shown.size)
+    }
+
+    @Test fun `foreground router suppresses host update toast while updates page is visible`() {
+        val router = ForegroundNotificationRouter()
+        val now = java.time.Instant.parse("2026-12-26T02:00:00Z")
+        val event = ForegroundNotificationRouter.Event(
+            identifier = "hostUpdate.available",
+            title = PushKind.COMPUTER_UPDATE.title,
+            body = PushKind.COMPUTER_UPDATE.body,
+            route = ForegroundNotificationRouter.Route.HostUpdate,
+            kind = PushKind.COMPUTER_UPDATE.wire,
+        )
+        val suppressed = router.decide(event, ForegroundNotificationRouter.Context(isHostUpdatesVisible = true), now)
+        assertEquals(null, suppressed.toast)
+        val shown = ForegroundNotificationRouter().decide(
+            event,
+            ForegroundNotificationRouter.Context(isHostUpdatesVisible = false),
+            now,
+        )
+        assertEquals(ForegroundNotificationRouter.ToastKind.HostUpdate, shown.toast?.kind)
+    }
 }

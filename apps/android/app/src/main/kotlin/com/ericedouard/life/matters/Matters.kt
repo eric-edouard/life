@@ -1,6 +1,8 @@
 package com.ericedouard.life.matters
 
 import androidx.compose.runtime.mutableStateMapOf
+import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.shell.LifeRef
@@ -14,6 +16,8 @@ class Matters(
     private val hiddenEpoch: () -> Long = { 0L },
 ) {
     private val pages = mutableStateMapOf<String, Matter>()
+    /** Full cards decoded from each matter's `requestsForOwner`, so matter-only checks resolve even outside the thread read. */
+    private val matterChecks = mutableStateMapOf<String, List<RequestThreadItem>>()
 
     /** The ones a tap of his is changing, and which tap. */
     private val changing = mutableStateMapOf<String, Any>()
@@ -30,6 +34,27 @@ class Matters(
     private val newest = mutableMapOf<String, Int>()
 
     operator fun get(id: String): Matter? = pages[id]
+
+    /** Resolves a matter-only check cached from `read_matter` (`requestsForOwner`); callers prefer the thread's own card when present. */
+    fun askOnAMatter(ref: String): RequestThreadItem? =
+        matterChecks.values.firstNotNullOfOrNull { items -> items.firstOrNull { it.ref == ref } }
+
+    /** Replaces the cached matter-only checks for [matterId] with the newest decoded `requestsForOwner`. */
+    internal fun keepMatterChecks(requests: List<RequestForOwner>, matterId: String) {
+        if (requests.isEmpty()) {
+            matterChecks -= matterId
+        } else {
+            matterChecks[matterId] = requests.map { card ->
+                RequestThreadItem(
+                    ref = card.ref,
+                    at = card.at,
+                    state = RequestThreadItem.State.NEEDS_YOU,
+                    isOpen = true,
+                    card = card,
+                )
+            }
+        }
+    }
     fun isChanging(id: String): Boolean = id in changing
     fun problem(id: String): String? = problems[id]
     /** Whether a later read may still show what his last tap came to. */
@@ -86,6 +111,7 @@ class Matters(
             if (api()?.pairingId == api.pairingId && epoch == hiddenEpoch() && turn > newest.getOrDefault(id, 0)) {
                 newest[id] = turn
                 pages[id] = matter
+                keepMatterChecks(matter.requestCards, id)
                 val tapped = lost[id]
                 if (tapped?.isSo?.invoke(matter) == true) {
                     lost -= id
@@ -102,6 +128,7 @@ class Matters(
 
     fun forget() {
         pages.clear()
+        matterChecks.clear()
         changing.clear()
         problems.clear()
         lost.clear()

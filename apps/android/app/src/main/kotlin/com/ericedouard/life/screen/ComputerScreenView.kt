@@ -126,6 +126,7 @@ class ComputerScreenView(
                     heard.close(e)
                 }
             }
+            var error: LifeError? = null
             val why = try {
                 for (one in heard) {
                     hear(one)
@@ -133,14 +134,41 @@ class ComputerScreenView(
                 }
                 DROPPED
             } catch (e: LifeError) {
+                error = e
                 e.reason
             } finally {
                 reader.cancel()
             }
             ensureActive()
-            if (!isOver) end(Phase.Lost(why))
+            if (!isOver) {
+                if (taken == null && isTransientStartupError(error) && startupAttempt < STARTUP_RETRIES) {
+                    scheduleStartupRetry()
+                } else {
+                    end(Phase.Lost(why))
+                }
+            }
         }
-        reading = job
+        if (reading == null && job.isActive) reading = job
+    }
+
+    private fun isTransientStartupError(error: LifeError?): Boolean = when (error) {
+        null, LifeError.Unreachable, LifeError.StreamDropped, LifeError.TimedOut -> true
+        is LifeError.Failed -> error.status == null || error.status >= 500 || error.isGateways
+        LifeError.NotPaired, LifeError.UnknownPhone, LifeError.KeyUnusable, LifeError.WrongCode, is LifeError.Refused -> false
+    }
+
+    private fun scheduleStartupRetry() {
+        startupAttempt++
+        val delayMillis = RETRY_AFTER_MILLIS * startupAttempt
+        stop()
+        phase = Phase.Connecting
+        retrySoon = scope.launch {
+            wait(delayMillis)
+            if (phase == Phase.Connecting) {
+                retrySoon = null
+                openStream()
+            }
+        }
     }
 
     /** Explicitly ends the view (Close button, background `ON_STOP`, or pairing change) and tells the computer at once. */
@@ -311,7 +339,6 @@ class ComputerScreenView(
                 waiting.removeAll { it.kind != Input.Kind.Button || it.isDown == true }
                 if (heard.screen.isPhoneScreen) pendingPhoneScreen = null
                 screen = heard.screen
-                phase = Phase.Live
                 isOutOfReach = false
                 draw(heard)
                 if (clipboardPreview == null) refreshClipboardPreview()
@@ -321,6 +348,7 @@ class ComputerScreenView(
                 startupAttempt = 0
                 if (!draw(heard)) asksWhole = true
                 taken = heard.seq
+                if (phase == Phase.Connecting && screen != null) phase = Phase.Live
                 acknowledgeSoon()
             }
             is Heard.OutOfReach -> isOutOfReach = heard.isOut
@@ -336,17 +364,7 @@ class ComputerScreenView(
                     heard.why == Ending.Expired && taken != null -> open()
                     // Transient capture startup glitch before the first frame: stay calmly in Connecting and retry.
                     heard.why == Ending.Failed && taken == null && startupAttempt < STARTUP_RETRIES -> {
-                        startupAttempt++
-                        val delayMillis = RETRY_AFTER_MILLIS * startupAttempt
-                        stop()
-                        phase = Phase.Connecting
-                        retrySoon = scope.launch {
-                            wait(delayMillis)
-                            if (phase == Phase.Connecting) {
-                                retrySoon = null
-                                openStream()
-                            }
-                        }
+                        scheduleStartupRetry()
                     }
                     else -> end(Phase.Ended(heard.why))
                 }

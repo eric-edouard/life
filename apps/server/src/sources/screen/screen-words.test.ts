@@ -76,16 +76,43 @@ test("screen-words-once: the same screen seen twice is kept once, however its sp
 
 test("screen-words-change: a changed page adds its new lines alone, a clock or a counter adds nothing", () => {
   inTemp((dir) => {
-    keep(dir, look(["Order shipped", "12:04", "3 unread"]));
-    expect(keep(dir, look(["Order shipped", "12:05", "4 unread"]), MIN)).toBe(
-      false
-    );
+    keep(dir, look(["Order shipped", "12:04", "3 unread", "42%", "3 / 10"]));
+    expect(
+      keep(
+        dir,
+        look(["Order shipped", "12:05", "4 unread", "43%", "4 / 10"]),
+        MIN
+      )
+    ).toBe(false);
     expect(
       keep(dir, look(["Order shipped", "12:06", "Courier: Tamsin"]), 2 * MIN)
     ).toBe(true);
     expect(rowsIn(dir).map((r) => r.words)).toEqual([
-      "Order shipped\n12:04\n3 unread",
+      "Order shipped\n12:04\n3 unread\n42%\n3 / 10",
       "12:06\nCourier: Tamsin",
+    ]);
+  });
+});
+
+test("screen-words-numbers: substantive numeric changes (prices, IDs, codes) are kept even without adjacent word changes", () => {
+  inTemp((dir) => {
+    expect(keep(dir, look(["Total: $42.50", "INV-2026-001", "849201"]))).toBe(
+      true
+    );
+    expect(
+      keep(dir, look(["Total: $49.99", "INV-2026-001", "849201"]), MIN)
+    ).toBe(true);
+    expect(
+      keep(dir, look(["Total: $49.99", "INV-2026-002", "849201"]), 2 * MIN)
+    ).toBe(true);
+    expect(
+      keep(dir, look(["Total: $49.99", "INV-2026-002", "913405"]), 3 * MIN)
+    ).toBe(true);
+    expect(rowsIn(dir).map((r) => r.words)).toEqual([
+      "Total: $42.50\nINV-2026-001\n849201",
+      "Total: $49.99",
+      "INV-2026-002",
+      "913405",
     ]);
   });
 });

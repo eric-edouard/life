@@ -131,10 +131,15 @@ struct BottomTabBlurOverlay: View {
 /// scroll content and below `.safeAreaBar(edge: .top)`. Because it is part of the page view itself instead of UIKit's
 /// scroll-edge effect, interactive zoom/swipe-to-dismiss moves it 1-to-1 with zero black-bar flash on cancel.
 struct TopScrollBlurOverlay: View {
+    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
+    @Environment(\.windowSizeClass) private var windowSizeClass
     @State private var topInset: CGFloat = 0
 
+    /// On unfolded Duo portrait the header pills sit inside `topInset` (alongside the status pill) rather than below it.
+    private var isDuoPortrait: Bool { !hasTrailingSideBar && windowSizeClass == .regular }
+
     var body: some View {
-        let blurHeight = topInset + Metrics.tapTarget + Metrics.Spacing.xl
+        let blurHeight = topInset + (isDuoPortrait ? Metrics.Spacing.xl : Metrics.tapTarget + Metrics.Spacing.xl)
         ZStack(alignment: .top) {
             PureBackdropBlur(radius: 6)
                 .frame(height: blurHeight)
@@ -178,12 +183,10 @@ struct TopScrollBlurOverlay: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea(.all, edges: .top)
-        .background {
-            Color.clear.onGeometryChange(for: CGFloat.self) {
-                $0.safeAreaInsets.top
-            } action: {
-                topInset = $0
-            }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.safeAreaInsets.top
+        } action: {
+            topInset = $0
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

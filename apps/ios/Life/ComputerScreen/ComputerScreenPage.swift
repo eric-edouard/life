@@ -72,25 +72,32 @@ struct ComputerScreenPage: View {
         ZStack {
             Palette.bg.ignoresSafeArea()
             if outcome == nil {
-                if view.phase == .live, let screen = view.screen {
+                if let screen = view.screen, view.phase == .connecting || view.phase == .live {
+                    let isLive = view.phase == .live
                     ComputerScreenSurface(
                         picture: picture, hands: hands, screen: screen, focus: focus,
                         // Typing, the picture already ends above the keys.
                         bars: .init(top: bars.top, bottom: hands.isTyping ? 0 : bars.bottom)
                     )
                     .ignoresSafeArea(edges: hands.isTyping ? [.top, .horizontal] : .all)
+                    .opacity(isLive ? 1 : 0)
+                    .allowsHitTesting(isLive)
+                    .accessibilityHidden(!isLive)
                     .transition(.opacity.animation(Motion.leave))
 
-                    VStack(spacing: 0) {
-                        ComputerScreenScrim(edge: .top, height: scrimHeight(for: bars.top))
-                        Spacer(minLength: 0)
-                        if !hands.isTyping {
-                            ComputerScreenScrim(edge: .bottom, height: scrimHeight(for: bars.bottom))
+                    if isLive {
+                        VStack(spacing: 0) {
+                            ComputerScreenScrim(edge: .top, height: scrimHeight(for: bars.top))
+                            Spacer(minLength: 0)
+                            if !hands.isTyping {
+                                ComputerScreenScrim(edge: .bottom, height: scrimHeight(for: bars.bottom))
+                            }
                         }
+                        .ignoresSafeArea()
+                        .transition(.opacity.animation(Motion.leave))
                     }
-                    .ignoresSafeArea()
-                    .transition(.opacity.animation(Motion.leave))
-                } else {
+                }
+                if view.phase != .live {
                     ComputerScreenNotice(phase: view.phase) { view.open() }
                         .transition(.opacity)
                 }

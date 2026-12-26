@@ -70,6 +70,19 @@ it("settings-setup-allowlist: setup refuses ordinary keys before changing any pa
   }
 });
 
+it("settings-setup-unlock: setup accepts host.unlockFromPhone true and false", async (): Promise<void> => {
+  await withQuietCli(undefined, async (run): Promise<void> => {
+    expect(await run(["set", "host.unlockFromPhone", "true", "--setup"])).toBe(
+      CLI_OK
+    );
+    expect(readSettings().host?.unlockFromPhone).toBe(true);
+    expect(await run(["set", "host.unlockFromPhone", "false", "--setup"])).toBe(
+      CLI_OK
+    );
+    expect(readSettings().host?.unlockFromPhone).toBe(false);
+  });
+});
+
 const CLI_OK = 0;
 const CLI_REFUSED = 2;
 const CLI_ALARM_MINUTES = 10;

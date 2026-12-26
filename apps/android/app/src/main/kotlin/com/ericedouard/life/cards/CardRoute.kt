@@ -79,11 +79,19 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 
 /** One card, whole, with its answers; follows any replacing card (`replacedBy`), asked about in its own field. */
-data class CardPage(val ref: String) : Page {
+class CardPage(
+    val ref: String,
+    /** True when opened from a cold-start or unloaded ref that may upgrade straight into [ComputerScreenPage] once loaded. */
+    val allowDirectComputerLaunch: Boolean = false,
+) : Page {
+    override fun equals(other: Any?): Boolean = this === other || (other is CardPage && ref == other.ref)
+    override fun hashCode(): Int = ref.hashCode()
+    override fun toString(): String = "CardPage(ref=$ref)"
+
     @Composable override fun Content(app: App) {
         val page = app.thread.page
         val activeRef = page?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref
-        val ask = page?.card(activeRef)
+        val ask = page?.card(activeRef) ?: app.matters.askOnAMatter(activeRef) ?: app.matters.askOnAMatter(ref)
         val gone by app.discards.gone.collectAsStateWithLifecycle()
         val answersOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
         val states by app.store.answers.states.collectAsStateWithLifecycle()
@@ -91,6 +99,25 @@ data class CardPage(val ref: String) : Page {
         val isDiscarded = ask?.isDiscarded(gone) == true
         val failureReason = app.thread.problem.takeIf { page == null && !isOutOfReach }
         val phase = cardLoadPhase(ask, isOutOfReach, isDiscarded, hasLoadedThread = page != null, failureReason = failureReason)
+        // On cold start from a push notification or unloaded ref, hand off straight to VoicesPage or ComputerScreenPage once the card loads.
+        var checkedDirectLaunch by remember(activeRef) { mutableStateOf(false) }
+        LaunchedEffect(allowDirectComputerLaunch, ask, isOutOfReach) {
+            if (ask?.card?.group == com.ericedouard.life.answers.RequestForOwnerGroup.VOICE && app.pages.top.page === this@CardPage) {
+                app.pages.back()
+                app.pages.open(app.voicesPageFor(ask.ref))
+                return@LaunchedEffect
+            }
+            if (!allowDirectComputerLaunch || checkedDirectLaunch || ask == null) return@LaunchedEffect
+            checkedDirectLaunch = true
+            val state = states[ask.ref]
+            val isAnswered = state?.isRunning == true || state is ActionState.Succeeded ||
+                app.store.answers.queued.value.any { it.request.ref == ask.ref }
+            val launch = ask.directComputerLaunch(isOutOfReach).takeIf { !isAnswered }
+            if (launch != null && app.pages.top.page === this@CardPage) {
+                app.pages.back()
+                app.pages.open(ComputerScreenPage(launch))
+            }
+        }
         // Held at page level so a thread refresh settling the card (and Answers.saw clearing state/given) never cancels auto-return.
         var submittedLocally by remember(activeRef) { mutableStateOf(false) }
         var lastSubmittedCard by remember(activeRef) { mutableStateOf<RequestForOwner?>(null) }
@@ -202,7 +229,8 @@ data class CardPage(val ref: String) : Page {
                         val shown = ask ?: return@ScrollingColumn
                         shown.card?.networkIdentity?.let { NetworkIdentityRow(app, it) }
                         RequestCard(
-                            shown, app.store.answers, cardNow = { app.thread.page.cardToAnswer(activeRef) },
+                            shown, app.store.answers,
+                            cardNow = { app.cardToAnswerWithMatter(activeRef, fallbackRef = ref) },
                             check = { app.check(activeRef) },
                             discard = { option -> shown.card?.let { app.discard(option, it) } },
                             signIns = app.store.signIns, refresh = app::refresh,
@@ -252,12 +280,23 @@ data class CardPage(val ref: String) : Page {
     }
 }
 
+/** Resolves an answerable card with thread precedence so a closed card on `thread.page` never falls back to a stale `matterChecks` copy. */
+internal fun App.cardToAnswerWithMatter(ref: String, fallbackRef: String = ref): RequestForOwner? {
+    val threadItem = thread.page?.card(ref)
+    if (threadItem != null) return threadItem.takeIf { it.isAnswerable }?.card
+    return (matters.askOnAMatter(ref) ?: matters.askOnAMatter(fallbackRef))?.takeIf { it.isAnswerable }?.card
+}
+
 /** Where a tap on the card `ref`, or its notification, leads: straight to his computer's screen when that is all it asks,
  * to [DraftLandingPage] for an open plain chat draft with a known chat, else the card. */
 internal fun App.cardPage(ref: String): Page {
-    val page = thread.page ?: return CardPage(ref)
+    val page = thread.page
     val answers = store.answers
-    val ask = page.card(RequestThreadItem.latestRef(ref, page::card)) ?: return CardPage(ref)
+    val ask = page?.card(RequestThreadItem.latestRef(ref, page::card))
+        ?: matters.askOnAMatter(ref)
+        ?: return CardPage(ref, allowDirectComputerLaunch = true)
+    // Individual voice cards always route into the direct-to-deck VoicesPage (matching iOS `RootView.swift:1090-1091`).
+    if (ask.card?.group == com.ericedouard.life.answers.RequestForOwnerGroup.VOICE) return voicesPageFor(ask.ref)
     // An answer of his on its way or given is told on the card.
     val state = answers.states.value[ask.ref]
     val isAnswered = state?.isRunning == true || state is ActionState.Succeeded || answers.queued.value.any { it.request.ref == ask.ref }

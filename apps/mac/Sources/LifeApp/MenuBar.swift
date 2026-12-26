@@ -83,13 +83,17 @@ struct MenuBar: View {
                     Chip(words: "Open Login Items") { supervisor.onOpenLoginItems?() }
                 }
             }.menuRow()
-        } else if supervisor.unlockDaemonNeedsApproval {
+        }
+        if supervisor.unlockDaemonNeedsApproval {
             VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
                 Text("Allow Life in the background so your iPhone can unlock this Mac.")
                     .foregroundStyle(Brand.flag)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: Brand.Spacing.s) {
                     Chip(words: "Open Login Items") { supervisor.onOpenLoginItems?() }
+                    QuietChip(words: "Open setup") {
+                        SetupWindow.show(supervisor: supervisor, step: SetupStep.unlock.rawValue)
+                    }
                 }
             }.menuRow()
         }
@@ -330,6 +334,9 @@ struct MenuBar: View {
                 )
             }
             setupButton("Pair an app…", step: .pair)
+            if supervisor.info?.started == true {
+                setupButton("Unlock from iPhone…", step: .unlock)
+            }
             if supervisor.info?.started == true, showsTeachVoice {
                 setupButton("Teach Life your voice…", step: .voice)
             }

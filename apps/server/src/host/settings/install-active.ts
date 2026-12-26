@@ -4,8 +4,10 @@ import { join } from "node:path";
 
 import { clock } from "../../core/clock";
 import { reportToDeveloper } from "../../core/developer-reporting";
+import { isOn } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { isAgentServiceOn, isBackupOn, settings } from "../../core/settings";
+import { settings } from "../../core/settings";
+import { dayNow } from "../../memory/time/zone-store";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { hostPlatform } from "../platform/host-platform";
 
@@ -29,7 +31,7 @@ function ramBucketOf(): "<8gb" | "8-16gb" | "16-32gb" | ">32gb" {
   return gb < 8 ? "<8gb" : gb < 16 ? "8-16gb" : gb < 32 ? "16-32gb" : ">32gb";
 }
 
-/** Emits `install_active` at most once per UTC day under `reporting.analytics` (no PII, coarse booleans + host tier). */
+/** Emits `install_active` at most once per local day under `reporting.analytics` (no PII, coarse booleans + host tier). */
 export function reportInstallActiveIfDue(
   stateDir = LIFE_STATE_DIR,
   now = clock()
@@ -37,7 +39,7 @@ export function reportInstallActiveIfDue(
   if (!stateDir) {
     return false;
   }
-  const day = now.toISOString().slice(0, 10);
+  const day = dayNow(now);
   const watchDir = join(stateDir, "watch");
   const stampPath = join(watchDir, STAMP_FILE);
   try {
@@ -57,8 +59,8 @@ export function reportInstallActiveIfDue(
         event: "install_active",
         hasPhone,
         hasPendant: hasPhone && s.phone?.noPendant !== true,
-        hasBackup: isBackupOn(s),
-        hasAgentService: isAgentServiceOn(s),
+        hasBackup: isOn("backup"),
+        hasAgentService: isOn("agentService"),
         hasVoice: s.voice?.transcriber !== undefined,
         arch: archOf(),
         osMajor: osMajorOf(),

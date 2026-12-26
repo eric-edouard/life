@@ -86,7 +86,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -240,25 +239,19 @@ internal fun ComputerArea(app: App) {
             return@LaunchedEffect
         }
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            try {
-                val api = app.store.api()?.takeIf { it.pairingId == pairingId } ?: return@repeatOnLifecycle
-                val fetched = try {
-                    when (val answer = api.readComputerStill()) {
-                        is ComputerScreen.Still.Picture -> withContext(Dispatchers.IO) {
-                            BitmapFactory.decodeByteArray(answer.bytes, 0, answer.bytes.size)?.asImageBitmap()
-                        }
-                        is ComputerScreen.Still.Nothing -> null
+            val api = app.store.api()?.takeIf { it.pairingId == pairingId } ?: return@repeatOnLifecycle
+            watchComputerStills(
+                readStill = { api.readComputerStill() },
+                decode = { bytes ->
+                    withContext(Dispatchers.IO) {
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: LifeError) {
-                    null
-                }
-                if (app.store.api()?.pairingId == pairingId) still = fetched
-                awaitCancellation()
-            } finally {
-                still = null
-            }
+                },
+                onStill = { next ->
+                    if (app.store.api()?.pairingId == pairingId) still = next
+                },
+                onStateChanged = { app.refreshSettings() },
+            )
         }
     }
 
@@ -288,6 +281,64 @@ internal fun ComputerArea(app: App) {
         AreaRows(app, view, SettingsArea.Computer)
     }
 }
+
+/**
+ * Polls `GET /computer-screen/still` every 5 s while the Computer page is in front, retrying after 15 s on transient
+ * failures and stopping when the host reports Off or Unsupported (mirrors iOS `ComputerStills.watch`).
+ */
+internal suspend fun <T> watchComputerStills(
+    readStill: suspend () -> ComputerScreen.Still,
+    decode: suspend (ByteArray) -> T?,
+    onStill: (T?) -> Unit,
+    pollMillis: Long = STILL_POLL_MILLIS,
+    retryMillis: Long = STILL_RETRY_MILLIS,
+    wait: suspend (Long) -> Unit = { delay(it) },
+    onStateChanged: () -> Unit = {},
+) {
+    try {
+        while (true) {
+            val waitMillis = try {
+                when (val answer = readStill()) {
+                    is ComputerScreen.Still.Picture -> {
+                        onStill(decode(answer.bytes))
+                        pollMillis
+                    }
+                    is ComputerScreen.Still.Nothing -> when (answer.why) {
+                        ComputerScreen.Ending.Off -> {
+                            onStill(null)
+                            onStateChanged()
+                            return
+                        }
+                        ComputerScreen.Ending.Unsupported -> {
+                            onStill(null)
+                            return
+                        }
+                        ComputerScreen.Ending.Locked, ComputerScreen.Ending.Permission -> {
+                            onStill(null)
+                            onStateChanged()
+                            retryMillis
+                        }
+                        ComputerScreen.Ending.Failed -> retryMillis
+                        else -> {
+                            onStill(null)
+                            retryMillis
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: LifeError) {
+                retryMillis
+            }
+            wait(waitMillis)
+        }
+    } finally {
+        onStill(null)
+    }
+}
+
+internal const val STILL_POLL_MILLIS = 5_000L
+internal const val STILL_RETRY_MILLIS = 15_000L
 
 /**
  * Compact CPU / Memory / Disk row (`ComputerLoadParts.swift`, `#5409`).

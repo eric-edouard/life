@@ -9,11 +9,14 @@ import {
   keepScreenWords,
   readScreenWordRows,
 } from "../../sources/screen/screen-words";
+import { deletionsNow } from "../corrections/corrections";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { deleteFromMemory } from "../delete-from-memory";
 import { CORRECTIONS } from "../store/memory-paths";
 import {
+  indexScreenWordRowsInBackground,
   SCREEN_WORDS_SEARCH,
+  searchScreenWordsIndex,
   searchScreenWordsSemantic,
 } from "./screen-words-index";
 import {
@@ -571,4 +574,241 @@ test("screen-words-hidden: hiding Screen Time's source hides these too, and show
     setSettings({ memory: memory ?? null });
   }
   expect(screenWordsFound("ferry", {})).toContain("Ferry one");
+});
+
+test("screen-words-scale: incremental deletion/cut avoids full rebuild, 1-2 char CJK/Thai uses index without scan", async () => {
+  keep(8, ["Alpha harbour invoice"]);
+  keep(9, ["Beta東京駅 departure"]);
+  keep(10, ["猫 cute garden"]);
+  keep(11, ["ไทย festival notes"]);
+  keep(12, ["Delta ferry ticket"]);
+
+  // Build index once.
+  expect(screenWordsFound("alpha", {})).toContain("Alpha harbour invoice");
+
+  // Delete row 1 and verify incremental sync never re-reads from afterId: 0.
+  await deleted({ refs: ["screen-words:1"] });
+  const afterIdCalls: number[] = [];
+  const rangeScanCalls: { from?: string; to?: string }[] = [];
+  const spyReader: typeof readScreenWordRows = (asked, visit) => {
+    if (asked.afterId !== undefined) {
+      afterIdCalls.push(asked.afterId);
+    }
+    if (asked.from !== undefined || asked.to !== undefined) {
+      rangeScanCalls.push({ from: asked.from, to: asked.to });
+    }
+    return readScreenWordRows(asked, visit);
+  };
+
+  // Query 1-char CJK ("猫"), 2-char CJK ("東京"), and mixed ("猫 cute") using the index directly.
+  const catIds = searchScreenWordsIndex("猫", {
+    deletions: deletionsNow(),
+    limit: 10,
+    readRows: spyReader,
+    transformRow: (row) => (row.id === 1 ? undefined : row),
+  });
+  expect(catIds).toEqual([3]);
+  // After initial first-row probe (`afterId: 0` with immediate stop), sync must only ask afterId: 5 (no full rebuild!).
+  expect(afterIdCalls.filter((id) => id === 0)).toHaveLength(2); // 1 existence check + 1 first-row key probe (both return "stop" on row 1)
+  expect(afterIdCalls).toContain(5);
+  expect(rangeScanCalls).toEqual([]);
+
+  const tokyoIds = searchScreenWordsIndex("東京", {
+    deletions: deletionsNow(),
+    limit: 10,
+    readRows: spyReader,
+    transformRow: (row) => (row.id === 1 ? undefined : row),
+  });
+  expect(tokyoIds).toEqual([2]);
+
+  const mixedIds = searchScreenWordsIndex("猫 cute", {
+    deletions: deletionsNow(),
+    limit: 10,
+    readRows: spyReader,
+    transformRow: (row) => (row.id === 1 ? undefined : row),
+  });
+  expect(mixedIds).toEqual([3]);
+
+  // Mixed token with CJK/Thai followed by trailing Latin/digits matches via trigram index.
+  keep(13, ["東京駅Beta platform ไทย2026 猫 犬"]);
+  expect(screenWordsFound("東京駅Beta", {})).toContain("東京駅Beta platform");
+  expect(screenWordsFound("ไทย2026", {})).toContain("ไทย2026");
+  expect(screenWordsFound("猫 犬", {})).toContain("猫 犬");
+
+  // Deleted row 1 is gone from index without full rebuild.
+  expect(
+    searchScreenWordsIndex("alpha", {
+      deletions: deletionsNow(),
+      limit: 10,
+      readRows: spyReader,
+      transformRow: (row) => (row.id === 1 ? undefined : row),
+    })
+  ).toEqual([]);
+});
+
+test("screen-words-bg-privacy: background indexing preserves fresh-install vectors and scrubs deleted rows", async () => {
+  const fakeEmbedder = {
+    embed: (texts: string[]) =>
+      Promise.resolve(
+        texts.map((t) =>
+          /battery|lithium/i.test(t) ? [0.98, 0.1, 0, 0] : [0.1, 0.98, 0, 0]
+        )
+      ),
+    model: "test-bg-v1",
+  };
+  let keptRow:
+    | {
+        app: string;
+        appName: string;
+        at: string;
+        id: number;
+        title: string;
+        words: string;
+      }
+    | undefined;
+  keepScreenWords(
+    {
+      app: "com.example.notes",
+      appName: "Notes",
+      lines: ["Fresh lithium battery notes"],
+      title: "Fresh",
+    },
+    {
+      dir: ARCHIVE,
+      now: new Date("2026-12-23T08:00:00.000Z"),
+      onKept: (row) => {
+        keptRow = row;
+      },
+    }
+  );
+  expect(keptRow?.id).toBe(1);
+  if (!keptRow) {
+    throw new Error("expected keptRow");
+  }
+  await indexScreenWordRowsInBackground([keptRow], { embedder: fakeEmbedder });
+
+  // First search on a fresh install must keep the background-embedded vector without wiping.
+  let embedCalls = 0;
+  const countingEmbedder = {
+    embed: (texts: string[], as: "passage" | "query") => {
+      if (as === "passage") {
+        embedCalls += 1;
+      }
+      return fakeEmbedder.embed(texts);
+    },
+    model: "test-bg-v1",
+  };
+  expect(
+    await searchScreenWordsSemantic("battery", {
+      deletions: deletionsNow(),
+      embedder: countingEmbedder,
+      limit: 5,
+      readRows: readScreenWordRows,
+      transformRow: (row) => row,
+    })
+  ).toEqual([1]);
+  expect(embedCalls).toBe(0);
+
+  // Deleting row 1 before or after background indexing must scrub its vector too.
+  await deleted({ refs: ["screen-words:1"] });
+  expect(
+    await searchScreenWordsSemantic("battery", {
+      deletions: deletionsNow(),
+      embedder: countingEmbedder,
+      limit: 5,
+      readRows: readScreenWordRows,
+      transformRow: (row) => (row.id === 1 ? undefined : row),
+    })
+  ).toEqual([]);
+  await indexScreenWordRowsInBackground([keptRow], { embedder: fakeEmbedder });
+  const db = new Database(SCREEN_WORDS_SEARCH, { readonly: true });
+  try {
+    expect(
+      db.query("select id from stint_vectors where id = 1").get()
+    ).toBeNull();
+  } finally {
+    db.close();
+  }
+});
+
+test("screen-words-semantic-years-and-burst: recalls rows older than 90 days and embeds bursts > 16 rows", async () => {
+  // Row from 2 years ago (> 90 days).
+  const twoYearsAgo = new Date("2024-06-15T10:00:00.000Z");
+  keepScreenWords(
+    {
+      app: "com.example.browser",
+      appName: "Arc",
+      lines: ["Ancient lithium cathode chemistry review"],
+      title: "Archive Paper",
+    },
+    { dir: ARCHIVE, now: twoYearsAgo }
+  );
+
+  // Burst of 24 recent rows (> previous 16-row cap), with target in the oldest row of the burst.
+  const base = Date.parse("2026-12-20T09:00:00.000Z");
+  for (let i = 0; i < 24; i += 1) {
+    keepScreenWords(
+      {
+        app: "com.example.notes",
+        appName: "Notes",
+        lines: [
+          i === 0
+            ? "Burst target: lithium anode thermal runaway notes"
+            : `Ordinary sourdough recipe note number ${i}`,
+        ],
+        title: `Note ${i}`,
+      },
+      { dir: ARCHIVE, now: new Date(base + i * 60_000) }
+    );
+  }
+
+  const fakeEmbedder = {
+    embed: (texts: string[]) =>
+      Promise.resolve(
+        texts.map((t) =>
+          /battery|lithium|cathode|anode/i.test(t)
+            ? [0.98, 0.1, 0, 0]
+            : [0.1, 0.98, 0, 0]
+        )
+      ),
+    model: "test-multiyear-v1",
+  };
+
+  const ids = await searchScreenWordsSemantic("battery", {
+    deletions: NO_DELETIONS,
+    embedder: fakeEmbedder,
+    limit: 10,
+    readRows: readScreenWordRows,
+    transformRow: (row) => row,
+  });
+  // Both the 2-year-old row (id 1) and the 24th-from-newest burst row (id 2) must be found!
+  expect(ids).toContain(1);
+  expect(ids).toContain(2);
+  expect(ids).toHaveLength(2);
+
+  // Background incremental indexer stores lexical + vector entries for newly kept rows directly.
+  await indexScreenWordRowsInBackground(
+    [
+      {
+        app: "com.example.mail",
+        appName: "Mail",
+        at: "2026-12-21T10:00:00.000Z",
+        id: 26,
+        title: "Battery supplier",
+        words: "Cathode shipment confirmed",
+      },
+    ],
+    { embedder: fakeEmbedder }
+  );
+  const db = new Database(SCREEN_WORDS_SEARCH, { readonly: true });
+  try {
+    const vec = db
+      .query<{ id: number }, [number]>(
+        "select id from stint_vectors where id = ?"
+      )
+      .get(26);
+    expect(vec?.id).toBe(26);
+  } finally {
+    db.close();
+  }
 });

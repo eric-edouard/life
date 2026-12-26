@@ -62,6 +62,8 @@ const NOT_SETTING_ENV: Record<string, string> = {
   LIFE_EVENTKIT: "a process override for the EventKit tool",
   LIFE_LLAMA_SERVER: "a developer's local model server",
   LIFE_LLM: "a developer's model override for benches",
+  LIFE_LLM_MOCK_URL:
+    "a loopback mock LLM endpoint for tests and measured copies",
   LIFE_MACHINE_DIR: "a path override for a checkout or a test",
   LIFE_NOW: "the clock, for tests and replays",
   LIFE_OWNER_DATA_DIR: "a path override for a checkout or a copy",

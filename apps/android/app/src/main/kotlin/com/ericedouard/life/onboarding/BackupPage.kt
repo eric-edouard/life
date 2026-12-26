@@ -70,22 +70,6 @@ fun BackupPage(
         }
     }
 
-    if (isAtComputer) {
-        ComputerMomentPage(
-            app = app,
-            words = ComputerMomentWords(
-                title = "Keep a spare copy",
-                lead = BACKUP_LEAD,
-                doneTitle = "Backup is on",
-                doneLead = "The first copy is made tonight.\nSave the recovery key your computer shows.",
-            ),
-            stepId = "backup",
-            isLit = isLit,
-            leave = leave,
-        )
-        return
-    }
-
     val folders = offer?.folders.orEmpty()
     val folder = folders.firstOrNull { it.path == selectedPath } ?: folders.firstOrNull()
     val isOn = isKept || (isLit && !isSaving && failure == null)
@@ -132,48 +116,67 @@ fun BackupPage(
         }
     }
 
-    DayPage(
-        heading = if (isOn) "Backup is on" else "Keep a spare copy",
-        lead = if (isOn) doneLead else BACKUP_LEAD,
-        middle = {
-            if (!isOn && folder != null) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (folders.size > 1) {
-                        Column(Modifier.fillMaxWidth().selectableGroup()) {
-                            folders.forEach { option ->
-                                ChoiceRow(option.name, option.path == folder.path, isEnabled = !isSaving) {
-                                    selectedPath = option.path
+    DaySwap(id = isAtComputer, value = isAtComputer) { atComputer ->
+        if (atComputer) {
+            ComputerMomentPage(
+                app = app,
+                words = ComputerMomentWords(
+                    title = "Keep a spare copy",
+                    lead = BACKUP_LEAD,
+                    doneTitle = "Backup is on",
+                    doneLead = "The first copy is made tonight.\nSave the recovery key your computer shows.",
+                ),
+                stepId = "backup",
+                isLit = isLit,
+                leave = leave,
+                picture = { BackupPicture(isOn = it) },
+            )
+        } else {
+            DayPage(
+                heading = if (isOn) "Backup is on" else "Keep a spare copy",
+                lead = if (isOn) doneLead else BACKUP_LEAD,
+                picture = { BackupPicture(isOn = isOn) },
+                middle = {
+                    if (!isOn && folder != null) {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (folders.size > 1) {
+                                Column(Modifier.fillMaxWidth().selectableGroup()) {
+                                    folders.forEach { option ->
+                                        ChoiceRow(option.name, option.path == folder.path, isEnabled = !isSaving) {
+                                            selectedPath = option.path
+                                        }
+                                    }
                                 }
                             }
+                            val place = listOfNotNull(
+                                if (folders.size == 1) "In ${folder.name}" else null,
+                                folder.free,
+                            ).joinToString(", ")
+                            if (place.isNotEmpty()) QuietNote(place)
+                            failure?.let { BasicText(it, style = small(Brand.current.flag)) }
                         }
                     }
-                    val place = listOfNotNull(
-                        if (folders.size == 1) "In ${folder.name}" else null,
-                        folder.free,
-                    ).joinToString(", ")
-                    if (place.isNotEmpty()) QuietNote(place)
-                    failure?.let { BasicText(it, style = small(Brand.current.flag)) }
-                }
-            }
-        },
-        foot = {
-            when {
-                isOn -> Pill("Next", primary = true, Modifier.fillMaxWidth()) { leave(DayLeave.Next) }
-                folder != null -> {
-                    val label = when {
-                        isSaving -> "Starting…"
-                        failure == null -> "Keep a copy"
-                        else -> "Try again"
+                },
+                foot = {
+                    when {
+                        isOn -> Pill("Next", primary = true, Modifier.fillMaxWidth()) { leave(DayLeave.Next) }
+                        folder != null -> {
+                            val label = when {
+                                isSaving -> "Starting…"
+                                failure == null -> "Keep a copy"
+                                else -> "Try again"
+                            }
+                            Pill(label, primary = true, Modifier.fillMaxWidth()) { keep(folder) }
+                            Pill("Do it on my computer", primary = false, Modifier.fillMaxWidth()) {
+                                if (!isSaving) isAtComputer = true
+                            }
+                        }
+                        else -> DayWait("Looking for a place on your computer")
                     }
-                    Pill(label, primary = true, Modifier.fillMaxWidth()) { keep(folder) }
-                    Pill("Do it on my computer", primary = false, Modifier.fillMaxWidth()) {
-                        if (!isSaving) isAtComputer = true
-                    }
-                }
-                else -> DayWait("Looking for a place on your computer")
-            }
-        },
-    )
+                },
+            )
+        }
+    }
 }
 
 private const val BACKUP_LEAD = "It’s locked on your computer first.\nOnly you can open it."

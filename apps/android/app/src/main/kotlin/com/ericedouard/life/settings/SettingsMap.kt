@@ -353,15 +353,23 @@ object SettingsMap {
         return if (isOnPageAlone) SettingsOpening(path) else openingOf(setting)
     }
 
-    /** What a link to `settings/<raw>` opens (a page of the phone, an area, a section or a setting's key), its pages under
-     * it so back leads up; null when Life has none of that name, for Settings' home. */
-    fun openingOfLink(raw: String, view: SettingsView): SettingsOpening? {
+    /** Links that do not depend on Life's loaded `SettingsView` (matching iOS `SettingsLinks.swift`), so cold-start or
+     * offline deep links still open their destination instead of stopping on Settings home. */
+    fun openingOfStaticLink(raw: String): SettingsOpening? {
         if (raw == "computer/screen") return SettingsOpening(listOf(Area(SettingsArea.Computer), RememberedScreen))
         if (raw == "computer/updates") return SettingsOpening(listOf(Area(SettingsArea.Computer), Updates))
         if (raw == "privacy/hidden") return SettingsOpening(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Hidden)))
         PhonePage.entries.firstOrNull { it.id == raw }?.let { return SettingsOpening(listOf(Phone(it))) }
-        val place = place(raw, view) ?: return null
-        val over = place.setting?.let(view::setting)?.let(::openingOf) ?: return SettingsOpening(place.path)
+        return null
+    }
+
+    /** What a link to `settings/<raw>` opens (a page of the phone, an area, a section or a setting's key), its pages under
+     * it so back leads up; null when Life has none of that name, for Settings' home. */
+    fun openingOfLink(raw: String, view: SettingsView?): SettingsOpening? {
+        openingOfStaticLink(raw)?.let { return it }
+        val loaded = view ?: return null
+        val place = place(raw, loaded) ?: return null
+        val over = place.setting?.let(loaded::setting)?.let(::openingOf) ?: return SettingsOpening(place.path)
         return SettingsOpening(place.path + over.path, over.sheet)
     }
 }

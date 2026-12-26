@@ -10,6 +10,7 @@ import { cleanPhone, E164, invalidPhone, isBackupSet } from "./setup-steps.js";
 export const MAC_ONLY = new Map([
   ["full_disk_access", "Windows asks no permission to read his own files."],
   ["power", "On Windows, Always on is on the About you page."],
+  ["unlock", "Unlock from iPhone works with a Mac only."],
 ]);
 
 /** First-run pages on Windows in catalog order (`pair` follows `ai`; `address` and `agents` are outside-only). */

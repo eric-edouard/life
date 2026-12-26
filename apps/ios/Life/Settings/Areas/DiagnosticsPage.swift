@@ -29,6 +29,8 @@ struct DiagnosticsLook: View {
     let version: String
     var isChecking = false
     var isCopied = false
+    var diagnosis: ProviderDiagnosis?
+    var openDiagnosis: ((ProviderDiagnosis) -> Void)?
     let run: () -> Void
     let copy: () -> Void
     @Environment(\.dynamicTypeSize) private var size
@@ -46,6 +48,14 @@ struct DiagnosticsLook: View {
                 alignment: .leading, spacing: Metrics.Spacing.l
             ) {
                 ForEach(flagged + readings.filter { $0.mark.glyph != .flag }, id: \.title, content: reading)
+            }
+            if let diagnosis, let openDiagnosis {
+                ProviderFailureDiagnosisCard(
+                    diagnosis: diagnosis,
+                    showsAction: diagnosis.settingsSlug != "diagnostics",
+                    open: openDiagnosis
+                )
+                .padding(.top, Metrics.Spacing.l)
             }
             VStack(spacing: Metrics.Spacing.row) {
                 Button(isChecking ? "Checking each part" : "Run all checks", action: run)
@@ -176,12 +186,15 @@ private struct DiagnosticsLinkLine: View {
         var computer = DiagnosticsLink.up
         var pendant: DiagnosticsLink? = .up
         var isChecking = false
+        var diagnosis: ProviderDiagnosis?
 
         var body: some View {
             DiagnosticsLook(
                 readings: readings, isAllWell: isAllWell, computer: computer, pendant: pendant,
                 isPendantConnected: pendant == .up, version: "Build 1.0 (20260101.0900) · iOS 27.2",
-                isChecking: isChecking, run: { /* made up */  },
+                isChecking: isChecking, diagnosis: diagnosis,
+                openDiagnosis: diagnosis == nil ? nil : { _ in /* made up */ },
+                run: { /* made up */  },
                 copy: { /* made up */  }
             )
             .areaPreview()
@@ -190,6 +203,7 @@ private struct DiagnosticsLinkLine: View {
         static let broken: [(title: String, mark: StateMark)] = [
             ("Pendant connection", StateMark(glyph: .off, word: "Not connected")),
             ("Life answers", StateMark(glyph: .flag, word: "No answer")),
+            ("AI providers", StateMark(glyph: .flag, word: "Used up")),
             ("Uploads", StateMark(glyph: .flag, word: "Failing")),
         ]
     }
@@ -197,7 +211,13 @@ private struct DiagnosticsLinkLine: View {
     #Preview("Diagnostics: everything works") { DiagnosticsSample() }
     #Preview("Diagnostics: broken, dark") {
         DiagnosticsSample(
-            readings: DiagnosticsSample.broken, isAllWell: false, computer: .down, pendant: .resting
+            readings: DiagnosticsSample.broken, isAllWell: false, computer: .down, pendant: .resting,
+            diagnosis: ProviderDiagnosis(
+                summary: "Claude hit its usage limit. Switch to another AI account or check when it resets.",
+                settingsSlug: "ai-usage",
+                actionLabel: "Open AI usage",
+                source: .appleFoundationModel
+            )
         ).preferredColorScheme(.dark)
     }
     #Preview("Diagnostics: checking") { DiagnosticsSample(isAllWell: false, isChecking: true) }

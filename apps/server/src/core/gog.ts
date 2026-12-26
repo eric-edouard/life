@@ -278,38 +278,54 @@ const cachedGoogleAccountsSchema = z.object({
 });
 let latestAccounts: GoogleAccount[] | undefined;
 let latestAccountsRevision: string | undefined;
+let isCachePersisted = false;
 
 /**
  * The accounts gog holds under Life's OAuth client, each with whether its token still works and the scopes gog reports:
  * one read per 5 minutes, its answer also kept for the callers that can't wait (`latestGoogleAccounts`). A read that
- * fails is logged and reads as no accounts: a status read never throws.
+ * fails is logged and reads as no accounts: a status read never throws. Pass `{ persist: false }` from read-only paths
+ * that must not write `gog-accounts.json`.
  */
-export function readGoogleAccounts(run?: GogRunner): Promise<GoogleAccount[]> {
+export async function readGoogleAccounts(
+  run?: GogRunner,
+  options?: { persist?: boolean }
+): Promise<GoogleAccount[]> {
   const revision = readGoogleConsentRevision();
-  return cached(
+  const read = await cached(
     "gog accounts",
     ACCOUNTS_MS,
     async () => {
-      const read = await readAccountsNow(run);
+      const next = await readAccountsNow(run);
       if (revision === readGoogleConsentRevision()) {
-        latestAccounts = read;
+        latestAccounts = next;
         latestAccountsRevision = revision;
-        if (!isAccountsReadFailed) {
-          try {
-            writeJson(GOOGLE_ACCOUNTS_CACHE, { accounts: read, revision });
-          } catch (error) {
-            log("source.read", {
-              ...errorOf(error),
-              ok: false,
-              source: "google accounts cache",
-            });
-          }
-        }
+        isCachePersisted = false;
       }
-      return read;
+      return next;
     },
     revision
   );
+  if (
+    options?.persist !== false &&
+    !isCachePersisted &&
+    !isAccountsReadFailed &&
+    revision === readGoogleConsentRevision() &&
+    latestAccounts !== undefined &&
+    latestAccountsRevision === revision &&
+    gogKeyringPassword() !== undefined
+  ) {
+    isCachePersisted = true;
+    try {
+      writeJson(GOOGLE_ACCOUNTS_CACHE, { accounts: latestAccounts, revision });
+    } catch (error) {
+      log("source.read", {
+        ...errorOf(error),
+        ok: false,
+        source: "google accounts cache",
+      });
+    }
+  }
+  return read;
 }
 
 /** Accounts with refused grants, or null while a probe is inconclusive (retried in a minute). */

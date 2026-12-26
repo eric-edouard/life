@@ -715,6 +715,7 @@ def main():
         "publish_web_page",
         "read_agent_work",
         "read_connected_lives",
+        "read_current_situation",
         "read_hey_life_readiness",
         "read_hey_life_request_end",
         "read_next_calendar_event",

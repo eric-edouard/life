@@ -101,4 +101,26 @@ internal struct LoginItemTests {
         #expect(openButton.accessibilityPerformPress?() == true)
         #expect(openedLoginItems)
     }
+
+    @Test("unlock-daemon-and-login-item-approval-both-surface-simultaneously")
+    internal func bothLoginItemAndUnlockDaemonApprovalsRenderTogether() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: true)
+        let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
+        defer { supervisor.stop() }
+        supervisor.loginItemNeedsApproval = true
+        supervisor.unlockDaemonNeedsApproval = true
+        let hosting: NSHostingView<MenuBar> = .init(rootView: MenuBar.made(supervisor))
+        let window: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.menuWidth, height: 420),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+        await RenderedSetupHarness.pump(hosting)
+
+        let texts = RenderedSetupHarness.allVisibleText(in: hosting)
+        #expect(texts.contains { $0.contains("open at login") })
+        #expect(texts.contains { $0.contains("iPhone can unlock this Mac") })
+    }
 }

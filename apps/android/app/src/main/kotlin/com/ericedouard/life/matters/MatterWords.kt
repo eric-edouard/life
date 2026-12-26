@@ -16,6 +16,16 @@ import java.util.Locale
 
 val Matter.isClosed: Boolean get() = lifecycle == "closed"
 
+/** Scopes his instructions hold on for this matter (`InstructionSubject.swift`): its own scope (`matter:<id>`). */
+data class MatterInstructionSubject(val own: List<String>)
+
+val Matter.instructionSubject: MatterInstructionSubject?
+    get() = id.trim().takeIf { it.isNotEmpty() }?.let { MatterInstructionSubject(own = listOf("matter:$it")) }
+
+/** Matches iOS `MatterFullScreenView.moreMenuItems`: hidden when closed or without an own instruction target. */
+val Matter.showsInstructionsInMenu: Boolean
+    get() = !isClosed && instructionSubject?.own?.firstOrNull() != null
+
 /** Model-written headline when open; absent when closed or omitted by Life. */
 val Matter.headline: String? get() = if (isClosed) null else matterBriefing?.headline?.trim()?.ifEmpty { null }
 

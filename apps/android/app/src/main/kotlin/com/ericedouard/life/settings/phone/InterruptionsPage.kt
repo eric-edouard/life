@@ -38,9 +38,11 @@ import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.settings.AreaRows
+import com.ericedouard.life.settings.ChoiceSelector
 import com.ericedouard.life.settings.OwnWordsList
 import com.ericedouard.life.settings.PhonePage
 import com.ericedouard.life.settings.Said
+import com.ericedouard.life.settings.Setting
 import com.ericedouard.life.settings.SettingEditorOf
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsAsk
@@ -49,6 +51,7 @@ import com.ericedouard.life.settings.SettingsFrame
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsRow
+import com.ericedouard.life.settings.Standing
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.text
@@ -77,8 +80,26 @@ internal fun InterruptionsArea(app: App) {
             SettingsRow(app, SettingsPath.Phone(PhonePage.Permissions), "Notifications", "Off on this phone, so Life can’t notify you", isFlagged = true)
         }
         val setting = view.setting(SettingsMap.INTERRUPTION_LEVEL)
-        val level = setting?.let(app.store.settingsModel::shown)?.takeIf(setting::isKnown)?.text
-        setting?.let { SettingEditorOf(app, view, it, isNamed = false, hasAbout = false) }
+        val shown = setting?.let(app.store.settingsModel::shown)
+        val level = shown?.takeIf { setting.isKnown(it) }?.text
+        if (setting != null) {
+            val choices = setting.choices.orEmpty()
+            if (choices.isNotEmpty() && shown != null && setting.isKnown(shown)) {
+                ChoiceSelector(
+                    label = "When Life can interrupt you",
+                    choices = choices.map { it.value to it.label },
+                    selection = shown,
+                    isEnabled = app.thread.outOfReachSince == null,
+                ) { picked ->
+                    app.store.settingsModel.change(setting, picked)
+                }
+                Standing(app, view, setting)
+            } else {
+                SettingEditorOf(app, view, setting, isNamed = false, hasAbout = false)
+            }
+        } else {
+            Said(Setting.CANT_TELL)
+        }
         // The level as he found it: any other was picked on this visit.
         val found = rememberSaveable { level.orEmpty() }
         val day = yesterday?.let { DayPicture.of(it, level, isPicked = level.orEmpty() != found, hisClock()) { id -> instructions.view?.line(id)?.ownWords } }

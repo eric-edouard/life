@@ -311,9 +311,14 @@ enum class AnswerIcon(override val wire: String) : WireWord {
         val words: List<List<Long>>? = null,
         val conversation: String? = null,
         val before: Before? = null,
+        /** Recording + speaker label key (`<jobId> <speakerLabel>`) for excluding outlier clips on a mixed voice card. */
+        val voiceKey: String? = null,
     ) {
         @Serializable data class Audio(val jobId: String, val start: Double, val end: Double)
         @Serializable data class Before(val by: String? = null, val text: String)
+
+        /** Whether one of `voices` (their keys) says this clip. */
+        fun isOf(voices: Collection<String>): Boolean = voiceKey != null && voiceKey in voices
     }
 
     @Serializable data class VoiceGuess(val person: Party, val why: String? = null)

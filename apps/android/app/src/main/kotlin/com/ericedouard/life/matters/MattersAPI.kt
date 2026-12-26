@@ -3,6 +3,7 @@ package com.ericedouard.life.matters
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.WireInstant
+import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.failingAsLifeError
@@ -22,6 +23,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -84,11 +86,45 @@ private suspend fun LifeAPI.correctMatter(id: String, vararg correction: Pair<St
     /** Quiet annotations attached to this matter by enabled plugins. */
     val annotations: List<PluginAnnotation> = emptyList(),
 ) {
+    /** Full decoded cards carried in `requestsForOwner` (for matter-only checks not in the thread read). */
+    val requestCards: List<RequestForOwner> get() = requestsForOwner.mapNotNull { it.card }
+
     /** Model-written headline and open pieces (`matterBriefing`). */
     data class Briefing(val headline: String? = null, val parts: List<Part> = emptyList())
     data class Part(val title: String, val text: String = "", val date: String? = null)
 
-    @Serializable data class Request(val ref: String, val title: String? = null, val question: String? = null)
+    /** One open request on this matter; decodes the full [RequestForOwner] when present while tolerating minimal refs. */
+    @Serializable(with = RequestReader::class)
+    data class Request(
+        val ref: String,
+        val title: String? = null,
+        val question: String? = null,
+        val card: RequestForOwner? = null,
+    )
+
+    object RequestReader : KSerializer<Request> {
+        override val descriptor: SerialDescriptor = buildClassSerialDescriptor("life.MatterRequest")
+
+        override fun deserialize(decoder: Decoder): Request {
+            val element = (decoder as? JsonDecoder)?.decodeJsonElement()
+                ?: throw SerializationException("Expected JSON object for Matter.Request")
+            val o = element as? JsonObject
+                ?: throw SerializationException("Expected JSON object for Matter.Request")
+            val card = runCatching { wireJson.decodeFromJsonElement<RequestForOwner>(o) }.getOrNull()
+            val ref = card?.ref
+                ?: (o["ref"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                ?: throw SerializationException("Missing ref in Matter.Request")
+            val title = card?.title?.ifBlank { null }
+                ?: (o["title"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val question = card?.question?.ifBlank { null }
+                ?: (o["question"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            return Request(ref = ref, title = title, question = question, card = card)
+        }
+
+        override fun serialize(encoder: Encoder, value: Request) {
+            throw SerializationException("Read from Life, never written.")
+        }
+    }
 
     /** One thing that happened or is to do. `ending`: it is over. */
     @Serializable data class Step(
@@ -127,26 +163,19 @@ private suspend fun LifeAPI.correctMatter(id: String, vararg correction: Pair<St
         override fun deserialize(decoder: Decoder): Briefing? {
             val element = (decoder as? JsonDecoder)?.decodeJsonElement() ?: return null
             val o = element as? JsonObject ?: return null
-            val headline = if ("headline" in o && o["headline"] !is JsonNull) {
-                val p = o["headline"] as? JsonPrimitive ?: return null
-                if (!p.isString) return null
-                p.content.trim().ifEmpty { null }
-            } else null
-            val parts = if ("parts" in o && o["parts"] !is JsonNull) {
-                val arr = o["parts"] as? JsonArray ?: return null
-                arr.map { item ->
-                    val po = item as? JsonObject ?: return null
-                    val title = (po["title"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.ifEmpty { null } ?: return null
-                    val text = if ("text" in po && po["text"] !is JsonNull) {
-                        (po["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
-                    } else ""
-                    val date = if ("date" in po && po["date"] !is JsonNull) {
-                        val raw = (po["date"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim() ?: return null
-                        raw.takeIf { runCatching { LocalDate.parse(it) }.isSuccess }
-                    } else null
-                    Part(title = title, text = text, date = date)
-                }
-            } else emptyList()
+            val headline = (o["headline"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.ifEmpty { null }
+            val parts = (o["parts"] as? JsonArray)?.mapNotNull { item ->
+                val po = item as? JsonObject ?: return@mapNotNull null
+                val title = (po["title"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.ifEmpty { null }
+                    ?: return@mapNotNull null
+                val text = (po["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
+                val date = if ("date" in po && po["date"] !is JsonNull) {
+                    val raw = (po["date"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                        ?: return@mapNotNull null
+                    raw.takeIf { runCatching { LocalDate.parse(it) }.isSuccess }
+                } else null
+                Part(title = title, text = text, date = date)
+            } ?: emptyList()
             return if (headline == null && parts.isEmpty()) null else Briefing(headline = headline, parts = parts)
         }
 

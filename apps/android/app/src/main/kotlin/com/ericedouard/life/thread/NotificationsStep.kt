@@ -12,8 +12,6 @@ import com.ericedouard.life.onboarding.SetupStep
 import com.ericedouard.life.push.NO_PLAY_SERVICES
 import com.ericedouard.life.push.hasPlayServices
 import com.ericedouard.life.ui.Brand
-import com.ericedouard.life.ui.Panel
-import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 
 /** Notifications: Life's answers and reminders (`ToldStore`) and the cards it marks (`CardsTold`), by push; the computer's silence (`ReachStore`) and the pendant's alerts (`PendantAlerts`) with its sync alone. */
@@ -26,11 +24,6 @@ object NotificationsStep : SetupStep {
 
     @Composable override fun Content(app: App, leave: () -> Unit) {
         val brand = Brand.current
-        // Made up.
-        Panel {
-            BasicText("Life", style = heading(brand.ink))
-            BasicText("The table at Café Lumen is free at 19:30 on Friday.", style = small(brand.muted))
-        }
         if (!hasPlayServices(LocalContext.current)) BasicText(NO_PLAY_SERVICES, style = small(brand.muted))
         AskPermission(app.store.refusals, app.setup::refresh, Manifest.permission.POST_NOTIFICATIONS, allow = "Allow notifications", name = "notifications")
     }
