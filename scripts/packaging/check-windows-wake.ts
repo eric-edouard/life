@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -49,9 +50,11 @@ async function checkWindowsWake(exePath: string) {
   const port = String(probe.port);
   void probe.stop(true);
   const base = `http://127.0.0.1:${port}`;
+  const bunExe = join(appDir, "bun.exe");
+  const runtimeExe = existsSync(bunExe) ? bunExe : exe;
   const child = Bun.spawn(
     [
-      exe,
+      runtimeExe,
       `--config=${join(bundleDir, "bunfig.toml")}`,
       "--no-env-file",
       "--no-install",

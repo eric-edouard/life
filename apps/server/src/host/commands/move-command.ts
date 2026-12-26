@@ -68,9 +68,9 @@ export const buildMoveCommand = (slot: ExitSlot): Command => {
     }
   });
 
-  addSub(cmd, "resume", slot, () => {
+  addSub(cmd, "resume", slot, async () => {
     try {
-      const result = resumeMove();
+      const result = await resumeMove();
       printJson({ ok: true, ...result });
       return 0;
     } catch (error) {

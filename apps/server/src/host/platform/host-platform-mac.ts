@@ -281,6 +281,7 @@ export const MAC_HOST: HostPlatform = {
       : []),
     ...(host.agentService ? ([["agent-service"]] satisfies LifeCommand[]) : []),
   ],
+  bunExecutable: "bun",
   lifeExecutable: "life",
   windows: false,
   words: (text) => text,

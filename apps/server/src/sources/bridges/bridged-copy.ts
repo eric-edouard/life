@@ -1,6 +1,11 @@
+import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 
+import { z } from "zod";
+
 import { clock } from "../../core/clock";
+import { readJson, writeJson } from "../../core/files";
+import { digest } from "../../core/hash";
 import { log } from "../../core/log";
 import type { StoreShape } from "../../core/sqlite";
 import { openNativeStore } from "../../core/sqlite";
@@ -185,6 +190,34 @@ function archivedVersion(
 
 /** How many events one pass reads (the live copy's, and a backfill slice's): a first copy catches up a few passes in. */
 const SLICE = 5000;
+/** Overlap window kept before `cutoverTs` on a homeserver generation change so boundary events are deduped, never missed. */
+const CUTOVER_OVERLAP_MS = 5000;
+
+const bridgedGenSchema = z.object({
+  cutoverTs: z.number().nonnegative().optional(),
+  homeserverId: z.string(),
+});
+
+/**
+ * Deterministic fingerprint of the open Synapse database from its earliest published event (`stream_ordering <= published`).
+ * Returns `undefined` when no published event exists yet.
+ */
+export function homeserverIdOf(
+  hs: Database,
+  published: number
+): string | undefined {
+  if (published <= 0) {
+    return undefined;
+  }
+  const first = hs
+    .query<{ id: string; room: string; ts: number }, [number]>(
+      "select event_id as id, room_id as room, origin_server_ts as ts from events where stream_ordering <= ? order by stream_ordering asc limit 1"
+    )
+    .get(published);
+  return first
+    ? digest("sha256", `${first.id}\0${first.room}\0${first.ts}`, 32)
+    : undefined;
+}
 
 /**
  * Copies the bridge's new events from the homeserver into the archive, by its event number (`copied`): a message is its
@@ -233,11 +266,6 @@ function copyPass(
           "select max(stream_ordering) as n from events"
         )
         .get()?.n ?? 0;
-    if (after > newest) {
-      throw new Error(
-        `${bridge}: copied past the homeserver's newest event (${after} > ${newest}): was its database made again?`
-      );
-    }
     // Synapse allocates numbers before commit and publishes positions only through finished writes, so a later
     // room's event can show first: the cursor never passes the published one.
     const published =
@@ -245,7 +273,40 @@ function copyPass(
         .query<{ n: number | null }, []>(
           "select stream_id as n from stream_positions where stream_name = 'events' and instance_name = 'master'"
         )
-        .get()?.n ?? after;
+        .get()?.n ?? newest;
+    const hsId = homeserverIdOf(hs, published);
+    const genPath = archiveCheckpointPath(`${bridge}-gen`, dir);
+    const savedGen = (() => {
+      const raw = readJson<unknown>(genPath);
+      const parsed = raw === undefined ? null : bridgedGenSchema.safeParse(raw);
+      return parsed?.success === true ? parsed.data : undefined;
+    })();
+    if (hsId === undefined) {
+      if (newest === 0) {
+        return { chatRows: 0, messages: 0 };
+      }
+      if (after > newest) {
+        throw new Error(
+          `${bridge}: copied past the homeserver's newest event (${after} > ${newest}): was its database made again?`
+        );
+      }
+      return { chatRows: 0, messages: 0 };
+    }
+    const isGenerationChange =
+      savedGen === undefined ? after > newest : savedGen.homeserverId !== hsId;
+    if (!isGenerationChange && after > newest) {
+      throw new Error(
+        `${bridge}: copied past the homeserver's newest event (${after} > ${newest}): was its database made again?`
+      );
+    }
+    const cutoverTs = isGenerationChange
+      ? archive.maxMessageAt()
+      : savedGen?.cutoverTs;
+    const readAfter = isGenerationChange ? 0 : after;
+    const cutoff =
+      cutoverTs !== undefined && cutoverTs > 0
+        ? cutoverTs - CUTOVER_OVERLAP_MS
+        : undefined;
     const eventsIn = hs.query<MatrixEvent, [number, number, string]>(
       `${EVENTS} where e.stream_ordering > ? and e.stream_ordering <= ? and e.type in ${COPIED_TYPES}
          and e.rejection_reason is null and not e.outlier
@@ -274,11 +335,14 @@ function copyPass(
       senderName: (room: string, user: string) =>
         senderName.get(room, user)?.name ?? null,
     };
-    const rowsOf = (read: MatrixEvent[]) => {
+    const rowsOf = (read: MatrixEvent[], skipBefore?: number) => {
       const versions: BridgedVersion[] = [];
       const files: BridgedFiles[] = [];
       const chat = noChatRows();
       for (const e of read) {
+        if (skipBefore !== undefined && e.ts < skipBefore) {
+          continue;
+        }
         try {
           if (addChatRowOf(e, ctx, chat)) {
             continue;
@@ -301,25 +365,42 @@ function copyPass(
       }
       return { chat, files, versions };
     };
-    const events = eventsIn.all(after, published, bot);
-    const live = rowsOf(events);
-    const last = events.at(-1)?.stream;
+    const events = eventsIn.all(readAfter, published, bot);
+    const live = rowsOf(events, cutoff);
+    const last = isGenerationChange
+      ? events.length === SLICE
+        ? (events.at(-1)?.stream ?? published)
+        : published
+      : events.at(-1)?.stream;
     // One transaction: the versions, their chat rows and how far they were copied land together.
-    const copied = archive.commitPass(live, last);
+    const copied = archive.commitPass(live, last, {
+      dedupeAcrossGenerations: cutoverTs !== undefined,
+    });
+    if (isGenerationChange || savedGen === undefined) {
+      writeJson(genPath, {
+        homeserverId: hsId,
+        ...(cutoverTs !== undefined ? { cutoverTs } : {}),
+      });
+    }
     // The backfill writes chat rows only, on its own cursor, up to where the live copier stood when it started.
     const checkpoint = archiveCheckpointPath(`${bridge}-details`, dir);
-    const range = backfillRangeOf(checkpoint, last ?? after);
-    if (range) {
-      const slice = eventsIn.all(range.after, range.through, bot);
-      const { chat } = rowsOf(slice);
-      copied.chatRows += archive.appendChatRows(chat);
-      backfilledTo(
-        checkpoint,
-        slice.length === SLICE
-          ? (slice.at(-1)?.stream ?? range.through)
-          : range.through,
-        range.through
-      );
+    if (isGenerationChange) {
+      // Reset old homeserver stream_ordering numbers so backfill never replays or stalls against the previous server.
+      backfilledTo(checkpoint, last ?? published, last ?? published);
+    } else {
+      const range = backfillRangeOf(checkpoint, last ?? readAfter);
+      if (range) {
+        const slice = eventsIn.all(range.after, range.through, bot);
+        const { chat } = rowsOf(slice, cutoff);
+        copied.chatRows += archive.appendChatRows(chat);
+        backfilledTo(
+          checkpoint,
+          slice.length === SLICE
+            ? (slice.at(-1)?.stream ?? range.through)
+            : range.through,
+          range.through
+        );
+      }
     }
     return copied;
   }

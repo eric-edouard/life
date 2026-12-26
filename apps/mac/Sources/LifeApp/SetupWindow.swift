@@ -74,6 +74,9 @@ enum SetupWindow {
                 }
                 if !isOpen { showUnsavedKey(supervisor: supervisor) }
             }
+            setup.onPrepareMove = {
+                Keychain.backfillSyncedBackupKey()
+            }
             self.setup = setup
             if step == nil { setup.openPage(nil) }
         }

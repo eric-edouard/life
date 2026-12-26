@@ -51,6 +51,20 @@ export const SignupRequest = z.union([
 ]);
 export type SignupRequest = z.infer<typeof SignupRequest>;
 
+export const TransferRequest = z
+  .object({
+    accountUri: z.string().max(200),
+    epoch: z.number().int().min(0),
+    issuedAt: z.number().int().min(0),
+    name: AddressLabel,
+    nonce: z.string().min(16).max(64),
+    fromMacId: z.string().regex(/^[0-9a-f]{64}$/),
+    op: z.literal("transfer"),
+    signature: z.string().min(1).max(128),
+  })
+  .strict();
+export type TransferRequest = z.infer<typeof TransferRequest>;
+
 /** A Mac's request: anything else is refused before any rule runs. */
 export const MacRequest = z.union([
   z.object({ op: z.literal("challenge") }),
@@ -64,6 +78,8 @@ export const MacRequest = z.union([
     })
     .strict(),
   z.object({ domain: z.string().max(253), op: z.literal("own-domain") }),
+  TransferRequest,
+  z.object({ op: z.literal("transfer-cancel") }).strict(),
 ]);
 export type MacRequest = z.infer<typeof MacRequest>;
 
@@ -82,8 +98,15 @@ export type NameStatus = z.infer<typeof NameStatus>;
 export const RelayAnswer = z.union([
   z.object({ challenge: z.string() }).strict(),
   NameStatus,
-  z.object({ address: z.string(), name: z.string() }).strict(),
+  z
+    .object({
+      address: z.string(),
+      epoch: z.number().int().min(0).optional(),
+      name: z.string(),
+    })
+    .strict(),
   z.object({ domain: z.string() }).strict(),
+  z.object({ epoch: z.number().int().min(0) }).strict(),
   z.object({ error: z.string() }).strict(),
 ]);
 export type RelayAnswer = z.infer<typeof RelayAnswer>;

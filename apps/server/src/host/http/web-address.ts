@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { MacRequest } from "@life/web-relay/wire";
-import { AddressLabel, RelayAnswer } from "@life/web-relay/wire";
+import { AddressLabel } from "@life/web-relay/wire";
 import { crypto as acmeCrypto, Client, directory } from "acme-client";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -17,10 +17,8 @@ import { setSettings } from "../../core/settings";
 import { text } from "../connector/connector-http";
 import {
   acmeAnswers,
+  askWebRelay,
   macLinkAddress,
-  macLinkEndpoint,
-  RELAY,
-  WEB_RELAY_ID,
 } from "../connector/mac-link";
 import { recordOwnerChange } from "../health/owner-changes";
 import { writeConnectorOriginPolicy } from "../health/update-checks-policy";
@@ -61,9 +59,7 @@ const ACCOUNT_KEY = join(DIR, "account.key");
 const TLS_KEY = join(DIR, "tls.key");
 const CERT = join(DIR, "cert.pem");
 const STATE = join(DIR, "state.json");
-const SIGNUP_ALPN = [...Buffer.from("life/signup/1")];
 const HOUR_MS = 3_600_000;
-const ANSWER_BYTES = 16 * 1024;
 const CERT_SPOTTER = "https://api.certspotter.com/v1/issuances";
 const TRANSPARENCY_TIMEOUT_MS = 15_000;
 
@@ -104,24 +100,7 @@ async function readAccountUri(state: WebAddressState) {
 export async function askRelay(
   request: MacRequest
 ): Promise<ParsedRelayAnswer> {
-  const { EndpointAddr, EndpointId } = await import("@number0/iroh");
-  const endpoint = await macLinkEndpoint();
-  const connection = await endpoint.connect(
-    new EndpointAddr(EndpointId.fromString(WEB_RELAY_ID), RELAY),
-    SIGNUP_ALPN
-  );
-  try {
-    const { recv, send } = await connection.openBi();
-    await send.writeAll([...Buffer.from(JSON.stringify(request))]);
-    await send.finish();
-    return RelayAnswer.parse(
-      JSON.parse(
-        Buffer.from(await recv.readToEnd(ANSWER_BYTES)).toString("utf8")
-      )
-    );
-  } finally {
-    connection.close(0n, []);
-  }
+  return await askWebRelay(request);
 }
 
 /** What the phone needs to prove this install (an empty `POST /web-address/proof`), or the address once there is one. */
@@ -637,16 +616,124 @@ const watchTransparencyIfDue = async (priorFailure: unknown): Promise<void> => {
   }
 };
 
+const DEFINITIVE_TRANSFER_ERRORS = new Set([
+  "address retired",
+  "invalid transfer signature",
+  "malformed request",
+  "no transferable address",
+  "transfer cancelled or superseded",
+  "transfer voucher already used",
+  "transfer voucher expired",
+]);
+
+/**
+ * Claims a pending signed relay transfer voucher restored from an encrypted move snapshot.
+ * Falls back gracefully if talking to an older relay that replies `malformed request`.
+ */
+export async function claimPendingTransfer(
+  ask: (request: MacRequest) => Promise<ParsedRelayAnswer> = askRelay
+): Promise<{ address?: string; fallback?: boolean; refused?: string }> {
+  const state = readWebAddressState();
+  const voucher = state.pendingTransfer;
+  if (voucher === undefined) {
+    return {};
+  }
+  const accountUri = await readAccountUri(state);
+  const answer = await ask({
+    accountUri,
+    epoch: voucher.epoch,
+    fromMacId: voucher.fromMacId,
+    issuedAt: voucher.issuedAt,
+    name: voucher.name,
+    nonce: voucher.nonce,
+    op: "transfer",
+    signature: voucher.signature,
+  });
+  if ("address" in answer && typeof answer.address === "string") {
+    const current = readWebAddressState();
+    const transferEpoch =
+      "epoch" in answer && typeof answer.epoch === "number"
+        ? answer.epoch
+        : voucher.epoch + 1;
+    writeState({
+      ...current,
+      address: answer.address,
+      ...(voucher.domain !== undefined ? { domain: voucher.domain } : {}),
+      ...(voucher.domainSince !== undefined
+        ? { domainSince: voucher.domainSince }
+        : {}),
+      ...(voucher.isRandomPick !== undefined
+        ? { isRandomPick: voucher.isRandomPick }
+        : {}),
+      ...(voucher.originalAddress !== undefined
+        ? { originalAddress: voucher.originalAddress }
+        : {}),
+      ...(voucher.pick !== undefined ? { pick: voucher.pick } : {}),
+      pendingTransfer: undefined,
+      refused: undefined,
+      transferEpoch,
+    });
+    takeAsOrigin(
+      `https://${answer.address}`,
+      current.address !== undefined ? `https://${current.address}` : undefined
+    );
+    try {
+      await renew();
+    } catch (error) {
+      log("run.error", {
+        ...errorOf(error),
+        step: "web-address.transfer.renew",
+      });
+    }
+    return { address: answer.address };
+  }
+  const error = relayErrorTextOf(
+    "error" in answer ? answer.error : undefined,
+    "refused"
+  );
+  if (error === "malformed request") {
+    // Older relay unaware of `transfer`: drop voucher quietly so normal phone-proof signup proceeds.
+    writeState({ ...readWebAddressState(), pendingTransfer: undefined });
+    return { fallback: true };
+  }
+  if (DEFINITIVE_TRANSFER_ERRORS.has(error)) {
+    writeState({
+      ...readWebAddressState(),
+      pendingTransfer: undefined,
+      refused: error,
+    });
+    return { refused: error };
+  }
+  return { refused: error };
+}
+
+const claimTransferIfDue = async (): Promise<unknown> => {
+  const state = readWebAddressState();
+  if (state.pendingTransfer === undefined) {
+    return undefined;
+  }
+  try {
+    await claimPendingTransfer();
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+};
+
 export async function hourly(isBeforeBoundary = isBeforeWriteBoundary) {
   // An update may still put the previous app back: this check writes settings, so it waits for its next turn.
   if (isBeforeBoundary()) {
     return;
   }
   const initial = readWebAddressState();
-  if (initial.address === undefined && initial.pick === undefined) {
+  if (
+    initial.address === undefined &&
+    initial.pick === undefined &&
+    initial.pendingTransfer === undefined
+  ) {
     nameToAsk();
   }
-  let failure = await signUpIfDue();
+  let failure = (await claimTransferIfDue()) ?? (await signUpIfDue());
   const { address } = readWebAddressState();
   if (address !== undefined) {
     const pending = readWebAddressState().pendingName;

@@ -263,6 +263,12 @@ struct MoveStep: View {
                         Task { await trySyncedKeychainUnlockIfReady(force: true) }
                     }
                 }
+                if let notice = setup.moveKeychainNotice {
+                    Text(notice)
+                        .font(Brand.sans(Brand.FontSize.small))
+                        .foregroundStyle(Brand.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
@@ -287,6 +293,10 @@ struct MoveStep: View {
         let keys = Keychain.readSyncedBackupKeys()
         if let first = keys.first, !first.isEmpty {
             setup.moveKey = first
+            setup.moveKeychainNotice = nil
+        } else if force {
+            setup.moveKeychainNotice =
+                "No Life backup key was found in iCloud Keychain. Paste your recovery key above, or check that iCloud Keychain is turned on in System Settings."
         }
     }
 }

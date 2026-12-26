@@ -4,10 +4,10 @@ import { dirname } from "node:path";
 import { z } from "zod";
 
 import { forgetRingingPhone } from "../../agent-service-reads/reminder-ringing";
-import { clock, DAY } from "../../core/clock";
+import { clock, DAY, MIN } from "../../core/clock";
 import { withSyncLock } from "../../core/lock";
 import { notDone } from "../../core/refused";
-import { SECRETS, writeSecret } from "../../core/secret";
+import { SECRETS, writePrivate, writeSecret } from "../../core/secret";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { recordOwnerChange } from "../health/owner-changes";
 
@@ -60,11 +60,68 @@ export type Stored = z.infer<typeof Stored>;
 export const REFRESH_MS = 90 * DAY;
 /** How many wrong codes end the one waiting. */
 export const PAIRING_TRIES = 5;
+/** Max unauthenticated `/oauth2/register` pending entries persisted across gateway restarts. */
+export const MAX_PENDING_CLIENTS = 20;
+/** Short TTL for persisted pending `/oauth2/register` entries (DoS-bounded). */
+export const PENDING_CLIENT_TTL_MS = 15 * MIN;
+/** Separate capped file for pending `/oauth2/register` entries; never contends on `oauth.lock` and never enters exports. */
+export const PENDING_OAUTH_PATH = SECRETS.oauthPending;
 
-export const readOAuthState = (): Stored =>
-  existsSync(SECRETS.oauth)
-    ? Stored.parse(JSON.parse(readFileSync(SECRETS.oauth, "utf8")))
+export const MoveOAuthHandoff = z.object({
+  clients: z.record(
+    z.string(),
+    z.object({
+      name: z.string(),
+      redirects: z.array(z.string()),
+    })
+  ),
+  refresh: z.record(
+    z.string(),
+    z.object({
+      agent: z.string().optional(),
+      client: z.string(),
+      expires: z.number(),
+      uses: z.number().optional(),
+    })
+  ),
+});
+export type MoveOAuthHandoff = z.infer<typeof MoveOAuthHandoff>;
+
+const PendingStore = z.record(
+  z.string(),
+  z.object({
+    expires: z.number(),
+    name: z.string(),
+    redirects: z.array(z.string()),
+  })
+);
+type PendingStore = z.infer<typeof PendingStore>;
+
+const readOAuthStateAt = (oauthPath: string): Stored =>
+  existsSync(oauthPath)
+    ? Stored.parse(JSON.parse(readFileSync(oauthPath, "utf8")))
     : { clients: {}, refresh: {} };
+
+export const readOAuthState = (): Stored => readOAuthStateAt(SECRETS.oauth);
+
+function withOAuthStateAt<T>(
+  oauthPath: string,
+  change: (s: Stored) => { next?: Stored; result: T }
+): T {
+  mkdirSync(dirname(oauthPath), { mode: 0o700, recursive: true });
+  return withSyncLock(`${oauthPath}.lock`, () => {
+    const { next, result } = change(readOAuthStateAt(oauthPath));
+    if (next) {
+      const text = `${JSON.stringify(next, null, 2)}\n`;
+      if (oauthPath === SECRETS.oauth) {
+        writeSecret("oauth", text);
+      } else {
+        writePrivate(oauthPath, text);
+      }
+    }
+    return result;
+  });
+}
 
 /**
  * Runs `change` against the live on-disk OAuth state under a sibling cross-process lock, writing only when `next` is
@@ -73,13 +130,184 @@ export const readOAuthState = (): Stored =>
 export function withOAuthState<T>(
   change: (s: Stored) => { next?: Stored; result: T }
 ): T {
-  mkdirSync(dirname(SECRETS.oauth), { mode: 0o700, recursive: true });
-  return withSyncLock(`${SECRETS.oauth}.lock`, () => {
-    const { next, result } = change(readOAuthState());
-    if (next) {
-      writeSecret("oauth", `${JSON.stringify(next, null, 2)}\n`);
+  return withOAuthStateAt(SECRETS.oauth, change);
+}
+
+const isProbeClient = (clientId: string, client?: { name?: string }): boolean =>
+  clientId.startsWith("probe") ||
+  client?.name?.toLowerCase() === "probe" ||
+  client?.name?.toLowerCase().startsWith("life-probe") === true;
+
+/**
+ * Extracts authorized non-phone, non-probe OAuth clients and live refresh hashes for the encrypted move-only handoff.
+ * Never exports signing keys, pairing codes, phone trust, or `phoneIds`.
+ */
+export function exportMoveOAuthHandoff(
+  now = clock().getTime(),
+  oauthPath = SECRETS.oauth
+): MoveOAuthHandoff {
+  const s = readOAuthStateAt(oauthPath);
+  const clients: MoveOAuthHandoff["clients"] = {};
+  for (const [id, c] of Object.entries(s.clients)) {
+    if (isPhoneClient(s, id) || isProbeClient(id, c)) {
+      continue;
     }
-    return result;
+    clients[id] = { name: c.name, redirects: [...c.redirects] };
+  }
+  const refresh: MoveOAuthHandoff["refresh"] = {};
+  for (const [hash, r] of Object.entries(s.refresh)) {
+    if (r.expires < now || (r.uses ?? 0) >= 2) {
+      continue;
+    }
+    if (
+      isPhoneClient(s, r.client) ||
+      isProbeClient(r.client, s.clients[r.client])
+    ) {
+      continue;
+    }
+    refresh[hash] = {
+      ...(r.agent !== undefined ? { agent: r.agent } : {}),
+      client: r.client,
+      expires: r.expires,
+      ...(r.uses !== undefined ? { uses: r.uses } : {}),
+    };
+  }
+  return { clients, refresh };
+}
+
+/**
+ * Merges non-phone OAuth clients and active refresh hashes from an encrypted move-only handoff into destination
+ * `oauth-store` via its locked writer, preserving destination signing `key`, `phoneIds`, and phone trust untouched.
+ */
+export function mergeMoveOAuthHandoff(
+  handoff: MoveOAuthHandoff,
+  now = clock().getTime(),
+  oauthPath = SECRETS.oauth
+): { clientsMerged: number; refreshMerged: number } {
+  return withOAuthStateAt(oauthPath, (s) => {
+    const nextClients = { ...s.clients };
+    let clientsMerged = 0;
+    for (const [id, c] of Object.entries(handoff.clients)) {
+      if (isPhoneClient(s, id) || isProbeClient(id, c)) {
+        continue;
+      }
+      if (!(id in nextClients)) {
+        nextClients[id] = { name: c.name, redirects: [...c.redirects] };
+        clientsMerged += 1;
+      }
+    }
+    const nextRefresh = { ...s.refresh };
+    let refreshMerged = 0;
+    for (const [hash, r] of Object.entries(handoff.refresh)) {
+      if (r.expires < now || (r.uses ?? 0) >= 2) {
+        continue;
+      }
+      if (
+        isPhoneClient(s, r.client) ||
+        isProbeClient(
+          r.client,
+          handoff.clients[r.client] ?? s.clients[r.client]
+        )
+      ) {
+        continue;
+      }
+      if (!(hash in nextRefresh)) {
+        nextRefresh[hash] = {
+          ...(r.agent !== undefined ? { agent: r.agent } : {}),
+          client: r.client,
+          expires: r.expires,
+          ...(r.uses !== undefined ? { uses: r.uses } : {}),
+        };
+        refreshMerged += 1;
+      }
+    }
+    if (clientsMerged === 0 && refreshMerged === 0) {
+      return { result: { clientsMerged: 0, refreshMerged: 0 } };
+    }
+    return {
+      next: {
+        ...s,
+        clients: nextClients,
+        refresh: nextRefresh,
+      },
+      result: { clientsMerged, refreshMerged },
+    };
+  });
+}
+
+function readPendingRaw(path: string): PendingStore {
+  if (!existsSync(path)) {
+    return {};
+  }
+  try {
+    return PendingStore.parse(JSON.parse(readFileSync(path, "utf8")));
+  } catch {
+    return {};
+  }
+}
+
+/** Reads unexpired pending `/oauth2/register` clients from the dedicated capped file. */
+export function readPendingOAuthClients(
+  now = clock().getTime(),
+  path = PENDING_OAUTH_PATH
+): Record<string, { name: string; redirects: string[] }> {
+  const raw = readPendingRaw(path);
+  const live: Record<string, { name: string; redirects: string[] }> = {};
+  for (const [id, entry] of Object.entries(raw)) {
+    if (entry.expires >= now) {
+      live[id] = { name: entry.name, redirects: entry.redirects };
+    }
+  }
+  return live;
+}
+
+/**
+ * Persists one pending `/oauth2/register` client under its own lock (`${path}.lock`, never `oauth.lock`),
+ * pruning expired entries and capping at `MAX_PENDING_CLIENTS` (oldest evicted first).
+ */
+export function savePendingOAuthClient(
+  id: string,
+  client: { name: string; redirects: string[] },
+  now = clock().getTime(),
+  path = PENDING_OAUTH_PATH
+): void {
+  mkdirSync(dirname(path), { mode: 0o700, recursive: true });
+  withSyncLock(`${path}.lock`, () => {
+    const raw = readPendingRaw(path);
+    const liveEntries = Object.entries(raw).filter(
+      ([key, entry]) => key !== id && entry.expires >= now
+    );
+    liveEntries.push([
+      id,
+      {
+        expires: now + PENDING_CLIENT_TTL_MS,
+        name: client.name,
+        redirects: [...client.redirects],
+      },
+    ]);
+    const capped = liveEntries.slice(-MAX_PENDING_CLIENTS);
+    writePrivate(
+      path,
+      `${JSON.stringify(Object.fromEntries(capped), null, 2)}\n`
+    );
+  });
+}
+
+/** Removes a paired or spent pending `/oauth2/register` client under its own lock. */
+export function deletePendingOAuthClient(
+  id: string,
+  path = PENDING_OAUTH_PATH
+): void {
+  if (!existsSync(path)) {
+    return;
+  }
+  withSyncLock(`${path}.lock`, () => {
+    const raw = readPendingRaw(path);
+    if (!(id in raw)) {
+      return;
+    }
+    const { [id]: _, ...rest } = raw;
+    writePrivate(path, `${JSON.stringify(rest, null, 2)}\n`);
   });
 }
 

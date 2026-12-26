@@ -294,9 +294,10 @@ export const canRunVoiceServerOf = (
 
 /**
  * Separate-process launch specification for the bundled voice server (`Resources/voice-server/index.js` on macOS,
- * `resources/voice-server/index.js` on Windows): runs via the shared compiled `life` executable under `BUN_BE_BUN=1`
- * with isolated `--config=<bundle>/bunfig.toml --no-env-file --no-install` flags so hostile `.env`/`bunfig.toml` files
- * in `cwd` are never loaded and neither platform ships a duplicate ~160 MiB Bun runtime.
+ * `resources/voice-server/index.js` on Windows): runs via the bundled `bun` runtime (`Helpers/bun` / `bun.exe`),
+ * falling back to `life` / `life.exe` under `BUN_BE_BUN=1` only on off-Windows cross-builds that omit `bun.exe`.
+ * Isolated `--config=<bundle>/bunfig.toml --no-env-file --no-install` flags ensure hostile `.env`/`bunfig.toml`
+ * files in `cwd` are never loaded.
  */
 export function voiceServerLaunchOf(
   at: VoicePaths,
@@ -304,15 +305,17 @@ export function voiceServerLaunchOf(
   extraArgs: string[],
   env: Record<string, string>
 ): VoiceLaunch {
-  const binary = join(at.helpers, hostPlatformFor(windows).lifeExecutable);
   const bundleDir = join(at.resources, "voice-server");
   const bundleEntry = join(bundleDir, "index.js");
+  const platform = hostPlatformFor(windows);
+  const bunPath = join(at.helpers, platform.bunExecutable);
+  const lifePath = join(at.helpers, platform.lifeExecutable);
   // Dev checkout fallback (`bun life move prepare|restore`, `bun life voice export|import`):
   // `dirname(process.execPath)` is Bun's bin dir, not `Contents/Helpers/life`.
   if (
     !IS_COMPILED_HELPER &&
     at.helpers === dirname(process.execPath) &&
-    !(existsSync(binary) && existsSync(bundleEntry))
+    !existsSync(bundleEntry)
   ) {
     const devEntry = join(
       LIFE_CODE_DIR,
@@ -329,6 +332,7 @@ export function voiceServerLaunchOf(
       };
     }
   }
+  const useLifeFallback = !isThere(bunPath) && isThere(lifePath);
   return {
     args: [
       `--config=${join(bundleDir, "bunfig.toml")}`,
@@ -337,8 +341,8 @@ export function voiceServerLaunchOf(
       bundleEntry,
       ...extraArgs,
     ],
-    binary,
-    env: { ...env, BUN_BE_BUN: "1" },
+    binary: useLifeFallback ? lifePath : bunPath,
+    env: useLifeFallback ? { ...env, BUN_BE_BUN: "1" } : { ...env },
   };
 }
 

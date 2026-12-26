@@ -312,7 +312,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $app = Join-Path $env:LOCALAPPDATA 'LifeApp/current'
           $guard = Join-Path $app 'resources/apps/server/src/agent-service/runtimes/send-guard-hook.js'
+          $guardConfig = Join-Path $app 'resources/apps/server/src/agent-service/runtimes/send-guard-bunfig.toml'
           if (!(Test-Path $guard)) { throw 'Installed Life has no send guard' }
+          if (!(Test-Path $guardConfig)) { throw 'Installed Life has no send guard config' }
           $t3 = Join-Path $env:RUNNER_TEMP 't3-hooks'
           $patch = (Resolve-Path 'scripts/packaging/embedded-t3-patches/0004-tool-hooks.patch').Path
           New-Item -ItemType Directory -Force -Path $t3 | Out-Null
@@ -323,14 +325,15 @@ jobs:
           $env:T3_RUNNER_DIR = Join-Path $env:RUNNER_TEMP 't3-runner'
           New-Item -ItemType Directory -Force -Path $env:T3_RUNNER_DIR | Out-Null
           $env:NODE_EXE = (Get-Command node).Source
-          $env:HOOK_PROGRAM = Join-Path $app 'life.exe'
-          # What T3 runs its hooks with: its environment's BUN_BE_BUN, so the packaged life.exe runs the guard's script.
+          $bunExe = Join-Path $app 'bun.exe'
+          $env:HOOK_PROGRAM = if (Test-Path $bunExe) { $bunExe } else { Join-Path $app 'life.exe' }
+          $env:HOOK_CONFIG = $guardConfig
           $env:BUN_BE_BUN = '1'
           $env:LIFE_SEND_FACTS = '{}'
           # T3's Codex hook command for a guard script, as T3 builds it on Windows.
           function CommandFor([string]$script) {
             $env:HOOK_SCRIPT = $script
-            $line = bun -e 'const hooks = require(process.env.T3_HOOKS); const argv = [process.env.HOOK_PROGRAM, process.env.HOOK_SCRIPT]; const config = hooks.codexToolHooksConfig({ node: process.env.NODE_EXE, threadId: `thread-proof`, hooks: [{ argv, event: `preToolUse` }, { argv, event: `postToolUse` }], windows: true, runnerDir: process.env.T3_RUNNER_DIR, systemRoot: process.env.SystemRoot }); console.log(config.hooks.PreToolUse[0].hooks[0].command)'
+            $line = bun -e 'const hooks = require(process.env.T3_HOOKS); const argv = [process.env.HOOK_PROGRAM, `--config=${process.env.HOOK_CONFIG}`, `--no-env-file`, `--no-install`, process.env.HOOK_SCRIPT]; const config = hooks.codexToolHooksConfig({ node: process.env.NODE_EXE, threadId: `thread-proof`, hooks: [{ argv, event: `preToolUse` }, { argv, event: `postToolUse` }], windows: true, runnerDir: process.env.T3_RUNNER_DIR, systemRoot: process.env.SystemRoot }); console.log(config.hooks.PreToolUse[0].hooks[0].command)'
             if ($LASTEXITCODE -ne 0) { throw 'Cannot build T3 tool hook command' }
             return ([string]$line).Trim()
           }

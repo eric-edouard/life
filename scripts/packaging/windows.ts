@@ -32,7 +32,7 @@ import {
 import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { parseScriptArgs } from "../shared/script-cli";
 import { copyGoogleClient } from "./google-client";
-import { buildResources, COMPILE_FLAGS } from "./helper";
+import { buildResources, COMPILE_FLAGS, NATIVE_COMPILE_FLAGS } from "./helper";
 import { smokeProjectTools, stageProjectTools } from "./project-tools";
 import { REPORTING_FLAGS } from "./reporting-flags";
 import { writeRollbackShape } from "./rollback-shape";
@@ -388,7 +388,7 @@ async function compileLifeExe(version: string) {
     [
       "bun",
       "build",
-      ...COMPILE_FLAGS,
+      ...(isWindows ? NATIVE_COMPILE_FLAGS : COMPILE_FLAGS),
       ...REPORTING_FLAGS,
       join(ROOT, "apps", "server", "src", "agent-service", "life-entry.ts"),
       join(ROOT, "apps", "server", "src", "host", "search", "search-worker.ts"),
@@ -490,6 +490,32 @@ async function repackFromNupkg(version: string, fromNupkg: string) {
   );
   await rm(join(APP, "sq.version"), { force: true });
   await compileLifeExe(version);
+  await Promise.all([
+    process.platform === "win32"
+      ? copyFile(process.execPath, join(APP, "bun.exe"))
+      : Promise.resolve(),
+    copyFile(
+      join(
+        ROOT,
+        "apps",
+        "server",
+        "src",
+        "agent-service",
+        "runtimes",
+        "send-guard-bunfig.toml"
+      ),
+      join(
+        APP,
+        "resources",
+        "apps",
+        "server",
+        "src",
+        "agent-service",
+        "runtimes",
+        "send-guard-bunfig.toml"
+      )
+    ),
+  ]);
   const shape = writeRollbackShape(join(APP, "resources"));
   await packReleases(version, shape, true);
 }
@@ -564,6 +590,7 @@ async function build(version: string) {
     })(),
     ...(isWindows
       ? [
+          copyFile(process.execPath, join(APP, "bun.exe")),
           stageScreen(APP),
           stageWindowsSynapse(APP, TAR),
           stageWindowsBridges(APP, join(OUT, "bridge-tools"), unpackArchive),
@@ -576,7 +603,7 @@ async function build(version: string) {
     const dir = join(APP, "t3");
     await stageProjectTools(dir, true);
     if (isWindows) {
-      await smokeProjectTools(dir, join(APP, "life.exe"));
+      await smokeProjectTools(dir, join(APP, "bun.exe"));
     }
   }
   await packReleases(version, shape);

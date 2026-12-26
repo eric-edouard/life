@@ -228,7 +228,7 @@ public final class Supervisor {
             refreshTask = task
             await task.value
             guard refreshTask == task else { return }
-            if hasPendingRefresh, !isStopped, !isAsleep { continue }
+            if hasPendingRefresh, !isStopped, !isAsleep, !isMovePaused { continue }
             refreshTask = nil
             isReading = false
             resumeRefreshWaiters()
@@ -253,7 +253,7 @@ public final class Supervisor {
     private func runRefreshLoop() async {
         while true {
             hasPendingRefresh = false
-            guard !Task.isCancelled, !isStopped, !isAsleep else { return }
+            guard !Task.isCancelled, !isStopped, !isAsleep, !isMovePaused else { return }
             let current = generation
             if !admitted {
                 if startGatewayBeforeAdmission {
@@ -504,6 +504,7 @@ public final class Supervisor {
     public func pauseForMove() {
         isMovePaused = true
         generation += 1
+        cancelInFlightRefresh()
         recovery?.cancel(); recovery = nil
         voiceRefresh?.cancel(); voiceRefresh = nil
         timer?.invalidate(); timer = nil
