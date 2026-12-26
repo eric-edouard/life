@@ -10,7 +10,6 @@ use std::ptr::null_mut;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use windows::core::{BOOL, GUID, HRESULT, PCSTR, PCWSTR, PWSTR, w};
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HMODULE, HWND, LPARAM, LRESULT, POINT, RECT, S_OK, WPARAM};
 use windows::Win32::Graphics::Gdi::{CreateSolidBrush, DeleteObject};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize};
@@ -24,8 +23,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SW_SHOW, SW_SHOWNORMAL, SendMessageW, SetForegroundWindow, SetWindowLongPtrW, ShowWindow, SystemParametersInfoW,
     TranslateMessage, WM_COPYDATA, WM_DESTROY, WM_GETMINMAXINFO, WM_SIZE, WNDCLASSW, WS_OVERLAPPEDWINDOW,
 };
+use windows::core::{BOOL, GUID, HRESULT, PCSTR, PCWSTR, PWSTR, w};
 
-use crate::rules::{LoopbackUrl, compare_version_dirs, is_external_web_url, is_same_loopback_origin, parse_loopback_url};
+use crate::rules::{
+    LoopbackUrl, compare_version_dirs, is_external_web_url, is_same_loopback_origin, parse_loopback_url,
+};
 
 const WINDOW_CLASS: PCWSTR = w!("LifeOverviewWindowClass");
 const WINDOW_TITLE: PCWSTR = w!("Life");
@@ -113,48 +115,48 @@ struct ICoreWebView2ControllerVtbl {
 /// Exact `ICoreWebView2Vtbl` layout from Microsoft `WebView2.h` (slots 0..=44).
 #[repr(C)]
 struct ICoreWebView2Vtbl {
-    base: IUnknownVtbl, // 0..=2
-    get_settings: *const c_void, // 3
-    get_source: *const c_void, // 4
+    base: IUnknownVtbl,                                                  // 0..=2
+    get_settings: *const c_void,                                         // 3
+    get_source: *const c_void,                                           // 4
     navigate: unsafe extern "system" fn(*mut c_void, PCWSTR) -> HRESULT, // 5
-    navigate_to_string: *const c_void, // 6
+    navigate_to_string: *const c_void,                                   // 6
     add_navigation_starting: unsafe extern "system" fn(*mut c_void, *mut c_void, *mut i64) -> HRESULT, // 7
-    remove_navigation_starting: *const c_void, // 8
-    add_content_loading: *const c_void, // 9
-    remove_content_loading: *const c_void, // 10
-    add_source_changed: *const c_void, // 11
-    remove_source_changed: *const c_void, // 12
-    add_history_changed: *const c_void, // 13
-    remove_history_changed: *const c_void, // 14
-    add_navigation_completed: *const c_void, // 15
-    remove_navigation_completed: *const c_void, // 16
-    add_frame_navigation_starting: *const c_void, // 17
-    remove_frame_navigation_starting: *const c_void, // 18
-    add_frame_navigation_completed: *const c_void, // 19
-    remove_frame_navigation_completed: *const c_void, // 20
-    add_script_dialog_opening: *const c_void, // 21
-    remove_script_dialog_opening: *const c_void, // 22
-    add_permission_requested: *const c_void, // 23
-    remove_permission_requested: *const c_void, // 24
-    add_process_failed: *const c_void, // 25
-    remove_process_failed: *const c_void, // 26
-    add_script_to_execute_on_document_created: *const c_void, // 27
-    remove_script_to_execute_on_document_created: *const c_void, // 28
-    execute_script: *const c_void, // 29
-    capture_preview: *const c_void, // 30
-    reload: *const c_void, // 31
-    post_web_message_as_json: *const c_void, // 32
-    post_web_message_as_string: *const c_void, // 33
-    add_web_message_received: *const c_void, // 34
-    remove_web_message_received: *const c_void, // 35
-    call_dev_tools_protocol_method: *const c_void, // 36
-    get_browser_process_id: *const c_void, // 37
-    get_can_go_back: *const c_void, // 38
-    get_can_go_forward: *const c_void, // 39
-    go_back: *const c_void, // 40
-    go_forward: *const c_void, // 41
-    get_dev_tools_protocol_event_receiver: *const c_void, // 42
-    stop: *const c_void, // 43
+    remove_navigation_starting: *const c_void,                           // 8
+    add_content_loading: *const c_void,                                  // 9
+    remove_content_loading: *const c_void,                               // 10
+    add_source_changed: *const c_void,                                   // 11
+    remove_source_changed: *const c_void,                                // 12
+    add_history_changed: *const c_void,                                  // 13
+    remove_history_changed: *const c_void,                               // 14
+    add_navigation_completed: *const c_void,                             // 15
+    remove_navigation_completed: *const c_void,                          // 16
+    add_frame_navigation_starting: *const c_void,                        // 17
+    remove_frame_navigation_starting: *const c_void,                     // 18
+    add_frame_navigation_completed: *const c_void,                       // 19
+    remove_frame_navigation_completed: *const c_void,                    // 20
+    add_script_dialog_opening: *const c_void,                            // 21
+    remove_script_dialog_opening: *const c_void,                         // 22
+    add_permission_requested: *const c_void,                             // 23
+    remove_permission_requested: *const c_void,                          // 24
+    add_process_failed: *const c_void,                                   // 25
+    remove_process_failed: *const c_void,                                // 26
+    add_script_to_execute_on_document_created: *const c_void,            // 27
+    remove_script_to_execute_on_document_created: *const c_void,         // 28
+    execute_script: *const c_void,                                       // 29
+    capture_preview: *const c_void,                                      // 30
+    reload: *const c_void,                                               // 31
+    post_web_message_as_json: *const c_void,                             // 32
+    post_web_message_as_string: *const c_void,                           // 33
+    add_web_message_received: *const c_void,                             // 34
+    remove_web_message_received: *const c_void,                          // 35
+    call_dev_tools_protocol_method: *const c_void,                       // 36
+    get_browser_process_id: *const c_void,                               // 37
+    get_can_go_back: *const c_void,                                      // 38
+    get_can_go_forward: *const c_void,                                   // 39
+    go_back: *const c_void,                                              // 40
+    go_forward: *const c_void,                                           // 41
+    get_dev_tools_protocol_event_receiver: *const c_void,                // 42
+    stop: *const c_void,                                                 // 43
     add_new_window_requested: unsafe extern "system" fn(*mut c_void, *mut c_void, *mut i64) -> HRESULT, // 44
 }
 
@@ -727,9 +729,8 @@ unsafe fn start_webview2(state: &SharedState) -> bool {
     if let Some(dll_path) = find_embedded_webview_dll() {
         let wide = to_wide(&dll_path.to_string_lossy());
         if let Ok(module) = unsafe { LoadLibraryW(PCWSTR(wide.as_ptr())) }
-            && let Some(sym) = unsafe {
-                GetProcAddress(module, PCSTR(c"CreateWebViewEnvironmentWithOptionsInternal".as_ptr().cast()))
-            }
+            && let Some(sym) =
+                unsafe { GetProcAddress(module, PCSTR(c"CreateWebViewEnvironmentWithOptionsInternal".as_ptr().cast())) }
         {
             let create: CreateInternalFn = unsafe { std::mem::transmute(sym) };
             let hr = unsafe { create(true, 0, PCWSTR(user_data.as_ptr()), null_mut(), handler as *mut c_void) };
