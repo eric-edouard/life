@@ -146,21 +146,21 @@ extension OutsideThread: TabbedPage {
     /// Pages pushed on a tab's `NavigationStack`, beneath the persistent `AskField`.
     var isPushed: Bool {
         switch self {
-        case .ask, .matter, .matterHistory, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding,
-            .agentWork, .pendant, .settings(nil), .settingsPage, .search:
+        case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
+            .draftLanding, .agentWork, .pendant, .settings(nil), .settingsPage, .search:
             true
         default: false
         }
     }
 
-    /// Every page but a chat (its composer is its own), file, artifact, Pendant, or Settings screen, which keeps the field's words, attachments and
-    /// draft edit untouched below it.
+    /// Every page but a chat (its composer is its own), chat info, file, artifact, Pendant, or Settings screen, which
+    /// keeps the field's words, attachments and draft edit untouched below it.
     var isFieldPage: Bool {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
             .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock,
             .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet, .search,
-            .voiceNamePicker, .chatPage, .matterHistory, .pluginAnnotation:
+            .voiceNamePicker, .chatPage, .chatInfo, .matterHistory, .pluginAnnotation:
             false
         default: true
         }
@@ -169,12 +169,11 @@ extension OutsideThread: TabbedPage {
     /// An Ask page's id: `ThreadRequests` reads the top one's ask from them (`openRef(onTop:)`).
     var askID: UUID? { if case .ask(let page) = self { page.id } else { nil } }
 
-    /// Full-screen previews hide compact tabs and their own system tab bar.
+    /// Only the two root tabs (`Life`, `Messaging`) and `ChatPage` show bottom `CompactTabs` (all three share a bottom
+    /// composer + `BottomTabBlurOverlay`). Every other pushed detail page hides bottom tabs cleanly (owner, 26 Dec 2026).
     var hidesTabs: Bool {
-        switch self {
-        case .file, .artifact, .search: true
-        default: false
-        }
+        if case .chatPage = self { return false }
+        return isPushed
     }
 
     var isLanding: Bool { if case .draftLanding = self { true } else { false } }
@@ -459,6 +458,7 @@ struct OverlayPage: View {
             case .artifact(let presentation): ArtifactPreviewPage(presentation: presentation)
             case .archivedChats: ArchivedChats()
             case .chatPage(let presentation): ChatPage(presentation: presentation)
+            case .chatInfo(let target): ChatInfoSheet(target: target)
             case .draftLanding(let presentation): DraftLandingPage(presentation: presentation)
             case .agentWork: AgentWorkPage()
             case .search(let presentation): SearchPage(presentation: presentation)
@@ -639,8 +639,6 @@ private struct ModalLevel: ViewModifier {
                 },
                 refreshItems: { await life.refreshItemsChecked(onlyNews: true) }
             ) { door.closeModal(from: level) }
-        case .chatInfo(let target):
-            ChatInfoSheet(target: target).fittedSheet()
         case .messageVersions(let message):
             MessageVersionsSheet(message: message).fittedSheet()
         case .pluginAnnotation(let annotation):
@@ -653,8 +651,8 @@ private struct ModalLevel: ViewModifier {
             ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
         case .voiceNamePicker(let presentation):
             VoiceNamePickerSheet(presentation: presentation) { door.closeModal(from: level) }
-        case .ask, .matter, .matterHistory, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding,
-            .agentWork, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .search:
+        case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
+            .draftLanding, .agentWork, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .search:
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }
         }

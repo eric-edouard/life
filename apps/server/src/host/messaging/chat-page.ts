@@ -753,6 +753,7 @@ function headerOf(
     ...(e?.summary.isGroup === true
       ? {
           memberNames: groupMemberNamesOf(e, fold.people, hidden, canon),
+          participants: groupParticipantsOf(e, fold.people, hidden, canon),
         }
       : {}),
     languages: chatLanguagesOf(
@@ -804,6 +805,59 @@ function groupMemberNamesOf(
     }
   }
   return [...new Set([...resolved, ...fallback])];
+}
+
+type GroupParticipant = {
+  kind?: "organization" | "person";
+  name: string;
+  picture?: { id: string } | null;
+  ref?: string;
+};
+
+/** Read-only group member roster for the group info page: resolved people (with Life party ref and picture) first, then clean display names. */
+function groupParticipantsOf(
+  e: ChatEntry,
+  people: ChatFoldNow["people"],
+  hidden: HiddenSubjects,
+  canon: (ref: string) => string
+): GroupParticipant[] {
+  const resolved: GroupParticipant[] = [];
+  const seenRefs = new Set<string>();
+  const fallback: GroupParticipant[] = [];
+  const seenFallback = new Set<string>();
+  for (const handle of e.summary.members) {
+    const person = people.resolve(handle, e.source);
+    if (hasAnyHidden(hidden) && isGroupSenderHidden(hidden, canon, person)) {
+      continue;
+    }
+    if (person !== null && person !== "") {
+      if (seenRefs.has(person)) {
+        continue;
+      }
+      const party = people.partyOf(person);
+      const name = party.name.trim();
+      if (name !== "") {
+        seenRefs.add(person);
+        resolved.push({
+          kind: party.kind,
+          name,
+          ...(party.picture ? { picture: party.picture } : {}),
+          ref: person,
+        });
+      }
+      continue;
+    }
+    const trimmed = handle.trim();
+    if (
+      trimmed !== "" &&
+      !RAW_GROUP_MEMBER_ID.test(trimmed) &&
+      !seenFallback.has(trimmed)
+    ) {
+      seenFallback.add(trimmed);
+      fallback.push({ name: trimmed });
+    }
+  }
+  return [...resolved, ...fallback];
 }
 
 /** A 1:1's person (or a merged page's) and his notify mark on them (null: the default); none for a group or no one known. */

@@ -179,6 +179,15 @@ test("group headers use the roster including silent members and distinguish part
     )(group);
   expect((await page(false)).chat).toMatchObject({
     memberNames: ["Ash", "Bea"],
+    participants: [
+      {
+        kind: "person",
+        name: "Ash",
+        picture: { id: "p_ash" },
+        ref: "person:ash",
+      },
+      { kind: "person", name: "Bea", ref: "person:bea" },
+    ],
     picture: { stack: ["p_ash"] },
   });
   expect((await page(true)).chat.picture).toEqual({ id: "p_group" });
@@ -220,6 +229,7 @@ test("group headers omit raw WhatsApp JIDs, LIDs, and numeric IDs and deduplicat
   expect(opened.chat).toMatchObject({
     isGroup: true,
     memberNames: ["Sora"],
+    participants: [{ kind: "person", name: "Sora", ref: "person:sora" }],
   });
 });
 
