@@ -17,7 +17,7 @@ import type { AccessStatuses } from "../../memory/asks/access";
 import { readAccessStatuses } from "../../memory/asks/access";
 import { readOwnerEntry } from "../../memory/identity/read-truth";
 import { OBSERVATIONS } from "../../memory/store/memory-paths";
-import { SOURCES } from "../../memory/units/sources";
+import { enabledSources, SOURCES } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { NETWORKS } from "../../sources/shared/networks";
 import type {
@@ -116,6 +116,15 @@ export const transcriptionStepStatus = (
   return readOpenRouterKey() !== undefined && hasLanguages ? "done" : "needed";
 };
 
+/** Whether any enabled source in `current` reads a local Full Disk Access-protected store. */
+export const needsLocalFullDiskAccess = (current: Settings): boolean =>
+  enabledSources(undefined, current.sources).some((d) =>
+    d.photos !== undefined
+      ? current.photos?.source !== "satellite"
+      : d.integration?.requirements.some((r) => r.kind === "permission") ===
+        true
+  );
+
 /** The Mac's access statuses: read now through the permissions helper, else as last read (Life.app not running it). */
 export const readAccess = async (): Promise<AccessStatuses> => {
   try {
@@ -178,7 +187,7 @@ export async function readMacStepStatuses(
   const isPermissionRequired = (
     permission: NonNullable<MacStep["permission"]>
   ): boolean => {
-    const { host, photos, screen, sources, todoList, voice } = currentSettings;
+    const { host, screen, sources, todoList, voice } = currentSettings;
     switch (permission) {
       case "photos":
       case "contacts":
@@ -194,7 +203,9 @@ export async function readMacStepStatuses(
         return (
           host?.screenOnPhone === true ||
           host?.unlockFromPhone === true ||
-          sources.includes("imessage")
+          enabledSources(undefined, sources).some(
+            (d) => d.proveAutomation !== undefined
+          )
         );
       case "microphone":
         return voice?.listensToCalls === true;
@@ -207,15 +218,7 @@ export async function readMacStepStatuses(
       case "reminders":
         return todoList?.backend === "reminders";
       case "full_disk_access":
-        return sources.some(
-          (src) =>
-            src === "imessage" ||
-            src === "mail" ||
-            src === "notes" ||
-            src === "phone" ||
-            src === "screen" ||
-            (src === "photos" && photos?.source !== "satellite")
-        );
+        return needsLocalFullDiskAccess(currentSettings);
       default:
         return true;
     }
