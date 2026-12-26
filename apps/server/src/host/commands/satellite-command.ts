@@ -1,14 +1,20 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import { sha256Hasher } from "../../core/hash";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { hostPlatform } from "../platform/host-platform";
-import { runSatelliteLoop } from "../watcher/satellite-runner";
+import {
+  runSatelliteLoop,
+  sendSatelliteHeartbeat,
+  sendSatelliteUnpair,
+} from "../watcher/satellite-runner";
 import {
   purgeSatelliteAuthAndSpool,
   purgeScreenSpool,
@@ -29,7 +35,7 @@ const TokenResponse = z.object({
   refresh_token: z.string().min(1),
 });
 
-// Pre-init CLI for `bun life satellite <pair|run|status|enable|disable|unpair|install-agent>`.
+// Pre-init CLI for `bun life satellite <pair-url|run|status|enable|disable|pause|resume|unpair|install-agent>`.
 // Runs BEFORE primary host initialization so a parked MacBook never loads primary secrets, plugins, or Voice.
 
 const LAUNCH_AGENT_LABEL = "com.ericedouard.life.satellite";
@@ -40,6 +46,66 @@ const out = (s: string) => {
 const err = (s: string) => {
   process.stderr.write(`${s}\n`);
 };
+
+/** Strictly parses a paste-only pairing link (`https://<host>/satellite-pair#code=<code>&proof=<proof>`). */
+export function parseSatellitePairLink(
+  raw: string
+): { code: string; origin: string; proof: string } | { error: string } {
+  const trimmed = raw.trim();
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return { error: "Invalid pairing link format" };
+  }
+  if (url.protocol !== "https:") {
+    return { error: "Pairing link must use https://" };
+  }
+  if (url.pathname !== "/satellite-pair" || url.search !== "") {
+    return { error: "Unexpected pairing link path or query" };
+  }
+  const params = new URLSearchParams(url.hash.replace(/^#/u, ""));
+  const allowedKeys = new Set(["code", "proof"]);
+  for (const key of params.keys()) {
+    if (!allowedKeys.has(key)) {
+      return { error: "Unexpected parameter in pairing link" };
+    }
+  }
+  const code = params.get("code")?.trim() ?? "";
+  const proof = params.get("proof")?.trim() ?? "";
+  if (code === "" || proof === "") {
+    return { error: "Pairing link is missing required credentials" };
+  }
+  return { code, origin: url.origin, proof };
+}
+
+async function readStdinText(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin as AsyncIterable<Buffer | string>) {
+    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+    if (Buffer.concat(chunks).length > 8192) {
+      break;
+    }
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function launchctlDomain(): string | undefined {
+  const uid = process.getuid?.();
+  return uid === undefined ? undefined : `gui/${uid}`;
+}
+
+function runLaunchctl(args: string[]): number {
+  try {
+    const proc = Bun.spawnSync(["launchctl", ...args], {
+      stderr: "ignore",
+      stdout: "ignore",
+    });
+    return proc.exitCode ?? 1;
+  } catch {
+    return 1;
+  }
+}
 
 async function pairSatellite(
   origin: string,
@@ -212,32 +278,80 @@ ${envBlock}  <key>RunAtLoad</key><true/>
 </plist>
 `;
   writeFileSync(plistPath, xml, "utf8");
-  out(
-    `Installed ${plistPath} (load with: launchctl bootstrap gui/$(id -u) ${plistPath})`
-  );
+  const domain = launchctlDomain();
+  if (domain !== undefined) {
+    runLaunchctl(["bootout", `${domain}/${LAUNCH_AGENT_LABEL}`]);
+    const bootCode = runLaunchctl(["bootstrap", domain, plistPath]);
+    if (bootCode !== 0) {
+      err(
+        `Wrote ${plistPath}, but launchctl bootstrap failed (exit ${bootCode}). Retry with: launchctl bootstrap ${domain} ${plistPath}`
+      );
+      return 1;
+    }
+  }
+  out(`Installed and bootstrapped ${plistPath}`);
   return 0;
+}
+
+function uninstallLaunchAgent(): void {
+  const plistPath = join(
+    homedir(),
+    "Library",
+    "LaunchAgents",
+    `${LAUNCH_AGENT_LABEL}.plist`
+  );
+  const domain = launchctlDomain();
+  if (domain !== undefined) {
+    runLaunchctl(["bootout", `${domain}/${LAUNCH_AGENT_LABEL}`]);
+  }
+  rmSync(plistPath, { force: true });
 }
 
 export async function runSatelliteCli(
   args: readonly string[],
-  root = SATELLITE_ROOT
+  root = SATELLITE_ROOT,
+  io: { readStdin?: () => Promise<string> } = {}
 ): Promise<number> {
   const [sub = "", ...rest] = args;
   switch (sub) {
     case "pair": {
-      const [origin, code, proof] = rest;
-      if (
-        origin === undefined ||
-        origin === "" ||
-        code === undefined ||
-        code === "" ||
-        proof === undefined ||
-        proof === ""
-      ) {
-        err("Usage: bun life satellite pair <origin> <code> <proof>");
+      err(
+        "Passing pairing secrets on the command line is disabled. Pipe the pairing link to: bun life satellite pair-url"
+      );
+      return 2;
+    }
+    case "pair-url": {
+      if (rest.length > 0) {
+        err(
+          "Usage: pipe pairing link via stdin to `bun life satellite pair-url` (never pass secrets as arguments)"
+        );
         return 2;
       }
-      return await pairSatellite(origin, code, proof, root);
+      const raw = await (io.readStdin ?? readStdinText)();
+      const parsed = parseSatellitePairLink(raw);
+      if ("error" in parsed) {
+        err(parsed.error);
+        return 2;
+      }
+      const code = await pairSatellite(
+        parsed.origin,
+        parsed.code,
+        parsed.proof,
+        root
+      );
+      if (
+        code === 0 &&
+        hostPlatform.keepsVoice === "launchd" &&
+        root === SATELLITE_ROOT
+      ) {
+        return installLaunchAgent();
+      }
+      return code;
+    }
+    case "heartbeat": {
+      const state = rest[0] === "sleeping" ? "sleeping" : "awake";
+      const res = await sendSatelliteHeartbeat(state, { root });
+      return res === "ok" ? 0 : 1;
     }
     case "run": {
       const ac = new AbortController();
@@ -253,8 +367,10 @@ export async function runSatelliteCli(
         JSON.stringify(
           {
             collectors: cfg?.collectors ?? null,
+            name: hostname().replace(/\.local$/iu, ""),
             origin: cfg?.origin ?? null,
             paired: tok !== undefined,
+            paused: cfg?.paused === true,
             root,
             screenSpoolCount: readScreenSpool(root).length,
             syncedPhotosCount: readSyncedPhotoHashes(root).size,
@@ -264,6 +380,25 @@ export async function runSatelliteCli(
           2
         )
       );
+      return 0;
+    }
+    case "pause":
+    case "resume": {
+      const cfg = readSatelliteConfig(root);
+      if (!cfg) {
+        err("Satellite is not paired yet.");
+        return 1;
+      }
+      writeSatelliteConfig({ ...cfg, paused: sub === "pause" }, root);
+      await sendSatelliteHeartbeat("awake", { root }).catch(
+        (error: unknown) => {
+          log("run.error", {
+            ...errorOf(error),
+            step: "satellite.heartbeat",
+          });
+        }
+      );
+      out(sub === "pause" ? "Satellite paused." : "Satellite resumed.");
       return 0;
     }
     case "enable":
@@ -283,6 +418,14 @@ export async function runSatelliteCli(
         if (!on) {
           purgeScreenSpool(root);
         }
+        await sendSatelliteHeartbeat("awake", { root }).catch(
+          (error: unknown) => {
+            log("run.error", {
+              ...errorOf(error),
+              step: "satellite.heartbeat",
+            });
+          }
+        );
         return 0;
       }
       if (target === "photos") {
@@ -290,21 +433,43 @@ export async function runSatelliteCli(
           { ...cfg, collectors: { ...cfg.collectors, photos: on } },
           root
         );
+        await sendSatelliteHeartbeat("awake", { root }).catch(
+          (error: unknown) => {
+            log("run.error", {
+              ...errorOf(error),
+              step: "satellite.heartbeat",
+            });
+          }
+        );
         return 0;
       }
       err(`Usage: bun life satellite ${sub} <screen-words|photos>`);
       return 2;
     }
     case "unpair": {
+      const remoteRevoked = await sendSatelliteUnpair({ root }).catch(
+        () => false
+      );
+      if (root === SATELLITE_ROOT) {
+        uninstallLaunchAgent();
+      }
       purgeSatelliteAuthAndSpool(root);
-      out("Satellite unpaired and local spool purged.");
+      out(
+        JSON.stringify({
+          localPurged: true,
+          note: remoteRevoked
+            ? "Disconnected and revoked on your primary computer."
+            : "Local credentials and queued captures were deleted, but your primary computer could not be reached. Disconnect this helper there when back online.",
+          remoteRevoked,
+        })
+      );
       return 0;
     }
     case "install-agent":
       return installLaunchAgent(rest[0]);
     default:
       err(
-        "Usage: bun life satellite <pair|run|status|enable|disable|unpair|install-agent>"
+        "Usage: bun life satellite <pair-url|run|status|enable|disable|pause|resume|unpair|install-agent>"
       );
       return 2;
   }

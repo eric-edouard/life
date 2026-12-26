@@ -219,13 +219,36 @@ function spendPairing(
         ...(native ? (p.phoneIds ?? []) : []),
       ]),
     ];
+    const priorSatelliteIds = satellite
+      ? new Set(
+          Object.keys(s.clients).filter(
+            (cid) => cid !== id && isSatelliteClient(s, cid)
+          )
+        )
+      : new Set<string>();
+    const nextClients =
+      priorSatelliteIds.size > 0
+        ? Object.fromEntries(
+            Object.entries(s.clients).filter(
+              ([cid]) => !priorSatelliteIds.has(cid)
+            )
+          )
+        : s.clients;
+    const nextRefresh =
+      priorSatelliteIds.size > 0
+        ? Object.fromEntries(
+            Object.entries(s.refresh).filter(
+              ([, r]) => !priorSatelliteIds.has(r.client)
+            )
+          )
+        : s.refresh;
     return {
       next: {
         ...s,
         ...(client
           ? {
               clients: {
-                ...s.clients,
+                ...nextClients,
                 [id]: {
                   ...client,
                   ...(native ? { phone: true as const } : {}),
@@ -234,7 +257,10 @@ function spendPairing(
                 },
               },
             }
-          : {}),
+          : priorSatelliteIds.size > 0
+            ? { clients: nextClients }
+            : {}),
+        ...(priorSatelliteIds.size > 0 ? { refresh: nextRefresh } : {}),
         pairing: undefined,
         usedPairingExpires: p.expires,
       },

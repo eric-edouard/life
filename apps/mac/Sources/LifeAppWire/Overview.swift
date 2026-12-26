@@ -151,6 +151,8 @@ public struct OverviewState: Decodable, Equatable, Sendable {
         public let icon: String
         public let group: Int
         public let health: Health
+        /// Where this source is collected when a helper computer is paired ("primary" or "satellite").
+        public let collectedOn: String?
         /// The short words beside the name.
         public let line: String
         /// How many arrived today; the line it draws is a touch heavier for more.
@@ -169,17 +171,31 @@ public struct OverviewState: Decodable, Equatable, Sendable {
         public var controls: [Control] { offeredControls.compactMap(\.known) }
 
         private enum CodingKeys: String, CodingKey {
-            case id, name, icon, group, health, line, arrived, status, about, facts, accounts, recentTitle, recent,
-                privacy
+            case id, name, icon, group, health, collectedOn, line, arrived, status, about, facts, accounts, recentTitle,
+                recent, privacy
             case offered = "action"
             case offeredControls = "controls"
         }
 
         /// This Mac before the host has answered.
         fileprivate static let thisMac = Self(
-            id: "computer", name: "This Mac", icon: "computer", group: 0, health: .unknown, line: "", arrived: 0,
-            status: "", about: "", facts: [], accounts: [], recentTitle: nil, recent: [], privacy: nil, offered: nil,
-            offeredControls: [])
+            id: "computer", name: "This Mac", icon: "computer", group: 0, health: .unknown, collectedOn: nil, line: "",
+            arrived: 0, status: "", about: "", facts: [], accounts: [], recentTitle: nil, recent: [], privacy: nil,
+            offered: nil, offeredControls: [])
+    }
+
+    /// Paired helper computer summary, when present.
+    public struct Satellite: Decodable, Equatable, Sendable {
+        public let clientId: String
+        public let collects: [String]
+        public let health: String
+        public let isSleeping: Bool
+        public let lastSynced: String?
+        public let line: String
+        public let missingPermissions: [String]
+        public let name: String
+        public let paused: Bool
+        public let status: String
     }
 
     public let headline: String
@@ -190,10 +206,11 @@ public struct OverviewState: Decodable, Equatable, Sendable {
     public let computer: Node
     public let sources: [Node]
     public var life: [Node]
+    public let satellite: Satellite?
 
     /// This Mac alone: what is drawn while there is no answer yet.
     public static let empty = OverviewState(
-        headline: "", detail: "", needsHim: nil, computer: .thisMac, sources: [], life: [])
+        headline: "", detail: "", needsHim: nil, computer: .thisMac, sources: [], life: [], satellite: nil)
 
     public func node(_ id: String?) -> Node? { ([computer] + sources + life).first { $0.id == id } }
     public func isSource(_ id: String?) -> Bool { sources.contains { $0.id == id } }

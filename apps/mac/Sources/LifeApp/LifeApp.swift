@@ -71,13 +71,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The one Life on this Mac starts.
     private func run(_ origin: LaunchOrigin) {
         isRunning = true
+        NSApp.disableRelaunchOnLogin()
+        if Self.isSatelliteHelperOnly {
+            RunningLife.listen(isQuitting: { [quitting] in quitting.isQuitting }) { [weak self] ask in
+                if ask.showsLife { self?.showLife() }
+            }
+            if origin == .person { showLife() }
+            let center = NSWorkspace.shared.notificationCenter
+            workspaceObservers = [
+                center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+                    Task { _ = await Helper.runSatellite(["satellite", "heartbeat", "sleeping"]) }
+                },
+                center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+                    Task { _ = await Helper.runSatellite(["satellite", "heartbeat", "awake"]) }
+                },
+            ]
+            return
+        }
         UsageReporter.shared.configure { args in _ = await Helper.run(args) }
         if NSApp.isActive { UsageReporter.shared.beginSession(startKind: "cold") }
         RunningLife.listen(isQuitting: { [quitting] in quitting.isQuitting }) { [weak self] ask in
             if !ask.links.isEmpty { self?.open(ask.links) } else if ask.showsLife { self?.showLife() }
         }
-        // macOS would open Life again by itself after a restart, unmarked; the login item starts it.
-        NSApp.disableRelaunchOnLogin()
         // Apply launch settings after the first successful read, including a retry.
         updates?.supervisor = supervisor
         supervisor.onOpenAtLogin = { [weak self] on in self?.applyLoginSetting(on) }
@@ -122,10 +137,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// True on a parked Mac (`APP_MACHINE_DIR/move-parked.json`), so cold launch stays isolated from primary state & Supervisor.
+    private static var isSatelliteHelperOnly: Bool {
+        let fm = FileManager.default
+        let parkedMarker = Helper.support.appending(path: "move-parked.json").path
+        let satConfig = Helper.support.appending(path: "satellite/config.json").path
+        return fm.fileExists(atPath: parkedMarker) || fm.fileExists(atPath: satConfig)
+    }
+
     /// Life's window: setup's while it is open or holds a recovery key he has not saved, else the map's while it is open,
     /// else setup while it is unfinished, else the map.
     func showLife() {
         if SetupWindow.focus() || SetupWindow.showUnsavedKey(supervisor: supervisor) || OverviewWindow.focus() {
+            return
+        }
+        if Self.isSatelliteHelperOnly {
+            SetupWindow.show(supervisor: supervisor, step: SetupStep.move.rawValue, moveMode: .helper)
             return
         }
         isGuessing = supervisor.info == nil

@@ -1,15 +1,21 @@
+import { hostname } from "node:os";
+
 import { z } from "zod";
 
 import { clock, daysBefore, MIN, SECOND } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { permissionsHelperPath } from "../../core/platform";
+import { execOk } from "../../core/proc";
 import { SOURCES } from "../../memory/units/sources";
 import type { SatellitePhotoItem } from "../../sources/photos/photos-satellite";
 import {
   MAX_SATELLITE_PHOTO_REMOVALS,
   MAX_SATELLITE_PHOTO_UPSERTS,
 } from "../../sources/photos/photos-satellite";
+import { hostPlatform } from "../platform/host-platform";
+import { readFullDiskAccess } from "../platform/mac-access";
 import {
   isScreenLookExcluded,
   screenWords,
@@ -46,6 +52,7 @@ const FLUSH_BATCH_MAX = 50;
 const MAX_BATCH_BYTES = 200 * 1024;
 const FLUSH_BASE_MS = 5 * SECOND;
 const FLUSH_MAX_BACKOFF_MS = 5 * MIN;
+const HEARTBEAT_EVERY_MS = 5 * MIN;
 const PHOTOS_EVERY_MS = 10 * MIN;
 const HTTP_TIMEOUT_MS = 15 * SECOND;
 
@@ -69,12 +76,13 @@ type AuthedFetchOutcome =
       state:
         | "disabled"
         | "missing"
+        | "paused"
         | "reauth_required"
         | "revoked"
         | "transient";
     };
 
-type PairingCheck = "disabled" | "missing" | "ok";
+type PairingCheck = "disabled" | "missing" | "ok" | "paused";
 
 function checkPairingIdentity(
   expected: { clientId: string; origin: string },
@@ -92,8 +100,13 @@ function checkPairingIdentity(
   ) {
     return "missing";
   }
-  if (collector !== undefined && currentCfg.collectors[collector] !== true) {
-    return "disabled";
+  if (collector !== undefined) {
+    if (currentCfg.collectors[collector] !== true) {
+      return "disabled";
+    }
+    if (currentCfg.paused === true) {
+      return "paused";
+    }
   }
   return "ok";
 }
@@ -194,7 +207,14 @@ export async function fetchSatelliteConfig(
     opts
   );
   if (res.state !== "ok") {
-    return { state: res.state === "disabled" ? "missing" : res.state };
+    return {
+      state:
+        res.state === "disabled"
+          ? "missing"
+          : res.state === "paused"
+            ? "transient"
+            : res.state,
+    };
   }
   if (!res.response.ok) {
     return { state: "transient" };
@@ -246,13 +266,22 @@ export async function flushScreenSpoolOnce(
     root?: string;
   } = {}
 ): Promise<
-  "disabled" | "empty" | "flushed" | "reauth_required" | "revoked" | "transient"
+  | "disabled"
+  | "empty"
+  | "flushed"
+  | "paused"
+  | "reauth_required"
+  | "revoked"
+  | "transient"
 > {
   const root = opts.root ?? SATELLITE_ROOT;
   const cfg = readSatelliteConfig(root);
   if (cfg?.collectors.screenWords !== true) {
     purgeScreenSpool(root);
     return "disabled";
+  }
+  if (cfg.paused === true) {
+    return "paused";
   }
   const initialTok = readSatelliteToken(root);
   if (
@@ -295,6 +324,9 @@ export async function flushScreenSpoolOnce(
   if (res.state === "disabled") {
     purgeScreenSpool(root);
     return "disabled";
+  }
+  if (res.state === "paused") {
+    return "paused";
   }
   if (res.state !== "ok") {
     return res.state === "missing" ? "reauth_required" : res.state;
@@ -403,13 +435,22 @@ export async function syncPhotosPass(
   } = {}
 ): Promise<{
   removed: number;
-  state: "disabled" | "ok" | "reauth_required" | "revoked" | "transient";
+  state:
+    | "disabled"
+    | "ok"
+    | "paused"
+    | "reauth_required"
+    | "revoked"
+    | "transient";
   upserted: number;
 }> {
   const root = opts.root ?? SATELLITE_ROOT;
   const cfg = readSatelliteConfig(root);
   if (cfg?.collectors.photos !== true) {
     return { removed: 0, state: "disabled", upserted: 0 };
+  }
+  if (cfg.paused === true) {
+    return { removed: 0, state: "paused", upserted: 0 };
   }
   const initialTok = readSatelliteToken(root);
   if (!initialTok) {
@@ -426,6 +467,18 @@ export async function syncPhotosPass(
   }
   if (!remote.config.photos.enabled) {
     return { removed: 0, state: "disabled", upserted: 0 };
+  }
+  // Re-check original pairing identity and pause BEFORE starting local description or library scan.
+  const preDescribeCheck = checkPairingIdentity(expected, root, "photos");
+  if (preDescribeCheck !== "ok") {
+    return {
+      removed: 0,
+      state:
+        preDescribeCheck === "disabled" || preDescribeCheck === "paused"
+          ? preDescribeCheck
+          : "reauth_required",
+      upserted: 0,
+    };
   }
   const today =
     (opts.now ?? clock)().toISOString().split("T")[0] ?? "2026-01-01";
@@ -461,7 +514,10 @@ export async function syncPhotosPass(
   if (postDescribeCheck !== "ok") {
     return {
       removed: 0,
-      state: postDescribeCheck === "disabled" ? "disabled" : "reauth_required",
+      state:
+        postDescribeCheck === "disabled" || postDescribeCheck === "paused"
+          ? postDescribeCheck
+          : "reauth_required",
       upserted: 0,
     };
   }
@@ -585,7 +641,10 @@ export async function syncPhotosPass(
     if (preChunkCheck !== "ok") {
       return {
         removed,
-        state: preChunkCheck === "disabled" ? "disabled" : "reauth_required",
+        state:
+          preChunkCheck === "disabled" || preChunkCheck === "paused"
+            ? preChunkCheck
+            : "reauth_required",
         upserted,
       };
     }
@@ -704,6 +763,102 @@ export function keepSatelliteScreenLook(
   return true;
 }
 
+async function detectSatelliteMissingPermissions(collectors: {
+  photos: boolean;
+  screenWords: boolean;
+}): Promise<("full_disk_access" | "screen_recording")[]> {
+  const missing: ("full_disk_access" | "screen_recording")[] = [];
+  if (collectors.screenWords && hostPlatform.asksFullDiskAccess) {
+    const helperPath = permissionsHelperPath();
+    if (helperPath !== undefined) {
+      try {
+        const raw = await execOk([helperPath, "access"]);
+        const parsed = z
+          .object({ screen_recording: z.string() })
+          .safeParse(JSON.parse(raw));
+        if (parsed.success && parsed.data.screen_recording !== "done") {
+          missing.push("screen_recording");
+        }
+      } catch {
+        // Read-only best-effort probe; never write primary state or fail heartbeat.
+      }
+    }
+  }
+  if (collectors.photos && hostPlatform.asksFullDiskAccess) {
+    if (readFullDiskAccess() !== "done") {
+      missing.push("full_disk_access");
+    }
+  }
+  return missing;
+}
+
+/**
+ * Best-effort status heartbeat to the owner's primary Life host (`/satellite/heartbeat`).
+ * Privacy: sends computer name, collector switches, paused/sleep state, and missing permission names every 5 min
+ * (and on pause/resume/sleep/wake, including while paused so the primary displays "Paused"); stops on Disconnect/Unpair.
+ */
+export async function sendSatelliteHeartbeat(
+  state: "awake" | "sleeping",
+  opts: {
+    fetchFn?: SatelliteFetch;
+    missingPermissions?: ("full_disk_access" | "screen_recording")[];
+    name?: string;
+    now?: () => Date;
+    root?: string;
+  } = {}
+): Promise<"missing" | "ok" | "reauth_required" | "revoked" | "transient"> {
+  const root = opts.root ?? SATELLITE_ROOT;
+  const cfg = readSatelliteConfig(root);
+  if (!cfg) {
+    return "missing";
+  }
+  const rawName = (opts.name ?? hostname().replace(/\.local$/iu, "")).trim();
+  const missingPermissions =
+    opts.missingPermissions ??
+    (await detectSatelliteMissingPermissions(cfg.collectors));
+  const payload = {
+    collectors: {
+      photos: cfg.collectors.photos,
+      screenWords: cfg.collectors.screenWords,
+    },
+    missingPermissions,
+    name: rawName === "" ? "Mac" : rawName.slice(0, 80),
+    paused: cfg.paused === true,
+    state,
+  };
+  const res = await authedSatelliteFetch(
+    "/satellite/heartbeat",
+    {
+      body: JSON.stringify(payload),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    },
+    { fetchFn: opts.fetchFn, now: opts.now, root }
+  );
+  if (res.state !== "ok") {
+    return res.state === "disabled" || res.state === "paused"
+      ? "transient"
+      : res.state;
+  }
+  return res.response.ok ? "ok" : "transient";
+}
+
+/** Best-effort remote unpair (`/satellite/unpair`) so the primary revokes this helper and resets satellite collectors. */
+export async function sendSatelliteUnpair(
+  opts: {
+    fetchFn?: SatelliteFetch;
+    now?: () => Date;
+    root?: string;
+  } = {}
+): Promise<boolean> {
+  const res = await authedSatelliteFetch(
+    "/satellite/unpair",
+    { method: "POST" },
+    opts
+  );
+  return res.state === "ok" && res.response.ok;
+}
+
 /** Long-running satellite daemon loop (for `bun life satellite run` / LaunchAgent). */
 export async function runSatelliteLoop(
   signal: AbortSignal,
@@ -766,10 +921,12 @@ export async function runSatelliteLoop(
 
   const isScreenActiveNow = () => {
     resetIfPairingChanged();
+    const c = readSatelliteConfig(root);
     return (
       activePairing !== undefined &&
       remoteScreenEnabled &&
-      readSatelliteConfig(root)?.collectors.screenWords === true &&
+      c?.collectors.screenWords === true &&
+      c.paused !== true &&
       readSatelliteToken(root)?.status === "ok"
     );
   };
@@ -800,6 +957,7 @@ export async function runSatelliteLoop(
     });
 
   let nextPhotoAt = 0;
+  let nextHeartbeatAt = 0;
   let photoPassInFlight: Promise<void> | undefined;
   let nextConfigAt = nowOf().getTime() + MIN;
   const launchPhotoPass = () => {
@@ -849,6 +1007,15 @@ export async function runSatelliteLoop(
       } else {
         backoffMs = FLUSH_BASE_MS;
       }
+      if (t >= nextHeartbeatAt) {
+        nextHeartbeatAt = t + HEARTBEAT_EVERY_MS;
+        await sendSatelliteHeartbeat("awake", opts).catch((error: unknown) => {
+          log("run.error", {
+            ...errorOf(error),
+            step: "satellite.heartbeat",
+          });
+        });
+      }
       if (t >= nextPhotoAt && photoPassInFlight === undefined) {
         nextPhotoAt = t + PHOTOS_EVERY_MS;
         launchPhotoPass();
@@ -857,6 +1024,12 @@ export async function runSatelliteLoop(
     }
   } finally {
     controller.abort();
+    await sendSatelliteHeartbeat("sleeping", opts).catch((error: unknown) => {
+      log("run.error", {
+        ...errorOf(error),
+        step: "satellite.heartbeat",
+      });
+    });
     await Promise.allSettled([screenLoop, photoPassInFlight]);
   }
 }

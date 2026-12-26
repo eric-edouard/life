@@ -21,16 +21,25 @@ import {
   upsertSatellitePhotos,
 } from "../../sources/photos/photos-satellite";
 import { HEADERS } from "../connector/connector-http";
+import {
+  SATELLITE_STATUS_FILE,
+  SatelliteHeartbeat,
+  touchSatelliteSynced,
+  writeSatelliteHeartbeat,
+} from "../connector/satellite-status";
 import { ingestRemoteScreenLook } from "../processes/remember-screen";
+import { disconnectSatelliteOnPrimary } from "../settings/satellite-disconnect";
 import type { Admitted } from "./auth";
 
 // Least-privilege satellite ingest routes (`/satellite/*`, admitted strictly to `satellite: true` tokens in `auth.ts`).
-// Privacy: accepts only OCR text of non-excluded windows and normalized photo metadata + text descriptions from the
-// owner's own paired secondary computer; never raw screenshots or raw images.
+// Privacy: accepts only OCR text of non-excluded windows, normalized photo metadata + text descriptions, and helper
+// status heartbeats (computer name, collector switches, paused/sleep state, missing permission names) from the owner's
+// own paired secondary computer; never raw screenshots or raw images. Heartbeat stops on Disconnect/Unpair.
 
 const MAX_SCREEN_ITEMS = 50;
 const MAX_SCREEN_AGE_MS = 30 * DAY;
 const MAX_SCREEN_FUTURE_MS = 5 * MIN;
+const MAX_HEARTBEAT_BYTES = 4096;
 const SATELLITE_SEQ_FILE = join(LIFE_STATE_DIR, "satellite-screen-seq.json");
 
 const ScreenWordItem = z
@@ -97,12 +106,14 @@ export interface SatelliteRouteDeps {
   now?: () => Date;
   photosDbPath?: string;
   seqFile?: string;
+  statusFile?: string;
 }
 
 export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
   const app = new Hono<Admitted>();
   const nowOf = deps.now ?? clock;
   const seqFile = deps.seqFile ?? SATELLITE_SEQ_FILE;
+  const statusFile = deps.statusFile ?? SATELLITE_STATUS_FILE;
   const photosDbPath = deps.photosDbPath ?? SATELLITE_PHOTOS_DB;
   const dayOf = deps.dayOf ?? localDate;
 
@@ -192,11 +203,41 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
       }
     }
     commitSeq(clientId, parsed.data.seq, seqFile);
+    touchSatelliteSynced(clientId, nowOf(), statusFile);
     return c.json(
       { duplicate: false, kept, seq: parsed.data.seq, skippedDeleted },
       200,
       HEADERS
     );
+  });
+
+  app.post("/satellite/heartbeat", async (c) => {
+    const raw = await c.req.text();
+    if (Buffer.byteLength(raw, "utf8") > MAX_HEARTBEAT_BYTES) {
+      return c.json({ error: "payload_too_large" }, 413, HEADERS);
+    }
+    let body: unknown;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return c.json({ error: "invalid_payload" }, 400, HEADERS);
+    }
+    const parsed = SatelliteHeartbeat.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: "invalid_payload" }, 400, HEADERS);
+    }
+    const clientId = c.get("auth").clientId;
+    writeSatelliteHeartbeat(clientId, parsed.data, nowOf(), statusFile);
+    return c.json({ ok: true }, 200, HEADERS);
+  });
+
+  app.post("/satellite/unpair", async (c) => {
+    const clientId = c.get("auth").clientId;
+    const { revoked } = await disconnectSatelliteOnPrimary({
+      clientId,
+      statusFile,
+    });
+    return c.json({ ok: true, revoked: revoked.length }, 200, HEADERS);
   });
 
   app.post("/satellite/photos", async (c) => {
@@ -224,6 +265,7 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
       now: nowOf(),
       path: photosDbPath,
     });
+    touchSatelliteSynced(c.get("auth").clientId, nowOf(), statusFile);
     return c.json(
       {
         descriptions: descriptions.length,

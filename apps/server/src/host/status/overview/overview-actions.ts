@@ -14,13 +14,15 @@ import { runImport } from "./export-upload";
 // What a button of the shared computer overview does on Mac or Windows: the same setup commands and pages the host
 // already has. The host names the action; the page only passes it back.
 
-/** The source an integration's id names, when this computer can turn it on. */
+/** The source an integration's id names, when this computer (or a paired satellite for Photos) can turn it on. */
 const sourceHere = (integration: string, allowMacOnly: boolean) =>
   SOURCES.find(
     (s) =>
       integration ===
         (s.bridge ? `network:${s.bridge.name}` : `source:${s.name}`) &&
-      (allowMacOnly || s.macOnly !== true) &&
+      (allowMacOnly ||
+        s.macOnly !== true ||
+        (s.name === "photos" && settings().photos?.source === "satellite")) &&
       s.retired !== true
   )?.name;
 

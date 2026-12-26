@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { Hono } from "hono";
@@ -16,16 +17,23 @@ import telegramMark from "../../../../../../assets/marks/networks/telegram.png" 
 import whatsappMark from "../../../../../../assets/marks/networks/whatsapp.png" with { type: "file" };
 import claudeMark from "../../../../../../assets/marks/providers/claude.svg" with { type: "file" };
 import openaiMark from "../../../../../../assets/marks/providers/openai.svg" with { type: "file" };
-import { SECOND } from "../../../core/clock";
+import { clock, MIN, SECOND } from "../../../core/clock";
 import { OverviewAction } from "../../../wire/overview";
 import { isBackupKeyUnsaved } from "../../backups/backup";
-import { HEADERS, LOCAL_PORT, text } from "../../connector/connector-http";
+import {
+  connectorOrigin,
+  HEADERS,
+  LOCAL_PORT,
+  text,
+} from "../../connector/connector-http";
 import { localKey } from "../../connector/local-key";
+import { pair } from "../../connector/oauth";
 import { hostPlatform } from "../../platform/host-platform";
 import type {
   HostPlatform,
   SetupRunner,
 } from "../../platform/host-platform-contract";
+import { disconnectSatelliteOnPrimary } from "../../settings/satellite-disconnect";
 import { exportUploads } from "./export-upload";
 import { overviewActions } from "./overview-actions";
 import activityJs from "./overview-activity.js" with { type: "file" };
@@ -290,6 +298,25 @@ export function overviewRoutes({
       return body.success
         ? c.json(await exports.start(body.data.id))
         : text("not an export", 400);
+    })
+    // Generates a single-use 5-minute satellite pairing link for the owner to paste on their helper Mac.
+    .post("/overview/satellite/pair-link", (c) => {
+      const origin = connectorOrigin();
+      if (origin === undefined || !origin.startsWith("https://")) {
+        return c.json({ error: "no_remote_origin" }, 409, HEADERS);
+      }
+      const proof = randomBytes(32).toString("base64url");
+      const code = pair(undefined, undefined, undefined, proof);
+      const base = origin.replace(/\/$/, "");
+      const link = `${base}/satellite-pair#code=${encodeURIComponent(code)}&proof=${encodeURIComponent(proof)}`;
+      const expiresAt = new Date(clock().getTime() + 5 * MIN).toISOString();
+      return c.json({ expiresAt, link, origin: base }, 200, HEADERS);
+    })
+    // Revokes paired helper Mac(s), clears status, and safely disables satellite collectors before resetting to local.
+    .post("/overview/satellite/disconnect", async (c) => {
+      const { revoked } = await disconnectSatelliteOnPrimary();
+      onMutate?.();
+      return c.json({ ok: true, revoked: revoked.length }, 200, HEADERS);
     })
     .onError(() => text("Life couldn’t do this. Try again.", 500));
   return { app, close: exports.close };

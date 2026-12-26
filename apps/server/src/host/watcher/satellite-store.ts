@@ -35,6 +35,7 @@ export const SatelliteConfig = z
       })
       .default({ photos: true, screenWords: true }),
     origin: z.url({ protocol: /^https$/ }),
+    paused: z.boolean().optional(),
     photosFrom: z.iso.date().optional(),
   })
   .strict();

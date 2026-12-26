@@ -214,6 +214,9 @@ export function createStatusReads(
     includeStatusRoutes: false,
     isOwnPage: (req) => {
       const origin = req.headers.get("origin");
+      if (req.method === "POST") {
+        return origin !== null && isOwnLoopbackOrigin(origin, port);
+      }
       return origin === null || isOwnLoopbackOrigin(origin, port);
     },
     onMutate: undefined,

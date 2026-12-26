@@ -27,6 +27,7 @@ import type { SettingChange } from "../../wire/settings/setting-definitions";
 import {
   isPairedClient,
   readConnectedApps,
+  readPairedApps,
   revokePairedApp,
 } from "../connector/oauth-store";
 import { hostPlatform } from "../platform/host-platform";
@@ -99,6 +100,128 @@ const withName = (name: string, isIn: boolean) => (now: unknown) => {
     ? [...new Set([...list, name])]
     : list.filter((one) => one !== name);
 };
+
+/** Where a moveable source (`photos` or `screen-words`) is collected when a helper Mac is paired. */
+export function collectOnControlOf(
+  { host, settings: now }: Pick<ControlsRead, "host" | "settings">,
+  target: "photos" | "screen-words",
+  satelliteName = "Helper Mac"
+): Control {
+  const isMac = host.computerWord === "Mac";
+  const isPhotos = target === "photos";
+  const current = isPhotos
+    ? now.photos?.source === "satellite"
+      ? "satellite"
+      : "local"
+    : now.screen?.source === "satellite"
+      ? "satellite"
+      : "local";
+  const localLabel = isMac ? "This Mac" : "This PC";
+  const localChoice: Choice | null =
+    isPhotos && !isMac
+      ? null
+      : {
+          act: isPhotos
+            ? save("photos.source", "local")
+            : {
+                ...(now.screen?.remembersWords === true && isMac
+                  ? { asks: "screen_recording" as const }
+                  : {}),
+                saves: [{ key: "screen.source", value: "local" }],
+              },
+          confirm: null,
+          id: "local",
+          label: localLabel,
+        };
+  const satelliteChoice: Choice = {
+    act: isPhotos
+      ? {
+          saves: [
+            { key: "photos.source", value: "satellite" },
+            ...(now.sources.includes("photos")
+              ? []
+              : [{ key: "sources", value: withName("photos", true) }]),
+          ],
+        }
+      : {
+          saves: [
+            { key: "screen.source", value: "satellite" },
+            ...(now.screen?.remembersWords === true
+              ? []
+              : [{ key: "screen.remembersWords", value: true }]),
+          ],
+        },
+    confirm: null,
+    id: "satellite",
+    label: satelliteName,
+  };
+  return {
+    choices: [...(localChoice === null ? [] : [localChoice]), satelliteChoice],
+    detail:
+      isPhotos && !isMac
+        ? "Photos can only be read on a Mac. What Life already has stays."
+        : current === "satellite"
+          ? isPhotos
+            ? `${satelliteName} reads its Photos library and sends descriptions here. What Life already has stays.`
+            : `The words in the window you use on ${satelliteName}. What Life already has stays.`
+          : isPhotos
+            ? "This Mac reads its own Photos library. What Life already has stays."
+            : `The words in the window you use on ${localLabel.toLowerCase()}. What Life already has stays.`,
+    fix: null,
+    id: `collect-on:${target}`,
+    label: "Collect on",
+    look: "pills",
+    now: isPhotos && !isMac && current === "local" ? null : current,
+  };
+}
+
+/** Remember the screen switch (used both on This computer and the promoted Remember the screen map row). */
+export function screenWordsControlOf(r: ControlsRead): Control {
+  const { isScreenAllowed, screenWindows, settings: now, unreadLanguage } = r;
+  const readsScreen = now.screen?.remembersWords === true;
+  const readsScreenLocally = readsScreen && now.screen?.source !== "satellite";
+  const seen = (isOn: boolean, detail: string) =>
+    isOn && isScreenAllowed === false
+      ? {
+          detail: "Needs Screen Recording",
+          fix: {
+            does: {
+              kind: "permission",
+              permission: "screen_recording",
+            } as const,
+            words: "Allow",
+          },
+        }
+      : { detail };
+  return switchOf({
+    ...(now.screen?.source === "satellite"
+      ? {}
+      : { asks: "screen_recording" as const }),
+    confirm: {
+      button: "Turn on",
+      title: "Remember what’s on your screen?",
+      words:
+        "Life keeps the words in the window you use, never pictures. They stay on this Mac, and only your AI reads them, to answer you.",
+    },
+    id: "screen-words",
+    isOn: readsScreen,
+    key: "screen.remembersWords",
+    label: "Remember the screen",
+    ...(readsScreenLocally && unreadLanguage !== undefined
+      ? {
+          detail: `Needs text reading for ${unreadLanguage}`,
+          fix: { does: page("computer_screen"), words: "Fix" },
+        }
+      : seen(
+          readsScreenLocally,
+          readsScreen && screenWindows !== undefined
+            ? screenWindows === 0
+              ? "Nothing yet today"
+              : `${countWordsOf(screenWindows, "window")} today`
+            : "Find anything you saw on it"
+        )),
+  });
+}
 
 // ── sources ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -642,6 +765,13 @@ export const readReadyEngines = async (): Promise<Engine[]> => {
 async function readControl(id: string): Promise<Control | undefined> {
   const r: ControlsRead = { host: hostPlatform, settings: readSettings() };
   const [kind = "", rest = ""] = id.split(/:(.*)/su);
+  if (kind === "collect-on" && (rest === "photos" || rest === "screen-words")) {
+    const sat = readPairedApps().find((a) => a.isSatellite);
+    if (!sat) {
+      return undefined;
+    }
+    return collectOnControlOf(r, rest, sat.name);
+  }
   if (kind === "source") {
     const source = SOURCES.find(
       (s) => rest === s.name && s.retired !== true && appHere(s)

@@ -56,6 +56,24 @@ enum Helper {
         return env
     }
 
+    /// Isolated environment for pre-init satellite commands on a parked Mac: omits primary state, owner data, and Keychain.
+    static var satelliteEnvironment: [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        env.removeValue(forKey: "LIFE_OWNER_DATA_DIR")
+        env.removeValue(forKey: "LIFE_STATE_DIR")
+        env["PATH"] = path
+        env["LIFE_CODE_DIR"] = resources.path
+        env["LIFE_EVENTKIT"] = Bundle.main.bundleURL.appending(path: "Contents/Helpers/life-eventkit").path
+        env["LIFE_LLAMA_SERVER"] = Bundle.main.bundleURL.appending(path: "Contents/Helpers/llama/llama-server").path
+        return env
+    }
+
+    /// Runs a pre-init `life satellite ...` command with isolated environment and optional stdin payload (never argv secrets).
+    static func runSatellite(_ args: [String], input: String? = nil) async -> CommandResult {
+        let satDir = support.appending(path: "satellite")
+        return await run(executable: binary, args, environment: satelliteEnvironment, input: input, directory: satDir)
+    }
+
     /// The environment a tool on this Mac runs in (`claude`, its installer): the usual folders on `PATH`, so it finds what
     /// the helper finds, and none of Life's secrets.
     static var toolEnvironment: [String: String] {

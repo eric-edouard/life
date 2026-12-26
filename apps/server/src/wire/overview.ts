@@ -106,6 +106,8 @@ export const OverviewNode = z.strictObject({
   action: OverviewButton.nullable(),
   /** Items dated today. A dot moves when this grows between two reads, never otherwise. */
   arrived: z.number().int().min(0),
+  /** Where this source is collected when a helper computer is paired. */
+  collectedOn: z.enum(["primary", "satellite"]).optional(),
   /** The settings that belong to this, as they are saved now. */
   controls: z.array(OverviewControl),
   facts: z.array(z.strictObject({ label: z.string(), value: z.string() })),
@@ -135,6 +137,21 @@ export const OverviewNode = z.strictObject({
 });
 export type OverviewNode = z.infer<typeof OverviewNode>;
 
+/** The paired helper Mac (Version B "Two computers"), or null when none is paired. */
+export const OverviewSatellite = z.strictObject({
+  clientId: z.string().min(1),
+  collects: z.array(z.string()),
+  health: z.enum(["ok", "away", "off", "broken"]),
+  isSleeping: z.boolean(),
+  lastSynced: z.string().nullable(),
+  line: z.string(),
+  missingPermissions: z.array(z.enum(["screen_recording", "full_disk_access"])),
+  name: z.string().min(1),
+  paused: z.boolean(),
+  status: z.string(),
+});
+export type OverviewSatellite = z.infer<typeof OverviewSatellite>;
+
 export const Overview = z.strictObject({
   /** This computer, in the middle. */
   computer: OverviewNode,
@@ -145,6 +162,8 @@ export const Overview = z.strictObject({
   /** The first node that needs him: its button is at the top. Every broken node's line is red. */
   needsHim: z.string().nullable(),
   observedAt: z.string(),
+  /** Paired helper computer, or null when unpaired. */
+  satellite: OverviewSatellite.nullable().optional(),
   /** What comes in, on the left. */
   sources: z.array(OverviewNode),
 });
