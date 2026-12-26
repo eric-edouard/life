@@ -21,9 +21,13 @@ import com.ericedouard.life.onboarding.SetupWalkCursor
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pictures.MadeUpDay
 import com.ericedouard.life.pictures.MadeUpLife
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
@@ -58,7 +62,7 @@ class GoldenFlowsE2ETest {
         see("Pair with your computer")
         see("Scan the code")
 
-        MadeUpLife().use { life ->
+        withSetup("power" to "needed", "backup" to "needed").use { life ->
             launch(life = life, setup = SetupRecord(isBegun = true, isOpen = true), cursor = SetupWalkCursor())
             see("Let’s switch on your day")
             see("Start with the night")
@@ -184,8 +188,7 @@ class GoldenFlowsE2ETest {
             launch(life = life, link = "life://open?screen=settings/privacy")
             see("Memory stored here")
 
-            scrollTo("Data sources")
-            tap("Data sources")
+            click(By.descStartsWith("Data sources:"), "Data sources")
             see("WhatsApp")
 
             tap("WhatsApp")
@@ -271,6 +274,34 @@ class GoldenFlowsE2ETest {
 
     private fun find(selector: BySelector, words: String, within: Long = WAIT_MILLIS): UiObject2 =
         device.wait(Until.findObject(selector), within) ?: error("“$words” never showed")
+
+    private fun withSetup(vararg states: Pair<String, String>): MadeUpLife {
+        val words = mapOf(
+            "power" to ("Never sleep" to "Life works at night, even with the lid closed"),
+            "backup" to ("Backup" to "An encrypted copy of your memory, if your computer breaks"),
+        )
+        val steps = states.map { (id, state) ->
+            buildJsonObject {
+                put("id", id)
+                put("label", words.getValue(id).first)
+                put("gain", words.getValue(id).second)
+                put("state", state)
+                put("macStep", id)
+            }
+        }
+        val settings = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
+        val atComputer = settings.getValue("macSteps").jsonArray.map { it.jsonObject }.map { step ->
+            val state = states.firstOrNull { JsonPrimitive(it.first) == step["id"] }?.second ?: return@map step
+            JsonObject(step + ("status" to JsonPrimitive(state)))
+        }
+        val changed = mapOf("setupSteps" to JsonArray(steps), "macSteps" to JsonArray(atComputer))
+        return MadeUpLife(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread,
+                "read_settings" to JsonObject(settings + changed).toString(),
+            ),
+        )
+    }
 
     private companion object {
         const val WAIT_MILLIS = 15_000L
