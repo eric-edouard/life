@@ -70,6 +70,7 @@ import com.ericedouard.life.settings.phone.FollowAppearance
 import com.ericedouard.life.settings.SettingsQuestion
 import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.PhoneNotes
+import com.ericedouard.life.thread.SetupLineNotice
 import com.ericedouard.life.thread.ThreadRoute
 import com.ericedouard.life.toasts.ToastHost
 import com.ericedouard.life.ui.Brand
@@ -134,7 +135,9 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
                 ToastHost(
                     app.toasts,
                     Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 64.dp),
-                )
+                ) {
+                    if (pairing.life != null && !isInSetup && !app.setup.isShowing) SetupLineNotice(app)
+                }
             }
         }
         News(

@@ -362,7 +362,7 @@ const checks: Record<string, () => void> = {
       expect(app(screen)).toContain(".stationaryNavigationBar()");
       expect(app(screen)).not.toContain("LinearGradient");
     }
-    expect(rootView).toContain("if let setupLine");
+    expect(app("Toasts/ToastHost")).toContain("SetupLineView(shown: setupLine)");
     expect(rootView).toContain("if sideBar != nil");
     expect(rootView).toContain("ToolbarItem(placement: .principal)");
     expect(rootView).not.toContain(
@@ -408,7 +408,7 @@ const checks: Record<string, () => void> = {
       expect(app(screen)).not.toContain("fadesBelowToast");
     }
     const rootView = app("Root/RootView");
-    expect(rootView).toContain(".overlay(alignment: .top) { ToastHost() }");
+    expect(rootView).toContain("ToastHost(setupLine: visibleSetupLine)");
     expect(rootView).toContain(".connectionToast()");
     expect(app("Items/Notices")).not.toContain("isOutOfReach");
     for (const screen of ["ChatListScreen", "ChatPage"]) {

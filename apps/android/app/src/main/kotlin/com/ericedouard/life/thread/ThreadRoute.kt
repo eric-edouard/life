@@ -46,6 +46,7 @@ import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.shell.Tab
+import com.ericedouard.life.toasts.toastSurface
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
@@ -118,56 +119,15 @@ fun ThreadRoute(app: App) {
         val isThreadEmpty = app.thread.timeline.lines.isEmpty()
         if (isInterviewing && isThreadEmpty) return@PageFrame ScrollingColumn(padding) { Interview(later = app.setup::finishInterview) }
         val showInterviewBelow = isInterviewing && !isThreadEmpty
-        val isOutOfReach = app.thread.outOfReachSince != null
-        val threadPage = app.thread.page
-        val pairingId = app.store.api()?.pairingId
-        val nextLine = if (isOutOfReach) null else SetupLine.of(threadPage)
-        val isKnown = !isOutOfReach && threadPage != null
-        val refs = SetupLine.refs(threadPage)
-        val turnedOff = threadPage?.setupTurnedOff.orEmpty()
-        var shown by remember { mutableStateOf<SetupLine?>(null) }
-        var previous by remember { mutableStateOf(Triple(pairingId, refs, isKnown)) }
-        val haptics = LocalHapticFeedback.current
-
-        LaunchedEffect(pairingId, nextLine, isKnown, refs, turnedOff) {
-            val (oldPairing, oldRefs, _) = previous
-            val fixed = if (oldPairing == pairingId && isKnown && nextLine == null) {
-                shown?.afterFix(of = oldRefs, turnedOff = turnedOff)
-            } else null
-            previous = Triple(pairingId, refs, isKnown)
-            shown = nextLine ?: fixed
-            if (nextLine == null && fixed != null) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        }
-        LaunchedEffect(shown) {
-            if (shown is SetupLine.Fixed) {
-                delay(2_000L)
-                shown = null
-            }
-        }
-
         val sides = LocalLayoutDirection.current
-        // The thread keeps its place in the column, so the line coming or going never loses where he reads.
         Box(Modifier.fillMaxSize()) {
             Column {
-                shown?.let { line ->
-                    SetupLineRow(line, Modifier.padding(top = padding.calculateTopPadding())) {
-                        when (line) {
-                            is SetupLine.Problem -> when (val fix = SetupFix.of(line.request)) {
-                                is SetupFix.Page -> app.openSettings(SettingsOpening(listOf(fix.path)))
-                                SetupFix.Backup -> app.pages.open(BackupPage)
-                                SetupFix.Card, null -> app.pages.open(CardPage(line.request.ref))
-                            }
-                            is SetupLine.Several -> app.pages.open(SettingsPage)
-                            is SetupLine.Fixed -> {}
-                        }
-                    }
-                }
-                val threadPadding = if (shown == null && !showInterviewBelow) padding
+                val threadPadding = if (!showInterviewBelow) padding
                 else PaddingValues(
                     padding.calculateStartPadding(sides),
-                    if (shown == null) padding.calculateTopPadding() else 0.dp,
+                    padding.calculateTopPadding(),
                     padding.calculateEndPadding(sides),
-                    if (showInterviewBelow) 0.dp else padding.calculateBottomPadding(),
+                    0.dp,
                 )
                 if (showInterviewBelow) {
                     Box(Modifier.weight(1f)) { ThreadScreen(app, threadPadding) }
@@ -194,14 +154,60 @@ fun ThreadRoute(app: App) {
     }
 }
 
+@Composable
+internal fun SetupLineNotice(app: App) {
+    if (app.setup.isInterviewing(app.thread) && app.thread.timeline.lines.isEmpty()) return
+    val isOutOfReach = app.thread.outOfReachSince != null
+    val threadPage = app.thread.page
+    val pairingId = app.store.api()?.pairingId
+    val nextLine = if (isOutOfReach) null else SetupLine.of(threadPage)
+    val isKnown = !isOutOfReach && threadPage != null
+    val refs = SetupLine.refs(threadPage)
+    val turnedOff = threadPage?.setupTurnedOff.orEmpty()
+    var shown by remember { mutableStateOf<SetupLine?>(null) }
+    var previous by remember { mutableStateOf(Triple(pairingId, refs, isKnown)) }
+    val haptics = LocalHapticFeedback.current
+
+    LaunchedEffect(pairingId, nextLine, isKnown, refs, turnedOff) {
+        val (oldPairing, oldRefs, _) = previous
+        val fixed = if (oldPairing == pairingId && isKnown && nextLine == null) {
+            shown?.afterFix(of = oldRefs, turnedOff = turnedOff)
+        } else null
+        previous = Triple(pairingId, refs, isKnown)
+        shown = nextLine ?: fixed
+        if (nextLine == null && fixed != null) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+    }
+    LaunchedEffect(shown) {
+        if (shown is SetupLine.Fixed) {
+            delay(2_000L)
+            shown = null
+        }
+    }
+
+    if (!app.pages.isThreadOnTop) return
+    shown?.let { line ->
+        SetupLineRow(line) {
+            when (line) {
+                is SetupLine.Problem -> when (val fix = SetupFix.of(line.request)) {
+                    is SetupFix.Page -> app.openSettings(SettingsOpening(listOf(fix.path)))
+                    SetupFix.Backup -> app.pages.open(BackupPage)
+                    SetupFix.Card, null -> app.pages.open(CardPage(line.request.ref))
+                }
+                is SetupLine.Several -> app.pages.open(SettingsPage)
+                is SetupLine.Fixed -> {}
+            }
+        }
+    }
+}
+
 /** The one line at the top of the thread while something Life needs is broken: one opens its fix directly, several open
  * Settings, and once fixed it shows a tick for two seconds before going. */
 @Composable
-private fun SetupLineRow(line: SetupLine, modifier: Modifier, onClick: () -> Unit) {
-    val brand = Brand.current
+private fun SetupLineRow(line: SetupLine, onClick: () -> Unit) {
+    val brand = Brand.inverse
     val isFixed = line is SetupLine.Fixed
     Row(
-        modifier.fillMaxWidth()
+        Modifier.toastSurface(brand)
             .then(if (isFixed) Modifier else Modifier.clickable(onClickLabel = "Open fix", onClick = onClick))
             .heightIn(min = 48.dp)
             .padding(horizontal = LocalDesign.current[DesignBasic.Gutter].dp, vertical = 12.dp),

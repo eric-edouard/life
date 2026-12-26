@@ -212,7 +212,7 @@ struct RootView: View {
                 .task(id: isComposerFocused) { await observeHardwareKeyboard() }
                 // Every toast, over both tabs and every page pushed on them, floating at the top over whatever is there
                 // (the owner's rulings, 17 Dec 2026). Life out of reach is the first to post one.
-                .overlay(alignment: .top) { ToastHost() }
+                .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine) }
                 .environment(\.isToastHostCovered, !door.modals.isEmpty)
                 .connectionToast()
                 .spokenListeningToast()
@@ -572,7 +572,6 @@ struct RootView: View {
                 Palette.bg.ignoresSafeArea()
                 OnboardingAmbientGlow()
             }
-            .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { topControls }
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }
             .navigationBarTitleDisplayMode(.inline)
             .stationaryNavigationBar()
@@ -650,12 +649,8 @@ struct RootView: View {
             }
     }
 
-    @ViewBuilder private var topControls: some View {
-        if let setupLine {
-            SetupLineView(shown: setupLine)
-                .padding(.horizontal, Metrics.Spacing.l)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
+    private var visibleSetupLine: SetupLine? {
+        door.isTopLayer(nil, in: .life) ? setupLine : nil
     }
 
     private var activeOverlayContext: OverlayContext? {

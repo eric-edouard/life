@@ -70,7 +70,7 @@ import kotlin.math.roundToInt
 /** Floating toast overlay under the top bar, newest first: never pushes page content down, and a touch beside a toast
  * reaches the page. */
 @Composable
-fun ToastHost(toasts: Toasts, modifier: Modifier = Modifier) {
+fun ToastHost(toasts: Toasts, modifier: Modifier = Modifier, standingNotice: @Composable () -> Unit = {}) {
     val reducedMotion = isReducedMotion
     val slidePx = with(LocalDensity.current) { TOAST_TRAVEL.roundToPx() }
     val active = toasts.stack.drawn
@@ -128,6 +128,7 @@ fun ToastHost(toasts: Toasts, modifier: Modifier = Modifier) {
                 }
             }
         }
+        standingNotice()
     }
 }
 
@@ -141,6 +142,9 @@ internal object ToastSwipe {
         else -> null
     }
 }
+
+internal fun Modifier.toastSurface(brand: Brand): Modifier =
+    widthIn(max = 560.dp).clip(RoundedCornerShape(Brand.panel)).background(brand.page)
 
 /** One toast: a tap opens its second line; a swipe up clears temporary toasts together, sideways puts one away; news goes by
  * itself, its time stopped while he holds it or reads its second line, and longer when his accessibility settings ask for more. */
@@ -200,9 +204,7 @@ private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts, reducedMot
                     }
                 }
             }
-            .widthIn(max = 560.dp)
-            .clip(RoundedCornerShape(Brand.panel))
-            .background(brand.page)
+            .toastSurface(brand)
             .animateContentSize(Motion.finiteSpec(Motion.toastSpec<IntSize>(), reducedMotion))
             .then(if (toast.more != null) Modifier.clickable { isOpen = !isOpen } else Modifier)
             .heightIn(min = 48.dp)

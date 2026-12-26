@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeUI
 import SwiftUI
 
@@ -10,6 +11,7 @@ extension EnvironmentValues {
 /// height (`toastsUnderHeader`; never over Back, a chat's name or a bar's buttons), newest first, each its own glass capsule. A pure overlay: it pushes no content and masks nothing, and a
 /// touch beside a toast reaches the page. `RootView` places it, alone; a sheet covers it.
 struct ToastHost: View {
+    var setupLine: SetupLine? = nil
     @Environment(\.isToastHostCovered) private var isCovered
     @Environment(Toasts.self) private var toasts
     /// Where the app's safe area begins, from the top of the screen.
@@ -22,10 +24,14 @@ struct ToastHost: View {
     var body: some View {
         // One container, so the capsules bend the same light; its spacing is their gap, so at rest none pulls another.
         GlassEffectContainer(spacing: Metrics.Spacing.s) {
-            VStack(spacing: Metrics.Spacing.s) {
+            VStack(alignment: .center, spacing: Metrics.Spacing.s) {
                 // A covered host must not start or continue a notice’s expiry task.
                 ForEach(isCovered ? [] : toasts.stack.shown) { entry in
                     ToastView(entry: entry).appears(AnyTransition(GlassTravel(edge: .top)))
+                }
+                if let setupLine {
+                    SetupLineView(shown: setupLine)
+                        .padding(.horizontal, Metrics.Spacing.l)
                 }
             }
             .frame(maxWidth: .infinity)
