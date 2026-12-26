@@ -67,6 +67,7 @@ struct SetupView: View {
             case .computer: ComputerStep(setup: setup)
             case .fullDiskAccess: FullDiskAccessStep(setup: setup)
             case .computerScreen: ComputerScreenStep(setup: setup)
+            case .unlock: UnlockStep(setup: setup)
             case .you: YouStep(setup: setup)
             case .ai: AIStep(setup: setup)
             case .langs: LangsStep(setup: setup)

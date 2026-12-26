@@ -24,6 +24,10 @@
       "label": "Let your computer reach you",
       "caption": "Your screen on your phone, and your calls remembered"
     },
+    "unlock": {
+      "label": "Unlock from iPhone",
+      "caption": "Approves Life in Login Items and Accessibility so Touch ID or Face ID can unlock your Mac"
+    },
     "power": {
       "label": "Never sleep setup",
       "caption": "Lets Life keep your computer awake with its lid closed"

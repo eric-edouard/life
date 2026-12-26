@@ -778,6 +778,8 @@ func replayEverySetupPage() async throws {
     setup.begin()
     #expect(setup.step == .computerScreen)
     for _ in ScreenUse.allCases { await setup.leaveScreenOff() }
+    #expect(setup.step == .unlock)
+    await setup.leaveUnlockOff()
     #expect(setup.step == .you)
     setup.name = "Sample Owner"
     #expect(setup.youAnswer != nil)
@@ -1477,6 +1479,8 @@ internal func wp1IdentityConfirmationAndSuggestedEmail() async throws {
     #expect(setup.email.isEmpty)
     setup.begin()
     setup.advance()
+    #expect(setup.step == .unlock)
+    setup.advance()
     #expect(setup.step == .you)
     setup.name = "Sample Person"
     setup.confirmYou()
@@ -1515,6 +1519,7 @@ internal func wp1IdentityConfirmationAndSuggestedEmail() async throws {
     defer { releaseGrant.finish(); grantReplay.supervisor.stop(); grantSetup.pause() }
     await grantSetup.refresh()
     grantSetup.begin()
+    grantSetup.advance()
     grantSetup.advance()
     grantSetup.name = "Sample Person"
     grantSetup.confirmYou()

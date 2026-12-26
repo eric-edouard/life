@@ -160,7 +160,8 @@ export async function readMacStepStatuses(
     needs(
       (s): boolean =>
         s.permission !== undefined ||
-        (s.id === "computer_screen" && hostPlatform.asksFullDiskAccess)
+        ((s.id === "computer_screen" || s.id === "unlock") &&
+          hostPlatform.asksFullDiskAccess)
     )
       ? readAccess()
       : undefined,
@@ -214,6 +215,14 @@ export async function readMacStepStatuses(
         ].includes(true) &&
           access !== undefined &&
           access.statuses.screen_recording !== "done"
+          ? "needed"
+          : "done";
+      }
+      case "unlock": {
+        // Off is his choice; when on, Accessibility on the Mac must be granted for unlock to type at the lock screen.
+        return currentSettings.host?.unlockFromPhone === true &&
+          access !== undefined &&
+          access.statuses.accessibility !== "done"
           ? "needed"
           : "done";
       }

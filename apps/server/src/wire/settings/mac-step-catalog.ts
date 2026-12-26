@@ -32,6 +32,7 @@ export const SETUP_PAGES = [
   "pair",
   "power",
   "sources",
+  "unlock",
   "voice",
 ] as const;
 export type SetupPage = (typeof SETUP_PAGES)[number];
@@ -43,6 +44,7 @@ const FIRST_RUN_PAGES = [
   "computer",
   "full_disk_access",
   "computer_screen",
+  "unlock",
   "you",
   "ai",
   "pair",
@@ -165,6 +167,7 @@ export const FIXED_MAC_STEPS: readonly MacStep[] = [
   stepOf("pair", "devicesAndPairing", { page: "pair" }),
   stepOf("reach", "devicesAndPairing", { page: "address" }),
   stepOf("computer_screen", "host", { page: "computer_screen" }),
+  stepOf("unlock", "host", { page: "unlock" }),
   stepOf("power", "host", { page: "power" }),
   stepOf("backup", "host", { page: "backup" }),
   ...PERMISSION_STEPS.map((p) =>

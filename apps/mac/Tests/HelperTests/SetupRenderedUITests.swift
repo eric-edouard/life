@@ -755,6 +755,8 @@ internal struct SetupRenderedUITests {
         await setup.refresh()
         setup.begin()
         setup.advance()
+        #expect(setup.step == .unlock)
+        setup.advance()
         #expect(setup.step == .you)
 
         let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))

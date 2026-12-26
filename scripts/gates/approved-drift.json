@@ -400,13 +400,13 @@
   },
   {
     "after": [
-      "[\"address\",\"agents\",\"ai\",\"backup\",\"computer_screen\",\"langs\",\"messaging\",\"move\",\"pair\",\"power\",\"sources\",\"voice\"]"
+      "[\"address\",\"agents\",\"ai\",\"backup\",\"computer_screen\",\"langs\",\"messaging\",\"move\",\"pair\",\"power\",\"sources\",\"unlock\",\"voice\"]"
     ],
     "before": [
       "[\"address\",\"ai\",\"backup\",\"langs\",\"messaging\",\"phone\",\"sources\"]"
     ],
     "key": "const:SETUP_PAGES",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): setup's `power` page asks for never sleep, Always on picked. Then his pick of design option A on 22 Dec 2026 (#4633): setup's `voice` page teaches Life his voice through his pendant, on both computers. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): the page joins setup. 24 Dec 2026 owner direction to keep only the current phone-based setup. Then 25 Dec 2026 (Move Life UI, PR #5784): adds the `move` setup page."
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): setup's `power` page asks for never sleep, Always on picked. Then his pick of design option A on 22 Dec 2026 (#4633): setup's `voice` page teaches Life his voice through his pendant, on both computers. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): the page joins setup. 24 Dec 2026 owner direction to keep only the current phone-based setup. Then 25 Dec 2026 (Move Life UI, PR #5784): adds the `move` setup page. Then 25 Dec 2026 (Mac Unlock Password Field Flow, owner ruling \"this needs a Mac onboarding step for our users as well\"): adds the Mac-only `unlock` onboarding step."
   },
   {
     "after": null,
@@ -2988,12 +2988,10 @@
     "ruling": "The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): effort is the agent's own T3 option, not a Life constant."
   },
   {
-    "after": [
-      "[\"backfillFrom\",\"connector.origin\",\"host.neverSleep\",\"host.screenOnPhone\",\"reporting.setup\",\"screen.remembersWords\",\"sources\",\"voice.listensToCalls\"]"
-    ],
+    "after": ["sha256:521516d972ae00c2"],
     "before": ["[\"backfillFrom\",\"connector.origin\",\"sources\"]"],
     "key": "const:SETUP_SETTINGS",
-    "ruling": "The owner's request of 19 Dec 2026 (setup telemetry to PostHog to monitor installs, stalls and diagnostics): Windows setup's first screen carries Share setup progress (`reporting.setup`) with its off switch, written through `settings set --setup`. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): setup writes `host.neverSleep`. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): the page writes `host.screenOnPhone`, `voice.listensToCalls` and `screen.remembersWords`."
+    "ruling": "The owner's request of 19 Dec 2026 (setup telemetry to PostHog to monitor installs, stalls and diagnostics): Windows setup's first screen carries Share setup progress (`reporting.setup`) with its off switch, written through `settings set --setup`. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): setup writes `host.neverSleep`. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): the page writes `host.screenOnPhone`, `voice.listensToCalls` and `screen.remembersWords`. Then 25 Dec 2026 (Mac Unlock Password Field Flow, owner ruling \"this needs a Mac onboarding step for our users as well\"): Mac onboarding's `unlock` step writes `host.unlockFromPhone` through `settings set --setup`."
   },
   {
     "after": null,

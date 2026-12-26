@@ -92,6 +92,7 @@
       "computer",
       "full_disk_access",
       "computer_screen",
+      "unlock",
       "you",
       "ai",
       "pair"
@@ -221,6 +222,7 @@
       "pair",
       "power",
       "sources",
+      "unlock",
       "voice"
     ],
     "teachVoice": {
