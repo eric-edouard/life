@@ -65,8 +65,8 @@ fun AskField(
     prompt: String = "Ask Life anything",
     matter: String? = null,
     isSendBlocked: Boolean = false,
-    sent: () -> Unit = {},
     onOverrideSend: ((String) -> Boolean)? = null,
+    sent: () -> Unit = {},
 ) {
     val brand = Brand.current
     val haptics = LocalHapticFeedback.current
@@ -138,7 +138,7 @@ fun AskField(
     }
     // He began to write: Life warms up. Sending never waits for it.
     val isWriting = isFocused && words.isNotEmpty()
-    LaunchedEffect(isWriting, onOverrideSend) {
+    LaunchedEffect(isWriting, onOverrideSend == null) {
         if (onOverrideSend == null && isWriting && !thread.isWorking) thread.keepWarm()
     }
 
