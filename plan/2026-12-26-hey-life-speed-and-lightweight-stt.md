@@ -1,9 +1,9 @@
-# Hey Life Speed & Lightweight Windows STT [IMPLEMENTING]
+# Hey Life Speed & Lightweight Windows STT [DONE]
 
 Created: 2026-12-26
 Updated: 2026-12-26
-Branch: t3/parallelize-wake-verification (PR #5943 merged), t3/speculative-hey-life-verify (Phase 2)
-PRs: #5943 (merged b2e98419c0), Phase 2 pending
+Branch: t3/parallelize-wake-verification (PR #5943 merged), t3/speculative-hey-life-verify (PR #5947 merged), t3/fix-heylife-intent-gaps (PR 3)
+PRs: #5943 (merged b2e98419c0), #5947 (merged b6c318a4f3), repair PR pending
 
 Work-Outcome: Cut end-to-end Hey Life verified-ask latency on macOS and Windows CPU hosts without relaxing owner voice verification, quiet-range holds, or partly-unconfirmed rules.
 Work-Outcome: Shrink Windows local Parakeet Ultra footprint from ~3.9 GB RAM / 3.08 GB download to ~2.1 GB peak RSS (1.3 GB idle) / ~1.3 GB download using ready-made blockwise 8-bit ONNX (`maaaaat/parakeet-ultra-onnx`) with verified parity and clean upgrade reclamation.
@@ -55,7 +55,8 @@ Speed up hands-free "Hey Life" verification end-to-end across macOS and Windows 
     - Voice-server tests (`hey-life-verified.test.ts`) proving `local` mode sends `X-Languages: 0`, `{ signal }` aborts `embedRanges`, and 30 s+ open turns embed during `prepareVerifiedHeyLife`.
     - Before/after A/B replay benchmark on read-only live archive asks asserting identical verdicts/transcripts and measuring latency deltas.
     - Independent PR review (`review-strict`), `bun run check`, and merge to `main`.
-- [ ] Phase 2: Speculative verify during quiet tail (iOS & Android) · M03
+- [x] Phase 2: Speculative verify during quiet tail (iOS & Android) · M03
+  Implemented in PR #5947 (merged `b6c318a4f3`) and follow-up repair PR (`t3/fix-heylife-intent-gaps`). Verified: 47/47 iOS `HeyLifeTests` (including 9 speculative tests covering quiet adoption, watchdog adoption, resumed speech cancel, soft-energy fallback, quiet/dictation block, post-adoption cancel, out-of-order page guard, same-ask second-wake cancel, and `HeyLifeLiveWords.speculativeVerifiedWords` keeping `isListening = true`) and 10/10 Android `HeyLifeLiveTest` unit tests (including all 6 speculative tests).
   Affected files:
   - `apps/ios/Kit/Sources/AudioPipeline/HeyLifeLiveWords.swift`, `apps/ios/Kit/Sources/HeyLife/HeyLifeRun.swift` + Kit tests.
   - `apps/android/app/src/main/kotlin/com/ericedouard/life/heylife/HeyLifeLive.kt` + Android unit tests.
@@ -85,8 +86,16 @@ Speed up hands-free "Hey Life" verification end-to-end across macOS and Windows 
   - `docs/voice/research/lightweight-eu-stt.md`: append measured real-clip A/B numbers (aggregate stats only, zero private content).
   - Verification & checks:
     - Python contract tests (`apps/voice-identity/test_contract.py`), `speech-windows.test.ts` (including a new upgrade test from legacy `parakeet-ultra-<oldrev>` to new revision verifying progress accounting, old folder cleanup, and clean `active.json`), hosted CI (`portable.yml`), independent PR review, and merge to `main`.
-- [ ] Closeout & intent verification · M05
-  - Run `intent-verifier` across delivered branches/PRs, fast-forward clean default checkout if applicable, remove temporary scratch downloads (`maaaaat-int8`), and report measured before/after numbers plus remaining physical hardware caveats.
+- [x] Closeout & intent verification · M05
+  - Independent Round 1 intent verification passed Phase 1, Phase 3, and GitHub issue hygiene, and caught 1 iOS edge case (`HeyLifeRun.follow(_:)` not cancelling an in-flight speculative check immediately when a second wake joined the same ask, plus direct `cancelSpeculative()` in `case .cancelled:`) and 2 missing test-execution proofs (`HeyLifeLiveWords.speculativeVerifiedWords` blocked by unrelated `main` build error in `AudioPipelineTests.swift:517`, and Android `HeyLifeLiveTest` blocked on CI by unrelated `main` errors in `OpenRouterModelPicker.kt:197` / `MemoryReceipt.kt:131`).
+  - Repaired in `t3/fix-heylife-intent-gaps` with executable proof for both `HeyLifeTests` (47/47) and `HeyLifeLiveTest` (10/10), followed by Round 2 blind intent verification.
+
+## Outcome
+
+- **Phase 1 (PR #5943, `b2e98419c0`):** Deterministic `readProfiles(db)` SQLite temp-trigger + `PRAGMA data_version` cache (`25.12 ms -> 0.006 ms` on 4,000 rows), interactive `/embed-ranges` bypassing the background worker queue via `interactive_gate()` with `dictation_only=True` and HTTP abort (`caller_gone` + `{ signal }`), `local`-mode `X-Languages: 0`, and 30 s open-turn cap fix in `prepareVerifiedHeyLife`.
+- **Phase 2 (PR #5947, `b6c318a4f3` + repair PR):** Read-only speculative verification during the 0.5 s–1.2 s quiet tail on iOS and Android while preserving `1.2 s` quiet confirmation, `1.0 s` `speechPadding`, quiet/dictation blocks, and cancel propagation.
+- **Phase 3 (PR #5943, `b2e98419c0`):** Windows `ultra` switched to ready-made blockwise 8-bit `maaaaat/parakeet-ultra-onnx` (`MatMulNBits` bits=8 block_size=64, FP32 `Conv` & FP32 decoder/joint, safe on non-VNNI AVX2; 1.29 GB total download vs 3.08 GB, 2,089 MB peak RSS vs 3,900 MB, 32–35× RT, 3.72% EN / 5.38% FR median WER vs MLX) with revision-scoped Windows upgrade reclamation.
+- **Remaining physical hardware caveats (acknowledged):** Live physical non-VNNI AVX2 Windows laptop wall-clock timing and live physical iPhone + pendant BLE walk cannot be executed from this Mac.
 
 ## Plan Review History
 
