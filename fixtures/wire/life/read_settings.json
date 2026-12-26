@@ -184,6 +184,14 @@
       "status": "needed"
     },
     {
+      "label": "Reminders",
+      "caption": "Reads your reminders and changes the ones you ask for",
+      "id": "permission:reminders",
+      "section": "host",
+      "canOpen": false,
+      "status": "needed"
+    },
+    {
       "label": "Screen and computer sound",
       "caption": "Shows your screen on your phone and hears your calls",
       "id": "permission:screen_recording",
