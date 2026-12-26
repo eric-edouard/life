@@ -683,7 +683,7 @@ export function withBridgedArchive<T>(
               messages += insertFile.run(boundOf(f)).changes;
             }
             details = pass.chat.details.filter((d) => {
-              if (d.chat === null || d.editedAt !== null) {
+              if (d.chat === null) {
                 return true;
               }
               const key = `${d.chat}\0${d.key}`;

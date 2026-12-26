@@ -344,11 +344,7 @@ function waitingStateOf(one: One): State {
 
 function brokenStateOf({ i, r, s }: One): State {
   const isArchiveError =
-    i.why === archiveWhyOf(i.name) ||
-    i.why === archiveWhyOf(s.name) ||
-    (i.why !== undefined &&
-      !i.why.startsWith("Checking the ") &&
-      !r.bridges.down.includes(s.id));
+    i.why === archiveWhyOf(i.name) || i.why === archiveWhyOf(s.name);
   if (r.bridges.checking.includes(s.id) && !isArchiveError) {
     return {
       action: null,
