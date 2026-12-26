@@ -8,6 +8,7 @@ REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
 cd "$REPO" || exit 1
 EXPECTED=${1:-$(git rev-parse origin/main)}
 STATE="$HOME/Library/Application Support/Life/state"
+PARKED="$HOME/Library/Application Support/Life/move-parked.json"
 # A swap restarts the night from its beginning, and the daily backup waits for the night (24 Dec 2026: two days of nights
 # cut short by swaps, no backup). So a running tick holds the swap until today's night and backup are done or out of tries
 # (`isDoneFor`), and no longer than a night may take (8 h, `NIGHT_MAX_HOURS`): a hung one is freed by the swap.
@@ -23,6 +24,8 @@ night_running() {
   done
   return 1
 }
+# A parked Mac intentionally leaves Life's helpers stopped for migration, so a swap would always fail health & recovery.
+[[ -s "$PARKED" ]] && { echo SWAP_PARKED; exit 1; }
 # Before the build, so a long night costs no build every 15 min; again before the swap, for one that began meanwhile.
 night_running && { echo NIGHT_BUSY; exit 1; }
 # Build from a standing worktree at the exact commit, so pulls in the shared checkout can't change it mid-build (#4727).
@@ -63,6 +66,7 @@ night_running && { echo NIGHT_BUSY; exit 1; }
 R=${LIFE_RELEASE_STATE:-$HOME/.local/state/life-release}; mkdir -p "$R"
 print $$ >"$R/mac.swapping"; trap 'rm -f "${R:?}/mac.swapping"' EXIT
 [[ -s "$R/hold" || -s "$R/mac.hold" ]] && { echo SWAP_HELD; exit 1; }
+[[ -s "$PARKED" ]] && { echo SWAP_PARKED; exit 1; }
 date +%s >"$R/mac.swap-at"
 swap_rc=0
 zsh "$SP/swap-life.sh" "$S/life-build/Life.app" 2>&1 | tail -5 || swap_rc=$?

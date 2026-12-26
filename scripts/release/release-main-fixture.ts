@@ -57,8 +57,11 @@ interface ReleaseFaultOptions {
   macEnds?:
     | "SWAP_OK"
     | "SWAP_HELD"
+    | "SWAP_PARKED"
     | "NIGHT_BUSY"
     | "SWAP_ROLLBACK_OK previous 0.0.1";
+  /** Whether this Mac is parked for migration (`move-parked.json`). */
+  macParked?: boolean;
   /** Tailscale drops during the phone build, so neither it nor the restored one can be checked. */
   phoneCutOff?: "previous restored" | "no previous";
   /** The phone build itself fails. */
@@ -257,6 +260,7 @@ export async function release({
   diverged,
   lane,
   macEnds,
+  macParked = false,
   running,
   deployFails = false,
   probeFails = false,
@@ -419,6 +423,14 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
     await writeFile(join(repo, "local.txt"), "local");
     await git(repo, "add", ".");
     await git(repo, "commit", "-qm", "local only");
+  }
+  if (macParked) {
+    const machineDir = join(root, "Library/Application Support/Life");
+    await mkdir(machineDir, { recursive: true });
+    await writeFile(
+      join(machineDir, "move-parked.json"),
+      JSON.stringify({ version: 1 })
+    );
   }
   await before?.({ first, head, state });
   const run = (...args: string[]) =>
