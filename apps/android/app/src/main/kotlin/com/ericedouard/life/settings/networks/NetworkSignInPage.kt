@@ -117,10 +117,14 @@ internal fun NetworkSignInContent(app: App, network: String, name: String) {
                     UnderWay("Connecting $name…")
                 }
                 is NetworkSignIn.Phase.Waiting -> {
-                    phase.step.words(network)?.let { Said(it, isLarge = true) }
-                    phase.step.display?.let { Shown(app, it, network, name) }
-                    UnderWay("Waiting for $name…")
-                    OtherWay(model, phase.step, isOff = false)
+                    if (phase.step.isScanConnecting(network)) {
+                        UnderWay("Connecting to $name…")
+                    } else {
+                        phase.step.words(network)?.let { Said(it, isLarge = true) }
+                        phase.step.display?.let { Shown(app, it, network, name) }
+                        UnderWay("Waiting for $name…")
+                        OtherWay(model, phase.step, isOff = false)
+                    }
                 }
                 NetworkSignIn.Phase.Done -> {
                     BasicText(

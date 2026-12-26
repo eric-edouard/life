@@ -12,7 +12,6 @@ import { join } from "node:path";
 import { cliEnv } from "../../core/cli-env";
 import { MIN } from "../../core/clock";
 import { sha256Hasher } from "../../core/hash";
-import { linesFrom } from "../../core/line-stream";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { syncPiOpenRouterAuth } from "../../core/pi-login";
@@ -50,6 +49,23 @@ const STATUS_STEP = 2000;
 const CREDITS_STEP = 3000;
 const AN_HTTPS_PAGE = /^https:\/\/\S+$/u;
 const A_LOCAL_CALLBACK = /^http:\/\/(?:localhost|127\.0\.0\.1):\d+\/callback$/u;
+const CLAUDE_AUTH_HOSTS = new Set(["claude.ai", "claude.com"]);
+const CLAUDE_AUTH_PATHS = new Set(["/oauth/authorize", "/cai/oauth/authorize"]);
+const WINDOWS_SINGLE_USE_QUERY = /^\?[A-Za-z0-9_-]{32,160}$/u;
+// Strips ANSI CSI (`ESC[...m`) and OSC (`ESC]...BEL|ST`) sequences that CLIs wrap around printed URLs.
+const ESC = String.fromCharCode(0x1b);
+const BEL = String.fromCharCode(0x07);
+const ANSI_ESCAPE = new RegExp(
+  `${ESC}(?:\\[[0-9;?]*[ -/]*[@-~]|\\][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\\\))`,
+  "gu"
+);
+const URL_CONTINUATION = /^[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+$/u;
+const CLAUDE_URL_MATCH = /https:\/\/claude\.(?:ai|com)\/[^\s"'<>]+/gu;
+const URL_TRAILING_PUNCTUATION = /[.,;:)>\]'"]+$/u;
+/** Bounded per-stream tail buffer so URL extraction never grows unbounded on noisy CLI output. */
+const MAX_URL_BUFFER = 8192;
+/** Short quiet window before flushing a non-newline-terminated or wrapped URL from a live CLI stream. */
+const URL_FLUSH_MS = 60;
 
 /** The verifier's challenge: its SHA-256, base64url without padding. */
 export const challengeOf = (verifier: string) =>
@@ -286,6 +302,72 @@ export const claudeSignInPageOf = (opened: string): string | undefined => {
   return A_LOCAL_CALLBACK.test(back) ? page : undefined;
 };
 
+/** Validates a single candidate URL as an allowed Claude OAuth sign-in page (loopback callback or Windows single-use link). */
+function trustedClaudeAuthUrl(raw: string): string | undefined {
+  const page = raw.trim().replace(URL_TRAILING_PUNCTUATION, "");
+  if (!(AN_HTTPS_PAGE.test(page) && URL.canParse(page))) {
+    return undefined;
+  }
+  const parsed = new URL(page);
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.port !== "" ||
+    !CLAUDE_AUTH_HOSTS.has(parsed.hostname) ||
+    !CLAUDE_AUTH_PATHS.has(parsed.pathname)
+  ) {
+    return undefined;
+  }
+  const back = parsed.searchParams.get("redirect_uri") ?? "";
+  if (A_LOCAL_CALLBACK.test(back)) {
+    return page;
+  }
+  if (
+    parsed.hostname === "claude.ai" &&
+    parsed.pathname === "/oauth/authorize" &&
+    WINDOWS_SINGLE_USE_QUERY.test(parsed.search)
+  ) {
+    return page;
+  }
+  return undefined;
+}
+
+/**
+ * Extracts a trusted Claude OAuth sign-in URL from raw CLI stdout/stderr text, stripping ANSI escape codes and
+ * rejoining URLs wrapped across terminal lines. Pure.
+ */
+export function extractClaudeSignInUrl(raw: string): string | undefined {
+  const clean = raw.replace(ANSI_ESCAPE, "").replaceAll("\r", "");
+  const lines = clean.split("\n");
+  const joined: string[] = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    const prev = joined.at(-1);
+    if (
+      prev !== undefined &&
+      trimmed !== "" &&
+      /https:\/\/claude\.(?:ai|com)\/[^\s"'<>]+$/u.test(prev) &&
+      URL_CONTINUATION.test(trimmed) &&
+      !/\.{2,}$/u.test(trimmed) &&
+      !trimmed.startsWith("http://") &&
+      !trimmed.startsWith("https://")
+    ) {
+      joined[joined.length - 1] = `${prev}${trimmed}`;
+    } else {
+      joined.push(line.trimEnd());
+    }
+  }
+  const normalized = joined.join("\n");
+  for (const match of normalized.matchAll(CLAUDE_URL_MATCH)) {
+    const candidate = trustedClaudeAuthUrl(match[0]);
+    if (candidate !== undefined) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
+
 /** A browser for Claude Code's login that only writes down the page it is given (`BROWSER`, which it honours): Life
  * then opens that page itself and can open it again. macOS only; elsewhere the login opens its own page. */
 const pageCatcherOf = (folder: string) => {
@@ -327,15 +409,17 @@ export async function signInClaude(
       : undefined;
   const catcher = folder ? pageCatcherOf(folder) : undefined;
   let isHandedOn = false;
+  const emitPage = (page: string | undefined) => {
+    if (page !== undefined && open && !isHandedOn && !signal.aborted) {
+      isHandedOn = true;
+      open(page);
+    }
+  };
   const handOn = () => {
     if (isHandedOn || !(catcher && open && existsSync(catcher.page))) {
       return;
     }
-    const page = claudeSignInPageOf(readFileSync(catcher.page, "utf8"));
-    if (page) {
-      isHandedOn = true;
-      open(page);
-    }
+    emitPage(claudeSignInPageOf(readFileSync(catcher.page, "utf8")));
   };
   const login = Bun.spawn([program, "auth", "login", ...host.loginArgs], {
     env: catcher
@@ -348,14 +432,60 @@ export async function signInClaude(
   });
   let problem: string | undefined;
   const consume = async (stream: ReadableStream<Uint8Array>) => {
-    for await (const line of linesFrom(stream)) {
+    const decoder = new TextDecoder();
+    let lineRest = "";
+    let urlBuffer = "";
+    let flushTimer: ReturnType<typeof setTimeout> | undefined;
+    const flushUrl = () => {
+      clearTimeout(flushTimer);
+      flushTimer = undefined;
+      if (!isHandedOn && urlBuffer !== "") {
+        emitPage(extractClaudeSignInUrl(urlBuffer));
+      }
+    };
+    const scheduleFlush = () => {
+      clearTimeout(flushTimer);
+      flushTimer = setTimeout(flushUrl, URL_FLUSH_MS);
+    };
+    const takeLine = (line: string) => {
       const said = host.readLine?.(line);
       problem ??= said?.problem;
-      const page = said?.page;
-      if (page !== undefined && open && !isHandedOn && !signal.aborted) {
-        isHandedOn = true;
-        open(page);
+      emitPage(said?.page);
+    };
+    try {
+      for await (const chunk of stream) {
+        const text = decoder.decode(chunk, { stream: true });
+        urlBuffer = (urlBuffer + text).slice(-MAX_URL_BUFFER);
+        const lines = (lineRest + text).split("\n");
+        lineRest = lines.pop() ?? "";
+        for (const line of lines) {
+          takeLine(line);
+          // A blank or non-URL line after an earlier URL line signals any terminal line-wrap has finished.
+          const trimmed = line.replace(ANSI_ESCAPE, "").trim();
+          if (
+            !isHandedOn &&
+            urlBuffer.includes("https://claude.") &&
+            !trimmed.includes("https://claude.") &&
+            (trimmed === "" || !URL_CONTINUATION.test(trimmed))
+          ) {
+            flushUrl();
+          }
+        }
+        if (!isHandedOn && urlBuffer.includes("https://claude.")) {
+          scheduleFlush();
+        }
       }
+      const tail = decoder.decode();
+      if (tail !== "") {
+        urlBuffer = (urlBuffer + tail).slice(-MAX_URL_BUFFER);
+        lineRest += tail;
+      }
+      if (lineRest !== "") {
+        takeLine(lineRest);
+      }
+      flushUrl();
+    } finally {
+      clearTimeout(flushTimer);
     }
   };
   let isClosing = false;

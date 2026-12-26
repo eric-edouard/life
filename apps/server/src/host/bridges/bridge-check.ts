@@ -2,6 +2,12 @@
 // and whether it is signed in. A check may take 10 s, so the integration read gets the last one
 // found, refreshed in the background (`latestBridgeChecks`).
 
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+import { forgetCached } from "../../core/cached";
+import { clock } from "../../core/clock";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { enabledSources, sourceOf } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Descriptor } from "../../sources/shared/contract";
@@ -122,12 +128,56 @@ let bridges = new Map<string, BridgeCheck>();
 let checkedAt = Number.NEGATIVE_INFINITY;
 let check: Promise<void> | undefined;
 let generation = 0;
+const forgetListeners = new Set<() => void>();
+const BRIDGE_LINK_STAMP = join(LIFE_STATE_DIR, "bridge-linked.stamp");
+let lastSeenStamp: string | undefined;
+
+/** Subscribes `listener` to run immediately whenever `forgetBridgeChecks()` invalidates bridge state. */
+export function onBridgeChecksForgotten(listener: () => void): () => void {
+  forgetListeners.add(listener);
+  return () => {
+    forgetListeners.delete(listener);
+  };
+}
+
+/** Records a cross-process bridge-link timestamp so running gateway/overview processes drop stale caches at once. */
+export function markBridgeLinkedStamp(stampPath = BRIDGE_LINK_STAMP): void {
+  try {
+    mkdirSync(dirname(stampPath), { recursive: true });
+    const value = `${clock().getTime()}-${Math.random().toString(36).slice(2, 8)}`;
+    writeFileSync(stampPath, value, "utf8");
+    if (stampPath === BRIDGE_LINK_STAMP) {
+      lastSeenStamp = value;
+    }
+  } catch {
+    // Non-fatal: in-process invalidation still ran via `forgetBridgeChecks`.
+  }
+}
+
+/** Checks whether another process (such as `bun life bridge link`) linked a bridge since our last read. */
+export function syncBridgeLinkStamp(stampPath = BRIDGE_LINK_STAMP): boolean {
+  try {
+    const value = readFileSync(stampPath, "utf8").trim();
+    if (value !== "" && value !== lastSeenStamp) {
+      lastSeenStamp = value;
+      forgetCached("integration mac");
+      forgetBridgeChecks();
+      return true;
+    }
+  } catch {
+    // No cross-process link stamp yet.
+  }
+  return false;
+}
 
 /** Drops the cached bridge state so the next integration read waits for a fresh check (after add, app keys, or sign-in). */
 export function forgetBridgeChecks() {
   generation += 1;
   check = undefined;
   checkedAt = Number.NEGATIVE_INFINITY;
+  for (const listener of forgetListeners) {
+    listener();
+  }
 }
 
 /**
@@ -136,6 +186,7 @@ export function forgetBridgeChecks() {
  * waits for one (10 s at most, once), so setup and menu bar see a just-linked bridge immediately.
  */
 export async function latestBridgeChecks(): Promise<Map<string, BridgeCheck>> {
+  syncBridgeLinkStamp();
   if (!check && performance.now() - checkedAt > 15_000) {
     const started = generation;
     // In a promise from the start: a check that throws at once never stops the snapshot or the next look.

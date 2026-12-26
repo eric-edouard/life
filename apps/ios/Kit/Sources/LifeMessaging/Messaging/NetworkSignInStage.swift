@@ -115,16 +115,22 @@ public struct NetworkSignInStage: Equatable, Sendable {
                     title: "Scan this with \(label)", lead: words, link: .joining, lines: lines, content: .qrCode(data),
                     button: nil, act: .close, otherFlow: step.fallbackFlow)
             }
+        case (.nothing, _), (_, nil):
+            if source == "whatsapp" {
+                self.init(
+                    title: "Connecting to \(label)…", lead: "Finishing pairing with your phone.",
+                    link: .joining, lines: lines, button: "Connecting", act: .close, isBusy: true)
+            } else {
+                self.init(
+                    title: "Signing in to \(label)", lead: words.isEmpty ? "Life is waiting for \(label)." : words,
+                    link: .joining, lines: lines, button: "Connecting", act: .close, isBusy: true,
+                    otherFlow: step.fallbackFlow)
+            }
         case (_, let data?):
             let opens = NetworkReconnectWords.appURL(of: source) != nil
             self.init(
                 title: "Type this in \(label)", lead: words, link: .joining, lines: lines, content: .code(data),
                 button: opens ? "Copy and open \(label)" : "Copy the code", act: .copyCode,
-                otherFlow: step.fallbackFlow)
-        case (_, nil):
-            self.init(
-                title: "Signing in to \(label)", lead: words.isEmpty ? "Life is waiting for \(label)." : words,
-                link: .joining, lines: lines, button: "Connecting", act: .close, isBusy: true,
                 otherFlow: step.fallbackFlow)
         }
     }

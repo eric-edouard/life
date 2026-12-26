@@ -46,6 +46,36 @@ struct NetworkSignInView: View {
 
     private func closeAfterConnecting() {
         Task {
+            flow.firstSync = .syncing
+            await supervisor.refreshIntegrations()
+            if let integration = supervisor.integrations.first(where: { $0.network == flow.network }),
+                integration.state == .broken,
+                integration.needsSignIn != true
+            {
+                let why = integration.why.flatMap { $0.isEmpty ? nil : $0 } ?? "First sync didn’t finish."
+                flow.firstSync = .failed(why)
+                return
+            }
+            flow.firstSync = .done
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            onClose()
+        }
+    }
+
+    private func repairFirstSync() {
+        Task {
+            flow.firstSync = .syncing
+            _ = await Helper.run(["bridge", "restart"])
+            await supervisor.refreshIntegrations()
+            if let integration = supervisor.integrations.first(where: { $0.network == flow.network }),
+                integration.state == .broken,
+                integration.needsSignIn != true
+            {
+                let why = integration.why.flatMap { $0.isEmpty ? nil : $0 } ?? "First sync didn’t finish."
+                flow.firstSync = .failed(why)
+                return
+            }
+            flow.firstSync = .done
             do { try await Task.sleep(for: .seconds(1)) } catch { return }
             onClose()
         }
@@ -61,27 +91,36 @@ struct NetworkSignInView: View {
         case .starting:
             HStack(spacing: Brand.Spacing.row) {
                 Spinner()
-                Text(said(words.settingUp)).font(Brand.sans(Brand.FontSize.largeBody)).foregroundStyle(Brand.muted)
+                Text(flow.liveStageLabel ?? said(words.settingUp))
+                    .font(Brand.sans(Brand.FontSize.largeBody)).foregroundStyle(Brand.muted)
             }
             .padding(.top, Brand.Spacing.m)
-            let installed = supervisor.integrations.contains {
-                $0.network == flow.network && $0.isHomeserverMissing != true
-            }
-            if let live = flow.stageProgress {
-                Sentence(live.label)
-                ProgressView(value: live.completed, total: live.total)
-                    .tint(Brand.fg)
-                    .accessibilityLabel("Messaging setup steps completed")
-            } else if let note = flow.startingNote {
-                Sentence(installed ? words.installed : note)
-                ProgressView(value: installed ? 1 : 0, total: 2)
-                    .tint(Brand.fg)
-                    .accessibilityLabel("Messaging setup steps completed")
-            }
-            TimelineView(.periodic(from: started, by: 1)) { context in
-                let seconds = max(0, Int(context.date.timeIntervalSince(started)))
+            if flow.stage == "waiting_in_chrome" {
                 Sentence(
-                    words.elapsed.replacingOccurrences(of: "{time}", with: "\(seconds / 60)m \(seconds % 60)s"))
+                    "Finish signing in to \(title) in the Chrome window that opened. It closes by itself once you’re in."
+                )
+            } else if flow.stage == "verifying" {
+                Sentence("Confirming your \(title) session with Life…")
+            } else {
+                let installed = supervisor.integrations.contains {
+                    $0.network == flow.network && $0.isHomeserverMissing != true
+                }
+                if let live = flow.stageProgress {
+                    Sentence(live.label)
+                    ProgressView(value: live.completed, total: live.total)
+                        .tint(Brand.fg)
+                        .accessibilityLabel("Messaging setup steps completed")
+                } else if let note = flow.startingNote {
+                    Sentence(installed ? words.installed : note)
+                    ProgressView(value: installed ? 1 : 0, total: 2)
+                        .tint(Brand.fg)
+                        .accessibilityLabel("Messaging setup steps completed")
+                }
+                TimelineView(.periodic(from: started, by: 1)) { context in
+                    let seconds = max(0, Int(context.date.timeIntervalSince(started)))
+                    Sentence(
+                        words.elapsed.replacingOccurrences(of: "{time}", with: "\(seconds / 60)m \(seconds % 60)s"))
+                }
             }
         case .step(let step) where step.cookies != nil:
             if let cookies = step.cookies {
@@ -126,46 +165,69 @@ struct NetworkSignInView: View {
             .scrollIndicators(.hidden)
         case .waiting(let step):
             VStack(alignment: .leading, spacing: Brand.Spacing.content) {
-                if let instructions = flow.waitingInstructions(for: step), !instructions.isEmpty {
-                    Text(instructions).font(Brand.sans(Brand.FontSize.body)).foregroundStyle(Brand.muted).lineSpacing(
-                        Brand.Spacing.tight)
-                }
-                if let display = step.display, let data = display.data {
-                    if display.type == .qrCode, let image = QR.image(data) {
-                        HStack {
-                            Spacer()
-                            QRCode(image: image)
-                            Spacer()
-                        }
-                    } else {
-                        KeyBlock(key: data)
-                        if display.type == .code {
+                if flow.isScanConnecting(for: step) {
+                    HStack(spacing: Brand.Spacing.s) {
+                        Spinner()
+                        Text("Connecting to \(title)…")
+                            .font(Brand.sans(Brand.FontSize.largeBody))
+                            .foregroundStyle(Brand.muted)
+                    }
+                    .padding(.top, Brand.Spacing.m)
+                } else {
+                    if let instructions = flow.waitingInstructions(for: step), !instructions.isEmpty {
+                        Text(instructions).font(Brand.sans(Brand.FontSize.body)).foregroundStyle(Brand.muted)
+                            .lineSpacing(Brand.Spacing.tight)
+                    }
+                    if let display = step.display, let data = display.data {
+                        if display.type == .qrCode, let image = QR.image(data) {
                             HStack {
                                 Spacer()
-                                Chip(words: words.copyCode) {
-                                    NSPasteboard.general.clearContents()
-                                    NSPasteboard.general.setString(data, forType: .string)
-                                }
+                                QRCode(image: image)
                                 Spacer()
+                            }
+                        } else {
+                            KeyBlock(key: data)
+                            if display.type == .code {
+                                HStack {
+                                    Spacer()
+                                    Chip(words: words.copyCode) {
+                                        NSPasteboard.general.clearContents()
+                                        NSPasteboard.general.setString(data, forType: .string)
+                                    }
+                                    Spacer()
+                                }
                             }
                         }
                     }
-                }
-                HStack(spacing: Brand.Spacing.s) {
-                    Spinner()
-                    Text(said(words.waiting)).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(
-                        Brand.muted)
-                }
-                if let fallback = step.fallbackFlow {
-                    Chip(words: fallback == "phone" ? words.byPhone : words.anotherWay, small: true) {
-                        flow.start(flow: fallback)
+                    HStack(spacing: Brand.Spacing.s) {
+                        Spinner()
+                        Text(said(words.waiting)).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(
+                            Brand.muted)
+                    }
+                    if let fallback = step.fallbackFlow {
+                        Chip(words: fallback == "phone" ? words.byPhone : words.anotherWay, small: true) {
+                            flow.start(flow: fallback)
+                        }
                     }
                 }
             }
         case .done:
-            HStack(spacing: Brand.Spacing.s) {
-                Text("✓").font(Brand.sans(Brand.TextSize.title, Brand.Weight.bold)).foregroundStyle(Brand.ok)
-                Text(said(words.connected)).font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
+            VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+                HStack(spacing: Brand.Spacing.s) {
+                    Text("✓").font(Brand.sans(Brand.TextSize.title, Brand.Weight.bold)).foregroundStyle(Brand.ok)
+                    Text(said(words.connected)).font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
+                }
+                switch flow.firstSync {
+                case .syncing:
+                    HStack(spacing: Brand.Spacing.s) {
+                        Spinner()
+                        Text("First sync…").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+                    }
+                case .failed(let why):
+                    Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
+                case .idle, .done:
+                    EmptyView()
+                }
             }
             .padding(.top, Brand.Spacing.m)
         case .cancelled:
@@ -197,6 +259,11 @@ struct NetworkSignInView: View {
                 HStack(spacing: Brand.Spacing.s) {
                     Spinner()
                     Text(words.sending).font(Brand.sans(Brand.FontSize.body)).foregroundStyle(Brand.muted)
+                }
+            case .done:
+                if case .failed = flow.firstSync {
+                    Chip(words: words.close) { onClose() }
+                    Button("Retry") { repairFirstSync() }.buttonStyle(CreamButton())
                 }
             case .cancelled:
                 Chip(words: words.close) { onClose() }

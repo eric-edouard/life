@@ -45,15 +45,30 @@ public final class NetworkSignIn {
         public let total: Double
     }
 
+    /// Post-login first sync state so a failed initial sync offers repair without demanding another login.
+    public enum FirstSyncState: Equatable, Sendable {
+        case idle
+        case syncing
+        case done
+        case failed(String)
+    }
+
+    /// Browser-based networks that default to Life's isolated external Chrome window on Mac (owner ruling #35).
+    public static let externalBrowserNetworks: Set<String> = ["instagram", "messenger", "linkedin"]
+
     public let network: String
     /// The setup catalog's words for a sign-in, which Windows' page shows too.
     public let words: MessagingWords.SignIn
     public private(set) var phase = Phase.starting
     /// Live server-reported setup stage token while `.starting`, cleared once setup finishes or restarts.
     public private(set) var stage: String?
+    /// Post-login first sync state after `.done`.
+    public var firstSync = FirstSyncState.idle
     /// Whether this start downloads the messaging server first (the integration's `isHomeserverMissing`): true until
     /// Life's first answer, so a later start (another way) never claims it again.
     public private(set) var isDownloadingServer: Bool
+    /// Optional observer notified whenever live sign-in stage changes (used by `NetworkSignInWindow` to refocus Life and update Overview).
+    public var onStageChange: (@MainActor (String?) -> Void)?
     private var activeFlow: String?
     private let progress: SetupProgress?
     public typealias StreamingCall =
@@ -63,6 +78,38 @@ public final class NetworkSignIn {
     private var task: Task<Void, Never>?
     private var isStopped = false
     private var runGeneration = 0
+
+    /// True while a sign-in request or wait is actively in progress (used to suppress duplicate sign-in clicks).
+    public var isInFlight: Bool {
+        switch phase {
+        case .starting, .step, .sending, .waiting: return true
+        case .done: return firstSync == .syncing
+        case .cancelled, .failed: return false
+        }
+    }
+
+    /// True when this network defaults to Life's isolated external Chrome window on Mac.
+    public var usesExternalBrowser: Bool {
+        Self.externalBrowserNetworks.contains(network)
+    }
+
+    /// True ONLY when WhatsApp's bridge acknowledged the QR scan and moved to a connecting wait without a QR payload.
+    public func isScanConnecting(for step: BridgeSignInStep) -> Bool {
+        guard network == "whatsapp", step.type == .displayAndWait else { return false }
+        guard let display = step.display else { return true }
+        if display.type == .nothing { return true }
+        return (display.data ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Honest, distinct stage headline for the active browser or setup stage.
+    public var liveStageLabel: String? {
+        switch stage {
+        case "opening_browser": return "Opening…"
+        case "waiting_in_chrome": return "Waiting in Chrome…"
+        case "verifying": return "Verifying…"
+        default: return stageProgress?.label
+        }
+    }
 
     public init(
         network: String, words: MessagingWords.SignIn, isDownloadingServer: Bool = false,
@@ -94,8 +141,14 @@ public final class NetworkSignIn {
         isStopped = false
         activeFlow = flow
         stage = nil
+        firstSync = .idle
         phase = .starting
-        task = Task { await run(.start(network, flow: flow), generation: generation) }
+        onStageChange?("opening_browser")
+        task = Task {
+            await run(
+                .start(network, flow: flow, useExternalBrowser: usesExternalBrowser ? true : nil),
+                generation: generation)
+        }
     }
 
     public func submit(_ answers: [String: String]) {
@@ -106,7 +159,13 @@ public final class NetworkSignIn {
         stage = nil
         phase = .sending(step)
         let flow = step.type == .appKeys ? activeFlow : nil
-        task = Task { await run(.answering(step, of: network, flow: flow, with: answers), generation: generation) }
+        task = Task {
+            await run(
+                .answering(
+                    step, of: network, flow: flow, with: answers,
+                    useExternalBrowser: usesExternalBrowser ? true : nil),
+                generation: generation)
+        }
     }
 
     /// Cancels active setup or sign-in immediately (aborting the local server request) and lets him retry in place.
@@ -116,7 +175,9 @@ public final class NetworkSignIn {
         task?.cancel()
         task = nil
         stage = nil
+        firstSync = .idle
         phase = .cancelled
+        onStageChange?(nil)
     }
 
     public func stop() {
@@ -125,6 +186,8 @@ public final class NetworkSignIn {
         task?.cancel()
         task = nil
         stage = nil
+        firstSync = .idle
+        onStageChange?(nil)
     }
 
     /// Internal, not private, so the tests drive one exchange to its end with `await`.
@@ -145,6 +208,7 @@ public final class NetworkSignIn {
             Task { @MainActor [weak self] in
                 guard let self, !self.isStopped, self.runGeneration == ownGeneration else { return }
                 self.stage = reported
+                self.onStageChange?(reported)
             }
         }
         await BridgeSignInMachine.run(
@@ -164,12 +228,16 @@ public final class NetworkSignIn {
                 },
                 onPhase: { next in
                     self.phase = Phase(next)
+                    if next == .done {
+                        self.onStageChange?("done")
+                    }
                 },
                 onError: { error in
                     guard !(error is CancellationError) else { return }
                     self.isDownloadingServer = false
                     self.stage = nil
                     self.phase = self.ending(error)
+                    self.onStageChange?(nil)
                 }
             ),
             send: { request in

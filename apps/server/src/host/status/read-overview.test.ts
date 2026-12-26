@@ -766,6 +766,64 @@ test("an installed tool failure never claims the agents stopped or gives an all-
   );
 });
 
+test("forgetBridgeChecks immediately invalidates overview bridge and integration caches so Signed out never goes stale", async () => {
+  const { forgetBridgeChecks } = await import("../bridges/bridge-check");
+  let signedIn = false;
+  const ask = createOverview(
+    ADDRESS,
+    {
+      ...well,
+      bridges: () => ({ checking: [], down: signedIn ? [] : ["instagram"] }),
+      integrations: async () => [
+        ...((await well.integrations()) ?? []),
+        {
+          bridgeLinked: signedIn,
+          group: "messaging",
+          icon: "instagram",
+          id: "network:instagram",
+          name: "Instagram",
+          network: "instagram",
+          privacy: "",
+          requirements: [
+            {
+              done: signedIn,
+              kind: "sign_in" as const,
+              with: "network" as const,
+            },
+          ],
+          source: "instagram",
+          state: signedIn ? "working" : "waiting_on_user",
+          value: { answer: "", ask: "" },
+        },
+      ],
+      holdings: () => ({
+        held: new Map([
+          [
+            "instagram",
+            { count: 12, earliest: "2026-01-01", noun: "messages" as const },
+          ],
+        ]),
+        uncounted: [],
+      }),
+    },
+    { host: hostPlatformFor(false), waitMs: 40 }
+  );
+
+  const before = await answered(ask);
+  const igBefore = before.sources.find((n) => n.id === "instagram");
+  expect(igBefore?.line).toBe("Signed out");
+  expect(igBefore?.health).toBe("broken");
+
+  // Sign-in completes and invalidates bridge checks: the very next read (within the 5 s cache window) must see "working".
+  signedIn = true;
+  forgetBridgeChecks();
+
+  const after = await answered(ask);
+  const igAfter = after.sources.find((n) => n.id === "instagram");
+  expect(igAfter?.health).toBe("ok");
+  expect(igAfter?.line).not.toBe("Signed out");
+});
+
 test("unreadyAgentOf attributes only the unready provider and distinguishes missing CLI from unsigned-in/unready", () => {
   const baseAccounts = (): AIAccountsOverview => ({
     agents: {

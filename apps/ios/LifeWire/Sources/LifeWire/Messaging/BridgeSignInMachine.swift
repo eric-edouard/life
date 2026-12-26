@@ -21,7 +21,7 @@ public enum BridgeSignInReply: Equatable, Sendable {
 /// Wire request to start or advance a messaging bridge sign-in step. An unset or empty `answers` map is omitted on the
 /// wire because the server refuses empty answers on start.
 public struct BridgeSignInRequest: Encodable, Sendable, Equatable {
-    private enum Key: CodingKey { case answers, flow, loginId, network, stepId, type }
+    private enum Key: CodingKey { case answers, flow, loginId, network, stepId, type, useExternalBrowser }
 
     /// Network source id (for example `"whatsapp"`).
     public var network: String
@@ -35,6 +35,8 @@ public struct BridgeSignInRequest: Encodable, Sendable, Equatable {
     public var type: String?
     /// Answers of a `user_input`, `app_keys`, or `cookies` step.
     public var answers: [String: String]?
+    /// When true (Mac default), handles `cookies` steps in Life's isolated external Chrome window.
+    public var useExternalBrowser: Bool?
 
     /// Creates a bridge sign-in request.
     public init(
@@ -43,7 +45,8 @@ public struct BridgeSignInRequest: Encodable, Sendable, Equatable {
         loginId: String? = nil,
         stepId: String? = nil,
         type: String? = nil,
-        answers: [String: String]? = nil
+        answers: [String: String]? = nil,
+        useExternalBrowser: Bool? = nil
     ) {
         self.network = network
         self.flow = flow
@@ -51,11 +54,12 @@ public struct BridgeSignInRequest: Encodable, Sendable, Equatable {
         self.stepId = stepId
         self.type = type
         self.answers = answers
+        self.useExternalBrowser = useExternalBrowser
     }
 
     /// Builds a request that starts signing in to `network`.
-    public static func start(_ network: String, flow: String? = nil) -> Self {
-        Self(network: network, flow: flow)
+    public static func start(_ network: String, flow: String? = nil, useExternalBrowser: Bool? = nil) -> Self {
+        Self(network: network, flow: flow, useExternalBrowser: useExternalBrowser)
     }
 
     /// Builds a request that advances `step` of `network`, optionally carrying `flow` and `answers`.
@@ -63,7 +67,8 @@ public struct BridgeSignInRequest: Encodable, Sendable, Equatable {
         _ step: BridgeSignInStep,
         of network: String,
         flow: String? = nil,
-        with answers: [String: String]? = nil
+        with answers: [String: String]? = nil,
+        useExternalBrowser: Bool? = nil
     ) -> Self {
         Self(
             network: network,
@@ -71,7 +76,8 @@ public struct BridgeSignInRequest: Encodable, Sendable, Equatable {
             loginId: step.loginId,
             stepId: step.stepId,
             type: step.type.rawValue,
-            answers: answers
+            answers: answers,
+            useExternalBrowser: useExternalBrowser
         )
     }
 
@@ -85,6 +91,9 @@ public struct BridgeSignInRequest: Encodable, Sendable, Equatable {
         try container.encodeIfPresent(type, forKey: .type)
         if let answers, !answers.isEmpty {
             try container.encode(answers, forKey: .answers)
+        }
+        if useExternalBrowser == true {
+            try container.encode(true, forKey: .useExternalBrowser)
         }
     }
 }

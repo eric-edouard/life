@@ -39,9 +39,18 @@ enum NetworkSignInWindow {
         network: String, title: String, isDownloadingServer: Bool = false, supervisor: Supervisor,
         progress: SetupProgress? = nil, onDone: (@MainActor () -> Void)? = nil
     ) {
+        // Suppress duplicate clicks while a sign-in for the same network is already in flight: focus the active window.
+        if let active = flow, active.network == network, active.isInFlight, let existing = window {
+            NSApp.activate()
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
         close()
         // The same answer that lists the networks carries their words.
-        guard let words = supervisor.info?.setup.messaging?.signIn else { return }
+        guard let words = supervisor.info?.setup.messaging?.signIn else {
+            OverviewWindow.bridge?.setSignInStage(network: network, label: nil)
+            return
+        }
         let signIn = NetworkSignIn(
             network: network,
             words: words,
@@ -63,6 +72,26 @@ enum NetworkSignInWindow {
         win.titleVisibility = .hidden
         win.backgroundColor = Brand.windowBackground
         win.isReleasedWhenClosed = false
+        signIn.onStageChange = { [weak win] stage in
+            switch stage {
+            case "opening_browser":
+                OverviewWindow.bridge?.setSignInStage(network: network, label: "Opening…")
+            case "waiting_in_chrome":
+                OverviewWindow.bridge?.setSignInStage(network: network, label: "Waiting in Chrome…")
+            case "verifying":
+                OverviewWindow.bridge?.setSignInStage(network: network, label: "Verifying…")
+                NSApp.activate()
+                win?.makeKeyAndOrderFront(nil)
+            case "done":
+                OverviewWindow.bridge?.setSignInStage(network: network, label: "First sync…")
+                NSApp.activate()
+                win?.makeKeyAndOrderFront(nil)
+            case nil:
+                OverviewWindow.bridge?.setSignInStage(network: network, label: nil)
+            default:
+                break
+            }
+        }
         win.contentView = NSHostingView(
             rootView: NetworkSignInView(
                 title: title,
@@ -97,11 +126,14 @@ enum NetworkSignInWindow {
                     closeObserver = nil
                 }
                 stopFloating()
+                OverviewWindow.bridge?.setSignInStage(network: network, label: nil)
                 Task {
                     await supervisor.refreshIntegrations()
                     if succeeded {
                         await supervisor.restart()
                         onDone?()
+                        OverviewWindow.bridge?.refresh()
+                        OverviewWindow.focus()
                     }
                 }
             }
