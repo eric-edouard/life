@@ -148,6 +148,8 @@ internal enum HelperStream {
         if launch.input != nil {
             do {
                 let pair = try makePipe()
+                // Suppress SIGPIPE on this pipe fd only so an early child exit surfaces EPIPE instead of killing the app.
+                _ = fcntl(pair.write, F_SETNOSIGPIPE, 1)
                 inPipe = pair
                 stdinFD = pair.read
             } catch {

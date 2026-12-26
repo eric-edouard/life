@@ -338,6 +338,12 @@ struct PairingPage: View {
                 }
             }
         }
+        .task {
+            if life.autoStartPairingScanner, life.pairOffer == nil, !isScanning {
+                life.autoStartPairingScanner = false
+                await startScanning()
+            }
+        }
     }
 
     private var title: String {

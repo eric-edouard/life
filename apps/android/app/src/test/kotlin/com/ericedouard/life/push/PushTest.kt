@@ -19,6 +19,7 @@ class PushTest {
             Push.of(mapOf("kind" to "requestForOwner.new", "level" to "time-sensitive", "pushId" to ID)),
         )
         assertEquals(Push(PushKind.COMPUTER_UPDATE), Push.of(mapOf("kind" to "hostUpdate.available")))
+        assertEquals(Push(PushKind.HOST_MOVING), Push.of(mapOf("kind" to "hostMove.started")))
         assertEquals(Push(PushKind.REMOVED, removed = setOf(ID, OTHER)), Push.of(mapOf("kind" to "requestsForOwner.removed", "removed" to "$ID,$OTHER")))
     }
 

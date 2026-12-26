@@ -33,6 +33,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.connection.HostMovePausedBar
 import com.ericedouard.life.onboarding.INTERVIEW_TAB
 import com.ericedouard.life.onboarding.Interview
 import com.ericedouard.life.onboarding.isInterviewing
@@ -69,9 +70,19 @@ fun ThreadRoute(app: App) {
         return
     }
     val isInterviewing = app.setup.isInterviewing(app.thread)
+    val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
     // One field for both, so it keeps its focus as the interview ends.
+    // While the paired computer is moving, replace AskField with a clear paused-move bar and direct scanner entry.
     val field = @Composable {
-        AskField(app, AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else Tab.Life.name), sent = app.setup::finishInterview)
+        if (app.hostMove.isMoving) {
+            HostMovePausedBar(
+                pendingRecordings = pendant.queued.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                onConnect = { app.openHostMoveScanner(autoScan = true) },
+                onManualCode = { app.openHostMoveScanner(autoScan = false) },
+            )
+        } else {
+            AskField(app, AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else Tab.Life.name), sent = app.setup::finishInterview)
+        }
     }
     var isModelExpanded by remember { mutableStateOf(false) }
     var now by remember { mutableStateOf(Instant.now()) }

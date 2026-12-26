@@ -29,6 +29,15 @@ public struct MoveRestoreSummary: Equatable, Sendable {
 }
 
 extension Setup {
+    /// Resolved Move Life mode, matching what `MoveStep` renders even when opened via deep link with `moveMode == nil`.
+    public var effectiveMoveMode: MoveMode {
+        if moveMode == .restored { return .restored }
+        if moveMode == .arrive { return .arrive }
+        if supervisor.info?.moveParked == true { return .resting }
+        if let explicit = moveMode, explicit != .resting { return explicit }
+        return supervisor.info?.started == true ? .leave : .arrive
+    }
+
     /// Discovers existing Life backup repositories in cloud folders (and an optional custom folder).
     public func discoverMoveSources(extraFolder: String? = nil, silent: Bool = false) async {
         guard moveBusy != .discovering, moveBusy != .preparing, moveBusy != .restoring else { return }
@@ -190,6 +199,9 @@ extension Setup {
         moveStage = 4
         moveStageDetail = nil
         moveKey = ""
+        // Persist pending move-permissions handoff immediately on commit so quitting/reopening on `.restored` never loses it.
+        host.defaults.set(true, forKey: Self.movePermissionsPending)
+        host.defaults.removeObject(forKey: Self.permissionsCompleted)
         moveRestoreSummary = MoveRestoreSummary(
             lifeFiles: reply?.lifeFiles ?? 0,
             voiceRestored: reply?.voiceRestored == true
@@ -201,20 +213,17 @@ extension Setup {
         return true
     }
 
-    /// Leaves the post-restore summary and hands off into unanswered onboarding steps on this Mac (Pick #3 B).
+    /// Leaves the post-restore summary and hands off into C0's unified Permissions screen in `.move` mode.
     public func continueAfterRestore() {
-        explicit = nil
         moveMode = nil
         moveRestoreSummary = nil
-        if !fullDiskAccess {
-            // Fresh Mac after restore: `started` is now true so `isKnown(.fullDiskAccess)` skips it in `live`.
-            // Open `.fullDiskAccess` explicitly; `refresh()` clears `explicit` and advances once granted.
-            explicit = .fullDiskAccess
-            keep(.fullDiskAccess)
-        } else {
-            // Jump into existing onboarding after welcome — restored steps are skipped automatically (Pick #3 B).
-            jump(to: live.first { $0 != .computer } ?? .pair)
-        }
+        // Always open Permissions after a move restore commits, even when Full Disk Access is already on:
+        // grants stay per-Mac, denied rows open automatically, and opt-outs from backup are preserved.
+        permissionsMode = .move
+        host.defaults.set(true, forKey: Self.movePermissionsPending)
+        host.defaults.removeObject(forKey: Self.permissionsCompleted)
+        explicit = .permissions
+        keep(.permissions)
     }
 
     internal static func decodeMoveProgress(_ line: String) -> MoveProgressEvent? {

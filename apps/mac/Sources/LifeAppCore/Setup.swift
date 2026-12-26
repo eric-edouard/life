@@ -244,9 +244,23 @@ public final class Setup {
     public internal(set) var isAskingAgents = false
     // How many changes he asked of T3 on the page: a poll's list read before one is older than its answer.
     var agentChanges = 0
-    // Step 2: required Full Disk Access check feedback before initialization.
-    public internal(set) var isCheckingFullDiskAccess = false
-    public internal(set) var fullDiskAccessWhy: String?
+    // Step 2: unified macOS Permissions page ("Let's make you a power user", Variant C).
+    public var permissionsMode: PermissionsMode = .first
+    public var permissionStates: [PermissionID: PermissionState] = Dictionary(
+        uniqueKeysWithValues: PermissionID.allCases.map { ($0, .checking) }
+    )
+    public var expandedPermission: PermissionID?
+    public var isQuickPermissionsExpanded = false
+    public var showNotListedHelp = false
+    public internal(set) var isRunningQuickSequence = false
+    public internal(set) var permissionsMailNeverOpened = false
+    public var macOSMajorVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+    var optedOutPermissions: Set<PermissionID> = []
+    var pendingPermissionRow: PermissionID?
+    var isReadingPermissions = false
+    var isAskingPermission = false
+    var isMacLockedForPermissions = false
+    var permissionPollingTask: Task<Void, Never>?
     // Every flow's lines, by the flow's name ("ai", "voice"): the steps that tick themselves.
     public var flows: [String: Flow] = [:]
     // Step 6: iMessage automation (`imessage-automation`), what is proven and his check.
@@ -264,19 +278,23 @@ public final class Setup {
     public init(
         supervisor: Supervisor, step: SetupStep? = nil, host: SetupHost,
         gateway: (@MainActor () -> (any WebAddressGateway)?)? = nil,
-        pageID: String? = nil
+        pageID: String? = nil,
+        permissionRow: String? = nil
     ) {
         self.supervisor = supervisor
         self.host = host
         explicit = step
         pendingPageID = pageID
+        pendingPermissionRow = permissionRow.flatMap(PermissionID.init(wireName:))
         voice = SetupVoice(host: host)
         address = WebAddressPicker(supervisor: supervisor, progress: host.progress, gateway: gateway)
         let saved = host.defaults.string(forKey: Self.keptStep)
-        let keptStep = saved == "phone" ? .pair : saved.flatMap(SetupStep.init(rawValue:))
+        let keptStep =
+            saved == "phone"
+            ? .pair : saved == "full_disk_access" ? .permissions : saved.flatMap(SetupStep.init(rawValue:))
         current = step ?? keptStep ?? .computer
         if step == nil, host.defaults.bool(forKey: Self.returningFromSettings),
-            let keptStep, [.sources, .messaging, .computerScreen, .unlock].contains(keptStep)
+            let keptStep, [.permissions, .sources, .messaging, .computerScreen, .unlock].contains(keptStep)
         {
             explicit = keptStep
             inSourceFlow = keptStep == .sources
@@ -286,6 +304,9 @@ public final class Setup {
         ticked = Set(host.defaults.stringArray(forKey: Self.keptTicked) ?? [])
         if host.defaults.object(forKey: Self.keptNeverSleep) != nil {
             keepsAwake = host.defaults.bool(forKey: Self.keptNeverSleep)
+        }
+        if host.defaults.bool(forKey: Self.movePermissionsPending) {
+            permissionsMode = .move
         }
         seedLanguages()
     }
@@ -333,8 +354,9 @@ public final class Setup {
         jump(to: .agents)
     }
 
-    public func openPage(_ id: String?) {
+    public func openPage(_ id: String?, permissionRow: String? = nil) {
         pendingPageID = id
+        pendingPermissionRow = permissionRow.flatMap(PermissionID.init(wireName:))
         afterKey = nil
         if id != nil {
             resolvePage()
@@ -356,13 +378,17 @@ public final class Setup {
                 (target, afterKey) = (key, .voice)
             }
             if target == .move { moveMode = nil }
+            if target == .permissions, permissionsMode != .move, supervisor.info?.started == true {
+                permissionsMode = .settings
+            }
+            if target == .permissions, let focus = pendingPermissionRow {
+                pendingPermissionRow = nil
+                expandedPermission = focus
+                showNotListedHelp = false
+                if focus.isQuick { isQuickPermissionsExpanded = true }
+            }
             if supervisor.info?.started != true {
-                if !fullDiskAccess, let target, target != .computer, target != .move {
-                    closingState = nil
-                    explicit = nil
-                    inSourceFlow = false
-                    keep(.fullDiskAccess)
-                } else if (target == .ai || target == .pair), current != .ai || !hasMatchingIdentityConfirmation {
+                if (target == .ai || target == .pair), current != .ai || !hasMatchingIdentityConfirmation {
                     closingState = nil
                     explicit = nil
                     inSourceFlow = false
@@ -412,6 +438,7 @@ public final class Setup {
         inSourceFlow = false
         polling?.cancel()
         polling = nil
+        stopPermissionPolling()
         for task in flowTasks.values { task.cancel() }
         flowTasks.removeAll()
         codexTask?.cancel()
@@ -438,15 +465,6 @@ public final class Setup {
             if email.trimmed.isEmpty, let stored = owner.email { email = stored }
             if phone.trimmed.isEmpty, let stored = owner.phone { phone = stored }
         }
-        if fullDiskAccess {
-            fullDiskAccessWhy = nil
-            if explicit == .fullDiskAccess { explicit = nil }
-            if current == .fullDiskAccess {
-                let next = step
-                if next != .fullDiskAccess { keep(next) }
-            }
-        }
-        if (step == .sources || step == .messaging), sourceProgress == nil { askForFullDiskAccess() }
         if step == .computerScreen { await readScreenAccess() }
         if step == .unlock { await readUnlockAccess() }
         watchPhone()
@@ -571,11 +589,13 @@ public final class Setup {
             return (isKnown(.far) || !hasEnabledSources) ? [.sources, .messaging] : [.sources, .messaging, .far]
         }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []
-        if explicit != nil, !firstRun.contains(step) || isScreenAlone || isUnlockAlone {
+        if explicit != nil, !firstRun.contains(step) || isScreenAlone || isUnlockAlone || isPermissionsSettings {
             return []
         }
         return live
     }
+
+    var isPermissionsSettings: Bool { step == .permissions && permissionsMode == .settings }
 
     /// The step shown: an explicitly opened outside page stays active; otherwise the reached first-run step, or once
     /// its answer is known, the next first-run step still unanswered.
@@ -592,14 +612,17 @@ public final class Setup {
     public var canGoBack: Bool {
         guard closingState == nil, !(step == .pair && paired) else { return false }
         if step == .move {
-            return moveMode == .arrive && moveBusy == nil
+            return effectiveMoveMode == .arrive && moveBusy == nil
         }
         if inSourceFlow {
             return step == .messaging || step == .far
         }
         if step == .voice || (step == .computerScreen && screenAt > 0) { return true }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []
-        if explicit != nil, !firstRun.contains(step) || isScreenAlone || isUnlockAlone {
+        if explicit != nil, !firstRun.contains(step) || isScreenAlone || isUnlockAlone || isPermissionsSettings {
+            return false
+        }
+        if step == .permissions && permissionsMode == .move {
             return false
         }
         guard let at = live.firstIndex(of: step) else { return false }
@@ -621,7 +644,6 @@ public final class Setup {
     /// Required Full Disk Access blocks advancing until granted. Deferred source setup chains
     /// `sources -> messaging -> far` (when sources are enabled and no range is picked yet), then finishes cleanly.
     public func advance() {
-        guard step != .fullDiskAccess || fullDiskAccess else { return }
         if step == .you {
             guard canConfirmYou else { return }
             confirmedIdentity = currentIdentityDraft
@@ -708,9 +730,15 @@ public final class Setup {
     /// Which answers make a first-run step unnecessary: the AI's only once it works, so a broken one keeps its step.
     private func isKnown(_ step: SetupStep) -> Bool {
         switch step {
-        case .fullDiskAccess: return fullDiskAccess || supervisor.info?.started == true
-        case .computerScreen: return supervisor.info?.started == true && !hasMissingScreenPermission
-        case .unlock: return supervisor.info?.started == true && !hasMissingUnlockPermission
+        case .permissions: return isPermissionsCompleted || supervisor.info?.started == true
+        case .computerScreen:
+            if supervisor.info?.started == true { return !hasMissingScreenPermission }
+            return isPermissionsCompleted && permissionState(.screenRecording) != .checking
+                && !permissionState(.screenRecording).isOn
+        case .unlock:
+            if supervisor.info?.started == true { return !hasMissingUnlockPermission }
+            return isPermissionsCompleted && permissionState(.accessibility) != .checking
+                && !permissionState(.accessibility).isOn
         case .you: return supervisor.info?.started == true
         case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
         case .far: return aiIntegration?.howFarBack?.picked != nil

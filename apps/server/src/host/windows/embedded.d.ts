@@ -281,6 +281,9 @@ declare module "*/setup-move.js" {
     readState: (quick?: boolean) => Promise<void>;
     shownStep?: () => string;
   }): MoveActions;
+  export function effectiveMoveMode(
+    S: Record<string, unknown>
+  ): "arrive" | "leave" | "resting" | "restored";
   export function isMoveSourceActiveElsewhere(
     S: Record<string, unknown>
   ): boolean;

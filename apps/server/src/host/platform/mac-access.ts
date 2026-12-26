@@ -59,6 +59,8 @@ const PANES: Record<AccessCheck, string> = {
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
   photos:
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Photos",
+  reminders:
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
   screen_recording:
     "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
 };
@@ -71,6 +73,7 @@ const HelperStatuses = z
     contacts: AccessStatus,
     microphone: AccessStatus,
     photos: AccessStatus,
+    reminders: AccessStatus.optional(),
     screen_recording: AccessStatus,
   })
   .strict();

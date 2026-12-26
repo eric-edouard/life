@@ -24,6 +24,9 @@ class PairingModel(
     /** Why there is nothing to pair with, in words. */
     var problem by mutableStateOf<String?>(null)
 
+    /** When set, `PairingRoute` launches the QR scanner immediately on open (used by "Connect new computer" and move push). */
+    var autoScanNext by mutableStateOf(false)
+
     /** A link scanned, opened or pasted: offered, else false. On first pairing from the in-app scanner, connects at once (B227). */
     fun offer(link: String, autoStartIfFirst: Boolean = false): Boolean {
         val parsed = PairLink.parse(link.trim())

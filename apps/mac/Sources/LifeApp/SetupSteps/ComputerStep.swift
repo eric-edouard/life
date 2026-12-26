@@ -108,11 +108,6 @@ struct ComputerStep: View {
                 }
             }
         }
-        .task {
-            if setup.supervisor.info?.started != true, !setup.moveSourcesLoaded {
-                await setup.discoverMoveSources()
-            }
-        }
     }
 
     private func retryComputer() {

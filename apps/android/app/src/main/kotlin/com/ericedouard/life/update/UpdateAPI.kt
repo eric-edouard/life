@@ -129,9 +129,9 @@ enum class VersionFit {
 
 /** What his computer said to a read of its update, or to his answer. */
 sealed interface HostUpdateReply {
-    data class Status(val update: HostUpdate, val fit: VersionFit = VersionFit.Fits) : HostUpdateReply
+    data class Status(val update: HostUpdate, val fit: VersionFit = VersionFit.Fits, val hostMovingSince: String? = null) : HostUpdateReply
     /** It answers, and reports no update of its own. */
-    data class Inactive(val fit: VersionFit = VersionFit.Fits) : HostUpdateReply
+    data class Inactive(val fit: VersionFit = VersionFit.Fits, val hostMovingSince: String? = null) : HostUpdateReply
     /** It has no such updates for this phone. */
     data object Unavailable : HostUpdateReply
     /** It has his answer: a receipt, never an update done. */
@@ -146,11 +146,12 @@ sealed interface HostUpdateReply {
 suspend fun LifeAPI.hostUpdate(answer: String? = null): HostUpdateReply {
     val reply = exchange(PATH, answer)
     val fit = VersionFit.of(reply.header("Life-Protocol"))
+    val hostMovingSince = reply.header("Life-Host-Moving")
     return when {
-        answer == null && reply.code == 200 -> HostUpdate.of(reply.text)?.let { HostUpdateReply.Status(it, fit) }
+        answer == null && reply.code == 200 -> HostUpdate.of(reply.text)?.let { HostUpdateReply.Status(it, fit, hostMovingSince) }
             // A shape this version of the app cannot read: which of the two is too old still stands.
-            ?: if (fit == VersionFit.Unknown) throw LifeError.Failed("Life's answer is not readable.") else HostUpdateReply.Inactive(fit)
-        answer == null && reply.code == 204 -> HostUpdateReply.Inactive(fit)
+            ?: if (fit == VersionFit.Unknown) throw LifeError.Failed("Life's answer is not readable.") else HostUpdateReply.Inactive(fit, hostMovingSince)
+        answer == null && reply.code == 204 -> HostUpdateReply.Inactive(fit, hostMovingSince)
         answer != null && reply.code == 202 -> HostUpdateReply.Received
         answer != null && reply.code == 409 -> HostUpdateReply.Stale
         reply.code == 403 || reply.code == 404 -> HostUpdateReply.Unavailable

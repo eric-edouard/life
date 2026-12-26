@@ -56,6 +56,7 @@ import {
   writeMoveGate,
   writeParkedState,
 } from "./move-lease";
+import { notifyPhoneHostMoving } from "./move-phone-notify";
 import type { Install, restore } from "./restore";
 
 export { resolveResticBinary } from "./backup";
@@ -165,6 +166,7 @@ export interface MoveDeps {
   machineDir?: string;
   memoryLockPath?: string;
   memoryLockWaitMs?: number;
+  notifyPhoneHostMoving?: () => Promise<boolean>;
   onProgress?: (event: MoveProgressEvent) => void;
   platform?: LeasePlatform;
   readBackupTarget?: typeof readBackupTarget;
@@ -589,6 +591,17 @@ export async function prepareMove(
     hostId,
     deps
   );
+
+  // Send the opaque zero-PII move-started push BEFORE stopping voice-server so loopback POST /notifications reaches it.
+  // If prepareMove later fails and helpers resume, the active host's next GET /host-update without Life-Host-Moving clears the phone state.
+  try {
+    await (deps.notifyPhoneHostMoving ?? notifyPhoneHostMoving)();
+  } catch (error) {
+    log("run.error", {
+      ...errorOf(error),
+      step: "move.notify-phone-host-moving",
+    });
+  }
 
   writeMoveGate("preparing", machineDir);
   let committed = false;

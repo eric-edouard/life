@@ -60,6 +60,10 @@
       "label": "Photos",
       "caption": "Lets Life describe photos for your memory"
     },
+    "permission:reminders": {
+      "label": "Reminders",
+      "caption": "Reads your reminders and changes the ones you ask for"
+    },
     "permission:screen_recording": {
       "label": "Screen and computer sound",
       "caption": "Shows your screen on your phone and hears your calls"

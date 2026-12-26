@@ -30,6 +30,7 @@ export const SETUP_PAGES = [
   "messaging",
   "move",
   "pair",
+  "permissions",
   "power",
   "sources",
   "unlock",
@@ -42,7 +43,7 @@ export type SetupPage = (typeof SETUP_PAGES)[number];
  * first-run (`SETUP_PAGES`), `voice` shows only to an owner whose voice Life doesn't know, and `far` stays inline inside the source-connection flow. */
 const FIRST_RUN_PAGES = [
   "computer",
-  "full_disk_access",
+  "permissions",
   "computer_screen",
   "unlock",
   "you",
@@ -135,6 +136,7 @@ export const PERMISSION_STEPS = [
   "calendars",
   "contacts",
   "photos",
+  "reminders",
   "screen_recording",
   "microphone",
 ] as const;

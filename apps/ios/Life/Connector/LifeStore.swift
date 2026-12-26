@@ -25,6 +25,9 @@ final class LifeStore {
     /// The thread's cards and his part in them.
     let cards: ThreadRequests
     let hostUpdates = HostUpdates()
+    let hostMove = HostMoveState()
+    /// When set, `PairingPage` launches the QR scanner immediately on open (used by "Connect new computer" and move push).
+    var autoStartPairingScanner = false
     /// Unlocking his computer from this iPhone.
     let unlock: UnlockStore
 
@@ -279,6 +282,10 @@ final class LifeStore {
             path: path, now: now, generation: parties.generation,
             origin: endpoint?.origin, clientID: endpoint?.clientID)
         cards.setPairingScope(origin: endpoint?.origin, clientID: endpoint?.clientID)
+        hostMove.syncPairing(origin: endpoint?.origin, clientID: endpoint?.clientID)
+        hostUpdates.onHostMovingStatus = { [weak hostMove] paired, movingSince in
+            hostMove?.applyHostHeader(movingSince, for: paired.target)
+        }
         if let endpoint { unlock.paired(endpoint.computer) }
         if let endpoint, let kept = cache.load(DesignCatalog.cacheKey(clientID: endpoint.clientID)),
             let value = try? DesignCatalog.parsed(kept.text)
@@ -934,6 +941,7 @@ final class LifeStore {
         unlock.paired(nil)
         startOver()
         cards.setPairingScope(origin: nil, clientID: nil)
+        hostMove.syncPairing(origin: nil, clientID: nil)
     }
 
     /// The app can start for a background event before its protected files are readable.
@@ -941,6 +949,7 @@ final class LifeStore {
         if pairedOrigin == nil, let endpoint = tokens.reload()?.endpoint {
             reachability.setPairing(origin: endpoint.origin, clientID: endpoint.clientID)
             cards.setPairingScope(origin: endpoint.origin, clientID: endpoint.clientID)
+            hostMove.syncPairing(origin: endpoint.origin, clientID: endpoint.clientID)
             unlock.paired(endpoint.computer)
             messaging.list.restoreCacheIfNeeded(Self.chatListCache(tokens))
             if personCache == nil { personCache = Self.personPageCache(tokens) }
@@ -1023,6 +1032,7 @@ final class LifeStore {
         unsentActivityTokens = []
         startOver()
         cards.setPairingScope(origin: credentials.endpoint.origin, clientID: credentials.endpoint.clientID)
+        hostMove.syncPairing(origin: credentials.endpoint.origin, clientID: credentials.endpoint.clientID)
         onStep(.reading)
         await refreshForPairing()
         // The last pairing's reminders left this phone: these are set now, not at the next contact.

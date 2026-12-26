@@ -222,6 +222,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         capture.notifier.threadArrived = { [weak self] pushId in
             await self?.life.showPushedExchange(pushId: pushId)
         }
+        capture.notifier.hostMoveArrived = { [weak self] in
+            guard let self, let paired = self.life.pairedLife else { return }
+            self.life.hostMove.markMoving(for: paired.target)
+        }
         capture.notifier.ringShown = { [weak self] id, rungAt in
             await self?.life.showOwnRing(of: id, rungAt: rungAt) == true
         }
@@ -632,6 +636,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             await syncRings()
             return .newData
         }
+        // A host move started on his computer: persist moving state immediately even if he doesn't tap the alert.
+        if life.hostMove.handleNotification(userInfo: userInfo, for: life.pairedLife?.target) {
+            life.reportPushEvent(kind: "news", outcome: "received")
+            return .newData
+        }
         // A new card's alert, which also wakes the app: the Home Screen widget shows it without him opening Life.
         if userInfo["kind"] as? String == "requestForOwner.new" {
             life.reportPushEvent(kind: "card", outcome: "received")
@@ -686,7 +695,7 @@ extension View {
             life.messaging
         ).environment(life.thread)
             .environment(life.composers)
-            .environment(life.hostUpdates).environment(life.parties).environment(life.toasts)
+            .environment(life.hostUpdates).environment(life.hostMove).environment(life.parties).environment(life.toasts)
             .environment(life.designReadStore).environment(life.settingsStore).environment(life.instructionsStore)
             .environment(life.integrationsStore).environment(life.agentsStore).environment(life.agentWorkStore)
             .environment(life.peopleStore).environment(life.personStore).environment(life.personReachStore)

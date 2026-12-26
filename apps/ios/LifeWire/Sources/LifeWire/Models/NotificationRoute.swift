@@ -15,6 +15,8 @@ public enum NotificationRoute: Sendable, Equatable {
     /// A new Life for the paired computer (`kind` `hostUpdate.available`, no id): a tap opens Updates, which reads the
     /// computer's live offer.
     case hostUpdate
+    /// The paired computer is being moved (`kind` `hostMove.started`, no id): a tap opens the pairing scanner directly.
+    case hostMove
     /// A Pendant alert the phone posted itself (`IncidentNotifier`, `route` `pendant`): a tap opens the Pendant.
     case pendant
     /// Cards that closed (answered anywhere, withdrawn, lapsed): their `pushId`s, a background push never
@@ -58,6 +60,8 @@ public enum NotificationRoute: Sendable, Equatable {
             self = .pendant
         } else if kind == "hostUpdate.available" {
             self = .hostUpdate
+        } else if kind == "hostMove.started" {
+            self = .hostMove
         } else if kind == "calendar.added", let id = userInfo["pushId"] as? String {
             self = .appointment(
                 id,

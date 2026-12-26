@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
+import { MoveError } from "../backups/move";
+import { buildMoveCommand } from "../commands/move-command";
 import { isSetupCommand } from "./setup-server";
 import {
   createMoveActions,
+  effectiveMoveMode,
   isMoveSourceActiveElsewhere,
   movePageHtml,
   parseMoveJson,
@@ -225,5 +228,147 @@ describe("Windows Move UI controls & real progress (C2)", () => {
     actions.leaveArrive();
     expect(S.moveMode).toBe("resting");
     expect(isMoveSourceActiveElsewhere(S)).toBe(false);
+
+    // Busy guard: leaveArrive must be a no-op while restoring or discovering.
+    S.app = { moveParked: false, started: false };
+    S.moveMode = "arrive";
+    S.moveBusy = "restoring";
+    S.current = "move";
+    actions.leaveArrive();
+    expect(S.current).toBe("move");
+    expect(S.moveMode).toBe("arrive");
+  });
+
+  test("effectiveMoveMode resolves arrive on fresh deep-link and discover guards against concurrent stacking", async () => {
+    (globalThis as Record<string, unknown>).sessionStorage = makeStorage();
+    expect(effectiveMoveMode({ app: { started: false } })).toBe("arrive");
+    expect(effectiveMoveMode({ app: { started: true } })).toBe("leave");
+    expect(
+      effectiveMoveMode({ app: { moveParked: true, started: true } })
+    ).toBe("resting");
+
+    let calls = 0;
+    let releaseFirst: (() => void) | undefined;
+    const S: Record<string, unknown> = {
+      app: { started: false },
+      current: "move",
+      explicitStep: "move",
+      moveFolder: "C:\\OneDrive",
+      moveSources: [],
+    };
+    const actions = createMoveActions({
+      S,
+      command: () => {
+        calls += 1;
+        return new Promise((resolve) => {
+          releaseFirst = () => {
+            resolve({ code: 0, out: "[]" });
+          };
+        });
+      },
+      draw: () => undefined,
+      nextStepAfterRestore: () => "ai",
+      readApp: () => Promise.resolve(),
+      readState: () => Promise.resolve(),
+      shownStep: () => "move",
+    });
+
+    const p1 = actions.discover("C:\\OneDrive", { silent: true });
+    const p2 = actions.discover("C:\\OneDrive", { silent: true });
+    expect(calls).toBe(1);
+    if (releaseFirst !== undefined) {
+      releaseFirst();
+    }
+    await Promise.all([p1, p2]);
+    actions.stop();
+  });
+
+  test("buildMoveCommand --progress emits compact single-line NDJSON for both success and error", async () => {
+    const captureStdout = async (
+      fn: () => Promise<unknown>
+    ): Promise<string> => {
+      let out = "";
+      const origWrite = process.stdout.write.bind(process.stdout);
+      process.stdout.write = ((chunk: string | Uint8Array) => {
+        out +=
+          typeof chunk === "string"
+            ? chunk
+            : Buffer.from(chunk).toString("utf8");
+        return true;
+      }) as typeof process.stdout.write;
+      try {
+        await fn();
+      } finally {
+        process.stdout.write = origWrite;
+      }
+      return out;
+    };
+
+    const okSlot = { code: 0 };
+    const okCmd = buildMoveCommand(okSlot, {
+      prepareMove: (deps) => {
+        deps?.onProgress?.({
+          label: "Saving memory and archive",
+          phase: "backup_life",
+          stage: 1,
+          type: "progress",
+        });
+        return Promise.resolve({
+          hostId: "host-1",
+          lifeSnapshotId: "snap-1",
+          parkedAt: "2026-12-26T12:00:00.000Z",
+          repository: "/tmp/repo",
+          voiceSnapshotId: null,
+        });
+      },
+    });
+    const okOut = await captureStdout(() =>
+      okCmd.parseAsync(["node", "move", "prepare", "--progress"])
+    );
+    expect(okSlot.code).toBe(0);
+    const okLines = okOut.trim().split("\n");
+    expect(okLines).toHaveLength(2);
+    for (const line of okLines) {
+      expect(() => JSON.parse(line)).not.toThrow();
+    }
+    expect(parseMoveProgressLine(okLines[0] ?? "")).toEqual({
+      label: "Saving memory and archive",
+      phase: "backup_life",
+      stage: 1,
+    });
+    expect(parseMoveJson(okOut)).toMatchObject({
+      hostId: "host-1",
+      lifeSnapshotId: "snap-1",
+      ok: true,
+    });
+
+    const errSlot = { code: 0 };
+    const errCmd = buildMoveCommand(errSlot, {
+      restoreFromMove: (_opts, deps) => {
+        deps?.onProgress?.({
+          label: "Unlocking your backup",
+          phase: "verifying",
+          stage: 0,
+          type: "progress",
+        });
+        return Promise.reject(
+          new MoveError("active_elsewhere", "Running on another computer")
+        );
+      },
+    });
+    const errOut = await captureStdout(() =>
+      errCmd.parseAsync(["node", "move", "restore", "/tmp/repo", "--progress"])
+    );
+    expect(errSlot.code).toBe(2);
+    const errLines = errOut.trim().split("\n");
+    expect(errLines).toHaveLength(2);
+    for (const line of errLines) {
+      expect(() => JSON.parse(line)).not.toThrow();
+    }
+    expect(parseMoveJson(errOut)).toEqual({
+      code: "active_elsewhere",
+      error: "Running on another computer",
+      ok: false,
+    });
   });
 });

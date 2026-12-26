@@ -158,7 +158,7 @@ class PairOffer(
     } catch (e: PairingFailed) {
         e
     } catch (_: LifeError.WrongCode) {
-        PairingFailed("This link has expired. Make a new one on your computer.", isLink = true)
+        PairingFailed("This code has expired. On your computer, open Life and click Pair an app for a fresh code.", isLink = true)
     } catch (e: LifeError) {
         PairingFailed(e.reason)
     } catch (e: IOException) {

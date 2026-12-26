@@ -15,7 +15,9 @@ import { ACCESS_STATUSES } from "../../memory/asks/access";
 import {
   FIXED_MAC_STEPS,
   MAC_STEP_WORDS,
+  SETUP_CATALOG,
 } from "../../wire/settings/mac-step-catalog";
+import { openSetupOf } from "../platform/host-platform-mac";
 import { readSetupSteps } from "../status/setup-steps";
 import {
   macStepStatusOf,
@@ -46,6 +48,15 @@ test("every Mac step has its words and a pane to open, and each network has an i
   ]);
   expect(FIXED_MAC_STEPS.find((s) => s.id === "ai")?.page).toBe("ai");
   expect(FIXED_MAC_STEPS.find((s) => s.id === "unlock")?.page).toBe("unlock");
+  expect(
+    FIXED_MAC_STEPS.find((s) => s.id === "permission:reminders")?.permission
+  ).toBe("reminders");
+  expect(SETUP_CATALOG.firstRunPages).toContain("permissions");
+  expect(SETUP_CATALOG.outsidePages).toContain("permissions");
+  expect(openSetupOf("permissions", undefined, "accessibility")).toEqual([
+    "open",
+    "life-setup://permissions?row=accessibility",
+  ]);
 });
 
 test("agent accounts is a step only while agents are on: before, there is nothing to set up", () => {

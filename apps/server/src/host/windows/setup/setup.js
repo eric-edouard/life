@@ -15,7 +15,7 @@ import {
 import { createComputerScreen } from "./setup-computer-screen.js";
 import { createSetupHandlers } from "./setup-handlers.js";
 import { messagingStep } from "./setup-messaging.js";
-import { createMoveActions } from "./setup-move.js";
+import { createMoveActions, effectiveMoveMode } from "./setup-move.js";
 import {
   json,
   READ_TIMEOUT_MS,
@@ -522,7 +522,7 @@ function syncFooter() {
     S.flows.ai.running === true;
   const canBackOnMove =
     shownStep() === "move" &&
-    S.moveMode === "arrive" &&
+    effectiveMoveMode(S) === "arrive" &&
     (S.moveBusy ?? "") === "";
   back.hidden =
     !canBackOnMove &&

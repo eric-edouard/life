@@ -8,6 +8,7 @@ import com.ericedouard.life.Pairing
 import com.ericedouard.life.addressWords
 import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.cards.CardsTold
+import com.ericedouard.life.connection.HostMoveState
 import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connection.WebAddressProver
 import com.ericedouard.life.connector.LifeCredentials
@@ -155,7 +156,7 @@ class PairingStore(
 
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
         val OF_PAIRING = listOf(
-            AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, SettingsStore.REMINDERS, HostUpdates.NAME,
+            AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, HostMoveState.NAME, SettingsStore.REMINDERS, HostUpdates.NAME,
             NotificationWordingStore.KEY, ReplyStore.KEY, SetupWalkCursor.KEY,
             ReminderRingerStore.PLAN_KEY, ReminderRingerStore.PAST_KEY, ReminderRingerStore.ALARMS_KEY,
             ReminderRingerStore.WARNED_INEXACT_KEY, UnlockStore.PREFIX, HealthCursorStore.PREFIX, WebAddressProver.PREFIX,

@@ -15,6 +15,7 @@ import com.ericedouard.life.cards.OwnerPrompt
 import com.ericedouard.life.cards.SystemCardNotices
 import com.ericedouard.life.cards.readAppointment
 import com.ericedouard.life.connection.ComputerReach
+import com.ericedouard.life.connection.HostMoveState
 import com.ericedouard.life.connection.PhoneNetwork
 import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connection.WebAddressProver
@@ -664,9 +665,17 @@ class Store(private val context: Context) {
     /** Life's connector under the pairing held now; null when not paired. */
     fun api(): LifeAPI? = pairing.load()?.let { LifeAPI(client, it.pairingId) }
 
+    /** Persisted moving state while his computer moves to a new computer (`HostMoveState`). */
+    val hostMove by lazy { HostMoveState(prefs, { pairing.load()?.pairingId }) }
+
     /** The update of Life on his computer; `phoneOffer`: this app's own later version. */
     fun hostUpdates(phoneOffer: () -> String?) =
-        HostUpdates(prefs, { pairing.load()?.pairingId }, phoneOffer) { pairingId, answer -> LifeAPI(client, pairingId).hostUpdate(answer) }
+        HostUpdates(
+            prefs,
+            { pairing.load()?.pairingId },
+            phoneOffer,
+            onHostMovingStatus = { pairingId, movingSince -> hostMove.applyHostHeader(movingSince, pairingId) },
+        ) { pairingId, answer -> LifeAPI(client, pairingId).hostUpdate(answer) }
 
     /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
     fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
@@ -874,6 +883,7 @@ class Store(private val context: Context) {
             readPush = { push -> api()?.let { tellPushedEntry(it, push) } == true },
             readAppointment = { push -> api()?.let { tellPushedAppointment(it, push) } == true },
             onForegroundPush = { push -> onForegroundPush?.invoke(push) == true },
+            onHostMoving = { hostMove.markMoving() },
             onTimeout = { push ->
                 reportProgress(
                     com.ericedouard.life.settings.phone.PhoneReport.pushEvent(

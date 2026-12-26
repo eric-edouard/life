@@ -112,22 +112,14 @@ internal struct SetupUnlockTests {
         #expect(rig.supervisor.unlockDaemonNeedsApproval)
         #expect(rig.setup.unlockAnswer == "Open Login Items")
 
-        // User approves Life in Login Items; next step asks for Accessibility.
+        // User approves Life in Login Items; Accessibility is handled on PermissionsStep so Continue is ready at once.
         rig.daemonStatus = .enabled
         await rig.setup.readUnlockAccess()
         #expect(!rig.setup.unlockNeedsLoginItemsApproval)
         #expect(!rig.supervisor.unlockDaemonNeedsApproval)
-        #expect(rig.setup.unlockAnswer == "Allow Accessibility")
-
-        await rig.setup.answerUnlock()
-        #expect(rig.askedAccessibility == 1)
-        #expect(rig.setup.unlockAskedAccessibility)
-
-        // Accessibility granted: button turns to Continue and advances to You.
-        rig.access["accessibility"] = "done"
-        await rig.setup.readUnlockAccess()
         #expect(rig.setup.unlockAnswer == "Continue")
         #expect(!rig.setup.canLeaveUnlockOff)
+        #expect(rig.askedAccessibility == 0)
 
         await rig.setup.answerUnlock()
         #expect(rig.setup.step == .you)

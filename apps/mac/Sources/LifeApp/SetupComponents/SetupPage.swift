@@ -9,6 +9,8 @@ struct SetupPage<Parts: View>: View {
     let answer: String?
     /// Off while the answer can't be given yet (a name still being checked): drawn muted, not tappable.
     var isAnswerOn = true
+    /// Cream by default; set false when another control on the page holds the one cream button.
+    var isAnswerCream = true
     /// Optional quiet disclosure pinned directly above the footer so the user always reads it before committing.
     var footerNote: String?
     let act: () -> Void
@@ -40,7 +42,8 @@ struct SetupPage<Parts: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, Brand.Spacing.xs)
             }
-            SetupFoot(setup: setup, answer: answer, isAnswerOn: isAnswerOn, act: act)
+            SetupFoot(
+                setup: setup, answer: answer, isAnswerOn: isAnswerOn, isAnswerCream: isAnswerCream, act: act)
         }
         .padding(.top, Brand.Spacing.s)
         .padding(.horizontal, Brand.Spacing.pageGutter)

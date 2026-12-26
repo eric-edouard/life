@@ -153,14 +153,9 @@ internal struct SetupRenderedUITests {
             supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } }, pageID: "sources")
         await firstSetup.refresh()
         firstSetup.openFullDiskAccess()
+        #expect(firstSetup.step == .permissions)
+        #expect(firstSetup.expandedPermission == .fullDiskAccess)
         firstSetup.pause()
-
-        let relaunchedSetup: Setup = .init(
-            supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } })
-        defer { relaunchedSetup.pause() }
-        await relaunchedSetup.refresh()
-        #expect(relaunchedSetup.step == .sources)
-        #expect(defaults.bool(forKey: Setup.returningFromSettings))
     }
 
     @Test("rendered-ai-init-failure-hides-stack-trace-and-codex-controls")
@@ -665,38 +660,22 @@ internal struct SetupRenderedUITests {
         #expect(doneText.contains("WhatsApp connected"))
     }
 
-    @Test("rendered-early-full-disk-access-required-with-no-skip-and-auto-advance")
-    internal func renderedEarlyFullDiskAccessStepBlocksSkipAndAdvancesOnGrant() async throws {
+    @Test("rendered-permissions-step-variant-c-renders-tiles-and-never-auto-advances")
+    internal func renderedPermissionsStepVariantCRendersTilesAndNeverAutoAdvances() async throws {
         _ = RenderedSetupHarness.launchAppOnce
-        let suiteName: String = "test.rendered.fda.\(UUID().uuidString)"
+        let suiteName: String = "test.rendered.permissions.\(UUID().uuidString)"
         let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        let granted = OSAllocatedUnfairLock(initialState: false)
-        let supervisor: Supervisor = Supervisor(
-            readInfo: {
-                let isGranted = granted.withLock { $0 }
-                return .success(
-                    try! RenderedSetupHarness.makeInfo(
-                        started: false, paired: false, fullDiskAccess: isGranted))
-            },
-            process: { _ in Process() },
-            refreshVoice: { 0 },
-            readIntegrations: { _ in .success([]) },
-            readHandoffs: { _, _, waitMs in
-                if waitMs > 0 { try? await Task.sleep(for: .milliseconds(waitMs)) }
-                return .success(ComputerHandoffsReply(handoffs: [], version: "0"))
-            },
-            handoffDelay: { _ in },
-            runProcess: { _ in }
-        )
+        let info: Info = try RenderedSetupHarness.makeInfo(started: false, paired: false, fullDiskAccess: false)
+        let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
         defer { supervisor.stop() }
         let host: SetupHost = RenderedSetupHarness.makeHost(defaults: defaults) { _, _ in (0, "{}", "") }
         let setup: Setup = .init(supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { false } })
         defer { setup.pause() }
         await setup.refresh()
         setup.begin()
-        #expect(setup.step == .fullDiskAccess)
+        #expect(setup.step == .permissions)
 
         let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
         let window: NSWindow = .init(
@@ -708,33 +687,12 @@ internal struct SetupRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
 
         let visible: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(visible.contains("Allow Full Disk Access"))
-        let openButtons = RenderedSetupHarness.accessibilityTree(of: hosting).filter {
-            $0.accessibilityRole?() == .button
-                && ($0.accessibilityLabel?() == "Open Full Disk Access"
-                    || $0.accessibilityTitle?() == "Open Full Disk Access")
-        }
-        #expect(openButtons.count == 1)
-        #expect(visible.contains("Life isn’t listed?"))
-        #expect(RenderedSetupHarness.findButton(named: "Later", in: hosting) == nil)
-        #expect(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting) == nil)
-
-        let checkAgain: AnyObject = try #require(RenderedSetupHarness.findButton(named: "Check again", in: hosting))
-        #expect(checkAgain.accessibilityPerformPress?() == true)
-        for _ in 0..<10 { await RenderedSetupHarness.pump(hosting) }
-        #expect(setup.step == .fullDiskAccess)
-        let afterDenied: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(afterDenied.contains("Quit & Reopen"))
-
-        granted.withLock { $0 = true }
-        #expect(checkAgain.accessibilityPerformPress?() == true)
-        for _ in 0..<10 {
-            await RenderedSetupHarness.pump(hosting)
-            if setup.step == .computerScreen { break }
-        }
-        #expect(setup.step == .computerScreen)
-        let afterGrant: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(afterGrant.contains("Find anything you saw"))
+        #expect(visible.contains("Let’s make you a power user"))
+        #expect(visible.contains("Full Disk Access"))
+        #expect(visible.contains("Screen & System Audio Recording"))
+        #expect(visible.contains("Login Items"))
+        #expect(visible.contains("Quick permissions"))
+        #expect(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting) != nil)
     }
 
     @Test("rendered-you-step-always-on-disclosure-and-login-item-approval")
@@ -754,6 +712,9 @@ internal struct SetupRenderedUITests {
         defer { setup.pause() }
         await setup.refresh()
         setup.begin()
+        #expect(setup.step == .permissions)
+        setup.completePermissions()
+        #expect(setup.step == .computerScreen)
         setup.advance()
         #expect(setup.step == .unlock)
         setup.advance()
@@ -783,11 +744,11 @@ internal struct SetupRenderedUITests {
                 of: hosting, to: URL(filePath: captureDir).appending(path: "mac-you-default.png"))
         }
 
-        // When macOS requires Login Item approval, YouStep surfaces the inline repair button.
+        // Login Items is handled on PermissionsStep, so YouStep stays focused on identity and Always On.
         supervisor.loginItemNeedsApproval = true
         await RenderedSetupHarness.pump(hosting)
         let approvalText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(approvalText.contains("Open Life when you log in"))
+        #expect(!approvalText.contains("Open Life when you log in"))
         // Turning Always On off immediately updates the disclosure copy.
         setup.keepsAwake = false
         await RenderedSetupHarness.pump(hosting)
@@ -803,10 +764,7 @@ internal struct SetupRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
         #expect(setup.phone.isEmpty)
         setup.keepsAwake = true
-        let openLoginItems: AnyObject = try #require(
-            RenderedSetupHarness.findButton(named: "Open Login Items", in: hosting))
-        #expect(openLoginItems.accessibilityPerformPress?() == true)
-        #expect(openedLoginItems == 1)
+        #expect(openedLoginItems == 0)
         if let captureDir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D3_DIR"] {
             try? await Task.sleep(for: .milliseconds(700))
             await RenderedSetupHarness.pump(hosting)
@@ -1264,10 +1222,11 @@ internal struct SetupRenderedUITests {
         await setup.retryComputer()
         #expect(setup.mac != nil && !setup.macReadFailed)
 
-        // 2. FullDiskAccessStep exposes quiet "Save diagnostics" without weakening the gate.
-        setup.jump(to: .fullDiskAccess)
+        // 2. PermissionsStep renders cleanly on jump.
+        setup.jump(to: .permissions)
         await RenderedSetupHarness.pump(hosting)
-        #expect(RenderedSetupHarness.findButton(named: "Save diagnostics", in: hosting) != nil)
+        let permText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(permText.contains("Full Disk Access"))
 
         // 3. AIStep exposes "Set up Claude later" and "Change account" after a post-init sign-in failure.
         setup.jump(to: .ai)

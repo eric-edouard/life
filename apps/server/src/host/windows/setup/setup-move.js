@@ -77,6 +77,24 @@ const formatSavedAt = (iso) => {
   });
 };
 
+/**
+ * Resolves the active Move Life mode consistently across render, Back button, and polling.
+ * @param {MoveUiState} S
+ * @returns {"arrive" | "leave" | "resting" | "restored"}
+ */
+export function effectiveMoveMode(S) {
+  if (S.moveMode === "restored") {
+    return "restored";
+  }
+  if (S.moveMode === "arrive") {
+    return "arrive";
+  }
+  if (S.app?.moveParked === true) {
+    return "resting";
+  }
+  return S.moveMode ?? (S.app?.started === true ? "leave" : "arrive");
+}
+
 /** @param {MoveUiState} S */
 export function selectedMoveSource(S) {
   const sources = S.moveSources ?? [];
@@ -195,14 +213,7 @@ export function welcomeMoveHtml(S) {
  * @param {MoveUiState} S
  */
 export function movePageHtml(S) {
-  const mode =
-    S.moveMode === "restored"
-      ? "restored"
-      : S.moveMode === "arrive"
-        ? "arrive"
-        : S.app?.moveParked === true
-          ? "resting"
-          : (S.moveMode ?? (S.app?.started === true ? "leave" : "arrive"));
+  const mode = effectiveMoveMode(S);
 
   if (mode === "restored") {
     const voiceRestored = S.moveRestoreSummary?.voiceRestored === true;
@@ -415,34 +426,37 @@ export function createMoveActions({
   S,
   shownStep,
 }) {
-  /** @type {ReturnType<typeof setInterval> | null} */
+  /** @type {ReturnType<typeof setTimeout> | null} */
   let pollTimer = null;
+  let discoverInFlight = false;
 
   function stopPoll() {
     if (pollTimer !== null) {
-      clearInterval(pollTimer);
+      clearTimeout(pollTimer);
       pollTimer = null;
     }
   }
 
-  function syncPoll() {
-    const shouldPoll =
+  function shouldPollNow() {
+    return (
       (shownStep?.() ?? S.current) === "move" &&
-      S.moveMode === "arrive" &&
+      effectiveMoveMode(S) === "arrive" &&
       (S.moveBusy ?? "") === "" &&
-      isMoveSourceActiveElsewhere(S);
-    if (!shouldPoll) {
+      isMoveSourceActiveElsewhere(S)
+    );
+  }
+
+  function syncPoll() {
+    if (!shouldPollNow()) {
       stopPoll();
       return;
     }
-    pollTimer ??= setInterval(() => {
-      if (
-        (shownStep?.() ?? S.current) !== "move" ||
-        S.moveMode !== "arrive" ||
-        (S.moveBusy ?? "") !== "" ||
-        !isMoveSourceActiveElsewhere(S)
-      ) {
-        stopPoll();
+    if (pollTimer !== null || discoverInFlight) {
+      return;
+    }
+    pollTimer = setTimeout(() => {
+      pollTimer = null;
+      if (!shouldPollNow()) {
         return;
       }
       void discover(S.moveFolder, { silent: true });
@@ -450,6 +464,9 @@ export function createMoveActions({
   }
 
   function leaveArrive() {
+    if ((S.moveBusy ?? "") !== "") {
+      return;
+    }
     stopPoll();
     S.moveError = "";
     S.moveErrorCode = "";
@@ -473,12 +490,14 @@ export function createMoveActions({
    */
   async function discover(extraFolder, { silent = false } = {}) {
     if (
+      discoverInFlight ||
       S.moveBusy === "discovering" ||
       S.moveBusy === "preparing" ||
       S.moveBusy === "restoring"
     ) {
       return;
     }
+    discoverInFlight = true;
     if (!silent) {
       S.moveBusy = "discovering";
       S.moveError = "";
@@ -519,6 +538,7 @@ export function createMoveActions({
         draw();
       }
     } finally {
+      discoverInFlight = false;
       if (!silent) {
         S.moveBusy = "";
         draw();

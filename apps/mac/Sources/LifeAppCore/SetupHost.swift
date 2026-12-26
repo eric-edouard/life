@@ -48,6 +48,12 @@ public struct SetupHost {
     let registerUnlockDaemon: @MainActor () -> UnlockDaemonStatus
     /// Opens macOS System Settings > General > Login Items & Extensions.
     let openLoginItems: @MainActor () -> Void
+    /// Reads all ten macOS permissions from Life's own runtime (never SSH).
+    let readPermissions: @MainActor () async -> PermissionsSnapshot
+    /// Prompts for or opens System Settings for a single permission row.
+    let askPermission: @MainActor (PermissionID, PermissionState) async -> Void
+    /// Relaunches Life.app so macOS activates switched-on FDA / Screen Recording grants.
+    let reopenApp: @MainActor () -> Void
 
     public init(
         progress: SetupProgress? = nil,
@@ -68,7 +74,12 @@ public struct SetupHost {
         playClip: (@MainActor (Data?) -> Bool)? = nil,
         unlockDaemonStatus: @escaping @MainActor () -> UnlockDaemonStatus = { .notFound },
         registerUnlockDaemon: @escaping @MainActor () -> UnlockDaemonStatus = { .notFound },
-        openLoginItems: @escaping @MainActor () -> Void = {}
+        openLoginItems: @escaping @MainActor () -> Void = {},
+        readPermissions: @escaping @MainActor () async -> PermissionsSnapshot = {
+            PermissionsSnapshot(states: Dictionary(uniqueKeysWithValues: PermissionID.allCases.map { ($0, .off) }))
+        },
+        askPermission: @escaping @MainActor (PermissionID, PermissionState) async -> Void = { _, _ in },
+        reopenApp: @escaping @MainActor () -> Void = {}
     ) {
         self.progress = progress ?? SetupProgress { await run($0, nil) }
         runHelper = run
@@ -90,6 +101,9 @@ public struct SetupHost {
         self.unlockDaemonStatus = unlockDaemonStatus
         self.registerUnlockDaemon = registerUnlockDaemon
         self.openLoginItems = openLoginItems
+        self.readPermissions = readPermissions
+        self.askPermission = askPermission
+        self.reopenApp = reopenApp
     }
 
     func run(_ args: [String], input: String? = nil) async -> Ran {

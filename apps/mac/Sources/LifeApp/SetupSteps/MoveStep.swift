@@ -33,13 +33,7 @@ struct MoveStep: View {
         "Finishing up on this Mac",
     ]
 
-    private var effectiveMode: MoveMode {
-        if setup.moveMode == .restored { return .restored }
-        if setup.moveMode == .arrive { return .arrive }
-        if setup.supervisor.info?.moveParked == true { return .resting }
-        if let explicit = setup.moveMode, explicit != .resting { return explicit }
-        return setup.supervisor.info?.started == true ? .leave : .arrive
-    }
+    private var effectiveMode: MoveMode { setup.effectiveMoveMode }
 
     private var selectedSource: MoveSource? {
         let folder = setup.moveFolder.trimmed
@@ -174,8 +168,9 @@ struct MoveStep: View {
 
     private var arriveView: some View {
         let isRestoring = setup.moveBusy == .restoring
-        let canRestore = !setup.moveFolder.trimmed.isEmpty && !setup.moveKey.trimmed.isEmpty && setup.moveBusy == nil
-        let pollKey = "\(setup.moveFolder.trimmed)|\(isSelectedActiveElsewhere)|\(isRestoring)"
+        let isIdle = setup.moveBusy == nil
+        let canRestore = !setup.moveFolder.trimmed.isEmpty && !setup.moveKey.trimmed.isEmpty && isIdle
+        let pollKey = "\(setup.moveFolder.trimmed)|\(isSelectedActiveElsewhere)|\(isIdle)"
         return SetupPage(
             setup: setup,
             answer: isRestoring ? "Moving your Life…" : "Move Life here",
@@ -220,7 +215,7 @@ struct MoveStep: View {
             await trySyncedKeychainUnlockIfReady()
         }
         .task(id: pollKey) {
-            guard isSelectedActiveElsewhere, !isRestoring else { return }
+            guard isSelectedActiveElsewhere, isIdle else { return }
             while !Task.isCancelled, setup.moveBusy == nil, isSelectedActiveElsewhere {
                 do { try await Task.sleep(for: .seconds(4)) } catch { return }
                 guard !Task.isCancelled, setup.moveBusy == nil else { return }

@@ -1,5 +1,6 @@
 import Glance
 import LifeNavigation
+import LifeReadState
 import LifeThreadState
 import LifeUI
 import SwiftUI
@@ -18,6 +19,7 @@ private struct ConnectionToast: ViewModifier {
     }
 
     @Environment(LifeReachability.self) private var reachability
+    @Environment(HostMoveState.self) private var hostMove: HostMoveState?
     @Environment(ThreadRequests.self) private var cards
     @Environment(Toasts.self) private var toasts
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -58,12 +60,21 @@ private struct ConnectionToast: ViewModifier {
     }
 
     private var posted: Posted? {
+        if hostMove?.isMoving == true { return nil }
         if reachability.isOutOfReach {
             guard toasts.outOfReachCards == 0 else { return nil }
             let notice = OutOfReachNotice.of(isOffline: reachability.isOffline)
+            // Offline missed-push recovery: when the computer isn't answering (not phone-offline), offer a direct
+            // explicit recovery tap without falsely inferring a move from an outage.
+            let recoveryAction: Toast.Action? =
+                reachability.isOffline
+                ? nil
+                : Toast.Action(label: "I see a code") {
+                    door?.open(.settings(.phone(.pair)), zoom: .system)
+                }
             let toast = Toast(
                 mark: notice.mark, title: notice.title, detail: notice.since(reachability.outOfReachSince),
-                more: more(notice), accessibilityID: AID.noticeOutOfReach)
+                more: more(notice), action: recoveryAction, accessibilityID: AID.noticeOutOfReach)
             return Posted(toast: toast, stay: .untilWithdrawn)
         }
         return isBackShown ? Posted(toast: back, stay: .seconds(4)) : nil

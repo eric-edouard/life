@@ -21,19 +21,19 @@ extension Setup {
         return !screenAccess.isEmpty && !isUnlockAccessibilityAllowed
     }
 
-    /// Primary button label for the Unlock onboarding step.
+    /// Primary button label for the Unlock onboarding step: one press turns it on, then only the helper's background
+    /// switch if macOS requires approval.
     public var unlockAnswer: String {
         if isSavingUnlock { return "Saving…" }
         if unlockSaveFailed { return "Try again" }
         if !isUnlockEnabled { return "Turn it on" }
         if unlockNeedsLoginItemsApproval { return "Open Login Items" }
-        if !isUnlockAccessibilityAllowed { return "Allow Accessibility" }
         return isUnlockAlone ? "Done" : "Continue"
     }
 
-    /// Secondary "Not now" skip button: available until both Mac prerequisites are satisfied (or while off).
+    /// Secondary "Not now" skip button: available while off or waiting on Login Items approval.
     public var canLeaveUnlockOff: Bool {
-        !isUnlockEnabled || unlockNeedsLoginItemsApproval || !isUnlockAccessibilityAllowed || unlockSaveFailed
+        !isUnlockEnabled || unlockNeedsLoginItemsApproval || unlockSaveFailed
     }
 
     public func enterUnlock() async {
@@ -56,11 +56,10 @@ extension Setup {
         supervisor.unlockDaemonNeedsApproval = unlockDaemonStatus == .requiresApproval
     }
 
-    /// Primary action: turns on `host.unlockFromPhone` and registers the root daemon, then guides any missing macOS
-    /// approval (Login Items first, Accessibility second), or finishes once ready.
+    /// Primary action: turns on `host.unlockFromPhone` and registers the root daemon, then guides Login Items approval
+    /// only if macOS requires it, or finishes once ready.
     public func answerUnlock() async {
         guard !isSavingUnlock else { return }
-        if screenAccess.isEmpty { await readUnlockAccess() }
         if !isUnlockEnabled {
             isSavingUnlock = true
             defer { isSavingUnlock = false }
@@ -72,13 +71,8 @@ extension Setup {
             saveWhy = nil
             unlockDaemonStatus = host.registerUnlockDaemon()
             supervisor.unlockDaemonNeedsApproval = unlockDaemonStatus == .requiresApproval
-            await readScreenAccess()
             if unlockNeedsLoginItemsApproval {
                 openUnlockLoginItems()
-                return
-            }
-            if !isUnlockAccessibilityAllowed {
-                await askUnlockAccessibility()
                 return
             }
             leaveUnlock()
@@ -90,10 +84,6 @@ extension Setup {
         }
         if unlockNeedsLoginItemsApproval {
             openUnlockLoginItems()
-            return
-        }
-        if !isUnlockAccessibilityAllowed {
-            await askUnlockAccessibility()
             return
         }
         leaveUnlock()

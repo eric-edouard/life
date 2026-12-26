@@ -297,6 +297,7 @@ class App(application: Application) : AndroidViewModel(application) {
             if (!thread.isInFront) return@withContext false
             val route = when (push.kind) {
                 PushKind.COMPUTER_UPDATE -> ForegroundNotificationRouter.Route.HostUpdate
+                PushKind.HOST_MOVING -> ForegroundNotificationRouter.Route.HostMove
                 PushKind.PENDANT_WAITS -> ForegroundNotificationRouter.Route.Pendant
                 else -> return@withContext false
             }
@@ -324,6 +325,7 @@ class App(application: Application) : AndroidViewModel(application) {
             decision.toast?.let { spec ->
                 val action = when (spec.route) {
                     ForegroundNotificationRouter.Route.HostUpdate -> Toast.Action("Open") { openSettingsAt("computer/updates") }
+                    ForegroundNotificationRouter.Route.HostMove -> Toast.Action("Connect") { openHostMoveScanner(autoScan = true) }
                     ForegroundNotificationRouter.Route.Pendant -> Toast.Action("Open") { pages.open(PendantPage) }
                     else -> null
                 }
@@ -601,6 +603,14 @@ class App(application: Application) : AndroidViewModel(application) {
     }.resetWith { forget() }
     val laterVersion = LaterVersion(installedVersion(application), store::api).resetWith { forget() }
     val hostUpdates = store.hostUpdates { laterVersion.offered }.resetWith { forget() }
+    val hostMove get() = store.hostMove
+    init { registerReset { store.hostMove.syncPairing() } }
+
+    /** Opens the pairing scanner directly (zero Settings hunt, zero unpairing) when moving to a new computer. */
+    fun openHostMoveScanner(autoScan: Boolean) {
+        pairing.autoScanNext = autoScan
+        pages.open(PairPage)
+    }
     /** Whether the phone update panel shows: a computer that goes first is updated first (`HostUpdates.Next`). */
     val hasNewVersion: Boolean get() = laterVersion.offered != null && hostUpdates.isPhonesTurn
 
@@ -1210,6 +1220,10 @@ class App(application: Application) : AndroidViewModel(application) {
             ScreenLink.ComputerScreen -> {
                 pages.replace(SettingsPage)
                 openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.Computer))))
+            }
+            ScreenLink.PairNewComputer -> {
+                store.hostMove.markMoving()
+                openHostMoveScanner(autoScan = true)
             }
             ScreenLink.Messaging -> pages.closeAll(Tab.Messaging)
             is ScreenLink.Settings -> openSettingsAt(screen.place)

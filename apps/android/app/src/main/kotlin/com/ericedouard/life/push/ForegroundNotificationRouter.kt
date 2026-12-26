@@ -18,6 +18,7 @@ class ForegroundNotificationRouter(private val dedupeWindow: Duration = Duration
         data class ExactAlert(val pushId: String) : Route
         data object Pendant : Route
         data object HostUpdate : Route
+        data object HostMove : Route
         data object Removed : Route
     }
 
@@ -117,6 +118,11 @@ class ForegroundNotificationRouter(private val dedupeWindow: Duration = Duration
                 if (!markIfNew(dedupeKey, now)) return Decision.DUPLICATE
                 val toast = if (context.isHostUpdatesVisible) null else makeToast(event, "hostUpdate", ToastKind.HostUpdate)
                 Decision(shouldPlaySystemSound = false, toast = toast)
+            }
+            Route.HostMove -> {
+                val dedupeKey = "hostMove:${event.title}"
+                if (!markIfNew(dedupeKey, now)) return Decision.DUPLICATE
+                Decision(shouldPlaySystemSound = false, toast = makeToast(event, "hostMove", ToastKind.HostUpdate))
             }
             is Route.Appointment -> {
                 val key = "appointment:${route.pushId}"

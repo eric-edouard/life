@@ -191,6 +191,14 @@ import Wire
     #expect(NotificationRoute.hostUpdate.pushId == nil)
 }
 
+@Test func aHostMovePushOpensScannerWithZeroPII() {
+    #expect(
+        NotificationRoute(userInfo: [
+            "aps": ["alert": ["title": "Moving your Life"]], "kind": "hostMove.started",
+        ]) == .hostMove)
+    #expect(NotificationRoute.hostMove.pushId == nil)
+}
+
 /// A chat draft's tap knows who it is for from the title he tapped; any other card's names no one.
 @Test func aDraftReadyTapSaysWhoItIsFor() {
     let push: [AnyHashable: Any] = ["kind": "requestForOwner.new", "pushId": "9f2c41d07ab35e68"]
