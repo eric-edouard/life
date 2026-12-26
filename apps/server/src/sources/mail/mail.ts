@@ -179,9 +179,10 @@ export function mailAccounts(
   const names = accountNames(accountsDb);
   return [...accounts].map(([id, addresses]) => {
     const known = names.get(id);
-    const login = known?.username.includes("@")
-      ? known.username.toLowerCase()
-      : undefined;
+    const login =
+      known?.username.includes("@") === true
+        ? known.username.toLowerCase()
+        : undefined;
     // An account signed in with another address (iCloud's Apple ID) is known by the first it sends from.
     const sentFrom = [...addresses].sort();
     const address =
@@ -420,7 +421,7 @@ export function readMail(
       continue;
     }
     const headerId = normalizeMessageId(r.header);
-    if (headerId && skipMessageIds?.has(headerId)) {
+    if (headerId !== "" && skipMessageIds?.has(headerId) === true) {
       continue;
     }
     seen.add(id);
