@@ -39,7 +39,7 @@ import { forgetSignIn } from "../health/networks-to-sign-in";
 import { recordOwnerChange } from "../health/owner-changes";
 import { hostPlatform } from "../platform/host-platform";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
-import { forgetBridgeChecks } from "./bridge-check";
+import { forgetBridgeChecks, markBridgeLinkedStamp } from "./bridge-check";
 import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
 import {
   bridgeProgram,
@@ -876,6 +876,7 @@ export async function saveAppKeys(
 export function afterLinked(n: Network): boolean {
   forgetSignIn(n.name);
   forgetBridgeChecks();
+  markBridgeLinkedStamp();
   forgetCached("integration mac");
   return changeBridgeSource(n, true);
 }

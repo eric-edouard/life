@@ -546,7 +546,12 @@ async function press(id, does = nodeOf(id)?.action?.does, isConfirmed = false) {
       return;
     }
     if (does.kind === "sign_in" && does.with !== "google") {
+      if (works.get(id)?.busy !== undefined) {
+        return;
+      }
       const node = nodeOf(id);
+      works.set(id, { busy: "Opening…" });
+      draw();
       tellHost({
         isDownloadingServer: false,
         kind: "sign_in",
@@ -876,6 +881,23 @@ window.addEventListener("life:seen", (event) => {
 });
 window.addEventListener("life:refresh", () => {
   void read();
+});
+window.addEventListener("life:sign-in-stage", (event) => {
+  const detail =
+    /** @type {CustomEvent<{ label?: string, network?: string } | null>} */ (
+      event
+    ).detail;
+  const id = detail?.network;
+  if (typeof id !== "string" || id === "") {
+    return;
+  }
+  if (typeof detail?.label === "string" && detail.label !== "") {
+    works.set(id, { busy: detail.label });
+  } else {
+    works.delete(id);
+    void read();
+  }
+  draw();
 });
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || document.querySelector("dialog[open]")) {

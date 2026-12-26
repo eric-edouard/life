@@ -101,6 +101,11 @@ private val SECRETS = setOf("password", "passcode", "token", "secret")
         }
     }
 
+    /** True only when WhatsApp's bridge acknowledged the QR scan and moved to a connecting wait without a QR payload. */
+    fun isScanConnecting(network: String): Boolean =
+        network == "whatsapp" && type == Kind.Wait &&
+            (display == null || display.type == Display.Kind.Nothing || display.data.isNullOrBlank())
+
     /** How to use what it shows, worded for this phone where the bridge's own words assume a computer. */
     fun words(network: String): String? = when (network to display?.type) {
         "whatsapp" to Display.Kind.Code ->

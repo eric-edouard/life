@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { NO_SIGN_IN_BROWSER } from "../../core/chrome";
 import { clock, MIN } from "../../core/clock";
 import { abortError, isAbortError, throwIfAborted } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
@@ -16,6 +17,7 @@ import {
   hasCompleteBridgeSetup,
   saveAppKeys,
 } from "./bridges";
+import { hasSignInBrowser, signInWithChrome } from "./sign-in-browser";
 
 const {
   isBridgeAdded,
@@ -61,6 +63,12 @@ export const NetworkSignIn = z
       .enum(["app_keys", "cookies", "display_and_wait", "user_input"])
       .optional()
       .describe("The `type` of the step answered"),
+    useExternalBrowser: z
+      .boolean()
+      .optional()
+      .describe(
+        "When true (Mac default), handles `cookies` steps in Life's isolated external Chrome window instead of returning cookies to an embedded web view"
+      ),
   })
   .strict();
 type NetworkSignIn = z.infer<typeof NetworkSignIn>;
@@ -371,7 +379,12 @@ function appKeysStepOf(
 }
 
 /** Live progress stage tokens emitted during local messaging sign-in. */
-export type SignInStage = BridgeStage | "starting_login";
+export type SignInStage =
+  | BridgeStage
+  | "starting_login"
+  | "opening_browser"
+  | "waiting_in_chrome"
+  | "verifying";
 
 /** Cancellation signal and stage callback for `signInToNetwork`. */
 export interface SignInOptions {
@@ -384,11 +397,73 @@ interface BringUpDeps {
   carriedAppKeys?: typeof carriedAppKeys;
   ensureBridgeAdded?: typeof ensureBridgeAdded;
   hasCompleteBridgeSetup?: typeof hasCompleteBridgeSetup;
+  hasSignInBrowser?: typeof hasSignInBrowser;
   pendingAppKeys?: typeof pendingAppKeys;
   saveAppKeys?: typeof saveAppKeys;
+  signInWithChrome?: typeof signInWithChrome;
 }
 
 export type SignInDeps = BringUpDeps;
+
+/**
+ * Completes any `cookies` steps in Life's isolated external Chrome window (Mac default for Instagram, Messenger,
+ * LinkedIn) so passkeys and autofill work outside WKWebView while cookies stay strictly off the UI process.
+ */
+async function resolveExternalBrowserSteps(
+  n: Network,
+  initial: LoginStep,
+  fallbackFlow: string | undefined,
+  deps: SignInDeps,
+  options: SignInOptions
+) {
+  const { onStage, signal } = options;
+  let step = initial;
+  while (step.type === "cookies" && step.cookies !== undefined) {
+    const hasBrowser = deps.hasSignInBrowser ?? hasSignInBrowser;
+    const openChrome = deps.signInWithChrome ?? signInWithChrome;
+    if (!hasBrowser()) {
+      throw notDone(
+        `${n.label} sign-in needs Google Chrome on this computer. ${NO_SIGN_IN_BROWSER}`
+      );
+    }
+    onStage?.("opening_browser");
+    onStage?.("waiting_in_chrome");
+    let answers: Map<string, string>;
+    try {
+      answers = await openChrome(
+        step.cookies,
+        signal ?? new AbortController().signal
+      );
+    } catch (error) {
+      if (isAbortError(error) || signal?.aborted === true) {
+        throw abortError();
+      }
+      const message = error instanceof Error ? error.message : "";
+      if (/closed before the sign-in finished/iu.test(message)) {
+        throw notDone(
+          "Sign-in was cancelled when the Chrome window closed. Try again when you’re ready."
+        );
+      }
+      throw notDone(
+        message === ""
+          ? `The Chrome sign-in window for ${n.label} didn’t finish. Try again.`
+          : message
+      );
+    }
+    throwIfAborted(signal);
+    onStage?.("verifying");
+    step = await linkedOf(
+      n,
+      submitLoginStep(
+        n.name,
+        { login_id: step.login_id, step_id: step.step_id, type: "cookies" },
+        Object.fromEntries(answers),
+        signal
+      )
+    );
+  }
+  return answerOf(n, step, fallbackFlow);
+}
 
 /** Bridge step identifier in the bridgev2 wire shape. */
 const loginStepKey = (
@@ -445,6 +520,7 @@ const bringUpBridge = async (
 const startInitialNetworkSignIn = async (
   n: Network,
   flow: string | undefined,
+  useExternalBrowser: boolean,
   deps: SignInDeps,
   options: SignInOptions
 ) => {
@@ -460,11 +536,12 @@ const startInitialNetworkSignIn = async (
     return alreadyLinked(n);
   }
   onStage?.("starting_login");
-  return answerOf(
-    n,
-    await linkedOf(n, startLogin(n.name, chosen, signal)),
-    fallbackFor(n, chosen)
-  );
+  const first = await linkedOf(n, startLogin(n.name, chosen, signal));
+  const fallback = fallbackFor(n, chosen);
+  if (useExternalBrowser && first.type === "cookies") {
+    return await resolveExternalBrowserSteps(n, first, fallback, deps, options);
+  }
+  return answerOf(n, first, fallback);
 };
 
 const submitAppKeysSignInStep = async (
@@ -485,11 +562,12 @@ const submitAppKeysSignInStep = async (
     return alreadyLinked(n);
   }
   onStage?.("starting_login");
-  return answerOf(
-    n,
-    await linkedOf(n, startLogin(n.name, chosen, signal)),
-    fallbackFor(n, chosen)
-  );
+  const first = await linkedOf(n, startLogin(n.name, chosen, signal));
+  const fallback = fallbackFor(n, chosen);
+  if (a.useExternalBrowser === true && first.type === "cookies") {
+    return await resolveExternalBrowserSteps(n, first, fallback, deps, options);
+  }
+  return answerOf(n, first, fallback);
 };
 
 /**
@@ -515,7 +593,13 @@ export async function signInToNetwork(
     a.type === undefined &&
     a.answers === undefined
   ) {
-    return await startInitialNetworkSignIn(n, a.flow, deps, options);
+    return await startInitialNetworkSignIn(
+      n,
+      a.flow,
+      a.useExternalBrowser === true,
+      deps,
+      options
+    );
   }
   if (
     a.loginId === undefined ||
@@ -537,6 +621,9 @@ export async function signInToNetwork(
   );
   // Taken (the bridge moved on): the form LINE remembers is kept, so Life signs it back in itself next time.
   rememberForm(n, a.stepId, a.answers ?? {}, next);
+  if (a.useExternalBrowser === true && next.type === "cookies") {
+    return await resolveExternalBrowserSteps(n, next, undefined, deps, options);
+  }
   return answerOf(n, next);
 }
 

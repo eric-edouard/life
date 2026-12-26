@@ -42,6 +42,22 @@ struct NetworkSignInStageTests {
         #expect(scan.content == .qrCode("tg") && scan.button == nil && scan.otherFlow == "phone")
     }
 
+    @Test func whatsAppScanAckReplacesQrWithConnectingState() throws {
+        let qr = NetworkSignInStage(
+            "whatsapp", label: "WhatsApp",
+            phase: .waiting(
+                try step(#""type":"display_and_wait","fallbackFlow":"phone","display":{"type":"qr","data":"2@qr"}"#)))
+        #expect(qr.content == .qrCode("2@qr") && qr.title == "Scan this with WhatsApp" && !qr.isBusy)
+
+        let connecting = NetworkSignInStage(
+            "whatsapp", label: "WhatsApp",
+            phase: .waiting(try step(#""type":"display_and_wait","display":{"type":"nothing"}"#)))
+        #expect(connecting.content == nil)
+        #expect(connecting.title == "Connecting to WhatsApp…")
+        #expect(connecting.isBusy == true)
+        #expect(connecting.otherFlow == nil)
+    }
+
     @Test func telegramLoginLinkOpensOnThisPhone() throws {
         let link = "tg://login?token=AQID"
         let stage = NetworkSignInStage(

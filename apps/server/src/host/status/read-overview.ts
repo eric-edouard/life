@@ -46,7 +46,11 @@ import type { Descriptor, Holding } from "../../sources/shared/contract";
 import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import type { Overview } from "../../wire/overview";
-import { latestBridgeChecks } from "../bridges/bridge-check";
+import {
+  latestBridgeChecks,
+  onBridgeChecksForgotten,
+  syncBridgeLinkStamp,
+} from "../bridges/bridge-check";
 import { connectorOrigin } from "../connector/connector-http";
 import { readConnectedApps, readPairedApps } from "../connector/oauth-store";
 import { readBackup } from "../health/backup-status";
@@ -619,7 +623,14 @@ export function createOverview(
     work: factWithin("work", reads.work, kept(15 * S)),
     web: factWithin("web address", readWebAddress, kept(5 * S)),
   };
+  // Invalidate overview's bridge + integration fact caches the instant a bridge links or restarts so the next poll
+  // never serves stale "Signed out" state.
+  onBridgeChecksForgotten(() => {
+    facts.bridges.forget();
+    facts.integrations.forget();
+  });
   return async () => {
+    syncBridgeLinkStamp();
     const [
       accounts,
       backup,

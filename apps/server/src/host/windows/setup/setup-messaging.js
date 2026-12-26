@@ -393,8 +393,14 @@ export function messagingStep({
   /** @param {App} app @param {Step} step */
   function waitingPart(app, { display = {}, fallbackFlow, instructions = "" }) {
     const { data = "", image = "", type } = display;
-    const words =
-      (type === "qr" ? SCAN[networkOf(app.id)] : undefined) ?? instructions;
+    const network = networkOf(app.id);
+    if (
+      network === "whatsapp" &&
+      (type === "nothing" || (image === "" && data === ""))
+    ) {
+      return waitOf(`Connecting to ${app.name}…`);
+    }
+    const words = (type === "qr" ? SCAN[network] : undefined) ?? instructions;
     const code = `<div class="tile"><div class="big sign-in-code">${esc(data)}</div>${type === "code" ? `<div class="chips"><button type="button" class="chip sm" data-copy-text="${esc(data)}">${esc(SIGN_IN.copyCode)}</button></div>` : ""}</div>`;
     const drawn =
       image === ""

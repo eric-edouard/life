@@ -21,19 +21,27 @@ interface FactTimes {
   waitMs?: number;
 }
 
+/** A bounded cached fact reader that can also be explicitly invalidated when underlying state changes. */
+export interface FactReader<T> {
+  (): Promise<T | undefined>;
+  forget: () => void;
+}
+
 /** `read` as a fact: each ask gives its newest value within `waitMs`, or undefined. One read of it at a time. */
 export function factWithin<T>(
   key: string,
   read: () => Promise<T | undefined> | T | undefined,
   { everyMs, staleMs = everyMs * 6, waitMs = WAIT_MS }: FactTimes
-): () => Promise<T | undefined> {
+): FactReader<T> {
   let value: T | undefined;
   let at = Number.NEGATIVE_INFINITY;
   let failedAt = Number.NEGATIVE_INFINITY;
   let pending: { done: Promise<void>; since: number } | undefined;
+  let generation = 0;
 
   const start = () => {
     const since = performance.now();
+    const started = generation;
     const run = async () => {
       // Lets a request in between two reads: this process also serves the phone.
       await setImmediate();
@@ -49,8 +57,8 @@ export function factWithin<T>(
           what: `overview: ${key}`,
         });
       }
-      // A read replaced because it hung never overwrites the newer one's.
-      if (pending?.since === since) {
+      // A read replaced because it hung or was invalidated never overwrites a newer one.
+      if (pending?.since === since && generation === started) {
         // What was true before it failed is not known to be true now.
         value = next;
         at = performance.now();
@@ -64,7 +72,7 @@ export function factWithin<T>(
   const valueWithin = (ms: number) =>
     performance.now() - at < ms ? value : undefined;
 
-  return async () => {
+  const reader = async () => {
     const now = performance.now();
     if (now - failedAt < RETRY_MS) {
       return undefined;
@@ -92,4 +100,12 @@ export function factWithin<T>(
     clearTimeout(timer);
     return isRead ? value : valueWithin(staleMs);
   };
+  reader.forget = () => {
+    generation += 1;
+    value = undefined;
+    at = Number.NEGATIVE_INFINITY;
+    failedAt = Number.NEGATIVE_INFINITY;
+    pending = undefined;
+  };
+  return reader;
 }

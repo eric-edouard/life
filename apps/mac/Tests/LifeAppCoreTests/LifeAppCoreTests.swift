@@ -160,6 +160,54 @@ private actor Gateway {
         #expect(flow.phase == .done)
         #expect(attemptCount.withLock { $0 } == 2)
     }
+
+    @Test func browserNetworksUseExternalChromeWhileWhatsAppAndLineStayNative() async throws {
+        for network in ["instagram", "messenger", "linkedin"] {
+            let gateway = Gateway([.success(.done)])
+            let flow = NetworkSignIn(network: network, words: try words()) { try await gateway.answer($0) }
+            #expect(flow.usesExternalBrowser == true)
+            flow.start()
+            for _ in 0..<500 where flow.phase != .done {
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            let asked = await gateway.asked
+            #expect(asked == [.start(network, useExternalBrowser: true)])
+        }
+
+        for network in ["whatsapp", "line"] {
+            let gateway = Gateway([.success(.done)])
+            let flow = NetworkSignIn(network: network, words: try words()) { try await gateway.answer($0) }
+            #expect(flow.usesExternalBrowser == false)
+            flow.start()
+            for _ in 0..<500 where flow.phase != .done {
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            let asked = await gateway.asked
+            #expect(asked == [.start(network, useExternalBrowser: nil)])
+        }
+    }
+
+    @Test func whatsAppScanConnectingTransitionsOnlyOnProviderScanAck() throws {
+        let flow = try NetworkSignIn(network: "whatsapp", words: words()) { _ in .done }
+        let qrStep = try step(
+            #"{"loginId":"L1","stepId":"qr1","type":"display_and_wait","display":{"type":"qr","data":"2@qr-payload"}}"#
+        )
+        let refreshedQrStep = try step(
+            #"{"loginId":"L1","stepId":"qr2","type":"display_and_wait","display":{"type":"qr","data":"2@qr-refreshed"}}"#
+        )
+        let scanAckStep = try step(
+            #"{"loginId":"L1","stepId":"wait","type":"display_and_wait","display":{"type":"nothing"}}"#
+        )
+        let linePinStep = try step(
+            #"{"loginId":"L1","stepId":"pin","type":"display_and_wait","display":{"type":"nothing"}}"#
+        )
+        let lineFlow = try NetworkSignIn(network: "line", words: words()) { _ in .done }
+
+        #expect(flow.isScanConnecting(for: qrStep) == false)
+        #expect(flow.isScanConnecting(for: refreshedQrStep) == false)
+        #expect(flow.isScanConnecting(for: scanAckStep) == true)
+        #expect(lineFlow.isScanConnecting(for: linePinStep) == false)
+    }
 }
 
 // MARK: - Setup's rules

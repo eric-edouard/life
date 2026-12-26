@@ -157,6 +157,17 @@ final class OverviewWebBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
         webView?.evaluateJavaScript("window.dispatchEvent(new Event('life:refresh'));", completionHandler: nil)
     }
 
+    func setSignInStage(network: String, label: String?) {
+        var payload: [String: Any] = ["network": network]
+        if let label { payload["label"] = label }
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+            let json = String(data: data, encoding: .utf8)
+        else { return }
+        webView?.evaluateJavaScript(
+            "window.dispatchEvent(new CustomEvent('life:sign-in-stage', { detail: \(json) }));",
+            completionHandler: nil)
+    }
+
     func stop() {
         waitTask?.cancel()
         waitTask = nil

@@ -122,10 +122,16 @@ public struct NetworkSignInStage: Equatable, Sendable {
                 button: opens ? "Copy and open \(label)" : "Copy the code", act: .copyCode,
                 otherFlow: step.fallbackFlow)
         case (_, nil):
-            self.init(
-                title: "Signing in to \(label)", lead: words.isEmpty ? "Life is waiting for \(label)." : words,
-                link: .joining, lines: lines, button: "Connecting", act: .close, isBusy: true,
-                otherFlow: step.fallbackFlow)
+            if source == "whatsapp" {
+                self.init(
+                    title: "Connecting to \(label)…", lead: "Finishing pairing with your phone.",
+                    link: .joining, lines: lines, button: "Connecting", act: .close, isBusy: true)
+            } else {
+                self.init(
+                    title: "Signing in to \(label)", lead: words.isEmpty ? "Life is waiting for \(label)." : words,
+                    link: .joining, lines: lines, button: "Connecting", act: .close, isBusy: true,
+                    otherFlow: step.fallbackFlow)
+            }
         }
     }
 

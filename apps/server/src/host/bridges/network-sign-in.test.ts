@@ -107,6 +107,14 @@ const bridge = Bun.serve({
             type: "display_and_wait",
           });
     }
+    if (path === "login/step/C1/c1/cookies") {
+      return Response.json({
+        complete: { user_login_id: "u1" },
+        login_id: "C1",
+        step_id: "c2",
+        type: "complete",
+      });
+    }
     if (path === "login/step/TG1/qr1/display_and_wait") {
       return Response.json({
         display_and_wait: { data: "tg://login?token=refreshed", type: "qr" },
@@ -512,4 +520,59 @@ test("caller AbortSignal propagates cleanly without being rewritten into a reach
   await expect(
     signInToNetwork({ network: "line" }, noop, {}, { signal: ac.signal })
   ).rejects.toSatisfy((e: unknown) => isAbortError(e));
+});
+
+test("useExternalBrowser routes cookie steps to isolated Chrome with live stages and handles missing Chrome and window close", async (): Promise<void> => {
+  startWithCookies = true;
+  try {
+    // 1. Happy path: emits opening_browser -> waiting_in_chrome -> verifying and completes without returning raw cookies.
+    const stages: string[] = [];
+    const chromeUrls: (string | undefined)[] = [];
+    const done = await signInToNetwork(
+      { network: "line", useExternalBrowser: true },
+      noop,
+      {
+        hasSignInBrowser: () => true,
+        signInWithChrome: (cookieStep) => {
+          chromeUrls.push(cookieStep.url);
+          return Promise.resolve(new Map([["session", "tok-from-chrome"]]));
+        },
+      },
+      {
+        onStage: (stage) => {
+          stages.push(stage);
+        },
+      }
+    );
+    expect(done).toStrictEqual({ network: "line", status: "done" });
+    expect(chromeUrls).toStrictEqual(["https://www.example.com/login"]);
+    expect(stages).toStrictEqual([
+      "starting_login",
+      "opening_browser",
+      "waiting_in_chrome",
+      "verifying",
+    ]);
+
+    // 2. Missing Chrome explains clearly why Chrome is required.
+    await expect(
+      signInToNetwork({ network: "line", useExternalBrowser: true }, noop, {
+        hasSignInBrowser: () => false,
+      })
+    ).rejects.toThrow("Google Chrome");
+
+    // 3. Closing the Chrome window early surfaces explicit cancellation guidance.
+    await expect(
+      signInToNetwork({ network: "line", useExternalBrowser: true }, noop, {
+        hasSignInBrowser: () => true,
+        signInWithChrome: () =>
+          Promise.reject(
+            new Error(
+              "The sign-in window was closed before the sign-in finished"
+            )
+          ),
+      })
+    ).rejects.toThrow("Chrome window closed");
+  } finally {
+    startWithCookies = false;
+  }
 });

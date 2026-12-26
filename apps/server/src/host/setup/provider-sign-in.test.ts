@@ -16,6 +16,7 @@ import {
   challengeOf,
   claudeSignInPageOf,
   codeOf,
+  extractClaudeSignInUrl,
   parseClaudeLoginState,
   signInClaude,
   signInOpenRouter,
@@ -376,4 +377,110 @@ test("OpenRouter's credits are waited for until some are in; none, an unread bal
   await Bun.sleep(1);
   cancelled.abort();
   expect(await waiting).toEqual({ ok: false });
+});
+
+test("extractClaudeSignInUrl strips ANSI codes, rejoins wrapped lines, and rejects untrusted or paste-code URLs", (): void => {
+  const full =
+    "https://claude.com/cai/oauth/authorize?client_id=abc&redirect_uri=http%3A%2F%2Flocalhost%3A51234%2Fcallback&state=xyz_123";
+  // ANSI color + OSC 8 wrapper + terminal 80-column line wrap.
+  const wrapped = [
+    "Browser didn't open? Use the url below to sign in:",
+    "\u001b[36mhttps://claude.com/cai/oauth/authorize?client_id=abc&redirect_uri=\u001b[0m",
+    "\u001b[36mhttp%3A%2F%2Flocalhost%3A51234%2Fcallback&state=xyz_123\u001b[0m",
+    "",
+    "Waiting for authentication...",
+  ].join("\n");
+  expect(extractClaudeSignInUrl(wrapped)).toBe(full);
+
+  // Paste-a-code callback and spoofed hosts are rejected.
+  expect(
+    extractClaudeSignInUrl(
+      "https://claude.com/cai/oauth/authorize?redirect_uri=https%3A%2F%2Fexample.com%2Fcode"
+    )
+  ).toBeUndefined();
+  expect(
+    extractClaudeSignInUrl(
+      "https://claude.ai.example.test/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A51234%2Fcallback"
+    )
+  ).toBeUndefined();
+  expect(
+    extractClaudeSignInUrl(
+      "http://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A51234%2Fcallback"
+    )
+  ).toBeUndefined();
+});
+
+test("signInClaude extracts ANSI-wrapped chunked OAuth URL from stderr on macOS without waiting for BROWSER", async (): Promise<void> => {
+  const proc = await import("../../core/proc");
+  const program = spyOn(proc, "readProgram").mockReturnValue("/stub/claude");
+  let statusCalls = 0;
+  const auth = spyOn(proc, "exec").mockImplementation(() => {
+    statusCalls += 1;
+    return Promise.resolve({
+      code: 0,
+      killed: null,
+      stderr: "",
+      stdout:
+        statusCalls === 1
+          ? '{"loggedIn":false}'
+          : '{"loggedIn":true,"authMethod":"claude.ai"}',
+      timedOut: false,
+    });
+  });
+  const expected =
+    "https://claude.ai/oauth/authorize?client_id=cli&redirect_uri=http%3A%2F%2F127.0.0.1%3A43210%2Fcallback&state=state_42";
+  const realSpawn = Bun.spawn;
+  const previous = hostPlatform.claudeSignIn;
+  hostPlatform.claudeSignIn = hostPlatformFor(false).claudeSignIn;
+  const exited = Promise.withResolvers<number>();
+  let exitCode: number | null = null;
+  Reflect.set(Bun, "spawn", () => ({
+    get exitCode() {
+      return exitCode;
+    },
+    exited: exited.promise,
+    kill: (): undefined => {
+      exitCode = 0;
+      exited.resolve(0);
+      return undefined;
+    },
+    stdout: new ReadableStream<Uint8Array>({
+      start(): void {
+        // Stays open like a live CLI listening on loopback.
+      },
+    }),
+    stderr: new ReadableStream<Uint8Array>({
+      async start(controller): Promise<void> {
+        const enc = new TextEncoder();
+        controller.enqueue(
+          enc.encode(
+            "Open this URL:\n\u001b[34mhttps://claude.ai/oauth/authorize?client_id=cli&redirect_uri=\u001b[0m\n"
+          )
+        );
+        await Bun.sleep(10);
+        controller.enqueue(
+          enc.encode(
+            "\u001b[34mhttp%3A%2F%2F127.0.0.1%3A43210%2Fcallback&state=state_42\u001b[0m"
+          )
+        );
+        // Never closes stderr until killed, simulating a live loopback listener without trailing newline.
+      },
+    }),
+  }));
+  const opened: string[] = [];
+  try {
+    const result = await signInClaude(
+      new AbortController().signal,
+      (page): void => {
+        opened.push(page);
+      }
+    );
+    expect(result).toStrictEqual({ ok: true });
+    expect(opened).toStrictEqual([expected]);
+  } finally {
+    hostPlatform.claudeSignIn = previous;
+    Reflect.set(Bun, "spawn", realSpawn);
+    auth.mockRestore();
+    program.mockRestore();
+  }
 });
