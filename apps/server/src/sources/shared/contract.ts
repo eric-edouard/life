@@ -5,6 +5,7 @@ import type {
   IntegrationAppearance,
   IntegrationTerms,
 } from "../../wire/integration";
+import type { SatellitePhotoItem } from "../photos/satellite-photos";
 import type { MessagingReads, SendPath } from "./chat-contract";
 import type {
   ChatOpenFacts,
@@ -277,6 +278,10 @@ export type Descriptor = {
     descriptionPrompt: string;
     descriptionsPath: string;
     libraryDir: string;
+    readSatelliteItems: (
+      since: Date,
+      options?: { descriptions?: string; library?: string; prompt?: string }
+    ) => SatellitePhotoItem[];
     readSlips: (
       q: { amount: number; from: Date; until: Date },
       library?: string

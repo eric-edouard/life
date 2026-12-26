@@ -210,7 +210,7 @@ export async function readMacStepStatuses(
         const { host, screen, voice } = currentSettings;
         return [
           host?.screenOnPhone,
-          screen?.remembersWords,
+          screen?.remembersWords === true && screen.source !== "satellite",
           voice?.listensToCalls,
         ].includes(true) &&
           access !== undefined &&

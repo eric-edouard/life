@@ -1,0 +1,862 @@
+import { z } from "zod";
+
+import { clock, daysBefore, MIN, SECOND } from "../../core/clock";
+import { digest } from "../../core/hash";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import { SOURCES } from "../../memory/units/sources";
+import type { SatellitePhotoItem } from "../../sources/photos/satellite-photos";
+import {
+  MAX_SATELLITE_PHOTO_REMOVALS,
+  MAX_SATELLITE_PHOTO_UPSERTS,
+} from "../../sources/photos/satellite-photos";
+import {
+  isScreenLookExcluded,
+  screenWords,
+} from "../processes/remember-screen";
+import { describePhotos } from "./describe-photos";
+import type { SatelliteFetch, SpooledScreenItem } from "./satellite-store";
+import {
+  advanceScreenSeq,
+  appendScreenSpool,
+  clearPendingScreenBatch,
+  commitPhotoSyncBatch,
+  dropScreenSpoolPrefix,
+  ensureValidAccessToken,
+  markPendingPhotoBatch,
+  purgeScreenSpool,
+  readNextScreenSeq,
+  readPendingScreenBatch,
+  readSatelliteConfig,
+  readSatelliteToken,
+  readScreenSpool,
+  readSyncedPhotoHashes,
+  SATELLITE_ROOT,
+  satellitePaths,
+  writePendingScreenBatch,
+  writeScreenSpool,
+} from "./satellite-store";
+
+// MacBook Satellite runner: executes `screen-words` (reusing `remember-screen.ts`'s `screenWords({ keep, recordStatus: false })`
+// and pre-spool privacy filtering via `isScreenLookExcluded`) and `photos` (+ local Qwen `describePhotos()` with
+// injected `since`, `prompt`, and satellite-local `descriptions` path), flushing byte-bounded batches over HTTPS.
+
+const FLUSH_BATCH_MAX = 50;
+/** Stay comfortably under the gateway's 256 KiB body limit. */
+const MAX_BATCH_BYTES = 200 * 1024;
+const FLUSH_BASE_MS = 5 * SECOND;
+const FLUSH_MAX_BACKOFF_MS = 5 * MIN;
+const PHOTOS_EVERY_MS = 10 * MIN;
+const HTTP_TIMEOUT_MS = 15 * SECOND;
+
+const RemoteSatelliteConfig = z.object({
+  photos: z.object({
+    describeEnabled: z.boolean().optional(),
+    enabled: z.boolean(),
+    from: z.string().optional(),
+    prompt: z.string().optional(),
+  }),
+  screen: z.object({
+    enabled: z.boolean(),
+    excludedApps: z.array(z.string()),
+  }),
+});
+export type RemoteSatelliteConfig = z.infer<typeof RemoteSatelliteConfig>;
+
+type AuthedFetchOutcome =
+  | { response: Response; state: "ok" }
+  | {
+      state:
+        | "disabled"
+        | "missing"
+        | "reauth_required"
+        | "revoked"
+        | "transient";
+    };
+
+type PairingCheck = "disabled" | "missing" | "ok";
+
+function checkPairingIdentity(
+  expected: { clientId: string; origin: string },
+  root: string,
+  collector?: "photos" | "screenWords"
+): PairingCheck {
+  const currentCfg = readSatelliteConfig(root);
+  const currentTok = readSatelliteToken(root);
+  if (
+    !currentCfg ||
+    !currentTok ||
+    currentCfg.origin !== expected.origin ||
+    currentTok.clientId !== expected.clientId ||
+    (currentTok.origin !== undefined && currentTok.origin !== expected.origin)
+  ) {
+    return "missing";
+  }
+  if (collector !== undefined && currentCfg.collectors[collector] !== true) {
+    return "disabled";
+  }
+  return "ok";
+}
+
+async function authedSatelliteFetch(
+  path: string,
+  init: RequestInit,
+  {
+    collector,
+    expected: explicitExpected,
+    fetchFn = fetch,
+    now = clock,
+    root = SATELLITE_ROOT,
+  }: {
+    collector?: "photos" | "screenWords";
+    expected?: { clientId: string; origin: string };
+    fetchFn?: SatelliteFetch;
+    now?: () => Date;
+    root?: string;
+  } = {}
+): Promise<AuthedFetchOutcome> {
+  const cfg = readSatelliteConfig(root);
+  const initialTok = readSatelliteToken(root);
+  if (!cfg || !initialTok) {
+    return { state: "missing" };
+  }
+  const expected = explicitExpected ?? {
+    clientId: initialTok.clientId,
+    origin: cfg.origin,
+  };
+  const url = `${expected.origin.replace(/\/$/, "")}${path}`;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const preCheck = checkPairingIdentity(expected, root, collector);
+    if (preCheck !== "ok") {
+      return { state: preCheck };
+    }
+    const tok = await ensureValidAccessToken({
+      fetchFn,
+      forceRefresh: attempt === 1,
+      now,
+      root,
+    });
+    if (tok.state !== "ok") {
+      return { state: tok.state };
+    }
+    // Revalidate pairing identity (same origin + clientId) and collector authorization AFTER refresh and BEFORE send.
+    const postRefreshCheck = checkPairingIdentity(expected, root, collector);
+    if (postRefreshCheck !== "ok") {
+      return { state: postRefreshCheck };
+    }
+    let res: Response;
+    const headers = new Headers(init.headers);
+    headers.set("authorization", `Bearer ${tok.accessToken}`);
+    try {
+      res = await fetchFn(url, {
+        ...init,
+        headers,
+        redirect: "error",
+        signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+      });
+    } catch {
+      return { state: "transient" };
+    }
+    // Revalidate pairing identity and collector AFTER the in-flight response returns so unpair/re-pair/disable
+    // never retries with a different host's token or resurrects deleted local spool state on 400/413.
+    const postResponseCheck = checkPairingIdentity(expected, root, collector);
+    if (postResponseCheck !== "ok") {
+      return { state: postResponseCheck };
+    }
+    if (res.status === 401 && attempt === 0) {
+      continue;
+    }
+    if (res.status === 401) {
+      return { state: "revoked" };
+    }
+    if (res.status >= 500 || res.status === 429) {
+      return { state: "transient" };
+    }
+    return { response: res, state: "ok" };
+  }
+  return { state: "transient" };
+}
+
+export async function fetchSatelliteConfig(
+  opts: {
+    expected?: { clientId: string; origin: string };
+    fetchFn?: SatelliteFetch;
+    now?: () => Date;
+    root?: string;
+  } = {}
+): Promise<
+  | { config: RemoteSatelliteConfig; state: "ok" }
+  | { state: "missing" | "reauth_required" | "revoked" | "transient" }
+> {
+  const res = await authedSatelliteFetch(
+    "/satellite/config",
+    { method: "GET" },
+    opts
+  );
+  if (res.state !== "ok") {
+    return { state: res.state === "disabled" ? "missing" : res.state };
+  }
+  if (!res.response.ok) {
+    return { state: "transient" };
+  }
+  const parsed = RemoteSatelliteConfig.safeParse(
+    await res.response.json().catch(() => null)
+  );
+  return parsed.success
+    ? { config: parsed.data, state: "ok" }
+    : { state: "transient" };
+}
+
+function takeByteBoundedScreenItems(spooled: readonly SpooledScreenItem[]): {
+  count: number;
+  items: SpooledScreenItem[];
+} {
+  const items: SpooledScreenItem[] = [];
+  let bytes = 64;
+  for (const item of spooled.slice(0, FLUSH_BATCH_MAX)) {
+    const size = Buffer.byteLength(JSON.stringify(item)) + 1;
+    if (items.length > 0 && bytes + size > MAX_BATCH_BYTES) {
+      break;
+    }
+    if (items.length === 0 && size > MAX_BATCH_BYTES) {
+      const trimmed: SpooledScreenItem = {
+        ...item,
+        lines: item.lines.slice(0, 50),
+      };
+      items.push(trimmed);
+      return { count: 1, items };
+    }
+    items.push(item);
+    bytes += size;
+  }
+  return { count: items.length, items };
+}
+
+/**
+ * Flushes one immutable pending batch of spooled screen-words items:
+ * - Rechecks local enablement before uploading.
+ * - Persists `pending-screen-batch.json` (`{ seq, items }`) before sending so crashes or lost responses retry the
+ *   identical payload without discarding unsent captures or reusing a seq for different rows.
+ * - Splits on 413/400 (and drops a single poison/expired item) so later captures are never starved.
+ */
+export async function flushScreenSpoolOnce(
+  opts: {
+    fetchFn?: SatelliteFetch;
+    now?: () => Date;
+    root?: string;
+  } = {}
+): Promise<
+  "disabled" | "empty" | "flushed" | "reauth_required" | "revoked" | "transient"
+> {
+  const root = opts.root ?? SATELLITE_ROOT;
+  const cfg = readSatelliteConfig(root);
+  if (cfg?.collectors.screenWords !== true) {
+    purgeScreenSpool(root);
+    return "disabled";
+  }
+  const initialTok = readSatelliteToken(root);
+  if (
+    !initialTok ||
+    (initialTok.origin !== undefined && initialTok.origin !== cfg.origin)
+  ) {
+    return "reauth_required";
+  }
+  const expected = { clientId: initialTok.clientId, origin: cfg.origin };
+  let pending = readPendingScreenBatch(root);
+  if (pending?.origin !== undefined && pending.origin !== cfg.origin) {
+    // Drop cross-host pending batch rather than sending another host's queued text.
+    clearPendingScreenBatch(root);
+    pending = undefined;
+  }
+  if (!pending) {
+    const spooled = readScreenSpool(root, cfg.origin);
+    if (spooled.length === 0) {
+      return "empty";
+    }
+    const { count, items } = takeByteBoundedScreenItems(spooled);
+    const seq = readNextScreenSeq(root);
+    pending = { items, origin: cfg.origin, seq };
+    // Reserve `seq` durably BEFORE sending so even if the ack is lost and collection is disabled/purged,
+    // re-enabling collection allocates `seq + 1` and never reuses an already-committed sequence.
+    advanceScreenSeq(seq, root);
+    writePendingScreenBatch(pending, root);
+    dropScreenSpoolPrefix(count, root, cfg.origin);
+  }
+  const wireItems = pending.items.map(({ origin: _origin, ...rest }) => rest);
+  const res = await authedSatelliteFetch(
+    "/satellite/screen-words",
+    {
+      body: JSON.stringify({ items: wireItems, seq: pending.seq }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    },
+    { ...opts, collector: "screenWords", expected }
+  );
+  if (res.state === "disabled") {
+    purgeScreenSpool(root);
+    return "disabled";
+  }
+  if (res.state !== "ok") {
+    return res.state === "missing" ? "reauth_required" : res.state;
+  }
+  if (res.response.status === 409) {
+    purgeScreenSpool(root);
+    return "disabled";
+  }
+  if (res.response.status === 400 || res.response.status === 413) {
+    if (pending.items.length > 1) {
+      const mid = Math.floor(pending.items.length / 2);
+      const firstHalf = pending.items.slice(0, mid);
+      const rest = pending.items.slice(mid);
+      // Persist the second half back to the spool BEFORE shrinking the pending batch so a crash never drops it.
+      writeScreenSpool([...rest, ...readScreenSpool(root, cfg.origin)], root, {
+        expectedOrigin: cfg.origin,
+      });
+      writePendingScreenBatch(
+        { items: firstHalf, origin: cfg.origin, seq: pending.seq },
+        root
+      );
+      return "transient";
+    }
+    advanceScreenSeq(pending.seq, root);
+    clearPendingScreenBatch(root);
+    return "flushed";
+  }
+  if (!res.response.ok) {
+    return "transient";
+  }
+  // Persist sequence advancement BEFORE clearing the pending batch so a crash between writes never reuses an acked seq.
+  advanceScreenSeq(pending.seq, root);
+  clearPendingScreenBatch(root);
+  return "flushed";
+}
+
+const photoHashOf = (item: SatellitePhotoItem): string =>
+  digest("sha256", JSON.stringify(item), 32);
+
+const clamp = (value: string | undefined, max: number): string | undefined =>
+  value === undefined ? undefined : value.slice(0, max);
+
+const boundSatellitePhotoItem = (
+  item: SatellitePhotoItem
+): SatellitePhotoItem => ({
+  ...item,
+  ...(item.address === undefined
+    ? {}
+    : { address: item.address.slice(0, 500) }),
+  ...(item.caption === undefined
+    ? {}
+    : { caption: item.caption.slice(0, 2000) }),
+  ...(item.cloudGuid === undefined
+    ? {}
+    : { cloudGuid: item.cloudGuid.slice(0, 200) }),
+  ...(item.description === undefined
+    ? {}
+    : {
+        description: {
+          ...item.description,
+          ...(item.description.cloudGuid === undefined
+            ? {}
+            : { cloudGuid: item.description.cloudGuid.slice(0, 200) }),
+          ...(item.description.fingerprint === undefined
+            ? {}
+            : { fingerprint: item.description.fingerprint.slice(0, 400) }),
+          model: item.description.model.slice(0, 200),
+          ...(item.description.prompt === undefined
+            ? {}
+            : { prompt: item.description.prompt.slice(0, 100) }),
+          text: item.description.text.slice(0, 4000),
+        },
+      }),
+  ...(item.fingerprint === undefined
+    ? {}
+    : { fingerprint: item.fingerprint.slice(0, 400) }),
+  ocr: item.ocr.slice(0, 200).map((s) => s.slice(0, 500)),
+  pictured: item.pictured.slice(0, 50).map((p) => ({
+    ...(p.handle === undefined ? {} : { handle: clamp(p.handle, 200) }),
+    name: p.name.slice(0, 200),
+  })),
+  ...(item.place === undefined ? {} : { place: item.place.slice(0, 300) }),
+  scenes: item.scenes.slice(0, 100).map((s) => s.slice(0, 200)),
+  ...(item.zone === undefined ? {} : { zone: item.zone.slice(0, 100) }),
+});
+
+/**
+ * Runs one bounded photos reconciliation pass on the satellite:
+ * 1. Fetches primary config (respecting Photos enablement, `describeEnabled`, `from`, and pre-rendered `prompt`).
+ * 2. Runs local `describePhotos()` only when `describeEnabled` is true, with explicit `since`, `prompt`, and
+ *    satellite-local `photo-descriptions.sqlite`.
+ * 3. Diffs local `Photos.sqlite` against `photo-sync-state.sqlite` to emit byte-bounded `upserts` and `removals`.
+ * 4. Commits each chunk to `photo-sync-state.sqlite` ONLY after durable HTTP `200` ack.
+ */
+export async function syncPhotosPass(
+  opts: {
+    describe?: typeof describePhotos;
+    fetchFn?: SatelliteFetch;
+    library?: string;
+    now?: () => Date;
+    readItems?: (
+      since: Date,
+      options?: { descriptions?: string; library?: string; prompt?: string }
+    ) => SatellitePhotoItem[];
+    root?: string;
+  } = {}
+): Promise<{
+  removed: number;
+  state: "disabled" | "ok" | "reauth_required" | "revoked" | "transient";
+  upserted: number;
+}> {
+  const root = opts.root ?? SATELLITE_ROOT;
+  const cfg = readSatelliteConfig(root);
+  if (cfg?.collectors.photos !== true) {
+    return { removed: 0, state: "disabled", upserted: 0 };
+  }
+  const initialTok = readSatelliteToken(root);
+  if (!initialTok) {
+    return { removed: 0, state: "reauth_required", upserted: 0 };
+  }
+  const expected = { clientId: initialTok.clientId, origin: cfg.origin };
+  const remote = await fetchSatelliteConfig({ ...opts, expected });
+  if (remote.state !== "ok") {
+    return {
+      removed: 0,
+      state: remote.state === "missing" ? "reauth_required" : remote.state,
+      upserted: 0,
+    };
+  }
+  if (!remote.config.photos.enabled) {
+    return { removed: 0, state: "disabled", upserted: 0 };
+  }
+  const today =
+    (opts.now ?? clock)().toISOString().split("T")[0] ?? "2026-01-01";
+  const from =
+    cfg.photosFrom ?? remote.config.photos.from ?? daysBefore(today, 30);
+  const since = new Date(`${from}T00:00:00.000Z`);
+  const paths = satellitePaths(root);
+
+  if (
+    remote.config.photos.describeEnabled === true &&
+    remote.config.photos.prompt !== undefined &&
+    remote.config.photos.prompt !== ""
+  ) {
+    try {
+      await (opts.describe ?? describePhotos)(from, {
+        descriptions: paths.photoDescriptions,
+        ...(opts.library === undefined ? {} : { library: opts.library }),
+        prompt: remote.config.photos.prompt,
+        since,
+      });
+    } catch (error) {
+      // Description failure (e.g. llama-server unavailable) must not stall photo metadata sync.
+      log("photos.describe", {
+        error: errorOf(error).error,
+        ok: false,
+        satellite: true,
+      });
+    }
+  }
+
+  // Re-check original pairing identity and local Photos authorization after potentially long description pass.
+  const postDescribeCheck = checkPairingIdentity(expected, root, "photos");
+  if (postDescribeCheck !== "ok") {
+    return {
+      removed: 0,
+      state: postDescribeCheck === "disabled" ? "disabled" : "reauth_required",
+      upserted: 0,
+    };
+  }
+
+  const previous = readSyncedPhotoHashes(root);
+  const sinceIso = since.toISOString();
+  // If any `__pending__` photo crossed the rolling cutoff overnight, extend the scan back (with a 1s margin for
+  // floating-point Apple timestamp rounding) to cover it without treating ordinary aged-out photos as deletions.
+  let scanSince = since;
+  for (const prev of previous.values()) {
+    if (
+      prev.contentHash === "__pending__" &&
+      prev.at < scanSince.toISOString()
+    ) {
+      const pendingDate = new Date(prev.at);
+      if (!Number.isNaN(pendingDate.getTime())) {
+        const padded = new Date(pendingDate.getTime() - 1000);
+        if (padded < scanSince) {
+          scanSince = padded;
+        }
+      }
+    }
+  }
+  const readItems =
+    opts.readItems ??
+    ((
+      s: Date,
+      o?: { descriptions?: string; library?: string; prompt?: string }
+    ) =>
+      SOURCES.find((src) => src.photos)?.photos?.readSatelliteItems(s, o) ??
+      []);
+  const currentItems = readItems(scanSince, {
+    descriptions: paths.photoDescriptions,
+    ...(opts.library === undefined ? {} : { library: opts.library }),
+  }).map(boundSatellitePhotoItem);
+  const seen = new Set<string>();
+  const toUpsert: { contentHash: string; item: SatellitePhotoItem }[] = [];
+  for (const item of currentItems) {
+    seen.add(item.uuid);
+    const contentHash = photoHashOf(item);
+    const prev = previous.get(item.uuid);
+    if (item.at < sinceIso && prev?.contentHash !== "__pending__") {
+      // Only include pre-cutoff items when reconciling a pending retry; ordinary older photos stay untouched.
+      continue;
+    }
+    if (!prev || prev.contentHash !== contentHash) {
+      toUpsert.push({ contentHash, item });
+    }
+  }
+  // Restrict removal detection for acknowledged photos to the authoritative scan range (`>= since`) so older synced
+  // photos never age out as false removals, while always reconciling outstanding `__pending__` UUIDs.
+  const toRemove = [...previous.entries()]
+    .filter(
+      ([uuid, prev]) =>
+        !seen.has(uuid) &&
+        (prev.at >= sinceIso || prev.contentHash === "__pending__")
+    )
+    .map(([uuid]) => uuid);
+
+  interface PhotoChunk {
+    removals: string[];
+    upserts: { contentHash: string; item: SatellitePhotoItem }[];
+  }
+  const pendingChunks: PhotoChunk[] = [];
+  let idx = 0;
+  let remIdx = 0;
+  while (idx < toUpsert.length || remIdx < toRemove.length) {
+    const upsertChunk: typeof toUpsert = [];
+    let bytes = 64;
+    while (
+      idx < toUpsert.length &&
+      upsertChunk.length < MAX_SATELLITE_PHOTO_UPSERTS
+    ) {
+      const next = toUpsert[idx];
+      if (!next) break;
+      const size = Buffer.byteLength(JSON.stringify(next.item)) + 1;
+      if (upsertChunk.length > 0 && bytes + size > MAX_BATCH_BYTES) {
+        break;
+      }
+      upsertChunk.push(next);
+      bytes += size;
+      idx += 1;
+    }
+    const removalChunk: string[] = [];
+    while (
+      remIdx < toRemove.length &&
+      removalChunk.length < MAX_SATELLITE_PHOTO_REMOVALS
+    ) {
+      const nextUuid = toRemove[remIdx];
+      if (nextUuid === undefined) break;
+      const size = Buffer.byteLength(JSON.stringify(nextUuid)) + 1;
+      if (
+        (upsertChunk.length > 0 || removalChunk.length > 0) &&
+        bytes + size > MAX_BATCH_BYTES
+      ) {
+        break;
+      }
+      removalChunk.push(nextUuid);
+      bytes += size;
+      remIdx += 1;
+    }
+    if (upsertChunk.length === 0 && removalChunk.length === 0) {
+      break;
+    }
+    pendingChunks.push({ removals: removalChunk, upserts: upsertChunk });
+  }
+
+  // Persist pending markers for the ENTIRE calculated change set before the first chunk upload so an interrupted
+  // multi-chunk batch (e.g. >200 removals) never drops later chunks across the midnight rolling cutoff.
+  markPendingPhotoBatch(
+    toUpsert.map((u) => ({ at: u.item.at, uuid: u.item.uuid })),
+    toRemove,
+    root
+  );
+
+  let upserted = 0;
+  let removed = 0;
+  while (pendingChunks.length > 0) {
+    // Re-check original pairing identity and local Photos authorization before every upload chunk.
+    const preChunkCheck = checkPairingIdentity(expected, root, "photos");
+    if (preChunkCheck !== "ok") {
+      return {
+        removed,
+        state: preChunkCheck === "disabled" ? "disabled" : "reauth_required",
+        upserted,
+      };
+    }
+    const chunk = pendingChunks.shift();
+    if (!chunk) break;
+    const res = await authedSatelliteFetch(
+      "/satellite/photos",
+      {
+        body: JSON.stringify({
+          removals: chunk.removals,
+          upserts: chunk.upserts.map((u) => u.item),
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+      { ...opts, collector: "photos", expected }
+    );
+    if (res.state === "disabled") {
+      return { removed, state: "disabled", upserted };
+    }
+    if (res.state !== "ok") {
+      return {
+        removed,
+        state: res.state === "missing" ? "reauth_required" : res.state,
+        upserted,
+      };
+    }
+    if (res.response.status === 409) {
+      return { removed, state: "disabled", upserted };
+    }
+    if (res.response.status === 400 || res.response.status === 413) {
+      // Split rejected batches so a single invalid photo never stalls valid photos or removals.
+      if (chunk.upserts.length > 0 && chunk.removals.length > 0) {
+        pendingChunks.unshift(
+          { removals: [], upserts: chunk.upserts },
+          { removals: chunk.removals, upserts: [] }
+        );
+        continue;
+      }
+      if (chunk.upserts.length > 1) {
+        const mid = Math.floor(chunk.upserts.length / 2);
+        pendingChunks.unshift(
+          { removals: [], upserts: chunk.upserts.slice(0, mid) },
+          { removals: [], upserts: chunk.upserts.slice(mid) }
+        );
+        continue;
+      }
+      if (chunk.removals.length > 1) {
+        const mid = Math.floor(chunk.removals.length / 2);
+        pendingChunks.unshift(
+          { removals: chunk.removals.slice(0, mid), upserts: [] },
+          { removals: chunk.removals.slice(mid), upserts: [] }
+        );
+        continue;
+      }
+      log("photos.describe", {
+        error: `satellite photo item rejected (${res.response.status})`,
+        ok: false,
+        satellite: true,
+        uuid: chunk.upserts[0]?.item.uuid ?? chunk.removals[0],
+      });
+      continue;
+    }
+    if (!res.response.ok) {
+      return { removed, state: "transient", upserted };
+    }
+    if (checkPairingIdentity(expected, root, "photos") !== "ok") {
+      return { removed, state: "reauth_required", upserted };
+    }
+    commitPhotoSyncBatch(
+      chunk.upserts.map((u) => ({
+        at: u.item.at,
+        contentHash: u.contentHash,
+        uuid: u.item.uuid,
+      })),
+      chunk.removals,
+      root
+    );
+    upserted += chunk.upserts.length;
+    removed += chunk.removals.length;
+  }
+  return { removed, state: "ok", upserted };
+}
+
+/**
+ * Spools one captured screen look bound strictly to the pairing `{ clientId, origin }` that supplied
+ * `remoteScreenEnabled` and `leftOut` exclusions. Never re-reads a different host's origin.
+ */
+export function keepSatelliteScreenLook(
+  look: Parameters<typeof isScreenLookExcluded>[0],
+  leftOut: readonly string[],
+  expected: { clientId: string; origin: string },
+  {
+    now = clock,
+    root = SATELLITE_ROOT,
+  }: { now?: () => Date; root?: string } = {}
+): boolean {
+  if (
+    checkPairingIdentity(expected, root, "screenWords") !== "ok" ||
+    readSatelliteToken(root)?.status !== "ok" ||
+    isScreenLookExcluded(look, leftOut)
+  ) {
+    return false;
+  }
+  appendScreenSpool(
+    {
+      app: look.app,
+      appName: look.appName,
+      at: now().toISOString(),
+      lines: look.lines,
+      origin: expected.origin,
+      title: look.title,
+    },
+    root
+  );
+  return true;
+}
+
+/** Long-running satellite daemon loop (for `bun life satellite run` / LaunchAgent). */
+export async function runSatelliteLoop(
+  signal: AbortSignal,
+  opts: {
+    fetchFn?: SatelliteFetch;
+    now?: () => Date;
+    root?: string;
+  } = {}
+): Promise<void> {
+  const root = opts.root ?? SATELLITE_ROOT;
+  const nowOf = opts.now ?? clock;
+  let remoteScreenEnabled = false;
+  let excludedApps: string[] = [];
+  let activePairing: { clientId: string; origin: string } | undefined;
+  let backoffMs = FLUSH_BASE_MS;
+
+  const pairingNow = (): { clientId: string; origin: string } | undefined => {
+    const c = readSatelliteConfig(root);
+    const t = readSatelliteToken(root);
+    if (!c || !t || (t.origin !== undefined && t.origin !== c.origin)) {
+      return undefined;
+    }
+    return { clientId: t.clientId, origin: c.origin };
+  };
+
+  const samePairing = (
+    a: { clientId: string; origin: string } | undefined,
+    b: { clientId: string; origin: string } | undefined
+  ) => a?.origin === b?.origin && a?.clientId === b?.clientId;
+
+  const resetIfPairingChanged = () => {
+    const current = pairingNow();
+    if (!samePairing(current, activePairing)) {
+      remoteScreenEnabled = false;
+      excludedApps = [];
+      activePairing = current;
+    }
+  };
+
+  const refreshConfig = async () => {
+    resetIfPairingChanged();
+    const pairingBefore = activePairing;
+    const res = await fetchSatelliteConfig(opts);
+    if (
+      res.state === "ok" &&
+      pairingBefore !== undefined &&
+      samePairing(pairingNow(), pairingBefore)
+    ) {
+      remoteScreenEnabled = res.config.screen.enabled;
+      excludedApps = res.config.screen.excludedApps;
+      return "ok" as const;
+    }
+    if (!samePairing(pairingNow(), pairingBefore)) {
+      resetIfPairingChanged();
+    }
+    return res.state;
+  };
+
+  await refreshConfig();
+
+  const isScreenActiveNow = () => {
+    resetIfPairingChanged();
+    return (
+      activePairing !== undefined &&
+      remoteScreenEnabled &&
+      readSatelliteConfig(root)?.collectors.screenWords === true &&
+      readSatelliteToken(root)?.status === "ok"
+    );
+  };
+
+  const screenTask = screenWords({
+    excluded: () => excludedApps,
+    isOn: isScreenActiveNow,
+    isPaused: () => false,
+    keep: (look, leftOut) => {
+      if (!isScreenActiveNow() || activePairing === undefined) {
+        return;
+      }
+      keepSatelliteScreenLook(look, leftOut, activePairing, {
+        now: nowOf,
+        root,
+      });
+    },
+    recordStatus: false,
+  });
+
+  const controller = new AbortController();
+  signal.addEventListener("abort", () => controller.abort(), { once: true });
+
+  const screenLoop = screenTask
+    .run(controller.signal)
+    .catch((error: unknown) => {
+      log("run.error", { ...errorOf(error), step: "satellite.screen" });
+    });
+
+  let nextPhotoAt = 0;
+  let photoPassInFlight: Promise<void> | undefined;
+  let nextConfigAt = nowOf().getTime() + MIN;
+  const launchPhotoPass = () => {
+    photoPassInFlight = syncPhotosPass(opts)
+      .then((photoRes) => {
+        if (
+          photoRes.state === "revoked" ||
+          photoRes.state === "reauth_required"
+        ) {
+          log("run.error", {
+            error: photoRes.state,
+            step: "satellite.stopped",
+          });
+          controller.abort();
+        }
+      })
+      .catch((error: unknown) => {
+        log("run.error", { ...errorOf(error), step: "satellite.photos" });
+      })
+      .finally(() => {
+        photoPassInFlight = undefined;
+      });
+  };
+  try {
+    while (!controller.signal.aborted) {
+      const t = nowOf().getTime();
+      if (t >= nextConfigAt) {
+        const cfgState = await refreshConfig();
+        nextConfigAt = t + MIN;
+        if (cfgState === "revoked" || cfgState === "reauth_required") {
+          log("run.error", { error: cfgState, step: "satellite.stopped" });
+          controller.abort();
+          break;
+        }
+      }
+      const flush = await flushScreenSpoolOnce(opts);
+      if (flush === "revoked" || flush === "reauth_required") {
+        log("run.error", { error: flush, step: "satellite.stopped" });
+        controller.abort();
+        break;
+      }
+      if (flush === "disabled") {
+        remoteScreenEnabled = false;
+        backoffMs = FLUSH_BASE_MS;
+      } else if (flush === "transient") {
+        backoffMs = Math.min(backoffMs * 2, FLUSH_MAX_BACKOFF_MS);
+      } else {
+        backoffMs = FLUSH_BASE_MS;
+      }
+      if (t >= nextPhotoAt && photoPassInFlight === undefined) {
+        nextPhotoAt = t + PHOTOS_EVERY_MS;
+        launchPhotoPass();
+      }
+      await Bun.sleep(backoffMs);
+    }
+  } finally {
+    controller.abort();
+    await Promise.allSettled([screenLoop, photoPassInFlight]);
+  }
+}

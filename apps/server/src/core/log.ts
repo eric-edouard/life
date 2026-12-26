@@ -154,10 +154,17 @@ export const recentEvents = async <T = LogEvent>(
 /** The log file an instant's lines go to: one per UTC day. */
 export const logFileOf = (at: string) => `${at.slice(0, 10)}.jsonl`;
 
+let activeLogDir = LOG_DIR;
+
+/** Redirects the process's `log()` writer to `dir` (used by isolated satellite mode before any work runs). */
+export const setLogDir = (dir: string): void => {
+  activeLogDir = dir;
+};
+
 const lifeLine = logWriter("life", (line, time) => {
   try {
-    mkdirSync(LOG_DIR, { recursive: true });
-    appendFileSync(join(LOG_DIR, logFileOf(time)), `${line}\n`);
+    mkdirSync(activeLogDir, { recursive: true });
+    appendFileSync(join(activeLogDir, logFileOf(time)), `${line}\n`);
   } catch {
     // Logging must never take the system down; stderr still has it.
     console.error(line);

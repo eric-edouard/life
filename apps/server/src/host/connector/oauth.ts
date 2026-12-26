@@ -19,6 +19,7 @@ import type { Stored } from "./oauth-store";
 import {
   deletePendingOAuthClient,
   isPhoneClient,
+  isSatelliteClient,
   MAX_PENDING_CLIENTS,
   PAIRING_TRIES,
   PENDING_OAUTH_PATH,
@@ -67,9 +68,26 @@ const hash = (s: string) => digest("sha256", s, 64);
 function hasPhoneProof(pairing: Stored["pairing"], proof?: string): boolean {
   return (
     !!pairing?.phoneProofHash &&
+    !pairing.satelliteProofHash &&
     !pairing.agent &&
     !!proof &&
     same(hash(proof), pairing.phoneProofHash)
+  );
+}
+
+/** Only the single-use satellite capability, never the displayed code, grants satellite authority. */
+function hasSatelliteProof(
+  pairing: Stored["pairing"],
+  proof?: string
+): boolean {
+  return (
+    pairing?.satelliteProofHash !== undefined &&
+    pairing.satelliteProofHash !== "" &&
+    pairing.phoneProofHash === undefined &&
+    pairing.agent === undefined &&
+    proof !== undefined &&
+    proof !== "" &&
+    same(hash(proof), pairing.satelliteProofHash)
   );
 }
 const allowed = (uri: string) => REDIRECTS.some((r) => r.test(uri));
@@ -90,8 +108,17 @@ const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export function pair(
   agent?: string,
   now = clock().getTime(),
-  phoneProof?: string
+  phoneProof?: string,
+  satelliteProof?: string
 ) {
+  if (
+    satelliteProof !== undefined &&
+    satelliteProof !== "" &&
+    ((agent !== undefined && agent !== "") ||
+      (phoneProof !== undefined && phoneProof !== ""))
+  ) {
+    throw new Error("satellite pairing cannot be combined with phone or agent");
+  }
   const code = Array.from(
     { length: 6 },
     () => ALPHABET[randomInt(ALPHABET.length)]
@@ -102,7 +129,17 @@ export function pair(
       agent,
       expires: now + PAIRING_MS,
       hash: hash(code),
-      ...(phoneProof && !agent ? { phoneProofHash: hash(phoneProof) } : {}),
+      ...(phoneProof !== undefined &&
+      phoneProof !== "" &&
+      (agent === undefined || agent === "")
+        ? { phoneProofHash: hash(phoneProof) }
+        : {}),
+      ...(satelliteProof !== undefined &&
+      satelliteProof !== "" &&
+      (agent === undefined || agent === "") &&
+      (phoneProof === undefined || phoneProof === "")
+        ? { satelliteProofHash: hash(satelliteProof) }
+        : {}),
       tries: 0,
     },
   }));
@@ -146,16 +183,33 @@ function spendPairing(
   now: number,
   id: string,
   registered?: Client,
-  phoneProof?: string
+  phoneProof?: string,
+  satelliteProof?: string
 ) {
   return withState((s) => {
     const { next, pairing: p } = checkPairing(s, code, now);
     if (!p) {
       return { next, result: undefined };
     }
+    // Reject mixed proofs or conflicting existing roles.
+    const hasPhoneInput = phoneProof !== undefined && phoneProof !== "";
+    const hasSatInput = satelliteProof !== undefined && satelliteProof !== "";
+    if (hasPhoneInput && hasSatInput) {
+      return { next, result: undefined };
+    }
     const native = hasPhoneProof(p, phoneProof);
-    // A typed code grants ordinary app access, never a phone identity or a phone client id.
-    if ((phoneProof && !native) || (!native && isPhoneClient(s, id))) {
+    const satellite = hasSatelliteProof(p, satelliteProof);
+    const hasSatPairing =
+      p.satelliteProofHash !== undefined && p.satelliteProofHash !== "";
+    if (
+      (hasPhoneInput && !native) ||
+      (hasSatInput && !satellite) ||
+      (hasSatPairing && !satellite) ||
+      (!native && isPhoneClient(s, id)) ||
+      (!satellite && isSatelliteClient(s, id)) ||
+      (satellite && (isPhoneClient(s, id) || Boolean(p.agent))) ||
+      (native && isSatelliteClient(s, id))
+    ) {
       return { next, result: undefined };
     }
     const client = registered ?? s.clients[id];
@@ -175,6 +229,7 @@ function spendPairing(
                 [id]: {
                   ...client,
                   ...(native ? { phone: true as const } : {}),
+                  ...(satellite ? { satellite: true as const } : {}),
                   ...(phoneIds.length > 0 && { phoneIds }),
                 },
               },
@@ -183,7 +238,7 @@ function spendPairing(
         pairing: undefined,
         usedPairingExpires: p.expires,
       },
-      result: { agent: p.agent },
+      result: { agent: p.agent, satellite },
     };
   });
 }
@@ -328,6 +383,10 @@ const Authorize = z.object({
   redirect_uri: z.string(),
   resource: z.string(),
   response_type: z.literal("code"),
+  satelliteProof: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{43}$/)
+    .optional(),
   scope: z.string().default(SCOPE),
   state: z.string().optional(),
 });
@@ -371,6 +430,7 @@ interface AuthCode {
   client: string;
   expires: number;
   redirect: string;
+  satellite: boolean;
 }
 
 /** In-memory dynamic registrations and unspent authorization codes, shared across minimal-to-full gateway promotion. */
@@ -415,14 +475,31 @@ export function createIssuer(
     }
   }
 
-  async function tokens(client: string, agent: string | undefined) {
+  async function tokens(
+    client: string,
+    agent: string | undefined,
+    expectedSatellite?: boolean
+  ) {
     const { key, pub } = await signingKey();
     const at = Math.floor(now() / 1000);
-    // Re-read at every exchange and refresh: the stored client alone holds the claim, so its removal ends it.
-    const isPhone = !agent && isPhoneClient(read(), client);
+    const currentBefore = read();
+    const hasAgent = agent !== undefined && agent !== "";
+    const isPhone = !hasAgent && isPhoneClient(currentBefore, client);
+    const isSatellite =
+      !hasAgent && !isPhone && isSatelliteClient(currentBefore, client);
+    if (
+      (expectedSatellite === true && !isSatellite) ||
+      (expectedSatellite === false && isSatellite)
+    ) {
+      return Response.json(
+        { error: "invalid_grant", error_description: "client_revoked" },
+        { status: 400 }
+      );
+    }
     const access = await new SignJWT({
-      ...(agent ? { agent } : {}),
+      ...(hasAgent ? { agent } : {}),
       ...(isPhone ? { phone: true } : {}),
+      ...(isSatellite ? { satellite: true } : {}),
       client_id: client,
       scope: `${SCOPE} offline_access`,
     })
@@ -434,16 +511,37 @@ export function createIssuer(
       .setExpirationTime(at + ACCESS_S)
       .sign(key);
     const refresh = randomBytes(32).toString("base64url");
-    update((s) => ({
-      ...s,
-      // Expired ones go as a new one comes.
-      refresh: {
-        ...Object.fromEntries(
-          Object.entries(s.refresh).filter(([, r]) => r.expires >= now())
-        ),
-        [hash(refresh)]: { agent, client, expires: now() + REFRESH_MS },
-      },
-    }));
+    // Atomically re-verify satellite/client role before persisting refresh grant (prevents revocation race).
+    const committed = withState((s) => {
+      if (
+        (expectedSatellite === true || isSatellite) &&
+        !isSatelliteClient(s, client)
+      ) {
+        return { result: false };
+      }
+      if (expectedSatellite === false && isSatelliteClient(s, client)) {
+        return { result: false };
+      }
+      return {
+        next: {
+          ...s,
+          // Expired ones go as a new one comes.
+          refresh: {
+            ...Object.fromEntries(
+              Object.entries(s.refresh).filter(([, r]) => r.expires >= now())
+            ),
+            [hash(refresh)]: { agent, client, expires: now() + REFRESH_MS },
+          },
+        },
+        result: true,
+      };
+    });
+    if (!committed) {
+      return Response.json(
+        { error: "invalid_grant", error_description: "client_revoked" },
+        { status: 400 }
+      );
+    }
     if (isPhone) {
       onPhonePaired?.();
     }
@@ -501,7 +599,8 @@ export function createIssuer(
             at,
             a.data.client_id,
             registered,
-            a.data.phoneProof
+            a.data.phoneProof,
+            a.data.satelliteProof
           )
         : undefined;
     if (!pairing) {
@@ -520,6 +619,7 @@ export function createIssuer(
       client: a.data.client_id,
       expires: now() + CODE_MS,
       redirect: a.data.redirect_uri,
+      satellite: pairing.satellite,
     });
     const back = new URL(a.data.redirect_uri);
     // Answer `http://localhost` on `127.0.0.1` (RFC 8252 §8.3): HSTS cached for `localhost` applies across ports and
@@ -558,20 +658,42 @@ export function createIssuer(
       ) {
         return Response.json({ error: "invalid_grant" }, { status: 400 });
       }
-      return await tokens(c.client, c.agent);
+      return await tokens(c.client, c.agent, c.satellite);
     }
     if (f.grant_type === "refresh_token") {
       const key = hash(f.refresh_token ?? "");
       const at = now();
-      const matched = withState((s) => {
+      type RefreshOutcome =
+        | { kind: "client_revoked" | "invalid" | "reauth_required" }
+        | {
+            kind: "ok";
+            record: { agent?: string; client: string };
+            satellite: boolean;
+          };
+      const outcome = withState<RefreshOutcome>((s) => {
         const r = s.refresh[key];
-        if (!r || r.client !== f.client_id) {
-          return { result: null };
+        if (!r) {
+          if (
+            typeof f.client_id === "string" &&
+            isSatelliteClient(s, f.client_id)
+          ) {
+            return { result: { kind: "reauth_required" as const } };
+          }
+          if (typeof f.client_id === "string" && !(f.client_id in s.clients)) {
+            return { result: { kind: "client_revoked" as const } };
+          }
+          return { result: { kind: "invalid" as const } };
+        }
+        if (r.client !== f.client_id) {
+          return { result: { kind: "invalid" as const } };
         }
         // Used, it lives on for a minute and serves once more: an app that missed the answer (a dropped connection) asks again and still has its pairing.
         const uses = (r.uses ?? 0) + 1;
         if (uses > 2 || r.expires < at) {
-          return { result: null };
+          if (isSatelliteClient(s, r.client)) {
+            return { result: { kind: "reauth_required" as const } };
+          }
+          return { result: { kind: "invalid" as const } };
         }
         return {
           next: {
@@ -585,13 +707,33 @@ export function createIssuer(
               },
             },
           },
-          result: r,
+          result: {
+            kind: "ok" as const,
+            record: r,
+            satellite: isSatelliteClient(s, r.client),
+          },
         };
       });
-      if (!matched) {
+      if (outcome.kind === "reauth_required") {
+        return Response.json(
+          { error: "invalid_grant", error_description: "reauth_required" },
+          { status: 400 }
+        );
+      }
+      if (outcome.kind === "client_revoked") {
+        return Response.json(
+          { error: "invalid_grant", error_description: "client_revoked" },
+          { status: 400 }
+        );
+      }
+      if (outcome.kind !== "ok") {
         return Response.json({ error: "invalid_grant" }, { status: 400 });
       }
-      return await tokens(matched.client, matched.agent);
+      return await tokens(
+        outcome.record.client,
+        outcome.record.agent,
+        outcome.satellite
+      );
     }
     return Response.json({ error: "unsupported_grant_type" }, { status: 400 });
   }

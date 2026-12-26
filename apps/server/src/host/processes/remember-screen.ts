@@ -13,6 +13,7 @@ import type {
 } from "../../sources/screen/screen-words";
 import {
   appsLeftOut,
+  isLeftOut,
   keepScreenWords,
 } from "../../sources/screen/screen-words";
 import { isScreenStreamActive } from "../connector/computer-screen";
@@ -61,7 +62,9 @@ const HelperLine = z.union([
   }),
 ]);
 
-const remembersWords = () => settings().screen?.remembersWords === true;
+const remembersWords = () =>
+  settings().screen?.remembersWords === true &&
+  settings().screen?.source !== "satellite";
 
 const helperCommand = () => {
   const helper = hostPlatform.screenHelper();
@@ -80,6 +83,52 @@ interface Helper {
 }
 
 /**
+ * Shared privacy filter for satellite pre-spooling: drops password managers, Life itself, private/incognito browser
+ * windows, and custom `excludedApps` before anything touches disk or network.
+ */
+export function isScreenLookExcluded(
+  look: ScreenLook,
+  leftOut: readonly string[] = appsLeftOut()
+): boolean {
+  return isLeftOut(look, leftOut);
+}
+
+/**
+ * Single-writer seam for remote satellite screen-words ingestion: applies `keepScreenWords` (server-side privacy filter
+ * + 24h dedupe) and triggers background search indexing, preserving `scripts/gates/screen-words.test.ts`.
+ */
+export function ingestRemoteScreenLook(
+  look: ScreenLook,
+  {
+    at,
+    dir,
+    indexRows = (rows) => indexScreenWordRowsInBackground(rows),
+    leftOut = appsLeftOut(settings().screen?.excludedApps ?? []),
+  }: {
+    at: Date;
+    dir?: string;
+    indexRows?: (rows: readonly ScreenWordRow[]) => Promise<void>;
+    leftOut?: readonly string[];
+  }
+): boolean {
+  let keptRow: ScreenWordRow | undefined;
+  const kept = keepScreenWords(look, {
+    ...(dir === undefined ? {} : { dir }),
+    leftOut,
+    now: at,
+    onKept: (row) => {
+      keptRow = row;
+    },
+  });
+  if (kept && keptRow) {
+    void indexRows([keptRow]).catch((error: unknown) => {
+      log("run.error", { ...errorOf(error), step: "screen_words_index" });
+    });
+  }
+  return kept;
+}
+
+/**
  * Follows the setting every second until stopped, so Off ends the helper at once and drops what it says meanwhile. The
  * job status says what keeps words from being kept: no permission, no text recognition, no helper, a store that takes none.
  */
@@ -91,6 +140,7 @@ export function screenWords({
   isPaused = isScreenStreamActive,
   keep,
   now = () => performance.now(),
+  recordStatus = true,
 }: {
   command?: () => string[];
   excluded?: () => readonly string[];
@@ -99,6 +149,7 @@ export function screenWords({
   isPaused?: () => boolean;
   keep?: (look: ScreenLook, leftOut: readonly string[]) => unknown;
   now?: () => number;
+  recordStatus?: boolean;
 } = {}) {
   let helper: Helper | undefined;
   let endedAt = Number.NEGATIVE_INFINITY;
@@ -243,23 +294,27 @@ export function screenWords({
     }
   };
 
-  const job = supervisedJob({
-    every: SECOND,
-    isOn: () => {
-      try {
-        return isOn();
-      } catch {
-        return true;
-      }
-    },
-    isQuietWhileFailing: true,
-    name: "screen-words",
-    run: () => {
-      if (trouble !== undefined) {
-        throw new Error(trouble);
-      }
-    },
-  });
+  const job = recordStatus
+    ? supervisedJob({
+        every: SECOND,
+        isOn: () => {
+          try {
+            return isOn();
+          } catch {
+            return true;
+          }
+        },
+        isQuietWhileFailing: true,
+        name: "screen-words",
+        run: () => {
+          if (trouble !== undefined) {
+            throw new Error(trouble);
+          }
+        },
+      })
+    : {
+        run: () => Promise.resolve(),
+      };
 
   return {
     async run(signal: AbortSignal) {

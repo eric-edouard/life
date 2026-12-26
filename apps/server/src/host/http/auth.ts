@@ -56,6 +56,9 @@ export function ownerTokens({
       if (!isPaired(String(payload.client_id))) {
         return refused("invalid", "this app was revoked");
       }
+      if (hasConflictingClaims(payload)) {
+        return refused("forbidden", "conflicting token claims");
+      }
       const extra = extraOf(payload);
       return {
         clientId: String(payload.client_id),
@@ -71,9 +74,17 @@ export function ownerTokens({
 }
 export type Verify = ReturnType<typeof ownerTokens>;
 
+function hasConflictingClaims(payload: JWTPayload): boolean {
+  const hasAgent = typeof payload.agent === "string" && payload.agent !== "";
+  const hasPhone = payload.phone === true;
+  const hasSatellite = payload.satellite === true;
+  return hasSatellite && (hasPhone || hasAgent);
+}
+
 /**
  * A token's claims tools read on `extra`: the agent it was paired as (`bun life pair <agent>`), none for a plain app;
- * his phone (`oauth.ts`'s `phone` claim, a Mac-link-proved pairing), never with an agent.
+ * his phone (`oauth.ts`'s `phone` claim, a Mac-link-proved pairing), never with an agent; or a paired satellite Mac
+ * (`satellite` claim, never with phone or agent).
  */
 function extraOf(payload: JWTPayload) {
   const agent =
@@ -83,6 +94,11 @@ function extraOf(payload: JWTPayload) {
   return {
     ...(agent === undefined ? {} : { agent }),
     ...(payload.phone === true && agent === undefined ? { phone: true } : {}),
+    ...(payload.satellite === true &&
+    payload.phone !== true &&
+    agent === undefined
+      ? { satellite: true }
+      : {}),
   };
 }
 
@@ -117,8 +133,8 @@ const tokenDeniedOf = ({
   });
 };
 
-/** Who may call a route of the public port: anyone, any paired token (`/mcp`), or his own app's token only. */
-export type RouteAdmission = "public" | "token" | "his-app";
+/** Who may call a route of the public port: anyone, any paired token (`/mcp`), his own app's token only, or a paired satellite collector only. */
+export type RouteAdmission = "public" | "token" | "his-app" | "satellite";
 
 /**
  * Every route of the public port by its registered path (a trailing `/*` covers the path and all under it), by who may
@@ -171,6 +187,11 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/icon-512.png",
     "/p/:token",
   ],
+  satellite: [
+    "/satellite/config",
+    "/satellite/screen-words",
+    "/satellite/photos",
+  ],
   token: ["/mcp"],
 };
 
@@ -218,11 +239,14 @@ export const admittedPort = (
     throw new Error(`no admission row for ${unlisted.join(", ")}`);
   }
   for (const path of table.token) {
-    app.use(path, admitted(verify, tokenDeniedOf, { isHisAppOnly: false }));
+    app.use(path, admitted(verify, tokenDeniedOf, "token"));
   }
   const hisAppOnly = table["his-app"];
   for (const path of hisAppOnly) {
-    app.use(path, admitted(verify, deniedOf, { isHisAppOnly: true }));
+    app.use(path, admitted(verify, deniedOf, "his-app"));
+  }
+  for (const path of table.satellite) {
+    app.use(path, admitted(verify, deniedOf, "satellite"));
   }
   return app.route("/", routes);
 };
@@ -231,7 +255,7 @@ export const admittedPort = (
 const admitted = (
   verify: Verify,
   deny: (refused: Refused & { token: string }) => Response,
-  { isHisAppOnly }: { isHisAppOnly: boolean }
+  tier: Exclude<RouteAdmission, "public">
 ): MiddlewareHandler<Admitted> =>
   createMiddleware<Admitted>(async (c, next): Promise<Response | undefined> => {
     const header = c.req.header("authorization") ?? "";
@@ -240,7 +264,17 @@ const admitted = (
     if ("refusal" in auth) {
       return deny({ ...auth, token });
     }
-    if (isHisAppOnly && auth.extra?.agent !== undefined) {
+    const isSatellite = auth.extra?.satellite === true;
+    if (tier === "satellite" && !isSatellite) {
+      return text("satellite token only", 403);
+    }
+    if (tier === "token" && isSatellite) {
+      return text("satellite token not admitted here", 403);
+    }
+    if (
+      tier === "his-app" &&
+      (auth.extra?.agent !== undefined || isSatellite)
+    ) {
       return text("his app's token only", 403);
     }
     c.set("auth", { ...auth, token });

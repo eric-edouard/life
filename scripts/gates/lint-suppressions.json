@@ -2149,7 +2149,7 @@
       "count": 7
     },
     "typescript/strict-boolean-expressions": {
-      "count": 9
+      "count": 7
     },
     "typescript/strict-void-return": {
       "count": 2
@@ -2397,7 +2397,7 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 13
+      "count": 9
     }
   },
   "apps/server/src/host/design/design-basics.ts": {
@@ -3392,14 +3392,6 @@
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 2
-    }
-  },
-  "apps/server/src/host/night/backfill.ts": {
-    "typescript/no-unnecessary-condition": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
     }
   },
   "apps/server/src/host/night/nightly.test.ts": {

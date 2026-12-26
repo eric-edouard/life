@@ -25,6 +25,8 @@ export async function describePhotos(
   o: {
     descriptions?: string;
     library?: string;
+    prompt?: string;
+    since?: Date;
     start?: typeof startDescriber;
   } = {}
 ) {
@@ -35,9 +37,11 @@ export async function describePhotos(
   const {
     descriptions = photos.descriptionsPath,
     library = photos.libraryDir,
+    prompt: explicitPrompt,
+    since: explicitSince,
     start = startDescriber,
   } = o;
-  const since = dayStart(from, zoneAt(`${from}T12:00:00Z`));
+  const since = explicitSince ?? dayStart(from, zoneAt(`${from}T12:00:00Z`));
   const waiting = photos.waiting(PER_PASS, since, library, descriptions);
   if (waiting.length === 0) {
     return;
@@ -70,7 +74,9 @@ export async function describePhotos(
       }
     }
     if (images.size > 0) {
-      const prompt = promptText(photos.descriptionPrompt).trim();
+      const prompt = (
+        explicitPrompt ?? promptText(photos.descriptionPrompt)
+      ).trim();
       const describer = await start();
       try {
         for (const [uuid, { cloudGuid, fingerprint, image }] of images) {

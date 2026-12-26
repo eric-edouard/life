@@ -6,6 +6,7 @@ import { filesIn } from "../../core/files";
 import { holder, isOtherLife } from "../../core/lock";
 import { LOG_DIR, log, logDays, recentEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { settings } from "../../core/settings";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { doneOf } from "../../memory/lookups/read-open-items";
 import { convertInstructionsAtStart } from "../../memory/matters/convert-instructions-v2";
@@ -58,6 +59,10 @@ import { hasQuota, isModelProviderReachable, quota } from "../../models/llm";
 import { installCodex } from "../../models/runtime-auth";
 import { notifyPluginEvent } from "../../plugins/loader";
 import type { LedgerEntry } from "../../records/ledger-entry";
+import {
+  clearDirtyPhotoDaysIfUnchanged,
+  readDirtyPhotoDayGenerations,
+} from "../../sources/photos/satellite-photos";
 import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/agent-service-health";
 import { readAgentSection } from "../agents/registered-agents";
@@ -437,6 +442,37 @@ const reportInputOf = <T>(outcome: NightOutcome<T> | undefined): T => {
   return outcome.result;
 };
 
+/**
+ * Clears nightly-covered satellite dirty photo days ONLY when satellite Photos is enabled and actually read
+ * (neither skipped nor failed), so disabling Photos or switching to local never drops pending satellite updates.
+ */
+export function clearProcessedNightlyDirtyPhotos(
+  dirtyPhotoSnapshot: ReadonlyMap<string, number>,
+  window: { from: string; to: string },
+  evidence: { failed: readonly string[]; skipped: readonly string[] },
+  photosDbPath?: string
+): void {
+  const current = settings();
+  if (
+    current.photos?.source !== "satellite" ||
+    !current.sources.includes("photos") ||
+    evidence.skipped.includes("photos") ||
+    evidence.failed.includes("photos")
+  ) {
+    return;
+  }
+  const coveredDirtyPhotos = [...dirtyPhotoSnapshot.keys()].filter(
+    (d) => d >= window.from && d <= window.to
+  );
+  if (coveredDirtyPhotos.length > 0) {
+    clearDirtyPhotoDaysIfUnchanged(
+      dirtyPhotoSnapshot,
+      coveredDirtyPhotos,
+      photosDbPath
+    );
+  }
+}
+
 export async function runNight(
   days: number,
   tick: ReturnType<typeof scheduleAt>,
@@ -460,6 +496,7 @@ export async function runNight(
   let spending: Awaited<ReturnType<typeof spent>>["spending"];
   let failure: ReturnType<typeof steps.failed> | undefined;
   try {
+    const dirtyPhotoSnapshot = readDirtyPhotoDayGenerations();
     const closed = closedDays(window, day);
     const stepCtx: Parameters<typeof runNightProcessing>[1] = {
       closedDays: closed,
@@ -484,6 +521,7 @@ export async function runNight(
     const archive = await archiveLine(since);
     steps.at = "commit";
     await commitMemory(["memory", "truth"], `Memory: ${day}`);
+    clearProcessedNightlyDirtyPhotos(dirtyPhotoSnapshot, window, evidence);
     for (const closedDay of closed) {
       void notifyPluginEvent({
         at: now.toISOString(),

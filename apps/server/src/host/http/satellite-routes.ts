@@ -1,0 +1,240 @@
+import { existsSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+import { Hono } from "hono";
+import { z } from "zod";
+
+import { clock, DAY, MIN } from "../../core/clock";
+import { readJson, writeJson } from "../../core/files";
+import { withSyncLock } from "../../core/lock";
+import { LIFE_STATE_DIR } from "../../core/paths";
+import { settings } from "../../core/settings";
+import { deletionsNow } from "../../memory/corrections/corrections";
+import { parseScreenWordsRef } from "../../memory/refs/refs";
+import { localDate } from "../../memory/time/zone-store";
+import { enabledSources, SOURCES } from "../../memory/units/sources";
+import { promptText } from "../../models/prompt-parts";
+import {
+  descriptionsFromBatch,
+  SATELLITE_PHOTOS_DB,
+  SatellitePhotosBatch,
+  upsertSatellitePhotos,
+} from "../../sources/photos/satellite-photos";
+import { HEADERS } from "../connector/connector-http";
+import { ingestRemoteScreenLook } from "../processes/remember-screen";
+import type { Admitted } from "./auth";
+
+// Least-privilege satellite ingest routes (`/satellite/*`, admitted strictly to `satellite: true` tokens in `auth.ts`).
+// Privacy: accepts only OCR text of non-excluded windows and normalized photo metadata + text descriptions from the
+// owner's own paired secondary computer; never raw screenshots or raw images.
+
+const MAX_SCREEN_ITEMS = 50;
+const MAX_SCREEN_AGE_MS = 30 * DAY;
+const MAX_SCREEN_FUTURE_MS = 5 * MIN;
+const SATELLITE_SEQ_FILE = join(LIFE_STATE_DIR, "satellite-screen-seq.json");
+
+const ScreenWordItem = z
+  .object({
+    app: z.string().min(1).max(200),
+    appName: z.string().min(1).max(200),
+    at: z.iso.datetime({ offset: true }),
+    lines: z.array(z.string().max(4000)).max(500),
+    title: z.string().max(1000),
+  })
+  .strict();
+
+const SatelliteScreenBatch = z
+  .object({
+    items: z.array(ScreenWordItem).max(MAX_SCREEN_ITEMS),
+    seq: z.number().int().positive(),
+  })
+  .strict();
+
+function readLastSeq(clientId: string, seqFile: string): number {
+  if (!existsSync(seqFile)) {
+    return 0;
+  }
+  const map = readJson<Record<string, number>>(seqFile);
+  const v = map?.[clientId];
+  return typeof v === "number" && Number.isInteger(v) && v > 0 ? v : 0;
+}
+
+function commitSeq(clientId: string, seq: number, seqFile: string): void {
+  mkdirSync(dirname(seqFile), { recursive: true });
+  withSyncLock(`${seqFile}.lock`, () => {
+    const map = readJson<Record<string, number>>(seqFile) ?? {};
+    if ((map[clientId] ?? 0) < seq) {
+      map[clientId] = seq;
+      writeJson(seqFile, map);
+    }
+  });
+}
+
+function isDeletedScreenLook(atMs: number, app: string): boolean {
+  const d = deletionsNow();
+  const appLower = app.toLowerCase();
+  for (const ref of d.refs) {
+    const parsed = parseScreenWordsRef(ref);
+    if (!(parsed && "span" in parsed)) {
+      continue;
+    }
+    const { span } = parsed;
+    if (
+      atMs >= Date.parse(span.from) &&
+      atMs < Date.parse(span.to) &&
+      (span.app === undefined || span.app.toLowerCase() === appLower)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export interface SatelliteRouteDeps {
+  archiveDir?: string;
+  dayOf?: (iso: string) => string;
+  descriptionsPath?: string;
+  now?: () => Date;
+  photosDbPath?: string;
+  seqFile?: string;
+}
+
+export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
+  const app = new Hono<Admitted>();
+  const nowOf = deps.now ?? clock;
+  const seqFile = deps.seqFile ?? SATELLITE_SEQ_FILE;
+  const photosDbPath = deps.photosDbPath ?? SATELLITE_PHOTOS_DB;
+  const dayOf = deps.dayOf ?? localDate;
+
+  app.get("/satellite/config", (c) => {
+    const s = settings();
+    const screenEnabled =
+      s.screen?.remembersWords === true && s.screen.source === "satellite";
+    const photosCapability = SOURCES.find((src) => src.photos)?.photos;
+    const photosEnabled =
+      s.photos?.source === "satellite" &&
+      photosCapability !== undefined &&
+      enabledSources().some((src) => src.name === "photos");
+    const from = s.describePhotos?.from;
+    const describeEnabled = photosEnabled && from !== undefined && from !== "";
+    const photoDescriptionPrompt = describeEnabled
+      ? promptText(photosCapability.descriptionPrompt).trim()
+      : undefined;
+    return c.json(
+      {
+        photos: {
+          describeEnabled,
+          enabled: photosEnabled,
+          ...(from !== undefined && from !== "" ? { from } : {}),
+          ...(photoDescriptionPrompt !== undefined
+            ? { prompt: photoDescriptionPrompt }
+            : {}),
+        },
+        screen: {
+          enabled: screenEnabled,
+          excludedApps: s.screen?.excludedApps ?? [],
+        },
+      },
+      200,
+      HEADERS
+    );
+  });
+
+  app.post("/satellite/screen-words", async (c) => {
+    const s = settings();
+    if (s.screen?.remembersWords !== true || s.screen.source !== "satellite") {
+      return c.json({ error: "screen_disabled" }, 409, HEADERS);
+    }
+    const body: unknown = await c.req.json().catch(() => null);
+    const parsed = SatelliteScreenBatch.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: "invalid_payload" }, 400, HEADERS);
+    }
+    const nowMs = nowOf().getTime();
+    for (const item of parsed.data.items) {
+      const atMs = Date.parse(item.at);
+      if (
+        !Number.isFinite(atMs) ||
+        atMs > nowMs + MAX_SCREEN_FUTURE_MS ||
+        atMs < nowMs - MAX_SCREEN_AGE_MS
+      ) {
+        return c.json({ error: "invalid_timestamp" }, 400, HEADERS);
+      }
+    }
+    const clientId = c.get("auth").clientId;
+    const lastSeq = readLastSeq(clientId, seqFile);
+    if (parsed.data.seq <= lastSeq) {
+      return c.json({ duplicate: true, kept: 0, seq: lastSeq }, 200, HEADERS);
+    }
+    let kept = 0;
+    let skippedDeleted = 0;
+    for (const item of parsed.data.items) {
+      const atMs = Date.parse(item.at);
+      if (isDeletedScreenLook(atMs, item.app)) {
+        skippedDeleted += 1;
+        continue;
+      }
+      if (
+        ingestRemoteScreenLook(
+          {
+            app: item.app,
+            appName: item.appName,
+            lines: item.lines,
+            title: item.title,
+          },
+          {
+            at: new Date(atMs),
+            ...(deps.archiveDir === undefined ? {} : { dir: deps.archiveDir }),
+          }
+        )
+      ) {
+        kept += 1;
+      }
+    }
+    commitSeq(clientId, parsed.data.seq, seqFile);
+    return c.json(
+      { duplicate: false, kept, seq: parsed.data.seq, skippedDeleted },
+      200,
+      HEADERS
+    );
+  });
+
+  app.post("/satellite/photos", async (c) => {
+    const s = settings();
+    const photosEnabled =
+      s.photos?.source === "satellite" &&
+      enabledSources().some((src) => src.name === "photos");
+    if (!photosEnabled) {
+      return c.json({ error: "photos_disabled" }, 409, HEADERS);
+    }
+    const body: unknown = await c.req.json().catch(() => null);
+    const parsed = SatellitePhotosBatch.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: "invalid_payload" }, 400, HEADERS);
+    }
+    const descriptions = descriptionsFromBatch(parsed.data);
+    if (descriptions.length > 0) {
+      SOURCES.find((src) => src.photos)?.photos?.writeDescriptions(
+        descriptions,
+        deps.descriptionsPath
+      );
+    }
+    const result = upsertSatellitePhotos(parsed.data, {
+      dayOf,
+      now: nowOf(),
+      path: photosDbPath,
+    });
+    return c.json(
+      {
+        descriptions: descriptions.length,
+        dirtyDays: result.dirtyDays.length,
+        removed: result.removed,
+        upserted: result.upserted,
+      },
+      200,
+      HEADERS
+    );
+  });
+
+  return app;
+}
