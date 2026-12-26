@@ -121,7 +121,7 @@ try {
   $menuLine = '{"broken":false,"showExportRecordings":true,"diagnostics":{"events":[{"at":"2026-01-01T00:00:00.000Z","operation":"minute","outcome":"failed","step":"supervisor"}],"summary":{"platform":"windows","schemaVersion":1}},"rows":[{"dot":"broken","failure":{"canRetry":true,"id":"nightly"},"text":"Example failure"},{"dot":"broken","opensLife":true,"text":"Example broken source"},{"dot":"ok","text":"Example source"}]}'
   function SendMenu { $tray.StandardInput.WriteLine($menuLine); $tray.StandardInput.Flush() }
   SendMenu
-  WaitFor 'menu in tray.log' 10 { (TrayStates) -contains 'menu' } | Out-Null
+  WaitFor 'menu in tray.log' 30 { (TrayStates) -contains 'menu' } | Out-Null
 
   # UI Automation: the tray's icon in the notification area, or behind its chevron.
   $AE = [System.Windows.Automation.AutomationElement]

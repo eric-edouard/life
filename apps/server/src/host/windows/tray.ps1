@@ -108,13 +108,22 @@ $dots = @{ ok = "#6c6964"; connecting = "#33468f"; broken = "#b3412b" }
 # One line of the tray's state in tray.log; past 1 MB it moves to tray.old.log, the one kept. Never fails the tray.
 function Note($state) {
   if (-not $Logs) { return }
-  try {
-    $file = Join-Path $Logs 'tray.log'
-    if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -gt 1MB) {
-      Move-Item -LiteralPath $file -Destination (Join-Path $Logs 'tray.old.log') -Force
+  $file = Join-Path $Logs 'tray.log'
+  $bytes = [System.Text.Encoding]::UTF8.GetBytes((Get-Date).ToString('o') + " " + $state + "`r`n")
+  for ($attempt = 0; $attempt -lt 5; $attempt++) {
+    try {
+      if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -gt 1MB) {
+        Move-Item -LiteralPath $file -Destination (Join-Path $Logs 'tray.old.log') -Force
+      }
+      $fs = New-Object System.IO.FileStream($file, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+      try { $fs.Write($bytes, 0, $bytes.Length) } finally { $fs.Dispose() }
+      return
+    } catch [System.IO.IOException] {
+      if ($attempt -lt 4) { [System.Threading.Thread]::Sleep(50) }
+    } catch {
+      return
     }
-    [System.IO.File]::AppendAllText($file, ((Get-Date).ToString('o') + " " + $state + "`r`n"))
-  } catch { }
+  }
 }
 
 # The supervisor's last fixed summary (diagnostics.ts), zipped to Downloads and shown in Explorer: done by the tray itself,
@@ -270,7 +279,6 @@ $script:activeHandoffIds = @{}
 $script:pendingHandoffBalloons = New-Object System.Collections.ArrayList
 $script:activeBalloonHandoffId = $null
 if ($Logs) { try { [void][System.IO.Directory]::CreateDirectory($Logs) } catch { } }
-Note "started"
 
 function TruncateText([string]$text, [int]$maxLen) {
   if ([string]::IsNullOrEmpty($text) -or $text.Length -le $maxLen) { return $text }
@@ -692,6 +700,7 @@ $pump.add_Tick({
   }
 })
 $pump.Start()
+Note "started"
 
 # No window: the tray alone owns this process.
 $context = New-Object System.Windows.Forms.ApplicationContext
