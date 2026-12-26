@@ -1,0 +1,377 @@
+<!doctype html>
+<!-- "Let's make you a power user" (26 Dec 2026): every macOS permission on one setup page, in three structures. Everything
+     is made up and simulated: the System Settings pane, Finder and the Allow dialogs are drawn to show the order only.
+     Link to a moment with ?v=A|B|C&theme=light|dark&gate=skip|required&rm=1#moment. -->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Let’s make you a power user</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../../assets/brand/tokens.css">
+<style>
+*{box-sizing:border-box}
+:root{--ui:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;--ease:cubic-bezier(.22,1,.36,1);
+--desk:light-dark(#d3d7dc,#17181c);--obj:light-dark(#fbfbfa,#24262b);--obj2:light-dark(#cfd1d6,#3a3d44);--mac:light-dark(#fbfbfa,#26272b);--mac2:light-dark(#e8e9eb,#35363b)}
+body{margin:0;background:var(--desk);color:var(--fg);font:400 15px/1.45 var(--ui);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:inherit;cursor:pointer}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--ai);outline-offset:2px}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}ul,ol{list-style:none}
+svg{display:block}
+[hidden]{display:none!important}
+.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* around the drawing */
+.top{max-width:1256px;margin:0 auto;padding:24px 24px 0;display:grid;gap:12px}
+.top h1{font:600 26px/1.2 var(--sans);letter-spacing:-.02em;margin-right:auto}
+.line{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.seg{display:flex;background:var(--tint);border-radius:22px;padding:3px}
+.seg button,.moments button{min-height:38px;padding:0 14px;border-radius:19px;font-size:14px;font-weight:600;color:var(--muted);transition:background .2s,color .2s}
+.seg button[aria-pressed=true]{background:var(--fg);color:var(--on)}
+.moments{display:flex;flex-wrap:wrap;gap:2px;margin-left:-10px}
+.moments button{padding:0 11px;font-weight:500}
+.moments button[aria-pressed=true]{background:var(--tint);color:var(--fg);font-weight:600}
+.stage{max-width:1256px;margin:16px auto 48px;padding:0 24px;display:grid;grid-template-columns:780px minmax(0,1fr);gap:28px;align-items:start}
+.fit{zoom:var(--z,1)}
+.side{min-width:0}
+.note h2{font:600 24px/1.2 var(--sans);letter-spacing:-.02em;margin:8px 0 10px;text-wrap:balance}
+.note p{color:var(--muted);margin-bottom:12px}
+.note p b{color:var(--fg);font-weight:600}
+.force{margin-top:26px}.force h3{font-size:13px;font-weight:600;margin-bottom:8px}
+.force select{font:inherit;font-size:14px;color:var(--fg);background:var(--tint);border:0;border-radius:12px;height:38px;padding:0 10px;width:100%;margin-bottom:8px}
+.force option{background:var(--mac);color:var(--fg)}
+.force div{display:flex;flex-wrap:wrap;gap:6px}
+
+/* Life's setup window, 780 by 700 */
+.wnd{position:relative;width:780px;height:700px;border-radius:14px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column;transition:opacity .35s,transform .35s var(--ease)}
+.wnd.gone{opacity:0;transform:scale(.97)}
+.lights{flex:none;height:32px;padding:10px 13px;display:flex;gap:8px}.lights i{width:12px;height:12px;border-radius:50%;background:var(--frame)}
+.page{flex:1;min-height:0;display:flex;flex-direction:column;padding:8px 56px 28px}
+.body{flex:1;min-height:0;overflow-y:auto;margin:0 -12px;padding:0 12px 16px;scrollbar-width:thin;scrollbar-color:var(--tint) transparent}
+.q{font:600 30px/1.15 var(--sans);letter-spacing:-.4px}
+.lead{color:var(--muted);line-height:1.45;margin:8px 0 18px;max-width:560px}
+.foot{flex:none;display:flex;align-items:center;gap:12px;height:44px;margin-top:12px}
+.back{width:44px;height:44px;border-radius:50%;background:var(--tint);display:grid;place-items:center}
+.dots{display:flex;gap:6px;flex:1}.dots i{width:6px;height:6px;border-radius:3px;background:var(--tint)}.dots i.now{width:18px;background:var(--fg)}
+.cream,.quiet{min-height:44px;padding:0 24px;border-radius:22px;font-weight:600;white-space:nowrap;transition:opacity .2s}
+.cream{background:var(--fg);color:var(--on)}.cream:disabled{opacity:.45}.quiet{background:var(--tint)}.bare{color:var(--muted);padding:0 10px;min-height:44px;font-weight:600}
+.fnote{flex:none;display:flex;gap:8px;align-items:flex-start;color:var(--muted);font-size:13.5px;line-height:1.4;padding-top:10px}
+.fnote .ic,.priv .ic{width:14px;height:14px;margin-top:2px}
+
+/* one permission */
+.head{display:flex;align-items:center;gap:12px}
+.hit{flex:1;min-width:0;display:flex;align-items:center;gap:14px}
+.mk{width:32px;height:32px;border-radius:9px;background:var(--tint);display:grid;place-items:center;flex:none}
+.nm{min-width:0}.nm b{font-weight:600;display:flex;align-items:center;gap:5px;line-height:1.35}.nm small{display:block;font-size:13.5px;line-height:1.35;color:var(--muted)}
+.nm small.bad{color:var(--flag)}
+.chev{width:14px;height:14px;color:var(--faint);transition:transform .3s var(--ease)}[aria-expanded=true] .chev{transform:rotate(90deg)}
+.tr{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:8px;font-size:13.5px;color:var(--muted);min-height:34px}
+.tr>*{animation:in .3s ease-out}
+@keyframes in{from{opacity:0}}
+.chip{min-height:34px;padding:0 14px;border-radius:17px;background:var(--tint);color:var(--fg);font-size:13.5px;font-weight:600;white-space:nowrap;position:relative}
+.chip:after{content:"";position:absolute;inset:-5px 0}
+.chip.c{background:var(--fg);color:var(--on)}.chip.p{background:none;color:var(--muted);padding:0 6px}
+.ok{width:18px;height:18px;border-radius:50%;background:var(--ok);color:var(--on);display:grid;place-items:center}.ok .ic{width:11px;height:11px;stroke-width:3.4}
+.tr .ok{animation:land .45s var(--ease)}@keyframes land{0%{opacity:0;transform:scale(.6)}60%{transform:scale(1.12)}}
+.spn{width:14px;height:14px;border-radius:50%;border:1.8px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite;flex:none}@keyframes spin{to{transform:rotate(1turn)}}
+.fold{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;transition:grid-template-rows .4s var(--ease),opacity .25s,visibility 0s .4s}.fold>div{overflow:hidden;min-height:0}
+.opened>.fold{grid-template-rows:1fr;visibility:visible;opacity:1;transition:grid-template-rows .4s var(--ease),opacity .35s .08s}
+.in{font-size:14px;line-height:1.45}
+.in>*+*{margin-top:10px}
+.gets{display:grid;gap:5px;color:var(--muted)}.gets li{display:grid;grid-template-columns:14px 1fr;gap:6px}.gets li:before{content:"";width:5px;height:5px;border-radius:50%;background:var(--frame);margin-top:8px}
+.priv{display:flex;gap:8px;color:var(--muted);font-size:13.5px}
+.steps{display:grid;gap:8px;counter-reset:s}.steps li{display:grid;grid-template-columns:22px 1fr;gap:10px;counter-increment:s}
+.steps li:before{content:counter(s);width:22px;height:22px;border-radius:50%;background:var(--glass);display:grid;place-items:center;font-size:12px;font-weight:700}
+.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lost{color:var(--muted);font-size:13.5px;font-weight:600;min-height:28px;display:inline-flex;gap:5px;align-items:center}
+.lostbox{color:var(--muted);display:grid;gap:10px;justify-items:start}
+.banner{display:flex;align-items:center;gap:14px;background:var(--tile);border-radius:18px;padding:12px 16px;margin-bottom:12px;animation:in .3s}.banner .nm{flex:1}
+.sec{display:flex;align-items:center;justify-content:space-between;min-height:34px;font-size:13px;font-weight:600;color:var(--muted);margin:10px 0 2px}
+
+/* A: everything in one look */
+.vA .row{border-radius:12px;margin:0 -12px;padding:0 12px;transition:background .25s}.vA .row.opened{background:var(--wash)}
+.vA .head{min-height:44px}.vA .mk{background:none;width:22px}.vA .hit{gap:12px;min-height:44px}
+.vA .nm{display:flex;align-items:baseline;gap:10px;flex:1}.vA .nm b{white-space:nowrap}.vA .nm small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vA .in{padding:2px 0 16px 34px;max-width:540px}
+.vA .lead{margin-bottom:2px}.vA .sec{margin-top:0}.vA .body{padding-bottom:4px}
+/* B: one at a time */
+.vB .row{border-radius:18px;transition:background .3s,margin .4s var(--ease)}.vB .row.opened{background:var(--tile);margin:6px 0}
+.vB .head{min-height:42px;padding:0 16px}.vB .hit{min-height:42px}.vB .mk{width:28px;height:28px;background:none}.vB .nm small{display:none}.vB .chev{display:none}
+.vB .row:not(.opened) .nm b{font-weight:500;color:var(--muted)}.vB .row.isOn .nm b{color:var(--fg)}
+.vB .in{padding:4px 16px 16px}
+/* C: four switches and one quick row */
+.vC .row{background:var(--tile);border-radius:18px;padding:0 16px;margin-bottom:8px}
+.vC .head{min-height:62px}.vC .hit{min-height:62px}
+.vC .in{padding:2px 0 16px}.vC .pair{display:grid;grid-template-columns:200px 1fr;gap:20px;align-items:start}.vC .pair>div>*+*{margin-top:10px}
+.vC .q5{margin-top:18px}
+.vC .q5 .row{padding:0;margin:0;background:none}.vC .q5 .row .head,.vC .q5 .row .hit{min-height:46px}.vC .q5 .row .in{padding:0 0 14px 46px}
+.vC .q5>.fold>div>div{padding-bottom:8px}
+
+/* what each one gives, drawn */
+.pic{border-radius:14px;background:var(--bg);display:grid;place-items:center;overflow:hidden}
+.pic svg{width:200px;height:120px}
+.pic.big{grid-template-columns:240px 1fr;padding:14px 20px;gap:12px}.pic.big svg{width:240px;height:144px}
+.say{display:grid;gap:9px;font-size:15px;line-height:1.35;justify-items:start}.say q{quotes:none;background:var(--tint);border-radius:16px;padding:8px 13px}.say small{color:var(--muted);font-size:13.5px}
+
+/* macOS, drawn by macOS */
+.sys{background:var(--mac);border-radius:14px;overflow:hidden;font-size:13px;position:relative;max-width:400px}.arrive{animation:in .3s}
+.sys h3{font-size:15px;font-weight:700;padding:0 18px 4px}.sys>p{padding:0 18px 12px;color:var(--muted);line-height:1.4}
+.sys ul{margin:0 14px 14px;background:var(--mac2);border-radius:10px}
+.sys li,.sys .add{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;font-weight:500}.sys li span{flex:1}
+.app{width:24px;height:24px;border-radius:6px;background:var(--fg);color:var(--on);display:grid;place-items:center;flex:none}.app.x{background:var(--frame)}
+.tg{width:36px;height:21px;border-radius:11px;background:var(--frame);position:relative;transition:background .2s;flex:none}.tg:after{content:"";position:absolute;left:2px;top:2px;width:17px;height:17px;border-radius:50%;background:#fff;transition:transform .2s}
+.tg.on{background:#0a84ff}.tg.on:after{transform:translateX(15px)}
+.hint{color:var(--muted);font-size:13.5px;margin-top:12px}
+.dlg{width:270px;background:var(--mac);border-radius:16px;padding:18px 16px 14px;text-align:center;font-size:12.5px;line-height:1.35;animation:in .2s;box-shadow:0 14px 50px rgba(0,0,0,.45)}
+.dlg .app{width:46px;height:46px;border-radius:11px;margin:0 auto 10px}.dlg b{display:block;font-size:13.5px;margin-bottom:6px}
+.dlg div{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}.dlg div button{height:30px;border-radius:8px;background:var(--mac2);text-align:center;font-weight:500}.dlg div .go{background:#0a6fe0;color:#fff}
+.ov{position:absolute;inset:0;display:grid;place-items:center;z-index:4}.sys .ov{background:light-dark(rgba(200,203,208,.6),rgba(0,0,0,.5))}
+.finder{margin-top:12px;text-align:center;padding:16px}.finder .app{width:56px;height:56px;border-radius:13px;margin:0 auto 6px}
+
+/* start to finish */
+.map{max-width:1256px;margin:24px auto 60px;padding:0 24px}
+.map h2{font:600 26px/1.2 var(--sans);letter-spacing:-.02em;margin:0 0 6px}.map h2:not(:first-child){margin-top:44px}.map>p{color:var(--muted);max-width:720px;margin-bottom:16px}
+.lane{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.node{background:var(--bg);border-radius:14px;padding:14px;min-height:148px;display:flex;flex-direction:column;justify-content:flex-start;width:100%}.node b{display:block;font-weight:600;line-height:1.3;margin-bottom:8px}.node small{display:block;font-size:13px;line-height:1.35;color:var(--muted);margin-top:5px}
+.node small.cut{color:var(--flag)}.node.hero{background:var(--fg);color:var(--on)}.node.hero small{color:inherit;opacity:.75}
+.ways{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}.ways b{font-size:16px}.ways p{color:var(--muted);margin:4px 0 10px}
+.tbl{width:100%;border-collapse:collapse}.tbl td,.tbl th{padding:9px 20px 9px 0;text-align:left;vertical-align:top}.tbl th{font-weight:600;font-size:13px;color:var(--muted)}.tbl td:first-child{font-weight:600;white-space:nowrap}.tbl td:nth-child(2){color:var(--muted)}
+@media(max-width:1230px){.stage{grid-template-columns:minmax(0,1fr)}.side{max-width:780px}}
+@media(max-width:800px){.lane{grid-template-columns:1fr}.node{min-height:0}.ways{grid-template-columns:1fr}.top,.map,.stage{padding-left:12px;padding-right:12px}.tbl td{display:block;padding:2px 0;white-space:normal!important}.tbl td:last-child{padding-bottom:14px}.tbl th{display:none}}
+.still *,.still *:before,.still *:after{animation-duration:.01ms!important;transition-duration:.01ms!important;transition-delay:0s!important}.still .spn{animation:none!important}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important;transition-delay:0s!important}.spn{animation:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="line"><h1>Let’s make you a power user</h1>
+    <div class="seg" data-set="v" role="group" aria-label="Variant"><button data-x="A">A. One list</button><button data-x="B">B. One at a time</button><button data-x="C">C. Four and a quick row</button></div>
+    <div class="seg" data-set="theme" role="group" aria-label="Appearance"><button data-x="dark">Dark</button><button data-x="light">Light</button></div>
+  </div>
+  <div class="line">
+    <div class="moments" id="moments" role="group" aria-label="Moments"></div>
+  </div>
+  <div class="line">
+    <div class="seg" data-set="gate" role="group" aria-label="Full Disk Access"><button data-x="skip">Full Disk Access can wait</button><button data-x="required">It is required</button></div>
+    <div class="seg" data-set="rm" role="group" aria-label="Motion"><button data-x="0">Motion</button><button data-x="1">Reduce Motion</button></div>
+    <div class="seg"><button id="play">Play it through</button></div>
+  </div>
+</header>
+<main class="stage" id="stage"><div class="fit"><div class="wnd" id="wnd"></div></div><aside class="side" id="side"></aside></main>
+<main class="map" id="map" hidden></main>
+<div id="live" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
+<script>
+const I={fda:'<path d="M10 16h.01M6 16h.01M21.946 12.013H2.054"/><path d="M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+screen:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+ax:'<path d="M14 4.1 12 6M5.1 8l-2.9-.8M6 12l-1.9 2M7.2 2.2 8 5.1"/><path d="M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z"/>',
+login:'<path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+contacts:'<path d="M16 2v2M7 21v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2M8 2v2"/><circle cx="12" cy="10" r="3"/><rect x="3" y="3" width="18" height="18" rx="2"/>',
+calendars:'<path d="M8 2v3M16 2v3M3 9h18"/><rect x="3" y="3" width="18" height="18" rx="2"/>',
+photos:'<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+mic:'<path d="M12 19v3M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
+messages:'<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
+lock:'<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',chev:'<path d="m9 6 6 6-6 6"/>',back:'<path d="m15 6-6 6 6 6"/>',check:'<path d="M20 6 9 17l-5-5"/>',quick:'<path d="M4 7h10M4 12h16M4 17h7"/>'};
+const ic=(n,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const LP='<path transform="translate(0 625) scale(1 -1)" fill="currentColor" d="M14 0Q12 0 12 6Q12 12 14.5 12Q41 12 55 17Q69 22 76 37Q83 52 88 81L170 544Q178 587 168 600Q158 613 119.6 613Q118 613 118 619Q118 625 120 625Q142 625 170 623.5Q197 622 229 622Q261 622 290 623.5Q320 625 342 625Q344 625 344 619Q344 613 342 613Q315 613 301 607.5Q287 602 280 587Q273 572 268 543L187 85Q180 45 187.5 33Q195 21 223 21H249Q323 21 379 57.5Q435 94 480 171Q482 173 487 172Q492 171 491 168Q483 137 472 94Q462 51 456 15Q453 0 439.5 0Z"/>';
+const L=(w=10)=>`<svg viewBox="0 0 492 625" width="${w}" height="${w*1.27}" aria-hidden="true">${LP}</svg>`;
+const inL=(x,y,w)=>`<svg x="${x}" y="${y}" width="${w}" height="${w*1.27}" viewBox="0 0 492 625">${LP}</svg>`;
+
+/* Every permission: its macOS name, one benefit, what it unlocks, the pane macOS calls it, the dialog's own words. */
+const P={
+fda:{t:'Full Disk Access',s:'Messages, Notes, Mail and Safari',pane:'Full Disk Access',restart:1,
+ why:'Your Mac keeps these apps closed to everyone until you say yes.',
+ gets:['Find anything in Messages, Notes, Mail and Safari','Read what other apps keep on this Mac','Find a Life backup in your cloud folders'],priv:'Life reads only the sources you choose.',
+ say:['When is Nora’s train?','10:40. She wrote it on Tuesday.','From Messages']},
+screen:{t:'Screen Recording',s:'Find what you saw, remember calls',pane:'Screen & System Audio Recording',restart:1,
+ why:'Lets Life see this screen and hear what it plays.',
+ gets:['Find words you saw days ago','Remember what was said on a call','See and use this Mac from your iPhone'],priv:'Nothing starts yet. You choose each one next.',
+ say:['Which cabin did I like?','Alder cabin, by the lake.','Seen on this Mac, Tuesday']},
+ax:{t:'Accessibility',s:'Click and type from your iPhone',pane:'Accessibility',
+ why:'Lets Life press keys and click for you, when you ask.',
+ gets:['Click and type on this Mac from your iPhone','Unlock it with Touch ID or Face ID on your iPhone','React, reply, edit and unsend in Messages'],priv:'Only your own iPhone can control this Mac.',
+ say:['Your hands, from anywhere','Tap on your iPhone, and it clicks here.','']},
+login:{t:'Login Items',s:'Life starts when your Mac does',pane:'Login Items & Extensions',
+ why:'After a restart, Life is back before you are.',
+ gets:['Opens Life when you log in','Wakes the lock screen, so your iPhone can unlock it'],priv:'',
+ say:['Restarted overnight?','Life is already running.','']},
+contacts:{q:1,t:'Contacts',s:'Names instead of numbers',pane:'Contacts',why:'Matches names, numbers and emails, so Life knows who you’re talking to.',
+ ask:'“Life” would like to access your contacts.',sub:'Life reads your contacts to know who wrote to you.',say:['Who is 555 0142?','Nora Lind.','From Contacts']},
+calendars:{q:1,t:'Calendars',s:'Your schedule, and events you approve',pane:'Calendars',why:'Reads your schedule, and adds the events you approve.',
+ ask:'“Life” would like full access to your calendar.',sub:'Life reads your schedule and adds the events you approve.',say:['Am I free at three?','No, dentist until 15:45.','From Calendar']},
+photos:{q:1,t:'Photos',s:'Find a photo or a receipt by asking',pane:'Photos',why:'Finds photos, receipts and screenshots when you ask.',
+ ask:'“Life” would like to access your photo library.',sub:'Life finds photos, receipts and screenshots when you ask.',say:['Find the boiler receipt','Here it is, from 3 March.','From Photos']},
+mic:{q:1,t:'Microphone',s:'Your side of a call',pane:'Microphone',why:'Hears your side of calls on this Mac, so Life remembers both.',
+ ask:'“Life” would like to access the microphone.',sub:'Life remembers your calls. The microphone lets it remember your side of a call too.',say:['What did I promise Sam?','The keys, by Friday.','From your call on Monday']},
+messages:{q:1,t:'Messages',s:'React, reply, edit and unsend',pane:'Automation',why:'Lets Life react, reply, edit and unsend in Messages, when you tap.',
+ ask:'“Life” wants access to control “Messages”.',sub:'Life uses Messages to react, reply, edit and unsend when you ask.',say:['A heart, from your iPhone','It lands in Messages.','']}};
+const IDS=Object.keys(P),SYS=IDS.filter(i=>!P[i].q),QUICK=IDS.filter(i=>P[i].q);
+
+/* the small drawings: 200 by 120 */
+const img=(p,x,y,f)=>`<image href="../../../assets/marks/${p}.svg" x="${x}" y="${y}" width="34" height="34" style="${f?'filter:invert(1)':''}"/>`;
+const tile=(x,y,c)=>`<rect x="${x}" y="${y}" width="52" height="52" rx="13" fill="${c}"/>`;
+const T=(x,y,s,t,a='')=>`<text x="${x}" y="${y}" font-size="${s}" fill="var(--fg)" ${a}>${t}</text>`;
+const phone=(x,y,inner='')=>`<rect x="${x}" y="${y}" width="42" height="80" rx="10" fill="var(--frame)"/><rect x="${x+4}" y="${y+4}" width="34" height="72" rx="7" fill="var(--obj)"/>${inner}`;
+const mac=(x,y,w,h,inner='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="var(--frame)"/><rect x="${x+5}" y="${y+5}" width="${w-10}" height="${h-10}" rx="4" fill="var(--obj)"/><path d="M${x-8} ${y+h}h${w+16}v3a5 5 0 0 1-5 5H${x-3}a5 5 0 0 1-5-5z" fill="var(--obj2)"/>${inner}`;
+const D={
+fda:tile(12,34,'#34c759')+'<ellipse cx="38" cy="58.500" rx="16" ry="13.500" fill="#fff"/><path d="M28 66l-2.500 8.500 10-3.500z" fill="#fff"/>'+tile(74,34,'#ffd60a')+img('products/notes',83,43)+tile(136,34,'#1e8bff')+img('products/mail',145,43,1),
+screen:mac(38,18,124,78,`<rect x="51" y="31" width="98" height="27" rx="3" fill="var(--face-sky)" opacity=".35"/><path d="M51 58l22-18 15 11 20-17 41 24z" fill="var(--face-sage)" opacity=".6"/><rect x="51" y="65" width="72" height="17" rx="5" fill="var(--glass)"/>`+T(57,77.5,11,'Alder cabin','font-weight="600"')),
+ax:mac(18,26,108,68,`<rect x="34" y="42" width="58" height="26" rx="13" fill="var(--fg)"/><path d="M76 56l22 9-9.500 3-3 9.500z" fill="var(--obj2)" stroke="var(--bg)" stroke-width="1.500"/>`)+phone(146,20,`<rect x="154" y="45" width="26" height="14" rx="7" fill="var(--fg)"/>`),
+login:mac(42,18,116,76,`<g color="var(--fg)">${inL(90,42,20)}</g>`),
+contacts:T(22,40,14,'+1 555 0142','opacity=".5"')+`<circle cx="42" cy="78" r="20" fill="var(--face-teal)"/><text x="42" y="84" font-size="17" font-weight="600" text-anchor="middle" fill="var(--on)">N</text>`+T(74,83,16,'Nora Lind','font-weight="600"'),
+calendars:`<rect x="30" y="16" width="140" height="88" rx="13" fill="var(--obj)"/>`+T(44,46,24,'14','font-weight="600"')+T(78,45,12,'Tuesday','opacity=".6"')+`<rect x="42" y="58" width="116" height="34" rx="8" fill="var(--face-sky)" opacity=".3"/>`+T(51,73,11,'Dentist','font-weight="600"')+T(51,86,10,'15:00 to 15:45','opacity=".7"'),
+photos:`<rect x="24" y="24" width="62" height="74" rx="9" fill="var(--face-sage)" opacity=".55"/><rect x="112" y="24" width="62" height="74" rx="9" fill="var(--face-amber)" opacity=".5"/><rect x="66" y="12" width="68" height="96" rx="9" fill="var(--obj)"/>`+T(77,33,10.5,'Boiler','font-weight="600"')+`<path d="M77 45h46M77 55h34M77 65h40" stroke="var(--obj2)" stroke-width="4" stroke-linecap="round"/>`+T(77,94,13,'€184','font-weight="650"'),
+mic:[['Them',30,'--obj2'],['You',76,'--fg']].map(([w,y,c])=>T(16,y+8,12,w,'opacity=".7"')+[8,18,28,14,24,34,20,10,26,30,16,8].map((h,i)=>`<rect x="${62+i*10}" y="${y+4-h/2}" width="5" height="${h}" rx="2.500" fill="var(${c})"/>`).join('')).join(''),
+messages:`<rect x="26" y="42" width="140" height="42" rx="20" fill="var(--obj)"/>`+T(44,68,14,'Dinner at eight?')+`<circle cx="160" cy="40" r="15" fill="var(--face-rose)"/><path d="M160 47c-4.500-3-7-5.500-7-8.500a3.700 3.700 0 0 1 7-1.800 3.700 3.700 0 0 1 7 1.800c0 3-2.500 5.500-7 8.500z" fill="var(--on)"/>`};
+const art=id=>`<svg viewBox="0 0 200 120" font-family="-apple-system,system-ui,sans-serif" aria-hidden="true">${D[id]}</svg>`;
+const pic=(id,big)=>{const s=P[id].say;return big?`<div class="pic big">${art(id)}<div class="say"><q>${s[0]}</q><span>${s[1]}</span>${s[2]?`<small>${s[2]}</small>`:''}</div></div>`:`<div class="pic">${art(id)}</div>`};
+
+/* moments */
+const st=(on=[],rest='off')=>Object.fromEntries(IDS.map(i=>[i,on.includes(i)?'on':rest]));
+const M=[
+['fresh','First time',()=>({}),'Nothing is on yet','One cream button at a time shows where to start. Press it, then switch Life on in the pane that opens here.'],
+['waiting','Waiting',()=>({s:{fda:'waiting'},open:'fda',pane:'fda'}),'',''],
+['missing','Life isn’t listed',()=>({s:{fda:'waiting'},open:'fda',pane:'fda',unlisted:1,help:1}),'',''],
+['later','Chose Later',()=>({s:{fda:'restart',screen:'restart'}}),'They chose Later, twice','Both switches are on, but macOS counts them only once Life opens again. <b>One reopen covers both.</b> That is the shortest path through this page.'],
+['back','After Quit & Reopen',()=>({s:{fda:'on'},next:'screen'}),'Back where they were','Life remembers this page before it closes, so it opens here with the first check done. The next one is never a surprise.'],
+['refused','Refused, or unreadable',()=>({s:{fda:'on',screen:'on',ax:'fail',login:'on',contacts:'refused',calendars:'on',photos:'off',mic:'off',messages:'off'},quick:1}),'A no, and a failed check','macOS asks for Contacts once only. After a no, the row opens its pane instead. When a check fails, the row says so and offers to look again. It never claims “off”.'],
+['some','Some left off',()=>({s:{fda:'on',ax:'on',login:'on',contacts:'on',calendars:'on'},later:['screen','photos','mic','messages']}),'Leaving some off is fine','Continue is the one cream button now. What stayed off waits in Settings, and setup skips the pages that would have needed it.'],
+['all','All on',()=>({s:st(IDS)}),'The payoff','The title changes with them. Nothing left to press but Continue.'],
+['move','Moved to this Mac',()=>({mode:'move'}),'After a move','macOS never carries permissions to another Mac. Life’s memory is restored, then this page asks for all of them at once instead of Full Disk Access alone.'],
+['settings','Opened from Settings',()=>({mode:'settings',s:{...st(IDS),ax:'off'},open:'ax'}),'Opened later, on one row','From Mac Settings, Overview, the menu bar or the phone. The missing row is already open. No Back, no dots, and Done closes the window.'],
+['checking','Checking',()=>({s:st([],'checking')}),'The first second','The rows are known, so they show at once. Only the state on the right waits for macOS to answer.'],
+['map','Start to finish',()=>({map:1})]];
+const S={v:'C',theme:'dark',gate:'skip',rm:'0',scene:'fresh'};
+const q=new URLSearchParams(location.search);for(const k of ['v','theme','gate','rm'])if(q.get(k))S[k]=q.get(k);
+let W,run=0;const $=s=>document.querySelector(s),wait=ms=>new Promise(r=>setTimeout(r,S.rm=='1'?Math.min(ms,500):ms));
+const N=()=>IDS.find(i=>W.s[i]!='on'&&!W.later.has(i));
+
+function load(id){run++;S.scene=M.some(m=>m[0]==id)?id:'fresh';const m=M.find(m=>m[0]==S.scene),o=m[2]();
+ W={mode:'first',page:'perm',open:null,help:0,quick:0,pane:null,unlisted:0,alert:0,pop:null,...o,s:{...st(),...o.s},later:new Set(o.later)};
+ if(S.v=='B'&&!W.open&&S.scene!='checking')W.open=N()||null;
+ if(S.v=='B'&&S.scene=='later')W.open=null;
+ history.replaceState(0,'',`?v=${S.v}&theme=${S.theme}&gate=${S.gate}&rm=${S.rm}#${S.scene}`);chrome();draw();if(!W.map)scrollOpen()}
+function chrome(){const R=document.documentElement;R.dataset.theme=S.theme;R.classList.toggle('still',S.rm=='1');
+ document.querySelectorAll('[data-set]').forEach(g=>g.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',S[g.dataset.set]==b.dataset.x)));
+ $('#moments').innerHTML=M.map(m=>`<button data-m="${m[0]}" aria-pressed="${m[0]==S.scene}">${m[1]}</button>`).join('');
+ $('#stage').hidden=!!W.map;$('#map').hidden=!W.map;if(W.map)$('#map').innerHTML=MAP}
+
+/* drawing: the page is built once, then each part changes in place so it can move */
+let built='';
+function draw(){if(W.map)return;const key=[S.v,W.page,W.mode,S.scene].join();
+ if(key!=built){built=key;$('#wnd').className='wnd';$('#wnd').innerHTML='<div class="lights"><i></i><i></i><i></i></div>'+(W.page=='perm'?`<div class="page v${S.v}"><div class="body"><h1 class="q" data-p="q"></h1><p class="lead" data-p="lead"></p><div data-p="banner"></div>${list()}</div><div data-p="fnote"></div><div class="foot" data-p="foot"></div></div>`:other(W.page))+'<div data-p="pop"></div>'}
+ if(W.page=='perm')sync();put('pop',W.pop?dialog(W.pop):'');side();fit()}
+const put=(p,h,root=$('#wnd'))=>{const e=root.querySelector(`[data-p="${p}"]`);if(e&&e._h!==h){e._h=h;e.innerHTML=h}};
+const row=id=>`<div class="row" data-row="${id}"><div class="head"><button class="hit" data-a="toggle" data-id="${id}" aria-expanded="false"><span class="mk">${ic(id)}</span><span class="nm"><b>${P[id].t}${ic('chev','chev')}</b><small data-p="s"></small></span></button><div class="tr" data-p="tr"></div></div><div class="fold"><div><div class="in" data-p="in"></div></div></div></div>`;
+function list(){
+ if(S.v=='A')return `<div class="sec"><span>System Settings</span></div>${SYS.map(row).join('')}<div class="sec"><span>Quick allow</span><span data-p="seq"></span></div>${QUICK.map(row).join('')}`;
+ if(S.v=='B')return IDS.map(row).join('');
+ return SYS.map(row).join('')+`<div class="row q5" data-quick><div class="head"><button class="hit" data-a="quick" aria-expanded="false"><span class="mk">${ic('quick')}</span><span class="nm"><b>Quick permissions${ic('chev','chev')}</b><small data-p="qs"></small></span></button><div class="tr" data-p="seq"></div></div><div class="fold"><div><div>${QUICK.map(row).join('')}</div></div></div></div>`}
+const creamId=()=>{if(W.mode=='settings'||S.v=='B')return null;return ['off','refused','fail'].includes(W.s.fda)?'fda':null};
+const left=()=>QUICK.filter(i=>W.s[i]=='off');
+function sync(){const on=i=>W.s[i]=='on',all=IDS.every(on),fda=on('fda'),re=IDS.some(i=>W.s[i]=='restart'),chk=IDS.some(i=>W.s[i]=='checking');
+ put('q',W.mode=='settings'?'Permissions':all?'You’re a power user':'Let’s make you a power user');
+ put('lead',W.mode=='settings'?(all?'Everything is on.':'What this Mac lets Life do.'):all?'Everything is on. Life sets up the rest.':W.mode=='move'?'Your memory is here. Permissions stay with each Mac, so turn them on once more.':'Everything your Mac needs to allow, in one place. Then Life sets up the rest.');
+ put('banner',re?`<div class="banner"><span class="mk" style="background:var(--fg);color:var(--on)">${L(12)}</span><span class="nm"><b>Reopen Life to finish</b><small>One reopen covers everything you switched on. You come back right here.</small></span><button class="chip c" data-a="reopen">Reopen Life</button></div>`:'');
+ for(const id of IDS){const e=$(`[data-row="${id}"]`),o=W.open==id,s=W.s[id];e.classList.toggle('opened',o);e.classList.toggle('isOn',s=='on');e.querySelector('.hit').setAttribute('aria-expanded',o);
+  const bad=s=='refused'?'You said no when your Mac asked':s=='fail'?'Life couldn’t check this one':'';
+  put('s',bad||P[id].s,e);e.querySelector('[data-p=s]').className=bad?'bad':'';put('tr',trail(id,s,o),e);put('in',inner(id,s),e)}
+ const n=QUICK.filter(on).length,l=left(),busy=W.seq;
+ const sb=chk?spin():busy?`${spin()}<span>${Math.min(n+1,5)} of 5</span>`:l.length>1?`<button class="chip" data-a="seq">Allow ${l.length} in a row</button>`:'';
+ if(S.v=='A')put('seq',sb);
+ if(S.v=='C'){const e=$('[data-quick]');e.classList.toggle('opened',!!W.quick);e.querySelector('.hit').setAttribute('aria-expanded',!!W.quick);const r=QUICK.some(i=>W.s[i]=='refused');
+  put('qs',n==5?'All five are on':`${n} of 5${l.length>1?'. Your Mac asks, you press Allow each time':r?'. One needs System Settings':''}`);put('seq',n==5?tick():sb||(l.length?`<button class="chip" data-a="act" data-id="${l[0]}">Allow</button>`:''))}
+ /* the foot: exactly one cream button on the page */
+ const hard=!fda&&S.gate=='required'&&W.mode!='settings',ready=S.v!='B'||!W.open||all;
+ put('fnote',chk||all||W.mode=='settings'||re||['opening','waiting'].includes(W.s.fda)?'':!fda?`<p class="fnote"><span>${hard?'Life needs Full Disk Access to go on.':'Without Full Disk Access, Life can’t read Messages, Notes or Mail.'}</span></p>`:`<p class="fnote"><span>Anything you leave off waits in Settings, under Permissions.</span></p>`);
+ const total=W.mode=='move'?5:7,at=W.mode=='move'?0:1;
+ put('foot',W.mode=='settings'?`<span class="dots"></span><button class="cream" data-a="done">Done</button>`:`${W.mode=='move'?'':`<button class="back" data-a="back" aria-label="Back">${ic('back')}</button>`}<span class="dots" role="img" aria-label="Step ${at+1} of ${total}">${Array.from({length:total},(_,i)=>`<i class="${i==at?'now':''}"></i>`).join('')}</span>`+(chk?'':fda?`<button class="${ready?'cream':'quiet'}" data-a="next">Continue</button>`:hard?'<button class="cream" disabled>Continue</button>':'<button class="quiet" data-a="next">Skip for now</button>'))}
+const spin=()=>'<i class="spn"></i>',tick=()=>`<span class="ok" role="img" aria-label="On">${ic('check')}</span>`;
+function trail(id,s,o){const p=P[id],c=creamId()==id?' c':'',b=(a,w)=>S.v=='B'?(o?'':`<span>${W.later.has(id)?'Later':'Off'}</span>`):`<button class="chip${c}" data-a="${a}" data-id="${id}" aria-label="${w}, ${p.t}">${w}</button>`;
+ return {on:tick(),checking:spin(),opening:spin()+'<span>Opening</span>',waiting:spin()+'<span>Waiting for you</span>',restart:'<span>Needs a reopen</span>',fail:S.v=='B'&&!o?'<span>Couldn’t check</span>':b('recheck','Check again'),refused:b('act','Open Settings'),off:b('act',p.q?'Allow':'Open Settings')}[s]}
+function inner(id,s){const p=P[id],w=(s=='waiting'||s=='opening'),bits=[];
+ if(s=='refused')bits.push('<p>Your Mac asks only once. You can still turn it on in System Settings.</p>');
+ else if(s=='fail')bits.push('<p>It may already be on. Life looks again when you come back to this window.</p>');
+ else if(s=='restart')bits.push('<p>It’s switched on. Your Mac counts it once Life has opened again.</p>');
+ else if(w&&!p.q)bits.push(`<ol class="steps"><li><span>${id=='login'?'Under Allow in the Background, switch on Life.':'Switch on Life in the list.'}</span></li><li><span>${p.restart?'Choose Quit & Reopen. You come back right here.':'That’s it. The check appears here by itself.'}</span></li></ol>`);
+ else if(w)bits.push('<p>Your Mac is asking now. Press Allow.</p>');
+ else{bits.push(`<p>${p.why}</p>`);if(p.gets&&S.v!='B')bits.push(`<ul class="gets">${p.gets.map(g=>`<li>${g}</li>`).join('')}</ul>`);if(p.priv)bits.push(`<p class="priv">${ic('lock')}<span>${p.priv}</span></p>`)}
+ const again=w&&!p.q?`<button class="chip" data-a="act" data-id="${id}">Open again</button>`:'',lost=id=='fda'&&s!='on'&&s!='restart'?`<button class="lost" data-a="help" aria-expanded="${!!W.help}">Life isn’t listed?${ic('chev','chev')}</button>`:'';
+ const lostBox=lost&&W.help?`<div class="lostbox"><p>Press + under the list and choose Life in Applications, or drag Life in from Finder.</p><button class="chip" data-a="finder">Show Life in Finder</button></div>`:'';
+ if(S.v=='B'){const go={off:['act',p.q?'Allow':'Open Settings'],refused:['act','Open Settings'],fail:['recheck','Check again']}[s];
+  const cream=W.mode=='settings'?'':' c';
+  return pic(id,1)+bits.join('')+`<div class="acts">${go?`<button class="chip${cream}" data-a="${go[0]}" data-id="${id}">${go[1]}</button>`:''}${go&&W.mode!='settings'?`<button class="chip p" data-a="pass" data-id="${id}">Not now</button>`:''}${again}${lost}</div>${lostBox}`}
+ const acts=(again||lost?`<div class="acts">${again}${lost}</div>`:'')+lostBox;
+ return S.v=='C'&&!p.q?`<div class="pair">${pic(id)}<div>${bits.join('')}${acts}</div></div>`:bits.join('')+acts}
+const dialog=id=>`<div class="ov"><div class="dlg" role="alertdialog" aria-label="macOS asks"><span class="app">${L(18)}</span><b>${P[id].ask}</b>${P[id].sub}<div><button data-a="no">Don’t Allow</button><button class="go" data-a="yes">Allow${id=='calendars'||id=='photos'?' Full Access':''}</button></div></div></div>`;
+
+/* beside the window: System Settings while it is open, else what this moment shows */
+function side(){const e=$('#side');let h;
+ if(W.pane){const p=P[W.pane],listed=!W.unlisted;
+  h=`<div class="sys"><div class="lights"><i></i><i></i><i></i></div><h3>${p.pane}</h3><p>${W.pane=='login'?'Allow in the Background':'Allow the applications below.'}</p><ul>${listed?`<li><i class="app">${L(9)}</i><span>Life</span><button class="tg ${W.alert||W.flip?'on':''}" data-a="flip" role="switch" aria-checked="${!!(W.alert||W.flip)}" aria-label="Life"></button></li>`:''}<li><i class="app x"></i><span>Another app</span><i class="tg on"></i></li><li><i class="app x"></i><span>One more app</span><i class="tg"></i></li>${W.pane=='fda'?`<div class="add"><button data-a="add" aria-label="Add an app" style="font-size:18px;width:24px">+</button></div>`:''}</ul>${W.alert?`<div class="ov"><div class="dlg" role="alertdialog"><span class="app">${L(18)}</span><b>“Life” needs to quit before this takes effect.</b>You can quit it now, or do it later on your own.<div><button data-a="laterq">Later</button><button class="go" data-a="reopen">Quit & Reopen</button></div></div></div>`:''}</div>${W.finder?`<div class="sys finder"><button data-a="add"><span class="app">${L(22)}</span>Life</button></div>`:''}<p class="hint">${W.alert?'Quit & Reopen closes Life and brings it back on this page. Try Later too.':listed?'macOS draws this window, and only a person can press its switch. Press the one beside Life.':W.finder?'Press Life to drag it into the list.':'Life is missing from the list. Press + here, or Show Life in Finder in Life’s window.'}</p>`}
+ else{const m=M.find(m=>m[0]==S.scene),pg=PAGES[W.page];const [t,d]=W.page!='perm'?pg.note:W.touched?NOTE[S.v]:[m[3]||NOTE[S.v][0],m[4]||NOTE[S.v][1]];
+  h=`<div class="note"><h2>${t}</h2><p>${d}</p>${W.page=='perm'&&!W.touched?`<p><b>${NOTE[S.v][0]}.</b> ${NOTE[S.v][1]}</p>`:''}</div>${W.page=='perm'?`<div class="force"><h3>Put a row in any state</h3><select id="who" aria-label="Permission">${IDS.map(i=>`<option value="${i}" ${W.who==i?'selected':''}>${P[i].t}</option>`).join('')}</select><div>${[['off','Not granted'],['waiting','Waiting'],['restart','Needs a reopen'],['on','Granted'],['refused','Refused'],['fail','Couldn’t check'],['checking','Checking']].filter(([k])=>(k!='restart'||P[W.who||'fda'].restart)&&(k!='refused'||P[W.who||'fda'].q)).map(([k,w])=>`<button class="chip" data-a="force" data-k="${k}">${w}</button>`).join('')}</div></div>`:''}`}
+ if(e._h!==h){e._h=h;e.innerHTML=h;if(W.pane&&e._p!=W.pane)e.firstElementChild.classList.add('arrive');e._p=W.pane}}
+const NOTE={A:['A: everything in one look','All nine rows fit without scrolling. Two groups say which ones need System Settings and which take one press. Densest of the three, and the words do the explaining.'],
+B:['B: one at a time','The open row shows what they get, then folds into a check as the next one opens. Easiest to follow, longest to finish: every quick one takes two presses.'],
+C:['C: four switches, one quick row','The four that need System Settings get the space. The five that take one press are a single row that asks them in turn, and opens to show each.']};
+
+/* the pages around this one, only as far as this change touches them */
+const PAGES={perm:{},
+welcome:{note:['Welcome asks nothing','Today it looks in iCloud Drive as it opens, so macOS asks for access before anyone has pressed a thing. Life now looks once Full Disk Access is on, or after “I already have a Life”.'],t:'Welcome to Life',l:'Life keeps your memory on this Mac. Nothing of yours goes anywhere you don’t choose.',x:'<button class="chip" disabled>I already have a Life</button>',yes:'Continue',to:'perm',at:0},
+screen:{note:['A choice, never a wall','The approved page, without its System Settings trips. Screen Recording is already on, so “Turn it on” is one press. Calls and phone control follow the same way. If Screen Recording was left off, setup skips this page.'],pic:'screen',t:'Find anything you saw',l:'Life remembers the words on your screen. Days later, just ask.',yes:'Turn it on',no:'Not now',to:'unlock',at:2},
+unlock:{note:['One press','Accessibility and Login Items are already on, so the two waiting rows are gone. If either was left off, setup skips this page. From Settings, it links back to that row.'],pic:'ax',t:'Unlock this Mac from your iPhone?',l:'One tap with Touch ID or Face ID on your iPhone unlocks this Mac.',yes:'Turn it on',no:'Not now',to:'you',at:3},
+you:{note:['Only about them','The red Login Items box is gone from this page. AI and Pair follow, unchanged.'],t:'Is this you?',l:'We found this name on your Mac. Life calls you by your first name.',x:'<div style="background:var(--tile);border-radius:12px;padding:13px 14px">Sam Rivers</div>',yes:'That’s me',to:'map',at:4},
+gone:{note:['Done closes the window','They are back where they came from: Settings, Overview, the menu bar or the phone.']}};
+const ORDER=['welcome','perm','screen','unlock','you'];
+const can=p=>p=='screen'?W.s.screen=='on':p=='unlock'?W.s.ax=='on'&&W.s.login=='on':p=='you'||p=='welcome'?W.mode!='move':true;
+function other(p){if(p=='gone')return '';const x=PAGES[p],n=W.mode=='move'?5:7;return `<div class="page"><div class="body">${x.pic?pic(x.pic,1).replace('class="pic big"','class="pic big" style="background:var(--tile);height:260px;margin-bottom:22px;padding:14px 40px"'):`<div style="height:36px;margin-bottom:14px">${L(28)}</div>`}<h1 class="q">${x.t}</h1><p class="lead">${x.l}</p>${x.x||''}</div><div class="foot">${p=='welcome'?'':`<button class="back" data-a="back" aria-label="Back">${ic('back')}</button>`}<span class="dots">${Array.from({length:n},(_,i)=>`<i class="${i==(W.mode=='move'?x.at-1:x.at)?'now':''}"></i>`).join('')}</span>${x.no?`<button class="bare" data-a="next">${x.no}</button>`:''}<button class="cream" data-a="next">${x.yes}</button></div></div>`}
+function step(d){let i=ORDER.indexOf(W.page)+d;while(i>=0&&i<ORDER.length&&!can(ORDER[i]))i+=d;if(i>=ORDER.length)return load('map');if(i<0)return;W.page=ORDER[i];W.touched=1;draw()}
+
+/* what presses do */
+const say=t=>{$('#live').textContent=t};
+function set(id,s){W.s[id]=s;W.touched=1;if(s=='on'||s=='refused')say(`${P[id].t}: ${s=='on'?'on':'refused'}`)}
+async function granted(ids){const r=run;ids.forEach(i=>set(i,'on'));draw();await wait(650);if(r!=run)return;
+ if(S.v=='B'&&W.mode!='settings'){W.open=N()||null;draw();scrollOpen()}else if(ids.includes(W.open)){W.open=null;W.help=0;draw()}}
+async function act(id){const r=run,s=W.s[id],p=P[id];W.later.delete(id);W.touched=1;
+ if(p.q&&s!='refused'){set(id,'waiting');draw();await wait(350);if(r!=run)return;W.pop=id;draw();return}
+ W.was=s;set(id,'opening');W.open=id;W.finder=0;W.alert=0;W.flip=0;draw();scrollOpen();await wait(450);if(r!=run)return;W.pane=id;set(id,'waiting');draw()}
+async function answer(yes){const r=run,id=W.pop;if(!id)return;W.pop=null;if(yes)granted([id]);else{set(id,'refused');draw()}
+ if(!W.seq)return;await wait(520);if(r!=run)return;const n=left()[0];if(n)act(n);else{W.seq=0;draw()}}
+async function flip(){const r=run,id=W.pane;if(W.flip||W.alert)return;if(P[id].restart){W.alert=1;draw();return}
+ W.flip=1;draw();await wait(700);if(r!=run)return;W.pane=null;W.flip=0;granted([id])}
+async function reopen(){const r=run,ids=IDS.filter(i=>W.s[i]=='restart');if(W.pane)ids.push(W.pane);W.alert=0;W.pane=null;W.finder=0;W.unlisted=0;$('#wnd').classList.add('gone');await wait(1100);if(r!=run)return;
+ $('#wnd').classList.remove('gone');draw();await wait(300);if(r==run)granted([...new Set(ids)])}
+function scrollOpen(){requestAnimationFrame(()=>setTimeout(()=>{const e=$('.row.opened[data-row]'),b=$('.body');if(!e||!b)return;const z=+getComputedStyle($('.fit')).zoom||1,er=e.getBoundingClientRect(),br=b.getBoundingClientRect(),top=(er.top-br.top)/z,bot=(er.bottom-br.bottom)/z;if(bot>0||top<0)b.scrollBy({top:bot>0?Math.min(bot+16,top):top-8,behavior:S.rm=='1'?'auto':'smooth'})},S.rm=='1'?20:420))}
+const A={toggle:id=>{W.touched=1;W.open=W.open==id?null:id;W.later.delete(id);draw();scrollOpen()},quick:()=>{W.quick=!W.quick;W.touched=1;draw();if(W.quick)setTimeout(()=>{const b=$('.body');b.scrollTo({top:b.scrollHeight,behavior:S.rm=='1'?'auto':'smooth'})},420)},act,
+ pass:id=>{W.later.add(id);W.pane=null;W.touched=1;W.open=N()||null;draw();scrollOpen()},recheck:async id=>{const r=run;set(id,'checking');draw();await wait(900);if(r==run)granted([id])},
+ help:()=>{W.help=!W.help;draw();scrollOpen()},finder:()=>{if(!W.pane)W.pane='fda';W.finder=1;W.s.fda='waiting';draw()},add:()=>{W.unlisted=0;W.finder=0;W.alert=1;draw()},
+ flip,reopen,laterq:()=>{set(W.pane,'restart');W.pane=null;W.alert=0;W.open=S.v=='B'?N1():null;draw();scrollOpen()},yes:()=>answer(1),no:()=>answer(0),
+ seq:()=>{W.seq=1;W.touched=1;if(S.v=='C')W.quick=1;act(left()[0])},next:()=>{W.pane=null;W.open=S.v=='B'?W.open:null;step(1)},back:()=>{W.pane=null;step(-1)},done:()=>{W.page='gone';W.pane=null;draw();$('#wnd').classList.add('gone')},
+ force:(_,b)=>{const id=W.who||'fda',k=b.dataset.k;run++;W.seq=0;W.pop=null;W.pane=null;if(k=='waiting'){if(P[id].q){set(id,'off')}act(id)}else{set(id,k);if(QUICK.includes(id))W.quick=1;draw()}}};
+const N1=()=>IDS.find(i=>['off','refused','fail'].includes(W.s[i])&&!W.later.has(i))||null;
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(e.isTrusted&&playing&&b.id!='play')playing=0;
+ if(b.dataset.m)return load(b.dataset.m);const g=b.closest('[data-set]');if(g){S[g.dataset.set]=b.dataset.x;return load(S.scene)}
+ if(b.id=='play')return play();const f=A[b.dataset.a];if(f)f(b.dataset.id,b)});
+document.addEventListener('change',e=>{if(e.target.id=='who'){W.who=e.target.value;$('#side')._h='';side()}});
+document.addEventListener('keydown',e=>{if(!/^Arrow(Left|Right)$/.test(e.key)||e.target.tagName=='SELECT')return;const i=M.findIndex(m=>m[0]==S.scene)+(e.key=='ArrowRight'?1:-1);if(M[i])load(M[i][0])});
+let playing=0;
+async function play(){if(playing){playing=0;return}load('fresh');playing=1;const me=run;$('#play').textContent='Stop';
+ const go=async(s,ms)=>{if(!playing||me!=run)return 0;await wait(ms);if(!playing||me!=run)return 0;const b=$(s);if(b)b.click();return 1};
+ for(const id of SYS){const s=S.v=='B'?'.row.opened .acts [data-a=act]':`[data-row="${id}"] .tr [data-a=act]`;if(!await go(s,900)||!await go('[data-a=flip]',1500))break;if(id=='fda'||id=='screen')if(!await go('.sys [data-a=reopen]',1100))break;await wait(P[id].restart?2100:1500)}
+ if(S.v!='B')await go('[data-a=seq]',900);
+ for(let i=0;i<5;i++){if(S.v=='B')await go('.row.opened .acts [data-a=act]',1000);if(!await go('.dlg [data-a=yes]',1100))break}
+ playing=0;$('#play').textContent='Play it through'}
+
+/* start to finish */
+const node=(t,l,c='',m='')=>`<${m?`button data-m="${m}"`:'div'} class="node ${c}"><b>${t}</b>${l.map(x=>`<small class="${x[0]=='!'?'cut':''}">${x.replace('!','')}</small>`).join('')}</${m?'button':'div'}>`;
+const MAP=`<h2>Today</h2><p>macOS interrupts on up to five of the seven pages, and again later. Life closes and reopens on two of them.</p><div class="lane">${node('Welcome',['!iCloud Drive dialog, before any press'])}${node('Full Disk Access',['!System Settings','!Quit & Reopen'])}${node('Computer screen',['!System Settings','!Quit & Reopen','!Microphone dialog','!Accessibility'])}${node('Unlock',['!Login Items','!Accessibility, if still off'])}${node('You',['!Login Items, if still off'])}${node('AI',['Sign in'])}${node('Pair',['Scan with your iPhone','!Later: Contacts, Calendars, Photos, Messages'])}</div>
+<h2>With this page</h2><p>Everything macOS asks for sits on the second page. After it, setup is choices and sign-ins. One exception stays: Always on needs the Mac’s password once, after the AI is chosen.</p><div class="lane">${node('Welcome',['Asks nothing'])}${node('Power user',['Every permission','Reopens Life once or twice, always back to this page'],'hero','fresh')}${node('Computer screen',['Three choices, one press each','Skipped if Screen Recording is off'])}${node('Unlock',['One press','Skipped if its permissions are off'])}${node('You',['Name and Always on'])}${node('AI',['Sign in'])}${node('Pair',['Scan with your iPhone'])}</div>
+<h2>Four ways in</h2><div class="ways"><div><b>A new Mac</b><p>Second page of setup, right after Welcome.</p><button class="chip" data-m="fresh">See it</button></div><div><b>A moved Mac</b><p>First page after the restore. You and everything restored are skipped.</p><button class="chip" data-m="move">See it</button></div><div><b>Later</b><p>From Mac Settings, Overview, the menu bar or the phone. Opens on the row that is missing.</p><button class="chip" data-m="settings">See it</button></div><div><b>Windows</b><p>No such page. Windows asks no permission to read a person’s own files, so setup goes from Welcome to Computer screen.</p></div></div>
+<h2>What each page becomes</h2><table class="tbl"><tr><th>Page</th><th>Today</th><th>After</th></tr>${[['Welcome','Looks in iCloud Drive as it opens','Asks nothing. Life looks for a backup once Full Disk Access is on, and offers the two approved cards then. “I already have a Life” still looks at once'],['Full Disk Access','A page of its own','Gone. It is the first row here'],['Computer screen','Choices mixed with three permission walls','Choices only. From Settings, a missing permission links to its row'],['Unlock','Two waiting rows','One press'],['You','A red Login Items box','Name and Always on'],['Sources','A Full Disk Access box above the list','The list. A source that needs it links to its row'],['Messaging','Asks for Accessibility and Messages itself','Tests what is already allowed']].map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
+function fit(){const f=$('.fit');if(!f||W.map)return;const w=$('#stage').clientWidth-2*parseFloat(getComputedStyle($('#stage')).paddingLeft);f.style.setProperty('--z',Math.min(1,w/780))}
+addEventListener('resize',fit);
+load(location.hash.slice(1)||'fresh');
+</script>
+</body>
+</html>
