@@ -86,7 +86,8 @@ function checkPairingIdentity(
     !currentCfg ||
     !currentTok ||
     currentCfg.origin !== expected.origin ||
-    currentTok.clientId !== expected.clientId
+    currentTok.clientId !== expected.clientId ||
+    (currentTok.origin !== undefined && currentTok.origin !== expected.origin)
   ) {
     return "missing";
   }
@@ -252,6 +253,14 @@ export async function flushScreenSpoolOnce(
     purgeScreenSpool(root);
     return "disabled";
   }
+  const initialTok = readSatelliteToken(root);
+  if (
+    !initialTok ||
+    (initialTok.origin !== undefined && initialTok.origin !== cfg.origin)
+  ) {
+    return "reauth_required";
+  }
+  const expected = { clientId: initialTok.clientId, origin: cfg.origin };
   let pending = readPendingScreenBatch(root);
   if (pending?.origin !== undefined && pending.origin !== cfg.origin) {
     // Drop cross-host pending batch rather than sending another host's queued text.
@@ -276,7 +285,7 @@ export async function flushScreenSpoolOnce(
       headers: { "content-type": "application/json" },
       method: "POST",
     },
-    { ...opts, collector: "screenWords" }
+    { ...opts, collector: "screenWords", expected }
   );
   if (res.state === "disabled") {
     purgeScreenSpool(root);
@@ -634,24 +643,57 @@ export async function runSatelliteLoop(
   const nowOf = opts.now ?? clock;
   let remoteScreenEnabled = false;
   let excludedApps: string[] = [];
+  let activePairingKey = "";
   let backoffMs = FLUSH_BASE_MS;
 
+  const pairingKeyNow = () => {
+    const c = readSatelliteConfig(root);
+    const t = readSatelliteToken(root);
+    if (!c || !t || (t.origin !== undefined && t.origin !== c.origin)) {
+      return "";
+    }
+    return `${c.origin}|${t.clientId}`;
+  };
+
+  const resetIfPairingChanged = () => {
+    const key = pairingKeyNow();
+    if (key !== activePairingKey) {
+      remoteScreenEnabled = false;
+      excludedApps = [];
+      activePairingKey = key;
+    }
+  };
+
   const refreshConfig = async () => {
+    resetIfPairingChanged();
+    const keyBefore = activePairingKey;
     const res = await fetchSatelliteConfig(opts);
-    if (res.state === "ok") {
+    if (
+      res.state === "ok" &&
+      pairingKeyNow() === keyBefore &&
+      keyBefore !== ""
+    ) {
       remoteScreenEnabled = res.config.screen.enabled;
       excludedApps = res.config.screen.excludedApps;
       return "ok" as const;
+    }
+    if (pairingKeyNow() !== keyBefore) {
+      resetIfPairingChanged();
     }
     return res.state;
   };
 
   await refreshConfig();
 
-  const isScreenActiveNow = () =>
-    remoteScreenEnabled &&
-    readSatelliteConfig(root)?.collectors.screenWords === true &&
-    readSatelliteToken(root)?.status === "ok";
+  const isScreenActiveNow = () => {
+    resetIfPairingChanged();
+    return (
+      activePairingKey !== "" &&
+      remoteScreenEnabled &&
+      readSatelliteConfig(root)?.collectors.screenWords === true &&
+      readSatelliteToken(root)?.status === "ok"
+    );
+  };
 
   const screenTask = screenWords({
     excluded: () => excludedApps,

@@ -45,6 +45,7 @@ export const SatelliteToken = z
     accessToken: z.string().min(1),
     clientId: z.string().min(1),
     expiresAt: z.number().int(),
+    origin: z.url({ protocol: /^https$/ }).optional(),
     refreshToken: z.string().min(1),
     status: z.enum(["ok", "reauth_required"]).default("ok"),
   })
@@ -100,6 +101,7 @@ export function readSatelliteConfig(
 
 function purgeCrossHostSyncState(root: string): void {
   const p = satellitePaths(root);
+  rmSync(p.token, { force: true });
   rmSync(p.screenSpool, { force: true });
   rmSync(p.pendingScreenBatch, { force: true });
   rmSync(p.seq, { force: true });
@@ -362,6 +364,10 @@ export async function ensureValidAccessToken({
   if (!(cfg && tok)) {
     return { state: "missing" };
   }
+  if (tok.origin !== undefined && tok.origin !== cfg.origin) {
+    // Reject cross-host credential mismatch before any cached-token use or refresh request.
+    return { state: "missing" };
+  }
   if (tok.status === "reauth_required") {
     return { state: "reauth_required" };
   }
@@ -392,10 +398,16 @@ export async function ensureValidAccessToken({
     await res.json().catch(() => null)
   );
   const json = parsedJson.success ? parsedJson.data : null;
-  // Revalidate that pairing still exists and belongs to the same client before mutating local token state.
+  // Revalidate that pairing still exists and belongs to the same origin + client before mutating local token state.
   const latestCfg = readSatelliteConfig(root);
   const latestTok = readSatelliteToken(root);
-  if (!latestCfg || !latestTok || latestTok.clientId !== tok.clientId) {
+  if (
+    !latestCfg ||
+    !latestTok ||
+    latestCfg.origin !== cfg.origin ||
+    latestTok.clientId !== tok.clientId ||
+    (latestTok.origin !== undefined && latestTok.origin !== cfg.origin)
+  ) {
     return { state: "missing" };
   }
   if (!res.ok) {
@@ -423,6 +435,7 @@ export async function ensureValidAccessToken({
     accessToken: json.access_token,
     clientId: tok.clientId,
     expiresAt: nowMs + json.expires_in * 1000,
+    origin: tok.origin ?? cfg.origin,
     refreshToken: json.refresh_token,
     status: "ok",
   };

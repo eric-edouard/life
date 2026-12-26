@@ -52,6 +52,7 @@ import { flushScreenSpoolOnce, syncPhotosPass } from "./satellite-runner";
 import type { SatelliteFetch } from "./satellite-store";
 import {
   appendScreenSpool,
+  commitPhotoSyncBatch,
   ensureValidAccessToken,
   purgeSatelliteAuthAndSpool,
   readNextScreenSeq,
@@ -1614,11 +1615,25 @@ if (out !== "ok") throw new Error("expected ok");
         accessToken: "tok-a",
         clientId: "c-a",
         expiresAt: Date.now() + 3_600_000,
+        origin: hostA,
         refreshToken: "ref-a",
         status: "ok",
       },
       rPhotoSwitch
     );
+    // Seed an existing synced photo hash for host A to prove cross-host re-pairing purges it.
+    commitPhotoSyncBatch(
+      [
+        {
+          at: "2026-12-20T10:00:00.000Z",
+          contentHash: "hash-a",
+          uuid: "SEED_A",
+        },
+      ],
+      [],
+      rPhotoSwitch
+    );
+    expect(readSyncedPhotoHashes(rPhotoSwitch).has("SEED_A")).toBe(true);
     let hostBPhotoPosts = 0;
     const switchRes = await syncPhotosPass({
       describe: () => {
@@ -1682,5 +1697,54 @@ if (out !== "ok") throw new Error("expected ok");
     expect(switchRes.state).toBe("reauth_required");
     expect(hostBPhotoPosts).toBe(0);
     expect(readSyncedPhotoHashes(rPhotoSwitch).size).toBe(0);
+
+    // 7. Interrupted cross-host pairing: mismatched token.origin vs config.origin never sends A's refresh token to B,
+    // and switching config from host A -> host B immediately deletes host A's token.
+    const rInterrupt = makeTmp("sat-interrupted-pair");
+    writeSatelliteConfig(
+      { collectors: { photos: true, screenWords: true }, origin: hostA },
+      rInterrupt
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "tok-a",
+        clientId: "c-a",
+        expiresAt: 0,
+        origin: hostA,
+        refreshToken: "ref-a",
+        status: "ok",
+      },
+      rInterrupt
+    );
+    // Switching config to host B purges host A's token immediately before host B's token is written.
+    writeSatelliteConfig(
+      { collectors: { photos: true, screenWords: true }, origin: hostB },
+      rInterrupt
+    );
+    expect(readSatelliteToken(rInterrupt)).toBeUndefined();
+
+    // Even if a stale host-A token file is observed alongside host-B config, refresh refuses with 0 HTTP calls.
+    writeSatelliteToken(
+      {
+        accessToken: "tok-a",
+        clientId: "c-a",
+        expiresAt: 0,
+        origin: hostA,
+        refreshToken: "ref-a",
+        status: "ok",
+      },
+      rInterrupt
+    );
+    let leakedRefreshCalls = 0;
+    const mismatchTok = await ensureValidAccessToken({
+      fetchFn: () => {
+        leakedRefreshCalls += 1;
+        return Promise.resolve(Response.json({}));
+      },
+      forceRefresh: true,
+      root: rInterrupt,
+    });
+    expect(mismatchTok.state).toBe("missing");
+    expect(leakedRefreshCalls).toBe(0);
   });
 });

@@ -156,6 +156,7 @@ async function pairSatellite(
       accessToken: tok.access_token,
       clientId: reg.client_id,
       expiresAt: clock().getTime() + tok.expires_in * 1000,
+      origin: base,
       refreshToken: tok.refresh_token,
       status: "ok",
     },
