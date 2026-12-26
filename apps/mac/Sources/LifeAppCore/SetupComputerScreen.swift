@@ -57,19 +57,31 @@ extension Setup {
         return screenUse.parts.first { !isAllowed($0) && !screenAsked.contains($0) }
     }
 
-    /// The cream answer; none while macOS still keeps the screen he was asked for.
+    /// The first missing permission for the current screen use (when opened from Settings), so the view can link to its
+    /// row on the unified Permissions page instead of presenting an inline permission wall.
+    public var missingScreenPermission: PermissionID? {
+        guard !screenAccess.isEmpty else { return nil }
+        for part in screenUse.parts where !isAllowed(part) {
+            switch part {
+            case .screen: return .screenRecording
+            case .microphone: return .microphone
+            case .control: return .accessibility
+            }
+        }
+        return nil
+    }
+
+    /// The cream answer: one-press choice per screen use (no inline permission walls).
     public var screenAnswer: String? {
-        if refusedPart == .screen { return nil }
         if isSavingScreen { return "Saving…" }
         if screenSaveFailed { return "Try again" }
-        if let nextPart { return nextPart.answer }
         guard isOn(screenUse) || saidYesToUse else { return ScreenPart.screen.answer }
         return isScreenAlone && screenAt == screenUses.count - 1 ? "Done" : "Continue"
     }
 
     /// "Not now", while this use is still his to turn on.
     public var canLeaveScreenOff: Bool {
-        refusedPart == .screen || nextPart != nil || !(isOn(screenUse) || saidYesToUse) || screenSaveFailed
+        !(isOn(screenUse) || saidYesToUse) || screenSaveFailed
     }
 
     /// Opened from his settings on a Mac already set up: the page alone, which ends where it began.
@@ -119,15 +131,9 @@ extension Setup {
         }
     }
 
-    /// The cream answer: ask what this use still misses, else turn it on and show the next one.
+    /// The cream answer: one press turns this use on and moves to the next (permissions are handled on PermissionsStep).
     public func answerScreen() async {
         guard !isSavingScreen else { return }
-        if screenAccess.isEmpty { await readScreenAccess() }
-        if let nextPart {
-            await ask(nextPart)
-            return
-        }
-        guard refusedPart != .screen else { return }
         if !isOn(screenUse) { guard await save(true) else { return } }
         showNextUse()
     }

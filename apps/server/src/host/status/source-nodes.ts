@@ -264,6 +264,14 @@ function googleStateOf({ isHeld, r }: One): State | undefined {
 function waitingStateOf(one: One): State {
   const { i, isHeld, r, s } = one;
   if (i.storeAbsent === true) {
+    if (s.kind === "mail") {
+      return {
+        action: null,
+        health: "off",
+        line: "Open Mail once",
+        status: "Open Mail once so Life can read it.",
+      };
+    }
     return {
       action: null,
       health: "off",

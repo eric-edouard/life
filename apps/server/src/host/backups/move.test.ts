@@ -1426,4 +1426,85 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
   test("OWNER_WRITES still refuses registered agent execution of move prepare, resume, and restore", () => {
     expect(OWNER_WRITES.move).toEqual(["prepare", "resume", "restore"]);
   });
+
+  test("prepareMove triggers notifyPhoneHostMoving before stopping helpers and still succeeds if push fails", async () => {
+    const machineDir = makeTemp("life-move-notify-machine-");
+    const repoDir = makeTemp("life-move-notify-repo-");
+    const voiceDir = makeTemp("life-move-notify-voice-");
+    const stateDir = makeTemp("life-move-notify-state-");
+    const memoryLockPath = join(
+      makeTemp("life-move-notify-lock-"),
+      "memory.lock"
+    );
+
+    const events: string[] = [];
+    const okResult = await prepareMove({
+      backup: () =>
+        Promise.resolve({
+          at: "2026-12-26T12:00:00.000Z",
+          snapshotId: "snap-life-1",
+          state: "ok",
+        }),
+      isBackupReady: () => Promise.resolve(true),
+      machineDir,
+      memoryLockPath,
+      notifyPhoneHostMoving: () => {
+        events.push("notify");
+        return Promise.resolve(true);
+      },
+      platform: "darwin",
+      readBackupTarget: () =>
+        Promise.resolve({ password: "pw", repository: repoDir }),
+      stateDir,
+      stopHelpers: () => {
+        events.push("stopHelpers");
+        return Promise.resolve();
+      },
+      voicePaths: {
+        helpers: voiceDir,
+        resources: voiceDir,
+        serverEnv: join(voiceDir, "server.env"),
+        support: voiceDir,
+      },
+    });
+    expect(okResult.lifeSnapshotId).toBe("snap-life-1");
+    expect(events).toEqual(["notify", "stopHelpers"]);
+    expect(isMoveParked(machineDir)).toBe(true);
+    expect(readActiveHostLease(repoDir)?.state).toBe("parked");
+
+    // A failing push notification must never abort or roll back prepareMove.
+    const machineDir2 = makeTemp("life-move-notify-fail-machine-");
+    const repoDir2 = makeTemp("life-move-notify-fail-repo-");
+    let failedPushCalled = false;
+    const failResult = await prepareMove({
+      backup: () =>
+        Promise.resolve({
+          at: "2026-12-26T12:00:00.000Z",
+          snapshotId: "snap-life-2",
+          state: "ok",
+        }),
+      isBackupReady: () => Promise.resolve(true),
+      machineDir: machineDir2,
+      memoryLockPath,
+      notifyPhoneHostMoving: () => {
+        failedPushCalled = true;
+        return Promise.reject(new Error("push relay unreachable"));
+      },
+      platform: "darwin",
+      readBackupTarget: () =>
+        Promise.resolve({ password: "pw", repository: repoDir2 }),
+      stateDir,
+      stopHelpers: () => Promise.resolve(),
+      voicePaths: {
+        helpers: voiceDir,
+        resources: voiceDir,
+        serverEnv: join(voiceDir, "server.env"),
+        support: voiceDir,
+      },
+    });
+    expect(failedPushCalled).toBe(true);
+    expect(failResult.lifeSnapshotId).toBe("snap-life-2");
+    expect(isMoveParked(machineDir2)).toBe(true);
+    expect(readActiveHostLease(repoDir2)?.state).toBe("parked");
+  });
 });

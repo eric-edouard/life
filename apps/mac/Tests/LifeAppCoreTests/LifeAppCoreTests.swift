@@ -214,20 +214,18 @@ private actor Gateway {
 
 @Test func theStepShownIsTheOneReachedOrTheNextStillUnanswered() throws {
     let firstRun = SetupStep.firstRun(try setupCatalog())
-    let afterFDA = firstRun.filter { $0 != .fullDiskAccess }
-    // Required Full Disk Access cannot be bypassed while still unanswered in `live`.
-    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, explicit: .ai, live: firstRun) == .fullDiskAccess)
-    #expect(SetupStep.shown(reached: .address, firstRun: firstRun, live: firstRun) == .fullDiskAccess)
+    let afterPermissions = firstRun.filter { $0 != .permissions }
+    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, explicit: .ai, live: firstRun) == .ai)
     #expect(SetupStep.shown(reached: .computer, firstRun: firstRun, live: firstRun) == .computer)
-    // Once Full Disk Access is granted, navigation follows reached or next unanswered step.
-    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: afterFDA) == .ai)
-    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: afterFDA.filter { $0 != .ai }) == .pair)
+    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: afterPermissions) == .ai)
+    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: afterPermissions.filter { $0 != .ai }) == .pair)
     #expect(SetupStep.shown(reached: .backup, firstRun: firstRun, live: [.computer, .sources]) == .computer)
     #expect(SetupStep.shown(reached: .you, firstRun: firstRun, live: []) == .pair)
     // An obsolete saved step outside `firstRun` (such as `.address` or `.power`) falls back cleanly.
-    #expect(SetupStep.shown(reached: .address, firstRun: firstRun, live: afterFDA) == .computer)
+    #expect(SetupStep.shown(reached: .address, firstRun: firstRun, live: afterPermissions) == .computer)
     #expect(SetupStep.shown(reached: .power, firstRun: firstRun, live: [.pair, .backup]) == .pair)
-    // The catalog decides which steps a link opens: setup's first two never do.
+    // The catalog decides which steps a link opens: `permissions` opens from outside, `computer` never does.
+    #expect(SetupStep.opened("permissions", try setupCatalog()) == .permissions)
     #expect(SetupStep.opened("pair", try setupCatalog()) == .pair)
     #expect(SetupStep.opened("address", try setupCatalog()) == .address)
     #expect(SetupStep.opened("computer", try setupCatalog()) == nil)

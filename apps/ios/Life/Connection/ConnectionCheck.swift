@@ -92,7 +92,8 @@ enum ConnectionCheck {
     /// What a pairing that failed says, and whether it was the link itself that failed (its first line, not the server refusing it).
     static func failure(_ error: any Error) -> (reason: String, isLink: Bool) {
         switch error {
-        case MCPError.wrongCode: ("This link has expired. Make a new one on your computer.", true)
+        case MCPError.wrongCode:
+            ("This code has expired. On your computer, open Life and click Pair an app for a fresh code.", true)
         case is MacDidNotPairThisPhone:
             ("Your computer did not pair this phone. Make a new link on your computer.", false)
         case ServerClient.ClientError.server(401, _, _):

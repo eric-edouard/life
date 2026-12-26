@@ -133,8 +133,6 @@ internal struct OverviewWindowTests {
     @Test("overview-bridge-dispatch: routes native setup, permissions, sign-in, retry, and surface messages")
     internal func bridgeDispatchesNativeActions() async throws {
         var shownStep: String?
-        var openedURL: URL?
-        var helperArgs: [[String]] = []
         var signedInNetwork: String?
         var retriedPart: String?
         var surfaces: [String] = []
@@ -142,11 +140,8 @@ internal struct OverviewWindowTests {
         let bridge = OverviewWebBridge(
             actions: OverviewNativeActions(
                 showSetup: { shownStep = $0 },
-                openExternal: { openedURL = $0 },
-                runHelper: { args in
-                    helperArgs.append(args)
-                    return Helper.CommandResult(code: 0, out: "", err: "")
-                },
+                openExternal: { _ in },
+                runHelper: { _ in Helper.CommandResult(code: 0, out: "", err: "") },
                 signIn: { network, _, _, done in
                     signedInNetwork = network
                     done()
@@ -161,12 +156,10 @@ internal struct OverviewWindowTests {
         #expect(shownStep == "backup")
 
         bridge.handleMessage(["kind": "permission", "permission": "full_disk_access"])
-        #expect(openedURL?.absoluteString.contains("Privacy_AllFiles") == true)
+        #expect(shownStep == "permissions?row=full_disk_access")
 
         bridge.handleMessage(["kind": "permission", "permission": "screen_recording"])
-        await FakeOverview.eventually("screen_recording asks helper") {
-            helperArgs.contains(["computer-screen", "ask", "screen_recording"])
-        }
+        #expect(shownStep == "permissions?row=screen_recording")
 
         bridge.handleMessage(["kind": "sign_in", "network": "whatsapp", "title": "WhatsApp"])
         #expect(signedInNetwork == "whatsapp")

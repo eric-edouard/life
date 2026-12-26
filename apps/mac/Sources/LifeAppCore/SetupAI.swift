@@ -250,11 +250,6 @@ extension Setup {
     /// operation runs changes nothing, since concurrent commands would race for the same settings or services.
     public func pick(_ pick: AIPick) async {
         guard !isAIBusy, agentSignIn == nil else { return }
-        if supervisor.info?.started != true, !fullDiskAccess {
-            explicit = nil
-            keep(.fullDiskAccess)
-            return
-        }
         if supervisor.info?.started != true, !hasMatchingIdentityConfirmation {
             explicit = nil
             keep(.you)
@@ -285,7 +280,7 @@ extension Setup {
     public var aiCommand: [String]? {
         guard let ai else { return nil }
         if supervisor.info?.started == true { return ["ai", ai.rawValue] }
-        guard fullDiskAccess, hasMatchingIdentityConfirmation, let identity = confirmedIdentity, let memoryLanguage
+        guard hasMatchingIdentityConfirmation, let identity = confirmedIdentity, let memoryLanguage
         else { return nil }
         guard !identity.name.isEmpty, !hasInvalidPhone else { return nil }
         let phoneArgs =

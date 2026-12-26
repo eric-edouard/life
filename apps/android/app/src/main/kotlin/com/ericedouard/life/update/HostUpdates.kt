@@ -27,6 +27,8 @@ class HostUpdates(
     private val phoneOffer: () -> String?,
     private val now: () -> Long = System::currentTimeMillis,
     private val pause: suspend (Long) -> Unit = { delay(it) },
+    /** Notified whenever the paired computer responds with its `Life-Host-Moving` header (non-null while parked, null when active). */
+    private val onHostMovingStatus: (String, String?) -> Unit = { _, _ -> },
     /** One exchange with the computer of that pairing: a read, or his answer. */
     private val exchange: suspend (String, String?) -> HostUpdateReply,
 ) {
@@ -181,8 +183,14 @@ class HostUpdates(
         val reply = ask(pairing, null)
         if (began != turn || this.pairing() != pairing) return
         fit = when (reply) {
-            is HostUpdateReply.Status -> reply.fit
-            is HostUpdateReply.Inactive -> reply.fit
+            is HostUpdateReply.Status -> {
+                onHostMovingStatus(pairing, reply.hostMovingSince)
+                reply.fit
+            }
+            is HostUpdateReply.Inactive -> {
+                onHostMovingStatus(pairing, reply.hostMovingSince)
+                reply.fit
+            }
             else -> null
         }
         isRefused = reply is HostUpdateReply.Unavailable

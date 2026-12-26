@@ -40,12 +40,14 @@ import {
   zoneNow,
 } from "../../memory/time/zone-store";
 import { appHere, listening, SOURCES } from "../../memory/units/sources";
-import { providerOf, readEngine } from "../../models/llm";
+import { isAgentCliInstalled, providerOf, readEngine } from "../../models/llm";
 import { archiveDb } from "../../sources/archive/archived";
 import type { Descriptor, Holding } from "../../sources/shared/contract";
+import { checks as readTodoChecks } from "../../todo-list/backend";
 import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import type { Overview } from "../../wire/overview";
+import { readOrCreateHostId } from "../backups/move-lease";
 import {
   latestBridgeChecks,
   onBridgeChecksForgotten,
@@ -58,6 +60,7 @@ import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import {
   holdingCacheOf,
+  type Integration,
   integrationsNow,
   isPendantPaired,
   readEngineCheckFor,
@@ -69,16 +72,28 @@ import {
 import { readWaitingCount } from "../open-requests/open-requests";
 import { hostPlatform } from "../platform/host-platform";
 import { isHeldByLife } from "../platform/never-sleep";
-import { installedToolHealth } from "../platform/project-tools";
-import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
+import {
+  installedBrowserConnection,
+  installedToolHealth,
+} from "../platform/project-tools";
+import {
+  type AIAccountsOverview,
+  readAIAccountsOverview,
+} from "../settings/ai-accounts-overview";
 import { factWithin, WAIT_MS } from "./fact-within";
 import { readItemsIn } from "./host-activity";
 import { readPhoneStatuses, watcherStateOf } from "./life";
-import type { AgentsRead, MemoryRead } from "./life-nodes";
+import type {
+  AgentsRead,
+  HelpersRead,
+  MemoryRead,
+  UnreadyAgent,
+} from "./life-nodes";
 import {
   agentsNodeOf,
   aiNodeOf,
   backupNodeOf,
+  helperNodesOf,
   isNewMemory,
   memoryNodeOf,
   phoneNodeOf,
@@ -307,6 +322,12 @@ function nightsOf(
   tick: ReturnType<typeof scheduleAt>
 ): NonNullable<MemoryRead["nights"]> {
   return {
+    ...(night?.deliveryError !== undefined
+      ? { deliveryError: night.deliveryError }
+      : {}),
+    ...(night?.deliveryFailedAt !== undefined
+      ? { deliveryFailedAt: night.deliveryFailedAt }
+      : {}),
     failedAt:
       night?.status === "failed" ? (night.failedAt ?? night.lastAt) : null,
     nextAt: nextNight(tick, night).earliest,
@@ -338,6 +359,7 @@ async function readJobs() {
     isVoiceRead:
       health?.consecutiveErrors === 0 &&
       isWatcherPolling(health, now.getTime()),
+    ...(health?.lastOkAt !== undefined && { lastCaptureAt: health.lastOkAt }),
     nights: readNights(tick),
     phones: await readPhoneStatuses(),
     watcher: watcherOf(
@@ -526,8 +548,10 @@ export const OVERVIEW_READS = {
   people: async () => (await readPeople()).truth.people.length,
   spending: () => readPaidThisMonth(),
   today: readToday,
+  todoChecks: () => (isOn("todoList") ? readTodoChecks() : Promise.resolve([])),
   // The number on his phone's badge.
   waiting: readWaitingCount,
+  browser: installedBrowserConnection,
   tools: installedToolHealth,
   work: readAgentWork,
 };
@@ -618,7 +642,9 @@ export function createOverview(
     ),
     spending: factWithin("spending", reads.spending, kept(MIN, 10 * MIN)),
     today: factWithin("today", reads.today, kept(30 * S)),
+    todoChecks: factWithin("todo list", reads.todoChecks, kept(MIN)),
     waiting: factWithin("waiting", reads.waiting, kept(15 * S)),
+    browser: factWithin("browser", reads.browser, kept(MIN, 0)),
     tools: factWithin("agent tools", reads.tools, kept(MIN, 0)),
     work: factWithin("work", reads.work, kept(15 * S)),
     web: factWithin("web address", readWebAddress, kept(5 * S)),
@@ -652,6 +678,8 @@ export function createOverview(
       unreadLanguage,
       spending,
       today,
+      todoChecks,
+      browser,
       tools,
       work,
       web,
@@ -676,6 +704,8 @@ export function createOverview(
       facts.unreadLanguage(),
       facts.spending(),
       facts.today(),
+      facts.todoChecks(),
+      facts.browser(),
       facts.tools(),
       facts.work(),
       facts.web(),
@@ -695,6 +725,9 @@ export function createOverview(
     const { integration, label } = providerOf(engine);
     const memoryRead: MemoryRead = {
       ...(changes && { changes }),
+      ...(jobs?.lastCaptureAt !== undefined && {
+        lastCaptureAt: jobs.lastCaptureAt,
+      }),
       now,
       ...(people !== undefined && { people }),
       ...(jobs?.nights && { nights: jobs.nights }),
@@ -755,15 +788,38 @@ export function createOverview(
           .map((s) => s.name)
       )
     );
+    const unreadyAgent =
+      work?.state === "on"
+        ? unreadyAgentOf(accounts, isAgentCliInstalled)
+        : undefined;
+    const paymentsIntegration = integrations?.find((i) => i.id === "payments");
+    const helperNodes = helperNodesOf({
+      payments: paymentsHelperOf(paymentsIntegration),
+      todoList: !isOn("todoList")
+        ? { state: "off" }
+        : todoChecks === undefined
+          ? { state: "unknown" }
+          : todoChecks.length > 0
+            ? {
+                ...(saved.todoList?.backend === "reminders"
+                  ? { helper: "remctl" }
+                  : {}),
+                state: "broken",
+              }
+            : { state: "ok" },
+    });
     const life = [
       memoryNodeOf(memoryRead),
       agentsNodeOf({
+        browserConnection: browser ?? "unknown",
+        ...(unreadyAgent !== undefined && { unreadyAgent }),
         tools: tools ?? "unknown",
         ...(agentAI !== undefined && work?.state === "on" && { agentAI }),
         now,
         ...(waiting !== undefined && { waiting }),
         ...(work && { work }),
       }),
+      ...helperNodes,
       phoneNodeOf({
         ...(paired && {
           isPaired: paired.hasPhone,
@@ -802,6 +858,7 @@ export function createOverview(
       }),
       backupNodeOf({
         ...(backup && { backup }),
+        hostId: readOrCreateHostId(),
         isPaused: saved.backup !== undefined && !isBackupOn(saved),
         now,
       }),
@@ -900,5 +957,53 @@ export function createOverview(
       ...nodes,
       observedAt: now.toISOString(),
     };
+  };
+}
+
+/** Attributes an unready agent/Ask Life provider from structured readiness state and distinguishes missing CLI from unsigned-in/unready. */
+export function unreadyAgentOf(
+  accounts: AIAccountsOverview | undefined,
+  isCliInstalled: (instanceId: string | undefined) => boolean
+): UnreadyAgent | undefined {
+  if (accounts === undefined) {
+    return undefined;
+  }
+  const agentsUnready = accounts.agents.isUnready === true;
+  const askLifeUnready = accounts.askLife.isUnready === true;
+  if (!agentsUnready && !askLifeUnready) {
+    return undefined;
+  }
+  const primary = agentsUnready ? accounts.agents : accounts.askLife;
+  const scope: UnreadyAgent["scope"] =
+    agentsUnready && askLifeUnready
+      ? "both"
+      : agentsUnready
+        ? "agents"
+        : "ask_life";
+  const kind = isCliInstalled(primary.instanceId) ? "not_ready" : "missing_cli";
+  return { kind, provider: primary.effective, scope };
+}
+
+/** Emits `helper: "money"` only when the `money` binary itself failed; bank consent/sync errors keep their real `why`. */
+export function paymentsHelperOf(
+  paymentsIntegration: Integration | undefined
+): NonNullable<HelpersRead["payments"]> {
+  if (
+    paymentsIntegration === undefined ||
+    paymentsIntegration.state === "off"
+  ) {
+    return { state: "off" };
+  }
+  if (paymentsIntegration.state !== "broken") {
+    return { state: "ok" };
+  }
+  if (paymentsIntegration.isHelperUnavailable === true) {
+    return { helper: "money", state: "broken" };
+  }
+  return {
+    state: "broken",
+    ...(paymentsIntegration.why !== undefined && {
+      why: paymentsIntegration.why,
+    }),
   };
 }

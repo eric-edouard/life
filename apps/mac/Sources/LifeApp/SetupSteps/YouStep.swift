@@ -87,17 +87,6 @@ struct YouStep: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if setup.supervisor.loginItemNeedsApproval {
-                Part(at: 5) {
-                    Tile {
-                        Text("Open Life when you log in so it starts after a restart.")
-                            .font(Brand.sans(Brand.TextSize.line))
-                            .foregroundStyle(Brand.flag)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Chip(words: "Open Login Items") { setup.supervisor.onOpenLoginItems?() }
-                    }
-                }
-            }
         }
     }
 }

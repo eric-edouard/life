@@ -90,7 +90,7 @@
     "farAnswers": ["Read 3 months", "Read the last year", "Read everything"],
     "firstRunPages": [
       "computer",
-      "full_disk_access",
+      "permissions",
       "computer_screen",
       "unlock",
       "you",
@@ -220,6 +220,7 @@
       "messaging",
       "move",
       "pair",
+      "permissions",
       "power",
       "sources",
       "unlock",

@@ -31,38 +31,24 @@ internal struct SetupComputerScreenRenderedUITests {
         }
     }
 
-    @Test("rendered-computer-screen: each use, macOS asked, the microphone refused, everything on")
+    @Test("rendered-computer-screen: one-press choices with no inline permission walls, and missing permission link")
     internal func everyState() async throws {
         let mac: MadeUpMac = .init()
+        mac.access = ["screen_recording": "done", "microphone": "done", "accessibility": "done"]
         let page: Page = try .init(
             info: ["started": false, "fullDiskAccess": true], step: .computerScreen, run: { mac.answer($0) })
         defer { page.close() }
         await page.show { page.says("Find anything you saw") }
         #expect(page.says("Password managers are never read.") && !page.says("Remember your calls"))
         #expect(page.button("Turn it on") != nil && page.button("Not now") != nil && page.button("Open again") == nil)
-        try await page.capture("mac-computer-screen-1-find")
 
-        await page.setup.answerScreen()
-        await page.settle { page.says("Turn on Life in the list") }
-        #expect(page.button("Open again") != nil && page.button("Not now") != nil && page.button("Turn it on") == nil)
-        try await page.capture("mac-computer-screen-2-macos-asks")
-
-        mac.access["screen_recording"] = "done"
-        await page.setup.refresh()
         await page.setup.answerScreen()
         await page.settle { page.says("Remember your calls") }
-        #expect(page.button("Allow microphone") != nil && page.says("Telling them is up to you."))
-        try await page.capture("mac-computer-screen-3-calls")
-
-        await page.setup.answerScreen()
-        await page.settle { page.says("The microphone is off for Life") }
-        #expect(page.button("Open again") != nil && page.button("Continue") != nil && page.button("Not now") == nil)
-        try await page.capture("mac-computer-screen-4-microphone-refused")
+        #expect(page.button("Turn it on") != nil && page.says("Telling them is up to you."))
 
         await page.setup.answerScreen()
         await page.settle { page.says("Use this computer from your phone") }
-        #expect(page.button("Allow control") != nil && page.says("Only your phone can see your screen."))
-        try await page.capture("mac-computer-screen-5-phone")
+        #expect(page.button("Turn it on") != nil && page.says("Only your phone can see your screen."))
     }
 
     @Test("rendered-computer-screen-alone: from his settings on a Mac already set up, it ends where it began")

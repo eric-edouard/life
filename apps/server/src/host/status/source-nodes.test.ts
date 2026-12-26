@@ -519,6 +519,31 @@ test("overview map shows Pendant when paired, Calls when unpaired with listensTo
   expect(none).toEqual([]);
 });
 
+test("Mail store absent with FDA granted surfaces Open Mail once and never opens System Settings", () => {
+  const mailNode = nodeFor(
+    integration("mail", "waiting_on_user", {
+      requirements: [
+        { check: "full_disk_access", done: true, kind: "permission" },
+      ],
+      storeAbsent: true,
+      why: "Open Mail once",
+    })
+  );
+  expect(looks(mailNode)).toEqual(["off", "Open Mail once", null]);
+  expect(mailNode.status).toBe("Open Mail once so Life can read it.");
+  expect(mailNode.action).toBeNull();
+});
+
+test("Screen Time has its own distinct source node status separate from Remember the screen and Remember calls", () => {
+  const screenNode = nodeFor(integration("screen", "working"), {
+    screen: { devices: 2, ms: 90 * 60_000 },
+  });
+  expect(screenNode.id).toBe("screen");
+  expect(screenNode.name).toBe("Screen Time");
+  expect(screenNode.health).toBe("ok");
+  expect(screenNode.line).toBe("1 h 30 min");
+});
+
 test("bridged and WhatsApp archive copy failures stay broken behind a linked or checking bridge", () => {
   const igLinked = nodeFor(
     integration("instagram", "broken", {

@@ -1,5 +1,11 @@
 import { createActivity } from "./overview-activity.js";
-import { chip, clearUiFailure, h, reportUiFailure } from "./overview-draw.js";
+import {
+  chip,
+  clearUiFailure,
+  endNoticeFor,
+  h,
+  reportUiFailure,
+} from "./overview-draw.js";
 import { createMap } from "./overview-map.js";
 import { askFirst, controlOf, detailOf, importOf } from "./overview-panel.js";
 import {
@@ -46,22 +52,11 @@ const tellHost = (msg) => {
 
 /** Optional first-run closing notice handed off from Mac setup (`?end=connected` or `?end=pairLater`). */
 const initialEnd = new URLSearchParams(location.search).get("end");
-/** @type {{ detail: string, showLife: true, title: string } | undefined} */
-let endNotice =
-  initialEnd === "connected"
-    ? {
-        detail: "Life is running on this Mac. Go on with your iPhone.",
-        showLife: true,
-        title: "You’re connected",
-      }
-    : initialEnd === "pairLater"
-      ? {
-          detail:
-            "Life is running on this Mac, and your iPhone isn’t paired yet.",
-          showLife: true,
-          title: "Almost ready",
-        }
-      : undefined;
+/** @type {"connected" | "pairLater" | undefined} */
+let endNoticeKind =
+  initialEnd === "connected" || initialEnd === "pairLater"
+    ? initialEnd
+    : undefined;
 
 /** The local key: in the address the host opened, kept for this window alone. */
 const given = location.hash.slice(1).split("&")[0];
@@ -146,8 +141,8 @@ const nodeOf = (/** @type {string | undefined} */ id) =>
 
 /** What stands in the map's place while there is nothing to draw. */
 function noticeNow() {
-  if (endNotice) {
-    return endNotice;
+  if (endNoticeKind !== undefined) {
+    return endNoticeFor(endNoticeKind, overview);
   }
   const reopen = nativeHost
     ? "Choose Open Life in the menu bar."
@@ -225,7 +220,7 @@ function drawNow() {
                     {
                       class: "cream",
                       click: () => {
-                        endNotice = undefined;
+                        endNoticeKind = undefined;
                         draw();
                       },
                       type: "button",

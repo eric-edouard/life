@@ -41,6 +41,7 @@ import {
   saidKeySaved,
   startBackup,
 } from "./backup";
+import { readOrCreateHostId } from "./move-lease";
 
 afterAll(() => setSystemTime());
 
@@ -371,6 +372,7 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
       okAt: "2026-10-25T12:00:05.000Z",
       snapshot: "complete",
       verifiedAt: new Date(2026, 9, 25, 12).toISOString(),
+      verifiedHostId: readOrCreateHostId(),
       verifiedSnapshot: "complete-id",
     });
   } finally {

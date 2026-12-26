@@ -155,15 +155,13 @@ extension Setup {
         await readScreenAccess()
         explicit = nil
         moveMode = nil
-        if !fullDiskAccess {
-            // Fresh Mac after restore: `started` is now true so `isKnown(.fullDiskAccess)` skips it in `live`.
-            // Open `.fullDiskAccess` explicitly; `refresh()` clears `explicit` and advances once granted.
-            explicit = .fullDiskAccess
-            keep(.fullDiskAccess)
-        } else {
-            // Jump into existing onboarding after welcome — restored steps are skipped automatically (Pick #3 B).
-            jump(to: live.first { $0 != .computer } ?? .pair)
-        }
+        // Always open Permissions after a move restore commits, even when Full Disk Access is already on:
+        // grants stay per-Mac, denied rows open automatically, and opt-outs from backup are preserved.
+        permissionsMode = .move
+        host.defaults.set(true, forKey: Self.movePermissionsPending)
+        host.defaults.removeObject(forKey: Self.permissionsCompleted)
+        explicit = .permissions
+        keep(.permissions)
         return true
     }
 

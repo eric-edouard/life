@@ -182,6 +182,13 @@ public struct ForegroundNotificationRouter: Sendable {
                 context.isHostUpdatesVisible ? nil : makeToast(event, subjectKey: "hostUpdate", kind: .hostUpdate)
             return Decision(shouldPlaySystemSound: false, toast: toast, isDuplicate: false)
 
+        case .hostMove:
+            let dedupeKey = "hostMove:\(event.title)"
+            guard markIfNew(dedupeKey, now: now) else { return .duplicate }
+            return Decision(
+                shouldPlaySystemSound: false, toast: makeToast(event, subjectKey: "hostMove", kind: .hostUpdate),
+                isDuplicate: false)
+
         case .appointment(let pushId, _, _, _):
             let key = "appointment:\(pushId)"
             guard markIfNew(key, now: now) else { return .duplicate }

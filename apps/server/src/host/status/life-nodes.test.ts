@@ -7,6 +7,7 @@ import {
   agentsNodeOf,
   aiNodeOf,
   backupNodeOf,
+  helperNodesOf,
   memoryNodeOf,
   phoneNodeOf,
 } from "./life-nodes";
@@ -286,4 +287,158 @@ test("backup: checked is this snapshot's alone; late, failed, off, first and unr
   expect(node({ error: "open /Volumes/Sam/x: broke" }).status).not.toContain(
     "/"
   );
+});
+
+test("memory: nightly memory ok + email delivery failed reports both separately, and nightly failure shows previous success + last capture", () => {
+  const mailFail = memory({
+    nights: {
+      ...nights,
+      deliveryError: "RESEND_PERSONAL_API_KEY is not set",
+      deliveryFailedAt: ago(7),
+    },
+  });
+  expect(looks(mailFail)).toEqual(["broken", "Mail failed", "activity"]);
+  expect(mailFail.status).toContain("Memory is up to date");
+  expect(mailFail.status).toContain("email");
+  expect(mailFail.facts).toContainEqual({
+    label: "Report email",
+    value: "Failed",
+  });
+  expect(mailFail.facts.find((f) => f.label === "Full review")?.value).not.toBe(
+    "Not finished yet"
+  );
+
+  const failedWithCapture = memory({
+    lastCaptureAt: ago(1),
+    nights: { ...nights, failedAt: ago(6) },
+  });
+  expect(failedWithCapture.health).toBe("broken");
+  expect(
+    failedWithCapture.facts.find((f) => f.label === "Full review")?.value
+  ).not.toBe("Not finished yet");
+  expect(
+    failedWithCapture.facts.find((f) => f.label === "Last capture")?.value
+  ).toBeDefined();
+});
+
+test("agents: missing CLI executable, unsigned-in provider, and disconnected Chrome surface concrete non-permission causes", () => {
+  const onWork = { ended: [], state: "on" as const, today: 0, working: 0 };
+  const missingCli = agentsNodeOf({
+    now,
+    tools: "ok",
+    unreadyAgent: {
+      kind: "missing_cli",
+      provider: "Claude Code",
+      scope: "both",
+    },
+    work: onWork,
+  });
+  expect(looks(missingCli)).toEqual(["broken", "CLI missing", "page"]);
+  expect(missingCli.status).toContain("Claude Code");
+
+  const notReady = agentsNodeOf({
+    now,
+    tools: "ok",
+    unreadyAgent: {
+      kind: "not_ready",
+      provider: "Codex",
+      scope: "ask_life",
+    },
+    work: onWork,
+  });
+  expect(looks(notReady)).toEqual(["broken", "Not ready", "page"]);
+  expect(notReady.status).toContain("Codex");
+  expect(notReady.status).toContain("Ask Life");
+
+  const disconnected = agentsNodeOf({
+    browserConnection: "disconnected",
+    now,
+    tools: "ok",
+    work: onWork,
+  });
+  expect(looks(disconnected)).toEqual(["broken", "Connect Chrome", null]);
+  expect(disconnected.status).toContain("Chrome");
+  expect(disconnected.status).toContain("Playwriter");
+
+  const unchecked = agentsNodeOf({
+    browserConnection: "unknown",
+    now,
+    tools: "ok",
+    work: onWork,
+  });
+  expect(looks(unchecked)).toEqual(["unknown", "Not checked", null]);
+});
+
+test("backup: per-host verified timestamp never implies a pre-move backup from another host was verified here", () => {
+  const verifiedOnOldHost = backupNodeOf({
+    backup: {
+      isOn: true,
+      okAt: ago(6),
+      snapshot: "ab12",
+      verifiedAt: ago(6),
+      verifiedHostId: "host-old-mac",
+      verifiedSnapshot: "ab12ffff",
+    },
+    hostId: "host-new-mac",
+    now,
+  });
+  expect(looks(verifiedOnOldHost)).toEqual(["unknown", "Not verified", "page"]);
+  expect(verifiedOnOldHost.facts).toContainEqual({
+    label: "Verified here",
+    value: "Not yet",
+  });
+
+  const verifiedOnThisHost = backupNodeOf({
+    backup: {
+      isOn: true,
+      okAt: ago(6),
+      snapshot: "ab12",
+      verifiedAt: ago(5),
+      verifiedHostId: "host-new-mac",
+      verifiedSnapshot: "ab12ffff",
+    },
+    hostId: "host-new-mac",
+    now,
+  });
+  expect(verifiedOnThisHost.health).toBe("ok");
+  expect(verifiedOnThisHost.status).toBe("Backed up and checked");
+  expect(
+    verifiedOnThisHost.facts.find((f) => f.label === "Verified here")?.value
+  ).not.toBe("Not yet");
+
+  // Pre-move backup with okAt set but neither verifiedAt nor verifiedHostId must not report ok on this host.
+  const unverifiedPreMove = backupNodeOf({
+    backup: {
+      isOn: true,
+      okAt: ago(6),
+      snapshot: "ab12",
+    },
+    hostId: "host-new-mac",
+    now,
+  });
+  expect(looks(unverifiedPreMove)).toEqual(["unknown", "Not verified", "page"]);
+  expect(unverifiedPreMove.facts).toContainEqual({
+    label: "Verified here",
+    value: "Not yet",
+  });
+});
+
+test("helpers: missing remctl or money names the helper without blaming permissions, and ignores off/ok helpers", () => {
+  expect(
+    helperNodesOf({
+      payments: { state: "off" },
+      todoList: { state: "ok" },
+    })
+  ).toEqual([]);
+
+  const broken = helperNodesOf({
+    payments: { helper: "money", state: "broken" },
+    todoList: { helper: "remctl", state: "broken" },
+  });
+  expect(broken.map(looks)).toEqual([
+    ["broken", "No remctl", null],
+    ["broken", "No money", null],
+  ]);
+  expect(broken[0]?.status).toContain("remctl");
+  expect(broken[1]?.status).toContain("money");
 });

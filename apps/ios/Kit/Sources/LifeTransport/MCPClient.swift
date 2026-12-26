@@ -646,13 +646,14 @@ extension MCPClient {
             range: response.value(forHTTPHeaderField: "Life-Protocol"),
             pilot: response.value(forHTTPHeaderField: "Life-Pilot-Build"),
             installed: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+        let hostMovingSince = response.value(forHTTPHeaderField: "Life-Host-Moving")
         switch response.statusCode {
         case 200 where decision == nil && data.count <= 32768:
             let status: HostUpdate
             do {
                 status = try JSONDecoder().decode(HostUpdate.self, from: data)
             } catch {
-                if phone.isKnown { return .inactive(phone) }
+                if phone.isKnown { return .inactive(phone, hostMovingSince: hostMovingSince) }
                 throw URLError(.cannotParseResponse)
             }
             let version = /[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?/
@@ -660,8 +661,8 @@ extension MCPClient {
                 status.target.map({ $0.wholeMatch(of: version) != nil }) ?? true,
                 (status.notes?.count ?? 0) <= 2000
             else { throw URLError(.cannotParseResponse) }
-            return .status(status, phone)
-        case 204 where decision == nil: return .inactive(phone)
+            return .status(status, phone, hostMovingSince: hostMovingSince)
+        case 204 where decision == nil: return .inactive(phone, hostMovingSince: hostMovingSince)
         case 202 where decision != nil: return .received
         case 409 where decision != nil: return .stale
         case 403, 404: return .unavailable

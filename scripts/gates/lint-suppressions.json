@@ -1430,11 +1430,6 @@
       "count": 1
     }
   },
-  "apps/server/src/core/cli-env.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    }
-  },
   "apps/server/src/core/clock.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 3

@@ -12,8 +12,13 @@ import { ACCESS_CHECKS } from "../../wire/integration";
 // read, from the Mac's statuses as last read (`ACCESS_STATUSES`, written whole by host's `readAccessNow` through the
 // permissions helper: every grant is Life.app's), never stored on the card.
 
-/** A step as Life sees it: `done`, `missing` (not asked yet, or not on yet), or `refused` (he said no to its prompt). */
-export const AccessStatus = z.enum(["done", "missing", "refused"]);
+/** A step as Life sees it: `done`, `missing` (not asked yet, or not on yet), `refused` (he said no to its prompt), or `restricted` (managed Mac). */
+export const AccessStatus = z.enum([
+  "done",
+  "missing",
+  "refused",
+  "restricted",
+]);
 export type AccessStatus = z.infer<typeof AccessStatus>;
 
 /** The Mac's statuses as last read: each check but `disk_free`, which is the free space against its step's own `freeGb`. */

@@ -1,6 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { isFileAbsent } from "../../core/file-access";
 import { withoutMarks } from "../../core/fold-text";
 import { HOME } from "../../core/platform";
 import type { StoreShape } from "../../core/sqlite";
@@ -34,6 +35,29 @@ export function mailRoot(base = MAIL): string {
     throw new Error(`no Mail store under ${base}`);
   }
   return join(base, latest);
+}
+
+/** True only when Mail's store does not exist on disk (e.g. Mail was never opened), never on FDA refusal (`EPERM`/`EACCES`). */
+export function isMailStoreAbsent(base = MAIL): boolean {
+  if (isFileAbsent(base)) {
+    return true;
+  }
+  try {
+    const versions = readdirSync(base)
+      .filter((d) => VERSION_DIR.test(d))
+      .sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+    const latest = versions.at(-1);
+    return (
+      latest === undefined || isFileAbsent(mailIndexFileOf(join(base, latest)))
+    );
+  } catch (error) {
+    return (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "ENOENT"
+    );
+  }
 }
 
 export const MAIL_HOLDING_SHAPE: StoreShape = {

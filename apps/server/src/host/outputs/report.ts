@@ -431,7 +431,11 @@ export const reportKey = (run: string) => `nightly/${run}`;
  * `email.sent` line per new key, whichever way it went. A failed delivery is logged and returns null: it never changes
  * how the night ended, and the caller may try again.
  */
-export async function sendReport(id: string | string[], mail: Mail) {
+export async function sendReport(
+  id: string | string[],
+  mail: Mail,
+  onFailure?: (error: string) => void
+) {
   const keys = await unsent([id].flat());
   if (keys.length === 0) {
     return null;
@@ -446,10 +450,12 @@ export async function sendReport(id: string | string[], mail: Mail) {
     }
     return sentAs;
   } catch (e) {
+    const err = errorOf(e);
     log("run.error", {
-      ...errorOf(e),
+      ...err,
       step: `${EMAIL_STEP}${keys[0]?.split("/")[0]}`,
     });
+    onFailure?.(err.error);
     return null;
   }
 }

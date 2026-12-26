@@ -33,6 +33,10 @@ export const isOutOfTries = (used: number) => used >= MAX_ATTEMPTS;
 export interface JobState {
   attempts: number;
   date: string;
+  /** Report/alert delivery failure, kept separate from whether the night's memory work itself succeeded. */
+  deliveryError?: string;
+  deliveryFailedAt?: string;
+  deliveryOkAt?: string;
   /** When the last failed try ended: its wait counts from there, never from its start (a night may run for hours). */
   failedAt?: string;
   /** The instant the job's tick started, for comparing its date in the host's current zone. */
@@ -293,6 +297,15 @@ export function recordState(
   const state: JobState = {
     attempts: ok ? attempts : attempts + 1,
     date: tick.date,
+    ...(prev?.deliveryError !== undefined
+      ? { deliveryError: prev.deliveryError }
+      : {}),
+    ...(prev?.deliveryFailedAt !== undefined
+      ? { deliveryFailedAt: prev.deliveryFailedAt }
+      : {}),
+    ...(prev?.deliveryOkAt !== undefined
+      ? { deliveryOkAt: prev.deliveryOkAt }
+      : {}),
     failedAt: ok ? undefined : clock().toISOString(),
     lastAt: tick.now.toISOString(),
     okAt: ok ? clock().toISOString() : prev?.okAt,
@@ -300,4 +313,30 @@ export function recordState(
   };
   writeJson(stateFile(job), state);
   return state;
+}
+
+/** Records whether the nightly report/alert delivery succeeded, without altering whether memory itself succeeded. */
+export function recordNightlyDelivery(
+  tick: ScheduleTime,
+  result: { ok: true } | { ok: false; error: string }
+) {
+  const prev = readState(tick, "nightly");
+  if (!prev) {
+    return;
+  }
+  const nowIso = clock().toISOString();
+  const next: JobState = {
+    ...prev,
+    ...(result.ok
+      ? {
+          deliveryError: undefined,
+          deliveryFailedAt: undefined,
+          deliveryOkAt: nowIso,
+        }
+      : {
+          deliveryError: result.error,
+          deliveryFailedAt: nowIso,
+        }),
+  };
+  writeJson(stateFile("nightly"), next);
 }

@@ -382,3 +382,49 @@ test("live migration.json stage and step progress override coarse publisher stag
     rmSync(root, { force: true, recursive: true });
   }
 });
+
+test("exposes Life-Host-Moving header while parked even with updateChecks off, and clears once resumed", async () => {
+  const root = mkdtempSync(join(tmpdir(), "test-host-update-moving-"));
+  const dir = join(root, "host-update");
+  try {
+    let parkedAt: string | undefined = "2026-12-26T12:00:00.000Z";
+    const app = admittedPort(
+      hostUpdateRoutes({
+        android: () => undefined,
+        dir,
+        enabled: () => false,
+        now: () => realTime(),
+        paired: (id) => id === "phone",
+        parked: () =>
+          parkedAt === undefined
+            ? undefined
+            : {
+                hostId: "11111111-1111-4111-8111-111111111111",
+                parkedAt,
+                repository: "/tmp/restic",
+                version: 1,
+              },
+        pilot: () => undefined,
+      }),
+      verify
+    );
+
+    const parkedRes = await app.request("/host-update", {
+      headers: { authorization: "Bearer phone" },
+    });
+    expect(parkedRes.status).toBe(204);
+    expect(parkedRes.headers.get("Life-Protocol")).toBe("1-1");
+    expect(parkedRes.headers.get("Life-Host-Moving")).toBe(
+      "2026-12-26T12:00:00.000Z"
+    );
+
+    parkedAt = undefined;
+    const resumedRes = await app.request("/host-update", {
+      headers: { authorization: "Bearer phone" },
+    });
+    expect(resumedRes.status).toBe(204);
+    expect(resumedRes.headers.has("Life-Host-Moving")).toBe(false);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
