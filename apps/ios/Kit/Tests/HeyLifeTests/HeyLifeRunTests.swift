@@ -36,6 +36,7 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
     var checkedThrough: [Date] = []
     var enablesSpeculative = false
     var speculativeCheckedThrough: [Date] = []
+    var speculativeCancellations = 0
     /// The paired computer's answers on where his request ends, one a question (none left: no answer), and the lines
     /// each question held.
     var requestEnds: [Int?] = []
@@ -86,7 +87,12 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
                         return nil
                     }
                     await MainActor.run { speculativeCheckedThrough.append(through) }
-                    guard let text = await verify(Data(), t0, t0) else {
+                    let text = await withTaskCancellationHandler {
+                        await verify(Data(), t0, t0)
+                    } onCancel: {
+                        Task { @MainActor [self] in speculativeCancellations += 1 }
+                    }
+                    guard let text else {
                         onSkip("server_empty")
                         return nil
                     }
@@ -815,5 +821,66 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
         await world.page(at: 1, .init(repeating: silent, count: 10))
         #expect(world.checks == 0)
         #expect(world.asks.shown?.phase == .listening)
+    }
+
+    @Test func newWakeOnSameAskImmediatelyCancelsInFlightSpeculativeVerify() async {
+        let world = World()
+        world.enablesSpeculative = true
+        world.holdsCheck = true
+        world.wake(at: 0)
+        let firstAsk = world.asks.shown?.id
+        await world.page(at: 0, .init(repeating: loud, count: 10) + .init(repeating: silent, count: 6))
+        #expect(world.checks == 1)
+        #expect(world.speculativeCancellations == 0)
+
+        // Second wake joins the same ask before any new live audio page arrives -> cancels speculative task at once.
+        world.wake(at: 3.0)
+        await world.settle()
+        #expect(world.asks.shown?.id == firstAsk)
+        #expect(world.asks.shown?.wakes.count == 2)
+        #expect(world.speculativeCancellations == 1)
+        await world.release()
+        #expect(world.sent.isEmpty)
+    }
+
+    @Test func speculativeVerifiedWordsLeavesListeningOpenSoResumedSpeechAppendsPackets() async {
+        let live = HeyLifeLiveWords(every: .seconds(60))
+        let ask = UUID()
+        let wakeAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let oneSecond = Array(repeating: Data([0xF8, 0xFF, 0xFE]), count: 50)
+        func feed(at second: TimeInterval, pageIndex: UInt64) {
+            let received = wakeAt.addingTimeInterval(second)
+            let stamped = received.addingTimeInterval(-1.0)
+            live.observe(
+                packets: oneSecond,
+                deviceTimeMillis: Int64((stamped.timeIntervalSince1970 * 1000).rounded()),
+                receivedAt: received,
+                pageIndex: pageIndex)
+        }
+        live.follow(listening: ask, since: wakeAt, hear: { _, _, _, _ in .words("") }, words: { _ in })
+        feed(at: 1, pageIndex: 870)
+        feed(at: 2, pageIndex: 871)
+
+        var verifyCalls = 0
+        let spec = await live.speculativeVerifiedWords(
+            ask: ask, through: wakeAt.addingTimeInterval(2), within: .seconds(5),
+            verify: { _, _, _ in
+                await MainActor.run { verifyCalls += 1 }
+                return "Hey Life, call the bank"
+            })
+        #expect(spec?.text == "Hey Life, call the bank")
+        #expect(spec?.audioEnd == wakeAt.addingTimeInterval(2))
+
+        // Resumed speech arrives AFTER speculative verify: packets still append because isListening stayed true.
+        feed(at: 3, pageIndex: 872)
+        let full = await live.verifiedWords(
+            ask: ask, through: wakeAt.addingTimeInterval(3), within: .seconds(5),
+            verify: { _, _, _ in
+                await MainActor.run { verifyCalls += 1 }
+                return "Hey Life, call the bank"
+            })
+        #expect(full?.audioEnd == wakeAt.addingTimeInterval(3))
+        #expect(verifyCalls == 2)
+        live.reset()
     }
 }

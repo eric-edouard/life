@@ -159,7 +159,9 @@ public final class HeyLifeRun {
             logTurnRecord()
             return
         }
-        if let spec = speculativeCheck, spec.ask != ask.id || ask.phase != .listening || ask.sent != nil {
+        if let spec = speculativeCheck,
+            spec.ask != ask.id || spec.wake != Self.activeWake(of: ask) || ask.phase != .listening || ask.sent != nil
+        {
             cancelSpeculative()
         }
         needs.listen(true)
@@ -608,6 +610,7 @@ public final class HeyLifeRun {
                 speechEnd = nil
                 silenceWatchdog?.cancel()
                 silenceWatchdog = nil
+                cancelSpeculative()
                 verifyingTask?.cancel()
                 verifyingTask = nil
                 requestEnd.forget()
