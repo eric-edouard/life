@@ -43,7 +43,7 @@ struct UnlockStep: View {
                                 : "Lets Life type the password your iPhone sends on the lock screen.",
                             actionTitle: setup.isUnlockEnabled && !setup.isUnlockAccessibilityAllowed
                                 ? "Open Accessibility" : nil,
-                            action: { Task { await setup.askUnlockAccessibility() } }
+                            action: askAccessibility
                         )
                     }
                 }
@@ -64,12 +64,20 @@ struct UnlockStep: View {
         }
         .task { await setup.enterUnlock() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await setup.readUnlockAccess() }
+            readAccess()
         }
     }
 
     private func answer() {
         Task { await setup.answerUnlock() }
+    }
+
+    private func askAccessibility() {
+        Task { await setup.askUnlockAccessibility() }
+    }
+
+    private func readAccess() {
+        Task { await setup.readUnlockAccess() }
     }
 
     @ViewBuilder
