@@ -104,3 +104,28 @@ jobs:
           timeout 300 adb wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done' ||
             { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
           release/try.sh "$RUNNER_TEMP/Life.apk"
+
+  e2e:
+    name: Behavioral E2E (Golden Flows)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/android/gradle/**', 'apps/android/**/*.gradle.kts', 'apps/android/gradle.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run Golden Flows behavioral E2E
+        working-directory: apps/android
+        run: ./gradlew pixelDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect -Pandroid.testInstrumentationRunnerArguments.class=com.ericedouard.life.e2e.GoldenFlowsE2ETest --console=plain

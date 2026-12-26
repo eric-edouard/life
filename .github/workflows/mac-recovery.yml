@@ -7,6 +7,7 @@ on:
         description: Only upgrade the published versions to the Mac app this run built (a release.yml or mac-recovery.yml run id)
         type: string
         default: ""
+  workflow_call: {}
 
 permissions:
   contents: read

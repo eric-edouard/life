@@ -194,7 +194,10 @@ internal fun OpenRouterModelPickerDialog(
                         } else {
                             val sorted = when (sort) {
                                 ModelSort.LowestPrice -> models.sortedBy { it.priceMultiple ?: Double.MAX_VALUE }
-                                ModelSort.Maker -> models.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, { it.maker }).thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+                                ModelSort.Maker -> models.sortedWith(
+                                    compareBy(String.CASE_INSENSITIVE_ORDER) { m: OpenRouterCatalogModel -> m.maker }
+                                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
+                                )
                                 ModelSort.Strongest -> models
                             }
                             sorted.forEach { m ->
