@@ -42,7 +42,7 @@ jobs:
         run: |
           sha=$(git rev-parse HEAD)
           echo "mac=release-mac-build-$sha" >> "$GITHUB_OUTPUT"
-          echo "windows=release-windows-t3-$sha" >> "$GITHUB_OUTPUT"
+          echo "windows=release-windows-t3-${{ hashFiles('scripts/packaging/embedded-t3-pin.json', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-patches/**', 'scripts/packaging/windows-t3.ts', 'package.json') }}" >> "$GITHUB_OUTPUT"
       - id: mac-saved
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

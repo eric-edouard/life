@@ -300,18 +300,24 @@ jobs:
     timeout-minutes: 5
     outputs:
       hit: ${{ steps.lookup.outputs.cache-hit }}
+      key: ${{ steps.key.outputs.value }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        run: echo "value=release-windows-t3-${{ hashFiles('scripts/packaging/embedded-t3-pin.json', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-patches/**', 'scripts/packaging/windows-t3.ts', 'package.json') }}" >> "$GITHUB_OUTPUT"
       - id: lookup
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: embedded-t3-win
-          key: release-windows-t3-${{ github.sha }}
+          key: ${{ steps.key.outputs.value }}
           enableCrossOsArchive: true
           lookup-only: true
       - env:
           HIT: ${{ steps.lookup.outputs.cache-hit }}
         run: |
-          if [ "$HIT" = true ]; then line="Windows T3 cache: hit for this commit, stage skipped"; else line="Windows T3 cache: miss, stage builds it"; fi
+          if [ "$HIT" = true ]; then line="Windows T3 cache: hit for these T3 inputs, stage skipped"; else line="Windows T3 cache: miss, stage builds it"; fi
           echo "$line"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
 
@@ -372,7 +378,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: embedded-t3-win
-          key: release-windows-t3-${{ github.sha }}
+          key: ${{ needs.t3-lookup.outputs.key }}
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - if: needs.t3-lookup.outputs.hit != 'true'
