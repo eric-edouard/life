@@ -53,6 +53,8 @@ const packed = [
   "--channel",
   "win",
   "--skipVeloAppCheck",
+  "--framework",
+  "vcredist143-x64",
   "--shortcuts",
   "StartMenuRoot",
 ];

@@ -1,0 +1,106 @@
+import { access, constants, readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { IS_COMPILED_HELPER } from "../../core/helper-environment";
+import { LIFE_SKILLS, lifeSkillFileOf } from "../../core/paths";
+import { embeddedT3Dir, WINDOWS, WINDOWS_SYSTEM } from "../../core/platform";
+import { exec } from "../../core/proc";
+
+export type ToolHealth =
+  | "ok"
+  | "unknown"
+  | "project"
+  | "web"
+  | "desktop"
+  | "skills";
+
+const tools = {
+  node: "project",
+  bun: "project",
+  npm: "project",
+  npx: "project",
+  pnpm: "project",
+  playwriter: "web",
+  "agent-desktop": "desktop",
+} as const;
+
+// Probe only the installed files. Never pick up the owner's shell, project config, tokens or global tools.
+export async function checkProjectTools(
+  dir: string,
+  helper: string,
+  skillFile = lifeSkillFileOf,
+  timeout = 2000
+): Promise<ToolHealth> {
+  const bin = join(dir, "bin");
+  const env = {
+    DO_NOT_TRACK: "1",
+    LIFE_BUN: helper,
+    PATH: WINDOWS ? `${bin};${WINDOWS_SYSTEM}` : `${bin}:/usr/bin:/bin`,
+    PLAYWRITER_TELEMETRY: "0",
+    npm_config_offline: "true",
+    npm_config_update_notifier: "false",
+    ...(WINDOWS && { SystemRoot: process.env.SystemRoot }),
+  };
+  const skills = Object.keys(LIFE_SKILLS) as (keyof typeof LIFE_SKILLS)[];
+  const checks = await Promise.all([
+    ...skills.map(async (name): Promise<ToolHealth> => {
+      const file = await readFile(skillFile(name), "utf8").catch(() => "");
+      return file.split(/\r?\n/u).includes(`name: ${name}`) &&
+        /\n---\r?\n\s*\S/u.test(file)
+        ? "ok"
+        : "skills";
+    }),
+    ...Object.entries(tools).map(
+      async ([name, problem]): Promise<ToolHealth> => {
+        const script = name !== "node" && name !== "agent-desktop";
+        const file = join(bin, name);
+        if (WINDOWS && script) {
+          try {
+            await access(file, constants.R_OK);
+          } catch {
+            return problem;
+          }
+        }
+        if (!WINDOWS && name === "agent-desktop") {
+          try {
+            await access(
+              join(bin, "agent-desktop-macos-helper"),
+              constants.X_OK
+            );
+          } catch {
+            return problem;
+          }
+        }
+        const cmd =
+          WINDOWS && script
+            ? [
+                join(WINDOWS_SYSTEM, "cmd.exe"),
+                "/d",
+                "/c",
+                `${name}.cmd`,
+                "--version",
+              ]
+            : [WINDOWS ? `${file}.exe` : file, "--version"];
+        const result = await exec(cmd, { cwd: bin, env, timeout });
+        if (result.timedOut) {
+          return "unknown";
+        }
+        return result.code === 0 && /\d+\.\d+\.\d+/u.test(result.stdout)
+          ? "ok"
+          : problem;
+      }
+    ),
+  ]);
+  return (
+    checks.find((v) => v !== "ok" && v !== "unknown") ??
+    (checks.includes("unknown") ? "unknown" : "ok")
+  );
+}
+
+export function installedToolHealth(): Promise<ToolHealth> | ToolHealth {
+  if (!IS_COMPILED_HELPER) {
+    return "ok";
+  }
+  const dir = embeddedT3Dir();
+  return dir ? checkProjectTools(dir, process.execPath) : "project";
+}

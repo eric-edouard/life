@@ -1,0 +1,10 @@
+{
+  "name": "life-project-tools",
+  "private": true,
+  "dependencies": {
+    "agent-desktop": "1.2.0",
+    "npm": "11.21.3",
+    "playwriter": "0.12.0",
+    "pnpm": "10.32.1"
+  }
+}

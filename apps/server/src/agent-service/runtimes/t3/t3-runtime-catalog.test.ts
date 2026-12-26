@@ -107,7 +107,9 @@ test("a Claude ask runs on T3's Claude instance at its effort, with its rules gi
   expect(f.instructionsSet).toHaveLength(1);
   expect(f.instructionsSet[0]?.subject).toBe("agt_test");
   expect(f.instructionsSet[0]?.threadId).toBe(r.ref);
-  expect(f.instructionsSet[0]?.text).toMatch(/^Test rules\.\n\nLife's skills/);
+  expect(f.instructionsSet[0]?.text).toMatch(
+    /^Test rules\.\n\nLife's built-in skills/
+  );
   f.run(r.ref, "id_2", "completed");
   await r.ended;
 });
@@ -323,7 +325,9 @@ test.each(["Windows", "macOS"])(
     expect(words).toContain("Check what is there; never assume it is");
     // Life's skills are files an agent can open, on every provider.
     const skills = [...words.matchAll(/`([^`]+SKILL\.md)`/gu)].map((m) => m[1]);
-    expect(skills).toHaveLength(2);
+    expect(skills).toHaveLength(4);
+    expect(words).toContain("project-work");
+    expect(words).toContain("desktop-use");
     expect(skills.filter((file) => !existsSync(file ?? ""))).toEqual([]);
     // A page to share is Life's own, whatever the AI provider offers.
     expect(words).toContain("`create_web_page_draft`, then `publish_web_page`");

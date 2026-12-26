@@ -33,6 +33,7 @@ import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { parseScriptArgs } from "../shared/script-cli";
 import { copyGoogleClient } from "./google-client";
 import { buildResources, COMPILE_FLAGS } from "./helper";
+import { smokeProjectTools, stageProjectTools } from "./project-tools";
 import { REPORTING_FLAGS } from "./reporting-flags";
 import { writeRollbackShape } from "./rollback-shape";
 import { copyTelegramApp } from "./telegram-app";
@@ -99,6 +100,8 @@ export function vpkArgs({
     "--channel",
     "win",
     "--skipVeloAppCheck",
+    "--framework",
+    "vcredist143-x64",
     "--shortcuts",
     "StartMenuRoot",
     ...(noPortable ? ["--noPortable"] : []),
@@ -568,6 +571,13 @@ async function build(version: string) {
     buildServer(join(resources, "voice-server")),
   ]);
 
+  if (process.env.LIFE_WINDOWS_T3_BUNDLE) {
+    const dir = join(APP, "t3");
+    await stageProjectTools(dir, true);
+    if (isWindows) {
+      await smokeProjectTools(dir, join(APP, "life.exe"));
+    }
+  }
   await packReleases(version, shape);
 }
 

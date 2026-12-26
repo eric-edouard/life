@@ -43,6 +43,7 @@ import {
 import { EMBEDDED_T3_PIN } from "./embedded-t3-pin";
 import { copyGoogleClient } from "./google-client";
 import { buildHelper, writeEntitlements } from "./helper";
+import { smokeProjectTools, stageProjectTools } from "./project-tools";
 import { writeRollbackShape } from "./rollback-shape";
 import { copyTelegramApp } from "./telegram-app";
 
@@ -394,14 +395,19 @@ const bundleEmbeddedT3 = async (): Promise<void> => {
   // Deduplicate identical darwin libonnxruntime copies inside Life.app only (after copying from the cache)
   // so `windows-t3.ts` (`regularFilesOf`) still reads a symlink-free Mac cache build.
   await dedupeOnnxRuntimeDylibs(join(dest, "node_modules"));
+  await stageProjectTools(dest, false);
   const node = join(dest, "bin", "node");
   const files = (await readdir(dest, { recursive: true, withFileTypes: true }))
     .filter((e) => e.isFile())
     .map((e) => join(e.parentPath, e.name))
     .filter((f) => f !== node);
-  const machOs = (
-    await Promise.all(files.map(async (f) => ((await isMachO(f)) ? f : "")))
-  ).filter(Boolean);
+  // Bound open files even with the package managers' dependency trees.
+  const machOs: string[] = [];
+  for (let i = 0; i < files.length; i += 128) {
+    const batch = files.slice(i, i + 128);
+    const matches = await Promise.all(batch.map(isMachO));
+    machOs.push(...batch.filter((_, index) => matches[index]));
+  }
   await Promise.all(machOs.map(sign));
   await signWith(entitlements, node);
   await verifyOnnxRuntimeLoad(dest);
@@ -481,6 +487,8 @@ await timedStep("parallel parts", () =>
     timedStep("icons", buildIcons),
   ])
 );
+
+await smokeProjectTools(join(resources, "t3"), join(helpers, "life"));
 
 await timedStep("bridges", () =>
   bundleBridges(join(helpers, "bridges"), BUILD_CACHE, { sign })

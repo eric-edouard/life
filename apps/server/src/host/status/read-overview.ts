@@ -51,6 +51,7 @@ import { connectorOrigin } from "../connector/connector-http";
 import { readConnectedApps, readPairedApps } from "../connector/oauth-store";
 import { readBackup } from "../health/backup-status";
 import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
+import { installedToolHealth } from "../health/project-tools";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import {
   holdingCacheOf,
@@ -523,6 +524,7 @@ export const OVERVIEW_READS = {
   today: readToday,
   // The number on his phone's badge.
   waiting: readWaitingCount,
+  tools: installedToolHealth,
   work: readAgentWork,
 };
 type Read<T> = () => Promise<T | undefined> | T | undefined;
@@ -613,6 +615,7 @@ export function createOverview(
     spending: factWithin("spending", reads.spending, kept(MIN, 10 * MIN)),
     today: factWithin("today", reads.today, kept(30 * S)),
     waiting: factWithin("waiting", reads.waiting, kept(15 * S)),
+    tools: factWithin("agent tools", reads.tools, kept(MIN, 0)),
     work: factWithin("work", reads.work, kept(15 * S)),
     web: factWithin("web address", readWebAddress, kept(5 * S)),
   };
@@ -638,6 +641,7 @@ export function createOverview(
       unreadLanguage,
       spending,
       today,
+      tools,
       work,
       web,
     ] = await Promise.all([
@@ -661,6 +665,7 @@ export function createOverview(
       facts.unreadLanguage(),
       facts.spending(),
       facts.today(),
+      facts.tools(),
       facts.work(),
       facts.web(),
     ]);
@@ -742,6 +747,7 @@ export function createOverview(
     const life = [
       memoryNodeOf(memoryRead),
       agentsNodeOf({
+        tools: tools ?? "unknown",
         ...(agentAI !== undefined && work?.state === "on" && { agentAI }),
         now,
         ...(waiting !== undefined && { waiting }),
@@ -861,6 +867,11 @@ export function createOverview(
     );
     return {
       ...headlineOf({
+        hasBrokenTools:
+          work?.state !== "stopped" &&
+          tools !== undefined &&
+          tools !== "unknown" &&
+          tools !== "ok",
         ...nodes,
         isNew,
         isWatcherStopped: memoryRead.watcher === "stopped",

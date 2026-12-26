@@ -6,6 +6,7 @@ import { countWordsOf, listOf } from "./overview-words";
 export interface HeadlineRead {
   /** This computer's node: broken only while Life is half started. */
   computer?: OverviewNode;
+  hasBrokenTools?: boolean;
   /** Life never reviewed a day yet. */
   isNew: boolean;
   /** Life's own watcher stopped: nothing new is noticed at all, so it comes first. */
@@ -94,7 +95,11 @@ export function headlineOf(
     return {
       detail: `${unchecked ?? "Everything else works."} ${consequenceOf(first)}`,
       headline:
-        first.id === "ai" ? "AI usage needs you" : `${first.name} stopped`,
+        first.id === "agents" && r.hasBrokenTools
+          ? "Some agent tools don’t work"
+          : first.id === "ai"
+            ? "AI usage needs you"
+            : `${first.name} stopped`,
       needsHim: first.id,
     };
   }
