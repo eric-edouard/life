@@ -1,5 +1,6 @@
 // Move Life (Windows setup UI): onboarding fork (two equal cards only when a backup is found, quiet link otherwise),
-// filling L-and-computers visual + ticking stage list, resting screen, leave flow, and restore flow.
+// filling L-and-computers visual + ticking stage list driven by real helper progress, resting screen, leave flow,
+// restore flow with active-elsewhere guidance/auto-refresh, and post-restore summary.
 // Follows the owner's locked picks of 25 Dec 2026 (`docs/design/2026-12-25-move-life/README.md`).
 
 import { esc, mark, whyLine } from "./setup-agents.js";
@@ -18,10 +19,12 @@ import { esc, mark, whyLine } from "./setup-agents.js";
  *   moveErrorCode?: string,
  *   moveFolder?: string,
  *   moveKey?: string,
- *   moveMode?: "arrive" | "leave" | "resting",
+ *   moveMode?: "arrive" | "leave" | "resting" | "restored",
+ *   moveRestoreSummary?: { lifeFiles: number, voiceRestored: boolean } | null,
  *   moveSources?: MoveSource[],
  *   moveSourcesLoaded?: boolean,
  *   moveStage?: number,
+ *   moveStageDetail?: string,
  *   explicitStep?: string,
  *   current?: string,
  *   app?: { moveParked?: boolean, started?: boolean } | null,
@@ -29,20 +32,25 @@ import { esc, mark, whyLine } from "./setup-agents.js";
  * }} MoveUiState
  * @typedef {{
  *   S: MoveUiState,
- *   command: (args: string[], input?: string) => Promise<{ code: number, error?: string, out: string }>,
+ *   command: (
+ *     args: string[],
+ *     input?: string,
+ *     onLine?: (line: string) => void
+ *   ) => Promise<{ code: number, error?: string, out: string }>,
  *   draw: () => void,
  *   nextStepAfterRestore: () => string,
  *   readApp: () => Promise<void>,
  *   readScreen?: () => Promise<void>,
- *   readState: (quick?: boolean) => Promise<void>
+ *   readState: (quick?: boolean) => Promise<void>,
+ *   shownStep?: () => string
  * }} MoveActionDeps
  */
 
 const LEAVE_STAGES = [
-  "Checking your backup",
+  "Stopping background services",
   "Saving memory and archive",
   "Saving voice recordings",
-  "Ready to move",
+  "Parking this PC",
 ];
 
 const ARRIVE_STAGES = [
@@ -51,6 +59,8 @@ const ARRIVE_STAGES = [
   "Restoring voice recordings",
   "Finishing up on this PC",
 ];
+
+const ACTIVE_POLL_MS = 4000;
 
 /** @param {string | undefined} iso */
 const formatSavedAt = (iso) => {
@@ -66,6 +76,42 @@ const formatSavedAt = (iso) => {
     timeStyle: "short",
   });
 };
+
+/**
+ * Resolves the active Move Life mode consistently across render, Back button, and polling.
+ * @param {MoveUiState} S
+ * @returns {"arrive" | "leave" | "resting" | "restored"}
+ */
+export function effectiveMoveMode(S) {
+  if (S.moveMode === "restored") {
+    return "restored";
+  }
+  if (S.moveMode === "arrive") {
+    return "arrive";
+  }
+  if (S.app?.moveParked === true) {
+    return "resting";
+  }
+  return S.moveMode ?? (S.app?.started === true ? "leave" : "arrive");
+}
+
+/** @param {MoveUiState} S */
+export function selectedMoveSource(S) {
+  const sources = S.moveSources ?? [];
+  const selected = (S.moveFolder ?? "").trim();
+  if (selected === "") {
+    return sources[0] ?? null;
+  }
+  return sources.find((src) => src.folder === selected) ?? null;
+}
+
+/** @param {MoveUiState} S */
+export function isMoveSourceActiveElsewhere(S) {
+  return (
+    S.moveErrorCode === "active_elsewhere" ||
+    selectedMoveSource(S)?.activeHost?.state === "active"
+  );
+}
 
 /**
  * One picture answering "where is my Life?" — two computers, the encrypted backup between them, and one filling L.
@@ -97,8 +143,9 @@ function movePictureHtml(mode, fillPct) {
  * Ticking stage list rendered beneath the picture while saving or restoring (combined Pick #2 A+B).
  * @param {readonly string[]} stages
  * @param {number} currentIdx
+ * @param {string | undefined} detail
  */
-function stageListHtml(stages, currentIdx) {
+function stageListHtml(stages, currentIdx, detail) {
   return `<ul class="move-stages">${stages
     .map((label, idx) => {
       const state =
@@ -109,9 +156,24 @@ function stageListHtml(stages, currentIdx) {
           : state === "now"
             ? '<span class="spin"></span>'
             : '<span class="stage-dot"></span>';
-      return `<li class="move-stage ${state}">${glyph}<span>${esc(label)}</span></li>`;
+      const extra =
+        state === "now" &&
+        typeof detail === "string" &&
+        detail.length > 0 &&
+        detail !== label
+          ? ` <small>(${esc(detail)})</small>`
+          : "";
+      return `<li class="move-stage ${state}">${glyph}<span>${esc(label)}${extra}</span></li>`;
     })
     .join("")}</ul>`;
+}
+
+/** @param {number} stage */
+function progressPct(stage) {
+  if (stage <= 0) {
+    return 8;
+  }
+  return Math.min(100, Math.round((stage / 4) * 100));
 }
 
 /**
@@ -131,9 +193,11 @@ export function welcomeMoveHtml(S) {
   const [primary] = sources;
   const saved = formatSavedAt(primary.activeHost?.updatedAt);
   const sub =
-    saved !== ""
-      ? `${primary.name} · saved ${saved}`
-      : `${primary.name} · encrypted backup found`;
+    primary.activeHost?.state === "parked"
+      ? `${primary.name} · Ready to move (parked)`
+      : saved !== ""
+        ? `${primary.name} · saved ${saved}`
+        : `${primary.name} · encrypted backup found`;
   return `<div class="move-fork" role="group" aria-label="Choose how to start">
     <button type="button" class="opt" data-move-start-fresh>
       <span><b>Start a new Life</b><small>Begin from scratch on this PC.</small></span>
@@ -145,16 +209,34 @@ export function welcomeMoveHtml(S) {
 }
 
 /**
- * Renders the full Move Life step (leave / resting / arrive).
+ * Renders the full Move Life step (leave / resting / arrive / restored).
  * @param {MoveUiState} S
  */
 export function movePageHtml(S) {
-  const mode =
-    S.moveMode === "arrive"
-      ? "arrive"
-      : S.app?.moveParked === true
-        ? "resting"
-        : (S.moveMode ?? (S.app?.started === true ? "leave" : "arrive"));
+  const mode = effectiveMoveMode(S);
+
+  if (mode === "restored") {
+    const voiceRestored = S.moveRestoreSummary?.voiceRestored === true;
+    return `${mark()}<h2 class="q">Your Life is on this PC</h2>
+      <p class="lead">Here is what moved over and what still needs to be reconnected on this computer.</p>
+      <div class="tile">
+        <div class="say"><b>Carried over</b></div>
+        <ul class="move-stages">
+          <li class="move-stage done"><span class="stage-ok">✓</span><span>${voiceRestored ? "Memory, message archive, voice recordings and settings" : "Memory, message archive and settings"}</span></li>
+          <li class="move-stage done"><span class="stage-ok">✓</span><span>Your Life web address and authorized apps</span></li>
+        </ul>
+      </div>
+      <div class="tile">
+        <div class="say"><b>Still to reconnect on this PC</b></div>
+        <ul class="move-stages">
+          <li class="move-stage wait"><span class="stage-dot"></span><span>Messaging bridges and Google accounts</span></li>
+          <li class="move-stage wait"><span class="stage-dot"></span><span>AI provider sign-ins</span></li>
+        </ul>
+      </div>
+      <div class="chips chips-start">
+        <button type="button" class="chip" data-move-continue>Continue</button>
+      </div>`;
+  }
 
   if (mode === "resting") {
     const busy = S.moveBusy === "resuming";
@@ -182,11 +264,11 @@ export function movePageHtml(S) {
     }
     const busy = S.moveBusy === "preparing";
     const stage = S.moveStage ?? 0;
-    const pct = busy ? Math.min(90, 20 + stage * 25) : 0;
+    const pct = busy ? progressPct(stage) : 0;
     return `${mark()}<h2 class="q">Move to another computer</h2>
       <p class="lead">Life will save a fresh encrypted backup of your memory, archive and voice recordings, then rest on this PC.</p>
       ${movePictureHtml("leave", pct)}
-      ${busy ? stageListHtml(LEAVE_STAGES, stage) : '<div class="tile"><div class="say">Messages deleted for everyone while Life is resting can’t be kept, so open Life on your new computer soon after.</div><div class="say">Connected Lives, saved logins and bridges, and your Unlock password stay on this PC. You can set them up again on your new computer.</div></div>'}
+      ${busy ? stageListHtml(LEAVE_STAGES, stage, S.moveStageDetail) : '<div class="tile"><div class="say">Messages deleted for everyone while Life is resting can’t be kept, so open Life on your new computer soon after.</div><div class="say">Connected Lives, saved logins and bridges, and your Unlock password stay on this PC. You can set them up again on your new computer.</div></div>'}
       <div class="chips chips-start">
         <button type="button" class="chip" data-move-prepare${busy ? " disabled" : ""}>${busy ? "Saving and resting…" : "Prepare to move"}</button>
       </div>
@@ -201,7 +283,7 @@ export function movePageHtml(S) {
       : (sources[0]?.folder ?? "");
   const busy = S.moveBusy === "restoring";
   const stage = S.moveStage ?? 0;
-  const pct = busy ? Math.min(95, 25 + stage * 25) : 0;
+  const pct = busy ? progressPct(stage) : 0;
   const sourceCards =
     sources.length > 0
       ? `<div class="opts">${sources
@@ -211,9 +293,11 @@ export function movePageHtml(S) {
             const note =
               src.activeHost?.state === "active"
                 ? "Still running on another computer"
-                : saved !== ""
-                  ? `Last saved ${saved}`
-                  : "Encrypted Life backup";
+                : src.activeHost?.state === "parked"
+                  ? "Ready to move (parked)"
+                  : saved !== ""
+                    ? `Last saved ${saved}`
+                    : "Encrypted Life backup";
             return `<button type="button" class="opt${chosen ? " on" : ""}" data-move-pick="${esc(src.folder)}">
               <span><b>${esc(src.name)}</b><small>${esc(note)}</small></span>
             </button>`;
@@ -221,59 +305,111 @@ export function movePageHtml(S) {
           .join("")}</div>`
       : `<div class="tile"><div class="say">No Life backup was found in OneDrive or Google Drive yet. Moving requires an encrypted backup: set one up on your old computer, wait for it to sync, or enter its folder path below.</div></div>`;
 
-  const takeoverBlock =
-    S.moveErrorCode === "active_elsewhere"
-      ? `<div class="tile"><div class="say">Your Life is still marked active on another computer. Save and rest it there first, or take over here if that computer is gone.</div>
+  const activeElsewhere = isMoveSourceActiveElsewhere(S);
+  const canTakeover = (S.moveKey ?? "").trim().length > 0 && !busy;
+  const takeoverBlock = activeElsewhere
+    ? `<div class="tile" data-move-active-elsewhere><div class="say"><b>Still running on another computer</b></div><div class="say">On your old computer, open the Life menu, choose Move to another computer…, then click Prepare to move. This screen updates automatically once it finishes.</div>
          <div class="chips chips-start">
-           <button type="button" class="chip sm" data-move-discover>Check again</button>
-           <button type="button" class="chip sm quiet" data-move-takeover>My old computer is gone</button>
+           <button type="button" class="chip sm" data-move-discover${S.moveBusy === "discovering" ? " disabled" : ""}>${S.moveBusy === "discovering" ? "Checking…" : "Check again"}</button>
+           <button type="button" class="chip sm quiet" data-move-takeover${canTakeover ? "" : " disabled"}>My old computer is gone</button>
          </div></div>`
-      : "";
+    : "";
 
   const canRestore =
     selected.trim().length > 0 && (S.moveKey ?? "").trim().length > 0;
 
-  const backToResting =
-    S.app?.moveParked === true && !busy
-      ? `<div class="chips chips-start"><button type="button" class="chip sm quiet" data-move-open="resting">Back to resting screen</button></div>`
-      : "";
-
   return `${mark()}<h2 class="q">Move your Life here</h2>
     <p class="lead">Life brings back your memory, archive and voice recordings from your encrypted backup, then walks you through only what belongs to this PC.</p>
-    ${backToResting}
-    ${busy ? `${movePictureHtml("arrive", pct)}${stageListHtml(ARRIVE_STAGES, stage)}` : sourceCards}
+    ${busy ? `${movePictureHtml("arrive", pct)}${stageListHtml(ARRIVE_STAGES, stage, S.moveStageDetail)}` : sourceCards}
     ${
       busy
         ? ""
-        : `<div class="field"><label for="move-folder">Backup folder (or external drive)</label><input id="move-folder" type="text" data-move-folder-input value="${esc(selected)}" placeholder="C:\\Users\\you\\OneDrive"></div>
+        : `${takeoverBlock}
+           <div class="field"><label for="move-folder">Backup folder (or external drive)</label><input id="move-folder" type="text" data-move-folder-input value="${esc(selected)}" placeholder="C:\\Users\\you\\OneDrive"></div>
            <div class="field"><label for="move-key">Recovery key</label><input id="move-key" type="password" data-move-key-input value="${esc(S.moveKey ?? "")}" placeholder="Paste your backup recovery key" autocomplete="off"></div>
            <div class="priv">Connected Lives, saved logins and bridges, and your Unlock password stay on your old computer. You can set them up again here.</div>
            <div class="chips chips-start">
              <button type="button" class="chip" data-move-restore${canRestore ? "" : " disabled"}>Move Life here</button>
-             <button type="button" class="chip quiet" data-move-discover${S.moveBusy === "discovering" ? " disabled" : ""}>${S.moveBusy === "discovering" ? "Checking…" : "Check folders again"}</button>
+             <button type="button" class="chip quiet" data-move-discover${S.moveBusy === "discovering" ? " disabled" : ""}>${S.moveBusy === "discovering" ? "Checking…" : "Check again"}</button>
            </div>`
     }
-    ${takeoverBlock}
     ${S.moveErrorCode === "active_elsewhere" ? "" : whyLine(S.moveError ?? "")}`;
 }
 
 /**
+ * Parses a streamed progress line (`{"type":"progress","stage":...,"phase":...,"label":...}`).
+ * @param {string} line
+ * @returns {{ label: string, phase: string, stage: number } | null}
+ */
+export function parseMoveProgressLine(line) {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith("{")) {
+    return null;
+  }
+  try {
+    const parsed = /** @type {Record<string, unknown>} */ (JSON.parse(trimmed));
+    if (
+      parsed.type === "progress" &&
+      typeof parsed.stage === "number" &&
+      typeof parsed.phase === "string" &&
+      typeof parsed.label === "string"
+    ) {
+      return {
+        label: parsed.label,
+        phase: parsed.phase,
+        stage: parsed.stage,
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Parses the final JSON reply from `move` stdout (ignoring any earlier progress lines).
  * @param {string} out
  * @returns {Record<string, unknown> | MoveSource[] | null}
  */
-function parseMoveJson(out) {
+export function parseMoveJson(out) {
+  const trimmed = out.trim();
+  if (trimmed === "") {
+    return null;
+  }
   try {
-    const parsed = /** @type {unknown} */ (JSON.parse(out.trim()));
+    const parsed = /** @type {unknown} */ (JSON.parse(trimmed));
     if (Array.isArray(parsed)) {
       return /** @type {MoveSource[]} */ (parsed);
     }
     if (typeof parsed === "object" && parsed !== null) {
       return /** @type {Record<string, unknown>} */ (parsed);
     }
-    return null;
   } catch {
-    return null;
+    // Multi-line NDJSON stream: scan backwards for the final non-progress JSON reply.
   }
+  const lines = trimmed.split("\n");
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = (lines[i] ?? "").trim();
+    if (!line.startsWith("{") && !line.startsWith("[")) {
+      continue;
+    }
+    try {
+      const parsed = /** @type {unknown} */ (JSON.parse(line));
+      if (Array.isArray(parsed)) {
+        return /** @type {MoveSource[]} */ (parsed);
+      }
+      if (
+        typeof parsed === "object" &&
+        parsed !== null &&
+        /** @type {Record<string, unknown>} */ (parsed).type !== "progress"
+      ) {
+        return /** @type {Record<string, unknown>} */ (parsed);
+      }
+    } catch {
+      continue;
+    }
+  }
+  return null;
 }
 
 /**
@@ -288,12 +424,80 @@ export function createMoveActions({
   readScreen,
   readState,
   S,
+  shownStep,
 }) {
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let pollTimer = null;
+  let discoverInFlight = false;
+
+  function stopPoll() {
+    if (pollTimer !== null) {
+      clearTimeout(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  function shouldPollNow() {
+    return (
+      (shownStep?.() ?? S.current) === "move" &&
+      effectiveMoveMode(S) === "arrive" &&
+      (S.moveBusy ?? "") === "" &&
+      isMoveSourceActiveElsewhere(S)
+    );
+  }
+
+  function syncPoll() {
+    if (!shouldPollNow()) {
+      stopPoll();
+      return;
+    }
+    if (pollTimer !== null || discoverInFlight) {
+      return;
+    }
+    pollTimer = setTimeout(() => {
+      pollTimer = null;
+      if (!shouldPollNow()) {
+        return;
+      }
+      void discover(S.moveFolder, { silent: true });
+    }, ACTIVE_POLL_MS);
+  }
+
+  function leaveArrive() {
+    if ((S.moveBusy ?? "") !== "") {
+      return;
+    }
+    stopPoll();
+    S.moveError = "";
+    S.moveErrorCode = "";
+    S.moveStageDetail = "";
+    if (S.app?.moveParked === true) {
+      S.moveMode = "resting";
+      draw();
+      return;
+    }
+    S.moveMode = undefined;
+    S.explicitStep = "";
+    S.current = "computer";
+    sessionStorage.removeItem("explicitStep");
+    sessionStorage.setItem("step", "computer");
+    draw();
+  }
+
   /**
    * @param {string | undefined} [extraFolder]
    * @param {{ silent?: boolean }} [opts]
    */
   async function discover(extraFolder, { silent = false } = {}) {
+    if (
+      discoverInFlight ||
+      S.moveBusy === "discovering" ||
+      S.moveBusy === "preparing" ||
+      S.moveBusy === "restoring"
+    ) {
+      return;
+    }
+    discoverInFlight = true;
     if (!silent) {
       S.moveBusy = "discovering";
       S.moveError = "";
@@ -320,33 +524,54 @@ export function createMoveActions({
           const [first] = list;
           S.moveFolder = first.folder;
         }
+        const selected = selectedMoveSource(S);
+        if (
+          S.moveErrorCode === "active_elsewhere" &&
+          selected?.activeHost?.state !== "active"
+        ) {
+          S.moveError = "";
+          S.moveErrorCode = "";
+        }
       }
       S.moveSourcesLoaded = true;
       if (!silent || changed) {
         draw();
       }
     } finally {
+      discoverInFlight = false;
       if (!silent) {
         S.moveBusy = "";
         draw();
       }
+      syncPoll();
     }
   }
 
+  /** @param {string} line */
+  function handleProgressLine(line) {
+    const progress = parseMoveProgressLine(line);
+    if (progress === null) {
+      return;
+    }
+    S.moveStage = progress.stage;
+    S.moveStageDetail = progress.label;
+    draw();
+  }
+
   async function prepare() {
+    stopPoll();
     S.moveBusy = "preparing";
     S.moveError = "";
     S.moveErrorCode = "";
-    S.moveStage = 1;
+    S.moveStage = 0;
+    S.moveStageDetail = "";
     draw();
-    const timer = setInterval(() => {
-      if (S.moveBusy === "preparing" && (S.moveStage ?? 0) < 2) {
-        S.moveStage = (S.moveStage ?? 0) + 1;
-        draw();
-      }
-    }, 1800);
     try {
-      const r = await command(["move", "prepare"]);
+      const r = await command(
+        ["move", "prepare", "--progress"],
+        undefined,
+        handleProgressLine
+      );
       const parsed = parseMoveJson(r.out);
       const data = parsed !== null && !Array.isArray(parsed) ? parsed : null;
       if (r.code !== 0 || data?.ok !== true) {
@@ -355,19 +580,21 @@ export function createMoveActions({
             ? data.error
             : (r.error ?? "Life couldn’t prepare this PC to move.");
         S.moveErrorCode = typeof data?.code === "string" ? data.code : "";
+        S.moveStageDetail = "";
         return;
       }
-      S.moveStage = 3;
+      S.moveStage = 4;
+      S.moveStageDetail = "";
       S.moveMode = "resting";
       await readApp();
     } finally {
-      clearInterval(timer);
       S.moveBusy = "";
       draw();
     }
   }
 
   async function resume() {
+    stopPoll();
     S.moveBusy = "resuming";
     S.moveError = "";
     S.moveErrorCode = "";
@@ -403,22 +630,18 @@ export function createMoveActions({
     if (folder === "" || key === "") {
       return;
     }
+    stopPoll();
     S.moveBusy = "restoring";
     S.moveError = "";
     S.moveErrorCode = "";
     S.moveStage = 0;
+    S.moveStageDetail = "";
     draw();
-    const timer = setInterval(() => {
-      if (S.moveBusy === "restoring" && (S.moveStage ?? 0) < 2) {
-        S.moveStage = (S.moveStage ?? 0) + 1;
-        draw();
-      }
-    }, 2000);
     try {
       const args = takeover
-        ? ["move", "restore", folder, "--key-stdin", "--takeover"]
-        : ["move", "restore", folder, "--key-stdin"];
-      const r = await command(args, `${key}\n`);
+        ? ["move", "restore", folder, "--key-stdin", "--progress", "--takeover"]
+        : ["move", "restore", folder, "--key-stdin", "--progress"];
+      const r = await command(args, `${key}\n`, handleProgressLine);
       const parsed = parseMoveJson(r.out);
       const data = parsed !== null && !Array.isArray(parsed) ? parsed : null;
       if (r.code !== 0 || data?.ok !== true) {
@@ -427,28 +650,49 @@ export function createMoveActions({
             ? data.error
             : (r.error ?? "Life couldn’t restore from that backup.");
         S.moveErrorCode = typeof data?.code === "string" ? data.code : "";
+        S.moveStageDetail = "";
         return;
       }
-      S.moveStage = 3;
+      S.moveStage = 4;
+      S.moveStageDetail = "";
       S.moveKey = "";
+      S.moveRestoreSummary = {
+        lifeFiles: typeof data.lifeFiles === "number" ? data.lifeFiles : 0,
+        voiceRestored: data.voiceRestored === true,
+      };
+      S.moveMode = "restored";
       await readApp();
       await readState();
       await readScreen?.();
-      // Hand off to existing onboarding pages after welcome — restored steps are skipped automatically (Pick #3 B).
-      const nextStep = nextStepAfterRestore();
-      S.moveMode = undefined;
-      S.explicitStep = "";
-      S.current = nextStep;
-      sessionStorage.removeItem("explicitStep");
-      sessionStorage.setItem("step", nextStep);
     } finally {
-      clearInterval(timer);
       S.moveBusy = "";
       draw();
+      syncPoll();
     }
   }
 
-  return { discover, prepare, restore, resume };
+  function continueAfterRestore() {
+    // Hand off to existing onboarding pages after welcome — restored steps are skipped automatically (Pick #3 B).
+    const nextStep = nextStepAfterRestore();
+    S.moveMode = undefined;
+    S.moveRestoreSummary = null;
+    S.explicitStep = "";
+    S.current = nextStep;
+    sessionStorage.removeItem("explicitStep");
+    sessionStorage.setItem("step", nextStep);
+    draw();
+  }
+
+  return {
+    continueAfterRestore,
+    discover,
+    leaveArrive,
+    prepare,
+    restore,
+    resume,
+    stop: stopPoll,
+    syncPoll,
+  };
 }
 
 export default null;

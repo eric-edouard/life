@@ -351,7 +351,7 @@ const isSetupLanguagesCommand = (
 };
 
 const isMoveCommand = (rest: readonly string[]): boolean => {
-  const [verb = "", arg = "", flag1 = "", flag2 = ""] = rest;
+  const [verb = "", arg = "", ...flags] = rest;
   if (
     rest.length === 1 &&
     (verb === "discover" ||
@@ -359,6 +359,9 @@ const isMoveCommand = (rest: readonly string[]): boolean => {
       verb === "prepare" ||
       verb === "resume")
   ) {
+    return true;
+  }
+  if (verb === "prepare" && rest.length === 2 && arg === "--progress") {
     return true;
   }
   if (
@@ -369,14 +372,14 @@ const isMoveCommand = (rest: readonly string[]): boolean => {
   ) {
     return true;
   }
-  if (
-    verb === "restore" &&
-    arg.length > 0 &&
-    !arg.startsWith("-") &&
-    flag1 === "--key-stdin" &&
-    (rest.length === 3 || (rest.length === 4 && flag2 === "--takeover"))
-  ) {
-    return true;
+  if (verb === "restore" && arg.length > 0 && !arg.startsWith("-")) {
+    const allowed = new Set(["--key-stdin", "--progress", "--takeover"]);
+    return (
+      flags.includes("--key-stdin") &&
+      flags.length <= 3 &&
+      new Set(flags).size === flags.length &&
+      flags.every((f) => allowed.has(f))
+    );
   }
   return false;
 };

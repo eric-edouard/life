@@ -781,6 +781,7 @@ export const photosSource: Descriptor = {
   name: "photos",
   newest: newestPhoto,
   photos: {
+    backfillFingerprints: backfillPhotoFingerprints,
     descriptionPrompt: PHOTO_DESCRIPTION_PROMPT,
     descriptionsPath: DESCRIPTIONS,
     libraryDir: LIBRARY,

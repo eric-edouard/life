@@ -203,6 +203,8 @@ public final class Setup {
     public var moveKeychainNotice: String?
     public internal(set) var moveBusy: MoveBusyState?
     public internal(set) var moveStage = 0
+    public internal(set) var moveStageDetail: String?
+    public internal(set) var moveRestoreSummary: MoveRestoreSummary?
     public internal(set) var moveError: String?
     public internal(set) var moveErrorCode: String?
     public internal(set) var savingOpenRouterKey = false
@@ -609,6 +611,9 @@ public final class Setup {
     /// Whether he has a step to go back to.
     public var canGoBack: Bool {
         guard closingState == nil, !(step == .pair && paired) else { return false }
+        if step == .move {
+            return effectiveMoveMode == .arrive && moveBusy == nil
+        }
         if inSourceFlow {
             return step == .messaging || step == .far
         }
@@ -681,6 +686,10 @@ public final class Setup {
 
     public func back() {
         guard !savingFar else { return }
+        if step == .move {
+            leaveMoveArrive()
+            return
+        }
         if step == .voice {
             leaveVoiceScreen()
             return

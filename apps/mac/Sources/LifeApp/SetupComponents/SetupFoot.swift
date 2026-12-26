@@ -24,7 +24,7 @@ struct SetupFoot: View {
             if setup.canGoBack {
                 back.disabled(
                     setup.startingBackup || setup.savingFar || setup.sourceProgress != nil || setup.isAIBusy
-                        || setup.voice.isSaving)
+                        || setup.voice.isSaving || setup.moveBusy != nil)
             }
             if steps.count > 1 {
                 HStack(spacing: Brand.Spacing.compact) {

@@ -20,6 +20,7 @@ public struct SetupHost {
     public let progress: SetupProgress
     let runHelper: @MainActor ([String], String?) async -> Ran
     let streamHelper: @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32
+    let streamHelperWithInput: (@MainActor ([String], String?, @escaping @MainActor (String) -> Void) async -> Int32)?
     let readComputer: @MainActor () async -> Result<Computer, HelperReadFailure>
     let readLanguageMode: @MainActor ([String], Bool) async -> Result<LanguageMode, HelperReadFailure>
     /// `defaults read MobileMeAccounts Accounts`'s output: where his iCloud address is.
@@ -58,6 +59,7 @@ public struct SetupHost {
         progress: SetupProgress? = nil,
         run: @escaping @MainActor ([String], String?) async -> Ran,
         stream: @escaping @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32,
+        streamInput: (@MainActor ([String], String?, @escaping @MainActor (String) -> Void) async -> Int32)? = nil,
         computer: @escaping @MainActor () async -> Result<Computer, HelperReadFailure>,
         languageMode: @escaping @MainActor ([String], Bool) async -> Result<LanguageMode, HelperReadFailure>,
         icloudAccounts: @escaping @MainActor () async -> String,
@@ -82,6 +84,7 @@ public struct SetupHost {
         self.progress = progress ?? SetupProgress { await run($0, nil) }
         runHelper = run
         streamHelper = stream
+        streamHelperWithInput = streamInput
         readComputer = computer
         readLanguageMode = languageMode
         self.icloudAccounts = icloudAccounts
@@ -129,7 +132,7 @@ public struct SetupHost {
         return running.isCancelled ? nil : answer
     }
 
-    func stream(_ args: [String], _ line: @escaping @MainActor (String) -> Void) async -> Int32 {
+    func stream(_ args: [String], input: String? = nil, _ line: @escaping @MainActor (String) -> Void) async -> Int32 {
         let operation: SetupProgress.Operation? =
             switch args {
             case ["sign-in", "claude"]: .claude
@@ -138,7 +141,18 @@ public struct SetupHost {
             default: nil
             }
         let end = operation.map { progress.start($0, at: .ai) }
-        let code = await streamHelper(args, line)
+        let code: Int32
+        if let streamHelperWithInput {
+            code = await streamHelperWithInput(args, input, line)
+        } else if let input {
+            let ran = await runHelper(args, input)
+            for outLine in ran.out.split(separator: "\n", omittingEmptySubsequences: true) {
+                line(String(outLine))
+            }
+            code = ran.code
+        } else {
+            code = await streamHelper(args, line)
+        }
         end?(code == 0 ? .ok : .failed)
         return code
     }

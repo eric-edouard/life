@@ -1,33 +1,34 @@
-# Move to a new Mac
+# Move Life to another computer
 
-How-to: take your Life, with its memory and its archive of deleted messages, to another Mac. Only one Mac should run
-your Life at a time: two would read the same sources twice and hand your agent every request twice.
+How-to: move your Life, with its memory, archive of deleted messages and voice recordings, to another Mac or Windows PC.
+Only one computer should run your Life at a time: two would read the same sources twice and hand your agents every request twice.
 
-Life.app has no button for this yet (life#1679): it runs from a checkout, pointed at Life.app's folders, on each Mac:
+Moving uses your encrypted [backup](backup.md) so the two computers never need to be on at the same time.
 
-```sh
-export LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"
-export LIFE_OWNER_DATA_DIR="$HOME/Library/Application Support/Life/data"
-```
+## On your old computer
 
-## On the old Mac
+1. Make sure you have an encrypted backup set up in a cloud folder (iCloud Drive, Google Drive or OneDrive) or on an external drive.
+2. Open the Life menu (menu bar on Mac, system tray on Windows) and choose **Move to another computer…**.
+3. Click **Prepare to move**. Life stops its background services, saves a fresh encrypted snapshot of your memory, message archive and voice recordings, and parks this computer so it stays quiet.
+4. Keep this computer on until your cloud drive finishes uploading. On Mac, the resting screen shows when iCloud Drive has finished syncing.
 
-1. Run `bun life export <folder>`, a new folder on a drive the new Mac can read.
-   The export holds your memory, Life's state, the archive and a list of every file with its checksum. It leaves out
-   Life's secrets and any project file starting `.env`; the list names the secrets you will give again.
-2. Quit Life from its menu, and remove it from System Settings, General, Login Items, so it doesn't start again.
+If you change your mind before activating another computer, click **Resume on this Mac** (or **Resume on this PC**) on the resting screen.
 
-## On the new Mac
+## On your new computer
 
-1. Install Life as in the [install guide](install.md), without opening it.
-2. Run `bun life import <the export folder>`. Life checks every file against the list, copies everything in, and
-   counts it again. It refuses to import over an install that has already started. Then open Life.
-3. Allow Life in Full Disk Access again. Your settings came with the export; check the sources you want are on.
-4. Give the secrets again: setup asks for the AI sign-in and your OpenRouter key if you use cloud speech.
-5. Reach Life the same way as before ([connect](connect.md)). The new Mac has a new web address: its keys never
-   leave the old one. [Update the connector's address](connect.md) in Claude or ChatGPT and pair them again.
+1. Install and open Life on the new computer ([install guide](install.md)).
+2. If your synced backup folder is already on disk, Welcome offers **Move your existing Life here** alongside **Start a new Life**. Otherwise click **I already have a Life** at the bottom of Welcome.
+3. Choose the backup folder (or pick an external drive). If the old computer is still running, park it first; the screen refreshes automatically once it finishes, or click **Check again**. If the old computer is gone, choose **My old computer is gone**.
+4. Enter your backup recovery key (on Mac, Life can fill it from iCloud Keychain when available) and click **Move Life here**.
+5. Once restore finishes, Life shows a short summary of what carried over (memory, archive, voice recordings, settings, web address and authorized apps) and what still needs to be reconnected on this computer (messaging bridges, Google accounts, AI provider sign-ins and macOS permissions), then walks you through only those remaining steps.
 
-A message deleted for everyone while neither Mac's Life is running is not kept, so keep the gap between the two short.
-The first night on the new Mac reads the last 7 days again.
+A message deleted for everyone while neither computer's Life is running cannot be kept, so keep the gap between the two short.
 
-Next: [set up a backup](backup.md) on the new Mac, if you had one.
+## From the command line (advanced)
+
+The same flow is available from the CLI:
+
+- `bun life move prepare` saves the final encrypted snapshots and parks this computer.
+- `bun life move resume` unparks this computer if another computer has not taken over.
+- `bun life move discover [folders...]` lists detected backup repositories and whether another computer is active or parked.
+- `bun life move restore <folder> --key-stdin` restores from a backup folder onto a fresh or parked install (pass `--takeover` if the old computer is gone).

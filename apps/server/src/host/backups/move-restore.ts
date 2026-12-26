@@ -30,6 +30,7 @@ import type {
   RestoreFromMoveResult,
 } from "./move";
 import {
+  emitMoveProgress,
   findLatestCompleteSnapshot,
   locateExportRoot,
   MoveError,
@@ -278,6 +279,7 @@ export async function restoreFromMove(
     );
   }
 
+  emitMoveProgress(deps, 0, "verifying", "Unlocking your backup");
   const { key, lifeSnap, resticBin, resticEnv, runExec, voiceSnap } =
     await verifyRestoreAccess(options, hostId, repository, install, deps);
 
@@ -295,6 +297,7 @@ export async function restoreFromMove(
 
   writeMoveGate("restoring", machineDir);
   try {
+    emitMoveProgress(deps, 1, "unpacking_life", "Unpacking memory and archive");
     const lifeRoot = await unpackSnapshotToRoot(
       resticBin,
       resticEnv,
@@ -303,22 +306,35 @@ export async function restoreFromMove(
       "life",
       runExec
     );
-    voiceRoot = voiceSnap
-      ? await unpackSnapshotToRoot(
-          resticBin,
-          resticEnv,
-          voiceSnap.id,
-          join(restoreTmp, "voice"),
-          "voice",
-          runExec
-        )
-      : undefined;
+    if (voiceSnap) {
+      emitMoveProgress(
+        deps,
+        1,
+        "unpacking_voice",
+        "Unpacking voice recordings"
+      );
+      voiceRoot = await unpackSnapshotToRoot(
+        resticBin,
+        resticEnv,
+        voiceSnap.id,
+        join(restoreTmp, "voice"),
+        "voice",
+        runExec
+      );
+    }
 
+    emitMoveProgress(deps, 1, "restoring_life", "Restoring memory and archive");
     await quiesceHostWriters(deps);
     swap = await beginMoveSwap(install, Boolean(parked));
     const restoredLife = await (deps.restore ?? restore)(lifeRoot, install);
     restoredLifeFiles = restoredLife.files;
     if (voiceRoot !== undefined) {
+      emitMoveProgress(
+        deps,
+        2,
+        "importing_voice",
+        "Restoring voice recordings"
+      );
       await importVoiceForMove(
         voiceRoot,
         voicePaths,
@@ -328,6 +344,7 @@ export async function restoreFromMove(
       );
     }
 
+    emitMoveProgress(deps, 3, "committing", "Finishing up on this computer");
     restoredAt = commitRestoredHost({
       hostId,
       install,
@@ -368,6 +385,7 @@ export async function restoreFromMove(
   if (voiceRoot !== undefined) {
     await startVoiceBestEffort(voicePaths, deps);
   }
+  emitMoveProgress(deps, 4, "done", "Life restored");
 
   return {
     hostId,

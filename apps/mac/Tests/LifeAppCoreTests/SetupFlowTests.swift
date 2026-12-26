@@ -2081,12 +2081,23 @@ func farSaveBlocksBackAndDuplicateSubmits() async throws {
 }
 
 @MainActor
-@Test("move-restore-permissions-handoff: restoreMove always opens Permissions in move mode even when FDA is already on")
+@Test(
+    "move-restore-permissions-handoff: restoreMove persists pending move permissions, shows summary, and opens Permissions in move mode even when FDA is already on"
+)
 func restoreMoveHandsOffToPermissionsEvenWhenFDAIsOn() async throws {
     let replay = try Replay(started: false, paired: false, fullDiskAccess: false)
     replay.replies["settings"] = (0, #"{"engine":"claude","sources":["notes"]}"#, "")
     replay.replies["backup check"] = (0, #"{"ready":true}"#, "")
-    replay.replies["move restore /tmp/backup --key-stdin"] = (0, #"{"ok":true}"#, "")
+    replay.replies["move restore /tmp/backup --key-stdin --progress"] = (
+        0,
+        """
+        {"type":"progress","stage":0,"phase":"verifying","label":"Unlocking your backup"}
+        {"type":"progress","stage":1,"phase":"restoring_life","label":"Restoring memory and archive"}
+        {"type":"progress","stage":3,"phase":"committing","label":"Finishing up on this computer"}
+        {"ok":true,"lifeFiles":15,"voiceRestored":true}
+        """,
+        ""
+    )
     replay.holdRun = { args in
         if args.prefix(2) == ["move", "restore"] {
             replay.info = try! answer(started: true, paired: false, wanted: [], fullDiskAccess: false)
@@ -2101,6 +2112,13 @@ func restoreMoveHandsOffToPermissionsEvenWhenFDAIsOn() async throws {
 
     let ok = await setup.restoreMove(key: "recovery-key-123")
     #expect(ok)
+    #expect(setup.moveMode == .restored)
+    #expect(setup.moveRestoreSummary == MoveRestoreSummary(lifeFiles: 15, voiceRestored: true))
+    #expect(setup.moveStage == 4)
+    #expect(replay.defaults.bool(forKey: Setup.movePermissionsPending))
+    #expect(!replay.defaults.bool(forKey: Setup.permissionsCompleted))
+
+    setup.continueAfterRestore()
     #expect(setup.moveMode == nil)
     #expect(setup.step == .permissions)
     #expect(setup.permissionsMode == .move)
@@ -2112,11 +2130,11 @@ func restoreMoveHandsOffToPermissionsEvenWhenFDAIsOn() async throws {
     setup.completePermissions()
     #expect(setup.step == .ai)
 
-    // When Full Disk Access is already granted on restore, restoreMove still opens Permissions in move mode.
+    // When Full Disk Access is already granted on restore, continueAfterRestore still opens Permissions in move mode.
     let replayGranted = try Replay(started: false, paired: false, fullDiskAccess: true)
     replayGranted.replies["settings"] = (0, #"{"engine":"claude","sources":["notes"]}"#, "")
     replayGranted.replies["backup check"] = (0, #"{"ready":true}"#, "")
-    replayGranted.replies["move restore /tmp/backup --key-stdin"] = (0, #"{"ok":true}"#, "")
+    replayGranted.replies["move restore /tmp/backup --key-stdin --progress"] = (0, #"{"ok":true}"#, "")
     replayGranted.holdRun = { args in
         if args.prefix(2) == ["move", "restore"] {
             replayGranted.info = try! answer(started: true, paired: false, wanted: [], fullDiskAccess: true)
@@ -2130,6 +2148,74 @@ func restoreMoveHandsOffToPermissionsEvenWhenFDAIsOn() async throws {
 
     let okGranted = await setupGranted.restoreMove(key: "recovery-key-123")
     #expect(okGranted)
+    #expect(setupGranted.moveMode == .restored)
+    #expect(replayGranted.defaults.bool(forKey: Setup.movePermissionsPending))
+    setupGranted.continueAfterRestore()
     #expect(setupGranted.step == .permissions)
     #expect(setupGranted.permissionsMode == .move)
+}
+
+@MainActor
+@Test("move-ui-honesty-controls: real progress decoding, Back from arrive, and active-elsewhere refresh")
+func moveProgressStreamingBackAndActiveElsewhereRefresh() async throws {
+    let replay = try Replay(started: false, paired: false, fullDiskAccess: true)
+    var seenStages: [(Int, String?)] = []
+    let setup = replay.setup(
+        step: .move,
+        streamHandler: { args, line in
+            if args == ["move", "prepare", "--progress"] {
+                line(
+                    #"{"type":"progress","stage":0,"phase":"waiting_lock","label":"Waiting for memory to finish saving"}"#
+                )
+                line(#"{"type":"progress","stage":1,"phase":"backup_life","label":"Saving memory and archive"}"#)
+                line(#"{"type":"progress","stage":2,"phase":"backup_voice","label":"Saving voice recordings"}"#)
+                line(#"{"ok":true}"#)
+                return 0
+            }
+            return 0
+        }
+    )
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+
+    // 1. Deep-linking `.move` with `moveMode == nil` on a fresh Mac resolves `.arrive` and keeps Back enabled.
+    #expect(setup.step == .move)
+    #expect(setup.moveMode == nil)
+    #expect(setup.effectiveMoveMode == .arrive)
+    #expect(setup.canGoBack)
+
+    // 1b. Back button on fresh Mac arrive screen returns to Welcome (.computer).
+    setup.openMove(mode: .arrive)
+    #expect(setup.step == .move)
+    #expect(setup.canGoBack)
+    setup.back()
+    #expect(setup.step == .computer)
+    #expect(setup.moveMode == nil)
+
+    // 2. Active-elsewhere discovery clears error code automatically once old computer parks.
+    setup.openMove(mode: .arrive, folder: "/tmp/cloud")
+    replay.replies["move discover /tmp/cloud"] = (
+        0,
+        #"[{"name":"iCloud Drive","folder":"/tmp/cloud","repository":"/tmp/cloud/Life backup/restic","hasConfig":true,"activeHost":{"hostId":"old","platform":"macos","state":"active","updatedAt":"2026-12-26T10:00:00Z"}}]"#,
+        ""
+    )
+    await setup.discoverMoveSources(extraFolder: "/tmp/cloud")
+    #expect(setup.moveSources.first?.activeHost?.state == "active")
+
+    replay.replies["move discover /tmp/cloud"] = (
+        0,
+        #"[{"name":"iCloud Drive","folder":"/tmp/cloud","repository":"/tmp/cloud/Life backup/restic","hasConfig":true,"activeHost":{"hostId":"old","platform":"macos","state":"parked","updatedAt":"2026-12-26T10:02:00Z"}}]"#,
+        ""
+    )
+    await setup.discoverMoveSources(extraFolder: "/tmp/cloud", silent: true)
+    #expect(setup.moveSources.first?.activeHost?.state == "parked")
+    #expect(setup.moveErrorCode == nil)
+
+    // 3. prepareMove streams real progress without any fake timer and lands in .resting.
+    setup.moveMode = .leave
+    await setup.prepareMove()
+    seenStages.append((setup.moveStage, setup.moveStageDetail))
+    #expect(setup.moveMode == .resting)
+    #expect(seenStages.first?.0 == 4)
+    #expect(seenStages.first?.1 == nil)
 }

@@ -17,6 +17,7 @@ import { exec } from "../../core/proc";
 import { RESTIC_COMPLETE_TAG } from "../../core/restic";
 import { expand, settings } from "../../core/settings";
 import { LOCK as MEMORY_LOCK } from "../../memory/store/memory-lock";
+import { SOURCES } from "../../memory/units/sources";
 import {
   HOMESERVER_YAML,
   restartBridges,
@@ -137,8 +138,25 @@ export interface RestoreFromMoveResult {
   voiceSnapshotId: string | null;
 }
 
+export interface MoveProgressEvent {
+  label: string;
+  phase: string;
+  stage: number;
+  type: "progress";
+}
+
+export function emitMoveProgress(
+  deps: Pick<MoveDeps, "onProgress">,
+  stage: number,
+  phase: string,
+  label: string
+): void {
+  deps.onProgress?.({ label, phase, stage, type: "progress" });
+}
+
 export interface MoveDeps {
   askRelay?: (request: MacRequest) => Promise<RelayAnswer>;
+  backfillPhotoFingerprints?: () => number;
   backup?: typeof backup;
   cloudFolders?: typeof cloudFoldersOf;
   exec?: typeof exec;
@@ -149,6 +167,7 @@ export interface MoveDeps {
   memoryLockPath?: string;
   memoryLockWaitMs?: number;
   notifyPhoneHostMoving?: () => Promise<boolean>;
+  onProgress?: (event: MoveProgressEvent) => void;
   platform?: LeasePlatform;
   readBackupTarget?: typeof readBackupTarget;
   restartHelpers?: () => Promise<void>;
@@ -516,11 +535,13 @@ export async function restartHostWritersBestEffort(
 export async function waitForMemoryLockFree(
   lockPath = MEMORY_LOCK,
   maxWaitMs = MEMORY_LOCK_WAIT_MS,
-  sleep: (ms: number) => Promise<void> = (ms) => Bun.sleep(ms)
+  sleep: (ms: number) => Promise<void> = (ms) => Bun.sleep(ms),
+  onWait?: () => void
 ): Promise<void> {
   if (held(lockPath) === null) {
     return;
   }
+  onWait?.();
   const deadline = performance.now() + maxWaitMs;
   let delayMs = MEMORY_LOCK_BACKOFF_INITIAL_MS;
   while (held(lockPath) !== null) {
@@ -533,6 +554,23 @@ export async function waitForMemoryLockFree(
     }
     await sleep(Math.min(delayMs, remaining));
     delayMs = Math.min(delayMs * 2, MEMORY_LOCK_BACKOFF_MAX_MS);
+  }
+}
+
+function backfillPhotoFingerprintsBestEffort(deps: MoveDeps): void {
+  const photosSource = !TEST ? SOURCES.find((s) => s.photos) : undefined;
+  const run =
+    deps.backfillPhotoFingerprints ??
+    (photosSource?.photos
+      ? () => photosSource.photos?.backfillFingerprints() ?? 0
+      : undefined);
+  if (!run) {
+    return;
+  }
+  try {
+    run();
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "move.photo-fingerprints" });
   }
 }
 
@@ -568,12 +606,22 @@ export async function prepareMove(
   writeMoveGate("preparing", machineDir);
   let committed = false;
   try {
+    emitMoveProgress(deps, 0, "quiescing", "Stopping background services");
     await quiesceHostWriters(deps);
     await waitForMemoryLockFree(
       deps.memoryLockPath ?? MEMORY_LOCK,
       deps.memoryLockWaitMs ?? MEMORY_LOCK_WAIT_MS,
-      deps.sleep
+      deps.sleep,
+      () =>
+        emitMoveProgress(
+          deps,
+          0,
+          "waiting_lock",
+          "Waiting for memory to finish saving"
+        )
     );
+    backfillPhotoFingerprintsBestEffort(deps);
+    emitMoveProgress(deps, 1, "backup_life", "Saving memory and archive");
     const lifeResult = await (deps.backup ?? backup)();
     if (
       lifeResult.state !== "ok" ||
@@ -593,6 +641,7 @@ export async function prepareMove(
       RESTIC_PASSWORD: password,
       RESTIC_REPOSITORY: repository,
     };
+    emitMoveProgress(deps, 2, "backup_voice", "Saving voice recordings");
     const voiceSnapshotId = await snapshotVoiceIntoRepo(
       resticBin,
       resticEnv,
@@ -602,6 +651,7 @@ export async function prepareMove(
       ...(deps.stateDir !== undefined ? { stateDir: deps.stateDir } : {}),
     });
     if (handoff !== null) {
+      emitMoveProgress(deps, 2, "saving_handoff", "Saving move handoff");
       try {
         await snapshotMoveHandoff({
           env: resticEnv,
@@ -618,6 +668,7 @@ export async function prepareMove(
         );
       }
     }
+    emitMoveProgress(deps, 3, "parking", "Parking this computer");
     const parkedAt = clock().toISOString();
     const voiceField =
       voiceSnapshotId !== null && voiceSnapshotId.length > 0
@@ -651,6 +702,7 @@ export async function prepareMove(
       throw error;
     }
     committed = true;
+    emitMoveProgress(deps, 4, "done", "Ready to move");
     return {
       hostId,
       lifeSnapshotId: lifeResult.snapshotId,

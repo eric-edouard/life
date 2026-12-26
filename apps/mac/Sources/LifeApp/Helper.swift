@@ -192,10 +192,10 @@ enum Helper {
     /// One helper command, its stdout lines passed to `line` as it prints, to its exit code. A cancelled task ends the
     /// process group: a sign-in he leaves leaves no work or descendant behind.
     static func stream(
-        _ args: [String], _ line: @escaping @MainActor (String) -> Void
+        _ args: [String], input: String? = nil, _ line: @escaping @MainActor (String) -> Void
     ) async -> Int32 {
         await HelperStream.run(
-            executable: binary, args, environment: environment, directory: support, line: line
+            executable: binary, args, environment: environment, directory: support, input: input, line: line
         ).code
     }
 

@@ -1427,6 +1427,277 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
     expect(OWNER_WRITES.move).toEqual(["prepare", "resume", "restore"]);
   });
 
+  test("prepareMove emits real ordered progress stages (including waiting_lock) and calls backfillPhotoFingerprints best-effort", async () => {
+    const root = makeTemp("life-c2-prepare-progress-");
+    const repo = join(root, "cloud", "Life backup", "restic");
+    const machineDir = join(root, "machine");
+    const voiceDir = join(root, "voice");
+    const lockPath = join(root, "memory.lock");
+    mkdirSync(repo, { recursive: true });
+    mkdirSync(voiceDir, { recursive: true });
+    writeFileSync(join(voiceDir, "archive.sqlite"), "voice-db", "utf8");
+    const owner = takeOwned(lockPath, "simulated-nightly");
+    const events: { label: string; phase: string; stage: number }[] = [];
+    let backfillCalls = 0;
+    let sleepCalls = 0;
+
+    const result = await prepareMove({
+      backfillPhotoFingerprints: () => {
+        backfillCalls += 1;
+        throw new Error("Photos library unavailable");
+      },
+      backup: () =>
+        Promise.resolve({
+          at: "2026-12-26T12:00:00.000Z",
+          error: undefined,
+          snapshotId: "life-snap-c2",
+          state: "ok" as const,
+        }),
+      exec: (cmd) => {
+        if (cmd.includes("backup")) {
+          return Promise.resolve({
+            code: 0,
+            killed: null,
+            stderr: "",
+            stdout: JSON.stringify({
+              message_type: "summary",
+              snapshot_id: "voice-snap-c2",
+            }),
+            timedOut: false,
+          });
+        }
+        return Promise.resolve({
+          code: 0,
+          killed: null,
+          stderr: "",
+          stdout: "[]",
+          timedOut: false,
+        });
+      },
+      isBackupReady: () => Promise.resolve(true),
+      machineDir,
+      memoryLockPath: lockPath,
+      memoryLockWaitMs: 5000,
+      notifyPhoneHostMoving: () => Promise.resolve(false),
+      onProgress: (ev) => {
+        events.push(ev);
+      },
+      readBackupTarget: () =>
+        Promise.resolve({ password: "secret", repository: repo }),
+      resticBin: "restic",
+      sleep: () => {
+        sleepCalls += 1;
+        if (sleepCalls === 1) {
+          releasePath(lockPath, owner ?? undefined);
+        }
+        return Promise.resolve();
+      },
+      stopHelpers: () => Promise.resolve(),
+      voiceExport: () => Promise.resolve(),
+      voicePaths: {
+        helpers: root,
+        resources: root,
+        serverEnv: join(root, "server.env"),
+        support: voiceDir,
+      },
+    });
+
+    expect(result.lifeSnapshotId).toBe("life-snap-c2");
+    expect(backfillCalls).toBe(1);
+    expect(events.map((e) => e.phase)).toEqual([
+      "quiescing",
+      "waiting_lock",
+      "backup_life",
+      "backup_voice",
+      "parking",
+      "done",
+    ]);
+    // Stages must be monotonically non-decreasing.
+    for (let i = 1; i < events.length; i++) {
+      expect(events[i]?.stage ?? -1).toBeGreaterThanOrEqual(
+        events[i - 1]?.stage ?? 0
+      );
+    }
+  });
+
+  test("restoreFromMove emits monotonic real progress stages through life, voice, and commit", async () => {
+    const root = makeTemp("life-c2-restore-progress-");
+    const repo = join(root, "cloud", "Life backup", "restic");
+    const machineDir = join(root, "machine");
+    const lifeExportDir = join(root, "staged-life");
+    const voiceExportDir = join(root, "staged-voice");
+    const install: Install = {
+      archive: join(root, "install", "archive"),
+      data: join(root, "install", "data"),
+      state: join(root, "install", "state"),
+    };
+    const voiceDir = join(root, "install", "voice");
+    mkdirSync(repo, { recursive: true });
+    mkdirSync(install.state, { recursive: true });
+    mkdirSync(voiceDir, { recursive: true });
+    writeFileSync(join(repo, "config"), "{}", "utf8");
+    makeFakeLifeExport(lifeExportDir);
+    makeFakeVoiceExport(voiceExportDir);
+
+    const events: { label: string; phase: string; stage: number }[] = [];
+    const result = await restoreFromMove(
+      { folder: repo, key: "recovery-key-c2" },
+      {
+        exec: (cmd) => {
+          if (cmd[1] === "cat" && cmd[2] === "config") {
+            return Promise.resolve({
+              code: 0,
+              killed: null,
+              stderr: "",
+              stdout: "{}",
+              timedOut: false,
+            });
+          }
+          if (cmd[1] === "snapshots") {
+            return Promise.resolve({
+              killed: null,
+              timedOut: false,
+              ...handleFakeSnapshots(cmd, {
+                lifeExportDir,
+                lifeSnapId: "life-snap-1",
+                voiceExportDir,
+                voiceSnapId: "voice-snap-1",
+              }),
+            });
+          }
+          if (cmd[1] === "restore") {
+            const snapId = cmd[2];
+            const targetIdx = cmd.indexOf("--target");
+            const target = cmd[targetIdx + 1] ?? "";
+            const src =
+              snapId === "life-snap-1" ? lifeExportDir : voiceExportDir;
+            cpSync(src, join(target, "export"), { recursive: true });
+            return Promise.resolve({
+              code: 0,
+              killed: null,
+              stderr: "",
+              stdout: "",
+              timedOut: false,
+            });
+          }
+          return Promise.resolve({
+            code: 0,
+            killed: null,
+            stderr: "",
+            stdout: "",
+            timedOut: false,
+          });
+        },
+        install,
+        isSetUp: () => false,
+        machineDir,
+        onProgress: (ev) => {
+          events.push(ev);
+        },
+        resticBin: "restic",
+        restore: () =>
+          Promise.resolve({
+            files: 42,
+            kept: null,
+            leftOut: EMPTY_LEFT_OUT,
+            notRestored: null,
+          }),
+        startVoiceAfterRestore: false,
+        stopHelpers: () => Promise.resolve(),
+        voiceImport: () => Promise.resolve(),
+        voicePaths: {
+          helpers: root,
+          resources: root,
+          serverEnv: join(root, "server.env"),
+          support: voiceDir,
+        },
+      }
+    );
+
+    expect(result.lifeFiles).toBe(42);
+    expect(result.voiceRestored).toBe(true);
+    expect(events.map((e) => e.phase)).toEqual([
+      "verifying",
+      "unpacking_life",
+      "unpacking_voice",
+      "restoring_life",
+      "importing_voice",
+      "committing",
+      "done",
+    ]);
+    for (let i = 1; i < events.length; i++) {
+      expect(events[i]?.stage ?? -1).toBeGreaterThanOrEqual(
+        events[i - 1]?.stage ?? 0
+      );
+    }
+  });
+
+  test("rehomeRestoredAgentServiceNotes clears stale runtime blocks and queues old-host blockers for re-evaluation", async () => {
+    const { Database } = await import("bun:sqlite");
+    const { SCHEMA } =
+      await import("../../agent-service-reads/agent-service-schema");
+    const { STORE_VERSION } =
+      await import("../../agent-service-reads/agent-service-shape");
+    const { rehomeRestoredAgentServiceNotes } =
+      await import("../../agent-service-reads/store-copies");
+
+    const dir = makeTemp("life-c2-rehome-blockers-");
+    const dbPath = join(dir, "agent-service.sqlite");
+    const db = new Database(dbPath);
+    db.exec(SCHEMA);
+    db.run(`pragma user_version = ${STORE_VERSION}`);
+    db.run(
+      "insert into agent (id, brief, runtime, folder, status, created_at) values ('agt_1', 'b', 'claude', '/Users/old/state/projects/demo', 'active', '2026-12-20T00:00:00Z')"
+    );
+    db.run(
+      "insert into runtime_block (runtime, why, checked_at) values ('claude', 'CLI not installed on old host', '2026-12-20T00:00:00Z')"
+    );
+    db.run(
+      `insert into assignment (id, agent_id, opened_at, opened_by, wait_until, wait_reason, why_not_started, matter_id) values
+        ('asg_path', 'agt_1', '2026-12-20T00:00:00Z', 'owner', '2027-01-01T00:00:00Z', 'Missing folder /Users/old/work/repo', null, 'mat_1'),
+        ('asg_start', 'agt_1', '2026-12-20T00:00:00Z', 'owner', '2027-01-01T00:00:00Z', null, 'Tool binary not found', 'mat_2'),
+        ('asg_normal', 'agt_1', '2026-12-20T00:00:00Z', 'owner', '2027-01-01T00:00:00Z', 'Waiting for reply from vendor', null, 'mat_3')`
+    );
+    db.close();
+
+    rehomeRestoredAgentServiceNotes(dbPath, join(dir, "new-state"));
+
+    const after = new Database(dbPath, { readonly: true });
+    try {
+      const blocks = after.query("select * from runtime_block").all();
+      expect(blocks).toHaveLength(0);
+
+      const rows = after
+        .query<
+          {
+            id: string;
+            wait_reason: string | null;
+            wait_until: string | null;
+            why_not_started: string | null;
+          },
+          []
+        >(
+          "select id, wait_until, wait_reason, why_not_started from assignment order by id"
+        )
+        .all();
+      const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+      expect(byId.asg_path?.wait_reason).toBe(
+        "Re-evaluating after moving to this computer"
+      );
+      expect(byId.asg_path?.wait_until).not.toBe("2027-01-01T00:00:00Z");
+      expect(byId.asg_start?.why_not_started).toBeNull();
+      expect(byId.asg_start?.wait_reason).toBe(
+        "Re-evaluating after moving to this computer"
+      );
+      expect(byId.asg_normal?.wait_reason).toBe(
+        "Waiting for reply from vendor"
+      );
+      expect(byId.asg_normal?.wait_until).toBe("2027-01-01T00:00:00Z");
+    } finally {
+      after.close();
+    }
+  });
+
   test("prepareMove triggers notifyPhoneHostMoving before stopping helpers and still succeeds if push fails", async () => {
     const machineDir = makeTemp("life-move-notify-machine-");
     const repoDir = makeTemp("life-move-notify-repo-");

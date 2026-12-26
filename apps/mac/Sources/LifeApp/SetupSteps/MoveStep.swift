@@ -4,20 +4,26 @@ import LifeAppWire
 import SwiftUI
 
 /// Move Life between computers (`docs/design/2026-12-25-move-life`):
-/// - Combined filling L-and-computers visual + ticking stage list (Pick #2 A+B)
-/// - Calm resting state with no primary button
+/// - Combined filling L-and-computers visual + ticking stage list driven by real helper progress (Pick #2 A+B)
+/// - Calm resting state with live iCloud Drive upload status when applicable
 /// - iCloud Keychain auto-unlock on Mac with recovery-key fallback
-/// - Hands off into existing onboarding pages after restore, skipping restored steps (Pick #3 B)
+/// - Concise post-restore summary before handing off into unanswered onboarding steps (Pick #3 B)
 struct MoveStep: View {
     let setup: Setup
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isTryingKeychain = false
+    @State private var icloudUploadState: ICloudUploadState?
+
+    private enum ICloudUploadState: Equatable {
+        case syncing
+        case synced
+    }
 
     private static let leaveStages = [
-        "Checking your backup",
+        "Stopping background services",
         "Saving memory and archive",
         "Saving voice recordings",
-        "Ready to move",
+        "Parking this Mac",
     ]
 
     private static let arriveStages = [
@@ -27,11 +33,16 @@ struct MoveStep: View {
         "Finishing up on this Mac",
     ]
 
-    private var effectiveMode: MoveMode {
-        if setup.moveMode == .arrive { return .arrive }
-        if setup.supervisor.info?.moveParked == true { return .resting }
-        if let explicit = setup.moveMode, explicit != .resting { return explicit }
-        return setup.supervisor.info?.started == true ? .leave : .arrive
+    private var effectiveMode: MoveMode { setup.effectiveMoveMode }
+
+    private var selectedSource: MoveSource? {
+        let folder = setup.moveFolder.trimmed
+        guard !folder.isEmpty else { return setup.moveSources.first }
+        return setup.moveSources.first { $0.folder == folder }
+    }
+
+    private var isSelectedActiveElsewhere: Bool {
+        setup.moveErrorCode == "active_elsewhere" || selectedSource?.activeHost?.state == "active"
     }
 
     var body: some View {
@@ -40,6 +51,7 @@ struct MoveStep: View {
             case .resting: restingView
             case .leave: leaveView
             case .arrive: arriveView
+            case .restored: restoredView
             }
         }
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : .easeOut(duration: 0.36), value: effectiveMode)
@@ -57,7 +69,24 @@ struct MoveStep: View {
                 )
             }
             Part(at: 3) { MovePictureView(isLeaving: true, progress: 1.0) }
-            Part(at: 4) {
+            if let uploadState = icloudUploadState {
+                Part(at: 4) {
+                    Tile {
+                        HStack(spacing: Brand.Spacing.s) {
+                            if uploadState == .syncing {
+                                Spinner()
+                                Sentence("Syncing to iCloud Drive…")
+                            } else {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(Brand.ok)
+                                    .accessibilityHidden(true)
+                                Sentence("Synced and ready on your new Mac")
+                            }
+                        }
+                    }
+                }
+            }
+            Part(at: 5) {
                 HStack(spacing: Brand.Spacing.s) {
                     QuietChip(words: setup.moveBusy == .resuming ? "Resuming…" : "Resume on this Mac") {
                         Task { await setup.resumeMove() }
@@ -72,6 +101,9 @@ struct MoveStep: View {
             if let error = setup.moveError {
                 Text(error).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
             }
+        }
+        .task(id: setup.backupRepository ?? "") {
+            await pollICloudUploadIfApplicable(repository: setup.backupRepository)
         }
     }
 
@@ -103,10 +135,16 @@ struct MoveStep: View {
                 )
             }
             if hasBackup {
-                let pct = setup.moveBusy == .preparing ? min(0.9, 0.2 + Double(setup.moveStage) * 0.25) : 0.0
+                let pct = setup.moveBusy == .preparing ? progressFraction(stage: setup.moveStage) : 0.0
                 Part(at: 3) { MovePictureView(isLeaving: true, progress: pct) }
                 if setup.moveBusy == .preparing {
-                    Part(at: 4) { MoveStageListView(stages: Self.leaveStages, current: setup.moveStage) }
+                    Part(at: 4) {
+                        MoveStageListView(
+                            stages: Self.leaveStages,
+                            current: setup.moveStage,
+                            detail: setup.moveStageDetail
+                        )
+                    }
                 } else {
                     Part(at: 4) {
                         Tile {
@@ -130,7 +168,9 @@ struct MoveStep: View {
 
     private var arriveView: some View {
         let isRestoring = setup.moveBusy == .restoring
-        let canRestore = !setup.moveFolder.trimmed.isEmpty && !setup.moveKey.trimmed.isEmpty && setup.moveBusy == nil
+        let isIdle = setup.moveBusy == nil
+        let canRestore = !setup.moveFolder.trimmed.isEmpty && !setup.moveKey.trimmed.isEmpty && isIdle
+        let pollKey = "\(setup.moveFolder.trimmed)|\(isSelectedActiveElsewhere)|\(isIdle)"
         return SetupPage(
             setup: setup,
             answer: isRestoring ? "Moving your Life…" : "Move Life here",
@@ -145,35 +185,25 @@ struct MoveStep: View {
                 )
             }
             if isRestoring {
-                let pct = min(0.95, 0.25 + Double(setup.moveStage) * 0.25)
+                let pct = progressFraction(stage: setup.moveStage)
                 Part(at: 3) { MovePictureView(isLeaving: false, progress: pct) }
-                Part(at: 4) { MoveStageListView(stages: Self.arriveStages, current: setup.moveStage) }
-            } else {
-                if setup.supervisor.info?.moveParked == true {
-                    QuietChip(words: "Back to resting screen") {
-                        setup.moveMode = .resting
-                    }
+                Part(at: 4) {
+                    MoveStageListView(
+                        stages: Self.arriveStages,
+                        current: setup.moveStage,
+                        detail: setup.moveStageDetail
+                    )
                 }
+            } else {
                 Part(at: 3) { sourcesSection }
-                Part(at: 4) { unlockSection }
+                if isSelectedActiveElsewhere {
+                    Part(at: 4) { activeElsewhereCallout }
+                }
+                Part(at: 5) { unlockSection }
                 PrivacyLine(
                     "Connected Lives, saved logins and bridges, and your Unlock password stay on your old computer. You can set them up again here."
                 )
-                if setup.moveErrorCode == "active_elsewhere" {
-                    Tile {
-                        Sentence(
-                            "Your Life is still marked active on another computer. Save and rest it there first, or take over here if that computer is gone."
-                        )
-                        HStack(spacing: Brand.Spacing.s) {
-                            Chip(words: "Check again", small: true) {
-                                Task { await setup.discoverMoveSources(extraFolder: setup.moveFolder) }
-                            }
-                            QuietChip(words: "My old computer is gone") {
-                                Task { _ = await setup.restoreMove(takeover: true) }
-                            }
-                        }
-                    }
-                } else if let error = setup.moveError {
+                if setup.moveErrorCode != "active_elsewhere", let error = setup.moveError {
                     Text(error).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                 }
             }
@@ -184,6 +214,115 @@ struct MoveStep: View {
             }
             await trySyncedKeychainUnlockIfReady()
         }
+        .task(id: pollKey) {
+            guard isSelectedActiveElsewhere, isIdle else { return }
+            while !Task.isCancelled, setup.moveBusy == nil, isSelectedActiveElsewhere {
+                do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                guard !Task.isCancelled, setup.moveBusy == nil else { return }
+                await setup.discoverMoveSources(extraFolder: setup.moveFolder, silent: true)
+            }
+        }
+    }
+
+    // MARK: - Post-restore summary view
+
+    private var restoredView: some View {
+        let voiceRestored = setup.moveRestoreSummary?.voiceRestored == true
+        return SetupPage(
+            setup: setup,
+            answer: "Continue",
+            isAnswerOn: true,
+            act: { setup.continueAfterRestore() }
+        ) {
+            Part(at: 0) { Mark() }
+            Part(at: 1) { Question("Your Life is on this Mac") }
+            Part(at: 2) {
+                Lead("Here is what moved over and what still needs to be reconnected on this computer.")
+            }
+            Part(at: 3) {
+                Tile {
+                    VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+                        Text("Carried over")
+                            .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                            .foregroundStyle(Brand.fg)
+                        summaryRow(
+                            ok: true,
+                            text: voiceRestored
+                                ? "Memory, message archive, voice recordings and settings"
+                                : "Memory, message archive and settings"
+                        )
+                        summaryRow(ok: true, text: "Your Life web address and authorized apps")
+                    }
+                }
+            }
+            Part(at: 4) {
+                Tile {
+                    VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+                        Text("Still to reconnect on this Mac")
+                            .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                            .foregroundStyle(Brand.fg)
+                        summaryRow(ok: false, text: "Messaging bridges and Google accounts")
+                        summaryRow(ok: false, text: "AI provider sign-ins and macOS permissions")
+                    }
+                }
+            }
+        }
+    }
+
+    private func summaryRow(ok: Bool, text: String) -> some View {
+        HStack(spacing: Brand.Spacing.s) {
+            if ok {
+                Image(systemName: "checkmark")
+                    .foregroundStyle(Brand.ok)
+                    .frame(width: 16)
+                    .accessibilityHidden(true)
+            } else {
+                Circle()
+                    .fill(Brand.fg.opacity(0.35))
+                    .frame(width: 6, height: 6)
+                    .frame(width: 16)
+                    .accessibilityHidden(true)
+            }
+            Text(text)
+                .font(Brand.sans(Brand.TextSize.line))
+                .foregroundStyle(Brand.fg)
+        }
+    }
+
+    private var activeElsewhereCallout: some View {
+        Tile {
+            VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+                Text("Still running on another computer")
+                    .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                    .foregroundStyle(Brand.fg)
+                Sentence(
+                    "On your old computer, open the Life menu, choose Move to another computer…, then click Prepare to move. This screen updates automatically once it finishes."
+                )
+                HStack(spacing: Brand.Spacing.s) {
+                    Chip(words: setup.moveBusy == .discovering ? "Checking…" : "Check again", small: true) {
+                        Task { await setup.discoverMoveSources(extraFolder: setup.moveFolder) }
+                    }
+                    .disabled(setup.moveBusy != nil)
+                    QuietChip(words: "My old computer is gone") {
+                        Task { _ = await setup.restoreMove(takeover: true) }
+                    }
+                    .disabled(setup.moveKey.trimmed.isEmpty || setup.moveBusy != nil)
+                }
+            }
+        }
+    }
+
+    private static func sourceSubtitle(for source: MoveSource) -> String {
+        switch source.activeHost?.state {
+        case "active": "Still running on another computer"
+        case "parked": "Ready to move (parked)"
+        default: "Encrypted Life backup"
+        }
+    }
+
+    private func progressFraction(stage: Int) -> Double {
+        if stage <= 0 { return 0.08 }
+        return min(1.0, Double(stage) / 4.0)
     }
 
     @ViewBuilder
@@ -214,13 +353,11 @@ struct MoveStep: View {
                                     Text(source.name)
                                         .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
                                         .foregroundStyle(Brand.fg)
-                                    Text(
-                                        source.activeHost?.state == "active"
-                                            ? "Still running on another computer"
-                                            : "Encrypted Life backup"
-                                    )
-                                    .font(Brand.sans(Brand.FontSize.small))
-                                    .foregroundStyle(Brand.muted)
+                                    Text(Self.sourceSubtitle(for: source))
+                                        .font(Brand.sans(Brand.FontSize.small))
+                                        .foregroundStyle(
+                                            source.activeHost?.state == "parked" ? Brand.ok : Brand.muted
+                                        )
                                 }
                                 Spacer()
                                 if isSelected {
@@ -233,7 +370,13 @@ struct MoveStep: View {
                     }
                     .buttonStyle(.plain)
                 }
-                QuietChip(words: "Choose another folder…") { pickFolder() }
+                HStack(spacing: Brand.Spacing.s) {
+                    QuietChip(words: "Choose another folder…") { pickFolder() }
+                    QuietChip(words: setup.moveBusy == .discovering ? "Checking…" : "Check again") {
+                        Task { await setup.discoverMoveSources(extraFolder: setup.moveFolder) }
+                    }
+                    .disabled(setup.moveBusy == .discovering)
+                }
             }
         }
     }
@@ -298,6 +441,60 @@ struct MoveStep: View {
             setup.moveKeychainNotice =
                 "No Life backup key was found in iCloud Keychain. Paste your recovery key above, or check that iCloud Keychain is turned on in System Settings."
         }
+    }
+
+    private func pollICloudUploadIfApplicable(repository: String?) async {
+        guard let repository,
+            repository.contains("Mobile Documents") || repository.contains("com~apple~CloudDocs")
+        else {
+            icloudUploadState = nil
+            return
+        }
+        while !Task.isCancelled {
+            let pending = await Self.checkICloudBackupPendingUploads()
+            guard let pending else {
+                icloudUploadState = nil
+                return
+            }
+            icloudUploadState = pending ? .syncing : .synced
+            if !pending { return }
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+        }
+    }
+
+    /// Bounded `brctl status` check (<= 3 s) for pending uploads under `Life backup`.
+    /// Returns `nil` if `brctl` is unavailable, fails, or times out so UI gracefully omits the row.
+    private static func checkICloudBackupPendingUploads() async -> Bool? {
+        await Task.detached(priority: .utility) { () -> Bool? in
+            let process = Process()
+            let pipe = Pipe()
+            process.executableURL = URL(filePath: "/usr/bin/brctl")
+            process.arguments = ["status"]
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            do { try process.run() } catch { return nil }
+            let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+            timer.schedule(deadline: .now() + .seconds(3))
+            timer.setEventHandler {
+                if process.isRunning { process.terminate() }
+            }
+            timer.resume()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            timer.cancel()
+            guard process.terminationStatus == 0,
+                let text = String(data: data, encoding: .utf8)
+            else { return nil }
+            for rawLine in text.split(whereSeparator: \.isNewline) {
+                let lower = rawLine.lowercased()
+                if lower.contains("life backup"),
+                    lower.contains("upload") || lower.contains("needs-upload") || lower.contains("waiting")
+                {
+                    return true
+                }
+            }
+            return false
+        }.value
     }
 }
 
@@ -368,29 +565,38 @@ private struct MovePictureView: View {
 private struct MoveStageListView: View {
     let stages: [String]
     let current: Int
+    var detail: String?
     private static let dotSize: CGFloat = 6
 
     var body: some View {
         Tile {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(stages.enumerated()), id: \.offset) { idx, label in
-                    HStack(spacing: 10) {
-                        if idx < current {
-                            Image(systemName: "checkmark")
-                                .foregroundStyle(Brand.ok)
-                                .frame(width: 16)
-                                .accessibilityHidden(true)
-                        } else if idx == current {
-                            Spinner().frame(width: 16)
-                        } else {
-                            Circle()
-                                .fill(Brand.fg.opacity(0.25))
-                                .frame(width: Self.dotSize, height: Self.dotSize)
-                                .frame(width: 16)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 10) {
+                            if idx < current {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(Brand.ok)
+                                    .frame(width: 16)
+                                    .accessibilityHidden(true)
+                            } else if idx == current {
+                                Spinner().frame(width: 16)
+                            } else {
+                                Circle()
+                                    .fill(Brand.fg.opacity(0.25))
+                                    .frame(width: Self.dotSize, height: Self.dotSize)
+                                    .frame(width: 16)
+                            }
+                            Text(label)
+                                .font(Brand.sans(Brand.TextSize.line))
+                                .foregroundStyle(idx <= current ? Brand.fg : Brand.muted)
                         }
-                        Text(label)
-                            .font(Brand.sans(Brand.TextSize.line))
-                            .foregroundStyle(idx <= current ? Brand.fg : Brand.muted)
+                        if idx == current, let detail, !detail.isEmpty, detail != label {
+                            Text(detail)
+                                .font(Brand.sans(Brand.FontSize.small))
+                                .foregroundStyle(Brand.muted)
+                                .padding(.leading, 26)
+                        }
                     }
                 }
             }

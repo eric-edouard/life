@@ -8,7 +8,9 @@ import os
 internal enum HelperStream {
     internal typealias StreamResult = (code: Int32, err: String)
 
-    private typealias Launch = (executable: URL, args: [String], environment: [String: String], directory: URL)
+    private typealias Launch = (
+        executable: URL, args: [String], environment: [String: String], directory: URL, input: String?
+    )
     private typealias PipePair = (read: Int32, write: Int32)
     private typealias SpawnedProcess = (pid: pid_t, stdoutFD: Int32, stderrFD: Int32)
     private typealias GroupState = (pid: pid_t?, isCancelled: Bool, hasExited: Bool)
@@ -26,13 +28,14 @@ internal enum HelperStream {
 
     internal static func run(
         executable: URL, _ args: [String], environment: [String: String], directory: URL,
+        input: String? = nil,
         line: @escaping @MainActor (String) -> Void
     ) async -> StreamResult {
         do { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) } catch {
             HelperRead.log(error)
             return (-1, error.localizedDescription)
         }
-        let launch: Launch = (executable, args, environment, directory)
+        let launch: Launch = (executable, args, environment, directory, input)
         let lock: OSAllocatedUnfairLock<GroupState> = .init(initialState: (nil, false, false))
         return await withTaskCancellationHandler {
             await executeStream(launch, lock: lock, line: line)
@@ -140,20 +143,40 @@ internal enum HelperStream {
             close(outPipe.write)
             throw error
         }
-        let devNull: Int32 = open("/dev/null", O_RDONLY | O_CLOEXEC)
-        guard devNull >= 0 else {
-            close(outPipe.read)
-            close(outPipe.write)
-            close(errPipe.read)
-            close(errPipe.write)
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        let inPipe: PipePair?
+        let stdinFD: Int32
+        if launch.input != nil {
+            do {
+                let pair = try makePipe()
+                // Suppress SIGPIPE on this pipe fd only so an early child exit surfaces EPIPE instead of killing the app.
+                _ = fcntl(pair.write, F_SETNOSIGPIPE, 1)
+                inPipe = pair
+                stdinFD = pair.read
+            } catch {
+                close(outPipe.read)
+                close(outPipe.write)
+                close(errPipe.read)
+                close(errPipe.write)
+                throw error
+            }
+        } else {
+            inPipe = nil
+            let devNull: Int32 = open("/dev/null", O_RDONLY | O_CLOEXEC)
+            guard devNull >= 0 else {
+                close(outPipe.read)
+                close(outPipe.write)
+                close(errPipe.read)
+                close(errPipe.write)
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            stdinFD = devNull
         }
-        defer { close(devNull) }
+        defer { close(stdinFD) }
 
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
-        posix_spawn_file_actions_adddup2(&actions, devNull, STDIN_FILENO)
+        posix_spawn_file_actions_adddup2(&actions, stdinFD, STDIN_FILENO)
         posix_spawn_file_actions_adddup2(&actions, outPipe.write, STDOUT_FILENO)
         posix_spawn_file_actions_adddup2(&actions, errPipe.write, STDERR_FILENO)
         posix_spawn_file_actions_addchdir_np(&actions, launch.directory.path)
@@ -184,9 +207,24 @@ internal enum HelperStream {
         close(outPipe.write)
         close(errPipe.write)
         guard spawnCode == 0 else {
+            if let inPipe { close(inPipe.write) }
             close(outPipe.read)
             close(errPipe.read)
             throw POSIXError(POSIXErrorCode(rawValue: spawnCode) ?? .ENOENT)
+        }
+        if let inPipe, let text = launch.input {
+            let payload = Array(text.utf8)
+            DispatchQueue.global(qos: .userInitiated).async {
+                payload.withUnsafeBytes { raw in
+                    guard let base = raw.baseAddress else { return }
+                    var offset = 0
+                    while offset < raw.count {
+                        let written = write(inPipe.write, base.advanced(by: offset), raw.count - offset)
+                        if written > 0 { offset += written } else if errno != EINTR { break }
+                    }
+                }
+                close(inPipe.write)
+            }
         }
         return (childPid, outPipe.read, errPipe.read)
     }

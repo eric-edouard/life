@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { Command } from "commander";
 
+import type { MoveProgressEvent } from "../backups/move";
 import {
   discoverMoveSources,
   MoveError,
@@ -25,25 +26,53 @@ async function readKeyFromStdin(): Promise<string> {
   return Buffer.concat(chunks).toString("utf8").trim();
 }
 
-function handleMoveError(error: unknown): number {
+const writeReply = (payload: unknown, compact: boolean): void => {
+  if (compact) {
+    process.stdout.write(`${JSON.stringify(payload)}\n`);
+    return;
+  }
+  printJson(payload);
+};
+
+function handleMoveError(error: unknown, compact = false): number {
   if (error instanceof MoveError) {
-    printJson({
-      code: error.code,
-      error: error.message,
-      ...(error.lease ? { lease: error.lease } : {}),
-      ok: false,
-    });
+    writeReply(
+      {
+        code: error.code,
+        error: error.message,
+        ...(error.lease ? { lease: error.lease } : {}),
+        ok: false,
+      },
+      compact
+    );
     return 2;
   }
-  printJson({
-    code: "restore_failed",
-    error: error instanceof Error ? error.message : String(error),
-    ok: false,
-  });
+  writeReply(
+    {
+      code: "restore_failed",
+      error: error instanceof Error ? error.message : String(error),
+      ok: false,
+    },
+    compact
+  );
   return 1;
 }
 
-export const buildMoveCommand = (slot: ExitSlot): Command => {
+const writeProgressLine = (event: MoveProgressEvent): void => {
+  process.stdout.write(`${JSON.stringify(event)}\n`);
+};
+
+export interface MoveCommandOps {
+  prepareMove?: typeof prepareMove;
+  restoreFromMove?: typeof restoreFromMove;
+}
+
+export const buildMoveCommand = (
+  slot: ExitSlot,
+  ops: MoveCommandOps = {}
+): Command => {
+  const runPrepare = ops.prepareMove ?? prepareMove;
+  const runRestore = ops.restoreFromMove ?? restoreFromMove;
   const cmd = new Command("move").description(
     "Move this Life instance between computers using your encrypted backup"
   );
@@ -58,15 +87,24 @@ export const buildMoveCommand = (slot: ExitSlot): Command => {
     return 0;
   });
 
-  addSub(cmd, "prepare", slot, async () => {
-    try {
-      const result = await prepareMove();
-      printJson({ ok: true, ...result });
-      return 0;
-    } catch (error) {
-      return handleMoveError(error);
-    }
-  });
+  addSub(
+    cmd,
+    "prepare",
+    slot,
+    async (opts: { progress?: boolean }) => {
+      const compact = opts.progress === true;
+      try {
+        const result = await runPrepare(
+          compact ? { onProgress: writeProgressLine } : {}
+        );
+        writeReply({ ok: true, ...result }, compact);
+        return 0;
+      } catch (error) {
+        return handleMoveError(error, compact);
+      }
+    },
+    { options: ["--progress"] }
+  );
 
   addSub(cmd, "resume", slot, async () => {
     try {
@@ -84,8 +122,14 @@ export const buildMoveCommand = (slot: ExitSlot): Command => {
     slot,
     async (
       folder: string,
-      opts: { keyFile?: string; keyStdin?: boolean; takeover?: boolean }
+      opts: {
+        keyFile?: string;
+        keyStdin?: boolean;
+        progress?: boolean;
+        takeover?: boolean;
+      }
     ) => {
+      const compact = opts.progress === true;
       try {
         let key: string | undefined;
         if (typeof opts.keyFile === "string" && opts.keyFile.length > 0) {
@@ -93,19 +137,22 @@ export const buildMoveCommand = (slot: ExitSlot): Command => {
         } else if (opts.keyStdin === true) {
           key = await readKeyFromStdin();
         }
-        const result = await restoreFromMove({
-          folder,
-          key,
-          takeover: opts.takeover === true,
-        });
-        printJson({ ok: true, ...result });
+        const result = await runRestore(
+          {
+            folder,
+            key,
+            takeover: opts.takeover === true,
+          },
+          compact ? { onProgress: writeProgressLine } : {}
+        );
+        writeReply({ ok: true, ...result }, compact);
         return 0;
       } catch (error) {
-        return handleMoveError(error);
+        return handleMoveError(error, compact);
       }
     },
     {
-      options: ["--key-file <path>", "--key-stdin", "--takeover"],
+      options: ["--key-file <path>", "--key-stdin", "--progress", "--takeover"],
     }
   );
 

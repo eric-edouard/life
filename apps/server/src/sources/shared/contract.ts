@@ -273,6 +273,7 @@ export type Descriptor = {
   };
   /** Single implementer (Photos): exposes photo description queue and payment slip lookup (`host/watcher/describe-photos.ts`, `memory/owner-requests/payment-slip.ts`). */
   photos?: {
+    backfillFingerprints: (library?: string, descriptions?: string) => number;
     descriptionPrompt: string;
     descriptionsPath: string;
     libraryDir: string;
