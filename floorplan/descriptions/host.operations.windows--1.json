@@ -20,50 +20,6 @@
       "name": "Start at login",
       "description": "Adds or removes the Windows registry entry that starts Life at login."
     },
-    "apps/server/src/host/windows/overview/export-upload.ts": {
-      "name": "Uploaded export import",
-      "description": "Streams an assistant export uploaded in the browser to disk, previews it and imports it on request."
-    },
-    "apps/server/src/host/windows/overview/overview-actions.ts": {
-      "name": "Overview button actions",
-      "description": "Runs the setup command or opens the page behind each button of the Windows overview."
-    },
-    "apps/server/src/host/windows/overview/overview-activity.js": {
-      "name": "Activity list view",
-      "description": "Draws the activity list of the Windows overview, opening each line to the conversation behind it."
-    },
-    "apps/server/src/host/windows/overview/overview-draw.js": {
-      "name": "Window drawing helpers",
-      "description": "Builds the elements and icons of the Windows overview, inserting all words as plain text."
-    },
-    "apps/server/src/host/windows/overview/overview-files.d.ts": {
-      "name": "Overview file type declarations",
-      "description": "Declares types for the overview page files compiled into the executable."
-    },
-    "apps/server/src/host/windows/overview/overview-map.js": {
-      "name": "Overview map drawing",
-      "description": "Draws sources on the left, the computer in the middle and what Life does on the right."
-    },
-    "apps/server/src/host/windows/overview/overview-page.html": {
-      "name": "Overview page shell",
-      "description": "Provides the HTML page that the Windows overview script fills."
-    },
-    "apps/server/src/host/windows/overview/overview-page.ts": {
-      "name": "Overview window server",
-      "description": "Serves the Windows overview window’s files, reads and button actions."
-    },
-    "apps/server/src/host/windows/overview/overview-panel.js": {
-      "name": "Overview detail panel",
-      "description": "Draws one opened node of the Windows overview, including the export import."
-    },
-    "apps/server/src/host/windows/overview/overview.css": {
-      "name": "Overview window styles",
-      "description": "Styles the Windows overview window in light and dark."
-    },
-    "apps/server/src/host/windows/overview/overview.js": {
-      "name": "Windows overview window",
-      "description": "Reads the overview every five seconds while visible, draws it and sends button actions."
-    },
     "apps/server/src/host/windows/recordings.ts": {
       "name": "Tray recording export",
       "description": "Imports or exports voice recordings from the tray menu, one at a time."
