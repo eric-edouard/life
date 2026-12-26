@@ -135,7 +135,7 @@ const checks: Record<string, () => void> = {
     expect(item).toMatch(OPEN_ASK_FROM_ROW);
     const tv = app("Thread/ThreadView");
     expect(tv).toContain(".scrollBounceBehavior(.always, axes: .vertical)");
-    expect(tv).toContain(".scrollDismissesKeyboard(.interactively)");
+    expect(tv).toContain("EnclosingScrollView(dismissesKeyboardOnDrag: true)");
   },
   "chat-window": () => {
     const url = "https://example.org/chat";
@@ -284,7 +284,7 @@ const checks: Record<string, () => void> = {
     expect(app("Messaging/MessagingTab")).toContain(
       ".navigationBarTitleDisplayMode(.inline)"
     );
-    expect(app("Messaging/MessagingTab")).not.toContain("search");
+    expect(app("Messaging/MessagingTab")).toContain("ChatListSearchBar");
   },
   "chat-header-in-page": () => {
     // The header is the page's own, over its scroll, in the composer's glass.
