@@ -1,4 +1,4 @@
-# Ask Life sees the latest messages [IMPLEMENTING]
+# Ask Life sees the latest messages [DONE]
 
 Created: 2026-12-24
 Branch: `life/latest-messages`
