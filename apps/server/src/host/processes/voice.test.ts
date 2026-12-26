@@ -418,9 +418,14 @@ describe("local speech", (): void => {
       env: { LIFE_SPEECH_MODE: "recognition" },
     });
     expect(VOICE_LAUNCHES.identity(full)).toBeDefined();
-    // Windows hears no dictation: with a Parakeet installed, cloud transcription still only recognizes.
+    // A Windows PC with Parakeet installed also hears dictation (`WINDOWS_HOST.hearsDictation = true`, #5995),
+    // so cloud transcription keeps full speech; without Parakeet (`capable: false`), it only recognizes.
     expect(
       serverEnvOf(cloud({ capable: true, windows: true }))
+        .IDENTITY_TRANSCRIPTION
+    ).toBeUndefined();
+    expect(
+      serverEnvOf(cloud({ capable: false, windows: true }))
         .IDENTITY_TRANSCRIPTION
     ).toBe("off");
   });
