@@ -289,13 +289,13 @@ describe("Windows Move UI controls & real progress (C2)", () => {
     ): Promise<string> => {
       let out = "";
       const origWrite = process.stdout.write.bind(process.stdout);
-      process.stdout.write = ((chunk: string | Uint8Array) => {
+      process.stdout.write = (chunk: string | Uint8Array) => {
         out +=
           typeof chunk === "string"
             ? chunk
             : Buffer.from(chunk).toString("utf8");
         return true;
-      }) as typeof process.stdout.write;
+      };
       try {
         await fn();
       } finally {
