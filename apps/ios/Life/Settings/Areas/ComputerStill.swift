@@ -153,12 +153,12 @@ struct ComputerStillLook: View {
 
     private var tap: Act? {
         switch shown {
-        case .live, .drawn, .displayOff: .see
+        case .live, .first, .drawn, .displayOff: .see
         case .off: .turnOn
         case .notAllowed: .finishSetup
         // Only the picture fails: See my computer may still open.
         case .lost: isOutOfReach ? nil : .see
-        case .first, .locked, .asleep, .unknown: nil
+        case .locked, .asleep, .unknown: nil
         }
     }
 
@@ -189,14 +189,14 @@ struct ComputerStillLook: View {
     /// The tappable ones say what the tap opens, by its one name.
     private var label: String {
         switch shown {
-        case .live, .drawn, .displayOff: "See my computer"
+        case .live, .first, .drawn, .displayOff: "See my computer"
         case .off: "See its screen"
         case .notAllowed: "Finish setup to see its screen"
         case .lost where !isOutOfReach: "See my computer"
         case .lost: picture == nil ? "Your computer" : "Your computer’s last picture"
         case .locked: "Your computer, locked"
         case .asleep: "Your computer, asleep"
-        case .first, .unknown: "Your computer"
+        case .unknown: "Your computer"
         }
     }
 
