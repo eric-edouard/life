@@ -306,9 +306,9 @@ data class VoicesPage(val initialRef: String? = null) : Page {
             val trimmed = rawWords.trim()
             if (trimmed.isEmpty() || card.namingOption == null) return false
             val out = leftOutOf(card)
-            val allPeople = app.people.directory.orEmpty()
+            val allPeople = app.people.directory.orEmpty().filter { it.kind != Party.Kind.ORGANIZATION }
             val match = (card.namingSuggestions + allPeople).firstOrNull {
-                it.name.equals(trimmed, ignoreCase = true)
+                it.kind != Party.Kind.ORGANIZATION && it.name.equals(trimmed, ignoreCase = true)
             }
             if (match != null) {
                 val who = if (match.isOwner) "You" else match.name
@@ -1224,7 +1224,7 @@ private fun VoiceNamePickerSheet(
     fun submitQuery() {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
-        val exact = visible.firstOrNull { it.name.equals(trimmed, ignoreCase = true) }
+        val exact = (choices.suggested + choices.others).firstOrNull { it.name.equals(trimmed, ignoreCase = true) }
         when {
             exact != null -> onPick(exact)
             visible.size == 1 && choices.newName == null -> onPick(visible.first())
