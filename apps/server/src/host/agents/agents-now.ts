@@ -31,7 +31,8 @@ import {
   runtimeBlocksOf,
 } from "../../agent-service-reads/move-read";
 import { quietLineOf } from "../../agent-service-reads/thread-reads";
-import { AGENT_ROLE_NAMES, type AgentRole } from "../../core/agent-role";
+import type { AgentRole } from "../../core/agent-role";
+import { agentDisplayTitleOf } from "../../core/agent-role";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { readBranch } from "../../core/git";
 import type { SelectionOption } from "../../core/model-selection";
@@ -184,23 +185,8 @@ function seenChatsOf(db: Database, s: AssignmentRow, filters: WaitFilter[]) {
 
 const headOf = (s: string): string => s.split("\n")[0]?.slice(0, 160) ?? "";
 
-const SYSTEM_WORKER_BRIEF = /^You are one of .+'s agents:/u;
-
-/** User-facing title for `a`: never leaks Life's own system prompts (`main`, `peers`, `reminders`, or `worker-brief`). */
-export function agentTitleOf(
-  a: Pick<AgentRow, "brief" | "name" | "role">
-): string {
-  if (a.name) {
-    return a.name;
-  }
-  if (a.role !== null) {
-    return AGENT_ROLE_NAMES[a.role];
-  }
-  if (SYSTEM_WORKER_BRIEF.test(a.brief)) {
-    return "Worker";
-  }
-  return headOf(a.brief);
-}
+const isVisibleAgent = (a: Pick<AgentRow, "role">): boolean =>
+  a.role !== "reminders" && a.role !== "peers";
 
 /** What shows amber for `a` on its assignment `s` (`AgentNow.amber`): nothing unless it is active. */
 function amberOf(
@@ -398,7 +384,7 @@ function nowOf(
     status,
     statusSince: statusSinceOf(a, status, last),
     ...(runtimeSwitch ? { switch: runtimeSwitch } : {}),
-    title: agentTitleOf(a),
+    title: agentDisplayTitleOf(a),
   };
 }
 
@@ -416,7 +402,7 @@ export function agentsNow(db: Database, now: number, isForWakes = false) {
   const around = readAround(db);
   // Reserved agents (`reminders`, `peers`) are internal and never shown on his agent list.
   return rows
-    .filter((a) => a.role !== "reminders" && a.role !== "peers")
+    .filter(isVisibleAgent)
     .map((a) => nowOf(db, a, now, isForWakes, around));
 }
 
@@ -434,7 +420,7 @@ export function agentsOnMatter(
   const seen = new Set<string>();
   const around = readAround(db);
   return rows
-    .filter((r) => !seen.has(r.id) && seen.add(r.id))
+    .filter((r) => isVisibleAgent(r) && !seen.has(r.id) && seen.add(r.id))
     .slice(0, MAX_ACTIVE + PAST_SHOWN)
     .map((r) =>
       nowOf(

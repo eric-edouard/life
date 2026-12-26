@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 
+import { agentDisplayTitleOf } from "../core/agent-role";
 import { clock, DAY } from "../core/clock";
 import { requestedWorkSince } from "../core/settings";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
@@ -48,9 +49,9 @@ export type MoveFailure =
   | "target_blocked"
   | "agent_service_full";
 
-/** An agent as he reads it: the name he gave it, else its brief's first line. */
-export const shortNameOf = (a: Pick<AgentRow, "brief" | "name">) =>
-  a.name ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60);
+/** An agent as he reads it: its name, its role's name, "Worker" for a standing worker, else its brief's first line. */
+export const shortNameOf = (a: Pick<AgentRow, "brief" | "name" | "role">) =>
+  agentDisplayTitleOf(a, 60);
 
 /** An instance as he reads it: T3's name for it in the agent choices, else its program's, else its id (`selectionLabelOf`). */
 export const runtimeWordOf = (runtime: string) =>
