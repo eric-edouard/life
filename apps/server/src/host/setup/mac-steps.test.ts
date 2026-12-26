@@ -12,13 +12,14 @@ import {
   writeSettings,
 } from "../../core/settings";
 import { ACCESS_STATUSES } from "../../memory/asks/access";
+import { photosSource } from "../../sources/photos/photos";
 import {
   FIXED_MAC_STEPS,
   MAC_STEP_WORDS,
   SETUP_CATALOG,
 } from "../../wire/settings/mac-step-catalog";
 import { openSetupOf } from "../platform/host-platform-mac";
-import { readSetupSteps } from "../status/setup-steps";
+import { computerScreenStepOf, readSetupSteps } from "../status/setup-steps";
 import {
   macStepStatusOf,
   macStepsOf,
@@ -499,6 +500,100 @@ test("unlock Mac step is done when off or Accessibility is granted, and needed w
     expect(await statusWith(true, "missing")).toBe("needed");
     expect(await statusWith(true, "done")).toBe("done");
   } finally {
+    delete process.env.LIFE_EVENTKIT;
+    rmSync(helper, { force: true });
+    rmSync(ACCESS_STATUSES, { force: true });
+  }
+});
+
+test("device- and feature-aware permission gating: dead TCC permissions stay done, offloaded satellite sources require no local permission, and feature permissions only demand access when enabled", async () => {
+  const helper = join(HOME, "fake-eventkit-perm-gate");
+  const permSteps = macStepsOf().filter((s) => s.permission !== undefined);
+  mkdirSync(HOME, { recursive: true });
+  writeFileSync(
+    helper,
+    `#!/bin/sh\necho '${JSON.stringify({ accessibility: "missing", automation: "missing", calendars: "missing", contacts: "missing", full_disk_access: "missing", microphone: "missing", photos: "missing", reminders: "missing", screen_recording: "missing" })}'\n`
+  );
+  chmodSync(helper, 0o755);
+  process.env.LIFE_EVENTKIT = helper;
+  const prev = readSettings();
+  try {
+    rmSync(ACCESS_STATUSES, { force: true });
+    // Minimal config: no local FDA sources, Photos & Screen offloaded to satellite, calls/unlock/reminders off.
+    const minimal = Settings.parse({
+      photos: { source: "satellite" },
+      screen: { remembersWords: true, source: "satellite" },
+      sources: ["photos", "whatsapp"],
+    });
+    const minStatuses = await readMacStepStatuses(
+      permSteps,
+      Date.parse("2026-12-26T10:00:00Z"),
+      minimal
+    );
+    expect(minStatuses.get("permission:photos")).toBe("done");
+    expect(minStatuses.get("permission:contacts")).toBe("done");
+    expect(minStatuses.get("permission:screen_recording")).toBe("done");
+    expect(minStatuses.get("permission:full_disk_access")).toBe("done");
+    expect(minStatuses.get("permission:microphone")).toBe("done");
+    expect(minStatuses.get("permission:accessibility")).toBe("done");
+    expect(minStatuses.get("permission:calendars")).toBe("done");
+    expect(minStatuses.get("permission:reminders")).toBe("done");
+
+    // photosSource.integration.requirements omits full_disk_access in satellite mode and requires it in local mode.
+    writeSettings(SETTINGS, minimal);
+    expect(photosSource.integration?.requirements).toEqual([]);
+    writeSettings(
+      SETTINGS,
+      Settings.parse({ photos: { source: "local" }, sources: ["photos"] })
+    );
+    expect(photosSource.integration?.requirements).toEqual([
+      { check: "full_disk_access", kind: "permission" },
+    ]);
+
+    // computerScreenStepOf ignores offloaded satellite Screen Words for local Screen Recording & Windows OCR.
+    expect(
+      computerScreenStepOf({
+        asksFullDiskAccess: true,
+        host: { screenOnPhone: false },
+        screen: { remembersWords: true, source: "satellite" },
+        screenRecording: "missing",
+        voice: { listensToCalls: false },
+      }).state
+    ).toBe("needed");
+    expect(
+      computerScreenStepOf({
+        asksFullDiskAccess: false,
+        host: { screenOnPhone: true },
+        ocrStatus: { language: "en-US", ok: false },
+        screen: { remembersWords: true, source: "satellite" },
+        voice: { listensToCalls: false },
+      }).state
+    ).toBe("done");
+
+    // Enabling local features demands their corresponding permissions, while dead photos/contacts stay done.
+    const fullLocal = Settings.parse({
+      host: { screenOnPhone: true, unlockFromPhone: true },
+      photos: { source: "local" },
+      screen: { remembersWords: true, source: "local" },
+      sources: ["calendar", "imessage", "photos"],
+      todoList: { backend: "reminders" },
+      voice: { listensToCalls: true },
+    });
+    const fullStatuses = await readMacStepStatuses(
+      permSteps,
+      Date.parse("2026-12-26T10:01:00Z"),
+      fullLocal
+    );
+    expect(fullStatuses.get("permission:photos")).toBe("done");
+    expect(fullStatuses.get("permission:contacts")).toBe("done");
+    expect(fullStatuses.get("permission:screen_recording")).toBe("needed");
+    expect(fullStatuses.get("permission:full_disk_access")).toBe("needed");
+    expect(fullStatuses.get("permission:microphone")).toBe("needed");
+    expect(fullStatuses.get("permission:accessibility")).toBe("needed");
+    expect(fullStatuses.get("permission:calendars")).toBe("needed");
+    expect(fullStatuses.get("permission:reminders")).toBe("needed");
+  } finally {
+    writeSettings(SETTINGS, prev);
     delete process.env.LIFE_EVENTKIT;
     rmSync(helper, { force: true });
     rmSync(ACCESS_STATUSES, { force: true });

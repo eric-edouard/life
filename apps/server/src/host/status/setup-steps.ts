@@ -229,13 +229,15 @@ export function computerScreenStepOf({
   asksFullDiskAccess: boolean;
   host?: { screenOnPhone?: boolean };
   ocrStatus?: { language?: string; ok: boolean };
-  screen?: { remembersWords?: boolean };
+  screen?: { remembersWords?: boolean; source?: "local" | "satellite" };
   screenRecording?: "done" | "missing" | "refused" | "restricted";
   voice?: { listensToCalls?: boolean };
 }): SetupStepFact {
+  const readsScreenLocally =
+    screen?.remembersWords === true && screen.source !== "satellite";
   const anyOn = [
     host?.screenOnPhone,
-    screen?.remembersWords,
+    readsScreenLocally,
     voice?.listensToCalls,
   ].includes(true);
   if (!anyOn) {
@@ -249,7 +251,7 @@ export function computerScreenStepOf({
       ? done(true)
       : needed("Your Mac hasn’t allowed it yet.");
   }
-  if (screen?.remembersWords === true) {
+  if (readsScreenLocally) {
     if (ocrStatus === undefined) {
       return unknown;
     }
@@ -260,6 +262,21 @@ export function computerScreenStepOf({
   return done(true);
 }
 
+const needsLocalFullDiskAccess = (current: Settings): boolean => {
+  const localFdaSources = new Set([
+    "imessage",
+    "mail",
+    "notes",
+    "phone",
+    "screen",
+  ]);
+  return current.sources.some(
+    (s) =>
+      localFdaSources.has(s) ||
+      (s === "photos" && current.photos?.source !== "satellite")
+  );
+};
+
 const readFacts = async (
   current: Settings,
   now: Date
@@ -269,6 +286,7 @@ const readFacts = async (
   const needsWindowsOcrCheck =
     !asksFullDiskAccess &&
     current.screen?.remembersWords === true &&
+    current.screen.source !== "satellite" &&
     hostPlatform.screenAccess.ocrStatus !== undefined;
   const [
     integrations,
@@ -298,8 +316,9 @@ const readFacts = async (
   const { host } = current;
   return {
     ...(asksFullDiskAccess && {
-      full_disk_access:
-        permissionOf("full_disk_access") === undefined
+      full_disk_access: !needsLocalFullDiskAccess(current)
+        ? done(true)
+        : permissionOf("full_disk_access") === undefined
           ? unknown
           : permissionOf("full_disk_access") === "done"
             ? done(true)

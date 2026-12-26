@@ -291,11 +291,11 @@ extension SetupHost {
             if let url = id.settingsPaneURL { Browser.open(url) }
         case .screenRecording:
             _ = CGRequestScreenCaptureAccess()
-            if let url = id.settingsPaneURL { Browser.open(url) }
+            if currentState == .denied, let url = id.settingsPaneURL { Browser.open(url) }
         case .accessibility:
             let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
             _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
-            if let url = id.settingsPaneURL { Browser.open(url) }
+            if currentState == .denied, let url = id.settingsPaneURL { Browser.open(url) }
         case .loginItems:
             if SMAppService.mainApp.status == .notRegistered {
                 do {
@@ -305,7 +305,9 @@ extension SetupHost {
                         .error("login item register failed: \(error.localizedDescription, privacy: .public)")
                 }
             }
-            SMAppService.openSystemSettingsLoginItems()
+            if SMAppService.mainApp.status != .enabled {
+                SMAppService.openSystemSettingsLoginItems()
+            }
         case .contacts, .calendars, .reminders, .photos, .microphone, .messages:
             if currentState == .denied {
                 if let url = id.settingsPaneURL { Browser.open(url) }

@@ -89,7 +89,7 @@ extension Setup {
 
     func isOn(_ use: ScreenUse) -> Bool {
         switch use {
-        case .find: remembersWords == true
+        case .find: remembersWords == true && screenSource != "satellite"
         case .calls: listensToCalls == true
         case .phone: screenOnPhone == true
         }

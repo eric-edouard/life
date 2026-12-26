@@ -492,21 +492,26 @@ export const OVERVIEW_READS = {
     ),
   changes: async () =>
     await readLatestMatterChanges(RECENT, await readPeople()),
-  /** Asked only while something he turned on needs it. */
+  /** Asked only while something enabled locally on this host needs it. */
   screenAccess: async () =>
     settings().host?.screenOnPhone === true ||
     settings().voice?.listensToCalls === true ||
-    settings().screen?.remembersWords === true
+    (settings().screen?.remembersWords === true &&
+      settings().screen?.source !== "satellite")
       ? (await hostPlatform.screenAccess.read()).screen_recording === "done"
       : true,
   screenWindows: () =>
     settings().screen?.remembersWords === true
       ? readScreenWordsToday().count
       : undefined,
-  /** The language this PC can't read the screen in, while he has it on. */
+  /** The language this PC can't read the screen in, while he has it on locally. */
   unreadLanguage: async () => {
     const { ocrStatus } = hostPlatform.screenAccess;
-    if (settings().screen?.remembersWords !== true || !ocrStatus) {
+    if (
+      settings().screen?.remembersWords !== true ||
+      settings().screen?.source === "satellite" ||
+      !ocrStatus
+    ) {
       return undefined;
     }
     const { language, ok } = await ocrStatus();

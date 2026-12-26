@@ -63,7 +63,9 @@ const USES = {
     without: ["The microphone is off for Life", "No calls are remembered"],
   },
   find: {
-    isOn: () => S.settings.screen?.remembersWords,
+    isOn: () =>
+      S.settings.screen?.remembersWords === true &&
+      S.settings.screen?.source !== "satellite",
     key: "screen.remembersWords",
     lead: "Life remembers the words on your screen. Days later, just ask.",
     part: null,
@@ -76,14 +78,10 @@ const USES = {
     isOn: () => S.settings.host?.screenOnPhone,
     key: "host.screenOnPhone",
     lead: "When something needs you, see your screen on your phone and take care of it there.",
-    part: "accessibility",
+    part: null,
     privacy: "Only your phone can see your screen.",
     scene: () => REACH,
     title: "Use this computer from your phone",
-    without: [
-      "Control is off for Life",
-      "Your phone shows your screen, but can’t click or type",
-    ],
   },
 };
 /** @type {UseId[]} */
@@ -99,8 +97,11 @@ function refused() {
   const part = missingPart(shownUse());
   return part !== null && S.screenAsked.includes(part) ? part : null;
 }
-/** Windows has no text reading for his language yet, which only "Find anything you saw" needs. */
-const isUnread = () => shownUse() === "find" && S.screenUnread !== "";
+/** Windows has no text reading for his language yet, which only local "Find anything you saw" needs. */
+const isUnread = () =>
+  shownUse() === "find" &&
+  S.settings.screen?.source !== "satellite" &&
+  S.screenUnread !== "";
 /** His language's name, as the page says it ("fr-FR": "French"). */
 const languageName = () =>
   new Intl.DisplayNames(["en"], { type: "language" }).of(

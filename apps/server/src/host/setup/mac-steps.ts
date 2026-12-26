@@ -175,8 +175,52 @@ export async function readMacStepStatuses(
   const stateOf = (id: string) =>
     macStepStatusOf(integrations.find((i) => i.id === id)?.state);
   const opened = readJson<Opened>(OPENED) ?? {};
+  const isPermissionRequired = (
+    permission: NonNullable<MacStep["permission"]>
+  ): boolean => {
+    const { host, photos, screen, sources, todoList, voice } = currentSettings;
+    switch (permission) {
+      case "photos":
+      case "contacts":
+        // Life reads Photos.sqlite and AddressBook SQLite directly via Full Disk Access, never PHPhotoLibrary/CNContactStore.
+        return false;
+      case "screen_recording":
+        return (
+          host?.screenOnPhone === true ||
+          voice?.listensToCalls === true ||
+          (screen?.remembersWords === true && screen.source !== "satellite")
+        );
+      case "accessibility":
+        return (
+          host?.screenOnPhone === true ||
+          host?.unlockFromPhone === true ||
+          sources.includes("imessage")
+        );
+      case "microphone":
+        return voice?.listensToCalls === true;
+      case "calendars":
+        return sources.includes("calendar");
+      case "reminders":
+        return todoList?.backend === "reminders";
+      case "full_disk_access":
+        return sources.some(
+          (src) =>
+            src === "imessage" ||
+            src === "mail" ||
+            src === "notes" ||
+            src === "phone" ||
+            src === "screen" ||
+            (src === "photos" && photos?.source !== "satellite")
+        );
+      default:
+        return true;
+    }
+  };
   const readNow = (s: MacStep): MacStepStatus => {
     if (s.permission) {
+      if (!isPermissionRequired(s.permission)) {
+        return "done";
+      }
       return access?.statuses[s.permission] === "done" ? "done" : "needed";
     }
     switch (s.id) {

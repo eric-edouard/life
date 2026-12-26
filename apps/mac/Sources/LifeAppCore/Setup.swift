@@ -85,6 +85,7 @@ public final class Setup {
     public internal(set) var screenOnPhone: Bool?
     public internal(set) var listensToCalls: Bool?
     public internal(set) var remembersWords: Bool?
+    public internal(set) var screenSource: String?
     public internal(set) var screenAccess: [String: String] = [:]
     public internal(set) var screenAsked: [ScreenPart] = []
     public internal(set) var isSavingScreen = false
@@ -502,6 +503,7 @@ public final class Setup {
         unlockFromPhone = read.host?.unlockFromPhone
         listensToCalls = read.voice?.listensToCalls
         remembersWords = read.screen?.remembersWords
+        screenSource = read.screen?.source
         if refreshVoice && becameReady {
             await refreshVoiceConfiguration()
         }
