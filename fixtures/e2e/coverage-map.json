@@ -250,7 +250,7 @@
       "status": "covered",
       "tests": [
         "apps/mac/Tests/HelperTests/SetupBlockersRenderedUITests.swift",
-        "apps/server/src/host/overview/overview-page.test.ts",
+        "apps/server/src/host/http/overview/overview-page.test.ts",
         "apps/server/src/host/setup/mac-steps.test.ts"
       ]
     },
@@ -302,7 +302,7 @@
       "status": "covered",
       "tests": [
         "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
-        "apps/server/src/host/overview/overview-page.test.ts",
+        "apps/server/src/host/http/overview/overview-page.test.ts",
         "apps/server/src/host/setup/mac-steps.test.ts"
       ]
     },
@@ -330,7 +330,7 @@
       "status": "covered",
       "tests": [
         "apps/mac/Tests/HelperTests/SetupComputerScreenRenderedUITests.swift",
-        "apps/server/src/host/overview/overview-page.test.ts",
+        "apps/server/src/host/http/overview/overview-page.test.ts",
         "apps/server/src/host/setup/mac-steps.test.ts"
       ]
     },
@@ -497,7 +497,7 @@
     "capture.imports": {
       "status": "covered",
       "tests": [
-        "apps/server/src/host/overview/overview-page.test.ts",
+        "apps/server/src/host/http/overview/overview-page.test.ts",
         "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift"
       ]
     },
@@ -525,7 +525,7 @@
       "status": "covered",
       "tests": [
         "apps/mac/Tests/HelperTests/SetupComputerScreenRenderedUITests.swift",
-        "apps/server/src/host/overview/overview-page.test.ts"
+        "apps/server/src/host/http/overview/overview-page.test.ts"
       ]
     },
     "capture.speakers": {
@@ -673,7 +673,7 @@
       "tests": [
         "scripts/e2e/packaged-homeserver.ts",
         "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
-        "apps/server/src/host/overview/overview-page.test.ts"
+        "apps/server/src/host/http/overview/overview-page.test.ts"
       ]
     },
     "messaging.translation": {
@@ -717,7 +717,7 @@
       "status": "covered",
       "tests": [
         "scripts/e2e/packaged-onboarding.ts",
-        "apps/server/src/host/overview/overview-page.test.ts"
+        "apps/server/src/host/http/overview/overview-page.test.ts"
       ]
     },
     "remote.awake": {
@@ -747,7 +747,7 @@
       "status": "covered",
       "tests": [
         "apps/mac/Tests/HelperTests/SetupComputerScreenRenderedUITests.swift",
-        "apps/server/src/host/overview/overview-page.test.ts"
+        "apps/server/src/host/http/overview/overview-page.test.ts"
       ]
     },
     "remote.unlock": {
@@ -765,7 +765,7 @@
     "system.settings": {
       "status": "covered",
       "tests": [
-        "apps/server/src/host/overview/overview-page.test.ts",
+        "apps/server/src/host/http/overview/overview-page.test.ts",
         "apps/ios/LifeE2E/PH1PhoneHeaderTests.swift"
       ]
     },
@@ -784,7 +784,7 @@
       "status": "covered",
       "tests": [
         "apps/mac/Tests/HelperTests/OverviewWindowTests.swift",
-        "apps/server/src/host/overview/overview-page.test.ts",
+        "apps/server/src/host/http/overview/overview-page.test.ts",
         "apps/ios/LifeE2E/LS1LoadingStatesTests.swift"
       ]
     },

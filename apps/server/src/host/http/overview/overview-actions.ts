@@ -1,12 +1,12 @@
-import { MIN } from "../../core/clock";
-import { oneAtATime } from "../../core/lock";
-import { settings } from "../../core/settings";
-import { SOURCES } from "../../memory/units/sources";
-import type { OverviewAction } from "../../wire/overview";
-import type { SetupRunner } from "../platform/children";
-import { openInBrowser } from "../platform/children";
-import { hostPlatform } from "../platform/host-platform";
-import type { HostPlatform } from "../platform/host-platform-contract";
+import { MIN } from "../../../core/clock";
+import { oneAtATime } from "../../../core/lock";
+import { settings } from "../../../core/settings";
+import { SOURCES } from "../../../memory/units/sources";
+import type { OverviewAction } from "../../../wire/overview";
+import type { SetupRunner } from "../../platform/children";
+import { openInBrowser } from "../../platform/children";
+import { hostPlatform } from "../../platform/host-platform";
+import type { HostPlatform } from "../../platform/host-platform-contract";
 import { runImport } from "./export-upload";
 
 // What a button of the shared computer overview does on Mac or Windows: the same setup commands and pages the host

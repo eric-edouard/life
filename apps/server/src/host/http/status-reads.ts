@@ -25,7 +25,6 @@ import {
   latestMessagesOf,
   LatestMessagesQuery,
 } from "../messaging/latest-messages";
-import { overviewFileOf, overviewRoutes } from "../overview/overview-page";
 import { runHelper } from "../platform/children";
 import {
   acknowledgeComputerHandoffs,
@@ -52,6 +51,7 @@ import {
   isBeforeWriteBoundary,
   readMigrationProgress,
 } from "../updates/recovery-handshake";
+import { overviewFileOf, overviewRoutes } from "./overview/overview-page";
 import { liveFold } from "./tools/messaging-tools";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 

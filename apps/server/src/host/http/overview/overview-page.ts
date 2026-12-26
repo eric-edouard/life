@@ -3,28 +3,27 @@ import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import mark from "../../../../../assets/brand/life-l.svg" with { type: "file" };
-import dmSans from "../../../../../assets/fonts/DMSans.ttf" with { type: "file" };
-import githubMark from "../../../../../assets/marks/networks/github.svg" with { type: "file" };
-import gmailMark from "../../../../../assets/marks/networks/gmail.svg" with { type: "file" };
-import imessageMark from "../../../../../assets/marks/networks/imessage.svg" with { type: "file" };
-import instagramMark from "../../../../../assets/marks/networks/instagram.png" with { type: "file" };
-import lineMark from "../../../../../assets/marks/networks/line.png" with { type: "file" };
-import linkedinMark from "../../../../../assets/marks/networks/linkedin.png" with { type: "file" };
-import messengerMark from "../../../../../assets/marks/networks/messenger.png" with { type: "file" };
-import telegramMark from "../../../../../assets/marks/networks/telegram.png" with { type: "file" };
-import whatsappMark from "../../../../../assets/marks/networks/whatsapp.png" with { type: "file" };
-import claudeMark from "../../../../../assets/marks/providers/claude.svg" with { type: "file" };
-import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
-import { SECOND } from "../../core/clock";
-import { OverviewAction } from "../../wire/overview";
-import { isBackupKeyUnsaved } from "../backups/backup";
-import { HEADERS, LOCAL_PORT, text } from "../connector/connector-http";
-import { localKey } from "../connector/local-key";
-import type { openInBrowser, SetupRunner } from "../platform/children";
-import { hostPlatform } from "../platform/host-platform";
-import type { HostPlatform } from "../platform/host-platform-contract";
-import pageClockJs from "../windows/page-clock.js" with { type: "file" };
+import mark from "../../../../../../assets/brand/life-l.svg" with { type: "file" };
+import dmSans from "../../../../../../assets/fonts/DMSans.ttf" with { type: "file" };
+import githubMark from "../../../../../../assets/marks/networks/github.svg" with { type: "file" };
+import gmailMark from "../../../../../../assets/marks/networks/gmail.svg" with { type: "file" };
+import imessageMark from "../../../../../../assets/marks/networks/imessage.svg" with { type: "file" };
+import instagramMark from "../../../../../../assets/marks/networks/instagram.png" with { type: "file" };
+import lineMark from "../../../../../../assets/marks/networks/line.png" with { type: "file" };
+import linkedinMark from "../../../../../../assets/marks/networks/linkedin.png" with { type: "file" };
+import messengerMark from "../../../../../../assets/marks/networks/messenger.png" with { type: "file" };
+import telegramMark from "../../../../../../assets/marks/networks/telegram.png" with { type: "file" };
+import whatsappMark from "../../../../../../assets/marks/networks/whatsapp.png" with { type: "file" };
+import claudeMark from "../../../../../../assets/marks/providers/claude.svg" with { type: "file" };
+import openaiMark from "../../../../../../assets/marks/providers/openai.svg" with { type: "file" };
+import { SECOND } from "../../../core/clock";
+import { OverviewAction } from "../../../wire/overview";
+import { isBackupKeyUnsaved } from "../../backups/backup";
+import { HEADERS, LOCAL_PORT, text } from "../../connector/connector-http";
+import { localKey } from "../../connector/local-key";
+import type { openInBrowser, SetupRunner } from "../../platform/children";
+import { hostPlatform } from "../../platform/host-platform";
+import type { HostPlatform } from "../../platform/host-platform-contract";
 import { exportUploads } from "./export-upload";
 import { overviewActions } from "./overview-actions";
 import activityJs from "./overview-activity.js" with { type: "file" };
@@ -36,7 +35,7 @@ import screenJs from "./overview-screen.js" with { type: "file" };
 import settingsJs from "./overview-settings.js" with { type: "file" };
 import overviewJs from "./overview.js" with { type: "file" };
 
-import tokensCss from "../../../../../assets/brand/tokens.css" with { type: "file" };
+import tokensCss from "../../../../../../assets/brand/tokens.css" with { type: "file" };
 import overviewCss from "./overview.css" with { type: "file" };
 
 // Shared computer overview (`docs/glossary.md`, "computer overview") served inside both the Mac (`WKWebView` on
@@ -65,8 +64,6 @@ const FILES: Record<string, { file: string; type: string }> = {
   "/overview-panel.js": { file: panelJs, type: JS },
   "/overview-screen.js": { file: screenJs, type: JS },
   "/overview-settings.js": { file: settingsJs, type: JS },
-  "/page-clock.js": { file: pageClockJs, type: JS },
-  "/windows/page-clock.js": { file: pageClockJs, type: JS },
   "/marks/networks/github.svg": { file: githubMark, type: "image/svg+xml" },
   "/marks/networks/gmail.svg": { file: gmailMark, type: "image/svg+xml" },
   "/marks/networks/imessage.svg": { file: imessageMark, type: "image/svg+xml" },

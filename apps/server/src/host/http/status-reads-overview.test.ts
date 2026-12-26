@@ -20,7 +20,6 @@ test("status-reads-shared-overview: serves shared /overview assets on loopback a
     "/overview.css",
     "/tokens.css",
     "/life-l.svg",
-    "/page-clock.js",
     "/DMSans.ttf",
     "/marks/networks/whatsapp.png",
   ]) {

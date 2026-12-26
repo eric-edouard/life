@@ -398,10 +398,6 @@
         "patterns": ["apps/server/src/host/http/**"]
       },
       {
-        "name": "host-overview",
-        "patterns": ["apps/server/src/host/overview/**"]
-      },
-      {
         "name": "host-windows",
         "patterns": ["apps/server/src/host/windows/**"]
       },
@@ -1619,7 +1615,6 @@
           "host-night",
           "host-commands",
           "host-http",
-          "host-overview",
           "host-windows",
           "host-entry",
           "plugins"
@@ -1696,7 +1691,6 @@
           "host-night",
           "host-commands",
           "host-http",
-          "host-overview",
           "host-windows",
           "plugins"
         ]
@@ -3298,25 +3292,7 @@
           "host-design",
           "host-backups",
           "host-status",
-          "host-night",
-          "host-overview"
-        ]
-      },
-      {
-        "from": "host-overview",
-        "allow": [
-          "core-pure",
-          "core-clock",
-          "core-io",
-          "memory-units",
-          "agent-service-reads",
-          "wire",
-          "host-backups",
-          "host-connector",
-          "host-platform",
-          "host-setup",
-          "host-status",
-          "host-windows"
+          "host-night"
         ]
       },
       {
@@ -3388,7 +3364,6 @@
           "host-backups",
           "host-status",
           "host-night",
-          "host-overview",
           "host-http"
         ]
       },

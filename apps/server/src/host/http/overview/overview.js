@@ -1,4 +1,3 @@
-import pageNow from "../windows/page-clock.js";
 import { createActivity } from "./overview-activity.js";
 import { chip, clearUiFailure, h, reportUiFailure } from "./overview-draw.js";
 import { createMap } from "./overview-map.js";
@@ -11,14 +10,16 @@ import {
 } from "./overview-screen.js";
 import { createSettings } from "./overview-settings.js";
 
+const pageNow = () => Math.round(performance.timeOrigin + performance.now());
+
 // Shared computer overview for the Mac and Windows host apps: reads the host's answer every five seconds while it can
 // be seen, draws it, and passes a button's action back as the host named it. It decides no word, state or button of a
 // node (`wire/overview.ts`).
 
-/** @typedef {import("../../wire/overview").Overview} Overview */
-/** @typedef {import("../../wire/overview").OverviewNode} OverviewNode */
-/** @typedef {import("../../wire/overview").OverviewAction} OverviewAction */
-/** @typedef {import("../../wire/overview").ImportPreview} ImportPreview */
+/** @typedef {import("../../../wire/overview").Overview} Overview */
+/** @typedef {import("../../../wire/overview").OverviewNode} OverviewNode */
+/** @typedef {import("../../../wire/overview").OverviewAction} OverviewAction */
+/** @typedef {import("../../../wire/overview").ImportPreview} ImportPreview */
 /** @typedef {import("./overview-panel.js").ImportStage} ImportStage */
 /** @typedef {import("./overview-panel.js").Work} Work */
 
