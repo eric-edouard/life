@@ -54,7 +54,7 @@
     },
     "apps/server/src/host/site-sign-in/site-sign-in.ts": {
       "name": "Isolated sign-in browser",
-      "description": "Opens Chrome on a fresh profile, fills credentials only on the request's site and blocks other origins."
+      "description": "Opens Chrome (or Microsoft Edge on Windows) on a fresh profile, fills credentials only on the request's site and blocks other origins."
     }
   }
 }
