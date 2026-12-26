@@ -368,21 +368,27 @@ describe("fakeModels", () => {
     }
   });
 
-  it("matches prompt-keyed cassettes when called directly through askOnce", async () => {
+  test("matches prompt-keyed cassettes when called directly through askOnce", async () => {
     const { askOnce } = await import("@life/server/src/models/llm");
     const { readsOf } = await import("@life/server/src/memory/runs/run");
-    const models = fakeModels(0, 0, [], {
-      cassettes: {
-        "answer-first.v3": '{"answer":"from cassette"}',
-      },
-      strict: true,
-    });
+    const models = fakeModels(
+      0,
+      0,
+      {},
+      {
+        cassettes: {
+          "answer-first.v3": '{"answer":"from cassette"}',
+        },
+        strict: true,
+      }
+    );
     const prevNow = process.env.LIFE_NOW;
     const prevMock = process.env.LIFE_LLM_MOCK_URL;
     try {
       process.env.LIFE_NOW = "2026-12-25T12:00:00Z";
       process.env.LIFE_LLM_MOCK_URL = models.url;
       const reply = await askOnce({
+        dir: "",
         ephemeral: true,
         input: "What did we agree?",
         llm: { engine: "openrouter", model: "test/model" },
