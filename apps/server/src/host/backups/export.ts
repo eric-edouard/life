@@ -290,18 +290,37 @@ function readStaging(p: string, from: string, stores: ProjectStores) {
   return f.isFile() ? stageFile(from, isProject, stores) : "copy";
 }
 
-/** Every file under `dir`, its path relative to `dir` (links and files gone mid-walk are skipped). */
+/** Every file under `dir`, its path relative to `dir` (links, symlinked folders and files gone mid-walk are skipped). */
 export const filesUnder = (
   dir: string,
-  list: (root: string) => string[] = (root: string): string[] =>
-    readdirSync(root, { recursive: true }) as string[]
-): string[] =>
-  list(dir)
-    .filter(
-      (p) =>
-        lstatSync(join(dir, p), { throwIfNoEntry: false })?.isFile() ?? false
-    )
-    .map(slashed);
+  list?: (root: string) => string[]
+): string[] => {
+  if (list) {
+    return list(dir)
+      .filter(
+        (p) =>
+          lstatSync(join(dir, p), { throwIfNoEntry: false })?.isFile() ?? false
+      )
+      .map(slashed);
+  }
+  const out: string[] = [];
+  const walk = (base: string, rel: string): void => {
+    for (const entry of readdirSync(base, { withFileTypes: true })) {
+      if (entry.isSymbolicLink()) {
+        continue;
+      }
+      const nextRel = rel ? `${rel}/${entry.name}` : entry.name;
+      const full = join(base, entry.name);
+      if (entry.isDirectory()) {
+        walk(full, nextRel);
+      } else if (entry.isFile()) {
+        out.push(nextRel);
+      }
+    }
+  };
+  walk(dir, "");
+  return out;
+};
 
 /** Lines per JSONL file of a data folder (its repo's own files aside). */
 export const linesIn = (data: string) =>
@@ -555,6 +574,7 @@ export async function stage(
     cpSync(OWNER_DATA_DIR, join(dir, "data"), {
       preserveTimestamps: true,
       recursive: true,
+      verbatimSymlinks: true,
       ...(inData && {
         filter: (from: string) => pathIn(OWNER_DATA_DIR, from) !== inData,
       }),
