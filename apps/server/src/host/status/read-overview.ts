@@ -627,7 +627,7 @@ export function satelliteOverviewOf({
     health = "off";
     line = "Paused";
     status = `Paused on ${name}.`;
-  } else if (isSleeping && st) {
+  } else if (st !== undefined && st.state === "sleeping") {
     health = "away";
     const hhmm = shortClockOf(st.lastSeenAt);
     line = hhmm ? `Asleep since ${hhmm}` : "Asleep";
