@@ -96,6 +96,9 @@ object PendantStep : SetupStep {
 private const val DAY_SCAN_MILLIS = 30_000L
 private const val DAY_LISTENS_MILLIS = 2_000L
 
+/** The pairing attempt under way in onboarding, kept at file scope so it outlives a rotation (mirrors `PairPendantRoute.kt:51`). */
+private var dayPickingJob by mutableStateOf<Job?>(null)
+
 /**
  * Dedicated Day onboarding pendant step (`DayPendantPage.swift`): model selection via [PendantPicks],
  * smooth [DaySwap] into model-filtered scanning (`matchesWornPendant`), live [WornPendantPicture],
@@ -117,7 +120,6 @@ fun DayPendantPage(
     val brand = Brand.current
 
     var selectedKind by rememberSaveable { mutableStateOf<PendantKind?>(null) }
-    var pickingJob by remember { mutableStateOf<Job?>(null) }
     var heard by remember { mutableStateOf(emptyList<HeardPendant>()) }
     var passedOver by remember { mutableStateOf(emptySet<String>()) }
     var isScanning by remember { mutableStateOf(false) }
@@ -132,7 +134,7 @@ fun DayPendantPage(
     val needsUpdate = offer != null && (update != OmiUpdateStep.None || status.failure is CopyFailure.TooOld)
     val holdsPairing = chosen != null && !status.hasAnswered && (isUpdating || needsUpdate)
     val isConnected = (isLit || PendantStep.isDone(app)) && !holdsPairing
-    val isPicked = pickingJob != null || chosen != null
+    val isPicked = dayPickingJob != null || chosen != null
     val activeKind = selectedKind ?: store.kind
 
     KeepScreenOn(update.isRunning)
@@ -173,7 +175,6 @@ fun DayPendantPage(
 
     DisposableEffect(Unit) {
         onDispose {
-            pickingJob?.cancel()
             sync.stopLooking()
         }
     }
@@ -190,14 +191,14 @@ fun DayPendantPage(
                 if (pendant.kind == PendantKind.Limitless) bond(context, pendant.address)
                 sync.pair(pendant.kind, pendant.address)
             } finally {
-                pickingJob = null
+                dayPickingJob = null
             }
-        }.also { pickingJob = it }.start()
+        }.also { dayPickingJob = it }.start()
     }
 
     val letGo = {
-        pickingJob?.cancel()
-        pickingJob = null
+        dayPickingJob?.cancel()
+        dayPickingJob = null
         forgetPendant(context, app.store)
     }
 
@@ -359,6 +360,15 @@ fun DayPendantPage(
                                                 Pill("Use this one", primary = index == 0, Modifier.fillMaxWidth()) {
                                                     pickPendant(pendant)
                                                 }
+                                            }
+                                        }
+                                        val kinds = phase.heard.map { it.kind }.distinct()
+                                        for (each in kinds) {
+                                            PendantLight.Moment.Choosing.hint(each)?.let { hint ->
+                                                BasicText(
+                                                    if (kinds.size > 1) "${each.label}: $hint" else hint,
+                                                    style = small(brand.muted),
+                                                )
                                             }
                                         }
                                     }

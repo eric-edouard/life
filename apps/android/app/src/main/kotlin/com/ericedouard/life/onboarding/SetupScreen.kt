@@ -1,5 +1,6 @@
 package com.ericedouard.life.onboarding
 
+import android.Manifest
 import android.app.Application
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -35,6 +36,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -387,20 +389,38 @@ fun SetupScreen(app: App) {
                                             leave = onLeave,
                                             picture = { SleepPicture() },
                                         )
-                                        SetupPage.Notifications -> PhoneStepInDay(
-                                            app = app,
-                                            step = NotificationsStep,
-                                            isLit = isLit,
-                                            leave = onLeave,
-                                            picture = { DayLockPicture(isOn = true) },
-                                        )
-                                        SetupPage.Place -> PhoneStepInDay(
-                                            app = app,
-                                            step = LocationStep,
-                                            isLit = isLit,
-                                            leave = onLeave,
-                                            picture = { MapPicture(isOn = true) },
-                                        )
+                                        SetupPage.Notifications -> {
+                                            val isRefused = !NotificationsStep.isDone(app) &&
+                                                app.store.refusals.wasRefused(Manifest.permission.POST_NOTIFICATIONS)
+                                            PhoneStepInDay(
+                                                app = app,
+                                                step = NotificationsStep,
+                                                isLit = isLit,
+                                                leave = onLeave,
+                                                picture = {
+                                                    DayLockPicture(
+                                                        isOn = !isRefused,
+                                                        modifier = Modifier.alpha(if (isRefused) 0.55f else 1f),
+                                                    )
+                                                },
+                                            )
+                                        }
+                                        SetupPage.Place -> {
+                                            val isRefused = !LocationStep.isDone(app) &&
+                                                app.store.refusals.wasRefused(Manifest.permission.ACCESS_FINE_LOCATION)
+                                            PhoneStepInDay(
+                                                app = app,
+                                                step = LocationStep,
+                                                isLit = isLit,
+                                                leave = onLeave,
+                                                picture = {
+                                                    MapPicture(
+                                                        isOn = !isRefused,
+                                                        modifier = Modifier.alpha(if (isRefused) 0.55f else 1f),
+                                                    )
+                                                },
+                                            )
+                                        }
                                         SetupPage.Pendant -> DayPendantPage(app, isLit, onLeave)
                                         SetupPage.Voice -> VoicePage(app, walk, isLit, onLeave)
                                         SetupPage.Chats -> ChatsPage(app, walk, isLit, onLeave)

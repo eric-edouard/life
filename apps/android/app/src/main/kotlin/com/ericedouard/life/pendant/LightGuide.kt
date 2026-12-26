@@ -36,7 +36,7 @@ import com.ericedouard.life.ui.small
 @Composable
 fun LightGuide(kind: PendantKind?) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
-    Pill(if (isOpen) "Hide light guide" else "Show light guide", primary = false) { isOpen = !isOpen }
+    Pill(if (isOpen) "Hide light guide" else "My light looks different", primary = false) { isOpen = !isOpen }
     if (!isOpen) return
     // One clock for all, still when he turned animations off.
     val at by produceState<Long?>(null) {

@@ -386,7 +386,8 @@ private fun NoAnswerFromComputer(onReread: suspend () -> Unit, onFinishLater: ()
 private fun ReportingLine(api: () -> LifeAPI?, enabled: Boolean = true) {
     val brand = Brand.current
     val scope = rememberCoroutineScope()
-    var isOn by remember { mutableStateOf<Boolean?>(null) }
+    // Default to `true` immediately while the live setting loads (matches iOS `DayFinale.swift`).
+    var isOn by remember { mutableStateOf<Boolean?>(true) }
     var isSaving by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }

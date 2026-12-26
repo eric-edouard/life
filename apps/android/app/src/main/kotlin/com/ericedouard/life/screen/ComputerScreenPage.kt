@@ -392,7 +392,7 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                             )
                         }
                         // Bottom bar: banners, modifier/key strip while typing, display/phone-screen picker, clipboard, Type/Done.
-                        if (showLiveSurface && shownScreen != null) {
+                        if ((showLiveSurface || card?.isRunning == true || card?.problem != null) && shownScreen != null) {
                             ComputerScreenBottomBar(
                                 view = view,
                                 hands = hands,

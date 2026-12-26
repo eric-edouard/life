@@ -310,12 +310,21 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                         AllVoicesNamedView(onBackToChat = app.pages::back)
                     } else {
                         val action = states[card.ref] ?: ActionState.Idle
+                        val peopleDirectory = app.people.directory.orEmpty()
                         val isQueuedHere = isQueued(card.ref)
+                        val queuedLabel = queued.firstOrNull { it.request.ref == card.ref }?.let { entry ->
+                            entry.request.name?.takeIf { it.isNotBlank() }
+                                ?: entry.request.person?.let { ref ->
+                                    peopleDirectory.firstOrNull { it.ref == ref }?.let { if (it.isOwner) "You" else it.name }
+                                }
+                                ?: entry.request.options.firstOrNull()?.let { opt ->
+                                    card.options.firstOrNull { it.id == opt }?.label
+                                }
+                        }
                         val isRunning = action.isRunning || card.ref in savingRefs
                         val isConfirmedHere = confirmedRef == card.ref ||
                             (tappedOptionId != null && action.isConfirmed(isSend = false) &&
                                 answers.answerGiven(card.ref)?.isUndo != true)
-                        val peopleDirectory = app.people.directory.orEmpty()
                         val out = leftOutOf(card)
 
                         VoiceCardDeckContent(
@@ -328,6 +337,7 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                             now = now,
                             action = action,
                             isQueued = isQueuedHere,
+                            queuedLabel = queuedLabel,
                             isRunning = isRunning,
                             isConfirmed = isConfirmedHere,
                             tappedOptionId = tappedOptionId,
@@ -448,6 +458,7 @@ private fun VoiceCardDeckContent(
     now: Instant,
     action: ActionState,
     isQueued: Boolean,
+    queuedLabel: String?,
     isRunning: Boolean,
     isConfirmed: Boolean,
     tappedOptionId: String?,
@@ -510,7 +521,10 @@ private fun VoiceCardDeckContent(
 
         if (isQueued) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuietNote("Goes when your computer is back.")
+                QuietNote(
+                    if (!queuedLabel.isNullOrBlank()) "$queuedLabel. Goes when your computer is back."
+                    else "Goes when your computer is back.",
+                )
                 Pill("Cancel", primary = false, onClick = onCancelQueued)
             }
         } else if (isPickingPerson) {

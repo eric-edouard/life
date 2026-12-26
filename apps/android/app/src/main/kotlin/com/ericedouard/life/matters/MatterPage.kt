@@ -358,7 +358,7 @@ private fun NeedsYouSection(app: App, matter: Matter, zone: java.time.ZoneId) {
         val presentation = ThreadRequestPresentation.evaluate(
             ask = ask,
             latestRef = latestRef,
-            isWithdrawn = false,
+            isWithdrawn = ask.closed?.withdrawn != null,
             isQueued = queued.any { it.request.ref == ask.ref },
             isDiscarded = ask.isDiscarded(gone),
         )
@@ -565,6 +565,11 @@ private fun MatterInlineRequestRow(
                     showHeader = showHeader, framed = false,
                     showDeadlineLine = day == null, showOwnWordsField = needsTypedOption,
                 )
+                if (rowState.isFullContentExpanded && !isBusy && !hasCardLocalState) {
+                    Pill("Show less", primary = false) {
+                        rowState = rowState.collapseFullContent(isBusy = isBusy, isEditing = hasCardLocalState)
+                    }
+                }
             }
             // His own words and everything else about it are on its page, as on the iPhone.
             QuietLinkRow("View request") { app.pages.open(app.cardPage(ask.ref)) }

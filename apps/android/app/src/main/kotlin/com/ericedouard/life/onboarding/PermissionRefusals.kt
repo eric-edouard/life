@@ -28,6 +28,9 @@ class PermissionRefusals(
         return permanentlyDenied
     }
 
+    /** Whether this permission has already been refused at least once on this phone. */
+    fun wasRefused(permission: String): Boolean = prefs.getBoolean(key(permission), false)
+
     private fun key(permission: String) = "refused.$permission"
 
     companion object {
