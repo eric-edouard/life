@@ -363,3 +363,28 @@ func aNumberedListUnderALineOfWordsIsAListWhateverItsFirstNumber(newline: String
                 == [.paragraph([Inline("https://a.test/x", link: .web(url))])])
     }
 }
+
+@Test func bareWebAddressOnItsOwnLineOpensAsOneLink() throws {
+    let address = "https://pages.example.org/p/0123456789abcdef0123456789abcdef"
+    let answer = "Share this link:\n\(address)\n\nMore details."
+    guard case .paragraph(let runs) = ContextMarkdown.blocks(answer).first else {
+        Issue.record("Missing answer paragraph")
+        return
+    }
+    let url = try #require(URL(string: address))
+    #expect(runs == [Inline("Share this link:\n"), Inline(address, link: .web(url))])
+    #expect(ContextMarkdown.plainText(answer) == answer)
+}
+
+@Test func bareLinksKeepEmphasisAndExcludePunctuationCodeAndLinkLabels() throws {
+    let address = "https://example.org/a?q=1&b=2"
+    let answer = "🔗 **\(address)**, http://example.org/b. `\(address)` [\(address)](file:///tmp)"
+    guard case .paragraph(let runs) = ContextMarkdown.blocks(answer).first else {
+        Issue.record("Missing answer paragraph")
+        return
+    }
+    let links = runs.filter { $0.link != nil }
+    #expect(links.map(\.text) == [address, "http://example.org/b"])
+    #expect(links.first?.isBold == true)
+    #expect(words(runs) == "🔗 \(address), http://example.org/b. \(address) \(address)")
+}

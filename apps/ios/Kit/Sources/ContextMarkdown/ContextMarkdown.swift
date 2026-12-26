@@ -342,6 +342,7 @@ public enum ContextMarkdown {
         var isItalic = false
         var isStrikethrough = false
         var link: ContextLink?
+        var isLinkLabel = false
     }
 
     /// A container's runs, neighbours in the same style joined (the parser splits words at punctuation and tags).
@@ -362,7 +363,7 @@ public enum ContextMarkdown {
         container.children.flatMap { child -> [Inline] in
             var inner = style
             switch child {
-            case let text as Markdown.Text: return [run(text.string, style)]
+            case let text as Markdown.Text: return textRuns(text.string, style)
             case let inline as InlineCode:
                 var code = run(inline.code, style)
                 code.isCode = true
@@ -382,6 +383,7 @@ public enum ContextMarkdown {
                     inner.link = ContextLink(destination: destination, words: destination)
                     return [run(destination, inner)]
                 }
+                inner.isLinkLabel = true
                 inner.link = destination.flatMap { ContextLink(destination: $0, words: link.plainText) }
             case is Strong: inner.isBold = true
             case is Emphasis: inner.isItalic = true
@@ -390,6 +392,28 @@ public enum ContextMarkdown {
             }
             return inlines(child, inner)
         }
+    }
+
+    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+    /// Detect only written web addresses. Leave code and explicit link labels to the Markdown parser.
+    private static func textRuns(_ text: String, _ style: Style) -> [Inline] {
+        guard !style.isLinkLabel, text.contains("://"), let linkDetector else { return [run(text, style)] }
+        var runs: [Inline] = []
+        var start = text.startIndex
+        for match in linkDetector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let range = Range(match.range, in: text),
+                text[range].prefixMatch(of: #/https?:///#.ignoresCase()) != nil,
+                let link = ContextLink(destination: String(text[range]))
+            else { continue }
+            if start < range.lowerBound { runs.append(run(String(text[start..<range.lowerBound]), style)) }
+            var linked = style
+            linked.link = link
+            runs.append(run(String(text[range]), linked))
+            start = range.upperBound
+        }
+        if start < text.endIndex { runs.append(run(String(text[start...]), style)) }
+        return runs
     }
 
     private static func run(_ text: String, _ style: Style) -> Inline {
