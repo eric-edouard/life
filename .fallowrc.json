@@ -386,10 +386,6 @@
         "patterns": ["apps/server/src/host/status/**"]
       },
       {
-        "name": "host-overview",
-        "patterns": ["apps/server/src/host/overview/**"]
-      },
-      {
         "name": "host-night",
         "patterns": ["apps/server/src/host/night/**"]
       },
@@ -1616,7 +1612,6 @@
           "host-design",
           "host-backups",
           "host-status",
-          "host-overview",
           "host-night",
           "host-commands",
           "host-http",
@@ -1693,7 +1688,6 @@
           "host-design",
           "host-backups",
           "host-status",
-          "host-overview",
           "host-night",
           "host-commands",
           "host-http",
@@ -3087,76 +3081,6 @@
         ]
       },
       {
-        "from": "host-overview",
-        "allow": [
-          "memory-store",
-          "memory-corrections",
-          "memory-time",
-          "memory-identity",
-          "memory-asks",
-          "memory-refs",
-          "memory-runs",
-          "memory-units",
-          "memory-index",
-          "memory-people",
-          "memory-episodes",
-          "memory-observations",
-          "memory-ledger",
-          "memory-pages",
-          "memory-intake",
-          "memory-communication-styles",
-          "memory-appointments",
-          "memory-search",
-          "memory-replies",
-          "memory-matters",
-          "memory-owner-requests",
-          "memory-lookups",
-          "memory-needs-owner",
-          "memory-reads",
-          "memory-observer",
-          "memory-entry",
-          "core-pure",
-          "core-clock",
-          "core-io",
-          "models",
-          "voice-server",
-          "phone-push",
-          "sources",
-          "todo-list",
-          "payments",
-          "personal",
-          "records",
-          "events",
-          "agent-service-reads",
-          "wire",
-          "push-relay",
-          "host-platform",
-          "host-health",
-          "host-open-requests",
-          "host-connector",
-          "host-updates",
-          "host-processes",
-          "host-outputs",
-          "host-artifacts",
-          "host-bridges",
-          "host-integrations",
-          "host-messaging",
-          "host-acts",
-          "host-settings",
-          "host-setup",
-          "host-matters",
-          "host-search",
-          "host-site-sign-in",
-          "host-agents",
-          "host-owner-requests",
-          "host-life-thread",
-          "host-watcher",
-          "host-design",
-          "host-backups",
-          "host-status"
-        ]
-      },
-      {
         "from": "host-night",
         "allow": [
           "memory-store",
@@ -3224,8 +3148,7 @@
           "host-watcher",
           "host-design",
           "host-backups",
-          "host-status",
-          "host-overview"
+          "host-status"
         ]
       },
       {
@@ -3297,7 +3220,6 @@
           "host-design",
           "host-backups",
           "host-status",
-          "host-overview",
           "host-night"
         ]
       },
@@ -3370,7 +3292,6 @@
           "host-design",
           "host-backups",
           "host-status",
-          "host-overview",
           "host-night"
         ]
       },
@@ -3442,7 +3363,6 @@
           "host-design",
           "host-backups",
           "host-status",
-          "host-overview",
           "host-night",
           "host-http"
         ]
@@ -3518,7 +3438,6 @@
           "host-design",
           "host-backups",
           "host-status",
-          "host-overview",
           "host-night",
           "host-commands",
           "host-windows",
@@ -3992,7 +3911,6 @@
           "host-design",
           "host-backups",
           "host-status",
-          "host-overview",
           "host-night",
           "host-commands",
           "host-windows",
@@ -4073,7 +3991,6 @@
           "host-design",
           "host-backups",
           "host-status",
-          "host-overview",
           "host-night",
           "host-commands",
           "host-windows",
@@ -4156,7 +4073,6 @@
           "host-design",
           "host-backups",
           "host-status",
-          "host-overview",
           "host-night",
           "host-commands",
           "host-windows",

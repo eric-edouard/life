@@ -9,7 +9,7 @@ The macOS app (SwiftUI, macOS 14+) that installs and runs Life, in the Dock and 
   - `RunningLife.swift`: how a second launch asks the running Life to come forward (`LifeAppCore/OneLife.swift` decides). A
     `dist/` build shares the installed Life's data, so quit that one first.
   - `Overview/`: Life's window once it is set up (`OverviewWindow`), a native resizable `NSWindow` hosting the shared
-    `/overview` web page (`apps/server/src/host/overview/`) in a `WKWebView` with a native `lifeHost` bridge.
+    `/overview` web page (`apps/server/src/host/status/overview/`) in a `WKWebView` with a native `lifeHost` bridge.
   - `SetupWindow.swift`: the setup window, and the ports its model runs on this Mac (`SetupHost.mac`).
   - `SetupSteps/`: one view per setup step, from this Mac to his phone, and `SetupView` (the step shown).
   - `SetupComponents/`: the shared pieces the steps are drawn from (the page, its parts, the question, the cards, the rows);

@@ -8,25 +8,25 @@ import type { Browser, Locator, Page } from "playwright-core";
 import { chromium } from "playwright-core";
 import { z } from "zod";
 
-import { WINDOWS } from "../../core/platform";
-import { settings } from "../../core/settings";
-import type { OverviewAction } from "../../wire/overview";
+import { WINDOWS } from "../../../core/platform";
+import { settings } from "../../../core/settings";
+import type { OverviewAction } from "../../../wire/overview";
 import {
   ActivityPage,
   ActivityText,
   ImportPreview,
   Overview,
-} from "../../wire/overview";
-import { localKey } from "../connector/local-key";
-import type { SetupRunner } from "../platform/host-platform-contract";
-import { createSetupReporter } from "../setup/setup-reporting";
-import { serveSetup } from "../windows/setup-server";
+} from "../../../wire/overview";
+import { localKey } from "../../connector/local-key";
+import type { SetupRunner } from "../../platform/host-platform-contract";
+import { createSetupReporter } from "../../setup/setup-reporting";
+import { serveSetup } from "../../windows/setup-server";
 
 // Shared computer overview over a made-up host: every answer of `fixtures/overview/` drawn, each of a node's words
 // looked for in that node's own part, every button's effect, an export's way in and out, and words that try to be
 // markup. The page's own half needs Chrome and is skipped without one.
 
-const FIXTURES = join(import.meta.dir, "../../../../../fixtures/overview");
+const FIXTURES = join(import.meta.dir, "../../../../../../fixtures/overview");
 const read = (name: string): unknown =>
   JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf-8"));
 const STATES = [

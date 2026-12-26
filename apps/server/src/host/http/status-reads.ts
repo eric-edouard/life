@@ -25,7 +25,6 @@ import {
   latestMessagesOf,
   LatestMessagesQuery,
 } from "../messaging/latest-messages";
-import { overviewFileOf, overviewRoutes } from "../overview/overview-page";
 import {
   acknowledgeComputerHandoffs,
   clearComputerHandoff,
@@ -46,6 +45,10 @@ import {
   readActivityEvents,
   readActivitySummary,
 } from "../status/host-activity";
+import {
+  overviewFileOf,
+  overviewRoutes,
+} from "../status/overview/overview-page";
 import { createOverview } from "../status/read-overview";
 import { readActivityText } from "../status/saved-conversation-text";
 import {

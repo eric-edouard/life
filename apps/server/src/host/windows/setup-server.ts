@@ -34,8 +34,6 @@ import {
 } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
 import { integrationsNow } from "../integrations/integrations";
-import { overviewFileOf, overviewRoutes } from "../overview/overview-page";
-import type { OverviewPageHost } from "../overview/overview-page";
 import type { SetupRunner } from "../platform/children";
 import {
   openInBrowser,
@@ -52,6 +50,11 @@ import { parseSetupLanguages } from "../setup/setup-languages";
 import type { SetupReporter } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer, setupCatalogOf } from "../status/app-answer";
+import {
+  overviewFileOf,
+  overviewRoutes,
+} from "../status/overview/overview-page";
+import type { OverviewPageHost } from "../status/overview/overview-page";
 import pageClockJs from "./page-clock.js" with { type: "file" };
 import type { NetworkSignInHost } from "./setup-network-sign-in";
 import {

@@ -158,7 +158,7 @@ test("screen-words-own-pages: Life's own pages in any browser leave no words; ea
   const src = join(import.meta.dir, "../..");
   const pages = [
     "host/connector/oauth.ts",
-    "host/overview/overview-page.html",
+    "host/status/overview/overview-page.html",
     "host/windows/setup/index.html",
     "../../voice-server/src/voices/index.html",
   ].map(
