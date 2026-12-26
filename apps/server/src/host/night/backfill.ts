@@ -15,7 +15,6 @@ import { llmFor, readMemoryLoginStamp } from "../../models/llm";
 import {
   clearDirtyPhotoDaysIfUnchanged,
   readDirtyPhotoDayGenerations,
-  readDirtyPhotoDays,
   SATELLITE_PHOTOS_DB,
 } from "../../sources/photos/satellite-photos";
 import { supervisedJob } from "../health/job-status";
@@ -308,26 +307,25 @@ export async function reprocessDirtyPhotoDays(
     photosDbPath = SATELLITE_PHOTOS_DB,
   }: { maxWeeks?: number; photosDbPath?: string } = {}
 ): Promise<boolean> {
+  // Never run historical model processing without an owner-approved backfill start (`state.from`).
+  const approvedFrom = state.from;
+  if (approvedFrom === undefined || approvedFrom === "") {
+    return true;
+  }
   // Snapshot generations BEFORE processing so concurrent uploads during a run are never erased unseen.
   const dirtySnapshot = readDirtyPhotoDayGenerations(photosDbPath);
   if (dirtySnapshot.size === 0) {
     return true;
   }
   const cutoff = backfillEndOf(localDate(now.toISOString()));
+  // Restrict dirty weeks strictly to the owner-approved range `[approvedFrom, cutoff]`; retain earlier days.
   const historical = [...dirtySnapshot.keys()]
-    .filter((d) => d <= cutoff)
+    .filter((d) => d >= approvedFrom && d <= cutoff)
     .sort();
   if (historical.length === 0) {
     return true;
   }
-  const minDay = historical[0];
-  if (minDay === undefined) {
-    return true;
-  }
-  // Anchor week windows to canonical `state.from` (when earlier) so we never manufacture partial weeks.
-  const anchorFrom =
-    state.from !== undefined && state.from <= minDay ? state.from : minDay;
-  const candidateWeeks = backfillWeeks(anchorFrom, cutoff).filter((week) =>
+  const candidateWeeks = backfillWeeks(approvedFrom, cutoff).filter((week) =>
     historical.some((d) => d >= week.from && d <= week.to)
   );
   const targetWeeks = newestMonthFirst(candidateWeeks).slice(0, maxWeeks);
@@ -366,12 +364,18 @@ export async function reprocessDirtyPhotoDays(
 
 async function runBackfill(now: Date, steps: BackfillSteps = STEPS) {
   const from = settings().backfillFrom;
-  const hasFrom = from !== undefined && from !== "";
-  const hasDirtyPhotos = readDirtyPhotoDays().length > 0;
-  if (!(hasFrom || hasDirtyPhotos)) {
+  if (from === undefined || from === "") {
     return;
   }
   const state = readBackfillState() ?? { weeks: {} };
+  const isNewPick = state.from !== from;
+  if (isNewPick) {
+    // A new pick keeps the weeks read; its range ends where the night's window starts today, and its matters are
+    // placed again from its first week.
+    state.from = from;
+    state.to = backfillEndOf(localDate(now.toISOString()));
+    state.phaseB = undefined;
+  }
   const turnStartedAt = clock().getTime();
   let admitted = false;
   const mayStart = async (engine: Engine) => {
@@ -387,22 +391,9 @@ async function runBackfill(now: Date, steps: BackfillSteps = STEPS) {
     admitted = admission === true;
     return admission;
   };
-  if (hasDirtyPhotos) {
-    const dirtyOk = await reprocessDirtyPhotoDays(now, state, mayStart, steps);
-    if (!dirtyOk) {
-      return;
-    }
-  }
-  if (!hasFrom) {
+  const dirtyOk = await reprocessDirtyPhotoDays(now, state, mayStart, steps);
+  if (!dirtyOk) {
     return;
-  }
-  const isNewPick = state.from !== from;
-  if (isNewPick) {
-    // A new pick keeps the weeks read; its range ends where the night's window starts today, and its matters are
-    // placed again from its first week.
-    state.from = from;
-    state.to = backfillEndOf(localDate(now.toISOString()));
-    state.phaseB = undefined;
   }
   const to = state.to ?? backfillEndOf(localDate(now.toISOString()));
   const weeks = backfillWeeks(from, to);
