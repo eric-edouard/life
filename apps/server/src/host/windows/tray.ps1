@@ -110,7 +110,7 @@ function Note($state) {
   if (-not $Logs) { return }
   $file = Join-Path $Logs 'tray.log'
   $bytes = [System.Text.Encoding]::UTF8.GetBytes((Get-Date).ToString('o') + " " + $state + "`r`n")
-  for ($attempt = 0; $attempt -lt 5; $attempt++) {
+  for ($attempt = 0; $attempt -lt 10; $attempt++) {
     try {
       if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -gt 1MB) {
         Move-Item -LiteralPath $file -Destination (Join-Path $Logs 'tray.old.log') -Force -ErrorAction SilentlyContinue
@@ -118,9 +118,15 @@ function Note($state) {
       $fs = [System.IO.File]::Open($file, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
       try { $fs.Write($bytes, 0, $bytes.Length) } finally { $fs.Dispose() }
       return
-    } catch [System.IO.IOException] {
-      if ($attempt -lt 4) { [System.Threading.Thread]::Sleep(50) }
     } catch {
+      # PowerShell 5.1 wraps .NET static method exceptions in MethodInvocationException, so unwrap InnerException.
+      $ex = $_.Exception
+      $inner = if ($null -ne $ex) { $ex.InnerException } else { $null }
+      $transient = ($ex -is [System.IO.IOException]) -or ($inner -is [System.IO.IOException]) -or ($ex -is [System.UnauthorizedAccessException]) -or ($inner -is [System.UnauthorizedAccessException])
+      if ($transient -and $attempt -lt 9) {
+        [System.Threading.Thread]::Sleep(100)
+        continue
+      }
       return
     }
   }
