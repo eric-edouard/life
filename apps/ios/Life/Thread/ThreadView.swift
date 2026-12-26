@@ -1229,13 +1229,18 @@ private struct EntryView: View {
                                     .font(.line)
                                     .foregroundStyle(Palette.muted)
                                 if isLatestAsk, !entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                                    !entry.isInterrupted, entry.failureAction == nil
+                                    entry.canAskAgain, entry.failureAction == nil
                                 {
                                     Spacer(minLength: Metrics.Spacing.xs)
                                     QuietChip("Try again") {
                                         life.reportUiFailure("ask_life", action: "retry")
-                                        _ = thread.ask(
-                                            entry.words, screen: cards.threadScreen(onTop: door?.askPages ?? []))
+                                        let screen = cards.threadScreen(onTop: door?.askPages ?? [])
+                                        // A tap asked again stays a tap; a recording has no other way back.
+                                        if entry.spoken == nil {
+                                            thread.askAgain(entry.id, screen: screen)
+                                        } else {
+                                            _ = thread.ask(entry.words, screen: screen)
+                                        }
                                     }
                                     .onAppear { life.reportUiFailure("ask_life", action: "shown") }
                                     .fixedSize()
