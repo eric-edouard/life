@@ -228,17 +228,15 @@ function newIn(
     return !isVolatileDigitNoise(line, letters);
   };
   const titleIsNews = isNews(look.title);
-  let hasNewsLine = false;
   const lines = look.lines.filter((l) => {
     const key = keyOf(l);
     const isNew = key !== "" && !keys.has(key);
-    if (isNew && !isVolatileDigitNoise(l, letters)) {
-      hasNewsLine = true;
-    }
     keys.add(key);
     return isNew;
   });
-  return titleIsNews || hasNewsLine ? lines : undefined;
+  return titleIsNews || lines.some((l) => !isVolatileDigitNoise(l, letters))
+    ? lines
+    : undefined;
 }
 
 /**

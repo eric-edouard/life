@@ -2,6 +2,8 @@ import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import type { Embedder } from "../../core/embedder";
 import {
   EMBEDDER_URL,
@@ -104,10 +106,18 @@ export interface ScreenIndexSearchOptions {
   transformRow: (row: IndexedScreenRow) => IndexedScreenRow | undefined;
 }
 
-interface SerializedDeletionsState {
-  cuts: [string, { digest: string; from: number; to: number }[]][];
-  refs: string[];
-}
+const SerializedDeletionsStateSchema = z.object({
+  cuts: z.array(
+    z.tuple([
+      z.string(),
+      z.array(
+        z.object({ digest: z.string(), from: z.number(), to: z.number() })
+      ),
+    ])
+  ),
+  refs: z.array(z.string()),
+});
+type SerializedDeletionsState = z.infer<typeof SerializedDeletionsStateSchema>;
 
 function rangeClauseOf(
   column: string,
@@ -193,11 +203,11 @@ function cjkGramsOf(text: string): string[] {
     const chars = Array.from(match[0]);
     for (let i = 0; i < chars.length; i += 1) {
       const ch = chars[i];
-      if (ch) {
+      if (ch !== undefined) {
         grams.add(ch);
       }
       const next = chars[i + 1];
-      if (ch && next) {
+      if (ch !== undefined && next !== undefined) {
         grams.add(`${ch}${next}`);
       }
     }
@@ -263,18 +273,16 @@ function deletionsStateOf(d: Deletions): {
 function parseSavedState(
   raw: string | undefined
 ): SerializedDeletionsState | undefined {
-  if (!raw) {
+  if (raw === undefined || raw === "") {
     return undefined;
   }
   try {
-    const parsed = JSON.parse(raw) as Partial<SerializedDeletionsState>;
-    if (Array.isArray(parsed.refs) && Array.isArray(parsed.cuts)) {
-      return { cuts: parsed.cuts, refs: parsed.refs };
-    }
+    const parsed = SerializedDeletionsStateSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : undefined;
   } catch {
     // Corrupted metadata falls back to full rebuild.
+    return undefined;
   }
-  return undefined;
 }
 
 function removeDeletedRef(db: Database, ref: string) {
@@ -773,9 +781,9 @@ async function catchUpMissingVectors(
     "d.at",
     ranges
   );
-  const deadline = Date.now() + passageTimeoutMs;
+  const deadline = performance.now() + passageTimeoutMs;
   for (let batch = 0; batch < SEMANTIC_MAX_BATCHES; batch += 1) {
-    const remaining = deadline - Date.now();
+    const remaining = deadline - performance.now();
     if (remaining <= 0) {
       break;
     }

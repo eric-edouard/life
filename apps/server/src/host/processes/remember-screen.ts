@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { clock, SECOND } from "../../core/clock";
 import { linesFrom } from "../../core/line-stream";
+import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { allowlistEnv } from "../../core/proc";
 import { settings } from "../../core/settings";
@@ -112,7 +113,9 @@ export function screenWords({
     }
     const batch = pendingIndex.splice(0, INDEX_BATCH_MAX);
     indexing = indexRows(batch)
-      .catch(() => undefined)
+      .catch((error: unknown) => {
+        log("run.error", { ...errorOf(error), step: "screen_words_index" });
+      })
       .finally(() => {
         indexing = undefined;
         if (pendingIndex.length > 0 && isOn() && !isPaused()) {
