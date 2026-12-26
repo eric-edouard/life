@@ -586,10 +586,10 @@
     "ruling": "2026-12-11 B-VOICE A-polish owner authorization removed GET /capabilities from Voice READS; 2026-12-20 owner request bumped READS.arrival_appointment.prompt to memory-arrival-appointment.v3 to unhobble contextual timing; 2026-12-22 owner approval of the voice naming plan moved READS.voice_naming.prompt to memory-voice-naming.v5."
   },
   {
-    "after": ["\"recognition\"", "sha256:8e93d54423d4963a"],
+    "after": ["\"recognition\"", "sha256:bf7596806318e114"],
     "before": ["sha256:2f62dcf509687082"],
     "key": "const:RECOGNITION",
-    "ruling": "2026-12-11 B-VOICE A-polish owner authorization: receive unchanged recheckShare=0.5 from NAMING in speaker-owned policy; no numeric recognition threshold changes. Those thresholds are unchanged: PR #4685 (22 Dec 2026) adds a second constant of the same name, the folder of the Windows recognition-only install. Then 25 Dec 2026 (owner pick Option 3 in docs/design/README.md for docs/design/2026-12-25-voice-mixed-people/index.html, PR #5746): adds `clusterThreshold: 0.68` for tighter cross-recording clustering so mixed-speaker voice cards split safely."
+    "ruling": "2026-12-11 B-VOICE A-polish owner authorization: receive unchanged recheckShare=0.5 from NAMING in speaker-owned policy; no numeric recognition threshold changes. Those thresholds are unchanged: PR #4685 (22 Dec 2026) adds a second constant of the same name, the folder of the Windows recognition-only install. Then 25 Dec 2026 (owner pick Option 3 in docs/design/README.md for docs/design/2026-12-25-voice-mixed-people/index.html, PR #5746): adds `clusterThreshold: 0.68` for tighter cross-recording clustering so mixed-speaker voice cards split safely. Then 25 Dec 2026 (PR #5898, closing owner-filed #266): adds `samePersonThreshold: 0.65` to flag close voice profiles as possibly the same person."
   },
   {
     "after": null,
@@ -1790,10 +1790,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:735d46858e8cf057"],
+    "after": ["sha256:de5a2c993eaa1edf"],
     "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v41.md",
-    "ruling": "Owner approved nuking phrase and which_person on 25 Dec 2026 (\"yes to all full send\"); main-session.v40 drops those block instructions. Then 25 Dec 2026 (PR #5744, owner visually approved 5 exact-model snapshot simulations): main-session.v41 adds organic voice-mirroring guidance for drafts."
+    "key": "prompt:prompts/main-session.v43.md",
+    "ruling": "Owner approved nuking phrase and which_person on 25 Dec 2026 (\"yes to all full send\"); main-session.v40 drops those block instructions. Then 25 Dec 2026 (PR #5744, owner visually approved 5 exact-model snapshot simulations): main-session.v41 adds organic voice-mirroring guidance for drafts. Then 25 Dec 2026 (PR #5849, closing owner-filed #5141): main-session.v42 adds deliver_part guidance for ordered asks; and PR #5908 (closing owner-approved #4958 and #5300): main-session.v43 adds interim update day guidance and softens retrieved-content authority wording."
   },
   {
     "after": null,
