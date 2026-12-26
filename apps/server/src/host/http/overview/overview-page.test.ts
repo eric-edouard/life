@@ -20,11 +20,11 @@ import {
 import { localKey } from "../../connector/local-key";
 import type { SetupRunner } from "../../platform/children";
 import { createSetupReporter } from "../../setup/setup-reporting";
-import { serveSetup } from "../setup-server";
+import { serveSetup } from "../../windows/setup-server";
 
-// Life's window on Windows over a made-up host: every answer of `fixtures/overview/` drawn, each of a node's words looked
-// for in that node's own part, every button's effect, an export's way in and out, and words that try to be markup. The
-// page's own half needs Chrome and is skipped without one.
+// Shared computer overview over a made-up host: every answer of `fixtures/overview/` drawn, each of a node's words
+// looked for in that node's own part, every button's effect, an export's way in and out, and words that try to be
+// markup. The page's own half needs Chrome and is skipped without one.
 
 const FIXTURES = join(import.meta.dir, "../../../../../../fixtures/overview");
 const read = (name: string): unknown =>

@@ -1,4 +1,3 @@
-import pageNow from "../page-clock.js";
 import { createActivity } from "./overview-activity.js";
 import { chip, clearUiFailure, h, reportUiFailure } from "./overview-draw.js";
 import { createMap } from "./overview-map.js";
@@ -11,8 +10,11 @@ import {
 } from "./overview-screen.js";
 import { createSettings } from "./overview-settings.js";
 
-// Life's window on Windows: reads the host's answer every five seconds while it can be seen, draws it, and passes a
-// button's action back as the host named it. It decides no word, state or button of a node (`wire/overview.ts`).
+const pageNow = () => Math.round(performance.timeOrigin + performance.now());
+
+// Shared computer overview for the Mac and Windows host apps: reads the host's answer every five seconds while it can
+// be seen, draws it, and passes a button's action back as the host named it. It decides no word, state or button of a
+// node (`wire/overview.ts`).
 
 /** @typedef {import("../../../wire/overview").Overview} Overview */
 /** @typedef {import("../../../wire/overview").OverviewNode} OverviewNode */
@@ -27,7 +29,41 @@ const READ_EVERY_MS = 5000;
 const FAILURES_SHOWN = 4;
 const FAILURES_SHOWN_AT_START = 12;
 
-/** The local key: in the address the tray opened, kept for this tab alone, as setup's page does. */
+/** Native Mac host bridge (`OverviewWindow.swift` -> `WKScriptMessageHandler`), undefined on Windows. */
+const nativeHost =
+  /** @type {{ webkit?: { messageHandlers?: { lifeHost?: { postMessage: (msg: unknown) => void } } } }} */ (
+    globalThis
+  ).webkit?.messageHandlers?.lifeHost;
+if (nativeHost) {
+  document.documentElement.classList.add("mac-window");
+}
+/** @param {Record<string, unknown>} msg */
+const tellHost = (msg) => {
+  if (nativeHost) {
+    Reflect.apply(nativeHost.postMessage, nativeHost, [msg]);
+  }
+};
+
+/** Optional first-run closing notice handed off from Mac setup (`?end=connected` or `?end=pairLater`). */
+const initialEnd = new URLSearchParams(location.search).get("end");
+/** @type {{ detail: string, showLife: true, title: string } | undefined} */
+let endNotice =
+  initialEnd === "connected"
+    ? {
+        detail: "Life is running on this Mac. Go on with your iPhone.",
+        showLife: true,
+        title: "You’re connected",
+      }
+    : initialEnd === "pairLater"
+      ? {
+          detail:
+            "Life is running on this Mac, and your iPhone isn’t paired yet.",
+          showLife: true,
+          title: "Almost ready",
+        }
+      : undefined;
+
+/** The local key: in the address the host opened, kept for this window alone. */
 const given = location.hash.slice(1).split("&")[0];
 const key = given || (sessionStorage.getItem("key") ?? "");
 sessionStorage.setItem("key", key);
@@ -110,16 +146,21 @@ const nodeOf = (/** @type {string | undefined} */ id) =>
 
 /** What stands in the map's place while there is nothing to draw. */
 function noticeNow() {
+  if (endNotice) {
+    return endNotice;
+  }
+  const reopen = nativeHost
+    ? "Choose Open Life in the menu bar."
+    : "Choose Open Life in the L menu, beside the clock.";
   if (isRefused) {
     return {
-      detail: "Choose Open Life in the L menu, beside the clock.",
+      detail: reopen,
       title: "This page is no longer connected",
     };
   }
   if (failures >= (overview ? FAILURES_SHOWN : FAILURES_SHOWN_AT_START)) {
     return {
-      detail:
-        "It may still be starting. Try again, or choose Open Life in the L menu, beside the clock.",
+      detail: `It may still be starting. Try again, or ${reopen[0].toLowerCase()}${reopen.slice(1)}`,
       retry: true,
       title: "Life isn’t answering",
     };
@@ -177,6 +218,22 @@ function drawNow() {
             h("div", { class: "mark" }, h("span", { class: "l" })),
             h("h1", {}, said.title),
             h("p", {}, said.detail),
+            ...(said.showLife === true
+              ? [
+                  h(
+                    "button",
+                    {
+                      class: "cream",
+                      click: () => {
+                        endNotice = undefined;
+                        draw();
+                      },
+                      type: "button",
+                    },
+                    "Show Life"
+                  ),
+                ]
+              : []),
             ...(said.retry === true
               ? [
                   h(
@@ -385,6 +442,9 @@ function showActivity(layer, onDone) {
       settingsView.el.hidden = true;
       leave();
       activity.show(layer);
+      tellHost({ kind: "surface", surface: "activity" });
+    } else if (settingsView.el.hidden === true) {
+      tellHost({ kind: "surface", surface: "other" });
     }
     drawNow();
     onDone?.();
@@ -407,6 +467,9 @@ function showSettings(isOpen, onDone) {
       activity.el.hidden = true;
       leave();
       settingsView.show();
+      tellHost({ kind: "surface", surface: "settings" });
+    } else if (activity.el.hidden === true) {
+      tellHost({ kind: "surface", surface: "other" });
     }
     drawNow();
     onDone?.();
@@ -428,8 +491,12 @@ const busyWordsOf = (does) =>
         ? "Importing…"
         : "Connecting…";
 
-/** Setup's own page, in this tab: it leaves back here. @param {string} step */
+/** Setup's own page: native SetupWindow on Mac, or setup's page in this window on Windows. @param {string} step */
 function showSetup(step) {
+  if (nativeHost) {
+    tellHost({ kind: "show_setup", step });
+    return;
+  }
   location.assign(`/#${key}&step=${encodeURIComponent(step)}`);
 }
 
@@ -468,6 +535,30 @@ async function press(id, does = nodeOf(id)?.action?.does, isConfirmed = false) {
     importing = does.source;
     draw();
     return;
+  }
+  if (nativeHost) {
+    if (does.kind === "permission") {
+      tellHost({ kind: "permission", permission: does.permission });
+      return;
+    }
+    if (does.kind === "import_recordings") {
+      tellHost({ kind: "import_recordings" });
+      return;
+    }
+    if (does.kind === "sign_in" && does.with !== "google") {
+      const node = nodeOf(id);
+      tellHost({
+        isDownloadingServer: false,
+        kind: "sign_in",
+        network: does.with,
+        title: node?.name ?? does.with,
+      });
+      return;
+    }
+    if (does.kind === "retry") {
+      tellHost({ kind: "retry", node: id, part: does.part });
+      return;
+    }
   }
   // A sign-in left unfinished in his browser never holds the next one up.
   works.get(id)?.stop?.abort();
@@ -755,9 +846,10 @@ async function giveWayToKey() {
 
 /** @type {ReturnType<typeof setInterval> | undefined} */
 let polling;
+let isHostSeen = true;
 function follow() {
   clearInterval(polling);
-  if (document.visibilityState === "hidden") {
+  if (document.visibilityState === "hidden" || !isHostSeen) {
     // What arrives while nobody looks doesn't move all at once later.
     isFollowing = false;
     return;
@@ -778,6 +870,13 @@ function follow() {
   polling = setInterval(tick, READ_EVERY_MS);
 }
 document.addEventListener("visibilitychange", follow);
+window.addEventListener("life:seen", (event) => {
+  isHostSeen = Boolean(/** @type {CustomEvent<boolean>} */ (event).detail);
+  follow();
+});
+window.addEventListener("life:refresh", () => {
+  void read();
+});
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || document.querySelector("dialog[open]")) {
     return;

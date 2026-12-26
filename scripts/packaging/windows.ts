@@ -337,17 +337,22 @@ export async function stageLocalSpeech(app: string, root = ROOT) {
   );
 }
 
-/** `life-screen.exe` and `life-listen.exe` beside `life.exe`, from their pinned toolchain and `Cargo.lock`
- * (apps/windows-screen). They build on Windows alone: a package made elsewhere has neither, and Life says so. */
+/** `life-screen.exe`, `life-listen.exe`, and `life-window.exe` beside `life.exe`, from their pinned toolchain and
+ * `Cargo.lock` (apps/windows-screen). They build on Windows alone: a package made elsewhere has none, and Life says so. */
 async function stageScreen(app: string) {
   const cwd = join(ROOT, "apps", "windows-screen");
   await execOk(["cargo", "build", "--release", "--locked"], {
     cwd,
     timeout: 900_000,
   });
-  for (const name of ["life-listen.exe", "life-screen.exe"]) {
+  for (const name of [
+    "life-listen.exe",
+    "life-screen.exe",
+    "life-window.exe",
+  ]) {
     await copyFile(join(cwd, "target", "release", name), join(app, name));
   }
+  await copyFile(ICON, join(app, "tray.ico"));
 }
 
 function ensureWindowsIroh() {

@@ -12,6 +12,7 @@ import { recordingsJobOf } from "./recordings";
 import {
   activateExistingSupervisor,
   lifeUrlOf,
+  openLifeWindow,
   quitOf,
   startupPageOf,
   startupSetupOpenerOf,
@@ -1572,4 +1573,66 @@ test("windows-move-parked-routing: lifeUrlOf and startupSetupOpenerOf.onReconcil
     })
   ).toBe("opened");
   expect(opened).toEqual(["move"]);
+});
+
+test("windows-open-life-window: launches native life-window.exe for /overview and falls back cleanly when unavailable", async () => {
+  const overviewUrl = "http://127.0.0.1:4193/overview#secret-key";
+  const setupUrl = "http://127.0.0.1:4193/#secret-key&step=pair";
+  const launched: { exe: string; url: string }[] = [];
+  const fellBack: string[] = [];
+
+  // Overview URL with helper present launches native host window without touching browser fallback.
+  expect(
+    await openLifeWindow(overviewUrl, {
+      fallback: (u) => {
+        fellBack.push(u);
+        return Promise.resolve(true);
+      },
+      helper: () => "C:\\Life\\life-window.exe",
+      spawn: (exe, url) => {
+        launched.push({ exe, url });
+        return Promise.resolve("running");
+      },
+    })
+  ).toBe(true);
+  expect(launched).toEqual([
+    { exe: "C:\\Life\\life-window.exe", url: overviewUrl },
+  ]);
+  expect(fellBack).toEqual([]);
+
+  // Exit code 2 (no WebView2 runtime) falls back to browser cleanly.
+  expect(
+    await openLifeWindow(overviewUrl, {
+      fallback: (u) => {
+        fellBack.push(u);
+        return Promise.resolve(true);
+      },
+      helper: () => "C:\\Life\\life-window.exe",
+      spawn: () => Promise.resolve("no_webview2"),
+    })
+  ).toBe(true);
+  expect(fellBack).toEqual([overviewUrl]);
+
+  // Setup URLs and missing helper go straight to fallback.
+  expect(
+    await openLifeWindow(setupUrl, {
+      fallback: (u) => {
+        fellBack.push(u);
+        return Promise.resolve(true);
+      },
+      helper: () => "C:\\Life\\life-window.exe",
+    })
+  ).toBe(true);
+  expect(fellBack).toEqual([overviewUrl, setupUrl]);
+
+  expect(
+    await openLifeWindow(overviewUrl, {
+      fallback: (u) => {
+        fellBack.push(u);
+        return Promise.resolve(true);
+      },
+      helper: () => undefined,
+    })
+  ).toBe(true);
+  expect(fellBack).toEqual([overviewUrl, setupUrl, overviewUrl]);
 });

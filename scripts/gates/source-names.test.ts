@@ -72,9 +72,8 @@ const BRANCH_REASONS: Record<string, { reason: string; times: number }> = {
       "Speech-to-text integration id (`voice`), distinct from the `pendant` source.",
     times: 2,
   },
-  "apps/server/src/host/windows/overview/overview-draw.js": {
-    reason:
-      "Browser-side Windows overview script cannot import TS descriptors.",
+  "apps/server/src/host/http/overview/overview-draw.js": {
+    reason: "Browser-side shared overview script cannot import TS descriptors.",
     times: 1,
   },
   "apps/server/src/host/windows/setup/setup-agents.js": {

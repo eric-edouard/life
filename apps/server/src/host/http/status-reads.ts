@@ -25,6 +25,7 @@ import {
   latestMessagesOf,
   LatestMessagesQuery,
 } from "../messaging/latest-messages";
+import { runHelper } from "../platform/children";
 import {
   acknowledgeComputerHandoffs,
   clearComputerHandoff,
@@ -50,6 +51,7 @@ import {
   isBeforeWriteBoundary,
   readMigrationProgress,
 } from "../updates/recovery-handshake";
+import { overviewFileOf, overviewRoutes } from "./overview/overview-page";
 import { liveFold } from "./tools/messaging-tools";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 
@@ -148,6 +150,23 @@ function defaultPairedPhoneCheckRefusal(
   );
 }
 
+const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost)(?::(\d+))?$/;
+
+const isOwnLoopbackHost = (host: string | undefined, port: number) => {
+  const match = LOOPBACK_HOST.exec(host ?? "");
+  return match !== null && match[1] === String(port);
+};
+
+const isOwnLoopbackOrigin = (origin: string | null, port: number) =>
+  origin === `http://127.0.0.1:${port}` ||
+  origin === `http://localhost:${port}`;
+
+const isOverviewStatusPath = (path: string) =>
+  path === "/status/overview" ||
+  path === "/status/overview/activity" ||
+  path === "/status/overview/words" ||
+  path === "/status/settings";
+
 /** The Mac app's local routes behind `refusal` (`keyRefusal`: the local key the app holds). */
 export function createStatusReads(
   refusal: (req: Request) => Promise<Response | null>,
@@ -177,6 +196,26 @@ export function createStatusReads(
   isBeforeBoundary = () => isBeforeWriteBoundary()
 ) {
   const admit = localAdmission(port, refusal);
+  const admitOverview = async (req: Request) => {
+    const host = req.headers.get("host") ?? new URL(req.url).host;
+    const origin = req.headers.get("origin");
+    if (
+      !isOwnLoopbackHost(host, port) ||
+      (origin !== null && !isOwnLoopbackOrigin(origin, port))
+    ) {
+      return text("local only", 403);
+    }
+    return await refusal(req);
+  };
+  const overview = overviewRoutes({
+    includeStatusRoutes: false,
+    isOwnPage: (req) => {
+      const origin = req.headers.get("origin");
+      return origin === null || isOwnLoopbackOrigin(origin, port);
+    },
+    onMutate: undefined,
+    run: runHelper,
+  });
   const pairedAdmit = localAdmission(
     port,
     pairedPhoneCheck.refusal ?? defaultPairedPhoneCheckRefusal
@@ -199,7 +238,13 @@ export function createStatusReads(
       )
     );
   const localRoutes = new Hono()
-    .use("*", async (c, next) => (await admit(c.req.raw)) ?? (await next()))
+    .use(
+      "*",
+      async (c, next) =>
+        (await (isOverviewStatusPath(c.req.path) ? admitOverview : admit)(
+          c.req.raw
+        )) ?? (await next())
+    )
     // Until an update that stores data differently may write, nothing here may convert or write first.
     .use("*", async (c, next) =>
       c.req.path !== "/status/migration" && isBeforeBoundary()
@@ -568,7 +613,28 @@ export function createStatusReads(
         status: result.ok ? 200 : 502,
       });
     });
+  const sharedOverview = new Hono().use("*", async (c, next) => {
+    if (c.req.method === "GET") {
+      const file = overviewFileOf(c.req.path);
+      if (file) {
+        const host = c.req.header("host") ?? new URL(c.req.url).host;
+        return isOwnLoopbackHost(host, port) ? file : text("local only", 403);
+      }
+    }
+    if (c.req.path.startsWith("/overview/")) {
+      const refused = await admitOverview(c.req.raw);
+      if (refused) {
+        return refused;
+      }
+      if (isBeforeBoundary()) {
+        return text("an update is starting, try again in a minute", 503);
+      }
+      return await overview.app.fetch(c.req.raw);
+    }
+    return await next();
+  });
   return new Hono()
+    .route("/", sharedOverview)
     .route("/paired-phones", pairedPhones)
     .route("/", localRoutes);
 }

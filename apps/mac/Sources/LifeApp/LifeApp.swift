@@ -261,7 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         UsageReporter.shared.beginSession()
-        if let surface = OverviewWindow.model?.mode.telemetrySurface, OverviewWindow.window?.isVisible == true {
+        if let surface = OverviewWindow.currentSurface, OverviewWindow.window?.isVisible == true {
             UsageReporter.shared.enterSurface(surface)
         } else if SetupWindow.open != nil {
             UsageReporter.shared.enterSurface("onboarding")

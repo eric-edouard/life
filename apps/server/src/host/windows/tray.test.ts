@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { computerHandoffShownLine } from "../../memory/asks/computer-handoff";
 import type { OverviewAction } from "../../wire/overview";
+import { overviewActions } from "../http/overview/overview-actions";
 import type { IntegrationState } from "../integrations/integration-health";
 import {
   archiveWhyOf,
@@ -16,7 +17,6 @@ import { aiNodeOf } from "../status/life-nodes";
 import type { SourcesRead } from "../status/source-nodes";
 import { sourceNodesOf } from "../status/source-nodes";
 import { diagnosticsRecordOf } from "./diagnostics";
-import { overviewActions } from "./overview/overview-actions";
 import {
   dispatchTrayLine,
   handleWindowsHandoffClick,

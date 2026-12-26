@@ -1,4 +1,4 @@
-// The page's own files, embedded in the exe (`overview-page.ts`): each import is a path.
+// The shared overview page's own files (`overview-page.ts`): each import is a path.
 declare module "*/overview-page.html" {
   const path: string;
   export default path;
@@ -40,6 +40,26 @@ declare module "*/overview-screen.js" {
 }
 
 declare module "*/overview-settings.js" {
+  const path: string;
+  export default path;
+}
+
+declare module "*/page-clock.js" {
+  const path: string;
+  export default path;
+}
+
+declare module "*/tokens.css" {
+  const path: string;
+  export default path;
+}
+
+declare module "*.ttf" {
+  const path: string;
+  export default path;
+}
+
+declare module "*.svg" {
   const path: string;
   export default path;
 }
