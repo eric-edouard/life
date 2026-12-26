@@ -34,6 +34,7 @@
     "owner-requests/owner-request-push.ts",
     "owner-requests/owner-state.ts",
     "owner-requests/send-on-his-ask.ts",
+    "platform/host-platform.ts",
     "platform/job-object.ts",
     "site-sign-in/signed-in-page.ts",
     "site-sign-in/signed-in-site-call.ts",
