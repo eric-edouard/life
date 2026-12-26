@@ -468,8 +468,8 @@ export async function syncPhotosPass(
 
   const previous = readSyncedPhotoHashes(root);
   const sinceIso = since.toISOString();
-  // If any `__pending__` photo crossed the rolling cutoff overnight, extend the scan back to cover it so
-  // failed removals and lost-ack unhides always reconcile without treating ordinary aged-out photos as deletions.
+  // If any `__pending__` photo crossed the rolling cutoff overnight, extend the scan back (with a 1s margin for
+  // floating-point Apple timestamp rounding) to cover it without treating ordinary aged-out photos as deletions.
   let scanSince = since;
   for (const prev of previous.values()) {
     if (
@@ -477,8 +477,11 @@ export async function syncPhotosPass(
       prev.at < scanSince.toISOString()
     ) {
       const pendingDate = new Date(prev.at);
-      if (!Number.isNaN(pendingDate.getTime()) && pendingDate < scanSince) {
-        scanSince = pendingDate;
+      if (!Number.isNaN(pendingDate.getTime())) {
+        const padded = new Date(pendingDate.getTime() - 1000);
+        if (padded < scanSince) {
+          scanSince = padded;
+        }
       }
     }
   }
@@ -566,6 +569,14 @@ export async function syncPhotosPass(
     pendingChunks.push({ removals: removalChunk, upserts: upsertChunk });
   }
 
+  // Persist pending markers for the ENTIRE calculated change set before the first chunk upload so an interrupted
+  // multi-chunk batch (e.g. >200 removals) never drops later chunks across the midnight rolling cutoff.
+  markPendingPhotoBatch(
+    toUpsert.map((u) => ({ at: u.item.at, uuid: u.item.uuid })),
+    toRemove,
+    root
+  );
+
   let upserted = 0;
   let removed = 0;
   while (pendingChunks.length > 0) {
@@ -580,13 +591,6 @@ export async function syncPhotosPass(
     }
     const chunk = pendingChunks.shift();
     if (!chunk) break;
-    // Persist pending marker for every affected UUID (upserts + removals) before upload so a lost ack
-    // followed by delete/unhide/edit-undo always reconciles on the next pass.
-    markPendingPhotoBatch(
-      chunk.upserts.map((u) => ({ at: u.item.at, uuid: u.item.uuid })),
-      chunk.removals,
-      root
-    );
     const res = await authedSatelliteFetch(
       "/satellite/photos",
       {

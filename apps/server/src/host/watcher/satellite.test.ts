@@ -2435,5 +2435,88 @@ if (out !== "ok") throw new Error("expected ok");
     expect(readSyncedPhotoHashes(rOvernight).has("AGED_KEEP")).toBe(true);
     expect(readSyncedPhotoHashes(rOvernight).has("AGED_UNHIDE")).toBe(true);
     expect(readSyncedPhotoHashes(rOvernight).has("AGED_HIDE")).toBe(false);
+
+    // 14. Fractional Apple timestamp boundary + >200 multi-chunk removal interrupted overnight both reconcile cleanly.
+    const rMulti = makeTmp("sat-overnight-multi");
+    writeSatelliteConfig(
+      { collectors: { photos: true, screenWords: false }, origin: ORIGIN },
+      rMulti
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "tok",
+        clientId: "c-mc",
+        expiresAt: Date.now() + 86_400_000 * 5,
+        origin: ORIGIN,
+        refreshToken: "ref",
+        status: "ok",
+      },
+      rMulti
+    );
+    // Apple CoreData timestamp 817380000.005 (~2026-11-26T10:00:00.005Z) + 201 removable photos on Nov 26.
+    const fractionalAppleSec = 817_380_000.005;
+    const APPLE_EPOCH_MS = Date.UTC(2001, 0, 1);
+    const fractionalIso = new Date(
+      APPLE_EPOCH_MS + fractionalAppleSec * 1000
+    ).toISOString();
+    const fracPhoto = {
+      at: fractionalIso,
+      favorite: false,
+      hasOffset: false,
+      isVideo: false,
+      ocr: [],
+      pictured: [],
+      scenes: [],
+      uuid: "FRAC_1",
+    };
+    const bulkRemovables = Array.from({ length: 201 }, (_, i) => ({
+      at: "2026-11-26T12:00:00.000Z",
+      favorite: false,
+      hasOffset: false,
+      isVideo: false,
+      ocr: [],
+      pictured: [],
+      scenes: [],
+      uuid: `BULK_${i}`,
+    }));
+    // Dec 26: sync fracPhoto + 201 bulk photos.
+    expect(
+      await syncPhotosPass({
+        fetchFn: overnightOkFetch,
+        now: () => new Date("2026-12-26T13:00:00.000Z"),
+        readItems: () => [fracPhoto, ...bulkRemovables],
+        root: rMulti,
+      })
+    ).toEqual({ removed: 0, state: "ok", upserted: 202 });
+    // Dec 26 evening: edit fracPhoto AND hide all 201 bulk photos; first chunk fails before midnight.
+    expect(
+      (
+        await syncPhotosPass({
+          fetchFn: overnightDropFetch,
+          now: () => new Date("2026-12-26T23:55:00.000Z"),
+          readItems: () => [{ ...fracPhoto, caption: "edited" }],
+          root: rMulti,
+        })
+      ).state
+    ).toBe("transient");
+    // Dec 27: simulate Photos.sqlite's `ZDATECREATED >= (since - APPLE_EPOCH) / 1000` floating-point filter.
+    overnightRemovals.length = 0;
+    overnightUpserts.length = 0;
+    const dec27Multi = await syncPhotosPass({
+      fetchFn: overnightOkFetch,
+      now: () => new Date("2026-12-27T08:00:00.000Z"),
+      readItems: (since) => {
+        const sinceAppleSec = (since.getTime() - APPLE_EPOCH_MS) / 1000;
+        return fractionalAppleSec >= sinceAppleSec
+          ? [{ ...fracPhoto, caption: "edited" }]
+          : [];
+      },
+      root: rMulti,
+    });
+    expect(dec27Multi).toEqual({ removed: 201, state: "ok", upserted: 1 });
+    expect(overnightUpserts).toEqual(["FRAC_1"]);
+    expect(overnightRemovals.length).toBe(201);
+    expect(readSyncedPhotoHashes(rMulti).has("FRAC_1")).toBe(true);
+    expect(readSyncedPhotoHashes(rMulti).size).toBe(1);
   });
 });
