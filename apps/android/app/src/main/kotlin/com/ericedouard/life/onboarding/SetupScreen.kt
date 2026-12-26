@@ -390,8 +390,11 @@ fun SetupScreen(app: App) {
                                             picture = { SleepPicture() },
                                         )
                                         SetupPage.Notifications -> {
-                                            val isRefused = !NotificationsStep.isDone(app) &&
-                                                app.store.refusals.wasRefused(Manifest.permission.POST_NOTIFICATIONS)
+                                            val refusalRevision by app.store.refusals.revision.collectAsStateWithLifecycle()
+                                            val isRefused = remember(refusalRevision, isLit) {
+                                                !NotificationsStep.isDone(app) &&
+                                                    app.store.refusals.wasRefused(Manifest.permission.POST_NOTIFICATIONS)
+                                            }
                                             PhoneStepInDay(
                                                 app = app,
                                                 step = NotificationsStep,
@@ -406,8 +409,11 @@ fun SetupScreen(app: App) {
                                             )
                                         }
                                         SetupPage.Place -> {
-                                            val isRefused = !LocationStep.isDone(app) &&
-                                                app.store.refusals.wasRefused(Manifest.permission.ACCESS_FINE_LOCATION)
+                                            val refusalRevision by app.store.refusals.revision.collectAsStateWithLifecycle()
+                                            val isRefused = remember(refusalRevision, isLit) {
+                                                !LocationStep.isDone(app) &&
+                                                    app.store.refusals.wasRefused(Manifest.permission.ACCESS_FINE_LOCATION)
+                                            }
                                             PhoneStepInDay(
                                                 app = app,
                                                 step = LocationStep,

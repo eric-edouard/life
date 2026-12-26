@@ -241,8 +241,9 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             model.went(jump)
             val currentLines = currentVisibleLines
             val currentCards = currentLines.mapNotNull { (it as? Line.Card)?.card }
+            val liveQueuedRefs = model.answers.queued.value.mapTo(mutableSetOf()) { it.request.ref }
             val currentHasPeopleRow = openPeopleRefs(currentCards).size >= 2 ||
-                openVoiceRefs(model.page?.cards.orEmpty(), queuedRefs).isNotEmpty()
+                openVoiceRefs(model.page?.cards.orEmpty(), liveQueuedRefs).isNotEmpty()
             val index = when (val to = jump.target) {
                 Jump.Target.Bottom -> threadBottomIndex(currentLines.size, currentHasPeopleRow)
                 is Jump.Target.Pin -> {
