@@ -362,7 +362,10 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
     !names.hidden.includes("photos")
       ? `Described ${countWordsOf(line.described, "photo")}`
       : quietly("Looked for photos to describe"),
+  "plugins.event-error": upkeep("A plugin event failed"),
+  "plugins.host-reply-error": upkeep("A plugin reply failed"),
   "plugins.skip": upkeep("Skipped a plugin"),
+  "plugins.stdin-write-error": upkeep("Could not write to a plugin"),
   "quota.read": upkeep("Checked how much AI is left"),
   "requestForOwner.answered": (line, names) =>
     ofCard(line, names, (card) => {
