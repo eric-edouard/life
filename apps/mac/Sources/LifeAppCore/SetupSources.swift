@@ -126,28 +126,16 @@ extension Setup {
         return nil
     }
 
-    /// Whether Full Disk Access is granted: prefers the pre-`init` bootstrap probe on `life app`, falling back to
-    /// integration requirements once supervised sources are loaded.
+    /// Whether Full Disk Access is granted: prefers the live Permissions read, then pre-`init` bootstrap probe,
+    /// falling back to integration requirements once supervised sources are loaded.
     public var fullDiskAccess: Bool {
+        if permissionState(.fullDiskAccess).isOn {
+            return true
+        }
         if let granted = supervisor.info?.fullDiskAccess {
             return granted
         }
         return supervisor.integrations.contains { $0.fullDiskAccessRequirement?.done == true }
-    }
-
-    /// Re-checks Full Disk Access on demand from Step 2 and explains clearly if macOS still blocks access.
-    public func checkFullDiskAccess() async {
-        guard !isCheckingFullDiskAccess else { return }
-        isCheckingFullDiskAccess = true
-        fullDiskAccessWhy = nil
-        defer { isCheckingFullDiskAccess = false }
-        await refresh()
-        if !fullDiskAccess {
-            fullDiskAccessWhy =
-                supervisor.info?.fullDiskAccess == nil
-                ? "Life couldn’t verify Full Disk Access yet. Check System Settings, then try again."
-                : "Full Disk Access is still off for Life. Switch Life on in System Settings, then choose Quit & Reopen."
-        }
     }
 
     /// The answer: connects newly ticked sources, or advances even when some sources are still connecting or waiting on
@@ -221,7 +209,6 @@ extension Setup {
         }
         await refresh()
         if !added.isEmpty || googleConnected {
-            askForFullDiskAccess()
             sourceNotice = "Choices saved. You can continue while Life checks access."
         }
     }
@@ -305,35 +292,9 @@ extension Setup {
         } catch { return error.why }
     }
 
-    /// macOS hasn't granted Full Disk Access to what he ticked: System Settings opens beside the window, and the page says
-    /// what to switch, then what macOS asks once it is on.
-    public func askForFullDiskAccess() {
-        let candidates = step == .messaging ? messagingIntegrations.filter(\.isSwitchedOn) : tickedSources
-        let waiting = candidates.contains {
-            $0.isMissingFullDiskAccess
-                && ($0.state == .waitingOnUser || $0.state == .broken || savedSourceIDs.contains($0.id))
-        }
-        guard waiting, !askedFullDiskAccess else { return }
-        askedFullDiskAccess = true
-        openFullDiskAccess()
-        say = [
-            "System Settings opened beside this window. Switch Life on.",
-            "If Life isn’t in the list, press + and choose Life in Applications, or drag Life from Finder.",
-            "Choose Quit & Reopen when macOS asks: Life comes back right here.",
-        ]
-    }
-
-    /// Full Disk Access' own pane in System Settings, macOS draws it: never a drawn copy behind it.
+    /// Opens the unified Permissions page focused on Full Disk Access.
     public func openFullDiskAccess() {
-        guard
-            let url = URL(
-                string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
-        else { return }
-        keep(step)
-        persistTicked()
-        host.defaults.set(true, forKey: Self.returningFromSettings)
-        askedFullDiskAccess = true
-        host.open(url)
+        openPermissions(row: .fullDiskAccess)
     }
 }
 

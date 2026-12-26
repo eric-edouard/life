@@ -22,30 +22,41 @@ private func messagesAutomation(ask: Bool = false) -> String {
     }
 }
 
-/// A status in Life's words: `done`, `missing` (never asked), or `refused`.
+/// A status in Life's words: `done`, `missing` (never asked), `refused`, or `restricted`.
 func accessStatuses() -> [String: String] {
     let photos: String
     switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
     case .authorized: photos = "done"
     case .notDetermined: photos = "missing"
+    case .restricted: photos = "restricted"
     default: photos = "refused"
     }
     let contacts: String
     switch CNContactStore.authorizationStatus(for: .contacts) {
     case .authorized: contacts = "done"
     case .notDetermined: contacts = "missing"
+    case .restricted: contacts = "restricted"
     default: contacts = "refused"
     }
     let calendars: String
     switch EKEventStore.authorizationStatus(for: .event) {
     case .fullAccess: calendars = "done"
     case .notDetermined, .writeOnly: calendars = "missing"
+    case .restricted: calendars = "restricted"
     default: calendars = "refused"
+    }
+    let reminders: String
+    switch EKEventStore.authorizationStatus(for: .reminder) {
+    case .fullAccess: reminders = "done"
+    case .notDetermined, .writeOnly: reminders = "missing"
+    case .restricted: reminders = "restricted"
+    default: reminders = "refused"
     }
     let microphone: String
     switch AVCaptureDevice.authorizationStatus(for: .audio) {
     case .authorized: microphone = "done"
     case .notDetermined: microphone = "missing"
+    case .restricted: microphone = "restricted"
     default: microphone = "refused"
     }
     // Accessibility and Screen Recording have no refused: only System Settings turns them on.
@@ -56,6 +67,7 @@ func accessStatuses() -> [String: String] {
         "contacts": contacts,
         "microphone": microphone,
         "photos": photos,
+        "reminders": reminders,
         "screen_recording": CGPreflightScreenCaptureAccess() ? "done" : "missing",
     ]
 }
@@ -69,6 +81,8 @@ func accessStatuses() -> [String: String] {
         do { _ = try await CNContactStore().requestAccess(for: .contacts) } catch { fail(error.localizedDescription) }
     case "calendars":
         do { _ = try await store.requestFullAccessToEvents() } catch { fail(error.localizedDescription) }
+    case "reminders":
+        do { _ = try await store.requestFullAccessToReminders() } catch { fail(error.localizedDescription) }
     case "automation":
         if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.MobileSMS").isEmpty {
             _ = messagesAutomation(ask: true)

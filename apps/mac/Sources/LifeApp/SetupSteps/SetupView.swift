@@ -65,7 +65,7 @@ struct SetupView: View {
         } else {
             switch setup.step {
             case .computer: ComputerStep(setup: setup)
-            case .fullDiskAccess: FullDiskAccessStep(setup: setup)
+            case .permissions: PermissionsStep(setup: setup)
             case .computerScreen: ComputerScreenStep(setup: setup)
             case .unlock: UnlockStep(setup: setup)
             case .you: YouStep(setup: setup)

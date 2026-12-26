@@ -289,7 +289,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func open(_ urls: [URL]) {
         for url in urls where url.scheme == "life-setup" {
-            SetupWindow.show(supervisor: supervisor, step: url.host)
+            let row = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "row" }?.value
+            SetupWindow.show(supervisor: supervisor, step: url.host, permissionRow: row)
         }
     }
 }

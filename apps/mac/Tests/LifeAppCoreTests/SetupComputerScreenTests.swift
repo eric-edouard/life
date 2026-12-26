@@ -52,7 +52,7 @@ import Testing
         return setup
     }
 
-    @Test("setup-screen-uses: each yes asks only what its use misses, and turns on that use alone, last")
+    @Test("setup-screen-uses: each yes is one press with no inline permission walls")
     func oneUseAtATime() async throws {
         let mac = try ScreenMac()
         let setup = await opened(mac)
@@ -60,29 +60,12 @@ import Testing
         #expect(setup.step == .computerScreen && setup.screenUse == .find)
         #expect(setup.screenAnswer == "Turn it on" && setup.canLeaveScreenOff)
         await setup.answerScreen()
-        // macOS was asked, and nothing is on before it says yes: only Not now and its pane are left.
-        #expect(mac.asked == ["screen_recording"] && mac.remembersWords == nil)
-        #expect(setup.screenAnswer == nil && setup.refusedPart == .screen && setup.canLeaveScreenOff)
-        mac.allow(.screen)
-        await setup.refresh()
-        #expect(setup.screenAnswer == "Continue" && !setup.canLeaveScreenOff)
-        await setup.answerScreen()
         #expect(mac.remembersWords == true && mac.listensToCalls == nil && setup.screenUse == .calls)
-
-        #expect(setup.screenAnswer == "Allow microphone")
-        await setup.answerScreen()
-        mac.allow(.microphone)
-        await setup.refresh()
         await setup.answerScreen()
         #expect(mac.listensToCalls == true && mac.screenOnPhone == nil && setup.screenUse == .phone)
-
-        #expect(setup.screenAnswer == "Allow control")
-        await setup.answerScreen()
-        mac.allow(.control)
-        await setup.refresh()
         await setup.answerScreen()
         #expect(mac.screenOnPhone == true && setup.step == .unlock)
-        #expect(mac.asked == ["screen_recording", "microphone", "accessibility"])
+        #expect(mac.asked.isEmpty)
     }
 
     @Test("setup-screen-allowed: a use macOS already allows takes one tap and asks nothing")
@@ -100,19 +83,19 @@ import Testing
     }
 
     @Test(
-        "setup-screen-refused: the microphone or control refused leaves its use on with less, and is never asked twice",
-        arguments: [(ScreenUse.calls, ScreenPart.microphone), (.phone, .control)])
-    func refusedLeavesLess(_ use: ScreenUse, _ refused: ScreenPart) async throws {
+        "setup-screen-missing-permission: missing permission exposes link target for PermissionsStep without prompting",
+        arguments: [
+            (ScreenUse.calls, ScreenPart.microphone, PermissionID.microphone), (.phone, .control, .accessibility),
+        ])
+    func missingPermissionExposesRow(_ use: ScreenUse, _ refused: ScreenPart, _ expectedRow: PermissionID) async throws
+    {
         let mac = try ScreenMac()
         for part in ScreenPart.allCases where part != refused { mac.allow(part) }
         let setup = await opened(mac)
         defer { mac.replay.supervisor.stop(); setup.pause() }
         while setup.screenUse != use { await setup.answerScreen() }
-        await setup.answerScreen()
-        #expect(setup.refusedPart == refused && setup.screenAnswer == "Continue")
-        await setup.answerScreen()
-        #expect(mac.asked == [refused.rawValue])
-        #expect((use == .calls ? mac.listensToCalls : mac.screenOnPhone) == true)
+        #expect(setup.missingScreenPermission == expectedRow)
+        #expect(mac.asked.isEmpty)
     }
 
     @Test(
@@ -131,19 +114,13 @@ import Testing
         #expect(mac.screenOnPhone == (off != .phone))
     }
 
-    @Test("setup-screen-reopen: macOS' Quit & Reopen comes back to the use it was asked for, his yes kept")
+    @Test("setup-screen-reopen: closed visit starts fresh at the first use")
     func quitAndReopen() async throws {
         let mac = try ScreenMac()
         let first = await opened(mac)
         await first.leaveScreenOff()
-        await first.answerScreen()
         #expect(first.screenUse == .calls)
-        mac.allow(.screen)
-        let again = await opened(mac, step: nil)
-        #expect(again.step == .computerScreen && again.screenUse == .calls && again.screenAnswer == "Allow microphone")
-        // Closed instead: the next visit starts at the first use.
         first.pause()
-        again.pause()
         let later = await opened(mac)
         defer { mac.replay.supervisor.stop(); later.pause() }
         #expect(later.screenUse == .find && later.screenAnswer == "Turn it on")
@@ -159,7 +136,7 @@ import Testing
         setup.back()
         #expect(setup.step == .computerScreen && setup.screenUse == .find)
         setup.back()
-        #expect(setup.step == .computer)
+        #expect(setup.step == .permissions)
     }
 
     @Test("setup-screen-unsaved: a choice Life couldn't save stays on its use, says so, and takes another try")
@@ -186,7 +163,8 @@ import Testing
         let fix = await opened(broken)
         defer { broken.replay.supervisor.stop(); fix.pause() }
         #expect(fix.screenUse == .phone && fix.progressSteps.isEmpty && !fix.canGoBack)
-        #expect(fix.screenAnswer == "Allow control")
+        #expect(fix.missingScreenPermission == .accessibility)
+        #expect(fix.screenAnswer == "Done")
         // Not now changes nothing there.
         await fix.leaveScreenOff()
         #expect(broken.screenOnPhone == true && broken.listensToCalls == nil && fix.closingState != nil)

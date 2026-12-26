@@ -38,7 +38,7 @@ internal struct SetupUnlockRenderedUITests {
         defer { page.close() }
         await page.show { page.says("Unlock this Mac from your iPhone?") }
         #expect(page.says("Background unlock helper"))
-        #expect(page.says("Accessibility"))
+        #expect(!page.says("Accessibility"))
         #expect(page.button("Turn it on") != nil && page.button("Not now") != nil)
     }
 

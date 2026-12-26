@@ -8,7 +8,7 @@ import { cleanPhone, E164, invalidPhone, isBackupSet } from "./setup-steps.js";
 
 /** The Mac's pages Windows has none of, each with why: any other page of the catalog must be here too. */
 export const MAC_ONLY = new Map([
-  ["full_disk_access", "Windows asks no permission to read his own files."],
+  ["permissions", "macOS permission panes don't exist on Windows."],
   ["power", "On Windows, Always on is on the About you page."],
   ["unlock", "Unlock from iPhone works with a Mac only."],
 ]);
