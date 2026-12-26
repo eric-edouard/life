@@ -68,9 +68,9 @@ mod tests {
         assert!(!is_same_loopback_origin("http://127.0.0.1:9999/overview", 4193));
         assert!(!is_same_loopback_origin("https://example.com/overview", 4193));
         assert!(parse_loopback_url("https://127.0.0.1:4193/overview").is_none());
-        assert!(parse_loopback_url("http://evil.com:4193/overview").is_none());
+        assert!(parse_loopback_url("http://example.com:4193/overview").is_none());
         assert!(parse_loopback_url("http://127.0.0.1:0/overview").is_none());
-        assert!(parse_loopback_url("http://127.0.0.1:4193/overview\nhttp://evil.com").is_none());
+        assert!(parse_loopback_url("http://127.0.0.1:4193/overview\nhttp://example.com").is_none());
         assert!(parse_loopback_url("file:///C:/Windows/win.ini").is_none());
     }
 
