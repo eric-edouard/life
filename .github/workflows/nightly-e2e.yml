@@ -91,6 +91,7 @@ jobs:
             scripts/e2e/snapshot.test.ts \
             scripts/e2e/anonymize-dataset.test.ts \
             scripts/e2e/argent-flows.test.ts \
+            scripts/e2e/mac-ask-life.test.ts \
             scripts/gates/e2e-coverage-gate.test.ts \
             apps/server/src/models/mock-url.test.ts \
             apps/server/src/models/voice-model-call.test.ts \
@@ -206,12 +207,13 @@ jobs:
       - name: Restore cached Swift source mtimes
         if: matrix.leg == 'ios-e2e'
         run: bun scripts/gates/swift-cache-mtimes.ts restore
-      - name: Run macOS packaged onboarding
+      - name: Run macOS packaged onboarding and Ask Life send-guard proof
         if: matrix.leg == 'mac-e2e'
         run: |
           bun scripts/packaging/app.ts "$RUNNER_TEMP/dist"
           bun scripts/e2e/packaged-homeserver.ts "$RUNNER_TEMP/dist/Life.app"
           bun scripts/e2e/packaged-onboarding.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources/life"
+          bun scripts/e2e/mac-ask-life.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources/life" --instance codex
       - name: Run macOS rendered UI Swift tests (Xcode 27.2)
         if: matrix.leg == 'ios-e2e'
         run: |
