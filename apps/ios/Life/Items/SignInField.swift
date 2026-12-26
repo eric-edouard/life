@@ -6,7 +6,7 @@ import SwiftUI
 struct SignInField: View {
     let prompt: String
     @Binding var text: String
-    let content: UITextContentType
+    let content: UITextContentType?
     var isSecret = false
     var font = TypeStep.body15
     var isCentered = false
@@ -37,7 +37,8 @@ struct SignInField: View {
         switch content {
         case .oneTimeCode: .asciiCapable
         case .telephoneNumber: .phonePad
-        default: .emailAddress
+        case .emailAddress: .emailAddress
+        default: .default
         }
     }
 }
