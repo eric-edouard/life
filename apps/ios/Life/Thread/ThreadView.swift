@@ -1264,6 +1264,17 @@ private struct EntryView: View {
                         .disabled(action != .openAgentsSettings && reachability.isOutOfReach)
                         SettingsFailure(text: stepFailure)
                     }
+                    if isLatestAsk, !isCalmDismissal, !isVoiceConfirmed, voiceCandidate == nil,
+                        entry.spoken?.turn == nil, !entry.isInterrupted,
+                        ![.questionClosed, .wakeAlreadyAsked, .wakeDismissed].contains(entry.code)
+                    {
+                        ThreadProviderDiagnosisRow(
+                            entry: entry,
+                            settings: settings?.value,
+                            integrations: life.integrations.value,
+                            isOutOfReach: reachability.isOutOfReach
+                        )
+                    }
                 } else if entry.phase == .stopped {
                     Text(GlanceCopy.stopped).font(.threadCaption).foregroundStyle(Palette.muted)
                 } else if thread.activityID == entry.id, !suppressesWorkingLine {

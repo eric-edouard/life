@@ -8,6 +8,7 @@ import Testing
 final class FakeComputer: Sendable {
     private struct State {
         var views: [AsyncStream<ComputerScreen.Heard>.Continuation] = []
+        var viewFailures: [MCPError?] = []
         var batches: [[String: any Sendable]] = []
         /// Answers for the next batches, one each; none left is a plain yes.
         var failures: [MCPError?] = []
@@ -28,6 +29,8 @@ final class FakeComputer: Sendable {
     private let state = Mutex(State())
 
     var batches: [[String: any Sendable]] { state.withLock { $0.batches } }
+    func resetBatches() { state.withLock { $0.batches = [] } }
+    func failViews(_ failures: [MCPError?]) { state.withLock { $0.viewFailures = failures } }
     var clipboardWrites: [ComputerScreen.ClipboardWrite] { state.withLock { $0.clipboardWrites } }
     func setClipboardRead(_ result: Result<ComputerScreen.ClipboardContent, MCPError>) {
         state.withLock { $0.clipboardRead = result }
@@ -62,13 +65,15 @@ final class FakeComputer: Sendable {
 
     func view(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws {
         let (heard, say) = AsyncStream<ComputerScreen.Heard>.makeStream()
-        let ready = state.withLock { state in
+        let (failure, ready) = state.withLock { state in
             state.views.append(say)
+            let failure = state.viewFailures.isEmpty ? nil : state.viewFailures.removeFirst()
             let ready = state.viewWaiters.filter { $0.0 <= state.views.count }
             state.viewWaiters.removeAll { $0.0 <= state.views.count }
-            return ready
+            return (failure, ready)
         }
         for (_, waiter) in ready { waiter.resume() }
+        if let failure { throw failure }
         for await one in heard { hear(one) }
     }
 
@@ -189,13 +194,18 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         view.draw = { _ in true }
     }
 
-    /// Opened, and its first screen shown.
+    /// Opened, its first screen metadata shown, and its first picture drawn.
     func live(_ heard: ComputerScreen.Heard? = nil) async throws {
         view.open()
         await computer.opened(1)
         computer.say(.opened("view-1"))
         computer.say(try heard ?? shown())
+        await until { view.screen != nil }
+        #expect(view.phase == .connecting)
+        computer.say(picture(0, isKey: true))
         await until { view.phase == .live }
+        await computer.took(1)
+        computer.resetBatches()
     }
     func until(_ isDone: () -> Bool) async { while !isDone() { await Task.yield() } }
 }
@@ -212,7 +222,7 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         look.computer.hold(false)
         await look.computer.took(2)
         let batches = look.computer.batches
-        #expect(batches.map { $0["batch"] as? Int } == [1, 2])
+        #expect(batches.map { $0["batch"] as? Int } == [2, 3])
         #expect(batches.allSatisfy { $0["view"] as? String == "view-1" && $0["display"] as? Int == 1 })
         let second = try #require(batches[1]["inputs"] as? [[String: any Sendable]])
         #expect(second.map { $0["kind"] as? String } == ["move", "button", "scroll"])
@@ -226,7 +236,7 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         look.computer.fail([.unreachable, .streamDropped, nil])
         look.view.act([.key("return")])
         await look.computer.took(3)
-        #expect(look.computer.batches.map { $0["batch"] as? Int } == [1, 1, 1])
+        #expect(look.computer.batches.map { $0["batch"] as? Int } == [2, 2, 2])
         #expect(look.view.phase == .live)
     }
 
@@ -239,6 +249,26 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         #expect(look.view.phase == .lost(MCPError.unreachable.reason))
     }
 
+    @Test func staysConnectingAfterScreenMetadataUntilFirstPictureIsDrawn() async throws {
+        let look = Look()
+        look.view.draw = { if case .picture(let picture) = $0 { picture.isKey } else { true } }
+        look.view.open()
+        await look.computer.opened(1)
+        look.computer.say(.opened("view-1"))
+        look.computer.say(try shown())
+        await look.until { look.view.screen != nil }
+        #expect(look.view.phase == .connecting)
+        // A non-keyframe that cannot be drawn keeps the view calmly in `.connecting` while asking for a keyframe.
+        look.computer.say(picture(1, isKey: false))
+        await look.computer.took(1)
+        #expect(look.view.phase == .connecting)
+        #expect(look.computer.batches[0]["refresh"] as? Bool == true)
+        // Only once a frame actually draws does it transition to `.live`.
+        look.computer.say(picture(2, isKey: true))
+        await look.until { look.view.phase == .live }
+        #expect(look.view.phase == .live)
+    }
+
     @Test func transientStartupFailureRetriesSilentlyBeforeShowingError() async throws {
         let look = Look()
         look.view.open()
@@ -248,8 +278,45 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         #expect(look.view.phase == .connecting)
         look.computer.say(.opened("view-2"))
         look.computer.say(try shown())
+        await look.until { look.view.screen != nil }
+        #expect(look.view.phase == .connecting)
+        look.computer.say(picture(1, isKey: true))
         await look.until { look.view.phase == .live }
         #expect(look.view.phase == .live)
+    }
+
+    @Test func transientPreFrameTransportDropRetriesSilentlyBeforeShowingLost() async throws {
+        let look = Look()
+        look.computer.failViews([.unreachable, nil, nil])
+        look.view.open()
+        await look.computer.opened(2)
+        #expect(look.view.phase == .connecting)
+        // Silent stream EOF before the first frame also retries while staying in `.connecting`.
+        look.computer.say(nil)
+        await look.computer.opened(3)
+        #expect(look.view.phase == .connecting)
+        look.computer.say(.opened("view-3"))
+        look.computer.say(try shown())
+        look.computer.say(picture(1, isKey: true))
+        await look.until { look.view.phase == .live }
+        #expect(look.view.phase == .live)
+    }
+
+    @Test func repeatedPreFrameTransportDropEndsInLostOnceRetriesExhaust() async throws {
+        let look = Look()
+        look.computer.failViews([.streamDropped, .streamDropped, .streamDropped])
+        look.view.open()
+        await look.computer.opened(3)
+        await look.until { look.view.phase == .lost(MCPError.streamDropped.reason) }
+        #expect(look.view.phase == .lost(MCPError.streamDropped.reason))
+    }
+
+    @Test func terminalPreFrameTransportErrorDoesNotRetry() async throws {
+        let look = Look()
+        look.computer.failViews([.offline])
+        look.view.open()
+        await look.until { look.view.phase == .lost(MCPError.offline.reason) }
+        #expect(look.computer.viewCount == 1)
     }
 
     @Test func repeatedStartupFailureEndsInFailedOnceRetriesExhaust() async throws {
@@ -286,6 +353,7 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         #expect(look.view.phase == .connecting)
         look.computer.say(.opened("view-2"))
         look.computer.say(try shown())
+        look.computer.say(picture(2, isKey: true))
         await look.until { look.view.phase == .live }
         for why in [ComputerScreen.Ending.stopped, .another, .locked, .revoked] {
             look.computer.say(.ended(why))
@@ -296,6 +364,7 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
             await look.computer.opened(count + 1)
             look.computer.say(.opened("again"))
             look.computer.say(try shown())
+            look.computer.say(picture(3, isKey: true))
             await look.until { look.view.phase == .live }
         }
     }

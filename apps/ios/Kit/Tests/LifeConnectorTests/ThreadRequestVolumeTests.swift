@@ -674,6 +674,30 @@ private func volUTCCalendar() throws -> Calendar {
         ])
 }
 
+@Test func matterPageKeepsNonInlineRowAsRowAndExpandsFirstInlineWithExpandGate() throws {
+    let longText = String(repeating: "Detailed paragraph about the piano lift terms. ", count: 20)
+    let asks = try parseVolItems([
+        volActionJSON(
+            ref: "dec_computer",
+            title: "Solve site verification",
+            question: "Complete the check on your computer.",
+            optionsJSON: #"[{"id":"done","label":"Done","showsComputer":true}]"#),
+        volDraftJSON(
+            ref: "dec_long_draft", to: "Avery", chatKey: "c_avery",
+            bubbles: [longText],
+            matterID: "matter_piano", matterName: "Move Rowan’s piano to the new flat"),
+        volActionJSON(ref: "dec_follow", title: "Confirm parking permit"),
+    ])
+    let plan = ThreadRequestVolume.planForMatter(items: asks.map(volumeItem))
+    #expect(plan.map(\.ref) == ["dec_computer", "dec_long_draft", "dec_follow"])
+    #expect(
+        plan.map(\.mode) == [
+            .row,
+            .expanded(requiresExpandGate: true),
+            .compact,
+        ])
+}
+
 @Test func peerLinkOutgoingRowUsesReviewVerb() throws {
     let peerLink = try #require(
         parseVolItems([
