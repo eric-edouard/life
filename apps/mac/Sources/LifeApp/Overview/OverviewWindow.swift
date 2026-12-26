@@ -141,7 +141,7 @@ final class OverviewWebBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
                     self?.load(url: url)
                     return
                 }
-                try? await Task.sleep(for: .milliseconds(200))
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
             }
         }
     }
