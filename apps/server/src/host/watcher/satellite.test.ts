@@ -2208,5 +2208,102 @@ if (out !== "ok") throw new Error("expected ok");
     expect(lostAckReconcile).toEqual({ removed: 1, state: "ok", upserted: 0 });
     expect(emittedRemovals).toEqual(["GHOST_PHOTO"]);
     expect(readSyncedPhotoHashes(rLostPhotoAck).size).toBe(0);
+
+    // 12. Existing synced photo: (a) hide -> lost ack -> unhide re-uploads; (b) caption edit -> lost ack -> undo re-uploads.
+    const existingItem = {
+      at: "2026-12-24T10:00:00.000Z",
+      caption: "original caption",
+      favorite: false,
+      hasOffset: false,
+      isVideo: false,
+      ocr: [],
+      pictured: [],
+      scenes: [],
+      uuid: "EXIST_1",
+    };
+    const okPhotoFetch: SatelliteFetch = (url, init) => {
+      const href =
+        typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
+      if (href.endsWith("/satellite/config")) {
+        return Promise.resolve(
+          Response.json({
+            photos: { enabled: true, from: "2026-12-01" },
+            screen: { enabled: false, excludedApps: [] },
+          })
+        );
+      }
+      const body = z
+        .object({
+          removals: z.array(z.string()),
+          upserts: z.array(z.unknown()),
+        })
+        .parse(JSON.parse(typeof init?.body === "string" ? init.body : "{}"));
+      return Promise.resolve(
+        Response.json({
+          removed: body.removals.length,
+          upserted: body.upserts.length,
+        })
+      );
+    };
+    const dropPostFetch: SatelliteFetch = (url) => {
+      const href =
+        typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
+      if (href.endsWith("/satellite/config")) {
+        return Promise.resolve(
+          Response.json({
+            photos: { enabled: true, from: "2026-12-01" },
+            screen: { enabled: false, excludedApps: [] },
+          })
+        );
+      }
+      return Promise.reject(new Error("response lost"));
+    };
+    // Initial sync
+    expect(
+      await syncPhotosPass({
+        fetchFn: okPhotoFetch,
+        now: () => new Date("2026-12-26T12:10:00.000Z"),
+        readItems: () => [existingItem],
+        root: rLostPhotoAck,
+      })
+    ).toEqual({ removed: 0, state: "ok", upserted: 1 });
+    // (a) Hide -> removal committed on primary, response lost -> unhide -> must re-upload!
+    expect(
+      (
+        await syncPhotosPass({
+          fetchFn: dropPostFetch,
+          now: () => new Date("2026-12-26T12:11:00.000Z"),
+          readItems: () => [],
+          root: rLostPhotoAck,
+        })
+      ).state
+    ).toBe("transient");
+    expect(
+      await syncPhotosPass({
+        fetchFn: okPhotoFetch,
+        now: () => new Date("2026-12-26T12:12:00.000Z"),
+        readItems: () => [existingItem],
+        root: rLostPhotoAck,
+      })
+    ).toEqual({ removed: 0, state: "ok", upserted: 1 });
+    // (b) Caption edit -> upsert committed on primary, response lost -> undo back to original -> must re-upload!
+    expect(
+      (
+        await syncPhotosPass({
+          fetchFn: dropPostFetch,
+          now: () => new Date("2026-12-26T12:13:00.000Z"),
+          readItems: () => [{ ...existingItem, caption: "edited caption" }],
+          root: rLostPhotoAck,
+        })
+      ).state
+    ).toBe("transient");
+    expect(
+      await syncPhotosPass({
+        fetchFn: okPhotoFetch,
+        now: () => new Date("2026-12-26T12:14:00.000Z"),
+        readItems: () => [existingItem],
+        root: rLostPhotoAck,
+      })
+    ).toEqual({ removed: 0, state: "ok", upserted: 1 });
   });
 });

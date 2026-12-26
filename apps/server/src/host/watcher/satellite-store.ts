@@ -334,15 +334,17 @@ export function readSyncedPhotoHashes(
 }
 
 /**
- * Persists outstanding photo identities before upload (`content_hash = "__pending__"`) using INSERT OR IGNORE so
- * if the primary commits a new photo, the HTTP response is lost, and the owner deletes/hides that photo before the
- * next reconciliation, the next pass still knows to emit a removal for it.
+ * Marks every affected photo UUID (new/existing upserts AND removals) as `"__pending__"` before upload so a lost
+ * HTTP response can never leave a stale acknowledged hash:
+ * - New photo + lost ack + deleted/hidden -> next pass sees `"__pending__"` outside `seen` and emits a removal.
+ * - Existing photo + edited/hidden + lost ack + reverted/unhidden -> next pass sees `"__pending__" !== hash` and re-uploads.
  */
-export function markPendingPhotoUpserts(
+export function markPendingPhotoBatch(
   upserts: readonly { at: string; uuid: string }[],
+  removals: readonly string[],
   root = SATELLITE_ROOT
 ): void {
-  if (upserts.length === 0) {
+  if (upserts.length === 0 && removals.length === 0) {
     return;
   }
   const p = satellitePaths(root);
@@ -351,11 +353,17 @@ export function markPendingPhotoUpserts(
   try {
     db.run(PHOTO_SYNC_SCHEMA);
     const ins = db.query(
-      "insert or ignore into synced_photos (uuid, content_hash, at) values (?, '__pending__', ?)"
+      "insert into synced_photos (uuid, content_hash, at) values (?, '__pending__', ?) on conflict(uuid) do update set content_hash = '__pending__', at = excluded.at"
+    );
+    const markRem = db.query(
+      "update synced_photos set content_hash = '__pending__' where uuid = ?"
     );
     db.transaction(() => {
       for (const u of upserts) {
         ins.run(u.uuid, u.at);
+      }
+      for (const uuid of removals) {
+        markRem.run(uuid);
       }
     })();
   } finally {

@@ -23,7 +23,7 @@ import {
   commitPhotoSyncBatch,
   dropScreenSpoolPrefix,
   ensureValidAccessToken,
-  markPendingPhotoUpserts,
+  markPendingPhotoBatch,
   purgeScreenSpool,
   readNextScreenSeq,
   readPendingScreenBatch,
@@ -558,9 +558,11 @@ export async function syncPhotosPass(
     }
     const chunk = pendingChunks.shift();
     if (!chunk) break;
-    // Persist outstanding photo identities before upload so a lost ack + subsequent deletion still emits a removal.
-    markPendingPhotoUpserts(
+    // Persist pending marker for every affected UUID (upserts + removals) before upload so a lost ack
+    // followed by delete/unhide/edit-undo always reconciles on the next pass.
+    markPendingPhotoBatch(
       chunk.upserts.map((u) => ({ at: u.item.at, uuid: u.item.uuid })),
+      chunk.removals,
       root
     );
     const res = await authedSatelliteFetch(
