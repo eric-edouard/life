@@ -1265,6 +1265,12 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
             order.push(`stopHelpers:restoring=${isMoveRestoring(machineDir)}`);
             return Promise.resolve();
           },
+          restartHelpers: () => {
+            order.push(
+              `restartHelpers:restoring=${isMoveRestoring(machineDir)}`
+            );
+            return Promise.resolve();
+          },
           voiceImport: (_dir, opts) => {
             order.push(
               `voiceImport:replaceBootstrap=${opts?.replaceBootstrap === true}:dbInPlace=${existsSync(join(voiceSupport, "archive.sqlite"))}`
@@ -1289,6 +1295,7 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
       "stopHelpers:restoring=true",
       "restore:restoring=true",
       "voiceImport:replaceBootstrap=true:dbInPlace=true",
+      "restartHelpers:restoring=false",
     ]);
     // Gate cleared in finally, preexisting Voice untouched, newly written Life rolled back.
     expect(isMoveRestoring(machineDir)).toBe(false);
@@ -1360,6 +1367,45 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
     expect(suppressed).toBe(false);
     await sup.reconcile();
     expect(started).toEqual(["gateway", "watch", "gateway", "watch"]);
+
+    // whileAllStopped stops every supervised child before running a move task, then reconciles after.
+    const countBefore = stopped.length;
+    let ranInside = false;
+    await sup.whileAllStopped(() => {
+      expect(stopped.length).toBeGreaterThan(countBefore);
+      ranInside = true;
+      return Promise.resolve();
+    });
+    expect(ranInside).toBe(true);
+  });
+
+  test("stopMacLaunchdWriters fails if even a single launchd job refuses to stop", async () => {
+    const { stopMacLaunchdWriters } = await import("./move");
+    await expect(
+      stopMacLaunchdWriters((job) =>
+        job === "voice-server"
+          ? Promise.reject(new Error("voice-server hung"))
+          : Promise.resolve()
+      )
+    ).rejects.toThrow(/voice-server hung/);
+  });
+
+  test("isMoveSuppressedOnDisk tracks live preparing/restoring gates and ignores dead PIDs", async () => {
+    const { isMoveSuppressedOnDisk } = await import("../../core/platform");
+    const { clearMoveGate } = await import("./move-lease");
+    const dir = makeTemp("life-b1-disk-gate-");
+    expect(isMoveSuppressedOnDisk(dir)).toBe(false);
+    writeMoveGate("preparing", dir);
+    expect(isMoveSuppressedOnDisk(dir)).toBe(true);
+    clearMoveGate("preparing", dir);
+    expect(isMoveSuppressedOnDisk(dir)).toBe(false);
+    writeMoveGate("restoring", dir);
+    expect(isMoveSuppressedOnDisk(dir)).toBe(true);
+    writeMoveGate("restoring", dir, {
+      pid: 2_147_483_640,
+      startedAt: new Date().toISOString(),
+    });
+    expect(isMoveSuppressedOnDisk(dir)).toBe(false);
   });
 
   test("voiceServerLaunchOf falls back to dev checkout entry when invoked via bun instead of missing dirname(execPath)/life", () => {

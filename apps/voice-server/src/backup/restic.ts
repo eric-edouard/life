@@ -166,10 +166,14 @@ export function resticFor(
     }
   };
 
-  const ensureRepository = async () => {
-    const there = await exec(["cat", "config"]);
+  const ensureRepository = async (timeoutMs = DEFAULT_RESTIC_TIMEOUT_MS) => {
+    const there = await exec(["cat", "config"], timeoutMs);
+    if (there.timedOut) {
+      await unlockStaleLocksBestEffort();
+      throw new Error(there.error);
+    }
     if (isNoResticRepository(there.code, there.stderr)) {
-      await run(["init"]);
+      await run(["init"], [0], timeoutMs);
     } else if (there.code !== 0) {
       throw new Error(there.error);
     }
@@ -246,7 +250,7 @@ export function resticFor(
         const coldTimeoutMs =
           config.coldPacksTimeoutMs ?? COLD_PACKS_TIMEOUT_MS;
         try {
-          await ensureRepository();
+          await ensureRepository(coldTimeoutMs);
           await rm(coldStaging, { force: true, recursive: true });
           for (const key of keys) {
             const from = keyPath(AUDIO_DIR, key);

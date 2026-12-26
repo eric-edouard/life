@@ -21,6 +21,7 @@ import {
 import {
   APP_MACHINE_DIR,
   isMac,
+  isMoveSuppressedOnDisk,
   isOwnLife,
   MOVE_PARKED_FILE,
   resticBinaryPath,
@@ -576,7 +577,7 @@ async function prepareVoiceStart(
   o = { keep: keepVoiceJob, loaded: isLoaded, stop: stopVoiceJob }
 ): Promise<Partial<Record<VoiceChild, string>>> {
   await removeRetiredVoiceJob(o.stop);
-  if (existsSync(MOVE_PARKED_FILE)) {
+  if (existsSync(MOVE_PARKED_FILE) || isMoveSuppressedOnDisk()) {
     const states: Partial<Record<VoiceChild, string>> = {};
     for (const child of VOICE_CHILDREN) {
       await hostPlatform.stopVoice(jobOf(child), o.stop);
@@ -673,7 +674,7 @@ export async function voiceRun(
   at = voicePathsHere(),
   readInputs: () => Promise<VoiceInputs> = () => readVoiceInputs(at)
 ) {
-  if (existsSync(MOVE_PARKED_FILE)) {
+  if (existsSync(MOVE_PARKED_FILE) || isMoveSuppressedOnDisk()) {
     return { reason: "Life is parked for a move", state: "refused" as const };
   }
   const inputs = await readInputs();

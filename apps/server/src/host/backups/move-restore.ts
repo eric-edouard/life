@@ -36,6 +36,7 @@ import {
   quiesceHostWriters,
   repositoryPathOf,
   resolveResticBinary,
+  restartHostWritersBestEffort,
 } from "./move";
 import type { LeasePlatform } from "./move-lease";
 import {
@@ -335,6 +336,10 @@ export async function restoreFromMove(
     shouldDispose = false;
     swap?.rollback();
     shouldDispose = true;
+    clearMoveGate("restoring", machineDir);
+    if (!parked) {
+      await restartHostWritersBestEffort(deps, voicePaths);
+    }
     throw error;
   } finally {
     if (shouldDispose) {

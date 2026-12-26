@@ -110,6 +110,8 @@ export function supervisorOf(machine: SupervisorMachine) {
   const startedAts = new Map<string, number>();
   /** Children kept stopped while a task needs what they hold (`whileStopped`). */
   const held = new Set<string>();
+  /** All supervised children held stopped during a move prepare/restore (`whileAllStopped`). */
+  let holdAll = false;
   /** Why Life's own state can't be read, in the Mac's words. */
   let appFailure: string | undefined;
   let toldAppFailure: string | undefined;
@@ -257,6 +259,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     applyLogin(next.openAtLogin !== false);
     answer = next;
     const moveSuppressed =
+      holdAll ||
       answer.moveParked === true ||
       (machine.isMoveSuppressed?.() ?? isMoveInProgress());
     wanted = new Map(
@@ -448,6 +451,32 @@ export function supervisorOf(machine: SupervisorMachine) {
     }
   }
 
+  /** Runs `task` with every supervised child stopped and kept stopped until `task` finishes, then reconciles. */
+  async function whileAllStopped<T>(task: () => Promise<T>): Promise<T> {
+    holdAll = true;
+    try {
+      const running = [...children.entries()];
+      wanted = new Map();
+      const waits: Promise<unknown>[] = [];
+      for (const [name, child] of running) {
+        stopNamed(name, child);
+        children.delete(name);
+        childFingerprints.delete(name);
+        crashes.delete(name);
+        waits.push(Promise.race([child.exited, machine.wait(STOP_WAIT_MS)]));
+      }
+      if (waits.length > 0) {
+        await Promise.all(waits);
+      }
+      return await task();
+    } finally {
+      holdAll = false;
+      void reconcile().catch((error: unknown) => {
+        log("run.error", { ...errorOf(error), step: "supervisor" });
+      });
+    }
+  }
+
   /** The supervisor's minute: the set again, the nightly on its interval, and the tray's rows. */
   async function minute(): Promise<SupervisorAnswer> {
     minutes += 1;
@@ -538,6 +567,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     reconcile,
     retry,
     stop,
+    whileAllStopped,
     whileStopped,
   };
 }

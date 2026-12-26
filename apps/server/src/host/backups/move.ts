@@ -448,8 +448,13 @@ export async function stopMacLaunchdWriters(
       log("run.error", { ...errorOf(error), job, step: "move.quiesce-job" });
     }
   }
-  if (errors.length === MAC_MOVE_STOP_JOBS.length) {
-    throw errors[0];
+  if (errors.length > 0) {
+    throw new MoveError(
+      "backup_failed",
+      `Failed to stop background Life services before moving: ${errors
+        .map((e) => (e instanceof Error ? e.message : String(e)))
+        .join("; ")}`
+    );
   }
 }
 
@@ -472,7 +477,7 @@ export async function quiesceHostWriters(deps: MoveDeps = {}): Promise<void> {
   await stopMacLaunchdWriters();
 }
 
-async function restartHostWritersBestEffort(
+export async function restartHostWritersBestEffort(
   deps: MoveDeps,
   voicePaths: VoicePaths
 ): Promise<void> {

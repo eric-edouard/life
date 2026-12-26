@@ -98,6 +98,7 @@ public final class Supervisor {
     private var refreshTask: Task<Void, Never>?
     private var refreshWaiters: [CheckedContinuation<Void, Never>] = []
     private var isStopped = false
+    private var isMovePaused = false
     private var admitted = false
     private var generation = 0
     private var integrationRead = 0
@@ -211,7 +212,7 @@ public final class Supervisor {
     }
 
     public func refresh() async {
-        guard !isStopped, !isAsleep else { return }
+        guard !isStopped, !isAsleep, !isMovePaused else { return }
         if isReading {
             hasPendingRefresh = true
             await withCheckedContinuation { continuation in
@@ -497,6 +498,22 @@ public final class Supervisor {
         let code = await command()
         if code == Self.recordingsOccupied { occupied.insert(operation) } else { occupied.remove(operation) }
         report(HelperRead.failure(code: code), for: operation)
+    }
+
+    /// Stops supervised helpers and pauses refresh/voice restarts while `move prepare` or `move restore` runs.
+    public func pauseForMove() {
+        isMovePaused = true
+        generation += 1
+        recovery?.cancel(); recovery = nil
+        voiceRefresh?.cancel(); voiceRefresh = nil
+        timer?.invalidate(); timer = nil
+        for name in Array(commands.keys) { endCommand(name) }
+    }
+
+    /// Re-enables refresh after `move prepare` or `move restore` finishes and reconciles current host state.
+    public func resumeFromMove() async {
+        isMovePaused = false
+        await refresh()
     }
 
     public func start() async {
