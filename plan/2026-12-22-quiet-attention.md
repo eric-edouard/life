@@ -1,7 +1,7 @@
 # Quiet attention: Life follows less and speaks first [IMPLEMENTING]
 
 Created: 2026-12-22
-Updated: 2026-12-23
+Updated: 2026-12-26
 Branch: t3/rethink-proactive-life-thread
 Thread: 18421423-69a8-409d-9e6a-b3ad65a6acde
 
@@ -175,6 +175,23 @@ The line reuses the phone's existing notice for an unreachable computer. Several
 
 One lever at a time. The interruption level stays at its default ("Life decides", #4734). After a week, read from stored records: opened by reason, told, acted on (an answer, tap or ask on its refs), ignored, and what the nightly net caught. Change the prompt from those cases. No scores or thresholds that decide for the model.
 
+## The week of real use: how it is measured (26 Dec)
+
+**It starts** on the first day after a night and its backup both finish on the computer Life moved to, with his AI, phone and messaging signed in. Seven days in a row. A day Life was down more than two hours, or a source was signed out, doesn't count: the week gets one more day. Life was parked for the move on 26 Dec at 04:19, so nothing before counts.
+
+**Nothing is built for it.** One agent reads the stored records at the end, read only: `matter-log.jsonl`, the thread's entries and reminders in `agent-service.sqlite`, the runs of the night's look, and the week's sources through Life's reads. His words and names stay in his private folder; only counts come here.
+
+| Done when | Counted | Read as good |
+|---|---|---|
+| Most matters opened were asked for or consequential | Every matter opened that week, one by one: by him; money, legal, health or a promise; or neither. Also: duplicates, and finished things that came back | At least 3 in 4 are one of the first two; no finished thing back |
+| He acts on most of what Life says first | Each thing named in a first message or a "tell now": he answered, did it, asked about it or changed it within a day; said no; or nothing. A day with no first message is fine | More than half acted on. Things he already knew are counted apart |
+| Nothing consequential was missed | From the sources, blind to the matters: a fresh agent lists what had a real consequence and a date that week or the week after. Then each is looked up: followed, told in time, or neither | None missed. Each miss is traced to the step that caused it |
+| The Inbox tab is deleted | Done (#5013) | |
+
+Also counted: reminders asked for and rung on time, and "tell now" that rang for nothing. The numbers are for reading, never a rule the model is given. A miss or a wrong one becomes a made-up case, then one change at a time.
+
+**Midweek**, one short look for breakage only, no tuning.
+
 ## Overlap
 
 #4725 and #4711 (instruction and interruption files), #4708 (tab bar, before PR 5), #4715 (voice names add questions; needs a home in PR 5). #4710 is not a prerequisite.
@@ -205,4 +222,5 @@ Third review on `fe6837e1a8`: one blocking, for PR 2 only (his own tick or remov
 - [x] Broken setup reaches him (#4994)
 - [x] Inbox deleted · A05 (#5013)
 - [x] "Tell now": landed 24 Dec, #5207 (server only; not seen live yet)
-- [ ] A week of real use, measured
+- [ ] A move keeps what Life already read (#6028)
+- [ ] A week of real use, measured (starts once Life runs on its new computer)
