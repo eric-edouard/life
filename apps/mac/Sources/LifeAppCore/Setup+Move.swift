@@ -229,18 +229,22 @@ extension Setup {
     internal static func decodeMoveProgress(_ line: String) -> MoveProgressEvent? {
         let trimmed = line.trimmed
         guard trimmed.hasPrefix("{") else { return nil }
-        guard let event = try? HelperRead.decode(MoveProgressEvent.self, from: Data(trimmed.utf8)),
-            event.type == "progress"
-        else { return nil }
-        return event
+        do {
+            let event = try HelperRead.decode(MoveProgressEvent.self, from: Data(trimmed.utf8))
+            return event.type == "progress" ? event : nil
+        } catch {
+            return nil
+        }
     }
 
     internal static func decodeMoveReply(_ out: String) -> MoveCommandReply? {
         for raw in out.split(separator: "\n").reversed() {
             let trimmed = String(raw).trimmed
             guard trimmed.hasPrefix("{") else { continue }
-            if let reply = try? HelperRead.decode(MoveCommandReply.self, from: Data(trimmed.utf8)) {
-                return reply
+            do {
+                return try HelperRead.decode(MoveCommandReply.self, from: Data(trimmed.utf8))
+            } catch {
+                continue
             }
         }
         return nil
