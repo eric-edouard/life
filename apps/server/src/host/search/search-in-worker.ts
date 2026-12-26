@@ -32,10 +32,12 @@ const pool: Slot[] = [];
 let next = 0;
 
 function spawnSlot(): Slot {
-  // The executable's entrypoints share the server src root, unlike a source module's URL.
-  const path = IS_COMPILED_HELPER
-    ? "./host/search/search-worker.ts"
-    : "./search-worker.ts";
+  // Non-AOT `--compile` flattens `import.meta.url` to the executable root (`/$bunfs/root/<name>`), while AOT and source
+  // runs preserve the module's `/host/search/` directory.
+  const path =
+    IS_COMPILED_HELPER && !import.meta.url.includes("/host/search/")
+      ? "./host/search/search-worker.ts"
+      : "./search-worker.ts";
   const worker = new Worker(new URL(path, import.meta.url));
   worker.unref();
   const slot: Slot = { pending: new Map(), worker };
