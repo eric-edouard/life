@@ -48,6 +48,7 @@ extension View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
     }
 
     /// Every sheet's shell, the screens' own (decision 96): its head in the top bar and its buttons in the bottom bar,
@@ -112,6 +113,7 @@ extension View {
 private struct FittedSheet: ViewModifier {
     var expands = false
     @State private var height: CGFloat = 0
+    @State private var isKeyboardShown = false
 
     private static var homeIndicator: CGFloat {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets
@@ -126,7 +128,13 @@ private struct FittedSheet: ViewModifier {
                 // A detent's height stops above the home indicator, which iOS adds itself: counted once.
                 self.height = height - Self.homeIndicator
             }
-            .presentationDetents(expands ? [.large] : height > 0 ? [.height(height)] : [.medium])
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                isKeyboardShown = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                isKeyboardShown = false
+            }
+            .presentationDetents(expands || isKeyboardShown ? [.large] : height > 0 ? [.height(height)] : [.medium])
             .presentationDragIndicator(.visible)
             .presentationBackground(Palette.raised)
     }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -71,7 +72,7 @@ fun WhileInFront(read: suspend () -> Unit) {
 /** Rows bring their own 16 points at each side and their own room above and below; everything else takes `inset`. */
 @Composable
 fun SettingsColumn(padding: PaddingValues, content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(padding), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 24.dp),
             content = content,

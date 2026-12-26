@@ -248,6 +248,10 @@ internal struct BridgeSignInTests {
               .then(() => _record('createPK', 'resolved'), (e) => _record('createPK', e.name));
             CredentialsContainer.prototype.get.call(navigator.credentials, { publicKey: { challenge: [] } })
               .then(() => _record('protoGetPK', 'resolved'), (e) => _record('protoGetPK', e.name));
+            navigator.credentials.get({ publicKey: { challenge: [] }, mediation: 'conditional' })
+              .then((v) => _record('getConditional', v === null ? 'null' : String(v)), (e) => _record('getConditional', 'err:' + e.name));
+            navigator.credentials.get({ publicKey: { challenge: [] }, mediation: 'silent' })
+              .then((v) => _record('getSilent', v === null ? 'null' : String(v)), (e) => _record('getSilent', 'err:' + e.name));
             navigator.credentials.get({ password: true })
               .then((v) => _record('getPassword', v), (e) => _record('getPassword', 'err:' + e.name));
             navigator.credentials.create({ password: true })
@@ -256,6 +260,8 @@ internal struct BridgeSignInTests {
         #expect(results["getPK"] == "NotSupportedError")
         #expect(results["createPK"] == "NotSupportedError")
         #expect(results["protoGetPK"] == "NotSupportedError")
+        #expect(results["getConditional"] == "null")
+        #expect(results["getSilent"] == "null")
         #expect(results["getPassword"] == "orig-get:true")
         #expect(results["createPassword"] == "orig-create:true")
     }

@@ -28,6 +28,13 @@ struct NetworkSignIn: View {
         return (step, cookies)
     }
 
+    /// Keyboard-driven stages expand immediately to `.large` so the keypad never covers inputs or action buttons.
+    private var expandsSheet: Bool {
+        if case .form = stage.content { return true }
+        if case .sending = store?.phase { return true }
+        return false
+    }
+
     var body: some View {
         // Never a Group: its `onDisappear` would follow each branch, and cancel the sign-in on the way to "Connecting".
         ZStack {
@@ -36,10 +43,16 @@ struct NetworkSignIn: View {
                     store?.submit($0)
                 }
             } else if let close {
-                stageContent.sheetScroll { SheetHeader(close: close) }.fittedSheet()
+                stageContent(showsActions: false)
+                    .sheetScroll {
+                        SheetHeader(close: close)
+                    } buttons: {
+                        sheetButtons
+                    }
+                    .fittedSheet(expands: expandsSheet)
             } else {
                 SettingsPageScaffold(title: "") {
-                    stageContent
+                    stageContent(showsActions: true)
                     RemindAgain(ids: ["network:\(source)"], about: "When \(label) is signed out")
                 }
             }
@@ -67,15 +80,44 @@ struct NetworkSignIn: View {
                 isFirstNetwork: integration?.canAddFromPhone == true || integration?.isHomeserverMissing == true)
     }
 
-    private var stageContent: some View {
+    private var isFilled: Bool {
+        guard case .form(let step) = stage.content else { return true }
+        return step.fields.allSatisfy {
+            !(values[$0.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    private func stageContent(showsActions: Bool) -> some View {
         VStack(spacing: Metrics.Spacing.l) {
             MessagingOutOfReach()
             NetworkSignInLook(
                 source: source, label: label, appearance: integration?.appearance, stage: stage, values: $values,
-                isCopied: isCopied, isOutOfReach: life.isOutOfReach, act: act
+                isCopied: isCopied, isOutOfReach: life.isOutOfReach, showsActions: showsActions, act: act
             ) { flow in
                 values = [:]
                 store?.start(flow: flow)
+            }
+        }
+    }
+
+    /// Pinned above the keyboard in `sheetScroll`'s bottom bar so inputs and the primary action are never covered.
+    @ViewBuilder private var sheetButtons: some View {
+        let canAct = isFilled && (stage.act == .close || !life.isOutOfReach)
+        let title = isCopied ? "Code copied" : stage.button
+        VStack(spacing: Metrics.Spacing.s) {
+            if let title {
+                Button(title, action: act)
+                    .buttonStyle(.pill(.filled, isBusy: stage.isBusy))
+                    .disabled(stage.isBusy || !canAct)
+                    .accessibilityIdentifier(AID.finishAct)
+            }
+            if let flow = stage.otherFlow {
+                Button(NetworkReconnectWords.alternateFlowLabel(for: flow)) {
+                    values = [:]
+                    store?.start(flow: flow)
+                }
+                .buttonStyle(.pill(.quiet))
+                .disabled(life.isOutOfReach)
             }
         }
     }
@@ -91,7 +133,17 @@ struct NetworkSignIn: View {
     private func act() {
         switch stage.act {
         case .close: if let close { close() } else { dismiss() }
-        case .start: store?.start()
+        case .start:
+            // When Telegram is installed on this phone, its `qr` flow delivers a `tg://login?token=` link that
+            // approves in one tap inside Telegram instead of typing a phone number and code.
+            if source == "telegram", let tg = URL(string: "tg://"), UIApplication.shared.canOpenURL(tg) {
+                store?.start(flow: "qr")
+            } else {
+                store?.start()
+            }
+        case .openApp:
+            guard case .qrCode(let data) = stage.content, let url = URL(string: data) else { return }
+            openURL(url)
         case .submit:
             let answers = values
             values = [:]
@@ -122,6 +174,7 @@ private struct NetworkSignInLook: View {
     @Binding var values: [String: String]
     var isCopied = false
     var isOutOfReach = false
+    var showsActions = true
     let act: () -> Void
     var changeFlow: (String) -> Void = { _ in /* only a network with two ways in */ }
 
@@ -136,7 +189,7 @@ private struct NetworkSignInLook: View {
         VStack(spacing: Metrics.Spacing.s) {
             SetupStage(
                 title: stage.title, lead: stage.lead, lines: stage.lines,
-                button: isCopied ? "Code copied" : stage.button, isBusy: stage.isBusy,
+                button: showsActions ? (isCopied ? "Code copied" : stage.button) : nil, isBusy: stage.isBusy,
                 canAct: isFilled && (stage.act == .close || !isOutOfReach), id: AID.finishAct, act: act
             ) {
                 NetworkSignInPicture(
@@ -144,7 +197,7 @@ private struct NetworkSignInLook: View {
             } extra: {
                 content
             }
-            if let flow = stage.otherFlow {
+            if showsActions, let flow = stage.otherFlow {
                 Button(NetworkReconnectWords.alternateFlowLabel(for: flow)) { changeFlow(flow) }
                     .buttonStyle(.pill(.quiet))
                     .disabled(isOutOfReach)
@@ -191,7 +244,9 @@ private struct NetworkSignInLook: View {
         let text = Binding(get: { values[field.id] ?? "" }, set: { values[field.id] = $0 })
         return VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             if field.isSecret {
-                SignInField(prompt: field.name, text: text, content: .password, isSecret: true)
+                // Omit `.password` content type on third-party bridge forms so iOS does not offer to save LINE's
+                // password under Life's domain on top of the PIN verification step.
+                SignInField(prompt: field.name, text: text, content: nil, isSecret: true)
             } else if let content = Self.content(of: field) {
                 SignInField(prompt: field.name, text: text, content: content)
             } else {

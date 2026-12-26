@@ -106,7 +106,11 @@ private val SECRETS = setOf("password", "passcode", "token", "secret")
         "whatsapp" to Display.Kind.Code ->
             "Copy this code, then open WhatsApp → the menu → Linked devices → Link a device → Link with phone number instead."
         "whatsapp" to Display.Kind.Qr -> "Scan this code from WhatsApp on another phone (Linked devices → Link a device)."
-        "telegram" to Display.Kind.Qr -> "Scan this code from Telegram on another phone (Settings → Devices → Link Desktop Device)."
+        "telegram" to Display.Kind.Qr -> if (display?.data?.startsWith("tg://login?") == true) {
+            "Tap below to open Telegram on this phone and approve, or scan this code from another phone."
+        } else {
+            "Scan this code from Telegram on another phone (Settings → Devices → Link Desktop Device)."
+        }
         else -> instructions?.takeIf { it.isNotEmpty() }
     }
 }
@@ -159,13 +163,13 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
     private var job: Job? = null
 
     /** Its page opened, `visit` this once: it starts, or goes on after a turned screen. */
-    fun open(network: String, visit: Any) {
+    fun open(network: String, visit: Any, flow: String? = null) {
         val goesOn = this.network == network && phase != Phase.Idle
         if (!goesOn) forget()
         this.visit = visit
         if (goesOn) return
         this.network = network
-        start()
+        start(flow)
     }
 
     /** From the beginning, by the way Life prefers or the one he chose. */
