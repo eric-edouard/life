@@ -112,14 +112,16 @@ export const swapServerFiles = async (
       { cause: error }
     );
   }
-  const detail = failures
-    .map((error) => (error instanceof Error ? error.message : String(error)))
-    .filter(Boolean)
-    .join("; ");
-  const suffix = detail === "" ? "" : ` (${detail})`;
+  const failureSuffix = (): string => {
+    const detail = failures
+      .map((error) => (error instanceof Error ? error.message : String(error)))
+      .filter(Boolean)
+      .join("; ");
+    return detail === "" ? "" : ` (${detail})`;
+  };
   if (hasPreviousServer && (await isStarted())) {
     throw new Error(
-      `the new install page server did not start; the previous one is back${suffix}`,
+      `the new install page server did not start; the previous one is back${failureSuffix()}`,
       { cause: failures }
     );
   }
@@ -127,7 +129,7 @@ export const swapServerFiles = async (
     await job.stop().catch(() => undefined);
   }
   throw new Error(
-    `OTA_RECOVERY_FAILED: the new install page server did not start, and no previous one answers${suffix}`,
+    `OTA_RECOVERY_FAILED: the new install page server did not start, and no previous one answers${failureSuffix()}`,
     { cause: failures }
   );
 };

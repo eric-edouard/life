@@ -508,11 +508,16 @@ describe("swapping the install page's server back", () => {
     });
   });
 
-  it("holds the releases when the old server cannot come back either", async () => {
+  it("holds the releases when the old server cannot come back either, including any recovery restart error", async () => {
     await withScratchDir("ota-swap-", async (dir) => {
       await Bun.write(join(dir, "serve.ts"), "old server");
       await expect(swapIn(dir, [false, false], [])).rejects.toThrow(
         "OTA_RECOVERY_FAILED"
+      );
+      await expect(
+        swapIn(dir, [false, new Error("Bootstrap failed: 125")], [])
+      ).rejects.toThrow(
+        "OTA_RECOVERY_FAILED: the new install page server did not start, and no previous one answers (Bootstrap failed: 125)"
       );
     });
   });
