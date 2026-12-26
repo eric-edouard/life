@@ -242,7 +242,7 @@ struct SearchPage: View {
         }
         var pictureIDs: [String] {
             people.compactMap(\.party.picture?.id) + chats.flatMap(\.pictureIDs)
-                + messages.compactMap(\.chat.picture?.id)
+                + messages.flatMap { $0.chat.picture?.ids ?? [] }
         }
     }
 
@@ -340,7 +340,7 @@ struct SearchPage: View {
                     on: presentation.origin, zoom: .from(source))
             } leading: {
                 ChatFace(
-                    name: hit.chat.name, kind: hit.chat.partyKind, picture: hit.chat.picture.map { .one($0.id) }
+                    name: hit.chat.name, kind: hit.chat.partyKind, picture: hit.chat.picture
                 ).badged(networks: [hit.chat.source])
             }
         }

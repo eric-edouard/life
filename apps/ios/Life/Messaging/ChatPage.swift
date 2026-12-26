@@ -100,6 +100,7 @@ struct ChatPage: View {
         // Stacked, so only what is inside comes and goes: the page's own background and composer never fade with it.
         ZStack(alignment: .bottom) {
             content
+            TopScrollBlurOverlay()
             BottomTabBlurOverlay(layer: pageID?.uuidString ?? AppTab.messaging.rawValue)
         }
         .background(Palette.bg.ignoresSafeArea())

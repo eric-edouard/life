@@ -127,6 +127,69 @@ struct BottomTabBlurOverlay: View {
     }
 }
 
+/// Pure zero-gray progressive blur overlay baked into a screen's top edge (e.g. `ChatPage`), sitting directly above
+/// scroll content and below `.safeAreaBar(edge: .top)`. Because it is part of the page view itself instead of UIKit's
+/// scroll-edge effect, interactive zoom/swipe-to-dismiss moves it 1-to-1 with zero black-bar flash on cancel.
+struct TopScrollBlurOverlay: View {
+    @State private var topInset: CGFloat = 0
+
+    var body: some View {
+        let blurHeight = topInset + Metrics.tapTarget + Metrics.Spacing.xl
+        ZStack(alignment: .top) {
+            PureBackdropBlur(radius: 6)
+                .frame(height: blurHeight)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0.0),
+                            .init(color: .black, location: 0.70),
+                            .init(color: .clear, location: 1.0),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            PureBackdropBlur(radius: 14)
+                .frame(height: blurHeight * 0.84)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0.0),
+                            .init(color: .black, location: 0.60),
+                            .init(color: .clear, location: 1.0),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            PureBackdropBlur(radius: 24)
+                .frame(height: blurHeight * 0.66)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0.0),
+                            .init(color: .black, location: 0.52),
+                            .init(color: .clear, location: 1.0),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea(.all, edges: .top)
+        .background {
+            Color.clear.onGeometryChange(for: CGFloat.self) {
+                $0.safeAreaInsets.top
+            } action: {
+                topInset = $0
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// Pure Gaussian backdrop blur built from `UIVisualEffectView` with its material tint subviews and non-blur
 /// color/luminance filters stripped so pure black stays `#000000` (zero gray lift) and colored bubbles glow cleanly.
 private struct PureBackdropBlur: UIViewRepresentable {

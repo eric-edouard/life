@@ -67,6 +67,26 @@ import Testing
     #expect(!reply.hits.isEmpty)
 }
 
+@Test func chatMessageSearchDecodesGroupPictureStack() throws {
+    let reply = try ChatMessageSearchReply.parsed(
+        """
+        {
+          "chats": [
+            {
+              "ref": "chat:whatsapp|group@g.us",
+              "source": "whatsapp",
+              "name": "Weekend trip",
+              "picture": {"stack": ["a", "b"], "more": 4}
+            }
+          ],
+          "hits": []
+        }
+        """
+    )
+    #expect(reply.chats.first?.picture == .stack(["a", "b"], more: 4))
+    #expect(reply.chats.first?.picture?.ids == ["a", "b"])
+}
+
 @Test func globalSearchMergesScreenHitsDeduplicatingNearbyStints() {
     let fast = [
         PhoneSearchHit(
