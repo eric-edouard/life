@@ -41,12 +41,14 @@
     "configured": "Chosen by you",
     "effective": "Claude, second account · claude-opus-5-5",
     "instanceId": "claude_2",
+    "isUnready": true,
     "status": "Not ready on your agents yet. Open AI accounts to sign in or check status."
   },
   "askLife": {
     "configured": "Follows Agents run on",
     "effective": "Claude, second account · claude-opus-5-5",
     "instanceId": "claude_2",
+    "isUnready": true,
     "source": "inherited_agents",
     "status": "Not ready on your agents yet. Open AI accounts to sign in or check status."
   },

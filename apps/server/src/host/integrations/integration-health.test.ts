@@ -319,6 +319,23 @@ test("an absent local store (`storeAbsent: true`) is reported as not found befor
   });
 });
 
+test("a retired source (such as Git) never reports connecting even if still enabled in settings", () => {
+  const result = integrationHealthOf({
+    kind: "source",
+    now,
+    on: true,
+    read: { at: null, ok: true },
+    requirements: [],
+    retired: true,
+    silentAfter: 72 * HOUR,
+  });
+  expect(result).toEqual({
+    state: "off",
+    tone: "idle",
+    word: "retired",
+  });
+});
+
 test("an unpaired pendant (Undecided or None) never fires phoneSilent, unreadable, or silent warnings", () => {
   expect(
     integrationHealthOf({

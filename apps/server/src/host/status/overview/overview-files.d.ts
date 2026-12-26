@@ -20,6 +20,19 @@ declare module "*/overview-activity.js" {
 }
 
 declare module "*/overview-draw.js" {
+  export function endNoticeFor(
+    kind: "connected" | "pairLater",
+    current:
+      | {
+          computer: { health: string };
+          detail: string;
+          headline: string;
+          life: readonly { health: string }[];
+          needsHim: string | null;
+          sources: readonly { health: string }[];
+        }
+      | undefined
+  ): { detail: string; showLife: true; title: string };
   const path: string;
   export default path;
 }

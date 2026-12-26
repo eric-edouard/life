@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 
-import { cliEnv } from "../../core/cli-env";
+import { cliEnv, MODEL_ENV } from "../../core/cli-env";
 import { logEvents, logFileOf } from "../../core/log";
 import { SECRETS } from "../../core/secret";
 import { isObject } from "../../core/settings";
@@ -184,6 +184,21 @@ test("cliEnv and claudeEnvOf preserve CLAUDE_CODE_GIT_BASH_PATH with spaces for 
       delete process.env.CLAUDE_CODE_GIT_BASH_PATH;
     } else {
       process.env.CLAUDE_CODE_GIT_BASH_PATH = prev;
+    }
+  }
+});
+
+test("MODEL_ENV includes GIT_TEMPLATE_DIR and cliEnv forwards empty GIT_TEMPLATE_DIR to silence bundled git warnings", () => {
+  expect(MODEL_ENV).toContain("GIT_TEMPLATE_DIR");
+  const prev = process.env.GIT_TEMPLATE_DIR;
+  process.env.GIT_TEMPLATE_DIR = "";
+  try {
+    expect(cliEnv().GIT_TEMPLATE_DIR).toBe("");
+  } finally {
+    if (prev === undefined) {
+      delete process.env.GIT_TEMPLATE_DIR;
+    } else {
+      process.env.GIT_TEMPLATE_DIR = prev;
     }
   }
 });

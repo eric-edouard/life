@@ -215,6 +215,14 @@ describe("windows-setup-closing", () => {
     expect(stepAnswerOf("done", { S, sources: () => [] })).toBe(
       "Close for now"
     );
+
+    // Paired with a broken capability never claims "You’re connected".
+    S.app = { phonePaired: true, started: true };
+    S.ints = [{ id: "gmail", state: "broken" }];
+    const brokenHtml = ui().done();
+    expect(brokenHtml).toContain("Connected — a few things still need you");
+    expect(brokenHtml).not.toContain("You’re connected");
+    S.ints = [];
   });
 
   test("windows-pair-stuck: page reads time out, so a hung Life shows as not answering; the closing screen never auto-closes", () => {

@@ -18,6 +18,8 @@ export interface BackupStatus {
   projectFilesLeftOut?: string[];
   snapshot?: string;
   verifiedAt?: string;
+  /** Stable host id (`readOrCreateHostId`) of the computer that verified `verifiedSnapshot`. */
+  verifiedHostId?: string;
   verifiedSnapshot?: string;
   verifyError?: string;
 }

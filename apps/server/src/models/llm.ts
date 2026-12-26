@@ -16,6 +16,7 @@ import { log, timedLocalModel } from "../core/log";
 import { errorOf, fromModel } from "../core/log-line";
 import { MEMORY_QUOTA_STATE, OWNER_DATA_DIR } from "../core/paths";
 import { isOwnLife } from "../core/platform";
+import { readProgram } from "../core/proc";
 import { settings } from "../core/settings";
 import type {
   Answer,
@@ -30,7 +31,7 @@ import { fetchMockCompletion, resolveMockLlmUrl } from "./mock-url";
 import { promptNameOf, promptText } from "./prompt-parts";
 import { allmodels, openrouter } from "./providers/api-engines";
 import { MAX_TOKENS, readRouterKey } from "./providers/api-routes";
-import { claude } from "./providers/claude";
+import { claude, claudeInstalled, claudeProgram } from "./providers/claude";
 import { codex } from "./providers/codex/codex";
 import type { LocalPhotoCall } from "./providers/local-photo";
 import { askLocalPhoto } from "./providers/local-photo";
@@ -193,6 +194,22 @@ export const providerBySetupInstance = (
           setupInstanceId: "claudeAgent" | "codex" | "pi";
         } => p.setupInstanceId === instanceId
       );
+
+/** Fast synchronous check of whether the external CLI binary required by a T3 agent instance is installed. */
+export const isAgentCliInstalled = (
+  instanceId: string | undefined
+): boolean => {
+  if (instanceId === undefined || instanceId === "") {
+    return true;
+  }
+  if (instanceId === "claudeAgent" || instanceId.startsWith("claudeAgent:")) {
+    return claudeInstalled(claudeProgram());
+  }
+  if (instanceId === "codex" || instanceId.startsWith("codex:")) {
+    return readProgram("codex") !== "codex";
+  }
+  return true;
+};
 
 /** Whether all required API keys for `engine` are configured (without making any network call). */
 export const hasRequiredKeys = (engine: Engine) =>
