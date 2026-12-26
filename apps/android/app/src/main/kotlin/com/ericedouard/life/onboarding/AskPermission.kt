@@ -30,7 +30,9 @@ fun AskPermission(
 ) {
     val activity = LocalActivity.current
     fun isExplained() = activity?.shouldShowRequestPermissionRationale(permission) == true
-    var isRefused by rememberSaveable { mutableStateOf(false) }
+    var isRefused by rememberSaveable(permission) {
+        mutableStateOf(refusals.wasRefused(permission) && !isExplained())
+    }
     val ask = rememberLauncherForActivityResult(RequestMultiplePermissions()) { answers ->
         isRefused = refusals.isForGood(permission, answers[permission] == true, isExplained())
         onResult()

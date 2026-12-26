@@ -122,7 +122,7 @@ fun DayPendantPage(
     var selectedKind by rememberSaveable { mutableStateOf<PendantKind?>(null) }
     var heard by remember { mutableStateOf(emptyList<HeardPendant>()) }
     var passedOver by remember { mutableStateOf(emptySet<String>()) }
-    var isScanning by remember { mutableStateOf(false) }
+    var isScanning by remember { mutableStateOf(true) }
     var scans by remember { mutableIntStateOf(0) }
     var isShown by remember { mutableStateOf(false) }
     var hasGivenUp by remember { mutableStateOf(false) }
@@ -143,10 +143,7 @@ fun DayPendantPage(
     val mayScan = !isPicking && !isConnected && !holdsPairing && access == NearbyAccess.Allowed && isBluetoothOn && !isPicked
 
     LaunchedEffect(scans, mayScan, selectedKind) {
-        if (!mayScan) {
-            isScanning = false
-            return@LaunchedEffect
-        }
+        if (!mayScan) return@LaunchedEffect
         heard = emptyList()
         isShown = false
         isScanning = true
@@ -205,6 +202,7 @@ fun DayPendantPage(
     val rescan: () -> Unit = {
         letGo()
         hasGivenUp = false
+        isScanning = true
         scans++
     }
 
@@ -218,7 +216,8 @@ fun DayPendantPage(
         hasGivenUp = hasGivenUp,
     )
 
-    LaunchedEffect(phase) {
+    LaunchedEffect(phase, isPicking) {
+        if (isPicking) return@LaunchedEffect
         if (phase == PendantPairing.Paired) {
             app.store.uiFailures.clear("pendant_pair")
             if (app.setup.record.hasNoPendant || app.store.settings.phone.value.hasNoPendant == true) {
@@ -278,6 +277,7 @@ fun DayPendantPage(
                             leave(DayLeave.Next)
                         } else {
                             selectedKind = picked
+                            isScanning = true
                             sync.askToLook()
                         }
                     })
@@ -398,6 +398,7 @@ fun DayPendantPage(
                             if (!update.isRunning) {
                                 Pill("It’s another model", primary = false, Modifier.fillMaxWidth()) {
                                     letGo()
+                                    passedOver = emptySet()
                                     selectedKind = null
                                 }
                             }
@@ -428,12 +429,14 @@ fun DayPendantPage(
                                 val label = if (phase.reason == Reason.NoneHeard) "Look again" else "Try again"
                                 Pill(label, primary = true, Modifier.fillMaxWidth()) {
                                     app.store.reportUiFailure("pendant_pair", "retry")
+                                    if (phase.reason == Reason.NoneHeard) passedOver = emptySet()
                                     rescan()
                                 }
                             }
                             Pill("It’s another model", primary = false, Modifier.fillMaxWidth()) {
                                 letGo()
                                 sync.stopLooking()
+                                passedOver = emptySet()
                                 selectedKind = null
                                 hasGivenUp = false
                             }

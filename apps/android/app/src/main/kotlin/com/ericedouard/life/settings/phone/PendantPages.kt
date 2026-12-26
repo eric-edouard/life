@@ -59,7 +59,10 @@ import com.ericedouard.life.voice.VoiceClip
 import com.ericedouard.life.voice.VoiceRecognitionWords
 import com.ericedouard.life.voice.VoiceRing
 import com.ericedouard.life.voice.VoiceSampleMode
+import com.ericedouard.life.voice.VoicesPage
+import com.ericedouard.life.voice.VoicesRow
 import com.ericedouard.life.voice.WakeSeeds
+import com.ericedouard.life.voice.openVoiceRefs
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -398,9 +401,19 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
         }
     }
     val status = voice.status
+    val queued by app.store.answers.queued.collectAsStateWithLifecycle()
+    val queuedRefs = remember(queued) { queued.mapTo(mutableSetOf()) { it.request.ref } }
+    val openVoices = remember(app.thread.page?.cards, queuedRefs) {
+        openVoiceRefs(app.thread.page?.cards.orEmpty(), queuedRefs)
+    }
     val canRecord = status?.canRecord != false && activeVoicePairingId != null
     val sampleCount = status?.samples ?: 0
     val clipsLearned = status?.exemplars?.takeIf { status.isConfirmed != null }
+    if (openVoices.isNotEmpty()) {
+        Box(Modifier.inset.padding(bottom = 12.dp)) {
+            VoicesRow(openVoices.size, isSoloOpen = false) { app.pages.open(VoicesPage()) }
+        }
+    }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         VoiceRing(
             sampleCount = sampleCount,
