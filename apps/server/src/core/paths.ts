@@ -14,13 +14,13 @@ import { pathInside } from "./path-inside";
 export const LIFE_CODE_DIR =
   process.env.LIFE_CODE_DIR ?? join(import.meta.dir, "..", "..", "..", "..");
 /** One inventory for full turns and the installed host's readiness check. */
-export const LIFE_SKILLS = {
-  "desktop-use": "using desktop apps",
-  "frontend-design": "writing a web page's html",
-  "project-work": "starting, building or testing a project",
-  "web-automation": "browsing or using a website",
-} as const;
-export const lifeSkillFileOf = (name: keyof typeof LIFE_SKILLS) =>
+export const LIFE_SKILLS = [
+  ["desktop-use", "using desktop apps"],
+  ["frontend-design", "writing a web page's html"],
+  ["project-work", "starting, building or testing a project"],
+  ["web-automation", "browsing or using a website"],
+] as const;
+export const lifeSkillFileOf = (name: (typeof LIFE_SKILLS)[number][0]) =>
   join(LIFE_CODE_DIR, "assets", "default-skills", name, "SKILL.md");
 /** Life's entry in a checkout (`bun life`): the compiled exe carries its own. */
 const LIFE_ENTRY = join(

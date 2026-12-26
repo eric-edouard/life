@@ -222,7 +222,7 @@ export function agentsNodeOf(r: AgentsRead): OverviewNode {
     ...node,
     action: r.work?.state === "off" ? null : node.action,
     health: unknown ? "unknown" : "broken",
-    line: unknown ? "Tools not checked" : "Tools not working",
+    line: unknown ? "Tools unchecked" : "Tools broken",
     status: toolProblems[r.tools],
   };
 }

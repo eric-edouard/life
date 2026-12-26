@@ -729,6 +729,7 @@ test("an installed tool failure never claims the agents stopped or gives an all-
   for (const tools of ["project", "web", "desktop", "skills"] as const) {
     const o = await read({ tools: () => tools });
     expect(o.headline).toBe("Some agent tools don’t work");
+    expect(o.life.find((n) => n.id === "agents")?.line).toBe("Tools broken");
     expect(o.needsHim).toBe("agents");
     expect(healthOf(o, "agents")).toBe("broken");
   }
@@ -745,4 +746,7 @@ test("an installed tool failure never claims the agents stopped or gives an all-
   const unchecked = await read({ tools: () => undefined });
   expect(healthOf(unchecked, "agents")).toBe("unknown");
   expect(unchecked.headline).not.toBe("All good");
+  expect(unchecked.life.find((n) => n.id === "agents")?.line).toBe(
+    "Tools unchecked"
+  );
 });

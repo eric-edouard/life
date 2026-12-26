@@ -162,10 +162,7 @@ const DELEGATED_TASKS =
 /** Life's own skills, named by file: no provider lists them, and none of the owner's own reaches an agent on Claude. */
 const SKILL_GUIDE = [
   "Life's built-in skills. Read the relevant file before that work.",
-  ...Object.entries(LIFE_SKILLS).map(
-    ([name, task]) =>
-      `${task}: \`${lifeSkillFileOf(name as keyof typeof LIFE_SKILLS)}\``
-  ),
+  ...LIFE_SKILLS.map(([name, task]) => `${task}: \`${lifeSkillFileOf(name)}\``),
 ].join("\n");
 
 /** How an image file reaches the owner: said up front, as an agent that found no way put one on a provider's page (23 Dec 2026). */

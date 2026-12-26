@@ -95,7 +95,7 @@ export function headlineOf(
     return {
       detail: `${unchecked ?? "Everything else works."} ${consequenceOf(first)}`,
       headline:
-        first.id === "agents" && r.hasBrokenTools
+        first.id === "agents" && r.hasBrokenTools === true
           ? "Some agent tools don’t work"
           : first.id === "ai"
             ? "AI usage needs you"

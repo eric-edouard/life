@@ -72,7 +72,8 @@ const parsed = parseScriptArgs({
   usage: "Usage: bun scripts/packaging/app.ts [out] [--sparkle]",
 });
 const sparkleOnly = Boolean(parsed.values.sparkle);
-const out = (!sparkleOnly && parsed.positionals[0]) || join(ROOT, "dist");
+const out =
+  (!sparkleOnly ? parsed.positionals[0] : undefined) ?? join(ROOT, "dist");
 const app = join(out, "Life.app");
 const contents = join(app, "Contents");
 const identity = process.env.LIFE_SIGN_IDENTITY ?? "-";
@@ -406,7 +407,7 @@ const bundleEmbeddedT3 = async (): Promise<void> => {
   for (let i = 0; i < files.length; i += 128) {
     const batch = files.slice(i, i + 128);
     const matches = await Promise.all(batch.map(isMachO));
-    machOs.push(...batch.filter((_, index) => matches[index]));
+    machOs.push(...batch.filter((_, index) => matches[index] === true));
   }
   await Promise.all(machOs.map(sign));
   await signWith(entitlements, node);

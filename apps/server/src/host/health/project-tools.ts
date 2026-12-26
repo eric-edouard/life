@@ -41,9 +41,8 @@ export async function checkProjectTools(
     npm_config_update_notifier: "false",
     ...(WINDOWS && { SystemRoot: process.env.SystemRoot }),
   };
-  const skills = Object.keys(LIFE_SKILLS) as (keyof typeof LIFE_SKILLS)[];
   const checks = await Promise.all([
-    ...skills.map(async (name): Promise<ToolHealth> => {
+    ...LIFE_SKILLS.map(async ([name]): Promise<ToolHealth> => {
       const file = await readFile(skillFile(name), "utf8").catch(() => "");
       return file.split(/\r?\n/u).includes(`name: ${name}`) &&
         /\n---\r?\n\s*\S/u.test(file)
@@ -102,5 +101,7 @@ export function installedToolHealth(): Promise<ToolHealth> | ToolHealth {
     return "ok";
   }
   const dir = embeddedT3Dir();
-  return dir ? checkProjectTools(dir, process.execPath) : "project";
+  return dir !== undefined
+    ? checkProjectTools(dir, process.execPath)
+    : "project";
 }
