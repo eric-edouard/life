@@ -391,7 +391,7 @@ export const hasQuota = (engine?: Engine) =>
  */
 async function askMockPhoto(
   mockUrl: string,
-  { input: image, prompt }: LocalPhotoCall
+  { input: image, kind, prompt }: LocalPhotoCall
 ): Promise<string> {
   const result = await fetchMockCompletion(
     mockUrl,
@@ -399,7 +399,7 @@ async function askMockPhoto(
       messages: [{ content: prompt, role: "user" }],
       meta: { imageBytes: image.byteLength, imagesCount: 1, prompt },
       metadata: { promptName: prompt },
-      model: "local-photo",
+      model: kind,
     },
     AbortSignal.timeout(5 * MIN)
   );
