@@ -294,10 +294,16 @@ const appOf = async (page: Page): Promise<{ phonePaired?: boolean }> =>
     })
   );
 
+/** Closing heading when paired with an unconfigured capability (this script skips Claude in step 3). */
+const PAIRED_CLOSING_HEADING = "Connected — a few things still need you";
+
 /** The closing screen must not show: a failed pairing leaves the page waiting. */
 const expectStillWaiting = async (page: Page, where: string) => {
   if (
     (await page.locator("h2.q", { hasText: "You’re connected" }).isVisible()) ||
+    (await page
+      .locator("h2.q", { hasText: PAIRED_CLOSING_HEADING })
+      .isVisible()) ||
     (await page.locator("h2.q", { hasText: "Life is set up" }).isVisible())
   ) {
     failures.push(`${where}: the closing screen showed with no phone paired`);
@@ -394,7 +400,7 @@ const pairStep = async (
   const phone: PairedPhone = await pairPhone(link, back.addresses);
   const pairedAt = clock().getTime();
   try {
-    await heading(page, "You’re connected");
+    await heading(page, PAIRED_CLOSING_HEADING);
     metrics.pairAttemptToPairedMs = Math.max(
       0,
       clock().getTime() - pairAttemptStartedAt
@@ -527,9 +533,9 @@ try {
   }
   metrics.userInterventions += 1;
 
-  // 5. Closing screen ("You're connected" when paired, "Almost ready" when pair-later).
+  // 5. Closing screen ("Connected — a few things still need you" when paired without AI set up, "Almost ready" when pair-later).
   const closingHeading =
-    isPairing === true ? "You’re connected" : "Almost ready";
+    isPairing === true ? PAIRED_CLOSING_HEADING : "Almost ready";
   await heading(tab, closingHeading);
   await settle(tab, "5-done");
 
