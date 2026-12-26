@@ -11,6 +11,7 @@ enum ComputerStepWords {
         "pair": ("Claude or ChatGPT can use your memory.", "Use the code it shows in your app"),
         "reach": ("Life answers when you are away from home.", "Choose your web address"),
         "computer_screen": ("See your computer here, and use it.", "Allow Life when your computer asks"),
+        "unlock": ("Unlock your Mac from here.", "Allow Life in Login Items and Accessibility"),
         "power": ("Life keeps working with the lid closed.", "Enter your computer’s password"),
         "backup": ("Your memory survives a broken computer.", "Choose where the copy goes"),
         "permission:full_disk_access": (
