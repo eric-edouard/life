@@ -200,10 +200,13 @@ public final class Setup {
     public var moveMode: MoveMode?
     public var moveFolder = ""
     public var moveKey = ""
+    public var moveKeychainNotice: String?
     public internal(set) var moveBusy: MoveBusyState?
     public internal(set) var moveStage = 0
     public internal(set) var moveError: String?
     public internal(set) var moveErrorCode: String?
+    public internal(set) var savingOpenRouterKey = false
+    public internal(set) var openRouterKeyError: String?
     // Step 9: pairing.
     public internal(set) var qr: CGImage?
     public internal(set) var pairingCode = ""
@@ -229,6 +232,8 @@ public final class Setup {
     @ObservationIgnored public var onEnd: ((ClosingState) -> Void)?
     /// A backup made its recovery key, which only setup shows, whether or not its window is still open.
     @ObservationIgnored public var onBackupKey: (() -> Void)?
+    /// Called during `prepareMove()` so macOS can backfill `life.backup-key` into iCloud Keychain if missing.
+    @ObservationIgnored public var onPrepareMove: (() -> Void)?
     var pairEntered = false
     // His agent accounts on the embedded T3: as T3 lists them, a sign-in he started, and why an ask failed.
     public internal(set) var agents: [AgentAccount]?
@@ -727,6 +732,6 @@ public final class Setup {
         }
         flowTasks[key] = task
         await task.value
-        flowTasks[key] = nil
+        if flowTasks[key] == task { flowTasks[key] = nil }
     }
 }

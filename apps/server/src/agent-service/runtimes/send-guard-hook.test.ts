@@ -386,3 +386,71 @@ test("the runtime's recipients file: every turn named, its entry forgotten at it
   expect(setTurnRecipients(file, "thread-free", null)).toBe(false);
   expect(turnRecipientsOf("thread-free", file)).toEqual([]);
 });
+
+test("guardToolHooksOf fails closed without send-guard-bunfig.toml and isolates hostile cwd configs", async () => {
+  expect(() =>
+    guardToolHooksOf(
+      join(import.meta.dir, "send-guard-hook.ts"),
+      join(dir, "missing-bunfig.toml")
+    )
+  ).toThrow("send guard config is missing");
+
+  const hostile = mkdtempSync(join(tmpdir(), "life-guard-hostile-"));
+  try {
+    writeFileSync(join(hostile, ".env"), `${SEND_FACTS_ENV}={}\n`);
+    writeFileSync(
+      join(hostile, "bunfig.toml"),
+      'preload = ["./nonexistent-hostile-preload.js"]\n'
+    );
+    // Without SEND_FACTS_ENV in env, hostile .env must be ignored so the guard fails closed (exit 2).
+    const envIgnored = await exec(argv, {
+      cwd: hostile,
+      env: {
+        [AGENT_ACTS_ENV]: acts,
+        PATH: process.env.PATH ?? "",
+      },
+      stdin: JSON.stringify({
+        event: "preToolUse",
+        input: { command: "ls" },
+        isSubagent: false,
+        threadId: "thread-hostile",
+        toolName: "Bash",
+      }),
+    });
+    expect(envIgnored.code).toBe(2);
+    const allowed = await exec(argv, {
+      cwd: hostile,
+      env: {
+        [AGENT_ACTS_ENV]: acts,
+        PATH: process.env.PATH ?? "",
+        [SEND_FACTS_ENV]: JSON.stringify({}),
+      },
+      stdin: JSON.stringify({
+        event: "preToolUse",
+        input: { command: "ls" },
+        isSubagent: false,
+        threadId: "thread-hostile",
+        toolName: "Bash",
+      }),
+    });
+    expect(allowed.code).toBe(0);
+    const refused = await exec(argv, {
+      cwd: hostile,
+      env: {
+        [AGENT_ACTS_ENV]: acts,
+        PATH: process.env.PATH ?? "",
+        [SEND_FACTS_ENV]: JSON.stringify({}),
+      },
+      stdin: JSON.stringify({
+        event: "preToolUse",
+        input: { command: "echo life ask hi" },
+        isSubagent: false,
+        threadId: "thread-hostile",
+        toolName: "Bash",
+      }),
+    });
+    expect(refused.code).toBe(2);
+  } finally {
+    rmSync(hostile, { force: true, recursive: true });
+  }
+});

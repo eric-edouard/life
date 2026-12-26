@@ -55,6 +55,7 @@ extension Setup {
         }
         moveError = nil
         moveErrorCode = nil
+        moveKeychainNotice = nil
         explicit = .move
         jump(to: .move)
         if mode == .arrive {
@@ -79,16 +80,19 @@ extension Setup {
             ticker.cancel()
             moveBusy = nil
         }
+        supervisor.pauseForMove()
         let ran = await host.run(["move", "prepare"])
         let reply = Self.decodeMoveReply(ran.out)
         guard ran.code == 0, reply?.ok == true else {
             moveError = reply?.error ?? "Life couldn’t prepare this Mac to move."
             moveErrorCode = reply?.code
+            await supervisor.resumeFromMove()
             return
         }
+        onPrepareMove?()
         moveStage = 3
         moveMode = .resting
-        await supervisor.refresh()
+        await supervisor.resumeFromMove()
     }
 
     /// Resumes Life on this Mac if you changed your mind before activating another computer.
@@ -135,16 +139,18 @@ extension Setup {
         }
         var args = ["move", "restore", folder, "--key-stdin"]
         if takeover { args.append("--takeover") }
+        supervisor.pauseForMove()
         let ran = await host.run(args, input: "\(secret)\n")
         let reply = Self.decodeMoveReply(ran.out)
         guard ran.code == 0, reply?.ok == true else {
             moveError = reply?.error ?? "Life couldn’t restore from that backup."
             moveErrorCode = reply?.code
+            await supervisor.resumeFromMove()
             return false
         }
         moveStage = 3
         moveKey = ""
-        await supervisor.refresh()
+        await supervisor.resumeFromMove()
         await readSettings(refreshVoice: false)
         await readScreenAccess()
         explicit = nil

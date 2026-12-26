@@ -29,8 +29,16 @@ agents that act for him. This page says what it protects and what it does not.
   (`EMBEDDER_URL`, a constant in `core/embedder.ts`, the voice server's too); their vectors are derived
   (`derived/memory/vectors.sqlite`), kept out of exports.
 - Secrets are files, each named in `SECRETS` (`apps/server/src/core/secret.ts`), mode 600, under Life's state or voice's
-  folder (`.env`, gitignored, for a checkout), and kept out of every export and backup, as is the embedded T3 server's
-  whole base folder (`LIFE_STATE_DIR/agent-service/t3`: its settings, provider sign-ins and journals; never restored either). The sign-in keys are
+  folder (`.env`, gitignored, for a checkout), and kept out of every export (`bun life export`) and nightly backup, as is the embedded T3 server's
+  whole base folder (`LIFE_STATE_DIR/agent-service/t3`: its settings, provider sign-ins and journals; never restored either).
+  One narrow move-only exception: during `bun life move prepare` (`host/backups/move-handoff.ts`), Life stages a separate
+  `move-handoff` restic snapshot (encrypted with `backup.key`, written in a temporary mode-700 directory removed in `finally`,
+  never included in unencrypted exports or regular nightly snapshots) carrying only: (1) a 14-day Ed25519-signed web-relay
+  transfer voucher (cryptographically invalidated by `transfer-cancel` if the parked host resumes), (2) authorized non-phone
+  OAuth clients and active refresh hashes (never the host's OAuth signing key, pairing codes, phone trust, or `phoneIds`),
+  and (3) Life's dedicated `OPENROUTER_API_KEY`. On `restoreFromMove()`, the receiving host merges those non-phone OAuth
+  records under its own signing key, restores `OPENROUTER_API_KEY` mode 600, and claims the relay address under its own fresh
+  iroh key and ACME account. The sign-in keys are
   `LIFE_STATE_DIR/sign-in-keys.json`, written by `life sign-in` alone. gog's keyring password is one of them: Life makes it at
   the first Connect Google (`bun life connect-google`), or keeps one from a shell with `bun life gog-keyring`. The app
   writes no Keychain item; one an older Life left there is still handed to the helper in its environment.
@@ -872,7 +880,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   iOS drops it.
 - The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only
-  ciphertext.
+  ciphertext. Regular daily snapshots contain no secrets; only an explicit `move prepare` writes an encrypted `move-handoff`
+  snapshot carrying the signed relay transfer voucher, authorized non-phone OAuth grants, and `OPENROUTER_API_KEY` (see "Where the data is").
 - Life's brand (nothing of his), at its paths in the repo, so his agents can style what they make.
 - The connector's sign-in page (`host/http/oauth.ts`, where an assistant is paired) loads Life's font from Google
   Fonts (its stylesheet starts with `assets/brand/tokens.css`, which imports it: `fonts.googleapis.com`, `fonts.gstatic.com`): the browser that opens it tells Google its IP address and

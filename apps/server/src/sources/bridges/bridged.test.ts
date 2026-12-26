@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { clock } from "../../core/clock";
+import { readJson } from "../../core/files";
 import { SOURCE_NAMES } from "../../core/source-name";
 import {
   ANA,
@@ -18,7 +19,7 @@ import {
   openBridged,
   withBridgedArchive,
 } from "../archive/archive-store";
-import { incomingArchived } from "../archive/archived";
+import { archiveCheckpointPath, incomingArchived } from "../archive/archived";
 import {
   BRIDGES,
   localpartOf,
@@ -811,4 +812,276 @@ test("a failed portal read keeps the last good rows; with none, no room reads as
   unread.repair();
   expect(recordedGroupOf("line", "!a", unread.bridges)).toBe(false);
   unread.db.close();
+});
+
+test("bridged-homeserver-generation: fresh homeserver skips pre-cutover history, dedupes overlap null-safely, and same-gen regression throws", () => {
+  const oldHs = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-gen-"));
+  const baseAt = 1_800_000_000_000;
+  // Null chatName room (no display_name on members, no m.room.name) to verify SQL `IS` null safety.
+  oldHs.hs.run("update room_memberships set display_name = null");
+
+  const mOld = oldHs.event(
+    "m.room.message",
+    ANA,
+    { body: "ancient", msgtype: "m.text" },
+    {},
+    baseAt - 60_000
+  );
+  const mEdge = oldHs.event(
+    "m.room.message",
+    ANA,
+    { body: "at cutover", msgtype: "m.text" },
+    {},
+    baseAt
+  );
+  oldHs.event(
+    "m.room.message",
+    ANA,
+    {
+      body: "pic.jpg",
+      info: { mimetype: "image/jpeg" },
+      msgtype: "m.image",
+      url: "mxc://life.local/oldpic01",
+    },
+    {},
+    baseAt + 500
+  );
+  const mRedacted = oldHs.event(
+    "m.room.message",
+    ANA,
+    { body: "gone", msgtype: "m.text" },
+    {},
+    baseAt + 700
+  );
+  oldHs.event(
+    "m.room.redaction",
+    ANA,
+    {},
+    { redacts: mRedacted },
+    baseAt + 800
+  );
+  const rEdge = oldHs.event(
+    "m.reaction",
+    ME,
+    {
+      "m.relates_to": { event_id: mEdge, key: "👍", rel_type: "m.annotation" },
+    },
+    {},
+    baseAt + 900
+  );
+  oldHs.event("m.room.redaction", ME, {}, { redacts: rEdge }, baseAt + 950);
+  const sEdge = oldHs.event(
+    "m.sticker",
+    ANA,
+    {
+      body: "wave",
+      info: { h: 64, mimetype: "image/webp", size: 100, w: 64 },
+      url: "mxc://life.local/stk00001",
+    },
+    {},
+    baseAt + 1000
+  );
+  // Pad stream_ordering so old `copied` > new homeserver's newest.
+  for (let i = 0; i < 10; i++) {
+    oldHs.event(
+      "m.room.message",
+      BOT,
+      { body: `bot ${i}`, msgtype: "m.notice" },
+      {},
+      baseAt + 1100 + i
+    );
+  }
+  expect(
+    copyBridged("line", archive, baseAt + 2000, oldHs.synapse).messages
+  ).toBeGreaterThan(0);
+  expect(mOld).toBeDefined();
+  expect(sEdge).toBeDefined();
+
+  // Build a fresh post-move homeserver with a different room id, different event ids, and lower stream_ordering.
+  const freshSynapse = join(
+    mkdtempSync(join(tmpdir(), "synapse-fresh-")),
+    "homeserver.db"
+  );
+  const fhs = new Database(freshSynapse);
+  const NEW_ROOM = "!FreshRoom999";
+  fhs.run(`create table events (stream_ordering integer primary key, event_id text, room_id text, type text,
+    sender text, origin_server_ts integer, rejection_reason text, outlier integer default 0)`);
+  fhs.run("create table event_json (event_id text, json text)");
+  fhs.run(
+    "create table stream_positions (stream_name text, instance_name text, stream_id integer)"
+  );
+  fhs.run("insert into stream_positions values ('events', 'master', 0)");
+  fhs.run("create table rooms (room_id text)");
+  fhs.run("insert into rooms values (?)", [NEW_ROOM]);
+  fhs.run(`create table room_memberships (room_id text, user_id text, membership text, display_name text,
+    event_stream_ordering integer)`);
+  fhs.run(
+    "create table current_state_events (event_id text, room_id text, type text)"
+  );
+  for (const user of [BOT, ANA, ME]) {
+    fhs.run("insert into room_memberships values (?, ?, 'join', null, 1)", [
+      NEW_ROOM,
+      user,
+    ]);
+  }
+  let fn = 0;
+  const freshEvent = (
+    type: string,
+    sender: string,
+    content: object,
+    extra: object = {},
+    at = baseAt + 5000
+  ) => {
+    fn += 1;
+    const id = `$new${fn}`;
+    fhs.run("insert into events values (?, ?, ?, ?, ?, ?, null, 0)", [
+      fn,
+      id,
+      NEW_ROOM,
+      type,
+      sender,
+      at,
+    ]);
+    fhs.run("insert into event_json values (?, ?)", [
+      id,
+      JSON.stringify({ content, ...extra }),
+    ]);
+    fhs.run("update stream_positions set stream_id = ?", [fn]);
+    return id;
+  };
+
+  // Pre-cutover event (< cutoverTs - 5_000): skipped.
+  freshEvent(
+    "m.room.message",
+    ANA,
+    { body: "ancient", msgtype: "m.text" },
+    {},
+    baseAt - 60_000
+  );
+  // Overlap duplicates with new eventIds & null chatName: deduped.
+  const fEdge = freshEvent(
+    "m.room.message",
+    ANA,
+    { body: "at cutover", msgtype: "m.text" },
+    {},
+    baseAt
+  );
+  freshEvent(
+    "m.room.message",
+    ANA,
+    {
+      body: "pic.jpg",
+      info: { mimetype: "image/jpeg" },
+      msgtype: "m.image",
+      url: "mxc://life.local/oldpic01",
+    },
+    {},
+    baseAt + 500
+  );
+  const fRedacted = freshEvent(
+    "m.room.message",
+    ANA,
+    { body: "gone", msgtype: "m.text" },
+    {},
+    baseAt + 700
+  );
+  freshEvent("m.room.redaction", ANA, {}, { redacts: fRedacted }, baseAt + 800);
+  const fReact = freshEvent(
+    "m.reaction",
+    ME,
+    {
+      "m.relates_to": { event_id: fEdge, key: "👍", rel_type: "m.annotation" },
+    },
+    {},
+    baseAt + 900
+  );
+  freshEvent("m.room.redaction", ME, {}, { redacts: fReact }, baseAt + 950);
+  freshEvent(
+    "m.sticker",
+    ANA,
+    {
+      body: "wave",
+      info: { h: 64, mimetype: "image/webp", size: 100, w: 64 },
+      url: "mxc://life.local/stk00001",
+    },
+    {},
+    baseAt + 1000
+  );
+  // Genuinely new post-move message + new reaction.
+  const fNew = freshEvent(
+    "m.room.message",
+    ANA,
+    { body: "brand new", msgtype: "m.text" },
+    {},
+    baseAt + 10_000
+  );
+  freshEvent(
+    "m.reaction",
+    ME,
+    { "m.relates_to": { event_id: fNew, key: "❤️", rel_type: "m.annotation" } },
+    {},
+    baseAt + 10_500
+  );
+
+  // First pass on fresh homeserver: only the genuinely new message & reaction are added.
+  const firstPass = copyBridged("line", archive, baseAt + 11_000, freshSynapse);
+  expect(firstPass).toEqual({ chatRows: 1, messages: 1 });
+  // Second pass is a zero-row no-op.
+  expect(copyBridged("line", archive, baseAt + 12_000, freshSynapse)).toEqual({
+    chatRows: 0,
+    messages: 0,
+  });
+
+  // Verify zero duplicates and historical rows untouched.
+  const db = new Database(join(archive, "line.sqlite"));
+  expect(
+    db
+      .query<{ deleted: number; text: string }, []>(
+        "select text, deleted from messages order by rowid"
+      )
+      .all()
+  ).toEqual([
+    { deleted: 0, text: "ancient" },
+    { deleted: 0, text: "at cutover" },
+    { deleted: 0, text: "pic.jpg" },
+    { deleted: 0, text: "gone" },
+    { deleted: 1, text: "" },
+    { deleted: 0, text: "brand new" },
+  ]);
+  expect(
+    db.query<{ n: number }, []>("select count(*) as n from files").get()?.n
+  ).toBe(1);
+  expect(
+    db
+      .query<{ key: string; removed: number }, []>(
+        "select key, removed from reactions order by rowid"
+      )
+      .all()
+  ).toEqual([
+    { key: "👍", removed: 0 },
+    { key: "👍", removed: 1 },
+    { key: "❤️", removed: 0 },
+  ]);
+  expect(
+    db.query<{ n: number }, []>("select count(*) as n from stickers").get()?.n
+  ).toBe(1);
+  expect(
+    db.query<{ stream: number }, []>("select stream from copied").get()?.stream
+  ).toBe(fn);
+  // Details backfill checkpoint was reset to the new homeserver's stream ordering.
+  expect(
+    readJson<{ after: number; through: number }>(
+      archiveCheckpointPath("line-details", archive)
+    )
+  ).toEqual({ after: fn, through: fn });
+
+  // Same homeserverId with after > newest MUST still throw loudly.
+  db.run("delete from copied");
+  db.run("insert into copied values (?)", [fn + 50]);
+  db.close();
+  expect(() =>
+    copyBridged("line", archive, baseAt + 13_000, freshSynapse)
+  ).toThrow("copied past the homeserver's newest event");
+  fhs.close();
 });

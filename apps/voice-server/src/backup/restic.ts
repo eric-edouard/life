@@ -10,7 +10,7 @@ import { constants } from "node:fs";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { clock } from "@life/server/src/core/clock";
+import { clock, HOUR, MIN, SECOND } from "@life/server/src/core/clock";
 import {
   interpretResticBackup,
   isNoResticRepository,
@@ -40,10 +40,16 @@ interface BackupConfig {
   RESTIC_BINARY?: string;
   RESTIC_PASSWORD?: string;
   RESTIC_REPOSITORY?: string;
+  coldPacksTimeoutMs?: number;
 }
 
 // A day's tries (index.ts tries at most hourly).
 const TRIES = 3;
+const DEFAULT_RESTIC_TIMEOUT_MS = HOUR;
+const COLD_PACKS_TIMEOUT_MS = 10 * MIN;
+const UNLOCK_TIMEOUT_MS = 60 * SECOND;
+const STALE_LOCK_RE =
+  /repository is (?:already )?locked|unable to create lock/i;
 const SUNDAY = [resticForgetArgs("voice"), RESTIC_CHECK_ARGS];
 // The Mac's day (YYYY-MM-DD), as Sunday is: a day's snapshot and its tries follow the owner's clock.
 const localDate = (at: Date) => at.toLocaleDateString("sv-SE");
@@ -100,38 +106,74 @@ export function resticFor(
     }
   };
 
-  const exec = async (args: string[]) => {
+  const exec = async (
+    args: string[],
+    timeoutMs = DEFAULT_RESTIC_TIMEOUT_MS
+  ) => {
     const { BUN_BE_BUN: _bunBeBun, ...childEnv } = env;
     const proc = Bun.spawn([RESTIC_BINARY, ...args, "--json"], {
       env: childEnv,
       stderr: "pipe",
       stdout: "pipe",
     });
-    const [code, stdout, stderr] = await Promise.all([
-      proc.exited,
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-    ]);
-    return {
-      code,
-      error: `restic ${args[0]}: ${stderr.trim().slice(-300)}`,
-      stderr,
-      stdout,
-    };
+    const state = { timedOut: false };
+    const timer = setTimeout(() => {
+      state.timedOut = true;
+      try {
+        proc.kill();
+      } catch {
+        // Process already exited.
+      }
+    }, timeoutMs);
+    try {
+      const [code, stdout, stderr] = await Promise.all([
+        proc.exited,
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+      ]);
+      return {
+        code: state.timedOut ? -1 : code,
+        error: state.timedOut
+          ? `restic ${args[0]}: timed out after ${timeoutMs} ms`
+          : `restic ${args[0]}: ${stderr.trim().slice(-300)}`,
+        stderr,
+        stdout,
+        timedOut: state.timedOut,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
   };
   // One restic command; throws its stderr's end unless it exits with one of `ok`.
-  const run = async (args: string[], ok = [0]) => {
-    const r = await exec(args);
+  const run = async (
+    args: string[],
+    ok = [0],
+    timeoutMs = DEFAULT_RESTIC_TIMEOUT_MS
+  ) => {
+    const r = await exec(args, timeoutMs);
     if (!ok.includes(r.code)) {
       throw new Error(r.error);
     }
     return r;
   };
 
-  const ensureRepository = async () => {
-    const there = await exec(["cat", "config"]);
+  /** Runs `restic unlock` safely (restic only removes stale/dead locks, never active ones). */
+  const unlockStaleLocksBestEffort = async () => {
+    try {
+      await exec(["unlock"], UNLOCK_TIMEOUT_MS);
+    } catch (error) {
+      reportError(db, "restic unlock", error);
+    }
+  };
+
+  const ensureRepository = async (timeoutMs = DEFAULT_RESTIC_TIMEOUT_MS) => {
+    const there = await exec(["cat", "config"], timeoutMs);
+    if (there.timedOut) {
+      await unlockStaleLocksBestEffort();
+      throw new Error(there.error);
+    }
     if (isNoResticRepository(there.code, there.stderr)) {
-      await run(["init"]);
+      await run(["init"], [0], timeoutMs);
     } else if (there.code !== 0) {
       throw new Error(there.error);
     }
@@ -205,8 +247,10 @@ export function resticFor(
           dirname(DATABASE_PATH),
           "restic-cold-packs-staging"
         );
+        const coldTimeoutMs =
+          config.coldPacksTimeoutMs ?? COLD_PACKS_TIMEOUT_MS;
         try {
-          await ensureRepository();
+          await ensureRepository(coldTimeoutMs);
           await rm(coldStaging, { force: true, recursive: true });
           for (const key of keys) {
             const from = keyPath(AUDIO_DIR, key);
@@ -214,9 +258,25 @@ export function resticFor(
             await mkdir(dirname(to), { recursive: true });
             await copyFile(from, to, constants.COPYFILE_FICLONE);
           }
-          const backup = await exec(
-            resticColdPackBackupArgs(coldStaging, { json: false })
+          let backup = await exec(
+            resticColdPackBackupArgs(coldStaging, { json: false }),
+            coldTimeoutMs
           );
+          if (backup.timedOut) {
+            await unlockStaleLocksBestEffort();
+            throw new Error(backup.error);
+          }
+          if (backup.code !== 0 && STALE_LOCK_RE.test(backup.stderr)) {
+            await unlockStaleLocksBestEffort();
+            backup = await exec(
+              resticColdPackBackupArgs(coldStaging, { json: false }),
+              coldTimeoutMs
+            );
+            if (backup.timedOut) {
+              await unlockStaleLocksBestEffort();
+              throw new Error(backup.error);
+            }
+          }
           const outcome = interpretResticBackup(backup.code, backup.stderr);
           if (!outcome.complete) {
             throw new Error(outcome.error ?? backup.error);
@@ -227,12 +287,20 @@ export function resticFor(
               "restic cold-packs backup: missing snapshot summary"
             );
           }
-          const tagged = await run(resticCompleteTagArgs(summary.snapshot_id));
+          const tagged = await run(
+            resticCompleteTagArgs(summary.snapshot_id),
+            [0],
+            coldTimeoutMs
+          );
           const snapshotId = parseResticTaggedSnapshotId(
             tagged.stdout,
             summary.snapshot_id
           );
-          const verified = await run(resticSnapshotArgs(snapshotId));
+          const verified = await run(
+            resticSnapshotArgs(snapshotId),
+            [0],
+            coldTimeoutMs
+          );
           const listed: unknown = JSON.parse(verified.stdout);
           const found = Array.isArray(listed)
             ? listed.some((entry: unknown) => {

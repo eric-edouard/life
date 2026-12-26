@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import {
   existsSync,
@@ -790,4 +791,94 @@ test("whatsapp-refill-across-slices: an edit and a deletion slices after their o
   );
   expect(f.rows()).toHaveLength(5);
   expect(f.state()).toMatchObject({ pending: [], skipped: 0 });
+});
+
+test("whatsapp-homeserver-generation: fresh homeserver resets after/pending and avoids duplicates; same-gen regression throws", () => {
+  const f = fixture();
+  for (let i = 1; i <= 5; i++) {
+    f.event(`$old${i}`, textMessageOf(`msg ${i}`), PEER, "!dm", NOW + i * 1000);
+    f.map(`$old${i}`, `M${i}`, false, NOW + i * 1000);
+  }
+  // Leave a stale pending event on the old homeserver too.
+  f.event("$stale", textMessageOf("unmapped"), PEER, "!dm", NOW + 6000);
+  expect(f.copy(NOW + 6000)).toBe(5);
+  const oldState = f.state();
+  expect(oldState.after).toBe(6);
+  expect(oldState.pending).toHaveLength(1);
+  expect(oldState.homeserverId).toBeDefined();
+
+  // Swap in a fresh post-move homeserver with lower stream_ordering (top = 2 < after = 6).
+  f.hs.close();
+  rmSync(f.synapse, { force: true });
+  const freshHs = new Database(f.synapse);
+  freshHs.run(`create table events(stream_ordering integer primary key,event_id text,room_id text,type text,sender text,origin_server_ts integer,rejection_reason text,outlier integer default 0);
+   create table stream_positions(stream_name text,instance_name text,stream_id integer);
+   insert into stream_positions values ('events','master',0);
+   create table event_json(event_id text,json text);
+   create table current_state_events(room_id,type,event_id);
+   create table room_memberships(room_id,user_id,membership,display_name,event_stream_ordering);`);
+  const addFresh = (id: string, body: string, ts: number) => {
+    freshHs.run(
+      "insert into events(event_id,room_id,sender,origin_server_ts,type) values (?,?,?,?,?)",
+      [id, "!dm", PEER, ts, "m.room.message"]
+    );
+    freshHs.run("insert into event_json values (?,?)", [
+      id,
+      JSON.stringify({ content: textMessageOf(body) }),
+    ]);
+    freshHs.run(
+      "update stream_positions set stream_id=(select max(stream_ordering) from events)"
+    );
+  };
+  // Replayed message with existing native ID M5 (must NOT duplicate) + genuinely new message M6.
+  addFresh("$fresh1", "msg 5", NOW + 5000);
+  f.map("$fresh1", "M5", false, NOW + 5000);
+  addFresh("$fresh2", "after move", NOW + 10_000);
+  f.map("$fresh2", "M6", false, NOW + 10_000);
+
+  expect(f.copy(NOW + 10_000)).toBe(1);
+  expect(f.rows().map((r) => r.id)).toEqual([
+    "M1",
+    "M2",
+    "M3",
+    "M4",
+    "M5",
+    "M6",
+  ]);
+  const afterMove = f.state();
+  expect(afterMove.after).toBe(2);
+  expect(afterMove.pending).toEqual([]);
+  expect(afterMove.login).toBe(oldState.login);
+  expect(afterMove.homeserverId).not.toBe(oldState.homeserverId);
+  // Second pass is a zero-row no-op.
+  expect(f.copy(NOW + 11_000)).toBe(0);
+
+  // Legacy upgrade case: pre-B3 checkpoint without homeserverId meeting a lower top resets cleanly.
+  const { homeserverId: _, ...legacy } = afterMove;
+  writeJson(f.path, { ...legacy, after: 50, pending: [[49, NOW]] });
+  addFresh("$fresh3", "legacy catchup", NOW + 12_000);
+  f.map("$fresh3", "M7", false, NOW + 12_000);
+  expect(f.copy(NOW + 12_000)).toBe(1);
+  expect(f.rows().map((r) => r.id)).toEqual([
+    "M1",
+    "M2",
+    "M3",
+    "M4",
+    "M5",
+    "M6",
+    "M7",
+  ]);
+  expect(f.state()).toMatchObject({
+    after: 3,
+    homeserverId: afterMove.homeserverId,
+    pending: [],
+  });
+
+  // Same-generation regression when homeserverId ALREADY matches must NOT silently reset.
+  writeJson(f.path, { ...f.state(), after: 99 });
+  expect(() => f.copy(NOW + 13_000)).toThrow(
+    "copied past the homeserver's newest event"
+  );
+  expect(f.state().after).toBe(99);
+  freshHs.close();
 });

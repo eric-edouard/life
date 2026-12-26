@@ -12,6 +12,8 @@ internal struct AIMemoryControls: View {
     internal let isAccountsPage: Bool
     @State private var moreOptions: Bool = false
     @State private var advanced: Bool = false
+    @State private var pasteOpenRouterKey: Bool = false
+    @State private var openRouterKeyDraft: String = ""
 
     private var isBlocked: Bool { setup.isAIBusy || setup.agentSignIn != nil }
 
@@ -158,6 +160,41 @@ internal struct AIMemoryControls: View {
             } else {
                 FlowLinesView(flow: flow, cancel: flow.cancellable ? { setup.cancelFlow("ai") } : nil) {
                     Task { await setup.runFlow("ai") }
+                }
+                if setup.showsOpenRouterKeyFallback {
+                    DisclosureGroup("Paste an API key instead", isExpanded: $pasteOpenRouterKey) {
+                        VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+                            Sentence(
+                                "If OpenRouter browser sign-in is blocked by verification, paste an API key from openrouter.ai/keys."
+                            )
+                            HStack(spacing: Brand.Spacing.s) {
+                                SecureField("sk-or-v1-…", text: $openRouterKeyDraft)
+                                    .textFieldStyle(.plain)
+                                    .font(Brand.sans(Brand.TextSize.line))
+                                Chip(
+                                    words: setup.savingOpenRouterKey ? "Saving…" : "Use key",
+                                    small: true
+                                ) {
+                                    let draft = openRouterKeyDraft
+                                    Task {
+                                        if await setup.submitOpenRouterKey(draft) {
+                                            openRouterKeyDraft = ""
+                                            pasteOpenRouterKey = false
+                                        }
+                                    }
+                                }
+                                .disabled(setup.savingOpenRouterKey || openRouterKeyDraft.trimmed.isEmpty)
+                            }
+                            if let err = setup.openRouterKeyError {
+                                Text(err)
+                                    .font(Brand.sans(Brand.FontSize.small))
+                                    .foregroundStyle(Brand.flag)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(.top, Brand.Spacing.xs)
+                    }
+                    .padding(.leading, Brand.Spacing.flowIndent)
                 }
                 if !isAccountsPage, setup.canDeferAISetup {
                     QuietChip(words: "Set up \(setup.aiProviderName) later") { setup.advance() }

@@ -1,4 +1,10 @@
 import { describe, expect, test as it, spyOn, test } from "bun:test";
+import {
+  createPrivateKey,
+  createPublicKey,
+  randomBytes,
+  sign,
+} from "node:crypto";
 
 import type { NewName } from "./admin";
 import {
@@ -32,7 +38,11 @@ function fakeDns(txt: Txt = {}) {
   return { caa, dns };
 }
 
-function deskWith(txt?: Txt, onNewName?: (name: NewName) => void) {
+function deskWith(
+  txt?: Txt,
+  onNewName?: (name: NewName) => void,
+  closeMac?: (macId: string) => void
+) {
   const { caa, dns } = fakeDns(txt);
   const store = openStore(":memory:");
   let root = "";
@@ -43,6 +53,7 @@ function deskWith(txt?: Txt, onNewName?: (name: NewName) => void) {
   const current = () => new Date(start.getTime() + ahead);
   const desk = signupDesk({
     appId,
+    closeMac,
     dns,
     now: current,
     onNewName,
@@ -563,4 +574,300 @@ test("relay-signup-android: Android Key Attestation signs up cleanly and refuses
       "b".repeat(64)
     )
   ).toEqual({ error: "malformed request" });
+});
+
+const PKCS8_ED25519 = Buffer.from("302e020100300506032b657004220420", "hex");
+
+function makeEd25519Mac() {
+  const seed = randomBytes(32);
+  const privKey = createPrivateKey({
+    format: "der",
+    key: Buffer.concat([PKCS8_ED25519, seed]),
+    type: "pkcs8",
+  });
+  const pubDer = createPublicKey(privKey).export({
+    format: "der",
+    type: "spki",
+  });
+  const macId = pubDer.subarray(-32).toString("hex");
+  const signTransfer = (args: {
+    epoch: number;
+    fromMacId?: string;
+    issuedAt: number;
+    name: string;
+    nonce: string;
+  }) =>
+    sign(
+      null,
+      Buffer.from(
+        `transfer\n${args.fromMacId ?? macId}\n${args.name}\n${args.epoch}\n${args.issuedAt}\n${args.nonce}`,
+        "utf8"
+      ),
+      privKey
+    ).toString("base64");
+  return { macId, signTransfer };
+}
+
+test("relay-transfer-moves: signed transfer moves primary name, alias, own domain, and CAA, closes old Mac, consumes zero quota/alerts, retries idempotently, and handles move-back", async () => {
+  const alerts: NewName[] = [];
+  const closed: string[] = [];
+  const oldHost = makeEd25519Mac();
+  const newHost = makeEd25519Mac();
+  const { caa, current, desk, signUp, store } = deskWith(
+    { "_hostedbyme.life.example": [oldHost.macId] },
+    (n) => {
+      alerts.push(n);
+    },
+    (id) => {
+      closed.push(id);
+    }
+  );
+  // Sign up oldHost with a random name, add an alias and an own domain.
+  const initial = await signUp(oldHost.macId);
+  if (!("name" in initial)) {
+    throw new Error("expected initial signup name");
+  }
+  expect(
+    await desk.answer(
+      { name: "garden", op: "alias", original: initial.name },
+      oldHost.macId
+    )
+  ).toEqual({ address: "garden.hostedbyme.app", name: "garden" });
+  expect(
+    await desk.answer(
+      { domain: "life.example", op: "own-domain" },
+      oldHost.macId
+    )
+  ).toEqual({ domain: "life.example" });
+  // Give newHost a preexisting row to verify safe move-back / displaced-row tombstoning.
+  await signUp(newHost.macId, { name: "old-new-host" });
+  const alertsBefore = alerts.length;
+  const countBefore = store.countCreatedSince(
+    new Date(current().getTime() - 7 * 24 * 3_600_000).toISOString()
+  );
+  const newAccount = "https://acme-v02.api.letsencrypt.org/acme/acct/777";
+  const issuedAt = current().getTime();
+  const nonce = randomBytes(16).toString("hex");
+  const req = {
+    accountUri: newAccount,
+    epoch: 0,
+    fromMacId: oldHost.macId,
+    issuedAt,
+    name: "garden",
+    nonce,
+    op: "transfer" as const,
+    signature: oldHost.signTransfer({
+      epoch: 0,
+      issuedAt,
+      name: "garden",
+      nonce,
+    }),
+  };
+
+  expect(await desk.answer(req, newHost.macId)).toEqual({
+    address: "garden.hostedbyme.app",
+    epoch: 1,
+    name: "garden",
+  });
+  expect(closed).toEqual([oldHost.macId]);
+  expect(store.macOfHost(initial.name, `${initial.name}.hostedbyme.app`)).toBe(
+    newHost.macId
+  );
+  expect(store.macOfHost("garden", "garden.hostedbyme.app")).toBe(
+    newHost.macId
+  );
+  expect(store.macOfHost(null, "life.example")).toBe(newHost.macId);
+  expect(caa.get(initial.name)).toContain("acct/777");
+  expect(caa.get("garden")).toContain("acct/777");
+  // Displaced name stays retired and never reused.
+  expect(
+    store.macOfHost("old-new-host", "old-new-host.hostedbyme.app")
+  ).toBeNull();
+  // Zero weekly signup quota consumed and zero operator alert sent.
+  expect(alerts.length).toBe(alertsBefore);
+  expect(
+    store.countCreatedSince(
+      new Date(current().getTime() - 7 * 24 * 3_600_000).toISOString()
+    )
+  ).toBe(countBefore);
+  // Idempotent retry with the same request succeeds without failing replay check and returns live epoch.
+  expect(await desk.answer(req, newHost.macId)).toEqual({
+    address: "garden.hostedbyme.app",
+    epoch: 1,
+    name: "garden",
+  });
+  // Two-hop move (newHost -> thirdHost) using returned epoch 1 succeeds and increments epoch to 2.
+  const thirdHost = makeEd25519Mac();
+  const hop2Nonce = randomBytes(16).toString("hex");
+  const hop2Account = "https://acme-v02.api.letsencrypt.org/acme/acct/778";
+  expect(
+    await desk.answer(
+      {
+        accountUri: hop2Account,
+        epoch: 1,
+        fromMacId: newHost.macId,
+        issuedAt,
+        name: "garden",
+        nonce: hop2Nonce,
+        op: "transfer",
+        signature: newHost.signTransfer({
+          epoch: 1,
+          issuedAt,
+          name: "garden",
+          nonce: hop2Nonce,
+        }),
+      },
+      thirdHost.macId
+    )
+  ).toEqual({
+    address: "garden.hostedbyme.app",
+    epoch: 2,
+    name: "garden",
+  });
+  expect(store.macOfHost("garden", "garden.hostedbyme.app")).toBe(
+    thirdHost.macId
+  );
+});
+
+test("relay-transfer-rejections: forged signature, cancelled epoch, expired/future voucher, replayed nonce, retired name, and bad account are rejected", async () => {
+  const oldHost = makeEd25519Mac();
+  const newHost = makeEd25519Mac();
+  const attacker = makeEd25519Mac();
+  const { current, desk, later, signUp, store } = deskWith();
+  await signUp(oldHost.macId, { name: "sam-move" });
+  const newAccount = "https://acme-v02.api.letsencrypt.org/acme/acct/888";
+
+  const makeReq = (
+    overrides: Partial<{
+      accountUri: string;
+      epoch: number;
+      fromMacId: string;
+      issuedAt: number;
+      name: string;
+      nonce: string;
+      signature: string;
+    }> = {}
+  ) => {
+    const epoch = overrides.epoch ?? 0;
+    const issuedAt = overrides.issuedAt ?? current().getTime();
+    const name = overrides.name ?? "sam-move";
+    const nonce = overrides.nonce ?? randomBytes(16).toString("hex");
+    const fromMacId = overrides.fromMacId ?? oldHost.macId;
+    return {
+      accountUri: overrides.accountUri ?? newAccount,
+      epoch,
+      fromMacId,
+      issuedAt,
+      name,
+      nonce,
+      op: "transfer" as const,
+      signature:
+        overrides.signature ??
+        oldHost.signTransfer({ epoch, fromMacId, issuedAt, name, nonce }),
+    };
+  };
+
+  // Bad accountUri
+  expect(
+    await desk.answer(
+      makeReq({ accountUri: "https://evil.example/acme/acct/1" }),
+      newHost.macId
+    )
+  ).toEqual({ error: "not a Let's Encrypt account" });
+
+  // Forged signature (signed by attacker key instead of oldHost)
+  const forgedNonce = randomBytes(16).toString("hex");
+  expect(
+    await desk.answer(
+      makeReq({
+        nonce: forgedNonce,
+        signature: attacker.signTransfer({
+          epoch: 0,
+          fromMacId: oldHost.macId,
+          issuedAt: current().getTime(),
+          name: "sam-move",
+          nonce: forgedNonce,
+        }),
+      }),
+      newHost.macId
+    )
+  ).toEqual({ error: "invalid transfer signature" });
+
+  // Expired voucher (> 14 days old)
+  expect(
+    await desk.answer(
+      makeReq({ issuedAt: current().getTime() - 15 * 24 * 3_600_000 }),
+      newHost.macId
+    )
+  ).toEqual({ error: "transfer voucher expired" });
+
+  // Absurdly future-dated voucher
+  expect(
+    await desk.answer(
+      makeReq({ issuedAt: current().getTime() + 60 * 60_000 }),
+      newHost.macId
+    )
+  ).toEqual({ error: "transfer voucher expired" });
+
+  // transfer-cancel increments epoch and invalidates earlier epoch-0 voucher
+  const epoch0Req = makeReq({ epoch: 0 });
+  expect(await desk.answer({ op: "transfer-cancel" }, oldHost.macId)).toEqual({
+    epoch: 1,
+  });
+  expect(await desk.answer(epoch0Req, newHost.macId)).toEqual({
+    error: "transfer cancelled or superseded",
+  });
+
+  // Valid epoch-1 transfer succeeds, then replaying same nonce from another host fails
+  const reusedNonce = randomBytes(16).toString("hex");
+  const epoch1Req = makeReq({ epoch: 1, nonce: reusedNonce });
+  expect(await desk.answer(epoch1Req, newHost.macId)).toEqual({
+    address: "sam-move.hostedbyme.app",
+    epoch: 2,
+    name: "sam-move",
+  });
+  // Replay nonce in a new voucher signed by newHost (which now holds epoch 2) -> rejected
+  const replayReq = {
+    accountUri: newAccount,
+    epoch: 2,
+    fromMacId: newHost.macId,
+    issuedAt: current().getTime(),
+    name: "sam-move",
+    nonce: reusedNonce,
+    op: "transfer" as const,
+    signature: newHost.signTransfer({
+      epoch: 2,
+      issuedAt: current().getTime(),
+      name: "sam-move",
+      nonce: reusedNonce,
+    }),
+  };
+  expect(await desk.answer(replayReq, attacker.macId)).toEqual({
+    error: "transfer voucher already used",
+  });
+
+  // Retired name is rejected
+  store.retire("sam-move");
+  later(1000);
+  const retiredNonce = randomBytes(16).toString("hex");
+  expect(
+    await desk.answer(
+      {
+        accountUri: newAccount,
+        epoch: 2,
+        fromMacId: newHost.macId,
+        issuedAt: current().getTime(),
+        name: "sam-move",
+        nonce: retiredNonce,
+        op: "transfer",
+        signature: newHost.signTransfer({
+          epoch: 2,
+          issuedAt: current().getTime(),
+          name: "sam-move",
+          nonce: retiredNonce,
+        }),
+      },
+      attacker.macId
+    )
+  ).toEqual({ error: "address retired" });
 });

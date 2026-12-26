@@ -17,10 +17,15 @@ import { same } from "../../core/secret";
 import { HEADERS, TOKENS, text } from "./connector-http";
 import type { Stored } from "./oauth-store";
 import {
+  deletePendingOAuthClient,
   isPhoneClient,
+  MAX_PENDING_CLIENTS,
   PAIRING_TRIES,
+  PENDING_OAUTH_PATH,
   REFRESH_MS,
   readOAuthState as read,
+  readPendingOAuthClients,
+  savePendingOAuthClient,
   updateOAuthState as update,
   withOAuthState as withState,
 } from "./oauth-store";
@@ -46,7 +51,7 @@ const BOUND_PHONE_IDS = 4;
 /** How long a used refresh token still works, once more: for an app that missed the answer. */
 const GRACE_MS = MIN;
 /** How many registered apps may wait for their pairing at once. */
-const PENDING = 20;
+const PENDING = MAX_PENDING_CLIENTS;
 /** Where a client may be sent back: ChatGPT's and Claude's callbacks, and a desktop app's loopback. */
 const REDIRECTS = [
   /^https:\/\/chatgpt\.com\/connector_platform_oauth_redirect$/,
@@ -273,10 +278,20 @@ async function readOauthClient(
   id: string,
   {
     fetchDoc,
+    now,
     pending,
-  }: { fetchDoc: typeof fetch; pending: Map<string, Client> }
+    pendingPath,
+  }: {
+    fetchDoc: typeof fetch;
+    now: number;
+    pending: Map<string, Client>;
+    pendingPath: string;
+  }
 ): Promise<Client | null> {
-  const known = read().clients[id] ?? pending.get(id);
+  const known =
+    read().clients[id] ??
+    pending.get(id) ??
+    readPendingOAuthClients(now, pendingPath)[id];
   if (known) {
     return known;
   }
@@ -377,11 +392,13 @@ export function createIssuer(
     fetchDoc = fetch,
     now = () => clock().getTime(),
     onPhonePaired,
+    pendingPath = PENDING_OAUTH_PATH,
     state,
   }: {
     fetchDoc?: typeof fetch;
     now?: () => number;
     onPhonePaired?: () => void;
+    pendingPath?: string;
     state?: IssuerState;
   } = {}
 ) {
@@ -463,20 +480,25 @@ export function createIssuer(
     if (!a.success || a.data.resource !== resource) {
       return text("This sign-in request is not one Life can answer.", 400);
     }
+    const at = now();
     const client = await readOauthClient(a.data.client_id, {
       fetchDoc,
+      now: at,
       pending,
+      pendingPath,
     });
     if (!(client && returnsTo(client.redirects, a.data.redirect_uri))) {
       return text("Unknown app or return address.", 400);
     }
     const typed = String(form.get("pairing") ?? "");
-    const registered = pending.get(a.data.client_id);
+    const registered =
+      pending.get(a.data.client_id) ??
+      readPendingOAuthClients(at, pendingPath)[a.data.client_id];
     const pairing =
       req.method === "POST"
         ? spendPairing(
             typed,
-            now(),
+            at,
             a.data.client_id,
             registered,
             a.data.phoneProof
@@ -488,6 +510,7 @@ export function createIssuer(
     // Paired: a registered client was persisted atomically with spending the pairing.
     if (registered) {
       pending.delete(a.data.client_id);
+      deletePendingOAuthClient(a.data.client_id, pendingPath);
     }
     const code = randomBytes(24).toString("base64url");
     sweepCodes();
@@ -584,14 +607,17 @@ export function createIssuer(
       return Response.json({ error: "invalid_redirect_uri" }, { status: 400 });
     }
     const id = randomBytes(16).toString("hex");
-    pending.set(id, {
+    const entry = {
       name: m.data.client_name,
       redirects: m.data.redirect_uris,
-    });
+    };
+    pending.set(id, entry);
     // The oldest goes first past a few: registering is open to anyone, pairing is not.
     for (const old of [...pending.keys()].slice(0, -PENDING)) {
       pending.delete(old);
     }
+    // Persisted in a separate small capped file on its own lock (never contending on oauth.lock).
+    savePendingOAuthClient(id, entry, now(), pendingPath);
     return Response.json(
       {
         client_id: id,

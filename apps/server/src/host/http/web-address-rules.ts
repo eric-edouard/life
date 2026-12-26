@@ -19,6 +19,21 @@ const WARN_MS = 10 * DAY;
 /** The phone's install proof (Apple App Attest or Android Keystore hardware attestation), from the relay's wire. */
 export { Proof } from "@life/web-relay/wire";
 
+export const PendingTransfer = z.object({
+  domain: z.string().optional(),
+  domainSince: z.string().optional(),
+  epoch: z.number().int().min(0),
+  isRandomPick: z.boolean().optional(),
+  issuedAt: z.number().int().min(0),
+  name: AddressLabel,
+  nonce: z.string().min(16).max(64),
+  fromMacId: z.string().regex(/^[0-9a-f]{64}$/),
+  originalAddress: z.string().optional(),
+  pick: z.string().optional(),
+  signature: z.string().min(1).max(128),
+});
+export type PendingTransfer = z.infer<typeof PendingTransfer>;
+
 export const WebAddressState = z.object({
   accountUri: z.string().optional(),
   /** `<name>.hostedbyme.app`, once the relay gave it. */
@@ -33,6 +48,8 @@ export const WebAddressState = z.object({
   isRandomPick: z.boolean().optional(),
   originalAddress: z.string().optional(),
   pendingName: AddressLabel.optional(),
+  /** Signed relay transfer voucher restored from an encrypted move snapshot, claimed once online. */
+  pendingTransfer: PendingTransfer.optional(),
   pick: z.string().optional(),
   proof: Proof.optional(),
   /** The relay's last refusal of a sign-up, for the status. */
@@ -41,6 +58,8 @@ export const WebAddressState = z.object({
   renewFailed: z.string().optional(),
   /** Certificate Transparency entries for his names whose key isn't this Mac's (Cert Spotter ids). */
   strangers: z.array(z.string()).optional(),
+  /** Incremented by `transfer-cancel` on `resumeMove()` and persisted by `claimPendingTransfer()` so later move vouchers sign the live relay epoch. */
+  transferEpoch: z.number().int().min(0).optional(),
 });
 export type WebAddressState = z.infer<typeof WebAddressState>;
 export type ParsedRelayAnswer = z.infer<typeof RelayAnswer>;

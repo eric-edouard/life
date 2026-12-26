@@ -70,10 +70,10 @@ const windows = (re: string) => new RegExp(re, "iu");
 const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
   [new RegExp(`${AT}/llama-server .*--embedding`), () => "embedder"],
   [new RegExp(`${AT}/llama-server `), () => "describer"],
-  // Bundled voice server launched as a separate OS process via the shared `life` binary (`BUN_BE_BUN=1`).
+  // Bundled voice server launched as a separate OS process via the bundled `bun` runtime (or legacy `life` under `BUN_BE_BUN=1`).
   [
     new RegExp(
-      `${AT}/Life\\.app/Contents/Helpers/life .*Contents/Resources/voice-server/index\\.js\\b`
+      `${AT}/Life\\.app/Contents/Helpers/(?:bun|life) .*Contents/Resources/voice-server/index\\.js\\b`
     ),
     () => "voice.server",
   ],
@@ -85,7 +85,7 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
   // Windows (`resource-windows.ts`): the supervisor and its children are all `life.exe`.
   [windows(`${exe("llama-server\\.exe")} .*--embedding`), () => "embedder"],
   [
-    windows(`${exe("life\\.exe")} .*\\\\voice-server\\\\index\\.js\\b`),
+    windows(`${exe("(?:bun|life)\\.exe")} .*\\\\voice-server\\\\index\\.js\\b`),
     () => "voice.server",
   ],
   [windows(`${exe("life\\.exe")}(?: supervise)? *$`), () => "life.app"],

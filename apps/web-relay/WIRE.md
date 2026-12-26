@@ -24,6 +24,8 @@ minute per Mac, and holds one sign-up or domain change per Mac and 32 in all wai
 | `{"op":"signup","accountUri":"https://acme-v02.api.letsencrypt.org/acme/acct/1","kind":"android","chain":["<leaf>","<ca>"],"challenge":"…"}` | `{"address":"<name>.<domain>","name":"<name>"}`, or `{"error":"…"}` |
 | `{"op":"alias","original":"abcdef2345","name":"garden"}` | `{"address":"<name>.<domain>","name":"<name>"}`, or `{"error":"…"}` |
 | `{"op":"own-domain","domain":"…"}` | `{"domain":"<domain>"}`, or `{"error":"…"}` |
+| `{"op":"transfer-cancel"}` | `{"epoch":1}`, or `{"error":"…"}` |
+| `{"op":"transfer","fromMacId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"garden","epoch":0,"issuedAt":1700000000000,"nonce":"0123456789abcdef","signature":"AAAA","accountUri":"https://acme-v02.api.letsencrypt.org/acme/acct/1"}` | `{"address":"<name>.<domain>","epoch":1,"name":"<name>"}`, or `{"error":"…"}` |
 
 `signup`: the `accountUri` must be a Let's Encrypt account. A Mac that already holds an address under that account gets
 its address back with no proof. Otherwise the challenge must be this Mac's, within its day, and either the iPhone app's
@@ -46,6 +48,19 @@ existing rows untouched. Deploy the relay first. Once aliases exist, do not roll
 `own-domain`: the Mac must already hold an address (`no address yet`), the domain must not be one of the relay's own
 (`not a domain`), and the TXT record `_hostedbyme.<domain>` must hold this Mac's id; whichever Mac that record names
 holds the domain from then on.
+
+`transfer-cancel`: increments `transfer_epoch` on the calling Mac's live row and returns `{"epoch":1}`. Called when a
+parked host resumes so any transfer voucher signed for an earlier epoch is cryptographically invalidated.
+
+`transfer`: moves a live name (along with its alias and own domain) from `fromMacId` to the calling Mac's `macId` and
+updates its CAA record(s) to `accountUri`, consuming no weekly signup quota and sending no operator new-name alert.
+The `accountUri` must be a Let's Encrypt account. An idempotent retry where the calling Mac already holds the live name
+under the same `accountUri` returns `{"address":"garden.hostedbyme.app","epoch":1,"name":"garden"}` immediately. Otherwise the
+Ed25519 `signature` over `transfer\n<fromMacId>\n<name>\n<epoch>\n<issuedAt>\n<nonce>` must verify against `fromMacId`,
+`epoch` must match `transfer_epoch`, `issuedAt` must be within 14 days (and not future-dated beyond 5 minutes), `nonce`
+must not have been used, and the name must be active (not retired) both before and after the DNS CAA update. Primary
+name re-parenting, alias re-parenting, `transfer_epoch` increment, and replay-nonce insertion commit in one SQLite
+transaction, existing tunnels to `fromMacId` are closed immediately, and the answer carries the new `epoch`.
 
 ## `life/acme/1`: the relay asks a Mac for a challenge answer
 
@@ -122,6 +137,8 @@ names).
 | Kill switch: `GET` never acts; `revoke-pause` retires, closes, pauses across a reopen | `relay-kill-switch` |
 | Kill switch: a bad token is a bare 403 | `relay-kill-switch-bad-token` |
 | An own domain needs an address, a domain shape and its TXT record | `relay-own-domain` |
+| A signed transfer moves name, alias, own domain and CAA, closes the old Mac, and retries idempotently | `relay-transfer-moves` |
+| Forged signature, wrong epoch after cancel, expired/future voucher, replayed nonce, retired name, or bad account are rejected | `relay-transfer-rejections` |
 | Port 80: only a challenge path is asked of a Mac, anything else redirects | `relay-acme-token-shape` |
 | Port 80: an unknown host is 404 | `relay-acme-unknown-host` |
 | Port 80: the Mac's answer is read up to 1024 bytes | `relay-acme-answer-1024` |

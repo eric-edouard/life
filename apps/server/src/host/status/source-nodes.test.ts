@@ -518,3 +518,48 @@ test("overview map shows Pendant when paired, Calls when unpaired with listensTo
   );
   expect(none).toEqual([]);
 });
+
+test("bridged and WhatsApp archive copy failures stay broken behind a linked or checking bridge", () => {
+  const igLinked = nodeFor(
+    integration("instagram", "broken", {
+      bridgeLinked: true,
+      name: "Instagram",
+      why: archiveWhyOf("Instagram"),
+    })
+  );
+  expect(looks(igLinked)).toEqual(["broken", "Stopped", "retry"]);
+  expect(igLinked.action?.does).toEqual({ kind: "retry", part: "archive" });
+
+  const igChecking = nodeFor(
+    integration("instagram", "broken", {
+      bridgeLinked: true,
+      name: "Instagram",
+      why: archiveWhyOf("Instagram"),
+    }),
+    { bridges: { checking: ["instagram"], down: [] } }
+  );
+  expect(looks(igChecking)).toEqual(["broken", "Stopped", "retry"]);
+  expect(igChecking.action?.does).toEqual({ kind: "retry", part: "archive" });
+
+  const waChecking = nodeFor(
+    integration("whatsapp", "broken", {
+      bridgeLinked: true,
+      name: "WhatsApp",
+      why: archiveWhyOf("WhatsApp"),
+    }),
+    { bridges: { checking: ["whatsapp"], down: [] } }
+  );
+  expect(looks(waChecking)).toEqual(["broken", "Stopped", "retry"]);
+  expect(waChecking.action?.does).toEqual({ kind: "retry", part: "archive" });
+
+  // Warming-up WhatsApp bridge (checking, not in bridges.down) must stay "Connecting", not flash archive Stopped.
+  const waWarming = nodeFor(
+    integration("whatsapp", "broken", {
+      bridgeLinked: true,
+      name: "WhatsApp",
+      why: "whatsapp bridge not answering: connect ECONNREFUSED",
+    }),
+    { bridges: { checking: ["whatsapp"], down: [] } }
+  );
+  expect(looks(waWarming)).toEqual(["connecting", "Connecting", null]);
+});

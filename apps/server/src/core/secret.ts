@@ -49,6 +49,8 @@ export const SECRETS = {
   networkForms: join(MACHINE_DIR, "bridges", "sign-in-forms.json"),
   /** Life's own sign-in: its key, the apps and their tokens. */
   oauth: join(LIFE_STATE_DIR, "oauth", "state.json"),
+  /** Capped, short-TTL pending `/oauth2/register` entries (separate lock from `oauth`, never exported). */
+  oauthPending: join(LIFE_STATE_DIR, "oauth", "pending.json"),
   /** Connected 1Password service account (`{token, vaultId, vaultName}`, `host/site-sign-in/one-password-vault.ts`): never exported or backed up. */
   onePassword: join(LIFE_STATE_DIR, "1password.json"),
   /** The key a card's push id is made with (`pushIdOf`, `core/push-id.ts`); it never leaves the Mac. */

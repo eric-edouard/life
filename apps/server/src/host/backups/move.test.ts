@@ -9,28 +9,41 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
+import { releasePath, takeOwned } from "../../core/lock";
 import { MACHINE_DIR } from "../../core/platform";
+import { OWNER_WRITES } from "../../core/write-allowlists";
 import { nightly } from "../night/nightly";
-import { voiceRun, voiceStart } from "../processes/voice";
+import {
+  voicePathsHere,
+  voiceRun,
+  voiceServerLaunchOf,
+  voiceStart,
+} from "../processes/voice";
 import { appAnswer } from "../status/app-answer";
+import { supervisorOf } from "../windows/supervisor-loop";
 import { stage } from "./export";
 import type { MoveDeps } from "./move";
 import {
   discoverMoveSources,
   locateExportRoot,
+  MAC_MOVE_STOP_JOBS,
   MoveError,
   moveStatus,
   prepareMove,
   repositoryPathOf,
   resumeMove,
+  stopMacLaunchdWriters,
 } from "./move";
 import {
   isMoveParked,
+  isMovePreparing,
+  isMoveRestoring,
   readActiveHostLease,
   readOrCreateHostId,
   writeActiveHostLease,
+  writeMoveGate,
   writeParkedState,
 } from "./move-lease";
 import { restoreFromMove } from "./move-restore";
@@ -103,6 +116,9 @@ function handleFakeSnapshots(
     voiceSnapId: string;
   }
 ) {
+  if (cmd.includes("move-handoff")) {
+    return { code: 0, stderr: "", stdout: "[]" };
+  }
   const isVoice = cmd.includes("voice");
   const hasVoice =
     opts.voiceExportDir !== undefined && opts.voiceExportDir.length > 0;
@@ -379,9 +395,9 @@ describe("prepareMove & resumeMove", () => {
       updatedAt: "2026-12-25T18:00:00.000Z",
       version: 1,
     });
-    expect(() => resumeMove({ machineDir, platform: "darwin" })).toThrow(
-      MoveError
-    );
+    await expect(
+      resumeMove({ machineDir, platform: "darwin" })
+    ).rejects.toThrow(MoveError);
     expect(isMoveParked(machineDir)).toBe(true);
 
     // When still owned by this host, resumeMove succeeds cleanly.
@@ -393,7 +409,7 @@ describe("prepareMove & resumeMove", () => {
       updatedAt: prepared.parkedAt,
       version: 1,
     });
-    const resumed = resumeMove({ machineDir, platform: "darwin" });
+    const resumed = await resumeMove({ machineDir, platform: "darwin" });
     expect(resumed.hostId).toBe(prepared.hostId);
     expect(isMoveParked(machineDir)).toBe(false);
     expect(readActiveHostLease(repo)?.state).toBe("active");
@@ -1052,5 +1068,362 @@ describe("restoreFromMove", () => {
     expect(readFileSync(join(voiceSupport, "audio", "clip.ogg"), "utf8")).toBe(
       "precious-audio"
     );
+  });
+});
+
+describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice restore, and dev checkout launch", () => {
+  test("prepareMove writes preparing gate, quiesces all writers BEFORE snapshot, waits on memory.lock, and restarts helpers on backup failure", async () => {
+    const machineDir = makeTemp("life-b1-machine-");
+    const repo = join(makeTemp("life-b1-repo-"), "Life backup", "restic");
+    const lockPath = join(makeTemp("life-b1-lock-"), ".nightly.lock");
+    const voiceSupport = makeTemp("life-b1-voice-");
+    writeFileSync(join(voiceSupport, "archive.sqlite"), "voice-bytes", "utf8");
+
+    // Verify exact macOS launchd job list stopped during quiesce.
+    const stoppedJobs: string[] = [];
+    await stopMacLaunchdWriters((job) => {
+      stoppedJobs.push(job);
+      return Promise.resolve();
+    });
+    expect(stoppedJobs).toEqual([...MAC_MOVE_STOP_JOBS]);
+    expect(stoppedJobs).toEqual([
+      "bridges",
+      "voice-server",
+      "voice-identity",
+      "voice-embedder",
+      "ota",
+    ]);
+
+    // Hold memory.lock initially and release it on the second sleep tick to verify bounded wait.
+    const owner = takeOwned(lockPath, "simulated-nightly");
+    expect(owner).not.toBeNull();
+    let sleepCount = 0;
+    const events: string[] = [];
+    const { fakeExec } = makeFakeResticExec({ validKey: "pw" });
+
+    const ok = await prepareMove({
+      backup: () => {
+        events.push(`backup:preparing=${isMovePreparing(machineDir)}`);
+        return Promise.resolve({
+          at: "2026-12-26T12:00:00.000Z",
+          snapshotId: "life-snap-b1",
+          state: "ok",
+        });
+      },
+      exec: fakeExec,
+      isBackupReady: () => Promise.resolve(true),
+      machineDir,
+      memoryLockPath: lockPath,
+      memoryLockWaitMs: 5000,
+      platform: "darwin",
+      readBackupTarget: () =>
+        Promise.resolve({ password: "pw", repository: repo }),
+      resticBin: "restic",
+      sleep: () => {
+        sleepCount += 1;
+        events.push(`wait-lock-${sleepCount}`);
+        if (sleepCount === 2 && owner !== null) {
+          releasePath(lockPath, owner);
+        }
+        return Promise.resolve();
+      },
+      stopHelpers: () => {
+        events.push(`stopHelpers:preparing=${isMovePreparing(machineDir)}`);
+        return Promise.resolve();
+      },
+      voiceExport: (staging) => {
+        events.push(`voiceExport:preparing=${isMovePreparing(machineDir)}`);
+        makeFakeVoiceExport(staging);
+        return Promise.resolve();
+      },
+      voicePaths: {
+        helpers: voiceSupport,
+        resources: voiceSupport,
+        serverEnv: join(voiceSupport, "server.env"),
+        support: voiceSupport,
+      },
+    });
+
+    expect(ok.lifeSnapshotId).toBe("life-snap-b1");
+    expect(events).toEqual([
+      "stopHelpers:preparing=true",
+      "wait-lock-1",
+      "wait-lock-2",
+      "backup:preparing=true",
+      "voiceExport:preparing=true",
+    ]);
+    // Preparing gate is cleared in finally; host remains parked.
+    expect(isMovePreparing(machineDir)).toBe(false);
+    expect(isMoveParked(machineDir)).toBe(true);
+
+    // Simulated backup failure: clears preparing gate BEFORE restarting helpers and leaves host active.
+    const machineDirFail = makeTemp("life-b1-fail-");
+    const repoFail = join(
+      makeTemp("life-b1-repo-fail-"),
+      "Life backup",
+      "restic"
+    );
+    const failEvents: string[] = [];
+    await expect(
+      prepareMove({
+        backup: () => {
+          failEvents.push("backup-fail");
+          return Promise.resolve({
+            at: "2026-12-26T12:00:00.000Z",
+            error: "restic boom",
+            state: "failed",
+          });
+        },
+        isBackupReady: () => Promise.resolve(true),
+        machineDir: machineDirFail,
+        memoryLockPath: lockPath,
+        platform: "darwin",
+        readBackupTarget: () =>
+          Promise.resolve({ password: "pw", repository: repoFail }),
+        restartHelpers: () => {
+          failEvents.push(
+            `restartHelpers:preparing=${isMovePreparing(machineDirFail)}`
+          );
+          return Promise.resolve();
+        },
+        stopHelpers: () => {
+          failEvents.push("stopHelpers");
+          return Promise.resolve();
+        },
+      })
+    ).rejects.toMatchObject({ code: "backup_failed" });
+
+    expect(failEvents).toEqual([
+      "stopHelpers",
+      "backup-fail",
+      "restartHelpers:preparing=false",
+    ]);
+    expect(isMovePreparing(machineDirFail)).toBe(false);
+    expect(isMoveParked(machineDirFail)).toBe(false);
+  });
+
+  test("restoreFromMove writes move-restoring gate, quiesces helpers before swap, passes replaceBootstrap on fresh install, and leaves preexisting Voice intact on OccupiedError", async () => {
+    const cloud = makeTemp("life-b1-cloud-");
+    const repo = repositoryPathOf(cloud);
+    mkdirSync(repo, { recursive: true });
+    writeFileSync(join(repo, "config"), "{}", "utf8");
+    const lifeExport = makeTemp("life-b1-life-");
+    const voiceExport = makeTemp("life-b1-voice-");
+    makeFakeLifeExport(lifeExport, "fresh-life");
+    makeFakeVoiceExport(voiceExport, "fresh-voice");
+
+    const machineDir = makeTemp("life-b1-rest-machine-");
+    const targetRoot = makeTemp("life-b1-rest-target-");
+    const install: Install = {
+      archive: join(targetRoot, "archive"),
+      data: join(targetRoot, "data"),
+      state: join(targetRoot, "state"),
+    };
+    const voiceSupport = join(targetRoot, "voice");
+    mkdirSync(join(voiceSupport, "audio"), { recursive: true });
+    writeFileSync(
+      join(voiceSupport, "archive.sqlite"),
+      "owner-health-db",
+      "utf8"
+    );
+    writeFileSync(
+      join(voiceSupport, "audio", "keep.ogg"),
+      "owner-audio",
+      "utf8"
+    );
+
+    const { fakeExec } = makeFakeResticExec({
+      lifeExportDir: lifeExport,
+      validKey: "my-key",
+      voiceExportDir: voiceExport,
+    });
+    const order: string[] = [];
+
+    // 1. Fresh install with preexisting real Voice owner data: voiceImport sees it in place, refuses, and rollback leaves preexisting Voice intact!
+    await expect(
+      restoreFromMove(
+        { folder: cloud, key: "my-key" },
+        {
+          exec: fakeExec,
+          install,
+          isSetUp: () => false,
+          machineDir,
+          platform: "darwin",
+          resticBin: "restic",
+          restore: (staged, to) => {
+            order.push(`restore:restoring=${isMoveRestoring(machineDir)}`);
+            if (to) {
+              cpSync(join(staged, "data"), to.data, { recursive: true });
+              cpSync(join(staged, "state"), to.state, { recursive: true });
+              cpSync(join(staged, "archive"), to.archive, { recursive: true });
+            }
+            return Promise.resolve({
+              files: 3,
+              kept: null,
+              leftOut: EMPTY_LEFT_OUT,
+              notRestored: null,
+            });
+          },
+          stopHelpers: () => {
+            order.push(`stopHelpers:restoring=${isMoveRestoring(machineDir)}`);
+            return Promise.resolve();
+          },
+          restartHelpers: () => {
+            order.push(
+              `restartHelpers:restoring=${isMoveRestoring(machineDir)}`
+            );
+            return Promise.resolve();
+          },
+          voiceImport: (_dir, opts) => {
+            order.push(
+              `voiceImport:replaceBootstrap=${opts?.replaceBootstrap === true}:dbInPlace=${existsSync(join(voiceSupport, "archive.sqlite"))}`
+            );
+            return Promise.reject(
+              new Error(
+                "archive.sqlite (apple_health) holds an archive already"
+              )
+            );
+          },
+          voicePaths: {
+            helpers: voiceSupport,
+            resources: voiceSupport,
+            serverEnv: join(voiceSupport, "server.env"),
+            support: voiceSupport,
+          },
+        }
+      )
+    ).rejects.toThrow(/apple_health/);
+
+    expect(order).toEqual([
+      "stopHelpers:restoring=true",
+      "restore:restoring=true",
+      "voiceImport:replaceBootstrap=true:dbInPlace=true",
+      "restartHelpers:restoring=false",
+    ]);
+    // Gate cleared in finally, preexisting Voice untouched, newly written Life rolled back.
+    expect(isMoveRestoring(machineDir)).toBe(false);
+    expect(readFileSync(join(voiceSupport, "archive.sqlite"), "utf8")).toBe(
+      "owner-health-db"
+    );
+    expect(readFileSync(join(voiceSupport, "audio", "keep.ogg"), "utf8")).toBe(
+      "owner-audio"
+    );
+    expect(existsSync(install.data)).toBe(false);
+  });
+
+  test("stale move-preparing / move-restoring gate is ignored by Windows supervisor-loop while live gate stops children", async () => {
+    const machineDir = makeTemp("life-b1-win-");
+    let suppressed = false;
+    const started: string[] = [];
+    const stopped: string[] = [];
+    const sup = supervisorOf({
+      app: () =>
+        Promise.resolve({
+          nightlyEveryMinutes: 30,
+          phonePaired: true,
+          restartAfterSeconds: 5,
+          started: true,
+          supervised: [["gateway"], ["watch"]],
+        }),
+      isMoveSuppressed: () => suppressed,
+      letGoOfScreen: () => undefined,
+      menu: () =>
+        Promise.resolve({
+          broken: false,
+          rows: [],
+          showExportRecordings: false,
+          showTeachVoice: false,
+        }),
+      now: () => 1000,
+      start: (name) => {
+        started.push(name);
+        return {
+          exited: new Promise<number>(() => {
+            // Kept alive until stopped by the supervisor.
+          }),
+          kill: () => undefined,
+          pid: 123,
+        };
+      },
+      stop: () => {
+        stopped.push("stopped");
+      },
+      wait: () => Promise.resolve(),
+    });
+
+    await sup.reconcile();
+    expect(started).toEqual(["gateway", "watch"]);
+
+    // Live gate stops all supervised children.
+    writeMoveGate("preparing", machineDir);
+    suppressed = isMovePreparing(machineDir);
+    expect(suppressed).toBe(true);
+    await sup.reconcile();
+    expect(stopped).toHaveLength(2);
+
+    // Dead PID gate is ignored -> supervisor restarts children cleanly.
+    writeMoveGate("preparing", machineDir, {
+      pid: 2_147_483_640,
+      startedAt: new Date().toISOString(),
+    });
+    suppressed = isMovePreparing(machineDir);
+    expect(suppressed).toBe(false);
+    await sup.reconcile();
+    expect(started).toEqual(["gateway", "watch", "gateway", "watch"]);
+
+    // whileAllStopped stops every supervised child before running a move task, then reconciles after.
+    const countBefore = stopped.length;
+    let ranInside = false;
+    await sup.whileAllStopped(() => {
+      expect(stopped.length).toBeGreaterThan(countBefore);
+      ranInside = true;
+      return Promise.resolve();
+    });
+    expect(ranInside).toBe(true);
+  });
+
+  test("stopMacLaunchdWriters fails if even a single launchd job refuses to stop", async () => {
+    const { stopMacLaunchdWriters } = await import("./move");
+    await expect(
+      stopMacLaunchdWriters((job) =>
+        job === "voice-server"
+          ? Promise.reject(new Error("voice-server hung"))
+          : Promise.resolve()
+      )
+    ).rejects.toThrow(/voice-server hung/);
+  });
+
+  test("isMoveSuppressedOnDisk tracks live preparing/restoring gates and ignores dead PIDs", async () => {
+    const { isMoveSuppressedOnDisk } = await import("../../core/platform");
+    const { clearMoveGate } = await import("./move-lease");
+    const dir = makeTemp("life-b1-disk-gate-");
+    expect(isMoveSuppressedOnDisk(dir)).toBe(false);
+    writeMoveGate("preparing", dir);
+    expect(isMoveSuppressedOnDisk(dir)).toBe(true);
+    clearMoveGate("preparing", dir);
+    expect(isMoveSuppressedOnDisk(dir)).toBe(false);
+    writeMoveGate("restoring", dir);
+    expect(isMoveSuppressedOnDisk(dir)).toBe(true);
+    writeMoveGate("restoring", dir, {
+      pid: 2_147_483_640,
+      startedAt: new Date().toISOString(),
+    });
+    expect(isMoveSuppressedOnDisk(dir)).toBe(false);
+  });
+
+  test("voiceServerLaunchOf falls back to dev checkout entry when invoked via bun instead of missing dirname(execPath)/life", () => {
+    const at = voicePathsHere();
+    expect(at.helpers).toBe(dirname(process.execPath));
+    const launch = voiceServerLaunchOf(at, false, ["export", "/tmp/out"], {
+      DATABASE_PATH: "/tmp/archive.sqlite",
+    });
+    expect(launch.binary).toBe(process.execPath);
+    expect(launch.args[0]).toBe("run");
+    expect(launch.args[1]).toEndWith("apps/voice-server/src/index.ts");
+    expect(launch.args.slice(2)).toEqual(["export", "/tmp/out"]);
+  });
+
+  test("OWNER_WRITES still refuses registered agent execution of move prepare, resume, and restore", () => {
+    expect(OWNER_WRITES.move).toEqual(["prepare", "resume", "restore"]);
   });
 });

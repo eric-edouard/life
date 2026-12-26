@@ -1,8 +1,14 @@
+import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { connect, Socket } from "node:net";
 import type { Duplex } from "node:stream";
 
+import type {
+  MacRequest,
+  RelayAnswer as RelayAnswerType,
+} from "@life/web-relay/wire";
+import { RelayAnswer } from "@life/web-relay/wire";
 import type {
   Incoming,
   Endpoint as IrohEndpoint,
@@ -82,6 +88,113 @@ export async function macLinkAddress(): Promise<MacLinkAddress> {
 }
 
 const keyBytes = () => [...Buffer.from(secretIn("macLinkKey"), "hex")];
+
+const PKCS8_ED25519_PREFIX = Buffer.from(
+  "302e020100300506032b657004220420",
+  "hex"
+);
+const MAC_LINK_HEX = /^[0-9a-f]{64}$/;
+const SIGNUP_ALPN = [...Buffer.from("life/signup/1")];
+const RELAY_ANSWER_BYTES = 16 * 1024;
+const RELAY_ASK_TIMEOUT_MS = 10_000;
+
+/**
+ * Signs `payload` with this host's Ed25519 Mac-link key (without minting a new key if absent).
+ * Returns `{ macId, signature }` (64-hex public id + base64 Ed25519 signature) or `null` when unkeyed.
+ */
+export function signWithMacLinkKey(
+  payload: string | ((macId: string) => string),
+  keyPath = SECRETS.macLinkKey
+): { macId: string; signature: string } | null {
+  if (!existsSync(keyPath)) {
+    return null;
+  }
+  const hex = readFileSync(keyPath, "utf8").trim();
+  if (!MAC_LINK_HEX.test(hex)) {
+    return null;
+  }
+  const privKey = createPrivateKey({
+    format: "der",
+    key: Buffer.concat([PKCS8_ED25519_PREFIX, Buffer.from(hex, "hex")]),
+    type: "pkcs8",
+  });
+  const pubDer = createPublicKey(privKey).export({
+    format: "der",
+    type: "spki",
+  });
+  const macId = pubDer.subarray(-32).toString("hex");
+  const message = typeof payload === "function" ? payload(macId) : payload;
+  const signature = sign(null, Buffer.from(message, "utf8"), privKey).toString(
+    "base64"
+  );
+  return { macId, signature };
+}
+
+/**
+ * Sends one JSON request to the web relay on `life/signup/1`.
+ * Uses the running gateway's bound endpoint when active, or binds a short-lived one-shot client endpoint
+ * (closed in `finally`) when invoked from a standalone CLI command like `bun life move resume`.
+ */
+export async function askWebRelay(
+  request: MacRequest,
+  {
+    keyPath = SECRETS.macLinkKey,
+    timeoutMs = RELAY_ASK_TIMEOUT_MS,
+  }: { keyPath?: string; timeoutMs?: number } = {}
+): Promise<RelayAnswerType> {
+  const { Endpoint, EndpointAddr, EndpointId, presetMinimal, RelayMode } =
+    await import("@number0/iroh");
+  let temporary: IrohEndpoint | undefined;
+  const endpoint =
+    bound !== undefined
+      ? await bound
+      : await (async () => {
+          const builder = Endpoint.builder();
+          presetMinimal(builder);
+          builder.relayMode(macLinkRelayModeOf(RelayMode));
+          builder.secretKey([
+            ...Buffer.from(secretIn("macLinkKey", keyPath), "hex"),
+          ]);
+          temporary = await builder.bind();
+          return temporary;
+        })();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const run = async (): Promise<RelayAnswerType> => {
+      const connection = await endpoint.connect(
+        new EndpointAddr(EndpointId.fromString(WEB_RELAY_ID), RELAY),
+        SIGNUP_ALPN
+      );
+      try {
+        const { recv, send } = await connection.openBi();
+        await send.writeAll([...Buffer.from(JSON.stringify(request))]);
+        await send.finish();
+        return RelayAnswer.parse(
+          JSON.parse(
+            Buffer.from(await recv.readToEnd(RELAY_ANSWER_BYTES)).toString(
+              "utf8"
+            )
+          )
+        );
+      } finally {
+        connection.close(0n, []);
+      }
+    };
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error("web relay request timed out")),
+        timeoutMs
+      );
+      timer.unref();
+    });
+    return await Promise.race([run(), timeout]);
+  } finally {
+    clearTimeout(timer);
+    await temporary?.close().catch((error: unknown) => {
+      log("run.error", { ...errorOf(error), step: "mac-link.relay-close" });
+    });
+  }
+}
 
 let bound: Promise<IrohEndpoint> | undefined;
 let startedLoop = false;
