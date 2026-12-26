@@ -18,6 +18,7 @@ struct DiagnosticsView: View {
     @Environment(LifeStore.self) private var life
     @Environment(CaptureStore.self) private var capture
     @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
+    @Environment(ReadStore<IntegrationList>.self) private var integrations: ReadStore<IntegrationList>?
     @Environment(LifeThread.self) private var thread: LifeThread?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.openURL) private var openURL
@@ -30,7 +31,7 @@ struct DiagnosticsView: View {
             ("Life answers", isChecking ? LinkState.checking.mark : life.link.mark),
             ("Voice service", isChecking ? LinkState.checking.mark : sync.link.mark),
         ]
-        if let provider = Self.providerMark(settings: settings?.value, integrations: life.integrations.value) {
+        if let provider = Self.providerMark(settings: settings?.value, integrations: integrations?.value) {
             rows.append(("AI providers", provider))
         }
         if capture.hasKnownPendant {
@@ -163,7 +164,7 @@ struct DiagnosticsView: View {
             errorCode: latestFailedAsk?.code,
             failureAction: latestFailedAsk?.failureAction,
             settings: settings?.value,
-            integrations: life.integrations.value,
+            integrations: integrations?.value,
             isOutOfReach: life.isOutOfReach
         )
     }
@@ -172,7 +173,7 @@ struct DiagnosticsView: View {
 
     var body: some View {
         let providerFlagged =
-            Self.providerMark(settings: settings?.value, integrations: life.integrations.value)?.glyph
+            Self.providerMark(settings: settings?.value, integrations: integrations?.value)?.glyph
             == .flag
         DiagnosticsLook(
             readings: rows,
