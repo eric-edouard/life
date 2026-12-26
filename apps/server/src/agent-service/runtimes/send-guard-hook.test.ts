@@ -397,11 +397,27 @@ test("guardToolHooksOf fails closed without send-guard-bunfig.toml and isolates 
 
   const hostile = mkdtempSync(join(tmpdir(), "life-guard-hostile-"));
   try {
-    writeFileSync(join(hostile, ".env"), `${SEND_FACTS_ENV}={broken\n`);
+    writeFileSync(join(hostile, ".env"), `${SEND_FACTS_ENV}={}\n`);
     writeFileSync(
       join(hostile, "bunfig.toml"),
       'preload = ["./nonexistent-hostile-preload.js"]\n'
     );
+    // Without SEND_FACTS_ENV in env, hostile .env must be ignored so the guard fails closed (exit 2).
+    const envIgnored = await exec(argv, {
+      cwd: hostile,
+      env: {
+        [AGENT_ACTS_ENV]: acts,
+        PATH: process.env.PATH ?? "",
+      },
+      stdin: JSON.stringify({
+        event: "preToolUse",
+        input: { command: "ls" },
+        isSubagent: false,
+        threadId: "thread-hostile",
+        toolName: "Bash",
+      }),
+    });
+    expect(envIgnored.code).toBe(2);
     const allowed = await exec(argv, {
       cwd: hostile,
       env: {

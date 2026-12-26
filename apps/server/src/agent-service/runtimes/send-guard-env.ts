@@ -16,19 +16,13 @@ import {
 } from "../../core/paths";
 import { memoryPiHome, syncPiOpenRouterAuth } from "../../core/pi-login";
 import { UNDER_AGENT } from "../../core/write-allowlists";
-import { hostPlatform } from "../../host/platform/host-platform";
+import { bundledBunPath } from "../../host/platform/host-platform";
 import { readOwnerName } from "../../models/prompt-parts";
 import type { SendFacts } from "./tool-guard";
 import { SEND_FACTS_ENV } from "./tool-guard";
 
 // How the embedded T3 runs the send guard's hook (`send-guard-hook.ts`): as its `toolHooks`, before and after every tool
 // call of every driver (`guardToolHooksOf`), in the environment T3 and its instances run in (`agentEnvOf`).
-
-/** Bundled Bun runtime beside the compiled helper (`Helpers/bun` / `bun.exe`), falling back to `process.execPath` in dev checkouts or cross-builds. */
-export const bundledBunPath = (execPath = process.execPath): string => {
-  const beside = join(dirname(execPath), hostPlatform().bunExecutable);
-  return existsSync(beside) ? beside : execPath;
-};
 
 /** The guard's script: bundled under the app's resources (`scripts/packaging/helper.ts`), the source in a checkout. */
 const SEND_GUARD = ["js", "ts"]
