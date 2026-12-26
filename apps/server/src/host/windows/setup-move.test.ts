@@ -329,7 +329,9 @@ describe("Windows Move UI controls & real progress (C2)", () => {
     const okLines = okOut.trim().split("\n");
     expect(okLines).toHaveLength(2);
     for (const line of okLines) {
-      expect(() => JSON.parse(line)).not.toThrow();
+      expect(() => {
+        JSON.parse(line);
+      }).not.toThrow();
     }
     expect(parseMoveProgressLine(okLines[0] ?? "")).toEqual({
       label: "Saving memory and archive",
@@ -363,7 +365,9 @@ describe("Windows Move UI controls & real progress (C2)", () => {
     const errLines = errOut.trim().split("\n");
     expect(errLines).toHaveLength(2);
     for (const line of errLines) {
-      expect(() => JSON.parse(line)).not.toThrow();
+      expect(() => {
+        JSON.parse(line);
+      }).not.toThrow();
     }
     expect(parseMoveJson(errOut)).toEqual({
       code: "active_elsewhere",
