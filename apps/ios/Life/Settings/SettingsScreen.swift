@@ -35,6 +35,7 @@ struct SettingsScreen: View {
             }
             .background(Palette.sheet)
             .presentationBackground(Palette.sheet)
+            .environment(\.isTopLayer, door.modals.last?.what.modalNavigation == .settings)
             .onAppear { openInitial() }
             .task {
                 await settingsActions.refreshSettings()

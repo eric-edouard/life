@@ -171,4 +171,36 @@ public enum ScreenDeadline {
             }
         }
     }
+
+    /// Races a completion-handler API against a deadline, guaranteeing the continuation is resumed exactly once even if
+    /// the system drops the completion block without invoking it (e.g. `SCScreenshotManager.captureImage`).
+    @preconcurrency
+    public static func callback<T: Sendable>(
+        seconds: Double,
+        isolation: isolated (any Actor)? = #isolation,
+        start: (@escaping @Sendable (Result<T?, any Error>) -> Void) -> Void
+    ) async throws -> T? {
+        try await withCheckedThrowingContinuation { continuation in
+            let state = OSAllocatedUnfairLock<CheckedContinuation<T?, any Error>?>(initialState: continuation)
+            let finish: @Sendable (Result<T?, any Error>) -> Void = { result in
+                let pending = state.withLock { current -> CheckedContinuation<T?, any Error>? in
+                    defer { current = nil }
+                    return current
+                }
+                pending?.resume(with: result)
+            }
+            let timer = Task {
+                do {
+                    try await Task.sleep(for: .seconds(seconds))
+                } catch {
+                    return
+                }
+                finish(.success(nil))
+            }
+            start { result in
+                timer.cancel()
+                finish(result)
+            }
+        }
+    }
 }

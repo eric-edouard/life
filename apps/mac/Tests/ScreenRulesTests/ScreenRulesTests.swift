@@ -393,4 +393,19 @@ struct ScreenPhoneDisplayTests {
         #expect(slow == nil)
         #expect(elapsed < 0.5)
     }
+
+    @Test func callbackDeadlineRecoversFromDroppedCompletionHandler() async throws {
+        // Immediate completion returns its value.
+        let fast: String? = try await ScreenDeadline.callback(seconds: 1.0) { finish in
+            finish(.success("captured"))
+        }
+        #expect(fast == "captured")
+
+        // A dropped completion block (never invoked) resolves to nil at the deadline without leaking a continuation.
+        let started = ProcessInfo.processInfo.systemUptime
+        let dropped: String? = try await ScreenDeadline.callback(seconds: 0.05) { _ in }
+        let elapsed = ProcessInfo.processInfo.systemUptime - started
+        #expect(dropped == nil)
+        #expect(elapsed < 0.5)
+    }
 }
