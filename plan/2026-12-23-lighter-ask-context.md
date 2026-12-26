@@ -96,4 +96,4 @@ what was told across a restart of Life (it costs one whole page).
 - [x] Plan reviewed · R1 (reshape on six points, all adopted; the PR reviews cover them)
 - [x] Unused tools gone, short status read · P1
 - [x] Dropped (#5296 closed): owner's page keeps its lines, told as changes · P2
-- [ ] Measured live · L1
+- [x] Measured live · L1 (26 Dec after #5690: across 52 main-session asks and 12 Mac app swaps, owner_situation 4 whole / 14 delta / 34 absent, running_matters 4 whole / 2 delta / 46 absent, latest_messages 4 whole / 9 delta / 39 absent; all 4 whole sends matched real compactions, 0 swap-induced resends, 0 main.told log errors; main-told.json holds ids and fingerprints only)
