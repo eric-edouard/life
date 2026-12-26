@@ -719,18 +719,19 @@ export const HANDED_KINDS = [
 /** ... and `project`, a retired one-off project's handed work (#2443), still read from older rows. */
 export type HandedKind = (typeof HANDED_KINDS)[number] | "project";
 
-/** Plain outcome line shown on a handed-work row once his Undo stopped it. */
-export const stoppedOutcomeOf = (kind: HandedKind): string => {
-  switch (kind) {
-    case "booking":
-      return "Stopped, nothing booked";
-    case "reply":
-    case "redraft":
-      return "Stopped, nothing sent";
-    default:
-      return "Stopped";
-  }
+const STOPPED_OUTCOME: Record<HandedKind, string> = {
+  booking: "Stopped, nothing booked",
+  lookup: "Stopped",
+  other: "Stopped",
+  project: "Stopped",
+  redraft: "Stopped, nothing sent",
+  reply: "Stopped, nothing sent",
+  research: "Stopped",
 };
+
+/** Plain outcome line shown on a handed-work row once his Undo stopped it. */
+export const stoppedOutcomeOf = (kind: HandedKind): string =>
+  STOPPED_OUTCOME[kind];
 
 /** His Undo on one handed work row: its thread entry and kind. */
 export const HandedStop = z.strictObject({

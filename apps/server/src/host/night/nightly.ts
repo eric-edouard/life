@@ -459,8 +459,9 @@ export async function runNight(
   let spending: Awaited<ReturnType<typeof spent>>["spending"];
   let failure: ReturnType<typeof steps.failed> | undefined;
   try {
+    const closed = closedDays(window, day);
     const stepCtx: Parameters<typeof runNightProcessing>[1] = {
-      closedDays: closedDays(window, day),
+      closedDays: closed,
       mayEnrich: () =>
         spareQuota().then(
           () => true,
@@ -482,7 +483,7 @@ export async function runNight(
     const archive = await archiveLine(since);
     steps.at = "commit";
     await commitMemory(["memory", "truth"], `Memory: ${day}`);
-    for (const closedDay of stepCtx.closedDays) {
+    for (const closedDay of closed) {
       void notifyPluginEvent({
         at: now.toISOString(),
         entityId: closedDay,

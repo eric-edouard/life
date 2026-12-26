@@ -542,10 +542,13 @@ it("handed work carries a readable title and explicit wait details even without 
       }),
     ]
   );
-  const stoppedRaw = (await readLifeConversation()) as {
-    items: Array<{ handed: Array<Record<string, unknown>> }>;
-  };
-  expect(stoppedRaw.items[0]?.handed[0]).toMatchObject({
+  const stoppedRaw = await fullPage();
+  const stoppedItem = stoppedRaw.items[0];
+  expect(
+    stoppedItem !== undefined && "handed" in stoppedItem
+      ? stoppedItem.handed[0]
+      : undefined
+  ).toMatchObject({
     activity: "stopped",
     kind: "booking",
     outcome: "Stopped, nothing booked",

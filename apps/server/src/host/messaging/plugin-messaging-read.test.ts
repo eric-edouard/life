@@ -18,7 +18,10 @@ function msg(
 ): ChatMessage {
   return {
     at,
+    call: null,
+    chat: "c-test",
     deleted: null,
+    delivery: null,
     edited: null,
     files: [],
     fromMe: false,
@@ -29,6 +32,7 @@ function msg(
     replyTo: null,
     sender: "sender-alpha@test.invalid",
     senderName: "SenderAlpha",
+    sticker: null,
     text,
     ...overrides,
   };
@@ -60,6 +64,7 @@ function makeFold(
         chat: item.chat,
         isGroup: item.isGroup === true,
         last: newest,
+        lastIncoming: null,
         members:
           item.isGroup === true
             ? ["sender-alpha@test.invalid", "sender-beta@test.invalid"]
@@ -67,7 +72,7 @@ function makeFold(
         name: item.name,
         reactionsToHim: [],
       },
-      through: null,
+      through: undefined,
       unread: 0,
       unreadFrom: "network",
     });
@@ -122,7 +127,7 @@ function makeFold(
       toRead: new Map(),
       touched: new Set(),
     },
-    handlePictures: new Map(),
+    handlePictures: {},
     hidden: NO_HIDDEN,
     marks,
     matters: {},
@@ -131,7 +136,7 @@ function makeFold(
     people: {
       canon: (ref) => ref,
       isGuess: () => false,
-      partyOf: (ref) => ({ id: ref, kind: "person", name: ref }),
+      partyOf: (ref) => ({ kind: "person", name: ref, ref }),
       resolve: (handle) => {
         if (handle === "sender-alpha@test.invalid") return "person:test-alpha";
         if (handle === "sender-beta@test.invalid") return "person:test-beta";
@@ -139,7 +144,7 @@ function makeFold(
       },
       truth: { people: [] },
     },
-    pictures: new Map(),
+    pictures: {},
     reach: new Map(),
     sentBy: new Map(),
     sources,

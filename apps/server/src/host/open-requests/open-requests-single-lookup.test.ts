@@ -58,7 +58,7 @@ test("readOpenRequestForOwner looks up a single submitted request directly witho
   }
 });
 
-test("deliveredAtOf and settleStoredRequests memoize unchanged snapshots across repeated asks (#2419)", () => {
+test("deliveredAtOf and settleStoredRequests memoize unchanged snapshots across repeated asks (#2419)", async () => {
   const now = new Date("2026-12-25T12:00:00.000Z");
   const card = {
     agent: "agt_memo_test",
@@ -85,7 +85,7 @@ test("deliveredAtOf and settleStoredRequests memoize unchanged snapshots across 
   expect(settled2).toBe(settled1);
 
   // Appending a deletion to CORRECTIONS invalidates the memoized snapshot.
-  recordCorrection({
+  await recordCorrection({
     kind: "deleted",
     refs: ["matter_0000000a0b01"],
     said: "delete matter_0000000a0b01",

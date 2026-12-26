@@ -1536,9 +1536,7 @@ describe("V10 Hide in Life — storage, identity folding, chat/group/person/matt
     const opened = await page({ person: "person:northwind" }, true);
     expect(opened.messages.map((m) => m.id)).toEqual(["msg:telegram|t1"]);
     expect(
-      "merged" in opened.chat
-        ? (opened.chat.merged?.map((m) => m.ref) ?? [])
-        : []
+      "merged" in opened.chat ? opened.chat.merged.map((m) => m.ref) : []
     ).toEqual(["chat:telegram|tg_normal"]);
 
     // With includeHidden: true, independently hidden WA chat is also shown.

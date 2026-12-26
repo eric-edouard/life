@@ -14,7 +14,7 @@ const makeChannel = (
   hasPoint: false,
   isBusy: false,
   quantities: [],
-  read: async () => [],
+  read: () => Promise.resolve([]),
   ...overrides,
 });
 

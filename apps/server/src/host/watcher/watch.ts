@@ -368,7 +368,12 @@ export async function watch(
   await convertInstructionsAtStart();
   mintReportingConsents();
   reportInstallActiveIfDue();
-  setInterval(() => reportInstallActiveIfDue(), 60 * 60 * 1000).unref();
+  setInterval(
+    () => {
+      reportInstallActiveIfDue();
+    },
+    60 * 60 * 1000
+  ).unref();
   if (!isMeasuredCopy()) {
     installCodex("startup").catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "watch.codex" })
@@ -383,7 +388,11 @@ export async function watch(
   personNow.start();
   personPortraits.start();
   const timers = [
-    ...WATCH_JOBS.map((job) => setInterval(job.run, job.every)),
+    ...WATCH_JOBS.map((job) =>
+      setInterval(() => {
+        void job.run();
+      }, job.every)
+    ),
     setInterval(personNow.start, personNow.every),
     setInterval(personPortraits.start, personPortraits.every),
   ];

@@ -7,6 +7,7 @@ import { reportToDeveloper } from "../../core/developer-reporting";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isAgentServiceOn, isBackupOn, settings } from "../../core/settings";
 import { hasPairedPhone } from "../connector/oauth-store";
+import { hostPlatform } from "../platform/host-platform";
 
 const STAMP_FILE = "install-active.day";
 const GB = 1024 * 1024 * 1024;
@@ -17,7 +18,7 @@ function archOf(): "arm64" | "x64" | "other" {
 }
 
 function osMajorOf(): string {
-  const prefix = process.platform === "win32" ? "win" : "mac";
+  const prefix = hostPlatform.resticPlatform === "win32" ? "win" : "mac";
   const major = release().split(".")[0] ?? "0";
   const safe = /^[0-9]{1,4}$/u.test(major) ? major : "0";
   return `${prefix}_${safe}`;
