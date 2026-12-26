@@ -38,26 +38,24 @@ beforeEach(async () => {
   rmSync(CORRECTIONS, { force: true });
   listed = spyOn(
     await import("../../memory/needs-owner/owner-request-model"),
-    "readRequestsForOwner"
-  ).mockImplementation(
-    async () =>
-      await Promise.all(
-        agentQuestionsNow()
-          .filter((d) => d.state === "open")
-          .map(
-            async (d) =>
-              ({
-                about: [],
-                cardVersion: await versionNow(d.id),
-                deadline: d.deadline,
-                group: "agent question",
-                matter: null,
-                pushId: "",
-                ref: d.id,
-              }) as unknown as OpenRequestForOwner
-          )
-      )
-  );
+    "readSingleOpenRequestForOwner"
+  ).mockImplementation(async (ref) => {
+    const found = agentQuestionsNow().find(
+      (d) => d.state === "open" && d.id === ref
+    );
+    if (!found) {
+      return undefined;
+    }
+    return {
+      about: [],
+      cardVersion: await versionNow(found.id),
+      deadline: found.deadline,
+      group: "agent question",
+      matter: null,
+      pushId: "",
+      ref: found.id,
+    } as unknown as OpenRequestForOwner;
+  });
 });
 afterEach(() => {
   listed.mockRestore();
