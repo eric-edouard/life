@@ -743,11 +743,15 @@ public final class Setup {
         case .permissions: return isPermissionsCompleted || supervisor.info?.started == true
         case .computerScreen:
             if supervisor.info?.started == true { return !hasMissingScreenPermission }
-            return isPermissionsCompleted && permissionState(.screenRecording) != .checking
+            // Only skip fresh-install Screen step if Screen Recording was actually requested on Permissions and left off.
+            return isPermissionsCompleted && isPermissionNeededForFeatures(.screenRecording)
+                && permissionState(.screenRecording) != .checking
                 && !permissionState(.screenRecording).isOn
         case .unlock:
             if supervisor.info?.started == true { return !hasMissingUnlockPermission }
-            return isPermissionsCompleted && permissionState(.accessibility) != .checking
+            // Only skip fresh-install Unlock step if Accessibility was actually requested on Permissions and left off.
+            return isPermissionsCompleted && isPermissionNeededForFeatures(.accessibility)
+                && permissionState(.accessibility) != .checking
                 && !permissionState(.accessibility).isOn
         case .you: return supervisor.info?.started == true
         case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working

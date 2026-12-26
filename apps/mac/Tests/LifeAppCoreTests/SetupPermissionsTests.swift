@@ -227,6 +227,21 @@ internal struct SetupPermissionsTests {
         #expect(h.asked.isEmpty)
     }
 
+    @Test("Fresh install with empty settings and all grants off still visits Screen and Unlock after Permissions")
+    func freshInstallDoesNotSkipScreenOrUnlock() async throws {
+        let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        #expect(!h.setup.isPermissionNeededForFeatures(.screenRecording))
+        #expect(!h.setup.isPermissionNeededForFeatures(.accessibility))
+
+        h.setup.completePermissions()
+        #expect(h.setup.step == .computerScreen)
+        h.setup.advance(from: .computerScreen)
+        #expect(h.setup.step == .unlock)
+    }
+
     @Test("Settings mode titles 'Permissions', names exact gaps, and Done closes the window")
     func settingsModeHonestGapsAndDone() async throws {
         let h = try Harness(

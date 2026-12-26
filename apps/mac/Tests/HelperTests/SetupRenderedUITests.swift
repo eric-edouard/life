@@ -670,7 +670,11 @@ internal struct SetupRenderedUITests {
         let info: Info = try RenderedSetupHarness.makeInfo(started: false, paired: false, fullDiskAccess: false)
         let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
         defer { supervisor.stop() }
-        let host: SetupHost = RenderedSetupHarness.makeHost(defaults: defaults) { _, _ in (0, "{}", "") }
+        let enabledSettings =
+            #"{"sources":["calendar","imessage"],"host":{"screenOnPhone":true},"voice":{"listensToCalls":true}}"#
+        let host: SetupHost = RenderedSetupHarness.makeHost(defaults: defaults) { args, _ in
+            args == ["settings"] ? (0, enabledSettings, "") : (0, "{}", "")
+        }
         let setup: Setup = .init(supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { false } })
         defer { setup.pause() }
         await setup.refresh()
