@@ -5,7 +5,6 @@ import type {
   IntegrationAppearance,
   IntegrationTerms,
 } from "../../wire/integration";
-import type { SatellitePhotoItem } from "../photos/satellite-photos";
 import type { MessagingReads, SendPath } from "./chat-contract";
 import type {
   ChatOpenFacts,
@@ -209,6 +208,34 @@ export interface PaymentSlipCandidate {
   at: string;
   path: string;
   savedBy?: string;
+}
+
+/** Strict photo-only payload accepted from a paired satellite (`Descriptor.photos`). */
+export interface SatellitePhotoItem {
+  address?: string;
+  at: string;
+  caption?: string;
+  cloudGuid?: string;
+  description?: {
+    cloudGuid?: string;
+    fingerprint?: string;
+    model: string;
+    prompt?: string;
+    text: string;
+  };
+  favorite: boolean;
+  fingerprint?: string;
+  hasOffset: boolean;
+  isVideo: boolean;
+  lat?: number;
+  lon?: number;
+  ocr: string[];
+  offsetSeconds?: number;
+  pictured: { handle?: string; name: string }[];
+  place?: string;
+  scenes: string[];
+  uuid: string;
+  zone?: string;
 }
 
 /** On-demand file-byte reader for source-managed files (`mail` .emlx parts, `gmail` raw attachments). */

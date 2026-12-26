@@ -8,13 +8,15 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { openReadOnly, openWritable } from "../../core/sqlite";
 import type { Photo, SourceEvent } from "../../records/source";
 import { addressBeyond, ocrText } from "../shared/activity-text";
-import type { Holding, Newest } from "../shared/contract";
+import type { Holding, Newest, SatellitePhotoItem } from "../shared/contract";
 import type { Description, PhotoIdentity } from "./photos-descriptions";
 import {
   DESCRIPTIONS,
   PHOTO_DESCRIPTION_PROMPT,
   readDescriptions,
 } from "./photos-descriptions";
+
+export type { SatellitePhotoItem } from "../shared/contract";
 
 // Satellite-pushed Photos store (`LIFE_STATE_DIR/memory/satellite-photos.sqlite`): holds normalized photo metadata
 // pushed from a paired secondary Mac when `photos.source === "satellite"`, plus a `dirty_days` queue for bounded
@@ -48,7 +50,7 @@ const SatellitePhotoDescription = z
   .strict();
 
 /** Strict photo-only payload accepted from a paired satellite (never raw `SourceEvent` JSON or image bytes). */
-export const SatellitePhotoItem = z
+const SatellitePhotoItemSchema = z
   .object({
     address: z.string().max(500).optional(),
     at: z.iso.datetime({ offset: true }),
@@ -98,8 +100,6 @@ export const SatellitePhotoItem = z
     return true;
   }, "description identity must match photo identity");
 
-export type SatellitePhotoItem = z.infer<typeof SatellitePhotoItem>;
-
 export const SatellitePhotosBatch = z
   .object({
     removals: z
@@ -107,14 +107,14 @@ export const SatellitePhotosBatch = z
       .max(MAX_SATELLITE_PHOTO_REMOVALS)
       .default([]),
     upserts: z
-      .array(SatellitePhotoItem)
+      .array(SatellitePhotoItemSchema)
       .max(MAX_SATELLITE_PHOTO_UPSERTS)
       .default([]),
   })
   .strict();
 export type SatellitePhotosBatch = z.infer<typeof SatellitePhotosBatch>;
 
-const SCHEMA = `
+const SATELLITE_PHOTOS_SCHEMA = `
   create table if not exists photos (
     uuid text primary key,
     at text not null,
@@ -232,7 +232,7 @@ export function upsertSatellitePhotos(
   mkdirSync(dirname(path), { recursive: true });
   const db = openWritable(path, 30_000);
   try {
-    db.run(SCHEMA);
+    db.run(SATELLITE_PHOTOS_SCHEMA);
     const selectPrev = db.query<{ at: string }, [string]>(
       "select at from photos where uuid = ?"
     );
@@ -350,7 +350,7 @@ export function readSatellitePhotoEvents(
     return [];
   }
   const items = rows.map((r) =>
-    SatellitePhotoItem.parse(JSON.parse(r.payload_json))
+    SatellitePhotoItemSchema.parse(JSON.parse(r.payload_json))
   );
   const identities = new Map<string, PhotoIdentity>(
     items.map((item) => [
@@ -481,7 +481,7 @@ export function clearDirtyPhotoDaysIfUnchanged(
   }
   const db = openWritable(path, 30_000);
   try {
-    db.run(SCHEMA);
+    db.run(SATELLITE_PHOTOS_SCHEMA);
     const del = db.query(
       "delete from dirty_days where day = ? and generation = ?"
     );
@@ -508,7 +508,7 @@ export function clearDirtyPhotoDays(
   }
   const db = openWritable(path, 30_000);
   try {
-    db.run(SCHEMA);
+    db.run(SATELLITE_PHOTOS_SCHEMA);
     const del = db.query("delete from dirty_days where day = ?");
     db.transaction(() => {
       for (const day of days) {
