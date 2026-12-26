@@ -1,4 +1,5 @@
 import AVFoundation
+import AlarmKit
 import Intents
 import LifeNavigation
 import LifeOnboarding
@@ -64,6 +65,12 @@ extension PermissionsStore {
             case .denied, .restricted: .off
             default: .notAsked
             }
+        case .alarms:
+            switch AlarmManager.shared.authorizationState {
+            case .authorized: .allowed
+            case .denied: .off
+            default: .notAsked
+            }
         }
     }
 
@@ -73,7 +80,7 @@ extension PermissionsStore {
         case .microphone: .microphone
         case .location: .location
         case .health: .appleHealth
-        case .bluetooth, .camera, .focus: nil
+        case .bluetooth, .camera, .focus, .alarms: nil
         }
     }
 }
@@ -219,6 +226,7 @@ extension PhonePermission {
         case .camera: .camera
         case .health: .heart
         case .focus: .moon
+        case .alarms: .bell
         }
     }
 }
