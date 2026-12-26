@@ -36,7 +36,7 @@ start_lane() { launchctl kickstart gui/$UID/$LABEL >/dev/null 2>&1 || print "The
 # it prints the started thread. Without an executable launcher there, a failure only mails.
 : ${LIFE_RELEASE_AGENT:=$HOME/.local/state/life-local/promotion-agent.sh}
 [[ -x ${LIFE_RELEASE_AGENT%% *} ]] || LIFE_RELEASE_AGENT=
-mask() { child check bun "$REPO/scripts/gates/scrub-check.ts" --mask; }
+mask() { child check bun "$REPO/scripts/gates/mask-credentials.ts" --mask; }
 say() { print -r -- "$(date '+%F %T') $*" | mask >>$LOG; }
 # A failed command's output for the log and the repair brief (already masked): its first error lines, where a compile or
 # keychain error sits under a long tail, then its last 30 lines.
@@ -64,7 +64,7 @@ mail() { [[ -s $ST/mail-to ]] && (
   export HOME PATH
   export RESEND_API_KEY=$RESEND_PERSONAL_API_KEY
   resend emails send --from "Claude <alerts@send.ericedouard.com>" \
-  --to "$(<$ST/mail-to)" --subject "$(print -r -- "$1" | mask)" --text "$(print -r -- $2 | bun $REPO/scripts/gates/scrub-check.ts --mask)" >/dev/null 2>&1 ) || say "mail failed: $1" }
+  --to "$(<$ST/mail-to)" --subject "$(print -r -- "$1" | mask)" --text "$(print -r -- $2 | bun $REPO/scripts/gates/mask-credentials.ts --mask)" >/dev/null 2>&1 ) || say "mail failed: $1" }
 
 # A lane's LaunchAgent. One already loaded as written is left alone, and a running lane is never stopped: that could kill
 # a swap while no Life.app is in place.

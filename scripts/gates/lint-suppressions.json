@@ -11528,9 +11528,6 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 1
-    },
-    "typescript/strict-void-return": {
-      "count": 1
     }
   },
   "scripts/gates/settings-complete.test.ts": {
