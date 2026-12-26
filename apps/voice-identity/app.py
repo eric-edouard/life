@@ -1602,7 +1602,16 @@ class Server(ThreadingHTTPServer):
 
 
 def _trim_process_memory() -> None:
-    """Ask Windows to trim the working set after models unload; no-op elsewhere."""
+    """Ask the OS to reclaim freed heap pages after models unload."""
+    if sys.platform == "darwin":
+        try:
+            libsystem = ctypes.CDLL(None)
+            libsystem.malloc_zone_pressure_relief.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+            libsystem.malloc_zone_pressure_relief.restype = ctypes.c_size_t
+            libsystem.malloc_zone_pressure_relief(None, 0)
+        except Exception:
+            pass
+        return
     if sys.platform != "win32":
         return
     try:
