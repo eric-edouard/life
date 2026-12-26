@@ -82,7 +82,7 @@ jobs:
 
   publish:
     name: Attest, and add to the release
-    if: github.ref_type == 'tag' && (github.event_name != 'workflow_call' || inputs.publish)
+    if: github.ref_type == 'tag' && inputs.publish != false
     needs: [build, sign]
     permissions:
       contents: write

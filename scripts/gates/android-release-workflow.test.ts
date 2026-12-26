@@ -119,6 +119,13 @@ test("release.yml builds and signs Android in parallel with desktops without blo
         step.uses?.startsWith("actions/attest-build-provenance@") === true
     )
   ).toBe(true);
+  const androidYml = await Bun.file(
+    join(import.meta.dir, "../../.github/workflows/android-release.yml")
+  ).text();
+  expect(androidYml).toContain(
+    "if: github.ref_type == 'tag' && inputs.publish != false"
+  );
+  expect(androidYml).not.toContain("github.event_name != 'workflow_call'");
   expect(
     publishSteps.some(
       (step) =>
