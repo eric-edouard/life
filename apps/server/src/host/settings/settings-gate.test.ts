@@ -837,7 +837,7 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
 test("list and calendar access are checked independently on both hosts, only on a targeted read", async () => {
   const google = spyOn(await import("../../core/gog"), "gogJson");
   const apple = spyOn(
-    (await import("../../todo-list/remctl")).reminders,
+    (await import("../../todo-list/apple-reminders")).reminders,
     "lists"
   ).mockRejectedValue(new Error("access denied"));
   const caption = async (key: string, windows: boolean) =>

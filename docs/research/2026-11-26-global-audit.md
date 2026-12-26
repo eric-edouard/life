@@ -71,7 +71,7 @@ appears nowhere. If research on those two exists, it is not in the repo, so noth
   fixes landed the same day (#1437 the desk would not start, #1440 a stop ask was dropped, #1448 turns cut by a
   restart).
 - **Background noise is high and normal.** Today's log has about 400 error lines: the to-do list backend refusing
-  (`remctl ... host_signature_invalid`, 49 lines), the pendant server not found by name (`ENOTFOUND` and 502/530, 45
+  (legacy external Reminders helper signature errors, 49 lines), the pendant server not found by name (`ENOTFOUND` and 502/530, 45
   lines: Life reaches the voice server on the same Mac through its public address), voice-naming queue timeouts (35),
   `gh` not answering (25). Rule 2 of `product.md` says silence must be trustworthy; with this much noise nobody can
   tell a real failure from the usual ones.

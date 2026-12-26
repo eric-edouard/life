@@ -864,7 +864,7 @@ export interface HelpersRead {
   todoList?: { helper?: string; state: "broken" | "off" | "ok" | "unknown" };
 }
 
-/** Nodes for enabled local helpers (`remctl`, `money`) only when broken or unchecked: never blames permissions. */
+/** Nodes for enabled local helpers (`money`, to-do list) only when broken or unchecked: never blames permissions. */
 export function helperNodesOf(r: HelpersRead): OverviewNode[] {
   const nodes: OverviewNode[] = [];
   if (

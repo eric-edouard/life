@@ -11,7 +11,7 @@ a messaging layer and a second host. Measured on `main` at ebcb851; each step be
 The contracts from the modules rework hold (sources, outputs, providers, the actions backend, the platform), but the
 folders do not say what depends on what, and nothing stops a file reaching across:
 
-- **Ten import cycles**: the actions backend with its backends (`act` ↔ `backend` ↔ `remctl`, `google`), and the
+- **Ten import cycles**: the actions backend with its backends (`act` ↔ `backend` ↔ `reminders`, `google`), and the
   source registry with its readers (`sources/index` ↔ `agent`, `archived`, `assistants`, `git`, `imessage`, `mail`).
 - **The memory reaches up into the host**: `memory/nightly` imports the archive, the backup, events, tasks and the
   actions backend; `memory/history` imports the archive; `memory/search` imports events and tasks.

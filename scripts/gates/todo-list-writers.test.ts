@@ -45,7 +45,7 @@ const READING_EXPORTS = [
   "watchedTodoListFiles",
 ];
 /** The backends' own modules. */
-const IMPLEMENTATIONS = /\/(?:google|remctl)$/u;
+const IMPLEMENTATIONS = /\/(?:google|apple-reminders)$/u;
 
 const isMember = (node: SyntaxNode) =>
   node.type === "MemberExpression" || node.type === "OptionalMemberExpression";
@@ -354,7 +354,7 @@ test("a new export that can write is one of them, whatever its name and shape", 
       "export const listFor = async () => on ? backend() : undefined;",
     ],
     ["listFor", "export const listFor = reminders;"],
-    ["apple", 'export { reminders as apple } from "./remctl";'],
+    ["apple", 'export { reminders as apple } from "./apple-reminders";'],
     ["*", 'export * from "./google";'],
     ["tick", "export const tick = (id: string) => backend().done(id);"],
     ["tick", "export const tick = (id: string) => backend()['done'](id);"],

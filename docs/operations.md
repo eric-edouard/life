@@ -317,19 +317,19 @@ bun life memory rebuild-derived [--only index|passages|vectors|exchange-counts|m
   newest first) with a local model: Qwen3.5-9B under llama.cpp, started for the pass and stopped after, downloaded once to `MACHINE_DIR/models`
   (pinned sizes and hashes, `core/pinned.ts`). Progress is the photos source card (Described n of m, No image, Last failure) and the log kind `photos.describe`.
 - Every hour (and at start) it keeps the person pictures (`memory/people/person-pictures.ts`): the pictures each person shows, his Contacts' first, then each ready source's with `pictures` in `SOURCES`' order (Messages' shared photos, the bridges' avatars), placed through `who.ts` (a card by `requestOwnerOf`). Each kept once as a 216 px JPEG (72 pt at 3x), `MACHINE_DIR/person-pictures/<id>.jpg`, its id the original bytes' digest; each group chat's own picture (a chat picture: a bridge's group portal avatar, WhatsApp's `ZWAPROFILEPICTUREITEM` file, a Messages group's `groupPhotoGuid` attachment) and each picture no handle places (a handle picture, by its source then each of its handles) the same way; the index `MACHINE_DIR/person-pictures.json` (`{ built, people: { "person:x": [{ source, id }] }, chats: { "chat:<source>|<key>": id }, handles: { "<source>": { "<handle>": id } } }`) replaced whole; when a reader can't read (access denied, a bridge's database gone), its people's, its chats' and its handles' entries carry over. Never the night's; per Mac, so never exported or backed up (rebuilt within the hour).
-- The gateway's startup line `actions: remctl ready` (in its log) is the check that the service can reach remctl.
+- The gateway's startup line `actions: ready` (in its log) is the check that the service can reach the configured to-do list backend.
 
 **Offline means delayed, never lost.** The Mac is the host. The voice server cursor is gap-free, hearing reaches back a
 week (`RECENT_MS`; skipped turns are logged) and delivery waits for a good poll, so nothing alerts on an outage.
 Reachability rests on the Mac being kept awake. Reconsider a server only on a measured loss (an ask lost, or acted on
 late with harm), or spoken asks above about one a day for a month.
 
-## remctl and Reminders quirks
+## Apple Reminders quirks
 
-- `bun life change-todo-item --check` says whether remctl can act now (read-only).
-- remctl works through its signed Capability Host, only by absolute path (`~/bin/remctl`).
+- `bun life change-todo-item --check` says whether Reminders can act now (read-only).
+- Reminders reads Apple Reminders' local SQLite store directly and writes through Life.app's bundled `life-eventkit reminders` helper (sharing Life.app's TCC grant).
 - A read right after a write lags about 2 s.
-- A list can auto-categorize (`list-info` shows `shouldAutoCategorizeItems`; remctl cannot turn it off), so a new
+- A list can auto-categorize, so a new
   reminder is re-sorted after it exists: `changeTodoItem` re-assigns the asked section 3 s after an add.
 
 ## Model engines

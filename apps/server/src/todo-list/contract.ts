@@ -23,7 +23,7 @@ export interface List {
   title: string;
 }
 
-/** An item as every backend gives it (remctl's `show`; a Google task, normalised). Ids are strings. */
+/** An item as every backend gives it (Apple Reminders; a Google task, normalised). Ids are strings. */
 export interface TodoItem {
   allDay?: boolean;
   completed: boolean;
@@ -107,7 +107,7 @@ export const Change = z.object({
   notes: z.string().max(2000).nullish(),
   priority: z.enum(["high", "medium", "low"]).optional(),
   prompt: z.string().max(1500).optional(),
-  // remctl's syntax: "daily", "weekly mon,wed", "monthly 6", "monthly last-fri", "daily x2"; "clear" stops it; its JSON
+  // Recurrence syntax: "daily", "weekly mon,wed", "monthly 6", "monthly last-fri", "daily x2"; "clear" stops it; its JSON
   // form ends: {"frequency":"daily","interval":1,"end":"2026-10-23T23:59"}. Needs a due date.
   recurrence: z.string().max(200).optional(),
   section: z.string().optional(),

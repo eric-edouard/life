@@ -66,8 +66,12 @@ let package = Package(
         .testTarget(
             name: "LifeAppCoreTests", dependencies: ["LifeAppCore"], path: "Tests/LifeAppCoreTests",
             swiftSettings: kSettings),
+        // Minimal dlopen bridge for the six private ReminderKit operations EventKit does not expose.
+        .target(name: "LifeReminderKit", path: "Sources/LifeReminderKit"),
         // A one-shot command on the main actor; EventKit's and the access prompts' async APIs are awaited in turn.
-        .executableTarget(name: "LifeEventKit", path: "Sources/LifeEventKit", swiftSettings: kSettings),
+        .executableTarget(
+            name: "LifeEventKit", dependencies: ["LifeReminderKit"], path: "Sources/LifeEventKit",
+            swiftSettings: kSettings),
         // The owner's calls on this computer, for memory: run by Life's server once he turns listening on, and its rules.
         .target(name: "ListenRules", path: "Sources/ListenRules", swiftSettings: kSettings),
         .executableTarget(

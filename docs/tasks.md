@@ -55,11 +55,11 @@ When a default runtime is set, a worker waits for its configured runtime, model 
 ## Actions: one backend
 
 - **Life's code acts in one place only, on the owner's clear request in a Claude session or a chat: his items in one
-  actions backend per install**, Apple Reminders (remctl) or Google Tasks (`gog`): add, edit, done, undone, remove,
+  actions backend per install**, Apple Reminders or Google Tasks (`gog`): add, edit, done, undone, remove,
   restore, through `changeTodoItem` (`apps/server/src/host/acts/change-todo-item.ts`). `changeTodoItem` is the only code that decides an action. It records its intent
   before each write and its outcome after.
 - When the owner asks for a to-do item change, use `bun life change-todo-item '<json>'` (kinds, fields and `said`: `Change` in
-  `apps/server/src/todo-list/contract.ts`), never `remctl` or `gog` directly: it logs what changed, from what, and why.
+  `apps/server/src/todo-list/contract.ts`), never Apple Reminders or `gog` directly: it logs what changed, from what, and why.
 - `changeTodoItem` refuses an add whose title an open item has (`duplicateOf`), for every caller. Google Tasks refuses timed due dates. "Remind me" alone never becomes an item: it is a reminder of Life's own ([product](product.md#a-reminder-he-asked-for)). Apple Reminders requests an alarm at a new timed due date in the Mac’s zone.
   Readback can confirm the due date and alarm count. Existing alarms can have their own times. Delivery is unknown.
 - **One contract, `TodoListBackend`** (`apps/server/src/todo-list/contract.ts`): his lists (not groups) and whether one is shared, a
@@ -85,10 +85,8 @@ When a default runtime is set, a worker waits for its configured runtime, model 
   rest of Life runs the same. The read-back and the auto-add permission exist only while
   it is on. Settings reads pick up file changes; values captured when modules load still need a service restart. The connector's
   tools keep their names and arguments whatever the backend.
-- Reminders goes through `remctl` (github.com/viticci/remctl, MIT), at `~/bin/remctl` where its own installer puts it
-  (Life.app no longer installs it). Google Tasks goes through `gog tasks … --json` as the setting's account. Their
-  answers as Life reads them are `apps/server/src/todo-list/remctl.json` (recorded; re-check them when remctl changes) and
-  `apps/server/src/todo-list/gog.json` (written from the Tasks API's resources, never run against an account). Without a backend
+- Reminders reads Apple Reminders' local SQLite store (`apps/server/src/todo-list/apple-reminders-store.ts`) and writes through Life.app's bundled `life-eventkit reminders` helper (inheriting Life.app's TCC permissions). Google Tasks goes through `gog tasks … --json` as the setting's account. Google's
+  answers as Life reads them are `apps/server/src/todo-list/gog.json` (written from the Tasks API's resources, never run against an account). Without a backend
   Life still works from the ledger.
 - Nothing Life hears or reads makes it act by itself.
 

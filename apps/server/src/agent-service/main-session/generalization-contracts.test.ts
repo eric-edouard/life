@@ -26,7 +26,7 @@ import { Observation } from "../../records/observation";
 import { Unit } from "../../records/unit";
 import { buildIndex } from "../../test-data/build-index";
 import { madeBy, unit, verdict } from "../../test-data/record-fixtures";
-import { reminders } from "../../todo-list/remctl";
+import { reminders } from "../../todo-list/apple-reminders";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import {
   register,

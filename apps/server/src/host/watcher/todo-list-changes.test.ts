@@ -329,7 +329,7 @@ test("Reminders' read lag: just after Life's write, the old value read back is n
 test("a partial write (a step failed after a move) settles nothing: what Reminders shows is still Life's", (): void => {
   const partial = wrote({ list: "Work", title: "Call" }, "ok", {
     before: { id: 12 },
-    error: "partial: remctl edit: timeout",
+    error: "partial: reminders update: timeout",
     target: "reminder:99",
   });
   expect(

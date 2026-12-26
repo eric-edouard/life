@@ -270,23 +270,6 @@ extension SetupHost {
             for id in PermissionID.quick { states[id] = .fail }
         }
 
-        // Confirm remctl's separate signed host access when installed so Reminders never lies green.
-        if states[.reminders] == .on {
-            let remctlURL = FileManager.default.homeDirectoryForCurrentUser.appending(path: "bin/remctl")
-            if FileManager.default.isExecutableFile(atPath: remctlURL.path) {
-                var env = Helper.toolEnvironment
-                env["NO_COLOR"] = "1"
-                env["REMCTL_SKIP_ONBOARD"] = "1"
-                let check = await Helper.run(executable: remctlURL, ["lists", "--json"], environment: env)
-                if check.code != 0 {
-                    let lower = check.err.lowercased()
-                    states[.reminders] =
-                        (lower.contains("denied") || lower.contains("not authorized")
-                            || lower.contains("permission") || lower.contains("tcc")) ? .denied : .fail
-                }
-            }
-        }
-
         // Check whether Apple Mail's local store exists when Full Disk Access is on (not a permission gap).
         var mailNeverOpened = false
         if states[.fullDiskAccess] == .on {

@@ -9,7 +9,8 @@ the list can do. A file uses only the files above it.
 | --- | --- |
 | `contract.ts` | What a list app must be able to do, and what it may also do, like timed alarms. |
 | `todo-items-from-ledger.ts` | The items as Life's own record tells them, with no list app at all. |
-| `remctl.ts` | Apple Reminders. |
+| `apple-reminders.ts` | Apple Reminders (writes via `life-eventkit reminders`, reads via `apple-reminders-store.ts`). |
+| `apple-reminders-store.ts` | Read-only SQLite access to Apple Reminders' local store. |
 | `google.ts` | Google Tasks. |
 | `backend.ts` | Picks the owner's list app, reads it, and makes a change once it is decided. |
 

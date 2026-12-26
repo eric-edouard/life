@@ -60,7 +60,7 @@ import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { action, madeBy } from "../../test-data/record-fixtures";
 import { seedMatterEvents } from "../../test-data/test-matters";
-import { reminders } from "../../todo-list/remctl";
+import { reminders } from "../../todo-list/apple-reminders";
 import { deletionThreadReads } from "../life-thread/life-thread";
 import * as report from "../outputs/report";
 import { deleteFromMemoryAndTodoItems } from "./deletion-door";

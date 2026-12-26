@@ -423,7 +423,7 @@ test("backup: per-host verified timestamp never implies a pre-move backup from a
   });
 });
 
-test("helpers: missing remctl or money names the helper without blaming permissions, and ignores off/ok helpers", () => {
+test("helpers: missing helper names the helper without blaming permissions, and ignores off/ok helpers", () => {
   expect(
     helperNodesOf({
       payments: { state: "off" },
@@ -433,12 +433,12 @@ test("helpers: missing remctl or money names the helper without blaming permissi
 
   const broken = helperNodesOf({
     payments: { helper: "money", state: "broken" },
-    todoList: { helper: "remctl", state: "broken" },
+    todoList: { state: "broken" },
   });
   expect(broken.map(looks)).toEqual([
-    ["broken", "No remctl", null],
+    ["broken", "Stopped", null],
     ["broken", "No money", null],
   ]);
-  expect(broken[0]?.status).toContain("remctl");
+  expect(broken[0]?.status).toContain("to-do list helper");
   expect(broken[1]?.status).toContain("money");
 });

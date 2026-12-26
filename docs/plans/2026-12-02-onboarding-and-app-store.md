@@ -123,7 +123,7 @@ Six PR bundles, ordered by dependency and shared-file ownership. Strict paths (`
 
 1. **Expand `change_setting` (Ask Life, owner words as `said`) and Mac menu bar doors** so every remaining capability is reachable without editing `settings.json`:
    - Personal add-ons (`personal`: `aboutMe`, `relationships`, `personas`, `relationshipReads`, `histories`).
-   - Outputs: `pastCalendar` (Google or Apple EventKit), `todoList` switcher (Google Tasks vs Apple Reminders + `remctl` install), `appointmentsCalendar`, `voiceNaming`, `voiceGuessesShown`, `desk.handOut`, `reposFolder`, and `memoryLanguage`.
+   - Outputs: `pastCalendar` (Google or Apple EventKit), `todoList` switcher (Google Tasks vs Apple Reminders), `appointmentsCalendar`, `voiceNaming`, `voiceGuessesShown`, `desk.handOut`, `reposFolder`, and `memoryLanguage`.
    - Web search provider key (`webSearch`) for DeepSeek/`pi` users (prompted or offered when an agent needs web search and no key is set).
    - Backup recovery key re-show (behind Touch ID / local auth if closed before **I saved it**, `#1684`) and full Life **Export / Restore** doors (`#1679`).
 2. **Contextual Mac permissions beyond Full Disk Access.** Trigger `LifeEventKit` prompts (Contacts, Calendars, Reminders) and explain **Automation → Messages** when the user enables iMessage sending or Apple Calendar/Reminders.

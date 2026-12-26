@@ -12,7 +12,8 @@ const listedTest = test.skipIf(!process.env.LIFE_LISTED);
 
 const FROM = /\bfrom\s+"(\.{1,2}\/[^"]+)"/g;
 const SPEC = /\bfrom\s+"([^"]+)"/g;
-const REMCTL = /"bin",\s*"remctl"/;
+const REMINDERS_HELPER =
+  /\b(?:exec|execOk|spawn|spawnSync)\s*\(\s*\[[^\]\n]+,\s*"reminders"\s*\]/;
 const GOG = /"gog"/;
 const GH = /"gh"/;
 // A read's answer is parsed by `gogJson`, which runs `gogCall`: both name the kind first.
@@ -116,19 +117,21 @@ const running = (program: RegExp, among = texts()) =>
 
 // 2 Nov 2026: the agent boards wrote his Reminders beside `changeTodoItem`, so the minute pass read each of their items back as
 // his new to-do and the board added it again: 147 copies in 85 minutes. One writer: only `changeTodoItem` reaches a backend.
-test("only changeTodoItem writes his to-do list: it alone imports the backend, only the backend imports its implementations, and only they run remctl or gog tasks", () => {
+test("only changeTodoItem writes his to-do list: it alone imports the backend, only the backend imports its implementations, and only they run life-eventkit reminders or gog tasks", () => {
   // Every other export of it that can write: `todo-list-writers.test.ts`.
   expect(importers(["backend", "write"], "todo-list/backend")).toEqual([
     "apps/server/src/host/acts/change-todo-item.ts",
   ]);
   expect([
-    ...importers(["reminders"], "remctl"),
+    ...importers(["reminders"], "apple-reminders"),
     ...importers(["google"], "google"),
   ]).toEqual([
     "apps/server/src/todo-list/backend.ts",
     "apps/server/src/todo-list/backend.ts",
   ]);
-  expect(running(REMCTL)).toEqual(["apps/server/src/todo-list/remctl.ts"]);
+  expect(running(REMINDERS_HELPER)).toEqual([
+    "apps/server/src/todo-list/apple-reminders.ts",
+  ]);
   expect(running(GOG_TASKS)).toEqual(["apps/server/src/todo-list/google.ts"]);
   // His mail is sent only by Gmail through gog, in one file; the archive's copy reads it (`--readonly`) in another.
   expect(running(GOG_GMAIL).sort()).toEqual([
