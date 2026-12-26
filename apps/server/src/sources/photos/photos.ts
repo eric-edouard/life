@@ -12,7 +12,12 @@ import { readContactRecords } from "../contacts/contacts";
 import type { Plist } from "../formats/bplist";
 import { readKeyedArchive } from "../formats/bplist";
 import { addressBeyond, ocrText } from "../shared/activity-text";
-import type { Descriptor, Holding, Newest } from "../shared/contract";
+import type {
+  Descriptor,
+  Holding,
+  Newest,
+  SatellitePhotoItem,
+} from "../shared/contract";
 import type { Contact } from "../shared/normalize";
 import { fromAppleS, toAppleS } from "../shared/normalize";
 import type {
@@ -24,6 +29,7 @@ import {
   DESCRIPTIONS,
   PHOTO_DESCRIPTION_PROMPT,
   photoIdentityOf,
+  readDescriptionDetails,
   readDescriptions,
   readHandled,
   readIdentityMatches,
@@ -31,14 +37,13 @@ import {
   updateDescriptionIdentities,
   writeDescriptions,
 } from "./photos-descriptions";
-import type { SatellitePhotoItem } from "./satellite-photos";
 import {
   hasSatellitePhotosStore,
   readSatellitePhotoEvents,
   readSatellitePhotoHolding,
   readSatellitePhotoNewest,
   readSatellitePhotoOffsets,
-} from "./satellite-photos";
+} from "./photos-satellite";
 
 // His photos and videos from the Mac's Photos library, opened read-only. Never written, never copied: Photos keeps its own
 // history (Recently Deleted, iCloud), and no image, face or face print is read, only what Apple's analysis and he wrote
@@ -819,7 +824,7 @@ export function readLocalSatellitePhotoItems(
       rows.map((r) => r.uuid)
     );
     const identities = new Map(rows.map((r) => [r.uuid, photoIdentityOf(r)]));
-    const described = readDescriptions(
+    const described = readDescriptionDetails(
       rows.map((r) => r.uuid),
       descriptions,
       identities,
@@ -837,7 +842,7 @@ export function readLocalSatellitePhotoItems(
       ];
       const address = addressOf(r.address);
       const id = identities.get(r.uuid);
-      const descText = described.get(r.uuid);
+      const desc = described.get(r.uuid);
       const hasCoords = r.lat !== NO_COORDINATE && r.lon !== NO_COORDINATE;
       const isOwnCamera = r.importedBy === 1 || r.importedBy === 2;
       const offsetSeconds = r.offset ?? undefined;
@@ -848,7 +853,7 @@ export function readLocalSatellitePhotoItems(
           ? { caption: r.caption }
           : {}),
         ...(id?.cloudGuid !== undefined ? { cloudGuid: id.cloudGuid } : {}),
-        ...(descText !== undefined
+        ...(desc !== undefined
           ? {
               description: {
                 ...(id?.cloudGuid !== undefined
@@ -857,9 +862,9 @@ export function readLocalSatellitePhotoItems(
                 ...(id?.fingerprint !== undefined
                   ? { fingerprint: id.fingerprint }
                   : {}),
-                model: "satellite",
-                prompt,
-                text: descText,
+                model: desc.model,
+                prompt: desc.prompt,
+                text: desc.text,
               },
             }
           : {}),

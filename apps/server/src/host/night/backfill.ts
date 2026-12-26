@@ -16,7 +16,7 @@ import {
   clearDirtyPhotoDaysIfUnchanged,
   readDirtyPhotoDayGenerations,
   SATELLITE_PHOTOS_DB,
-} from "../../sources/photos/satellite-photos";
+} from "../../sources/photos/photos-satellite";
 import { supervisedJob } from "../health/job-status";
 import { spendGuard } from "../health/spending";
 import type {

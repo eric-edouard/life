@@ -5,11 +5,11 @@ import { digest } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { SOURCES } from "../../memory/units/sources";
-import type { SatellitePhotoItem } from "../../sources/photos/satellite-photos";
+import type { SatellitePhotoItem } from "../../sources/photos/photos-satellite";
 import {
   MAX_SATELLITE_PHOTO_REMOVALS,
   MAX_SATELLITE_PHOTO_UPSERTS,
-} from "../../sources/photos/satellite-photos";
+} from "../../sources/photos/photos-satellite";
 import {
   isScreenLookExcluded,
   screenWords,

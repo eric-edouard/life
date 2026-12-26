@@ -12,6 +12,7 @@ import { ARCHIVED } from "@life/server/src/memory/units/sources";
 import { ARCHIVE, archiveDb } from "@life/server/src/sources/archive/archived";
 import { copyPathOf } from "@life/server/src/sources/health/apple-health-sync";
 import { DESCRIPTIONS } from "@life/server/src/sources/photos/photos-descriptions";
+import { SATELLITE_PHOTOS_DB } from "@life/server/src/sources/photos/photos-satellite";
 import { storeFiles, WATCH } from "@life/server/src/voice-server/voice-store";
 
 const statePath = (file: string) =>
@@ -33,6 +34,7 @@ export const hostStores = () => [
     CHAT_CHANGES,
     DESCRIPTIONS,
     MESSAGE_TRANSLATIONS,
+    SATELLITE_PHOTOS_DB,
     storeFiles().file,
     copyPathOf(WATCH),
   ].map((file) => ({
