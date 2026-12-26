@@ -673,9 +673,24 @@ export function createStepsUI(ctx) {
       (aiInterrupted ?? "") !== "" && flows.ai === undefined
         ? `<div class="tile" data-ai-interrupted><div class="why">${esc(interruptedLabel)} sign-in was interrupted when this page reloaded.</div><div class="chips"><button type="button" class="chip sm" data-resume-ai="${esc(aiInterrupted)}">Try again</button></div></div>`
         : "";
+    const orState =
+      /** @type {{ ai?: string | null, openRouterKey?: string, openRouterKeyWhy?: string, savingOpenRouterKey?: boolean }} */ (
+        /** @type {unknown} */ (S)
+      );
+    const openRouterIdx = orState.ai === "both" ? 2 : 0;
+    const showsOpenRouterKeyFallback =
+      (orState.ai === "openrouter" || orState.ai === "both") &&
+      flows.ai !== undefined &&
+      flows.ai.at === openRouterIdx &&
+      flows.ai.done !== true;
+    const openRouterKey = orState.openRouterKey ?? "";
+    const savingKey = orState.savingOpenRouterKey === true;
+    const openRouterKeyFallback = showsOpenRouterKeyFallback
+      ? `<details class="more-opts"><summary>Paste an API key instead</summary><div class="say">If OpenRouter browser sign-in is blocked by verification, paste an API key from openrouter.ai/keys.</div><div class="field"><input type="password" data-openrouter-key-input value="${esc(openRouterKey)}" placeholder="sk-or-v1-…" autocomplete="off"></div><div class="chips chips-start"><button type="button" class="chip sm" data-openrouter-key-save${savingKey || openRouterKey.trim() === "" ? " disabled" : ""}>${savingKey ? "Saving…" : "Use key"}</button></div>${whyLine(orState.openRouterKeyWhy ?? "")}</details>`
+      : "";
     const flow =
       flows.ai !== undefined
-        ? `<div class="tile">${isInAccounts ? flowLines(S, "ai").replace("press Change account", "pick another account") : flowLines(S, "ai")}</div>`
+        ? `<div class="tile">${isInAccounts ? flowLines(S, "ai").replace("press Change account", "pick another account") : flowLines(S, "ai")}${openRouterKeyFallback}</div>`
         : "";
     const readiness =
       isInAccounts || S.confirmingDeepSeek === true

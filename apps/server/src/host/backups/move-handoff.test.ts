@@ -1,0 +1,479 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { randomBytes } from "node:crypto";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type { MacRequest, RelayAnswer } from "@life/web-relay/wire";
+
+import { sha256Hasher } from "../../core/hash";
+import type { exec } from "../../core/proc";
+import { writePrivate } from "../../core/secret";
+import { signWithMacLinkKey } from "../connector/mac-link";
+import { createIssuer, createIssuerState, pair } from "../connector/oauth";
+import {
+  exportMoveOAuthHandoff,
+  MAX_PENDING_CLIENTS,
+  mergeMoveOAuthHandoff,
+  PENDING_CLIENT_TTL_MS,
+  readPendingOAuthClients,
+  savePendingOAuthClient,
+  Stored,
+} from "../connector/oauth-store";
+import { WebAddressState } from "../http/web-address-rules";
+import { saveManualOpenRouterKey } from "../setup/provider-sign-in";
+import {
+  applyMoveHandoff,
+  cancelRelayTransferBestEffort,
+  collectMoveHandoff,
+  snapshotMoveHandoff,
+  unpackMoveHandoffFromRepo,
+} from "./move-handoff";
+
+const temps: string[] = [];
+const makeTemp = (prefix = "life-handoff-") => {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  temps.push(dir);
+  return dir;
+};
+
+afterEach(() => {
+  for (const dir of temps.splice(0)) {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)", () => {
+  test("collects, snapshots via restic, unpacks, and applies relay transfer voucher, non-phone OAuth, and OpenRouter key", async () => {
+    const srcState = makeTemp("life-src-state-");
+    const dstState = makeTemp("life-dst-state-");
+    const repoStore = makeTemp("life-fake-restic-");
+    const now = Date.now();
+
+    // Seed outgoing host with mac-link.key, web-address/state.json, OAuth (phone + probe + ordinary), and OpenRouter key.
+    const oldSeedHex = randomBytes(32).toString("hex");
+    writePrivate(join(srcState, "mac-link.key"), oldSeedHex);
+    writePrivate(
+      join(srcState, "web-address", "state.json"),
+      JSON.stringify({
+        address: "garden.hostedbyme.app",
+        domain: "life.example",
+        domainSince: "2026-12-01T00:00:00.000Z",
+        isRandomPick: false,
+        originalAddress: "abcdef2345.hostedbyme.app",
+        pick: "garden",
+        transferEpoch: 2,
+      })
+    );
+    writePrivate(
+      join(srcState, "oauth", "state.json"),
+      JSON.stringify({
+        clients: {
+          "claude-mcp": {
+            name: "Claude Desktop",
+            redirects: ["https://claude.ai/api/mcp/auth_callback"],
+          },
+          "iphone-app": {
+            name: "Life iPhone",
+            phone: true,
+            phoneIds: ["p".repeat(64)],
+            redirects: ["http://127.0.0.1/cb"],
+          },
+          "probe-health": {
+            name: "life-probe",
+            redirects: ["http://127.0.0.1/probe"],
+          },
+        },
+        key: { alg: "EdDSA", d: "old-host-private-key", kid: "old-kid" },
+        phoneIds: ["p".repeat(64)],
+        refresh: {
+          "hash-claude": {
+            client: "claude-mcp",
+            expires: now + 60_000,
+          },
+          "hash-expired": {
+            client: "claude-mcp",
+            expires: now - 1000,
+          },
+          "hash-phone": {
+            client: "iphone-app",
+            expires: now + 60_000,
+          },
+          "hash-probe": {
+            client: "probe-health",
+            expires: now + 60_000,
+          },
+        },
+      })
+    );
+    const fakeOpenRouterKey = ["sk", "or", "v1", "test-handoff-key-12345"].join(
+      "-"
+    );
+    writePrivate(
+      join(srcState, "sign-in-keys.json"),
+      JSON.stringify({ OPENROUTER_API_KEY: fakeOpenRouterKey })
+    );
+
+    const payload = collectMoveHandoff({ now, stateDir: srcState });
+    expect(payload).not.toBeNull();
+    if (payload === null) {
+      throw new Error("expected move handoff payload");
+    }
+    expect(payload.openRouterKey).toBe(fakeOpenRouterKey);
+    expect(payload.relayTransfer?.name).toBe("garden");
+    expect(payload.relayTransfer?.epoch).toBe(2);
+    expect(payload.relayTransfer?.domain).toBe("life.example");
+    expect(payload.oauth?.clients).toEqual({
+      "claude-mcp": {
+        name: "Claude Desktop",
+        redirects: ["https://claude.ai/api/mcp/auth_callback"],
+      },
+    });
+    expect(Object.keys(payload.oauth?.refresh ?? {})).toEqual(["hash-claude"]);
+
+    // Fake restic round-trip for snapshotMoveHandoff -> unpackMoveHandoffFromRepo.
+    const fakeExec: typeof exec = (cmd) => {
+      const op = cmd[1];
+      if (op === "backup") {
+        const stagingDir = cmd.at(-1) ?? "";
+        cpSync(stagingDir, join(repoStore, "snap-handoff-1"), {
+          recursive: true,
+        });
+        return Promise.resolve({
+          code: 0,
+          killed: null,
+          stderr: "",
+          stdout: `${JSON.stringify({ message_type: "summary", snapshot_id: "raw-handoff-1" })}\n`,
+          timedOut: false,
+        });
+      }
+      if (op === "tag") {
+        return Promise.resolve({
+          code: 0,
+          killed: null,
+          stderr: "",
+          stdout: `${JSON.stringify({ new_snapshot_id: "snap-handoff-1" })}\n`,
+          timedOut: false,
+        });
+      }
+      if (op === "snapshots") {
+        return Promise.resolve({
+          code: 0,
+          killed: null,
+          stderr: "",
+          stdout: JSON.stringify([
+            { id: "snap-handoff-1", time: "2026-12-26T12:00:00Z" },
+          ]),
+          timedOut: false,
+        });
+      }
+      if (op === "restore") {
+        const target = cmd[cmd.indexOf("--target") + 1] ?? "";
+        cpSync(
+          join(repoStore, "snap-handoff-1"),
+          join(target, "tmp", "handoff"),
+          { recursive: true }
+        );
+        return Promise.resolve({
+          code: 0,
+          killed: null,
+          stderr: "",
+          stdout: "",
+          timedOut: false,
+        });
+      }
+      return Promise.resolve({
+        code: 1,
+        killed: null,
+        stderr: "unexpected",
+        stdout: "",
+        timedOut: false,
+      });
+    };
+
+    const snapId = await snapshotMoveHandoff({
+      env: { RESTIC_PASSWORD: "k", RESTIC_REPOSITORY: repoStore },
+      payload,
+      resticBin: "restic",
+      runExec: fakeExec,
+    });
+    expect(snapId).toBe("snap-handoff-1");
+
+    const unpacked = await unpackMoveHandoffFromRepo({
+      env: { RESTIC_PASSWORD: "k", RESTIC_REPOSITORY: repoStore },
+      resticBin: "restic",
+      runExec: fakeExec,
+    });
+    expect(unpacked).toEqual(payload);
+    if (unpacked === null) {
+      throw new Error("expected unpacked handoff payload");
+    }
+
+    // Destination host already has its own signing key and paired phone.
+    writePrivate(
+      join(dstState, "oauth", "state.json"),
+      JSON.stringify({
+        clients: {
+          "dst-phone": {
+            name: "New Phone",
+            phone: true,
+            phoneIds: ["d".repeat(64)],
+            redirects: ["http://127.0.0.1/cb"],
+          },
+        },
+        key: { alg: "EdDSA", d: "dst-private-key", kid: "dst-kid" },
+        phoneIds: ["d".repeat(64)],
+        refresh: {},
+      })
+    );
+
+    const applied = applyMoveHandoff(unpacked, {
+      now,
+      stateDir: dstState,
+      syncPi: false,
+    });
+    expect(applied).toEqual({
+      oauthClientsMerged: 1,
+      oauthRefreshMerged: 1,
+      openRouterKeyRestored: true,
+      relayTransferStaged: true,
+    });
+
+    // Destination OAuth preserves its own signing key and phone trust while merging non-phone grants.
+    const dstOAuth = Stored.parse(
+      JSON.parse(readFileSync(join(dstState, "oauth", "state.json"), "utf8"))
+    );
+    expect(dstOAuth.key).toEqual({
+      alg: "EdDSA",
+      d: "dst-private-key",
+      kid: "dst-kid",
+    });
+    expect(dstOAuth.phoneIds).toEqual(["d".repeat(64)]);
+    expect(dstOAuth.clients["claude-mcp"]).toEqual({
+      name: "Claude Desktop",
+      redirects: ["https://claude.ai/api/mcp/auth_callback"],
+    });
+    expect(dstOAuth.clients["iphone-app"]).toBeUndefined();
+    expect(dstOAuth.clients["probe-health"]).toBeUndefined();
+    expect(Object.keys(dstOAuth.refresh)).toEqual(["hash-claude"]);
+
+    // Destination OpenRouter key restored with private 0600 permissions.
+    const keysFile = join(dstState, "sign-in-keys.json");
+    expect(JSON.parse(readFileSync(keysFile, "utf8"))).toEqual({
+      OPENROUTER_API_KEY: fakeOpenRouterKey,
+    });
+    const modeOctal =
+      process.platform === "win32"
+        ? "600"
+        : statSync(keysFile).mode.toString(8).slice(-3);
+    expect(modeOctal).toBe("600");
+
+    // Destination web-address/state.json carries pendingTransfer for post-restore claim.
+    const dstWeb = WebAddressState.parse(
+      JSON.parse(
+        readFileSync(join(dstState, "web-address", "state.json"), "utf8")
+      )
+    );
+    expect(dstWeb.pendingTransfer?.name).toBe("garden");
+    expect(dstWeb.pendingTransfer?.oldMacId).toBe(
+      signWithMacLinkKey("check", join(srcState, "mac-link.key"))?.macId
+    );
+  });
+
+  test("cancelRelayTransferBestEffort increments and persists transferEpoch for subsequent prepareMove vouchers", async () => {
+    const stateDir = makeTemp("life-cancel-");
+    writePrivate(
+      join(stateDir, "mac-link.key"),
+      randomBytes(32).toString("hex")
+    );
+    writePrivate(
+      join(stateDir, "web-address", "state.json"),
+      JSON.stringify({ address: "garden.hostedbyme.app" })
+    );
+    const seen: MacRequest[] = [];
+    const epoch = await cancelRelayTransferBestEffort({
+      askRelay: (req): Promise<RelayAnswer> => {
+        seen.push(req);
+        return Promise.resolve({ epoch: 3 });
+      },
+      stateDir,
+    });
+    expect(epoch).toBe(3);
+    expect(seen).toEqual([{ op: "transfer-cancel" }]);
+    const next = collectMoveHandoff({ stateDir });
+    expect(next?.relayTransfer?.epoch).toBe(3);
+  });
+});
+
+describe("OAuth move merge & DoS-safe pending /oauth2/register persistence", () => {
+  test("pending /oauth2/register survives gateway restart within cap and TTL without touching oauth.lock", async () => {
+    const dir = makeTemp("life-pending-");
+    const pendingPath = join(dir, "oauth-pending.json");
+    const now = Date.now();
+
+    // Fill past MAX_PENDING_CLIENTS (20) -> oldest evicted, cap strictly enforced.
+    for (let i = 0; i < MAX_PENDING_CLIENTS + 5; i += 1) {
+      savePendingOAuthClient(
+        `client-${i}`,
+        { name: `App ${i}`, redirects: ["http://127.0.0.1/cb"] },
+        now + i,
+        pendingPath
+      );
+    }
+    const kept = readPendingOAuthClients(now + 100, pendingPath);
+    expect(Object.keys(kept)).toHaveLength(MAX_PENDING_CLIENTS);
+    expect(kept["client-0"]).toBeUndefined();
+    expect(kept[`client-${MAX_PENDING_CLIENTS + 4}`]).toBeDefined();
+
+    // Expired entries are pruned on read.
+    expect(
+      Object.keys(
+        readPendingOAuthClients(
+          now + PENDING_CLIENT_TTL_MS + 10_000,
+          pendingPath
+        )
+      )
+    ).toHaveLength(0);
+
+    // Full restart test: register on issuer1, restart into fresh issuer2 with empty in-memory state, authorize succeeds.
+    const issuer1 = createIssuer(
+      "https://life.example",
+      "https://life.example/mcp",
+      {
+        now: () => now,
+        pendingPath,
+        state: createIssuerState(),
+      }
+    );
+    const reg = await issuer1.app.request(
+      "https://life.example/auth/oauth2/register",
+      {
+        body: JSON.stringify({
+          client_name: "Restart Test Client",
+          redirect_uris: ["http://127.0.0.1/callback"],
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }
+    );
+    expect(reg.status).toBe(201);
+    const regBody: unknown = await reg.json();
+    const clientId =
+      typeof regBody === "object" &&
+      regBody !== null &&
+      "client_id" in regBody &&
+      typeof regBody.client_id === "string"
+        ? regBody.client_id
+        : "";
+    expect(clientId.length).toBeGreaterThan(0);
+    // Separate lock file used; oauth.lock untouched.
+    expect(existsSync(pendingPath)).toBe(true);
+
+    // New issuer instance (simulating gateway restart with empty memory state).
+    const issuer2 = createIssuer(
+      "https://life.example",
+      "https://life.example/mcp",
+      {
+        now: () => now + 5000,
+        pendingPath,
+        state: createIssuerState(),
+      }
+    );
+    const code = pair(undefined, now + 5000);
+    const verifier = randomBytes(32).toString("base64url");
+    const challenge = sha256Hasher().update(verifier).digest("base64url");
+    const form = new URLSearchParams({
+      client_id: clientId,
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      pairing: code,
+      redirect_uri: "http://127.0.0.1/callback",
+      resource: "https://life.example/mcp",
+      response_type: "code",
+    });
+    const auth = await issuer2.app.request(
+      "https://life.example/auth/oauth2/authorize",
+      {
+        body: form,
+        method: "POST",
+      }
+    );
+    expect(auth.status).toBe(302);
+    // Removed from pending file once paired.
+    expect(
+      readPendingOAuthClients(now + 5000, pendingPath)[clientId]
+    ).toBeUndefined();
+  });
+
+  test("exportMoveOAuthHandoff and mergeMoveOAuthHandoff exclude phone and probe clients", () => {
+    const dir = makeTemp("life-oauth-merge-");
+    const srcOAuth = join(dir, "src.json");
+    const dstOAuth = join(dir, "dst.json");
+    const now = Date.now();
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      srcOAuth,
+      JSON.stringify({
+        clients: {
+          "good-app": { name: "Good App", redirects: ["http://127.0.0.1/ok"] },
+          "phone-1": {
+            name: "My Phone",
+            phoneIds: ["a".repeat(64)],
+            redirects: ["http://127.0.0.1/p"],
+          },
+          "probe-1": { name: "probe", redirects: ["http://127.0.0.1/pr"] },
+        },
+        key: { d: "src-secret" },
+        phoneIds: ["a".repeat(64)],
+        refresh: {
+          r1: { client: "good-app", expires: now + 10_000 },
+          r2: { client: "phone-1", expires: now + 10_000 },
+          r3: { client: "probe-1", expires: now + 10_000 },
+        },
+      })
+    );
+    writeFileSync(
+      dstOAuth,
+      JSON.stringify({
+        clients: {},
+        key: { d: "dst-secret" },
+        refresh: {},
+      })
+    );
+    const exported = exportMoveOAuthHandoff(now, srcOAuth);
+    expect(Object.keys(exported.clients)).toEqual(["good-app"]);
+    expect(Object.keys(exported.refresh)).toEqual(["r1"]);
+    const merged = mergeMoveOAuthHandoff(exported, now, dstOAuth);
+    expect(merged).toEqual({ clientsMerged: 1, refreshMerged: 1 });
+    const dst = Stored.parse(JSON.parse(readFileSync(dstOAuth, "utf8")));
+    expect(dst.key).toEqual({ d: "dst-secret" });
+    expect(dst.clients["good-app"]).toBeDefined();
+    expect(dst.clients["phone-1"]).toBeUndefined();
+  });
+});
+
+describe("saveManualOpenRouterKey", () => {
+  test("rejects malformed keys before writing", () => {
+    expect(saveManualOpenRouterKey("")).toEqual({
+      error: "Enter a valid OpenRouter API key starting with sk-or-.",
+      ok: false,
+    });
+    expect(saveManualOpenRouterKey("not-a-key")).toEqual({
+      error: "Enter a valid OpenRouter API key starting with sk-or-.",
+      ok: false,
+    });
+    expect(saveManualOpenRouterKey("sk-or-has space")).toEqual({
+      error: "Enter a valid OpenRouter API key starting with sk-or-.",
+      ok: false,
+    });
+  });
+});

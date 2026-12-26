@@ -8,6 +8,7 @@ import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import type { SignInResult } from "../setup/provider-sign-in";
 import {
   installClaude,
+  saveManualOpenRouterKey,
   signInClaude,
   signInOpenRouter,
   waitForOpenRouterCredits,
@@ -374,6 +375,40 @@ export function buildSignInCommand(
           signal
         )
       )
+    );
+  openrouter
+    .command("key")
+    .description("Save a manually pasted OpenRouter API key from stdin")
+    .option("--stdin", "Read the API key from stdin")
+    .action(
+      setExit(slot, async (opts: { stdin?: boolean }) => {
+        if (opts.stdin !== true) {
+          writeErr("usage: bun life sign-in openrouter key --stdin");
+          return EXIT_USAGE;
+        }
+        const chunks: Buffer[] = [];
+        for await (const chunk of process.stdin) {
+          if (typeof chunk === "string") {
+            chunks.push(Buffer.from(chunk));
+          } else if (chunk instanceof Uint8Array) {
+            chunks.push(Buffer.from(chunk));
+          }
+        }
+        const result = saveManualOpenRouterKey(
+          Buffer.concat(chunks).toString("utf8")
+        );
+        if (
+          result.ok &&
+          hasVoiceJobs() &&
+          isCloudVoiceAuthorized(
+            settings().voice?.transcriber,
+            hostPlatform.isCapableHere()
+          )
+        ) {
+          await voiceStart();
+        }
+        return resultCode(result);
+      })
     );
   openrouter
     .command("login", { hidden: true, isDefault: true })

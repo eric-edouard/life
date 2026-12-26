@@ -40,6 +40,7 @@ import {
   repositoryPathOf,
   resolveResticBinary,
 } from "./move";
+import { applyMoveHandoff, unpackMoveHandoffFromRepo } from "./move-handoff";
 import type { LeasePlatform } from "./move-lease";
 import {
   clearParkedState,
@@ -278,6 +279,11 @@ export async function restoreFromMove(
   let restoredLifeFiles = 0;
   let voiceRoot: string | undefined;
   let restoredAt = "";
+  const handoff = await unpackMoveHandoffFromRepo({
+    env: resticEnv,
+    resticBin,
+    runExec,
+  });
 
   try {
     const lifeRoot = await unpackSnapshotToRoot(
@@ -326,6 +332,15 @@ export async function restoreFromMove(
       await swap?.dispose();
     }
     rmSync(restoreTmp, { force: true, recursive: true });
+  }
+
+  // Post-commit: apply encrypted move-only handoff (non-phone OAuth grants, OpenRouter key, relay transfer voucher).
+  if (handoff !== null) {
+    try {
+      applyMoveHandoff(handoff, { stateDir: install.state });
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "move.restore.handoff" });
+    }
   }
 
   // Post-commit: start Voice outside the rollback try/catch so a launch hiccup never reverts committed data.

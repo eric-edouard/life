@@ -188,6 +188,22 @@ export async function signInOpenRouter(
   return { ok: true };
 }
 
+const OPENROUTER_KEY_SHAPE = /^sk-or-[A-Za-z0-9_-]{8,512}$/;
+
+/** Saves a manually pasted OpenRouter API key (fallback when browser OAuth hits Cloudflare/Clerk verification). */
+export function saveManualOpenRouterKey(rawKey: string): SignInResult {
+  const key = rawKey.trim();
+  if (!OPENROUTER_KEY_SHAPE.test(key)) {
+    return {
+      error: "Enter a valid OpenRouter API key starting with sk-or-.",
+      ok: false,
+    };
+  }
+  writeSignInKey(openRouterKeyName(), key);
+  syncPiOpenRouterAuth(undefined, key);
+  return { ok: true };
+}
+
 /** Waits until his OpenRouter account holds credits, before Life saves OpenRouter as its AI: the key alone goes there. */
 export async function waitForOpenRouterCredits(
   signal: AbortSignal,

@@ -55,6 +55,7 @@ extension Setup {
         }
         moveError = nil
         moveErrorCode = nil
+        moveKeychainNotice = nil
         explicit = .move
         jump(to: .move)
         if mode == .arrive {
@@ -86,6 +87,7 @@ extension Setup {
             moveErrorCode = reply?.code
             return
         }
+        onPrepareMove?()
         moveStage = 3
         moveMode = .resting
         await supervisor.refresh()

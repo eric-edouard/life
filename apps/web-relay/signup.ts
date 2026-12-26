@@ -1,4 +1,9 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import {
+  createHmac,
+  createPublicKey,
+  timingSafeEqual,
+  verify,
+} from "node:crypto";
 
 import type { NewName } from "./admin";
 import { verifyAndroidAttestation } from "./android-attest";
@@ -14,7 +19,12 @@ import {
 } from "./names";
 import { slotsOf } from "./slots";
 import type { Store } from "./store";
-import type { NameStatus, RelayAnswer, SignupRequest } from "./wire";
+import type {
+  NameStatus,
+  RelayAnswer,
+  SignupRequest,
+  TransferRequest,
+} from "./wire";
 import { MacRequest } from "./wire";
 
 // What a Mac asks the relay on `life/signup/1`, one JSON request per stream, answered with one JSON object. The Mac is
@@ -36,7 +46,42 @@ const ASKS_PER_MINUTE = 60;
 /** Sign-ups and domain moves waiting their turn: one per Mac, this many in all. */
 const MAX_PENDING_WRITES = 32;
 
-const DOMAIN_SHAPE = /^(?=.{4,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/;
+/** How long a signed move transfer voucher holds (offline/weekend moves). */
+const TRANSFER_TTL_MS = 14 * DAY_MS;
+/** Small clock-skew allowance for future-dated `issuedAt` timestamps. */
+const TRANSFER_FUTURE_SKEW_MS = 5 * 60_000;
+/** DER SPKI prefix for a raw 32-byte Ed25519 public key (RFC 8410). */
+const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
+
+const transferPayloadOf = (req: {
+  epoch: number;
+  issuedAt: number;
+  name: string;
+  nonce: string;
+  oldMacId: string;
+}): Buffer =>
+  Buffer.from(
+    `transfer\n${req.oldMacId}\n${req.name}\n${req.epoch}\n${req.issuedAt}\n${req.nonce}`,
+    "utf8"
+  );
+
+const isValidTransferSignature = (req: TransferRequest): boolean => {
+  try {
+    const rawPub = Buffer.from(req.oldMacId, "hex");
+    const sig = Buffer.from(req.signature, "base64");
+    if (rawPub.length !== 32 || sig.length !== 64) {
+      return false;
+    }
+    const pubKey = createPublicKey({
+      format: "der",
+      key: Buffer.concat([ED25519_SPKI_PREFIX, rawPub]),
+      type: "spki",
+    });
+    return verify(null, transferPayloadOf(req), pubKey, sig);
+  } catch {
+    return false;
+  }
+};
 
 const isRetiredRow = (row: { retired_at: string | null } | null): boolean =>
   row !== null && row.retired_at !== null && row.retired_at !== "";
@@ -78,11 +123,15 @@ export function limitOf(max: number, windowMs: number, maxKeys = LIMIT_KEYS) {
   };
 }
 
+const DOMAIN_SHAPE = /^(?=.{4,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/;
+
 export interface SignupDeps {
   androidAppId?: string;
   androidRootsPem?: readonly string[];
   androidSigners?: readonly Uint8Array[];
   appId: string;
+  /** Late-bound callback closing every open tunnel to `macId` once a transfer moves its address. */
+  closeMac?: (macId: string) => void;
   dns: Dns;
   now?: () => Date;
   /** Told of each new name once it is stored; never awaited, so it can't hold up or fail a sign-up. */
@@ -342,6 +391,93 @@ export function signupDesk(deps: SignupDeps) {
     return { domain: host };
   }
 
+  async function transfer(
+    request: TransferRequest,
+    newMacId: string
+  ): Promise<RelayAnswer> {
+    if (!isAccountUri(request.accountUri)) {
+      return { error: "not a Let's Encrypt account" };
+    }
+    const existing = store.byName(request.name);
+    // Idempotent retry: already transferred to this Mac under the same ACME account.
+    if (
+      existing !== undefined &&
+      !isRetiredRow(existing) &&
+      existing.mac_id === newMacId &&
+      existing.account_uri === request.accountUri
+    ) {
+      return addressOf(request.name);
+    }
+    if (!isValidTransferSignature(request)) {
+      return { error: "invalid transfer signature" };
+    }
+    const nowMs = now().getTime();
+    if (
+      nowMs - request.issuedAt > TRANSFER_TTL_MS ||
+      request.issuedAt - nowMs > TRANSFER_FUTURE_SKEW_MS
+    ) {
+      return { error: "transfer voucher expired" };
+    }
+    if (existing === undefined || existing.mac_id !== request.oldMacId) {
+      return { error: "no transferable address" };
+    }
+    if (isRetiredRow(existing)) {
+      return { error: "address retired" };
+    }
+    if (existing.transfer_epoch !== request.epoch) {
+      return { error: "transfer cancelled or superseded" };
+    }
+    if (store.hasTransferNonce(request.nonce, nowMs)) {
+      return { error: "transfer voucher already used" };
+    }
+    // Update CAA records for primary name and alias (if any) before committing ownership.
+    await dns.setNameRecords(existing.name, caaOf(request.accountUri));
+    const alias = store.aliasOf(request.oldMacId);
+    if (hasRelayText(alias)) {
+      await dns.setNameRecords(alias, caaOf(request.accountUri));
+    }
+    // Re-check active (not retired) and commit names + aliases + replay nonce in one SQLite transaction.
+    const outcome = store.transferName({
+      accountUri: request.accountUri,
+      expectedEpoch: request.epoch,
+      name: request.name,
+      newMacId,
+      nonce: request.nonce,
+      nonceExpiresAt: request.issuedAt + TRANSFER_TTL_MS,
+      nowMs,
+      oldMacId: request.oldMacId,
+    });
+    if (outcome === "retired") {
+      await Promise.all(
+        store
+          .retire(existing.name)
+          .map((label) => dns.setNameRecords(label, CAA_NONE))
+      );
+      return { error: "address retired" };
+    }
+    if (outcome === "epoch_mismatch") {
+      return { error: "transfer cancelled or superseded" };
+    }
+    if (outcome === "replayed") {
+      return { error: "transfer voucher already used" };
+    }
+    if (outcome === "not_found") {
+      return { error: "no transferable address" };
+    }
+    if (request.oldMacId !== newMacId) {
+      deps.closeMac?.(request.oldMacId);
+    }
+    return addressOf(request.name);
+  }
+
+  function transferCancel(macId: string): RelayAnswer {
+    const epoch = store.bumpTransferEpoch(macId);
+    if (epoch === null) {
+      return { error: "no address yet" };
+    }
+    return { epoch };
+  }
+
   return {
     /** One request from the Mac `macId`, its iroh key. */
     async answer(raw: unknown, macId: string): Promise<RelayAnswer> {
@@ -374,6 +510,16 @@ export function signupDesk(deps: SignupDeps) {
         case "signup": {
           return await bounded(macId, () =>
             oneAtATime(() => signup(request, macId))
+          );
+        }
+        case "transfer": {
+          return await bounded(macId, () =>
+            oneAtATime(() => transfer(request, macId))
+          );
+        }
+        case "transfer-cancel": {
+          return await bounded(macId, () =>
+            oneAtATime(() => Promise.resolve(transferCancel(macId)))
           );
         }
         default: {
