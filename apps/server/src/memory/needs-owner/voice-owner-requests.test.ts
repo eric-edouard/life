@@ -299,6 +299,26 @@ test("a voice Life is sure is TV or a stranger asks that first, never names anyo
     "not-this-person",
   ]);
 
+  // Duplicate owner profiles never ask "Is you also you?".
+  const dupOwnerPeople: typeof people = {
+    ...soundPeople,
+    resolve: (id: string) =>
+      id === "spk-me-1" || id === "spk-me-2" ? "person:me" : null,
+  };
+  const [ownerSame] = voiceConfirmationsOf(dupOwnerPeople, [
+    {
+      ...duplicatePair,
+      id: "same-person:spk-me-1:spk-me-2",
+      likely: ["spk-me-1", "spk-me-2"],
+      name: "Me Copy",
+      names: { "spk-me-1": "Owner", "spk-me-2": "Me Copy" },
+      personId: "spk-me-1",
+    },
+  ]);
+  expect(ownerSame?.check.question).toBe(
+    "Are these two voice profiles both you?"
+  );
+
   const [dana] = voiceConfirmationsOf(people, [
     itemOf({ confidence: "sure", kind: "person", person: "person:dana" }),
   ]);

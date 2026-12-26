@@ -318,9 +318,17 @@ export function changedOf(c: RequestForOwner, a: OwnerAnswer, done: unknown[]) {
   if (c.group === "at organization") {
     return { answer: a.options[0], ...atOrganizationPairOf(c.ref) };
   }
-  if (c.group === "voice") {
+  if (
+    c.group === "voice" ||
+    (c.group === "same person" && c.kind === "voice")
+  ) {
     return {
-      answer: VOICE_ANSWER[a.options[0] ?? ""],
+      answer:
+        c.group === "voice"
+          ? VOICE_ANSWER[a.options[0] ?? ""]
+          : a.options[0] === "same-person"
+            ? "same_person"
+            : "different_people",
       person: personIdOfDone(done[0]),
     };
   }

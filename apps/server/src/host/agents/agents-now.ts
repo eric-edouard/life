@@ -31,7 +31,7 @@ import {
   runtimeBlocksOf,
 } from "../../agent-service-reads/move-read";
 import { quietLineOf } from "../../agent-service-reads/thread-reads";
-import type { AgentRole } from "../../core/agent-role";
+import { AGENT_ROLE_NAMES, type AgentRole } from "../../core/agent-role";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { readBranch } from "../../core/git";
 import type { SelectionOption } from "../../core/model-selection";
@@ -183,6 +183,24 @@ function seenChatsOf(db: Database, s: AssignmentRow, filters: WaitFilter[]) {
 }
 
 const headOf = (s: string): string => s.split("\n")[0]?.slice(0, 160) ?? "";
+
+const SYSTEM_WORKER_BRIEF = /^You are one of .+'s agents:/u;
+
+/** User-facing title for `a`: never leaks Life's own system prompts (`main`, `peers`, `reminders`, or `worker-brief`). */
+export function agentTitleOf(
+  a: Pick<AgentRow, "brief" | "name" | "role">
+): string {
+  if (a.name) {
+    return a.name;
+  }
+  if (a.role !== null) {
+    return AGENT_ROLE_NAMES[a.role];
+  }
+  if (SYSTEM_WORKER_BRIEF.test(a.brief)) {
+    return "Worker";
+  }
+  return headOf(a.brief);
+}
 
 /** What shows amber for `a` on its assignment `s` (`AgentNow.amber`): nothing unless it is active. */
 function amberOf(
@@ -380,7 +398,7 @@ function nowOf(
     status,
     statusSince: statusSinceOf(a, status, last),
     ...(runtimeSwitch ? { switch: runtimeSwitch } : {}),
-    title: headOf(a.brief),
+    title: agentTitleOf(a),
   };
 }
 

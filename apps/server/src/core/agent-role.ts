@@ -9,6 +9,13 @@ export const AgentRole = z.enum(["main", "peers", "reminders"]);
 
 export type AgentRole = z.infer<typeof AgentRole>;
 
+/** User-facing names of standing roles whose brief is Life's own system prompt. */
+export const AGENT_ROLE_NAMES: Record<AgentRole, string> = {
+  main: "Ask Life",
+  peers: "Peer Link",
+  reminders: "Reminders",
+};
+
 /**
  * What one agent turn may do (`powerOf`, `agent-service-reads/assignment-power.ts`), read per turn and never stored: `full`, one
  * of his own sessions (work he or someone he knows started); `reads`, Life's reads, a card and its own assignment's

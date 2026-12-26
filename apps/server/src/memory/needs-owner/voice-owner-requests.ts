@@ -344,11 +344,13 @@ const samePersonVoiceCardOf = (
     item.names?.[fromPersonId] ?? item.name ?? "this voice"
   );
   const question =
-    intoName === "you"
-      ? `Is ${fromName} also you?`
-      : fromName === "you"
-        ? `Is ${intoName} also you?`
-        : `Are ${intoName} and ${fromName} the same person?`;
+    intoName === "you" && fromName === "you"
+      ? "Are these two voice profiles both you?"
+      : intoName === "you"
+        ? `Is ${fromName} also you?`
+        : fromName === "you"
+          ? `Is ${intoName} also you?`
+          : `Are ${intoName} and ${fromName} the same person?`;
   const likelyPeople = [intoRef, fromRef]
     .filter((ref): ref is string => ref !== null && ref !== "")
     .filter((ref, idx, all) => all.indexOf(ref) === idx)

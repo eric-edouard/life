@@ -337,4 +337,32 @@ describe("voice-guesses-preserves-last-why", () => {
       await rm(folder, { force: true, recursive: true });
     }
   });
+
+  it("passes resolved soundRef into voiceGroupConsensusOf so a conflicting strong acoustic match yields conflict", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "vg-soundref-"));
+    try {
+      const item: NamingQueueItem = {
+        ...seedOverlappingWhys(folder),
+        isLikely: true,
+        name: "Sam",
+        personId: "lf-sam",
+      };
+      const [out] = await withVoiceGuesses(
+        [item],
+        folder,
+        () => Promise.resolve(["2026-10"]),
+        () => Promise.resolve({}),
+        {
+          ...PEOPLE,
+          names: new Map([...PEOPLE.names, ["person:sam", "Sam"]]),
+          resolve: (id: string) => (id === "lf-sam" ? "person:sam" : null),
+        }
+      );
+      expect(out?.consensus).toEqual({
+        kind: "conflict",
+      });
+    } finally {
+      await rm(folder, { force: true, recursive: true });
+    }
+  });
 });
