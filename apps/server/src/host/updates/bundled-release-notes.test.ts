@@ -53,18 +53,32 @@ describe("readBundledReleaseNotes", () => {
     );
   });
 
-  test("resolves Windows app-dir release-notes.md beside execPath", () => {
+  test("resolves Windows app-dir resources/release-notes.md and release-notes.md beside execPath", () => {
     const dir = makeTempDir();
     const appDir = join(dir, "LifeWin");
-    mkdirSync(appDir, { recursive: true });
+    const resourcesDir = join(appDir, "resources");
+    mkdirSync(resourcesDir, { recursive: true });
     writeFileSync(
-      join(appDir, "release-notes.md"),
-      "Windows bundled full notes"
+      join(resourcesDir, "release-notes.md"),
+      "Windows packaged resources notes"
     );
     expect(
       readBundledReleaseNotes({
         envPath: "",
         execPath: join(appDir, "life.exe"),
+      })
+    ).toBe("Windows packaged resources notes");
+
+    const fallbackDir = join(dir, "LifeWinFlat");
+    mkdirSync(fallbackDir, { recursive: true });
+    writeFileSync(
+      join(fallbackDir, "release-notes.md"),
+      "Windows bundled full notes"
+    );
+    expect(
+      readBundledReleaseNotes({
+        envPath: "",
+        execPath: join(fallbackDir, "life.exe"),
       })
     ).toBe("Windows bundled full notes");
   });

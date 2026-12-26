@@ -48,9 +48,11 @@ export function bundledReleaseNotesCandidates(
       }
       cur = parent;
     }
-    // macOS fallback relative to `<bundle>/Contents/MacOS/<bin>`, plus Windows `<app-dir>/release-notes.md`
+    // macOS fallback relative to `<bundle>/Contents/MacOS/<bin>`, plus Windows `<app-dir>/resources/release-notes.md` & `<app-dir>/release-notes.md`
     candidates.push(
       join(execDir, "..", "Resources", "release-notes.md"),
+      join(execDir, "resources", "release-notes.md"),
+      join(execDir, "..", "resources", "release-notes.md"),
       join(execDir, "release-notes.md"),
       join(execDir, "..", "release-notes.md")
     );

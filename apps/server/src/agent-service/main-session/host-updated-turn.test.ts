@@ -21,6 +21,7 @@ import { readAssignmentPower } from "../../agent-service-reads/assignment-power"
 import { setSettings, settings } from "../../core/settings";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
+import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import { claimAgentTurn } from "../agent-turns/run-agent-turn";
 import { CUT_ALWAYS_CAUSES, turnRuleOf } from "../agent-turns/turn-modes";
 import { standingAgentOf, standUp } from "../assignments/role-agents";
@@ -44,10 +45,13 @@ import {
 } from "../runtimes/tool-guard";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore, writing } from "../store/agent-service-writes";
-import { addAssignment } from "../store/agent-session-writes";
+import { addAssignment, insertAgent } from "../store/agent-session-writes";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
+import { wakeDue } from "../wakes/wake-due";
 import {
   buildHostUpdatedPrompt,
+  checkAndTriggerHostUpdated,
+  HOST_UPDATE_RULES,
   hostUpdatedKeyOf,
   isHostUpdatedHandled,
   plainHostUpdatedFallback,
@@ -717,5 +721,213 @@ describe("standing instructions, visual blocks, suppression, fallback & push beh
       true
     );
     expect(readPendingHostUpdatedEvent(svcOff.db)).toBeUndefined();
+  });
+
+  test("wakeDue never steals or loops host_update assignments (same-tick or post-crash) and stale assignments are cleaned up", async () => {
+    const { calls, runtime } = makeFakeRuntime((_call, onUpdate) => {
+      onUpdate({ kind: "words", text: "Updated cleanly." });
+      return Promise.resolve({ ok: true });
+    });
+    const svc = makeService(runtime);
+    const asgId = "asg_host_upd_orphan";
+    const openedAt = new Date(NOW - 60_000).toISOString();
+    let agentId = "";
+    writing(svc.db, () => {
+      agentId = insertAgent(svc.db, {
+        brief: "",
+        folder: join(tempDir, "host-update-agent"),
+        name: "Life update",
+        role: "host_update",
+        runtime: "t3",
+      }).id;
+      addAssignment(svc.db, {
+        agentId,
+        id: asgId,
+        matter: null,
+        openedAt,
+        openedBy: "agent_service",
+        waitReason: HOST_UPDATED_CAUSE,
+      });
+      svc.db
+        .query(
+          "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, ?, ?)"
+        )
+        .run(agentId, asgId, HOST_UPDATED_CAUSE, openedAt);
+    });
+
+    // Simulate a crash mid-turn: turn is cut, assignment stays open with wait_until <= now.
+    endTurnsCutByRestart(svc);
+    expect(openTurn(svc.db, agentId)).toBeNull();
+    expect(assignmentOf(svc.db, asgId)?.closed_at).toBeNull();
+
+    // `wakeDue` must NOT wake the orphaned `host_update` assignment as a generic deadline wake!
+    await wakeDue(svc);
+    expect(calls).toHaveLength(0);
+    expect(openTurn(svc.db, agentId)).toBeNull();
+
+    // `checkAndTriggerHostUpdated` cleans up the stale orphaned assignment cleanly.
+    checkAndTriggerHostUpdated(svc);
+    expect(assignmentOf(svc.db, asgId)?.closed_at).not.toBeNull();
+  });
+
+  test("outer catch errors respect retry backoff and fall back deterministically at maxAttempts", async () => {
+    const { runtime } = makeFakeRuntime(() =>
+      Promise.reject(new Error("boom"))
+    );
+    const svc = makeService(runtime);
+    writeVerifiedUpdate(tempDir, {
+      current: "1.6.0",
+      old: "1.5.0",
+      target: "1.6.0",
+    });
+    recordVerifiedHostUpdate(svc.db, {
+      now: NOW,
+      readNotes: () => FIXTURE_FEATURE_NOTES,
+      stateDir: tempDir,
+    });
+
+    // Force an unexpected throw outside runAgentTurn (e.g., runtime lookup throws).
+    const brokenSvc: AgentService = {
+      ...svc,
+      runtimes: new Proxy(svc.runtimes, {
+        get() {
+          throw new Error("unexpected runtime lookup failure");
+        },
+      }),
+    };
+
+    const first = await runPendingHostUpdatedTurn(brokenSvc, {
+      isAgentsOn: () => true,
+      maxAttempts: 2,
+      retryBackoffMs: 30_000,
+    });
+    expect(first).toEqual({ kind: "retry_scheduled" });
+    const afterFirst = readPendingHostUpdatedEvent(svc.db);
+    expect(afterFirst?.attempts).toBe(1);
+    expect(Date.parse(afterFirst?.nextAt ?? "")).toBe(NOW + 30_000);
+
+    // Immediate next tick (5s later) must respect backoff and stay idle (no infinite 5s spin).
+    setSystemTime(new Date(NOW + 5_000));
+    const duringBackoff = await runPendingHostUpdatedTurn(brokenSvc, {
+      isAgentsOn: () => true,
+      maxAttempts: 2,
+      retryBackoffMs: 30_000,
+    });
+    expect(duringBackoff).toEqual({ kind: "idle" });
+
+    // Once backoff elapses, second failure hits maxAttempts and posts plain fallback once.
+    setSystemTime(new Date(NOW + 31_000));
+    const second = await runPendingHostUpdatedTurn(brokenSvc, {
+      isAgentsOn: () => true,
+      maxAttempts: 2,
+      retryBackoffMs: 30_000,
+    });
+    expect(second.kind).toBe("fallback");
+    expect(isHostUpdatedHandled(svc.db, "host_updated:1.5.0>1.6.0")).toBe(true);
+    expect(readPendingHostUpdatedEvent(svc.db)).toBeUndefined();
+  });
+
+  test("pre-tool words are cleared on tool start so they never leak into final reply or break verified suppression", async () => {
+    expect(HOST_UPDATE_RULES).toContain('fetch("ask/answer_blocks")');
+
+    // Case 1: Pre-tool narration before a tool call is discarded from the posted reply.
+    const { runtime: rt1 } = makeFakeRuntime((_call, onUpdate) => {
+      onUpdate({
+        kind: "words",
+        text: "Let me check the visual schema first.",
+      });
+      onUpdate({
+        id: "call_1",
+        kind: "working",
+        state: "in_progress",
+        title: "fetch",
+      });
+      onUpdate({
+        id: "call_1",
+        kind: "working",
+        state: "completed",
+        title: "fetch",
+      });
+      onUpdate({
+        kind: "words",
+        text: "Life 1.2.0 is ready with one-tap updates.",
+      });
+      return Promise.resolve({ ok: true });
+    });
+    const svc1 = makeService(rt1);
+    writeVerifiedUpdate(tempDir, {
+      current: "1.2.0",
+      old: "1.1.0",
+      target: "1.2.0",
+    });
+    recordVerifiedHostUpdate(svc1.db, {
+      now: NOW,
+      readNotes: () => FIXTURE_FEATURE_NOTES,
+      stateDir: tempDir,
+    });
+    const out1 = await runPendingHostUpdatedTurn(svc1, {
+      isAgentsOn: () => true,
+    });
+    expect(out1.kind).toBe("replied");
+    const saved1 = svc1.db
+      .query<{ answer: string }, [string]>(
+        "select answer from thread_entry where ask_key = ?"
+      )
+      .get("host_updated:1.1.0>1.2.0");
+    expect(saved1?.answer).toBe("Life 1.2.0 is ready with one-tap updates.");
+    expect(saved1?.answer).not.toContain("Let me check");
+
+    // Case 2: Pre-tool narration before a tool call followed by verified suppression still suppresses cleanly.
+    const instDir = mkdtempSync(join(tmpdir(), "life-inst-pretool-"));
+    try {
+      const suppressInst = appendOwnerInstruction({
+        said: "Do not tell me about updates",
+        scope: "all",
+        text: "Do not tell me about updates.",
+      });
+      const { runtime: rt2 } = makeFakeRuntime((_call, onUpdate) => {
+        onUpdate({
+          kind: "words",
+          text: "Checking standing instructions...",
+        });
+        onUpdate({
+          id: "call_2",
+          kind: "working",
+          state: "pending",
+          title: "read_matters",
+        });
+        onUpdate({
+          kind: "words",
+          text: `SUPPRESS_HOST_UPDATE:${suppressInst.id}`,
+        });
+        return Promise.resolve({ ok: true });
+      });
+      const svc2 = makeService(rt2);
+      writeVerifiedUpdate(tempDir, {
+        current: "1.7.0",
+        old: "1.6.0",
+        target: "1.7.0",
+      });
+      recordVerifiedHostUpdate(svc2.db, {
+        now: NOW,
+        readNotes: () => FIXTURE_BUGFIX_NOTES,
+        stateDir: tempDir,
+      });
+      const out2 = await runPendingHostUpdatedTurn(svc2, {
+        isAgentsOn: () => true,
+      });
+      expect(out2).toEqual({
+        instructionId: suppressInst.id,
+        kind: "suppressed",
+      });
+      const saved2 = svc2.db
+        .query<{ id: number }, [string]>(
+          "select id from thread_entry where ask_key = ?"
+        )
+        .get("host_updated:1.6.0>1.7.0");
+      expect(saved2).toBeNull();
+    } finally {
+      rmSync(instDir, { force: true, recursive: true });
+    }
   });
 });
