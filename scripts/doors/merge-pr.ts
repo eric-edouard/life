@@ -729,7 +729,7 @@ const main = (): void => {
           "--",
           ...files,
         ]);
-        if (scrubResult.exitCode !== 0) {
+        if (scrubResult.code !== 0) {
           errors.push(
             scrubResult.stderr.trim() ||
               "PR failed scrub-check (personal traces or credentials found)"

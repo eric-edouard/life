@@ -267,13 +267,14 @@ describe("branch dispatch reporting", () => {
       "compare",
       "windows",
       "mac-packaged",
+      "android-compile",
     ]);
     expect(result.if).toContain("always()");
     expect(result.env.STATE).toContain(
-      "(needs.static.result == 'failure' || needs.check.result == 'failure' || needs.windows.result == 'failure' || needs.mac-packaged.result == 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'error'"
+      "(needs.static.result == 'failure' || needs.check.result == 'failure' || needs.windows.result == 'failure' || needs.mac-packaged.result == 'failure' || needs.android-compile.result == 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'error'"
     );
     expect(result.env.STATE).toContain(
-      "needs.plan.result == 'success' && (needs.static.result == 'success' || (needs.static.result == 'skipped' && needs.plan.outputs.has_static != 'true')) && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && (needs.windows.result == 'success' || (needs.windows.result == 'skipped' && needs.plan.outputs.windows != 'true')) && (needs.mac-packaged.result == 'success' || (needs.mac-packaged.result == 'skipped' && needs.plan.outputs.mac_packaged != 'true')) && 'success' || 'failure'"
+      "needs.plan.result == 'success' && (needs.static.result == 'success' || (needs.static.result == 'skipped' && needs.plan.outputs.has_static != 'true')) && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && (needs.windows.result == 'success' || (needs.windows.result == 'skipped' && needs.plan.outputs.windows != 'true')) && (needs.mac-packaged.result == 'success' || (needs.mac-packaged.result == 'skipped' && needs.plan.outputs.mac_packaged != 'true')) && (needs.android-compile.result == 'success' || needs.android-compile.result == 'skipped') && 'success' || 'failure'"
     );
   });
 });
