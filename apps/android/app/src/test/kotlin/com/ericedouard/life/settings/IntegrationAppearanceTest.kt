@@ -60,7 +60,7 @@ class IntegrationAppearanceTest {
                   ]
                 },
                 {
-                  "key": "hiddenSources",
+                  "key": "memory.hiddenSources",
                   "label": "Hidden",
                   "section": "sources",
                   "value": [],

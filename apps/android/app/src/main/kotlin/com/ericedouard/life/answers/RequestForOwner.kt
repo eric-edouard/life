@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.booleanOrNull
 
 /** What a card is, for its look and what it may be answered with (`RequestForOwnerGroup`, `core/request-for-owner-group.ts`). */
 @Serializable(with = RequestForOwnerGroup.Reader::class)
@@ -357,7 +357,7 @@ enum class AnswerIcon(override val wire: String) : WireWord {
 
         object Reader : FieldByFieldReader<NetworkIdentity>("NetworkIdentity", {
             val isPartyGuessed = it["isPartyGuessed"]?.takeIf { raw -> raw !is JsonNull }?.let { raw ->
-                runCatching { wireJson.decodeFromJsonElement<Boolean>(raw) }.getOrDefault(true)
+                if (raw is JsonPrimitive && !raw.isString) raw.booleanOrNull ?: true else true
             }
             NetworkIdentity(
                 it.orNull("network"), it.orNull("handle"), it.orNull("shownName"), it.orNull("chat"), it.orNull("newest"),

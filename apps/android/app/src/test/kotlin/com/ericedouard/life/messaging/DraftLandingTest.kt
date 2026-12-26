@@ -185,7 +185,7 @@ class DraftLandingTest {
 
         val mailDraft = card(
             opts,
-            more = """"draft":{"to":"mai@example.test","channel":"gmail","subject":"Hi","text":"Hello"},"networkIdentity":{"chat":"mai@example.test"}""",
+            more = """"draft":{"to":"mai@example.test","from":"me@example.test","channel":"gmail","subject":"Hi","text":"Hello"},"networkIdentity":{"chat":"mai@example.test"}""",
         )
         assertEquals(NotifiedDraft.Card, NotifiedDraft.of(mailDraft))
 

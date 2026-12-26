@@ -172,6 +172,7 @@ class OpenQuestionTest {
         val multi = entry(4, more = """"words":"Move","answer":${Json.encodeToString(SEVERAL_ASKED)}""")
         kit.page = { open(multi) }
         thread.refresh()
+        kit.clock = ThreadKit.at(10)
         val asked = thread.of("Move")
         val initial = thread.questions(asked)
         assertEquals(3, initial.size)
@@ -314,12 +315,14 @@ class OpenQuestionTest {
         val multi = entry(4, more = """"words":"Move","answer":${Json.encodeToString(SEVERAL_ASKED)}""")
         kit.page = { open(multi) }
         thread.refresh()
+        kit.clock = ThreadKit.at(10)
         val asked = thread.of("Move")
         then({ end("""{"kind":"error","entry":6,"what":"Couldn't answer"}""") }, { reply(7, "Booked.") })
         assertTrue(thread.answerQuestion(0, asked, "Small"))
         until("failed") { thread.entries.last().phase == Phase.Failed }
         assertEquals(AskedQuestion.Delivery.Failed, thread.questions(asked)[0].delivery)
 
+        kit.clock = ThreadKit.at(11)
         thread.reopenQuestion(0, asked)
         assertTrue(thread.answerQuestion(0, asked, "Small"))
         until("resent") { thread.entries.last().phase == Phase.Answered }
