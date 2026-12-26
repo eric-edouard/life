@@ -391,6 +391,17 @@ test("recover-update.ps1 stays ASCII-safe, syntax-safe, and enforces write-bound
   expect(script).toContain(
     "(!$t.targetShape -or $t.targetShape -ceq $t.shape) -and (Healthy $t.target) -and !$mig"
   );
+  // Verify Wait-Migration samples $now AFTER reading migration.json and tolerates Windows 15.6ms vs Bun timer granularity.
+  const waitMigBody = script.slice(
+    script.indexOf("function Wait-Migration {"),
+    script.indexOf("function Recover {")
+  );
+  expect(waitMigBody.indexOf("$now = NowMs")).toBeGreaterThan(
+    waitMigBody.indexOf("Read-State $migFile")
+  );
+  expect(waitMigBody).toContain(
+    "if (($now + 1000) -lt $t.migrationHeartbeatAt -or ($now - $t.migrationHeartbeatAt) -ge $stallMs)"
+  );
 });
 
 test.skipIf(process.platform !== "win32")(
@@ -519,7 +530,21 @@ test.skipIf(process.platform !== "win32")(
         $r6 = Wait-Migration
         if ($r6 -ne 'validate' -or !(Test-Path -LiteralPath $ackPath)) { throw "Expected validate AFTER write-boundary.ack, got $r6 (ack=$(Test-Path -LiteralPath $ackPath))" }
 
-        # Case 6: old app copies go, records stay.
+        # Case 7: Small timer-granularity skew (Bun precise clock slightly ahead of PowerShell 5.1 15.6ms clock) must not false-fail migrating; large future timestamps still fail closed.
+        $t = [pscustomobject]@{id=$attemptId; old='1.2.2'; target='1.2.3'; shape='${shape}'; targetShape='${"b".repeat(64)}';
+          recoveryProtocol=2; writeBoundaryAt=(NowMs); migrationHeartbeatAt=(NowMs); restored=$false; phase='migrating'; watcher=$PID}
+        [IO.File]::WriteAllText($migPath, (@{ attempt=$attemptId; version='1.2.3'; stage='migrating'; requestWriteBoundary=$true; at=((NowMs) + 25) } | ConvertTo-Json -Compress))
+        function Start-Sleep([int]$Seconds) {
+          [IO.File]::WriteAllText($migPath, (@{ attempt=$attemptId; version='1.2.3'; stage='verifying'; requestWriteBoundary=$true; at=(NowMs) } | ConvertTo-Json -Compress))
+        }
+        $r7a = Wait-Migration
+        if ($r7a -ne 'validate') { throw "Expected validate with 25ms timer skew, got $r7a" }
+        $t.migrationHeartbeatAt = (NowMs)
+        [IO.File]::WriteAllText($migPath, (@{ attempt=$attemptId; version='1.2.3'; stage='migrating'; requestWriteBoundary=$true; at=((NowMs) + 60000) } | ConvertTo-Json -Compress))
+        $r7b = Wait-Migration
+        if ($r7b -ne 'repairNeeded') { throw "Expected repairNeeded on 60s future timestamp, got $r7b" }
+
+        # Case 8: old app copies go, records stay.
         $null = New-Item -ItemType Directory -Path $backup
         [IO.File]::WriteAllText((Join-Path $backup 'life.exe'), 'old app')
         Remove-OldCopies

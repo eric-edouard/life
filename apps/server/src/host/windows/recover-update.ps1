@@ -173,8 +173,8 @@ function Healthy($version) {
   $h = Read-State "$dir\helpers.json"
   $s = Read-State "$dir\serving.json"
   $now = NowMs
-  if (!$h.complete -or $h.id -ne $t.id -or $h.version -ne $version -or $h.at -lt ($now - 15000) -or $h.at -gt $now -or
-      $s.at -lt ($now - 25000) -or $s.at -gt $now -or $s.pid -ne $h.helpers.gateway -or
+  if (!$h.complete -or $h.id -ne $t.id -or $h.version -ne $version -or $h.at -lt ($now - 15000) -or $h.at -gt ($now + 1000) -or
+      $s.at -lt ($now - 25000) -or $s.at -gt ($now + 1000) -or $s.pid -ne $h.helpers.gateway -or
       !$h.helpers.archive -or !$h.helpers.watch -or !$h.helpers.gateway) { throw 'Helpers not ready' }
   $supervisor = Live-App $h.pid $t.start
   $ids = @($supervisor.Id)
@@ -242,12 +242,12 @@ function Wait-Migration {
   $stallMs = 120000
   $preflightUntil = (NowMs) + 600000
   while ($true) {
-    $now = NowMs
     $mig = $null
     if (Test-Path -LiteralPath $migFile) {
       try { $mig = Read-State $migFile } catch { $mig = $null }
       if ($mig -and ($mig.attempt -ne $t.id -or $mig.version -ne $t.target)) { $mig = $null }
     }
+    $now = NowMs
     if ($t.phase -eq 'preflight') {
       if ($mig -and $mig.stage -eq 'failed') { return 'rollback' }
       if ($mig -and $mig.requestWriteBoundary) {
@@ -270,7 +270,7 @@ function Wait-Migration {
         $t.migrationHeartbeatAt = $mig.at
         Save-Phase 'migrating'
       }
-      if ($now -lt $t.migrationHeartbeatAt -or ($now - $t.migrationHeartbeatAt) -ge $stallMs) { return 'repairNeeded' }
+      if (($now + 1000) -lt $t.migrationHeartbeatAt -or ($now - $t.migrationHeartbeatAt) -ge $stallMs) { return 'repairNeeded' }
     } else {
       return 'validate'
     }
