@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- "Let's make you a power user" (26 Dec 2026): every macOS permission on one setup page, in three structures. Everything
      is made up and simulated: the System Settings pane, Finder and the Allow dialogs are drawn to show the order only.
-     Link to a moment with ?v=A|B|C&theme=light|dark&gate=skip|required&rm=1#moment. -->
+     Link to a moment with ?v=A|B|C&theme=light|dark&os=27|26&gate=skip|required&rm=1#moment. -->
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
@@ -157,10 +157,11 @@ svg{display:block}
 
 /* A: everything in one look */
 .vA .row{border-radius:12px;margin:0 -12px;padding:0 12px;transition:background .25s}.vA .row.opened{background:var(--wash)}
-.vA .head{min-height:44px}.vA .mk{background:none;width:22px}.vA .hit{gap:12px;min-height:44px}
+.vA .head{min-height:40px}.vA .mk{background:none;width:22px}.vA .hit{gap:12px;min-height:40px}
 .vA .nm{display:flex;align-items:baseline;gap:10px;flex:1}.vA .nm b{white-space:nowrap}.vA .nm small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vA .in{padding:2px 0 16px 34px;max-width:540px}
-.vA .lead{margin-bottom:2px}.vA .sec{margin-top:0}.vA .body{padding-bottom:4px}
+.vA .lead{margin-bottom:0}.vA .sec{margin:0}.vA .body{padding-bottom:4px}
+.vA .banner .nm{display:block}.vA .banner small{white-space:normal}
 /* B: one at a time */
 .vB .row{border-radius:18px;transition:background .3s,margin .4s var(--ease)}.vB .row.opened{background:var(--tile);margin:6px 0}
 .vB .head{min-height:42px;padding:0 16px}.vB .hit{min-height:42px}.vB .mk{width:28px;height:28px;background:none}.vB .nm small{display:none}.vB .chev{display:none}
@@ -195,6 +196,8 @@ svg{display:block}
 .ov{position:absolute;inset:0;display:grid;place-items:center;z-index:4}.sys .ov{background:light-dark(rgba(200,203,208,.6),rgba(0,0,0,.5))}
 .finder{margin-top:12px;text-align:center;padding:16px}.finder .app{width:56px;height:56px;border-radius:13px;margin:0 auto 6px}
 
+.lockd{padding:34px 20px 24px;text-align:center;background:light-dark(#b9c3cf,#101318)}.lockd b{display:block;font:600 44px/1 var(--sans);letter-spacing:-.02em;margin-bottom:26px}.lockd .chip{margin-top:12px}.lockd .ic{margin:0 auto 6px}
+
 /* start to finish */
 .map{max-width:1256px;margin:24px auto 60px;padding:0 24px}
 .map h2{font:600 26px/1.2 var(--sans);letter-spacing:-.02em;margin:0 0 6px}.map h2:not(:first-child){margin-top:44px}.map>p{color:var(--muted);max-width:720px;margin-bottom:16px}
@@ -220,6 +223,7 @@ svg{display:block}
   </div>
   <div class="line">
     <div class="seg" data-set="gate" role="group" aria-label="Full Disk Access"><button data-x="skip">Full Disk Access can wait</button><button data-x="required">It is required</button></div>
+    <div class="seg" data-set="os" role="group" aria-label="macOS version"><button data-x="27">macOS 27</button><button data-x="26">macOS 26</button></div>
     <div class="seg" data-set="rm" role="group" aria-label="Motion"><button data-x="0">Motion</button><button data-x="1">Reduce Motion</button></div>
     <div class="seg"><button id="play">Play it through</button></div>
   </div>
@@ -234,6 +238,7 @@ ax:'<path d="M14 4.1 12 6M5.1 8l-2.9-.8M6 12l-1.9 2M7.2 2.2 8 5.1"/><path d="M9.
 login:'<path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.77.04"/>',
 contacts:'<path d="M16 2v2M7 21v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2M8 2v2"/><circle cx="12" cy="10" r="3"/><rect x="3" y="3" width="18" height="18" rx="2"/>',
 calendars:'<path d="M8 2v3M16 2v3M3 9h18"/><rect x="3" y="3" width="18" height="18" rx="2"/>',
+reminders:'<path d="M11 5h10M11 12h10M11 19h10"/><circle cx="5" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="5" cy="19" r="2"/>',
 photos:'<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
 mic:'<path d="M12 19v3M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
 messages:'<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
@@ -244,27 +249,31 @@ const L=(w=10)=>`<svg viewBox="0 0 492 625" width="${w}" height="${w*1.27}" aria
 const inL=(x,y,w)=>`<svg x="${x}" y="${y}" width="${w}" height="${w*1.27}" viewBox="0 0 492 625">${LP}</svg>`;
 
 /* Every permission: its macOS name, one benefit, what it unlocks, the pane macOS calls it, the dialog's own words. */
+/* macOS 27 renamed Accessibility. The row, the steps and the pane always use the name this Mac shows. */
+const AXN=()=>S.os=='26'?'Accessibility':'Device Control and Data Access',nameAx=h=>h.replaceAll('{ax}',AXN());
 const P={
-fda:{t:'Full Disk Access',s:'Messages, Notes, Mail and Safari',pane:'Full Disk Access',restart:1,
+fda:{t:'Full Disk Access',s:'Messages, Apple Notes, Apple Mail and cloud backups',pane:'Full Disk Access',sum:'Allow the applications below to access data like Mail, Messages, Safari, Home, Time Machine backups, and certain administrative settings for all users on this Mac.',quit:'“Life” will not have full disk access until it is quit.',restart:1,off:'Life can’t read Messages, Apple Notes or Apple Mail yet',
  why:'Your Mac keeps these apps closed to everyone until you say yes.',
- gets:['Find anything in Messages, Notes, Mail and Safari','Read what other apps keep on this Mac','Find a Life backup in your cloud folders'],priv:'Life reads only the sources you choose.',
+ gets:['Find anything in Messages, Apple Notes and Apple Mail','Read what other apps keep on this Mac','Find a Life backup in your cloud folders'],priv:'Life reads only the sources you choose.',
  say:['When is Nora’s train?','10:40. She wrote it on Tuesday.','From Messages']},
-screen:{t:'Screen Recording',s:'Find what you saw, remember calls',pane:'Screen & System Audio Recording',restart:1,
- why:'Lets Life see this screen and hear what it plays.',
- gets:['Find words you saw days ago','Remember what was said on a call','See and use this Mac from your iPhone'],priv:'Nothing starts yet. You choose each one next.',
+screen:{t:'Screen & System Audio Recording',s:'See and hear this Mac',pane:'Screen & System Audio Recording',sum:'Allow the applications below to record the content of your screen and audio, even while using other applications.',quit:'“Life” may not be able to record the contents of your screen until it is quit.',restart:1,off:'Life can’t see or hear this Mac yet',
+ why:'Lets Life see this screen and hear what it plays. It can’t click or type.',
+ gets:['Remember the words on your screen','Remember calls and what this Mac plays','See this Mac from your phone'],priv:'Nothing starts yet. You choose each one next.',
  say:['Which cabin did I like?','Alder cabin, by the lake.','Seen on this Mac, Tuesday']},
-ax:{t:'Accessibility',s:'Click and type from your iPhone',pane:'Accessibility',
- why:'Lets Life press keys and click for you, when you ask.',
- gets:['Click and type on this Mac from your iPhone','Unlock it with Touch ID or Face ID on your iPhone','React, reply, edit and unsend in Messages'],priv:'Only your own iPhone can control this Mac.',
- say:['Your hands, from anywhere','Tap on your iPhone, and it clicks here.','']},
-login:{t:'Login Items',s:'Life starts when your Mac does',pane:'Login Items & Extensions',
+ax:{get t(){return AXN()},get pane(){return AXN()},s:'Agents and your phone can click here',sum:'Apps with this access can view and send email, edit contacts and photos, monitor your keyboard, track websites, record your screen, control any app on your Mac, and more.',off:'Agents and your phone can’t click yet',
+ why:'Lets Life’s agents click and type on this Mac, and lets your phone control it.',
+ gets:['Agents use your apps for you','Your phone clicks and types here','Your password is typed at the lock screen when you unlock from your phone','React and reply in Messages'],priv:'Your Mac’s own warning lists all this switch could allow. Life uses it for these. It covers Life and its own tools, never your other apps.',
+ say:['Move Friday’s dentist to Monday','Life’s agent clicks it through, right here.','Your phone can click here too']},
+login:{t:'Login Items',s:'Life starts when your Mac does',pane:'Login Items & Extensions',sum:'These items will open automatically when you log in.',
  why:'After a restart, Life is back before you are.',
- gets:['Opens Life when you log in','Wakes the lock screen, so your iPhone can unlock it'],priv:'',
+ gets:['Opens Life when you log in'],priv:'Only this. Unlocking from your phone asks on its own page.',
  say:['Restarted overnight?','Life is already running.','']},
 contacts:{q:1,t:'Contacts',s:'Names instead of numbers',pane:'Contacts',why:'Matches names, numbers and emails, so Life knows who you’re talking to.',
  ask:'“Life” would like to access your contacts.',sub:'Life reads your contacts to know who wrote to you.',say:['Who is 555 0142?','Nora Lind.','From Contacts']},
 calendars:{q:1,t:'Calendars',s:'Your schedule, and events you approve',pane:'Calendars',why:'Reads your schedule, and adds the events you approve.',
  ask:'“Life” would like full access to your calendar.',sub:'Life reads your schedule and adds the events you approve.',say:['Am I free at three?','No, dentist until 15:45.','From Calendar']},
+reminders:{q:1,t:'Reminders',s:'The to-dos you already keep',pane:'Reminders',why:'Reads your Apple Reminders, and adds or ticks off the ones you ask for.',
+ ask:'“Life” would like full access to your reminders.',sub:'Life reads your reminders, and changes the ones you ask it to.',say:['What’s left for the trip?','Passport photos and the cat sitter.','From Reminders']},
 photos:{q:1,t:'Photos',s:'Find a photo or a receipt by asking',pane:'Photos',why:'Finds photos, receipts and screenshots when you ask.',
  ask:'“Life” would like to access your photo library.',sub:'Life finds photos, receipts and screenshots when you ask.',say:['Find the boiler receipt','Here it is, from 3 March.','From Photos']},
 mic:{q:1,t:'Microphone',s:'Your side of a call',pane:'Microphone',why:'Hears your side of calls on this Mac, so Life remembers both.',
@@ -274,18 +283,21 @@ messages:{q:1,t:'Messages',s:'React, reply, edit and unsend',pane:'Automation',w
 const IDS=Object.keys(P),SYS=IDS.filter(i=>!P[i].q),QUICK=IDS.filter(i=>P[i].q);
 
 /* the small drawings: 200 by 120 */
-const img=(p,x,y,f)=>`<image href="../../../assets/marks/${p}.svg" x="${x}" y="${y}" width="34" height="34" style="${f?'filter:invert(1)':''}"/>`;
+/* assets/marks/products/notes.svg and mail.svg, copied so this file stands alone */
+const MARK={notes:'<path d="M5 3h14a2 2 0 0 1 2 2v3H3V5a2 2 0 0 1 2-2z"/><path d="M3 9.500h18V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM6.500 12.300v1.500h11v-1.500zM6.500 16v1.500h7V16z"/>',mail:'<path d="M3.600 5h16.800a1.600 1.600 0 0 1 1.050 .4L12 13.300 2.550 5.400A1.600 1.600 0 0 1 3.600 5zM2 7.400l6.700 5.600L2 18.200zM22 7.400l-6.700 5.600L22 18.200zM9.900 14l1.450 1.200a1 1 0 0 0 1.300 0L14.100 14l6.500 5H3.400z"/>'};
+const img=(p,x,y,c)=>`<svg x="${x}" y="${y}" width="34" height="34" viewBox="0 0 24 24" fill="${c}">${MARK[p]}</svg>`;
 const tile=(x,y,c)=>`<rect x="${x}" y="${y}" width="52" height="52" rx="13" fill="${c}"/>`;
 const T=(x,y,s,t,a='')=>`<text x="${x}" y="${y}" font-size="${s}" fill="var(--fg)" ${a}>${t}</text>`;
 const phone=(x,y,inner='')=>`<rect x="${x}" y="${y}" width="42" height="80" rx="10" fill="var(--frame)"/><rect x="${x+4}" y="${y+4}" width="34" height="72" rx="7" fill="var(--obj)"/>${inner}`;
 const mac=(x,y,w,h,inner='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="var(--frame)"/><rect x="${x+5}" y="${y+5}" width="${w-10}" height="${h-10}" rx="4" fill="var(--obj)"/><path d="M${x-8} ${y+h}h${w+16}v3a5 5 0 0 1-5 5H${x-3}a5 5 0 0 1-5-5z" fill="var(--obj2)"/>${inner}`;
 const D={
-fda:tile(12,34,'#34c759')+'<ellipse cx="38" cy="58.500" rx="16" ry="13.500" fill="#fff"/><path d="M28 66l-2.500 8.500 10-3.500z" fill="#fff"/>'+tile(74,34,'#ffd60a')+img('products/notes',83,43)+tile(136,34,'#1e8bff')+img('products/mail',145,43,1),
+fda:tile(12,34,'#34c759')+'<ellipse cx="38" cy="58.500" rx="16" ry="13.500" fill="#fff"/><path d="M28 66l-2.500 8.500 10-3.500z" fill="#fff"/>'+tile(74,34,'#ffd60a')+img('notes',83,43,'#000')+tile(136,34,'#1e8bff')+img('mail',145,43,'#fff'),
 screen:mac(38,18,124,78,`<rect x="51" y="31" width="98" height="27" rx="3" fill="var(--face-sky)" opacity=".35"/><path d="M51 58l22-18 15 11 20-17 41 24z" fill="var(--face-sage)" opacity=".6"/><rect x="51" y="65" width="72" height="17" rx="5" fill="var(--glass)"/>`+T(57,77.5,11,'Alder cabin','font-weight="600"')),
 ax:mac(18,26,108,68,`<rect x="34" y="42" width="58" height="26" rx="13" fill="var(--fg)"/><path d="M76 56l22 9-9.500 3-3 9.500z" fill="var(--obj2)" stroke="var(--bg)" stroke-width="1.500"/>`)+phone(146,20,`<rect x="154" y="45" width="26" height="14" rx="7" fill="var(--fg)"/>`),
 login:mac(42,18,116,76,`<g color="var(--fg)">${inL(90,42,20)}</g>`),
 contacts:T(22,40,14,'+1 555 0142','opacity=".5"')+`<circle cx="42" cy="78" r="20" fill="var(--face-teal)"/><text x="42" y="84" font-size="17" font-weight="600" text-anchor="middle" fill="var(--on)">N</text>`+T(74,83,16,'Nora Lind','font-weight="600"'),
 calendars:`<rect x="30" y="16" width="140" height="88" rx="13" fill="var(--obj)"/>`+T(44,46,24,'14','font-weight="600"')+T(78,45,12,'Tuesday','opacity=".6"')+`<rect x="42" y="58" width="116" height="34" rx="8" fill="var(--face-sky)" opacity=".3"/>`+T(51,73,11,'Dentist','font-weight="600"')+T(51,86,10,'15:00 to 15:45','opacity=".7"'),
+reminders:`<rect x="30" y="14" width="140" height="92" rx="13" fill="var(--obj)"/>`+[['Passport photos',37],['Cat sitter',60],['Book the ferry',83]].map(([w,y],i)=>`<circle cx="49" cy="${y}" r="6.500" fill="${i==2?'var(--face-amber)':'none'}" stroke="var(--face-amber)" stroke-width="1.800"/>`+T(64,y+4.5,12,w,i==2?'opacity=".5"':'font-weight="500"')).join(''),
 photos:`<rect x="24" y="24" width="62" height="74" rx="9" fill="var(--face-sage)" opacity=".55"/><rect x="112" y="24" width="62" height="74" rx="9" fill="var(--face-amber)" opacity=".5"/><rect x="66" y="12" width="68" height="96" rx="9" fill="var(--obj)"/>`+T(77,33,10.5,'Boiler','font-weight="600"')+`<path d="M77 45h46M77 55h34M77 65h40" stroke="var(--obj2)" stroke-width="4" stroke-linecap="round"/>`+T(77,94,13,'€184','font-weight="650"'),
 mic:[['Them',30,'--obj2'],['You',76,'--fg']].map(([w,y,c])=>T(16,y+8,12,w,'opacity=".7"')+[8,18,28,14,24,34,20,10,26,30,16,8].map((h,i)=>`<rect x="${62+i*10}" y="${y+4-h/2}" width="5" height="${h}" rx="2.500" fill="var(${c})"/>`).join('')).join(''),
 messages:`<rect x="26" y="42" width="140" height="42" rx="20" fill="var(--obj)"/>`+T(44,68,14,'Dinner at eight?')+`<circle cx="160" cy="40" r="15" fill="var(--face-rose)"/><path d="M160 47c-4.500-3-7-5.500-7-8.500a3.700 3.700 0 0 1 7-1.800 3.700 3.700 0 0 1 7 1.800c0 3-2.500 5.500-7 8.500z" fill="var(--on)"/>`};
@@ -299,123 +311,142 @@ const M=[
 ['waiting','Waiting',()=>({s:{fda:'waiting'},open:'fda',pane:'fda'}),'',''],
 ['missing','Life isn’t listed',()=>({s:{fda:'waiting'},open:'fda',pane:'fda',unlisted:1,help:1}),'',''],
 ['later','Chose Later',()=>({s:{fda:'restart',screen:'restart'}}),'They chose Later, twice','Both switches are on, but macOS counts them only once Life opens again. <b>One reopen covers both.</b> That is the shortest path through this page.'],
-['back','After Quit & Reopen',()=>({s:{fda:'on'},next:'screen'}),'Back where they were','Life remembers this page before it closes, so it opens here with the first check done. The next one is never a surprise.'],
-['refused','Refused, or unreadable',()=>({s:{fda:'on',screen:'on',ax:'fail',login:'on',contacts:'refused',calendars:'on',photos:'off',mic:'off',messages:'off'},quick:1}),'A no, and a failed check','macOS asks for Contacts once only. After a no, the row opens its pane instead. When a check fails, the row says so and offers to look again. It never claims “off”.'],
-['some','Some left off',()=>({s:{fda:'on',ax:'on',login:'on',contacts:'on',calendars:'on'},later:['screen','photos','mic','messages']}),'Leaving some off is fine','Continue is the one cream button now. What stayed off waits in Settings, and setup skips the pages that would have needed it.'],
+['back','After Quit & Reopen',()=>({s:{fda:'reverified'},next:'screen'}),'Back where they were','Life remembers this page before it closes, so it opens here. It looks again by itself, and the check lands only once that new look says yes.'],
+['denied','Said no, or unreadable',()=>({s:{fda:'on',screen:'on',ax:'fail',login:'on',contacts:'denied',calendars:'on'},quick:1}),'A no, and a failed check','macOS asks for Contacts once only. After a no, the row opens its exact pane instead. When a check fails, the row says so and offers to look again. It never claims “off”.'],
+['restricted','Not theirs to change',()=>({s:{fda:'on',screen:'on',ax:'restricted',login:'on',contacts:'on',calendars:'on',reminders:'on',photos:'opted_out',mic:'on',messages:'on'},open:'ax'}),'Not theirs to change','Someone else manages this Mac, so the switch can’t move. The row says so once, spins on nothing and sends nobody to a greyed-out pane. Photos was turned off in Life: a choice, never a gap.'],
+['locked','Mac is locked',()=>({s:{fda:'on',screen:'on',ax:'locked'},held:'ax'}),'Locked halfway','Started from the phone, while this Mac sits locked. Nobody can press a switch behind a lock screen, so the row waits and says why. Unlock it here: the pane opens by itself.'],
+['sheet','Another window is up',()=>({s:{fda:'on',screen:'on',ax:'on',login:'on'},sheet:1,held:'seq'}),'One question at a time','An iCloud window that has nothing to do with Life was already open. Life holds its own questions back and leaves that window alone. Answer it here: the six begin.'],
+['mail','Mail was never opened',()=>({s:{fda:'on',screen:'on',ax:'on',login:'on'},open:'fda',nomail:1}),'Not a permission','Full Disk Access is on, and stays green. Apple Mail has never been opened here, so there is nothing to read. Life asks for that, and never sends them back to System Settings for it.'],
+['some','Some left off',()=>({s:{fda:'on',ax:'on',login:'on',contacts:'on',calendars:'on'},later:['screen','reminders','photos','mic','messages']}),'Leaving some off is fine','Continue is the one cream button now. What stayed off waits in Settings, and setup skips the pages that would have needed it.'],
 ['all','All on',()=>({s:st(IDS)}),'The payoff','The title changes with them. Nothing left to press but Continue.'],
-['move','Moved to this Mac',()=>({mode:'move'}),'After a move','macOS never carries permissions to another Mac. Life’s memory is restored, then this page asks for all of them at once instead of Full Disk Access alone.'],
+['move','Moved to this Mac',()=>({mode:'move',reused:1,s:{fda:'on',screen:'on',ax:'denied',photos:'opted_out'},open:'ax'}),'After a move','Life was allowed on this Mac before, so two switches are still on. Life checked them itself. {ax} was switched off, so it is already open, with what doesn’t work yet. This page opens only once the memory is safely restored, so macOS never asks in the middle of it. Photos stayed off, as they chose.'],
 ['settings','Opened from Settings',()=>({mode:'settings',s:{...st(IDS),ax:'off'},open:'ax'}),'Opened later, on one row','From Mac Settings, Overview, the menu bar or the phone. The missing row is already open. No Back, no dots, and Done closes the window.'],
 ['checking','Checking',()=>({s:st([],'checking')}),'The first second','The rows are known, so they show at once. Only the state on the right waits for macOS to answer.'],
 ['map','Start to finish',()=>({map:1})]];
-const S={v:'C',theme:'dark',gate:'skip',rm:'0',scene:'fresh'};
-const q=new URLSearchParams(location.search);for(const k of ['v','theme','gate','rm'])if(q.get(k))S[k]=q.get(k);
+const S={v:'C',theme:'dark',os:'27',gate:'skip',rm:'0',scene:'fresh'};
+const q=new URLSearchParams(location.search);for(const k of ['v','theme','os','gate','rm'])if(q.get(k))S[k]=q.get(k);
 let W,run=0;const $=s=>document.querySelector(s),wait=ms=>new Promise(r=>setTimeout(r,S.rm=='1'?Math.min(ms,500):ms));
-const N=()=>IDS.find(i=>W.s[i]!='on'&&!W.later.has(i));
+const isOn=i=>['on','reverified'].includes(W.s[i]),settled=i=>isOn(i)||['restricted','opted_out'].includes(W.s[i]);
+const N=()=>IDS.find(i=>!settled(i)&&!W.later.has(i));
 
 function load(id){run++;S.scene=M.some(m=>m[0]==id)?id:'fresh';const m=M.find(m=>m[0]==S.scene),o=m[2]();
- W={mode:'first',page:'perm',open:null,help:0,quick:0,pane:null,unlisted:0,alert:0,pop:null,...o,s:{...st(),...o.s},later:new Set(o.later)};
+ W={mode:'first',page:'perm',open:null,help:0,quick:0,pane:null,unlisted:0,alert:0,pop:null,sheet:0,held:null,...o,s:{...st(),...o.s},later:new Set(o.later)};
  if(S.v=='B'&&!W.open&&S.scene!='checking')W.open=N()||null;
  if(S.v=='B'&&S.scene=='later')W.open=null;
- try{history.replaceState(0,'',`?v=${S.v}&theme=${S.theme}&gate=${S.gate}&rm=${S.rm}#${S.scene}`)}catch{}chrome();draw();if(!W.map)scrollOpen()}
+ try{history.replaceState(0,'',`?v=${S.v}&theme=${S.theme}&os=${S.os}&gate=${S.gate}&rm=${S.rm}#${S.scene}`)}catch{}chrome();draw();if(!W.map)scrollOpen()}
 function chrome(){const R=document.documentElement;R.dataset.theme=S.theme;R.style.colorScheme=S.theme;R.classList.toggle('still',S.rm=='1');
  document.querySelectorAll('[data-set]').forEach(g=>g.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',S[g.dataset.set]==b.dataset.x)));
  $('#moments').innerHTML=M.map(m=>`<button data-m="${m[0]}" aria-pressed="${m[0]==S.scene}">${m[1]}</button>`).join('');
- $('#stage').hidden=!!W.map;$('#map').hidden=!W.map;if(W.map)$('#map').innerHTML=MAP}
+ $('#stage').hidden=!!W.map;$('#map').hidden=!W.map;if(W.map)$('#map').innerHTML=nameAx(MAP)}
 
 /* drawing: the page is built once, then each part changes in place so it can move */
 let built='';
-function draw(){if(W.map)return;const key=[S.v,W.page,W.mode,S.scene].join();
+function draw(){if(W.map)return;const key=[S.v,S.os,W.page,W.mode,S.scene].join();
  if(key!=built){built=key;$('#wnd').className='wnd';$('#wnd').innerHTML='<div class="lights"><i></i><i></i><i></i></div>'+(W.page=='perm'?`<div class="page v${S.v}"><div class="body"><h1 class="q" data-p="q"></h1><p class="lead" data-p="lead"></p><div data-p="banner"></div>${list()}</div><div data-p="fnote"></div><div class="foot" data-p="foot"></div></div>`:other(W.page))+'<div data-p="pop"></div>'}
- if(W.page=='perm')sync();put('pop',W.pop?dialog(W.pop):'');side();fit()}
+ if(W.page=='perm')sync();put('pop',W.sheet?SHEET:W.pop?dialog(W.pop):'');side();fit()}
 const put=(p,h,root=$('#wnd'))=>{const e=root.querySelector(`[data-p="${p}"]`);if(e&&e._h!==h){e._h=h;e.innerHTML=h}};
 const row=id=>`<div class="row" data-row="${id}"><div class="head"><button class="hit" data-a="toggle" data-id="${id}" aria-expanded="false"><span class="mk">${ic(id)}</span><span class="nm"><b>${P[id].t}${ic('chev','chev')}</b><small data-p="s"></small></span></button><div class="tr" data-p="tr"></div></div><div class="fold"><div><div class="in" data-p="in"></div></div></div></div>`;
 function list(){
  if(S.v=='A')return `<div class="sec"><span>System Settings</span></div>${SYS.map(row).join('')}<div class="sec"><span>Quick allow</span><span data-p="seq"></span></div>${QUICK.map(row).join('')}`;
  if(S.v=='B')return IDS.map(row).join('');
  return SYS.map(row).join('')+`<div class="row q5" data-quick><div class="head"><button class="hit" data-a="quick" aria-expanded="false"><span class="mk">${ic('quick')}</span><span class="nm"><b>Quick permissions${ic('chev','chev')}</b><small data-p="qs"></small></span></button><div class="tr" data-p="seq"></div></div><div class="fold"><div><div>${QUICK.map(row).join('')}</div></div></div></div>`}
-const creamId=()=>{if(W.mode=='settings'||S.v=='B')return null;return ['off','refused','fail'].includes(W.s.fda)?'fda':null};
+const creamId=()=>{if(W.mode=='settings'||S.v=='B')return null;return ['off','denied','fail'].includes(W.s.fda)?'fda':W.mode=='move'&&W.s.ax=='denied'?'ax':null};
 const left=()=>QUICK.filter(i=>W.s[i]=='off');
-function sync(){const on=i=>W.s[i]=='on',all=IDS.every(on),fda=on('fda'),re=IDS.some(i=>W.s[i]=='restart'),chk=IDS.some(i=>W.s[i]=='checking');
+const BAD={denied:i=>P[i].q?'You said no when your Mac asked':P[i].off||'Switched off in System Settings',fail:()=>'Life couldn’t check this one'},CALM={restricted:()=>'This Mac’s manager keeps it off',opted_out:()=>'You turned this off in Life',locked:()=>'Goes on once this Mac is unlocked',reverified:()=>'On. Life looked again after reopening'};
+/* never a blanket yes: name what is off, and what nobody has checked */
+function gaps(){const g=IDS.filter(i=>!isOn(i)&&W.s[i]!='opted_out'),u=g.filter(i=>['fail','checking'].includes(W.s[i])),o=g.filter(i=>!u.includes(i)),say=(l,one,many)=>l.length==1?`${P[l[0]].t} ${one}.`:l.length?`${l.length} permissions ${many}.`:'';return u.length==IDS.length?'Checking this Mac.':[say(o,'isn’t on','aren’t on'),say(u,'couldn’t be checked','couldn’t be checked')].filter(Boolean).join(' ')}
+function sync(){const on=isOn,all=IDS.every(i=>on(i)||W.s[i]=='opted_out'),opt=IDS.some(i=>W.s[i]=='opted_out'),fda=on('fda'),re=IDS.some(i=>W.s[i]=='restart'),chk=IDS.some(i=>W.s[i]=='checking');
  put('q',W.mode=='settings'?'Permissions':all?'You’re a power user':'Let’s make you a power user');
- put('lead',W.mode=='settings'?(all?'Everything is on.':'What this Mac lets Life do.'):all?'Everything is on. Life sets up the rest.':W.mode=='move'?'Your memory is here. Permissions stay with each Mac, so turn them on once more.':'Everything your Mac needs to allow, in one place. Then Life sets up the rest.');
- put('banner',re?`<div class="banner"><span class="mk" style="background:var(--fg);color:var(--on)">${L(12)}</span><span class="nm"><b>Reopen Life to finish</b><small>One reopen covers everything you switched on. You come back right here.</small></span><button class="chip c" data-a="reopen">Reopen Life</button></div>`:'');
- for(const id of IDS){const e=$(`[data-row="${id}"]`),o=W.open==id,s=W.s[id];e.classList.toggle('opened',o);e.classList.toggle('isOn',s=='on');e.querySelector('.hit').setAttribute('aria-expanded',o);
-  const bad=s=='refused'?'You said no when your Mac asked':s=='fail'?'Life couldn’t check this one':'';
-  put('s',bad||P[id].s,e);e.querySelector('[data-p=s]').className=bad?'bad':'';put('tr',trail(id,s,o),e);put('in',inner(id,s),e)}
- const n=QUICK.filter(on).length,l=left(),busy=W.seq;
- const sb=chk?spin():busy?`${spin()}<span>${Math.min(n+1,5)} of 5</span>`:l.length>1?`<button class="chip" data-a="seq">Allow ${l.length} in a row</button>`:'';
+ put('lead',W.mode=='settings'?(all?`Every permission${opt?' you chose':''} is on.`:gaps()):all?`Every permission${opt?' you chose':''} is on. Life sets up the rest.`:W.mode=='move'?`Your memory is here. ${W.reused?'What this Mac already allowed is still on.':'Permissions stay with each Mac, so turn them on once more.'}`:'Everything your Mac needs to allow, in one place. Then Life sets up the rest.');
+ put('banner',re?`<div class="banner"><span class="mk" style="background:var(--fg);color:var(--on)">${L(12)}</span><span class="nm"><b>Reopen Life to finish</b><small>One reopen covers everything you switched on. You come back right here.</small></span><button class="chip c" data-a="reopen">Reopen Life</button></div>`:W.sheet?`<div class="banner"><span class="nm"><b>Another window is asking first</b><small>It isn’t from Life. Answer it, and your permissions carry on by themselves.</small></span></div>`:'');
+ for(const id of IDS){const e=$(`[data-row="${id}"]`),o=W.open==id,s=W.s[id];e.classList.toggle('opened',o);e.classList.toggle('isOn',on(id));e.querySelector('.hit').setAttribute('aria-expanded',o);
+  const bad=BAD[s]?BAD[s](id):'';
+  put('s',bad||(CALM[s]?CALM[s](id):id=='fda'&&W.nomail&&on(id)?'On. Open Mail once, so there is something to read':P[id].s),e);e.querySelector('[data-p=s]').className=bad?'bad':'';put('tr',trail(id,s,o),e);put('in',inner(id,s),e)}
+ const n=QUICK.filter(on).length,tot=QUICK.filter(i=>W.s[i]!='opted_out').length,l=left(),busy=W.seq||W.held=='seq';
+ const sb=chk?spin():busy?W.held=='seq'?'<span>Next</span>':`${spin()}<span>${Math.max(1,tot-l.length)} of ${tot}</span>`:l.length>1?`<button class="chip" data-a="seq">Allow ${l.length} in a row</button>`:'';
  if(S.v=='A')put('seq',sb);
- if(S.v=='C'){const e=$('[data-quick]');e.classList.toggle('opened',!!W.quick);e.querySelector('.hit').setAttribute('aria-expanded',!!W.quick);const r=QUICK.some(i=>W.s[i]=='refused');
-  put('qs',n==5?'All five are on':`${n} of 5${l.length>1?'. Your Mac asks, you press Allow each time':r?'. One needs System Settings':''}`);put('seq',n==5?tick():sb||(l.length?`<button class="chip" data-a="act" data-id="${l[0]}">Allow</button>`:''))}
+ if(S.v=='C'){const e=$('[data-quick]');e.classList.toggle('opened',!!W.quick);e.querySelector('.hit').setAttribute('aria-expanded',!!W.quick);const r=QUICK.some(i=>W.s[i]=='denied');
+  put('qs',!tot?'All off, as you chose':n==tot?(tot==6?'All six are on':'All you chose are on'):`${n} of ${tot}${l.length>1?'. Your Mac asks, you press Allow each time':r?'. One needs System Settings':''}`);put('seq',!tot?'':n==tot?tick():sb||(l.length?`<button class="chip" data-a="act" data-id="${l[0]}">Allow</button>`:''))}
  /* the foot: exactly one cream button on the page */
- const hard=!fda&&S.gate=='required'&&W.mode!='settings',ready=S.v!='B'||!W.open||all;
- put('fnote',chk||all||W.mode=='settings'||re||['opening','waiting'].includes(W.s.fda)?'':!fda?`<p class="fnote"><span>${hard?'Life needs Full Disk Access to go on.':'Without Full Disk Access, Life can’t read Messages, Notes or Mail.'}</span></p>`:`<p class="fnote"><span>Anything you leave off waits in Settings, under Permissions.</span></p>`);
+ const hard=!fda&&W.s.fda!='restricted'&&S.gate=='required'&&W.mode!='settings',ready=(S.v!='B'||!W.open||all||W.s[W.open]=='restricted')&&!creamId()&&!re;
+ put('fnote',chk||all||W.mode=='settings'||re||W.sheet||['opening','waiting'].includes(W.s.fda)?'':!fda?`<p class="fnote"><span>${hard?'Life needs Full Disk Access to go on.':'Without Full Disk Access, Life can’t read Messages, Apple Notes or Apple Mail.'}</span></p>`:`<p class="fnote"><span>Anything you leave off waits in Settings, under Permissions.</span></p>`);
  const total=W.mode=='move'?5:7,at=W.mode=='move'?0:1;
- put('foot',W.mode=='settings'?`<span class="dots"></span><button class="cream" data-a="done">Done</button>`:`${W.mode=='move'?'':`<button class="back" data-a="back" aria-label="Back">${ic('back')}</button>`}<span class="dots" role="img" aria-label="Step ${at+1} of ${total}">${Array.from({length:total},(_,i)=>`<i class="${i==at?'now':''}"></i>`).join('')}</span>`+(chk?'':fda?`<button class="${ready?'cream':'quiet'}" data-a="next">Continue</button>`:hard?'<button class="cream" disabled>Continue</button>':'<button class="quiet" data-a="next">Skip for now</button>'))}
+ put('foot',W.mode=='settings'?`<span class="dots"></span><button class="cream" data-a="done">Done</button>`:`${W.mode=='move'?'':`<button class="back" data-a="back" aria-label="Back">${ic('back')}</button>`}<span class="dots" role="img" aria-label="Step ${at+1} of ${total}">${Array.from({length:total},(_,i)=>`<i class="${i==at?'now':''}"></i>`).join('')}</span>`+(chk?'':fda?`<button class="${ready?'cream':'quiet'}" data-a="next">Continue</button>`:hard?'<button class="cream" disabled>Continue</button>':`<button class="quiet" data-a="next">${W.s.fda=='restricted'?'Continue without it':'Skip for now'}</button>`))}
 const spin=()=>'<i class="spn"></i>',tick=()=>`<span class="ok" role="img" aria-label="On">${ic('check')}</span>`;
 function trail(id,s,o){const p=P[id],c=creamId()==id?' c':'',b=(a,w)=>S.v=='B'?(o?'':`<span>${W.later.has(id)?'Later':'Off'}</span>`):`<button class="chip${c}" data-a="${a}" data-id="${id}" aria-label="${w}, ${p.t}">${w}</button>`;
- return {on:tick(),checking:spin(),opening:spin()+'<span>Opening</span>',waiting:spin()+'<span>Waiting for you</span>',restart:'<span>Needs a reopen</span>',fail:S.v=='B'&&!o?'<span>Couldn’t check</span>':b('recheck','Check again'),refused:b('act','Open Settings'),off:b('act',p.q?'Allow':'Open Settings')}[s]}
+ return {on:tick(),reverified:tick(),restricted:'<span>Can’t be changed here</span>',opted_out:'<span>Off, as you chose</span>',locked:'<span>Mac is locked</span>',checking:spin(),opening:spin()+'<span>Opening</span>',waiting:spin()+'<span>Waiting for you</span>',restart:'<span>Needs a reopen</span>',fail:S.v=='B'&&!o?'<span>Couldn’t check</span>':b('recheck','Check again'),denied:b('act','Open Settings'),off:b('act',p.q?'Allow':'Open Settings')}[s]}
 function inner(id,s){const p=P[id],w=(s=='waiting'||s=='opening'),bits=[];
- if(s=='refused')bits.push('<p>Your Mac asks only once. You can still turn it on in System Settings.</p>');
+ if(s=='denied')bits.push(p.q?'<p>Your Mac asks only once. You can still turn it on in System Settings.</p>':`<p>Life is in the list, but its switch is off. Turn it on for these:</p>`,p.q?'':`<ul class="gets">${p.gets.map(g=>`<li>${g}</li>`).join('')}</ul>`);
+ else if(s=='restricted')bits.push('<p>A work or school profile, or Screen Time, decides this one. Whoever looks after this Mac can allow it.</p><p>Life carries on without it, and notices by itself if that changes.</p>');
+ else if(s=='opted_out')bits.push(`<p>Life won’t ask your Mac for it. Changed your mind?</p><div class="acts"><button class="chip" data-a="act" data-id="${id}">Use it after all</button></div>`);
+ else if(s=='locked')bits.push('<p>Only a person at this Mac can press the switch. Unlock it, and System Settings opens right where you were.</p>');
+ else if(id=='fda'&&isOn(id)&&W.nomail)bits.push('<p>Life can read Apple Mail, but Mail hasn’t been opened on this Mac yet, so it’s empty. Open it once and Life picks it up.</p><div class="acts"><button class="chip" data-a="openmail">Open Mail</button></div>');
  else if(s=='fail')bits.push('<p>It may already be on. Life looks again when you come back to this window.</p>');
  else if(s=='restart')bits.push('<p>It’s switched on. Your Mac counts it once Life has opened again.</p>');
- else if(w&&!p.q)bits.push(`<ol class="steps"><li><span>${id=='login'?'Under Allow in the Background, switch on Life.':'Switch on Life in the list.'}</span></li><li><span>${p.restart?'Choose Quit & Reopen. You come back right here.':'That’s it. The check appears here by itself.'}</span></li></ol>`);
+ else if(w&&!p.q)bits.push(`<ol class="steps"><li><span>${'Switch on Life in the list.'}</span></li><li><span>${p.restart?'Choose Quit & Reopen. You come back right here.':'That’s it. The check appears here by itself.'}</span></li></ol>`);
  else if(w)bits.push('<p>Your Mac is asking now. Press Allow.</p>');
  else{bits.push(`<p>${p.why}</p>`);if(p.gets&&S.v!='B')bits.push(`<ul class="gets">${p.gets.map(g=>`<li>${g}</li>`).join('')}</ul>`);if(p.priv)bits.push(`<p class="priv">${ic('lock')}<span>${p.priv}</span></p>`)}
- const again=w&&!p.q?`<button class="chip" data-a="act" data-id="${id}">Open again</button>`:'',lost=id=='fda'&&s!='on'&&s!='restart'?`<button class="lost" data-a="help" aria-expanded="${!!W.help}">Life isn’t listed?${ic('chev','chev')}</button>`:'';
+ const again=w&&!p.q?`<button class="chip" data-a="act" data-id="${id}">Open again</button>`:'',lost=id=='fda'&&['off','opening','waiting'].includes(s)?`<button class="lost" data-a="help" aria-expanded="${!!W.help}">Life isn’t listed?${ic('chev','chev')}</button>`:'';
  const lostBox=lost&&W.help?`<div class="lostbox"><p>Press + under the list and choose Life in Applications, or drag Life in from Finder.</p><button class="chip" data-a="finder">Show Life in Finder</button></div>`:'';
- if(S.v=='B'){const go={off:['act',p.q?'Allow':'Open Settings'],refused:['act','Open Settings'],fail:['recheck','Check again']}[s];
+ if(S.v=='B'){const go={off:['act',p.q?'Allow':'Open Settings'],denied:['act','Open Settings'],fail:['recheck','Check again']}[s];
   const cream=W.mode=='settings'?'':' c';
   return pic(id,1)+bits.join('')+`<div class="acts">${go?`<button class="chip${cream}" data-a="${go[0]}" data-id="${id}">${go[1]}</button>`:''}${go&&W.mode!='settings'?`<button class="chip p" data-a="pass" data-id="${id}">Not now</button>`:''}${again}${lost}</div>${lostBox}`}
  const acts=(again||lost?`<div class="acts">${again}${lost}</div>`:'')+lostBox;
  return S.v=='C'&&!p.q?`<div class="pair">${pic(id)}<div>${bits.join('')}${acts}</div></div>`:bits.join('')+acts}
-const dialog=id=>`<div class="ov"><div class="dlg" role="alertdialog" aria-label="macOS asks"><span class="app">${L(18)}</span><b>${P[id].ask}</b>${P[id].sub}<div><button data-a="no">Don’t Allow</button><button class="go" data-a="yes">Allow${id=='calendars'||id=='photos'?' Full Access':''}</button></div></div></div>`;
+const dialog=id=>`<div class="ov"><div class="dlg" role="alertdialog" aria-label="macOS asks"><span class="app">${L(18)}</span><b>${P[id].ask}</b>${P[id].sub}<div><button data-a="no">Don’t Allow</button><button class="go" data-a="yes">Allow${['calendars','reminders','photos'].includes(id)?' Full Access':''}</button></div></div></div>`;
+
+/* a macOS window Life did not open */
+const SHEET=`<div class="ov"><div class="dlg" role="alertdialog" aria-label="A macOS window that isn’t from Life"><span class="app x"></span><b>Finish setting up iCloud</b>Sign in again to keep your files up to date.<div><button data-a="clear">Not Now</button><button class="go" data-a="clear">Continue</button></div></div></div>`;
 
 /* beside the window: System Settings while it is open, else what this moment shows */
-function side(){const e=$('#side');let h;
- if(W.pane){const p=P[W.pane],listed=!W.unlisted;
-  h=`<div class="sys"><div class="lights"><i></i><i></i><i></i></div><h3>${p.pane}</h3><p>${W.pane=='login'?'Allow in the Background':'Allow the applications below.'}</p><ul>${listed?`<li><i class="app">${L(9)}</i><span>Life</span><button class="tg ${W.alert||W.flip?'on':''}" data-a="flip" role="switch" aria-checked="${!!(W.alert||W.flip)}" aria-label="Life"></button></li>`:''}<li><i class="app x"></i><span>Another app</span><i class="tg on"></i></li><li><i class="app x"></i><span>One more app</span><i class="tg"></i></li>${W.pane=='fda'?`<div class="add"><button data-a="add" aria-label="Add an app" style="font-size:18px;width:24px">+</button></div>`:''}</ul>${W.alert?`<div class="ov"><div class="dlg" role="alertdialog"><span class="app">${L(18)}</span><b>“Life” needs to quit before this takes effect.</b>You can quit it now, or do it later on your own.<div><button data-a="laterq">Later</button><button class="go" data-a="reopen">Quit & Reopen</button></div></div></div>`:''}</div>${W.finder?`<div class="sys finder"><button data-a="add"><span class="app">${L(22)}</span>Life</button></div>`:''}<p class="hint">${W.alert?'Quit & Reopen closes Life and brings it back on this page. Try Later too.':listed?'macOS draws this window, and only a person can press its switch. Press the one beside Life.':W.finder?'Press Life to drag it into the list.':'Life is missing from the list. Press + here, or Show Life in Finder in Life’s window.'}</p>`}
+function side(){const e=$('#side');let h;const m0=M.find(m=>m[0]==S.scene);
+ if(W.held&&W.s[W.held]=='locked')h=`<div class="note" style="margin-bottom:18px"><h2>${m0[0]=='locked'?m0[3]:'This Mac is locked'}</h2><p>${m0[0]=='locked'?m0[4]:'The row waits, and goes on by itself after the unlock.'}</p></div><div class="sys lockd"><b>9:41</b>${ic('lock')}Sam Rivers<br><button class="chip" data-a="unlock">Unlock this Mac</button></div>`;
+ else if(W.pane){const p=P[W.pane],listed=!W.unlisted;
+  h=`<div class="sys"><div class="lights"><i></i><i></i><i></i></div><h3>${p.pane}</h3><p>${p.sum||'Allow the applications below.'}</p><ul>${listed?`<li><i class="app">${L(9)}</i><span>Life</span><button class="tg ${W.alert||W.flip?'on':''}" data-a="flip" role="switch" aria-checked="${!!(W.alert||W.flip)}" aria-label="Life"></button></li>`:''}<li><i class="app x"></i><span>Another app</span><i class="tg on"></i></li><li><i class="app x"></i><span>One more app</span><i class="tg"></i></li>${W.pane=='fda'?`<div class="add"><button data-a="add" aria-label="Add an app" style="font-size:18px;width:24px">+</button></div>`:''}</ul>${W.alert?`<div class="ov"><div class="dlg" role="alertdialog"><span class="app">${L(18)}</span><b>${p.quit}</b>You can quit it now, or do it later on your own.<div><button data-a="laterq">Later</button><button class="go" data-a="reopen">Quit & Reopen</button></div></div></div>`:''}</div>${W.finder?`<div class="sys finder"><button data-a="add"><span class="app">${L(22)}</span>Life</button></div>`:''}<p class="hint">${W.alert?'Quit & Reopen closes Life and brings it back on this page. Try Later too.':listed?'macOS draws this window, and only a person can press its switch. Press the one beside Life.':W.finder?'Press Life to drag it into the list.':'Life is missing from the list. Press + here, or Show Life in Finder in Life’s window.'}</p>`}
  else{const m=M.find(m=>m[0]==S.scene),pg=PAGES[W.page];const [t,d]=W.page!='perm'?pg.note:W.touched?NOTE[S.v]:[m[3]||NOTE[S.v][0],m[4]||NOTE[S.v][1]];
-  h=`<div class="note"><h2>${t}</h2><p>${d}</p>${W.page=='perm'&&!W.touched?`<p><b>${NOTE[S.v][0]}.</b> ${NOTE[S.v][1]}</p>`:''}</div>${W.page=='perm'?`<div class="force"><h3>Put a row in any state</h3><select id="who" aria-label="Permission">${IDS.map(i=>`<option value="${i}" ${W.who==i?'selected':''}>${P[i].t}</option>`).join('')}</select><div>${[['off','Not granted'],['waiting','Waiting'],['restart','Needs a reopen'],['on','Granted'],['refused','Refused'],['fail','Couldn’t check'],['checking','Checking']].filter(([k])=>(k!='restart'||P[W.who||'fda'].restart)&&(k!='refused'||P[W.who||'fda'].q)).map(([k,w])=>`<button class="chip" data-a="force" data-k="${k}">${w}</button>`).join('')}</div></div>`:''}`}
- if(e._h!==h){e._h=h;e.innerHTML=h;if(W.pane&&e._p!=W.pane)e.firstElementChild.classList.add('arrive');e._p=W.pane}}
-const NOTE={A:['A: everything in one look','All nine rows fit without scrolling. Two groups say which ones need System Settings and which take one press. Densest of the three, and the words do the explaining.'],
+  h=`<div class="note"><h2>${t}</h2><p>${d}</p>${W.page=='perm'&&!W.touched?`<p><b>${NOTE[S.v][0]}.</b> ${NOTE[S.v][1]}</p>`:''}</div>${W.page=='perm'?`<div class="force"><h3>Put a row in any state</h3><select id="who" aria-label="Permission">${IDS.map(i=>`<option value="${i}" ${W.who==i?'selected':''}>${P[i].t}</option>`).join('')}</select><div>${[['checking','Checking'],['off','Never asked'],['opening','Opening'],['waiting','Waiting'],['restart','Needs a reopen'],['reverified','Looked again'],['on','Granted'],['denied','Said no'],['restricted','Managed Mac'],['locked','Mac is locked'],['opted_out','Their choice'],['fail','Couldn’t check']].filter(([k])=>(!['restart','reverified'].includes(k)||P[W.who||'fda'].restart)&&(k!='opted_out'||P[W.who||'fda'].q||W.who=='screen')).map(([k,w])=>`<button class="chip" data-a="force" data-k="${k}">${w}</button>`).join('')}</div></div>`:''}`}
+ if(e._h!==h){e._h=h;e.innerHTML=nameAx(h);if(W.pane&&e._p!=W.pane)e.firstElementChild.classList.add('arrive');e._p=W.pane}}
+const NOTE={A:['A: everything in one look','All ten rows fit without scrolling. Two groups say which ones need System Settings and which take one press. Densest of the three, and the words do the explaining.'],
 B:['B: one at a time','The open row shows what they get, then folds into a check as the next one opens. Easiest to follow, longest to finish: every quick one takes two presses.'],
-C:['C: four switches, one quick row','The four that need System Settings get the space. The five that take one press are a single row that asks them in turn, and opens to show each.']};
+C:['C: four switches, one quick row','The four that need System Settings get the space. The six that take one press are a single row that asks them in turn, and opens to show each.']};
 
 /* the pages around this one, only as far as this change touches them */
 const PAGES={perm:{},
 welcome:{note:['Welcome asks nothing','Today it looks in iCloud Drive as it opens, so macOS asks for access before anyone has pressed a thing. Life now looks once Full Disk Access is on, or after “I already have a Life”.'],t:'Welcome to Life',l:'Life keeps your memory on this Mac. Nothing of yours goes anywhere you don’t choose.',x:'<button class="chip" disabled>I already have a Life</button>',yes:'Continue',to:'perm',at:0},
-screen:{note:['A choice, never a wall','The approved page, without its System Settings trips. Screen Recording is already on, so “Turn it on” is one press. Calls and phone control follow the same way. If Screen Recording was left off, setup skips this page.'],pic:'screen',t:'Find anything you saw',l:'Life remembers the words on your screen. Days later, just ask.',yes:'Turn it on',no:'Not now',to:'unlock',at:2},
-unlock:{note:['One press','Accessibility and Login Items are already on, so the two waiting rows are gone. If either was left off, setup skips this page. From Settings, it links back to that row.'],pic:'ax',t:'Unlock this Mac from your iPhone?',l:'One tap with Touch ID or Face ID on your iPhone unlocks this Mac.',yes:'Turn it on',no:'Not now',to:'you',at:3},
-you:{note:['Only about them','The red Login Items box is gone from this page. AI and Pair follow, unchanged.'],t:'Is this you?',l:'We found this name on your Mac. Life calls you by your first name.',x:'<div style="background:var(--tile);border-radius:12px;padding:13px 14px">Sam Rivers</div>',yes:'That’s me',to:'map',at:4},
+screen:{note:['A choice, never a wall','The approved page, without its System Settings trips. Its permission is already on, so “Turn it on” is one press. Calls and phone control follow the same way. If it was left off, setup skips this page.'],pic:'screen',t:'Find anything you saw',l:'Life remembers the words on your screen. Days later, just ask.',yes:'Turn it on',no:'Not now',to:'unlock',at:2},
+unlock:{note:['A yes of its own','{ax} is already on, so its waiting row is gone. The small helper that wakes the lock screen starts only after this yes, and macOS asks for its switch then. If {ax} was left off, setup skips this page.'],pic:'ax',t:'Unlock this Mac from your iPhone?',l:'One tap with Touch ID or Face ID on your iPhone unlocks this Mac.',yes:'Turn it on',no:'Not now',to:'you',at:3},
+you:{note:['Only about them','The red Login Items box is gone from this page. AI and Pair follow, unchanged. Always on still asks for the Mac’s password once, after the AI.'],t:'Is this you?',l:'We found this name on your Mac. Life calls you by your first name.',x:'<div style="background:var(--tile);border-radius:12px;padding:13px 14px">Sam Rivers</div>',yes:'That’s me',to:'map',at:4},
 gone:{note:['Done closes the window','They are back where they came from: Settings, Overview, the menu bar or the phone.']}};
 const ORDER=['welcome','perm','screen','unlock','you'];
-const can=p=>p=='screen'?W.s.screen=='on':p=='unlock'?W.s.ax=='on'&&W.s.login=='on':p=='you'||p=='welcome'?W.mode!='move':true;
+const can=p=>p=='screen'?isOn('screen'):p=='unlock'?isOn('ax'):p=='you'||p=='welcome'?W.mode!='move':true;
 function other(p){if(p=='gone')return '';const x=PAGES[p],n=W.mode=='move'?5:7;return `<div class="page"><div class="body">${x.pic?pic(x.pic,1).replace('class="pic big"','class="pic big" style="background:var(--tile);height:260px;margin-bottom:22px;padding:14px 40px"'):`<div style="height:36px;margin-bottom:14px">${L(28)}</div>`}<h1 class="q">${x.t}</h1><p class="lead">${x.l}</p>${x.x||''}</div><div class="foot">${p=='welcome'?'':`<button class="back" data-a="back" aria-label="Back">${ic('back')}</button>`}<span class="dots">${Array.from({length:n},(_,i)=>`<i class="${i==(W.mode=='move'?x.at-1:x.at)?'now':''}"></i>`).join('')}</span>${x.no?`<button class="bare" data-a="next">${x.no}</button>`:''}<button class="cream" data-a="next">${x.yes}</button></div></div>`}
 function step(d){let i=ORDER.indexOf(W.page)+d;while(i>=0&&i<ORDER.length&&!can(ORDER[i]))i+=d;if(i>=ORDER.length)return load('map');if(i<0)return;W.page=ORDER[i];W.touched=1;draw()}
 
 /* what presses do */
 const say=t=>{$('#live').textContent=t};
-function set(id,s){W.s[id]=s;W.touched=1;if(s=='on'||s=='refused')say(`${P[id].t}: ${s=='on'?'on':'refused'}`)}
-async function granted(ids){const r=run;ids.forEach(i=>set(i,'on'));draw();await wait(650);if(r!=run)return;
+function set(id,s){W.s[id]=s;W.touched=1;const w={on:'on',reverified:'on',denied:'off',restricted:'can’t be changed here',locked:'waits for this Mac to be unlocked'}[s];if(w)say(`${P[id].t}: ${w}`)}
+async function granted(ids,as='on'){const r=run;ids.forEach(i=>set(i,as));draw();await wait(as=='on'?650:1500);if(r!=run)return;if(as!='on'){ids.forEach(i=>set(i,'on'));draw()}
  if(S.v=='B'&&W.mode!='settings'){W.open=N()||null;draw();scrollOpen()}else if(ids.includes(W.open)){W.open=null;W.help=0;draw()}}
 async function act(id){const r=run,s=W.s[id],p=P[id];W.later.delete(id);W.touched=1;
- if(p.q&&s!='refused'){set(id,'waiting');draw();await wait(350);if(r!=run)return;W.pop=id;draw();return}
+ if(W.sheet){W.held=id;draw();return}
+ if(W.held&&W.s[W.held]=='locked'){W.seq=0;set(id,'locked');draw();return}
+ if(p.q&&s!='denied'){set(id,'waiting');draw();await wait(350);if(r!=run)return;W.pop=id;draw();return}
  W.was=s;set(id,'opening');W.open=id;W.finder=0;W.alert=0;W.flip=0;draw();scrollOpen();await wait(450);if(r!=run)return;W.pane=id;set(id,'waiting');draw()}
-async function answer(yes){const r=run,id=W.pop;if(!id)return;W.pop=null;if(yes)granted([id]);else{set(id,'refused');draw()}
+async function answer(yes){const r=run,id=W.pop;if(!id)return;W.pop=null;if(yes)granted([id]);else{set(id,'denied');draw()}
  if(!W.seq)return;await wait(520);if(r!=run)return;const n=left()[0];if(n)act(n);else{W.seq=0;draw()}}
 async function flip(){const r=run,id=W.pane;if(W.flip||W.alert)return;if(P[id].restart){W.alert=1;draw();return}
  W.flip=1;draw();await wait(700);if(r!=run)return;W.pane=null;W.flip=0;granted([id])}
 async function reopen(){const r=run,ids=IDS.filter(i=>W.s[i]=='restart');if(W.pane)ids.push(W.pane);W.alert=0;W.pane=null;W.finder=0;W.unlisted=0;$('#wnd').classList.add('gone');await wait(1100);if(r!=run)return;
- $('#wnd').classList.remove('gone');draw();await wait(300);if(r==run)granted([...new Set(ids)])}
+ const back=[...new Set(ids)];back.forEach(i=>set(i,'checking'));W.open=null;$('#wnd').classList.remove('gone');draw();await wait(800);if(r==run)granted(back,'reverified')}
 function scrollOpen(){requestAnimationFrame(()=>setTimeout(()=>{const e=$('.row.opened[data-row]'),b=$('.body');if(!e||!b)return;const z=+getComputedStyle($('.fit')).zoom||1,er=e.getBoundingClientRect(),br=b.getBoundingClientRect(),top=(er.top-br.top)/z,bot=(er.bottom-br.bottom)/z;if(bot>0||top<0)b.scrollBy({top:bot>0?Math.min(bot+16,top):top-8,behavior:S.rm=='1'?'auto':'smooth'})},S.rm=='1'?20:420))}
 const A={toggle:id=>{W.touched=1;W.open=W.open==id?null:id;W.later.delete(id);draw();scrollOpen()},quick:()=>{W.quick=!W.quick;W.touched=1;draw();if(W.quick)setTimeout(()=>{const b=$('.body');b.scrollTo({top:b.scrollHeight,behavior:S.rm=='1'?'auto':'smooth'})},420)},act,
  pass:id=>{W.later.add(id);W.pane=null;W.touched=1;W.open=N()||null;draw();scrollOpen()},recheck:async id=>{const r=run;set(id,'checking');draw();await wait(900);if(r==run)granted([id])},
+ clear:()=>{const h=W.held;W.sheet=0;W.held=null;W.touched=1;draw();const r=run;wait(700).then(()=>{if(r==run&&h)h=='seq'?A.seq():act(h)})},unlock:()=>{const h=W.held;W.held=null;W.touched=1;IDS.forEach(i=>W.s[i]=='locked'&&set(i,'off'));act(h)},openmail:()=>{W.nomail=0;W.touched=1;W.open=null;draw()},
  help:()=>{W.help=!W.help;draw();scrollOpen()},finder:()=>{if(!W.pane)W.pane='fda';W.finder=1;W.s.fda='waiting';draw()},add:()=>{W.unlisted=0;W.finder=0;W.alert=1;draw()},
  flip,reopen,laterq:()=>{set(W.pane,'restart');W.pane=null;W.alert=0;W.open=S.v=='B'?N1():null;draw();scrollOpen()},yes:()=>answer(1),no:()=>answer(0),
  seq:()=>{W.seq=1;W.touched=1;if(S.v=='C')W.quick=1;act(left()[0])},next:()=>{W.pane=null;W.open=S.v=='B'?W.open:null;step(1)},back:()=>{W.pane=null;step(-1)},done:()=>{W.page='gone';W.pane=null;draw();$('#wnd').classList.add('gone')},
- force:(_,b)=>{const id=W.who||'fda',k=b.dataset.k;run++;W.seq=0;W.pop=null;W.pane=null;if(k=='waiting'){if(P[id].q){set(id,'off')}act(id)}else{set(id,k);if(QUICK.includes(id))W.quick=1;draw()}}};
-const N1=()=>IDS.find(i=>['off','refused','fail'].includes(W.s[i])&&!W.later.has(i))||null;
+ force:(_,b)=>{const id=W.who||'fda',k=b.dataset.k;run++;W.seq=0;W.pop=null;W.pane=null;W.sheet=0;W.held=k=='locked'?id:null;if(k=='waiting'){if(P[id].q){set(id,'off')}act(id)}else{set(id,k);W.later.delete(id);if(k!='on'&&k!='reverified')W.open=id;if(QUICK.includes(id))W.quick=1;draw()}}};
+const N1=()=>IDS.find(i=>['off','denied','fail'].includes(W.s[i])&&!W.later.has(i))||null;
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(e.isTrusted&&playing&&b.id!='play')playing=0;
  if(b.dataset.m)return load(b.dataset.m);const g=b.closest('[data-set]');if(g){S[g.dataset.set]=b.dataset.x;return load(S.scene)}
  if(b.id=='play')return play();const f=A[b.dataset.a];if(f)f(b.dataset.id,b)});
@@ -423,18 +454,19 @@ document.addEventListener('change',e=>{if(e.target.id=='who'){W.who=e.target.val
 document.addEventListener('keydown',e=>{if(!/^Arrow(Left|Right)$/.test(e.key)||e.target.tagName=='SELECT')return;const i=M.findIndex(m=>m[0]==S.scene)+(e.key=='ArrowRight'?1:-1);if(M[i])load(M[i][0])});
 let playing=0;
 async function play(){if(playing){playing=0;return}load('fresh');playing=1;const me=run;$('#play').textContent='Stop';
- const go=async(s,ms)=>{if(!playing||me!=run)return 0;await wait(ms);if(!playing||me!=run)return 0;const b=$(s);if(b)b.click();return 1};
- for(const id of SYS){const s=S.v=='B'?'.row.opened .acts [data-a=act]':`[data-row="${id}"] .tr [data-a=act]`;if(!await go(s,900)||!await go('[data-a=flip]',1500))break;if(id=='fda'||id=='screen')if(!await go('.sys [data-a=reopen]',1100))break;await wait(P[id].restart?2100:1500)}
+ const go=async(s,ms)=>{if(!playing||me!=run)return 0;await wait(ms);if(!playing||me!=run)return 0;let b;for(let i=0;i<60&&!(b=$(s));i++){await wait(100);if(!playing||me!=run)return 0}if(b)b.click();return 1};
+ for(const id of SYS){const s=S.v=='B'?'.row.opened .acts [data-a=act]':`[data-row="${id}"] .tr [data-a=act]`;if(!await go(s,900)||!await go('[data-a=flip]',1500))break;if(id=='fda'||id=='screen')if(!await go('.sys [data-a=reopen]',1100))break;await wait(P[id].restart?3600:1500)}
  if(S.v!='B')await go('[data-a=seq]',900);
- for(let i=0;i<5;i++){if(S.v=='B')await go('.row.opened .acts [data-a=act]',1000);if(!await go('.dlg [data-a=yes]',1100))break}
+ for(let i=0;i<QUICK.length;i++){if(S.v=='B')await go('.row.opened .acts [data-a=act]',1000);if(!await go('.dlg [data-a=yes]',1100))break}
  playing=0;$('#play').textContent='Play it through'}
 
 /* start to finish */
 const node=(t,l,c='',m='')=>`<${m?`button data-m="${m}"`:'div'} class="node ${c}"><b>${t}</b>${l.map(x=>`<small class="${x[0]=='!'?'cut':''}">${x.replace('!','')}</small>`).join('')}</${m?'button':'div'}>`;
-const MAP=`<h2>Today</h2><p>macOS interrupts on up to five of the seven pages, and again later. Life closes and reopens on two of them.</p><div class="lane">${node('Welcome',['!iCloud Drive dialog, before any press'])}${node('Full Disk Access',['!System Settings','!Quit & Reopen'])}${node('Computer screen',['!System Settings','!Quit & Reopen','!Microphone dialog','!Accessibility'])}${node('Unlock',['!Login Items','!Accessibility, if still off'])}${node('You',['!Login Items, if still off'])}${node('AI',['Sign in'])}${node('Pair',['Scan with your iPhone','!Later: Contacts, Calendars, Photos, Messages'])}</div>
-<h2>With this page</h2><p>Everything macOS asks for sits on the second page. After it, setup is choices and sign-ins. One exception stays: Always on needs the Mac’s password once, after the AI is chosen.</p><div class="lane">${node('Welcome',['Asks nothing'])}${node('Power user',['Every permission','Reopens Life once or twice, always back to this page'],'hero','fresh')}${node('Computer screen',['Three choices, one press each','Skipped if Screen Recording is off'])}${node('Unlock',['One press','Skipped if its permissions are off'])}${node('You',['Name and Always on'])}${node('AI',['Sign in'])}${node('Pair',['Scan with your iPhone'])}</div>
-<h2>Four ways in</h2><div class="ways"><div><b>A new Mac</b><p>Second page of setup, right after Welcome.</p><button class="chip" data-m="fresh">See it</button></div><div><b>A moved Mac</b><p>First page after the restore. You and everything restored are skipped.</p><button class="chip" data-m="move">See it</button></div><div><b>Later</b><p>From Mac Settings, Overview, the menu bar or the phone. Opens on the row that is missing.</p><button class="chip" data-m="settings">See it</button></div><div><b>Windows</b><p>No such page. Windows asks no permission to read a person’s own files, so setup goes from Welcome to Computer screen.</p></div></div>
-<h2>What each page becomes</h2><table class="tbl"><tr><th>Page</th><th>Today</th><th>After</th></tr>${[['Welcome','Looks in iCloud Drive as it opens','Asks nothing. Life looks for a backup once Full Disk Access is on, and offers the two approved cards then. “I already have a Life” still looks at once'],['Full Disk Access','A page of its own','Gone. It is the first row here'],['Computer screen','Choices mixed with three permission walls','Choices only. From Settings, a missing permission links to its row'],['Unlock','Two waiting rows','One press'],['You','A red Login Items box','Name and Always on'],['Sources','A Full Disk Access box above the list','The list. A source that needs it links to its row'],['Messaging','Asks for Accessibility and Messages itself','Tests what is already allowed']].map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
+const MAP=`<h2>Today</h2><p>macOS interrupts on up to five of the seven pages, and again later. Life closes and reopens on two of them.</p><div class="lane">${node('Welcome',['!iCloud Drive dialog, before any press'])}${node('Full Disk Access',['!System Settings','!Quit & Reopen'])}${node('Computer screen',['!System Settings','!Quit & Reopen','!Microphone dialog','!{ax}'])}${node('Unlock',['!Login Items','!{ax}, if still off'])}${node('You',['!Login Items, if still off'])}${node('AI',['Sign in'])}${node('Pair',['Scan with your iPhone','!Later: Contacts, Calendars, Reminders, Photos, Messages'])}</div>
+<h2>With this page</h2><p>The ten permissions sit on the second page. After it, setup is choices and sign-ins. Two things wait for their own yes: the unlock helper’s switch, and the Mac’s password once for Always on, after the AI is chosen.</p><div class="lane">${node('Welcome',['Asks nothing'])}${node('Power user',['Every permission','Reopens Life once or twice, always back to this page'],'hero','fresh')}${node('Computer screen',['Three choices, one press each','Skipped if its permission is off'])}${node('Unlock',['One press, then its own helper switch','Skipped if {ax} is off'])}${node('You',['Name and Always on'])}${node('AI',['Sign in'])}${node('Pair',['Scan with your iPhone'])}</div>
+<h2>Four ways in</h2><div class="ways"><div><b>A new Mac</b><p>Second page of setup, right after Welcome.</p><button class="chip" data-m="fresh">See it</button></div><div><b>A moved Mac</b><p>Opens only once the restore has finished and been checked. What this Mac already allowed stays on.</p><button class="chip" data-m="move">See it</button></div><div><b>Later</b><p>From Mac Settings, Overview, the menu bar or the phone. Opens on the row that is missing.</p><button class="chip" data-m="settings">See it</button></div><div><b>Windows</b><p>No such page. Windows asks no permission to read a person’s own files, so setup goes from Welcome to Computer screen.</p></div></div>
+<h2>What each page becomes</h2><table class="tbl"><tr><th>Page</th><th>Today</th><th>After</th></tr>${[['Welcome','Looks in iCloud Drive as it opens','Asks nothing. Life looks for a backup once Full Disk Access is on, and offers the two approved cards then. “I already have a Life” still looks at once'],['Full Disk Access','A page of its own','Gone. It is the first row here'],['Computer screen','Choices mixed with three permission walls','Choices only. From Settings, a missing permission links to its row'],['Unlock','Two waiting rows','One press. The helper asks for its own switch only after that yes'],['You','A red Login Items box','Name and Always on'],['Sources','A Full Disk Access box above the list','The list. A source that needs it links to its row'],['Messaging','Asks for {ax} and Messages itself','Tests what is already allowed']].map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table>
+<h2>When it isn’t a permission</h2><p>These look like a missing permission and aren’t. Life names the real thing, where it belongs, and never sends anyone to System Settings for them. Overview says all is well only once everything they use has been checked: something unchecked says so, and something turned off by choice is left out.</p><table class="tbl"><tr><th>What they notice</th><th>What it really is</th><th>What Life says</th></tr>${[['No mail','Apple Mail was never opened on this Mac','Open Mail once'],['No to-dos','Life’s Reminders helper is missing','Nothing to press. Life repairs it, and says so if it can’t'],['Agents can’t click','The switch is on, but the desktop tool is missing or broken','Life can’t control apps on this computer'],['Agents can’t use a website','Chrome isn’t connected to Life','Connect Chrome'],['A chat app shows nothing','Its sign-in is missing, or there is nothing in it yet','Sign in, or nothing yet'],['Signed out, right after signing in','The page is showing an old answer','Connecting, then connected'],['Connected, but nothing new arrives','The connection works and saving has stopped','The time of the last message saved'],['No time per app','Screen Time is a separate source','Its own row in Sources, apart from remembering the screen and calls']].map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
 function fit(){const f=$('.fit');if(!f||W.map)return;const w=$('#stage').clientWidth-2*parseFloat(getComputedStyle($('#stage')).paddingLeft);f.style.setProperty('--z',Math.min(1,w/780))}
 addEventListener('resize',fit);
 load(location.hash.slice(1)||'fresh');
