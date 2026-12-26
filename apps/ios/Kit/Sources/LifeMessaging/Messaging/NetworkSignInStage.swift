@@ -5,7 +5,7 @@ import LifeWire
 public struct NetworkSignInStage: Equatable, Sendable {
     /// What the one button does.
     public enum Act: Equatable, Sendable {
-        case close, copyCode, lookAgain, start, submit
+        case close, copyCode, lookAgain, openApp, start, submit
     }
 
     /// How far the app is from Life: the line drawn between them.
@@ -101,9 +101,20 @@ public struct NetworkSignInStage: Equatable, Sendable {
         let words = NetworkReconnectWords.instructions(for: step, of: source) ?? ""
         switch (step.display?.type, data) {
         case (.qrCode, let data?):
-            self.init(
-                title: "Scan this with \(label)", lead: words, link: .joining, lines: lines, content: .qrCode(data),
-                button: nil, act: .close, otherFlow: step.fallbackFlow)
+            // Telegram's QR payload (`tg://login?token=...`) opens Telegram directly on this same phone to approve
+            // without needing a second device's camera.
+            if source == "telegram", data.hasPrefix("tg://login?") {
+                self.init(
+                    title: "Approve in \(label)",
+                    lead:
+                        "Tap below to open \(label) on this phone and approve, or scan this code from another device.",
+                    link: .joining, lines: lines, content: .qrCode(data),
+                    button: "Open \(label)", act: .openApp, otherFlow: step.fallbackFlow)
+            } else {
+                self.init(
+                    title: "Scan this with \(label)", lead: words, link: .joining, lines: lines, content: .qrCode(data),
+                    button: nil, act: .close, otherFlow: step.fallbackFlow)
+            }
         case (_, let data?):
             let opens = NetworkReconnectWords.appURL(of: source) != nil
             self.init(

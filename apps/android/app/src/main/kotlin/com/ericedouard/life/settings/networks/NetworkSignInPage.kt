@@ -2,6 +2,8 @@ package com.ericedouard.life.settings.networks
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -59,8 +61,15 @@ import com.ericedouard.life.settings.text
 internal fun NetworkSignInContent(app: App, network: String, name: String) {
     val model = app.networkSignIn
     val activity = LocalActivity.current
+    val context = LocalContext.current
     val visit = remember { Any() }
-    LaunchedEffect(network) { model.open(network, visit) }
+    LaunchedEffect(network) {
+        val preferredFlow = if (
+            network == "telegram" &&
+            appOf("telegram")?.let { context.packageManager.getLaunchIntentForPackage(it) != null } == true
+        ) "qr" else null
+        model.open(network, visit, preferredFlow)
+    }
     WhileInFront { model.cameBack() }
     DisposableEffect(activity) {
         // No picture of it among the recent apps: it shows what he types, and codes that sign in.
@@ -184,12 +193,17 @@ private fun SignInField(field: SignInStep.Field, state: TextFieldState) {
 @Composable
 private fun Shown(app: App, display: SignInStep.Display, network: String, name: String) {
     val data = display.data?.takeIf { it.isNotEmpty() } ?: return
+    val context = LocalContext.current
     if (display.type == SignInStep.Display.Kind.Qr) {
+        if (network == "telegram" && data.startsWith("tg://login?")) {
+            Pill("Open $name", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
+                if (!context.opensUrl(data)) app.toasts.say("$name isn’t on this phone.")
+            }
+        }
         val squares = remember(data) { qrSquares(data) }
         return if (squares == null) Said("This QR code can’t be shown.", isProblem = true)
         else QrCode(squares, "$name sign-in QR code", Modifier.inset.padding(vertical = 8.dp))
     }
-    val context = LocalContext.current
     Row(Modifier.fillMaxWidth().inset.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         // Copied by its button alone, which marks it secret: words copied by selection are not.
         BasicText(data, Modifier.weight(1f), style = title(Brand.current.ink).copy(fontFamily = Brand.mono))
@@ -204,6 +218,13 @@ private fun Shown(app: App, display: SignInStep.Display, network: String, name: 
 /** Brings another app to the front as its icon does; whether it could. The manifest names each one it may ask for. */
 private fun Context.opens(app: String): Boolean = try {
     packageManager.getLaunchIntentForPackage(app)?.let(::startActivity) != null
+} catch (_: ActivityNotFoundException) {
+    false
+}
+
+private fun Context.opensUrl(url: String): Boolean = try {
+    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    true
 } catch (_: ActivityNotFoundException) {
     false
 }

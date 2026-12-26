@@ -42,6 +42,20 @@ struct NetworkSignInStageTests {
         #expect(scan.content == .qrCode("tg") && scan.button == nil && scan.otherFlow == "phone")
     }
 
+    @Test func telegramLoginLinkOpensOnThisPhone() throws {
+        let link = "tg://login?token=AQID"
+        let stage = NetworkSignInStage(
+            "telegram", label: "Telegram",
+            phase: .waiting(
+                try step(
+                    #""type":"display_and_wait","fallbackFlow":"phone","display":{"type":"qr","data":"tg://login?token=AQID"}"#
+                )))
+        #expect(stage.title == "Approve in Telegram")
+        #expect(stage.content == .qrCode(link))
+        #expect(stage.button == "Open Telegram" && stage.act == .openApp)
+        #expect(stage.otherFlow == "phone")
+    }
+
     @Test func anAppThatCannotOpenOnlyCopies() throws {
         let code = NetworkSignInStage(
             "linkedin", label: "LinkedIn",

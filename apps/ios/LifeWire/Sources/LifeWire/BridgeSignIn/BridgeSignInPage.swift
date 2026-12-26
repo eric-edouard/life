@@ -27,6 +27,9 @@ public enum BridgeSignInPage {
                     writable: true,
                     value: function (opts) {
                       if (opts && opts.publicKey) {
+                        if (m === 'get' && (opts.mediation === 'conditional' || opts.mediation === 'silent')) {
+                          return Promise.resolve(null);
+                        }
                         return Promise.reject(
                           new DOMException('Passkeys are not supported in this window.', 'NotSupportedError'));
                       }
