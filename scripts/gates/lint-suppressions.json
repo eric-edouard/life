@@ -4337,9 +4337,6 @@
     },
     "no-promise-executor-return": {
       "count": 1
-    },
-    "promise/catch-or-return": {
-      "count": 1
     }
   },
   "apps/server/src/host/windows/tray.test.ts": {
