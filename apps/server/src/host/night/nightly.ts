@@ -453,11 +453,14 @@ export function clearProcessedNightlyDirtyPhotos(
   photosDbPath?: string
 ): void {
   const current = settings();
+  const photosSource = enabledSources(undefined, current.sources).find(
+    (d) => d.photos !== undefined
+  );
   if (
     current.photos?.source !== "satellite" ||
-    !current.sources.includes("photos") ||
-    evidence.skipped.includes("photos") ||
-    evidence.failed.includes("photos")
+    !photosSource ||
+    evidence.skipped.includes(photosSource.name) ||
+    evidence.failed.includes(photosSource.name)
   ) {
     return;
   }
