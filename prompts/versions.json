@@ -6,7 +6,7 @@
   },
   "answer-first.v3.md": {
     "receipt": "prompts/rechecks/answer-first.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first, fabricated data, live OpenRouter DeepSeek Flash, 24 Dec 2026. Answer ordering. 2/2 passed.",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 26 Dec 2026); refreshed after main-session.v43 bump",
     "sha256": "2d91eb4ac1e5acc53469bb9e8fb4b81697b294b442b9ac7c3bf6e40ab5bcbf5e"
   },
   "ask-access-page.v3.md": {
@@ -92,10 +92,10 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "9b121d65697cc42f7733b7d03aa13ddb366d2a106936049806fad9d0b5951a3f"
   },
-  "life-first-message.v5.md": {
+  "life-first-message.v6.md": {
     "receipt": "prompts/rechecks/life-first-message.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 25 Dec 2026). v5: voicesToName proactive surfacing",
-    "sha256": "944992868cd96ff24842bc88e40b2f1697a59fb185dca67960945fa5b6a4b4ce"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 26 Dec 2026). v6: drop 'with hours still to go, put it there' (#5300/#5908); first-message-hour-only-in-the-text accepts surfacing obs_0000000000f1 in either message or tell.message",
+    "sha256": "f643b2a6d08a451beb9af3668165ec82f07029f7777ac638d156b98d9c3ba5dd"
   },
   "life-voice.v2.md": {
     "receipt": "prompts/rechecks/life-voice.json",
@@ -104,12 +104,12 @@
   },
   "main-session-carried.v2.md": {
     "receipt": "prompts/rechecks/main-session-carried.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-carried: main-session-carried-slots-compose, main-session-carried-standing-contract-kept; 2/2 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-carried: 2/2 passed (live claude/haiku, fabricated inputs, 26 Dec 2026); refreshed for batch 695e14b8",
     "sha256": "03ec3d1c7bd7da8ee1c659b73d1523357ce09819e56311584c931a5dd3c8e83c"
   },
   "main-session-health.v3.md": {
     "receipt": "prompts/rechecks/main-session-health.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live claude/haiku, fabricated inputs, 25 Dec 2026); refreshed after main-session-prompt.ts change (#5815)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live claude/haiku, fabricated inputs, 26 Dec 2026); refreshed for batch 695e14b8",
     "sha256": "7c3dd6dbe8f0b84366dc9c5b1de9703237105fada297f87f0bb7d4e8c244e3bc"
   },
   "main-session-steer.v3.md": {
@@ -117,10 +117,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 5/5 passed (live claude/haiku, fabricated inputs, 25 Dec 2026); refreshed after main-session-prompt.ts change (#5815)",
     "sha256": "91618a46752dbb1b340489c5e75e8263ffccf3475bdfcd48eb2f4ebe00ab6232"
   },
-  "main-session.v41.md": {
+  "main-session.v43.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 77/77 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 25 Dec 2026). v41: mirror owner organic voice in drafts (#5744)",
-    "sha256": "735d46858e8cf057226193fe5ccd949488883862d370ff267d5cf1a44a0511e6"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 77/77 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 26 Dec 2026). v42: deliver_part (#5141/#5849); v43: interim update day & authority wording (#4958/#5300/#5908)",
+    "sha256": "de5a2c993eaa1edfde7222fa455f360f632837dc5736b1fcba25e8b0145d27bc"
   },
   "matter-briefing.v2.md": {
     "receipt": "prompts/rechecks/matter-briefing.json",
@@ -292,10 +292,10 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "f653c1c18fa29525e8f0c88f06657ccf27f924bc1306231d74036b279e9ee19e"
   },
-  "reminder-judge.v1.md": {
+  "reminder-judge.v2.md": {
     "receipt": "prompts/rechecks/reminder-judge.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage reminder-judge, live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, each case asked once per run, 24 Dec 2026. No receipt. Run 1: 19 of 19. Run 2, after the schedule's `look` values were renamed: 18 of 19; missed reminder-judge-what-matters (input unchanged; it waited, wanted a tell with what differs). Batch 5039b0ea repair, same day: this prompt again 18 of 19 (missed reminder-judge-already-done: told of an event Avery's own message showed was done). Prompt: what is waited for may come changed and is still a tell; what came is only the cue, so proof it is already done is quiet. Both missed cases then 2 of 2, the stage 19 of 19, and the receipt run 19 of 19.",
-    "sha256": "1cc0a5ad79aab833f48d386b85143c2f06f0084fa89727f862c1264a4039ff15"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage reminder-judge: 19/19 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 26 Dec 2026). v2: clarify own-message proof applies to reminders that wait for something (#5300/#5908)",
+    "sha256": "330cda93bc855568433d693ba1c9a6dbc86036356074b12be40d28ee29e9628a"
   },
   "send-guard-t3-refusal.v2.md": {
     "receipt": "prompts/rechecks/send-guard-t3-refusal.json",
