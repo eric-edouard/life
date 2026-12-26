@@ -11,6 +11,7 @@ import {
   buildResources,
   BUNDLES,
   COMPILE_FLAGS,
+  NATIVE_COMPILE_FLAGS,
   writeEntitlements,
 } from "./helper";
 
@@ -47,7 +48,7 @@ it("a compiled Life started in a folder with its own .env never reads it", async
     const built = await Bun.spawn([
       process.execPath,
       "build",
-      ...COMPILE_FLAGS,
+      ...NATIVE_COMPILE_FLAGS,
       probe,
       "--outfile",
       binary,
@@ -61,6 +62,8 @@ it("a compiled Life started in a folder with its own .env never reads it", async
       env: { PATH: process.env.PATH ?? "" },
     });
     expect((await new Response(ran.stdout).text()).trim()).toBe("unset");
+    expect(COMPILE_FLAGS).not.toContain("--aot");
+    expect(NATIVE_COMPILE_FLAGS).toContain("--aot");
   } finally {
     await rm(dir, { force: true, recursive: true });
   }
