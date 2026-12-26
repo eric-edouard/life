@@ -43,23 +43,35 @@ struct PermissionsStep: View {
         .animation(still ? nil : Brand.Motion.standard, value: setup.hasRestartPendingPermission)
         .task { await setup.enterPermissions() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await setup.refreshPermissions(becameActive: true) }
+            handleDidBecomeActive()
         }
         .onAppear {
-            guard unlockObserver == nil else { return }
-            unlockObserver = DistributedNotificationCenter.default().addObserver(
-                forName: NSNotification.Name("com.apple.screenIsUnlocked"),
-                object: nil,
-                queue: .main
-            ) { _ in
-                Task { @MainActor in await setup.refreshPermissions() }
-            }
+            startUnlockObserver()
         }
         .onDisappear {
-            if let unlockObserver {
-                DistributedNotificationCenter.default().removeObserver(unlockObserver)
-                self.unlockObserver = nil
-            }
+            stopUnlockObserver()
+        }
+    }
+
+    private func handleDidBecomeActive() {
+        Task { await setup.refreshPermissions(becameActive: true) }
+    }
+
+    private func startUnlockObserver() {
+        guard unlockObserver == nil else { return }
+        unlockObserver = DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name("com.apple.screenIsUnlocked"),
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in await setup.refreshPermissions() }
+        }
+    }
+
+    private func stopUnlockObserver() {
+        if let unlockObserver {
+            DistributedNotificationCenter.default().removeObserver(unlockObserver)
+            self.unlockObserver = nil
         }
     }
 
@@ -154,7 +166,7 @@ struct PermissionsStep: View {
                         }
                         Spacer(minLength: Brand.Spacing.s)
                     }
-                    .frame(minHeight: 62)
+                    .padding(.vertical, Brand.Spacing.s)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -411,9 +423,9 @@ struct PermissionsStep: View {
         VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
             ForEach(items, id: \.self) { item in
                 HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.s) {
-                    Circle()
-                        .fill(Brand.faint)
-                        .frame(width: 5, height: 5)
+                    Text("•")
+                        .font(Brand.sans(Brand.TextSize.line))
+                        .foregroundStyle(Brand.faint)
                     Text(item)
                         .font(Brand.sans(Brand.TextSize.line))
                         .foregroundStyle(Brand.muted)
