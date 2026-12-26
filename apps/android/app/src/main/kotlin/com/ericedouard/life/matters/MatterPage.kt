@@ -1,11 +1,14 @@
 package com.ericedouard.life.matters
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,6 +50,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,14 +59,15 @@ import com.ericedouard.life.R
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.blocks.SealedVisualBlock
-import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
-import com.ericedouard.life.cards.cardToAnswer
+import com.ericedouard.life.cards.cardPage
+import com.ericedouard.life.cards.cardToAnswerWithMatter
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.proposePluginAction
@@ -80,10 +85,14 @@ import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.thread.AskField
 import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.thread.ThreadRequestPresentation
+import com.ericedouard.life.thread.ThreadRequestRowState
+import com.ericedouard.life.thread.ThreadRequestVolume
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DatedRow
 import com.ericedouard.life.ui.Face
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
+import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.NetworkMarkIcon
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.PluginAnnotation
@@ -92,9 +101,11 @@ import com.ericedouard.life.ui.PluginAnnotationSheet
 import com.ericedouard.life.ui.QuietLinkRow
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.QuietSectionLabel
+import com.ericedouard.life.ui.RowDay
 import com.ericedouard.life.ui.RowWords
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.headline
+import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.rowDayOf
 
@@ -307,8 +318,10 @@ private fun MatterMenu(
                 DropdownMenuItem({ Text("Mark as done") }, { expanded = false; onConfirm(DONE) }, enabled = canAct)
                 val isHis = matter.control == "owner"
                 DropdownMenuItem({ Text(if (isHis) "Let Life handle it" else "I’ll handle it") }, { expanded = false; app.matters.hold(matter.id, !isHis) }, enabled = canAct)
+                if (matter.showsInstructionsInMenu) {
+                    DropdownMenuItem({ Text("Instructions") }, { expanded = false; app.pages.open(MatterInstructionsPage(matter.id, matter.name)) }, enabled = !isOutOfReach)
+                }
             }
-            DropdownMenuItem({ Text("Instructions") }, { expanded = false; app.pages.open(MatterInstructionsPage(matter.id, matter.name)) }, enabled = !isOutOfReach)
             DropdownMenuItem(
                 { Text(if (isHidden) "Show in Life" else "Hide in Life") },
                 {
@@ -327,90 +340,65 @@ private fun MatterMenu(
 private fun NeedsYouSection(app: App, matter: Matter, zone: java.time.ZoneId) {
     val brand = Brand.current
     val gone by app.discards.gone.collectAsStateWithLifecycle()
+    val states by app.store.answers.states.collectAsStateWithLifecycle()
+    val queued by app.store.answers.queued.collectAsStateWithLifecycle()
+    val savingRefs by app.store.answers.savingRefs.collectAsStateWithLifecycle()
+    val page = app.thread.page
     val requests = matter.requestsForOwner
-    var openRef by rememberSaveable(matter.id) { mutableStateOf<String?>(null) }
-    var hasToggled by rememberSaveable(matter.id) { mutableStateOf(false) }
-    val activeOpenRef = if (!hasToggled) requests.firstOrNull()?.ref else openRef
-    val hasDays = requests.any { app.thread.page?.card(it.ref)?.card?.deadline != null }
+
+    fun resolveAsk(ref: String): RequestThreadItem? {
+        val latest = page?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref
+        return page?.card(latest) ?: app.matters.askOnAMatter(latest) ?: app.matters.askOnAMatter(ref)
+    }
+
+    val resolvedByRef = requests.associate { req -> req.ref to resolveAsk(req.ref) }
+    val volumeItems = requests.mapNotNull { req ->
+        val ask = resolvedByRef[req.ref] ?: return@mapNotNull null
+        val latestRef = page?.let { RequestThreadItem.latestRef(ask.ref, it::card) } ?: ask.ref
+        val presentation = ThreadRequestPresentation.evaluate(
+            ask = ask,
+            latestRef = latestRef,
+            isWithdrawn = false,
+            isQueued = queued.any { it.request.ref == ask.ref },
+            isDiscarded = ask.isDiscarded(gone),
+        )
+        ThreadRequestVolume.Item(ask = ask, presentation = presentation)
+    }
+    val volumeByRef = ThreadRequestVolume.planForMatter(volumeItems).associateBy { it.ref }
+    val hasDays = requests.any { req -> resolvedByRef[req.ref]?.card?.deadline != null }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         QuietSectionLabel("Needs you")
         for (request in requests) {
             key(request.ref) {
-                val card = app.thread.page?.card(request.ref)
-                if (card != null && card.isDiscarded(gone)) {
+                val ask = resolvedByRef[request.ref]
+                if (ask != null && ask.isDiscarded(gone)) {
                     QuietNote("Draft discarded")
-                } else if (card != null) {
-                    val isOpen = request.ref == activeOpenRef
-                    val day = requestDeadlineDay(card.card?.deadline, zone)
-                    val title = card.title ?: request.title ?: request.question ?: "Request"
-                    val spoken = listOfNotNull(day?.let { "Due ${it.spokenDate}" }, title).joinToString(". ")
-                    val draftChannel = card.draft?.channel
-                    val personParty = if (draftChannel == null) card.card?.networkIdentity?.party else null
-                    val needsTypedOption = card.card?.options?.any { it.takes == RequestForOwner.Option.Takes.NOTE } == true
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        DatedRow(
+                } else if (ask != null && ask.card != null) {
+                    val entry = volumeByRef[ask.ref]
+                    val presentation = entry?.presentation ?: ThreadRequestPresentation.Row
+                    val plannedMode = entry?.mode ?: ThreadRequestVolume.Mode.Row
+                    val day = requestDeadlineDay(ask.card?.deadline, zone)
+                    if (plannedMode == ThreadRequestVolume.Mode.Row) {
+                        MatterLinkRequestRow(
+                            app = app,
+                            ask = ask,
+                            fallbackTitle = request.title ?: request.question ?: "Request",
                             day = day,
-                            hasDayColumn = hasDays,
-                            emphasizedDay = true,
-                            spokenDescription = spoken,
-                            trailing = {
-                                Box(Modifier.size(MIN_TOUCH_TARGET_DP.dp), contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        painterResource(R.drawable.ic_chevron_down),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp).rotate(if (isOpen) 180f else 0f),
-                                        tint = brand.muted,
-                                    )
-                                }
-                            },
-                            modifier = Modifier
-                                .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
-                                .clickable(
-                                    role = Role.Button,
-                                    onClickLabel = if (isOpen) "Fold" else "Expand",
-                                ) {
-                                    hasToggled = true
-                                    openRef = if (isOpen) null else request.ref
-                                },
-                        ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (draftChannel != null) {
-                                    NetworkMarkIcon(draftChannel, size = 16.dp)
-                                } else if (personParty != null) {
-                                    Face(personParty.name, personParty.kind == Party.Kind.ORGANIZATION, app.chats.pictures[personParty.picture?.id], 18.dp)
-                                }
-                                RowWords(title, titleColor = brand.ink)
-                            }
-                        }
-                        if (isOpen) {
-                            // Under its title, never under its day.
-                            DatedRow(day = null, hasDayColumn = hasDays) {
-                                Column(Modifier.fillMaxWidth()) {
-                                    RequestCard(
-                                        card, app.store.answers,
-                                        cardNow = { app.thread.page.cardToAnswer(request.ref) },
-                                        check = { app.check(request.ref) },
-                                        discard = { option -> card.card?.let { app.discard(option, it) } },
-                                        signIns = app.store.signIns, refresh = app::refresh,
-                                        everyone = app.people.directory.orEmpty(), onLoadPeople = { app.people.loadDirectory() },
-                                        contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
-                                        visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
-                                        api = app.store::api,
-                                        onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
-                                        adminRuns = app.store.adminRuns,
-                                        onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
-                                        onSignInNetwork = { net -> app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net))))) },
-                                        draftEdits = app.draftEdits, onCommitEdit = { app.commitDraftEdit() },
-                                        dictationHost = app.dictationHost,
-                                        showHeader = false, framed = false,
-                                        showDeadlineLine = day == null, showOwnWordsField = needsTypedOption,
-                                    )
-                                    // His own words and everything else about it are on its page, as on the iPhone.
-                                    QuietLinkRow("View request") { app.pages.open(CardPage(request.ref)) }
-                                }
-                            }
-                        }
+                            hasDays = hasDays,
+                        )
+                    } else {
+                        val isBusy = states[ask.ref]?.isRunning == true || ask.ref in savingRefs
+                        MatterInlineRequestRow(
+                            app = app,
+                            ask = ask,
+                            fallbackTitle = request.title ?: request.question ?: "Request",
+                            presentation = presentation,
+                            plannedMode = plannedMode,
+                            day = day,
+                            hasDays = hasDays,
+                            isBusy = isBusy,
+                        )
                     }
                 } else {
                     val title = request.title ?: request.question ?: "Request"
@@ -431,12 +419,218 @@ private fun NeedsYouSection(app: App, matter: Matter, zone: java.time.ZoneId) {
                         },
                         modifier = Modifier
                             .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
-                            .clickable(role = Role.Button) { app.pages.open(CardPage(request.ref)) },
+                            .clickable(role = Role.Button) { app.pages.open(app.cardPage(request.ref)) },
                     ) {
                         RowWords(title, titleColor = brand.ink)
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MatterLinkRequestRow(
+    app: App,
+    ask: RequestThreadItem,
+    fallbackTitle: String,
+    day: RowDay?,
+    hasDays: Boolean,
+) {
+    val brand = Brand.current
+    val title = ask.title ?: fallbackTitle
+    val spoken = listOfNotNull(day?.let { "Due ${it.spokenDate}" }, title).joinToString(". ")
+    val draftChannel = ask.draft?.channel
+    val personParty = if (draftChannel == null) ask.card?.networkIdentity?.party else null
+    DatedRow(
+        day = day,
+        hasDayColumn = hasDays,
+        emphasizedDay = true,
+        spokenDescription = spoken,
+        trailing = {
+            Box(Modifier.size(MIN_TOUCH_TARGET_DP.dp), contentAlignment = Alignment.Center) {
+                Icon(
+                    painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = brand.muted,
+                )
+            }
+        },
+        modifier = Modifier
+            .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+            .clickable(role = Role.Button) { app.pages.open(app.cardPage(ask.ref)) },
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (draftChannel != null) {
+                NetworkMarkIcon(draftChannel, size = 16.dp)
+            } else if (personParty != null) {
+                Face(personParty.name, personParty.kind == Party.Kind.ORGANIZATION, app.chats.pictures[personParty.picture?.id], 18.dp)
+            }
+            RowWords(title, titleColor = brand.ink)
+        }
+    }
+}
+
+@Composable
+private fun MatterInlineRequestRow(
+    app: App,
+    ask: RequestThreadItem,
+    fallbackTitle: String,
+    presentation: ThreadRequestPresentation,
+    plannedMode: ThreadRequestVolume.Mode,
+    day: RowDay?,
+    hasDays: Boolean,
+    isBusy: Boolean,
+) {
+    val card = ask.card ?: return
+    val brand = Brand.current
+    val reducedMotion = isReducedMotion
+    var rowState by remember(ask.ref) { mutableStateOf(ThreadRequestRowState()) }
+    var hasCardLocalState by remember(ask.ref, card.cardVersion) { mutableStateOf(false) }
+    val isEditing = app.draftEdits.isEditing(card.ref)
+    val isSavingEdit = app.draftEdits.isSavingEdit(card.ref, card.cardVersion)
+    val effectiveBusy = isBusy || isSavingEdit
+    val hasLocalState = hasCardLocalState || isEditing
+
+    LaunchedEffect(card.cardVersion) {
+        rowState = rowState.onCardVersionChanged()
+    }
+    LaunchedEffect(plannedMode, effectiveBusy, hasLocalState) {
+        rowState = rowState.syncLocalPin(plannedMode, effectiveBusy, hasLocalState)
+    }
+
+    val isExpanded = rowState.isExpanded(plannedMode, effectiveBusy, hasLocalState)
+    val showsCompactHeader = rowState.showsCompactHeader(plannedMode, effectiveBusy, hasLocalState)
+    val defaultGate = when (presentation) {
+        is ThreadRequestPresentation.InlineDraft -> presentation.needsExpansionBeforeApproval
+        is ThreadRequestPresentation.InlineAction -> presentation.needsExpansionBeforeApproval
+        ThreadRequestPresentation.Row -> false
+    }
+    val requiresExpandGate = rowState.requiresExpandGate(plannedMode, defaultGate)
+    val title = ask.title ?: fallbackTitle
+    val preview = when (presentation) {
+        is ThreadRequestPresentation.InlineDraft -> presentation.collapsedPreview
+        is ThreadRequestPresentation.InlineAction -> presentation.collapsedPreview
+        ThreadRequestPresentation.Row -> ""
+    }
+    val spoken = listOfNotNull(day?.let { "Due ${it.spokenDate}" }, title).joinToString(". ")
+    val draftChannel = ask.draft?.channel
+    val personParty = if (draftChannel == null) card.networkIdentity?.party else null
+    val needsTypedOption = card.options.any { it.takes == RequestForOwner.Option.Takes.NOTE }
+
+    @Composable
+    fun ExpandedBody(showHeader: Boolean) {
+        Column(Modifier.fillMaxWidth()) {
+            if (requiresExpandGate) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Brand.block))
+                        .background(brand.card)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (showHeader) {
+                        BasicText(title, style = heading(brand.ink))
+                    }
+                    if (preview.isNotBlank()) {
+                        BasicText(preview, style = body(brand.ink), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    } else {
+                        QuietNote("Long content collapsed until opened.")
+                    }
+                    Pill(
+                        text = if (presentation is ThreadRequestPresentation.InlineDraft) "Show full draft" else "Show details",
+                        primary = false,
+                    ) { rowState = rowState.expandFullContent() }
+                }
+            } else {
+                RequestCard(
+                    ask, app.store.answers,
+                    cardNow = { app.cardToAnswerWithMatter(ask.ref) },
+                    check = { app.check(ask.ref) },
+                    discard = { option -> app.discard(option, card) },
+                    signIns = app.store.signIns, refresh = app::refresh,
+                    everyone = app.people.directory.orEmpty(), onLoadPeople = { app.people.loadDirectory() },
+                    contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
+                    visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
+                    api = app.store::api,
+                    onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
+                    adminRuns = app.store.adminRuns,
+                    onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
+                    onSignInNetwork = { net -> app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net))))) },
+                    draftEdits = app.draftEdits, onCommitEdit = { app.commitDraftEdit() },
+                    dictationHost = app.dictationHost,
+                    onLocalActivityChanged = { active -> hasCardLocalState = active },
+                    showHeader = showHeader, framed = false,
+                    showDeadlineLine = day == null, showOwnWordsField = needsTypedOption,
+                )
+            }
+            // His own words and everything else about it are on its page, as on the iPhone.
+            QuietLinkRow("View request") { app.pages.open(app.cardPage(ask.ref)) }
+        }
+    }
+
+    if (showsCompactHeader) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            DatedRow(
+                day = day,
+                hasDayColumn = hasDays,
+                emphasizedDay = true,
+                spokenDescription = spoken,
+                trailing = {
+                    Box(Modifier.size(MIN_TOUCH_TARGET_DP.dp), contentAlignment = Alignment.Center) {
+                        Icon(
+                            painterResource(R.drawable.ic_chevron_down),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp).rotate(if (isExpanded) 180f else 0f),
+                            tint = brand.muted,
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+                    .clickable(
+                        enabled = !(isExpanded && effectiveBusy),
+                        role = Role.Button,
+                        onClickLabel = if (isExpanded) "Fold" else "Expand",
+                    ) {
+                        if (isExpanded && !effectiveBusy && isEditing) {
+                            app.draftEdits.setAside(card.ref)
+                        }
+                        rowState = rowState.toggleCompact(plannedMode, effectiveBusy, hasLocalState)
+                    },
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (draftChannel != null) {
+                        NetworkMarkIcon(draftChannel, size = 16.dp)
+                    } else if (personParty != null) {
+                        Face(personParty.name, personParty.kind == Party.Kind.ORGANIZATION, app.chats.pictures[personParty.picture?.id], 18.dp)
+                    }
+                    RowWords(title, titleColor = brand.ink)
+                }
+            }
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = fadeIn(Motion.finiteSpec(Motion.standardSpec(), reducedMotion)) +
+                    expandVertically(Motion.finiteSpec(Motion.standardSpec(), reducedMotion)),
+                exit = fadeOut(Motion.finiteSpec(Motion.standardSpec(), reducedMotion)) +
+                    shrinkVertically(Motion.finiteSpec(Motion.standardSpec(), reducedMotion)),
+            ) {
+                // Under its title, never under its day.
+                DatedRow(day = null, hasDayColumn = hasDays) {
+                    ExpandedBody(showHeader = false)
+                }
+            }
+        }
+    } else if (isExpanded) {
+        // Initially expanded first request: no collapsible chevron header above it, matching iOS GroupedThread*Row.
+        DatedRow(
+            day = day,
+            hasDayColumn = hasDays,
+            emphasizedDay = true,
+        ) {
+            ExpandedBody(showHeader = true)
         }
     }
 }

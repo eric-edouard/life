@@ -50,7 +50,7 @@ internal fun ComputerScreenFinishView(
     val context = LocalContext.current
     val risePx = with(LocalDensity.current) { 12.dp.toPx() }
     val (word, why) = when (finish) {
-        ComputerScreenFinish.Done -> "Done" to null
+        is ComputerScreenFinish.Done -> finish.label to null
         is ComputerScreenFinish.Solved -> "Solved" to finish.why
         ComputerScreenFinish.Elsewhere, ComputerScreenFinish.Expired -> null to null
     }

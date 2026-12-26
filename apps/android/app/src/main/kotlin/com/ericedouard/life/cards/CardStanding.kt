@@ -205,7 +205,10 @@ private val RequestForOwner.computerDoneOption: Option?
 
 /** What opens his computer's screen for this card; null when it has no such option. */
 val RequestForOwner.computerLaunch: ComputerScreenLaunch?
-    get() = showsComputerOption?.let { ComputerScreenLaunch(ref, cardVersion, title, computerDoneOption?.id, it.computerFocus) }
+    get() = showsComputerOption?.let {
+        val done = computerDoneOption
+        ComputerScreenLaunch(ref, cardVersion, title, done?.id, it.computerFocus, done?.doneLabel ?: "Done")
+    }
 
 /** Opens the computer's screen in place of the card, when that and Done are all it asks: never with something on the card
  * he has to read, fill in or choose, nor while his computer is out of reach (mirrors iOS `ComputerScreenPresentation.swift`). */

@@ -211,10 +211,13 @@ class ComputerScreenTest {
         assertEquals(ComputerScreenView.Phase.Connecting, view.phase)
         stream.send(Heard.Opened("view-1"))
         stream.send(Heard.Shown(screen()))
-        while (view.phase != ComputerScreenView.Phase.Live) yield()
+        while (view.screen == null) yield()
+        // Preparing state stays in Connecting until the first decoded picture frame arrives.
+        assertEquals(ComputerScreenView.Phase.Connecting, view.phase)
 
-        // Picture ack without refresh.
+        // First picture moves phase to Live and sends ack without refresh.
         stream.send(Heard.Picture(seq = 7, isKey = true, data = byteArrayOf(1)))
+        while (view.phase != ComputerScreenView.Phase.Live) yield()
         while (batches.size < 1) yield()
         assertEquals(Batch(view = "view-1", batch = 1, ack = 7), batches[0])
 
@@ -268,6 +271,7 @@ class ComputerScreenTest {
         while (streams.size < 1) yield()
         streams[0].send(Heard.Opened("v1"))
         streams[0].send(Heard.Shown(screen(system = "windows")))
+        streams[0].send(Heard.Picture(seq = 1, isKey = true, data = byteArrayOf(1)))
         while (view.phase != ComputerScreenView.Phase.Live) yield()
         assertTrue(view.screen!!.isWindows)
 
@@ -281,7 +285,6 @@ class ComputerScreenTest {
         assertEquals(ComputerScreenView.Phase.Live, view.phase)
 
         // Expired AFTER drawing a picture auto-reopens (B128).
-        streams[0].send(Heard.Picture(seq = 1, isKey = true, data = byteArrayOf(1)))
         streams[0].send(Heard.Ended(Ending.Expired))
         while (streams.size < 2) yield()
         assertEquals(ComputerScreenView.Phase.Connecting, view.phase)
@@ -296,6 +299,7 @@ class ComputerScreenTest {
         while (streams.size < 3) yield()
         streams[2].send(Heard.Opened("v3"))
         streams[2].send(Heard.Shown(screen()))
+        streams[2].send(Heard.Picture(seq = 1, isKey = true, data = byteArrayOf(1)))
         while (view.phase != ComputerScreenView.Phase.Live) yield()
         view.resetForPairingChange()
         assertEquals(ComputerScreenView.Phase.Ended(Ending.Revoked), view.phase)
@@ -303,6 +307,161 @@ class ComputerScreenTest {
         assertNull(view.clipboardPreview)
         assertNull(view.notice)
         streams.forEach { it.close() }
+    }
+
+    @Test fun startupRetryRecoversOnEndedFailedAndStaysConnectingUntilFirstPicture() = runBlocking {
+        val streams = mutableListOf<Channel<Heard>>()
+        val delays = mutableListOf<Long>()
+        val view = ComputerScreenView(
+            scope = this,
+            watch = { hear ->
+                val ch = Channel<Heard>(Channel.UNLIMITED)
+                streams += ch
+                for (item in ch) hear(item)
+            },
+            give = { true },
+            wait = { millis ->
+                delays += millis
+                yield()
+            },
+        )
+
+        view.open()
+        while (streams.size < 1) yield()
+        assertEquals(ComputerScreenView.Phase.Connecting, view.phase)
+        streams[0].send(Heard.Ended(Ending.Failed))
+        while (streams.size < 2) yield()
+        assertEquals(ComputerScreenView.Phase.Connecting, view.phase)
+        assertEquals(listOf(400L), delays)
+
+        // Second attempt sends screen metadata: must remain Connecting until first picture arrives.
+        streams[1].send(Heard.Opened("v2"))
+        streams[1].send(Heard.Shown(screen()))
+        while (view.screen == null) yield()
+        assertEquals(ComputerScreenView.Phase.Connecting, view.phase)
+
+        streams[1].send(Heard.Picture(seq = 1, isKey = true, data = byteArrayOf(1)))
+        while (view.phase != ComputerScreenView.Phase.Live) yield()
+        assertEquals(ComputerScreenView.Phase.Live, view.phase)
+        streams.forEach { it.close() }
+    }
+
+    @Test fun startupRetryExhaustsOnRepeatedEndedFailed() = runBlocking {
+        val streams = mutableListOf<Channel<Heard>>()
+        val delays = mutableListOf<Long>()
+        val view = ComputerScreenView(
+            scope = this,
+            watch = { hear ->
+                val ch = Channel<Heard>(Channel.UNLIMITED)
+                streams += ch
+                for (item in ch) hear(item)
+            },
+            give = { true },
+            wait = { millis ->
+                delays += millis
+                yield()
+            },
+        )
+
+        view.open()
+        for (attempt in 1..3) {
+            while (streams.size < attempt) yield()
+            assertEquals(ComputerScreenView.Phase.Connecting, view.phase)
+            streams[attempt - 1].send(Heard.Ended(Ending.Failed))
+        }
+        while (view.phase != ComputerScreenView.Phase.Ended(Ending.Failed)) yield()
+        assertEquals(3, streams.size)
+        assertEquals(listOf(400L, 800L), delays)
+        streams.forEach { it.close() }
+    }
+
+    @Test fun preFrameTransportDropRetriesAndRecoversBeforeFirstPicture() = runBlocking {
+        var attempts = 0
+        val delays = mutableListOf<Long>()
+        var liveStream: Channel<Heard>? = null
+        val view = ComputerScreenView(
+            scope = this,
+            watch = { hear ->
+                attempts++
+                when (attempts) {
+                    1 -> throw LifeError.StreamDropped
+                    2 -> {
+                        hear(Heard.Opened("v2"))
+                        hear(Heard.Shown(screen()))
+                        // Stream drops cleanly before any picture arrives.
+                    }
+                    else -> {
+                        val ch = Channel<Heard>(Channel.UNLIMITED)
+                        liveStream = ch
+                        for (item in ch) hear(item)
+                    }
+                }
+            },
+            give = { true },
+            wait = { millis ->
+                delays += millis
+                yield()
+            },
+        )
+
+        view.open()
+        while (liveStream == null) yield()
+        assertEquals(ComputerScreenView.Phase.Connecting, view.phase)
+        assertEquals(3, attempts)
+        assertEquals(listOf(400L, 800L), delays)
+
+        liveStream!!.send(Heard.Opened("v3"))
+        liveStream!!.send(Heard.Shown(screen()))
+        while (view.screen == null) yield()
+        assertEquals(ComputerScreenView.Phase.Connecting, view.phase)
+
+        liveStream!!.send(Heard.Picture(seq = 1, isKey = true, data = byteArrayOf(1)))
+        while (view.phase != ComputerScreenView.Phase.Live) yield()
+
+        // Once a frame has been drawn, a transport drop transitions directly to Lost without retrying.
+        liveStream!!.close()
+        while (view.phase !is ComputerScreenView.Phase.Lost) yield()
+        assertEquals(ComputerScreenView.Phase.Lost(ComputerScreenView.DROPPED), view.phase)
+        assertEquals(3, attempts)
+    }
+
+    @Test fun preFrameTransportDropExhaustsIntoLostAndDoesNotRetryNonTransientErrors() = runBlocking {
+        var attempts = 0
+        val delays = mutableListOf<Long>()
+        val view = ComputerScreenView(
+            scope = this,
+            watch = { _ ->
+                attempts++
+                throw LifeError.Unreachable
+            },
+            give = { true },
+            wait = { millis ->
+                delays += millis
+                yield()
+            },
+        )
+
+        view.open()
+        while (view.phase !is ComputerScreenView.Phase.Lost) yield()
+        assertEquals(ComputerScreenView.Phase.Lost(LifeError.Unreachable.reason), view.phase)
+        assertEquals(3, attempts)
+        assertEquals(listOf(400L, 800L), delays)
+
+        // Non-transient error (NotPaired) goes straight to Lost without retrying.
+        var authAttempts = 0
+        val authView = ComputerScreenView(
+            scope = this,
+            watch = { _ ->
+                authAttempts++
+                throw LifeError.NotPaired
+            },
+            give = { true },
+            wait = { yield() },
+        )
+        authView.open()
+        while (authView.phase !is ComputerScreenView.Phase.Lost) yield()
+        assertEquals(ComputerScreenView.Phase.Lost(LifeError.NotPaired.reason), authView.phase)
+        assertEquals(1, authAttempts)
     }
 
     @Test fun computerScreenApiEnforcesMacLinkOnlyAndHandlesStillAndStreamOverHttp() = FakeLife().use { life ->
@@ -530,6 +689,9 @@ class ComputerScreenTest {
         assertNull(finish(null))
         assertNull(finish(open(card("[$see,$done]"))))
         assertEquals(ComputerScreenFinish.Solved("The page went through"), finish(closed("""{"withdrawn":{"why":"The page went through"}}""")))
+        val longWhy = "The check went through after verifying your account and loading the confirmation page on the computer."
+        assertTrue(longWhy.length > 90)
+        assertEquals(ComputerScreenFinish.Solved(longWhy), finish(closed("""{"withdrawn":{"why":"$longWhy"}}""")))
         assertEquals(ComputerScreenFinish.Solved(null), finish(closed("""{"withdrawn":{"why":" "}}""")))
         assertEquals(ComputerScreenFinish.Elsewhere, finish(closed("""{"withdrawn":{"why":"New one","replacedBy":"dec_2"}}""")))
         assertEquals(ComputerScreenFinish.Elsewhere, finish(closed("""{"answer":{"options":["done"]}}""")))
@@ -540,8 +702,10 @@ class ComputerScreenTest {
         // His Done here: told by Life's answer, or by the read that beat it.
         val given = AnswerRequest("dec_1", listOf("done"), "v1")
         val taken = succeeded(AnswerResult("dec_1", "agent question"))
-        assertEquals(ComputerScreenFinish.Done, finish(open(card("[$see,$done]")), taken, given))
-        assertEquals(ComputerScreenFinish.Done, finish(closed("""{"answer":{"options":["done"]}}"""), ActionState.Running(), given))
+        assertEquals(ComputerScreenFinish.Done("Done"), finish(open(card("[$see,$done]")), taken, given))
+        assertEquals(ComputerScreenFinish.Done("Done"), finish(closed("""{"answer":{"options":["done"]}}"""), ActionState.Running(), given))
+        val customLaunch = launch.copy(doneLabel = "Sent")
+        assertEquals(ComputerScreenFinish.Done("Sent"), computerScreenFinish(customLaunch, open(card("[$see,$done]")), taken, given))
         assertNull(finish(open(card("[$see,$done]")), ActionState.Running(), given))
         assertNull(finish(open(card("[$see,$done]")), failed(CallError.Unreachable), given))
         assertNull("Another version's", finish(open(card("[$see,$done]")), taken, given.copy(cardVersion = "v0")))
