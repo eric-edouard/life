@@ -1619,6 +1619,7 @@
           "host-night",
           "host-commands",
           "host-http",
+          "host-overview",
           "host-windows",
           "host-entry",
           "plugins"
@@ -1695,6 +1696,7 @@
           "host-night",
           "host-commands",
           "host-http",
+          "host-overview",
           "host-windows",
           "plugins"
         ]

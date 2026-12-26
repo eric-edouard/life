@@ -171,7 +171,7 @@ export function quitOf(steps: QuitSteps) {
     isQuitting = true;
     steps.hideTray();
     let stopped = false;
-    steps
+    void steps
       .stopChildren()
       .then(() => {
         stopped = true;
@@ -382,7 +382,7 @@ export async function openLifeWindow(
           stdout: "ignore",
           windowsHide: true,
         });
-        child.stdin.write(`${targetUrl}\n`);
+        await child.stdin.write(`${targetUrl}\n`);
         await child.stdin.end();
         const outcome = await Promise.race([
           child.exited.then((code) =>

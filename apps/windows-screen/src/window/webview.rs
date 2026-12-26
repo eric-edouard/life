@@ -2,16 +2,16 @@
 //! Uses only Win32 APIs and COM vtables (zero extra crates) to host the shared `/overview` web page in a native
 //! resizable window with Life's taskbar icon, dark title bar, single-instance focus, and loopback-only navigation.
 
+use std::cell::RefCell;
 use std::ffi::c_void;
 use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use windows::core::{GUID, HRESULT, PCSTR, PCWSTR, PWSTR, w};
-use windows::Win32::Foundation::{
-    BOOL, COLORREF, HINSTANCE, HMODULE, HWND, LPARAM, LRESULT, POINT, RECT, S_OK, WPARAM,
-};
+use windows::core::{BOOL, GUID, HRESULT, PCSTR, PCWSTR, PWSTR, w};
+use windows::Win32::Foundation::{COLORREF, HINSTANCE, HMODULE, HWND, LPARAM, LRESULT, POINT, RECT, S_OK, WPARAM};
 use windows::Win32::Graphics::Gdi::{CreateSolidBrush, DeleteObject};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
@@ -60,7 +60,7 @@ unsafe fn from_pwstr(ptr: PWSTR) -> String {
     String::from_utf16_lossy(slice)
 }
 
-// --- Minimal WebView2 COM vtables (Microsoft WebView2.h ABI) ------------------------------------------------------
+// --- Minimal WebView2 COM vtables (exact Microsoft WebView2.h ABI) -----------------------------------------------
 
 const IID_IUNKNOWN: GUID = GUID::from_u128(0x0000_0000_0000_0000_C000_0000_0000_0046);
 const IID_ENV_COMPLETED: GUID = GUID::from_u128(0x4E8A_3389_C9D8_4BD2_B6B5_124F_EE6C_C14D);
@@ -110,47 +110,52 @@ struct ICoreWebView2ControllerVtbl {
     get_core_webview2: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> HRESULT,
 }
 
+/// Exact `ICoreWebView2Vtbl` layout from Microsoft `WebView2.h` (slots 0..=44).
 #[repr(C)]
 struct ICoreWebView2Vtbl {
-    base: IUnknownVtbl,
-    get_settings: *const c_void,
-    get_source: *const c_void,
-    navigate: unsafe extern "system" fn(*mut c_void, PCWSTR) -> HRESULT,
-    navigate_to_string: *const c_void,
-    add_navigation_starting: unsafe extern "system" fn(*mut c_void, *mut c_void, *mut i64) -> HRESULT,
-    remove_navigation_starting: *const c_void,
-    add_content_loading: *const c_void,
-    remove_content_loading: *const c_void,
-    add_source_changed: *const c_void,
-    remove_source_changed: *const c_void,
-    add_history_changed: *const c_void,
-    remove_history_changed: *const c_void,
-    add_navigation_completed: *const c_void,
-    remove_navigation_completed: *const c_void,
-    add_script_to_execute_on_document_created: *const c_void,
-    remove_script_to_execute_on_document_created: *const c_void,
-    execute_script: *const c_void,
-    capture_preview: *const c_void,
-    reload: *const c_void,
-    post_web_message_as_json: *const c_void,
-    post_web_message_as_string: *const c_void,
-    add_web_message_received: *const c_void,
-    remove_web_message_received: *const c_void,
-    add_host_object_to_script: *const c_void,
-    remove_host_object_to_script: *const c_void,
-    open_dev_tools_window: *const c_void,
-    add_permission_requested: *const c_void,
-    remove_permission_requested: *const c_void,
-    add_process_failed: *const c_void,
-    remove_process_failed: *const c_void,
-    get_browser_process_id: *const c_void,
-    get_can_go_back: *const c_void,
-    get_can_go_forward: *const c_void,
-    go_back: *const c_void,
-    go_forward: *const c_void,
-    get_dev_tools_protocol_event_receiver: *const c_void,
-    stop: *const c_void,
-    add_new_window_requested: unsafe extern "system" fn(*mut c_void, *mut c_void, *mut i64) -> HRESULT,
+    base: IUnknownVtbl, // 0..=2
+    get_settings: *const c_void, // 3
+    get_source: *const c_void, // 4
+    navigate: unsafe extern "system" fn(*mut c_void, PCWSTR) -> HRESULT, // 5
+    navigate_to_string: *const c_void, // 6
+    add_navigation_starting: unsafe extern "system" fn(*mut c_void, *mut c_void, *mut i64) -> HRESULT, // 7
+    remove_navigation_starting: *const c_void, // 8
+    add_content_loading: *const c_void, // 9
+    remove_content_loading: *const c_void, // 10
+    add_source_changed: *const c_void, // 11
+    remove_source_changed: *const c_void, // 12
+    add_history_changed: *const c_void, // 13
+    remove_history_changed: *const c_void, // 14
+    add_navigation_completed: *const c_void, // 15
+    remove_navigation_completed: *const c_void, // 16
+    add_frame_navigation_starting: *const c_void, // 17
+    remove_frame_navigation_starting: *const c_void, // 18
+    add_frame_navigation_completed: *const c_void, // 19
+    remove_frame_navigation_completed: *const c_void, // 20
+    add_script_dialog_opening: *const c_void, // 21
+    remove_script_dialog_opening: *const c_void, // 22
+    add_permission_requested: *const c_void, // 23
+    remove_permission_requested: *const c_void, // 24
+    add_process_failed: *const c_void, // 25
+    remove_process_failed: *const c_void, // 26
+    add_script_to_execute_on_document_created: *const c_void, // 27
+    remove_script_to_execute_on_document_created: *const c_void, // 28
+    execute_script: *const c_void, // 29
+    capture_preview: *const c_void, // 30
+    reload: *const c_void, // 31
+    post_web_message_as_json: *const c_void, // 32
+    post_web_message_as_string: *const c_void, // 33
+    add_web_message_received: *const c_void, // 34
+    remove_web_message_received: *const c_void, // 35
+    call_dev_tools_protocol_method: *const c_void, // 36
+    get_browser_process_id: *const c_void, // 37
+    get_can_go_back: *const c_void, // 38
+    get_can_go_forward: *const c_void, // 39
+    go_back: *const c_void, // 40
+    go_forward: *const c_void, // 41
+    get_dev_tools_protocol_event_receiver: *const c_void, // 42
+    stop: *const c_void, // 43
+    add_new_window_requested: unsafe extern "system" fn(*mut c_void, *mut c_void, *mut i64) -> HRESULT, // 44
 }
 
 #[repr(C)]
@@ -193,7 +198,9 @@ unsafe fn com_release(obj: *mut c_void) {
     }
 }
 
-// --- Window state stored in GWLP_USERDATA ------------------------------------------------------------------------
+// --- Shared STA WindowState held in Rc<RefCell<WindowState>> (safe against late COM callbacks) -------------------
+
+type SharedState = Rc<RefCell<WindowState>>;
 
 struct WindowState {
     hwnd: HWND,
@@ -201,12 +208,13 @@ struct WindowState {
     initial_url: String,
     controller: *mut c_void,
     webview: *mut c_void,
+    closed: bool,
     failed: bool,
 }
 
 impl WindowState {
     unsafe fn resize_controller(&self) {
-        if self.controller.is_null() {
+        if self.closed || self.controller.is_null() {
             return;
         }
         let mut rect = RECT::default();
@@ -217,7 +225,7 @@ impl WindowState {
     }
 
     unsafe fn navigate(&self, url: &str) {
-        if self.webview.is_null() {
+        if self.closed || self.webview.is_null() {
             return;
         }
         let wide = to_wide(url);
@@ -226,6 +234,7 @@ impl WindowState {
     }
 
     unsafe fn close_webview(&mut self) {
+        self.closed = true;
         if !self.controller.is_null() {
             let vtbl = unsafe { *(self.controller as *const *const ICoreWebView2ControllerVtbl) };
             let _ = unsafe { ((*vtbl).close)(self.controller) };
@@ -236,6 +245,12 @@ impl WindowState {
             unsafe { com_release(self.webview) };
             self.webview = null_mut();
         }
+    }
+}
+
+impl Drop for WindowState {
+    fn drop(&mut self) {
+        unsafe { self.close_webview() };
     }
 }
 
@@ -250,7 +265,7 @@ struct EnvHandlerVtbl {
 #[repr(C)]
 struct EnvHandler {
     header: ComObject<EnvHandlerVtbl>,
-    state: *mut WindowState,
+    state: SharedState,
 }
 
 unsafe extern "system" fn env_qi(this: *mut c_void, riid: *const GUID, out: *mut *mut c_void) -> HRESULT {
@@ -282,22 +297,34 @@ unsafe extern "system" fn env_release(this: *mut c_void) -> u32 {
 
 unsafe extern "system" fn env_invoke(this: *mut c_void, result: HRESULT, env: *mut c_void) -> HRESULT {
     let obj = unsafe { &*(this as *const EnvHandler) };
-    let state = unsafe { &mut *obj.state };
-    if result.is_err() || env.is_null() {
-        state.failed = true;
-        unsafe { PostQuitMessage(EXIT_NO_WEBVIEW2) };
+    let (closed, hwnd) = {
+        let mut st = obj.state.borrow_mut();
+        if st.closed {
+            return S_OK;
+        }
+        if result.is_err() || env.is_null() {
+            st.failed = true;
+            unsafe { PostQuitMessage(EXIT_NO_WEBVIEW2) };
+            return S_OK;
+        }
+        (st.closed, st.hwnd)
+    };
+    if closed {
         return S_OK;
     }
     let handler = Box::into_raw(Box::new(ControllerHandler {
         header: ComObject { vtbl: &CONTROLLER_HANDLER_VTBL, refs: AtomicU32::new(1) },
-        state: obj.state,
+        state: Rc::clone(&obj.state),
     }));
     let env_vtbl = unsafe { *(env as *const *const ICoreWebView2EnvironmentVtbl) };
-    let hr = unsafe { ((*env_vtbl).create_controller)(env, state.hwnd, handler as *mut c_void) };
+    let hr = unsafe { ((*env_vtbl).create_controller)(env, hwnd, handler as *mut c_void) };
     unsafe { controller_release(handler as *mut c_void) };
     if hr.is_err() {
-        state.failed = true;
-        unsafe { PostQuitMessage(EXIT_NO_WEBVIEW2) };
+        let mut st = obj.state.borrow_mut();
+        if !st.closed {
+            st.failed = true;
+            unsafe { PostQuitMessage(EXIT_NO_WEBVIEW2) };
+        }
     }
     S_OK
 }
@@ -316,7 +343,7 @@ struct ControllerHandlerVtbl {
 #[repr(C)]
 struct ControllerHandler {
     header: ComObject<ControllerHandlerVtbl>,
-    state: *mut WindowState,
+    state: SharedState,
 }
 
 unsafe extern "system" fn controller_qi(this: *mut c_void, riid: *const GUID, out: *mut *mut c_void) -> HRESULT {
@@ -348,7 +375,14 @@ unsafe extern "system" fn controller_release(this: *mut c_void) -> u32 {
 
 unsafe extern "system" fn controller_invoke(this: *mut c_void, result: HRESULT, controller: *mut c_void) -> HRESULT {
     let obj = unsafe { &*(this as *const ControllerHandler) };
-    let state = unsafe { &mut *obj.state };
+    let mut state = obj.state.borrow_mut();
+    if state.closed {
+        if !controller.is_null() {
+            let ctrl_vtbl = unsafe { *(controller as *const *const ICoreWebView2ControllerVtbl) };
+            let _ = unsafe { ((*ctrl_vtbl).close)(controller) };
+        }
+        return S_OK;
+    }
     if result.is_err() || controller.is_null() {
         state.failed = true;
         unsafe { PostQuitMessage(EXIT_NO_WEBVIEW2) };
@@ -365,6 +399,8 @@ unsafe extern "system" fn controller_invoke(this: *mut c_void, result: HRESULT, 
         return S_OK;
     }
     state.webview = webview;
+    let port = state.port;
+    let initial_url = state.initial_url.clone();
     unsafe {
         let _ = ((*ctrl_vtbl).put_is_visible)(controller, BOOL(1));
         state.resize_controller();
@@ -372,7 +408,7 @@ unsafe extern "system" fn controller_invoke(this: *mut c_void, result: HRESULT, 
         let wv_vtbl = *(webview as *const *const ICoreWebView2Vtbl);
         let nav_handler = Box::into_raw(Box::new(NavStartingHandler {
             header: ComObject { vtbl: &NAV_HANDLER_VTBL, refs: AtomicU32::new(1) },
-            port: state.port,
+            port,
         }));
         let mut token = 0i64;
         let _ = ((*wv_vtbl).add_navigation_starting)(webview, nav_handler as *mut c_void, &mut token);
@@ -380,12 +416,12 @@ unsafe extern "system" fn controller_invoke(this: *mut c_void, result: HRESULT, 
 
         let new_win_handler = Box::into_raw(Box::new(NewWindowHandler {
             header: ComObject { vtbl: &NEW_WIN_HANDLER_VTBL, refs: AtomicU32::new(1) },
-            port: state.port,
+            port,
         }));
         let _ = ((*wv_vtbl).add_new_window_requested)(webview, new_win_handler as *mut c_void, &mut token);
         new_win_release(new_win_handler as *mut c_void);
 
-        state.navigate(&state.initial_url);
+        state.navigate(&initial_url);
     }
     S_OK
 }
@@ -566,11 +602,11 @@ fn user_data_folder() -> PathBuf {
     std::env::temp_dir().join("life-webview2")
 }
 
-unsafe fn start_webview2(state: *mut WindowState) -> bool {
+unsafe fn start_webview2(state: &SharedState) -> bool {
     let user_data = to_wide(&user_data_folder().to_string_lossy());
     let handler = Box::into_raw(Box::new(EnvHandler {
         header: ComObject { vtbl: &ENV_HANDLER_VTBL, refs: AtomicU32::new(1) },
-        state,
+        state: Rc::clone(state),
     }));
 
     // 1. Official WebView2Loader.dll beside the executable or on the system search path.
@@ -682,7 +718,7 @@ fn focus_existing_window(url: &LoopbackUrl) -> bool {
 }
 
 unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    let ptr = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut WindowState;
+    let ptr = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *const RefCell<WindowState>;
     match msg {
         WM_GETMINMAXINFO => {
             if lparam.0 != 0 {
@@ -693,7 +729,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_SIZE => {
             if !ptr.is_null() {
-                unsafe { (*ptr).resize_controller() };
+                unsafe { (*ptr).borrow().resize_controller() };
             }
             LRESULT(0)
         }
@@ -704,9 +740,11 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                     let bytes = unsafe { std::slice::from_raw_parts(cds.lp_data as *const u8, cds.cb_data as usize) };
                     if let Ok(text) = std::str::from_utf8(bytes)
                         && let Some(parsed) = parse_loopback_url(text)
-                        && parsed.port == unsafe { (*ptr).port }
                     {
-                        unsafe { (*ptr).navigate(&parsed.raw) };
+                        let state = unsafe { (*ptr).borrow() };
+                        if parsed.port == state.port {
+                            unsafe { state.navigate(&parsed.raw) };
+                        }
                     }
                 }
             }
@@ -714,7 +752,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_DESTROY => {
             if !ptr.is_null() {
-                unsafe { (*ptr).close_webview() };
+                unsafe { (*ptr).borrow_mut().close_webview() };
             }
             unsafe { PostQuitMessage(0) };
             LRESULT(0)
@@ -789,20 +827,22 @@ pub fn run() -> i32 {
 
     enable_dark_title_bar(hwnd);
 
-    let state = Box::into_raw(Box::new(WindowState {
+    let state: SharedState = Rc::new(RefCell::new(WindowState {
         hwnd,
         port: url.port,
         initial_url: url.raw,
         controller: null_mut(),
         webview: null_mut(),
+        closed: false,
         failed: false,
     }));
-    unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize) };
+    let hwnd_state_ptr = Rc::into_raw(Rc::clone(&state));
+    unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, hwnd_state_ptr as isize) };
 
-    if !unsafe { start_webview2(state) } {
+    if !unsafe { start_webview2(&state) } {
         unsafe {
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
-            drop(Box::from_raw(state));
+            drop(Rc::from_raw(hwnd_state_ptr));
             let _ = DeleteObject(brush.into());
             CoUninitialize();
         }
@@ -816,10 +856,10 @@ pub fn run() -> i32 {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
-        let failed = (*state).failed;
-        (*state).close_webview();
+        let failed = state.borrow().failed;
+        state.borrow_mut().close_webview();
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
-        drop(Box::from_raw(state));
+        drop(Rc::from_raw(hwnd_state_ptr));
         let _ = DeleteObject(brush.into());
         CoUninitialize();
         if failed { EXIT_NO_WEBVIEW2 } else { 0 }

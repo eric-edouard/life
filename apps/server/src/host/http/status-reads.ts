@@ -631,8 +631,7 @@ export function createStatusReads(
       }
       return await overview.app.fetch(c.req.raw);
     }
-    await next();
-    return undefined;
+    return await next();
   });
   return new Hono()
     .route("/", sharedOverview)

@@ -202,7 +202,11 @@ export function createComputerScreen(ctx) {
         json(out)
       );
       S.screenUnread =
-        said.ok === false ? said.language || "your language" : "";
+        said.ok === false
+          ? said.language !== undefined && said.language !== ""
+            ? said.language
+            : "your language"
+          : "";
     }
   }
 

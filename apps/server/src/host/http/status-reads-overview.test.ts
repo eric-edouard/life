@@ -64,7 +64,8 @@ test("status-reads-shared-overview: serves shared /overview assets on loopback a
     })
   );
   expect(ownOrigin.status).toBe(200);
-  expect(await ownOrigin.json()).toEqual({ isKeyUnsaved: expect.any(Boolean) });
+  const body = (await ownOrigin.json()) as { isKeyUnsaved?: unknown };
+  expect(typeof body.isKeyUnsaved).toBe("boolean");
 
   // Non-overview routes still reject any browser Origin header (strict localAdmission preserved).
   const strictRoute = await app.fetch(

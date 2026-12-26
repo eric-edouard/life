@@ -1,3 +1,4 @@
+import pageNow from "../windows/page-clock.js";
 import { createActivity } from "./overview-activity.js";
 import { chip, clearUiFailure, h, reportUiFailure } from "./overview-draw.js";
 import { createMap } from "./overview-map.js";
@@ -9,7 +10,6 @@ import {
   startOf,
 } from "./overview-screen.js";
 import { createSettings } from "./overview-settings.js";
-import pageNow from "./page-clock.js";
 
 // Shared computer overview for the Mac and Windows host apps: reads the host's answer every five seconds while it can
 // be seen, draws it, and passes a button's action back as the host named it. It decides no word, state or button of a
@@ -38,7 +38,9 @@ if (nativeHost) {
 }
 /** @param {Record<string, unknown>} msg */
 const tellHost = (msg) => {
-  nativeHost?.postMessage(msg);
+  if (nativeHost) {
+    Reflect.apply(nativeHost.postMessage, nativeHost, [msg]);
+  }
 };
 
 /** Optional first-run closing notice handed off from Mac setup (`?end=connected` or `?end=pairLater`). */
@@ -440,7 +442,7 @@ function showActivity(layer, onDone) {
       leave();
       activity.show(layer);
       tellHost({ kind: "surface", surface: "activity" });
-    } else if (settingsView.el.hidden) {
+    } else if (settingsView.el.hidden === true) {
       tellHost({ kind: "surface", surface: "other" });
     }
     drawNow();
@@ -465,7 +467,7 @@ function showSettings(isOpen, onDone) {
       leave();
       settingsView.show();
       tellHost({ kind: "surface", surface: "settings" });
-    } else if (activity.el.hidden) {
+    } else if (activity.el.hidden === true) {
       tellHost({ kind: "surface", surface: "other" });
     }
     drawNow();

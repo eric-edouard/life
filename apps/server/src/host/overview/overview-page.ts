@@ -24,6 +24,7 @@ import { localKey } from "../connector/local-key";
 import type { openInBrowser, SetupRunner } from "../platform/children";
 import { hostPlatform } from "../platform/host-platform";
 import type { HostPlatform } from "../platform/host-platform-contract";
+import pageClockJs from "../windows/page-clock.js" with { type: "file" };
 import { exportUploads } from "./export-upload";
 import { overviewActions } from "./overview-actions";
 import activityJs from "./overview-activity.js" with { type: "file" };
@@ -34,7 +35,6 @@ import panelJs from "./overview-panel.js" with { type: "file" };
 import screenJs from "./overview-screen.js" with { type: "file" };
 import settingsJs from "./overview-settings.js" with { type: "file" };
 import overviewJs from "./overview.js" with { type: "file" };
-import pageClockJs from "./page-clock.js" with { type: "file" };
 
 import tokensCss from "../../../../../assets/brand/tokens.css" with { type: "file" };
 import overviewCss from "./overview.css" with { type: "file" };
@@ -66,6 +66,7 @@ const FILES: Record<string, { file: string; type: string }> = {
   "/overview-screen.js": { file: screenJs, type: JS },
   "/overview-settings.js": { file: settingsJs, type: JS },
   "/page-clock.js": { file: pageClockJs, type: JS },
+  "/windows/page-clock.js": { file: pageClockJs, type: JS },
   "/marks/networks/github.svg": { file: githubMark, type: "image/svg+xml" },
   "/marks/networks/gmail.svg": { file: gmailMark, type: "image/svg+xml" },
   "/marks/networks/imessage.svg": { file: imessageMark, type: "image/svg+xml" },
