@@ -64,8 +64,9 @@ const USES = {
   },
   find: {
     isOn: () =>
-      S.settings.screen?.remembersWords === true &&
-      S.settings.screen?.source !== "satellite",
+      S.settings.screen?.source === "satellite"
+        ? false
+        : S.settings.screen?.remembersWords,
     key: "screen.remembersWords",
     lead: "Life remembers the words on your screen. Days later, just ask.",
     part: null,
@@ -314,26 +315,29 @@ export function createComputerScreen(ctx) {
     S.screenAdding = "";
     // Which uses it shows rests on whether Life is set up and what he answered before: read first, then chosen once.
     await Promise.all([refresh(), read()]);
+    /** @type {UseId[]} */
+    const localOrder =
+      S.settings.screen?.source === "satellite" ? ["calls", "phone"] : ORDER;
     /** @param {UseId} id */
     const isBroken = (id) =>
       USES[id].isOn() === true &&
       (missingPart(id) !== null || (id === "find" && S.screenUnread !== ""));
     const lists = [
-      ORDER.filter(isBroken),
-      ORDER.filter((id) => USES[id].isOn() !== true),
+      localOrder.filter(isBroken),
+      localOrder.filter((id) => USES[id].isOn() !== true),
       /** @type {UseId[]} */ (["phone"]),
     ];
     // From his settings (or after a Move Life restore): what is on and broken, else what is off, else the last one.
     const filterToBroken = isAlone() || started();
     S.screenUses = filterToBroken
-      ? (lists.find((ids) => ids.length > 0) ?? ORDER)
-      : ORDER;
+      ? (lists.find((ids) => ids.length > 0) ?? localOrder)
+      : localOrder;
     show(
       filterToBroken
         ? 0
         : Math.max(
             0,
-            ORDER.findIndex((id) => USES[id].isOn() === undefined)
+            localOrder.findIndex((id) => USES[id].isOn() === undefined)
           )
     );
   }

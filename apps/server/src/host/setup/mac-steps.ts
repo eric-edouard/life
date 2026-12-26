@@ -199,7 +199,11 @@ export async function readMacStepStatuses(
       case "microphone":
         return voice?.listensToCalls === true;
       case "calendars":
-        return sources.includes("calendar");
+        return (
+          sources.includes("calendar") ||
+          (currentSettings.pastCalendar !== undefined &&
+            currentSettings.pastCalendar.account === undefined)
+        );
       case "reminders":
         return todoList?.backend === "reminders";
       case "full_disk_access":

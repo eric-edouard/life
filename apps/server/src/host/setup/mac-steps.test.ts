@@ -592,6 +592,35 @@ test("device- and feature-aware permission gating: dead TCC permissions stay don
     expect(fullStatuses.get("permission:accessibility")).toBe("needed");
     expect(fullStatuses.get("permission:calendars")).toBe("needed");
     expect(fullStatuses.get("permission:reminders")).toBe("needed");
+
+    // Apple Past Calendar output (no Google account) requires Calendars even when calendar source is off;
+    // a Google-backed Past Calendar does not require Apple Calendars.
+    const applePastCal = Settings.parse({
+      pastCalendar: { calendar: "Life" },
+      sources: [],
+    });
+    expect(
+      (
+        await readMacStepStatuses(
+          permSteps,
+          Date.parse("2026-12-26T10:02:00Z"),
+          applePastCal
+        )
+      ).get("permission:calendars")
+    ).toBe("needed");
+    const googlePastCal = Settings.parse({
+      pastCalendar: { account: "me@example.test", calendar: "Life" },
+      sources: [],
+    });
+    expect(
+      (
+        await readMacStepStatuses(
+          permSteps,
+          Date.parse("2026-12-26T10:03:00Z"),
+          googlePastCal
+        )
+      ).get("permission:calendars")
+    ).toBe("done");
   } finally {
     writeSettings(SETTINGS, prev);
     delete process.env.LIFE_EVENTKIT;
