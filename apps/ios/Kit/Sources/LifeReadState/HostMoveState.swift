@@ -23,9 +23,14 @@ public final class HostMoveState {
         }
     }
 
+    private enum ActivePairing {
+        case unpaired
+        case paired(PairingTarget)
+    }
+
     private let defaults: UserDefaults
     private let key = "life.hostMoveState"
-    private var activeTarget: PairingTarget?
+    private var activePairing: ActivePairing = .unpaired
     public private(set) var record: Record?
 
     public init(defaults: UserDefaults = .standard) {
@@ -41,12 +46,12 @@ public final class HostMoveState {
     /// - Different pairing (verified replacement) or nil (unpaired): clears moving state.
     public func syncPairing(origin: URL?, clientID: String?) {
         guard let origin else {
-            activeTarget = nil
+            activePairing = .unpaired
             clear()
             return
         }
         let target = PairingTarget(origin: origin, clientID: clientID)
-        activeTarget = target
+        activePairing = .paired(target)
         if let saved = load() {
             if saved.origin == target.origin, saved.clientID == target.clientID {
                 record = saved
@@ -64,8 +69,8 @@ public final class HostMoveState {
         parkedAt: Date? = nil,
         at now: Date = Date()
     ) {
-        if let activeTarget, activeTarget != target { return }
-        activeTarget = target
+        if case .paired(let activeTarget) = activePairing, activeTarget != target { return }
+        activePairing = .paired(target)
         let existing =
             record ?? load().flatMap { $0.origin == target.origin && $0.clientID == target.clientID ? $0 : nil }
         let updated = Record(
@@ -101,13 +106,11 @@ public final class HostMoveState {
     @discardableResult
     public func handleNotification(
         userInfo: [AnyHashable: Any],
-        for target: PairingTarget?,
+        for target: PairingTarget,
         at now: Date = Date()
     ) -> Bool {
         guard NotificationRoute(userInfo: userInfo) == .hostMove else { return false }
-        if let target {
-            markMoving(for: target, at: now)
-        }
+        markMoving(for: target, at: now)
         return true
     }
 
