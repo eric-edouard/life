@@ -229,10 +229,9 @@ class GoldenFlowsE2ETest {
     }
 
     private fun see(words: String, within: Long = WAIT_MILLIS) {
-        assertTrue(
-            "Expected “$words” on screen (${screenSummary()})",
-            device.wait(Until.hasObject(By.textContains(words)), within),
-        )
+        if (!device.wait(Until.hasObject(By.textContains(words)), within)) {
+            throw AssertionError("Expected “$words” on screen (${screenSummary()})")
+        }
     }
 
     private fun tap(words: String) = click(By.text(words), words)
