@@ -91,7 +91,7 @@ class CardPage(
     @Composable override fun Content(app: App) {
         val page = app.thread.page
         val activeRef = page?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref
-        val ask = page?.card(activeRef)
+        val ask = page?.card(activeRef) ?: app.matters.askOnAMatter(activeRef) ?: app.matters.askOnAMatter(ref)
         val gone by app.discards.gone.collectAsStateWithLifecycle()
         val answersOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
         val states by app.store.answers.states.collectAsStateWithLifecycle()
@@ -224,7 +224,12 @@ class CardPage(
                         val shown = ask ?: return@ScrollingColumn
                         shown.card?.networkIdentity?.let { NetworkIdentityRow(app, it) }
                         RequestCard(
-                            shown, app.store.answers, cardNow = { app.thread.page.cardToAnswer(activeRef) },
+                            shown, app.store.answers,
+                            cardNow = {
+                                app.thread.page.cardToAnswer(activeRef)
+                                    ?: app.matters.askOnAMatter(activeRef)?.card
+                                    ?: app.matters.askOnAMatter(ref)?.card
+                            },
                             check = { app.check(activeRef) },
                             discard = { option -> shown.card?.let { app.discard(option, it) } },
                             signIns = app.store.signIns, refresh = app::refresh,
@@ -277,9 +282,10 @@ class CardPage(
 /** Where a tap on the card `ref`, or its notification, leads: straight to his computer's screen when that is all it asks,
  * to [DraftLandingPage] for an open plain chat draft with a known chat, else the card. */
 internal fun App.cardPage(ref: String): Page {
-    val page = thread.page ?: return CardPage(ref, allowDirectComputerLaunch = true)
+    val page = thread.page
     val answers = store.answers
-    val ask = page.card(RequestThreadItem.latestRef(ref, page::card))
+    val ask = page?.card(RequestThreadItem.latestRef(ref, page::card))
+        ?: matters.askOnAMatter(ref)
         ?: return CardPage(ref, allowDirectComputerLaunch = true)
     // An answer of his on its way or given is told on the card.
     val state = answers.states.value[ask.ref]
