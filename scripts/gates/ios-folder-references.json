@@ -152,5 +152,6 @@
     "Settings",
     "Sync",
     "Toasts"
-  ]
+  ],
+  "Toasts": ["Root"]
 }
