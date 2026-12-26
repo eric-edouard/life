@@ -1,5 +1,6 @@
 import { clock, MIN } from "../../core/clock";
 import type { Embedder } from "../../core/embedder";
+import { redact } from "../../core/redact";
 import { notDone } from "../../core/refused";
 import type { ScreenWordRow } from "../../sources/screen/screen-words";
 import {
@@ -56,7 +57,8 @@ function shownRowOf(
   if (isGone(ref, d) || spans.some((span) => isIn(row, span))) {
     return undefined;
   }
-  const text = blankCuts(textOf(row), cutsOn(ref, d));
+  const redactedText = `${redact(row.title)}\n${redact(row.words)}`;
+  const text = blankCuts(redactedText, cutsOn(ref, d));
   const end = text.indexOf("\n");
   return {
     ...row,

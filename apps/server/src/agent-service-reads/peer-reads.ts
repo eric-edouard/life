@@ -5,6 +5,10 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { SECRET_DIRS } from "../core/secret";
+import {
+  hiddenSubjectsOf,
+  readChatMarksFileNow,
+} from "../memory/reads/hidden-visibility";
 import { PEER_ASK_EVENT } from "./wake-policy";
 
 // Reads the `(peerId, exchangeId)` bound to a reserved `"peers"` assignment from its queued `peer.ask` event.
@@ -46,11 +50,12 @@ const PeerSummaryState = z.object({
     z.object({
       name: z.string().min(1),
       paused: z.boolean().optional(),
+      personRef: z.string().optional(),
     })
   ),
 });
 
-/** Display names of currently active (non-paused) Connected Lives, sorted alphabetically. */
+/** Display names of currently active (non-paused, non-hidden) Connected Lives, sorted alphabetically. */
 export function activeConnectedLifeNames(
   dir: string = SECRET_DIRS.peers
 ): string[] {
@@ -65,8 +70,14 @@ export function activeConnectedLifeNames(
     if (!parsed.success) {
       return [];
     }
+    // shortcut: checks direct chat-marks.json refs without async alias canonicalization; list_peers, ask_peer_life and peer-inbox.ts use canonical readHiddenSubjectsNow.
+    const hidden = hiddenSubjectsOf(readChatMarksFileNow());
     return Object.values(parsed.data.peers)
-      .filter((p) => p.paused !== true)
+      .filter(
+        (p) =>
+          p.paused !== true &&
+          (p.personRef === undefined || !hidden.people.has(p.personRef))
+      )
       .map((p) => p.name)
       .toSorted();
   } catch {

@@ -43,6 +43,14 @@ const SCANNED = [
   ".swift",
   ".py",
   ".kt",
+  ".kts",
+  ".rs",
+  ".xml",
+  ".c",
+  ".cpp",
+  ".go",
+  ".m",
+  ".mm",
   ".sh",
   ".zsh",
   ".ps1",
@@ -149,6 +157,7 @@ const section = security
 
 const ROOTS = [
   "apps",
+  "packages",
   "scripts",
   "tools",
   "assets",

@@ -977,3 +977,178 @@ test("screen-words-multiyear-lsh-and-merge: 3-year archive (>2000 rows) uses ind
   const rawBytes = await Bun.file(SCREEN_WORDS_SEARCH).bytes();
   expect(Buffer.from(rawBytes).includes("ephemeralsecrettoken999")).toBe(false);
 });
+
+test("screen-words-redaction: secrets in title and words are redacted before indexing and all read surfaces, while cuts and non-secret IDs keep working", async () => {
+  const recent = new Date();
+  const fakeSk = ["sk-proj-", "1234567890abcdefghij"].join("");
+  const fakeGh = ["ghp_", "1234567890abcdefghij"].join("");
+  const pemStart = ["-----BEGIN", "PRIVATE KEY-----"].join(" ");
+  const pemEnd = ["-----END", "PRIVATE KEY-----"].join(" ");
+  keepScreenWords(
+    {
+      app: "com.example.vault",
+      appName: "Vault",
+      lines: [
+        pemStart,
+        "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcw",
+        pemEnd,
+        "IBAN FR76 3000 4000 0312 3456 7890 143",
+        "Card 4970 1234 5678 9012",
+        "Password:",
+        "UltraSecretPass99",
+        `Key ${fakeSk}`,
+        "Photo 3EB0C4F5A1B2C3D4E5F6A7B8C9D0E1F2A3B4.jpeg",
+        "Keep visible marbeck invoice note",
+      ],
+      title: `Secrets ${fakeGh}`,
+    },
+    { dir: ARCHIVE, now: recent }
+  );
+
+  // None of the secrets are searchable via FTS5 or returned by screenWordsFound / openScreenWords / phone search / semantic search.
+  for (const leak of [
+    "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcw",
+    "FR76",
+    "4970",
+    "UltraSecretPass99",
+    fakeSk,
+    fakeGh,
+  ]) {
+    expect(screenWordsFound(leak, {})).toBe("");
+    expect(await searchScreenWordsForPhone(leak)).toEqual([]);
+  }
+
+  const opened = openScreenWords("screen-words:1") ?? "";
+  expect(opened).not.toContain("MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcw");
+  expect(opened).not.toContain("FR76");
+  expect(opened).not.toContain("4970 1234");
+  expect(opened).not.toContain("UltraSecretPass99");
+  expect(opened).not.toContain(fakeSk);
+  expect(opened).not.toContain(fakeGh);
+  expect(opened).toContain("3EB0C4F5A1B2C3D4E5F6A7B8C9D0E1F2A3B4.jpeg");
+  expect(opened).toContain("Keep visible marbeck invoice note");
+
+  // Normal text and long non-secret IDs still search and return unchanged.
+  expect(screenWordsFound("marbeck invoice", {})).toContain(
+    "Keep visible marbeck invoice note"
+  );
+  expect(
+    screenWordsFound("3EB0C4F5A1B2C3D4E5F6A7B8C9D0E1F2A3B4", {})
+  ).toContain("3EB0C4F5A1B2C3D4E5F6A7B8C9D0E1F2A3B4.jpeg");
+
+  // Semantic embedding receives redacted text only, never raw secrets.
+  const embeddedTexts: string[] = [];
+  const fakeEmbedder = {
+    embed: (texts: string[]) => {
+      embeddedTexts.push(...texts);
+      return Promise.resolve(texts.map(() => [1, 0, 0, 0]));
+    },
+    model: "test-redact-v1",
+  };
+  const semanticOut = await screenWordsFoundWithMeaning(
+    "marbeck",
+    {},
+    fakeEmbedder
+  );
+  expect(semanticOut).toContain("Keep visible marbeck invoice note");
+  expect(semanticOut).not.toContain("UltraSecretPass99");
+  const phoneSemantic = await searchScreenWordsForPhone("marbeck", {
+    embedder: fakeEmbedder,
+    semantic: true,
+  });
+  expect(phoneSemantic).toHaveLength(1);
+  expect(phoneSemantic[0]?.title).not.toContain(fakeGh);
+  for (const t of embeddedTexts) {
+    expect(t).not.toContain("UltraSecretPass99");
+    expect(t).not.toContain(fakeSk);
+    expect(t).not.toContain(fakeGh);
+  }
+
+  // A Cut placed after the redacted secrets matches and blanks cleanly via deleteFromMemory / readScreenWordsToDelete.
+  await deleted({
+    cuts: [{ quote: "marbeck invoice note", ref: "screen-words:1" }],
+  });
+  expect(screenWordsFound("marbeck invoice", {})).toBe("");
+  expect(openScreenWords("screen-words:1")).not.toContain(
+    "marbeck invoice note"
+  );
+  expect(openScreenWords("screen-words:1")).toContain(
+    "3EB0C4F5A1B2C3D4E5F6A7B8C9D0E1F2A3B4.jpeg"
+  );
+});
+
+test("screen-words-index-version: pre-existing v5 index with unredacted FTS terms rebuilds cleanly to v6", () => {
+  keep(8, ["Password:", "OldLeakedSecret42", "Harbour ferry timetable"]);
+  // Seed a v5 index containing the unredacted secret.
+  const legacy = new Database(SCREEN_WORDS_SEARCH);
+  try {
+    legacy.run("pragma user_version = 5");
+    legacy.run(
+      "create table docs (id integer primary key, at text not null, app text not null)"
+    );
+    legacy.run(
+      "create virtual table hits using fts5(title, words, appName, tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3')"
+    );
+    legacy.run(
+      "insert into docs (id, at, app) values (1, '2026-11-10T08:00:00.000Z', 'com.example.reader')"
+    );
+    legacy.run(
+      "insert into hits (rowid, title, words, appName) values (1, 'reader window', 'OldLeakedSecret42', 'Reader')"
+    );
+  } finally {
+    legacy.close();
+  }
+
+  expect(screenWordsFound("OldLeakedSecret42", {})).toBe("");
+  expect(screenWordsFound("harbour ferry", {})).toContain(
+    "Harbour ferry timetable"
+  );
+  const upgraded = new Database(SCREEN_WORDS_SEARCH, { readonly: true });
+  try {
+    const version = upgraded
+      .query<{ user_version: number }, []>("pragma user_version")
+      .get()?.user_version;
+    expect(version).toBe(6);
+  } finally {
+    upgraded.close();
+  }
+});
+
+test("screen-words-background-redaction: incremental capture indexer redacts secrets before FTS5 and embeddings", async () => {
+  const fakeSk = ["sk-proj-", "9876543210abcdefghij"].join("");
+  const fakeGh = ["ghp_", "9876543210abcdefghij"].join("");
+  const embedded: string[] = [];
+  const fakeEmbedder = {
+    embed: (texts: readonly string[]) => {
+      embedded.push(...texts);
+      return Promise.resolve(texts.map(() => [1, 0, 0, 0]));
+    },
+    model: "test-redaction-bg",
+  };
+
+  await indexScreenWordRowsInBackground(
+    [
+      {
+        app: "com.example.term",
+        appName: "Terminal",
+        at: at(9).toISOString(),
+        id: 1,
+        title: `Deploy ${fakeGh}`,
+        words: `API key ${fakeSk}\nPassword:\nLiveCaptureSecret77\nHarbour deploy ready`,
+      },
+    ],
+    { embedder: fakeEmbedder }
+  );
+
+  expect(embedded.length).toBe(1);
+  expect(embedded[0]).not.toContain(fakeSk);
+  expect(embedded[0]).not.toContain(fakeGh);
+  expect(embedded[0]).not.toContain("LiveCaptureSecret77");
+  expect(embedded[0]).toContain("Harbour deploy ready");
+
+  const rawBytes = await Bun.file(SCREEN_WORDS_SEARCH).bytes();
+  const rawBuf = Buffer.from(rawBytes);
+  expect(rawBuf.includes(fakeSk)).toBe(false);
+  expect(rawBuf.includes(fakeGh)).toBe(false);
+  expect(rawBuf.includes("LiveCaptureSecret77")).toBe(false);
+});

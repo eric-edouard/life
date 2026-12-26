@@ -260,9 +260,13 @@ export async function drainPeerInbox(
       continue;
     }
 
-    // Inbound `ask`: skip if peer was paused/unpaired since enqueueing.
+    // Inbound `ask`: skip if peer was paused/unpaired since enqueueing, or hidden in Life.
     const peer = readPeerState(dir).peers[item.peerId];
-    if (!peer || peer.paused === true) {
+    if (
+      !peer ||
+      peer.paused === true ||
+      (await isPeerPersonHidden(peer.personRef))
+    ) {
       acked.push(item.id);
       continue;
     }

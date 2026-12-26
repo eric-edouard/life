@@ -14,6 +14,7 @@ import {
 } from "../../core/embedder";
 import { digest } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { redact } from "../../core/redact";
 import { openWritable } from "../../core/sqlite";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
@@ -30,7 +31,7 @@ import { embedderNow } from "./vectors";
 // memory, never exported, maintained incrementally on capture (`remember-screen.ts`) and read (`screen-words-read.ts`).
 // `pragma secure_delete = on` scrubs deleted/cut row data in place without full-archive rebuilds or VACUUM.
 
-const SCREEN_WORDS_INDEX_VERSION = 5;
+const SCREEN_WORDS_INDEX_VERSION = 6;
 export const SCREEN_WORDS_SEARCH = join(
   LIFE_STATE_DIR,
   "screen-words-search.sqlite"
@@ -860,7 +861,13 @@ export async function indexScreenWordRowsInBackground(
   if (rows.length === 0) {
     return;
   }
-  const sorted = [...rows].sort((a, b) => a.id - b.id);
+  const sorted = [...rows]
+    .sort((a, b) => a.id - b.id)
+    .map((row) => ({
+      ...row,
+      title: redact(row.title),
+      words: redact(row.words),
+    }));
   const emb =
     embedder ??
     (embedderNow()
