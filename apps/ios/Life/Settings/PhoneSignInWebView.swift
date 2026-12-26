@@ -133,6 +133,22 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
     internal let step: BridgeSignInStep.Cookies
     internal let caught: ([String: String]) -> Void
 
+    /// Keeps the active form field centered above the iOS keyboard inside `WKWebView` (e.g. LinkedIn's tall header).
+    private static let keepFocusedInputVisible: String = """
+        (() => {
+          const reveal = (el) => {
+            if (!el || !el.scrollIntoView) return;
+            const tag = (el.tagName || '').toUpperCase();
+            if (tag !== 'INPUT' && tag !== 'TEXTAREA') return;
+            setTimeout(() => { try { el.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch (e) {} }, 250);
+          };
+          document.addEventListener('focusin', (e) => reveal(e.target), true);
+          if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', () => reveal(document.activeElement));
+          }
+        })();
+        """
+
     internal static func dismantleUIView(_ uiView: WKWebView, coordinator: Catcher) {
         coordinator.stop()
         uiView.stopLoading()
@@ -156,6 +172,12 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
                 injectionTime: .atDocumentStart,
                 forMainFrameOnly: false
             ))
+        configuration.userContentController.addUserScript(
+            WKUserScript(
+                source: Self.keepFocusedInputVisible,
+                injectionTime: .atDocumentEnd,
+                forMainFrameOnly: true
+            ))
         if step.fields.contains(where: { $0.sources.contains { [.requestHeader, .requestBody].contains($0.type) } }) {
             configuration.userContentController.addUserScript(
                 WKUserScript(
@@ -167,6 +189,7 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
         }
         let view: WKWebView = .init(frame: .zero, configuration: configuration)
         view.customUserAgent = step.userAgent
+        view.scrollView.keyboardDismissMode = .interactive
         view.navigationDelegate = catcher
         view.uiDelegate = catcher
         catcher.view = view
