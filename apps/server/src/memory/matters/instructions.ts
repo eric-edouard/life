@@ -179,7 +179,7 @@ export const InstructionRequest = z
     /** A `batch` line's moments, or the time of day a `later` line's Later ends, as HH:MM in his zone. */
     times: ClockTimes.optional(),
     understood: Understood.optional().describe(
-      'Always, from a model: how you understood it, one plain sentence to him ("you") that he reads under his words to check you, with any words, event or time that start and stop it. Never say whether it is on now.'
+      'Always, from a model: how you understand the whole instruction as it now stands, one plain sentence to him ("you") that he reads under it to check you, with any words, event or time that start and stop it. On an amendment too, never what changed. Never say whether it is on now.'
     ),
     until: z
       .union([isoDateTime, z.literal("now"), z.literal("never")])

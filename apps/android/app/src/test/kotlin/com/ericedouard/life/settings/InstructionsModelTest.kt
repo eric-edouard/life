@@ -92,7 +92,7 @@ class InstructionsModelTest {
 
     private suspend fun CoroutineScope.settled() = coroutineContext.job.children.forEach { it.join() }
     private fun reworded(words: String) = InstructionChange.Apply(InstructionRequest("all", words, words, replaces = "ins_1"))
-    private fun InstructionsModel.words() = view!!.inForce.map { it.ownWords }
+    private fun InstructionsModel.words() = view!!.inForce.map { it.text }
 
     @Test fun everyPageOfWhatHeEndedIsRead() = runBlocking<Unit> {
         assertEquals(listOf("ins_01", "ins_00"), model().view!!.history.map { it.id })

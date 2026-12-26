@@ -102,7 +102,7 @@ internal fun InterruptionsArea(app: App) {
         }
         // The level as he found it: any other was picked on this visit.
         val found = rememberSaveable { level.orEmpty() }
-        val day = yesterday?.let { DayPicture.of(it, level, isPicked = level.orEmpty() != found, hisClock()) { id -> instructions.view?.line(id)?.ownWords } }
+        val day = yesterday?.let { DayPicture.of(it, level, isPicked = level.orEmpty() != found, hisClock()) { id -> instructions.view?.line(id)?.text } }
             ?: DayPicture.example(level)
         day?.let { DayPictureView(it) }
         if (!hasPlayServices(context)) Said(NO_PLAY_SERVICES)

@@ -132,6 +132,19 @@ import Wire
     #expect(try standing(#","until":"2026-11-19T10:00:00Z""#) == "Ended \(ended)")
 }
 
+/// 26 Dec 2026: "remove that preference" amended a rule, and its sheet offered those words to edit as if they were the
+/// rule. They are told apart from it, and only where they differ.
+@Test func wordsThatAmendedALineNeverStandInForIt() throws {
+    func said(_ words: String) throws -> String? {
+        let json =
+            #"{"id":"i9","scope":"all","label":"x","text":"Open a fresh thread","said":"\#(words)","at":"2026-11-18T10:00:00Z"}"#
+        return try JSONDecoder.wire.decode(Instruction.self, from: Data(json.utf8)).saidOtherwise
+    }
+    #expect(try said("Can you remove that preference?") == "Can you remove that preference?")
+    #expect(try said("Open a fresh thread") == nil)
+    #expect(try said("") == nil)
+}
+
 /// A broader line says where it comes from: Everything, its scope's name, a network by name, else "that chat".
 @Test func aBroaderLineNamesWhereItComesFrom() throws {
     #expect(try line(id: "a", scope: "all", effect: "quiet").from == "Everything")
