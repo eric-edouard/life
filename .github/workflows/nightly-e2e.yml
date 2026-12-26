@@ -27,35 +27,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # On scheduled runs, yield Apple macOS slots automatically if a promotion, release, or release-cache warm is active.
+  # On scheduled runs, yield the entire nightly sweep if a promotion, release, or release-cache warm is active
+  # so nightly E2E never overlaps with promotion on Windows, Android, Linux, or macOS runner slots.
   preflight:
     name: Promotion yield check
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      apple_clear: ${{ steps.check.outputs.apple_clear }}
+      clear: ${{ steps.check.outputs.clear }}
     steps:
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "${{ github.event_name }}" != "schedule" ]]; then
-            echo "apple_clear=true" >> "$GITHUB_OUTPUT"
+            echo "clear=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           busy=$(gh run list --repo "$GITHUB_REPOSITORY" --limit 25 \
             --json status,headBranch,workflowName,displayTitle \
             --jq '[.[] | select((.status == "in_progress" or .status == "queued" or .status == "pending") and (((.headBranch // "") | startswith("promote/")) or ((.workflowName // "") == "Release Life for macOS, Windows and TestFlight") or ((.workflowName // "") == "Warm the release build cache") or ((.displayTitle // "") | startswith("Promote "))))] | length')
           if [[ "$busy" -gt 0 ]]; then
-            echo "::notice::Active promotion/release detected ($busy runs); yielding Apple macOS E2E slots."
-            echo "apple_clear=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Active promotion/release detected ($busy runs); yielding all scheduled nightly E2E suites."
+            echo "clear=false" >> "$GITHUB_OUTPUT"
           else
-            echo "apple_clear=true" >> "$GITHUB_OUTPUT"
+            echo "clear=true" >> "$GITHUB_OUTPUT"
           fi
 
   server-e2e:
     name: Server E2E (Linux)
-    if: github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'server'
+    needs: [preflight]
+    if: (github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'server') && needs.preflight.outputs.clear == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -102,14 +104,16 @@ jobs:
 
   windows-e2e:
     name: Windows E2E
-    if: github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'windows'
+    needs: [preflight]
+    if: (github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'windows') && needs.preflight.outputs.clear == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/windows-codex.yml
 
   android-e2e:
     name: Android E2E
-    if: github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'android'
+    needs: [preflight]
+    if: (github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'android') && needs.preflight.outputs.clear == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/android.yml
@@ -118,7 +122,7 @@ jobs:
   apple-e2e:
     name: ${{ matrix.label }}
     needs: [preflight]
-    if: (github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'apple') && needs.preflight.outputs.apple_clear == 'true'
+    if: (github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'apple') && needs.preflight.outputs.clear == 'true'
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -207,36 +211,69 @@ jobs:
       - name: Restore cached Swift source mtimes
         if: matrix.leg == 'ios-e2e'
         run: bun scripts/gates/swift-cache-mtimes.ts restore
+      - name: Cache provider CLIs for macOS Ask Life E2E
+        id: cli-cache
+        if: matrix.leg == 'mac-e2e'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/life-e2e-cli
+          key: nightly-e2e-cli-macos-arm64-0.178.0-2.1.355
       - name: Run macOS packaged onboarding and Ask Life send-guard proof
         if: matrix.leg == 'mac-e2e'
         run: |
           bun scripts/packaging/app.ts "$RUNNER_TEMP/dist"
           bun scripts/e2e/packaged-homeserver.ts "$RUNNER_TEMP/dist/Life.app"
           bun scripts/e2e/packaged-onboarding.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources/life"
-          npm install --global --prefix "$RUNNER_TEMP/npm" --no-audit --no-fund "@openai/codex@0.178.0"
-          bun scripts/e2e/mac-ask-life.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources/life" --instance codex --provider-dir "$RUNNER_TEMP/npm/bin"
+          CLI_PREFIX="$HOME/Library/Caches/life-e2e-cli"
+          if [[ "${{ steps.cli-cache.outputs.cache-hit }}" != "true" ]] || [[ ! -x "$CLI_PREFIX/bin/codex" ]] || [[ ! -x "$CLI_PREFIX/bin/claude" ]]; then
+            npm install --global --prefix "$CLI_PREFIX" --no-audit --no-fund "@openai/codex@0.178.0" "@anthropic-ai/claude-code@2.1.355"
+          fi
+          bun scripts/e2e/mac-ask-life.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources/life" --instance codex --provider-dir "$CLI_PREFIX/bin"
+          bun scripts/e2e/mac-ask-life.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources/life" --instance claudeAgent --provider-dir "$CLI_PREFIX/bin"
       - name: Run macOS rendered UI Swift tests (Xcode 27.2)
         if: matrix.leg == 'ios-e2e'
         run: |
           bun scripts/packaging/app.ts --sparkle
           swift test --jobs 4 --package-path apps/mac --scratch-path .build/life-mac --cache-path "$HOME/Library/Caches/life-spm" --quiet
+      - name: Restore cached XcodeGen from Life CI
+        id: swift-tools-cache
+        if: matrix.leg == 'ios-e2e'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/life-swift-tools
+          key: swift-tools-macos-arm64-0.65.1-3.8.0-0.51.3-2.48.0
       - name: Install XcodeGen
         if: matrix.leg == 'ios-e2e'
         run: |
-          curl --fail --silent --show-error --location --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
-          echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 --check
-          unzip -oq "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          if [[ -x "$HOME/.cache/life-swift-tools/xcodegen/bin/xcodegen" ]]; then
+            echo "$HOME/.cache/life-swift-tools/xcodegen/bin" >> "$GITHUB_PATH"
+          elif [[ -x "$HOME/.cache/life-swift-tools/bin/xcodegen" ]]; then
+            echo "$HOME/.cache/life-swift-tools/bin" >> "$GITHUB_PATH"
+          else
+            curl --fail --silent --show-error --location --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+            echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 --check
+            unzip -oq "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+            echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          fi
       - name: Run iOS simulator E2E flows
         if: matrix.leg == 'ios-e2e'
         env:
           LIFE_E2E_DERIVED_DATA: ${{ github.workspace }}/.build/DerivedData
         run: bun run e2e:phone
 
+  # Runs after apple-e2e so macOS runner slots stay bounded (desktop recovery parity with windows-codex.yml).
+  mac-recovery-e2e:
+    name: macOS Recovery E2E
+    needs: [preflight, apple-e2e]
+    if: always() && needs.preflight.outputs.clear == 'true' && (github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'apple')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/mac-recovery.yml
+
   summary:
     name: Nightly E2E Summary
     if: always()
-    needs: [server-e2e, windows-e2e, android-e2e, apple-e2e]
+    needs: [server-e2e, windows-e2e, android-e2e, apple-e2e, mac-recovery-e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -253,6 +290,7 @@ jobs:
           WINDOWS_RESULT: ${{ needs.windows-e2e.result }}
           ANDROID_RESULT: ${{ needs.android-e2e.result }}
           APPLE_RESULT: ${{ needs.apple-e2e.result }}
+          MAC_RECOVERY_RESULT: ${{ needs.mac-recovery-e2e.result }}
           SUITE_INPUT: ${{ inputs.suite || 'all' }}
         run: |
           LEDGER="$RUNNER_TEMP/nightly-e2e-ledger.jsonl"
@@ -268,6 +306,7 @@ jobs:
             --arg windows "$WINDOWS_RESULT" \
             --arg android "$ANDROID_RESULT" \
             --arg apple "$APPLE_RESULT" \
+            --arg macRecovery "$MAC_RECOVERY_RESULT" \
             '{
               at: $at,
               runId: $runId,
@@ -279,12 +318,13 @@ jobs:
                 "server-e2e": $server,
                 "windows-e2e": $windows,
                 "android-e2e": $android,
-                "apple-e2e": $apple
+                "apple-e2e": $apple,
+                "mac-recovery-e2e": $macRecovery
               }
             }' | tee "$SUMMARY_JSON" >> "$LEDGER"
           tail -n 90 "$LEDGER" > "$LEDGER.tmp" && mv "$LEDGER.tmp" "$LEDGER"
           LEDGER_ROWS=$(jq -rs '
-            ["server-e2e", "windows-e2e", "android-e2e", "apple-e2e"][] as $s |
+            ["server-e2e", "windows-e2e", "android-e2e", "apple-e2e", "mac-recovery-e2e"][] as $s |
             ([.[] | .results[$s] | select(. == "success" or . == "failure")]) as $runs |
             ($runs | length) as $n |
             ([$runs[] | select(. == "success")] | length) as $ok |
@@ -300,6 +340,7 @@ jobs:
             echo "| windows-e2e | \`$WINDOWS_RESULT\` |"
             echo "| android-e2e | \`$ANDROID_RESULT\` |"
             echo "| apple-e2e | \`$APPLE_RESULT\` |"
+            echo "| mac-recovery-e2e | \`$MAC_RECOVERY_RESULT\` |"
             echo ""
             echo "### Rolling Flake Ledger (last 90 runs)"
             echo ""
