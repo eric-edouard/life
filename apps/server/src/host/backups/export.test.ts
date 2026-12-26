@@ -685,3 +685,55 @@ test("an export never holds the embedded T3 server's folder, nor what a link in 
     rmSync(outside, { force: true, recursive: true });
   }
 });
+
+test("relative directory symlinks in data/ stay verbatim and restore cleanly on a fresh machine", async () => {
+  const fixtureRoot = join(OWNER_DATA_DIR, "docs", "symlink-restore-fixture");
+  const coreFrontend = join(fixtureRoot, "core", "frontend");
+  const runtimeDir = join(fixtureRoot, "runtime");
+  const stagedBase = mkdtempSync(join(tmpdir(), "life-export-symlink-"));
+  const archive = mkdtempSync(join(tmpdir(), "life-archive-symlink-"));
+  const targetRoot = mkdtempSync(join(tmpdir(), "life-restore-symlink-"));
+  const staged = join(stagedBase, "out");
+  try {
+    mkdirSync(coreFrontend, { recursive: true });
+    mkdirSync(runtimeDir, { recursive: true });
+    writeFileSync(join(coreFrontend, "fbank.h"), "// header\n");
+    symlinkSync("../core/frontend", join(runtimeDir, "frontend"));
+
+    const m = await stage(staged, archive);
+    const paths = m.files.map((f) => f.path);
+    expect(paths).toContain(
+      "data/docs/symlink-restore-fixture/core/frontend/fbank.h"
+    );
+    expect(paths).not.toContain(
+      "data/docs/symlink-restore-fixture/runtime/frontend/fbank.h"
+    );
+
+    // Simulate restoring onto a brand-new machine where the source fixture does not exist.
+    rmSync(fixtureRoot, { force: true, recursive: true });
+    const target = {
+      archive: join(targetRoot, "archive"),
+      data: join(targetRoot, "data"),
+      state: join(targetRoot, "state"),
+    };
+    await restore(staged, target);
+    expect(
+      readFileSync(
+        join(
+          target.data,
+          "docs",
+          "symlink-restore-fixture",
+          "core",
+          "frontend",
+          "fbank.h"
+        ),
+        "utf8"
+      )
+    ).toBe("// header\n");
+  } finally {
+    rmSync(fixtureRoot, { force: true, recursive: true });
+    rmSync(stagedBase, { force: true, recursive: true });
+    rmSync(archive, { force: true, recursive: true });
+    rmSync(targetRoot, { force: true, recursive: true });
+  }
+});
