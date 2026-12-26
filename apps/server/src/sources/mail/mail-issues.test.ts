@@ -133,7 +133,7 @@ function seedMailStore(opts: {
   db.close();
 
   const accountsDb = join(base, "Accounts4.sqlite");
-  if (opts.login) {
+  if (opts.login !== undefined && opts.login !== "") {
     const adb = new Database(accountsDb);
     adb.run(
       "create table ZACCOUNT (Z_PK integer primary key, ZIDENTIFIER text, ZACCOUNTDESCRIPTION text, ZUSERNAME text, ZPARENTACCOUNT integer)"

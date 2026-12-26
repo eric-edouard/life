@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { GogRunner } from "../../core/gog";
 import { fakeGog, got, ME, T0 } from "../../test-data/gmail-fake";
 import { readGmail } from "./gmail-archive";
-import { gmailCopier, readSkippedGmail } from "./gmail-copy";
+import { gmailCopier, readSkippedGmailCopy } from "./gmail-copy";
 
 const EPOCH = new Date(0);
 const MS_PER_S = 1000;
@@ -198,7 +198,7 @@ describe("gmail-junked-mail-skipped", () => {
       expect(await copy()).toBe(2);
       const spamId = "gmail:th-spam/spam-1.mid@mail.example.com";
       const keepId = "gmail:th-keep/keep-1.mid@mail.example.com";
-      expect(readSkippedGmail([spamId, keepId], { archive })).toEqual(
+      expect(readSkippedGmailCopy([spamId, keepId], { archive })).toEqual(
         new Set()
       );
 
@@ -206,7 +206,7 @@ describe("gmail-junked-mail-skipped", () => {
       g.junk.set(ME, ["spam-1"]);
       at((DAY_MS + NEXT_PASS_S * MS_PER_S) / MS_PER_S);
       await copy();
-      expect(readSkippedGmail([spamId, keepId], { archive })).toEqual(
+      expect(readSkippedGmailCopy([spamId, keepId], { archive })).toEqual(
         new Set([spamId])
       );
 
@@ -214,7 +214,7 @@ describe("gmail-junked-mail-skipped", () => {
       g.junk.set(ME, []);
       at((2 * DAY_MS + 2 * NEXT_PASS_S * MS_PER_S) / MS_PER_S);
       await copy();
-      expect(readSkippedGmail([spamId, keepId], { archive })).toEqual(
+      expect(readSkippedGmailCopy([spamId, keepId], { archive })).toEqual(
         new Set()
       );
     } finally {

@@ -280,7 +280,7 @@ type GmailSkipped = Record<string, string[]>;
 /**
  * Which of `ids` (`gmail:<thread>/<Message-ID>`) Gmail's archive copier last saw in Spam or Trash (`closeJunkedMatters`).
  */
-export function readSkippedGmail(
+export function readSkippedGmailCopy(
   ids: readonly string[],
   {
     archive = ARCHIVE,
@@ -355,7 +355,7 @@ interface Options {
   checkpointPath?: string;
   /** How gog is run; a test passes its own (`gogJson`'s own default runs it for real). */
   run?: GogRunner;
-  /** Where per-account junked/trashed archived message ids are recorded (`readSkippedGmail`). */
+  /** Where per-account junked/trashed archived message ids are recorded (`readSkippedGmailCopy`). */
   skippedPath?: string;
 }
 
@@ -534,7 +534,7 @@ export function gmailCopier({
     );
     return added;
   };
-  /** One page a pass of `JUNK_QUERY`; once finished, records archived ids currently in Spam or Trash (`readSkippedGmail`). */
+  /** One page a pass of `JUNK_QUERY`; once finished, records archived ids currently in Spam or Trash (`readSkippedGmailCopy`). */
   const syncJunked = async (
     db: GmailArchive,
     account: string,

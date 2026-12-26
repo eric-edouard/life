@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 
-import { MIN } from "../../core/clock";
+import { clock, MIN } from "../../core/clock";
 import type { GogRunner } from "../../core/gog";
 import {
   GMAIL_SCOPE,
@@ -128,17 +128,18 @@ export function gmailMessageIds(
     : undefined;
   const db = openArchiveReadOnly("gmail", archive);
   try {
-    const rows = to
-      ? db
-          .query<{ id: string }, [string, string]>(
-            "select distinct id from messages where at >= ?1 and at < ?2"
-          )
-          .all(from, to)
-      : db
-          .query<{ id: string }, [string]>(
-            "select distinct id from messages where at >= ?1"
-          )
-          .all(from);
+    const rows =
+      to !== undefined
+        ? db
+            .query<{ id: string }, [string, string]>(
+              "select distinct id from messages where at >= ?1 and at < ?2"
+            )
+            .all(from, to)
+        : db
+            .query<{ id: string }, [string]>(
+              "select distinct id from messages where at >= ?1"
+            )
+            .all(from);
     return new Set(rows.map((r) => normalizeMessageId(r.id)).filter(Boolean));
   } finally {
     db.close();
@@ -182,7 +183,7 @@ export async function readSkippedGmail(
         break;
       }
       const row = find.get(t.key, t.chat);
-      if (row?.eventId) {
+      if (row !== null && row.eventId !== null && row.eventId !== "") {
         rows.push({
           account: row.account,
           eventId: row.eventId.startsWith("export:")
@@ -195,10 +196,10 @@ export async function readSkippedGmail(
   } finally {
     db.close();
   }
-  const deadline = Date.now() + JUNK_BUDGET_MS;
+  const deadline = clock().getTime() + JUNK_BUDGET_MS;
   let consecutiveFailures = 0;
   for (const row of rows) {
-    const remaining = deadline - Date.now();
+    const remaining = deadline - clock().getTime();
     if (remaining <= 0) {
       break;
     }
@@ -211,7 +212,7 @@ export async function readSkippedGmail(
         Math.min(GMAIL_CALL_MS, remaining)
       );
       consecutiveFailures = 0;
-      if (got.message?.labelIds?.some((l) => JUNK_LABELS.has(l))) {
+      if (got.message?.labelIds?.some((l) => JUNK_LABELS.has(l)) === true) {
         skipped.add(row.id);
       }
     } catch (error) {
