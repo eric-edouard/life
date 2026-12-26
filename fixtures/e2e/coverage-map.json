@@ -21,6 +21,7 @@
       "spec": ".argent/e2e/onboarding-phone.yaml",
       "tests": [
         "apps/ios/LifeE2E/SE2PairingCodeTests.swift",
+        "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/e2e/GoldenFlowsE2ETest.kt",
         "scripts/e2e/e2e-phone.ts",
         "scripts/e2e/pair-fixture.ts"
       ]
@@ -31,7 +32,8 @@
         "scripts/e2e/e2e-key-flows.test.ts",
         "apps/ios/LifeE2E/Flows.swift",
         "apps/ios/LifeE2E/SQ1SeveralQuestionsTests.swift",
-        "apps/ios/LifeE2E/C21SteerWhileAnsweringTests.swift"
+        "apps/ios/LifeE2E/C21SteerWhileAnsweringTests.swift",
+        "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/e2e/GoldenFlowsE2ETest.kt"
       ]
     },
     "core-reply": {
@@ -39,14 +41,16 @@
       "tests": [
         "scripts/e2e/e2e-key-flows.test.ts",
         "apps/ios/LifeE2E/MS11DraftSendsInPlaceTests.swift",
-        "apps/ios/LifeE2E/MS16DraftEditedInItsChatTests.swift"
+        "apps/ios/LifeE2E/MS16DraftEditedInItsChatTests.swift",
+        "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/e2e/GoldenFlowsE2ETest.kt"
       ]
     },
     "core-promise": {
       "spec": ".argent/e2e/core-promise.yaml",
       "tests": [
         "apps/ios/LifeE2E/RM1RemindersTests.swift",
-        "apps/ios/LifeE2E/MS14DraftEditedOnMatterSendsFromChatTests.swift"
+        "apps/ios/LifeE2E/MS14DraftEditedOnMatterSendsFromChatTests.swift",
+        "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/e2e/GoldenFlowsE2ETest.kt"
       ]
     },
     "core-delegate": {
@@ -60,7 +64,8 @@
       "spec": ".argent/e2e/safety-privacy.yaml",
       "tests": [
         "scripts/gates/what-leaves.test.ts",
-        "scripts/e2e/e2e-key-flows.test.ts"
+        "scripts/e2e/e2e-key-flows.test.ts",
+        "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/e2e/GoldenFlowsE2ETest.kt"
       ]
     },
     "pendant-free-and-zdr": {
