@@ -129,3 +129,12 @@ jobs:
       - name: Run Golden Flows behavioral E2E
         working-directory: apps/android
         run: ./gradlew pixelDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect -Pandroid.testInstrumentationRunnerArguments.class=com.ericedouard.life.e2e.GoldenFlowsE2ETest --console=plain
+      - name: Print failing Android E2E test XML reports
+        if: failure()
+        working-directory: apps/android
+        run: |
+          for f in app/build/outputs/androidTest-results/managedDevice/debug/pixel/TEST-*.xml; do
+            [ -f "$f" ] || continue
+            echo "=== $f ==="
+            cat "$f"
+          done

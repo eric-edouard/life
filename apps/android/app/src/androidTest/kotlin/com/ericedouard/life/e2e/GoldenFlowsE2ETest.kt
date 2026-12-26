@@ -21,9 +21,13 @@ import com.ericedouard.life.onboarding.SetupWalkCursor
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pictures.MadeUpDay
 import com.ericedouard.life.pictures.MadeUpLife
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
@@ -33,6 +37,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.regex.Pattern
 
 /**
  * Deterministic, zero-LLM behavioral E2E suite covering core mobile Golden Flows against [MadeUpLife]:
@@ -49,16 +54,27 @@ class GoldenFlowsE2ETest {
     private val context = instrumentation.targetContext
 
     @Before fun prepareEmulator() {
-        device.executeShellCommand("settings put global hide_error_dialogs 1")
+        device.wakeUp()
+        for (command in listOf(
+            "wm dismiss-keyguard",
+            "settings put global hide_error_dialogs 1",
+            "settings put secure anr_show_background 0",
+            "settings put global window_animation_scale 0",
+            "settings put global transition_animation_scale 0",
+            "settings put global animator_duration_scale 0",
+        )) device.executeShellCommand(command)
+        dismissSystemDialogs()
     }
 
     /** Golden flow `onboarding-phone`: unpaired prompt, Day setup walk defer, and persisted resume on relaunch. */
     @Test fun onboardingPairingDeferAndResume() {
         launch(life = null, setup = SetupRecord(), cursor = SetupWalkCursor())
+        see("Pair with Life")
+        tap("Pair with Life")
         see("Pair with your computer")
         see("Scan the code")
 
-        MadeUpLife().use { life ->
+        withSetup("power" to "needed", "backup" to "needed").use { life ->
             launch(life = life, setup = SetupRecord(isBegun = true, isOpen = true), cursor = SetupWalkCursor())
             see("Let’s switch on your day")
             see("Start with the night")
@@ -77,8 +93,8 @@ class GoldenFlowsE2ETest {
             assertTrue("deferred Awake step should be recorded", SetupPage.Awake.id in persisted.laterPages)
             assertEquals("walk cursor should advance to Backup", SetupPage.Backup.id, persisted.page)
 
-            // Relaunch without resetting SetupStore to verify resume skips intro and deferred step.
-            launch(life = life, setup = null, cursor = null)
+            // Relaunch without resetting pairing or SetupStore to verify resume skips intro and deferred step.
+            relaunch()
             see("Keep a spare copy")
             assertFalse("resumed walk must not return to intro", device.hasObject(By.textContains("Let’s switch on your day")))
             assertFalse("resumed walk must not revisit deferred step", device.hasObject(By.textContains("Life works while you sleep")))
@@ -95,12 +111,12 @@ class GoldenFlowsE2ETest {
                 ),
             ),
         )
-        val reply = """{"kind":"reply","entry":2,"text":"Marta Lindqvist scheduled the boiler technician for Friday between 9 and 11.\n\n[What Marta wrote](life:msg:imessage|1)","refs":["life:msg:imessage|1"]}"""
+        val reply = """{"kind":"reply","entry":2,"text":"Marta Lindqvist scheduled the boiler technician for Friday between 9 and 11.\n\n[What Marta wrote](life:note:boiler-visit)","refs":["life:note:boiler-visit"]}"""
         MadeUpLife(
             mapOf(
                 "read_life_conversation" to thread,
                 "ask_life" to reply,
-                "fetch msg:imessage|1" to "Marta, iMessage, 16 Dec\nFriday between 9 and 11 works for the boiler visit.",
+                "fetch note:boiler-visit" to "Marta, Note, 16 Dec\nFriday between 9 and 11 works for the boiler visit.",
             ),
         ).use { life ->
             launch(life = life)
@@ -124,14 +140,19 @@ class GoldenFlowsE2ETest {
             mapOf(
                 "read_life_conversation" to MadeUpDay.thread,
                 "read_chat_list" to MadeUpLife.fixture("read_chat_list_draft_send")!!,
-                "read_messaging_chat_page" to MadeUpLife.fixture("read_messaging_chat_page_draft")!!,
+                "read_messaging_chat_page" to MadeUpLife.fixture("read_messaging_chat_page_draft")!!
+                    .replace("\"state\": \"unknown\"", "\"state\": \"ready\"")
+                    .replace(
+                        "\"onMessage\": \"whatsapp:33600000001@s.whatsapp.net/2\",",
+                        "\"onMessage\": \"whatsapp:33600000001@s.whatsapp.net/2\", \"quoted\": {\"sender\": \"Ben\", \"text\": \"See you at dinner at 8\"},",
+                    ),
                 "answer_request_for_owner" to MadeUpLife.fixture("answer_request_for_owner_sent")!!,
             ),
         ).use { life ->
             launch(life = life)
             tap("Messaging")
             see("Ben")
-            see("Dinner at 8 tonight?")
+            see("Draft: Perfect, see you there")
 
             tapRow("Ben")
             see("See you at dinner at 8")
@@ -184,8 +205,7 @@ class GoldenFlowsE2ETest {
             launch(life = life, link = "life://open?screen=settings/privacy")
             see("Memory stored here")
 
-            scrollTo("Data sources")
-            tap("Data sources")
+            click(By.descStartsWith("Data sources:"), "Data sources")
             see("WhatsApp")
 
             tap("WhatsApp")
@@ -213,10 +233,29 @@ class GoldenFlowsE2ETest {
                 .setData(link?.toUri())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
+        dismissSystemDialogs()
+    }
+
+    private fun relaunch(link: String? = null) {
+        instrumentation.startActivitySync(
+            Intent(context, MainActivity::class.java)
+                .setData(link?.toUri())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        )
+        dismissSystemDialogs()
+    }
+
+    private fun dismissSystemDialogs() {
+        if (device.currentPackageName == "android") {
+            device.findObject(By.pkg("android").text("Wait"))?.click()
+                ?: device.findObject(By.pkg("android").text("Close app"))?.click()
+        }
     }
 
     private fun see(words: String, within: Long = WAIT_MILLIS) {
-        assertTrue("Expected “$words” on screen", device.wait(Until.hasObject(By.textContains(words)), within))
+        if (!device.wait(Until.hasObject(By.textContains(words)), within)) {
+            throw AssertionError("Expected “$words” on screen (${screenSummary()})")
+        }
     }
 
     private fun tap(words: String) = click(By.text(words), words)
@@ -270,7 +309,43 @@ class GoldenFlowsE2ETest {
     }
 
     private fun find(selector: BySelector, words: String, within: Long = WAIT_MILLIS): UiObject2 =
-        device.wait(Until.findObject(selector), within) ?: error("“$words” never showed")
+        device.wait(Until.findObject(selector), within) ?: error("“$words” never showed (${screenSummary()})")
+
+    private fun screenSummary(): String {
+        val pkg = device.currentPackageName ?: "unknown"
+        val texts = runCatching {
+            device.findObjects(By.text(Pattern.compile(".+"))).mapNotNull { it.text?.trim() }.filter { it.isNotEmpty() }.distinct().take(12)
+        }.getOrDefault(emptyList())
+        return "pkg=$pkg, texts=$texts"
+    }
+
+    private fun withSetup(vararg states: Pair<String, String>): MadeUpLife {
+        val words = mapOf(
+            "power" to ("Never sleep" to "Life works at night, even with the lid closed"),
+            "backup" to ("Backup" to "An encrypted copy of your memory, if your computer breaks"),
+        )
+        val steps = states.map { (id, state) ->
+            buildJsonObject {
+                put("id", id)
+                put("label", words.getValue(id).first)
+                put("gain", words.getValue(id).second)
+                put("state", state)
+                put("macStep", id)
+            }
+        }
+        val settings = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
+        val atComputer = settings.getValue("macSteps").jsonArray.map { it.jsonObject }.map { step ->
+            val state = states.firstOrNull { JsonPrimitive(it.first) == step["id"] }?.second ?: return@map step
+            JsonObject(step + ("status" to JsonPrimitive(state)))
+        }
+        val changed = mapOf("setupSteps" to JsonArray(steps), "macSteps" to JsonArray(atComputer))
+        return MadeUpLife(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread,
+                "read_settings" to JsonObject(settings + changed).toString(),
+            ),
+        )
+    }
 
     private companion object {
         const val WAIT_MILLIS = 15_000L
