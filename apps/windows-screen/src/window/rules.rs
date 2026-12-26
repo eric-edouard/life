@@ -35,10 +35,10 @@ pub fn is_same_loopback_origin(url: &str, port: u16) -> bool {
 
 /// True for external web URLs (`https://` or `http://`) that should open in the user's default browser.
 pub fn is_external_web_url(url: &str) -> bool {
-    let trimmed = url.trim();
-    if trimmed.chars().any(|c| c.is_control()) {
+    if url.chars().any(|c| c.is_control()) {
         return false;
     }
+    let trimmed = url.trim();
     let lower = trimmed.to_ascii_lowercase();
     lower.starts_with("https://") || lower.starts_with("http://")
 }
