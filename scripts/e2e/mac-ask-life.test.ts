@@ -105,6 +105,17 @@ describe("buildMacAskLifeEnv", () => {
         JSON.parse(readFileSync(join(clean.homeDir, ".claude.json"), "utf8"))
       );
       expect(claudeJson.hasCompletedOnboarding).toBe(true);
+      expect(
+        JSON.parse(
+          readFileSync(join(clean.homeDir, ".claude", "settings.json"), "utf8")
+        )
+      ).toStrictEqual({
+        env: {
+          ANTHROPIC_API_KEY: "sk-made-up",
+          ANTHROPIC_BASE_URL: "http://127.0.0.1:41234",
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+        },
+      });
 
       const codexConfig = readFileSync(
         join(wired.codexHome, "config.toml"),

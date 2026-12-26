@@ -139,10 +139,24 @@ export function buildMacAskLifeEnv(
   codexHome: string;
   env: Record<string, string>;
 } {
-  // Claude Code onboarding marker inside isolated HOME.
+  // Claude Code onboarding marker and user settings inside isolated HOME
+  // (t3-server strips ambient ANTHROPIC_* env vars, so Claude CLI reads these from ~/.claude/settings.json).
   writeFileSync(
     join(clean.homeDir, ".claude.json"),
     `${JSON.stringify({ hasCompletedOnboarding: true })}\n`,
+    "utf8"
+  );
+  const claudeDir = join(clean.homeDir, ".claude");
+  mkdirSync(claudeDir, { recursive: true });
+  writeFileSync(
+    join(claudeDir, "settings.json"),
+    `${JSON.stringify({
+      env: {
+        ANTHROPIC_API_KEY: "sk-made-up",
+        ANTHROPIC_BASE_URL: options.fakeModelsUrl,
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+      },
+    })}\n`,
     "utf8"
   );
 
