@@ -16,16 +16,23 @@ export type ToolHealth =
   | "desktop"
   | "skills";
 
-const tools = {
-  git: "project",
-  node: "project",
-  bun: "project",
-  npm: "project",
-  npx: "project",
-  pnpm: "project",
-  playwriter: "web",
-  "agent-desktop": "desktop",
-} as const;
+interface ToolSpec {
+  readonly bundledTool?: boolean;
+  readonly name: string;
+  readonly problem: ToolHealth;
+  readonly script?: boolean;
+}
+
+const tools: readonly ToolSpec[] = [
+  { bundledTool: true, name: "git", problem: "project" },
+  { name: "node", problem: "project" },
+  { name: "bun", problem: "project", script: true },
+  { name: "npm", problem: "project", script: true },
+  { name: "npx", problem: "project", script: true },
+  { name: "pnpm", problem: "project", script: true },
+  { name: "playwriter", problem: "web", script: true },
+  { name: "agent-desktop", problem: "desktop" },
+];
 
 // Probe only the installed files. Never pick up the owner's shell, project config, tokens or global tools.
 export async function checkProjectTools(
@@ -52,14 +59,16 @@ export async function checkProjectTools(
         ? "ok"
         : "skills";
     }),
-    ...Object.entries(tools).map(
-      async ([name, problem]): Promise<ToolHealth> => {
-        const script =
-          name !== "node" && name !== "agent-desktop" && name !== "git";
-        const file =
-          name === "git"
-            ? join(dirname(helper), "tools", WINDOWS ? "git/cmd" : "bin", name)
-            : join(bin, name);
+    ...tools.map(
+      async ({
+        bundledTool = false,
+        name,
+        problem,
+        script = false,
+      }): Promise<ToolHealth> => {
+        const file = bundledTool
+          ? join(dirname(helper), "tools", WINDOWS ? "git/cmd" : "bin", name)
+          : join(bin, name);
         if (WINDOWS && script) {
           try {
             await access(file, constants.R_OK);
