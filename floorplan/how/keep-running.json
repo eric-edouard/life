@@ -23,7 +23,7 @@
       "label": "List of programs",
       "runs": "computer",
       "summary": "The host says which programs must run on this computer, from the owner's settings and the system.",
-      "details": "The archive copies messages, the gateway answers the phone and assistants, and the watcher processes what is new. These three always run. The agent service runs if agents are on, and the program that listens to calls only if the owner turned that on.\n\nA Mac adds a program that tells the phone about changed chats. A Windows PC adds the voice server and its speech program, if they can run there.\n\nThe list exists once, in the host. The Mac app and the Windows app both ask for it, so neither has its own version that could become outdated.",
+      "details": "The archive copies messages, the gateway answers the phone and assistants, and the watcher processes what is new. These three always run. The agent service runs if agents are on, and the program that listens to calls only if the owner turned that on.\n\nA Mac adds a program that tells the phone about changed chats (`chat-sync`). A Windows PC adds `chat-sync` and the messaging bridges (`bridge run`) once bridges are set up, plus the voice server, its speech program, and the local embedder when they can run there.\n\nThe list exists once, in the host. The Mac app and the Windows app both ask for it, so neither has its own version that could become outdated.",
       "code": [
         "apps/server/src/host/processes/supervised.ts",
         "apps/server/src/host/platform/host-platform-mac.ts",

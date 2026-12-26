@@ -35,7 +35,7 @@
       "label": "One bridge per network",
       "runs": "computer",
       "summary": "Each bridge connects to one network and turns its messages into one common format. A stopped bridge starts again after 10 seconds.",
-      "details": "The bridges are existing open-source programs, most of them from the mautrix project. Life includes a fixed version of each and updates them with the app. The common format is Matrix, an open standard for chat, so the rest of Life needs to understand only one format.\n\nAll bridges and the local server run in one background job of macOS, not inside the Life app. Closing Life does not stop them.\n\nAfter an interruption, a bridge asks its network for what it missed, up to 500 messages in each chat.",
+      "details": "The bridges are existing open-source programs, most of them from the mautrix project. Life includes a fixed version of each and updates them with the app. The common format is Matrix, an open standard for chat, so the rest of Life needs to understand only one format.\n\nOn macOS, all bridges and the local server run in one launchd background job outside the Life app, so closing Life does not stop them. On Windows, they run under the Life supervisor (`life bridge run`) while Life is open.\n\nAfter an interruption, a bridge asks its network for what it missed, up to 500 messages in each chat.",
       "code": [
         "apps/server/src/host/bridges/bridges.ts",
         "apps/server/src/sources/shared/networks.ts",
