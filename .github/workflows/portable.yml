@@ -608,6 +608,27 @@ jobs:
       - name: Verify macOS Codex trust, isolation and signed-out checks
         run: bun test --isolate apps/server/src/models/providers/codex/codex-binary.test.ts apps/server/src/models/providers/codex/codex-compat-verified-isolation.test.ts apps/server/src/models/providers/codex/codex-readiness.test.ts
 
+  # Android Kotlin release compile: promotion runs only (never slows down main PRs), catches Kotlin breaks before release.yml.
+  android-compile:
+    name: Android Kotlin compile (Linux)
+    needs: [plan, static]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      (needs.static.result == 'success' || needs.static.result == 'skipped') &&
+      startsWith(github.ref, 'refs/heads/promote/') &&
+      (inputs.group == '' || inputs.group == 'all')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compile Android release Kotlin
+        working-directory: apps/android
+        env:
+          LIFE_VERSION: 0.0.0
+        run: ./gradlew :app:compileReleaseKotlin --no-daemon --console=plain
+
   # No checkout or branch code in either writer. A lost start notice must not prevent the final report.
   pending:
     name: Report dispatch start
@@ -647,12 +668,12 @@ jobs:
 
   result:
     name: Report dispatch result
-    needs: [pending, plan, static, check, compare, windows, mac-packaged]
+    needs: [pending, plan, static, check, compare, windows, mac-packaged, android-compile]
     if: always() && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
     permissions:
       statuses: write
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
-      STATE: ${{ (needs.static.result == 'failure' || needs.check.result == 'failure' || needs.windows.result == 'failure' || needs.mac-packaged.result == 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'error' || needs.plan.result == 'success' && (needs.static.result == 'success' || (needs.static.result == 'skipped' && needs.plan.outputs.has_static != 'true')) && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && (needs.windows.result == 'success' || (needs.windows.result == 'skipped' && needs.plan.outputs.windows != 'true')) && (needs.mac-packaged.result == 'success' || (needs.mac-packaged.result == 'skipped' && needs.plan.outputs.mac_packaged != 'true')) && 'success' || 'failure' }}
+      STATE: ${{ (needs.static.result == 'failure' || needs.check.result == 'failure' || needs.windows.result == 'failure' || needs.mac-packaged.result == 'failure' || needs.android-compile.result == 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'error' || needs.plan.result == 'success' && (needs.static.result == 'success' || (needs.static.result == 'skipped' && needs.plan.outputs.has_static != 'true')) && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && (needs.windows.result == 'success' || (needs.windows.result == 'skipped' && needs.plan.outputs.windows != 'true')) && (needs.mac-packaged.result == 'success' || (needs.mac-packaged.result == 'skipped' && needs.plan.outputs.mac_packaged != 'true')) && (needs.android-compile.result == 'success' || needs.android-compile.result == 'skipped') && 'success' || 'failure' }}
     steps: *report

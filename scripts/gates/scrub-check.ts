@@ -505,7 +505,7 @@ const personal = async (pathspecs: string[], ref?: string): Promise<void> => {
 if (import.meta.main) {
   const { positionals, values } = parseScriptArgs({
     allowPositionals: true,
-    options: { mask: { type: "boolean" } },
+    options: { mask: { type: "boolean" }, ref: { type: "string" } },
   });
   if (values.mask) {
     const lines = credentialLines((text) => process.stdout.write(text));
@@ -516,6 +516,6 @@ if (import.meta.main) {
     lines.write(decoder.decode());
     lines.end();
   } else {
-    await scrub(positionals);
+    await scrub(positionals, values.ref);
   }
 }
