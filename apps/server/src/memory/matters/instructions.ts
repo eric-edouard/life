@@ -103,7 +103,7 @@ export const ExactAlertSpec = z
       ),
     "Exact alerts cannot watch unsupported folders such as spam, junk, or trash"
   );
-export type ExactAlertSpec = z.infer<typeof ExactAlertSpec>;
+type ExactAlertSpec = z.infer<typeof ExactAlertSpec>;
 
 /** The times of day a `batch` line holds cards until, or a `later` line's Later ends at, in his zone, as HH:MM. */
 const ClockTimes = z
@@ -118,7 +118,7 @@ const ClockTimes = z
  * timing the writer read from his words: a `batch` or `later` line's `times`, a `later` line's `home` (his next
  * arrival home ends it).
  */
-export const CodeEffect = z
+const CodeEffect = z
   .object({
     about: About,
     home: z.literal(true).optional(),
@@ -507,7 +507,7 @@ export function effectOf(
 }
 
 /** The grant and refusal pairs `effectOf` reads, grant first. */
-export const EFFECT_PAIRS: readonly (readonly [Effect, Effect])[] = [
+const EFFECT_PAIRS: readonly (readonly [Effect, Effect])[] = [
   ["interrupt", "quiet"],
   ["drafts", "no-drafts"],
   ["offer", "private"],
@@ -517,7 +517,7 @@ export const EFFECT_PAIRS: readonly (readonly [Effect, Effect])[] = [
 ];
 
 /** A narrower, more restrained instruction still standing that a broader grant cannot lift (`standingRestraintsOf`). */
-export interface StandingRestraint {
+interface StandingRestraint {
   about: string;
   at: string;
   effect: Effect;

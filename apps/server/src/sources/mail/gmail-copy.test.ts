@@ -5,8 +5,8 @@ import { join } from "node:path";
 
 import type { GogRunner } from "../../core/gog";
 import { fakeGog, got, ME, T0 } from "../../test-data/gmail-fake";
-import { readGmail } from "./gmail-archive";
-import { gmailCopier, readSkippedGmailCopy } from "./gmail-copy";
+import { readGmail, readSkippedGmailCopy } from "./gmail-archive";
+import { gmailCopier } from "./gmail-copy";
 
 const EPOCH = new Date(0);
 const MS_PER_S = 1000;

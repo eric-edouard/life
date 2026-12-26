@@ -3948,6 +3948,7 @@ test.skipIf(!browser)(
         .locator("h2.q", { hasText: "How far back should Life read?" })
         .waitFor();
       const radios = page.locator('[role="radiogroup"] .opt[role="radio"]');
+      await radios.first().waitFor();
       expect(await radios.count()).toBe(3);
       await radios.nth(0).focus();
       expect(await radios.nth(0).getAttribute("aria-checked")).toBe("true");
