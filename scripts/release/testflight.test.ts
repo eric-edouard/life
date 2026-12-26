@@ -12,6 +12,7 @@ import {
   readTestFlightState,
   pinnedBuildNumberOf,
   reconcileBuildOnAsc,
+  sanitizeTestFlightNotes,
   writeTestFlightState,
 } from "./testflight-state";
 
@@ -328,7 +329,7 @@ describe("private TestFlight symbols and receipt safety", () => {
         buildNumber: "20261222.0053",
         groupId: "grp-pilots",
         ipaPath: "Life.ipa",
-        notes: "Try it",
+        notes: "Try it 🎉",
       },
       1
     );
@@ -348,8 +349,12 @@ describe("private TestFlight symbols and receipt safety", () => {
     const published = calls.filter((args) => args[0] === "publish");
     expect(published).toHaveLength(1);
     expect(published[0]?.join(" ")).toContain(
-      "--build build-53 --group grp-pilots --test-notes Try it"
+      "--build build-53 --group grp-pilots --test-notes Try it --locale en-US"
     );
+    expect(
+      sanitizeTestFlightNotes("Welcome to **Life 1.0**! 🎉\n\nCafé — ready ✨")
+    ).toBe("Welcome to **Life 1.0**!\n\nCafé — ready");
+    expect(sanitizeTestFlightNotes("🎉🚀")).toBe("");
   });
 
   it("bumps pinned build numbers past existing ASC builds and reconciles ASC states accurately", async () => {

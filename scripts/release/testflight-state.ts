@@ -541,6 +541,16 @@ const reconcileBuildOnAsc = async (
   };
 };
 
+// App Store Connect rejects emojis / non-BMP characters in TestFlight whatsNew
+// (e.g. "Text for whatsNew contains invalid characters:'[🎉]'").
+const sanitizeTestFlightNotes = (notes: string): string =>
+  notes
+    .replace(/[\p{Extended_Pictographic}\uFE0E\uFE0F\u200D]/gu, "")
+    .replace(/[\uD800-\uDFFF]/g, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/ {2,}/g, " ")
+    .trim();
+
 // asc publish can time out after the upload, before assigning the internal group.
 // Resume only the distribution step for the receipt's existing iOS build.
 export async function finishPilotsDelivery(
@@ -562,6 +572,8 @@ export async function finishPilotsDelivery(
       detail: "The pinned internal Pilots group changed",
     };
   }
+  const cleanNotes =
+    target.notes === undefined ? "" : sanitizeTestFlightNotes(target.notes);
   await runAsc(
     [
       "publish",
@@ -572,8 +584,8 @@ export async function finishPilotsDelivery(
       result.buildId,
       "--group",
       group.id,
-      ...(target.notes !== undefined && target.notes !== ""
-        ? ["--test-notes", target.notes, "--locale", "en-US"]
+      ...(cleanNotes !== ""
+        ? ["--test-notes", cleanNotes, "--locale", "en-US"]
         : []),
     ],
     RELEASE_TIMEOUT
@@ -608,6 +620,7 @@ export {
   readTestFlightState,
   isBuildInGroup,
   reconcileBuildOnAsc,
+  sanitizeTestFlightNotes,
   RELEASE_DIR_NAME,
   RELEASE_TIMEOUT,
   resolvePilotsTarget,
