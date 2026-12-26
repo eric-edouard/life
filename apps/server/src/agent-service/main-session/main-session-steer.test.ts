@@ -463,15 +463,8 @@ test("stopMainSession emits life_ask_stopped with phase (streaming, tool_running
     const stoppedEvents = send.mock.calls
       .map(([, event]) => event)
       .filter(
-        (
-          e
-        ): e is {
-          event: "life_ask_stopped";
-          phase: string;
-          elapsedBucket: string;
-        } =>
+        (e) =>
           typeof e === "object" &&
-          e !== null &&
           "event" in e &&
           e.event === "life_ask_stopped"
       );

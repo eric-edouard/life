@@ -145,6 +145,7 @@ const ENUMS: Record<string, readonly string[]> = {
     wait: true,
   }),
   "ChatChanged.Change": valuesOf<ChatChange>({
+    annotations: true,
     draft: true,
     edit: true,
     marks: true,

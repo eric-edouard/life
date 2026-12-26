@@ -1,5 +1,7 @@
 import type { Database } from "bun:sqlite";
 
+import { z } from "zod";
+
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
@@ -23,6 +25,7 @@ import {
 } from "../../agent-service-reads/handed-work-reads";
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
+import { parseJsonWith } from "../../core/json";
 import { WORK_REPORTED } from "../../events/events";
 import { isPending } from "../../memory/owner-requests/draft-contest";
 import { readOpenSubmittedRequestsWithClosure } from "../../memory/owner-requests/submitted-requests";
@@ -32,6 +35,34 @@ import { insertLateReplyEntry } from "./thread-writes";
 
 // The result owed on work handed on from his thread: delivered once, to the conversation it came from or to the one
 // assignment responsible for the whole. Each write runs in its caller's transaction.
+
+const HandedRecordSchema: z.ZodType<HandedRecord> = z.object({
+  ask: z.string(),
+  card: z
+    .object({
+      id: z.string(),
+      isFailure: z.literal(true).optional(),
+      isQuiet: z.literal(true).optional(),
+      refs: z.array(z.string()),
+      text: z.string(),
+    })
+    .optional(),
+  deliveredAt: z.string().optional(),
+  failureToldAt: z.string().optional(),
+  reportsTo: z.string().optional(),
+  result: z
+    .object({
+      at: z.string(),
+      isFailure: z.boolean(),
+      readAt: z.string().nullable(),
+      text: z.string(),
+    })
+    .optional(),
+  stoppedAt: z.string().optional(),
+});
+
+const parseHandedRecord = (raw: string): HandedRecord =>
+  parseJsonWith(raw, HandedRecordSchema, "handed record");
 
 const saveRecord = (
   db: Database,
@@ -126,7 +157,7 @@ export const markHandedStopped = (
     .all(entry, assignment, kind);
   for (const { ask, record } of rows) {
     const parsed: HandedRecord =
-      record === null ? { ask } : (JSON.parse(record) as HandedRecord);
+      record === null ? { ask } : parseHandedRecord(record);
     saveRecord(db, {
       entry,
       record: {
@@ -433,7 +464,7 @@ export function moveHandedWork(db: Database, ask: string, to: string): void {
     to,
     ask,
   ]);
-  const { reportsTo } = JSON.parse(row.record) as HandedRecord;
+  const { reportsTo } = parseHandedRecord(row.record);
   const awaited =
     reportsTo === undefined ? undefined : readAwaitedResults(db, reportsTo);
   if (reportsTo !== undefined && awaited !== undefined) {

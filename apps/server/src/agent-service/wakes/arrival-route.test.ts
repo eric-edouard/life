@@ -9,6 +9,8 @@ import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   queuedEvents,
@@ -17,6 +19,7 @@ import {
 import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-reads";
 import { requestedWakeOf } from "../../agent-service-reads/requested-work";
 import { clock, MIN } from "../../core/clock";
+import { parseJsonWith } from "../../core/json";
 import { setSettings, settings } from "../../core/settings";
 import { SEEN_FOR } from "../../events/event-channels";
 import { MATTER_HANDED_BACK } from "../../events/events";
@@ -426,15 +429,14 @@ it("out-mode-as-words: an arrival about someone he left to another assistant wak
   );
 });
 
-const chatReading = (read: () => SourceEvent[]) =>
-  ({
-    kind: "chat",
-    label: "WhatsApp",
-    name: "whatsapp",
-    read,
-    onMap: false,
-    silentAfter: 1,
-  }) as unknown as Descriptor;
+const chatReading = (read: () => SourceEvent[]): Descriptor => ({
+  kind: "chat",
+  label: "WhatsApp",
+  name: "whatsapp",
+  onMap: false,
+  read,
+  silentAfter: 1,
+});
 
 it("an owner reply in chat does not blanket-drop fresh observer news (spec §What Attention does today)", async () => {
   const s = setup();
@@ -747,8 +749,11 @@ it("unleased-watch-wakes-retained: pollMatterWakes retains an unleased watch wak
   });
   const claimed = activeAssignmentOfMatter(s.agentService.db, matterId);
   expect(claimed).toBeDefined();
+  if (claimed === undefined) {
+    throw new Error("expected claimed assignment");
+  }
   expect(
-    queuedEvents(s.agentService.db, claimed!.id).map((e) => e.event_id)
+    queuedEvents(s.agentService.db, claimed.id).map((e) => e.event_id)
   ).toEqual([wake.eventId]);
 });
 
@@ -801,9 +806,11 @@ it("unleased-watch-wakes-drop-absent-and-expired: pollMatterWakes drops wakes fo
     storedMatters: [],
     wakes: [liveWake, missingWake],
   });
-  const storedAfterFirst = JSON.parse(
-    readCursor(s.agentService.db, "unleased_watch_wakes") ?? "[]"
-  ) as MatterWake[];
+  const storedAfterFirst = parseJsonWith(
+    readCursor(s.agentService.db, "unleased_watch_wakes") ?? "[]",
+    z.array(z.object({ eventId: z.string() })),
+    "unleased_watch_wakes"
+  );
   expect(storedAfterFirst.map((w) => w.eventId)).toEqual([liveWake.eventId]);
 
   // Advance past SEEN_FOR: retained unleased wake expires and cursor is cleared.

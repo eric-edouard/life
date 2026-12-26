@@ -43,7 +43,7 @@ export async function answerFollowUp(
   const isWritten = runAgentServiceTransaction(db, () => {
     blankDeletedThreadEntries(db);
     if (
-      state.isStopped ||
+      state.isStopped === true ||
       turnOf(db, turn)?.ended_at !== null ||
       !isEntryOpen(db, entry)
     ) {
@@ -90,7 +90,7 @@ export async function deliverPart(
   const delivered = runAgentServiceTransaction(db, () => {
     blankDeletedThreadEntries(db);
     if (
-      state.isStopped ||
+      state.isStopped === true ||
       turnOf(db, turn)?.ended_at !== null ||
       !isEntryOpen(db, state.entry)
     ) {

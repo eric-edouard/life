@@ -48,6 +48,7 @@
     "Author": ["life"],
     "Automation.Level": ["ask", "custom", "small", "wait"],
     "ChatChanged.Change": [
+      "annotations",
       "draft",
       "edit",
       "marks",

@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import {
   agentHasEventId,
   assignmentHasEventId,
@@ -139,8 +141,11 @@ export function matterArrivalFactsOf(
  */
 const rawWatchEventIdOf = (w: MatterWake) => {
   const ref = w.why === "watch" ? w.source?.sourceRef : undefined;
-  const pipe = ref ? ref.lastIndexOf("|") : -1;
-  return pipe >= 0 && ref ? ref.slice(pipe + 1) : undefined;
+  if (ref === undefined) {
+    return undefined;
+  }
+  const pipe = ref.lastIndexOf("|");
+  return pipe !== -1 ? ref.slice(pipe + 1) : undefined;
 };
 
 /** `read`, kept by id for one pass: every wake no agent took comes back each pass, many to a matter. */
@@ -357,7 +362,8 @@ export function routeMatterWakes(
         unaskedReplies.of(canonical) ||
         // A fresh claim always takes its wake: heard elsewhere, it would leave an empty first turn.
         (!isFreshlyClaimed &&
-          rawId &&
+          rawId !== undefined &&
+          rawId !== "" &&
           agentHasEventId(agentService.db, s.agent_id, rawId))
       ) {
         continue;
@@ -605,14 +611,34 @@ const isWithinUnleasedRetention = (w: MatterWake, now: Date): boolean => {
   return Number.isFinite(at) && now.getTime() - at < SEEN_FOR;
 };
 
+const MatterWakeSchema: z.ZodType<MatterWake> = z.object({
+  at: z.string(),
+  eventId: z.string(),
+  fallbackReason: z.string().optional(),
+  matter: z.string(),
+  source: z
+    .object({
+      at: z.string(),
+      channel: z.string().optional(),
+      chat: z.string().optional(),
+      sender: z.string().optional(),
+      sourceRef: z.string(),
+    })
+    .optional(),
+  until: z.string().optional(),
+  waitId: z.string().optional(),
+  why: z.enum(["news", "until", "watch"]),
+});
+
 const readUnleasedWatchWakes = (db: AgentService["db"]): MatterWake[] => {
   const raw = readCursor(db, UNLEASED_WATCH_WAKES);
-  if (!raw) {
+  if (raw === null || raw === "") {
     return [];
   }
   try {
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as MatterWake[]) : [];
+    const result = z.array(MatterWakeSchema).safeParse(parsed);
+    return result.success ? result.data : [];
   } catch {
     return [];
   }

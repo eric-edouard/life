@@ -472,7 +472,7 @@ export const MEMORY_READ_TOOLS = [
       reportToDeveloper(LIFE_STATE_DIR, {
         event: "feature_used",
         feature: "memory_search",
-        callerKind: call.isHisPhone ? "phone" : "connector",
+        callerKind: call.isHisPhone === true ? "phone" : "connector",
       });
       return searchInWorker(query, rest, {
         seesScreen: answersHim(call),
@@ -719,7 +719,7 @@ export const MEMORY_READ_TOOLS = [
     run: async ({ id }) => {
       const obs = await readObservation(id);
       const deepLink = deepLinkOf(id);
-      return deepLink ? { ...obs, deepLink } : obs;
+      return deepLink !== null && deepLink !== "" ? { ...obs, deepLink } : obs;
     },
     says: "Check a cited fact (`obs_` id) with its evidence (JSON): status, source, speaker, quote, subjects, corrections, supersessions, citing pages, `deepLink`, and how to open the source (`fetch`, `read_chat_history`).",
     surfaces: ["connector", "reads"],

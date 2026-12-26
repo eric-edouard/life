@@ -40,7 +40,11 @@ import { MAX_PAGE } from "../../memory/store/page-cursor";
 import { readySources } from "../../memory/units/sources";
 import { WATCH } from "../../voice-server/voice-store";
 import type { AgentService } from "../store/agent-service-writes";
-import { queue, saveCursor } from "../store/agent-service-writes";
+import {
+  queue,
+  runAgentServiceTransaction,
+  saveCursor,
+} from "../store/agent-service-writes";
 import { readResumeReplays } from "../store/agent-session-writes";
 import type { ReadPeople } from "./event-queue";
 import { agentWakesOf, holdersOf, routeOf } from "./event-queue";
@@ -86,7 +90,7 @@ export function sentByAssignmentOf(
   for (const { hearing, ids } of hearings) {
     for (const c of hearing) {
       const assignment = owners.get(c.id);
-      if (assignment && openIds.has(assignment)) {
+      if (assignment !== undefined && openIds.has(assignment)) {
         for (const id of ids) {
           sent.add(`${assignment}\0${id}`);
         }
@@ -208,7 +212,11 @@ async function replayResumedAgentsMessages(
       ? sentByAssignmentOf(db, agentAssignments)
       : new Set<string>();
     const sendIdByMessage = new Map(
-      items.flatMap((x) => (x.sendId ? [[x.m.id, x.sendId]] : []))
+      items.flatMap((x) =>
+        x.sendId !== undefined && x.sendId !== ""
+          ? [[x.m.id, x.sendId] as const]
+          : []
+      )
     );
     const isOwnSend = (assignment: string, mId: string) => {
       const sendId = sendIdByMessage.get(mId);
@@ -229,10 +237,10 @@ async function replayResumedAgentsMessages(
         .filter((w) => !isOwnSend(w.assignment, w.eventId)),
       holdersOf(db, agentAssignments)
     );
-    db.transaction(() => {
+    runAgentServiceTransaction(db, () => {
       queue(db, MESSAGE_RECEIVED, wakes);
       saveCursor(db, cursorName, null);
-    })();
+    });
   }
 }
 
@@ -293,7 +301,11 @@ export async function pollMessages(
     ? sentByAssignmentOf(db, assignments)
     : new Set<string>();
   const sendIdByMessage = new Map(
-    read.items.flatMap((x) => (x.sendId ? [[x.m.id, x.sendId]] : []))
+    read.items.flatMap((x) =>
+      x.sendId !== undefined && x.sendId !== ""
+        ? [[x.m.id, x.sendId] as const]
+        : []
+    )
   );
   // ponytail: Apple Mail (`mail.ts`) has no Gmail API id (`sendId`), so a card sent via Gmail read back through Mail alone is not deduped by id.
   const isOwnSend = (assignment: string, mId: string) => {
@@ -315,10 +327,10 @@ export async function pollMessages(
       .filter((w) => !isOwnSend(w.assignment, w.eventId)),
     holdersOf(db, assignments)
   );
-  db.transaction(() => {
+  runAgentServiceTransaction(db, () => {
     queue(db, MESSAGE_RECEIVED, wakes);
     saveCursor(db, MESSAGE_RECEIVED, read.cursor);
-  })();
+  });
   lap("queue_messages", wakes.length);
   return !read.hasMore;
 }
@@ -364,7 +376,7 @@ export async function pollCalls(
         )
       ).map((c) => [c.id, c])
     );
-    db.transaction(() =>
+    runAgentServiceTransaction(db, () =>
       queue(
         db,
         CALL_ENDED,
@@ -375,7 +387,7 @@ export async function pollCalls(
             : [];
         })
       )
-    )();
+    );
   } catch (error) {
     log("agent-service.runtime", {
       ...errorOf(error),
@@ -385,13 +397,19 @@ export async function pollCalls(
   }
 }
 
+interface ChannelRead {
+  at: number;
+  failedSince?: string;
+  why?: string;
+}
+
 /** Each event channel's last read, and since when it has failed and why, in this process (never stored). */
 const channelReads = new WeakMap<
   AgentService["db"],
-  Map<string, { at: number; failedSince?: string; why?: string }>
+  Map<string, ChannelRead>
 >();
 function channelReadsIn(db: AgentService["db"]) {
-  const reads = channelReads.get(db) ?? new Map();
+  const reads = channelReads.get(db) ?? new Map<string, ChannelRead>();
   channelReads.set(db, reads);
   return reads;
 }
@@ -415,7 +433,7 @@ export async function pollChannels(
     .map((c) => ({
       c,
       last: reads.get(c.name),
-      naming: filters.filter((f) => f.channels?.includes(c.name)),
+      naming: filters.filter((f) => f.channels?.includes(c.name) === true),
     }))
     .filter(
       ({ c, last, naming }) =>
@@ -456,9 +474,9 @@ export const unreadLinesOf = (
   return [...new Set(filters.flatMap((f) => f.channels ?? []))].flatMap(
     (name) => {
       const r = reads.get(name);
-      return r?.failedSince
+      return r?.failedSince !== undefined && r.failedSince !== ""
         ? [
-            `${name} could not be read since ${r.failedSince}:\n${asDataOf("read_error", r.why)}`,
+            `${name} could not be read since ${r.failedSince}:\n${asDataOf("read_error", r.why ?? "")}`,
           ]
         : [];
     }
