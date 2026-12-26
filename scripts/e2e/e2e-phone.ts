@@ -71,6 +71,11 @@ const stopPhone = () => {
   return stopping;
 };
 let booted = false;
+const stopBootedPhone = async () => {
+  if (booted) {
+    await stopPhone();
+  }
+};
 const startBoot = async () => {
   if (booted) {
     return;
@@ -125,9 +130,7 @@ try {
           .filter((l) => l.includes("error:"))
           .join("\n") || out.slice(-2000)
       );
-      if (booted) {
-        await stopPhone();
-      }
+      await stopBootedPhone();
       process.exit(1);
     }
     writeFileSync(STAMP, builtKey);
@@ -187,9 +190,7 @@ try {
   );
 } finally {
   recording?.kill("SIGINT");
-  if (booted) {
-    await stopPhone();
-  }
+  await stopBootedPhone();
 }
 const summaryRes = await exec([
   "xcrun",
