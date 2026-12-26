@@ -391,7 +391,7 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                                 Modifier.align(Alignment.CenterHorizontally),
                             )
                         }
-                        // Bottom bar: banners, modifier/key strip while typing, display/phone-screen picker, clipboard, Type/Done.
+                        // Bottom bar: full controls while live, or Done pill alone if the stream ended while answering/failing.
                         if (showLiveSurface && shownScreen != null) {
                             ComputerScreenBottomBar(
                                 view = view,
@@ -403,6 +403,10 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                                 onRefocus = if (framing.canRefocus) framing::refocus else null,
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                        } else if (card != null && (card.isRunning || card.problem != null)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                ComputerScreenDone(card)
+                            }
                         }
                     }
                 }

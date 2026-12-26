@@ -118,7 +118,12 @@ internal fun ItemsBlock(app: App, refs: List<String>) {
     val savingRefs by app.store.answers.savingRefs.collectAsStateWithLifecycle()
     val queuedRefs = remember(queued) { queued.mapTo(mutableSetOf()) { it.request.ref } }
     val voiceCount = openVoiceRefs(page?.cards.orEmpty(), queuedRefs).size
-    val listed = refs.distinct().filter {
+    // Fold individual VOICE card refs into the single "voices" row (matching iOS `CardRow.swift:25`).
+    val folded = refs.map { ref ->
+        val card = page?.card(ref)
+        if (card?.card?.group == com.ericedouard.life.answers.RequestForOwnerGroup.VOICE) "voices" else ref
+    }
+    val listed = folded.distinct().filter {
         (it == "voices" && voiceCount > 0) || page?.card(it) != null || Matters.hasPage(it)
     }
     LaunchedEffect(listed, page) {

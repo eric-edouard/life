@@ -455,7 +455,7 @@ fun ChatsPage(
     DayPage(
         heading = if (isLit) "Your chats are in" else "Where do people\nwrite to you?",
         lead = if (isLit) "Replies wait for your OK, always." else "Life reads them and drafts replies.\nYou send.",
-        picture = if (isLit) ({ ChatsPicture(apps) }) else null,
+        picture = if (isLit) ({ ChatsPicture(apps.filter { it.setup == Integration.Setup.Connected }) }) else null,
         middle = {
             if (!isLit) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {

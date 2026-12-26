@@ -207,7 +207,7 @@ private val RequestForOwner.computerDoneOption: Option?
 val RequestForOwner.computerLaunch: ComputerScreenLaunch?
     get() = showsComputerOption?.let {
         val done = computerDoneOption
-        ComputerScreenLaunch(ref, cardVersion, title, done?.id, it.computerFocus, done?.doneLabel ?: "Done")
+        ComputerScreenLaunch(ref, cardVersion, title, done?.id, it.computerFocus, done?.doneLabel ?: "Done", done?.label ?: "Done")
     }
 
 /** Opens the computer's screen in place of the card, when that and Done are all it asks: never with something on the card

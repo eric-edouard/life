@@ -161,7 +161,7 @@ more case of `pageOf` (`App.kt`).
   away (`Answers.saw`), so a card he opens again from another device is open here.
 - `ownerVerified` goes only as an `OwnerProof`, which only a check that passed makes: a pass itself (`SaysItIsHim`) can't be made elsewhere without opting in. `OwnerPrompt` is that check: Android's own prompt over
   `MainActivity`, one at a time, each hearing only its own end. What passed counts for the card he tapped alone: `Answers` looks at the
-  card as it stands (`cardNow`) before it sends. Unlocking his computer has no key yet, so no option that `unlocksHost` is offered.
+  card as it stands (`cardNow`) before it sends. Unlocking his computer runs through `UnlockStore` (`BIOMETRIC_STRONG` + `CryptoObject` over the Mac link).
 - A send is offered only when the screen draws every field that goes out, verbatim (`DRAWN_DRAFT_FIELDS`, beside
   `DraftBlock`): a draft holding any other (a field added later) says "Review and send
   on your computer". Add a field there only with its drawing. Whom an `@name` notifies is not drawn apart: Life refuses a name that is

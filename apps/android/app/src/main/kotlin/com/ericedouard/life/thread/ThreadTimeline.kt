@@ -2,6 +2,7 @@ package com.ericedouard.life.thread
 
 import androidx.compose.runtime.Immutable
 import com.ericedouard.life.answers.RequestForOwnerGroup.ENDING
+import com.ericedouard.life.answers.RequestForOwnerGroup.VOICE
 import com.ericedouard.life.answers.RequestForOwnerGroup.YOUR_MOVE
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.isBrokenSetup
@@ -69,9 +70,9 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
     }
 
     companion object {
-        /** Never a row: his own steps and whether one is done are Life's to bring up, and broken setup is the line above. */
+        /** Never a row: his own steps, ending checks, broken setup, and voices (folded into `VoicesRow`, matching iOS `CardRow.swift`). */
         private val RequestThreadItem.isRow: Boolean
-            get() = card?.let { it.group != YOUR_MOVE && it.group != ENDING && !it.isBrokenSetup } ?: true
+            get() = card?.let { it.group != YOUR_MOVE && it.group != ENDING && it.group != VOICE && !it.isBrokenSetup } ?: true
 
         /** `entries` oldest first; `late` gives the replies that came later to an entry of Life's. */
         fun of(entries: List<ThreadEntry>, late: Map<Int, List<ThreadEntry>>, cards: List<RequestThreadItem>, zone: ZoneId): ThreadTimeline {

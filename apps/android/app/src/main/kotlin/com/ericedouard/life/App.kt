@@ -1185,6 +1185,9 @@ class App(application: Application) : AndroidViewModel(application) {
         store.scope.launch { store.unlockHost() }
     }
 
+    /** Opens the direct-to-deck voice naming screen focused on `ref` (used by `CardRoute` without adding a `cards -> voice` edge). */
+    internal fun voicesPageFor(ref: String): Page = VoicesPage(initialRef = ref)
+
     /** A `life:` ref tapped in Life's words, or linked. */
     fun openRef(ref: String) {
         val page = pageOf(ref)

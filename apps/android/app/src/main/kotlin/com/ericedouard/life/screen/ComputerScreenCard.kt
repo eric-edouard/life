@@ -67,6 +67,8 @@ data class ComputerScreenLaunch(
     val focus: ComputerFocus? = null,
     /** Confirmed label shown on the outcome tick (`done.doneLabel`, defaulting to `"Done"`). */
     val doneLabel: String = "Done",
+    /** Action button label (`done.label`, defaulting to `"Done"`). */
+    val doneButtonLabel: String = "Done",
 )
 
 /** How the card ended while its screen was open here. */
@@ -249,7 +251,7 @@ internal fun ComputerScreenCardTitle(title: String, modifier: Modifier = Modifie
 @Composable
 internal fun ComputerScreenDone(card: ComputerScreenCard, modifier: Modifier = Modifier) {
     if (card.launch.doneOptionId == null) return
-    Pill(if (card.isRunning) runningLabel(isSend = false) else "Done", primary = true, modifier, onClick = card::done)
+    Pill(if (card.isRunning) runningLabel(isSend = false) else card.launch.doneButtonLabel, primary = true, modifier, onClick = card::done)
 }
 
 /** Why Done did not go, word for word: it stays until he tries again or looks at the card. */

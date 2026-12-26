@@ -99,9 +99,14 @@ class CardPage(
         val isDiscarded = ask?.isDiscarded(gone) == true
         val failureReason = app.thread.problem.takeIf { page == null && !isOutOfReach }
         val phase = cardLoadPhase(ask, isOutOfReach, isDiscarded, hasLoadedThread = page != null, failureReason = failureReason)
-        // On cold start from a push notification or unloaded ref, hand off straight to ComputerScreenPage once the card loads.
+        // On cold start from a push notification or unloaded ref, hand off straight to VoicesPage or ComputerScreenPage once the card loads.
         var checkedDirectLaunch by remember(activeRef) { mutableStateOf(false) }
         LaunchedEffect(allowDirectComputerLaunch, ask, isOutOfReach) {
+            if (ask?.card?.group == com.ericedouard.life.answers.RequestForOwnerGroup.VOICE && app.pages.top.page === this@CardPage) {
+                app.pages.back()
+                app.pages.open(app.voicesPageFor(ask.ref))
+                return@LaunchedEffect
+            }
             if (!allowDirectComputerLaunch || checkedDirectLaunch || ask == null) return@LaunchedEffect
             checkedDirectLaunch = true
             val state = states[ask.ref]
@@ -290,6 +295,8 @@ internal fun App.cardPage(ref: String): Page {
     val ask = page?.card(RequestThreadItem.latestRef(ref, page::card))
         ?: matters.askOnAMatter(ref)
         ?: return CardPage(ref, allowDirectComputerLaunch = true)
+    // Individual voice cards always route into the direct-to-deck VoicesPage (matching iOS `RootView.swift:1090-1091`).
+    if (ask.card?.group == com.ericedouard.life.answers.RequestForOwnerGroup.VOICE) return voicesPageFor(ask.ref)
     // An answer of his on its way or given is told on the card.
     val state = answers.states.value[ask.ref]
     val isAnswered = state?.isRunning == true || state is ActionState.Succeeded || answers.queued.value.any { it.request.ref == ask.ref }

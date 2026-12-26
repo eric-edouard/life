@@ -250,6 +250,7 @@ internal fun ComputerArea(app: App) {
                 onStill = { next ->
                     if (app.store.api()?.pairingId == pairingId) still = next
                 },
+                onStateChanged = { app.refreshSettings() },
             )
         }
     }
@@ -292,6 +293,7 @@ internal suspend fun <T> watchComputerStills(
     pollMillis: Long = STILL_POLL_MILLIS,
     retryMillis: Long = STILL_RETRY_MILLIS,
     wait: suspend (Long) -> Unit = { delay(it) },
+    onStateChanged: () -> Unit = {},
 ) {
     try {
         while (true) {
@@ -302,9 +304,19 @@ internal suspend fun <T> watchComputerStills(
                         pollMillis
                     }
                     is ComputerScreen.Still.Nothing -> when (answer.why) {
-                        ComputerScreen.Ending.Off, ComputerScreen.Ending.Unsupported -> {
+                        ComputerScreen.Ending.Off -> {
+                            onStill(null)
+                            onStateChanged()
+                            return
+                        }
+                        ComputerScreen.Ending.Unsupported -> {
                             onStill(null)
                             return
+                        }
+                        ComputerScreen.Ending.Locked, ComputerScreen.Ending.Permission -> {
+                            onStill(null)
+                            onStateChanged()
+                            retryMillis
                         }
                         ComputerScreen.Ending.Failed -> retryMillis
                         else -> {

@@ -179,8 +179,9 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val gutter = design[DesignBasic.Gutter].dp
     val turnGap = design[DesignBasic.TurnGap].dp
     val threadCards = remember(lines) { lines.mapNotNull { (it as? Line.Card)?.card } }
+    val allPageCards = model.page?.cards.orEmpty()
     val openPeople = remember(threadCards) { openPeopleRefs(threadCards) }
-    val openVoices = remember(threadCards) { openVoiceRefs(threadCards) }
+    val openVoices = remember(allPageCards, queuedRefs) { openVoiceRefs(allPageCards, queuedRefs) }
     val hasPeopleRow = openPeople.size >= 2 || openVoices.isNotEmpty()
     val timelineIndexByKey = remember(model.timeline.lines) {
         HashMap<String, Int>(model.timeline.lines.size * 2).apply {
@@ -240,7 +241,9 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             model.went(jump)
             val currentLines = currentVisibleLines
             val currentCards = currentLines.mapNotNull { (it as? Line.Card)?.card }
-            val currentHasPeopleRow = openPeopleRefs(currentCards).size >= 2 || openVoiceRefs(currentCards).isNotEmpty()
+            val liveQueuedRefs = model.answers.queued.value.mapTo(mutableSetOf()) { it.request.ref }
+            val currentHasPeopleRow = openPeopleRefs(currentCards).size >= 2 ||
+                openVoiceRefs(model.page?.cards.orEmpty(), liveQueuedRefs).isNotEmpty()
             val index = when (val to = jump.target) {
                 Jump.Target.Bottom -> threadBottomIndex(currentLines.size, currentHasPeopleRow)
                 is Jump.Target.Pin -> {

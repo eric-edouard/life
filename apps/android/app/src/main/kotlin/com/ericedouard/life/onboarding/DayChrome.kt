@@ -386,7 +386,9 @@ private fun NoAnswerFromComputer(onReread: suspend () -> Unit, onFinishLater: ()
 private fun ReportingLine(api: () -> LifeAPI?, enabled: Boolean = true) {
     val brand = Brand.current
     val scope = rememberCoroutineScope()
-    var isOn by remember { mutableStateOf<Boolean?>(null) }
+    // Default to `true` immediately while the live setting loads (matches iOS `DayFinale.swift`).
+    var isOn by remember { mutableStateOf<Boolean?>(true) }
+    var hasLoaded by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }
@@ -394,7 +396,10 @@ private fun ReportingLine(api: () -> LifeAPI?, enabled: Boolean = true) {
     LaunchedEffect(attempt) {
         problem = null
         try {
-            isOn = api()?.readReporting()
+            api()?.readReporting()?.let {
+                isOn = it
+                hasLoaded = true
+            }
         } catch (e: LifeError) {
             problem = e.reason
         }
@@ -463,7 +468,7 @@ private fun ReportingLine(api: () -> LifeAPI?, enabled: Boolean = true) {
         }
         problem?.let {
             BasicText(it, style = small(brand.flag))
-            if (on == null) Pill("Try again", primary = false) { attempt++ }
+            if (!hasLoaded) Pill("Try again", primary = false) { attempt++ }
         }
     }
 }

@@ -38,6 +38,7 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DrawnTick
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.isReducedMotion
 import kotlinx.coroutines.delay
 
 /** The last thing he sees here: drawn tick, calm title, optional reason, and tap-anywhere to move on once drawn. */
@@ -48,7 +49,8 @@ internal fun ComputerScreenFinishView(
 ) {
     val brand = Brand.current
     val context = LocalContext.current
-    val risePx = with(LocalDensity.current) { 12.dp.toPx() }
+    val reduceMotion = isReducedMotion
+    val risePx = if (reduceMotion) 0f else with(LocalDensity.current) { 12.dp.toPx() }
     val (word, why) = when (finish) {
         is ComputerScreenFinish.Done -> finish.label to null
         is ComputerScreenFinish.Solved -> "Solved" to finish.why
@@ -80,19 +82,28 @@ internal fun ComputerScreenFinishView(
         onMoveOn()
     }
 
-    LaunchedEffect(isPresented) {
+    LaunchedEffect(isPresented, reduceMotion) {
         if (!isPresented) return@LaunchedEffect
-        tickAlpha.animateTo(1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = ENTER_STIFFNESS))
+        if (reduceMotion) tickAlpha.snapTo(1f)
+        else tickAlpha.animateTo(1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = ENTER_STIFFNESS))
     }
-    LaunchedEffect(isPresented) {
+    LaunchedEffect(isPresented, reduceMotion) {
         if (!isPresented) return@LaunchedEffect
-        delay(STAGGER_MILLIS)
-        titleAlpha.animateTo(1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = ENTER_STIFFNESS))
+        if (reduceMotion) {
+            titleAlpha.snapTo(1f)
+        } else {
+            delay(STAGGER_MILLIS)
+            titleAlpha.animateTo(1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = ENTER_STIFFNESS))
+        }
     }
-    LaunchedEffect(isPresented) {
+    LaunchedEffect(isPresented, reduceMotion) {
         if (!isPresented || why == null) return@LaunchedEffect
-        delay(STAGGER_MILLIS * 2)
-        reasonAlpha.animateTo(1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = ENTER_STIFFNESS))
+        if (reduceMotion) {
+            reasonAlpha.snapTo(1f)
+        } else {
+            delay(STAGGER_MILLIS * 2)
+            reasonAlpha.animateTo(1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = ENTER_STIFFNESS))
+        }
     }
 
     val interactionSource = remember { MutableInteractionSource() }

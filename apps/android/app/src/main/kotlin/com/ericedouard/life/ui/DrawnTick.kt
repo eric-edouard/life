@@ -23,15 +23,20 @@ import androidx.compose.ui.unit.dp
 fun DrawnTick(isPresented: Boolean, modifier: Modifier = Modifier) {
     val brand = Brand.current
     val haptics = LocalHapticFeedback.current
+    val reduceMotion = isReducedMotion
     val progress = remember { Animatable(0f) }
 
-    LaunchedEffect(isPresented) {
+    LaunchedEffect(isPresented, reduceMotion) {
         if (isPresented) {
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            progress.animateTo(
-                1f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = DRAW_STIFFNESS),
-            )
+            if (reduceMotion) {
+                progress.snapTo(1f)
+            } else {
+                progress.animateTo(
+                    1f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = DRAW_STIFFNESS),
+                )
+            }
         } else {
             progress.snapTo(0f)
         }
