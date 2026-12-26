@@ -342,13 +342,13 @@ export function storeDiagnostic(db: Db, d: DiagnosticUpload): boolean {
     (d.kind === "app_error" || d.kind === "server_error");
   let previousCount: number | undefined;
   if (isRepeat) {
-    previousCount = (
-      db
-        .select({ body: diagnostics.body })
-        .from(diagnostics)
-        .where(eq(diagnostics.id, d.id))
-        .get()?.body as DiagnosticUpload | undefined
-    )?.error?.count;
+    const prevRow = db
+      .select({ body: diagnostics.body })
+      .from(diagnostics)
+      .where(eq(diagnostics.id, d.id))
+      .get();
+    const prevBody = DiagnosticUpload.safeParse(prevRow?.body);
+    previousCount = prevBody.success ? prevBody.data.error?.count : undefined;
     db.update(diagnostics)
       .set({ body: d, signature })
       .where(eq(diagnostics.id, d.id))
@@ -431,7 +431,7 @@ export function listDiagnostics(
     .limit(limit)
     .all();
   return rows.map((r) => ({
-    ...(r.body as DiagnosticUpload),
+    ...DiagnosticUpload.parse(r.body),
     receivedAt: r.receivedAt.toISOString(),
     signature: r.signature,
   }));

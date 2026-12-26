@@ -188,7 +188,7 @@ describe("readProfiles cache invalidation", () => {
       // In-place UPDATE on speaker_assignments removes stranger status.
       env.db
         .update(speakerAssignments)
-        .set({ status: "named" })
+        .set({ status: "person" })
         .where(eq(speakerAssignments.jobId, strangerJob))
         .run();
       expect(readProfiles(env.db).get("m@r")?.strangers).toHaveLength(0);
