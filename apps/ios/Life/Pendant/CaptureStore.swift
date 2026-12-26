@@ -482,9 +482,9 @@ final class CaptureStore {
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             try FileManager.default.setAttributes([.protectionKey: Self.protection], ofItemAtPath: root.path)
-            let legacyCutover = knownDevice.map { (Self.pairedKind.deviceID, Self.pairedKind.deviceID(for: $0)) }
+            let deviceIDCutover = knownDevice.map { (Self.pairedKind.deviceID, Self.pairedKind.deviceID(for: $0)) }
             store = try SourceStore(
-                directory: directory, fileProtection: Self.protection, migrateDeviceID: legacyCutover)
+                directory: directory, fileProtection: Self.protection, migrateDeviceID: deviceIDCutover)
         } catch {
             availability = .unavailable(report(error))
             return

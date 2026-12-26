@@ -22,14 +22,14 @@ final class TimelineStore {
             Self.migrations, tooNew: TimelineStoreError.unknownSchemaVersion,
             steps: [Self.listingDropped: { try self.indexUnlisted(derived, deviceID: deviceID) }],
             flushes: flushes)
-        if let legacy = DeviceKind(deviceID: deviceID)?.deviceID, legacy != deviceID {
-            try Self.migrateLegacyDeviceID(db, from: legacy, to: deviceID)
+        if let prior = DeviceKind(deviceID: deviceID)?.deviceID, prior != deviceID {
+            try Self.migrateSingleDeviceID(db, from: prior, to: deviceID)
         }
     }
 
-    /// Moves a legacy fixed pendant timeline cache (`omi-pendant` / `limitless-pendant`) to its per-device slot once
+    /// Moves a fixed pendant timeline cache (`omi-pendant` / `limitless-pendant`) to its per-device slot once
     /// on upgrade when the destination slot has no rows yet (#4913).
-    private static func migrateLegacyDeviceID(_ db: SQLite, from legacy: String, to current: String) throws {
+    private static func migrateSingleDeviceID(_ db: SQLite, from prior: String, to current: String) throws {
         let tables = ["pages", "scans", "scan_state", "clock", "spans", "sidecars"]
         try db.transaction {
             for table in tables {
@@ -40,7 +40,7 @@ final class TimelineStore {
             }
             for table in tables {
                 try db.run(
-                    "UPDATE \(table) SET device_id = ?2 WHERE device_id = ?1", [.text(legacy), .text(current)])
+                    "UPDATE \(table) SET device_id = ?2 WHERE device_id = ?1", [.text(prior), .text(current)])
             }
         }
     }
