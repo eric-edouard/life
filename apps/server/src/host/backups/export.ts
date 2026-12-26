@@ -67,7 +67,7 @@ export const FORMAT = 1;
 export const pathIn = (dir: string, p: string) => slashed(relative(dir, p));
 
 /**
- * In Life's state but never exported: rebuilt (every store memory derives, `DERIVED_STORES`, the chat files' cache, `chat-sync`'s changes and their stamp, what his chat filters made of each chat, the messages translated for him and their stamp, open-chat leases, `imessage-cli`), an unfinished import's unpacked export (`IMPORTS_DIR`: his file is still where he chose it), the watcher's store (copied whole on its own), the
+ * In Life's state but never exported: rebuilt (every store memory derives, `DERIVED_STORES`, the chat files' cache, `chat-sync`'s changes and their stamp, what his chat filters made of each chat, the messages translated for him and their stamp, open-chat leases, `imessage-cli`), an unfinished import's unpacked export (`IMPORTS_DIR`: his file is still where he chose it), the watcher's folder (its store and `WATCH_READ_RECORDS` are copied on their own), the
  * secrets and the embedded T3 server's whole base folder (its settings, sign-ins, provider homes, journals; named in `leftOut`).
  */
 /** Ephemeral updater, recovery, and migration-backup folders inside Life's state: never exported or restored. */
@@ -77,6 +77,19 @@ const INSTRUCTIONS_V1_BACKUP_STATE = join(
   LIFE_STATE_DIR,
   "instructions-v1-backup"
 );
+
+/**
+ * What the watcher's folder remembers and nothing rebuilds: without them a restored Life reads a month of messages again
+ * and judges every old step anew, so what is over comes back. The rest of the folder is this computer's, or rebuilt.
+ */
+const WATCH_READ_RECORDS = [
+  "matter-episodes.json",
+  "matter-seen.json",
+  "matter-waits.json",
+  "meaning-hits.jsonl",
+  "owner-step-seen.json",
+  "seen-requests-for-owner.json",
+];
 
 const KEPT_OUT = [
   WATCH,
@@ -590,8 +603,11 @@ export async function stage(
   const watch = join(dir, "state", relative(LIFE_STATE_DIR, WATCH));
   mkdirSync(watch, { recursive: true });
   const { cursor, file } = storeFiles();
-  if (existsSync(cursor)) {
-    cpSync(cursor, join(watch, basename(cursor)), { preserveTimestamps: true });
+  for (const kept of [
+    cursor,
+    ...WATCH_READ_RECORDS.map((name) => join(WATCH, name)),
+  ].filter(existsSync)) {
+    cpSync(kept, join(watch, basename(kept)), { preserveTimestamps: true });
   }
   if (existsSync(file)) {
     await copyDb(file, join(watch, basename(file)));

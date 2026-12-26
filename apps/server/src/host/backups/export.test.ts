@@ -127,6 +127,25 @@ test("an export holds everything with its checksum and counts, and never a secre
       store.close();
     }
 
+    // What Life already read goes with it (case move-keeps-what-was-read); the watcher's health is this computer's.
+    const watchDir = dirname(storeFiles().file);
+    const readRecords = [
+      "matter-episodes.json",
+      "matter-seen.json",
+      "matter-waits.json",
+      "meaning-hits.jsonl",
+      "owner-step-seen.json",
+      "seen-requests-for-owner.json",
+    ];
+    for (const name of [...readRecords, "health.json"]) {
+      const path = join(watchDir, name);
+      if (!existsSync(path)) {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, "{}");
+        created.push(path);
+      }
+    }
+
     // A one-off project's work folder: what a project made, exported apart from the filters.
     const project = join(PROJECT_WORK_FOLDERS, "bakery-page");
     mkdirSync(join(project, "node_modules"), { recursive: true });
@@ -159,6 +178,10 @@ test("an export holds everything with its checksum and counts, and never a secre
     );
     expect(paths).toContain("state/agent-service/agent-service.sqlite");
     expect(paths).toContain("state/watch/voice.sqlite");
+    for (const name of readRecords) {
+      expect(paths).toContain(`state/watch/${name}`);
+    }
+    expect(paths).not.toContain("state/watch/health.json");
     expect(paths).toContain("archive/whatsapp.sqlite");
     expect(paths).toContain("archive/phone.sqlite");
     expect(m.counts.rows["archive/phone.sqlite"]).toEqual({ calls: 1 });
