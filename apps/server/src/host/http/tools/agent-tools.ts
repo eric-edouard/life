@@ -163,9 +163,9 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
       throw notDone("`context` goes with a start alone.");
     }
     const words = caller.hisWords(said);
-    // An agent he starts in his own words is an ask of his, handed to it: its result comes back to him.
+    // An agent started on his words is an ask of his, handed to it, a tapped answer too: its result comes back to him.
     const entry =
-      change.action === "start" ? caller.hisQuotedEntryOf(said) : undefined;
+      change.action === "start" ? caller.hisWordsEntryOf(words) : undefined;
     // The same start again is one start, however Life words its note.
     const ref = caller.askLifeRefOf("change_registered_agent", {
       change: keyed,

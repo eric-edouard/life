@@ -37,7 +37,7 @@ const PUBLIC_SERVICE_REASONS: Record<string, string> = {
     "Live address-book directory service (Apple Contacts + Google Contacts); not an event-stream Descriptor.",
   "matrix/matrix-service":
     "Narrow public facade for the local Matrix homeserver and bridge sign-in/lifecycle platform.",
-  "photos/satellite-photos":
+  "photos/photos-satellite":
     "Satellite-pushed Photos SQLite store and dirty-day queue read/written by satellite ingest, nightly, and backfill.",
   "screen/screen-words":
     "The words of his screen: never a unit, so on no Descriptor; its two users are held by screen-words.test.ts.",
@@ -576,7 +576,7 @@ const NON_ARCHIVE_SQLITE_SOURCES = new Set([
   `${ROOT}sources/health/apple-health-sync.ts`,
   `${ROOT}sources/shared/chat-reads.ts`,
   `${ROOT}sources/photos/photos-descriptions.ts`,
-  `${ROOT}sources/photos/satellite-photos.ts`,
+  `${ROOT}sources/photos/photos-satellite.ts`,
 ]);
 // An explicit SQLite temp schema cannot target the archive. Check every statement in a batch.
 const ARCHIVE_DDL_OR_DML =
@@ -694,7 +694,7 @@ const OWN_SQLITE_READERS = new Set([
   `${ROOT}sources/shared/chat-reads.ts`,
   `${ROOT}sources/instagram/instagram-export-copy.ts`,
   `${ROOT}sources/photos/photos-descriptions.ts`,
-  `${ROOT}sources/photos/satellite-photos.ts`,
+  `${ROOT}sources/photos/photos-satellite.ts`,
   `${ROOT}sources/whatsapp/whatsapp-export.ts`,
 ]);
 const RAW_SQLITE_OPEN = /^(?:openReadOnly|readOnlyKept)$/;

@@ -545,7 +545,7 @@ export default {
         word: "agent",
         writesQuietLine: false,
       },
-      hisQuotedEntryOf: () => undefined,
+      hisWordsEntryOf: () => undefined,
       hisWords: (s) => s ?? "",
       isSpoken: () => false,
       needsTapConfirm: true,

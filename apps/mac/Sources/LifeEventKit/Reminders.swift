@@ -260,13 +260,17 @@ private let privateActions: Set<String> = [
     if privateActions.contains(cmd.action) {
         let out = LifeReminderKitRun(input)
         FileHandle.standardOutput.write(out)
-        if let dict = try? JSONSerialization.jsonObject(with: out) as? [String: Any],
-            (dict["status"] as? String) == "error"
-        {
-            if let msg = dict["message"] as? String {
-                FileHandle.standardError.write(Data("\(msg)\n".utf8))
+        do {
+            if let dict = try JSONSerialization.jsonObject(with: out) as? [String: Any],
+                (dict["status"] as? String) == "error"
+            {
+                if let msg = dict["message"] as? String {
+                    FileHandle.standardError.write(Data("\(msg)\n".utf8))
+                }
+                exit(1)
             }
-            exit(1)
+        } catch {
+            // Non-JSON or unreadable output from LifeReminderKit was already written to stdout.
         }
         return
     }

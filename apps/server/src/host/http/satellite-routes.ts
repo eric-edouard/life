@@ -19,7 +19,7 @@ import {
   SATELLITE_PHOTOS_DB,
   SatellitePhotosBatch,
   upsertSatellitePhotos,
-} from "../../sources/photos/satellite-photos";
+} from "../../sources/photos/photos-satellite";
 import { HEADERS } from "../connector/connector-http";
 import {
   SATELLITE_STATUS_FILE,
@@ -125,7 +125,7 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
     const photosEnabled =
       s.photos?.source === "satellite" &&
       photosCapability !== undefined &&
-      enabledSources().some((src) => src.name === "photos");
+      enabledSources().some((src) => src.photos !== undefined);
     const from = s.describePhotos?.from;
     const describeEnabled = photosEnabled && from !== undefined && from !== "";
     const photoDescriptionPrompt = describeEnabled
@@ -244,7 +244,7 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
     const s = settings();
     const photosEnabled =
       s.photos?.source === "satellite" &&
-      enabledSources().some((src) => src.name === "photos");
+      enabledSources().some((src) => src.photos !== undefined);
     if (!photosEnabled) {
       return c.json({ error: "photos_disabled" }, 409, HEADERS);
     }

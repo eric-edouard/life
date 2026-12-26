@@ -908,10 +908,11 @@ const pluginHostReader: PluginHostReader = {
 export async function main(
   extra: readonly ExtraCommandBuilder[] = []
 ): Promise<void> {
+  const rawArgs = process.argv.slice(2);
   // Pre-init short-circuit for parked-Mac satellite mode: runs BEFORE primary secrets, plugins, or Voice init.
-  if (process.argv[2] === "satellite") {
+  if (rawArgs[0] === "satellite") {
     setLogDir(satellitePaths(SATELLITE_ROOT).logDir);
-    const code = await runSatelliteCli(process.argv.slice(3));
+    const code = await runSatelliteCli(rawArgs.slice(1));
     if (code !== 0) {
       process.exit(code);
     }
@@ -924,7 +925,7 @@ export async function main(
   // Owner-installed local plugins (`$LIFE_STATE_DIR/plugins/`): errors are logged and skipped, never fatal.
   await loadPlugins();
   // On Windows no command is the host itself: Life.app's Swift supervisor has no Windows twin, so `life.exe` is it.
-  const userArgs = hostPlatform.defaultArgs(process.argv.slice(2));
+  const userArgs = hostPlatform.defaultArgs(rawArgs);
 
   const crashed = async (e: unknown): Promise<never> => {
     if (e instanceof OwnerWriteRefusedError) {

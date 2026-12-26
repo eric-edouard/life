@@ -147,25 +147,38 @@ function readRows<T>(read: (db: Database) => T, none: T, path: string) {
   }
 }
 
+/** A stored `described` row's words and provenance (`model`, `prompt`). */
+export interface DescribedPhoto {
+  model: string;
+  prompt: string;
+  text: string;
+}
+
 /**
- * The words of these photos that have a description: matched by `uuid` first (any version of the prompt), then by
- * cross-library `cloudGuid` or `fingerprint` for `prompt` when `identities` is given.
+ * The descriptions (with their `model` and `prompt`) of these photos: matched by `uuid` first (any version of the
+ * prompt), then by cross-library `cloudGuid` or `fingerprint` for `prompt` when `identities` is given.
  */
-export function readDescriptions(
+export function readDescriptionDetails(
   uuids: string[],
   path = DESCRIPTIONS,
   identities?: ReadonlyMap<string, PhotoIdentity>,
   prompt = PHOTO_DESCRIPTION_PROMPT
-) {
+): Map<string, DescribedPhoto> {
   return readRows(
     (db) => {
-      const found = new Map(
+      const found = new Map<string, DescribedPhoto>(
         db
-          .query<{ text: string; uuid: string }, [string, string]>(
-            "select uuid, text from descriptions where prompt like ? and outcome = 'described' and uuid in (select value from json_each(?))"
+          .query<
+            { model: string; prompt: string; text: string; uuid: string },
+            [string, string]
+          >(
+            "select uuid, model, prompt, text from descriptions where prompt like ? and outcome = 'described' and uuid in (select value from json_each(?))"
           )
           .all(ANY_VERSION, JSON.stringify(uuids))
-          .map((r) => [r.uuid, r.text])
+          .map((r) => [
+            r.uuid,
+            { model: r.model, prompt: r.prompt, text: r.text },
+          ])
       );
       if (!identities || !hasIdentityColumns(db)) {
         return found;
@@ -192,43 +205,82 @@ export function readDescriptions(
       ];
       const byGuid =
         guids.length > 0
-          ? new Map(
+          ? new Map<string, DescribedPhoto>(
               db
-                .query<{ cloud_guid: string; text: string }, [string, string]>(
-                  "select cloud_guid, text from descriptions where prompt = ? and outcome = 'described' and cloud_guid in (select value from json_each(?))"
+                .query<
+                  {
+                    cloud_guid: string;
+                    model: string;
+                    prompt: string;
+                    text: string;
+                  },
+                  [string, string]
+                >(
+                  "select cloud_guid, model, prompt, text from descriptions where prompt = ? and outcome = 'described' and cloud_guid in (select value from json_each(?))"
                 )
                 .all(prompt, JSON.stringify(guids))
-                .map((r) => [r.cloud_guid, r.text])
+                .map((r) => [
+                  r.cloud_guid,
+                  { model: r.model, prompt: r.prompt, text: r.text },
+                ])
             )
-          : new Map<string, string>();
+          : new Map<string, DescribedPhoto>();
       const byFp =
         fingerprints.length > 0
-          ? new Map(
+          ? new Map<string, DescribedPhoto>(
               db
-                .query<{ fingerprint: string; text: string }, [string, string]>(
-                  "select fingerprint, text from descriptions where prompt = ? and outcome = 'described' and fingerprint in (select value from json_each(?))"
+                .query<
+                  {
+                    fingerprint: string;
+                    model: string;
+                    prompt: string;
+                    text: string;
+                  },
+                  [string, string]
+                >(
+                  "select fingerprint, model, prompt, text from descriptions where prompt = ? and outcome = 'described' and fingerprint in (select value from json_each(?))"
                 )
                 .all(prompt, JSON.stringify(fingerprints))
-                .map((r) => [r.fingerprint, r.text])
+                .map((r) => [
+                  r.fingerprint,
+                  { model: r.model, prompt: r.prompt, text: r.text },
+                ])
             )
-          : new Map<string, string>();
+          : new Map<string, DescribedPhoto>();
       for (const u of missing) {
         const id = identities.get(u);
-        const text =
+        const row =
           (id?.cloudGuid !== undefined
             ? byGuid.get(id.cloudGuid)
             : undefined) ??
           (id?.fingerprint !== undefined
             ? byFp.get(id.fingerprint)
             : undefined);
-        if (text !== undefined) {
-          found.set(u, text);
+        if (row !== undefined) {
+          found.set(u, row);
         }
       }
       return found;
     },
-    new Map<string, string>(),
+    new Map<string, DescribedPhoto>(),
     path
+  );
+}
+
+/**
+ * The words of these photos that have a description: matched by `uuid` first (any version of the prompt), then by
+ * cross-library `cloudGuid` or `fingerprint` for `prompt` when `identities` is given.
+ */
+export function readDescriptions(
+  uuids: string[],
+  path = DESCRIPTIONS,
+  identities?: ReadonlyMap<string, PhotoIdentity>,
+  prompt = PHOTO_DESCRIPTION_PROMPT
+) {
+  return new Map(
+    [...readDescriptionDetails(uuids, path, identities, prompt)].map(
+      ([uuid, row]) => [uuid, row.text]
+    )
   );
 }
 

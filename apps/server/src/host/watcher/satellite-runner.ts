@@ -9,11 +9,11 @@ import { errorOf } from "../../core/log-line";
 import { permissionsHelperPath } from "../../core/platform";
 import { execOk } from "../../core/proc";
 import { SOURCES } from "../../memory/units/sources";
-import type { SatellitePhotoItem } from "../../sources/photos/satellite-photos";
+import type { SatellitePhotoItem } from "../../sources/photos/photos-satellite";
 import {
   MAX_SATELLITE_PHOTO_REMOVALS,
   MAX_SATELLITE_PHOTO_UPSERTS,
-} from "../../sources/photos/satellite-photos";
+} from "../../sources/photos/photos-satellite";
 import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccess } from "../platform/mac-access";
 import {

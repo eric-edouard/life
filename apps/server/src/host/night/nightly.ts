@@ -62,7 +62,7 @@ import type { LedgerEntry } from "../../records/ledger-entry";
 import {
   clearDirtyPhotoDaysIfUnchanged,
   readDirtyPhotoDayGenerations,
-} from "../../sources/photos/satellite-photos";
+} from "../../sources/photos/photos-satellite";
 import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/agent-service-health";
 import { readAgentSection } from "../agents/registered-agents";
@@ -453,11 +453,14 @@ export function clearProcessedNightlyDirtyPhotos(
   photosDbPath?: string
 ): void {
   const current = settings();
+  const photosSource = enabledSources(undefined, current.sources).find(
+    (d) => d.photos !== undefined
+  );
   if (
     current.photos?.source !== "satellite" ||
-    !current.sources.includes("photos") ||
-    evidence.skipped.includes("photos") ||
-    evidence.failed.includes("photos")
+    !photosSource ||
+    evidence.skipped.includes(photosSource.name) ||
+    evidence.failed.includes(photosSource.name)
   ) {
     return;
   }

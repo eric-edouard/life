@@ -4,6 +4,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { askFilePathOf } from "../../agent-service-reads/ask-files";
 import { undeliveredWork } from "../../agent-service-reads/handed-work-reads";
+import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { clock, DAY, MIN } from "../../core/clock";
 import * as platform from "../../core/platform";
@@ -698,7 +699,7 @@ const startedOn = async (
   try {
     const end = askLife(
       t.agentService,
-      { key: words, words, ...(isTap && { tap: true }) },
+      { key: isTap ? questionAskKeyOf(1) : words, words },
       () => undefined
     );
     await flush();
@@ -780,29 +781,57 @@ describe("start-in-his-words-is-his-ask", () => {
     }
   );
 
+  // Regression case: a-tapped-ask-reports-in-the-chat. He tapped "Yes, tell me when it's live"; the worker's plain
+  // message was refused twice, so it asked him a card with nothing to decide (26 Dec 2026).
   test.each([
-    { isTap: true as const, name: "he only tapped" },
-    { name: "in the agent's own words", said: "Look into lamp shops" },
+    { isTap: true as const, name: "with an answer he tapped", said: undefined },
+    { name: "and Life words in its own way", said: "Look into lamp shops" },
   ])(
-    "a Start $name starts the agent and owes no news",
+    "a-tapped-ask-reports-in-the-chat: a Start he asks $name brings its news and its later update as plain messages",
     async ({ isTap, said }) => {
       const c = opened();
-      const { handed } = await startedOn(c, "Start on the lamp", {
-        ...(isTap && { isTap }),
-        ...(said !== undefined && { said }),
-        step: LAMP,
-      });
-      expect(handed).toEqual([]);
+      const { t } = c;
+      const { asking, handed } = await startedOn(
+        c,
+        "Yes, tell me when the lamp is in stock",
+        { isTap, said }
+      );
+      expect(handed).toHaveLength(1);
+      const worker = handed[0]?.agent ?? "";
+      await tick(t);
+      const report = (text: string, update?: true) =>
+        call(t, worker, "report_work_result", { text, update });
+      expect(await report("The lamp is in stock.")).toContain(
+        "in the conversation"
+      );
+      expect(await report("It sold out again.", true)).toContain(
+        "in the conversation"
+      );
       expect(
-        c.t.agentService.db
-          .query<{ n: number }, [string]>(
-            "select count(*) as n from assignment where matter_id = ? and closed_at is null"
-          )
-          .get(LAMP)?.n
-      ).toBe(1);
+        threadEntriesAskedIn(t.agentService.db, "", "9999")
+          .filter((e) => e.follows === asking)
+          .map((e) => e.answer)
+      ).toEqual(["The lamp is in stock.", "It sold out again."]);
     }
   );
 });
+
+// A tap kept under an ordinary key would later read as words he wrote, which may publish a page (review of #6098).
+test.each([undefined, "an-ordinary-key"])(
+  "a tap whose key does not say so is refused before it is kept: %p",
+  async (key) => {
+    const { t } = opened();
+    const words = "Yes, put it online";
+    expect(
+      await askLife(t.agentService, { key, tap: true, words }, () => undefined)
+    ).toMatchObject({ kind: "error" });
+    expect(
+      threadEntriesAskedIn(t.agentService.db, "", "9999").some(
+        (e) => e.words === words
+      )
+    ).toBe(false);
+  }
+);
 
 // Regression case: handed-work-loses-what-he-meant. A worker got "Put that on a page" with neither what "that" was nor
 // the photo sent with it (review of #5142, 23 Dec 2026).

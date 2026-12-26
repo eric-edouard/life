@@ -29,7 +29,7 @@ import {
   askLifeRefOf,
   changedOn,
   faceIdInAppOf,
-  hisQuotedEntryOf,
+  hisWordsEntryOf,
   hisWordsIn,
   hisWordsOfThisTurn,
   isSpokenWords,
@@ -260,9 +260,9 @@ export function agentToolCallerOf(
       from: isSpoken(said ?? "") ? "spoken" : "typed",
       said: hisWords(said),
     }),
-    hisQuotedEntryOf: (said) =>
+    hisWordsEntryOf: (words) =>
       word === "his"
-        ? hisQuotedEntryOf(agentService, turn?.id, said)
+        ? (hisWordsEntryOf(agentService, turn?.id, words) ?? undefined)
         : undefined,
     hisWords,
     isSpoken,

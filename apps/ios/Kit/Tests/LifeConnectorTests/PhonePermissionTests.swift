@@ -46,4 +46,11 @@ struct PhonePermissionTests {
         let all = PhonePermissions([.init(.location, .limited(.whileOpen))])
         #expect(all.needsSettings && all.missing == 1)
     }
+
+    @Test func alarmsAreAskedWhenFirstUsed() {
+        let notAsked = PhonePermissions.Line(.alarms, .notAsked)
+        #expect(!notAsked.isMissing && !notAsked.canAsk && notAsked.words == "Alarms, asked when you first use it")
+        #expect(PhonePermissions.Line(.alarms, .off).isMissing)
+        #expect(!PhonePermissions.Line(.alarms, .allowed).isMissing)
+    }
 }

@@ -178,7 +178,7 @@ function resolveMatterAgentId(
   };
 }
 
-/** His Start's ask: its id and, when he asked it in his own words through Ask Life, the thread entry they are in. */
+/** His Start's ask: its id and, when he asked it through Ask Life, the thread entry his words are in. */
 interface StartAsk {
   /** What Life adds beside his words (`AgentChange.context`). */
   context?: string;
@@ -291,7 +291,7 @@ function startNewWorker(
  * Starts on his words (`brief`). On a matter: binds `matter_id` + `matter_work` on the capable registered agent
  * (`taker`, selected by step needs, its scope or his explicit pick; with none its scope takes, a worker registered on
  * his choice for that scope, `scopeSelectionOf`); an agent already holding it answers. Otherwise: registers a
- * new worker, leaving existing stopped agents stopped. Asked in his own words through Ask Life (`entry`, his thread
+ * new worker, leaving existing stopped agents stopped. Asked through Ask Life (`entry`, his thread
  * entry), the words are handed over as a told ask too, so its result reaches him like any work he hands on.
  */
 export function startOnHisWords(
