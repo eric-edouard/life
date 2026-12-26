@@ -74,7 +74,7 @@ fun PairingSheet(status: PairingStatus, model: PairingModel, scan: () -> Unit, p
     }
 
     Box(Modifier.fillMaxWidth()) {
-        OnboardingAmbientGlow()
+        OnboardingAmbientGlow(Modifier.matchParentSize())
         CompositionLocalProvider(LocalDayPresence provides DayPresence(isShown = isVisible, direction = 1)) {
             DaySwap(id = part, value = part to offer) { (shownPart, shownOffer) ->
                 when {
