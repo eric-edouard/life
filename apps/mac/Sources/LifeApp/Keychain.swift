@@ -105,9 +105,13 @@ enum Keychain {
             .first?.appendingPathComponent("Life"),
         place: String = "Life backup"
     ) -> Bool {
-        guard let keyURL = stateDir?.appendingPathComponent("backup.key"),
-            let raw = try? String(contentsOf: keyURL, encoding: .utf8)
-        else { return false }
+        guard let keyURL = stateDir?.appendingPathComponent("backup.key") else { return false }
+        let raw: String
+        do {
+            raw = try String(contentsOf: keyURL, encoding: .utf8)
+        } catch {
+            return false
+        }
         let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return false }
         if readSyncedBackupKeys().contains(key) { return true }
