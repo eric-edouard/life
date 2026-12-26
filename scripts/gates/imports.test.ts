@@ -55,6 +55,8 @@ const MODEL_SPAWN =
 const KNOWN_BUN_CHILDREN: Record<string, RegExp> = {
   "apps/server/src/agent-service/runtimes/send-guard-env.ts":
     /\[\s*process\.execPath,\s*script\s*\]/g,
+  // Loopback fake model server for E2E tests: matches route handler, not a model call.
+  "scripts/e2e/fake-models.ts": /path\.endsWith\("\/chat\/completions"\)/g,
   "scripts/release/install-phone-ota.ts":
     /\[\s*process\.execPath,\s*"run",\s*scriptPath\s*\]/g,
 };
@@ -75,6 +77,7 @@ const MODEL_CALL_FILES = [
   "apps/server/src/models/providers/claude.ts",
   "apps/server/src/models/providers/codex/codex.ts",
   "apps/server/src/models/providers/local-photo.ts",
+  "apps/server/src/models/providers/mock-completion.ts",
 ];
 // Files over 800 lines, each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines). Legacy total-line caps only shrink; a file leaves once it reaches 800 lines.
 const CAPS: Record<string, number> = {};
