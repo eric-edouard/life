@@ -33,6 +33,7 @@ import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { parseScriptArgs } from "../shared/script-cli";
 import { copyGoogleClient } from "./google-client";
 import { buildResources, COMPILE_FLAGS } from "./helper";
+import { smokeProjectTools, stageProjectTools } from "./project-tools";
 import { REPORTING_FLAGS } from "./reporting-flags";
 import { writeRollbackShape } from "./rollback-shape";
 import { copyTelegramApp } from "./telegram-app";
@@ -99,6 +100,8 @@ export function vpkArgs({
     "--channel",
     "win",
     "--skipVeloAppCheck",
+    "--framework",
+    "vcredist143-x64",
     "--shortcuts",
     "StartMenuRoot",
     ...(noPortable ? ["--noPortable"] : []),
@@ -268,8 +271,8 @@ export async function renameRestic(
   const [only, ...rest] = (await readdir(dir)).filter((name) =>
     RESTIC_EXE.test(name)
   );
-  if (!only || rest.length > 0) {
-    const count = only ? rest.length + 1 : 0;
+  if (only === undefined || rest.length > 0) {
+    const count = only !== undefined ? rest.length + 1 : 0;
     throw new Error(
       `windows: expected one restic_*.exe in ${dir}, found ${count}`
     );
@@ -377,9 +380,10 @@ async function compileLifeExe(version: string) {
   // Setup.exe's icon comes from vpk. `--windows-hide-console` is not Windows-host-only, so it always applies.
   const isWindows = process.platform === "win32";
   const repo = process.env.LIFE_RELEASES_REPO;
-  const feed = repo
-    ? `https://github.com/${repo}/releases/latest/download/${FEED_FILE}`
-    : undefined;
+  const feed =
+    repo !== undefined && repo !== ""
+      ? `https://github.com/${repo}/releases/latest/download/${FEED_FILE}`
+      : undefined;
   await execOk(
     [
       "bun",
@@ -403,7 +407,7 @@ async function compileLifeExe(version: string) {
         : []),
       "--define",
       `process.env.LIFE_VERSION="${version}"`,
-      ...(feed
+      ...(feed !== undefined
         ? ["--define", `process.env.LIFE_UPDATE_FEED_URL="${feed}"`]
         : []),
     ],
@@ -414,7 +418,7 @@ async function compileLifeExe(version: string) {
       "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), no life-screen.exe, no life-listen.exe and no messaging server: a phone can't see this computer's screen, no call is heard, and no messaging network can be added"
     );
   }
-  if (!feed) {
+  if (feed === undefined) {
     console.log(
       "windows: no LIFE_RELEASES_REPO, so this life.exe checks no updates"
     );
@@ -568,6 +572,13 @@ async function build(version: string) {
     buildServer(join(resources, "voice-server")),
   ]);
 
+  if ((process.env.LIFE_WINDOWS_T3_BUNDLE ?? "") !== "") {
+    const dir = join(APP, "t3");
+    await stageProjectTools(dir, true);
+    if (isWindows) {
+      await smokeProjectTools(dir, join(APP, "life.exe"));
+    }
+  }
   await packReleases(version, shape);
 }
 

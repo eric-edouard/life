@@ -105,6 +105,7 @@ const well: OverviewReads = {
       speech: undefined,
       unreadable: [],
     }),
+  tools: () => "ok",
   waiting: () => Promise.resolve(1),
   work: () => Promise.resolve({ ended: [], state: "on", today: 0, working: 0 }),
 };
@@ -722,4 +723,30 @@ test("connectionsOf: bridges still starting up after a restart read as checking,
   expect(settled.checking).not.toContain("whatsapp");
   expect(settled.down).toContain("whatsapp");
   expect(settled.down).toContain("telegram");
+});
+
+test("an installed tool failure never claims the agents stopped or gives an all-clear", async () => {
+  for (const tools of ["project", "web", "desktop", "skills"] as const) {
+    const o = await read({ tools: () => tools });
+    expect(o.headline).toBe("Some agent tools don’t work");
+    expect(o.life.find((n) => n.id === "agents")?.line).toBe("Tools broken");
+    expect(o.needsHim).toBe("agents");
+    expect(healthOf(o, "agents")).toBe("broken");
+  }
+  const off = await read(
+    { tools: () => "web", work: () => ({ state: "off" }) },
+    true
+  );
+  expect(healthOf(off, "agents")).toBe("broken");
+  const stopped = await read({
+    tools: () => "project",
+    work: () => ({ state: "stopped" }),
+  });
+  expect(stopped.headline).toBe("Agents stopped");
+  const unchecked = await read({ tools: () => undefined });
+  expect(healthOf(unchecked, "agents")).toBe("unknown");
+  expect(unchecked.headline).not.toBe("All good");
+  expect(unchecked.life.find((n) => n.id === "agents")?.line).toBe(
+    "Tools unchecked"
+  );
 });

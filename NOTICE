@@ -262,3 +262,6 @@ crates, unchanged, and Rust's standard library (https://github.com/rust-lang/rus
   LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
   NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
   SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Life bundles agent-desktop 1.2.0 from Vercel Labs under the Apache License 2.0
+(licenses/Apache-2.0.txt). See https://github.com/vercel-labs/agent-desktop.

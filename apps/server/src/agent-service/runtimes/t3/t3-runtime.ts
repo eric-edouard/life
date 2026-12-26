@@ -16,6 +16,7 @@ import {
   type ModelSelection,
 } from "../../../core/model-selection";
 import {
+  LIFE_SKILLS,
   lifeSkillFileOf,
   ROOT_SESSIONS,
   TURN_RECIPIENTS,
@@ -159,7 +160,10 @@ const DELEGATED_TASKS =
   "Tasks you delegate with `delegate_task` live within this turn: it stays open until each has delivered its result to you, and Stop stops them with it.";
 
 /** Life's own skills, named by file: no provider lists them, and none of the owner's own reaches an agent on Claude. */
-const LIFE_SKILLS = `Life's skills, each a file to read before that work: browsing or using a website, \`${lifeSkillFileOf("web-automation")}\`; writing a web page's \`html\`, \`${lifeSkillFileOf("frontend-design")}\`.`;
+const SKILL_GUIDE = [
+  "Life's built-in skills. Read the relevant file before that work.",
+  ...LIFE_SKILLS.map(([name, task]) => `${task}: \`${lifeSkillFileOf(name)}\``),
+].join("\n");
 
 /** How an image file reaches the owner: said up front, as an agent that found no way put one on a provider's page (23 Dec 2026). */
 const MADE_PICTURES =
@@ -196,7 +200,7 @@ export const instructionsOf = (
       : // The main session delegates none (`mainHelperRefusalOf`): its long work is a worker's.
         [
           agent.isMainSession === true ? undefined : DELEGATED_TASKS,
-          LIFE_SKILLS,
+          SKILL_GUIDE,
           LIFE_WEB_PAGES,
           isOwn ? MADE_PICTURES : undefined,
         ]

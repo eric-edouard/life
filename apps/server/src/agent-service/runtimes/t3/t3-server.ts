@@ -214,12 +214,10 @@ export function t3LaunchOf(
     agentEnv;
   const baseAgentEnv = windows ? otherAgentEnv : agentEnv;
   const posixPath = appendFallbackPath(
-    appendFallbackPath(
-      agentEnv.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin",
+    [
       path.join(files.dir, "bin"),
-      ":",
-      false
-    ),
+      agentEnv.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin",
+    ].join(":"),
     agentEnv.HOME !== undefined && agentEnv.HOME !== ""
       ? path.join(agentEnv.HOME, ".bun", "bin")
       : undefined,

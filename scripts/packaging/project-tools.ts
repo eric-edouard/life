@@ -1,0 +1,125 @@
+import {
+  chmod,
+  copyFile,
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { WINDOWS, WINDOWS_SYSTEM } from "@life/server/src/core/platform";
+import { execOk } from "@life/server/src/core/proc";
+
+const scripts = {
+  bun: "",
+  npm: "npm/bin/npm-cli.js",
+  npx: "npm/bin/npx-cli.js",
+  pnpm: "pnpm/bin/pnpm.cjs",
+  playwriter: "playwriter/bin.js",
+};
+
+// Windows needs both shells. Claude runs Git Bash, which doesn't resolve PATHEXT.
+export async function writeLaunchers(bin: string, windows: boolean) {
+  for (const [name, entry] of Object.entries(scripts)) {
+    const target = `../project-tools/node_modules/${entry}`;
+    const shell = entry
+      ? `base=\${0%/*}\nexec "$base/node" "$base/${target}" "$@"`
+      : 'export BUN_BE_BUN=1\nexec "$LIFE_BUN" "$@"';
+    await writeFile(join(bin, name), `#!/bin/sh\n${shell}\n`, { mode: 0o755 });
+    if (windows) {
+      const cmd = entry
+        ? `"%~dp0node.exe" "%~dp0${target.replaceAll("/", "\\")}" %*`
+        : 'set "BUN_BE_BUN=1"\r\n"%LIFE_BUN%" %*';
+      await writeFile(
+        join(bin, `${name}.cmd`),
+        `@echo off\r\nsetlocal\r\n${cmd}\r\n`
+      );
+    }
+  }
+}
+
+/** Stage after the pinned T3 copy. Never mutate the verified cache or install into the builder's workspace. */
+export async function stageProjectTools(dir: string, windows: boolean) {
+  const temp = await mkdtemp(join(tmpdir(), "life-project-tools-"));
+  const bin = join(dir, "bin");
+  const modules = join(temp, "node_modules");
+  const target = windows ? "win32-x64" : `darwin-${process.arch}`;
+  try {
+    for (const file of ["package.json", "bun.lock"]) {
+      await copyFile(
+        join(import.meta.dir, "project-tools", file),
+        join(temp, file)
+      );
+    }
+    await execOk(
+      [
+        "bun",
+        "install",
+        "--frozen-lockfile",
+        "--ignore-scripts",
+        "--linker",
+        "hoisted",
+        "--omit=optional",
+        "--backend=copyfile",
+      ],
+      { cwd: temp, timeout: 180_000 }
+    );
+    const desktop = join(modules, "agent-desktop", "bin");
+    const programs = windows
+      ? ["agent-desktop"]
+      : ["agent-desktop", "agent-desktop-macos-helper"];
+    for (const name of programs) {
+      const ext = windows ? ".exe" : "";
+      const dest = join(bin, name + ext);
+      await copyFile(join(desktop, `${name}-${target}${ext}`), dest);
+      await chmod(dest, 0o755);
+    }
+    await rm(desktop, { recursive: true });
+    await rm(join(modules, ".bin"), { recursive: true, force: true });
+    const dist = join(modules, "pnpm", "dist");
+    for (const file of await readdir(dist)) {
+      if (file.endsWith(".node") && !file.includes(target)) {
+        await rm(join(dist, file));
+      }
+    }
+    const dest = join(dir, "project-tools");
+    await mkdir(dest, { recursive: true });
+    await cp(modules, join(dest, "node_modules"), { recursive: true });
+    await writeLaunchers(bin, windows);
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+}
+
+/** Run after both the helper and bundled Git have landed, before sealing the installer. */
+export async function smokeProjectTools(dir: string, helper: string) {
+  const bin = join(dir, "bin");
+  const git = join(dir, "..", "tools", "git");
+  const env = {
+    DO_NOT_TRACK: "1",
+    LIFE_BUN: helper,
+    PATH: WINDOWS
+      ? [bin, join(git, "usr", "bin"), WINDOWS_SYSTEM].join(";")
+      : `${bin}:/usr/bin:/bin`,
+    PLAYWRITER_TELEMETRY: "0",
+    ...(WINDOWS && {
+      SystemRoot: process.env.SystemRoot,
+      PATHEXT: ".EXE;.CMD",
+    }),
+  };
+  const names = ["node", ...Object.keys(scripts), "agent-desktop"];
+  const commands = names.map((name) => `${name} --version`).join(" && ");
+  const shells = WINDOWS
+    ? [
+        [join(WINDOWS_SYSTEM, "cmd.exe"), "/d", "/c"],
+        [join(git, "bin", "bash.exe"), "--noprofile", "--norc", "-c"],
+      ]
+    : [["/bin/sh", "-c"]];
+  for (const shell of shells) {
+    await execOk([...shell, commands], { cwd: bin, env, timeout: 30_000 });
+  }
+}

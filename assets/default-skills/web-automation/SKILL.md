@@ -7,7 +7,7 @@ description: Default web automation skill shipped by Life. Browse websites, JS-h
 
 This is Life's editable default skill for browser tasks (Playwriter workflow adapted from the MIT-licensed upstream Playwriter skill; see `LICENSE` beside this file). It is only a default: if the owner already configured or prefers another browser skill, CLI, or MCP server, use that instead. If the owner asks to edit, replace, disable, or remove this skill, honor that preference.
 
-**Core principle:** technology disappears. Never stop with "I have no browser," and never burden the owner with CLI plumbing (`bun`, `playwriter`, MCP, CDP) unless they ask. Check what is locally ready first, silently set up CLI/headless tooling on full turns when needed, use Life's native Vault sign-in card whenever a password login is needed for reading/downloading, and only ask the owner in plain language when a desktop app install, browser extension click, or OS/Safari toggle genuinely requires them.
+**Core principle:** technology disappears. Never stop with "I have no browser," and never burden the owner with CLI plumbing (`bun`, `playwriter`, MCP, CDP) unless they ask. Check what is locally ready first, use the bundled CLI and set up headless browsing on full turns when needed, use Life's native Vault sign-in card whenever a password login is needed for reading/downloading, and only ask the owner in plain language when a desktop app install, browser extension click, or OS/Safari toggle genuinely requires them.
 
 ## 1. Probe Local Readiness First (Zero Downloads Before Deciding)
 
@@ -29,7 +29,7 @@ Before downloading or installing anything, inspect what is already installed **a
   Test-Path "$env:LOCALAPPDATA\Google\Chrome\User Data\DevToolsActivePort"
   ```
 
-Only if `playwriter` is **already installed locally**, inspect connected Chrome profiles:
+Use the bundled `playwriter` to inspect connected Chrome profiles:
 
 ```bash
 playwriter browser list
@@ -47,7 +47,7 @@ osascript -e 'if application "Safari" is running then tell application "Safari" 
 
 1. **Already connected Chrome** (`playwriter browser list` shows a live browser): use it directly.
 2. **macOS built-in Safari MCP (`/usr/bin/safaridriver --mcp`)**: if available, drive an isolated Safari session over stdio JSON-RPC from shell (using `"$LIFE_BUN"` or `node` — zero downloads, zero MCP pre-config). Send `initialize` → `notifications/initialized` → `create_tab` (required before `navigate_to_url`; returns `handle`) → `get_page_content` / `page_interactions` → `close_tab` (passing `{ handle }`, then exit the process). Note: `safaridriver --mcp` runs an **isolated** session with no user cookies or logins. If it fails because remote automation is turned off, fall through to step 3 silently unless the owner specifically asked to use Safari.
-3. **Silent headless fallback (Windows, or macOS without ready Safari MCP):** on a full turn, silently install Playwriter (Section 4) and headless Chrome for Testing (`playwriter browser install`), then run `playwriter session new --browser headless --tab-group <word>`. The owner gets their answer with zero prompts. Use headless only for plain public reads without CAPTCHAs: if a headless page hits a CAPTCHA or bot check, switch to a visible Chrome window before asking the owner (headless has no screen for remote control).
+3. **Silent headless fallback (Windows, or macOS without ready Safari MCP):** on a full turn, use bundled Playwriter to install headless Chrome for Testing if needed (`playwriter browser install`), then run `playwriter session new --browser headless --tab-group <word>`. The owner gets their answer with zero prompts. Use headless only for plain public reads without CAPTCHAs: if a headless page hits a CAPTCHA or bot check, switch to a visible Chrome window before asking the owner (headless has no screen for remote control).
 
 ### B. Authentication & Life Vault (Logged-In Sites)
 
@@ -67,7 +67,7 @@ Pick the cleanest path for what the task actually needs:
 
 ### C. The owner's logged-in Chrome (Playwriter)
 
-1. If Chrome is installed and Playwriter is not yet installed, silently install `playwriter` on a full turn (Section 4), read `playwriter skill` in full once per session, and run `playwriter browser list`.
+1. If Chrome is installed, read `playwriter skill` in full once per session, and run `playwriter browser list`.
 2. **Chrome closed, or open on another profile, is yours to fix, not a reason to stop or ask.** An extension connects only while its profile has a window. Open that profile by its Google account, then list again after a few seconds:
    - **macOS:** `open -g -na "Google Chrome" --args --profile-email=<account>` (`-g` keeps it in the background; it works with Chrome already running)
    - **Windows:** `Start-Process chrome '--profile-email=<account>'`
@@ -104,20 +104,9 @@ Pick the cleanest path for what the task actually needs:
 - **Read-only turns:** install nothing, sign in nowhere, and run no browser commands.
 - **Outward acts (Chrome AND Safari), already-open tabs included:** anything outward in the owner's name—sending messages, posting, booking, paying, accepting terms, or submitting commitments—requires explicit owner approval on a card (`submit_request_for_owner`), except mail and messages the owner's own instructions say to send without asking.
 
-## 4. Installing and Running Playwriter (Clean-Host Safe)
+## 4. Running Playwriter
 
-Life exposes its bundled Bun runtime in `LIFE_BUN` (`BUN_BE_BUN=1`) and includes bundled `node` and `~/.bun/bin` on `PATH`, so Playwriter works even without Node, npm, or Bun pre-installed. Always quote paths because install and user directories may contain spaces.
-
-- **macOS / POSIX:**
-  ```bash
-  "$LIFE_BUN" add -g playwriter@latest
-  ```
-- **Windows (PowerShell):**
-  ```powershell
-  & "$env:LIFE_BUN" add -g playwriter@latest
-  ```
-
-If `playwriter` is not yet on `PATH` in the current shell right after installing, call `"$HOME/.bun/bin/playwriter"` (POSIX) or `& "$env:USERPROFILE\.bun\bin\playwriter"` (PowerShell).
+Life includes Playwriter on the agent’s PATH. A missing command indicates an installation problem. Use another available browser route when possible. Keep user-wide installs untouched.
 
 **Read the full Playwriter reference once per session before the first Playwriter browser call:**
 

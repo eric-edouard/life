@@ -3,6 +3,7 @@ import { providerOf } from "../../models/llm";
 import { formatLocalReset, isActiveReset } from "../../wire/main-session-wire";
 import type { OverviewNode } from "../../wire/overview";
 import { backupProblemOf } from "../health/backup-status";
+import type { ToolHealth } from "../platform/project-tools";
 import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
 import {
   clockOf,
@@ -171,6 +172,7 @@ export function memoryNodeOf(r: MemoryRead): OverviewNode {
 // ── agents ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface AgentsRead {
+  tools?: ToolHealth;
   /** What they run on, by the name he knows. */
   agentAI?: string;
   now: Date;
@@ -202,7 +204,30 @@ const AGENTS = {
   name: "Agents",
 };
 
+const toolProblems = {
+  desktop: "Life can’t control apps on this computer.",
+  project: "Some tools for building projects aren’t working.",
+  skills: "Life can’t read all its built-in skills.",
+  web: "Life’s browser tool isn’t working.",
+  unknown: "Life couldn’t check all its agent tools just now.",
+};
+
 export function agentsNodeOf(r: AgentsRead): OverviewNode {
+  const node = agentWorkNodeOf(r);
+  if (!r.tools || r.tools === "ok" || r.work?.state === "stopped") {
+    return node;
+  }
+  const unknown = r.tools === "unknown";
+  return {
+    ...node,
+    action: r.work?.state === "off" ? null : node.action,
+    health: unknown ? "unknown" : "broken",
+    line: unknown ? "Tools unchecked" : "Tools broken",
+    status: toolProblems[r.tools],
+  };
+}
+
+function agentWorkNodeOf(r: AgentsRead): OverviewNode {
   const waiting = unknownFact(
     "Waiting for your answer",
     r.waiting === 0 ? "Nothing" : r.waiting?.toString()
