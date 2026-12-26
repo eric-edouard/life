@@ -47,6 +47,8 @@ const writeStateFiles = async (
 interface ReleaseFaultOptions {
   checksFail?: boolean;
   deployFails?: boolean;
+  /** `bun install --frozen-lockfile --ignore-scripts` fails before the release checks run. */
+  installFails?: boolean;
   /** The landing also touches the Mac app, whose build fails with BUILD_BAD after writing build.log. */
   macBuildBad?: boolean;
   /** The landing also touches the Mac app, whose swap finds an open agent turn. */
@@ -122,6 +124,7 @@ async function installReleaseStubs(
     | "agentsLoaded"
     | "checksFail"
     | "hasRepairAgent"
+    | "installFails"
     | "phoneBuild"
     | "phoneCutOff"
     | "phoneFails"
@@ -178,6 +181,7 @@ case "$*" in
   *install:phone*) ${opts.phoneBuild ?? ""}
     ${opts.phoneCutOff === undefined ? "" : cutOff}${opts.phoneFails === true ? "echo broken >&2; exit 1; " : ""}[ -n "$USER" ] || { echo "Couldn't find current username" >&2; exit 1; }; prev=""; for a in "$@"; do if [ "$prev" = --notes ]; then case "$a" in -*) echo "Option '--notes' argument is ambiguous." >&2; exit 1 ;; esac; fi; prev=$a; done
     echo "Life 20261216.1200 (abc1234, 1.0 MB)"; echo "Install page: https://phone.example.invalid/" ;;
+  *install*--frozen-lockfile*) exit ${opts.installFails === true ? 1 : 0} ;;
   *release-check*) exit ${opts.checksFail === true ? 1 : 0} ;;
   *) exit ${opts.checksFail === true ? 1 : 0} ;;
 esac`
@@ -268,6 +272,7 @@ export async function release({
   recoveryFails = false,
   priorRollbacks = 0,
   checksFail = false,
+  installFails = false,
   macBuildBad = false,
   macBusy = false,
   macTimesOut,
@@ -310,6 +315,7 @@ export async function release({
     agentsLoaded,
     checksFail,
     hasRepairAgent,
+    installFails,
     phoneBuild,
     phoneCutOff,
     phoneFails,

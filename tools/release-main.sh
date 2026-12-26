@@ -348,7 +348,9 @@ fi
 [[ -s $ST/ff.since ]] && wait_for "the checkout could not move to ${HEAD:0:9} yet"
 
 [[ -z $(git status --porcelain --untracked-files=normal) ]] || wait_for "checkout has uncommitted changes"
-if ! checked=$(child check bun scripts/e2e/nightly-qa.ts release-check "$HEAD" "$REPO" 2>&1 | mask); then
+# Keep workspace links and lockfile deps intact after fast-forward or external cleanup (bun test needs node_modules/@life/*).
+if ! checked=$(child check timeout -k 10 300 bun install --frozen-lockfile --ignore-scripts 2>&1 | mask) ||
+   ! checked=$(child check bun scripts/e2e/nightly-qa.ts release-check "$HEAD" "$REPO" 2>&1 | mask); then
   print -r -- $checked
   # Moved by a pull: the next tick checks the new head. A commit main doesn't have is a failure to repair.
   [[ $(git rev-parse HEAD) != $HEAD ]] && git merge-base --is-ancestor HEAD origin/main && wait_for "the checkout moved past ${HEAD:0:9} during the release checks"
