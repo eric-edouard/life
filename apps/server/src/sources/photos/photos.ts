@@ -14,11 +14,20 @@ import { addressBeyond, ocrText } from "../shared/activity-text";
 import type { Descriptor, Holding, Newest } from "../shared/contract";
 import type { Contact } from "../shared/normalize";
 import { fromAppleS, toAppleS } from "../shared/normalize";
+import type {
+  Description,
+  PhotoIdentity,
+  PhotoIdentityFields,
+} from "./photos-descriptions";
 import {
   DESCRIPTIONS,
   PHOTO_DESCRIPTION_PROMPT,
+  photoIdentityOf,
   readDescriptions,
   readHandled,
+  readIdentityMatches,
+  readUuidsMissingIdentity,
+  updateDescriptionIdentities,
   writeDescriptions,
 } from "./photos-descriptions";
 
@@ -58,10 +67,9 @@ const SHOWN =
   "a.ZTRASHEDSTATE = 0 and a.ZHIDDEN = 0 and a.ZISDETECTEDSCREENSHOT = 0 and a.ZVISIBILITYSTATE = 0 and a.ZDATECREATED > 0";
 const WINDOW = "a.ZDATECREATED >= ? and (? is null or a.ZDATECREATED < ?)";
 
-interface Row {
+interface Row extends PhotoIdentityFields {
   address: Uint8Array | null;
   caption: string | null;
-  date: number;
   favorite: number;
   kind: number;
   lat: number;
@@ -115,10 +123,18 @@ export const PHOTOS_ANALYSIS_SHAPE: StoreShape = {
   lexicon: ["lexeme_id", "category", "content"],
 };
 export const PHOTOS_ASSET_SHAPE: StoreShape = {
+  ZADDITIONALASSETATTRIBUTES: [
+    "ZASSET",
+    "ZORIGINALFILENAME",
+    "ZORIGINALFILESIZE",
+  ],
   ZASSET: [
     "Z_PK",
     "ZUUID",
+    "ZCLOUDASSETGUID",
     "ZDATECREATED",
+    "ZWIDTH",
+    "ZHEIGHT",
     "ZKIND",
     "ZTRASHEDSTATE",
     "ZHIDDEN",
@@ -136,11 +152,16 @@ export const PHOTOS_READ_SHAPE: StoreShape = {
     "ZTIMEZONEOFFSET",
     "ZREVERSELOCATIONDATA",
     "ZTITLE",
+    "ZORIGINALFILENAME",
+    "ZORIGINALFILESIZE",
   ],
   ZASSET: [
     "Z_PK",
     "ZUUID",
+    "ZCLOUDASSETGUID",
     "ZDATECREATED",
+    "ZWIDTH",
+    "ZHEIGHT",
     "ZKIND",
     "ZFAVORITE",
     "ZLATITUDE",
@@ -328,7 +349,13 @@ export function readPhotos(
     library = LIBRARY,
     contacts = readContactRecords(),
     descriptions = DESCRIPTIONS,
-  }: { library?: string; contacts?: Contact[]; descriptions?: string } = {}
+    prompt = PHOTO_DESCRIPTION_PROMPT,
+  }: {
+    contacts?: Contact[];
+    descriptions?: string;
+    library?: string;
+    prompt?: string;
+  } = {}
 ): SourceEvent[] {
   const from = toAppleS(since.getTime());
   const to = before ? toAppleS(before.getTime()) : null;
@@ -336,9 +363,11 @@ export function readPhotos(
   try {
     const rows = db
       .query<Row, [number, number | null, number | null]>(
-        `select a.Z_PK as pk, a.ZUUID as uuid, a.ZDATECREATED as date, a.ZKIND as kind, a.ZFAVORITE as favorite,
+        `select a.Z_PK as pk, a.ZUUID as uuid, a.ZCLOUDASSETGUID as cloudGuid, a.ZDATECREATED as date,
+                a.ZWIDTH as width, a.ZHEIGHT as height, a.ZKIND as kind, a.ZFAVORITE as favorite,
                 a.ZLATITUDE as lat, a.ZLONGITUDE as lon, m.ZTITLE as place,
                 x.ZTIMEZONENAME as zone, x.ZTIMEZONEOFFSET as offset, x.ZREVERSELOCATIONDATA as address,
+                x.ZORIGINALFILENAME as originalFilename, x.ZORIGINALFILESIZE as originalFileSize,
                 coalesce(d.ZLONGDESCRIPTION, x.ZTITLE) as caption
            from ZASSET a
            left join ZADDITIONALASSETATTRIBUTES x on x.ZASSET = a.Z_PK
@@ -374,9 +403,12 @@ export function readPhotos(
       library,
       rows.map((r) => r.uuid)
     );
+    const identities = new Map(rows.map((r) => [r.uuid, photoIdentityOf(r)]));
     const described = readDescriptions(
       rows.map((r) => r.uuid),
-      descriptions
+      descriptions,
+      identities,
+      prompt
     );
     return rows.map((r) =>
       eventOf(
@@ -452,25 +484,24 @@ export function readPhotoHolding(library = LIBRARY): Holding {
 }
 
 /** A photo (not a video) still to describe, with the image files Photos holds of it on this Mac. */
-export interface Waiting {
+export interface Waiting extends PhotoIdentity {
   original?: string;
   preview?: string;
   uuid: string;
 }
 
 /**
- * The photos taken from `since` on still to describe (`readHandled` says which are not), newest first, at most `limit`. Photos keeps a
- * preview of most (even of an original that lives in iCloud), else the original may be here; Photos' folders are
- * macOS-versioned like its store, and `photos.test.ts` pins them.
+ * Backfills missing `cloud_guid` and `fingerprint` values on existing described rows whose `uuid` matches the local
+ * `Photos.sqlite`. Safe to call on normal scans and from `prepareMove` before snapshotting.
  */
-export function waitingPhotos(
-  limit: number,
-  since: Date,
+export function backfillPhotoFingerprints(
   library = LIBRARY,
   descriptions = DESCRIPTIONS
-): Waiting[] {
-  const handled = readHandled(descriptions);
-  const root = dirname(library);
+): number {
+  const missing = readUuidsMissingIdentity(descriptions);
+  if (missing.length === 0) {
+    return 0;
+  }
   const db = openNativeStore(
     join(library, STORE),
     "photos",
@@ -478,19 +509,118 @@ export function waitingPhotos(
   );
   try {
     const rows = db
-      .query<{ directory: string; file: string; uuid: string }, [number]>(
-        `select a.ZUUID as uuid, a.ZDIRECTORY as directory, a.ZFILENAME as file from ZASSET a
-          where ${SHOWN} and a.ZKIND != ${VIDEO} and a.ZDATECREATED >= ? order by a.ZDATECREATED desc`
+      .query<PhotoIdentityFields & { uuid: string }, [string]>(
+        `select a.ZUUID as uuid, a.ZCLOUDASSETGUID as cloudGuid, a.ZDATECREATED as date,
+                a.ZWIDTH as width, a.ZHEIGHT as height,
+                x.ZORIGINALFILENAME as originalFilename, x.ZORIGINALFILESIZE as originalFileSize
+           from ZASSET a
+           left join ZADDITIONALASSETATTRIBUTES x on x.ZASSET = a.Z_PK
+          where a.ZUUID in (select value from json_each(?))`
       )
-      .iterate(toAppleS(since.getTime()));
-    return Iterator.from(rows)
-      .filter((r) => !handled.has(r.uuid))
-      .take(Math.max(0, limit))
-      .map((r) => ({ ...imageFilesOf(root, r), uuid: r.uuid }))
-      .toArray();
+      .all(JSON.stringify(missing));
+    return updateDescriptionIdentities(
+      rows.map((r) => ({ ...photoIdentityOf(r), uuid: r.uuid })),
+      descriptions
+    );
   } finally {
     db.close();
   }
+}
+
+/**
+ * The photos taken from `since` on still to describe (`readHandled` says which are not), newest first, at most `limit`. Photos keeps a
+ * preview of most (even of an original that lives in iCloud), else the original may be here; Photos' folders are
+ * macOS-versioned like its store, and `photos.test.ts` pins them.
+ * Backfills missing cross-library identities for existing descriptions on the source Mac, and reuses existing
+ * descriptions matched by `cloudGuid` or `fingerprint` for `prompt` when a destination library assigns new local UUIDs.
+ */
+export function waitingPhotos(
+  limit: number,
+  since: Date,
+  library = LIBRARY,
+  descriptions = DESCRIPTIONS,
+  prompt = PHOTO_DESCRIPTION_PROMPT
+): Waiting[] {
+  backfillPhotoFingerprints(library, descriptions);
+  const handled = readHandled(descriptions);
+  const matches = readIdentityMatches(descriptions, prompt);
+  const root = dirname(library);
+  const reused: Description[] = [];
+  const waiting: Waiting[] = [];
+  const max = Math.max(0, limit);
+  const db = openNativeStore(
+    join(library, STORE),
+    "photos",
+    PHOTOS_ASSET_SHAPE
+  );
+  try {
+    const rows = db
+      .query<
+        PhotoIdentityFields & {
+          directory: string | null;
+          file: string | null;
+          uuid: string;
+        },
+        [number]
+      >(
+        `select a.ZUUID as uuid, a.ZDIRECTORY as directory, a.ZFILENAME as file,
+                a.ZCLOUDASSETGUID as cloudGuid, a.ZDATECREATED as date,
+                a.ZWIDTH as width, a.ZHEIGHT as height,
+                x.ZORIGINALFILENAME as originalFilename, x.ZORIGINALFILESIZE as originalFileSize
+           from ZASSET a
+           left join ZADDITIONALASSETATTRIBUTES x on x.ZASSET = a.Z_PK
+          where ${SHOWN} and a.ZKIND != ${VIDEO} and a.ZDATECREATED >= ?
+          order by a.ZDATECREATED desc`
+      )
+      .iterate(toAppleS(since.getTime()));
+    for (const r of rows) {
+      if (handled.has(r.uuid)) {
+        continue;
+      }
+      const identity = photoIdentityOf(r);
+      const match =
+        (identity.cloudGuid !== undefined
+          ? matches.byCloudGuid.get(identity.cloudGuid)
+          : undefined) ??
+        (identity.fingerprint !== undefined
+          ? matches.byFingerprint.get(identity.fingerprint)
+          : undefined);
+      if (match) {
+        const cloudGuid = identity.cloudGuid ?? match.cloudGuid;
+        const fingerprint = identity.fingerprint ?? match.fingerprint;
+        reused.push({
+          ...(cloudGuid !== undefined ? { cloudGuid } : {}),
+          ...(fingerprint !== undefined ? { fingerprint } : {}),
+          model: match.model,
+          outcome: "described",
+          prompt: match.prompt,
+          text: match.text,
+          uuid: r.uuid,
+        });
+        continue;
+      }
+      if (waiting.length < max) {
+        waiting.push({
+          ...imageFilesOf(root, r),
+          ...identity,
+          uuid: r.uuid,
+        });
+      }
+      if (
+        waiting.length >= max &&
+        matches.byCloudGuid.size === 0 &&
+        matches.byFingerprint.size === 0
+      ) {
+        break;
+      }
+    }
+  } finally {
+    db.close();
+  }
+  if (reused.length > 0) {
+    writeDescriptions(reused, descriptions);
+  }
+  return waiting;
 }
 
 /** The image files Photos holds of an asset under the library's `root`: its original when it is on this Mac, its preview when Photos made one. */
