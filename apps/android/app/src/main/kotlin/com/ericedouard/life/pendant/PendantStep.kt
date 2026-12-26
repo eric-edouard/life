@@ -132,7 +132,7 @@ fun DayPendantPage(
     val offer = store.updateOffer(status.omi)
     val isUpdating = update.isRunning || update == OmiUpdateStep.Run(OmiUpdateState.Installed)
     val needsUpdate = offer != null && (update != OmiUpdateStep.None || status.failure is CopyFailure.TooOld)
-    val holdsPairing = chosen != null && !status.hasAnswered && (isUpdating || needsUpdate)
+    val holdsPairing = chosen != null && (update.isRunning || (!status.hasAnswered && (isUpdating || needsUpdate)))
     val isConnected = (isLit || PendantStep.isDone(app)) && !holdsPairing
     val isPicked = dayPickingJob != null || chosen != null
     val activeKind = selectedKind ?: store.kind
