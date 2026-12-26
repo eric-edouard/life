@@ -27,8 +27,8 @@ struct SetupView: View {
     }
 
     @ViewBuilder private var step: some View {
-        if setup.moveMode == .helper {
-            SatelliteHelperView(setup: setup)
+        if setup.step == .move || setup.moveMode == .helper {
+            MoveStep(setup: setup)
         } else if setup.catalog == nil {
             VStack(spacing: Brand.Spacing.m) {
                 if let failure = setup.supervisor.helperFailure {

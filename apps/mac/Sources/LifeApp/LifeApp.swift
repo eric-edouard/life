@@ -71,13 +71,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The one Life on this Mac starts.
     private func run(_ origin: LaunchOrigin) {
         isRunning = true
+        NSApp.disableRelaunchOnLogin()
+        if Self.isSatelliteHelperOnly {
+            RunningLife.listen(isQuitting: { [quitting] in quitting.isQuitting }) { [weak self] ask in
+                if ask.showsLife { self?.showLife() }
+            }
+            if origin == .person { showLife() }
+            let center = NSWorkspace.shared.notificationCenter
+            workspaceObservers = [
+                center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+                    Task { _ = await Helper.runSatellite(["satellite", "heartbeat", "sleeping"]) }
+                },
+                center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+                    Task { _ = await Helper.runSatellite(["satellite", "heartbeat", "awake"]) }
+                },
+            ]
+            return
+        }
         UsageReporter.shared.configure { args in _ = await Helper.run(args) }
         if NSApp.isActive { UsageReporter.shared.beginSession(startKind: "cold") }
         RunningLife.listen(isQuitting: { [quitting] in quitting.isQuitting }) { [weak self] ask in
             if !ask.links.isEmpty { self?.open(ask.links) } else if ask.showsLife { self?.showLife() }
         }
-        // macOS would open Life again by itself after a restart, unmarked; the login item starts it.
-        NSApp.disableRelaunchOnLogin()
         // Apply launch settings after the first successful read, including a retry.
         updates?.supervisor = supervisor
         supervisor.onOpenAtLogin = { [weak self] on in self?.applyLoginSetting(on) }
@@ -104,17 +119,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         open(links)
         links = []
         let center = NSWorkspace.shared.notificationCenter
-        if Self.isSatelliteHelperOnly {
-            workspaceObservers = [
-                center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
-                    Task { _ = await Helper.runSatellite(["satellite", "heartbeat", "sleeping"]) }
-                },
-                center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
-                    Task { _ = await Helper.runSatellite(["satellite", "heartbeat", "awake"]) }
-                },
-            ]
-            return
-        }
         workspaceObservers = [
             center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {

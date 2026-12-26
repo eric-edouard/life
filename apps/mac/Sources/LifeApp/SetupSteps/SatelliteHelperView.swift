@@ -34,6 +34,7 @@ struct SatelliteHelperView: View {
     @State private var busy: String?
     @State private var notice: String?
     @State private var errorText: String?
+    @State private var needsAgentInstallRetry = false
     @State private var showDisconnectAlert = false
 
     private var parsedHost: String? {
@@ -189,6 +190,14 @@ struct SatelliteHelperView: View {
                     .disabled(busy != nil)
                 }
             }
+            if needsAgentInstallRetry {
+                Part(at: 5) {
+                    CreamButton(words: busy ?? "Retry background sync") {
+                        Task { await retryAgentInstall() }
+                    }
+                    .disabled(busy != nil)
+                }
+            }
             if let notice {
                 Part(at: 5) { Sentence(notice) }
             }
@@ -259,11 +268,29 @@ struct SatelliteHelperView: View {
         notice = nil
         defer { busy = nil }
         let res = await Helper.runSatellite(["satellite", "pair-url"], input: link)
+        await refreshStatus()
         if res.code == 0 {
             pasteLink = ""
-            await refreshStatus()
+            needsAgentInstallRetry = false
+        } else if status?.paired == true {
+            pasteLink = ""
+            needsAgentInstallRetry = true
+            errorText = "Connected, but background sync didn’t start. Click Retry background sync."
         } else {
             errorText = "Couldn’t connect. Check that the link is fresh (valid for 5 minutes) and try again."
+        }
+    }
+
+    private func retryAgentInstall() async {
+        busy = "Starting background sync…"
+        errorText = nil
+        defer { busy = nil }
+        let res = await Helper.runSatellite(["satellite", "install-agent"])
+        if res.code == 0 {
+            needsAgentInstallRetry = false
+            notice = "Background sync started."
+        } else {
+            errorText = "Background sync still couldn’t start. Try again."
         }
     }
 

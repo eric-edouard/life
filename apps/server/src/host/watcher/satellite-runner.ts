@@ -1,6 +1,4 @@
-import { accessSync, constants } from "node:fs";
-import { homedir, hostname } from "node:os";
-import { join } from "node:path";
+import { hostname } from "node:os";
 
 import { z } from "zod";
 
@@ -8,6 +6,8 @@ import { clock, daysBefore, MIN, SECOND } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { permissionsHelperPath } from "../../core/platform";
+import { execOk } from "../../core/proc";
 import { SOURCES } from "../../memory/units/sources";
 import type { SatellitePhotoItem } from "../../sources/photos/satellite-photos";
 import {
@@ -15,6 +15,7 @@ import {
   MAX_SATELLITE_PHOTO_UPSERTS,
 } from "../../sources/photos/satellite-photos";
 import { hostPlatform } from "../platform/host-platform";
+import { readFullDiskAccess } from "../platform/mac-access";
 import {
   isScreenLookExcluded,
   screenWords,
@@ -768,26 +769,23 @@ async function detectSatelliteMissingPermissions(collectors: {
 }): Promise<("full_disk_access" | "screen_recording")[]> {
   const missing: ("full_disk_access" | "screen_recording")[] = [];
   if (collectors.screenWords && hostPlatform.asksFullDiskAccess) {
-    try {
-      const access = await hostPlatform.screenAccess.read();
-      if (access.screen_recording !== "done") {
-        missing.push("screen_recording");
+    const helperPath = permissionsHelperPath();
+    if (helperPath !== undefined) {
+      try {
+        const raw = await execOk([helperPath, "access"]);
+        const parsed = z
+          .object({ screen_recording: z.string() })
+          .safeParse(JSON.parse(raw));
+        if (parsed.success && parsed.data.screen_recording !== "done") {
+          missing.push("screen_recording");
+        }
+      } catch {
+        // Read-only best-effort probe; never write primary state or fail heartbeat.
       }
-    } catch {
-      // Best-effort probe; never fail heartbeat on probe error.
     }
   }
   if (collectors.photos && hostPlatform.asksFullDiskAccess) {
-    const photosDb = join(
-      homedir(),
-      "Pictures",
-      "Photos Library.photoslibrary",
-      "database",
-      "Photos.sqlite"
-    );
-    try {
-      accessSync(photosDb, constants.R_OK);
-    } catch {
+    if (readFullDiskAccess() !== "done") {
       missing.push("full_disk_access");
     }
   }
