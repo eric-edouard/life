@@ -102,22 +102,21 @@ beforeEach(async () => {
   guesses = [];
   listed = spyOn(
     await import("../../memory/needs-owner/owner-request-model"),
-    "readRequestsForOwner"
-  ).mockImplementation(async () => [
-    ...(await Promise.all(
-      agentQuestionsNow()
-        .filter((d) => d.state === "open")
-        .map(async (d) =>
-          asOpenRequest({
-            cardVersion: await versionNow(d.id),
-            deadline: d.deadline,
-            group: "agent question",
-            ref: d.id,
-          })
-        )
-    )),
-    ...guesses,
-  ]);
+    "readSingleOpenRequestForOwner"
+  ).mockImplementation(async (ref) => {
+    const found = agentQuestionsNow().find(
+      (d) => d.state === "open" && d.id === ref
+    );
+    if (found) {
+      return asOpenRequest({
+        cardVersion: await versionNow(found.id),
+        deadline: found.deadline,
+        group: "agent question",
+        ref: found.id,
+      });
+    }
+    return guesses.find((g) => g.ref === ref);
+  });
   sends = spyOn(
     await import("../../memory/owner-requests/draft-send"),
     "sendDraft"

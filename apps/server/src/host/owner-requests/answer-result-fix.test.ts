@@ -8,36 +8,37 @@ import { answerWithResult } from "./answer-result";
 
 test("fix-at-mac-answer-decodes: the Messages fix's Check Messages again (run-check) and Show on my computer answer in the phone's AnswerResult shape", async () => {
   const ref = "fix:messages-automation/0.26.6 25B200";
+  const fixCard = {
+    about: [],
+    cardVersion: "0000000000000000",
+    group: "fix",
+    matter: null,
+    options: [
+      {
+        icon: "done",
+        id: "run-check",
+        label: "Check Messages again",
+        looks: true,
+        role: "run-check",
+        takes: null,
+      },
+      {
+        id: "show-on-computer",
+        label: "Show on my computer",
+        looks: true,
+        role: "show-on-computer",
+        takes: null,
+      },
+    ],
+    pushId: "",
+    ref,
+  } as never as OpenRequestForOwner;
   const listed = spyOn(
     await import("../../memory/needs-owner/owner-request-model"),
-    "readRequestsForOwner"
-  ).mockResolvedValue([
-    {
-      about: [],
-      cardVersion: "0000000000000000",
-      group: "fix",
-      matter: null,
-      options: [
-        {
-          icon: "done",
-          id: "run-check",
-          label: "Check Messages again",
-          looks: true,
-          role: "run-check",
-          takes: null,
-        },
-        {
-          id: "show-on-computer",
-          label: "Show on my computer",
-          looks: true,
-          role: "show-on-computer",
-          takes: null,
-        },
-      ],
-      pushId: "",
-      ref,
-    } as never,
-  ] as OpenRequestForOwner[]);
+    "readSingleOpenRequestForOwner"
+  ).mockImplementation((lookupRef) =>
+    Promise.resolve(lookupRef === ref ? fixCard : undefined)
+  );
   const macAccess = await import("../platform/mac-access");
   const check = spyOn(
     macAccess,
