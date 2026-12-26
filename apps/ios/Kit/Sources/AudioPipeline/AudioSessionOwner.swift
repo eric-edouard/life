@@ -25,7 +25,7 @@ public final class AudioSessionOwner {
     /// Whether the app currently holds the audio session for microphone recording (dictation or voice sample).
     public var isRecording: Bool { current?.lease.use == .recording }
 
-    public init(apply: @escaping @Sendable (Use?) throws -> Void) { self.apply = apply }
+    @preconcurrency public init(apply: @escaping @Sendable (Use?) throws -> Void) { self.apply = apply }
 
     /// Ends the holder before (its `end`), then sets the session up for `use`, with no let-go between. `end` is told
     /// when a newer lease or an interruption takes the session; a failed set-up leaves no holder.
@@ -47,7 +47,7 @@ public final class AudioSessionOwner {
 
     /// Off-main-thread variant of `take(_:end:)` so `AVAudioSession.setCategory` / `setActive(true)` never blocks
     /// UI animations during dictation start.
-    public func takeAsync(_ use: Use, end: @escaping @MainActor () -> Void) async throws -> Lease {
+    @preconcurrency public func takeAsync(_ use: Use, end: @escaping @MainActor () -> Void) async throws -> Lease {
         let before = current
         current = nil
         before?.end()

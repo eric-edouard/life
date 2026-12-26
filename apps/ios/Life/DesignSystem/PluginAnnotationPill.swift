@@ -51,7 +51,7 @@ struct PluginAnnotationPill: View {
                 if let mark = Self.mark(for: annotation.symbol) {
                     Glyph(mark, size: Metrics.Spacing.m)
                 }
-                Text(annotation.label).font(.meta).lineLimit(1)
+                Text(annotation.label).font(.meta)
             }
             .foregroundStyle(colors.fg)
             .padding(.horizontal, Metrics.Spacing.s)
