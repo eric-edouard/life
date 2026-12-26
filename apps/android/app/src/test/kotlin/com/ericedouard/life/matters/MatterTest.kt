@@ -88,19 +88,79 @@ class MatterTest {
         assertEquals(1, noHeadline.openParts.size)
         assertEquals("Still open", noHeadline.openPartsHeading)
 
-        // Malformed matterBriefing never fails the whole Matter decode.
+        // Completely malformed matterBriefing never fails the whole Matter decode.
         for (bad in listOf(
             """"matterBriefing":"oops"""",
             """"matterBriefing":42""",
             """"matterBriefing":[]""",
             """"matterBriefing":{"headline":123,"parts":[]}""",
-            """"matterBriefing":{"headline":"Ok","parts":"not-an-array"}""",
-            """"matterBriefing":{"headline":"Ok","parts":[{"text":"missing title"}]}""",
-            """"matterBriefing":{"headline":"Ok","parts":[{"title":"T","text":"X","date":99}]}""",
         )) {
             val decoded = made(bad)
             assertEquals("Move Rowan’s piano to the new flat", decoded.name)
             assertNull("malformed should decode null: $bad", decoded.matterBriefing)
+        }
+
+        // Single malformed item in parts is skipped individually, preserving headline, valid sibling parts, and visual.
+        val partialBadParts = made(
+            """
+            "matterBriefing":{
+              "headline":"One call before Friday.",
+              "parts":[
+                {"text":"missing title"},
+                "not-an-object",
+                {"title":"Bad date","text":"Skipped","date":99},
+                {"title":"Lift booking","text":"Held until evening.","date":"2026-12-30"}
+              ]
+            },
+            "visual":{"html":"<p>ok</p>","fallback":"fallback text","title":"Status"}
+            """.trimIndent(),
+        )
+        assertEquals("One call before Friday.", partialBadParts.headline)
+        assertEquals(1, partialBadParts.openParts.size)
+        assertEquals("Lift booking", partialBadParts.openParts.single().title)
+        assertEquals("2026-12-30", partialBadParts.openParts.single().date)
+        assertNotNull(partialBadParts.activeVisual)
+
+        val badPartsArray = made(""""matterBriefing":{"headline":"Ok","parts":"not-an-array"}""")
+        assertEquals("Ok", badPartsArray.headline)
+        assertTrue(badPartsArray.openParts.isEmpty())
+    }
+
+    @Test fun decodesFullRequestsForOwnerCachesMatterChecksAndGatesClosedInstructions() = FakeLife().use { life ->
+        val watch = matter(fixture("read_matter"))
+        assertEquals(5, watch.requestsForOwner.size)
+        assertEquals(5, watch.requestCards.size)
+        val firstCard = watch.requestCards.first()
+        assertEquals(watch.requestsForOwner.first().ref, firstCard.ref)
+        assertNotNull(firstCard.draft)
+
+        // Closed matters and blank-id matters hide Instructions in the overflow menu.
+        assertTrue(watch.showsInstructionsInMenu)
+        assertEquals(listOf("matter:${watch.id}"), watch.instructionSubject?.own)
+        assertFalse(made(""""lifecycle":"closed"""").showsInstructionsInMenu)
+        assertFalse(matter("""{"id":" ","name":"Blank","status":"moving"}""").showsInstructionsInMenu)
+
+        // Matters.read populates matterChecks so askOnAMatter resolves matter-only checks and clears on forget/update.
+        paired(life) { matters, _ ->
+            life.answer = { fixture("read_matter") }
+            assertNull(matters.read(ID))
+            val resolved = matters.askOnAMatter(firstCard.ref)
+            assertNotNull(resolved)
+            assertEquals(firstCard.ref, resolved?.ref)
+            assertTrue(resolved?.isAnswerable == true)
+            assertNotNull(resolved?.card?.draft)
+
+            // Subsequent read without that request evicts it from matterChecks.
+            life.answer = { open }
+            assertNull(matters.read(ID))
+            assertNull(matters.askOnAMatter(firstCard.ref))
+
+            // forget() clears matterChecks.
+            life.answer = { fixture("read_matter") }
+            assertNull(matters.read(ID))
+            assertNotNull(matters.askOnAMatter(firstCard.ref))
+            matters.forget()
+            assertNull(matters.askOnAMatter(firstCard.ref))
         }
     }
 

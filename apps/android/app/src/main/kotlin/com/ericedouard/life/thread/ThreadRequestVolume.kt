@@ -475,6 +475,39 @@ object ThreadRequestVolume {
     }
 
     /**
+     * Plans matter-page request density: the first inline-eligible request opens in place, every subsequent one folds
+     * into a compact row with a chevron, and non-inline requests stay rows. Preserves input order verbatim.
+     */
+    fun planForMatter(items: List<Item>): List<Entry> {
+        var didExpandFirst = false
+        return items.map { item ->
+            val mode = when (val p = item.presentation) {
+                is ThreadRequestPresentation.InlineDraft -> if (!didExpandFirst) {
+                    didExpandFirst = true
+                    Mode.Expanded(p.needsExpansionBeforeApproval)
+                } else {
+                    Mode.Compact
+                }
+                is ThreadRequestPresentation.InlineAction -> if (!didExpandFirst) {
+                    didExpandFirst = true
+                    Mode.Expanded(p.needsExpansionBeforeApproval)
+                } else {
+                    Mode.Compact
+                }
+                ThreadRequestPresentation.Row -> Mode.Row
+            }
+            Entry(
+                ref = item.ask.ref,
+                presentation = item.presentation,
+                mode = mode,
+                header = Header.Omitted,
+                relationship = item.ask.card?.let(::relationship),
+                estimatedHeight = 0.0,
+            )
+        }
+    }
+
+    /**
      * Plans density across every contiguous [ThreadTimeline.Line.Card] run in [lines], breaking runs on turns and day
      * boundaries while preserving chronological order verbatim.
      */

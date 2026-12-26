@@ -305,4 +305,46 @@ class ThreadRequestVolumeAndDismissalTest {
         val confirmedDraft = askItem(draftCard().copy(networkIdentity = confirmedIdentity))
         assertTrue(ThreadRequestPresentation.evaluate(confirmedDraft, confirmedDraft.ref) is ThreadRequestPresentation.InlineDraft)
     }
+
+    @Test fun planForMatterExpandsFirstInlineOnlyKeepsNonInlineAsRowAndPreservesExpandGate() {
+        val proofCard = askItem(
+            choiceCard(
+                ref = "ask:proof",
+                reviewFiles = listOf(RequestForOwner.ReviewFile(index = 0, id = "rf1", name = "invoice.pdf", mime = "application/pdf")),
+            ),
+        )
+        val computerCard = askItem(
+            choiceCard(
+                ref = "ask:computer",
+                options = listOf(Option(id = "show", label = "Open screen", showsComputer = true)),
+            ),
+        )
+        val longFirstInline = askItem(
+            draftCard(ref = "ask:draft-long", text = "a".repeat(ThreadRequestPresentation.MAX_IMMEDIATE_CHARACTERS + 25)),
+        )
+        val secondInline = askItem(choiceCard(ref = "ask:choice-second"))
+
+        val items = listOf(proofCard, computerCard, longFirstInline, secondInline).map {
+            ThreadRequestVolume.Item(it, ThreadRequestPresentation.evaluate(it, it.ref))
+        }
+        val planned = ThreadRequestVolume.planForMatter(items)
+
+        assertEquals(listOf("ask:proof", "ask:computer", "ask:draft-long", "ask:choice-second"), planned.map { it.ref })
+        assertEquals(ThreadRequestVolume.Mode.Row, planned[0].mode)
+        assertEquals(ThreadRequestVolume.Mode.Row, planned[1].mode)
+        assertEquals(ThreadRequestVolume.Mode.Expanded(requiresExpandGate = true), planned[2].mode)
+        assertEquals(ThreadRequestVolume.Mode.Compact, planned[3].mode)
+        assertTrue(planned.all { it.header == ThreadRequestVolume.Header.Omitted })
+
+        // Initially expanded first inline request hides the compact collapsible header; compact sibling shows it.
+        val firstState = ThreadRequestRowState()
+        assertTrue(firstState.isExpanded(planned[2].mode, isBusy = false, hasLocalState = false))
+        assertFalse(firstState.showsCompactHeader(planned[2].mode, isBusy = false, hasLocalState = false))
+        assertTrue(firstState.requiresExpandGate(planned[2].mode, defaultGate = true))
+        assertFalse(firstState.expandFullContent().requiresExpandGate(planned[2].mode, defaultGate = true))
+
+        val secondState = ThreadRequestRowState()
+        assertFalse(secondState.isExpanded(planned[3].mode, isBusy = false, hasLocalState = false))
+        assertTrue(secondState.showsCompactHeader(planned[3].mode, isBusy = false, hasLocalState = false))
+    }
 }
