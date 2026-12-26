@@ -2,6 +2,7 @@ package com.ericedouard.life.sealedpage
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -28,6 +29,7 @@ class VisualHeightStore(
     private val ioLock = Any()
     private val entries = mutableListOf<Entry>()
     private val indexByKey = mutableMapOf<String, Int>()
+    private var pendingWrite: Job? = null
 
     init {
         loadFromDisk()
@@ -60,15 +62,27 @@ class VisualHeightStore(
                 entries.subList(0, entries.size - capacity).clear()
             }
             rebuildIndex()
-        }
-        if (file != null) {
-            ioScope.launch { writeCurrentToDisk() }
+            if (file != null) {
+                pendingWrite?.cancel()
+                pendingWrite = ioScope.launch {
+                    val job = coroutineContext[Job]
+                    synchronized(ioLock) {
+                        if (job?.isActive == true) writeCurrentToDiskLocked()
+                    }
+                }
+            }
         }
     }
 
     /** Synchronously flushes the current in-memory snapshot to disk (for deterministic tests). */
     fun flush() {
-        writeCurrentToDisk()
+        val job = synchronized(lock) {
+            pendingWrite.also { pendingWrite = null }
+        }
+        job?.cancel()
+        synchronized(ioLock) {
+            writeCurrentToDiskLocked()
+        }
     }
 
     /** Empties all cached heights (in memory immediately, and removes disk cache on `Dispatchers.IO`). */
@@ -76,6 +90,8 @@ class VisualHeightStore(
         synchronized(lock) {
             entries.clear()
             indexByKey.clear()
+            pendingWrite?.cancel()
+            pendingWrite = null
         }
         if (file != null) {
             ioScope.launch {
@@ -104,18 +120,16 @@ class VisualHeightStore(
         }
     }
 
-    private fun writeCurrentToDisk() {
+    private fun writeCurrentToDiskLocked() {
         val target = file ?: return
-        synchronized(ioLock) {
-            val snapshot = synchronized(lock) { entries.toList() }
-            runCatching {
-                target.parentFile?.mkdirs()
-                val temp = File(target.parentFile, "${target.name}.tmp")
-                temp.writeText(json.encodeToString(snapshot))
-                if (!temp.renameTo(target)) {
-                    temp.copyTo(target, overwrite = true)
-                    temp.delete()
-                }
+        val snapshot = synchronized(lock) { entries.toList() }
+        runCatching {
+            target.parentFile?.mkdirs()
+            val temp = File(target.parentFile, "${target.name}.tmp")
+            temp.writeText(json.encodeToString(snapshot))
+            if (!temp.renameTo(target)) {
+                temp.copyTo(target, overwrite = true)
+                temp.delete()
             }
         }
     }
