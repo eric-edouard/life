@@ -70,6 +70,7 @@ const RefreshTokenReply = z.object({
 
 export const PendingScreenBatchSchema = z.object({
   items: z.array(SpooledScreenItemSchema),
+  origin: z.string().optional(),
   seq: z.number().int().positive(),
 });
 export type PendingScreenBatch = z.infer<typeof PendingScreenBatchSchema>;
@@ -97,13 +98,29 @@ export function readSatelliteConfig(
   return parsed.success ? parsed.data : undefined;
 }
 
+function purgeCrossHostSyncState(root: string): void {
+  const p = satellitePaths(root);
+  rmSync(p.screenSpool, { force: true });
+  rmSync(p.pendingScreenBatch, { force: true });
+  rmSync(p.seq, { force: true });
+  rmSync(p.photoSyncDb, { force: true });
+  rmSync(`${p.photoSyncDb}-wal`, { force: true });
+  rmSync(`${p.photoSyncDb}-shm`, { force: true });
+}
+
 export function writeSatelliteConfig(
   config: SatelliteConfig,
   root = SATELLITE_ROOT
 ): void {
   const p = satellitePaths(root);
+  const parsed = SatelliteConfig.parse(config);
+  const prev = readSatelliteConfig(root);
+  if (prev !== undefined && prev.origin !== parsed.origin) {
+    // Switching to a different primary host must never leak queued screen text or suppress photos the new host never received.
+    purgeCrossHostSyncState(root);
+  }
   mkdirSync(p.root, { mode: 0o700, recursive: true });
-  writeJson(p.config, SatelliteConfig.parse(config));
+  writeJson(p.config, parsed);
 }
 
 export function readSatelliteToken(

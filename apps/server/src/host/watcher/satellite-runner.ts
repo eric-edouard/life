@@ -101,11 +101,13 @@ async function authedSatelliteFetch(
   init: RequestInit,
   {
     collector,
+    expected: explicitExpected,
     fetchFn = fetch,
     now = clock,
     root = SATELLITE_ROOT,
   }: {
     collector?: "photos" | "screenWords";
+    expected?: { clientId: string; origin: string };
     fetchFn?: SatelliteFetch;
     now?: () => Date;
     root?: string;
@@ -116,8 +118,11 @@ async function authedSatelliteFetch(
   if (!cfg || !initialTok) {
     return { state: "missing" };
   }
-  const expected = { clientId: initialTok.clientId, origin: cfg.origin };
-  const url = `${cfg.origin.replace(/\/$/, "")}${path}`;
+  const expected = explicitExpected ?? {
+    clientId: initialTok.clientId,
+    origin: cfg.origin,
+  };
+  const url = `${expected.origin.replace(/\/$/, "")}${path}`;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const preCheck = checkPairingIdentity(expected, root, collector);
     if (preCheck !== "ok") {
@@ -172,6 +177,7 @@ async function authedSatelliteFetch(
 
 export async function fetchSatelliteConfig(
   opts: {
+    expected?: { clientId: string; origin: string };
     fetchFn?: SatelliteFetch;
     now?: () => Date;
     root?: string;
@@ -247,6 +253,11 @@ export async function flushScreenSpoolOnce(
     return "disabled";
   }
   let pending = readPendingScreenBatch(root);
+  if (pending?.origin !== undefined && pending.origin !== cfg.origin) {
+    // Drop cross-host pending batch rather than sending another host's queued text.
+    clearPendingScreenBatch(root);
+    pending = undefined;
+  }
   if (!pending) {
     const spooled = readScreenSpool(root);
     if (spooled.length === 0) {
@@ -254,7 +265,7 @@ export async function flushScreenSpoolOnce(
     }
     const { count, items } = takeByteBoundedScreenItems(spooled);
     const seq = readNextScreenSeq(root);
-    pending = { items, seq };
+    pending = { items, origin: cfg.origin, seq };
     writePendingScreenBatch(pending, root);
     dropScreenSpoolPrefix(count, root);
   }
@@ -285,7 +296,10 @@ export async function flushScreenSpoolOnce(
       const rest = pending.items.slice(mid);
       // Persist the second half back to the spool BEFORE shrinking the pending batch so a crash never drops it.
       writeScreenSpool([...rest, ...readScreenSpool(root)], root);
-      writePendingScreenBatch({ items: firstHalf, seq: pending.seq }, root);
+      writePendingScreenBatch(
+        { items: firstHalf, origin: cfg.origin, seq: pending.seq },
+        root
+      );
       return "transient";
     }
     advanceScreenSeq(pending.seq, root);
@@ -381,7 +395,12 @@ export async function syncPhotosPass(
   if (cfg?.collectors.photos !== true) {
     return { removed: 0, state: "disabled", upserted: 0 };
   }
-  const remote = await fetchSatelliteConfig(opts);
+  const initialTok = readSatelliteToken(root);
+  if (!initialTok) {
+    return { removed: 0, state: "reauth_required", upserted: 0 };
+  }
+  const expected = { clientId: initialTok.clientId, origin: cfg.origin };
+  const remote = await fetchSatelliteConfig({ ...opts, expected });
   if (remote.state !== "ok") {
     return {
       removed: 0,
@@ -421,9 +440,14 @@ export async function syncPhotosPass(
     }
   }
 
-  // Re-check local Photos authorization after potentially long description pass.
-  if (readSatelliteConfig(root)?.collectors.photos !== true) {
-    return { removed: 0, state: "disabled", upserted: 0 };
+  // Re-check original pairing identity and local Photos authorization after potentially long description pass.
+  const postDescribeCheck = checkPairingIdentity(expected, root, "photos");
+  if (postDescribeCheck !== "ok") {
+    return {
+      removed: 0,
+      state: postDescribeCheck === "disabled" ? "disabled" : "reauth_required",
+      upserted: 0,
+    };
   }
 
   const readItems =
@@ -507,9 +531,14 @@ export async function syncPhotosPass(
   let upserted = 0;
   let removed = 0;
   while (pendingChunks.length > 0) {
-    // Re-check local Photos authorization before every upload chunk.
-    if (readSatelliteConfig(root)?.collectors.photos !== true) {
-      return { removed, state: "disabled", upserted };
+    // Re-check original pairing identity and local Photos authorization before every upload chunk.
+    const preChunkCheck = checkPairingIdentity(expected, root, "photos");
+    if (preChunkCheck !== "ok") {
+      return {
+        removed,
+        state: preChunkCheck === "disabled" ? "disabled" : "reauth_required",
+        upserted,
+      };
     }
     const chunk = pendingChunks.shift();
     if (!chunk) break;
@@ -523,7 +552,7 @@ export async function syncPhotosPass(
         headers: { "content-type": "application/json" },
         method: "POST",
       },
-      { ...opts, collector: "photos" }
+      { ...opts, collector: "photos", expected }
     );
     if (res.state === "disabled") {
       return { removed, state: "disabled", upserted };
@@ -573,6 +602,9 @@ export async function syncPhotosPass(
     }
     if (!res.response.ok) {
       return { removed, state: "transient", upserted };
+    }
+    if (checkPairingIdentity(expected, root, "photos") !== "ok") {
+      return { removed, state: "reauth_required", upserted };
     }
     commitPhotoSyncBatch(
       chunk.upserts.map((u) => ({

@@ -1585,5 +1585,102 @@ if (out !== "ok") throw new Error("expected ok");
     expect(seenCalls).toEqual([
       { auth: "Bearer tok-a", url: `${hostA}/satellite/screen-words` },
     ]);
+
+    // Next flush after switching to host B must NOT send host A's queued screen batch to host B.
+    let hostBCalls = 0;
+    expect(
+      await flushScreenSpoolOnce({
+        fetchFn: () => {
+          hostBCalls += 1;
+          return Promise.resolve(Response.json({ kept: 1 }));
+        },
+        root: rRepair,
+      })
+    ).toBe("empty");
+    expect(hostBCalls).toBe(0);
+
+    // 6. Re-pairing to host B during describePhotos() must abort the photo pass and wipe host A's photo sync DB.
+    const rPhotoSwitch = makeTmp("sat-photo-host-switch");
+    writeSatelliteConfig(
+      {
+        collectors: { photos: true, screenWords: false },
+        origin: hostA,
+        photosFrom: "2026-12-01",
+      },
+      rPhotoSwitch
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "tok-a",
+        clientId: "c-a",
+        expiresAt: Date.now() + 3_600_000,
+        refreshToken: "ref-a",
+        status: "ok",
+      },
+      rPhotoSwitch
+    );
+    let hostBPhotoPosts = 0;
+    const switchRes = await syncPhotosPass({
+      describe: () => {
+        writeSatelliteConfig(
+          {
+            collectors: { photos: true, screenWords: false },
+            origin: hostB,
+            photosFrom: "2026-12-01",
+          },
+          rPhotoSwitch
+        );
+        writeSatelliteToken(
+          {
+            accessToken: "tok-b",
+            clientId: "c-b",
+            expiresAt: Date.now() + 3_600_000,
+            refreshToken: "ref-b",
+            status: "ok",
+          },
+          rPhotoSwitch
+        );
+        return Promise.resolve();
+      },
+      fetchFn: (url) => {
+        const href =
+          typeof url === "string"
+            ? url
+            : url instanceof URL
+              ? url.href
+              : url.url;
+        if (href.endsWith("/satellite/config")) {
+          return Promise.resolve(
+            Response.json({
+              photos: {
+                describeEnabled: true,
+                enabled: true,
+                from: "2026-12-01",
+                prompt: "Describe briefly.",
+              },
+              screen: { enabled: false, excludedApps: [] },
+            })
+          );
+        }
+        hostBPhotoPosts += 1;
+        return Promise.resolve(Response.json({ removed: 0, upserted: 1 }));
+      },
+      readItems: () => [
+        {
+          at: "2026-12-26T10:00:00.000Z",
+          favorite: false,
+          hasOffset: false,
+          isVideo: false,
+          ocr: [],
+          pictured: [],
+          scenes: [],
+          uuid: "P_SWITCH",
+        },
+      ],
+      root: rPhotoSwitch,
+    });
+    expect(switchRes.state).toBe("reauth_required");
+    expect(hostBPhotoPosts).toBe(0);
+    expect(readSyncedPhotoHashes(rPhotoSwitch).size).toBe(0);
   });
 });
