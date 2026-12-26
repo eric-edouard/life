@@ -267,7 +267,7 @@ function collectStints(
   return stints;
 }
 
-/** Shared FTS5 + 1–2 char CJK/Thai fallback lexical lookup collapsed into 10-minute `(app, title)` stints. */
+/** Shared FTS5 + indexed CJK/Thai gram lookup collapsed into 10-minute `(app, title)` stints. */
 function readLexicalScreenStints(
   words: string,
   {
@@ -293,19 +293,7 @@ function readLexicalScreenStints(
     readRows: readScreenWordRows,
     transformRow: (row) => shownRowOf(row, deletions, spans),
   });
-  if (ids === undefined) {
-    // 1–2 char CJK/Thai fallback scan.
-    if (ranges) {
-      for (const { from, to } of ranges.toReversed()) {
-        readRowsLeft({ from, to }, push, deletions);
-        if (stints.length > limit) {
-          break;
-        }
-      }
-    } else {
-      readRowsLeft({}, push, deletions);
-    }
-  } else if (ids.length > 0) {
+  if (ids.length > 0) {
     readScreenWordRows({ ids }, (row) => {
       const shown = shownRowOf(row, deletions, spans);
       return shown ? push(shown) : undefined;

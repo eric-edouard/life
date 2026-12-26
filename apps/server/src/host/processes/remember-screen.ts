@@ -5,7 +5,11 @@ import { linesFrom } from "../../core/line-stream";
 import { errorOf } from "../../core/log-line";
 import { allowlistEnv } from "../../core/proc";
 import { settings } from "../../core/settings";
-import type { ScreenLook } from "../../sources/screen/screen-words";
+import { indexScreenWordRowsInBackground } from "../../memory/search/screen-words-index";
+import type {
+  ScreenLook,
+  ScreenWordRow,
+} from "../../sources/screen/screen-words";
 import {
   appsLeftOut,
   keepScreenWords,
@@ -25,6 +29,9 @@ import { hostPlatform } from "../platform/host-platform";
 const RESTART_MS = 30 * SECOND;
 /** How long a helper told to leave has before it is killed. */
 const LEAVES_WITHIN_MS = 3 * SECOND;
+/** Coalescing delay before background-indexing newly kept rows so bursts batch cleanly without loading the CPU. */
+const INDEX_COALESCE_MS = 2 * SECOND;
+const INDEX_BATCH_MAX = 32;
 
 /** `not-allowed` is a Mac's: Screen Recording is off. `no-language` and `stuck` are a PC's: no text recognition is installed, or a look took far too long, so it left. */
 const HELPER_STATES = [
@@ -78,13 +85,15 @@ interface Helper {
 export function screenWords({
   command = helperCommand,
   excluded = () => settings().screen?.excludedApps ?? [],
+  indexRows = (rows) => indexScreenWordRowsInBackground(rows),
   isOn = remembersWords,
   isPaused = isScreenStreamActive,
-  keep = (look, leftOut) => keepScreenWords(look, { leftOut, now: clock() }),
+  keep,
   now = () => performance.now(),
 }: {
   command?: () => string[];
   excluded?: () => readonly string[];
+  indexRows?: (rows: readonly ScreenWordRow[]) => Promise<void>;
   isOn?: () => boolean;
   isPaused?: () => boolean;
   keep?: (look: ScreenLook, leftOut: readonly string[]) => unknown;
@@ -93,6 +102,59 @@ export function screenWords({
   let helper: Helper | undefined;
   let endedAt = Number.NEGATIVE_INFINITY;
   let trouble: string | undefined;
+  const pendingIndex: ScreenWordRow[] = [];
+  let indexTimer: ReturnType<typeof setTimeout> | undefined;
+  let indexing: Promise<void> | undefined;
+
+  const drainIndex = () => {
+    if (indexing || pendingIndex.length === 0 || !isOn() || isPaused()) {
+      return;
+    }
+    const batch = pendingIndex.splice(0, INDEX_BATCH_MAX);
+    indexing = indexRows(batch)
+      .catch(() => undefined)
+      .finally(() => {
+        indexing = undefined;
+        if (pendingIndex.length > 0 && isOn() && !isPaused()) {
+          scheduleIndex();
+        }
+      });
+  };
+
+  const scheduleIndex = () => {
+    if (indexTimer !== undefined || indexing) {
+      return;
+    }
+    indexTimer = setTimeout(() => {
+      indexTimer = undefined;
+      drainIndex();
+    }, INDEX_COALESCE_MS);
+  };
+
+  const enqueueIndex = (row: ScreenWordRow) => {
+    if (pendingIndex.length >= INDEX_BATCH_MAX * 4) {
+      pendingIndex.shift();
+    }
+    pendingIndex.push(row);
+    scheduleIndex();
+  };
+
+  const stopIndexing = () => {
+    if (indexTimer !== undefined) {
+      clearTimeout(indexTimer);
+      indexTimer = undefined;
+    }
+    pendingIndex.length = 0;
+  };
+
+  const keepLook =
+    keep ??
+    ((look: ScreenLook, leftOut: readonly string[]) =>
+      keepScreenWords(look, {
+        leftOut,
+        now: clock(),
+        onKept: enqueueIndex,
+      }));
 
   const failed = (error: unknown) => {
     trouble = errorOf(error).error;
@@ -105,7 +167,7 @@ export function screenWords({
         if ("state" in said) {
           trouble = STATE_TROUBLE[said.state];
         } else if (!heard.isOff && isOn() && !isPaused()) {
-          keep(said, appsLeftOut(excluded()));
+          keepLook(said, appsLeftOut(excluded()));
         }
       }
     } catch (error) {
@@ -152,11 +214,13 @@ export function screenWords({
     try {
       if (!isOn()) {
         trouble = undefined;
+        stopIndexing();
         if (helper) {
           turnOff(helper);
         }
       } else if (isPaused()) {
-        // Live screen stream is active: pause periodic OCR and resume immediately once it ends.
+        // Live screen stream is active: pause periodic OCR and background indexing until it ends.
+        stopIndexing();
         if (helper) {
           turnOff(helper);
         }
@@ -201,11 +265,13 @@ export function screenWords({
         await job.run();
         await Bun.sleep(SECOND);
       }
+      stopIndexing();
       const last = helper;
       if (last) {
         turnOff(last);
         await last.proc.exited;
       }
+      await indexing;
     },
     /** One turn of the loop, for a test. */
     tick() {

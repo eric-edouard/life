@@ -90,6 +90,29 @@ test("screen-words-change: a changed page adds its new lines alone, a clock or a
   });
 });
 
+test("screen-words-numbers: substantive numeric changes (prices, IDs, codes) are kept even without adjacent word changes", () => {
+  inTemp((dir) => {
+    expect(keep(dir, look(["Total: $42.50", "INV-2026-001", "849201"]))).toBe(
+      true
+    );
+    expect(
+      keep(dir, look(["Total: $49.99", "INV-2026-001", "849201"]), MIN)
+    ).toBe(true);
+    expect(
+      keep(dir, look(["Total: $49.99", "INV-2026-002", "849201"]), 2 * MIN)
+    ).toBe(true);
+    expect(
+      keep(dir, look(["Total: $49.99", "INV-2026-002", "913405"]), 3 * MIN)
+    ).toBe(true);
+    expect(rowsIn(dir).map((r) => r.words)).toEqual([
+      "Total: $42.50\nINV-2026-001\n849201",
+      "Total: $49.99",
+      "INV-2026-002",
+      "913405",
+    ]);
+  });
+});
+
 test("screen-words-again: another app, or the day after, is seen again and kept", () => {
   inTemp((dir) => {
     keep(dir, look(["Ferry at dawn"]));

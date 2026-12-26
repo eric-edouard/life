@@ -946,9 +946,9 @@ export interface ScreenWords {
   words: string;
 }
 
-/** The screen words' two operations: one app's rows since an instant, and a row added. */
+/** The screen words' two operations: one app's rows since an instant, and a row added (returning its row id). */
 export interface ScreenWordsArchive {
-  append: (words: ScreenWords) => void;
+  append: (words: ScreenWords) => number;
   wordsSince: (
     app: string,
     since: string
@@ -977,13 +977,16 @@ export function withScreenWordsArchive<T>(
       db.transaction(() => db.run(SCREEN_WORDS_SCHEMA)).immediate();
     }
     return work({
-      append: (words) => {
-        insertRecords(
-          db,
-          "insert into screen_words (at, app, appName, title, words) values ($at, $app, $appName, $title, $words)",
-          [words]
-        );
-      },
+      append: (words) =>
+        db.transaction(() =>
+          Number(
+            db
+              .query(
+                "insert into screen_words (at, app, appName, title, words) values ($at, $app, $appName, $title, $words)"
+              )
+              .run(boundOf(words)).lastInsertRowid
+          )
+        )(),
       wordsSince: (app, since) =>
         db
           .query<Pick<ScreenWords, "title" | "words">, [string, string]>(
