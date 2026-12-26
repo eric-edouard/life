@@ -201,7 +201,7 @@ fun DayPendantPage(
         forgetPendant(context, app.store)
     }
 
-    val rescan = {
+    val rescan: () -> Unit = {
         letGo()
         hasGivenUp = false
         scans++
@@ -271,7 +271,7 @@ fun DayPendantPage(
                 heading = "Do you wear a pendant?",
                 lead = "It hears your day, so you never take notes. You can add one later.",
                 picture = {
-                    PendantPicks { picked ->
+                    PendantPicks(onPick = { picked ->
                         if (picked == null) {
                             app.sayNoPendant(true)
                             leave(DayLeave.Next)
@@ -279,7 +279,7 @@ fun DayPendantPage(
                             selectedKind = picked
                             sync.askToLook()
                         }
-                    }
+                    })
                 },
                 foot = {},
             )
