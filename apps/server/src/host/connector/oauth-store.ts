@@ -24,6 +24,8 @@ export const Stored = z.object({
       // Existing Mac-link proof: its endpoint ids remain transport authorization; revoking the client drops them.
       phoneIds: z.array(z.string()).optional(),
       redirects: z.array(z.string()),
+      /** Least-privilege satellite collector authorization from single-use satellite proof, never an ordinary code. */
+      satellite: z.literal(true).optional(),
     })
   ),
   key: z.record(z.string(), z.unknown()).optional(),
@@ -37,6 +39,7 @@ export const Stored = z.object({
       phoneProofHash: z.string().optional(),
       // The connection that proved this code (`provePairing`): it alone may prove it again.
       prover: z.string().optional(),
+      satelliteProofHash: z.string().optional(),
       tries: z.number(),
     })
     .optional(),
@@ -149,7 +152,11 @@ export function exportMoveOAuthHandoff(
   const s = readOAuthStateAt(oauthPath);
   const clients: MoveOAuthHandoff["clients"] = {};
   for (const [id, c] of Object.entries(s.clients)) {
-    if (isPhoneClient(s, id) || isProbeClient(id, c)) {
+    if (
+      isPhoneClient(s, id) ||
+      isSatelliteClient(s, id) ||
+      isProbeClient(id, c)
+    ) {
       continue;
     }
     clients[id] = { name: c.name, redirects: [...c.redirects] };
@@ -161,6 +168,7 @@ export function exportMoveOAuthHandoff(
     }
     if (
       isPhoneClient(s, r.client) ||
+      isSatelliteClient(s, r.client) ||
       isProbeClient(r.client, s.clients[r.client])
     ) {
       continue;
@@ -188,7 +196,11 @@ export function mergeMoveOAuthHandoff(
     const nextClients = { ...s.clients };
     let clientsMerged = 0;
     for (const [id, c] of Object.entries(handoff.clients)) {
-      if (isPhoneClient(s, id) || isProbeClient(id, c)) {
+      if (
+        isPhoneClient(s, id) ||
+        isSatelliteClient(s, id) ||
+        isProbeClient(id, c)
+      ) {
         continue;
       }
       if (!(id in nextClients)) {
@@ -204,6 +216,7 @@ export function mergeMoveOAuthHandoff(
       }
       if (
         isPhoneClient(s, r.client) ||
+        isSatelliteClient(s, r.client) ||
         isProbeClient(
           r.client,
           handoff.clients[r.client] ?? s.clients[r.client]
@@ -331,6 +344,12 @@ export function isPhoneClient(s: Stored, clientId: string): boolean {
     client?.phone === true ||
     client?.phoneIds?.some((id) => s.phoneIds?.includes(id)) === true
   );
+}
+
+/** A satellite collector client is authorized only by the single-use satellite pairing proof (never phone or agent). */
+export function isSatelliteClient(s: Stored, clientId: string): boolean {
+  const client = s.clients[clientId];
+  return client?.satellite === true && !isPhoneClient(s, clientId);
 }
 
 /** Setup completes only for a live, non-agent refresh belonging to a phone client. */

@@ -1,0 +1,651 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { Hono } from "hono";
+import { generateKeyPair, SignJWT } from "jose";
+import { z } from "zod";
+
+import { sha256Hasher } from "../../core/hash";
+import { LOG_DIR, setLogDir, timedLocalModel } from "../../core/log";
+import {
+  clearDirtyPhotoDays,
+  readDirtyPhotoDays,
+  readSatellitePhotoEvents,
+  readSatellitePhotoHolding,
+  readSatellitePhotoNewest,
+  readSatellitePhotoOffsets,
+  SatellitePhotosBatch,
+  upsertSatellitePhotos,
+} from "../../sources/photos/satellite-photos";
+import { createIssuer, pair } from "../connector/oauth";
+import {
+  exportMoveOAuthHandoff,
+  isSatelliteClient,
+  mergeMoveOAuthHandoff,
+  readOAuthState,
+  revokePairedApp,
+  updateOAuthState,
+} from "../connector/oauth-store";
+import type { Admitted } from "../http/auth";
+import { admittedPort, ownerTokens } from "../http/auth";
+import { satelliteRoutes } from "../http/satellite-routes";
+import { reprocessDirtyPhotoDays } from "../night/backfill";
+import { screenWords } from "../processes/remember-screen";
+import { flushScreenSpoolOnce, syncPhotosPass } from "./satellite-runner";
+import {
+  appendScreenSpool,
+  ensureValidAccessToken,
+  readScreenSpool,
+  readSyncedPhotoHashes,
+  writeSatelliteConfig,
+  writeSatelliteToken,
+} from "./satellite-store";
+
+const ORIGIN = "https://life.example.test";
+const RESOURCE = `${ORIGIN}/mcp`;
+const REDIRECT = "http://127.0.0.1/cb";
+
+const tmpDirs: string[] = [];
+function makeTmp(prefix: string): string {
+  const dir = join(tmpdir(), `${prefix}-${randomBytes(6).toString("hex")}`);
+  mkdirSync(dir, { recursive: true });
+  tmpDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  setLogDir(LOG_DIR);
+  for (const d of tmpDirs.splice(0)) {
+    rmSync(d, { force: true, recursive: true });
+  }
+});
+
+async function issueClientTokens(
+  issuer: ReturnType<typeof createIssuer>,
+  {
+    agent,
+    code,
+    phoneProof,
+    satelliteProof,
+  }: {
+    agent?: string;
+    code: string;
+    phoneProof?: string;
+    satelliteProof?: string;
+  }
+) {
+  const regRes = await issuer.app.request(`${ORIGIN}/auth/oauth2/register`, {
+    body: JSON.stringify({
+      client_name:
+        agent !== undefined && agent !== ""
+          ? `Agent ${agent}`
+          : satelliteProof !== undefined && satelliteProof !== ""
+            ? "Satellite"
+            : "App",
+      redirect_uris: [REDIRECT],
+    }),
+    headers: { "content-type": "application/json" },
+    method: "POST",
+  });
+  expect(regRes.status).toBe(201);
+  const { client_id } = z
+    .object({ client_id: z.string() })
+    .parse(await regRes.json());
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = sha256Hasher().update(verifier).digest("base64url");
+  const form = new FormData();
+  form.set("client_id", client_id);
+  form.set("code_challenge", challenge);
+  form.set("code_challenge_method", "S256");
+  form.set("pairing", code);
+  form.set("redirect_uri", REDIRECT);
+  form.set("resource", RESOURCE);
+  form.set("response_type", "code");
+  if (phoneProof !== undefined && phoneProof !== "") {
+    form.set("phoneProof", phoneProof);
+  }
+  if (satelliteProof !== undefined && satelliteProof !== "") {
+    form.set("satelliteProof", satelliteProof);
+  }
+
+  const authRes = await issuer.app.request(`${ORIGIN}/auth/oauth2/authorize`, {
+    body: form,
+    method: "POST",
+  });
+  if (authRes.status !== 302) {
+    return { clientId: client_id, refused: true as const };
+  }
+  const location = authRes.headers.get("location");
+  if (location === null || location === "") {
+    throw new Error("missing redirect location");
+  }
+  const authCode = new URL(location).searchParams.get("code");
+  if (authCode === null || authCode === "") {
+    throw new Error("missing authorization code");
+  }
+  const tokRes = await issuer.app.request(`${ORIGIN}/auth/oauth2/token`, {
+    body: new URLSearchParams({
+      client_id,
+      code: authCode,
+      code_verifier: verifier,
+      grant_type: "authorization_code",
+      redirect_uri: REDIRECT,
+      resource: RESOURCE,
+    }),
+    method: "POST",
+  });
+  expect(tokRes.status).toBe(200);
+  const tok = z
+    .object({
+      access_token: z.string(),
+      expires_in: z.number(),
+      refresh_token: z.string(),
+    })
+    .parse(await tokRes.json());
+  return {
+    accessToken: tok.access_token,
+    clientId: client_id,
+    expiresIn: tok.expires_in,
+    refused: false as const,
+    refreshToken: tok.refresh_token,
+  };
+}
+
+describe("satellite auth, admission, move handoff & refresh classification", () => {
+  test("satellite pairing requires single-use proof, enforces least privilege, and is excluded from move OAuth handoff", async () => {
+    const prevOAuth = readOAuthState();
+    const issuer = createIssuer(ORIGIN, RESOURCE);
+    const verify = ownerTokens({
+      isPaired: (id) => id in readOAuthState().clients,
+      issuer: issuer.issuer,
+      jwks: issuer.jwks,
+      ownerSub: issuer.owner,
+      resource: RESOURCE,
+    });
+    const routes = new Hono<Admitted>()
+      .route("/", satelliteRoutes())
+      .get("/mcp", (c) => c.text("mcp-ok"))
+      .post("/admin/run", (c) => c.text("admin-ok"));
+    const app = admittedPort(routes, verify);
+
+    try {
+      // 1. Ordinary code cannot mint satellite client even with a guessed proof.
+      const ordinaryCode = pair();
+      const fakeSat = await issueClientTokens(issuer, {
+        code: ordinaryCode,
+        satelliteProof: randomBytes(32).toString("base64url"),
+      });
+      expect(fakeSat.refused).toBe(true);
+
+      // 2. Satellite pairing cannot be combined with phone or agent.
+      const satProof = randomBytes(32).toString("base64url");
+      expect(() => pair("worker", Date.now(), undefined, satProof)).toThrow();
+      expect(() =>
+        pair(
+          undefined,
+          Date.now(),
+          randomBytes(32).toString("base64url"),
+          satProof
+        )
+      ).toThrow();
+
+      // 3. Valid satellite pairing succeeds and grants ONLY /satellite/* access.
+      const satCode = pair(undefined, Date.now(), undefined, satProof);
+      const sat = await issueClientTokens(issuer, {
+        code: satCode,
+        satelliteProof: satProof,
+      });
+      expect(sat.refused).toBe(false);
+      if (sat.refused) return;
+      expect(isSatelliteClient(readOAuthState(), sat.clientId)).toBe(true);
+
+      // Satellite admitted on /satellite/config, refused on /mcp and /admin/run.
+      const cfgRes = await app.request(`${ORIGIN}/satellite/config`, {
+        headers: { authorization: `Bearer ${sat.accessToken}` },
+      });
+      expect(cfgRes.status).toBe(200);
+      expect(
+        (
+          await app.request(`${ORIGIN}/mcp`, {
+            headers: { authorization: `Bearer ${sat.accessToken}` },
+          })
+        ).status
+      ).toBe(403);
+      expect(
+        (
+          await app.request(`${ORIGIN}/admin/run`, {
+            headers: { authorization: `Bearer ${sat.accessToken}` },
+            method: "POST",
+          })
+        ).status
+      ).toBe(403);
+
+      // 4. Ordinary /mcp client is refused on /satellite/config.
+      const plainCode = pair();
+      const plain = await issueClientTokens(issuer, { code: plainCode });
+      expect(plain.refused).toBe(false);
+      if (plain.refused) return;
+      expect(
+        (
+          await app.request(`${ORIGIN}/satellite/config`, {
+            headers: { authorization: `Bearer ${plain.accessToken}` },
+          })
+        ).status
+      ).toBe(403);
+
+      // 5. Move OAuth handoff strictly excludes satellite clients & refresh grants.
+      const exported = exportMoveOAuthHandoff();
+      expect(exported.clients[sat.clientId]).toBeUndefined();
+      expect(
+        Object.values(exported.refresh).some((r) => r.client === sat.clientId)
+      ).toBe(false);
+      expect(exported.clients[plain.clientId]).toBeDefined();
+      const merged = mergeMoveOAuthHandoff({
+        clients: {
+          [sat.clientId]: { name: "Escalated", redirects: [REDIRECT] },
+        },
+        refresh: {},
+      });
+      expect(merged.clientsMerged).toBe(0);
+      expect(isSatelliteClient(readOAuthState(), sat.clientId)).toBe(true);
+
+      // 6. Refresh pruning on a still-paired client returns reauth_required (preserves spool),
+      //    while revocation returns client_revoked (purges spool).
+      const satRoot = makeTmp("sat-root");
+      writeSatelliteConfig(
+        { collectors: { photos: true, screenWords: true }, origin: ORIGIN },
+        satRoot
+      );
+      writeSatelliteToken(
+        {
+          accessToken: sat.accessToken,
+          clientId: sat.clientId,
+          expiresAt: Date.now() - 1000,
+          refreshToken: "lost-or-pruned-refresh-token",
+          status: "ok",
+        },
+        satRoot
+      );
+      appendScreenSpool(
+        {
+          app: "com.test",
+          appName: "Test",
+          at: new Date().toISOString(),
+          lines: ["keep me"],
+          title: "Doc",
+        },
+        satRoot
+      );
+      const mockFetch = (url: string | URL | Request, init?: RequestInit) =>
+        Promise.resolve(
+          issuer.app.request(
+            url instanceof Request
+              ? url
+              : url instanceof URL
+                ? url.toString()
+                : url,
+            init
+          )
+        );
+
+      const reauth = await ensureValidAccessToken({
+        fetchFn: mockFetch,
+        root: satRoot,
+      });
+      expect(reauth.state).toBe("reauth_required");
+      expect(readScreenSpool(satRoot).length).toBe(1);
+
+      // Now revoke satellite client -> client_revoked purges token + spool.
+      revokePairedApp(sat.clientId, "owner", "terminal");
+      writeSatelliteToken(
+        {
+          accessToken: sat.accessToken,
+          clientId: sat.clientId,
+          expiresAt: Date.now() - 1000,
+          refreshToken: sat.refreshToken,
+          status: "ok",
+        },
+        satRoot
+      );
+      const revoked = await ensureValidAccessToken({
+        fetchFn: mockFetch,
+        root: satRoot,
+      });
+      expect(revoked.state).toBe("revoked");
+      expect(readScreenSpool(satRoot).length).toBe(0);
+    } finally {
+      updateOAuthState(() => prevOAuth);
+    }
+  });
+
+  test("ownerTokens rejects conflicting satellite + phone or satellite + agent claims", async () => {
+    const { privateKey, publicKey } = await generateKeyPair("EdDSA");
+    const verify = ownerTokens({
+      isPaired: () => true,
+      issuer: ORIGIN,
+      jwks: () => Promise.resolve(publicKey),
+      ownerSub: "owner",
+      resource: RESOURCE,
+    });
+    const bad = await new SignJWT({
+      client_id: "c1",
+      phone: true,
+      satellite: true,
+      scope: "life:read",
+    })
+      .setProtectedHeader({ alg: "EdDSA" })
+      .setIssuer(ORIGIN)
+      .setAudience(RESOURCE)
+      .setSubject("owner")
+      .setExpirationTime("1h")
+      .sign(privateKey);
+    const res = await verify(bad);
+    expect("refusal" in res && res.refusal).toBe("forbidden");
+  });
+});
+
+describe("satellite photos store, strict validation & dirty-day reprocessing", () => {
+  test("rejects mismatched description identity and reconstructs canonical events + holding/newest/offsets", () => {
+    const bad = SatellitePhotosBatch.safeParse({
+      removals: [],
+      upserts: [
+        {
+          at: "2026-12-20T10:00:00.000Z",
+          cloudGuid: "guid-1",
+          description: {
+            cloudGuid: "guid-WRONG",
+            model: "qwen",
+            text: "A beach.",
+          },
+          uuid: "U1",
+        },
+      ],
+    });
+    expect(bad.success).toBe(false);
+
+    const dir = makeTmp("sat-photos");
+    const dbPath = join(dir, "satellite-photos.sqlite");
+    const descPath = join(dir, "photo-descriptions.sqlite");
+
+    const res = upsertSatellitePhotos(
+      SatellitePhotosBatch.parse({
+        removals: [],
+        upserts: [
+          {
+            at: "2026-12-10T08:00:00.000Z",
+            cloudGuid: "guid-1",
+            description: {
+              cloudGuid: "guid-1",
+              model: "qwen",
+              text: "Sunrise over mountains.",
+            },
+            hasOffset: true,
+            lat: 13.75,
+            lon: 100.5,
+            offsetMinutes: 420,
+            place: "Bangkok",
+            scenes: ["Sunrise"],
+            uuid: "P1",
+          },
+        ],
+      }),
+      { dayOf: (iso) => iso.slice(0, 10), path: dbPath }
+    );
+    expect(res.upserted).toBe(1);
+    expect(res.dirtyDays).toEqual(["2026-12-10"]);
+
+    expect(readSatellitePhotoHolding(dbPath)).toEqual({
+      count: 1,
+      earliest: "2026-12-10T08:00:00.000Z",
+      noun: "photos",
+    });
+    expect(readSatellitePhotoNewest(dbPath)).toEqual({
+      at: "2026-12-10T08:00:00.000Z",
+    });
+    expect(
+      readSatellitePhotoOffsets(
+        new Date("2026-12-01T00:00:00Z"),
+        new Date("2026-12-31T00:00:00Z"),
+        dbPath
+      )
+    ).toEqual([{ at: "2026-12-10T08:00:00.000Z", offset: 420 }]);
+
+    const events = readSatellitePhotoEvents(
+      new Date("2026-12-01T00:00:00Z"),
+      new Date("2026-12-31T00:00:00Z"),
+      { descriptions: descPath, path: dbPath }
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0]?.id).toBe("photos:P1");
+    expect(events[0]?.text).toContain("Bangkok");
+    expect(events[0]?.text).toContain("described: Sunrise over mountains.");
+
+    // Capture-date move marks BOTH old and new days dirty; removal marks current day dirty.
+    clearDirtyPhotoDays(["2026-12-10"], dbPath);
+    const moved = upsertSatellitePhotos(
+      SatellitePhotosBatch.parse({
+        removals: [],
+        upserts: [{ at: "2026-12-15T08:00:00.000Z", uuid: "P1" }],
+      }),
+      { dayOf: (iso) => iso.slice(0, 10), path: dbPath }
+    );
+    expect(moved.dirtyDays).toEqual(["2026-12-10", "2026-12-15"]);
+
+    const removed = upsertSatellitePhotos(
+      SatellitePhotosBatch.parse({ removals: ["P1"], upserts: [] }),
+      { dayOf: (iso) => iso.slice(0, 10), path: dbPath }
+    );
+    expect(removed.removed).toBe(1);
+    expect(readSatellitePhotoHolding(dbPath).count).toBe(0);
+  });
+
+  test("reprocessDirtyPhotoDays covers completed weeks AND post-state.to gap, clearing only after commit", async () => {
+    const dir = makeTmp("dirty-reprocess");
+    const dbPath = join(dir, "satellite-photos.sqlite");
+    // Today = 2026-12-26 (cutoff = 2026-12-18).
+    // 2026-11-10 is inside a completed week <= state.to (2026-12-01);
+    // 2026-12-12 is in the post-state.to gap (> 2026-12-01 and <= 2026-12-18).
+    upsertSatellitePhotos(
+      SatellitePhotosBatch.parse({
+        removals: [],
+        upserts: [
+          { at: "2026-11-10T10:00:00.000Z", uuid: "OLD1" },
+          { at: "2026-12-12T10:00:00.000Z", uuid: "GAP1" },
+        ],
+      }),
+      { dayOf: (iso) => iso.slice(0, 10), path: dbPath }
+    );
+    const ranWindows: string[] = [];
+    const state = {
+      from: "2026-11-01",
+      to: "2026-12-01",
+      weeks: { "2026-11-09": 12 },
+    };
+    const ok = await reprocessDirtyPhotoDays(
+      new Date("2026-12-26T12:00:00.000Z"),
+      state,
+      () => Promise.resolve(true),
+      {
+        canStart: () => Promise.resolve(true),
+        collect: (w) => {
+          ranWindows.push(`${w.from}..${w.to}`);
+          return Promise.resolve({ deferred: [], failed: 0 });
+        },
+        episodes: () => Promise.resolve({ failed: 0 }),
+        evidence: () =>
+          Promise.resolve({
+            built: [],
+            days: [],
+            deferred: [],
+            episodes: [],
+            events: [],
+            failed: [],
+            passages: [],
+          }),
+        extract: () => Promise.resolve({ failed: 0 }),
+        hear: () => Promise.resolve(undefined),
+        summaries: () => Promise.resolve(true),
+        zones: () => Promise.resolve({ deferred: [], gaps: [] }),
+      },
+      { photosDbPath: dbPath }
+    );
+    expect(ok).toBe(true);
+    expect(ranWindows.length).toBe(2);
+    expect(readDirtyPhotoDays(dbPath)).toEqual([]);
+  });
+
+  test("syncPhotosPass retries idempotently on failure and emits removals on disappearance", async () => {
+    const satRoot = makeTmp("sat-photo-sync");
+    writeSatelliteConfig(
+      {
+        collectors: { photos: true, screenWords: false },
+        origin: ORIGIN,
+        photosFrom: "2026-12-01",
+      },
+      satRoot
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "tok",
+        clientId: "c1",
+        expiresAt: Date.now() + 3_600_000,
+        refreshToken: "ref",
+        status: "ok",
+      },
+      satRoot
+    );
+
+    const posted: { removals: string[]; upserts: { uuid: string }[] }[] = [];
+    let failPost = true;
+    const mockFetch = (url: string | URL | Request, init?: RequestInit) => {
+      const u =
+        url instanceof Request
+          ? url.url
+          : url instanceof URL
+            ? url.toString()
+            : url;
+      if (u.endsWith("/satellite/config")) {
+        return Promise.resolve(
+          Response.json({
+            photos: { enabled: true, from: "2026-12-01" },
+            screen: { enabled: false, excludedApps: [] },
+          })
+        );
+      }
+      if (failPost) {
+        return Promise.resolve(new Response("boom", { status: 503 }));
+      }
+      const raw = typeof init?.body === "string" ? init.body : "{}";
+      posted.push(SatellitePhotosBatch.parse(JSON.parse(raw)));
+      return Promise.resolve(Response.json({ ok: true }));
+    };
+
+    const item = {
+      at: "2026-12-20T10:00:00.000Z",
+      favorite: false,
+      hasOffset: false,
+      isVideo: false,
+      ocr: [],
+      pictured: [],
+      scenes: [],
+      uuid: "SYNC1",
+    };
+
+    // Failed push must NOT advance photo-sync-state.sqlite.
+    const r1 = await syncPhotosPass({
+      fetchFn: mockFetch,
+      readItems: () => [item],
+      root: satRoot,
+    });
+    expect(r1.state).toBe("transient");
+    expect(readSyncedPhotoHashes(satRoot).size).toBe(0);
+
+    // Retry succeeds and commits SYNC1.
+    failPost = false;
+    const r2 = await syncPhotosPass({
+      fetchFn: mockFetch,
+      readItems: () => [item],
+      root: satRoot,
+    });
+    expect(r2.state).toBe("ok");
+    expect(r2.upserted).toBe(1);
+    expect(readSyncedPhotoHashes(satRoot).has("SYNC1")).toBe(true);
+
+    // Photo disappears -> emitted in removals and deleted from sync state.
+    const r3 = await syncPhotosPass({
+      fetchFn: mockFetch,
+      readItems: () => [],
+      root: satRoot,
+    });
+    expect(r3.state).toBe("ok");
+    expect(r3.removed).toBe(1);
+    expect(posted.at(-1)?.removals).toEqual(["SYNC1"]);
+    expect(readSyncedPhotoHashes(satRoot).size).toBe(0);
+  });
+});
+
+describe("parked-Mac isolation & screen spool disposal", () => {
+  test("setLogDir + recordStatus: false + timedLocalModel keep primary sentinel dirs untouched", async () => {
+    const satRoot = makeTmp("sat-isolated");
+    const satLogDir = join(satRoot, "log");
+    const sentinelPrimary = makeTmp("primary-sentinel");
+    setLogDir(satLogDir);
+
+    // Exercise real timedLocalModel -> log("model.local") + screenWords({ recordStatus: false }).
+    const answer = await timedLocalModel("describer", 1, () =>
+      Promise.resolve("A sunny park.")
+    );
+    expect(answer).toBe("A sunny park.");
+
+    const loop = screenWords({
+      isOn: () => false,
+      keep: () => undefined,
+      recordStatus: false,
+    });
+    await loop.tick();
+
+    expect(readdirSync(sentinelPrimary)).toEqual([]);
+    expect(existsSync(satLogDir)).toBe(true);
+    expect(readdirSync(satLogDir).some((f) => f.endsWith(".jsonl"))).toBe(true);
+  });
+
+  test("409 screen_disabled purges queued screen spool", async () => {
+    const satRoot = makeTmp("sat-spool-409");
+    writeSatelliteConfig(
+      { collectors: { photos: false, screenWords: true }, origin: ORIGIN },
+      satRoot
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "tok",
+        clientId: "c1",
+        expiresAt: Date.now() + 3_600_000,
+        refreshToken: "ref",
+        status: "ok",
+      },
+      satRoot
+    );
+    appendScreenSpool(
+      {
+        app: "com.apple.Safari",
+        appName: "Safari",
+        at: new Date().toISOString(),
+        lines: ["hello"],
+        title: "Page",
+      },
+      satRoot
+    );
+    const res = await flushScreenSpoolOnce({
+      fetchFn: () =>
+        Promise.resolve(
+          Response.json({ error: "screen_disabled" }, { status: 409 })
+        ),
+      root: satRoot,
+    });
+    expect(res).toBe("disabled");
+    expect(readScreenSpool(satRoot)).toEqual([]);
+  });
+});

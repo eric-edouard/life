@@ -1,0 +1,367 @@
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+
+import { z } from "zod";
+
+import { clock } from "../../core/clock";
+import { readJson, writeJson } from "../../core/files";
+import { APP_MACHINE_DIR } from "../../core/platform";
+import { writePrivate } from "../../core/secret";
+import { openReadOnly, openWritable } from "../../core/sqlite";
+
+// Isolated satellite storage under `APP_MACHINE_DIR/satellite/` (mode 0700): config, OAuth tokens (0600),
+// bounded screen-words spool, monotonic batch sequence, and photo sync state. Never touches parked host state.
+
+export const SATELLITE_ROOT = join(APP_MACHINE_DIR, "satellite");
+export const MAX_SPOOL_ITEMS = 2000;
+export const MAX_SPOOL_BYTES = 5 * 1024 * 1024;
+const REFRESH_SKEW_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 15_000;
+
+export const SatelliteConfig = z
+  .object({
+    collectors: z
+      .object({
+        photos: z.boolean().default(true),
+        screenWords: z.boolean().default(true),
+      })
+      .default({ photos: true, screenWords: true }),
+    origin: z.url({ protocol: /^https?$/ }),
+    photosFrom: z.iso.date().optional(),
+  })
+  .strict();
+export type SatelliteConfig = z.infer<typeof SatelliteConfig>;
+
+export const SatelliteToken = z
+  .object({
+    accessToken: z.string().min(1),
+    clientId: z.string().min(1),
+    expiresAt: z.number().int(),
+    refreshToken: z.string().min(1),
+    status: z.enum(["ok", "reauth_required"]).default("ok"),
+  })
+  .strict();
+export type SatelliteToken = z.infer<typeof SatelliteToken>;
+
+const SpooledScreenItemSchema = z.object({
+  app: z.string(),
+  appName: z.string(),
+  at: z.string(),
+  lines: z.array(z.string()),
+  title: z.string(),
+});
+export type SpooledScreenItem = z.infer<typeof SpooledScreenItemSchema>;
+
+const RefreshTokenReply = z.object({
+  access_token: z.string().optional(),
+  error: z.string().optional(),
+  error_description: z.string().optional(),
+  expires_in: z.number().optional(),
+  refresh_token: z.string().optional(),
+});
+
+export const satellitePaths = (root = SATELLITE_ROOT) => ({
+  config: join(root, "config.json"),
+  logDir: join(root, "log"),
+  photoDescriptions: join(root, "photo-descriptions.sqlite"),
+  photoSyncDb: join(root, "photo-sync-state.sqlite"),
+  root,
+  screenSpool: join(root, "screen-spool.jsonl"),
+  seq: join(root, "screen-seq.json"),
+  token: join(root, "token.json"),
+});
+
+export function readSatelliteConfig(
+  root = SATELLITE_ROOT
+): SatelliteConfig | undefined {
+  const raw = readJson<unknown>(satellitePaths(root).config);
+  if (raw === undefined) {
+    return undefined;
+  }
+  const parsed = SatelliteConfig.safeParse(raw);
+  return parsed.success ? parsed.data : undefined;
+}
+
+export function writeSatelliteConfig(
+  config: SatelliteConfig,
+  root = SATELLITE_ROOT
+): void {
+  const p = satellitePaths(root);
+  mkdirSync(p.root, { mode: 0o700, recursive: true });
+  writeJson(p.config, SatelliteConfig.parse(config));
+}
+
+export function readSatelliteToken(
+  root = SATELLITE_ROOT
+): SatelliteToken | undefined {
+  const p = satellitePaths(root);
+  if (!existsSync(p.token)) {
+    return undefined;
+  }
+  try {
+    const parsed = SatelliteToken.safeParse(
+      JSON.parse(readFileSync(p.token, "utf8"))
+    );
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function writeSatelliteToken(
+  token: SatelliteToken,
+  root = SATELLITE_ROOT
+): void {
+  const p = satellitePaths(root);
+  mkdirSync(p.root, { mode: 0o700, recursive: true });
+  writePrivate(
+    p.token,
+    `${JSON.stringify(SatelliteToken.parse(token), null, 2)}\n`
+  );
+}
+
+export function purgeScreenSpool(root = SATELLITE_ROOT): void {
+  rmSync(satellitePaths(root).screenSpool, { force: true });
+}
+
+export function purgeSatelliteAuthAndSpool(root = SATELLITE_ROOT): void {
+  const p = satellitePaths(root);
+  rmSync(p.token, { force: true });
+  rmSync(p.screenSpool, { force: true });
+  rmSync(p.seq, { force: true });
+}
+
+export function readScreenSpool(root = SATELLITE_ROOT): SpooledScreenItem[] {
+  const p = satellitePaths(root).screenSpool;
+  if (!existsSync(p)) {
+    return [];
+  }
+  const out: SpooledScreenItem[] = [];
+  for (const line of readFileSync(p, "utf8").split("\n")) {
+    if (!line.trim()) {
+      continue;
+    }
+    try {
+      const parsed = SpooledScreenItemSchema.safeParse(JSON.parse(line));
+      if (parsed.success) {
+        out.push(parsed.data);
+      }
+    } catch {
+      // Skip malformed line rather than stalling flush.
+    }
+  }
+  return out;
+}
+
+function writeScreenSpool(
+  items: readonly SpooledScreenItem[],
+  root = SATELLITE_ROOT
+): void {
+  const p = satellitePaths(root);
+  mkdirSync(p.root, { mode: 0o700, recursive: true });
+  // Enforce item count and byte bounds by dropping oldest entries first.
+  const lines = items.slice(-MAX_SPOOL_ITEMS).map((i) => JSON.stringify(i));
+  let totalBytes = lines.reduce((sum, l) => sum + Buffer.byteLength(l) + 1, 0);
+  while (lines.length > 1 && totalBytes > MAX_SPOOL_BYTES) {
+    const dropped = lines.shift() ?? "";
+    totalBytes -= Buffer.byteLength(dropped) + 1;
+  }
+  writeFileSync(
+    p.screenSpool,
+    lines.length > 0 ? `${lines.join("\n")}\n` : "",
+    {
+      mode: 0o600,
+    }
+  );
+}
+
+export function appendScreenSpool(
+  item: SpooledScreenItem,
+  root = SATELLITE_ROOT
+): void {
+  const existing = readScreenSpool(root);
+  existing.push(item);
+  writeScreenSpool(existing, root);
+}
+
+export function dropScreenSpoolPrefix(
+  count: number,
+  root = SATELLITE_ROOT
+): void {
+  const remaining = readScreenSpool(root).slice(count);
+  writeScreenSpool(remaining, root);
+}
+
+export function readNextScreenSeq(root = SATELLITE_ROOT): number {
+  const raw = readJson<{ nextSeq?: number }>(satellitePaths(root).seq);
+  return typeof raw?.nextSeq === "number" &&
+    Number.isInteger(raw.nextSeq) &&
+    raw.nextSeq >= 1
+    ? raw.nextSeq
+    : 1;
+}
+
+export function advanceScreenSeq(
+  committedSeq: number,
+  root = SATELLITE_ROOT
+): void {
+  const p = satellitePaths(root);
+  mkdirSync(p.root, { mode: 0o700, recursive: true });
+  writeJson(p.seq, { nextSeq: committedSeq + 1 });
+}
+
+const PHOTO_SYNC_SCHEMA = `
+  create table if not exists synced_photos (
+    uuid text primary key,
+    content_hash text not null,
+    at text not null
+  ) without rowid;
+`;
+
+export function readSyncedPhotoHashes(
+  root = SATELLITE_ROOT
+): Map<string, { at: string; contentHash: string }> {
+  const p = satellitePaths(root).photoSyncDb;
+  if (!existsSync(p)) {
+    return new Map();
+  }
+  const db = openReadOnly(p);
+  try {
+    const rows = db
+      .query<{ at: string; content_hash: string; uuid: string }, []>(
+        "select uuid, content_hash, at from synced_photos"
+      )
+      .all();
+    return new Map(
+      rows.map((r) => [r.uuid, { at: r.at, contentHash: r.content_hash }])
+    );
+  } finally {
+    db.close();
+  }
+}
+
+export function commitPhotoSyncBatch(
+  upserts: readonly { at: string; contentHash: string; uuid: string }[],
+  removals: readonly string[],
+  root = SATELLITE_ROOT
+): void {
+  const p = satellitePaths(root);
+  mkdirSync(p.root, { mode: 0o700, recursive: true });
+  const db = openWritable(p.photoSyncDb, 30_000);
+  try {
+    db.run(PHOTO_SYNC_SCHEMA);
+    const put = db.query(
+      `insert into synced_photos (uuid, content_hash, at) values (?, ?, ?)
+       on conflict (uuid) do update set content_hash = excluded.content_hash, at = excluded.at`
+    );
+    const del = db.query("delete from synced_photos where uuid = ?");
+    db.transaction(() => {
+      for (const u of upserts) {
+        put.run(u.uuid, u.contentHash, u.at);
+      }
+      for (const uuid of removals) {
+        del.run(uuid);
+      }
+    })();
+  } finally {
+    db.close();
+  }
+}
+
+export type TokenCheckResult =
+  | { accessToken: string; state: "ok" }
+  | { state: "missing" | "reauth_required" | "revoked" | "transient" };
+
+/**
+ * Ensures a valid access token before any satellite upload.
+ * - Refreshes proactively when `now >= expiresAt - 60s` or when `forceRefresh` is true (after a 401).
+ * - Distinguishes confirmed `client_revoked` (purges tokens + spool) from `reauth_required` (lost/pruned refresh
+ *   grant on a still-paired client: preserves spool) and transient network/5xx failures (preserves spool).
+ */
+export type SatelliteFetch = (
+  input: string | URL | Request,
+  init?: RequestInit
+) => Promise<Response>;
+
+export async function ensureValidAccessToken({
+  fetchFn = fetch,
+  forceRefresh = false,
+  now = clock,
+  root = SATELLITE_ROOT,
+}: {
+  fetchFn?: SatelliteFetch;
+  forceRefresh?: boolean;
+  now?: () => Date;
+  root?: string;
+} = {}): Promise<TokenCheckResult> {
+  const cfg = readSatelliteConfig(root);
+  const tok = readSatelliteToken(root);
+  if (!(cfg && tok)) {
+    return { state: "missing" };
+  }
+  if (tok.status === "reauth_required") {
+    return { state: "reauth_required" };
+  }
+  const nowMs = now().getTime();
+  if (!forceRefresh && nowMs < tok.expiresAt - REFRESH_SKEW_MS) {
+    return { accessToken: tok.accessToken, state: "ok" };
+  }
+  const body = new URLSearchParams({
+    client_id: tok.clientId,
+    grant_type: "refresh_token",
+    refresh_token: tok.refreshToken,
+  });
+  let res: Response;
+  try {
+    res = await fetchFn(`${cfg.origin.replace(/\/$/, "")}/auth/oauth2/token`, {
+      body,
+      method: "POST",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch {
+    return { state: "transient" };
+  }
+  if (res.status >= 500 || res.status === 429) {
+    return { state: "transient" };
+  }
+  const parsedJson = RefreshTokenReply.safeParse(
+    await res.json().catch(() => null)
+  );
+  const json = parsedJson.success ? parsedJson.data : null;
+  if (!res.ok) {
+    if (
+      json?.error === "invalid_grant" &&
+      json.error_description === "reauth_required"
+    ) {
+      writeSatelliteToken({ ...tok, status: "reauth_required" }, root);
+      return { state: "reauth_required" };
+    }
+    if (json?.error === "invalid_grant" || json?.error === "invalid_client") {
+      purgeSatelliteAuthAndSpool(root);
+      return { state: "revoked" };
+    }
+    return { state: "transient" };
+  }
+  if (
+    typeof json?.access_token !== "string" ||
+    typeof json.refresh_token !== "string" ||
+    typeof json.expires_in !== "number"
+  ) {
+    return { state: "transient" };
+  }
+  const updated: SatelliteToken = {
+    accessToken: json.access_token,
+    clientId: tok.clientId,
+    expiresAt: nowMs + json.expires_in * 1000,
+    refreshToken: json.refresh_token,
+    status: "ok",
+  };
+  writeSatelliteToken(updated, root);
+  return { accessToken: updated.accessToken, state: "ok" };
+}

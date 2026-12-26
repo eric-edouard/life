@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { HOUR, iso } from "../../core/clock";
 import { isFileAbsent, unreadable } from "../../core/file-access";
 import { HOME } from "../../core/platform";
+import { settings } from "../../core/settings";
 import type { StoreShape } from "../../core/sqlite";
 import { openNativeStore } from "../../core/sqlite";
 import type { Photo, SourceEvent } from "../../records/source";
@@ -30,6 +31,14 @@ import {
   updateDescriptionIdentities,
   writeDescriptions,
 } from "./photos-descriptions";
+import type { SatellitePhotoItem } from "./satellite-photos";
+import {
+  hasSatellitePhotosStore,
+  readSatellitePhotoEvents,
+  readSatellitePhotoHolding,
+  readSatellitePhotoNewest,
+  readSatellitePhotoOffsets,
+} from "./satellite-photos";
 
 // His photos and videos from the Mac's Photos library, opened read-only. Never written, never copied: Photos keeps its own
 // history (Recently Deleted, iCloud), and no image, face or face print is read, only what Apple's analysis and he wrote
@@ -746,10 +755,139 @@ export function newestPhoto(library = LIBRARY): Newest {
   }
 }
 
-// His photo library, read in place from Photos' own store: Photos keeps its history, so nothing is copied.
+const isSatellitePhotos = () => settings().photos?.source === "satellite";
+
+/**
+ * Reads local `Photos.sqlite` + `descriptions` into strict `SatellitePhotoItem[]` payloads for a paired MacBook
+ * satellite to push to its primary Life host (zero raw images).
+ */
+export function readLocalSatellitePhotoItems(
+  since: Date,
+  {
+    contacts = [],
+    descriptions = DESCRIPTIONS,
+    library = LIBRARY,
+    prompt = PHOTO_DESCRIPTION_PROMPT,
+  }: {
+    contacts?: Contact[];
+    descriptions?: string;
+    library?: string;
+    prompt?: string;
+  } = {}
+): SatellitePhotoItem[] {
+  const from = toAppleS(since.getTime());
+  const db = openNativeStore(join(library, STORE), "photos", PHOTOS_READ_SHAPE);
+  try {
+    const rows = db
+      .query<Row, [number]>(
+        `select a.Z_PK as pk, a.ZUUID as uuid, a.ZCLOUDASSETGUID as cloudGuid, a.ZDATECREATED as date,
+                a.ZWIDTH as width, a.ZHEIGHT as height, a.ZKIND as kind, a.ZFAVORITE as favorite,
+                a.ZLATITUDE as lat, a.ZLONGITUDE as lon, m.ZTITLE as place,
+                x.ZTIMEZONENAME as zone, x.ZTIMEZONEOFFSET as offset, x.ZREVERSELOCATIONDATA as address,
+                x.ZORIGINALFILENAME as originalFilename, x.ZORIGINALFILESIZE as originalFileSize,
+                coalesce(d.ZLONGDESCRIPTION, x.ZTITLE) as caption
+           from ZASSET a
+           left join ZADDITIONALASSETATTRIBUTES x on x.ZASSET = a.Z_PK
+           left join ZASSETDESCRIPTION d on d.ZASSETATTRIBUTES = x.Z_PK
+           left join ZMOMENT m on m.Z_PK = a.ZMOMENT
+          where a.ZDATECREATED >= ? and ${SHOWN}
+          order by a.ZDATECREATED`
+      )
+      .all(from);
+    const faces = Map.groupBy(
+      db
+        .query<{ asset: number; person: number }, [number]>(
+          `select f.ZASSETFORFACE as asset, f.ZPERSONFORFACE as person
+             from ZDETECTEDFACE f join ZASSET a on a.Z_PK = f.ZASSETFORFACE
+            where f.ZPERSONFORFACE is not null and a.ZDATECREATED >= ? and ${SHOWN}`
+        )
+        .all(from),
+      (f) => f.asset
+    );
+    const persons = namedPersons(
+      db
+        .query<PersonRow, []>(
+          `select Z_PK as id, ZMERGETARGETPERSON as merged, coalesce(nullif(ZFULLNAME, ''), nullif(ZDISPLAYNAME, '')) as name,
+                  ZPERSONURI as uri, ZISMECONFIDENCE as confidence from ZPERSON`
+        )
+        .all(),
+      contacts
+    );
+    const analysis = analysisOf(
+      library,
+      rows.map((r) => r.uuid)
+    );
+    const identities = new Map(rows.map((r) => [r.uuid, photoIdentityOf(r)]));
+    const described = readDescriptions(
+      rows.map((r) => r.uuid),
+      descriptions,
+      identities,
+      prompt
+    );
+    return rows.map((r) => {
+      const { ocr = [], scenes = [] } = analysis.get(r.uuid) ?? {};
+      const pictured = [
+        ...new Map(
+          (faces.get(r.pk) ?? []).flatMap((f) => {
+            const p = persons.get(f.person);
+            return p ? [[p.id, p.who] as const] : [];
+          })
+        ).values(),
+      ];
+      const address = addressOf(r.address);
+      const id = identities.get(r.uuid);
+      const descText = described.get(r.uuid);
+      const hasCoords = r.lat !== NO_COORDINATE && r.lon !== NO_COORDINATE;
+      const offsetMinutes =
+        r.offset === null ? undefined : Math.round(r.offset / 60);
+      return {
+        ...(address !== "" ? { address } : {}),
+        at: fromAppleS(r.date).toISOString(),
+        ...(r.caption !== null && r.caption !== ""
+          ? { caption: r.caption }
+          : {}),
+        ...(id?.cloudGuid !== undefined ? { cloudGuid: id.cloudGuid } : {}),
+        ...(descText !== undefined
+          ? {
+              description: {
+                ...(id?.cloudGuid !== undefined
+                  ? { cloudGuid: id.cloudGuid }
+                  : {}),
+                ...(id?.fingerprint !== undefined
+                  ? { fingerprint: id.fingerprint }
+                  : {}),
+                model: "satellite",
+                prompt,
+                text: descText,
+              },
+            }
+          : {}),
+        favorite: Boolean(r.favorite),
+        ...(id?.fingerprint !== undefined
+          ? { fingerprint: id.fingerprint }
+          : {}),
+        hasOffset: hasCoords && offsetMinutes !== undefined,
+        isVideo: r.kind === VIDEO,
+        ...(hasCoords ? { lat: r.lat, lon: r.lon } : {}),
+        ocr,
+        ...(offsetMinutes === undefined ? {} : { offsetMinutes }),
+        pictured,
+        ...(r.place !== null && r.place !== "" ? { place: r.place } : {}),
+        scenes,
+        uuid: r.uuid,
+        ...(r.zone !== null && r.zone !== "" ? { zone: r.zone } : {}),
+      };
+    });
+  } finally {
+    db.close();
+  }
+}
+
+// His photo library, read in place from Photos' own store (or satellite-photos.sqlite when `photos.source === "satellite"`).
 export const photosSource: Descriptor = {
   hasPhoneHandles: true,
-  holding: readPhotoHolding,
+  holding: () =>
+    isSatellitePhotos() ? readSatellitePhotoHolding() : readPhotoHolding(),
   integration: {
     privacy:
       "The photos themselves never leave this computer: a local model describes them on the Mac, and only those descriptions go to the AI you chose.",
@@ -772,27 +910,39 @@ export const photosSource: Descriptor = {
   activity: { name: "your photos" },
   macOnly: true,
   missing: () =>
-    unreadable(
-      PHOTOS_DB,
-      "Life can’t read the Photos library in Pictures.",
-      "Life couldn’t find Photos Library.photoslibrary in Pictures."
-    ),
-  storeAbsent: () => isFileAbsent(PHOTOS_DB),
+    isSatellitePhotos()
+      ? undefined
+      : unreadable(
+          PHOTOS_DB,
+          "Life can’t read the Photos library in Pictures.",
+          "Life couldn’t find Photos Library.photoslibrary in Pictures."
+        ),
+  storeAbsent: () =>
+    isSatellitePhotos() ? !hasSatellitePhotosStore() : isFileAbsent(PHOTOS_DB),
   name: "photos",
-  newest: newestPhoto,
+  newest: () =>
+    isSatellitePhotos() ? readSatellitePhotoNewest() : newestPhoto(),
   photos: {
-    backfillFingerprints: backfillPhotoFingerprints,
+    backfillFingerprints: (...args) =>
+      isSatellitePhotos() ? 0 : backfillPhotoFingerprints(...args),
     descriptionPrompt: PHOTO_DESCRIPTION_PROMPT,
     descriptionsPath: DESCRIPTIONS,
     libraryDir: LIBRARY,
-    readSlips,
-    waiting: waitingPhotos,
+    readSatelliteItems: readLocalSatellitePhotoItems,
+    readSlips: (...args) => (isSatellitePhotos() ? [] : readSlips(...args)),
+    waiting: (...args) => (isSatellitePhotos() ? [] : waitingPhotos(...args)),
     writeDescriptions,
   },
-  read: readPhotos,
+  read: (since, before) =>
+    isSatellitePhotos()
+      ? readSatellitePhotoEvents(since, before)
+      : readPhotos(since, before),
   silentAfter: 7 * 24 * HOUR,
   zoneSamples: (since, before) =>
-    readPhotoOffsets(since, before).map((o) => ({
+    (isSatellitePhotos()
+      ? readSatellitePhotoOffsets(since, before)
+      : readPhotoOffsets(since, before)
+    ).map((o) => ({
       at: o.at,
       kind: "photos" as const,
       offset: o.offset,

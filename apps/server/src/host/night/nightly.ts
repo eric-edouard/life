@@ -58,6 +58,10 @@ import { hasQuota, isModelProviderReachable, quota } from "../../models/llm";
 import { installCodex } from "../../models/runtime-auth";
 import { notifyPluginEvent } from "../../plugins/loader";
 import type { LedgerEntry } from "../../records/ledger-entry";
+import {
+  clearDirtyPhotoDays,
+  readDirtyPhotoDays,
+} from "../../sources/photos/satellite-photos";
 import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/agent-service-health";
 import { readAgentSection } from "../agents/registered-agents";
@@ -484,6 +488,12 @@ export async function runNight(
     const archive = await archiveLine(since);
     steps.at = "commit";
     await commitMemory(["memory", "truth"], `Memory: ${day}`);
+    const coveredDirtyPhotos = readDirtyPhotoDays().filter(
+      (d) => d >= window.from && d <= window.to
+    );
+    if (coveredDirtyPhotos.length > 0) {
+      clearDirtyPhotoDays(coveredDirtyPhotos);
+    }
     for (const closedDay of closed) {
       void notifyPluginEvent({
         at: now.toISOString(),

@@ -161,7 +161,11 @@ const DESCRIBE_EVERY = 10 * MIN;
 /** On its own timer, one pass at a time, beside the loop and apart from the memory lock: the model runs for minutes (`describePhotos`). */
 async function describeNew() {
   const from = settings().describePhotos?.from;
-  if (!(from && readySources().some((s) => s.kind === "photos"))) {
+  if (
+    !from ||
+    settings().photos?.source === "satellite" ||
+    !readySources().some((s) => s.kind === "photos")
+  ) {
     return;
   }
   await describePhotos(from);

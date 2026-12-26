@@ -12,6 +12,11 @@ import type { Window } from "../../memory/time/zone-time";
 import type { Evidence } from "../../memory/units/gather";
 import { prepareHistoricalZones } from "../../memory/units/gather";
 import { llmFor, readMemoryLoginStamp } from "../../models/llm";
+import {
+  clearDirtyPhotoDays,
+  readDirtyPhotoDays,
+  SATELLITE_PHOTOS_DB,
+} from "../../sources/photos/satellite-photos";
 import { supervisedJob } from "../health/job-status";
 import { spendGuard } from "../health/spending";
 import type {
@@ -282,13 +287,106 @@ async function backfillLater(
  * reserve is reached or the month's amount is passed; each week holds the memory lock for itself. A failing week stops
  * the turn and fails its job (its status and log show it): the next one retries it.
  */
+const MAX_DIRTY_PHOTO_WEEKS_PER_TURN = 4;
+
+/**
+ * Reprocesses historical dirty satellite-photo days older than nightly's 7-day rolling window — covering BOTH
+ * completed backfill weeks (`<= state.to`) AND days after frozen `state.to` up to `backfillEndOf(today)`.
+ * Clears each dirty day only after its week commits durably.
+ */
+export async function reprocessDirtyPhotoDays(
+  now: Date,
+  state: BackfillState,
+  mayStart: (engine: Engine) => Promise<boolean | "unknown">,
+  steps: BackfillSteps = STEPS,
+  {
+    maxWeeks = MAX_DIRTY_PHOTO_WEEKS_PER_TURN,
+    photosDbPath = SATELLITE_PHOTOS_DB,
+  }: { maxWeeks?: number; photosDbPath?: string } = {}
+): Promise<boolean> {
+  const dirtyDays = readDirtyPhotoDays(photosDbPath);
+  if (dirtyDays.length === 0) {
+    return true;
+  }
+  const cutoff = backfillEndOf(localDate(now.toISOString()));
+  const historical = dirtyDays.filter((d) => d <= cutoff);
+  if (historical.length === 0) {
+    return true;
+  }
+  const minDay = historical[0];
+  const maxDay = historical.at(-1);
+  if (minDay === undefined || maxDay === undefined) {
+    return true;
+  }
+  const candidateWeeks = backfillWeeks(minDay, maxDay).filter((week) =>
+    historical.some((d) => d >= week.from && d <= week.to)
+  );
+  const targetWeeks = newestMonthFirst(candidateWeeks).slice(0, maxWeeks);
+  for (const week of targetWeeks) {
+    const engine = historyEngine();
+    const began = clock().getTime();
+    state.weeks = Object.fromEntries(
+      Object.entries(state.weeks).filter(([k]) => k !== week.from)
+    );
+    clearWeekFailure(state, week.from);
+    for (;;) {
+      const admission = await mayStart(engine);
+      if (admission === false) return false;
+      const result = await hasRunWeek(
+        week,
+        state,
+        undefined,
+        steps,
+        engine,
+        began
+      );
+      if (result === true) {
+        const covered = historical.filter(
+          (d) => d >= week.from && d <= week.to
+        );
+        clearDirtyPhotoDays(covered, photosDbPath);
+        break;
+      }
+      if (result !== "more") return false;
+      if (admission === "unknown") return false;
+    }
+  }
+  return true;
+}
+
 async function runBackfill(now: Date, steps: BackfillSteps = STEPS) {
   const from = settings().backfillFrom;
-  if (!from) {
+  const hasFrom = from !== undefined && from !== "";
+  const hasDirtyPhotos = readDirtyPhotoDays().length > 0;
+  if (!(hasFrom || hasDirtyPhotos)) {
     return;
   }
   const state = readBackfillState() ?? { weeks: {} };
   state.weeks ??= {};
+  const turnStartedAt = clock().getTime();
+  let admitted = false;
+  const mayStart = async (engine: Engine) => {
+    const inTime = () => clock().getTime() - turnStartedAt < TURN_MS;
+    if (!inTime() || historyEngine() !== engine) return false;
+    const admission = await steps.canStart(now, engine);
+    if (
+      !inTime() ||
+      historyEngine() !== engine ||
+      (admitted && admission === "unknown")
+    )
+      return false;
+    admitted = admission === true;
+    return admission;
+  };
+  if (hasDirtyPhotos) {
+    const dirtyOk = await reprocessDirtyPhotoDays(now, state, mayStart, steps);
+    if (!dirtyOk) {
+      return;
+    }
+  }
+  if (!hasFrom) {
+    return;
+  }
   const isNewPick = state.from !== from;
   if (isNewPick) {
     // A new pick keeps the weeks read; its range ends where the night's window starts today, and its matters are
@@ -312,21 +410,6 @@ async function runBackfill(now: Date, steps: BackfillSteps = STEPS) {
     return;
   }
   writeJson(BACKFILL_STATE, state);
-  const turnStartedAt = clock().getTime();
-  let admitted = false;
-  const mayStart = async (engine: Engine) => {
-    const inTime = () => clock().getTime() - turnStartedAt < TURN_MS;
-    if (!inTime() || historyEngine() !== engine) return false;
-    const admission = await steps.canStart(now, engine);
-    if (
-      !inTime() ||
-      historyEngine() !== engine ||
-      (admitted && admission === "unknown")
-    )
-      return false;
-    admitted = admission === true;
-    return admission;
-  };
   try {
     // Another run holds memory, or the turn is spent: this week and the rest wait for the next tick.
     if (await backfillRange(weeks, state, zones, mayStart, steps)) {

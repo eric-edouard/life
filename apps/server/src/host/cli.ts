@@ -8,7 +8,7 @@ import { clock, HOUR } from "../core/clock";
 import { drainReporting } from "../core/developer-reporting";
 import { ENGINE_CHOICES } from "../core/engine";
 import { ROLE_ASKERS } from "../core/life-names";
-import { log, tendHeap } from "../core/log";
+import { log, setLogDir, tendHeap } from "../core/log";
 import { errorOf, setLogProcess } from "../core/log-line";
 import { off } from "../core/outputs";
 import { loadSignInKeys, writeSecret } from "../core/secret";
@@ -79,6 +79,7 @@ import { buildMemoryCommand } from "./commands/memory-command";
 import { buildMoveCommand } from "./commands/move-command";
 import { buildPeerCommand } from "./commands/peer-command";
 import { buildPluginCommand } from "./commands/plugin-command";
+import { runSatelliteCli } from "./commands/satellite-command";
 import { buildSettingsCommand } from "./commands/settings-command";
 import { buildSignInCommand } from "./commands/sign-in-command";
 import { buildVoiceCommand, voiceCommand } from "./commands/voice-command";
@@ -118,6 +119,7 @@ import { appAnswer } from "./status/app-answer";
 import { lifeStatus } from "./status/life";
 import { isBeforeWriteBoundary } from "./updates/recovery-handshake";
 import { runStartupAdmission } from "./updates/startup-admission";
+import { SATELLITE_ROOT, satellitePaths } from "./watcher/satellite-store";
 import { superviseCommand } from "./windows/supervise";
 
 class OwnerWriteRefusedError extends Error {
@@ -210,24 +212,52 @@ function buildPairCommand(slot: ExitSlot): Command {
     cmd,
     "code [agent]",
     slot,
-    async (agent: string | undefined, opts: { link?: boolean }) => {
+    async (
+      agent: string | undefined,
+      opts: { link?: boolean; satellite?: boolean }
+    ) => {
       if (
         typeof agent === "string" &&
         agent.length > 0 &&
         ROLE_ASKERS.includes(agent)
       ) {
         console.error(
-          `bun life pair [--link] [<agent>]: ${ROLE_ASKERS.join(", ")} are roles, not agents`
+          `bun life pair [--link|--satellite] [<agent>]: ${ROLE_ASKERS.join(", ")} are roles, not agents`
         );
         return 2;
       }
-      if (typeof agent === "string" && agent.length > 0 && opts.link) {
+      if (opts.link === true && opts.satellite === true) {
+        process.stderr.write(
+          "bun life pair: --link and --satellite are mutually exclusive\n"
+        );
+        return 2;
+      }
+      if (
+        typeof agent === "string" &&
+        agent.length > 0 &&
+        (opts.link === true || opts.satellite === true)
+      ) {
         console.error(
-          `bun life pair: --link makes a phone link, and a phone link pairs no agent (${agent}); pair the phone alone, then the agent by its code`
+          `bun life pair: --link/--satellite cannot pair an agent (${agent})`
         );
         return 2;
       }
-      if (!opts.link) {
+      if (opts.satellite === true) {
+        const origin = connectorOrigin();
+        if (origin === undefined || origin === "") {
+          process.stderr.write(
+            "bun life pair --satellite requires a configured connector origin\n"
+          );
+          return 2;
+        }
+        const satelliteProof = randomBytes(32).toString("base64url");
+        const code = pair(undefined, undefined, undefined, satelliteProof);
+        process.stdout.write(
+          `bun life satellite pair ${origin} ${code} ${satelliteProof}\n`
+        );
+        return 0;
+      }
+      if (opts.link !== true) {
         console.log(pair(agent));
         return 0;
       }
@@ -250,7 +280,10 @@ function buildPairCommand(slot: ExitSlot): Command {
       );
       return 0;
     },
-    { cmd: { hidden: true, isDefault: true }, options: ["--link"] }
+    {
+      cmd: { hidden: true, isDefault: true },
+      options: ["--link", "--satellite"],
+    }
   );
   return addPairedAppsSubcommands(cmd, slot);
 }
@@ -884,6 +917,15 @@ const pluginHostReader: PluginHostReader = {
 export async function main(
   extra: readonly ExtraCommandBuilder[] = []
 ): Promise<void> {
+  // Pre-init short-circuit for parked-Mac satellite mode: runs BEFORE primary secrets, plugins, or Voice init.
+  if (process.argv[2] === "satellite") {
+    setLogDir(satellitePaths(SATELLITE_ROOT).logDir);
+    const code = await runSatelliteCli(process.argv.slice(3));
+    if (code !== 0) {
+      process.exit(code);
+    }
+    return;
+  }
   // The keys the sign-in command made, over the environment's copies: a newer sign-in is never shadowed by an older one.
   loadSignInKeys();
   registerPluginHostReader(pluginHostReader);

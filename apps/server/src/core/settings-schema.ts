@@ -425,14 +425,26 @@ export const Settings = z
      */
     updateChecks: z.boolean().optional(),
     /**
+     * Where Photos + local photo descriptions come from: `"local"` (absent, default: this computer's Photos library)
+     * or `"satellite"` (pushed from a paired secondary computer; skips local Photos access and local Qwen runs).
+     */
+    photos: z
+      .object({
+        source: z.enum(["local", "satellite"]).optional(),
+      })
+      .strict()
+      .optional(),
+    /**
      * The words of his computer's screen (`host/processes/remember-screen.ts`). `remembersWords`: off unless `true`, and off
      * no helper runs. `excludedApps`: the apps he leaves out, by bundle id or name, beside the ones Life always does
-     * (`sources/screen/screen-words.ts`).
+     * (`sources/screen/screen-words.ts`). `source`: `"local"` (absent, default) or `"satellite"` (pushed from a paired
+     * secondary computer; skips local `life-screen words` on this host).
      */
     screen: z
       .object({
         excludedApps: z.array(z.string().trim().min(1)).optional(),
         remembersWords: z.boolean().optional(),
+        source: z.enum(["local", "satellite"]).optional(),
       })
       .strict()
       .optional(),
