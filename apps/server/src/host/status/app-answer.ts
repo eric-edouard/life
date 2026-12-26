@@ -9,7 +9,7 @@ import { readStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { isBackupKeyUnsaved } from "../backups/backup";
-import { isMoveParked } from "../backups/move-lease";
+import { isMoveInProgress, isMoveParked } from "../backups/move-lease";
 import { HOMESERVER_YAML } from "../bridges/bridges";
 import {
   connectorAddressOf,
@@ -140,6 +140,7 @@ export function appAnswer() {
   const current = settings();
   const agentService = isOn("agentService");
   const moveParked = isMoveParked();
+  const moveSuppressed = moveParked || isMoveInProgress();
   const phonePaired = hasPairedPhone();
   const listensToCalls = current.voice?.listensToCalls === true;
   return {
@@ -171,7 +172,7 @@ export function appAnswer() {
     showTeachVoice: listensToCalls,
     started: isSetUp(),
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
-    supervised: moveParked
+    supervised: moveSuppressed
       ? []
       : supervisedOf({
           agentService,

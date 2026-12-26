@@ -21,11 +21,7 @@ import { SETTINGS } from "../../core/settings";
 import { ARCHIVE } from "../../sources/archive/archived";
 import { hostPlatform } from "../platform/host-platform";
 import type { VoicePaths } from "../processes/voice";
-import {
-  stopVoiceServer,
-  voicePathsHere,
-  voiceStart,
-} from "../processes/voice";
+import { voicePathsHere, voiceStart } from "../processes/voice";
 import { runVoiceRecordings } from "../processes/voice-recordings-export";
 import { isSetUp } from "../setup/init";
 import type {
@@ -37,11 +33,13 @@ import {
   findLatestCompleteSnapshot,
   locateExportRoot,
   MoveError,
+  quiesceHostWriters,
   repositoryPathOf,
   resolveResticBinary,
 } from "./move";
 import type { LeasePlatform } from "./move-lease";
 import {
+  clearMoveGate,
   clearParkedState,
   currentLeasePlatform,
   isOtherHostActive,
@@ -49,6 +47,7 @@ import {
   readOrCreateHostId,
   readParkedState,
   writeActiveHostLease,
+  writeMoveGate,
 } from "./move-lease";
 import type { MoveSwapHandle } from "./move-swap";
 import { beginMoveSwap } from "./move-swap";
@@ -117,21 +116,29 @@ async function importVoiceForMove(
   voiceRoot: string,
   voicePaths: VoicePaths,
   swap: MoveSwapHandle,
+  parked: boolean,
   deps: MoveDeps
 ): Promise<void> {
-  await (deps.stopVoice ? deps.stopVoice() : stopVoiceServer());
   await swap.parkVoice(voicePaths.support);
+  const replaceBootstrap = !parked;
   if (deps.voiceImport) {
-    await deps.voiceImport(voiceRoot);
+    await deps.voiceImport(voiceRoot, { replaceBootstrap });
+    swap.markVoiceImported();
     return;
   }
-  const imported = await runVoiceRecordings("import", voiceRoot, voicePaths);
+  const imported = await runVoiceRecordings(
+    "import",
+    voiceRoot,
+    voicePaths,
+    replaceBootstrap ? ["--replace-bootstrap"] : []
+  );
   if (imported.code !== 0) {
     throw new MoveError(
       "restore_failed",
       `Voice import failed: ${imported.stderr.trim() || imported.stdout.trim()}`
     );
   }
+  swap.markVoiceImported();
 }
 
 async function verifyRestoreAccess(
@@ -279,6 +286,7 @@ export async function restoreFromMove(
   let voiceRoot: string | undefined;
   let restoredAt = "";
 
+  writeMoveGate("restoring", machineDir);
   try {
     const lifeRoot = await unpackSnapshotToRoot(
       resticBin,
@@ -299,11 +307,18 @@ export async function restoreFromMove(
         )
       : undefined;
 
+    await quiesceHostWriters(deps);
     swap = await beginMoveSwap(install, Boolean(parked));
     const restoredLife = await (deps.restore ?? restore)(lifeRoot, install);
     restoredLifeFiles = restoredLife.files;
     if (voiceRoot !== undefined) {
-      await importVoiceForMove(voiceRoot, voicePaths, swap, deps);
+      await importVoiceForMove(
+        voiceRoot,
+        voicePaths,
+        swap,
+        Boolean(parked),
+        deps
+      );
     }
 
     restoredAt = commitRestoredHost({
@@ -325,6 +340,7 @@ export async function restoreFromMove(
     if (shouldDispose) {
       await swap?.dispose();
     }
+    clearMoveGate("restoring", machineDir);
     rmSync(restoreTmp, { force: true, recursive: true });
   }
 

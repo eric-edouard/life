@@ -2,7 +2,12 @@ import { describe, expect, it, spyOn, test } from "bun:test";
 
 import { readSettings, setSettings } from "../../core/settings";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { clearParkedState, writeParkedState } from "../backups/move-lease";
+import {
+  clearMoveGate,
+  clearParkedState,
+  writeMoveGate,
+  writeParkedState,
+} from "../backups/move-lease";
 import { hostPlatform } from "../platform/host-platform";
 import { appAnswer, readSupervisedVoice, setupCatalogOf } from "./app-answer";
 
@@ -188,6 +193,37 @@ test("connector-address-reaches-life-app: `life app` carries where an assistant 
     expect(appAnswer().connectorAddress).toBeNull();
   } finally {
     setSettings({ connector: connector ?? null });
+  }
+});
+
+test("move-preparing / move-restoring gates suppress supervised only while PID is alive and within 2 hours", () => {
+  try {
+    // Active PID + fresh timestamp suppresses supervised helpers.
+    writeMoveGate("restoring");
+    expect(appAnswer().supervised).toEqual([]);
+    clearMoveGate("restoring");
+
+    writeMoveGate("preparing");
+    expect(appAnswer().supervised).toEqual([]);
+    clearMoveGate("preparing");
+
+    // Dead PID (e.g. after SIGKILL) is ignored so helpers recover automatically.
+    writeMoveGate("restoring", undefined, {
+      pid: 2_147_483_640,
+      startedAt: new Date().toISOString(),
+    });
+    expect(appAnswer().supervised.length).toBeGreaterThan(0);
+    clearMoveGate("restoring");
+
+    // Expired (>2 hours old) gate is ignored even for a live PID.
+    writeMoveGate("preparing", undefined, {
+      pid: process.pid,
+      startedAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+    });
+    expect(appAnswer().supervised.length).toBeGreaterThan(0);
+  } finally {
+    clearMoveGate("preparing");
+    clearMoveGate("restoring");
   }
 });
 

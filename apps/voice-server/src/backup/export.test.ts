@@ -28,8 +28,12 @@ import { EMBEDDER_DIMENSIONS } from "@life/server/src/core/embedder";
 import { connect, countRows, holdArchive, migrateDb } from "@voice/db";
 import {
   appleHealth,
+  backupFiles,
+  changeLog,
   conversations,
+  events,
   people,
+  processingSwitches,
   quietRanges,
   speakerAssignments,
   timelineSpans,
@@ -639,5 +643,155 @@ describe("historical audio evidence", () => {
     } finally {
       restored.$client.close(true);
     }
+  });
+});
+
+describe("import --replace-bootstrap (fresh-install Move Life)", () => {
+  it("replaces a startup-bootstrap-only DB and empty daily audio/archive snapshot cleanly", async (): Promise<void> => {
+    const { folder, totals } = await exported();
+    const to = target();
+    await mkdir(join(to.audio, "archive"), { recursive: true });
+    await writeFile(
+      join(to.audio, "archive", "2026-12-26-deadbeef.sqlite"),
+      "empty-daily-snapshot"
+    );
+    const db = connect(to.db);
+    migrateDb(db);
+    db.insert(events)
+      .values({
+        at: new Date(1_700_000_000_000),
+        fields: {},
+        name: "server.boot",
+        source: "server",
+      })
+      .run();
+    db.insert(changeLog)
+      .values({ at: new Date(1_700_000_000_000), kind: "boot", ref: "self" })
+      .run();
+    db.insert(processingSwitches)
+      .values({
+        ai: true,
+        openAppAfterMinutes: 60,
+        transcription: true,
+        updatedAt: new Date(1_700_000_000_000),
+      })
+      .run();
+    db.insert(backupFiles)
+      .values({
+        bytes: 20,
+        createdAt: new Date(1_700_000_000_000),
+        key: "archive/2026-12-26-deadbeef.sqlite",
+        kind: "archive",
+        name: "2026-12-26",
+        sha256: "deadbeef",
+        sourceId: "server",
+      })
+      .run();
+    db.$client.close(true);
+
+    // Without --replace-bootstrap, standard import still refuses.
+    await expect(importArchive(folder, to.db, to.audio)).rejects.toThrow(
+      "holds an archive already"
+    );
+
+    // With --replace-bootstrap via CLI `runCommand`, replaces cleanly.
+    const lines: string[] = [];
+    const logSpy = spyOn(console, "log").mockImplementation((line: string) => {
+      lines.push(line);
+    });
+    try {
+      const code = await runCommand(
+        ["import", folder, "--replace-bootstrap"],
+        { AUDIO_DIR: to.audio, DATABASE_PATH: to.db },
+        ARCHIVE_COPY_WORKER_URL
+      );
+      expect(code).toBe(0);
+    } finally {
+      logSpy.mockRestore();
+    }
+    expect(JSON.parse(lines.at(-1) ?? "")).toMatchObject({
+      files: totals.files,
+      ok: true,
+    });
+    expect(
+      existsSync(join(to.audio, "archive", "2026-12-26-deadbeef.sqlite"))
+    ).toBe(false);
+    expect(existsSync(join(to.audio, "blocks", "s", "1-a.ogg"))).toBe(true);
+  });
+
+  it("refuses with OccupiedError when real owner data (apple_health, people, or pack backup_files) exists and leaves destination intact", async (): Promise<void> => {
+    const { folder } = await exported();
+
+    // Case 1: apple_health row + bootstrap tables + daily archive snapshot
+    const healthTarget = target();
+    await mkdir(join(healthTarget.audio, "archive"), { recursive: true });
+    await writeFile(
+      join(healthTarget.audio, "archive", "2026-12-26-keep.sqlite"),
+      "keep-me"
+    );
+    const hdb = connect(healthTarget.db);
+    migrateDb(hdb);
+    hdb
+      .insert(appleHealth)
+      .values({
+        endAt: new Date(2000),
+        id: randomUUID(),
+        kind: "sleep",
+        startAt: new Date(1000),
+      })
+      .run();
+    hdb.$client.close(true);
+
+    await expect(
+      importArchive(folder, healthTarget.db, healthTarget.audio, {
+        replaceBootstrap: true,
+      })
+    ).rejects.toThrow("apple_health");
+    expect(
+      await Bun.file(
+        join(healthTarget.audio, "archive", "2026-12-26-keep.sqlite")
+      ).text()
+    ).toBe("keep-me");
+    const hCheck = connect(healthTarget.db, { readonly: true });
+    expect(countRows(hCheck, appleHealth)).toBe(1);
+    hCheck.$client.close(true);
+
+    // Case 2: backup_files holding a real Pendant pack (`kind = 'pack'`) is refused too.
+    const packTarget = target();
+    await mkdir(dirname(packTarget.db), { recursive: true });
+    const pdb = connect(packTarget.db);
+    migrateDb(pdb);
+    pdb.$client.run(
+      "insert into backup_files (key, kind, source_id, name, sha256, bytes, created_at) values ('raw/p1/0001.pack', 'pack', 'p1', '0001', 'abc', 100, 1700000000000)"
+    );
+    pdb.$client.close(true);
+    await expect(
+      importArchive(folder, packTarget.db, packTarget.audio, {
+        replaceBootstrap: true,
+      })
+    ).rejects.toThrow("backup_files");
+
+    // Case 3: real audio file beside archive/ is refused and left untouched.
+    const audioTarget = target();
+    await mkdir(join(audioTarget.audio, "archive"), { recursive: true });
+    await mkdir(join(audioTarget.audio, "blocks", "s"), { recursive: true });
+    await writeFile(
+      join(audioTarget.audio, "archive", "2026-12-26-snap.sqlite"),
+      "snap"
+    );
+    await writeFile(
+      join(audioTarget.audio, "blocks", "s", "existing.ogg"),
+      "real-recording"
+    );
+    await expect(
+      importArchive(folder, audioTarget.db, audioTarget.audio, {
+        replaceBootstrap: true,
+      })
+    ).rejects.toThrow("holds audio already");
+    expect(
+      await Bun.file(
+        join(audioTarget.audio, "blocks", "s", "existing.ogg")
+      ).text()
+    ).toBe("real-recording");
   });
 });

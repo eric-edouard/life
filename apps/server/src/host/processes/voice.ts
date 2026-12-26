@@ -303,16 +303,40 @@ export function voiceServerLaunchOf(
   extraArgs: string[],
   env: Record<string, string>
 ): VoiceLaunch {
+  const binary = join(at.helpers, hostPlatformFor(windows).lifeExecutable);
   const bundleDir = join(at.resources, "voice-server");
+  const bundleEntry = join(bundleDir, "index.js");
+  // Dev checkout fallback (`bun life move prepare|restore`, `bun life voice export|import`):
+  // `dirname(process.execPath)` is Bun's bin dir, not `Contents/Helpers/life`.
+  if (
+    !IS_COMPILED_HELPER &&
+    at.helpers === dirname(process.execPath) &&
+    !(existsSync(binary) && existsSync(bundleEntry))
+  ) {
+    const devEntry = join(
+      LIFE_CODE_DIR,
+      "apps",
+      "voice-server",
+      "src",
+      "index.ts"
+    );
+    if (existsSync(devEntry)) {
+      return {
+        args: ["run", devEntry, ...extraArgs],
+        binary: process.execPath,
+        env: { ...env },
+      };
+    }
+  }
   return {
     args: [
       `--config=${join(bundleDir, "bunfig.toml")}`,
       "--no-env-file",
       "--no-install",
-      join(bundleDir, "index.js"),
+      bundleEntry,
       ...extraArgs,
     ],
-    binary: join(at.helpers, hostPlatformFor(windows).lifeExecutable),
+    binary,
     env: { ...env, BUN_BE_BUN: "1" },
   };
 }

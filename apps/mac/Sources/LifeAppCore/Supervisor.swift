@@ -298,14 +298,15 @@ public final class Supervisor {
                 }
                 if first || previous?.updateChecks != loaded.updateChecks { onUpdateChecks?(loaded.updateChecks) }
                 let changed = startHelpers(previous: previous)
-                if first || changed || previous?.settingsFingerprint != loaded.settingsFingerprint
+                let moveParkedChanged = (previous?.moveParked ?? false) != (loaded.moveParked ?? false)
+                if first || changed || moveParkedChanged || previous?.settingsFingerprint != loaded.settingsFingerprint
                     || (isVoiceStale && voiceRefresh == nil)
                 {
                     startVoiceRefresh()
                 }
                 if first { let hook = onFirstInfo; onFirstInfo = nil; hook?(loaded) }
                 readRetrySeconds = 1
-                scheduleRecovery(after: 60)
+                scheduleRecovery(after: loaded.moveParked == true ? 10 : 60)
             case .failure(let failure):
                 helperFailure = failure
                 UsageReporter.shared.recordNetworkState("host_unreachable")
@@ -543,7 +544,7 @@ public final class Supervisor {
             }
             if commands[name]?.process == nil && commands[name]?.retry == nil { keep(args) }
         }
-        if !info.started {
+        if !info.started || info.moveParked == true {
             timer?.invalidate(); timer = nil
         } else if timer == nil {
             tickIfDue()

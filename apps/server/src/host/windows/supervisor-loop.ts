@@ -3,6 +3,7 @@ import { reportToDeveloper } from "../../core/developer-reporting";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { isMoveInProgress } from "../backups/move-lease";
 import { runningImport } from "../integrations/unfinished-imports";
 import type { Child } from "../platform/children";
 import {
@@ -38,6 +39,8 @@ export interface SupervisorMachine {
   applyOpenAtLogin?: (on: boolean) => boolean | void;
   /** Effective launch fingerprints by child name (e.g. `"voice run server"`): a change restarts that child. */
   fingerprints?: () => Promise<Partial<Record<string, string>>>;
+  /** Whether a live move-preparing or move-restoring gate suppresses supervised helpers (defaults to `isMoveInProgress`). */
+  isMoveSuppressed?: () => boolean;
   /** Lifts any button or key a view of the screen left down (`letGoOfScreenOnWindows`); never throws. */
   letGoOfScreen: () => void;
   /** The tray's menu: the integrations now (`trayMenuOf`). */
@@ -253,8 +256,11 @@ export function supervisorOf(machine: SupervisorMachine) {
     }
     applyLogin(next.openAtLogin !== false);
     answer = next;
+    const moveSuppressed =
+      answer.moveParked === true ||
+      (machine.isMoveSuppressed?.() ?? isMoveInProgress());
     wanted = new Map(
-      (answer.started ? answer.supervised : [])
+      (answer.started && !moveSuppressed ? answer.supervised : [])
         .filter((args) => !held.has(nameOf(args)))
         .map((args) => [nameOf(args), args])
     );
@@ -317,7 +323,13 @@ export function supervisorOf(machine: SupervisorMachine) {
 
   /** The nightly's due run: one that still runs is left to finish (its own lock would refuse a second). */
   function nightlyNow() {
-    if (isQuitting || !answer.started || nightly !== null) {
+    if (
+      isQuitting ||
+      !answer.started ||
+      answer.moveParked === true ||
+      (machine.isMoveSuppressed?.() ?? isMoveInProgress()) ||
+      nightly !== null
+    ) {
       return;
     }
     const child = machine.start("memory nightly", ["memory", "nightly"]);

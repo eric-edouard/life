@@ -49,13 +49,14 @@ export function recordingsLineOf(verb: string, code: number, stdout: string) {
 export async function runVoiceRecordings(
   verb: "export" | "import",
   folder: string,
-  at = voicePathsHere()
+  at = voicePathsHere(),
+  extraArgs: string[] = []
 ) {
   mkdirSync(join(at.support, "audio"), { recursive: true });
   const launch = voiceServerLaunchOf(
     at,
     hostPlatform.windows,
-    [verb, folder],
+    [verb, folder, ...extraArgs],
     recordingsEnvOf(at.support)
   );
   return await exec([launch.binary, ...launch.args], {
