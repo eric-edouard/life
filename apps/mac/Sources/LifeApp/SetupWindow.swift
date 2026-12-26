@@ -283,6 +283,9 @@ extension SetupHost {
         return PermissionsSnapshot(states: states, isMacLocked: isLocked, mailNeverOpened: mailNeverOpened)
     }
 
+    @MainActor
+    private static var promptedPermissions: Set<PermissionID> = []
+
     /// Prompts for or opens System Settings for a single permission row from Life.app's own runtime.
     @MainActor
     private static func askMacPermission(_ id: PermissionID, currentState: PermissionState) async {
@@ -290,12 +293,20 @@ extension SetupHost {
         case .fullDiskAccess:
             if let url = id.settingsPaneURL { Browser.open(url) }
         case .screenRecording:
-            _ = CGRequestScreenCaptureAccess()
-            if let url = id.settingsPaneURL { Browser.open(url) }
+            let alreadyPrompted = !promptedPermissions.insert(.screenRecording).inserted
+            if alreadyPrompted || currentState == .denied {
+                if let url = id.settingsPaneURL { Browser.open(url) }
+            } else {
+                _ = CGRequestScreenCaptureAccess()
+            }
         case .accessibility:
-            let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-            _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
-            if let url = id.settingsPaneURL { Browser.open(url) }
+            let alreadyPrompted = !promptedPermissions.insert(.accessibility).inserted
+            if alreadyPrompted || currentState == .denied {
+                if let url = id.settingsPaneURL { Browser.open(url) }
+            } else {
+                let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+                _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+            }
         case .loginItems:
             if SMAppService.mainApp.status == .notRegistered {
                 do {
@@ -305,7 +316,9 @@ extension SetupHost {
                         .error("login item register failed: \(error.localizedDescription, privacy: .public)")
                 }
             }
-            SMAppService.openSystemSettingsLoginItems()
+            if SMAppService.mainApp.status != .enabled {
+                SMAppService.openSystemSettingsLoginItems()
+            }
         case .contacts, .calendars, .reminders, .photos, .microphone, .messages:
             if currentState == .denied {
                 if let url = id.settingsPaneURL { Browser.open(url) }

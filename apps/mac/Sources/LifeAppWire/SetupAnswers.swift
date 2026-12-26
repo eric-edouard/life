@@ -38,6 +38,8 @@ public struct SetupSettings: Decodable, Sendable {
     public struct Screen: Decodable, Sendable {
         /// Remember the screen, once he answered.
         public let remembersWords: Bool?
+        /// Where screen words are collected (`"local"` or `"satellite"`).
+        public let source: String?
     }
 
     public struct Voice: Decodable, Sendable {

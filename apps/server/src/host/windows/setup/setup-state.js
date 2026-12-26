@@ -244,11 +244,15 @@ export function hasMissingScreenPermission() {
      *   screenUnread: string,
      *   settings?: {
      *     host?: { screenOnPhone?: boolean },
-     *     screen?: { remembersWords?: boolean },
+     *     screen?: { remembersWords?: boolean, source?: "local" | "satellite" },
      *     voice?: { listensToCalls?: boolean },
      *   }
      * }} */ (/** @type {unknown} */ (S));
-  if (settings?.screen?.remembersWords === true && screenUnread !== "") {
+  if (
+    settings?.screen?.remembersWords === true &&
+    settings.screen.source !== "satellite" &&
+    screenUnread !== ""
+  ) {
     return true;
   }
   if (screenAccess === null) {
@@ -257,12 +261,6 @@ export function hasMissingScreenPermission() {
   if (
     settings?.voice?.listensToCalls === true &&
     screenAccess.microphone !== "done"
-  ) {
-    return true;
-  }
-  if (
-    settings?.host?.screenOnPhone === true &&
-    screenAccess.accessibility !== "done"
   ) {
     return true;
   }

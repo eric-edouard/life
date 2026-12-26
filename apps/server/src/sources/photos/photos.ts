@@ -892,7 +892,11 @@ export const photosSource: Descriptor = {
   integration: {
     privacy:
       "The photos themselves never leave this computer: a local model describes them on the Mac, and only those descriptions go to the AI you chose.",
-    requirements: [{ check: "full_disk_access", kind: "permission" }],
+    get requirements() {
+      return isSatellitePhotos()
+        ? []
+        : [{ check: "full_disk_access" as const, kind: "permission" as const }];
+    },
     value: {
       answer:
         "Nine photos from the coast: the beach, two dinners and the market.",

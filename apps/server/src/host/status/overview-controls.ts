@@ -323,6 +323,7 @@ export function computerControlsOf(r: ControlsRead): Control[] {
   const isOnPhone = now.host?.screenOnPhone === true;
   const hearsCalls = now.voice?.listensToCalls === true;
   const readsScreen = now.screen?.remembersWords === true;
+  const readsScreenLocally = readsScreen && now.screen?.source !== "satellite";
   return [
     ...sleepOf(r),
     switchOf({
@@ -355,7 +356,9 @@ export function computerControlsOf(r: ControlsRead): Control[] {
           }),
         ]),
     switchOf({
-      asks: "screen_recording",
+      ...(now.screen?.source === "satellite"
+        ? {}
+        : { asks: "screen_recording" as const }),
       confirm: {
         button: "Turn on",
         title: "Remember what’s on your screen?",
@@ -366,13 +369,13 @@ export function computerControlsOf(r: ControlsRead): Control[] {
       isOn: readsScreen,
       key: "screen.remembersWords",
       label: "Remember the screen",
-      ...(readsScreen && unreadLanguage !== undefined
+      ...(readsScreenLocally && unreadLanguage !== undefined
         ? {
             detail: `Needs text reading for ${unreadLanguage}`,
             fix: { does: page("computer_screen"), words: "Fix" },
           }
         : seen(
-            readsScreen,
+            readsScreenLocally,
             readsScreen && screenWindows !== undefined
               ? screenWindows === 0
                 ? "Nothing yet today"

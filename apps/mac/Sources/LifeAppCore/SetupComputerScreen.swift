@@ -89,31 +89,36 @@ extension Setup {
 
     func isOn(_ use: ScreenUse) -> Bool {
         switch use {
-        case .find: remembersWords == true
+        case .find: remembersWords == true && screenSource != "satellite"
         case .calls: listensToCalls == true
         case .phone: screenOnPhone == true
         }
     }
 
+    /// Screen uses collected locally on this Mac (excluding Screen Words when offloaded to a satellite).
+    private var localScreenUses: [ScreenUse] {
+        screenSource == "satellite" ? [.calls, .phone] : ScreenUse.allCases
+    }
+
     /// Whether any enabled screen use is missing its required OS permission on this Mac.
     var hasMissingScreenPermission: Bool {
         guard !screenAccess.isEmpty else { return false }
-        return ScreenUse.allCases.contains { isOn($0) && !$0.parts.allSatisfy(isAllowed) }
+        return localScreenUses.contains { isOn($0) && !$0.parts.allSatisfy(isAllowed) }
     }
 
     public func enterScreen() async {
         let returned = host.defaults.string(forKey: Self.keptScreenUse).flatMap(ScreenUse.init(rawValue:))
         await readScreenAccess()
         await readSettings(refreshVoice: false)
-        screenUses = (isScreenAlone || supervisor.info?.started == true) ? usesToFix : ScreenUse.allCases
+        screenUses = (isScreenAlone || supervisor.info?.started == true) ? usesToFix : localScreenUses
         show(returned.flatMap(screenUses.firstIndex(of:)) ?? 0)
         saidYesToUse = returned == screenUse
     }
 
     /// From his settings: the uses that are on and missing something, else those still off, else the last one, to look at.
     private var usesToFix: [ScreenUse] {
-        let missing = ScreenUse.allCases.filter { isOn($0) && !$0.parts.allSatisfy(isAllowed) }
-        let off = ScreenUse.allCases.filter { !isOn($0) }
+        let missing = localScreenUses.filter { isOn($0) && !$0.parts.allSatisfy(isAllowed) }
+        let off = localScreenUses.filter { !isOn($0) }
         return [missing, off].first { !$0.isEmpty } ?? [.phone]
     }
 

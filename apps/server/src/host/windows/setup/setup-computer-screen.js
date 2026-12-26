@@ -63,7 +63,10 @@ const USES = {
     without: ["The microphone is off for Life", "No calls are remembered"],
   },
   find: {
-    isOn: () => S.settings.screen?.remembersWords,
+    isOn: () =>
+      S.settings.screen?.source === "satellite"
+        ? false
+        : S.settings.screen?.remembersWords,
     key: "screen.remembersWords",
     lead: "Life remembers the words on your screen. Days later, just ask.",
     part: null,
@@ -76,14 +79,10 @@ const USES = {
     isOn: () => S.settings.host?.screenOnPhone,
     key: "host.screenOnPhone",
     lead: "When something needs you, see your screen on your phone and take care of it there.",
-    part: "accessibility",
+    part: null,
     privacy: "Only your phone can see your screen.",
     scene: () => REACH,
     title: "Use this computer from your phone",
-    without: [
-      "Control is off for Life",
-      "Your phone shows your screen, but can’t click or type",
-    ],
   },
 };
 /** @type {UseId[]} */
@@ -99,8 +98,11 @@ function refused() {
   const part = missingPart(shownUse());
   return part !== null && S.screenAsked.includes(part) ? part : null;
 }
-/** Windows has no text reading for his language yet, which only "Find anything you saw" needs. */
-const isUnread = () => shownUse() === "find" && S.screenUnread !== "";
+/** Windows has no text reading for his language yet, which only local "Find anything you saw" needs. */
+const isUnread = () =>
+  shownUse() === "find" &&
+  S.settings.screen?.source !== "satellite" &&
+  S.screenUnread !== "";
 /** His language's name, as the page says it ("fr-FR": "French"). */
 const languageName = () =>
   new Intl.DisplayNames(["en"], { type: "language" }).of(
@@ -313,26 +315,29 @@ export function createComputerScreen(ctx) {
     S.screenAdding = "";
     // Which uses it shows rests on whether Life is set up and what he answered before: read first, then chosen once.
     await Promise.all([refresh(), read()]);
+    /** @type {UseId[]} */
+    const localOrder =
+      S.settings.screen?.source === "satellite" ? ["calls", "phone"] : ORDER;
     /** @param {UseId} id */
     const isBroken = (id) =>
       USES[id].isOn() === true &&
       (missingPart(id) !== null || (id === "find" && S.screenUnread !== ""));
     const lists = [
-      ORDER.filter(isBroken),
-      ORDER.filter((id) => USES[id].isOn() !== true),
+      localOrder.filter(isBroken),
+      localOrder.filter((id) => USES[id].isOn() !== true),
       /** @type {UseId[]} */ (["phone"]),
     ];
     // From his settings (or after a Move Life restore): what is on and broken, else what is off, else the last one.
     const filterToBroken = isAlone() || started();
     S.screenUses = filterToBroken
-      ? (lists.find((ids) => ids.length > 0) ?? ORDER)
-      : ORDER;
+      ? (lists.find((ids) => ids.length > 0) ?? localOrder)
+      : localOrder;
     show(
       filterToBroken
         ? 0
         : Math.max(
             0,
-            ORDER.findIndex((id) => USES[id].isOn() === undefined)
+            localOrder.findIndex((id) => USES[id].isOn() === undefined)
           )
     );
   }
