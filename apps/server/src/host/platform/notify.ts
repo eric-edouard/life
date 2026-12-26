@@ -13,7 +13,8 @@ export function notifyArgs(
 ): string[] {
   if (options?.windows ?? WINDOWS) {
     const titleB64 = Buffer.from(title, "utf8").toString("base64");
-    const bodyB64 = Buffer.from(body, "utf8").toString("base64");
+    const safeBody = body.length > 0 ? body : title || " ";
+    const bodyB64 = Buffer.from(safeBody, "utf8").toString("base64");
     const script =
       "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; " +
       `$t = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${titleB64}')); ` +

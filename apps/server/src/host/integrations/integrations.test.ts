@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { forgetCached } from "../../core/cached";
 import { BUILTIN_ENGINES } from "../../core/engine";
 import { FLASH_MODEL } from "../../core/model-selection";
-import { WINDOWS } from "../../core/platform";
 import { SECRETS, writeSignInKey } from "../../core/secret";
 import { readSettings, setSettings } from "../../core/settings";
 import { readsOf } from "../../memory/runs/run";

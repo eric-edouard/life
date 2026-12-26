@@ -58,4 +58,12 @@ describe("notifyArgs", () => {
     );
     expect(decoded).toEqual([title, body]);
   });
+
+  test("Windows falls back to non-empty balloon text when body is empty", () => {
+    const script = notifyArgs("Life", "", { windows: true }).at(-1) ?? "";
+    const decoded = [...script.matchAll(B64_LITERAL)].map((m) =>
+      Buffer.from(m[1] ?? "", "base64").toString("utf8")
+    );
+    expect(decoded).toEqual(["Life", "Life"]);
+  });
 });
