@@ -48,7 +48,11 @@ import {
   isScreenLookExcluded,
   screenWords,
 } from "../processes/remember-screen";
-import { flushScreenSpoolOnce, syncPhotosPass } from "./satellite-runner";
+import {
+  flushScreenSpoolOnce,
+  keepSatelliteScreenLook,
+  syncPhotosPass,
+} from "./satellite-runner";
 import type { SatelliteFetch } from "./satellite-store";
 import {
   appendScreenSpool,
@@ -1825,5 +1829,20 @@ if (out !== "ok") throw new Error("expected ok");
       })
     ).toBe("empty");
     expect(hostBRaceCalls).toBe(0);
+
+    // 9. Capture callback bound to host A must NEVER tag A's capture as host B if pairing switches before spooling.
+    const keptAfterSwitch = keepSatelliteScreenLook(
+      {
+        app: "com.apple.Notes",
+        appName: "Notes",
+        lines: ["A-only fixture"],
+        title: "Notes",
+      },
+      [],
+      { clientId: "c-a", origin: hostA },
+      { root: rRenameRace }
+    );
+    expect(keptAfterSwitch).toBe(false);
+    expect(readScreenSpool(rRenameRace, hostB)).toEqual([]);
   });
 });

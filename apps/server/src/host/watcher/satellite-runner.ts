@@ -633,6 +633,40 @@ export async function syncPhotosPass(
   return { removed, state: "ok", upserted };
 }
 
+/**
+ * Spools one captured screen look bound strictly to the pairing `{ clientId, origin }` that supplied
+ * `remoteScreenEnabled` and `leftOut` exclusions. Never re-reads a different host's origin.
+ */
+export function keepSatelliteScreenLook(
+  look: Parameters<typeof isScreenLookExcluded>[0],
+  leftOut: readonly string[],
+  expected: { clientId: string; origin: string },
+  {
+    now = clock,
+    root = SATELLITE_ROOT,
+  }: { now?: () => Date; root?: string } = {}
+): boolean {
+  if (
+    checkPairingIdentity(expected, root, "screenWords") !== "ok" ||
+    readSatelliteToken(root)?.status !== "ok" ||
+    isScreenLookExcluded(look, leftOut)
+  ) {
+    return false;
+  }
+  appendScreenSpool(
+    {
+      app: look.app,
+      appName: look.appName,
+      at: now().toISOString(),
+      lines: look.lines,
+      origin: expected.origin,
+      title: look.title,
+    },
+    root
+  );
+  return true;
+}
+
 /** Long-running satellite daemon loop (for `bun life satellite run` / LaunchAgent). */
 export async function runSatelliteLoop(
   signal: AbortSignal,
@@ -646,41 +680,46 @@ export async function runSatelliteLoop(
   const nowOf = opts.now ?? clock;
   let remoteScreenEnabled = false;
   let excludedApps: string[] = [];
-  let activePairingKey = "";
+  let activePairing: { clientId: string; origin: string } | undefined;
   let backoffMs = FLUSH_BASE_MS;
 
-  const pairingKeyNow = () => {
+  const pairingNow = (): { clientId: string; origin: string } | undefined => {
     const c = readSatelliteConfig(root);
     const t = readSatelliteToken(root);
     if (!c || !t || (t.origin !== undefined && t.origin !== c.origin)) {
-      return "";
+      return undefined;
     }
-    return `${c.origin}|${t.clientId}`;
+    return { clientId: t.clientId, origin: c.origin };
   };
 
+  const samePairing = (
+    a: { clientId: string; origin: string } | undefined,
+    b: { clientId: string; origin: string } | undefined
+  ) => a?.origin === b?.origin && a?.clientId === b?.clientId;
+
   const resetIfPairingChanged = () => {
-    const key = pairingKeyNow();
-    if (key !== activePairingKey) {
+    const current = pairingNow();
+    if (!samePairing(current, activePairing)) {
       remoteScreenEnabled = false;
       excludedApps = [];
-      activePairingKey = key;
+      activePairing = current;
     }
   };
 
   const refreshConfig = async () => {
     resetIfPairingChanged();
-    const keyBefore = activePairingKey;
+    const pairingBefore = activePairing;
     const res = await fetchSatelliteConfig(opts);
     if (
       res.state === "ok" &&
-      pairingKeyNow() === keyBefore &&
-      keyBefore !== ""
+      pairingBefore !== undefined &&
+      samePairing(pairingNow(), pairingBefore)
     ) {
       remoteScreenEnabled = res.config.screen.enabled;
       excludedApps = res.config.screen.excludedApps;
       return "ok" as const;
     }
-    if (pairingKeyNow() !== keyBefore) {
+    if (!samePairing(pairingNow(), pairingBefore)) {
       resetIfPairingChanged();
     }
     return res.state;
@@ -691,7 +730,7 @@ export async function runSatelliteLoop(
   const isScreenActiveNow = () => {
     resetIfPairingChanged();
     return (
-      activePairingKey !== "" &&
+      activePairing !== undefined &&
       remoteScreenEnabled &&
       readSatelliteConfig(root)?.collectors.screenWords === true &&
       readSatelliteToken(root)?.status === "ok"
@@ -703,24 +742,13 @@ export async function runSatelliteLoop(
     isOn: isScreenActiveNow,
     isPaused: () => false,
     keep: (look, leftOut) => {
-      if (!isScreenActiveNow() || isScreenLookExcluded(look, leftOut)) {
+      if (!isScreenActiveNow() || activePairing === undefined) {
         return;
       }
-      const origin = readSatelliteConfig(root)?.origin;
-      if (origin === undefined) {
-        return;
-      }
-      appendScreenSpool(
-        {
-          app: look.app,
-          appName: look.appName,
-          at: nowOf().toISOString(),
-          lines: look.lines,
-          origin,
-          title: look.title,
-        },
-        root
-      );
+      keepSatelliteScreenLook(look, leftOut, activePairing, {
+        now: nowOf,
+        root,
+      });
     },
     recordStatus: false,
   });
