@@ -476,7 +476,7 @@ export async function withVoiceGuesses<I extends NamingQueueItem>(
   namesOf: (
     ids: readonly string[]
   ) => Promise<Record<string, string>> = readVoiceNames,
-  people?: Pick<People, "names" | "refOf">
+  people?: Pick<People, "names" | "refOf"> & Partial<Pick<People, "resolve">>
 ) {
   const jobs = [...new Set(items.flatMap((i) => i.voices.map((v) => v.jobId)))];
   const wantedVoices = new Set(
@@ -509,9 +509,20 @@ export async function withVoiceGuesses<I extends NamingQueueItem>(
     const voiceKeys = [
       ...new Set(i.voices.map((v) => voiceKey(v.jobId, v.speakerLabel))),
     ];
+    const resolvedSound =
+      people?.resolve && i.isLikely && i.personId !== null && i.personId !== ""
+        ? voicePersonOf(people.resolve, i.personId, names[i.personId])
+        : null;
+    const soundRef =
+      resolvedSound !== null &&
+      resolvedSound !== "" &&
+      (resolvedSound === OWNER || people?.names.has(resolvedSound) === true)
+        ? resolvedSound
+        : null;
     const consensus = voiceGroupConsensusOf(
       voiceKeys.flatMap((k) => byVoice.get(k) ?? []),
-      i.voices
+      i.voices,
+      soundRef
     );
     return {
       ...i,

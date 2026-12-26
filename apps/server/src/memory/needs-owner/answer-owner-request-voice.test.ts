@@ -445,3 +445,95 @@ test("ambiguous owner first name or duplicate directory alias never silently ass
     send.mockRestore();
   }
 });
+
+test("answering a voice same_person duplicate-profile card sends same_person or different_people to the voice server (#266)", async () => {
+  const DUP_ID = "00000000-0000-4000-8000-000000000009";
+  const base = await readPeopleModule.readPeople();
+  const sameItem: NamingQueueItem = {
+    clips: [],
+    conversations: 0,
+    evidence: [],
+    id: `same-person:${DANA_ID}:${DUP_ID}`,
+    isLikely: true,
+    kind: "same_person",
+    likely: [DANA_ID, DUP_ID],
+    name: "Dana Copy",
+    personId: DANA_ID,
+    voices: [],
+    words: 0,
+  };
+  const sameCard: RequestForOwner = {
+    ...NO_SAID,
+    about: ["Dana", "Dana Copy"],
+    asker: "life",
+    at: null,
+    cardVersion: VER,
+    clips: [],
+    confirm: [],
+    context:
+      "Their voices sound very similar; merging combines their voice profiles.",
+    deadline: null,
+    draft: null,
+    goal: null,
+    group: "same person",
+    kind: "voice",
+    lifeLinks: [],
+    likelyPeople: [],
+    links: [],
+    matter: null,
+    notSent: null,
+    onMatters: [],
+    onSilence: null,
+    options: [...LIFE_OWNER_REQUESTS["same person"].options],
+    question: "Are Dana and Dana Copy the same person?",
+    ref: `voice:same-person:${DANA_ID}:${DUP_ID}`,
+    ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+    since: null,
+    subject: "person:dana",
+    title: LIFE_OWNER_REQUESTS["same person"].title,
+  };
+  const queue = spyOn(speakers, "readNamingQueueNow").mockResolvedValue([
+    sameItem,
+  ]);
+  const names = spyOn(speakers, "readVoiceNames").mockResolvedValue({
+    [DANA_ID]: "Dana",
+    [DUP_ID]: "Dana Copy",
+  });
+  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
+    peopleWith(base, () => "Dana", resolveDana)
+  );
+  const send = spyOn(speakers, "answerNamingQueue").mockResolvedValue({
+    personId: DANA_ID,
+  });
+  try {
+    await answerRequest(sameCard, { options: ["same-person"] });
+    expect(send.mock.calls).toEqual([
+      [
+        [],
+        {
+          fromPersonId: DUP_ID,
+          intoPersonId: DANA_ID,
+          kind: "same_person",
+        },
+      ],
+    ]);
+
+    send.mockClear();
+    await answerRequest(sameCard, { options: ["not-this-person"] });
+    expect(send.mock.calls).toEqual([
+      [
+        [],
+        {
+          fromPersonId: DUP_ID,
+          intoPersonId: DANA_ID,
+          kind: "different_people",
+        },
+      ],
+    ]);
+  } finally {
+    queue.mockRestore();
+    names.mockRestore();
+    people.mockRestore();
+    send.mockRestore();
+  }
+});

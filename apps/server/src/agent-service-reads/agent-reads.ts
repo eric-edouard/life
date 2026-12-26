@@ -146,6 +146,24 @@ export const isSourceToldTo = (
     )
     .get(assignment, ref, refKeyOf(ref)) !== null;
 
+/**
+ * Whether assignment `assignment` already has an active (queued, unconsumed, undropped) `matter.woke` event
+ * for the same message or turn `ref`. Used by `routeArrivalNews` so a queued watch wake is not duplicated
+ * by a second `news` row before handoff (shifting the settle window); `readStandingNews` still relies on
+ * `isSourceToldTo` alone so an un-admitted watch wake never masks a `direct` standing ask.
+ */
+export const isSourceQueuedFor = (
+  db: Database,
+  assignment: string,
+  ref: string
+): boolean =>
+  db
+    .query<{ ok: number }, [string, string, string]>(
+      `select 1 as ok from event e where e.assignment_id = ? and e.name = 'matter.woke' and json_extract(e.payload, '$.source.sourceRef') in (?, ?)
+       and e.consumed_at is null and e.dropped_at is null limit 1`
+    )
+    .get(assignment, ref, refKeyOf(ref)) !== null;
+
 /** How many of agent `id`'s last turns failed in a row (3 at most: `agentHealthOf`'s broken). */
 export const failedInARowOf = (db: Database, id: string) => {
   const outcomes = db

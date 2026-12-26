@@ -79,6 +79,7 @@
     "matters/convert-instructions-v2.ts",
     "matters/held-matters.ts",
     "matters/instructions.ts",
+    "matters/matter-asleep.ts",
     "matters/matter-controls.ts",
     "matters/matter-delivery.ts",
     "matters/matter-direct.ts",

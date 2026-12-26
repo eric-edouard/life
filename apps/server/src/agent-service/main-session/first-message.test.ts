@@ -848,3 +848,41 @@ test("life-first-message-voices: allows life:voices in message and blocks tell f
   );
   expect(tellOnlyVoices.tell).toBeNull();
 });
+
+test("life-first-message-asleep: date-only step due on the same day as wait until stays asleep via shared asleepUntilOf", async () => {
+  const open = stored;
+  try {
+    const sameDayNow = new Date("2026-12-25T09:00:00.000Z");
+    const until = "2026-12-25T14:00:00.000Z";
+    stored = open.map((m) =>
+      m.id === BOAT
+        ? matterNowFixture({
+            id: BOAT,
+            nextStep: {
+              kind: "wait_event",
+              text: "Wait for yard",
+              waitsOn: "the yard",
+            },
+            steps: [
+              {
+                due: "2026-12-25",
+                kind: "to_do",
+                ref: "obs_0000000000a1",
+                text: "Check yard quote",
+              },
+            ],
+            watch: { ends: false, expects: "yard reply", triggers: [], until },
+          })
+        : m
+    );
+    await prepareFirstMessage(sameDayNow, true);
+    const matters = z
+      .array(z.object({ asleepUntil: z.string().optional(), ref: z.string() }))
+      .parse(shownInput().matters);
+    expect(matters.find((m) => m.ref === BOAT)?.asleepUntil).toBe(
+      localTime(until)
+    );
+  } finally {
+    stored = open;
+  }
+});

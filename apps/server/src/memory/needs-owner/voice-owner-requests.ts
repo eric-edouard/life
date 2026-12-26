@@ -266,6 +266,125 @@ const voiceQuestionOf = (
   return known === OWNER ? "Is this you?" : `Is this ${who}?`;
 };
 
+const VOICE_SAME_PERSON_REF = /^voice:same-person:([^:]+):([^:]+)$/;
+
+/** Ref for an acoustic duplicate-profile (`same_person`) voice card, bound to both voice person ids. */
+export const voiceSamePersonRefOf = (
+  intoPersonId: string,
+  fromPersonId: string
+) => `voice:same-person:${intoPersonId}:${fromPersonId}`;
+
+/** Parses a `voice:same-person:<intoPersonId>:<fromPersonId>` ref; returns null for other refs. */
+export const parseVoiceSamePersonRef = (
+  ref: string
+): { fromPersonId: string; intoPersonId: string } | null => {
+  const match = VOICE_SAME_PERSON_REF.exec(ref);
+  const intoPersonId = match?.[1];
+  const fromPersonId = match?.[2];
+  return intoPersonId !== undefined &&
+    intoPersonId !== "" &&
+    fromPersonId !== undefined &&
+    fromPersonId !== ""
+    ? { fromPersonId, intoPersonId }
+    : null;
+};
+
+/** Whether `ref` identifies an acoustic duplicate-profile voice card. */
+export const isVoiceSamePersonRef = (ref: string): boolean =>
+  VOICE_SAME_PERSON_REF.test(ref);
+
+/** Pair ids of a `same_person` queue item (`personId` + the other id in `likely`). */
+export const voiceSamePersonIdsOf = (
+  item: Pick<NamingQueueItem, "kind" | "likely" | "personId">
+): { fromPersonId: string; intoPersonId: string } | null => {
+  if (
+    item.kind !== "same_person" ||
+    item.personId === null ||
+    item.personId === ""
+  ) {
+    return null;
+  }
+  const fromPersonId = item.likely.find((id) => id !== item.personId);
+  return fromPersonId !== undefined && fromPersonId !== ""
+    ? { fromPersonId, intoPersonId: item.personId }
+    : null;
+};
+
+const samePersonVoiceCardOf = (
+  people: Pick<People, "nameOf" | "names" | "partyOf" | "refOf" | "resolve">,
+  item: GuessedQueueItem
+) => {
+  const ids = voiceSamePersonIdsOf(item);
+  if (!ids) {
+    return null;
+  }
+  const { fromPersonId, intoPersonId } = ids;
+  const intoRef = voicePersonOf(
+    people.resolve,
+    intoPersonId,
+    item.names?.[intoPersonId]
+  );
+  const fromRef = voicePersonOf(
+    people.resolve,
+    fromPersonId,
+    item.names?.[fromPersonId] ?? item.name ?? undefined
+  );
+  const labelOf = (ref: string | null, fallback: string) =>
+    ref === OWNER
+      ? "you"
+      : ref !== null && ref !== ""
+        ? people.nameOf(ref)
+        : fallback;
+  const intoName = labelOf(
+    intoRef,
+    item.names?.[intoPersonId] ?? "this person"
+  );
+  const fromName = labelOf(
+    fromRef,
+    item.names?.[fromPersonId] ?? item.name ?? "this voice"
+  );
+  const question =
+    intoName === "you"
+      ? `Is ${fromName} also you?`
+      : fromName === "you"
+        ? `Is ${intoName} also you?`
+        : `Are ${intoName} and ${fromName} the same person?`;
+  const likelyPeople = [intoRef, fromRef]
+    .filter((ref): ref is string => ref !== null && ref !== "")
+    .filter((ref, idx, all) => all.indexOf(ref) === idx)
+    .map(people.partyOf);
+  const check: Omit<
+    RequestForOwner,
+    "cardVersion" | "confirm" | "lifeLinks" | "matter"
+  > = {
+    about: [intoName, fromName].filter((n) => n !== "you"),
+    asker: LIFE_ASKER,
+    at: null,
+    clips: [],
+    context:
+      "Their voices sound very similar; merging combines their voice profiles.",
+    deadline: null,
+    draft: null,
+    goal: null,
+    group: "same person",
+    kind: "voice",
+    likelyPeople,
+    links: [],
+    notSent: null,
+    onMatters: [],
+    onSilence: null,
+    options: [...LIFE_OWNER_REQUESTS["same person"].options],
+    question,
+    ref: voiceSamePersonRefOf(intoPersonId, fromPersonId),
+    ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+    said: null,
+    since: null,
+    subject: intoRef,
+    title: LIFE_OWNER_REQUESTS["same person"].title,
+  };
+  return { check, day: "", quote: undefined };
+};
+
 /** Every voice the voice server asks him to name, none left out but those he called several people (not asked in v1: one answer would give them all to one). */
 export const voiceConfirmationsOf = (
   people: Pick<People, "nameOf" | "names" | "partyOf" | "refOf" | "resolve">,
@@ -273,8 +392,12 @@ export const voiceConfirmationsOf = (
 ) => {
   const shown = shownClipsForQueueOf(undefined, people);
   return voices
-    .filter((item) => item.kind !== "several" && item.kind !== "same_person")
-    .map((item) => {
+    .filter((item) => item.kind !== "several")
+    .flatMap((item) => {
+      if (item.kind === "same_person") {
+        const card = samePersonVoiceCardOf(people, item);
+        return card ? [card] : [];
+      }
       const { clips, evidence } = shown(item);
       const known = voiceSuggestionOf(people, item);
       // Put Life's suggestion (`known`) first so `likelyPeople[0]` always matches `subject` when "is-them" is offered.
@@ -291,9 +414,8 @@ export const voiceConfirmationsOf = (
       const [first] = evidence;
       const who = known !== null && known !== "" ? people.nameOf(known) : null;
       const hasWho = who !== null && who !== "";
-      // Sure it is TV or a stranger only when no one he knows is among the people it may be.
-      const soundsLike =
-        likely.length > 0 ? undefined : soundsLikeOf(people, item, who);
+      // `item.likely` is an unthresholded picker order (`rankedOf`), never a match threshold; `soundsLikeOf` checks `who` and strong acoustic `isLikely`.
+      const soundsLike = soundsLikeOf(people, item, who);
       // "Yes" only when a suggestion is in use; "Different people" only when the card spans multiple clips or recordings;
       // what it sounds like first when Life hears TV or a stranger, so the phone fills that answer.
       const hasMultipleClips = clips.length > 1 || item.voices.length > 1;
@@ -353,16 +475,18 @@ export const voiceConfirmationsOf = (
         text: first.text,
         where: `a recorded conversation, ${first.at !== null && first.at !== "" ? plain(localDate(first.at)) : "date unknown"}`,
       };
-      return {
-        check,
-        day: item.clips.reduce(
-          (m, k) =>
-            k.at !== null && k.at !== "" && localDate(k.at) > m
-              ? localDate(k.at)
-              : m,
-          ""
-        ),
-        quote,
-      };
+      return [
+        {
+          check,
+          day: item.clips.reduce(
+            (m, k) =>
+              k.at !== null && k.at !== "" && localDate(k.at) > m
+                ? localDate(k.at)
+                : m,
+            ""
+          ),
+          quote,
+        },
+      ];
     });
 };

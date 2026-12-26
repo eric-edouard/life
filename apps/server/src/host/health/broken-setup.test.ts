@@ -11,6 +11,7 @@ import { turnedOffSetupOf } from "../integrations/integrations";
 import {
   aiCheckOf,
   backupCheckOf,
+  bridgesDownOf,
   googleCheckOf,
   lookForBrokenSetup,
 } from "../status/look-for-broken-setup";
@@ -310,11 +311,104 @@ test("turned-off-setup: a source he switched off is named, so the line leaves wi
   try {
     const off = turnedOffSetupOf();
     expect(off).toContain("fix:signed-out/telegram");
+    expect(off).toContain("fix:broken/source/telegram");
     expect(off).toContain("fix:broken/voice");
     expect(off).not.toContain("fix:signed-out/whatsapp");
+    expect(off).not.toContain("fix:broken/source/whatsapp");
   } finally {
     setSettings({ sources });
   }
+});
+
+test("downed messaging bridges are detected on the 5-min look, surface in readBroken, push after REPAIR_MS, and never duplicate signedOut or red cards", async () => {
+  const checks = new Map([
+    [
+      "whatsapp",
+      {
+        isAdded: true as const,
+        ok: false,
+        text: "whatsapp bridge not answering",
+      },
+    ],
+    [
+      "telegram",
+      {
+        isAdded: true as const,
+        needsSignIn: true as const,
+        ok: false,
+        text: "not signed in",
+      },
+    ],
+    [
+      "instagram",
+      {
+        isAdded: true as const,
+        needsKeys: true as const,
+        ok: false,
+        text: "needs your app keys",
+      },
+    ],
+    [
+      "line",
+      {
+        isAdded: true as const,
+        ok: true,
+        signedIn: true,
+        text: "bridge running",
+      },
+    ],
+  ]);
+  const nets = [
+    { label: "WhatsApp", name: "whatsapp" },
+    { label: "Telegram", name: "telegram" },
+    { label: "Instagram", name: "instagram" },
+    { label: "LINE", name: "line" },
+  ];
+  expect(bridgesDownOf(checks, [], nets, () => true)).toEqual([
+    { label: "WhatsApp", name: "whatsapp" },
+  ]);
+  // Already in signedOut -> not duplicated as bridgesDown.
+  expect(
+    bridgesDownOf(checks, [{ name: "whatsapp" }], nets, () => true)
+  ).toEqual([]);
+  // Turned off source -> ignored.
+  expect(bridgesDownOf(checks, [], nets, (n) => n.name !== "whatsapp")).toEqual(
+    []
+  );
+
+  const pushed: string[] = [];
+  const down = { bridgesDown: [{ label: "WhatsApp", name: "whatsapp" }] };
+  await looks(down, 0, 5, { pushed });
+  expect([pushed, readBroken(at)]).toEqual([[], []]);
+  await looks(down, 10, 20, { pushed });
+  expect(pushed).toEqual(["fix:broken/source/whatsapp"]);
+  expect(readBroken(at)).toEqual([
+    {
+      line: "Its messages don’t reach Life.",
+      ref: "fix:broken/source/whatsapp",
+      title: "WhatsApp stopped answering",
+    },
+  ]);
+
+  // Confirmed nightly red card for the same bridge does not duplicate in readBroken.
+  const redAt = join(dir, "red-bridge-dedup.json");
+  const waRed = {
+    group: "sources" as const,
+    headline: "WhatsApp bridge stopped answering",
+    id: "whatsapp",
+    name: "WhatsApp",
+    tone: "bad" as const,
+    word: "stopped",
+  };
+  recordRedCards([waRed], NOW, redAt, 0);
+  expect(readBroken(at, redAt).map((b) => b.ref)).toEqual([
+    "fix:broken/source/whatsapp",
+  ]);
+  rmSync(redAt, { force: true });
+
+  // Recovers when the bridge comes back up.
+  await looks({}, 25, 25, { pushed });
+  expect(readBroken(at)).toEqual([]);
 });
 
 test("debouncedRedCards suppresses single-tick transient bursts and surfaces sustained broken sources in-app (#2269)", () => {

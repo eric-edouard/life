@@ -82,7 +82,7 @@ interface Voice {
 }
 
 // One conversation's unnamed voices, each with the turns it traded with the owner: a turn
-// right before or after one of the owner's, in the same job.
+// right before or after one of the owner's, across recording boundaries within the same conversation.
 function voicesOf(
   conversationId: string,
   turns: LoadedTurn[],
@@ -108,7 +108,7 @@ function voicesOf(
       voice.seconds += t.endSeconds - t.startSeconds;
       voice.words.set(turnKey(t.ref.jobId, t.ref.turnIndex), t.words.length);
       voice.exchanges += [turns[i - 1], turns[i + 1]].filter(
-        (o) => o?.ref.jobId === t.ref.jobId && o.person?.id === ownerId
+        (o) => o?.person?.id === ownerId
       ).length;
       voices.set(k, voice);
     }

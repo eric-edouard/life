@@ -13,7 +13,10 @@ import { OBSERVATIONS } from "../../memory/store/memory-paths";
 import { enabledSources } from "../../memory/units/sources";
 import { providerOf, readEngine } from "../../models/llm";
 import { notifyPhone } from "../../phone-push/voice-server-push";
+import { NETWORKS } from "../../sources/shared/networks";
 import { newestTurn } from "../../voice-server/voice-store";
+import type { BridgeCheck } from "../bridges/bridge-check";
+import { latestBridgeChecks } from "../bridges/bridge-check";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { backupProblemOf, readBackup } from "../health/backup-status";
 import type { Check, Part, SetupRead } from "../health/broken-setup";
@@ -24,7 +27,7 @@ import {
   toTellOf,
   writeKeptBroken,
 } from "../health/broken-setup";
-import { readSignIns } from "../health/networks-to-sign-in";
+import { readSignIns, wantsSignIn } from "../health/networks-to-sign-in";
 import { readWatcherHealth, WATCHER_SILENT_MS } from "../health/watcher-health";
 import {
   aiFactsOf,
@@ -121,13 +124,37 @@ const watcherCheckOf = (
     : "works";
 };
 
+/** Enabled, linked messaging bridges whose latest check reports them down/unreachable (excluding ones already `signedOut`). Pure. */
+export function bridgesDownOf(
+  checks: ReadonlyMap<string, BridgeCheck>,
+  signedOut: readonly { name: string }[],
+  networks: readonly { label: string; name: string }[] = NETWORKS,
+  isWanted: (n: { name: string }) => boolean = wantsSignIn
+): { label: string; name: string }[] {
+  const out = new Set(signedOut.map((s) => s.name));
+  return networks.flatMap((n) => {
+    if (!isWanted(n) || out.has(n.name)) {
+      return [];
+    }
+    const c = checks.get(n.name);
+    return c !== undefined &&
+      c.isAdded === true &&
+      !c.ok &&
+      c.needsSignIn !== true &&
+      c.needsKeys !== true
+      ? [{ label: n.label, name: n.name }]
+      : [];
+  });
+}
+
 // Only small reads, each cached or a file's: the phone's live words pass through this process.
 
 const readSetup = async (now: Date): Promise<SetupRead> => {
   const engine = readEngine();
   const { integration, label } = providerOf(engine);
   const on = enabledSources();
-  const [check, google, voice] = await Promise.all([
+  const signedOut = readSignIns().filter((s) => s.state === "signed-out");
+  const [check, google, voice, bridgeChecks] = await Promise.all([
     readEngineCheckFor(engine),
     readGoogleAccounts().then((accounts) =>
       googleCheckOf(
@@ -137,6 +164,7 @@ const readSetup = async (now: Date): Promise<SetupRead> => {
       )
     ),
     voiceStatus(),
+    latestBridgeChecks().catch(() => new Map<string, BridgeCheck>()),
   ]);
   return {
     access: on.some(needsAccess)
@@ -146,9 +174,10 @@ const readSetup = async (now: Date): Promise<SetupRead> => {
       : "off",
     ai: { ...aiCheckOf(check, integration), name: label },
     backup: backupCheckOf(isOn("backup"), readBackup(), now),
+    bridgesDown: bridgesDownOf(bridgeChecks, signedOut),
     google,
     now: now.getTime(),
-    signedOut: readSignIns().filter((s) => s.state === "signed-out"),
+    signedOut,
     voice: voiceCheckOf(
       on.some((d) => d.kind === "voice"),
       voice

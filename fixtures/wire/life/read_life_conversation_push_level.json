@@ -113,9 +113,13 @@
   "openQuestions": [],
   "setupTurnedOff": [
     "fix:signed-out/instagram",
+    "fix:broken/source/instagram",
     "fix:signed-out/messenger",
+    "fix:broken/source/messenger",
     "fix:signed-out/telegram",
+    "fix:broken/source/telegram",
     "fix:signed-out/linkedin",
+    "fix:broken/source/linkedin",
     "fix:broken/google"
   ],
   "mainSession": {

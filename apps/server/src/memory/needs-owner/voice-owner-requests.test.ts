@@ -246,15 +246,58 @@ test("a voice Life is sure is TV or a stranger asks that first, never names anyo
   expect(him?.check.question).toBe("Who is this?");
   expect(him ? ids(him.check)[0] : undefined).toBe("this-is");
 
-  // Someone he knows among the people it may be, even a weak match: it asks who, never "Is this a stranger?".
-  const maybeDana: GuessedQueueItem = {
+  // Unthresholded `item.likely` rankings from `rankedOf()` (picker order, `isLikely: false`) must NOT disable sure media/stranger cards.
+  const rankedStranger: GuessedQueueItem = {
     ...itemOf({ confidence: "sure", kind: "stranger" }),
     likely: ["spk-dana"],
   };
-  const [maybe] = voiceConfirmationsOf(soundPeople, [maybeDana]);
-  expect(maybe?.check.likelyPeople.map((p) => p.ref)).toEqual(["person:dana"]);
-  expect(maybe?.check.question).toBe("Who is this?");
-  expect(maybe ? ids(maybe.check)[0] : undefined).toBe("this-is");
+  const [strangerWithRanked] = voiceConfirmationsOf(soundPeople, [
+    rankedStranger,
+  ]);
+  expect(strangerWithRanked?.check.likelyPeople.map((p) => p.ref)).toEqual([
+    "person:dana",
+  ]);
+  expect(strangerWithRanked?.check.question).toBe("Is this a stranger?");
+  expect(
+    strangerWithRanked ? ids(strangerWithRanked.check)[0] : undefined
+  ).toBe("not-anyone-i-know");
+
+  const rankedMedia: GuessedQueueItem = {
+    ...itemOf({ confidence: "sure", kind: "media" }),
+    likely: ["spk-dana"],
+  };
+  const [mediaWithRanked] = voiceConfirmationsOf(soundPeople, [rankedMedia]);
+  expect(mediaWithRanked?.check.question).toBe("Is this TV or video?");
+  expect(mediaWithRanked ? ids(mediaWithRanked.check)[0] : undefined).toBe(
+    "media"
+  );
+
+  // Acoustic `same_person` duplicate-profile cards surface on phones as `same person` cards.
+  const duplicatePair: GuessedQueueItem = {
+    clips: [],
+    conversations: 0,
+    evidence: [],
+    guessed: [],
+    id: "same-person:spk-dana:spk-dup",
+    isLikely: true,
+    kind: "same_person",
+    likely: ["spk-dana", "spk-dup"],
+    name: "Dana Duplicate",
+    names: { "spk-dana": "Dana", "spk-dup": "Dana Duplicate" },
+    personId: "spk-dana",
+    voices: [],
+    words: 0,
+  };
+  const [sameCard] = voiceConfirmationsOf(soundPeople, [duplicatePair]);
+  expect(sameCard?.check.group).toBe("same person");
+  expect(sameCard?.check.ref).toBe("voice:same-person:spk-dana:spk-dup");
+  expect(sameCard?.check.question).toBe(
+    "Are Dana and Dana Duplicate the same person?"
+  );
+  expect(sameCard ? ids(sameCard.check) : []).toEqual([
+    "same-person",
+    "not-this-person",
+  ]);
 
   const [dana] = voiceConfirmationsOf(people, [
     itemOf({ confidence: "sure", kind: "person", person: "person:dana" }),

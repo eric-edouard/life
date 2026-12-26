@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   agentHasEventId,
   assignmentHasEventId,
+  isSourceQueuedFor,
   isSourceToldTo,
   matterHasEventId,
   seenEventIdsOf,
@@ -800,7 +801,8 @@ function routeArrivalNews(
       return (
         assignmentHasEventId(agentService.db, active.id, item.facts.id) ||
         assignmentHasEventId(agentService.db, active.id, newsId) ||
-        isSourceToldTo(agentService.db, active.id, item.facts.ref)
+        isSourceToldTo(agentService.db, active.id, item.facts.ref) ||
+        isSourceQueuedFor(agentService.db, active.id, item.facts.ref)
       );
     }
     return (
