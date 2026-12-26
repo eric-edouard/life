@@ -362,7 +362,9 @@ const checks: Record<string, () => void> = {
       expect(app(screen)).toContain(".stationaryNavigationBar()");
       expect(app(screen)).not.toContain("LinearGradient");
     }
-    expect(app("Toasts/ToastHost")).toContain("SetupLineView(shown: setupLine)");
+    expect(app("Toasts/ToastHost")).toContain(
+      "SetupLineView(shown: setupLine)"
+    );
     expect(rootView).toContain("if sideBar != nil");
     expect(rootView).toContain("ToolbarItem(placement: .principal)");
     expect(rootView).not.toContain(
