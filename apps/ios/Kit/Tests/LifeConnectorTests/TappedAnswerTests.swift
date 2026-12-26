@@ -206,6 +206,24 @@ func aLaterAttemptReplacesNotSentYet(answer: String, standing: ThreadNotificatio
     #expect(again.fromNotification == nil)
 }
 
+/// Asked again while its failed notification is still being replaced, it goes at once, and once (review of #6098).
+@MainActor @Test func askedAgainWhileItsNotificationIsReplacedItGoesOnce() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"error","what":"No AI account."}"# }
+    let thread = LifeThread(api: life)
+    let (replaced, finish) = AsyncStream.makeStream(of: Void.self)
+    thread.sayOfTappedAnswer = { _, _ in for await _ in replaced {} }
+    let tapped = Task { try await tap("Friday", on: thread) }
+    try await until { thread.entries.last?.phase == .failed }
+    life.asked = { _ in booked }
+    thread.askAgain(try #require(thread.entries.last).id, screen: MainSessionScreen())
+    try await until { thread.entries.last?.phase == .answered }
+    finish.finish()
+    _ = try await tapped.value
+    await thread.sendWaiting(screen: MainSessionScreen())
+    #expect(life.askedKeys.withLock { $0.count } == 2)
+}
+
 @MainActor @Test func aTapJoinsTheSameAnswerWaitingAndNeverReplacesAnother() async throws {
     let life = FakeLife()
     life.asked = { _ in throw MCPError.offline }

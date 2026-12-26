@@ -370,6 +370,19 @@ private let questionKey = "00000000-0000-4000-8000-000000000004"
     #expect(thread.entries.first { $0.words == "Friday" }?.tap == nil)
 }
 
+/// The failed row's "Try again" once sent a quick answer as words he wrote, which may publish a page (review of #6098).
+@MainActor @Test func aQuickAnswerAskedAgainIsStillATap() async throws {
+    let life = FakeLife()
+    let thread = try threadWithAQuestion(life)
+    life.asked = { _ in #"{"kind":"error","entry":6,"what":"Couldn't answer"}"# }
+    thread.ask("Put it online", screen: screen, key: LifeThread.tapKey())
+    try await until { thread.entries.first { $0.words == "Put it online" }?.phase == .failed }
+    let failed = try #require(thread.entries.first { $0.words == "Put it online" })
+    thread.askAgain(failed.id, screen: screen)
+    try await until { life.askedKeys.withLock { $0.count } == 2 }
+    #expect(life.askedKeys.withLock { $0 }.allSatisfy(QuestionReply.isTap))
+}
+
 @MainActor @Test func goingOnWithAnInterruptedTapIsStillATap() async throws {
     let life = FakeLife()
     let thread = try threadWithAQuestion(life)

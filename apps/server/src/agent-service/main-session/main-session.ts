@@ -999,6 +999,13 @@ export function askLife(
   const byKey = asksOf.get(agentService.db) ?? new Map<string, Heard>();
   asksOf.set(agentService.db, byKey);
   const { key } = ask;
+  // Only the key is kept with his words, and it alone says later that he tapped them (`isTappedEntry`).
+  if (ask.tap === true && !isQuestionAskKey(key ?? null)) {
+    return Promise.resolve({
+      kind: "error",
+      what: "A tap needs its own tap key.",
+    });
+  }
   const known = key === undefined ? undefined : byKey.get(key);
   const stored =
     key === undefined ? undefined : storedAnswerOf(agentService.db, key, ask);

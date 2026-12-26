@@ -2298,9 +2298,11 @@ public final class LifeThread {
             if !flying.contains(id) { endTappedWaits(id) }
             return
         }
+        var holdsFlight = true
         defer {
-            flying.remove(id)
-            endTappedWaits(id)
+            if holdsFlight { flying.remove(id) }
+            // Asked again meanwhile, that attempt ends the wait.
+            if !flying.contains(id) { endTappedWaits(id) }
         }
         update(id) { $0.phase = .sending }
         if traces[e.key] == nil { traces[e.key] = AskTrace(began: now(), isRestored: true) }
@@ -2459,6 +2461,9 @@ public final class LifeThread {
             tapsAsked[id] = nil
             update(id) { $0.tapped = nil }
             save()
+            // He can ask again while the notification is replaced.
+            flying.remove(id)
+            holdsFlight = false
             await sayOfTappedAnswer?(tap, .failed)
         } else if Self.isHeld(outcome) {
             await confirmTapped(id)

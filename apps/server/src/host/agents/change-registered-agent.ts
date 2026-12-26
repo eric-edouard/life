@@ -264,7 +264,7 @@ async function waitForChange(
   };
 }
 
-/** Where his word about a registered agent came from: a chat (`connector`), a CLI session (`session`), or Ask Life (with its ref and, for a start in his own words, the thread `entry` they are in). */
+/** Where his word about a registered agent came from: a chat (`connector`), a CLI session (`session`), or Ask Life (with its ref and, for a start, the thread `entry` they are in). */
 export type AgentChangeSource =
   | { via: "connector" }
   | { via: "session" }
