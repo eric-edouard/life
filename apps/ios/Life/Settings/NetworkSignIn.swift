@@ -268,26 +268,37 @@ private struct NetworkSignInWeb: View {
     let close: (() -> Void)?
     let submit: ([String: String]) -> Void
     @Environment(LifeReachability.self) private var reachability
+    @State private var isKeyboardShown = false
 
     var body: some View {
-        if let close {
-            page.sheetBars { SheetHeader(title: "Sign in to \(label)", close: close) }
-                .presentationDetents([.large])
-                .presentationBackground(Palette.sheet)
-        } else {
-            page.navigationTitle("Sign in to \(label)").navigationBarTitleDisplayMode(.inline)
+        Group {
+            if let close {
+                page.sheetBars { SheetHeader(title: "Sign in to \(label)", close: close) }
+                    .presentationDetents([.large])
+                    .presentationBackground(Palette.sheet)
+            } else {
+                page.navigationTitle("Sign in to \(label)").navigationBarTitleDisplayMode(.inline)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            isKeyboardShown = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            isKeyboardShown = false
         }
     }
 
     private var page: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             MessagingOutOfReach()
-            Text(
-                NetworkSignInStage.webPassword(label)
-                    + " Type it, or use a code sent to your phone: autofill and passkeys don’t work here."
-            )
-            .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, Metrics.gutter)
+            if !isKeyboardShown {
+                Text(
+                    NetworkSignInStage.webPassword(label)
+                        + " Type it, or use a code sent to your phone: autofill and passkeys don’t work here."
+                )
+                .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Metrics.gutter)
+            }
             PhoneSignInWebView(step: cookies, caught: submit)
                 .id(step.stepId)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

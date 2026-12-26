@@ -97,4 +97,4 @@ A failed or late read is left out and logged; the next ask carries it. No stored
 
 - [x] Plan reviewed · R1 (reshape on seven points, all adopted; the PR review covers them)
 - [x] Built, reviewed, landed (#5328) · B1
-- [ ] Measured live · L1 (25 Dec: 27 of 53 asks carried a block, none from an archived, muted or filtered chat, no act started by a message; 17 were whole because app restarts forgot what was told, fixed in #5690, to be measured again)
+- [x] Measured live · L1 (25 Dec: 27 of 53 asks carried a block, none from an archived, muted or filtered chat, no act started by a message; 17 were whole because app restarts forgot what was told, fixed in #5690. 26 Dec after #5690: across 52 asks and 12 Mac app swaps, 4 whole blocks in each of owner_situation, running_matters and latest_messages, all 4 matching real compactions, 0 swap-induced resends, 0 main.told errors)

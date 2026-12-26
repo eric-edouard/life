@@ -289,18 +289,21 @@ describe("speakerVoice model selection", () => {
         embedding: vec(0),
         modelId: "old",
         modelRevision: "1",
+        turnIndex: 0,
       },
       {
         durationSeconds: 5,
         embedding: vec(1),
         modelId: "new",
         modelRevision: "2",
+        turnIndex: 1,
       },
       {
         durationSeconds: 6,
         embedding: vec(1),
         modelId: "new",
         modelRevision: "2",
+        turnIndex: 2,
       },
     ]);
     expect(voice.model).toBe("new@2");

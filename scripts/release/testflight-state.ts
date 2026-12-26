@@ -545,10 +545,10 @@ const reconcileBuildOnAsc = async (
 // (e.g. "Text for whatsNew contains invalid characters:'[🎉]'").
 const sanitizeTestFlightNotes = (notes: string): string =>
   notes
-    .replace(/[\p{Extended_Pictographic}\uFE0E\uFE0F\u200D]/gu, "")
-    .replace(/[\uD800-\uDFFF]/g, "")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/ {2,}/g, " ")
+    .replaceAll(/[\p{Extended_Pictographic}\uFE0E\uFE0F\u200D]/gu, "")
+    .replaceAll(/[\uD800-\uDFFF]/g, "")
+    .replaceAll(/[ \t]+\n/g, "\n")
+    .replaceAll(/ {2,}/g, " ")
     .trim();
 
 // asc publish can time out after the upload, before assigning the internal group.
