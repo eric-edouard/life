@@ -546,6 +546,30 @@ test("an occupied archive accepts advanced mutable cursors (bridged copied.strea
 
   const ok = await restore(dir, advanced);
   expect(ok.kept).toBe(advanced.archive);
+
+  // Generation-scoped cursor reset (newer homeserverId, lower copied.stream, all exported messages intact) passes.
+  const genReset = install();
+  mkdirSync(genReset.archive, { recursive: true });
+  mkdirSync(genReset.state, { recursive: true });
+  copyFileSync(
+    join(archive, "line.sqlite"),
+    join(genReset.archive, "line.sqlite")
+  );
+  copyFileSync(
+    join(archive, "gmail.sqlite"),
+    join(genReset.archive, "gmail.sqlite")
+  );
+  const resetLine = new Database(join(genReset.archive, "line.sqlite"));
+  resetLine.run("insert into messages values ('m3', 'post-move')");
+  resetLine.run("delete from copied");
+  resetLine.run("insert into copied values (5)");
+  resetLine.close();
+  writeFileSync(
+    join(genReset.state, "archive-line-gen.json"),
+    JSON.stringify({ cutoverTs: 1_800_000_000_000, homeserverId: "hs-new" })
+  );
+  const okReset = await restore(dir, genReset);
+  expect(okReset.kept).toBe(genReset.archive);
 });
 
 /** A rehearsal's restore: an export holding the agent service's v8 store, restored into a fresh, separate root. */
