@@ -133,18 +133,70 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
     internal let step: BridgeSignInStep.Cookies
     internal let caught: ([String: String]) -> Void
 
-    /// Keeps the active form field centered above the iOS keyboard inside `WKWebView` (e.g. LinkedIn's tall header).
+    /// Keeps the active form field visible above the iOS keyboard inside `WKWebView` (including desktop login pages
+    /// without a mobile viewport or with locked `100vh`/`overflow: hidden` containers like Messenger, and tall headers
+    /// like LinkedIn).
     private static let keepFocusedInputVisible: String = """
         (() => {
+          if (document.head && !document.querySelector('meta[name="viewport"]')) {
+            const m = document.createElement('meta');
+            m.name = 'viewport';
+            m.content = 'width=device-width, initial-scale=1, maximum-scale=1';
+            document.head.appendChild(m);
+          }
+          let padApplied = false;
+          let shiftY = 0;
+          const isField = (el) => {
+            if (!el || !el.tagName) return false;
+            const tag = el.tagName.toUpperCase();
+            return tag === 'INPUT' || tag === 'TEXTAREA';
+          };
+          const scrollToField = (el) => {
+            if (!isField(el) || !document.body) return;
+            try {
+              const desiredTop = 64;
+              const delta = el.getBoundingClientRect().top - desiredTop;
+              if (Math.abs(delta) < 12) return;
+              const beforeY = window.scrollY;
+              window.scrollTo(0, Math.max(0, beforeY + delta));
+              const remaining = el.getBoundingClientRect().top - desiredTop;
+              if (window.scrollY === beforeY && remaining > 16) {
+                shiftY = Math.max(0, shiftY + remaining);
+                document.body.style.setProperty('margin-top', `-${shiftY}px`, 'important');
+              }
+            } catch (e) {}
+          };
           const reveal = (el) => {
-            if (!el || !el.scrollIntoView) return;
-            const tag = (el.tagName || '').toUpperCase();
-            if (tag !== 'INPUT' && tag !== 'TEXTAREA') return;
-            setTimeout(() => { try { el.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch (e) {} }, 250);
+            if (!isField(el)) return;
+            if (!padApplied && document.body) {
+              document.documentElement.style.setProperty('overflow-y', 'auto', 'important');
+              document.body.style.setProperty('overflow-y', 'auto', 'important');
+              document.body.style.setProperty('padding-bottom', '480px', 'important');
+              padApplied = true;
+            }
+            for (const ms of [120, 350, 650]) {
+              setTimeout(() => scrollToField(document.activeElement), ms);
+            }
           };
           document.addEventListener('focusin', (e) => reveal(e.target), true);
+          document.addEventListener('focusout', () => {
+            setTimeout(() => {
+              if (!isField(document.activeElement) && document.body) {
+                if (padApplied) {
+                  document.documentElement.style.removeProperty('overflow-y');
+                  document.body.style.removeProperty('overflow-y');
+                  document.body.style.removeProperty('padding-bottom');
+                  padApplied = false;
+                }
+                if (shiftY !== 0) {
+                  document.body.style.removeProperty('margin-top');
+                  shiftY = 0;
+                }
+              }
+            }, 300);
+          }, true);
           if (window.visualViewport) {
-            window.visualViewport.addEventListener('resize', () => reveal(document.activeElement));
+            window.visualViewport.addEventListener('resize', () => scrollToField(document.activeElement));
           }
         })();
         """
@@ -162,9 +214,9 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
     internal func makeUIView(context: Context) -> WKWebView {
         let configuration: WKWebViewConfiguration = .init()
         configuration.websiteDataStore = .nonPersistent()
-        if BridgeSignInPage.prefersDesktopContent(for: step.userAgent) {
-            configuration.defaultWebpagePreferences.preferredContentMode = .desktop
-        }
+        // Keep mobile content mode so desktop-UA login pages (like Messenger) stay at 1x width instead of zooming 2.5x
+        // behind the iOS keyboard; `view.customUserAgent` below still sends the desktop UA header the site expects.
+        configuration.defaultWebpagePreferences.preferredContentMode = .mobile
         let catcher: Catcher = context.coordinator
         configuration.userContentController.addUserScript(
             WKUserScript(
