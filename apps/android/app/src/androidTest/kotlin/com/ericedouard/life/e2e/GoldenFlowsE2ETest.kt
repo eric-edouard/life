@@ -58,10 +58,12 @@ class GoldenFlowsE2ETest {
         for (command in listOf(
             "wm dismiss-keyguard",
             "settings put global hide_error_dialogs 1",
+            "settings put secure anr_show_background 0",
             "settings put global window_animation_scale 0",
             "settings put global transition_animation_scale 0",
             "settings put global animator_duration_scale 0",
         )) device.executeShellCommand(command)
+        dismissSystemDialogs()
     }
 
     /** Golden flow `onboarding-phone`: unpaired prompt, Day setup walk defer, and persisted resume on relaunch. */
@@ -226,6 +228,7 @@ class GoldenFlowsE2ETest {
                 .setData(link?.toUri())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
+        dismissSystemDialogs()
     }
 
     private fun relaunch(link: String? = null) {
@@ -234,6 +237,14 @@ class GoldenFlowsE2ETest {
                 .setData(link?.toUri())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
+        dismissSystemDialogs()
+    }
+
+    private fun dismissSystemDialogs() {
+        if (device.currentPackageName == "android") {
+            device.findObject(By.pkg("android").text("Wait"))?.click()
+                ?: device.findObject(By.pkg("android").text("Close app"))?.click()
+        }
     }
 
     private fun see(words: String, within: Long = WAIT_MILLIS) {
