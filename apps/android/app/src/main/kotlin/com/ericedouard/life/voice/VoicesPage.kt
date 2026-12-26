@@ -182,10 +182,18 @@ data class VoicesPage(val initialRef: String? = null) : Page {
             app.people.loadDirectory()
         }
 
+        // Brief hold on a confirmed card so the owner feels the calm sage tick before advancing to the next voice.
+        var confirmedHoldRef by remember { mutableStateOf<String?>(null) }
+        var heldHeaderTitle by remember { mutableStateOf<String?>(null) }
+
         val queuedRefs = queued.mapTo(mutableSetOf()) { it.request.ref }
         val isQueued: (String) -> Boolean = { it in queuedRefs }
         val answeredRefs = states.entries
-            .filter { (_, state) -> state.isConfirmed(isSend = false) }
+            .filter { (ref, state) ->
+                ref != confirmedHoldRef &&
+                    state.isConfirmed(isSend = false) &&
+                    answers.answerGiven(ref)?.isUndo != true
+            }
             .mapTo(mutableSetOf()) { it.key }
         val openRefs = openVoiceRefs(page?.cards.orEmpty(), queuedRefs + answeredRefs)
         val openSet = openRefs.toSet()
@@ -201,8 +209,6 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                 if (singleQueuedRef != null) null else makeInitialVoiceWalk(openRefs, initialRef),
             )
         }
-        // Brief hold on a confirmed card so the owner feels the calm sage tick before advancing to the next voice.
-        var confirmedHoldRef by remember { mutableStateOf<String?>(null) }
 
         LaunchedEffect(openRefs, queuedRefs) {
             if (singleQueuedRef != null && !isQueued(singleQueuedRef!!)) {
@@ -245,7 +251,9 @@ data class VoicesPage(val initialRef: String? = null) : Page {
         val clock = hisClock()
         val now = Instant.now()
         val isCurrentQueued = currentCard != null && isQueued(currentCard.ref)
-        val headerTitle = if (currentCard != null && !isCurrentQueued) {
+        val headerTitle = if (confirmedHoldRef != null && heldHeaderTitle != null) {
+            heldHeaderTitle.orEmpty()
+        } else if (currentCard != null && !isCurrentQueued) {
             voiceDeckCounter(activeWalk, openRefs).orEmpty()
         } else {
             "Voices"
@@ -264,6 +272,7 @@ data class VoicesPage(val initialRef: String? = null) : Page {
         fun skipCurrent(card: RequestForOwner) {
             app.store.playback.stop()
             confirmedHoldRef = null
+            heldHeaderTitle = null
             singleQueuedRef = null
             walk = skipVoiceWalk(activeWalk, card.ref, openRefs)
         }
@@ -280,6 +289,7 @@ data class VoicesPage(val initialRef: String? = null) : Page {
             updateState(card.ref) { it.copy(tappedOptionId = optionId, selectedPartyRef = partyRef) }
             val job = answers.answer(request, card, drawn = emptySet()) ?: return
             confirmedHoldRef = card.ref
+            heldHeaderTitle = headerTitle
             app.store.scope.launch {
                 try {
                     job.join()
@@ -299,7 +309,10 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                         updateState(card.ref) { it.copy(tappedOptionId = null, selectedPartyRef = null) }
                     }
                 } finally {
-                    if (confirmedHoldRef == card.ref) confirmedHoldRef = null
+                    if (confirmedHoldRef == card.ref) {
+                        confirmedHoldRef = null
+                        heldHeaderTitle = null
+                    }
                 }
             }
         }

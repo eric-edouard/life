@@ -1,5 +1,6 @@
 package com.ericedouard.life.pendant
 
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -116,6 +117,7 @@ fun DayPendantPage(
     val isSyncOn by store.syncOn.collectAsStateWithLifecycle()
     val update by app.store.omiUpdater.step.collectAsStateWithLifecycle()
     val sync = LocalSyncSwitch.current
+    val activity = LocalActivity.current
     val context = LocalContext.current
     val brand = Brand.current
 
@@ -172,7 +174,7 @@ fun DayPendantPage(
 
     DisposableEffect(Unit) {
         onDispose {
-            sync.stopLooking()
+            if (activity?.isChangingConfigurations != true) sync.stopLooking()
         }
     }
 

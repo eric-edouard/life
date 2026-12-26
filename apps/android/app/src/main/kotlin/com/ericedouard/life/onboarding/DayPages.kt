@@ -50,6 +50,7 @@ import com.ericedouard.life.messaging.NetworkMark
 import com.ericedouard.life.settings.ChoiceRow
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.changeSetting
@@ -596,16 +597,19 @@ fun VoicePage(
             val isUnavailable = status?.state == OwnerVoiceStatus.State.Unavailable ||
                 status?.state == OwnerVoiceStatus.State.Busy ||
                 status?.canRecord == false
+            val needsPairing = !isReady && !isUnavailable && activeVoicePairingId == null
             val canRecord = !isReady && !isUnavailable && activeVoicePairingId != null
             DayPage(
                 heading = when {
                     isReady -> "Life knows your voice"
                     isUnavailable -> "Voice setup isn’t available"
+                    needsPairing -> "Pair again for voice"
                     else -> "Teach Life your voice"
                 },
                 lead = when {
                     isReady -> "Your pendant knows when you speak."
                     isUnavailable -> status?.unknownLine ?: "Try again in a moment."
+                    needsPairing -> "This phone needs to pair with your computer again for this."
                     else -> "Read a few lines aloud.\nIt takes 20 seconds, somewhere quiet."
                 },
                 picture = { KnownVoicePicture(isKnown = isReady) },
@@ -614,6 +618,13 @@ fun VoicePage(
                         if (canRecord) {
                             Pill("Record your voice", primary = true, Modifier.fillMaxWidth()) {
                                 app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, activeVoicePairingId))
+                            }
+                            Pill("Continue", primary = false, Modifier.fillMaxWidth()) {
+                                leave(DayLeave.Later)
+                            }
+                        } else if (needsPairing) {
+                            Pill("Pair again", primary = true, Modifier.fillMaxWidth()) {
+                                app.pages.open(PairPage)
                             }
                             Pill("Continue", primary = false, Modifier.fillMaxWidth()) {
                                 leave(DayLeave.Later)
