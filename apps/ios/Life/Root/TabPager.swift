@@ -55,7 +55,7 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
 
     private var displayed: AppTab
     private var isSwipeEnabled: Bool
-    private var panRecognizer: UIPanGestureRecognizer!
+    private var panRecognizer: UIPanGestureRecognizer?
     private var isDragging = false
     private var dragStartProgress: CGFloat = 0
     /// `0` = Life visible, `1` = Messaging visible.
@@ -95,10 +95,11 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
             child.didMove(toParent: self)
         }
 
-        panRecognizer = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
-        panRecognizer.delegate = self
-        panRecognizer.isEnabled = isSwipeEnabled
-        view.addGestureRecognizer(panRecognizer)
+        let recognizer = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        recognizer.delegate = self
+        recognizer.isEnabled = isSwipeEnabled
+        view.addGestureRecognizer(recognizer)
+        panRecognizer = recognizer
     }
 
     override func viewDidLayoutSubviews() {
@@ -252,7 +253,7 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
     // MARK: UIGestureRecognizerDelegate
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard gestureRecognizer === panRecognizer, isSwipeEnabled else { return false }
+        guard let panRecognizer, gestureRecognizer === panRecognizer, isSwipeEnabled else { return false }
         let velocity = panRecognizer.velocity(in: view)
         // Only engage on clearly horizontal swipes.
         guard abs(velocity.x) > abs(velocity.y) * 1.15 else { return false }

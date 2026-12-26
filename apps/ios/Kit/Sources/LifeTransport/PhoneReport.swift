@@ -32,7 +32,7 @@ public struct PhoneReport: Codable, Equatable, Sendable {
 
     /// Tracks in-memory usage telemetry (sessions, screen dwell, network transitions, permission changes).
     /// Zero PII: only closed enum categories, coarse buckets, and normalized build strings.
-    @MainActor
+    @preconcurrency @MainActor
     public final class UsageTracker {
         public static let shared = UsageTracker()
         private let build: String?

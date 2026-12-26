@@ -14,6 +14,7 @@ extension Glyph {
         Image(uiImage: uiImage(mark, size: size, crop: crop))
     }
 
+    @preconcurrency
     @MainActor public static func uiImage(_ mark: Mark, size: CGFloat = 22, crop: CGFloat? = nil) -> UIImage {
         let key = ImageKey(mark: mark, size: size, crop: crop)
         if let drawn = images[key] { return drawn }
