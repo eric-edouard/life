@@ -1003,7 +1003,8 @@
         "apps/server/src/agent-service/peer-inbox.ts",
         "apps/server/src/agent-service/registered-agent-tools/peer-tools.ts",
         "apps/server/src/agent-service-reads/peer-reads.ts",
-        "apps/ios/Life/ConnectedLives/**"
+        "apps/ios/Life/ConnectedLives/**",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/settings/lives/**"
       ],
       "details": "Managed from Connected Lives on iPhone and Android. Inbound peer replies wake the open asking agent immediately. Each connected Life enforces its own trust boundary and Hide in Life rules."
     },

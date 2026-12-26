@@ -2,7 +2,7 @@
   "id": "messages-in",
   "label": "How messages arrive",
   "summary": "How messages from WhatsApp, LINE, iMessage, Gmail and others reach Life, and why a message its sender deleted can still be read.",
-  "details": "The owner signs in to each messaging network once. From then on, Life receives the messages by itself and keeps them on the owner's computer. A message that its sender later edits or deletes keeps its earlier text there.\n\nThe networks offer no common way to read a person's messages, so Life uses three. For WhatsApp, LINE, Instagram, Messenger, Telegram and LinkedIn, a bridge on Mac or Windows connects like one more linked device. iMessage and Apple Mail are read in the files that Apple already keeps on the Mac. Gmail is copied through the owner's Google sign-in.\n\nThe main difficulty is time: a deleted message can only be kept if a copy existed before. So a small local message server receives everything first and does not erase deleted messages. A second program copies it into Life's own archive every 5 seconds. The server runs outside the Life app and continues when Life is closed.\n\niMessage and Apple Mail exist only on a Mac. On Windows, Life runs the same six messaging bridges plus Gmail. A message that was deleted before it reached the computer cannot be recovered.",
+  "details": "The owner signs in to each messaging network once. From then on, Life receives the messages by itself and keeps them on the owner's computer. A message that its sender later edits or deletes keeps its earlier text there.\n\nThe networks offer no common way to read a person's messages, so Life uses three. For WhatsApp, LINE, Instagram, Messenger, Telegram and LinkedIn, a bridge on Mac or Windows connects like one more linked device. iMessage and Apple Mail are read in the files that Apple already keeps on the Mac. Gmail is copied through the owner's Google sign-in.\n\nThe main difficulty is time: a deleted message can only be kept if a copy existed before. So a small local message server receives everything first and does not erase deleted messages. A second program copies it into Life's own archive every 5 seconds. On a Mac the server runs outside the Life app and continues when Life is closed; on Windows it runs while Life is open.\n\niMessage and Apple Mail exist only on a Mac. On Windows, Life runs the same six messaging bridges plus Gmail. A message that was deleted before it reached the computer cannot be recovered.",
   "product": ["capture.messages", "capture.documents", "capture.archive", "messaging.networks"],
   "technical": ["host.sources.chats", "host.sources.mail", "host.sources.archive", "host.messaging.networks"],
   "steps": [
@@ -10,8 +10,8 @@
       "id": "sign-in",
       "label": "Sign-in to a network",
       "runs": "computer",
-      "summary": "The owner adds a network on the Mac. The bridge asks for one step at a time: a QR code, a code, a form or a web page.",
-      "details": "Every network signs in differently, but Life handles all of them with one exchange: the bridge names the next step, the owner answers it, and the bridge names the following one. The first network also installs the local message server, which takes some minutes. Telegram needs two keys that the owner creates on Telegram's website.\n\nThe iPhone can repeat the sign-in for a network that was already added, over the private link to the Mac. It cannot add a new one.\n\nThe answers go only to the bridge and are not stored by Life. LINE is the exception: Life keeps its email and password in a private file, to sign in again. A new WhatsApp link also asks for some history: at most 50 chats with 200 messages each.",
+      "summary": "The owner adds a network on their Mac, PC, or paired phone. The bridge asks for one step at a time: a QR code, a code, a form or a web page.",
+      "details": "Every network signs in differently, but Life handles all of them with one exchange: the bridge names the next step, the owner answers it, and the bridge names the following one. The first network also installs the local message server, which takes some minutes. Telegram needs two keys that the owner creates on Telegram's website if the build carries none of its own.\n\nA paired iPhone or Android phone can add a new network or repeat sign-in over the private link to the computer.\n\nThe answers go only to the bridge and are not stored by Life. LINE is the exception: Life keeps its email and password in a private file, to sign in again. A new WhatsApp link also asks for some history: at most 50 chats with 200 messages each.",
       "code": [
         "apps/server/src/host/bridges/network-sign-in.ts",
         "apps/server/src/sources/shared/networks.ts",
@@ -167,7 +167,7 @@
   "lines": [
     { "from": "sign-in", "to": "bridges", "label": "signed-in account" },
     { "from": "network", "to": "bridges", "label": "messages and deletions" },
-    { "from": "network", "to": "windows", "label": "WhatsApp texts" },
+    { "from": "network", "to": "windows", "label": "messages from 6 networks" },
     { "from": "bridges", "to": "server", "label": "one event per message" },
     { "from": "bridges", "to": "signed-out", "label": "sign-in ended" },
     { "from": "signed-out", "to": "bridges", "label": "signed in again" },
