@@ -178,12 +178,10 @@ struct TopScrollBlurOverlay: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea(.all, edges: .top)
-        .background {
-            Color.clear.onGeometryChange(for: CGFloat.self) {
-                $0.safeAreaInsets.top
-            } action: {
-                topInset = $0
-            }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.safeAreaInsets.top
+        } action: {
+            topInset = $0
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
