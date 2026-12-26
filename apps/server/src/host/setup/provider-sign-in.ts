@@ -311,6 +311,9 @@ function trustedClaudeAuthUrl(raw: string): string | undefined {
   const parsed = new URL(page);
   if (
     parsed.protocol !== "https:" ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.port !== "" ||
     !CLAUDE_AUTH_HOSTS.has(parsed.hostname) ||
     !CLAUDE_AUTH_PATHS.has(parsed.pathname)
   ) {
@@ -346,12 +349,13 @@ export function extractClaudeSignInUrl(raw: string): string | undefined {
       trimmed !== "" &&
       /https:\/\/claude\.(?:ai|com)\/[^\s"'<>]+$/u.test(prev) &&
       URL_CONTINUATION.test(trimmed) &&
+      !/\.{2,}$/u.test(trimmed) &&
       !trimmed.startsWith("http://") &&
       !trimmed.startsWith("https://")
     ) {
       joined[joined.length - 1] = `${prev}${trimmed}`;
     } else {
-      joined.push(line);
+      joined.push(line.trimEnd());
     }
   }
   const normalized = joined.join("\n");

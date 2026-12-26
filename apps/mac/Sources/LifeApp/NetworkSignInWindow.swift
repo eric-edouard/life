@@ -47,7 +47,10 @@ enum NetworkSignInWindow {
         }
         close()
         // The same answer that lists the networks carries their words.
-        guard let words = supervisor.info?.setup.messaging?.signIn else { return }
+        guard let words = supervisor.info?.setup.messaging?.signIn else {
+            OverviewWindow.bridge?.setSignInStage(network: network, label: nil)
+            return
+        }
         let signIn = NetworkSignIn(
             network: network,
             words: words,

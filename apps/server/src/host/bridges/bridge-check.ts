@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { forgetCached } from "../../core/cached";
+import { clock } from "../../core/clock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { enabledSources, sourceOf } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
@@ -143,7 +144,7 @@ export function onBridgeChecksForgotten(listener: () => void): () => void {
 export function markBridgeLinkedStamp(stampPath = BRIDGE_LINK_STAMP): void {
   try {
     mkdirSync(dirname(stampPath), { recursive: true });
-    const value = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const value = `${clock().getTime()}-${Math.random().toString(36).slice(2, 8)}`;
     writeFileSync(stampPath, value, "utf8");
     if (stampPath === BRIDGE_LINK_STAMP) {
       lastSeenStamp = value;
