@@ -406,6 +406,8 @@ export interface Integration {
   howFarBack?: HowFarBack;
   icon: string;
   id: string;
+  /** On payments: true when the local `money` helper itself failed to run (missing/unrunnable), never for bank consent/sync errors. */
+  isHelperUnavailable?: true;
   /** Setup never offers it: Gmail (Google's row turns it on), Apple Health (the phone does), Payments (its own setting), an export source not imported. */
   isHiddenInSetup?: true;
   /** On a messaging integration: true while the homeserver isn't installed, so its first sign-in downloads it first. */
@@ -431,6 +433,7 @@ export function integrationOf(
   o: Omit<
     Integration,
     | "canReconnectFromPhone"
+    | "isHelperUnavailable"
     | "isHiddenInSetup"
     | "privacy"
     | "requirements"
@@ -458,6 +461,9 @@ export function integrationOf(
     ...(o.howFarBack ? { howFarBack: o.howFarBack } : {}),
     icon: o.icon,
     id: o.id,
+    ...(o.facts.kind === "payments" && !o.facts.sync.ok
+      ? { isHelperUnavailable: true as const }
+      : {}),
     ...(o.isHiddenInSetup ? { isHiddenInSetup: true } : {}),
     ...(o.isHomeserverMissing ? { isHomeserverMissing: true } : {}),
     name: o.name,

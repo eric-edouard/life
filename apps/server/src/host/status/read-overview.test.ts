@@ -18,6 +18,7 @@ import { SOURCES, withArchive } from "../../memory/units/sources";
 import { providerOf } from "../../models/llm";
 import { archiveDb } from "../../sources/archive/archived";
 import { Overview } from "../../wire/overview";
+import { readOrCreateHostId } from "../backups/move-lease";
 import { bridgeChecksNow } from "../bridges/bridge-check";
 import { integrationHealthOf } from "../integrations/integration-health";
 import type {
@@ -30,9 +31,13 @@ import {
   networkIntegrationsOf,
 } from "../integrations/integrations";
 import { hostPlatformFor } from "../platform/host-platform";
+import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
+import { helperNodesOf } from "./life-nodes";
 import type { OverviewReads } from "./read-overview";
 import {
   connectionsOf,
+  paymentsHelperOf,
+  unreadyAgentOf,
   coveredMsOf,
   createOverview,
   OVERVIEW_READS,
@@ -50,7 +55,14 @@ const ago = (hours: number) =>
 /** A quiet, well Life: nothing connected, everything readable. */
 const well: OverviewReads = {
   accounts: () => undefined,
-  backup: () => ({ isOn: true, okAt: ago(5), snapshot: "ab" }),
+  backup: () => ({
+    isOn: true,
+    okAt: ago(5),
+    snapshot: "ab",
+    verifiedAt: ago(5),
+    verifiedHostId: readOrCreateHostId(),
+    verifiedSnapshot: "abffff",
+  }),
   bridges: () => Promise.resolve({ checking: [], down: [] }),
   changes: () =>
     Promise.resolve([
@@ -752,4 +764,89 @@ test("an installed tool failure never claims the agents stopped or gives an all-
   expect(unchecked.life.find((n) => n.id === "agents")?.line).toBe(
     "Tools unchecked"
   );
+});
+
+test("unreadyAgentOf attributes only the unready provider and distinguishes missing CLI from unsigned-in/unready", () => {
+  const baseAccounts = (): AIAccountsOverview => ({
+    agents: {
+      configured: "Chosen by you",
+      effective: "Claude Code",
+      instanceId: "claudeAgent",
+    },
+    askLife: {
+      configured: "Chosen by you",
+      effective: "Codex",
+      instanceId: "codex",
+      source: "custom",
+    },
+    at: "2026-12-22T12:30:00.000Z",
+    memory: { engine: "claude", provider: "Claude" },
+  });
+
+  // Both ready -> undefined.
+  expect(unreadyAgentOf(baseAccounts(), () => true)).toBeUndefined();
+
+  // Only askLife unready (installed CLI, not signed in) -> attributes Codex for ask_life, never Claude Code.
+  const askLifeOnly = baseAccounts();
+  askLifeOnly.askLife.isUnready = true;
+  expect(unreadyAgentOf(askLifeOnly, () => true)).toEqual({
+    kind: "not_ready",
+    provider: "Codex",
+    scope: "ask_life",
+  });
+
+  // Only askLife unready with missing CLI binary -> missing_cli for Codex.
+  expect(unreadyAgentOf(askLifeOnly, (id) => id !== "codex")).toEqual({
+    kind: "missing_cli",
+    provider: "Codex",
+    scope: "ask_life",
+  });
+
+  // Only agents unready with missing CLI binary -> missing_cli for Claude Code.
+  const agentsOnly = baseAccounts();
+  agentsOnly.agents.isUnready = true;
+  expect(unreadyAgentOf(agentsOnly, (id) => id !== "claudeAgent")).toEqual({
+    kind: "missing_cli",
+    provider: "Claude Code",
+    scope: "agents",
+  });
+});
+
+test("paymentsHelperOf emits No money only when the money helper is unavailable, never for bank consent/sync errors", () => {
+  const paymentsBase: Integration = {
+    group: "sources",
+    icon: "payments",
+    id: "payments",
+    name: "Payments",
+    privacy: "",
+    requirements: [],
+    state: "broken",
+    value: { answer: "", ask: "" },
+  };
+
+  // Missing/unrunnable money binary -> helper: "money" -> line "No money".
+  const missingMoney = paymentsHelperOf({
+    ...paymentsBase,
+    isHelperUnavailable: true,
+    why: "money: not found",
+  });
+  expect(missingMoney).toEqual({ helper: "money", state: "broken" });
+  const [missingNode] = helperNodesOf({ payments: missingMoney });
+  expect(missingNode?.line).toBe("No money");
+  expect(missingNode?.status).toContain("money helper");
+
+  // Working money binary with bank consent expired -> keeps real why, never "No money".
+  const consentExpired = paymentsHelperOf({
+    ...paymentsBase,
+    why: "Last bank sync 13 hours ago; the bank read fails: consent expired",
+  });
+  expect(consentExpired).toEqual({
+    state: "broken",
+    why: "Last bank sync 13 hours ago; the bank read fails: consent expired",
+  });
+  const [consentNode] = helperNodesOf({ payments: consentExpired });
+  expect(consentNode?.line).toBe("Stopped");
+  expect(consentNode?.line).not.toBe("No money");
+  expect(consentNode?.status).toContain("consent expired");
+  expect(consentNode?.status).not.toContain("money helper");
 });

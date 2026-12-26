@@ -1005,7 +1005,9 @@ export function createStepsUI(ctx) {
       const state =
         /** @type {{
          *   app?: { phonePaired?: boolean, transcriptionStatus?: string } | null,
+         *   backupWhy?: string,
          *   hasBackup?: boolean,
+         *   ints?: { state?: string }[],
          *   settings?: { sources?: string[], voice?: { transcriber?: string } } | null,
          *   web?: { address?: string | null, canChange?: boolean, expires?: string | null, pendingName?: string | null } | null,
          *   webState?: string
@@ -1115,10 +1117,22 @@ export function createStepsUI(ctx) {
                     title: "Choose a custom web address",
                   }
                 : null;
-      const heading = isPaired ? "You’re connected" : "Almost ready";
-      const lead = isPaired
-        ? "Life is running on this PC. Go on with your iPhone."
-        : "Life is running on this PC, and your iPhone isn’t paired yet.";
+      const hasBrokenCapability =
+        (readiness !== null && readiness.memory.kind !== "ready") ||
+        readiness?.agents.kind === "not_ready" ||
+        (Array.isArray(state.ints) &&
+          state.ints.some((i) => i.state === "broken")) ||
+        (typeof state.backupWhy === "string" && state.backupWhy !== "");
+      const heading = !isPaired
+        ? "Almost ready"
+        : hasBrokenCapability
+          ? "Connected — a few things still need you"
+          : "You’re connected";
+      const lead = !isPaired
+        ? "Life is running on this PC, and your iPhone isn’t paired yet."
+        : hasBrokenCapability
+          ? "Life is running on this PC, but a few things still need your attention."
+          : "Life is running on this PC. Go on with your iPhone.";
       const phoneRow = isPaired
         ? ""
         : '<div class="kv"><span>iPhone</span><b class="flag">Not paired yet</b></div>';

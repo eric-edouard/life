@@ -119,22 +119,62 @@ export type BrowserConnection =
   | "not_applicable"
   | "unknown";
 
+const stripAnsi = (value: string) => Bun.stripANSI(value);
+
+/** Parses `playwriter browser list` stdout: only real attached browser rows (`extension` / `direct`) count as connected. */
+export function parseBrowserListOutput(
+  stdout: string
+): "connected" | "disconnected" {
+  const lines = stripAnsi(stdout).split(/\r?\n/u);
+  let inTable = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (line === "") {
+      inTable = false;
+      continue;
+    }
+    if (/^KEY\s+TYPE\s+BROWSER\b/u.test(line)) {
+      inTable = true;
+      continue;
+    }
+    if (!inTable) {
+      continue;
+    }
+    const type = line.split(/\s+/u)[1]?.toLowerCase();
+    if (type === "extension" || type === "direct" || type === "--direct") {
+      return "connected";
+    }
+  }
+  return "disconnected";
+}
+
 /** Layer 4 check: whether Chrome is attached to Life's Playwriter relay (distinct from Playwriter being installed). */
 export async function checkBrowserConnection(
   dir: string,
   helper: string,
-  timeout = 1500
+  timeout = 3500,
+  hasChrome: () => boolean = () => findChrome() !== undefined
 ): Promise<BrowserConnection> {
-  if (findChrome() === undefined) {
+  if (!hasChrome()) {
     return "not_applicable";
   }
   const bin = join(dir, "bin");
-  const env = {
+  const env: Record<string, string | undefined> = {
     DO_NOT_TRACK: "1",
+    HOME: process.env.HOME,
     LIFE_BUN: helper,
+    NO_COLOR: "1",
     PATH: WINDOWS ? `${bin};${WINDOWS_SYSTEM}` : `${bin}:/usr/bin:/bin`,
     PLAYWRITER_TELEMETRY: "0",
-    ...(WINDOWS && { SystemRoot: process.env.SystemRoot }),
+    TMPDIR: process.env.TMPDIR,
+    ...(WINDOWS && {
+      APPDATA: process.env.APPDATA,
+      LOCALAPPDATA: process.env.LOCALAPPDATA,
+      SystemRoot: process.env.SystemRoot,
+      TEMP: process.env.TEMP,
+      TMP: process.env.TMP,
+      USERPROFILE: process.env.USERPROFILE,
+    }),
   };
   const cmd = WINDOWS
     ? [
@@ -148,15 +188,15 @@ export async function checkBrowserConnection(
     : [join(bin, "playwriter"), "browser", "list"];
   const result = await exec(cmd, { cwd: bin, env, timeout });
   if (result.timedOut) {
-    return "unknown";
+    const combined = stripAnsi(`${result.stdout}\n${result.stderr}`);
+    return /waiting for extension/iu.test(combined)
+      ? "disconnected"
+      : "unknown";
   }
   if (result.code !== 0) {
     return "disconnected";
   }
-  const out = result.stdout.trim();
-  return out === "" || /\bno\b.*(?:browser|connected)/iu.test(out)
-    ? "disconnected"
-    : "connected";
+  return parseBrowserListOutput(result.stdout);
 }
 
 export function installedBrowserConnection():
@@ -167,6 +207,6 @@ export function installedBrowserConnection():
   }
   const dir = embeddedT3Dir();
   return dir !== undefined
-    ? checkBrowserConnection(dir, process.execPath)
+    ? checkBrowserConnection(dir, bundledBunPath())
     : "not_applicable";
 }

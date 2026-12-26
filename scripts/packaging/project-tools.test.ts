@@ -8,15 +8,20 @@ import { checkProjectTools } from "@life/server/src/host/platform/project-tools"
 
 import { writeLaunchers } from "./project-tools";
 
-test("Windows has both Git Bash and cmd launchers, including Bun mode with relative fallback", async () => {
+test("Windows has both Git Bash and cmd launchers, preferring bun.exe with life.exe fallback", async () => {
   const bin = await mkdtemp(join(tmpdir(), "tool wrappers "));
   try {
     await writeLaunchers(bin, true);
     const bunSh = await readFile(join(bin, "bun"), "utf8");
     const bunCmd = await readFile(join(bin, "bun.cmd"), "utf8");
     expect(bunSh).toStartWith("#!/bin/sh\n");
-    expect(bunSh).toContain("LIFE_BUN:-$base/../../life.exe");
+    expect(bunSh).toContain("$base/../../bun.exe");
+    expect(bunSh).toContain("$base/../../life.exe");
+    expect(bunSh.indexOf("$base/../../bun.exe")).toBeLessThan(
+      bunSh.indexOf("$base/../../life.exe")
+    );
     expect(bunCmd).toContain("BUN_BE_BUN=1");
+    expect(bunCmd).toContain('if exist "%~dp0..\\..\\bun.exe"');
     expect(bunCmd).toContain("%~dp0..\\..\\life.exe");
     for (const name of ["npm", "pnpm", "playwriter", "npx"]) {
       const file = join(bin, name);
@@ -31,11 +36,12 @@ test("Windows has both Git Bash and cmd launchers, including Bun mode with relat
 });
 
 test.skipIf(process.platform === "win32")(
-  "bundled bun launcher resolves relative Contents/Helpers/life fallback even when LIFE_BUN is unset",
+  "bundled bun launcher prefers Contents/Helpers/bun when present and falls back to Contents/Helpers/life when absent",
   async () => {
     const root = await mkdtemp(join(tmpdir(), "Life bundle "));
     const bin = join(root, "Contents", "Resources", "t3", "bin");
     const helpers = join(root, "Contents", "Helpers");
+    const bunHelper = join(helpers, "bun");
     const lifeHelper = join(helpers, "life");
     try {
       await mkdir(bin, { recursive: true });
@@ -43,13 +49,25 @@ test.skipIf(process.platform === "win32")(
       await writeLaunchers(bin, false);
       await writeFile(
         lifeHelper,
-        '#!/bin/sh\ntest "$BUN_BE_BUN" = 1 && echo "fallback-ok:$*"\n',
+        '#!/bin/sh\ntest "$BUN_BE_BUN" = 1 && echo "fallback-life:$*"\n',
         { mode: 0o755 }
       );
-      const out = await execOk([join(bin, "bun"), "--version"], {
+      // When Helpers/bun is absent, falls back to Helpers/life.
+      const fallbackOut = await execOk([join(bin, "bun"), "--version"], {
         env: { PATH: "/usr/bin:/bin" },
       });
-      expect(out.trim()).toBe("fallback-ok:--version");
+      expect(fallbackOut.trim()).toBe("fallback-life:--version");
+
+      // When Helpers/bun is present, prefers Helpers/bun over Helpers/life.
+      await writeFile(
+        bunHelper,
+        '#!/bin/sh\ntest "$BUN_BE_BUN" = 1 && echo "preferred-bun:$*"\n',
+        { mode: 0o755 }
+      );
+      const preferredOut = await execOk([join(bin, "bun"), "--version"], {
+        env: { PATH: "/usr/bin:/bin" },
+      });
+      expect(preferredOut.trim()).toBe("preferred-bun:--version");
     } finally {
       await rm(root, { recursive: true, force: true });
     }

@@ -73,6 +73,8 @@ export interface AIAccountsOverview {
     hasNoAccount?: boolean;
     /** The account it runs on, a row of `accounts` when T3 reads its plan. */
     instanceId?: string;
+    /** True when the configured/selected instance is not ready in T3's catalog. */
+    isUnready?: boolean;
     status?: string;
   };
   askLife: {
@@ -80,6 +82,8 @@ export interface AIAccountsOverview {
     effective: string;
     hasNoAccount?: boolean;
     instanceId?: string;
+    /** True when the configured/selected instance is not ready in T3's catalog. */
+    isUnready?: boolean;
     source: AIOverviewSource;
     status?: string;
     switch?: {
@@ -250,16 +254,19 @@ function agentsOverviewOf(
   const reserve =
     selected &&
     subscriptionReserveOf(selected, catalog, reservePercent(), now.getTime());
+  const isUnready = !isInstanceReadyInCatalog(catalog, effectiveInstanceId);
   const status =
     limitLineOf(catalog, effectiveInstanceId, now) ??
     unreadyAgentLineOf(catalog, effectiveInstanceId) ??
     (typeof reserve === "object" && reserve.over
       ? "Above reserve. Routine checks can wait."
       : undefined);
-  const account =
-    effectiveInstanceId !== undefined
+  const account = {
+    ...(effectiveInstanceId !== undefined
       ? { instanceId: effectiveInstanceId }
-      : {};
+      : {}),
+    ...(isUnready ? { isUnready: true } : {}),
+  };
   if (service?.defaultSelection) {
     return {
       configured: "Chosen by you",
@@ -413,6 +420,7 @@ function askLifeOverviewOf(
         ? "No account"
         : "Not set";
   const hasNoAccount = effectiveSelection === undefined;
+  const isUnready = !isInstanceReadyInCatalog(catalog, effectiveInstanceId);
   const limitLine = limitLineOf(catalog, effectiveInstanceId, now);
   const unreadyLine =
     limitLine === undefined
@@ -432,6 +440,7 @@ function askLifeOverviewOf(
     ...(effectiveInstanceId !== undefined
       ? { instanceId: effectiveInstanceId }
       : {}),
+    ...(isUnready ? { isUnready: true } : {}),
     source,
     ...(statusParts.length > 0 ? { status: statusParts.join(" ") } : {}),
     ...(pendingOrFailed !== undefined ? { switch: pendingOrFailed } : {}),

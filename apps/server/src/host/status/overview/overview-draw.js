@@ -281,4 +281,51 @@ export function clearUiFailure(surface) {
   uiFailureAttempts.delete(surface);
 }
 
+/**
+ * First-run closing notice handed off from Mac setup (`?end=connected` or `?end=pairLater`).
+ * Never claims "You’re connected" while any node is broken/unchecked or Life hasn't reported readiness yet.
+ * @param {"connected" | "pairLater"} kind
+ * @param {import("../../../wire/overview").Overview | undefined} current
+ * @returns {{ detail: string, showLife: true, title: string }}
+ */
+export function endNoticeFor(kind, current) {
+  if (kind === "pairLater") {
+    return {
+      detail: "Life is running on this Mac, and your iPhone isn’t paired yet.",
+      showLife: true,
+      title: "Almost ready",
+    };
+  }
+  if (!current) {
+    return {
+      detail: "Life is running on this Mac. Checking that everything is ready…",
+      showLife: true,
+      title: "Checking Life…",
+    };
+  }
+  const nodes = [current.computer, ...current.sources, ...current.life];
+  const hasBroken =
+    current.needsHim !== null || nodes.some((n) => n.health === "broken");
+  const hasUnchecked = nodes.some((n) => n.health === "unknown");
+  if (hasBroken) {
+    return {
+      detail: `${current.headline}. ${current.detail}`,
+      showLife: true,
+      title: "Connected — a few things still need you",
+    };
+  }
+  if (hasUnchecked) {
+    return {
+      detail: current.detail,
+      showLife: true,
+      title: "Connected — still checking",
+    };
+  }
+  return {
+    detail: "Life is running on this Mac. Go on with your iPhone.",
+    showLife: true,
+    title: "You’re connected",
+  };
+}
+
 export default null;

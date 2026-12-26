@@ -24,17 +24,18 @@ const scripts = {
 
 // Windows needs both shells. Claude runs Git Bash, which doesn't resolve PATHEXT.
 export async function writeLaunchers(bin: string, windows: boolean) {
+  const bunPrimary = windows ? "../../bun.exe" : "../../../Helpers/bun";
   const bunFallback = windows ? "../../life.exe" : "../../../Helpers/life";
   for (const [name, entry] of Object.entries(scripts)) {
     const target = `../project-tools/node_modules/${entry}`;
     const shell = entry
       ? `base=\${0%/*}\nexec "$base/node" "$base/${target}" "$@"`
-      : `base=\${0%/*}\nexport BUN_BE_BUN=1\nexec "\${LIFE_BUN:-$base/${bunFallback}}" "$@"`;
+      : `base=\${0%/*}\nexport BUN_BE_BUN=1\nif [ -n "\${LIFE_BUN:-}" ]; then\n  exec "$LIFE_BUN" "$@"\nelif [ -x "$base/${bunPrimary}" ]; then\n  exec "$base/${bunPrimary}" "$@"\nelse\n  exec "$base/${bunFallback}" "$@"\nfi`;
     await writeFile(join(bin, name), `#!/bin/sh\n${shell}\n`, { mode: 0o755 });
     if (windows) {
       const cmd = entry
         ? `"%~dp0node.exe" "%~dp0${target.replaceAll("/", "\\")}" %*`
-        : 'set "BUN_BE_BUN=1"\r\nif not defined LIFE_BUN set "LIFE_BUN=%~dp0..\\..\\life.exe"\r\n"%LIFE_BUN%" %*';
+        : 'set "BUN_BE_BUN=1"\r\nif not defined LIFE_BUN if exist "%~dp0..\\..\\bun.exe" set "LIFE_BUN=%~dp0..\\..\\bun.exe"\r\nif not defined LIFE_BUN set "LIFE_BUN=%~dp0..\\..\\life.exe"\r\n"%LIFE_BUN%" %*';
       await writeFile(
         join(bin, `${name}.cmd`),
         `@echo off\r\nsetlocal\r\n${cmd}\r\n`

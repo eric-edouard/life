@@ -197,11 +197,17 @@ export function memoryNodeOf(r: MemoryRead): OverviewNode {
 
 // ── agents ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+export interface UnreadyAgent {
+  kind: "missing_cli" | "not_ready";
+  provider: string;
+  scope: "agents" | "ask_life" | "both";
+}
+
 export interface AgentsRead {
   /** Layer 4: whether Chrome is attached to Life's Playwriter relay. */
   browserConnection?: BrowserConnection;
-  /** Name of the missing agent CLI executable/provider when enabled agents cannot run. */
-  missingAgentCli?: string;
+  /** Structured unready agent/Ask Life provider, distinguishing missing CLI binary from unsigned-in/unready provider. */
+  unreadyAgent?: UnreadyAgent;
   tools?: ToolHealth;
   /** What they run on, by the name he knows. */
   agentAI?: string;
@@ -247,13 +253,28 @@ export function agentsNodeOf(r: AgentsRead): OverviewNode {
   if (r.work?.state === "stopped") {
     return node;
   }
-  if (r.work?.state === "on" && r.missingAgentCli !== undefined) {
+  if (r.work?.state === "on" && r.unreadyAgent !== undefined) {
+    const target =
+      r.unreadyAgent.scope === "ask_life"
+        ? "Ask Life"
+        : r.unreadyAgent.scope === "agents"
+          ? "Agents"
+          : "Ask Life and Agents";
+    if (r.unreadyAgent.kind === "missing_cli") {
+      return {
+        ...node,
+        action: page("Change AI", "ai"),
+        health: "broken",
+        line: "CLI missing",
+        status: `${r.unreadyAgent.provider} isn’t installed for ${target}.`,
+      };
+    }
     return {
       ...node,
-      action: page("Change AI", "ai"),
+      action: page("Open AI accounts", "ai"),
       health: "broken",
-      line: "CLI missing",
-      status: `${r.missingAgentCli} isn’t installed for Ask Life and Agents.`,
+      line: "Not ready",
+      status: `${r.unreadyAgent.provider} isn’t signed in or ready for ${target}.`,
     };
   }
   if (r.tools && r.tools !== "ok") {
@@ -716,12 +737,11 @@ const sizeOf = (bytes: number) =>
 export function backupNodeOf(r: BackupRead): OverviewNode {
   const b = r.backup;
   const settings = page("Backup settings", "backup");
-  const isFromOtherHost =
+  const isUnverifiedOnThisHost =
     b !== undefined &&
     r.hostId !== undefined &&
     b.okAt !== undefined &&
-    b.verifiedHostId !== r.hostId &&
-    (b.verifiedHostId !== undefined || b.verifiedAt !== undefined);
+    b.verifiedHostId !== r.hostId;
   const base = {
     about: "An encrypted copy of your memory, settings and recordings.",
     action: settings,
@@ -729,7 +749,7 @@ export function backupNodeOf(r: BackupRead): OverviewNode {
       ...(b?.okAt === undefined
         ? []
         : [{ label: "Last backup", value: momentOf(b.okAt, r.now) }]),
-      ...(isFromOtherHost
+      ...(isUnverifiedOnThisHost
         ? [{ label: "Verified here", value: "Not yet" }]
         : b?.verifiedAt !== undefined &&
             (r.hostId === undefined || b.verifiedHostId === r.hostId)
@@ -812,7 +832,7 @@ export function backupNodeOf(r: BackupRead): OverviewNode {
       status: `The last backup is from ${dayWordsOf(b.okAt, r.now)}.`,
     });
   }
-  if (isFromOtherHost) {
+  if (isUnverifiedOnThisHost) {
     return overviewNodeOf({
       ...base,
       health: "unknown",
@@ -836,7 +856,11 @@ export function backupNodeOf(r: BackupRead): OverviewNode {
 // ── helpers (to-do list, payments) ────────────────────────────────────────────────────────────────────────────────────
 
 export interface HelpersRead {
-  payments?: { helper?: string; state: "broken" | "off" | "ok" | "unknown" };
+  payments?: {
+    helper?: string;
+    state: "broken" | "off" | "ok" | "unknown";
+    why?: string;
+  };
   todoList?: { helper?: string; state: "broken" | "off" | "ok" | "unknown" };
 }
 
@@ -895,7 +919,7 @@ export function helperNodesOf(r: HelpersRead): OverviewNode[] {
             ? "Life couldn’t check your payments helper just now."
             : helper !== undefined
               ? `The ${helper} helper isn’t working. Payments wait until it is.`
-              : "Your payments helper isn’t working.",
+              : (r.payments.why ?? "Your payments sync stopped."),
       })
     );
   }

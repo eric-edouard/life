@@ -104,11 +104,13 @@ export function headlineOf(
             ? "Chrome isn’t connected"
             : first.id === "agents" && first.line === "CLI missing"
               ? "Agent CLI not installed"
-              : first.id === "ai"
-                ? "AI usage needs you"
-                : first.id === "memory" && first.line === "Mail failed"
-                  ? "Nightly report email failed"
-                  : `${first.name} stopped`,
+              : first.id === "agents" && first.line === "Not ready"
+                ? "Agent AI not ready"
+                : first.id === "ai"
+                  ? "AI usage needs you"
+                  : first.id === "memory" && first.line === "Mail failed"
+                    ? "Nightly report email failed"
+                    : `${first.name} stopped`,
       needsHim: first.id,
     };
   }

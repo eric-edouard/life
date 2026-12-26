@@ -21,6 +21,7 @@ import { localKey } from "../../connector/local-key";
 import type { SetupRunner } from "../../platform/host-platform-contract";
 import { createSetupReporter } from "../../setup/setup-reporting";
 import { serveSetup } from "../../windows/setup-server";
+import { endNoticeFor } from "./overview-draw.js";
 
 // Shared computer overview over a made-up host: every answer of `fixtures/overview/` drawn, each of a node's words
 // looked for in that node's own part, every button's effect, an export's way in and out, and words that try to be
@@ -1739,3 +1740,29 @@ inBrowser(
   },
   30_000
 );
+
+test("endNoticeFor gates You’re connected on real overview readiness", () => {
+  expect(endNoticeFor("pairLater", undefined).title).toBe("Almost ready");
+  expect(endNoticeFor("connected", undefined).title).toBe("Checking Life…");
+
+  const ready = stateOf("all-good");
+  expect(endNoticeFor("connected", ready).title).toBe("You’re connected");
+
+  const broken = stateOf("source-stopped");
+  const brokenNotice = endNoticeFor("connected", broken);
+  expect(brokenNotice.title).toBe("Connected — a few things still need you");
+  expect(brokenNotice.detail).toContain(broken.headline);
+
+  const unchecked: Overview = {
+    ...ready,
+    detail: "Life couldn’t check Backup just now.",
+    headline: "No problem found",
+    life: ready.life.map((n, index) =>
+      index === 0 ? { ...n, health: "unknown" as const } : n
+    ),
+    needsHim: null,
+  };
+  const uncheckedNotice = endNoticeFor("connected", unchecked);
+  expect(uncheckedNotice.title).toBe("Connected — still checking");
+  expect(uncheckedNotice.title).not.toBe("You’re connected");
+});

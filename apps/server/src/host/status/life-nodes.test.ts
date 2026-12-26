@@ -321,16 +321,34 @@ test("memory: nightly memory ok + email delivery failed reports both separately,
   ).toBeDefined();
 });
 
-test("agents: missing CLI executable and disconnected Chrome surface concrete non-permission causes", () => {
+test("agents: missing CLI executable, unsigned-in provider, and disconnected Chrome surface concrete non-permission causes", () => {
   const onWork = { ended: [], state: "on" as const, today: 0, working: 0 };
   const missingCli = agentsNodeOf({
-    missingAgentCli: "Claude Code",
     now,
     tools: "ok",
+    unreadyAgent: {
+      kind: "missing_cli",
+      provider: "Claude Code",
+      scope: "both",
+    },
     work: onWork,
   });
   expect(looks(missingCli)).toEqual(["broken", "CLI missing", "page"]);
   expect(missingCli.status).toContain("Claude Code");
+
+  const notReady = agentsNodeOf({
+    now,
+    tools: "ok",
+    unreadyAgent: {
+      kind: "not_ready",
+      provider: "Codex",
+      scope: "ask_life",
+    },
+    work: onWork,
+  });
+  expect(looks(notReady)).toEqual(["broken", "Not ready", "page"]);
+  expect(notReady.status).toContain("Codex");
+  expect(notReady.status).toContain("Ask Life");
 
   const disconnected = agentsNodeOf({
     browserConnection: "disconnected",
@@ -387,6 +405,22 @@ test("backup: per-host verified timestamp never implies a pre-move backup from a
   expect(
     verifiedOnThisHost.facts.find((f) => f.label === "Verified here")?.value
   ).not.toBe("Not yet");
+
+  // Pre-move backup with okAt set but neither verifiedAt nor verifiedHostId must not report ok on this host.
+  const unverifiedPreMove = backupNodeOf({
+    backup: {
+      isOn: true,
+      okAt: ago(6),
+      snapshot: "ab12",
+    },
+    hostId: "host-new-mac",
+    now,
+  });
+  expect(looks(unverifiedPreMove)).toEqual(["unknown", "Not verified", "page"]);
+  expect(unverifiedPreMove.facts).toContainEqual({
+    label: "Verified here",
+    value: "Not yet",
+  });
 });
 
 test("helpers: missing remctl or money names the helper without blaming permissions, and ignores off/ok helpers", () => {

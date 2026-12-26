@@ -40,7 +40,7 @@ import {
   zoneNow,
 } from "../../memory/time/zone-store";
 import { appHere, listening, SOURCES } from "../../memory/units/sources";
-import { providerOf, readEngine } from "../../models/llm";
+import { isAgentCliInstalled, providerOf, readEngine } from "../../models/llm";
 import { archiveDb } from "../../sources/archive/archived";
 import type { Descriptor, Holding } from "../../sources/shared/contract";
 import { checks as readTodoChecks } from "../../todo-list/backend";
@@ -56,6 +56,7 @@ import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import {
   holdingCacheOf,
+  type Integration,
   integrationsNow,
   isPendantPaired,
   readEngineCheckFor,
@@ -71,11 +72,19 @@ import {
   installedBrowserConnection,
   installedToolHealth,
 } from "../platform/project-tools";
-import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
+import {
+  type AIAccountsOverview,
+  readAIAccountsOverview,
+} from "../settings/ai-accounts-overview";
 import { factWithin, WAIT_MS } from "./fact-within";
 import { readItemsIn } from "./host-activity";
 import { readPhoneStatuses, watcherStateOf } from "./life";
-import type { AgentsRead, MemoryRead } from "./life-nodes";
+import type {
+  AgentsRead,
+  HelpersRead,
+  MemoryRead,
+  UnreadyAgent,
+} from "./life-nodes";
 import {
   agentsNodeOf,
   aiNodeOf,
@@ -768,26 +777,13 @@ export function createOverview(
           .map((s) => s.name)
       )
     );
-    const missingAgentCli =
-      work?.state === "on" &&
-      accounts !== undefined &&
-      (accounts.agents.status?.startsWith("Not ready on your agents") ===
-        true ||
-        accounts.askLife.status?.startsWith("Not ready on your agents") ===
-          true)
-        ? accounts.agents.effective !== "Not set" &&
-          accounts.agents.effective !== "No account"
-          ? accounts.agents.effective
-          : accounts.askLife.effective
+    const unreadyAgent =
+      work?.state === "on"
+        ? unreadyAgentOf(accounts, isAgentCliInstalled)
         : undefined;
     const paymentsIntegration = integrations?.find((i) => i.id === "payments");
     const helperNodes = helperNodesOf({
-      payments:
-        paymentsIntegration === undefined || paymentsIntegration.state === "off"
-          ? { state: "off" }
-          : paymentsIntegration.state === "broken"
-            ? { helper: "money", state: "broken" }
-            : { state: "ok" },
+      payments: paymentsHelperOf(paymentsIntegration),
       todoList: !isOn("todoList")
         ? { state: "off" }
         : todoChecks === undefined
@@ -805,7 +801,7 @@ export function createOverview(
       memoryNodeOf(memoryRead),
       agentsNodeOf({
         browserConnection: browser ?? "unknown",
-        ...(missingAgentCli !== undefined && { missingAgentCli }),
+        ...(unreadyAgent !== undefined && { unreadyAgent }),
         tools: tools ?? "unknown",
         ...(agentAI !== undefined && work?.state === "on" && { agentAI }),
         now,
@@ -950,5 +946,53 @@ export function createOverview(
       ...nodes,
       observedAt: now.toISOString(),
     };
+  };
+}
+
+/** Attributes an unready agent/Ask Life provider from structured readiness state and distinguishes missing CLI from unsigned-in/unready. */
+export function unreadyAgentOf(
+  accounts: AIAccountsOverview | undefined,
+  isCliInstalled: (instanceId: string | undefined) => boolean
+): UnreadyAgent | undefined {
+  if (accounts === undefined) {
+    return undefined;
+  }
+  const agentsUnready = accounts.agents.isUnready === true;
+  const askLifeUnready = accounts.askLife.isUnready === true;
+  if (!agentsUnready && !askLifeUnready) {
+    return undefined;
+  }
+  const primary = agentsUnready ? accounts.agents : accounts.askLife;
+  const scope: UnreadyAgent["scope"] =
+    agentsUnready && askLifeUnready
+      ? "both"
+      : agentsUnready
+        ? "agents"
+        : "ask_life";
+  const kind = isCliInstalled(primary.instanceId) ? "not_ready" : "missing_cli";
+  return { kind, provider: primary.effective, scope };
+}
+
+/** Emits `helper: "money"` only when the `money` binary itself failed; bank consent/sync errors keep their real `why`. */
+export function paymentsHelperOf(
+  paymentsIntegration: Integration | undefined
+): NonNullable<HelpersRead["payments"]> {
+  if (
+    paymentsIntegration === undefined ||
+    paymentsIntegration.state === "off"
+  ) {
+    return { state: "off" };
+  }
+  if (paymentsIntegration.state !== "broken") {
+    return { state: "ok" };
+  }
+  if (paymentsIntegration.isHelperUnavailable === true) {
+    return { helper: "money", state: "broken" };
+  }
+  return {
+    state: "broken",
+    ...(paymentsIntegration.why !== undefined && {
+      why: paymentsIntegration.why,
+    }),
   };
 }
