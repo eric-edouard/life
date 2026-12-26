@@ -87,14 +87,26 @@ export const isKeptAs = async (
   );
 };
 
+/** Enables (clearing any prior `launchctl disable`) and bootstraps the launchd job `label` from `path`. */
+export const bootstrapJob = async (
+  label: string,
+  path: string,
+  run: (cmd: string[]) => Promise<string> = execOk
+) => {
+  const domain = launchdDomain();
+  await run(["launchctl", "enable", `${domain}/${label}`]);
+  await run(["launchctl", "bootstrap", domain, path]);
+};
+
 /** Keeps `args` running in `dir` as job `job`, replacing (so restarting) the job of that name if there is one. */
 export const keepRunning = async (job: string, dir: string, args: string[]) => {
   // Windows has no launchd jobs: nothing to keep, no plist to write.
   const { path, text } = plistOf(job, dir, args);
   mkdirSync(AGENTS, { recursive: true });
   writeFileSync(path, text);
-  await stopJob(labelOf(job));
-  await execOk(["launchctl", "bootstrap", launchdDomain(), path]);
+  const label = labelOf(job);
+  await stopJob(label);
+  await bootstrapJob(label, path);
 };
 
 /** Stops job `job` and removes its plist. */

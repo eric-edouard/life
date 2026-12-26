@@ -3,6 +3,11 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import {
+  bootstrapJob,
+  launchdDomain,
+} from "@life/server/src/host/platform/launchd-mac";
+
 import project from "../../apps/ios/project.yml";
 import { withScratchDir } from "../shared/script-cli";
 import {
@@ -492,13 +497,13 @@ describe("swapping the install page's server", () => {
 });
 
 describe("swapping the install page's server back", () => {
-  it("a restart that throws still brings the old server back", async () => {
+  it("a restart that throws still brings the old server back and includes the cause", async () => {
     await withScratchDir("ota-swap-", async (dir) => {
       await Bun.write(join(dir, "serve.ts"), "old server");
       const events: string[] = [];
       await expect(
         swapIn(dir, [new Error("Bootstrap failed: 5"), true], events)
-      ).rejects.toThrow("the previous one is back");
+      ).rejects.toThrow("the previous one is back (Bootstrap failed: 5)");
       expect(events).toStrictEqual(["start new server", "start old server"]);
     });
   });
@@ -512,17 +517,32 @@ describe("swapping the install page's server back", () => {
     });
   });
 
-  it("with no server before, a failed first one is stopped and holds", async () => {
+  it("with no server before, a failed first one is stopped, holds, and reports the restart error", async () => {
     await withScratchDir("ota-swap-", async (dir) => {
       const events: string[] = [];
-      await expect(swapIn(dir, [false], events)).rejects.toThrow(
-        "OTA_RECOVERY_FAILED"
+      await expect(
+        swapIn(dir, [new Error("Bootstrap failed: 125")], events)
+      ).rejects.toThrow(
+        "OTA_RECOVERY_FAILED: the new install page server did not start, and no previous one answers (Bootstrap failed: 125)"
       );
       expect(events).toStrictEqual(["start new server", "stop"]);
       expect(await Bun.file(join(dir, "serve.ts")).exists()).toStrictEqual(
         false
       );
     });
+  });
+
+  it("bootstrapJob enables the launchd label before bootstrapping so a disabled service can start", async () => {
+    const calls: string[][] = [];
+    const domain = launchdDomain();
+    await bootstrapJob("com.example.life.ota", "/tmp/ota.plist", (cmd) => {
+      calls.push(cmd);
+      return Promise.resolve("");
+    });
+    expect(calls).toStrictEqual([
+      ["launchctl", "enable", `${domain}/com.example.life.ota`],
+      ["launchctl", "bootstrap", domain, "/tmp/ota.plist"],
+    ]);
   });
 });
 
