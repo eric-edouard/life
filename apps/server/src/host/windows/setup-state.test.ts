@@ -1511,9 +1511,14 @@ describe("move-life post-restore screen handoff and welcome fork UX", () => {
     S.screenAccess = { accessibility: "done", microphone: "done" };
     expect(isKnown("computer_screen")).toBe(true);
 
+    // Windows does not gate screenOnPhone on macOS Accessibility, and offloaded satellite Screen Words ignores local OCR.
     S.settings = { host: { screenOnPhone: true } };
     S.screenAccess = { accessibility: "refused", microphone: "done" };
-    expect(isKnown("computer_screen")).toBe(false);
+    expect(isKnown("computer_screen")).toBe(true);
+
+    S.settings = { screen: { remembersWords: true, source: "satellite" } };
+    S.screenUnread = "fr-FR";
+    expect(isKnown("computer_screen")).toBe(true);
   });
 
   it("hides the redundant footer Start button when the Welcome move fork cards are shown", () => {

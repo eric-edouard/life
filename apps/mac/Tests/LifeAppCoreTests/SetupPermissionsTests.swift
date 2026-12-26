@@ -100,16 +100,18 @@ internal struct SetupPermissionsTests {
 
         // All on -> earned power user title
         await h.setup.enterPermissions()
+        h.setup.sources = ["calendar"]
+        h.setup.listensToCalls = true
         #expect(h.setup.isPowerUserReady)
         #expect(h.setup.permissionsTitle == "You’re a power user")
         #expect(h.setup.permissionsLead == "Every permission is on. Life sets up the rest.")
 
         // Opt-out is a user choice, not a gap -> still ready
-        h.setup.setPermissionOptedOut(.photos, true)
-        #expect(h.setup.permissionState(.photos) == .optedOut)
+        h.setup.setPermissionOptedOut(.calendars, true)
+        #expect(h.setup.permissionState(.calendars) == .optedOut)
         #expect(h.setup.isPowerUserReady)
         #expect(h.setup.permissionsLead == "Every permission you chose is on. Life sets up the rest.")
-        h.setup.setPermissionOptedOut(.photos, false)
+        h.setup.setPermissionOptedOut(.calendars, false)
 
         // restricted, fail, denied, off, locked, restart MUST prevent all-clear
         for blocking: PermissionState in [.restricted, .fail, .denied, .off, .locked, .restart] {
@@ -175,27 +177,52 @@ internal struct SetupPermissionsTests {
         #expect(ud.string(forKey: Setup.returningPermissionRow) == nil)
     }
 
-    @Test("Allow in a row asks each off quick permission sequentially; denial does not stop the rest")
+    @Test(
+        "Allow in a row asks only enabled quick permissions sequentially; dead Photos/Contacts and disabled features are never asked"
+    )
     func quickSequenceContinuesAfterDenial() async throws {
         let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off)) { harness, id, _ in
-            // Deny contacts, allow everything else
-            harness.snapshot.states[id] = (id == .contacts) ? .denied : .on
+            // Deny calendars, allow everything else
+            harness.snapshot.states[id] = (id == .calendars) ? .denied : .on
         }
         defer { h.supervisor.stop(); h.setup.pause() }
         await h.supervisor.refresh()
         await h.setup.enterPermissions()
+        h.setup.sources = ["calendar", "imessage"]
+        h.setup.listensToCalls = true
+        h.setup.todoListBackend = "reminders"
 
         await h.setup.allowQuickPermissionsInARow()
-        #expect(h.asked == PermissionID.quick)
-        #expect(h.setup.permissionState(.contacts) == .denied)
-        #expect(h.setup.permissionState(.calendars) == .on)
+        #expect(h.asked == [.calendars, .reminders, .microphone, .messages])
+        #expect(!h.asked.contains(.photos))
+        #expect(!h.asked.contains(.contacts))
+        #expect(h.setup.permissionState(.calendars) == .denied)
         #expect(h.setup.permissionState(.reminders) == .on)
-        #expect(h.setup.permissionState(.photos) == .on)
         #expect(h.setup.permissionState(.microphone) == .on)
         #expect(h.setup.permissionState(.messages) == .on)
 
         // Denied row is never asked again in a subsequent sequence
         h.asked.removeAll()
+        await h.setup.allowQuickPermissionsInARow()
+        #expect(h.asked.isEmpty)
+    }
+
+    @Test("Offloaded Photos and disabled calls never prompt for Photos or Microphone in Allow in a row")
+    func offloadedPhotosAndDisabledCallsSkipPrompts() async throws {
+        let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+        h.setup.sources = ["photos"]
+        h.setup.photosSource = "satellite"
+        h.setup.screenSource = "satellite"
+        h.setup.remembersWords = true
+        h.setup.listensToCalls = false
+
+        #expect(!h.setup.isPermissionNeededForFeatures(.photos))
+        #expect(!h.setup.isPermissionNeededForFeatures(.microphone))
+        #expect(!h.setup.isPermissionNeededForFeatures(.screenRecording))
+        #expect(!h.setup.isPermissionNeededForFeatures(.fullDiskAccess))
         await h.setup.allowQuickPermissionsInARow()
         #expect(h.asked.isEmpty)
     }
@@ -209,6 +236,8 @@ internal struct SetupPermissionsTests {
         h.setup.macOSMajorVersion = 27
         await h.supervisor.refresh()
         await h.setup.enterPermissions()
+        h.setup.listensToCalls = true
+        h.setup.screenOnPhone = true
 
         #expect(h.setup.permissionsMode == .settings)
         #expect(h.setup.permissionsTitle == "Permissions")

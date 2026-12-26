@@ -86,6 +86,10 @@ public final class Setup {
     public internal(set) var listensToCalls: Bool?
     public internal(set) var remembersWords: Bool?
     public internal(set) var screenSource: String?
+    public internal(set) var photosSource: String?
+    public internal(set) var hasApplePastCalendar = false
+    public internal(set) var todoListBackend: String?
+    public internal(set) var openAtLogin: Bool?
     public internal(set) var screenAccess: [String: String] = [:]
     public internal(set) var screenAsked: [ScreenPart] = []
     public internal(set) var isSavingScreen = false
@@ -504,6 +508,10 @@ public final class Setup {
         listensToCalls = read.voice?.listensToCalls
         remembersWords = read.screen?.remembersWords
         screenSource = read.screen?.source
+        photosSource = read.photos?.source
+        hasApplePastCalendar = read.pastCalendar != nil && read.pastCalendar?.account == nil
+        todoListBackend = read.todoList?.backend
+        openAtLogin = read.openAtLogin
         if refreshVoice && becameReady {
             await refreshVoiceConfiguration()
         }
