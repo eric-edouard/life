@@ -235,4 +235,21 @@ public enum BridgeSignInMachine {
             }
         }
     }
+
+    /// Runs one phone reconnect exchange and any follow-up `display_and_wait` polls until the flow rests or stops.
+    @preconcurrency @MainActor
+    public static func run(
+        initial: NetworkReconnectRequest,
+        config: Config,
+        hooks: Hooks,
+        send: @Sendable (NetworkReconnectRequest) async throws -> BridgeSignInReply
+    ) async {
+        await run(
+            initial: initial.bridgeRequest,
+            config: config,
+            hooks: hooks
+        ) { request in
+            try await send(NetworkReconnectRequest(request))
+        }
+    }
 }
