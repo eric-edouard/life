@@ -443,7 +443,10 @@ function samePersonCards(db: Db, profiles: ProfilesByModel): NamingCard[] {
   if (pairs.length === 0) {
     return [];
   }
-  const dismissed = readDismissedSamePersonPairs(db);
+  const personIds = [
+    ...new Set(pairs.flatMap((p) => [p.intoPersonId, p.fromPersonId])),
+  ];
+  const dismissed = readDismissedSamePersonPairs(db, personIds);
   const byId = new Map(readPeople(db).map((p) => [p.id, p]));
   return pairs.flatMap(({ fromPersonId, intoPersonId }) => {
     if (

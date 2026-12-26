@@ -223,9 +223,9 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
       .filter((line) => LAYERS.test(line))
       .map((line) => line.trim())
   ).toEqual([
-    // Its search field and its filters, over the list's top (`clear-nav-glass`, the owner, 17 Dec 2026).
+    // Its filters over the list's top (`clear-nav-glass`, the owner, 17 Dec 2026), and its search composer + compact tabs at the bottom (#5953).
     ".safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {",
-    ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom(under: AppTab.messaging.rawValue) }",
+    ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {",
     "destination.safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {",
   ]);
 });

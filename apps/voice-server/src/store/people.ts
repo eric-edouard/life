@@ -1,6 +1,6 @@
 import type { Db } from "@voice/db";
 import { people, samePersonDismissed, voiceProfiles } from "@voice/db/schema";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 export function readOwnerPerson(db: Db) {
   return db.query.people.findFirst({ where: eq(people.isOwner, true) }).sync();
@@ -84,8 +84,23 @@ export function deleteMergedPerson(tx: Db, fromId: string) {
   return tx.delete(people).where(eq(people.id, fromId)).run();
 }
 
-export function readDismissedSamePersonPairs(db: Db): Set<string> {
-  const rows = db.select().from(samePersonDismissed).all();
+export function readDismissedSamePersonPairs(
+  db: Db,
+  personIds: string[]
+): Set<string> {
+  if (personIds.length === 0) {
+    return new Set();
+  }
+  const rows = db
+    .select()
+    .from(samePersonDismissed)
+    .where(
+      and(
+        inArray(samePersonDismissed.intoPersonId, personIds),
+        inArray(samePersonDismissed.fromPersonId, personIds)
+      )
+    )
+    .all();
   return new Set(rows.map((r) => `${r.intoPersonId}:${r.fromPersonId}`));
 }
 

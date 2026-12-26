@@ -1,4 +1,5 @@
 import Foundation
+import LifeAppWire
 
 /// Tracks macOS usage telemetry (`app_session`, `screen_dwell`, `read_latency`, `network_state_changed`,
 /// `permission_state`) in memory and forwards closed-enum JSON best-effort through the helper
@@ -153,9 +154,14 @@ public final class UsageReporter {
         guard let run else { return }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard let data = try? encoder.encode(payload),
-            let json = String(data: data, encoding: .utf8)
-        else { return }
+        let data: Data
+        do {
+            data = try encoder.encode(payload)
+        } catch {
+            HelperRead.log(error)
+            return
+        }
+        guard let json = String(data: data, encoding: .utf8) else { return }
         let args = ["settings", "report-usage", json]
         Task.detached(priority: .utility) {
             await run(args)
