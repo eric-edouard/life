@@ -96,11 +96,12 @@
         ".argent/e2e/onboarding-windows.yaml"
       ]
     },
-    "page:full_disk_access": {
+    "page:permissions": {
       "status": "covered",
       "tests": [
+        "apps/mac/Tests/LifeAppCoreTests/SetupPermissionsTests.swift",
         "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
-        ".argent/e2e/onboarding-mac.yaml"
+        "apps/server/src/host/setup/mac-steps.test.ts"
       ]
     },
     "page:computer_screen": {
@@ -326,6 +327,11 @@
     "mac-step:permission:photos": {
       "status": "unit-only",
       "reason": "macOS TCC Photos prompt cannot be toggled headlessly; status mapping verified in unit tests.",
+      "tests": ["apps/server/src/host/setup/mac-steps.test.ts"]
+    },
+    "mac-step:permission:reminders": {
+      "status": "unit-only",
+      "reason": "macOS TCC Reminders prompt cannot be toggled headlessly; status mapping verified in unit tests.",
       "tests": ["apps/server/src/host/setup/mac-steps.test.ts"]
     },
     "mac-step:permission:screen_recording": {
