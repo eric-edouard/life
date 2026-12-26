@@ -140,7 +140,7 @@ it("a matter never moves to an agent that takes no other subject (the main sessi
     runtime: "fake",
   });
   expect(move(agentService, { agent: main, steps: [STEP] })).toEqual({
-    error: MOVE_REASONS.fixedSubject("Test brief: main"),
+    error: MOVE_REASONS.fixedSubject("Ask Life"),
   });
 });
 
