@@ -243,18 +243,8 @@ extension SetupHost {
         // 3. Accessibility / Device Control and Data Access
         states[.accessibility] = AXIsProcessTrusted() ? .on : .off
 
-        // 4. Login Items (main app + unlock helper if registered)
-        let mainLogin = SMAppService.mainApp.status
-        let unlockDaemon = SMAppService.daemon(plistName: unlockDaemonPlist).status
-        let unlockNeedsApproval = unlockDaemon == .requiresApproval
-        if mainLogin == .enabled && !unlockNeedsApproval {
-            states[.loginItems] = .on
-        } else if mainLogin == .notFound {
-            // Unsigned dev build without bundle registration: treat as off rather than crashing.
-            states[.loginItems] = .off
-        } else {
-            states[.loginItems] = .off
-        }
+        // 4. Login Items (main app only; unlock helper asks on its own page)
+        states[.loginItems] = SMAppService.mainApp.status == .enabled ? .on : .off
 
         // 5-10. Six quick permissions via bundled `life-eventkit` (inherits Life.app's responsible app TCC identity).
         let eventKitURL = Bundle.main.bundleURL.appending(path: "Contents/Helpers/life-eventkit")
@@ -339,10 +329,19 @@ extension SetupHost {
 
     @MainActor
     private static func relaunchLifeApp() {
+        RunningLife.beginRelaunch()
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, _ in
-            Task { @MainActor in NSApp.terminate(nil) }
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, error in
+            Task { @MainActor in
+                if let error {
+                    RunningLife.cancelRelaunch()
+                    Logger(subsystem: "app.life.mac", category: "setup")
+                        .error("Could not reopen Life: \(error.localizedDescription, privacy: .public)")
+                    return
+                }
+                NSApp.terminate(nil)
+            }
         }
     }
 

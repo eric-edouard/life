@@ -154,6 +154,7 @@ extension Setup {
         // Always open Permissions after a move restore commits, even when Full Disk Access is already on:
         // grants stay per-Mac, denied rows open automatically, and opt-outs from backup are preserved.
         permissionsMode = .move
+        host.defaults.set(true, forKey: Self.movePermissionsPending)
         host.defaults.removeObject(forKey: Self.permissionsCompleted)
         explicit = .permissions
         keep(.permissions)

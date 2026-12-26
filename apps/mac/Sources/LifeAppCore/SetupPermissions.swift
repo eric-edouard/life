@@ -224,8 +224,15 @@ public struct PermissionsSnapshot: Equatable, Sendable {
 extension Setup {
     /// Persisted once the user explicitly presses Continue or Skip on `.permissions`. Never set automatically on grant.
     public static let permissionsCompleted = "setupPermissionsCompleted"
+    /// Persisted while post-move Permissions is in progress so Quit & Reopen keeps `.move` mode instead of `.settings`.
+    public static let movePermissionsPending = "setupMovePermissionsPending"
     /// Which row was waiting before Quit & Reopen so Life re-verifies it on return.
     public static let returningPermissionRow = "setupReturningPermissionRow"
+
+    /// Honest question copy shown when returning from System Settings before macOS can confirm a reopen-required grant.
+    public static let reopenBannerTitle = "Already switched it on?"
+    public static let reopenBannerDetail = "Reopen Life to check. You come back right here."
+    public static let restartRowDetail = "Already switched it on? Reopen Life to check, or open Settings again if not."
 
     public var isPermissionsCompleted: Bool {
         host.defaults.bool(forKey: Self.permissionsCompleted)
@@ -355,7 +362,7 @@ extension Setup {
     public func openPermissions(row: PermissionID? = nil, mode: PermissionsMode? = nil) {
         if let mode {
             permissionsMode = mode
-        } else if supervisor.info?.started == true {
+        } else if permissionsMode != .move, supervisor.info?.started == true {
             permissionsMode = .settings
         }
         if let row {
@@ -381,7 +388,7 @@ extension Setup {
             pendingPermissionRow = nil
             expandedPermission = focus
             if focus.isQuick { isQuickPermissionsExpanded = true }
-        } else if permissionsMode == .move {
+        } else if permissionsMode == .move, expandedPermission == nil {
             if let denied = PermissionID.allCases.first(where: { permissionState($0) == .denied }) {
                 expandedPermission = denied
                 if denied.isQuick { isQuickPermissionsExpanded = true }
@@ -586,6 +593,7 @@ extension Setup {
         }
         let wasMove = permissionsMode == .move
         permissionsMode = .first
+        host.defaults.removeObject(forKey: Self.movePermissionsPending)
         host.defaults.set(true, forKey: Self.permissionsCompleted)
         explicit = nil
         if wasMove {

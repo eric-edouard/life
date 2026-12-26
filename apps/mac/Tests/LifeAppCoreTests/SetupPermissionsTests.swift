@@ -20,6 +20,8 @@ internal struct SetupPermissionsTests {
 
         init(
             started: Bool = false,
+            step: SetupStep? = .permissions,
+            pageID: String? = nil,
             snapshot: PermissionsSnapshot,
             defaults: UserDefaults? = nil,
             onAsk: (@MainActor (Harness, PermissionID, PermissionState) -> Void)? = nil
@@ -61,7 +63,7 @@ internal struct SetupPermissionsTests {
                     onAsk?(box, id, state)
                 },
                 reopenApp: { box?.reopened = true })
-            setup = Setup(supervisor: supervisor, step: .permissions, host: host)
+            setup = Setup(supervisor: supervisor, step: step, host: host, pageID: pageID)
             box = self
         }
     }
@@ -233,5 +235,83 @@ internal struct SetupPermissionsTests {
         await h.setup.refreshPermissions()
         #expect(h.asked == [.accessibility])
         #expect(h.setup.permissionState(.accessibility) == .waiting)
+    }
+
+    @Test("Move mode persists across Quit & Reopen even when started == true, keeping Continue and advancing")
+    func moveModePersistsAcrossQuitAndReopen() async throws {
+        let suite = "SetupPermissionsTests.moveReopen.\(UUID().uuidString)"
+        let ud = try #require(UserDefaults(suiteName: suite))
+        defer { ud.removePersistentDomain(forName: suite) }
+
+        ud.set(true, forKey: Setup.movePermissionsPending)
+        ud.set("permissions", forKey: Setup.keptStep)
+        ud.set(true, forKey: Setup.returningFromSettings)
+        ud.set("full_disk_access", forKey: Setup.returningPermissionRow)
+
+        let reopened = try Harness(
+            started: true,
+            step: nil,
+            pageID: "permissions",
+            snapshot: Self.makeSnapshot(defaultState: .off, overrides: [.fullDiskAccess: .on]),
+            defaults: ud)
+        defer { reopened.supervisor.stop(); reopened.setup.pause() }
+
+        await reopened.setup.refresh()
+        await reopened.setup.enterPermissions()
+
+        #expect(reopened.setup.step == .permissions)
+        #expect(reopened.setup.permissionsMode == .move)
+        #expect(reopened.setup.permissionsFooterAnswer == "Continue")
+
+        reopened.setup.completePermissions()
+        #expect(!reopened.closed)
+        #expect(!ud.bool(forKey: Setup.movePermissionsPending))
+        #expect(ud.bool(forKey: Setup.permissionsCompleted))
+        #expect(reopened.setup.step != .permissions)
+    }
+
+    @Test("Returning from System Settings without a green read uses honest question copy and keeps Open again working")
+    func returningWithoutGreenReadKeepsHonestCopyAndRecovery() async throws {
+        let h = try Harness(snapshot: Self.makeSnapshot(defaultState: .off))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+
+        await h.setup.actOnPermission(.fullDiskAccess)
+        #expect(h.setup.permissionState(.fullDiskAccess) == .waiting)
+        #expect(h.setup.expandedPermission == .fullDiskAccess)
+
+        await h.setup.refreshPermissions(becameActive: true)
+        #expect(h.setup.permissionState(.fullDiskAccess) == .restart)
+        #expect(h.setup.expandedPermission == .fullDiskAccess)
+        #expect(Setup.reopenBannerTitle == "Already switched it on?")
+        #expect(Setup.reopenBannerDetail.contains("Reopen Life to check"))
+        #expect(Setup.restartRowDetail.contains("Already switched it on?"))
+        #expect(!Setup.restartRowDetail.contains("It’s switched on"))
+        #expect(!Setup.restartRowDetail.contains("It's switched on"))
+
+        // Tapping "Open again" from `.restart` reopens Settings and resumes polling.
+        h.asked.removeAll()
+        await h.setup.actOnPermission(.fullDiskAccess)
+        #expect(h.asked == [.fullDiskAccess])
+        #expect(h.setup.permissionState(.fullDiskAccess) == .waiting)
+        #expect(h.setup.isAnyPermissionPolling)
+    }
+
+    @Test("Deep-linking permissions?row=<id> while already on .permissions focuses and expands the target row")
+    func deepLinkRowWhileAlreadyOnPermissions() async throws {
+        let h = try Harness(
+            started: true, snapshot: Self.makeSnapshot(defaultState: .on, overrides: [.microphone: .off]))
+        defer { h.supervisor.stop(); h.setup.pause() }
+        await h.supervisor.refresh()
+        await h.setup.enterPermissions()
+
+        h.setup.expandedPermission = nil
+        h.setup.isQuickPermissionsExpanded = false
+
+        h.setup.openPage("permissions", permissionRow: "microphone")
+        #expect(h.setup.step == .permissions)
+        #expect(h.setup.expandedPermission == .microphone)
+        #expect(h.setup.isQuickPermissionsExpanded)
     }
 }

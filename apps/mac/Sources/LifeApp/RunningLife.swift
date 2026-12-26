@@ -16,6 +16,12 @@ import MacRecovery
     private static var observers: [any NSObjectProtocol] = []
     private static var lastShown: SecondLaunchAsk?
     private static var isAnswered: Bool = false
+    /// True while this instance is intentionally relaunching itself so the new instance waits for `app.lock` instead of
+    /// being told to quit.
+    private static var isRelaunching: Bool = false
+
+    internal static func beginRelaunch() { isRelaunching = true }
+    internal static func cancelRelaunch() { isRelaunching = false }
 
     /// The app that holds the lock; nil for a number macOS gave to something else since.
     private static var holder: NSRunningApplication? {
@@ -71,7 +77,9 @@ import MacRecovery
         guard let json else { return }
         do {
             let ask: SecondLaunchAsk = try HelperRead.decode(SecondLaunchAsk.self, from: Data(json.utf8))
-            guard OneLife.answers(isQuitting: isQuitting, launchedFrom: launchedFrom, now: .init(at: program))
+            guard
+                OneLife.answers(
+                    isQuitting: isQuitting || isRelaunching, launchedFrom: launchedFrom, now: .init(at: program))
             else { return }
             if lastShown != ask { show(ask) }
             lastShown = ask

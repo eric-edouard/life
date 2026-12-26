@@ -7,6 +7,7 @@ import SwiftUI
 struct PermissionsStep: View {
     let setup: Setup
     @Environment(\.accessibilityReduceMotion) private var still
+    @State private var unlockObserver: (any NSObjectProtocol)?
 
     var body: some View {
         SetupPage(
@@ -44,6 +45,22 @@ struct PermissionsStep: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await setup.refreshPermissions(becameActive: true) }
         }
+        .onAppear {
+            guard unlockObserver == nil else { return }
+            unlockObserver = DistributedNotificationCenter.default().addObserver(
+                forName: NSNotification.Name("com.apple.screenIsUnlocked"),
+                object: nil,
+                queue: .main
+            ) { _ in
+                Task { @MainActor in await setup.refreshPermissions() }
+            }
+        }
+        .onDisappear {
+            if let unlockObserver {
+                DistributedNotificationCenter.default().removeObserver(unlockObserver)
+                self.unlockObserver = nil
+            }
+        }
     }
 
     // MARK: - Reopen Banner
@@ -59,9 +76,9 @@ struct PermissionsStep: View {
                 .background(Brand.fg, in: RoundedRectangle(cornerRadius: Brand.Radius.compact))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Brand.Spacing.optical) {
-                Text("Reopen Life to finish")
+                Text(Setup.reopenBannerTitle)
                     .font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
-                Text("One reopen covers everything you switched on. You come back right here.")
+                Text(Setup.reopenBannerDetail)
                     .font(Brand.sans(Brand.TextSize.line))
                     .foregroundStyle(Brand.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -271,7 +288,7 @@ struct PermissionsStep: View {
                     .foregroundStyle(Brand.muted)
             }
         case .restart:
-            Text("Needs a reopen")
+            Text("Reopen to check")
                 .font(Brand.sans(Brand.TextSize.line))
                 .foregroundStyle(Brand.muted)
         case .fail:
@@ -319,7 +336,18 @@ struct PermissionsStep: View {
             case .fail:
                 Sentence("It may already be on. Life looks again when you come back to this window.")
             case .restart:
-                Sentence("It’s switched on. Your Mac counts it once Life has opened again.")
+                Sentence(Setup.restartRowDetail)
+                HStack(spacing: Brand.Spacing.s) {
+                    permissionChip("Open again", isCream: false) {
+                        Task { await setup.actOnPermission(id) }
+                    }
+                    if id == .fullDiskAccess {
+                        notListedButton
+                    }
+                }
+                if id == .fullDiskAccess && setup.showNotListedHelp {
+                    notListedHelpBox
+                }
             case .opening, .waiting:
                 if id.isQuick {
                     Sentence("Your Mac is asking now. Press Allow.")

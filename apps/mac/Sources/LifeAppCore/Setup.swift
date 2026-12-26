@@ -303,6 +303,9 @@ public final class Setup {
         if host.defaults.object(forKey: Self.keptNeverSleep) != nil {
             keepsAwake = host.defaults.bool(forKey: Self.keptNeverSleep)
         }
+        if host.defaults.bool(forKey: Self.movePermissionsPending) {
+            permissionsMode = .move
+        }
         seedLanguages()
     }
 
@@ -373,8 +376,14 @@ public final class Setup {
                 (target, afterKey) = (key, .voice)
             }
             if target == .move { moveMode = nil }
-            if target == .permissions, supervisor.info?.started == true {
+            if target == .permissions, permissionsMode != .move, supervisor.info?.started == true {
                 permissionsMode = .settings
+            }
+            if target == .permissions, let focus = pendingPermissionRow {
+                pendingPermissionRow = nil
+                expandedPermission = focus
+                showNotListedHelp = false
+                if focus.isQuick { isQuickPermissionsExpanded = true }
             }
             if supervisor.info?.started != true {
                 if (target == .ai || target == .pair), current != .ai || !hasMatchingIdentityConfirmation {
