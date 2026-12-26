@@ -353,10 +353,12 @@ class App(application: Application) : AndroidViewModel(application) {
         },
     ).resetWith { resetWalk() }
 
-    /** Setup fills the screen; chat sign-in (`ReconnectNetwork`) and voice teaching (`RecordVoicePage`) punch through. */
+    /** Setup fills the screen; chat sign-in (`ReconnectNetwork`), voice teaching (`RecordVoicePage`), and re-pairing (`PairPage`) punch through. */
     fun isInSetup(pairedWith: PairingStatus): Boolean {
         val top = pages.top.page
-        val allowsOverSetup = (top is SettingsPathPage && top.path is SettingsPath.ReconnectNetwork) || top is RecordVoicePage
+        val allowsOverSetup = (top is SettingsPathPage && top.path is SettingsPath.ReconnectNetwork) ||
+            top is RecordVoicePage ||
+            top is PairPage
         return pairedWith.life != null && setup.isShowing && pairing.offer == null && !allowsOverSetup
     }
 
