@@ -83,7 +83,7 @@ export function readsServerOf(
   const role = agentToolRoleOf(agentOf(agentService.db, id), grant?.power);
   const server = buildServer(
     "reads",
-    role === "reminders" || role === "peers"
+    role === "reminders" || role === "peers" || role === "host_update"
       ? { excludeTools: NARROW_ROLE_EXCLUDED_READS }
       : undefined
   );
@@ -97,6 +97,8 @@ export function readsServerOf(
         .map(([kind, block]) => blockGuideOf(kind, block))
         .join("\n")
     );
+  } else if (role === "host_update") {
+    server.pages.set("answer_blocks", blockGuideOf("visual", BLOCKS.visual));
   }
   const allowed = [
     ...registeredAgentToolsOf(agentService, id),

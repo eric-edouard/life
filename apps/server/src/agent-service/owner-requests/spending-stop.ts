@@ -281,7 +281,8 @@ export function spendingStopInTurn(
     HIS_ASK_CAUSES.includes(t.cause) ||
     (t.cause === "answer" && agentOf(db, agent)?.role === "main") ||
     // It can ask no card: its next look waits instead (`wake`).
-    agentOf(db, agent)?.role === "reminders"
+    agentOf(db, agent)?.role === "reminders" ||
+    agentOf(db, agent)?.role === "host_update"
   ) {
     return null;
   }

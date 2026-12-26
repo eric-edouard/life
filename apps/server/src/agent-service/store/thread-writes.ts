@@ -326,6 +326,19 @@ export const insertHostUpdateNoticeEntry = (
     [e.key, e.at, e.answer]
   ).changes > 0;
 
+/** Inserts one main-thread message for a completed computer update (`host_updated:<from>><to>`): once per transition. */
+export function insertHostUpdatedEntry(
+  db: Database,
+  e: { answer: string; at: string; key: string; refs?: readonly string[] }
+): number | null {
+  const r = runWrite(
+    db,
+    "insert or ignore into thread_entry (ask_key, asked_at, answer, refs, answered_at, kind) values (?1, ?2, ?3, ?4, ?2, 'host_updated')",
+    [e.key, e.at, e.answer, JSON.stringify(e.refs ?? [])]
+  );
+  return r.changes > 0 ? Number(r.lastInsertRowid) : null;
+}
+
 /** Links `thread_entry` `entryId` to running turn `turnId`. */
 export const linkThreadEntryTurn = (
   db: Database,

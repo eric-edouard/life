@@ -40,7 +40,9 @@
     "site-sign-in/signed-in-site-call.ts",
     "status/activity-words.ts",
     "status/hey-life-request-end.ts",
+    "updates/bundled-release-notes.ts",
     "updates/host-update-status.ts",
+    "updates/recovery-handshake.ts",
     "windows/velopack.ts"
   ],
   "memory": [

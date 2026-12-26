@@ -15,6 +15,7 @@ paths:
 
 On his instruction of 20 Dec 2026, `request_host_update` takes a quote from the active main ask or steer.
 The model chooses when he has requested a check. Only the native updater may request confirmation and install.
+On his ruling of 26 Dec 2026, a verified Life host update (`host_updated`) may wake one dedicated hidden reserved read-only agent turn (`role: "host_update"`, `power: "reads"`, `life-reads-` thread, following the `reminders` reserved-role pattern) to write a single message to the owner in the main thread (`kind: "host_updated"`, idempotent key `host_updated:<from>><to>`). No sends, directory/todo/calendar edits, shell commands, file writes, or worker starts are permitted on this turn.
 
 
 # The agent service, registered agents and wakes
