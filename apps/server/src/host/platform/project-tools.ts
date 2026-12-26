@@ -1,5 +1,5 @@
 import { access, constants, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { LIFE_SKILLS, lifeSkillFileOf } from "../../core/paths";
@@ -15,6 +15,7 @@ export type ToolHealth =
   | "skills";
 
 const tools = {
+  git: "project",
   node: "project",
   bun: "project",
   npm: "project",
@@ -51,8 +52,12 @@ export async function checkProjectTools(
     }),
     ...Object.entries(tools).map(
       async ([name, problem]): Promise<ToolHealth> => {
-        const script = name !== "node" && name !== "agent-desktop";
-        const file = join(bin, name);
+        const script =
+          name !== "node" && name !== "agent-desktop" && name !== "git";
+        const file =
+          name === "git"
+            ? join(dirname(helper), "tools", WINDOWS ? "git/cmd" : "bin", name)
+            : join(bin, name);
         if (WINDOWS && script) {
           try {
             await access(file, constants.R_OK);

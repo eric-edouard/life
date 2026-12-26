@@ -11916,12 +11916,6 @@
   "scripts/packaging/app.ts": {
     "no-console": {
       "count": 1
-    },
-    "typescript/prefer-nullish-coalescing": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
     }
   },
   "scripts/packaging/bundled-tools.ts": {
@@ -11999,9 +11993,6 @@
   "scripts/packaging/windows.ts": {
     "no-console": {
       "count": 3
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 5
     }
   },
   "scripts/release/check-mac-update.ts": {

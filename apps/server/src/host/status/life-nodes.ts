@@ -3,7 +3,7 @@ import { providerOf } from "../../models/llm";
 import { formatLocalReset, isActiveReset } from "../../wire/main-session-wire";
 import type { OverviewNode } from "../../wire/overview";
 import { backupProblemOf } from "../health/backup-status";
-import type { ToolHealth } from "../health/project-tools";
+import type { ToolHealth } from "../platform/project-tools";
 import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
 import {
   clockOf,

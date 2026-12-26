@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { checkProjectTools } from "@life/server/src/host/health/project-tools";
+import { checkProjectTools } from "@life/server/src/host/platform/project-tools";
 
 import { writeLaunchers } from "./project-tools";
 
@@ -39,6 +39,12 @@ test.skipIf(process.platform === "win32")(
       await command(join(bin, "node"));
       await command(join(bin, "agent-desktop"));
       const adjacent = join(bin, "agent-desktop-macos-helper");
+      expect(await run()).toBe("project");
+      await mkdir(join(dir, "tools", "bin"), { recursive: true });
+      await command(
+        join(dir, "tools", "bin", "git"),
+        "echo git version 2.56.1"
+      );
       expect(await run()).toBe("desktop");
       await command(adjacent);
       expect(await run()).toBe("ok");

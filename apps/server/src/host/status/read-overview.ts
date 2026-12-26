@@ -51,7 +51,6 @@ import { connectorOrigin } from "../connector/connector-http";
 import { readConnectedApps, readPairedApps } from "../connector/oauth-store";
 import { readBackup } from "../health/backup-status";
 import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
-import { installedToolHealth } from "../health/project-tools";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import {
   holdingCacheOf,
@@ -66,6 +65,7 @@ import {
 import { readWaitingCount } from "../open-requests/open-requests";
 import { hostPlatform } from "../platform/host-platform";
 import { isHeldByLife } from "../platform/never-sleep";
+import { installedToolHealth } from "../platform/project-tools";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { factWithin, WAIT_MS } from "./fact-within";
 import { readItemsIn } from "./host-activity";

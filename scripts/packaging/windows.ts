@@ -572,7 +572,7 @@ async function build(version: string) {
     buildServer(join(resources, "voice-server")),
   ]);
 
-  if (Boolean(process.env.LIFE_WINDOWS_T3_BUNDLE)) {
+  if ((process.env.LIFE_WINDOWS_T3_BUNDLE ?? "") !== "") {
     const dir = join(APP, "t3");
     await stageProjectTools(dir, true);
     if (isWindows) {
