@@ -137,5 +137,9 @@ if (import.meta.main) {
     resources,
     process.env.LIFE_VERSION ?? "0.1.0"
   );
+  await cp(
+    process.execPath,
+    join(out, process.platform === "win32" ? "bun.exe" : "bun")
+  );
   console.log(`helper: ${join(out, "life")}, resources: ${resources}`);
 }
