@@ -140,6 +140,7 @@ import Wire
     let expected: [String: NotificationRoute?] = [
         "calendar.added": .appointment("0123456789abcdef", kept: nil),
         "exactAlert.matched": .exactAlert(pushId: "0123456789abcdef", life: nil, client: nil),
+        "hostMove.started": .hostMove,
         "hostUpdate.available": .hostUpdate,
         "notifications.test": nil,
         "requestForOwner.new": .requestForOwner("9f2c41d07ab35e68", requestForOwner: nil, life: nil),

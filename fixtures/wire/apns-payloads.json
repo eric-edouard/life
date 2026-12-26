@@ -24,6 +24,18 @@
     "kind": "exactAlert.matched",
     "pushId": "0123456789abcdef"
   },
+  "hostMove.started": {
+    "aps": {
+      "alert": {
+        "body": "Open Life to connect your new computer.",
+        "title": "Moving your Life"
+      },
+      "mutable-content": 1,
+      "content-available": 1,
+      "sound": "default"
+    },
+    "kind": "hostMove.started"
+  },
   "hostUpdate.available": {
     "aps": {
       "alert": {
