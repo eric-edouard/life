@@ -48,3 +48,69 @@ test("the one IBAN a text holds, as written: a word after it cut back by its che
   ).toBeUndefined();
   expect(parseIban("IBAN BE69 5390 0754 7034")).toBeUndefined();
 });
+
+test("two-line bare-colon secret labels remove the value line too without swallowing blank-separated text", () => {
+  const text = [
+    "Login notes",
+    "Password:",
+    "SuperSecret123",
+    "OTP:   ",
+    "482910",
+    "API Key:",
+    "",
+    "Keep this next paragraph",
+    "Recovery phrase:",
+    "alpha bravo charlie delta",
+    "Final line stays",
+  ].join("\n");
+  const out = redact(text);
+  expect(out).not.toContain("SuperSecret123");
+  expect(out).not.toContain("482910");
+  expect(out).not.toContain("alpha bravo charlie delta");
+  expect(out).toContain("Login notes");
+  expect(out).toContain("Keep this next paragraph");
+  expect(out).toContain("Final line stays");
+});
+
+test("unambiguous prefixed credentials, Bearer tokens and URL credentials are redacted without false positives", () => {
+  const tok = (prefix: string, body: string) => `${prefix}${body}`;
+  const secrets = [
+    tok("sk-", "1234567890abcdefghij"),
+    tok("sk-ant-", "api03-1234567890abcdefghij"),
+    tok("sk-proj-", "1234567890abcdefghij"),
+    tok("sk-or-v1-", "1234567890abcdefghij"),
+    tok("ghp_", "1234567890abcdefghij"),
+    tok("gho_", "1234567890abcdefghij"),
+    tok("ghu_", "1234567890abcdefghij"),
+    tok("ghs_", "1234567890abcdefghij"),
+    tok("ghr_", "1234567890abcdefghij"),
+    tok("AKIA", "IOSFODNN7EXAMPLE"),
+    tok("xoxb-", "1234567890-1234567890-abcdef"),
+    tok("xoxp-", "1234567890-1234567890-abcdef"),
+    tok("Bearer ", "eyJhbGciOiJIUzI1NiJ9.payload.sig"),
+    "https://alice:hunter2@db.example.com/app",
+    "http://svc:s3cr3t@internal.example.test/v1",
+  ];
+  for (const s of secrets) {
+    const out = redact(`prefix ${s} suffix`);
+    expect(out).not.toContain("1234567890");
+    expect(out).not.toContain("IOSFODNN7EXAMPLE");
+    expect(out).not.toContain("eyJhbGciOiJIUzI1NiJ9");
+    expect(out).not.toContain("hunter2");
+    expect(out).not.toContain("s3cr3t");
+    expect(out).toContain("[secret removed]");
+  }
+
+  // Negative cases: ordinary prose, IDs, UUIDs, 12-digit IDs, normal URLs must stay intact.
+  const safe = [
+    "Bearer of bad news arrived today",
+    "obs_0123456789abcdef0123456789",
+    "550e8400-e29b-41d4-a716-446655440000",
+    "Order 123456789012 shipped",
+    "https://example.com/path?email=alice@example.com",
+    tok("not_a_prefix_sk-", "1234567890abcdefghij"),
+  ];
+  for (const line of safe) {
+    expect(redact(line)).toBe(line);
+  }
+});

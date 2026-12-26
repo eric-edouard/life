@@ -10,13 +10,19 @@ const CARD = /\b(?:\d[ -]?){13,19}\b/g;
 const IBAN = /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g;
 export const SECRET_LINE =
   /^.*\b(?:password|passwd|mot de passe|mdp|pin|cvv|cvc|code secret|otp|passcode|api[ _-]?key|token|seed phrase|recovery (?:key|phrase))\b.*$/gim;
+const SECRET_LABEL_NEXT_LINE =
+  /^[^\r\n]*\b(?:password|passwd|mot de passe|mdp|pin|cvv|cvc|code secret|otp|passcode|api[ _-]?key|token|seed phrase|recovery (?:key|phrase))\b[^\r\n]*:[ \t]*\r?\n[ \t]*\S[^\r\n]*$/gim;
+const PREFIXED_SECRET =
+  /(?<![A-Za-z0-9_-])(?:sk-(?:ant-|proj-|or-v1-)?[A-Za-z0-9_-]{20,}\b|gh[pousr]_[A-Za-z0-9]{20,}\b|AKIA[0-9A-Z]{16}\b|xox[baprs]-[A-Za-z0-9-]{20,}\b)|\bBearer[ \t]+[A-Za-z0-9._~+/=-]{16,}|https?:\/\/[^/\s:@]+:[^/\s@]+@/g;
 /** What stands for a line removed as a secret. */
 export const SECRET_LINE_REMOVED = "[line removed: looked like a secret]";
 
 export function redact(text: string): string {
   return text
     .replace(KEY_BLOCK, "[key block removed]")
+    .replace(SECRET_LABEL_NEXT_LINE, SECRET_LINE_REMOVED)
     .replace(SECRET_LINE, SECRET_LINE_REMOVED)
+    .replace(PREFIXED_SECRET, "[secret removed]")
     .replace(IBAN, "[IBAN removed]")
     .replace(CARD, (m) => (digitsOf(m).length >= 13 ? "[number removed]" : m));
 }

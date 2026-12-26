@@ -18,6 +18,7 @@ import {
   readPeerState,
 } from "../../host/connector/peer-store";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { readHiddenSubjectsNow } from "../../memory/reads/hidden-visibility";
 import { turnsIn } from "../main-session/main-session-turn-state";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -53,16 +54,21 @@ export function peerToolsOf(
       allowedAgentRoles: ["main", "worker"],
       input: z.strictObject({}),
       name: "list_peers",
-      run: () => ({
-        peers: listPeers(dir).map((p) => ({
-          lastSeenAt: p.lastSeenAt,
-          name: p.name,
-          paused: p.paused === true,
-          personRef: p.personRef,
-          rule: p.rule,
-          trust: p.trust,
-        })),
-      }),
+      run: async () => {
+        const hidden = await readHiddenSubjectsNow(clock());
+        return {
+          peers: listPeers(dir)
+            .filter((p) => !hidden.isPersonHidden(p.personRef))
+            .map((p) => ({
+              lastSeenAt: p.lastSeenAt,
+              name: p.name,
+              paused: p.paused === true,
+              personRef: p.personRef,
+              rule: p.rule,
+              trust: p.trust,
+            })),
+        };
+      },
       says: 'List people whose Life is connected to this Life (Connected Lives), their trust mode ("ask_first" or "direct"), and any owner rule.',
     }),
     registeredAgentTool({
@@ -77,6 +83,10 @@ export function peerToolsOf(
         const peer = findPeer(peerQuery, dir);
         if (!peer) {
           throw notDone(`no paired peer matching "${peerQuery}".`);
+        }
+        const hidden = await readHiddenSubjectsNow(clock());
+        if (hidden.isPersonHidden(peer.personRef)) {
+          throw notDone(`${peer.name} is hidden in Life.`);
         }
         if (peer.paused === true) {
           throw notDone(`${peer.name} is currently paused.`);

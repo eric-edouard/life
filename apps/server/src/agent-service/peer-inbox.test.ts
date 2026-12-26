@@ -10,6 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import {
   agentOf,
   assignmentOf,
@@ -628,6 +630,201 @@ describe("peer-inbox & peer-tools", () => {
       expect(JSON.parse(failedRow?.refs ?? "[]")).toEqual(["person:leo"]);
       expect(JSON.parse(replyRow?.refs ?? "[]")).toEqual(["person:leo"]);
       expect(readUnsentThreadPushes(svc.db)).toEqual([]);
+    } finally {
+      if (prevMarks === null) {
+        rmSync(marksPath, { force: true });
+      } else {
+        writeFileSync(marksPath, prevMarks);
+      }
+      db.close();
+    }
+  });
+
+  test("enforces Hide in Life on list_peers, ask_peer_life, and inbound peer asks while allowing visible and unlinked peers", async () => {
+    const dir = makeDir();
+    const db = openAgentServiceStore(join(dir, "agent-service.sqlite"));
+    const svc = stubSvc(db);
+    const marksPath = join(LIFE_STATE_DIR, "chat-marks.json");
+    const prevMarks = existsSync(marksPath)
+      ? readFileSync(marksPath, "utf-8")
+      : null;
+    try {
+      const hiddenId = peerIdOf("hidden-claire");
+      const visibleId = peerIdOf("visible-sam");
+      const unlinkedId = peerIdOf("unlinked-nina");
+      recordPairedPeer(
+        {
+          endpointId: hiddenId,
+          name: "Claire",
+          personRef: "person:claire",
+          trust: "ask_first",
+        },
+        dir
+      );
+      recordPairedPeer(
+        {
+          endpointId: visibleId,
+          name: "Sam",
+          personRef: "person:sam",
+          trust: "ask_first",
+        },
+        dir
+      );
+      recordPairedPeer(
+        {
+          endpointId: unlinkedId,
+          name: "Nina",
+          trust: "ask_first",
+        },
+        dir
+      );
+      writeJson(marksPath, {
+        changed: [],
+        chats: {},
+        filters: [],
+        people: { "person:claire": { hiddenInLife: true } },
+        seq: 1,
+        sources: {},
+      });
+
+      const { id: mainAgentId } = insertAgent(svc.db, {
+        brief: "main brief",
+        role: "main",
+        runtime: "codex",
+      });
+      const mainAssignId = openAssignment(svc, mainAgentId, {
+        openedBy: "owner",
+      });
+      const mainAssign = assignmentOf(svc.db, mainAssignId);
+      const mainAgent = agentOf(svc.db, mainAgentId);
+      expect(mainAssign).not.toBeNull();
+      expect(mainAgent).not.toBeNull();
+      if (!mainAssign || !mainAgent) {
+        return;
+      }
+      const mainCall: Caller = {
+        agent: mainAgent.id,
+        can: agentToolCapabilitiesOf(mainAgent),
+        isHisPhone: false,
+        reader: { id: mainAgent.id, kind: "agent" },
+        report: () => undefined,
+        server: { mode: "registered-agent-tools" },
+      };
+      const mainCaller = agentToolCallerOf(
+        svc,
+        mainAgent,
+        mainAssign,
+        undefined,
+        mainCall
+      );
+
+      const sent: { frame: PeerFrame; remoteId: string }[] = [];
+      const tools = peerToolsOf(svc, {
+        sendPeer: (input) => {
+          sent.push(input);
+          return Promise.resolve({ id: input.frame.exchangeId, ok: true });
+        },
+        stateDir: dir,
+      });
+      const listTool = tools.find((t) => t.name === "list_peers");
+      const askTool = tools.find((t) => t.name === "ask_peer_life");
+      expect(listTool).toBeDefined();
+      expect(askTool).toBeDefined();
+      if (!listTool || !askTool) {
+        return;
+      }
+
+      // list_peers omits hidden Claire, keeps visible Sam and unlinked Nina.
+      const listed = z
+        .object({ peers: z.array(z.object({ name: z.string() })) })
+        .parse(await listTool.run({}, mainAssign, undefined, mainCaller));
+      expect(listed.peers.map((p) => p.name).toSorted()).toEqual([
+        "Nina",
+        "Sam",
+      ]);
+
+      // ask_peer_life refuses hidden Claire, allows visible Sam and unlinked Nina.
+      await expect(
+        askTool.run(
+          { peer: "Claire", question: "Are you free?" },
+          mainAssign,
+          undefined,
+          mainCaller
+        )
+      ).rejects.toThrow("hidden in Life");
+      expect(sent).toHaveLength(0);
+
+      await askTool.run(
+        { peer: "Sam", question: "Free Friday?" },
+        mainAssign,
+        undefined,
+        mainCaller
+      );
+      await askTool.run(
+        { peer: "Nina", question: "Free Saturday?" },
+        mainAssign,
+        undefined,
+        mainCaller
+      );
+      expect(sent.map((s) => s.remoteId)).toEqual([visibleId, unlinkedId]);
+
+      // Inbound asks: hidden Claire is acked & skipped (no peers assignment opened), while visible Sam and unlinked Nina queue normally.
+      insertAgent(svc.db, {
+        brief: "peer brief",
+        role: "peers",
+        runtime: "codex",
+      });
+      enqueuePeerInbox(
+        {
+          at: "2026-12-25T11:00:00.000Z",
+          exchangeId: "pex_ask_hidden",
+          id: "pin_ask_hidden",
+          kind: "ask",
+          peerId: hiddenId,
+          peerName: "Claire",
+          text: "Hidden peer question",
+        },
+        dir
+      );
+      enqueuePeerInbox(
+        {
+          at: "2026-12-25T11:01:00.000Z",
+          exchangeId: "pex_ask_visible",
+          id: "pin_ask_visible",
+          kind: "ask",
+          peerId: visibleId,
+          peerName: "Sam",
+          text: "Visible peer question",
+        },
+        dir
+      );
+      enqueuePeerInbox(
+        {
+          at: "2026-12-25T11:02:00.000Z",
+          exchangeId: "pex_ask_unlinked",
+          id: "pin_ask_unlinked",
+          kind: "ask",
+          peerId: unlinkedId,
+          peerName: "Nina",
+          text: "Unlinked peer question",
+        },
+        dir
+      );
+
+      const drained = await drainPeerInbox(svc, { stateDir: dir });
+      expect(drained.asksQueued).toBe(2);
+      const queuedEvents = svc.db
+        .query<{ payload: string }, [string]>(
+          "select payload from event where name = ? order by rowid asc"
+        )
+        .all(PEER_ASK_EVENT)
+        .map((r) =>
+          z.object({ exchangeId: z.string() }).parse(JSON.parse(r.payload))
+        );
+      expect(queuedEvents.map((e) => e.exchangeId)).toEqual([
+        "pex_ask_visible",
+        "pex_ask_unlinked",
+      ]);
     } finally {
       if (prevMarks === null) {
         rmSync(marksPath, { force: true });
