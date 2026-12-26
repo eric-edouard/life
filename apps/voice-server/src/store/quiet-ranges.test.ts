@@ -15,7 +15,7 @@ import {
 } from "../test-support/testing";
 import { textOf } from "../transcribe/provider-transcript";
 import { loadTurns } from "../transcribe/transcript";
-import { addQuietRange } from "./quiet-ranges";
+import { addQuietRange, quietForTurns } from "./quiet-ranges";
 
 let env: Awaited<ReturnType<typeof testDb>>;
 let app: ReturnType<typeof createApp>;
@@ -200,4 +200,56 @@ test("words inside a quiet range are hidden from fetch; a turn left empty goes",
   // A cut through a Thai turn keeps the provider's spacing: no space between letters.
   await post(range(16_900, 18_100));
   expect(transcript(id)).toContain("Speaker 2: สี่ อ๋อ\n");
+});
+
+// One long page of the feed read every range for every word, took over a minute, and its reader gave up each time.
+test("feed-page-many-quiet-ranges: a turn reads only the ranges over it, overlapping ones as one", () => {
+  const minute = (n: number) => n * 60_000;
+  const add = (from: number, to: number) =>
+    addQuietRange(env.db, {
+      endedAt: at(to),
+      id: randomUUID(),
+      source: "playback",
+      startedAt: at(from),
+    });
+  for (const n of [9, 2, 7, 0, 5]) {
+    add(minute(n), minute(n) + 10_000);
+  }
+  // Around minute 5's: one overlaps its end, one sits inside, one starts where the last ends.
+  add(minute(5) + 5000, minute(5) + 20_000);
+  add(minute(5) + 1000, minute(5) + 2000);
+  add(minute(5) + 20_000, minute(5) + 25_000);
+  const jobId = randomUUID();
+  const turn = ([from, to]: readonly [number, number]) => ({
+    endAt: new Date(start + to),
+    jobId,
+    startAt: new Date(start + from),
+  });
+  const spans = [
+    [minute(5) + 22_000, minute(5) + 30_000],
+    [minute(3), minute(4)],
+    // Ends on the instant a range starts: a word without length can sit there.
+    [minute(1), minute(2)],
+    // Starts on the instant a range ends: nothing of it is hidden.
+    [minute(7) + 10_000, minute(8)],
+    [0, minute(9)],
+  ] as const;
+  const quiet = quietForTurns(env.db, spans.map(turn));
+  expect(
+    spans.map((span) =>
+      quiet(turn(span)).map(([a, b]) => [a - start, b - start])
+    )
+  ).toEqual([
+    [[minute(5), minute(5) + 25_000]],
+    [],
+    [[minute(2), minute(2) + 10_000]],
+    [],
+    [
+      [0, 10_000],
+      [minute(2), minute(2) + 10_000],
+      [minute(5), minute(5) + 25_000],
+      [minute(7), minute(7) + 10_000],
+      [minute(9), minute(9) + 10_000],
+    ],
+  ]);
 });

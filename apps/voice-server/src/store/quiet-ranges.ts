@@ -145,7 +145,38 @@ export function quietForTurns(
         turns.map((t) => t.jobId)
       )
     : undefined;
-  return (jobId: string) => (isComputer(recorders?.get(jobId)) ? [] : quiet);
+  // Joined and in order, so each turn finds its own by halving: a page of the feed can hold 50,000 turns beside
+  // 10,000 ranges, and every word against every range took over a minute, past its reader's patience.
+  const joined: [number, number][] = [];
+  for (const [start, end] of quiet.toSorted((a, b) => a[0] - b[0])) {
+    const before = joined.at(-1);
+    if (before && start <= before[1]) {
+      before[1] = Math.max(before[1], end);
+    } else {
+      joined.push([start, end]);
+    }
+  }
+  return (turn: { endAt: Date; jobId: string; startAt: Date }) => {
+    if (isComputer(recorders?.get(turn.jobId))) {
+      return [];
+    }
+    const [start, end] = [turn.startAt.getTime(), turn.endAt.getTime()];
+    let low = 0;
+    let high = joined.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if ((joined[middle]?.[1] ?? 0) > start) {
+        high = middle;
+      } else {
+        low = middle + 1;
+      }
+    }
+    let to = low;
+    while ((joined[to]?.[0] ?? Number.POSITIVE_INFINITY) <= end) {
+      to += 1;
+    }
+    return joined.slice(low, to);
+  };
 }
 
 export const PHONE_DICTATION = "dictation";
