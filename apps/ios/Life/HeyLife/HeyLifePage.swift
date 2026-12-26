@@ -117,7 +117,6 @@ private enum HeyLifeShown: Equatable {
 }
 
 private struct HeyLifeStages: View {
-    @Environment(LifeStore.self) private var life
     let leave: ((DayLeave) -> Void)?
     /// Made once for this visit: what goes in later is not taken again.
     @State private var flow: HeyLifeFlow
@@ -162,9 +161,9 @@ private struct HeyLifeStages: View {
             // A sheet over the page closed, its sign-in perhaps done.
             .onChange(of: door.shown.count) { was, now in if now < was { flow.readSignIn() } }
             .haptic(.success, trigger: shown) { _, now in isWon(now) }
-            .onChange(of: isWon(shown)) { _, won in if won { life.clearUiFailure("hey_life") } }
+            .onChange(of: isWon(shown)) { _, won in if won { onboarding.reporter.clearUiFailure("hey_life") } }
             .onChange(of: shown) { _, now in
-                if case .stage(.ready) = now { life.clearUiFailure("hey_life") }
+                if case .stage(.ready) = now { onboarding.reporter.clearUiFailure("hey_life") }
             }
     }
 
@@ -476,10 +475,10 @@ private struct HeyLifeStages: View {
         case .heard: EmptyView()
         case .notHeard:
             DayButton(title: "Try again") {
-                life.reportUiFailure("hey_life", action: "retry")
+                onboarding.reporter.uiFailure("hey_life", action: "retry")
                 flow.tryIt()
             }
-            .onAppear { life.reportUiFailure("hey_life", action: "shown") }
+            .onAppear { onboarding.reporter.uiFailure("hey_life", action: "shown") }
             notNow
         case .notSure:
             DayButton(title: "Read a few lines more", act: flow.addSample)
@@ -549,10 +548,10 @@ private struct HeyLifeStages: View {
 
     @ViewBuilder private var noAnswerWays: some View {
         DayButton(title: "Try again") {
-            life.reportUiFailure("hey_life", action: "retry")
+            onboarding.reporter.uiFailure("hey_life", action: "retry")
             flow.checkAgain()
         }
-        .onAppear { life.reportUiFailure("hey_life", action: "shown") }
+        .onAppear { onboarding.reporter.uiFailure("hey_life", action: "shown") }
         if isWalk { goOn } else { skip }
     }
 

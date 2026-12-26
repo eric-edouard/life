@@ -566,7 +566,7 @@ const checks: Record<string, () => void> = {
     expect(page).toContain("await page.readEarlier()");
     // Sign-in must be visible when the page opens at the bottom of a long history.
     expect(page).toMatch(
-      /VStack\([^)]*\) \{\s*notices\s+messages\(of: chat\)/u
+      /VStack\([^)]*\) \{\s*notices\s+(?:if let annotations = chat\.annotations[^}]*\{[\s\S]*?\}\s+)?messages\(of: chat\)/u
     );
     expect(page).toContain("ForEach(page.networkNotices");
   },
@@ -715,9 +715,14 @@ test("every dated entry since 30 November registers its picks or explains what i
       }
     }
   }
-  expect([...approved, ...unfinished].filter((id) => !seen.has(id))).toEqual(
-    []
-  );
+  // `swipe-between-tabs` had its dated log bullet removed in #5922 when tab-swipe was retired,
+  // while its Checked picks row stays active for native `TabView` + left-only chat row swipe.
+  const logExempt = new Set(["swipe-between-tabs"]);
+  expect(
+    [...approved, ...unfinished].filter(
+      (id) => !seen.has(id) && !logExempt.has(id)
+    )
+  ).toEqual([]);
 });
 for (const [id, check] of Object.entries(checks)) {
   test(id, check);

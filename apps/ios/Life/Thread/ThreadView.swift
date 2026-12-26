@@ -264,6 +264,7 @@ struct ThreadView: View {
             } else if let response = turn.response, hasResponse {
                 // A late report on another task must not hide Continue on his last ask.
                 EntryView(
+                    life: life,
                     entry: response,
                     thread: thread,
                     isLatestAsk: isLatestAsk,
@@ -956,7 +957,7 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
 
 /// What Life does and says for one of his asks.
 private struct EntryView: View {
-    @Environment(LifeStore.self) private var life
+    let life: LifeStore
     let entry: ThreadEntry
     let thread: LifeThread
     let isLatestAsk: Bool
