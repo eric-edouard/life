@@ -117,12 +117,7 @@ class HostMoveState(
 
     companion object {
         const val NAME = "hostMoveState"
-
-        fun pausedMessage(isMac: Boolean): String =
-            if (isMac) "Ask Life is paused until you connect your new Mac."
-            else "Ask Life is paused until you connect your new computer."
-
-        fun connectActionTitle(isMac: Boolean): String =
-            if (isMac) "Connect new Mac" else "Connect new computer"
+        const val PAUSED_MESSAGE = "Ask Life is paused until you connect your new computer."
+        const val CONNECT_ACTION_TITLE = "Connect new computer"
     }
 }

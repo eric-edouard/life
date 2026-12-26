@@ -55,6 +55,7 @@ import {
   writeMoveGate,
   writeParkedState,
 } from "./move-lease";
+import { notifyPhoneHostMoving } from "./move-phone-notify";
 import type { Install, restore } from "./restore";
 
 export { resolveResticBinary } from "./backup";
@@ -147,6 +148,7 @@ export interface MoveDeps {
   machineDir?: string;
   memoryLockPath?: string;
   memoryLockWaitMs?: number;
+  notifyPhoneHostMoving?: () => Promise<boolean>;
   platform?: LeasePlatform;
   readBackupTarget?: typeof readBackupTarget;
   restartHelpers?: () => Promise<void>;
@@ -638,6 +640,14 @@ export async function prepareMove(
       throw error;
     }
     committed = true;
+    try {
+      await (deps.notifyPhoneHostMoving ?? notifyPhoneHostMoving)();
+    } catch (error) {
+      log("run.error", {
+        ...errorOf(error),
+        step: "move.notify-phone-host-moving",
+      });
+    }
     return {
       hostId,
       lifeSnapshotId: lifeResult.snapshotId,

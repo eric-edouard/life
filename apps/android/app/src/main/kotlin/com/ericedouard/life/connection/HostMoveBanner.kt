@@ -23,19 +23,17 @@ import com.ericedouard.life.ui.small
  */
 @Composable
 fun HostMovePausedBar(
-    isMac: Boolean,
     pendingRecordings: Int,
     onConnect: () -> Unit,
     onManualCode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val brand = Brand.current
-    val computer = if (isMac) "Mac" else "computer"
     val recordingsNote = if (pendingRecordings > 0) {
         val noun = if (pendingRecordings == 1) "recording waits" else "recordings wait"
-        "$pendingRecordings local $noun safely on this phone to sync once your new $computer connects."
+        "$pendingRecordings local $noun safely on this phone to sync once your new computer connects."
     } else {
-        "Local voice recordings stay safe on this phone until your new $computer connects."
+        "Local voice recordings stay safe on this phone until your new computer connects."
     }
 
     Box(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -43,11 +41,11 @@ fun HostMovePausedBar(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     BasicText("Moving your Life", style = heading(brand.ink))
-                    BasicText(HostMoveState.pausedMessage(isMac), style = body(brand.muted))
+                    BasicText(HostMoveState.PAUSED_MESSAGE, style = body(brand.muted))
                     BasicText(recordingsNote, style = small(brand.muted))
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill(HostMoveState.connectActionTitle(isMac), primary = true, Modifier.fillMaxWidth(), onClick = onConnect)
+                    Pill(HostMoveState.CONNECT_ACTION_TITLE, primary = true, Modifier.fillMaxWidth(), onClick = onConnect)
                     Pill("I see a code", primary = false, Modifier.fillMaxWidth(), onClick = onManualCode)
                 }
             }

@@ -743,16 +743,7 @@ struct RootView: View {
         return VStack(spacing: Metrics.Spacing.zero) {
             if !isTypingSecret { AgentWorkPillSlot(under: page?.what, isAsking: isAsking) }
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
-            if hasComposer {
-                if hostMove.isMoving && page == nil {
-                    HostMovePausedBar(
-                        onConnect: { openHostMoveScanner(autoScan: true) },
-                        onManualCode: { openHostMoveScanner(autoScan: false) }
-                    )
-                } else {
-                    askField
-                }
-            }
+            if hasComposer { askField }
             CompactTabsSlot(layer: page?.id.uuidString ?? AppTab.life.rawValue)
         }
         // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur higher above the composer.
@@ -812,66 +803,75 @@ struct RootView: View {
         return naming
     }
 
+    @ViewBuilder
     private var askField: some View {
-        // While naming or editing a draft on the active tab's top page, the field binds directly to `ThreadRequests`'s
-        // own state (`namingWords` / `draftEditWords`) so the visible text has one owner until accepted or cancelled.
-        let isNaming = activeNamingRef != nil
-        let isEditingDraft = activeDraftEdit != nil
-        let fieldText: Binding<String> =
-            if isNaming {
-                Binding(get: { cards.namingWords }, set: { cards.namingWords = $0 })
-            } else if isEditingDraft {
-                Binding(get: { cards.draftEditWords() }, set: { cards.setDraftEditWords($0) })
-            } else {
-                $text
-            }
-        return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            if let changedReminder, changedReminder.asks == .change {
-                ReminderChanges(reminder: changedReminder.reminder) { send($0) }
-                    .disabled(!text.isEmpty)
-                    .appears(Motion.fade)
-            }
-            AskField(
-                owner: fieldOwner,
-                text: fieldText,
-                attachments: $attachments, canAttach: !isNaming,
-                canTakeShares: door.isTopLayer(nil, in: .life), startsTalking: $startsTalking,
-                // Only show Stop on the main Life thread; Request/Matter/Profile overlays always show Send (and steer).
-                isWorking: fieldOwner == .thread && thread.canStop && !isNaming,
-                isFocused: $isAsking,
-                contextPrompt: isNaming
-                    ? "Type or say their name"
-                    : changedReminder?.asks.prompt ?? activeOverlayContext?.prompt
-                        ?? (isAnsweringQuestion ? "Your answer" : nil),
-                spokenPrompt: isNaming ? nil : changedReminder?.spokenPrompt,
-                promptSuggestion: thread.offeredPromptSuggestion,
-                pendant: pendantComposer,
-                pendantNotice: activeDraftEdit == nil ? pendantNotice : nil,
-                draftEdit: activeDraftEdit,
-                send: isNaming
-                    ? { _, _ in
-                        isAsking = false
-                        UIApplication.shared.sendAction(
-                            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                        let target = life.pairedLife
-                        Task { await life.nameTyped(for: target) }
-                    } : { send($0, input: $1) },
-                onQueue: fieldOwner == .thread && thread.canStop && !isNaming
-                    ? { queueSend($0, input: $1) } : nil,
-                stop: { Task { await thread.stop() } },
-                cancelDraftEdit: cancelDraftEdit,
-                messageTarget: replyBar,
-                cancelMessageTarget: {
-                    Motion.animate { thread.replyTarget = nil }
-                },
-                pickQuickEdit: { label in
-                    cards.setDraftEditWords(label)
-                    send(label)
-                },
-                dictationRun: dictationRun
+        if hostMove.isMoving {
+            HostMovePausedBar(
+                onConnect: { openHostMoveScanner(autoScan: true) },
+                onManualCode: { openHostMoveScanner(autoScan: false) }
             )
+            .composerBarInsets(sideBar: sideBar, isKeyboardUp: isKeyboardUp)
+        } else {
+            // While naming or editing a draft on the active tab's top page, the field binds directly to `ThreadRequests`'s
+            // own state (`namingWords` / `draftEditWords`) so the visible text has one owner until accepted or cancelled.
+            let isNaming = activeNamingRef != nil
+            let isEditingDraft = activeDraftEdit != nil
+            let fieldText: Binding<String> =
+                if isNaming {
+                    Binding(get: { cards.namingWords }, set: { cards.namingWords = $0 })
+                } else if isEditingDraft {
+                    Binding(get: { cards.draftEditWords() }, set: { cards.setDraftEditWords($0) })
+                } else {
+                    $text
+                }
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                if let changedReminder, changedReminder.asks == .change {
+                    ReminderChanges(reminder: changedReminder.reminder) { send($0) }
+                        .disabled(!text.isEmpty)
+                        .appears(Motion.fade)
+                }
+                AskField(
+                    owner: fieldOwner,
+                    text: fieldText,
+                    attachments: $attachments, canAttach: !isNaming,
+                    canTakeShares: door.isTopLayer(nil, in: .life), startsTalking: $startsTalking,
+                    // Only show Stop on the main Life thread; Request/Matter/Profile overlays always show Send (and steer).
+                    isWorking: fieldOwner == .thread && thread.canStop && !isNaming,
+                    isFocused: $isAsking,
+                    contextPrompt: isNaming
+                        ? "Type or say their name"
+                        : changedReminder?.asks.prompt ?? activeOverlayContext?.prompt
+                            ?? (isAnsweringQuestion ? "Your answer" : nil),
+                    spokenPrompt: isNaming ? nil : changedReminder?.spokenPrompt,
+                    promptSuggestion: thread.offeredPromptSuggestion,
+                    pendant: pendantComposer,
+                    pendantNotice: activeDraftEdit == nil ? pendantNotice : nil,
+                    draftEdit: activeDraftEdit,
+                    send: isNaming
+                        ? { _, _ in
+                            isAsking = false
+                            UIApplication.shared.sendAction(
+                                #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                            let target = life.pairedLife
+                            Task { await life.nameTyped(for: target) }
+                        } : { send($0, input: $1) },
+                    onQueue: fieldOwner == .thread && thread.canStop && !isNaming
+                        ? { queueSend($0, input: $1) } : nil,
+                    stop: { Task { await thread.stop() } },
+                    cancelDraftEdit: cancelDraftEdit,
+                    messageTarget: replyBar,
+                    cancelMessageTarget: {
+                        Motion.animate { thread.replyTarget = nil }
+                    },
+                    pickQuickEdit: { label in
+                        cards.setDraftEditWords(label)
+                        send(label)
+                    },
+                    dictationRun: dictationRun
+                )
+            }
+            .composerBarInsets(sideBar: sideBar, isKeyboardUp: isKeyboardUp)
         }
-        .composerBarInsets(sideBar: sideBar, isKeyboardUp: isKeyboardUp)
     }
 
     /// A pendant ask holds the thread's field; words he typed keep it (`AskComposer.isPendantActive`).

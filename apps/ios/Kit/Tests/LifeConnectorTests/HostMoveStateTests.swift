@@ -111,3 +111,53 @@ private func makeDefaults() -> UserDefaults {
     _ = await updates.refresh(paired) { _, _ in .inactive(nil, hostMovingSince: nil) }
     #expect(!moveState.isMoving)
 }
+
+@Test @MainActor func hostMovePushPersistsOnBackgroundAndUntappedForegroundDelivery() throws {
+    let defaults = makeDefaults()
+    let origin = try #require(URL(string: "https://old-host.example"))
+    let target = PairingTarget(origin: origin, clientID: "client-old")
+    let now = Date(timeIntervalSince1970: 1_766_755_000)
+
+    let state = HostMoveState(defaults: defaults)
+    state.syncPairing(origin: origin, clientID: "client-old")
+
+    // Unrelated remote notification does not trigger moving state.
+    let unrelated = state.handleNotification(
+        userInfo: ["aps": ["alert": ["title": "Update ready"]], "kind": "hostUpdate.available"],
+        for: target,
+        at: now
+    )
+    #expect(!unrelated)
+    #expect(!state.isMoving)
+
+    // Background remote notification delivery (`content-available: 1`) persists moving state without a tap.
+    let handledBackground = state.handleNotification(
+        userInfo: [
+            "aps": ["alert": ["title": "Moving your Life"], "content-available": 1],
+            "kind": "hostMove.started",
+        ],
+        for: target,
+        at: now
+    )
+    #expect(handledBackground)
+    #expect(state.isMoving)
+    #expect(state.startedAt == now)
+
+    let relaunchedAfterBackground = HostMoveState(defaults: defaults)
+    relaunchedAfterBackground.syncPairing(origin: origin, clientID: "client-old")
+    #expect(relaunchedAfterBackground.isMoving)
+
+    // Untapped foreground arrival (`.hostMove` route -> `markMoving(for:)`) also persists moving state without a tap.
+    state.clear()
+    #expect(!state.isMoving)
+    let route = NotificationRoute(userInfo: ["kind": "hostMove.started"])
+    #expect(route == .hostMove)
+    if route == .hostMove {
+        state.markMoving(for: target, at: now)
+    }
+    #expect(state.isMoving)
+
+    let relaunchedAfterForeground = HostMoveState(defaults: defaults)
+    relaunchedAfterForeground.syncPairing(origin: origin, clientID: "client-old")
+    #expect(relaunchedAfterForeground.isMoving)
+}

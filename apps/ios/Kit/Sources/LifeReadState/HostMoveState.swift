@@ -96,6 +96,21 @@ public final class HostMoveState {
         clear()
     }
 
+    /// Persists moving state when a `hostMove.started` push arrives (background delivery or untapped foreground arrival).
+    /// Returns `true` when the notification was a host-move push.
+    @discardableResult
+    public func handleNotification(
+        userInfo: [AnyHashable: Any],
+        for target: PairingTarget?,
+        at now: Date = Date()
+    ) -> Bool {
+        guard NotificationRoute(userInfo: userInfo) == .hostMove else { return false }
+        if let target {
+            markMoving(for: target, at: now)
+        }
+        return true
+    }
+
     /// Brief or prolonged outages never enter or clear moving state.
     public func noteOutage() {}
 
@@ -104,15 +119,9 @@ public final class HostMoveState {
         defaults.removeObject(forKey: key)
     }
 
-    public static func pausedMessage(isMac: Bool) -> String {
-        isMac
-            ? "Ask Life is paused until you connect your new Mac."
-            : "Ask Life is paused until you connect your new computer."
-    }
+    public static let pausedMessage = "Ask Life is paused until you connect your new computer."
 
-    public static func connectActionTitle(isMac: Bool) -> String {
-        isMac ? "Connect new Mac" : "Connect new computer"
-    }
+    public static let connectActionTitle = "Connect new computer"
 
     private func persist(_ value: Record) {
         record = value

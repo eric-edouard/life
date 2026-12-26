@@ -70,13 +70,13 @@ fun ThreadRoute(app: App) {
         return
     }
     val isInterviewing = app.setup.isInterviewing(app.thread)
+    val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
     // One field for both, so it keeps its focus as the interview ends.
     // While the paired computer is moving, replace AskField with a clear paused-move bar and direct scanner entry.
     val field = @Composable {
         if (app.hostMove.isMoving) {
             HostMovePausedBar(
-                isMac = app.isHostMac,
-                pendingRecordings = 0,
+                pendingRecordings = pendant.queued.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                 onConnect = { app.openHostMoveScanner(autoScan = true) },
                 onManualCode = { app.openHostMoveScanner(autoScan = false) },
             )

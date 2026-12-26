@@ -604,7 +604,6 @@ class App(application: Application) : AndroidViewModel(application) {
     val laterVersion = LaterVersion(installedVersion(application), store::api).resetWith { forget() }
     val hostUpdates = store.hostUpdates { laterVersion.offered }.resetWith { forget() }
     val hostMove get() = store.hostMove
-    val isHostMac: Boolean get() = hostUpdates.status?.platform == com.ericedouard.life.update.HostUpdate.Platform.Mac
     init { registerReset { store.hostMove.syncPairing() } }
 
     /** Opens the pairing scanner directly (zero Settings hunt, zero unpairing) when moving to a new computer. */

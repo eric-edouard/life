@@ -93,7 +93,7 @@ enum ConnectionCheck {
     static func failure(_ error: any Error) -> (reason: String, isLink: Bool) {
         switch error {
         case MCPError.wrongCode:
-            ("This code has expired. On your new computer, open Life and click Pair an app for a fresh code.", true)
+            ("This code has expired. On your computer, open Life and click Pair an app for a fresh code.", true)
         case is MacDidNotPairThisPhone:
             ("Your computer did not pair this phone. Make a new link on your computer.", false)
         case ServerClient.ClientError.server(401, _, _):
