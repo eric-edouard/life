@@ -37,11 +37,12 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.time.Instant
 import java.util.regex.Pattern
 
 /**
  * Deterministic, zero-LLM behavioral E2E suite covering core mobile Golden Flows against [MadeUpLife]:
- * onboarding/pairing, Ask Life with citations, unified Messaging single-send drafts, Matters, and Privacy settings.
+ * onboarding/pairing, Ask Life with citations, unified Messaging single-send drafts, Matters, Agent delegation, and Privacy settings.
  */
 @RunWith(AndroidJUnit4::class)
 class GoldenFlowsE2ETest {
@@ -196,6 +197,31 @@ class GoldenFlowsE2ETest {
             scrollTo("History")
             tap("History")
             see("Lift booked")
+        }
+    }
+
+    /** Golden flow `core-delegate`: active agent delegation pill renders on the thread and opens Working on with running/subtask/finished rows. */
+    @Test fun agentDelegationRendersWorkCard() {
+        MadeUpLife(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread,
+                "read_agent_work" to agentWorkFixture(),
+            ),
+        ).use { life ->
+            launch(life = life)
+            see("2 agents working")
+            tapIcon("2 agents working")
+
+            see("Working on")
+            see("Car for Saturday")
+            see("Comparing the last two quotes")
+            see("Step 4 of 5")
+            see("Subtask")
+            see("Just finished")
+            see("Gym membership")
+
+            tapIcon("Back")
+            see("2 agents working")
         }
     }
 
@@ -411,5 +437,12 @@ class GoldenFlowsE2ETest {
             ],
             "sources":[],
             "told":[]}"""
+
+        fun agentWorkFixture(now: Instant = Instant.now()): String = """{"version":"aw1","running":[
+            {"turn":41,"title":"Car for Saturday","doing":"Comparing the last two quotes","steps":{"done":3,"total":5},"eta":null,"since":"${now.minusSeconds(360)}","isStarting":false,"isSilent":false,"matter":"matter_aaaaaaaaaaaa","runsOn":{"driver":"claudeAgent","label":"Claude","model":"Opus 5.5"},"endedAt":null,"outcome":null},
+            {"turn":42,"title":"Subtask","doing":null,"steps":null,"eta":null,"since":"${now.minusSeconds(240)}","isStarting":false,"isSilent":false,"matter":null,"runsOn":{"driver":"codex","label":"Codex","model":null},"endedAt":null,"outcome":null}
+        ],"finished":[
+            {"turn":40,"title":"Gym membership","doing":null,"steps":{"done":4,"total":4},"eta":null,"since":"${now.minusSeconds(840)}","isStarting":false,"isSilent":false,"matter":null,"runsOn":{"driver":"claudeAgent","label":"Claude","model":"Sonnet 5.5"},"endedAt":"${now.minusSeconds(120)}","outcome":"finished"}
+        ]}"""
     }
 }

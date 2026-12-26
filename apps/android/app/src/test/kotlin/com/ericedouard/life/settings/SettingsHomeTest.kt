@@ -38,7 +38,7 @@ class SettingsHomeTest {
             settings = view.settings.map { if (it.key == PhoneSettings.NO_PENDANT) it.copy(value = JsonPrimitive(true)) else it },
         )
         assertTrue(without.listed.none { it.needs == "pendant" } && without.listed.any { it.key == "engine" })
-        assertEquals(setOf("phone.messagingRows", "phone.siri"), (view.settings - view.listed.toSet()).map { it.key }.toSet())
+        assertEquals(setOf("phone.messagingRows", "phone.siri", PhoneSettings.NO_PENDANT), (view.settings - view.listed.toSet()).map { it.key }.toSet())
     }
 
     /** The areas' lines on the home, from what Life holds; one it can't tell says nothing. */

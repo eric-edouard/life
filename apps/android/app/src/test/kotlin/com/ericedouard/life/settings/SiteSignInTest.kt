@@ -425,9 +425,11 @@ class SiteSignInTest {
             assertEquals(Landing.Page(SettingsPath.ReconnectNetwork(source, app)), alert.landing)
         }
         val viewSource = File("src/main/kotlin/com/ericedouard/life/settings/networks/NetworkSignInSiteView.kt").readText()
+        val secureWindowSource = File("src/main/kotlin/com/ericedouard/life/ui/SecureWindow.kt").readText()
         assertFalse("Site sign-in WebView must never register a JS bridge", viewSource.contains("addJavascriptInterface"))
-        assertTrue(viewSource.contains("FLAG_SECURE"))
-        assertTrue(viewSource.contains("WeakHashMap"))
+        assertTrue(viewSource.contains("SecureWindow.hold("))
+        assertTrue(secureWindowSource.contains("FLAG_SECURE"))
+        assertTrue(secureWindowSource.contains("WeakHashMap"))
         assertTrue(viewSource.contains("rememberUpdatedState"))
         assertTrue(viewSource.contains("addDocumentStartJavaScript"))
         assertTrue(viewSource.contains("safeBrowsingEnabled = false"))

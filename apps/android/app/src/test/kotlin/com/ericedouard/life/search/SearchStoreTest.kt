@@ -117,7 +117,7 @@ class SearchStoreTest {
         assertEquals("09:00", merged.first().detail)
     }
 
-    @Test fun remoteSearchDebouncesMergesFastThenDeepAndKeepsMatchingWhileTyping() = runBlocking {
+    @Test fun remoteSearchDebouncesMergesFastThenDeepAndKeepsMatchingWhileTyping(): Unit = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val pauses = mutableListOf<Long>()
@@ -191,7 +191,7 @@ class SearchStoreTest {
             assertEquals(2, store2.messages.size)
             store2.update("dinner kyoto", isOutOfReach = false)
             assertEquals(listOf("m1"), store2.messages.map { it.message.id })
-            nextGate.complete(Unit)
+            assertTrue(nextGate.complete(Unit))
         } finally {
             scope.cancel()
         }

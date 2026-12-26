@@ -1,0 +1,17 @@
+{
+  "name": "Privacy settings and data-source hiding guard",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "wire/life/read_life_conversation.json",
+        "read_settings": "wire/life/read_settings.json",
+        "read_integrations": "wire/life/read_integrations.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": []
+}

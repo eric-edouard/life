@@ -665,7 +665,7 @@ class ComputerScreenTest {
             "two answers" to card("[$see,$done,$more]"),
             "several picks" to card("[$see,$done]", """"multiSelect":true"""),
             "a draft" to card("[$see,$done]", """"draft":{"to":"Kit","channel":"whatsapp","text":"Hi"}"""),
-            "something to read" to card("[$see,$done]", """"needs":[{"kind":"text","text":"4821"}]"""),
+            "something to read" to card("[$see,$done]", """"needs":[{"kind":"text","line":"4821","text":"4821"}]"""),
             "his words" to card("""[$see,{"id":"done","label":"Done","takes":"note"}]"""),
             "a check of him" to card("""[$see,{"id":"done","label":"Done","verifiesOwner":true}]"""),
             "a send" to card("""[$see,{"id":"done","label":"Done","outgoing":true}]"""),

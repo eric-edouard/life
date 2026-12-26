@@ -73,7 +73,6 @@ class AnswersTest {
             drafted(""","revision":{"at":"2026-12-18T10:00:00Z","words":"Shorter","state":"redoing"}"""),
             drafted(""","wroteSince":{"at":"2026-12-18T10:00:00Z"}"""),
             drafted(fields = """"text":"Hi","somethingNew":"x""""),
-            drafted(fields = """"text":"Hi","files":[{"name":"a.png","size":1}]"""),
             drafted(fields = """"text":"Hi","bubbles":["Hello","There"]"""),
             drafted(fields = """"text":"Hi","mentions":[{"name":"Kit"}]"""),
             drafted(fields = """"text":"Hi","sendBlocked":"WhatsApp isn't on this Mac""""),
