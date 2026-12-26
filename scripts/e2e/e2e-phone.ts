@@ -30,7 +30,10 @@ if (process.env.CI !== "true") {
 }
 await checkSimulatorCapacity();
 
-const IOS = join(import.meta.dir, "../..", "apps/ios");
+const REPO_ROOT = join(import.meta.dir, "../..");
+const IOS = join(REPO_ROOT, "apps/ios");
+const XCODEGEN_CACHE = join(REPO_ROOT, ".build/xcodegen-cache");
+const SOURCE_PACKAGES = join(REPO_ROOT, ".build/SourcePackages");
 const STAMP = join(DERIVED, "built");
 
 /** The test class of a flow id (`O7` is `O7QueueTiedToItsLifeTests`, never `O70…`), or the name as given. */
@@ -90,15 +93,41 @@ const startBoot = async () => {
   }
 };
 
-// On CI, start cold-booting the simulator before the ~10m compile so boot overlaps with build-for-testing.
-if (process.env.CI === "true") {
-  await startBoot();
-}
-
 let testRes: Awaited<ReturnType<typeof exec>>;
 try {
   if (stale()) {
-    await execOk(["xcodegen", "generate", "--quiet"], { cwd: IOS });
+    if (!existsSync(join(IOS, "Life.xcodeproj/project.pbxproj"))) {
+      rmSync(XCODEGEN_CACHE, { force: true });
+    }
+    await execOk(
+      [
+        "xcodegen",
+        "generate",
+        "--quiet",
+        "--use-cache",
+        "--cache-path",
+        XCODEGEN_CACHE,
+      ],
+      { cwd: IOS, timeout: 5 * 60_000 }
+    );
+    // On CI, start cold-booting the simulator after xcodegen so it never starves xcodegen on a 3-vCPU runner,
+    // while still overlapping boot with xcodebuild build-for-testing.
+    if (process.env.CI === "true") {
+      await startBoot();
+    }
+    const ciBuildFlags =
+      process.env.CI === "true"
+        ? [
+            ...(existsSync(SOURCE_PACKAGES)
+              ? [
+                  "-clonedSourcePackagesDirPath",
+                  SOURCE_PACKAGES,
+                  "-skipPackageUpdates",
+                  "-onlyUsePackageVersionsFromResolvedFile",
+                ]
+              : []),
+          ]
+        : [];
     const build = await exec(
       [
         "xcodebuild",
@@ -112,13 +141,20 @@ try {
         `platform=iOS Simulator,id=${visible}`,
         "-derivedDataPath",
         DERIVED,
+        ...ciBuildFlags,
         "-jobs",
         "8",
         "-skipPackagePluginValidation",
         "build-for-testing",
+        ...(process.env.CI === "true"
+          ? [
+              "CODE_SIGNING_ALLOWED=NO",
+              "TOOLCHAINS=com.apple.dt.toolchain.XcodeDefault",
+            ]
+          : []),
         "ARCHS=arm64",
         "ONLY_ACTIVE_ARCH=YES",
-        "COMPILER_INDEX_STORE_ENABLE=NO",
+        `COMPILER_INDEX_STORE_ENABLE=${process.env.CI === "true" ? "YES" : "NO"}`,
       ],
       { cwd: IOS, timeout: 30 * 60_000 }
     );
