@@ -28,8 +28,9 @@ function channelCapabilitiesRefusalOf(
   channels: EventChannel[]
 ) {
   const hasPlace = f.latitude !== undefined;
-  const hasQuantity = f.quantity !== undefined && f.quantity !== "";
-  if (!(hasPlace || hasQuantity)) {
+  const quantity =
+    f.quantity !== undefined && f.quantity !== "" ? f.quantity : null;
+  if (!hasPlace && quantity === null) {
     return null;
   }
   const namedEvents = channels.filter((c) => named.includes(c.name));
@@ -40,17 +41,17 @@ function channelCapabilitiesRefusalOf(
       .join(" or ")}`;
   }
   if (
-    hasQuantity &&
-    !namedEvents.some((c) => c.quantities.includes(f.quantity as string))
+    quantity !== null &&
+    !namedEvents.some((c) => c.quantities.includes(quantity))
   ) {
-    return `no channel named holds ${f.quantity}`;
+    return `no channel named holds ${quantity}`;
   }
   const hasPerson = f.person !== undefined && f.person !== "";
   if (
     namedEvents.some(
       (c) =>
         (!hasPlace || c.hasPoint) &&
-        (!hasQuantity || c.quantities.includes(f.quantity as string)) &&
+        (quantity === null || c.quantities.includes(quantity)) &&
         (!hasPerson || c.hasPeople)
     )
   ) {
@@ -58,7 +59,7 @@ function channelCapabilitiesRefusalOf(
   }
   const needed = [
     ...(hasPlace ? ["a place"] : []),
-    ...(hasQuantity ? [f.quantity as string] : []),
+    ...(quantity !== null ? [quantity] : []),
     ...(hasPerson ? ["`person`"] : []),
   ];
   return `no single channel named holds all of ${needed.join(" and ")}`;
@@ -66,7 +67,11 @@ function channelCapabilitiesRefusalOf(
 
 /** Why filter `f`'s window can match nothing, or null: it ends before it begins. Every listener checks it, the message poll too. */
 export const windowRefusalOf = ({ after, before }: EventFilter) =>
-  after && before && Date.parse(after) >= Date.parse(before)
+  after !== undefined &&
+  after !== "" &&
+  before !== undefined &&
+  before !== "" &&
+  Date.parse(after) >= Date.parse(before)
     ? "`after` must come before `before`"
     : null;
 
@@ -102,7 +107,9 @@ function eventKeysRefusalOf(
   if (hasMessageKeys(f)) {
     return "`chat`, `from_me`, `account` and `is_group` are a message's: a filter on event channels only takes `person` (where they say who was on them), `text_matches`, `quantity`, a place, and a window";
   }
-  return f.person && !events.some((c) => c.hasPeople)
+  return f.person !== undefined &&
+    f.person !== "" &&
+    !events.some((c) => c.hasPeople)
     ? `\`person\` needs a channel that says who was on its events: ${channels
         .filter((c) => c.hasPeople)
         .map((c) => `\`${c.name}\``)
@@ -155,24 +162,27 @@ export function filterRefusalOf(
   }
   const named = f.channels ?? [];
   const unknown = named.find((n) => !known.includes(n));
-  if (unknown) {
+  if (unknown !== undefined) {
     return `${unknown} is not a channel; channels: ${known.join(", ")}`;
   }
   const off = named.find((n) => !on.includes(n));
-  if (off) {
+  if (off !== undefined) {
     return channels.find((c) => c.name === off)?.block() ?? `${off} is off`;
   }
   const keys =
     windowRefusalOf(f) ??
     eventKeysRefusalOf(f, named, channels) ??
     placeSyntaxRefusalOf(f);
-  if (keys) {
+  if (keys !== null) {
     return keys;
   }
-  if (!f.quantity && (f.above !== undefined || f.below !== undefined)) {
+  if (
+    (f.quantity === undefined || f.quantity === "") &&
+    (f.above !== undefined || f.below !== undefined)
+  ) {
     return "`above` and `below` need a `quantity`";
   }
-  if (f.quantity && !f.channels) {
+  if (f.quantity !== undefined && f.quantity !== "" && !f.channels) {
     return "`quantity` needs `channels`";
   }
   return channelCapabilitiesRefusalOf(f, named, channels);

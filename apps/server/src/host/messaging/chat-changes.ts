@@ -238,9 +238,15 @@ const factOf = (r: Row): ChatChangedFact => ({
   changes: JSON.parse(r.changes),
   chat: r.chat,
   source: r.source,
-  ...(r.newest ? { newest: JSON.parse(r.newest) } : {}),
-  ...(r.readThrough ? { readThrough: JSON.parse(r.readThrough) } : {}),
-  ...(r.typing ? { typing: JSON.parse(r.typing) } : {}),
+  ...(r.newest !== null && r.newest !== ""
+    ? { newest: JSON.parse(r.newest) }
+    : {}),
+  ...(r.readThrough !== null && r.readThrough !== ""
+    ? { readThrough: JSON.parse(r.readThrough) }
+    : {}),
+  ...(r.typing !== null && r.typing !== ""
+    ? { typing: JSON.parse(r.typing) }
+    : {}),
 });
 
 /** How many `changes` rows one poll hands at most; past it, `hasMore`. */
@@ -322,12 +328,15 @@ export function pollChatChanges(
   }
   const chats = parsed.data.chats && new Set(parsed.data.chats);
   const now = reads.now();
-  const was = cursor ? decode(cursor, ChatChangedCursor) : null;
+  const was =
+    cursor !== null && cursor !== "" ? decode(cursor, ChatChangedCursor) : null;
   const read = readChangesFile(reads.path, was?.sync ?? null, now);
   const annotationsSeq = reads.annotations?.() ?? 0;
   const marks = reads.marks();
   const requests = reads.cards();
-  const later = requests.some((c) => c.draft?.chat)
+  const later = requests.some(
+    (c) => c.draft?.chat !== undefined && c.draft.chat !== ""
+  )
     ? readDraftLaterChanges(now)
     : undefined;
   const cards = requests.map((card) => ({
@@ -335,7 +344,9 @@ export function pollChatChanges(
     moved: movedAtOf(
       card,
       now,
-      card.draft?.chat ? later?.(card.id) : undefined
+      card.draft?.chat !== undefined && card.draft.chat !== ""
+        ? later?.(card.id)
+        : undefined
     ),
   }));
   const newestCard =
@@ -351,7 +362,7 @@ export function pollChatChanges(
     cursor: encode(to),
     events: events.map((data, i) => ({
       data,
-      eventId: `${CHAT_CHANGED}:${to.file}:${to.sync}:${to.marks}${to.annotations ? `:${to.annotations}` : ""}:${i}`,
+      eventId: `${CHAT_CHANGED}:${to.file}:${to.sync}:${to.marks}${to.annotations !== undefined && to.annotations !== 0 ? `:${to.annotations}` : ""}:${i}`,
       name: CHAT_CHANGED,
       timestamp: data.at,
     })),
@@ -414,19 +425,27 @@ export function pollChatChanges(
         chat: c.scope.startsWith("chat:") ? c.scope : null,
         source: null,
       })),
-    ...cards
-      .filter(
-        ({ card: c, moved }) =>
-          c.draft?.chat &&
-          c.draft.channel &&
-          isAfter(moved, was.requestsForOwner)
-      )
-      .map(({ card: c, moved }): ChatChangedFact => ({
-        at: moved,
-        changes: ["draft"],
-        chat: reads.refOf(c.draft?.channel as string, c.draft?.chat as string),
-        source: c.draft?.channel as string,
-      })),
+    ...cards.flatMap(({ card: c, moved }): ChatChangedFact[] => {
+      const channel = c.draft?.channel;
+      const chat = c.draft?.chat;
+      if (
+        channel === undefined ||
+        channel === "" ||
+        chat === undefined ||
+        chat === "" ||
+        !isAfter(moved, was.requestsForOwner)
+      ) {
+        return [];
+      }
+      return [
+        {
+          at: moved,
+          changes: ["draft"],
+          chat: reads.refOf(channel, chat),
+          source: channel,
+        },
+      ];
+    }),
   ];
   return answer(
     facts.filter((f) => isFor(f.chat)),

@@ -829,7 +829,8 @@ test("read-only broadcast rooms are filtered from chatList and chatOfRoom while 
   );
   copy();
 
-  expect(reads.chatOfRoom(ROOM)).toBe(ROOM);
-  expect(reads.chatOfRoom(broadcast)).toBeUndefined();
+  expect(reads.chatOfRoom).toBeDefined();
+  expect(reads.chatOfRoom?.(ROOM)).toBe(ROOM);
+  expect(reads.chatOfRoom?.(broadcast)).toBeUndefined();
   expect(reads.chatList(new Date(0)).map((c) => c.chat)).toEqual([ROOM]);
 });

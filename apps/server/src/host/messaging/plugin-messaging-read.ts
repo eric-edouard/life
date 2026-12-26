@@ -11,7 +11,7 @@ import type { ChatMessage } from "../../wire/chat-message";
 import type { ChatEntry, ChatFoldNow } from "./chat-fold";
 import { chatFoldReader } from "./chat-fold";
 import { chatRowsOf, personOfChat } from "./chat-list";
-import type { HiddenVisibilityNow } from "./hidden-in-life";
+import type { CanonOf, HiddenVisibilityNow } from "./hidden-in-life";
 import {
   hasAnyHidden,
   isChatHidden,
@@ -51,8 +51,16 @@ export interface PluginChatReadResult {
 
 interface PrivacySnapshot {
   hiddenSources: readonly string[];
-  visibility: Pick<HiddenVisibilityNow, "canon" | "hidden">;
+  visibility: Pick<HiddenVisibilityNow, "hidden" | "people"> & {
+    canon?: CanonOf;
+  };
 }
+
+const canonOf = (fold: ChatFoldNow, privacy: PrivacySnapshot): CanonOf =>
+  privacy.visibility.canon ??
+  privacy.visibility.people?.canon ??
+  fold.people.canon ??
+  ((ref) => ref);
 
 function formatMessage(
   m: ChatMessage,
@@ -94,7 +102,8 @@ function visibleMessagesOf(
   limit: number
 ): ChatMessage[] {
   const hiddenIds = new Set(fold.marks[entry.ref]?.hidden);
-  const { canon, hidden } = privacy.visibility;
+  const { hidden } = privacy.visibility;
+  const canon = canonOf(fold, privacy);
   const raw =
     fold
       .messagingOf(entry.source)
@@ -129,7 +138,8 @@ function isEntryHidden(
   if (isSourceHidden(entry.source, privacy.hiddenSources)) {
     return true;
   }
-  const { canon, hidden } = privacy.visibility;
+  const { hidden } = privacy.visibility;
+  const canon = canonOf(fold, privacy);
   return (
     hasAnyHidden(hidden) &&
     isChatHidden(hidden, canon, entry.ref, personOfChat(entry, fold.people))

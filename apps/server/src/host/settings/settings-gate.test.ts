@@ -436,8 +436,11 @@ test("readSettingsView omits macStep when the step is absent on this platform", 
     { key: "connector.origin" },
     async () => new Map()
   );
-  expect(settings[0]?.key).toBe("connector.origin");
-  expect(settings[0]?.macStep).toBeUndefined();
+  const first = settings[0];
+  expect(first?.key).toBe("connector.origin");
+  expect(
+    first !== undefined && "macStep" in first ? first.macStep : undefined
+  ).toBeUndefined();
 });
 
 test("settings-single-read: readSettingsView reads settings.json once per call and scopes profile to its section", async (): Promise<void> => {
@@ -754,7 +757,9 @@ test("settings-spending-cap-removal-needs-confirmation", async (): Promise<void>
 
 test("settings-unreachable-voice-is-unavailable-not-changed", async (): Promise<void> => {
   const view = await readSettingsView({}, async () => new Map());
-  const voice = view.settings.filter((s) => s.isUnavailable);
+  const voice = view.settings.filter(
+    (s) => "isUnavailable" in s && s.isUnavailable === true
+  );
   expect(voice.length).toBeGreaterThan(0);
   expect(voice.every((s) => s.value === null && !s.isChanged)).toBe(true);
 });
@@ -979,7 +984,12 @@ test("Ask Life inherits setup and only changes through a confirmed catalog choic
       label: "Codex · Small · Default effort",
       value: { main: agent },
     });
-    expect(inherited.settings[0]?.choices?.[2]?.agent).toEqual({
+    const inheritedChoice = inherited.settings[0]?.choices?.[2];
+    expect(
+      inheritedChoice !== undefined && "agent" in inheritedChoice
+        ? inheritedChoice.agent
+        : undefined
+    ).toEqual({
       ...picker,
       effort: "Medium",
     });
@@ -987,7 +997,12 @@ test("Ask Life inherits setup and only changes through a confirmed catalog choic
       { key: "agentService.defaultSelection" },
       () => Promise.resolve(new Map<string, MacStepStatus>())
     );
-    expect(main.settings[0]?.choices?.[1]?.agent).toEqual({
+    const mainChoice = main.settings[0]?.choices?.[1];
+    expect(
+      mainChoice !== undefined && "agent" in mainChoice
+        ? mainChoice.agent
+        : undefined
+    ).toEqual({
       ...picker,
       effort: "Medium",
     });
