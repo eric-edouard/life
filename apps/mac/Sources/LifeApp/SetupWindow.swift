@@ -4,6 +4,7 @@ import LifeAppWire
 import Observation
 import ServiceManagement
 import SwiftUI
+import os
 
 /// Life's setup window: the steps a Mac needs before Life runs on it (the approved design,
 /// `docs/design/2026-11-28-onboarding`), at the step he last reached. One window kept between openings, a page per step
@@ -197,7 +198,12 @@ extension SetupHost {
             registerUnlockDaemon: {
                 let service = SMAppService.daemon(plistName: unlockDaemonPlist)
                 if service.status != .enabled && service.status != .requiresApproval {
-                    try? service.register()
+                    do {
+                        try service.register()
+                    } catch {
+                        Logger(subsystem: "app.life.mac", category: "login")
+                            .error("Could not register the unlock daemon")
+                    }
                 }
                 return unlockDaemonStatusOf(service.status)
             },
