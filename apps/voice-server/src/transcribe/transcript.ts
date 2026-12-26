@@ -171,7 +171,7 @@ export function captureWordsOfJob(db: Db, jobId: string) {
           turn,
           speakerOf(assignments, turn.speakerLabel, turn.turnIndex)?.status ===
             "media",
-          quiet(jobId)
+          quiet(turn)
         ),
       },
     ])
@@ -225,11 +225,7 @@ export function loadTurns(db: Db, conversationId: string) {
       t.speakerLabel,
       t.turnIndex
     );
-    const visible = visibleWords(
-      t,
-      assignedTo?.status === "media",
-      quiet(t.jobId)
-    );
+    const visible = visibleWords(t, assignedTo?.status === "media", quiet(t));
     if (!visible) {
       return [];
     }
@@ -298,15 +294,11 @@ function turnBeforeOf(
     prev.speakerLabel,
     prev.turnIndex
   );
-  const curVisible = visibleWords(
-    t,
-    curAssigned?.status === "media",
-    quiet(t.jobId)
-  );
+  const curVisible = visibleWords(t, curAssigned?.status === "media", quiet(t));
   const prevVisible = visibleWords(
     prev,
     prevAssigned?.status === "media",
-    quiet(prev.jobId)
+    quiet(prev)
   );
   if (
     curVisible === null ||

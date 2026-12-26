@@ -267,19 +267,27 @@ function edgesOf(
 // of those around them.
 function holdersOf(db: Db, turns: { jobId: string; startAt: Date }[]) {
   const instants = turns.map((t) => t.startAt.getTime());
-  const rows = holdersAroundInstants(db, maxOf(instants), minOf(instants));
+  // In epoch ms: comparing dates, thousands of conversations for each turn, took a third of a long page.
+  const rows = holdersAroundInstants(db, maxOf(instants), minOf(instants)).map(
+    (r) => ({
+      end: r.end.getTime(),
+      id: r.id,
+      recorder: isOwnRecorder(r.sourceId) ? r.sourceId : undefined,
+      start: r.start.getTime(),
+    })
+  );
   const recorders = ownRecorderJobs(
     db,
     turns.map((t) => t.jobId)
   );
-  return (t: { jobId: string; startAt: Date }) =>
-    rows.find(
-      (r) =>
-        r.start <= t.startAt &&
-        t.startAt < r.end &&
-        (isOwnRecorder(r.sourceId) ? r.sourceId : undefined) ===
-          recorders.get(t.jobId)
-    )?.id ?? null;
+  return (t: { jobId: string; startAt: Date }) => {
+    const at = t.startAt.getTime();
+    const recorder = recorders.get(t.jobId);
+    return (
+      rows.find((r) => r.start <= at && at < r.end && r.recorder === recorder)
+        ?.id ?? null
+    );
+  };
 }
 
 // The turns asked for, and every turn of the conversations whose speakers changed names. Text as
@@ -347,7 +355,7 @@ function loadFeedTurns(
         },
         startAt: t.startAt.toISOString(),
         turnIndex: t.turnIndex,
-        ...shownWords(t, speaker?.status === "media", quiet(t.jobId)),
+        ...shownWords(t, speaker?.status === "media", quiet(t)),
       };
     }),
   };
