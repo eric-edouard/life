@@ -91,8 +91,8 @@ class GoldenFlowsE2ETest {
             assertTrue("deferred Awake step should be recorded", SetupPage.Awake.id in persisted.laterPages)
             assertEquals("walk cursor should advance to Backup", SetupPage.Backup.id, persisted.page)
 
-            // Relaunch without resetting SetupStore to verify resume skips intro and deferred step.
-            launch(life = life, setup = null, cursor = null)
+            // Relaunch without resetting pairing or SetupStore to verify resume skips intro and deferred step.
+            relaunch()
             see("Keep a spare copy")
             assertFalse("resumed walk must not return to intro", device.hasObject(By.textContains("Let’s switch on your day")))
             assertFalse("resumed walk must not revisit deferred step", device.hasObject(By.textContains("Life works while you sleep")))
@@ -109,12 +109,12 @@ class GoldenFlowsE2ETest {
                 ),
             ),
         )
-        val reply = """{"kind":"reply","entry":2,"text":"Marta Lindqvist scheduled the boiler technician for Friday between 9 and 11.\n\n[What Marta wrote](life:msg:imessage|1)","refs":["life:msg:imessage|1"]}"""
+        val reply = """{"kind":"reply","entry":2,"text":"Marta Lindqvist scheduled the boiler technician for Friday between 9 and 11.\n\n[What Marta wrote](life:note:boiler-visit)","refs":["life:note:boiler-visit"]}"""
         MadeUpLife(
             mapOf(
                 "read_life_conversation" to thread,
                 "ask_life" to reply,
-                "fetch msg:imessage|1" to "Marta, iMessage, 16 Dec\nFriday between 9 and 11 works for the boiler visit.",
+                "fetch note:boiler-visit" to "Marta, Note, 16 Dec\nFriday between 9 and 11 works for the boiler visit.",
             ),
         ).use { life ->
             launch(life = life)
@@ -145,7 +145,7 @@ class GoldenFlowsE2ETest {
             launch(life = life)
             tap("Messaging")
             see("Ben")
-            see("Dinner at 8 tonight?")
+            see("Draft: Perfect, see you there")
 
             tapRow("Ben")
             see("See you at dinner at 8")
@@ -221,6 +221,14 @@ class GoldenFlowsE2ETest {
         store.pairing.pairing = life?.voicePairing
         if (setup != null) store.setup.record = setup
         if (cursor != null) store.setup.cursor = cursor
+        instrumentation.startActivitySync(
+            Intent(context, MainActivity::class.java)
+                .setData(link?.toUri())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        )
+    }
+
+    private fun relaunch(link: String? = null) {
         instrumentation.startActivitySync(
             Intent(context, MainActivity::class.java)
                 .setData(link?.toUri())
