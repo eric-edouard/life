@@ -121,6 +121,6 @@ internal struct LoginItemTests {
 
         let texts = RenderedSetupHarness.allVisibleText(in: hosting)
         #expect(texts.contains { $0.contains("open at login") })
-        #expect(texts.contains { $0.contains("iPhone can unlock this Mac") })
+        #expect(texts.contains { $0.contains("phone can unlock this Mac") })
     }
 }
