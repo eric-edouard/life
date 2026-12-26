@@ -161,11 +161,15 @@ final class OverviewWebBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
     }
 
     func setSignInStage(network: String, label: String?) {
-        var payload: [String: Any] = ["network": network]
+        var payload: [String: String] = ["network": network]
         if let label { payload["label"] = label }
-        guard let data = try? JSONSerialization.data(withJSONObject: payload),
-            let json = String(data: data, encoding: .utf8)
-        else { return }
+        let json: String
+        do {
+            json = try HelperRead.json(payload)
+        } catch {
+            Self.log.error("Overview sign-in stage encode failed: \(error.localizedDescription, privacy: .public)")
+            return
+        }
         webView?.evaluateJavaScript(
             "window.dispatchEvent(new CustomEvent('life:sign-in-stage', { detail: \(json) }));",
             completionHandler: nil)
