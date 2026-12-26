@@ -102,19 +102,20 @@ const openQuestionOf = async (
   title: "Ask Kit",
 });
 
-let listed: Mock<typeof ownerRequestModel.readRequestsForOwner>;
+let listed: Mock<typeof ownerRequestModel.readSingleOpenRequestForOwner>;
 let sends: Mock<typeof draftSend.sendDraft>;
 beforeEach(() => {
   rmSync(OWNER_REQUESTS, { force: true });
   rmSync(CORRECTIONS, { force: true });
-  listed = spyOn(ownerRequestModel, "readRequestsForOwner").mockImplementation(
-    async () =>
-      await Promise.all(
-        agentQuestionsNow()
-          .filter((d) => d.state === "open")
-          .map((d) => openQuestionOf(d.id, d.deadline))
-      )
-  );
+  listed = spyOn(
+    ownerRequestModel,
+    "readSingleOpenRequestForOwner"
+  ).mockImplementation(async (ref) => {
+    const found = agentQuestionsNow().find(
+      (d) => d.state === "open" && d.id === ref
+    );
+    return found ? await openQuestionOf(found.id, found.deadline) : undefined;
+  });
   sends = spyOn(draftSend, "sendDraft");
 });
 afterEach(() => {

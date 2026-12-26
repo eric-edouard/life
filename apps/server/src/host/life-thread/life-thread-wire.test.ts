@@ -4,6 +4,7 @@ import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
+import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import {
   agentQuestionCheckOf,
@@ -93,48 +94,54 @@ const thread = async (o: { isHisPhone?: boolean } = {}) => {
 
 beforeEach(async () => {
   open = [];
+  const readMockOpenRequests = async (): Promise<OpenRequestForOwner[]> => {
+    const { agentQuestionsNow } =
+      await import("../../memory/owner-requests/submitted-requests");
+    return agentQuestionsNow()
+      .filter((d) => open.includes(d.id))
+      .map((d) =>
+        withNetworkIdentity(
+          {
+            about: [],
+            agent: null,
+            asker: d.asker,
+            at: d.at,
+            cardVersion: agentQuestionCheckOf(d, { statuses: {} }).cardVersion,
+            clips: [],
+            context: d.context || null,
+            deadline: d.deadline,
+            draft: d.draft ?? null,
+            group: "agent question",
+            isPlan: false,
+            kind: "agent question",
+            likelyPeople: [],
+            links: [],
+            onMatters: [],
+            onSilence: d.onSilence,
+            ...submittedRequestOf(d),
+            confirm: [],
+            isWaitingOnOwner: true,
+            pushId: `push-${d.id}`,
+            question: d.question,
+            ref: d.id,
+            title: d.title,
+          } as never,
+          new Map(),
+          PEOPLE
+        )
+      );
+  };
   spies.push(
     spyOn(
       await import("../open-requests/open-requests"),
       "readOpenRequests"
-    ).mockImplementation(async () => {
-      const { agentQuestionsNow } =
-        await import("../../memory/owner-requests/submitted-requests");
-      return agentQuestionsNow()
-        .filter((d) => open.includes(d.id))
-        .map((d) =>
-          withNetworkIdentity(
-            {
-              about: [],
-              agent: null,
-              asker: d.asker,
-              at: d.at,
-              cardVersion: agentQuestionCheckOf(d, { statuses: {} })
-                .cardVersion,
-              clips: [],
-              context: d.context || null,
-              deadline: d.deadline,
-              draft: d.draft ?? null,
-              group: "agent question",
-              isPlan: false,
-              kind: "agent question",
-              likelyPeople: [],
-              links: [],
-              onMatters: [],
-              onSilence: d.onSilence,
-              ...submittedRequestOf(d),
-              confirm: [],
-              isWaitingOnOwner: true,
-              pushId: `push-${d.id}`,
-              question: d.question,
-              ref: d.id,
-              title: d.title,
-            } as never,
-            new Map(),
-            PEOPLE
-          )
-        );
-    }),
+    ).mockImplementation(readMockOpenRequests),
+    spyOn(
+      await import("../../memory/needs-owner/owner-request-model"),
+      "readSingleOpenRequestForOwner"
+    ).mockImplementation(async (ref) =>
+      (await readMockOpenRequests()).find((c) => c.ref === ref)
+    ),
     spyOn(
       await import("../../memory/people/read-people"),
       "readPeople"
