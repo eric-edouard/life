@@ -36,7 +36,7 @@ start_lane() { launchctl kickstart gui/$UID/$LABEL >/dev/null 2>&1 || print "The
 # it prints the started thread. Without an executable launcher there, a failure only mails.
 : ${LIFE_RELEASE_AGENT:=$HOME/.local/state/life-local/promotion-agent.sh}
 [[ -x ${LIFE_RELEASE_AGENT%% *} ]] || LIFE_RELEASE_AGENT=
-mask() { child check bun "$REPO/scripts/gates/scrub-check.ts" --mask; }
+mask() { child check bun "$REPO/scripts/gates/mask-credentials.ts" --mask; }
 say() { print -r -- "$(date '+%F %T') $*" | mask >>$LOG; }
 # A failed command's output for the log and the repair brief (already masked): its first error lines, where a compile or
 # keychain error sits under a long tail, then its last 30 lines.
@@ -64,7 +64,7 @@ mail() { [[ -s $ST/mail-to ]] && (
   export HOME PATH
   export RESEND_API_KEY=$RESEND_PERSONAL_API_KEY
   resend emails send --from "Claude <alerts@send.ericedouard.com>" \
-  --to "$(<$ST/mail-to)" --subject "$(print -r -- "$1" | mask)" --text "$(print -r -- $2 | bun $REPO/scripts/gates/scrub-check.ts --mask)" >/dev/null 2>&1 ) || say "mail failed: $1" }
+  --to "$(<$ST/mail-to)" --subject "$(print -r -- "$1" | mask)" --text "$(print -r -- $2 | bun $REPO/scripts/gates/mask-credentials.ts --mask)" >/dev/null 2>&1 ) || say "mail failed: $1" }
 
 # A lane's LaunchAgent. One already loaded as written is left alone, and a running lane is never stopped: that could kill
 # a swap while no Life.app is in place.
@@ -348,7 +348,16 @@ fi
 [[ -s $ST/ff.since ]] && wait_for "the checkout could not move to ${HEAD:0:9} yet"
 
 [[ -z $(git status --porcelain --untracked-files=normal) ]] || wait_for "checkout has uncommitted changes"
-if ! checked=$(child check bun scripts/e2e/nightly-qa.ts release-check "$HEAD" "$REPO" 2>&1 | mask); then
+# Keep workspace links and lockfile deps intact after fast-forward or external cleanup (bun test needs node_modules/@life/*).
+# Capture install output before masking so `mask` never races `bun install` while `node_modules` is being populated.
+check_failed=0
+if ! install_out=$(child check timeout -k 10 300 bun install --frozen-lockfile --ignore-scripts 2>&1); then
+  checked=$(print -r -- "$install_out" | mask 2>/dev/null) || checked="bun install --frozen-lockfile --ignore-scripts failed (mask unavailable)"
+  check_failed=1
+elif ! checked=$(child check bun scripts/e2e/nightly-qa.ts release-check "$HEAD" "$REPO" 2>&1 | mask); then
+  check_failed=1
+fi
+if (( check_failed )); then
   print -r -- $checked
   # Moved by a pull: the next tick checks the new head. A commit main doesn't have is a failure to repair.
   [[ $(git rev-parse HEAD) != $HEAD ]] && git merge-base --is-ancestor HEAD origin/main && wait_for "the checkout moved past ${HEAD:0:9} during the release checks"

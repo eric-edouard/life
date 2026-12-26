@@ -36,6 +36,24 @@ describe("release-eligibility", () => {
     const result = await release({ diverged: false, checksFail: true });
     expect(result.deployed).toBe(false);
     expect(result.read("waiting")).toContain("release checks failed");
+    expect(result.calls).toContain("release-check");
+  });
+
+  it.concurrent("release-installs-deps-before-checks: release-main runs frozen bun install before release checks and blocks deploy if install fails", async () => {
+    // regression case: release-installs-deps-before-checks
+    const ok = await release({ diverged: false });
+    expect(ok.code).toBe(0);
+    const installAt = ok.calls.indexOf(
+      "bun install --frozen-lockfile --ignore-scripts"
+    );
+    const checkAt = ok.calls.indexOf("scripts/e2e/nightly-qa.ts release-check");
+    expect(installAt).toBeGreaterThan(-1);
+    expect(checkAt).toBeGreaterThan(installAt);
+
+    const failed = await release({ diverged: false, installFails: true });
+    expect(failed.deployed).toBe(false);
+    expect(failed.calls).not.toContain("release-check");
+    expect(failed.read("waiting")).toContain("release checks failed");
   });
 });
 
