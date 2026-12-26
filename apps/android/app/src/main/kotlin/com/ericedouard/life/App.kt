@@ -86,7 +86,10 @@ import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.pendant.ReplacePendantPage
 import com.ericedouard.life.people.People
 import com.ericedouard.life.people.PersonPage
+import com.ericedouard.life.push.ForegroundNotificationRouter
 import com.ericedouard.life.push.LiveNotificationSnapshot
+import com.ericedouard.life.push.Push
+import com.ericedouard.life.push.PushKind
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.phone.AndroidDeviceSignals
 import com.ericedouard.life.settings.phone.CrashAndErrorReporter
@@ -163,6 +166,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
+import java.time.Instant
 import java.util.UUID
 
 /** What the app holds while it runs, kept through a rotation, a fold or a resize: its models, its pages, its toasts. */
@@ -284,6 +288,49 @@ class App(application: Application) : AndroidViewModel(application) {
     /** A push came: he reads it here, when his thread is in front. */
     private val showInFront: suspend () -> Boolean = {
         withContext(Dispatchers.Main) { thread.isInFront && thread.refresh() && pages.isThreadInFront && !setup.isShowing }
+    }
+    private val foregroundRouter = ForegroundNotificationRouter()
+
+    /** Foreground presentation for non-thread pushes (`hostUpdate.available`, `voice.waiting`), suppressing banners on visible destinations. */
+    private val onForegroundPush: suspend (Push) -> Boolean = { push ->
+        withContext(Dispatchers.Main) {
+            if (!thread.isInFront) return@withContext false
+            val route = when (push.kind) {
+                PushKind.COMPUTER_UPDATE -> ForegroundNotificationRouter.Route.HostUpdate
+                PushKind.PENDANT_WAITS -> ForegroundNotificationRouter.Route.Pendant
+                else -> return@withContext false
+            }
+            val top = pages.top.page
+            val context = ForegroundNotificationRouter.Context(
+                isOnMainThread = pages.isThreadInFront && !setup.isShowing,
+                isCardDestinationVisible = top is CardPage,
+                isPendantVisible = top is PendantPage,
+                isHostUpdatesVisible = top == SettingsPathPage(SettingsPath.Updates),
+            )
+            if (push.kind == PushKind.COMPUTER_UPDATE) {
+                viewModelScope.launch { hostUpdates.refresh() }
+            }
+            val decision = foregroundRouter.decide(
+                event = ForegroundNotificationRouter.Event(
+                    identifier = push.pushId ?: push.kind.wire,
+                    title = push.kind.title,
+                    body = push.kind.body,
+                    route = route,
+                    kind = push.kind.wire,
+                ),
+                context = context,
+                now = Instant.now(),
+            )
+            decision.toast?.let { spec ->
+                val action = when (spec.route) {
+                    ForegroundNotificationRouter.Route.HostUpdate -> Toast.Action("Open") { openSettingsAt("computer/updates") }
+                    ForegroundNotificationRouter.Route.Pendant -> Toast.Action("Open") { pages.open(PendantPage) }
+                    else -> null
+                }
+                toasts.post(Toast(spec.title, detail = spec.detail, action = action), spec.subjectKey)
+            }
+            true
+        }
     }
     val pairing = PairingModel(store.pairing, AppMacLink.of(application), viewModelScope, readThread = ::paired)
 
@@ -576,6 +623,7 @@ class App(application: Application) : AndroidViewModel(application) {
 
     init {
         store.showInFront = showInFront
+        store.onForegroundPush = onForegroundPush
         store.showsHiddenInLife = { hidden.showsHiddenInLife }
         store.hiddenEpoch = { hidden.epoch }
         store.faceBitmap = faceBitmap
@@ -744,6 +792,7 @@ class App(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         // Another one may have taken its place.
         if (store.showInFront === showInFront) store.showInFront = null
+        if (store.onForegroundPush === onForegroundPush) store.onForegroundPush = null
         if (store.faceBitmap === faceBitmap) store.faceBitmap = null
     }
 
@@ -874,14 +923,18 @@ class App(application: Application) : AndroidViewModel(application) {
         withContext(Dispatchers.IO) { store.reads.write(api.pairingId, DESIGN, text) }
     }
 
-    /** Settings, then the page `place` names once Life's settings say where it is, unless he went elsewhere meanwhile. */
+    /** Settings, then the page `place` names: static links (`computer/updates`, etc.) open at once even before Settings loads. */
     private fun openSettingsAt(place: String?) {
         pages.replace(SettingsPage)
         if (place == null) return
+        val model = store.settingsModel
+        SettingsMap.openingOfLink(place, model.view)?.let {
+            openSettings(it)
+            return
+        }
         viewModelScope.launch {
-            val model = store.settingsModel
             if (model.view == null) model.refresh()
-            val opening = model.view?.let { SettingsMap.openingOfLink(place, it) } ?: return@launch
+            val opening = SettingsMap.openingOfLink(place, model.view) ?: return@launch
             if (pages.top.page == SettingsPage) openSettings(opening)
         }
     }

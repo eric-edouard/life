@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -42,17 +41,22 @@ internal fun AutomationArea(app: App) {
         val level = model.pending ?: automation?.level
         val now = view.automationParts(settings::shown)
         if (automation != null) {
-            Column(Modifier.selectableGroup()) {
-                automation.levels.forEach { choice ->
-                    ChoiceRow(choice.label, choice.id == level) {
-                        when {
-                            model.isBusy || choice.id == level -> {}
-                            choice.needsConfirm -> asked = choice.id
-                            else -> model.choose(choice.id, visit, isConfirmed = false)
-                        }
-                    }
+            val choices = buildList {
+                automation.levels.forEach { add(it.id to it.label) }
+                if (level == CUSTOM) add(CUSTOM to "Custom")
+            }
+            ChoiceSelector(
+                label = "Automation level",
+                choices = choices,
+                selection = level,
+                isEnabled = !model.isBusy && app.thread.outOfReachSince == null,
+            ) { picked ->
+                val choice = automation.levels.firstOrNull { it.id == picked } ?: return@ChoiceSelector
+                when {
+                    model.isBusy || choice.id == level -> {}
+                    choice.needsConfirm -> asked = choice.id
+                    else -> model.choose(choice.id, visit, isConfirmed = false)
                 }
-                if (level == CUSTOM) ChoiceRow("Custom", isPicked = true) {}
             }
         } else {
             Said(Setting.CANT_TELL)
@@ -80,7 +84,7 @@ internal fun AutomationArea(app: App) {
         AreaRows(app, view, SettingsArea.Automation)
         val choice = automation?.levels?.firstOrNull { it.id == asked } ?: return@SettingsFrame
         val moves = now?.let { from -> view.automationParts(choice.id)?.let { from.movedTo(it) { key -> view.setting(key)?.label ?: key } } }
-        AreYouSure("${choice.label}?", moves?.let { "This sets $it." } ?: "This changes what Life does without asking.", "Change", isDestructive = false) { isYes ->
+        AreYouSure("${choice.label}?", moves?.let { "This sets $it." } ?: "This changes which actions Life takes automatically.", "Change", isDestructive = false) { isYes ->
             asked = null
             if (isYes) model.choose(choice.id, visit, isConfirmed = true)
         }
