@@ -17,6 +17,10 @@ on:
           - windows
           - android
           - apple
+      force:
+        description: Run even if a promotion or release is currently active
+        default: false
+        type: boolean
 
 permissions:
   actions: read
@@ -27,8 +31,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # On scheduled runs, yield the entire nightly sweep if a promotion, release, or release-cache warm is active
-  # so nightly E2E never overlaps with promotion on Windows, Android, Linux, or macOS runner slots.
+  # Yield the entire nightly sweep (scheduled or manual, unless force=true) if a promotion, release,
+  # or release-cache warm is active so nightly E2E never overlaps with promotion on any runner pool.
   preflight:
     name: Promotion yield check
     runs-on: ubuntu-24.04
@@ -40,7 +44,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "${{ github.event_name }}" != "schedule" ]]; then
+          if [[ "${{ inputs.force }}" == "true" ]]; then
             echo "clear=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -48,7 +52,7 @@ jobs:
             --json status,headBranch,workflowName,displayTitle \
             --jq '[.[] | select((.status == "in_progress" or .status == "queued" or .status == "pending") and (((.headBranch // "") | startswith("promote/")) or ((.workflowName // "") == "Release Life for macOS, Windows and TestFlight") or ((.workflowName // "") == "Warm the release build cache") or ((.displayTitle // "") | startswith("Promote "))))] | length')
           if [[ "$busy" -gt 0 ]]; then
-            echo "::notice::Active promotion/release detected ($busy runs); yielding all scheduled nightly E2E suites."
+            echo "::notice::Active promotion/release detected ($busy runs); yielding all nightly E2E suites."
             echo "clear=false" >> "$GITHUB_OUTPUT"
           else
             echo "clear=true" >> "$GITHUB_OUTPUT"
@@ -118,14 +122,14 @@ jobs:
       contents: read
     uses: ./.github/workflows/android.yml
 
-  # Single matrix with max-parallel: 1 so macOS runner usage stays <= 2 of 5 public slots even alongside windows-t3-stage.
+  # Fan out mac-e2e and ios-e2e in parallel (capped at max-parallel: 2 of 5 public macOS slots).
   apple-e2e:
     name: ${{ matrix.label }}
     needs: [preflight]
     if: (github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'apple') && needs.preflight.outputs.clear == 'true'
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 2
       matrix:
         include:
           - leg: mac-e2e
@@ -181,6 +185,7 @@ jobs:
           key: mac-app-build-cache-${{ hashFiles('scripts/packaging/app.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/helper.ts', 'apps/server/src/core/pinned.ts', 'bun.lock') }}
           restore-keys: |
             mac-app-build-cache-
+            release-mac-build-
       - name: Restore Swift package dependencies
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -230,11 +235,6 @@ jobs:
           fi
           bun scripts/e2e/mac-ask-life.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources/life" --instance codex --provider-dir "$CLI_PREFIX/bin"
           bun scripts/e2e/mac-ask-life.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources/life" --instance claudeAgent --provider-dir "$CLI_PREFIX/bin"
-      - name: Run macOS rendered UI Swift tests (Xcode 27.2)
-        if: matrix.leg == 'ios-e2e'
-        run: |
-          bun scripts/packaging/app.ts --sparkle
-          swift test --jobs 4 --package-path apps/mac --scratch-path .build/life-mac --cache-path "$HOME/Library/Caches/life-spm" --quiet
       - name: Restore cached XcodeGen from Life CI
         id: swift-tools-cache
         if: matrix.leg == 'ios-e2e'
@@ -260,6 +260,11 @@ jobs:
         env:
           LIFE_E2E_DERIVED_DATA: ${{ github.workspace }}/.build/DerivedData
         run: bun run e2e:phone
+      - name: Run macOS rendered UI Swift tests (Xcode 27.2)
+        if: matrix.leg == 'ios-e2e'
+        run: |
+          bun scripts/packaging/app.ts --sparkle
+          swift test --jobs 4 --package-path apps/mac --scratch-path .build/life-mac --cache-path "$HOME/Library/Caches/life-spm" --quiet
 
   # Runs after apple-e2e so macOS runner slots stay bounded (desktop recovery parity with windows-codex.yml).
   mac-recovery-e2e:
