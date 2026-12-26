@@ -22,13 +22,13 @@ import {
 } from "../../sources/photos/satellite-photos";
 import { HEADERS } from "../connector/connector-http";
 import {
-  disconnectSatelliteOnPrimary,
   SATELLITE_STATUS_FILE,
   SatelliteHeartbeat,
   touchSatelliteSynced,
   writeSatelliteHeartbeat,
 } from "../connector/satellite-status";
 import { ingestRemoteScreenLook } from "../processes/remember-screen";
+import { disconnectSatelliteOnPrimary } from "../settings/satellite-disconnect";
 import type { Admitted } from "./auth";
 
 // Least-privilege satellite ingest routes (`/satellite/*`, admitted strictly to `satellite: true` tokens in `auth.ts`).

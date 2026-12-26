@@ -46,10 +46,7 @@ import {
   revokePairedApp,
   updateOAuthState,
 } from "../connector/oauth-store";
-import {
-  disconnectSatelliteOnPrimary,
-  readSatelliteStatus,
-} from "../connector/satellite-status";
+import { readSatelliteStatus } from "../connector/satellite-status";
 import type { Admitted } from "../http/auth";
 import { admittedPort, ownerTokens } from "../http/auth";
 import { satelliteRoutes } from "../http/satellite-routes";
@@ -59,6 +56,7 @@ import {
   isScreenLookExcluded,
   screenWords,
 } from "../processes/remember-screen";
+import { disconnectSatelliteOnPrimary } from "../settings/satellite-disconnect";
 import {
   flushScreenSpoolOnce,
   keepSatelliteScreenLook,

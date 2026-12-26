@@ -6,8 +6,6 @@ import { z } from "zod";
 import { readJson, writeJson } from "../../core/files";
 import { withSyncLock } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { settings } from "../../core/settings";
-import { changeSetting } from "../settings/settings-gate";
 import { readPairedApps, revokePairedApp } from "./oauth-store";
 
 // File-backed satellite helper status (`LIFE_STATE_DIR/satellite-status.json`) and shared safe disconnect helper.
@@ -91,19 +89,14 @@ export function touchSatelliteSynced(
   });
 }
 
-/**
- * Shared safe disconnect on the primary host, used by both `POST /overview/satellite/disconnect` and
- * `POST /satellite/unpair`. Revokes the target satellite OAuth client(s), clears stored status, and
- * disables capture BEFORE resetting `.source` to `"local"` for any collector currently set to `"satellite"`,
- * leaving already-local collectors and synced history untouched.
- */
-export async function disconnectSatelliteOnPrimary({
+/** Revokes target satellite OAuth client(s) and clears their entries in `satellite-status.json`. */
+export function revokeSatelliteClients({
   clientId,
   statusFile = SATELLITE_STATUS_FILE,
 }: {
   clientId?: string;
   statusFile?: string;
-} = {}): Promise<{ revoked: string[] }> {
+} = {}): { revoked: string[] } {
   const pairedSatellites = readPairedApps().filter((a) => a.isSatellite);
   const targets =
     clientId !== undefined
@@ -134,31 +127,6 @@ export async function disconnectSatelliteOnPrimary({
         }
       }
     });
-  }
-  const remainingSatellites = readPairedApps().filter((a) => a.isSatellite);
-  if (remainingSatellites.length === 0) {
-    const s = settings();
-    const changes: { key: string; value: unknown }[] = [];
-    if (s.screen?.source === "satellite") {
-      changes.push(
-        { key: "screen.remembersWords", value: false },
-        { key: "screen.source", value: "local" }
-      );
-    }
-    if (s.photos?.source === "satellite") {
-      if (s.sources.includes("photos")) {
-        changes.push({
-          key: "sources",
-          value: s.sources.filter((src) => src !== "photos"),
-        });
-      }
-      changes.push({ key: "photos.source", value: "local" });
-    }
-    if (changes.length > 0) {
-      await changeSetting(changes, "satellite disconnected", "tap", {
-        by: "tap",
-      });
-    }
   }
   return { revoked };
 }

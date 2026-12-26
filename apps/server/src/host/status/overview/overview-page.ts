@@ -28,12 +28,12 @@ import {
 } from "../../connector/connector-http";
 import { localKey } from "../../connector/local-key";
 import { pair } from "../../connector/oauth";
-import { disconnectSatelliteOnPrimary } from "../../connector/satellite-status";
 import { hostPlatform } from "../../platform/host-platform";
 import type {
   HostPlatform,
   SetupRunner,
 } from "../../platform/host-platform-contract";
+import { disconnectSatelliteOnPrimary } from "../../settings/satellite-disconnect";
 import { exportUploads } from "./export-upload";
 import { overviewActions } from "./overview-actions";
 import activityJs from "./overview-activity.js" with { type: "file" };
