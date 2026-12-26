@@ -8,6 +8,9 @@ import { clock, DAY } from "../../core/clock";
 import {
   readDescriptions,
   readHandled,
+  readIdentityMatches,
+  readUuidsMissingIdentity,
+  updateDescriptionIdentities,
   writeDescriptions,
 } from "./photos-descriptions";
 
@@ -91,4 +94,46 @@ test("case bump-keeps-stored-replies: rows of any version of the prompt are read
   db.close();
   expect([...readDescriptions(["A", "B"], path).keys()]).toEqual(["A"]);
   expect([...readHandled(path)]).toEqual(["A"]);
+});
+
+test("identity columns upgrade legacy 7-column stores in place and match exact prompt only", () => {
+  const path = store();
+  const legacy = new Database(path);
+  legacy.run(`create table descriptions (
+    uuid text not null, prompt text not null, outcome text not null, text text, error text, model text not null, at text not null,
+    primary key (uuid, prompt)) without rowid`);
+  legacy.run(
+    "insert into descriptions values ('L1', 'photo-description.v2', 'described', 'Sunset.', null, 'm', '2026-10-10T10:00:00.000Z')"
+  );
+  legacy.run(
+    "insert into descriptions values ('L2', 'photo-description.v1', 'described', 'Old prompt.', null, 'm', '2026-10-10T10:00:00.000Z')"
+  );
+  legacy.close();
+
+  expect(readUuidsMissingIdentity(path).toSorted()).toEqual(["L1", "L2"]);
+  expect(
+    updateDescriptionIdentities(
+      [
+        { cloudGuid: "G1", fingerprint: "FP1", uuid: "L1" },
+        { cloudGuid: "G2", fingerprint: "FP2", uuid: "L2" },
+      ],
+      path
+    )
+  ).toBe(2);
+  expect(readUuidsMissingIdentity(path)).toEqual([]);
+
+  const v2Matches = readIdentityMatches(path, "photo-description.v2");
+  expect([...v2Matches.byCloudGuid.keys()]).toEqual(["G1"]);
+  expect([...v2Matches.byFingerprint.keys()]).toEqual(["FP1"]);
+  expect(
+    readDescriptions(
+      ["NEW-1", "NEW-2"],
+      path,
+      new Map([
+        ["NEW-1", { cloudGuid: "G1" }],
+        ["NEW-2", { cloudGuid: "G2" }],
+      ]),
+      "photo-description.v2"
+    )
+  ).toEqual(new Map([["NEW-1", "Sunset."]]));
 });

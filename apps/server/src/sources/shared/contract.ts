@@ -183,6 +183,8 @@ export interface ExportDoor {
 
 /** A photo waiting for an AI description (`Descriptor.photos`). */
 export interface WaitingPhoto {
+  cloudGuid?: string;
+  fingerprint?: string;
   original?: string;
   preview?: string;
   uuid: string;
@@ -190,9 +192,12 @@ export interface WaitingPhoto {
 
 /** A photo description outcome written by `host/watcher/describe-photos.ts` (`Descriptor.photos`). */
 export interface PhotoDescriptionRow {
+  cloudGuid?: string;
   error?: string;
+  fingerprint?: string;
   model: string;
   outcome: "described" | "failed" | "no-image";
+  prompt?: string;
   text?: string;
   uuid: string;
 }
