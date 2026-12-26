@@ -25,7 +25,7 @@ class ComputerReachTest {
     private val pairing = PairingStore(prefs, FlipSeal(), left = {})
     private val credentials = FakeLife().use { it.pair() }.also(pairing::save)
 
-    private fun reach() = ReachStore(prefs, pairing, notice) { isSyncOn }
+    private fun reach() = ReachStore(prefs, pairing, notice, isSyncOn = { isSyncOn })
 
     /** A new store each time: the app may start again between two reads. */
     private fun hear(error: Throwable?, seconds: Long, hasNetwork: Boolean = true, pairingId: String = credentials.pairingId) =
