@@ -30,6 +30,7 @@ import {
   SatellitePhotosBatch,
   upsertSatellitePhotos,
 } from "../../sources/photos/satellite-photos";
+import { toAppleS } from "../../sources/shared/normalize";
 import { settingDefinitionOf } from "../../wire/settings/setting-definitions";
 import { runSatelliteCli } from "../commands/satellite-command";
 import { createIssuer, pair } from "../connector/oauth";
@@ -2499,14 +2500,17 @@ if (out !== "ok") throw new Error("expected ok");
         })
       ).state
     ).toBe("transient");
-    // Dec 27: simulate Photos.sqlite's `ZDATECREATED >= (since - APPLE_EPOCH) / 1000` floating-point filter.
+    // Dec 27: use production `toAppleS(since.getTime())` so fractional Apple CoreData rounding is exercised faithfully.
+    expect(
+      fractionalAppleSec >= toAppleS(new Date(fractionalIso).getTime())
+    ).toBe(false);
     overnightRemovals.length = 0;
     overnightUpserts.length = 0;
     const dec27Multi = await syncPhotosPass({
       fetchFn: overnightOkFetch,
       now: () => new Date("2026-12-27T08:00:00.000Z"),
       readItems: (since) => {
-        const sinceAppleSec = (since.getTime() - APPLE_EPOCH_MS) / 1000;
+        const sinceAppleSec = toAppleS(since.getTime());
         return fractionalAppleSec >= sinceAppleSec
           ? [{ ...fracPhoto, caption: "edited" }]
           : [];
