@@ -277,9 +277,9 @@ struct MoveStep: View {
                     .frame(width: 16)
                     .accessibilityHidden(true)
             } else {
-                Circle()
-                    .fill(Brand.fg.opacity(0.35))
-                    .frame(width: 6, height: 6)
+                Text("•")
+                    .font(Brand.sans(Brand.TextSize.line))
+                    .foregroundStyle(Brand.fg.opacity(0.35))
                     .frame(width: 16)
                     .accessibilityHidden(true)
             }
