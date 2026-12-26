@@ -29,6 +29,7 @@ async function runBuildAndSwap(
     isServiceRunning = true,
     night,
     nightUp = "01:10:00",
+    parked = false,
   }: {
     bunStub?: string;
     drain?: string;
@@ -39,6 +40,8 @@ async function runBuildAndSwap(
     night?: Record<"backup" | "nightly", NightPart>;
     /** How long the night's process has run, as `ps` prints it. */
     nightUp?: string;
+    /** Whether this Mac is parked for migration (`move-parked.json`). */
+    parked?: boolean;
   } = {}
 ): Promise<{
   exitCode: number;
@@ -64,6 +67,14 @@ async function runBuildAndSwap(
   await mkdir(releaseState, { recursive: true });
   if (held !== undefined) {
     await writeFile(join(releaseState, held), "a made-up pause\n");
+  }
+  if (parked) {
+    const machineDir = join(home, "Library/Application Support/Life");
+    await mkdir(machineDir, { recursive: true });
+    await writeFile(
+      join(machineDir, "move-parked.json"),
+      JSON.stringify({ version: 1 })
+    );
   }
   const store = join(
     home,
@@ -137,6 +148,27 @@ describe("build-and-swap", () => {
       expect(result.stdout).not.toContain("SWAP_OK");
       expect(result.exitCode).toBe(1);
     }
+  });
+  // Regression case: release-mac-parked (26 Dec 2026): a parked Mac leaves helpers stopped, so swapping failed health
+  // and rollback recovery and held the computer lane.
+  it("release-mac-parked: a Mac parked for migration stops before building or swapping", async () => {
+    const beforeBuild = await runBuildAndSwap(
+      "#!/bin/zsh\necho SWAP_OK\nexit 0\n",
+      { parked: true }
+    );
+    expect(beforeBuild.stdout.trim()).toBe("SWAP_PARKED");
+    expect(beforeBuild.exitCode).toBe(1);
+
+    const duringBuild = await runBuildAndSwap(
+      "#!/bin/zsh\necho SWAP_OK\nexit 0\n",
+      {
+        bunStub:
+          'if [ "$1" = "scripts/packaging/app.ts" ]; then mkdir -p "$HOME/Library/Application Support/Life"; echo \'{"version":1}\' > "$HOME/Library/Application Support/Life/move-parked.json"; fi; exit 0',
+      }
+    );
+    expect(duringBuild.stdout).toContain("SWAP_PARKED");
+    expect(duringBuild.stdout).not.toContain("SWAP_OK");
+    expect(duringBuild.exitCode).toBe(1);
   });
   // Regression case: swap-cuts-the-night (24 Dec 2026): each swap began the night again, so two days had no night and no
   // backup.

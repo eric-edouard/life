@@ -19,6 +19,7 @@ source ${0:A:h}/release-targets.zsh
 source ${0:A:h}/memory-guard.sh
 REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
 ST=${LIFE_RELEASE_STATE:-$HOME/.local/state/life-release}; mkdir -p $ST
+PARKED="$HOME/Library/Application Support/Life/move-parked.json"
 LOG=$ST/release.log; LABEL=${LIFE_RELEASE_LABEL:-com.ericedouard.life-release}
 LANE=computer; [[ ${1:-tick} == tick && $2 == phone ]] && LANE=phone
 is_target() { (( ${RELEASE_TARGETS[(Ie)$1]} )) }
@@ -117,7 +118,7 @@ now)
   [[ $2 == mac ]] || { print "usage: release-main.sh now mac"; exit 1 }
   git -C $REPO fetch -q origin || { print "could not read main: try again"; exit 1 }
   sha=$(git -C $REPO rev-parse origin/main)
-  why=$(lane_stop computer) || { [[ -s $ST/mac.hold ]] && why="held: $(<$ST/mac.hold)" }
+  why=$(lane_stop computer) || { [[ -s $ST/mac.hold ]] && why="held: $(<$ST/mac.hold)" } || { [[ -s "$PARKED" ]] && why="this Mac is parked for migration" }
   [[ -n $why ]] && { print -r -- "The Mac will not update: $why"; exit 1 }
   [[ $(cat $ST/mac.failed 2>/dev/null) == $sha ]] && { print "The Mac's update to ${sha:0:9} failed; it goes again at main's next commit."; exit 1 }
   git -C $REPO merge-base --is-ancestor $sha $(cat $ST/mac.released 2>/dev/null) 2>/dev/null && { print "The Mac already has ${sha:0:9}."; exit 0 }
@@ -273,8 +274,9 @@ phone_offline() { [[ $(timeout 10 tailscale status --json 2>/dev/null | jq -r .S
 # after its last build began, even a failed one.
 DUE=(); HELD=(); NOW=$(date +%s)
 for t in ${=LANE_TARGETS[$LANE]}; do
-  # Before the silent step below, so a held target keeps the last sha it released.
+  # Before the silent step below, so a held or parked target keeps the last sha it released.
   [[ -s $ST/$t.hold ]] && { HELD+=("$t is held: $(<$ST/$t.hold)"); continue }
+  [[ $t == mac && -s "$PARKED" ]] && { HELD+=("mac waits: this Mac is parked for migration"); continue }
   # A target added after install (the web relay, 10 Dec 2026) starts from HEAD: its next change releases it.
   [[ -s $ST/$t.released || ! -s $ST/mac.released ]] || print $HEAD >$ST/$t.released
   from=$(cat $ST/$t.released 2>/dev/null); [[ -n $from ]] || { print "run install first" >&2; exit 1 }
@@ -417,8 +419,9 @@ release_mac() {
     if (( swap_rc == 124 )) && grep -qF '[heavy] waiting' "$build_log" 2>/dev/null && ! grep -qE '^\[[0-9.]+s\] ' "$build_log"; then
       date +%s >$ST/mac.busy-at; say "mac waits for the Mac's heavy job (${HEAD:0:9})"; return
     fi
-    # Held during the build: nothing was swapped.
+    # Held or parked for migration during the build: nothing was swapped.
     [[ $out == *SWAP_HELD* ]] && { say "mac waits: held during the build of ${HEAD:0:9}"; return }
+    [[ $out == *SWAP_PARKED* ]] && { say "mac waits: parked for migration during the build of ${HEAD:0:9}"; return }
     if (( swap_rc == 0 )) && [[ $out == *SWAP_OK* ]]; then
       print $HEAD >$ST/mac.released; rm -f ${ST:?}/mac.busy-at ${ST:?}/mac.again $ST/mac.rollbacks $ST/mac.rollback-alert; say "mac released ${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"
     else

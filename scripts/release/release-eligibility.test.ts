@@ -78,6 +78,36 @@ describe("release-mac-hold", () => {
     });
     expect(again.calls).toMatch(SWAP_RAN);
   });
+
+  // Regression case: release-mac-parked (26 Dec 2026): a Mac parked for migration has its helpers stopped, so swapping
+  // failed health + rollback recovery and held the computer lane.
+  it.concurrent("release-mac-parked: a parked Mac waits without failing or blocking relays, and now mac refuses cleanly", async () => {
+    const parked = await release({
+      diverged: false,
+      macEnds: "SWAP_OK",
+      macParked: true,
+    });
+    expect(parked.calls).not.toMatch(SWAP_RAN);
+    expect(parked.read("mac.failed")).toBe("");
+    expect(parked.read("mac.recovery")).toBe("");
+    expect(parked.read("mac.released")).not.toBe(parked.head);
+    expect(parked.read("waiting")).toContain("parked for migration");
+    expect(parked.read("relay.released")).toBe(parked.head);
+    const asked = await parked.run("now", "mac");
+    expect(asked.code).toBe(1);
+    expect(asked.stdout).toContain("parked for migration");
+
+    const midBuild = await release({
+      diverged: false,
+      macEnds: "SWAP_PARKED",
+    });
+    expect(midBuild.calls).toMatch(SWAP_RAN);
+    expect(midBuild.read("mac.failed")).toBe("");
+    expect(midBuild.read("mac.recovery")).toBe("");
+    expect(midBuild.read("mac.released")).not.toBe(midBuild.head);
+    expect(midBuild.read("release.log")).toContain("parked for migration");
+    expect(midBuild.read("relay.released")).toBe(midBuild.head);
+  });
 });
 
 describe("release-mac-queued", () => {
