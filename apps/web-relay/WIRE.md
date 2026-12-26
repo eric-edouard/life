@@ -25,7 +25,7 @@ minute per Mac, and holds one sign-up or domain change per Mac and 32 in all wai
 | `{"op":"alias","original":"abcdef2345","name":"garden"}` | `{"address":"<name>.<domain>","name":"<name>"}`, or `{"error":"…"}` |
 | `{"op":"own-domain","domain":"…"}` | `{"domain":"<domain>"}`, or `{"error":"…"}` |
 | `{"op":"transfer-cancel"}` | `{"epoch":1}`, or `{"error":"…"}` |
-| `{"op":"transfer","oldMacId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"garden","epoch":0,"issuedAt":1700000000000,"nonce":"0123456789abcdef","signature":"AAAA","accountUri":"https://acme-v02.api.letsencrypt.org/acme/acct/1"}` | `{"address":"<name>.<domain>","name":"<name>"}`, or `{"error":"…"}` |
+| `{"op":"transfer","fromMacId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"garden","epoch":0,"issuedAt":1700000000000,"nonce":"0123456789abcdef","signature":"AAAA","accountUri":"https://acme-v02.api.letsencrypt.org/acme/acct/1"}` | `{"address":"<name>.<domain>","epoch":1,"name":"<name>"}`, or `{"error":"…"}` |
 
 `signup`: the `accountUri` must be a Let's Encrypt account. A Mac that already holds an address under that account gets
 its address back with no proof. Otherwise the challenge must be this Mac's, within its day, and either the iPhone app's
@@ -52,15 +52,15 @@ holds the domain from then on.
 `transfer-cancel`: increments `transfer_epoch` on the calling Mac's live row and returns `{"epoch":1}`. Called when a
 parked host resumes so any transfer voucher signed for an earlier epoch is cryptographically invalidated.
 
-`transfer`: moves a live name (along with its alias and own domain) from `oldMacId` to the calling Mac's `macId` and
+`transfer`: moves a live name (along with its alias and own domain) from `fromMacId` to the calling Mac's `macId` and
 updates its CAA record(s) to `accountUri`, consuming no weekly signup quota and sending no operator new-name alert.
 The `accountUri` must be a Let's Encrypt account. An idempotent retry where the calling Mac already holds the live name
-under the same `accountUri` returns `{"address":"garden.hostedbyme.app","name":"garden"}` immediately. Otherwise the
-Ed25519 `signature` over `transfer\n<oldMacId>\n<name>\n<epoch>\n<issuedAt>\n<nonce>` must verify against `oldMacId`,
+under the same `accountUri` returns `{"address":"garden.hostedbyme.app","epoch":1,"name":"garden"}` immediately. Otherwise the
+Ed25519 `signature` over `transfer\n<fromMacId>\n<name>\n<epoch>\n<issuedAt>\n<nonce>` must verify against `fromMacId`,
 `epoch` must match `transfer_epoch`, `issuedAt` must be within 14 days (and not future-dated beyond 5 minutes), `nonce`
 must not have been used, and the name must be active (not retired) both before and after the DNS CAA update. Primary
-name re-parenting, alias re-parenting, and replay-nonce insertion commit in one SQLite transaction, and existing tunnels
-to `oldMacId` are closed immediately.
+name re-parenting, alias re-parenting, `transfer_epoch` increment, and replay-nonce insertion commit in one SQLite
+transaction, existing tunnels to `fromMacId` are closed immediately, and the answer carries the new `epoch`.
 
 ## `life/acme/1`: the relay asks a Mac for a challenge answer
 

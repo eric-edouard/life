@@ -100,7 +100,9 @@ extension Setup {
                 : ran.out.trimmed
             return false
         }
+        let previousTask = flowTasks["ai"]
         cancelFlow("ai")
+        await previousTask?.value
         await supervisor.restart()
         if let flow = flows["ai"] {
             let openRouterLineIndex = ai == .both ? 2 : 0

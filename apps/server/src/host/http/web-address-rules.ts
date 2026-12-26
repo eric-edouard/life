@@ -27,7 +27,7 @@ export const PendingTransfer = z.object({
   issuedAt: z.number().int().min(0),
   name: AddressLabel,
   nonce: z.string().min(16).max(64),
-  oldMacId: z.string().regex(/^[0-9a-f]{64}$/),
+  fromMacId: z.string().regex(/^[0-9a-f]{64}$/),
   originalAddress: z.string().optional(),
   pick: z.string().optional(),
   signature: z.string().min(1).max(128),
@@ -58,7 +58,7 @@ export const WebAddressState = z.object({
   renewFailed: z.string().optional(),
   /** Certificate Transparency entries for his names whose key isn't this Mac's (Cert Spotter ids). */
   strangers: z.array(z.string()).optional(),
-  /** Incremented by `transfer-cancel` on `resumeMove()` so later move vouchers sign the current epoch. */
+  /** Incremented by `transfer-cancel` on `resumeMove()` and persisted by `claimPendingTransfer()` so later move vouchers sign the live relay epoch. */
   transferEpoch: z.number().int().min(0).optional(),
 });
 export type WebAddressState = z.infer<typeof WebAddressState>;

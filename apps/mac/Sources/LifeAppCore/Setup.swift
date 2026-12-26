@@ -732,6 +732,6 @@ public final class Setup {
         }
         flowTasks[key] = task
         await task.value
-        flowTasks[key] = nil
+        if flowTasks[key] == task { flowTasks[key] = nil }
     }
 }

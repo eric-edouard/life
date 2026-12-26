@@ -635,22 +635,26 @@ export async function claimPendingTransfer(
 ): Promise<{ address?: string; fallback?: boolean; refused?: string }> {
   const state = readWebAddressState();
   const voucher = state.pendingTransfer;
-  if (voucher === undefined || state.address !== undefined) {
+  if (voucher === undefined) {
     return {};
   }
   const accountUri = await readAccountUri(state);
   const answer = await ask({
     accountUri,
     epoch: voucher.epoch,
+    fromMacId: voucher.fromMacId,
     issuedAt: voucher.issuedAt,
     name: voucher.name,
     nonce: voucher.nonce,
-    oldMacId: voucher.oldMacId,
     op: "transfer",
     signature: voucher.signature,
   });
   if ("address" in answer && typeof answer.address === "string") {
     const current = readWebAddressState();
+    const transferEpoch =
+      "epoch" in answer && typeof answer.epoch === "number"
+        ? answer.epoch
+        : voucher.epoch + 1;
     writeState({
       ...current,
       address: answer.address,
@@ -667,8 +671,12 @@ export async function claimPendingTransfer(
       ...(voucher.pick !== undefined ? { pick: voucher.pick } : {}),
       pendingTransfer: undefined,
       refused: undefined,
+      transferEpoch,
     });
-    takeAsOrigin(`https://${answer.address}`);
+    takeAsOrigin(
+      `https://${answer.address}`,
+      current.address !== undefined ? `https://${current.address}` : undefined
+    );
     try {
       await renew();
     } catch (error) {
@@ -701,7 +709,7 @@ export async function claimPendingTransfer(
 
 const claimTransferIfDue = async (): Promise<unknown> => {
   const state = readWebAddressState();
-  if (state.pendingTransfer === undefined || state.address !== undefined) {
+  if (state.pendingTransfer === undefined) {
     return undefined;
   }
   try {

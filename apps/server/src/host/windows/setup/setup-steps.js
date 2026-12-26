@@ -81,12 +81,15 @@ export const createClaudeLines = ({ command, draw }) => {
 };
 
 /** Runs a setup flow's lines in order; sets `flow.done = true` once every line passes so Continue / key fields unlock.
- * @param {{ at: number, cancelled?: boolean, done: boolean, lines: { run: () => Promise<unknown>, since?: number, why?: string }[], running: boolean, why: string } | undefined} flow
+ * @param {{ at: number, cancelled?: boolean, done: boolean, lines: { run: () => Promise<unknown>, since?: number, why?: string }[], runId?: number, running: boolean, why: string } | undefined} flow
  * @param {{ before?: (() => Promise<string | undefined>) | undefined, draw: () => void, onStartLine?: ((line: unknown) => void) | undefined }} ctx */
 export async function runFlowSteps(flow, { before, draw, onStartLine }) {
   if (!flow || flow.running) {
     return false;
   }
+  const runId = (flow.runId ?? 0) + 1;
+  flow.runId = runId;
+  const isCurrent = () => flow.runId === runId;
   const isCancelled = () => flow.cancelled === true;
   flow.running = true;
   flow.done = false;
@@ -96,6 +99,9 @@ export async function runFlowSteps(flow, { before, draw, onStartLine }) {
   if (before) {
     // A cancel can't stop `init` once it runs: it takes effect when the command ended, and no sign-in follows.
     const failed = await before();
+    if (!isCurrent()) {
+      return false;
+    }
     const why = (failed ?? "") === "" && isCancelled() ? CANCELLED : failed;
     if (why) {
       flow.why = why;
@@ -109,6 +115,9 @@ export async function runFlowSteps(flow, { before, draw, onStartLine }) {
     line.since = pageNow();
     onStartLine?.();
     const outcome = await line.run();
+    if (!isCurrent()) {
+      return false;
+    }
     const isOk =
       typeof outcome === "object" && outcome !== null
         ? outcome.ok === true

@@ -284,9 +284,47 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
       )
     );
     expect(dstWeb.pendingTransfer?.name).toBe("garden");
-    expect(dstWeb.pendingTransfer?.oldMacId).toBe(
+    expect(dstWeb.pendingTransfer?.fromMacId).toBe(
       signWithMacLinkKey("check", join(srcState, "mac-link.key"))?.macId
     );
+  });
+
+  test("applyMoveHandoff stages pendingTransfer on move-back even when destination already has an address", () => {
+    const srcState = makeTemp("life-moveback-src-");
+    const dstState = makeTemp("life-moveback-dst-");
+    writePrivate(
+      join(srcState, "mac-link.key"),
+      randomBytes(32).toString("hex")
+    );
+    writePrivate(
+      join(dstState, "mac-link.key"),
+      randomBytes(32).toString("hex")
+    );
+    writePrivate(
+      join(srcState, "web-address", "state.json"),
+      JSON.stringify({ address: "garden.hostedbyme.app", transferEpoch: 1 })
+    );
+    writePrivate(
+      join(dstState, "web-address", "state.json"),
+      JSON.stringify({ address: "garden.hostedbyme.app", transferEpoch: 0 })
+    );
+    const payload = collectMoveHandoff({ stateDir: srcState });
+    expect(payload?.relayTransfer).toBeDefined();
+    if (!payload) {
+      throw new Error("expected handoff payload");
+    }
+    const applied = applyMoveHandoff(payload, {
+      stateDir: dstState,
+      syncPi: false,
+    });
+    expect(applied.relayTransferStaged).toBe(true);
+    const dstWeb = WebAddressState.parse(
+      JSON.parse(
+        readFileSync(join(dstState, "web-address", "state.json"), "utf8")
+      )
+    );
+    expect(dstWeb.pendingTransfer?.epoch).toBe(1);
+    expect(dstWeb.address).toBe("garden.hostedbyme.app");
   });
 
   test("cancelRelayTransferBestEffort increments and persists transferEpoch for subsequent prepareMove vouchers", async () => {

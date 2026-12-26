@@ -58,7 +58,7 @@ export const RelayTransferVoucher = z.object({
   issuedAt: z.number().int().min(0),
   name: AddressLabel,
   nonce: z.string().min(16).max(64),
-  oldMacId: z.string().regex(/^[0-9a-f]{64}$/),
+  fromMacId: z.string().regex(/^[0-9a-f]{64}$/),
   originalAddress: z.string().optional(),
   pick: z.string().optional(),
   signature: z.string().min(1).max(128),
@@ -142,7 +142,7 @@ function buildRelayTransferVoucher(
     issuedAt: nowMs,
     name: label,
     nonce,
-    oldMacId: signed.macId,
+    fromMacId: signed.macId,
     ...(typeof webState.originalAddress === "string"
       ? { originalAddress: webState.originalAddress }
       : {}),
@@ -350,7 +350,8 @@ export async function unpackMoveHandoffFromRepo({
  * Applies a restored move-only handoff payload onto the destination host's state directory:
  * - Merges authorized non-phone OAuth clients + live refresh hashes (preserving destination signing key & phone trust).
  * - Restores `OPENROUTER_API_KEY` with private `0600` permissions (and syncs Pi auth on live installs).
- * - Stages `pendingTransfer` in `web-address/state.json` when this host does not already hold an address.
+ * - Stages `pendingTransfer` in `web-address/state.json` whenever this host differs from the voucher's source Mac
+ *   (including move-back onto a host that already holds a previous `address`).
  */
 export function applyMoveHandoff(
   payload: MoveHandoffPayload,
@@ -406,11 +407,9 @@ export function applyMoveHandoff(
       "state.json"
     );
     const current = readJsonObject(webStatePath);
-    const existingAddress =
-      typeof current.address === "string" && current.address.length > 0;
     const keyPath = statePathOf(stateDir, SECRETS.macLinkKey, "mac-link.key");
     const localMacId = signWithMacLinkKey("check", keyPath)?.macId;
-    if (!existingAddress && localMacId !== payload.relayTransfer.oldMacId) {
+    if (localMacId !== payload.relayTransfer.fromMacId) {
       writePrivate(
         webStatePath,
         JSON.stringify(

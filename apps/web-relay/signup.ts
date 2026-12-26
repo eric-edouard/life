@@ -55,19 +55,19 @@ const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
 
 const transferPayloadOf = (req: {
   epoch: number;
+  fromMacId: string;
   issuedAt: number;
   name: string;
   nonce: string;
-  oldMacId: string;
 }): Buffer =>
   Buffer.from(
-    `transfer\n${req.oldMacId}\n${req.name}\n${req.epoch}\n${req.issuedAt}\n${req.nonce}`,
+    `transfer\n${req.fromMacId}\n${req.name}\n${req.epoch}\n${req.issuedAt}\n${req.nonce}`,
     "utf8"
   );
 
 const isValidTransferSignature = (req: TransferRequest): boolean => {
   try {
-    const rawPub = Buffer.from(req.oldMacId, "hex");
+    const rawPub = Buffer.from(req.fromMacId, "hex");
     const sig = Buffer.from(req.signature, "base64");
     if (rawPub.length !== 32 || sig.length !== 64) {
       return false;
@@ -406,7 +406,7 @@ export function signupDesk(deps: SignupDeps) {
       existing.mac_id === newMacId &&
       existing.account_uri === request.accountUri
     ) {
-      return addressOf(request.name);
+      return { ...addressOf(request.name), epoch: existing.transfer_epoch };
     }
     if (!isValidTransferSignature(request)) {
       return { error: "invalid transfer signature" };
@@ -418,7 +418,7 @@ export function signupDesk(deps: SignupDeps) {
     ) {
       return { error: "transfer voucher expired" };
     }
-    if (existing === undefined || existing.mac_id !== request.oldMacId) {
+    if (existing === undefined || existing.mac_id !== request.fromMacId) {
       return { error: "no transferable address" };
     }
     if (isRetiredRow(existing)) {
@@ -432,7 +432,7 @@ export function signupDesk(deps: SignupDeps) {
     }
     // Update CAA records for primary name and alias (if any) before committing ownership.
     await dns.setNameRecords(existing.name, caaOf(request.accountUri));
-    const alias = store.aliasOf(request.oldMacId);
+    const alias = store.aliasOf(request.fromMacId);
     if (hasRelayText(alias)) {
       await dns.setNameRecords(alias, caaOf(request.accountUri));
     }
@@ -440,12 +440,12 @@ export function signupDesk(deps: SignupDeps) {
     const outcome = store.transferName({
       accountUri: request.accountUri,
       expectedEpoch: request.epoch,
+      fromMacId: request.fromMacId,
       name: request.name,
       newMacId,
       nonce: request.nonce,
       nonceExpiresAt: request.issuedAt + TRANSFER_TTL_MS,
       nowMs,
-      oldMacId: request.oldMacId,
     });
     if (outcome === "retired") {
       await Promise.all(
@@ -464,10 +464,10 @@ export function signupDesk(deps: SignupDeps) {
     if (outcome === "not_found") {
       return { error: "no transferable address" };
     }
-    if (request.oldMacId !== newMacId) {
-      deps.closeMac?.(request.oldMacId);
+    if (request.fromMacId !== newMacId) {
+      deps.closeMac?.(request.fromMacId);
     }
-    return addressOf(request.name);
+    return { ...addressOf(request.name), epoch: request.epoch + 1 };
   }
 
   function transferCancel(macId: string): RelayAnswer {

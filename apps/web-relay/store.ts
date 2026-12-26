@@ -178,7 +178,7 @@ export function openStore(path: string) {
       nonce: string;
       nonceExpiresAt: number;
       nowMs: number;
-      oldMacId: string;
+      fromMacId: string;
     }): TransferOutcome {
       return db.transaction((): TransferOutcome => {
         db.query("DELETE FROM transfer_nonces WHERE expires_at <= ?").run(
@@ -193,7 +193,7 @@ export function openStore(path: string) {
           return "replayed";
         }
         const row = byName(args.name);
-        if (!row || row.mac_id !== args.oldMacId) {
+        if (!row || row.mac_id !== args.fromMacId) {
           return "not_found";
         }
         if (row.retired_at !== null && row.retired_at !== "") {
@@ -202,7 +202,7 @@ export function openStore(path: string) {
         if (row.transfer_epoch !== args.expectedEpoch) {
           return "epoch_mismatch";
         }
-        if (args.newMacId !== args.oldMacId) {
+        if (args.newMacId !== args.fromMacId) {
           const displaced = db
             .query<NameRow, [string]>("SELECT * FROM names WHERE mac_id = ?")
             .get(args.newMacId);
@@ -228,21 +228,21 @@ export function openStore(path: string) {
             }
           }
         }
-        const oldAlias = db
+        const sourceAlias = db
           .query<{ created_at: string; name: string }, [string]>(
             "SELECT name, created_at FROM aliases WHERE mac_id = ?"
           )
-          .get(args.oldMacId);
-        if (oldAlias) {
-          db.query("DELETE FROM aliases WHERE mac_id = ?").run(args.oldMacId);
+          .get(args.fromMacId);
+        if (sourceAlias) {
+          db.query("DELETE FROM aliases WHERE mac_id = ?").run(args.fromMacId);
         }
         db.query(
           "UPDATE names SET mac_id = ?, account_uri = ?, transfer_epoch = transfer_epoch + 1 WHERE name = ?"
         ).run(args.newMacId, args.accountUri, row.name);
-        if (oldAlias) {
+        if (sourceAlias) {
           db.query(
             "INSERT INTO aliases (name, mac_id, created_at) VALUES (?, ?, ?)"
-          ).run(oldAlias.name, args.newMacId, oldAlias.created_at);
+          ).run(sourceAlias.name, args.newMacId, sourceAlias.created_at);
         }
         db.query(
           "INSERT INTO transfer_nonces (nonce, expires_at) VALUES (?, ?)"

@@ -592,15 +592,15 @@ function makeEd25519Mac() {
   const macId = pubDer.subarray(-32).toString("hex");
   const signTransfer = (args: {
     epoch: number;
+    fromMacId?: string;
     issuedAt: number;
     name: string;
     nonce: string;
-    oldMacId?: string;
   }) =>
     sign(
       null,
       Buffer.from(
-        `transfer\n${args.oldMacId ?? macId}\n${args.name}\n${args.epoch}\n${args.issuedAt}\n${args.nonce}`,
+        `transfer\n${args.fromMacId ?? macId}\n${args.name}\n${args.epoch}\n${args.issuedAt}\n${args.nonce}`,
         "utf8"
       ),
       privKey
@@ -651,10 +651,10 @@ test("relay-transfer-moves: signed transfer moves primary name, alias, own domai
   const req = {
     accountUri: newAccount,
     epoch: 0,
+    fromMacId: oldHost.macId,
     issuedAt,
     name: "garden",
     nonce,
-    oldMacId: oldHost.macId,
     op: "transfer" as const,
     signature: oldHost.signTransfer({
       epoch: 0,
@@ -666,6 +666,7 @@ test("relay-transfer-moves: signed transfer moves primary name, alias, own domai
 
   expect(await desk.answer(req, newHost.macId)).toEqual({
     address: "garden.hostedbyme.app",
+    epoch: 1,
     name: "garden",
   });
   expect(closed).toEqual([oldHost.macId]);
@@ -689,11 +690,43 @@ test("relay-transfer-moves: signed transfer moves primary name, alias, own domai
       new Date(current().getTime() - 7 * 24 * 3_600_000).toISOString()
     )
   ).toBe(countBefore);
-  // Idempotent retry with the same request succeeds without failing replay check.
+  // Idempotent retry with the same request succeeds without failing replay check and returns live epoch.
   expect(await desk.answer(req, newHost.macId)).toEqual({
     address: "garden.hostedbyme.app",
+    epoch: 1,
     name: "garden",
   });
+  // Two-hop move (newHost -> thirdHost) using returned epoch 1 succeeds and increments epoch to 2.
+  const thirdHost = makeEd25519Mac();
+  const hop2Nonce = randomBytes(16).toString("hex");
+  const hop2Account = "https://acme-v02.api.letsencrypt.org/acme/acct/778";
+  expect(
+    await desk.answer(
+      {
+        accountUri: hop2Account,
+        epoch: 1,
+        fromMacId: newHost.macId,
+        issuedAt,
+        name: "garden",
+        nonce: hop2Nonce,
+        op: "transfer",
+        signature: newHost.signTransfer({
+          epoch: 1,
+          issuedAt,
+          name: "garden",
+          nonce: hop2Nonce,
+        }),
+      },
+      thirdHost.macId
+    )
+  ).toEqual({
+    address: "garden.hostedbyme.app",
+    epoch: 2,
+    name: "garden",
+  });
+  expect(store.macOfHost("garden", "garden.hostedbyme.app")).toBe(
+    thirdHost.macId
+  );
 });
 
 test("relay-transfer-rejections: forged signature, cancelled epoch, expired/future voucher, replayed nonce, retired name, and bad account are rejected", async () => {
@@ -708,10 +741,10 @@ test("relay-transfer-rejections: forged signature, cancelled epoch, expired/futu
     overrides: Partial<{
       accountUri: string;
       epoch: number;
+      fromMacId: string;
       issuedAt: number;
       name: string;
       nonce: string;
-      oldMacId: string;
       signature: string;
     }> = {}
   ) => {
@@ -719,18 +752,18 @@ test("relay-transfer-rejections: forged signature, cancelled epoch, expired/futu
     const issuedAt = overrides.issuedAt ?? current().getTime();
     const name = overrides.name ?? "sam-move";
     const nonce = overrides.nonce ?? randomBytes(16).toString("hex");
-    const oldMacId = overrides.oldMacId ?? oldHost.macId;
+    const fromMacId = overrides.fromMacId ?? oldHost.macId;
     return {
       accountUri: overrides.accountUri ?? newAccount,
       epoch,
+      fromMacId,
       issuedAt,
       name,
       nonce,
-      oldMacId,
       op: "transfer" as const,
       signature:
         overrides.signature ??
-        oldHost.signTransfer({ epoch, issuedAt, name, nonce, oldMacId }),
+        oldHost.signTransfer({ epoch, fromMacId, issuedAt, name, nonce }),
     };
   };
 
@@ -750,10 +783,10 @@ test("relay-transfer-rejections: forged signature, cancelled epoch, expired/futu
         nonce: forgedNonce,
         signature: attacker.signTransfer({
           epoch: 0,
+          fromMacId: oldHost.macId,
           issuedAt: current().getTime(),
           name: "sam-move",
           nonce: forgedNonce,
-          oldMacId: oldHost.macId,
         }),
       }),
       newHost.macId
@@ -790,16 +823,17 @@ test("relay-transfer-rejections: forged signature, cancelled epoch, expired/futu
   const epoch1Req = makeReq({ epoch: 1, nonce: reusedNonce });
   expect(await desk.answer(epoch1Req, newHost.macId)).toEqual({
     address: "sam-move.hostedbyme.app",
+    epoch: 2,
     name: "sam-move",
   });
   // Replay nonce in a new voucher signed by newHost (which now holds epoch 2) -> rejected
   const replayReq = {
     accountUri: newAccount,
     epoch: 2,
+    fromMacId: newHost.macId,
     issuedAt: current().getTime(),
     name: "sam-move",
     nonce: reusedNonce,
-    oldMacId: newHost.macId,
     op: "transfer" as const,
     signature: newHost.signTransfer({
       epoch: 2,
@@ -821,10 +855,10 @@ test("relay-transfer-rejections: forged signature, cancelled epoch, expired/futu
       {
         accountUri: newAccount,
         epoch: 2,
+        fromMacId: newHost.macId,
         issuedAt: current().getTime(),
         name: "sam-move",
         nonce: retiredNonce,
-        oldMacId: newHost.macId,
         op: "transfer",
         signature: newHost.signTransfer({
           epoch: 2,

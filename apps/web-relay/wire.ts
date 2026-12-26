@@ -58,7 +58,7 @@ export const TransferRequest = z
     issuedAt: z.number().int().min(0),
     name: AddressLabel,
     nonce: z.string().min(16).max(64),
-    oldMacId: z.string().regex(/^[0-9a-f]{64}$/),
+    fromMacId: z.string().regex(/^[0-9a-f]{64}$/),
     op: z.literal("transfer"),
     signature: z.string().min(1).max(128),
   })
@@ -98,7 +98,13 @@ export type NameStatus = z.infer<typeof NameStatus>;
 export const RelayAnswer = z.union([
   z.object({ challenge: z.string() }).strict(),
   NameStatus,
-  z.object({ address: z.string(), name: z.string() }).strict(),
+  z
+    .object({
+      address: z.string(),
+      epoch: z.number().int().min(0).optional(),
+      name: z.string(),
+    })
+    .strict(),
   z.object({ domain: z.string() }).strict(),
   z.object({ epoch: z.number().int().min(0) }).strict(),
   z.object({ error: z.string() }).strict(),

@@ -57,7 +57,7 @@ import {
  *   email: string,
  *   explicitStep: string,
  *   extraGoogle: string,
- *   flows: Record<string, { at: number, cancellable?: boolean, cancelled?: boolean, done: boolean, lines: unknown[], running: boolean, why: string } | undefined>,
+ *   flows: Record<string, { at: number, cancellable?: boolean, cancelled?: boolean, done: boolean, lines: unknown[], runId?: number, running: boolean, why: string } | undefined>,
  *   folder: SetupFolder | null,
  *   folders: SetupFolder[],
  *   hasBackup: boolean,
@@ -541,7 +541,7 @@ export function createSetupActions(rawCtx) {
       sessionStorage.setItem("aiPending", S.ai);
       S.aiInterrupted = "";
     }
-    const ok = await runFlowSteps(flow, {
+    const runPromise = runFlowSteps(flow, {
       before: id === "ai" && S.needsAI && !S.keepsAI ? saveAiPick : undefined,
       draw,
       onStartLine: () => {
@@ -549,6 +549,11 @@ export function createSetupActions(rawCtx) {
         S.popupBlocked = false;
       },
     });
+    const { runId } = flow;
+    const ok = await runPromise;
+    if (S.flows[id] !== flow || flow.runId !== runId) {
+      return;
+    }
     if (id === "ai" && S.unloading !== true) {
       sessionStorage.removeItem("aiPending");
       S.openedUrl = "";
@@ -791,6 +796,8 @@ export function createSetupActions(rawCtx) {
           /** @type {{ controller?: AbortController } | undefined} */ (
             flow.lines[flow.at]
           );
+        // Bump runId before aborting so the exiting cancelled run cannot clobber the credits check.
+        flow.runId = (flow.runId ?? 0) + 1;
         activeLine?.controller?.abort();
         if (flow.at <= openRouterIdx) {
           flow.at = openRouterIdx + 1;
