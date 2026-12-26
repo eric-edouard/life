@@ -122,7 +122,7 @@ fun DayPendantPage(
     var selectedKind by rememberSaveable { mutableStateOf<PendantKind?>(null) }
     var heard by remember { mutableStateOf(emptyList<HeardPendant>()) }
     var passedOver by remember { mutableStateOf(emptySet<String>()) }
-    var isScanning by remember { mutableStateOf(false) }
+    var isScanning by remember { mutableStateOf(true) }
     var scans by remember { mutableIntStateOf(0) }
     var isShown by remember { mutableStateOf(false) }
     var hasGivenUp by remember { mutableStateOf(false) }
@@ -428,12 +428,14 @@ fun DayPendantPage(
                                 val label = if (phase.reason == Reason.NoneHeard) "Look again" else "Try again"
                                 Pill(label, primary = true, Modifier.fillMaxWidth()) {
                                     app.store.reportUiFailure("pendant_pair", "retry")
+                                    if (phase.reason == Reason.NoneHeard) passedOver = emptySet()
                                     rescan()
                                 }
                             }
                             Pill("It’s another model", primary = false, Modifier.fillMaxWidth()) {
                                 letGo()
                                 sync.stopLooking()
+                                passedOver = emptySet()
                                 selectedKind = null
                                 hasGivenUp = false
                             }

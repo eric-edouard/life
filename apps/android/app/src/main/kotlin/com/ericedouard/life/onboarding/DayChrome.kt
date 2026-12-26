@@ -193,7 +193,7 @@ fun DayFinale(
     var selected by remember(pages) { mutableStateOf(off.firstOrNull() ?: pages.firstOrNull() ?: SetupPage.Awake) }
     var isPlaying by remember { mutableStateOf(false) }
 
-    LaunchedEffect(pages, presence.isShown) {
+    LaunchedEffect(presence.isShown) {
         if (!presence.isShown || pages.size <= 1) return@LaunchedEffect
         if (hasPlayed) {
             selected = off.firstOrNull() ?: pages.last()

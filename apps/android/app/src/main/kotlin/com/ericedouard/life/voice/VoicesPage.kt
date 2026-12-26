@@ -111,7 +111,7 @@ internal fun VoicesRow(count: Int, isSoloOpen: Boolean = false, onOpen: () -> Un
         Icon(painterResource(R.drawable.ic_wave), contentDescription = null, Modifier.size(18.dp), tint = brand.ink)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(
-                if (count == 1) "Name 1 voice" else "Name $count voices",
+                if (count == 1) "Name one voice" else "Name $count voices",
                 style = heading(brand.ink),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -138,6 +138,8 @@ internal fun VoicesRow(count: Int, isSoloOpen: Boolean = false, onOpen: () -> Un
  * - Zero confirmation toasts: tactile in-place calm sage tick + haptic before smoothly transitioning to the next voice.
  */
 data class VoicesPage(val initialRef: String? = null) : Page {
+    override val hidesTabs: Boolean = true
+
     @Composable override fun Content(app: App) {
         val brand = Brand.current
         val haptics = LocalHapticFeedback.current
@@ -156,7 +158,10 @@ data class VoicesPage(val initialRef: String? = null) : Page {
 
         val queuedRefs = queued.mapTo(mutableSetOf()) { it.request.ref }
         val isQueued: (String) -> Boolean = { it in queuedRefs }
-        val openRefs = openVoiceRefs(page?.cards.orEmpty(), queuedRefs)
+        val answeredRefs = states.entries
+            .filter { (_, state) -> state.isConfirmed(isSend = false) }
+            .mapTo(mutableSetOf()) { it.key }
+        val openRefs = openVoiceRefs(page?.cards.orEmpty(), queuedRefs + answeredRefs)
         val openSet = openRefs.toSet()
         val voiceAsks = page?.cards.orEmpty().filter { it.ref in openSet }
 
@@ -546,9 +551,14 @@ private fun VoiceCardDeckContent(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         quickCandidates.forEach { party ->
+                            val pictureId = party.picture?.id
+                            if (pictureId != null) {
+                                LaunchedEffect(pictureId) { app.chats.pictures.want(listOf(pictureId)) }
+                            }
                             val isSelected = selectedPartyRef == party.ref
                             VoiceCandidateChip(
                                 party = party,
+                                picture = pictureId?.let(app.chats.pictures::get),
                                 isConfirmed = isSelected && isConfirmed,
                                 isBusy = isSelected && isRunning,
                                 isDimmed = (isRunning || isConfirmed) && !isSelected,
@@ -865,6 +875,7 @@ private fun QuietChipButton(
 @Composable
 private fun VoiceCandidateChip(
     party: Party,
+    picture: androidx.compose.ui.graphics.ImageBitmap?,
     isConfirmed: Boolean,
     isBusy: Boolean,
     isDimmed: Boolean,
@@ -873,7 +884,7 @@ private fun VoiceCandidateChip(
 ) {
     val brand = Brand.current
     val interactionSource = remember { MutableInteractionSource() }
-    val label = if (party.isOwner) "You" else party.name
+    val label = if (party.isOwner) "It’s me" else party.name
     Row(
         Modifier
             .springPress(interactionSource, enabled = enabled)
@@ -907,7 +918,7 @@ private fun VoiceCandidateChip(
             isBusy -> Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(16.dp), color = brand.ink, strokeWidth = 2.dp)
             }
-            else -> Face(label, isOrganization = false, picture = null, size = 28.dp)
+            else -> Face(label, isOrganization = false, picture = picture, size = 28.dp)
         }
         BasicText(
             label,
