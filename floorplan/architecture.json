@@ -152,9 +152,7 @@
         "apps/ios/Life/Export/**",
         "apps/ios/Kit/Sources/LifeOnboarding/**",
         "apps/ios/Kit/Sources/OwnerSettings/**",
-        "apps/ios/Kit/Sources/Export/**",
-        "apps/ios/LifeSettingsUI/Sources/**",
-        "apps/ios/Life/ConnectedLives/**"
+        "apps/ios/Kit/Sources/Export/**"
       ]
     },
     {
@@ -176,8 +174,7 @@
         "apps/ios/Kit/Sources/Capture/**",
         "apps/ios/Kit/Sources/CaptureTypes/**",
         "apps/ios/Kit/Sources/Incidents/**",
-        "apps/ios/Watch/**",
-        "apps/ios/Life/HeyLife/**"
+        "apps/ios/Watch/**"
       ]
     },
     {
@@ -598,8 +595,7 @@
       "summary": "Finds facts and original messages by words and by meaning.",
       "paths": [
         "apps/server/src/memory/search/**",
-        "apps/server/src/host/search/**",
-        "apps/ios/Life/Search/**"
+        "apps/server/src/host/search/**"
       ]
     },
     {
@@ -640,8 +636,7 @@
         "apps/server/src/memory/index/**",
         "apps/server/src/memory/runs/**",
         "apps/server/src/memory/ledger/**",
-        "apps/server/src/memory/derived-stores.ts",
-        "apps/server/src/memory/day-records.ts"
+        "apps/server/src/memory/derived-stores.ts"
       ]
     },
     {
@@ -867,8 +862,6 @@
         "apps/server/src/agent-service/registered-agent-tools/**",
         "apps/server/src/agent-service/owner-requests/**",
         "apps/server/src/agent-service/agent-tool-port.ts",
-        "apps/server/src/plugins/**",
-        "apps/server/src/agent-service/peer-inbox.ts",
         "apps/server/src/agent-service/contracts/**"
       ]
     },
