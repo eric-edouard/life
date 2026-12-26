@@ -1,4 +1,4 @@
-# Lighter, fresher Ask Life context [IMPLEMENTING]
+# Lighter, fresher Ask Life context [DONE]
 
 Created: 2026-12-23
 Branch: `life/lighter-ask-context` (P1), `life/owner-page-keeps-lines` (P2)

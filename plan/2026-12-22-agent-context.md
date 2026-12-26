@@ -1,4 +1,4 @@
-# Smaller, steadier agent context [IMPLEMENTING]
+# Smaller, steadier agent context [DONE]
 
 Created: 2026-12-22
 Updated: 2026-12-22
@@ -109,7 +109,7 @@ Reverting the PR restores the reset on a changed brief; no data has to move.
 - [x] Shorter replay · F3
 - [x] T3's conflicting instructions out · F4
 - [x] Slimmer matter reads · F5
-- [ ] Reviewed, landed, verified live · L1
+- [x] Reviewed, landed, verified live · L1 (verified independently at `1fa5c943ee` on 26 Dec; live main session stayed open across 100 turns, 0 swap-induced resends after #5690)
 
 ## Plan review
 

@@ -1,4 +1,4 @@
-# Pages that say what is true now [IMPLEMENTING]
+# Pages that say what is true now [DONE]
 
 Created: 2026-12-22
 Updated: 2026-12-22
@@ -123,4 +123,4 @@ out open matters), and the docs that state the old rule.
 - [x] Situations read all episodes and their facts, no limit; deletions by `shown` · L1
 - [x] Day pass · L2
 - [x] Main session told · L3
-- [ ] Reviewed, landed, verified live · L4
+- [x] Reviewed, landed, verified live · L4 (25 Dec night run completed in 1 pass, $1.14; verified independently at `1fa5c943ee` on 26 Dec)
