@@ -715,12 +715,12 @@ class Store(private val context: Context) {
         clipAudioOrNull?.clear() ?: runCatching { File(context.cacheDir, CLIPS_DIR).deleteRecursively() }
     }
 
-    /** One shared clip-download & rapid-tap coordinator for `ReadAlong`, `VoicesList`, and `MatterEvidenceRow`. */
+    /** One shared clip-download & rapid-tap coordinator for `ReadAlong`, `VoicesPage`, and `MatterEvidenceRow`. */
     val recordingPlay by lazy {
         RecordingPlayCoordinator(playback, clipAudio, ::currentVoicePairingId)
     }
 
-    /** Voices answered during this session ("Named just now"), cleared automatically on re-pairing or sign-out. */
+    /** Voices answered during this session, cleared automatically on re-pairing or sign-out. */
     val namedVoices = NamedVoices().resetWith { clear() }
 
     /** Persisted local quiet-range outbox (`quiet-ranges-outbox.json`, excluded by `no_backup.xml`). */

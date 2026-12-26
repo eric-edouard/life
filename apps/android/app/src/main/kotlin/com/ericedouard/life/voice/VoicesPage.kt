@@ -3,6 +3,7 @@ package com.ericedouard.life.voice
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -16,20 +17,31 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +55,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -52,6 +68,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,9 +86,12 @@ import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.answers.namingOption
+import com.ericedouard.life.answers.namingSuggestions
 import com.ericedouard.life.answers.suggestedParty
-import com.ericedouard.life.cards.PersonPickList
+import com.ericedouard.life.cards.MAX_EVERYONE_SHOWN
 import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.cards.namingPeople
+import com.ericedouard.life.cards.partyDisambiguationLine
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -155,6 +176,9 @@ data class VoicesPage(val initialRef: String? = null) : Page {
         LaunchedEffect(activePairingId) {
             namedVoices.syncPairing(activePairingId)
         }
+        LaunchedEffect(Unit) {
+            app.people.loadDirectory()
+        }
 
         val queuedRefs = queued.mapTo(mutableSetOf()) { it.request.ref }
         val isQueued: (String) -> Boolean = { it in queuedRefs }
@@ -204,6 +228,7 @@ data class VoicesPage(val initialRef: String? = null) : Page {
         var clipJumpPage by remember(currentCard?.ref) { mutableIntStateOf(0) }
         var clipJumpToken by remember(currentCard?.ref) { mutableIntStateOf(0) }
         var isPickingPerson by remember(currentCard?.ref) { mutableStateOf(false) }
+        var typedName by remember(currentCard?.ref) { mutableStateOf("") }
         var tappedOptionId by remember(currentCard?.ref) { mutableStateOf<String?>(null) }
         var selectedPartyRef by remember(currentCard?.ref) { mutableStateOf<String?>(null) }
         var confirmedRef by remember(currentCard?.ref) { mutableStateOf<String?>(null) }
@@ -218,7 +243,7 @@ data class VoicesPage(val initialRef: String? = null) : Page {
         val now = Instant.now()
         val isCurrentQueued = currentCard != null && isQueued(currentCard.ref)
         val headerTitle = if (currentCard != null && !isCurrentQueued) {
-            voiceDeckCounter(activeWalk, openRefs) ?: "Voice"
+            voiceDeckCounter(activeWalk, openRefs).orEmpty()
         } else {
             "Voices"
         }
@@ -277,18 +302,42 @@ data class VoicesPage(val initialRef: String? = null) : Page {
             }
         }
 
+        fun submitTypedVoiceName(card: RequestForOwner, rawWords: String): Boolean {
+            val trimmed = rawWords.trim()
+            if (trimmed.isEmpty() || card.namingOption == null) return false
+            val out = leftOutOf(card)
+            val allPeople = app.people.directory.orEmpty().filter { it.kind != Party.Kind.ORGANIZATION }
+            val match = (card.namingSuggestions + allPeople).firstOrNull {
+                it.kind != Party.Kind.ORGANIZATION && it.name.equals(trimmed, ignoreCase = true)
+            }
+            if (match != null) {
+                val who = if (match.isOwner) "You" else match.name
+                val req = card.answer(Naming.Person(match.ref))?.leavingOut(out)
+                submitAnswer(card, req, who, optionId = null, partyRef = match.ref)
+            } else {
+                val req = card.answer(Naming.Name(trimmed))?.leavingOut(out)
+                submitAnswer(card, req, trimmed, optionId = null)
+            }
+            return true
+        }
+
+        val canTypeVoiceName = currentCard != null && !isCurrentQueued && currentCard.namingOption != null
+        val isCurrentBusy = currentCard != null && (
+            (states[currentCard.ref] ?: ActionState.Idle).isRunning ||
+                currentCard.ref in savingRefs ||
+                confirmedRef == currentCard.ref
+            )
+
         PageFrame(
             app = app,
             title = headerTitle,
             actions = {
                 if (currentCard != null && !isCurrentQueued) {
-                    val action = states[currentCard.ref] ?: ActionState.Idle
-                    val isBusy = action.isRunning || currentCard.ref in savingRefs || confirmedRef == currentCard.ref
                     Box(
                         Modifier
                             .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
                             .clip(RoundedCornerShape(Brand.control))
-                            .clickable(enabled = !isBusy, role = Role.Button) { skipCurrent(currentCard) }
+                            .clickable(enabled = !isCurrentBusy, role = Role.Button) { skipCurrent(currentCard) }
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -298,6 +347,24 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                         )
                     }
                 }
+            },
+            field = if (canTypeVoiceName) {
+                {
+                    VoiceNameBottomBar(
+                        value = typedName,
+                        onValueChange = { typedName = it },
+                        enabled = !isCurrentBusy,
+                        onSubmit = {
+                            val active = currentCard ?: return@VoiceNameBottomBar
+                            if (submitTypedVoiceName(active, typedName)) {
+                                app.store.playback.stop()
+                                typedName = ""
+                            }
+                        },
+                    )
+                }
+            } else {
+                null
             },
         ) { padding ->
             ScrollingColumn(padding) {
@@ -320,15 +387,18 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                         val action = states[card.ref] ?: ActionState.Idle
                         val peopleDirectory = app.people.directory.orEmpty()
                         val isQueuedHere = isQueued(card.ref)
-                        val queuedLabel = queued.firstOrNull { it.request.ref == card.ref }?.let { entry ->
-                            entry.request.name?.takeIf { it.isNotBlank() }
-                                ?: entry.request.person?.let { ref ->
-                                    peopleDirectory.firstOrNull { it.ref == ref }?.let { if (it.isOwner) "You" else it.name }
-                                }
-                                ?: entry.request.options.firstOrNull()?.let { opt ->
-                                    card.options.firstOrNull { it.id == opt }?.label
-                                }
-                        }
+                        val queuedLabel = namedVoices.all.firstOrNull { it.ref == card.ref }?.who
+                            ?: queued.firstOrNull { it.request.ref == card.ref }?.let { entry ->
+                                entry.request.name?.takeIf { it.isNotBlank() }
+                                    ?: entry.request.person?.let { ref ->
+                                        peopleDirectory.firstOrNull { it.ref == ref }?.let { if (it.isOwner) "You" else it.name }
+                                    }
+                                    ?: entry.request.options.firstOrNull()?.let { opt ->
+                                        card.options.firstOrNull { it.id == opt }?.let {
+                                            card.voiceDisplayLabel(it, isPrimary = false)
+                                        }
+                                    }
+                            }
                         val isRunning = action.isRunning || card.ref in savingRefs
                         val isConfirmedHere = confirmedRef == card.ref ||
                             (tappedOptionId != null && action.isConfirmed(isSend = false) &&
@@ -350,14 +420,10 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                             isConfirmed = isConfirmedHere,
                             tappedOptionId = tappedOptionId,
                             selectedPartyRef = selectedPartyRef,
-                            isPickingPerson = isPickingPerson,
-                            everyone = peopleDirectory,
-                            onLoadPeople = { app.people.loadDirectory() },
                             onStartNaming = {
                                 app.store.playback.stop()
                                 isPickingPerson = true
                             },
-                            onCancelNaming = { isPickingPerson = false },
                             onTakeOut = { moment ->
                                 takeOutVoiceMoment(card, moment, out)?.let { (nextTaken, nextIndex) ->
                                     haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -399,17 +465,35 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                                 isPickingPerson = false
                                 val who = if (party.isOwner) "You" else party.name
                                 val req = card.answer(Naming.Person(party.ref))?.leavingOut(out)
-                                submitAnswer(card, req, who, optionId = card.namingOption?.id, partyRef = party.ref)
-                            },
-                            onCreatePerson = { name ->
-                                isPickingPerson = false
-                                val req = card.answer(Naming.Name(name))?.leavingOut(out)
-                                submitAnswer(card, req, name, optionId = card.namingOption?.id)
+                                submitAnswer(card, req, who, optionId = null, partyRef = party.ref)
                             },
                         )
                     }
                 }
             }
+        }
+
+        if (isPickingPerson && currentCard != null) {
+            val activeCard = currentCard
+            val out = leftOutOf(activeCard)
+            VoiceNamePickerSheet(
+                app = app,
+                card = activeCard,
+                everyone = app.people.directory.orEmpty(),
+                onLoadPeople = { app.people.loadDirectory() },
+                onPick = { party ->
+                    isPickingPerson = false
+                    val who = if (party.isOwner) "You" else party.name
+                    val req = activeCard.answer(Naming.Person(party.ref))?.leavingOut(out)
+                    submitAnswer(activeCard, req, who, optionId = null, partyRef = party.ref)
+                },
+                onCreate = { name ->
+                    isPickingPerson = false
+                    val req = activeCard.answer(Naming.Name(name))?.leavingOut(out)
+                    submitAnswer(activeCard, req, name, optionId = null)
+                },
+                onDismiss = { isPickingPerson = false },
+            )
         }
     }
 }
@@ -417,16 +501,36 @@ data class VoicesPage(val initialRef: String? = null) : Page {
 @Composable
 private fun AllVoicesNamedView(onBackToChat: () -> Unit) {
     val brand = Brand.current
+    val reducedMotion = isReducedMotion
+    var bloomed by remember { mutableStateOf(reducedMotion) }
+    LaunchedEffect(reducedMotion) {
+        bloomed = true
+    }
+    val bloomScale by animateFloatAsState(
+        targetValue = if (bloomed) 1f else 0.84f,
+        animationSpec = Motion.riseSpec(),
+        label = "voicesSettledScale",
+    )
+    val bloomAlpha by animateFloatAsState(
+        targetValue = if (bloomed) 1f else 0f,
+        animationSpec = Motion.standardSpec(),
+        label = "voicesSettledAlpha",
+    )
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(top = 48.dp),
+            .padding(top = 48.dp)
+            .graphicsLayer { alpha = bloomAlpha },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Box(
             Modifier
                 .size(56.dp)
+                .graphicsLayer {
+                    scaleX = bloomScale
+                    scaleY = bloomScale
+                }
                 .clip(CircleShape)
                 .background(brand.ok.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
@@ -471,17 +575,12 @@ private fun VoiceCardDeckContent(
     isConfirmed: Boolean,
     tappedOptionId: String?,
     selectedPartyRef: String?,
-    isPickingPerson: Boolean,
-    everyone: List<Party>,
-    onLoadPeople: suspend () -> Unit,
     onStartNaming: () -> Unit,
-    onCancelNaming: () -> Unit,
     onTakeOut: (VoiceMoment) -> Unit,
     onPutBack: () -> Unit,
     onCancelQueued: () -> Unit,
     onPickOption: (RequestForOwner.Option) -> Unit,
     onPickPerson: (Party) -> Unit,
-    onCreatePerson: (String) -> Unit,
 ) {
     val brand = Brand.current
     val enabled = !isRunning && !isConfirmed
@@ -505,10 +604,8 @@ private fun VoiceCardDeckContent(
             if (subtitle.isNotEmpty()) {
                 BasicText(subtitle, style = small(brand.muted))
             }
-            if (!isPickingPerson) {
-                card.voiceGuessReason?.let { why ->
-                    BasicText(why, style = small(brand.ai), modifier = Modifier.padding(top = 2.dp))
-                }
+            card.voiceGuessReason?.let { why ->
+                BasicText(why, style = small(brand.ai), modifier = Modifier.padding(top = 2.dp))
             }
         }
 
@@ -535,15 +632,6 @@ private fun VoiceCardDeckContent(
                 )
                 Pill("Cancel", primary = false, onClick = onCancelQueued)
             }
-        } else if (isPickingPerson) {
-            PersonPickList(
-                card = card,
-                everyone = everyone,
-                onLoadPeople = onLoadPeople,
-                onPick = onPickPerson,
-                onCreate = onCreatePerson,
-                onBack = onCancelNaming,
-            )
         } else {
             val quickCandidates = remember(card) { card.voiceQuickCandidates() }
             if (quickCandidates.isNotEmpty()) {
@@ -1039,6 +1127,250 @@ private fun VoiceAnswerPill(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+@Composable
+private fun VoiceNameBottomBar(
+    value: String,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean,
+    onSubmit: () -> Unit,
+) {
+    val brand = Brand.current
+    val canSend = enabled && value.isNotBlank()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(brand.card)
+            .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier
+                .weight(1f)
+                .heightIn(min = 36.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (value.isEmpty()) {
+                BasicText("Say who it is", style = body(brand.muted))
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                enabled = enabled,
+                singleLine = true,
+                textStyle = body(brand.ink),
+                cursorBrush = SolidColor(brand.ink),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Words,
+                    imeAction = ImeAction.Send,
+                ),
+                keyboardActions = KeyboardActions(onSend = { if (canSend) onSubmit() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(if (canSend) brand.ink else brand.tint)
+                .clickable(enabled = canSend, role = Role.Button, onClick = onSubmit),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_send),
+                contentDescription = "Name voice",
+                modifier = Modifier.size(16.dp),
+                tint = if (canSend) brand.page else brand.muted,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VoiceNamePickerSheet(
+    app: App,
+    card: RequestForOwner,
+    everyone: List<Party>,
+    onLoadPeople: suspend () -> Unit,
+    onPick: (Party) -> Unit,
+    onCreate: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val brand = Brand.current
+    val focusRequester = remember { FocusRequester() }
+    var query by remember(card.ref) { mutableStateOf("") }
+    LaunchedEffect(card.ref) { onLoadPeople() }
+    LaunchedEffect(Unit) {
+        delay(100)
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    val choices = remember(card, everyone, query) { namingPeople(card, everyone, query) }
+    val others = remember(choices) { choices.others.take(MAX_EVERYONE_SHOWN) }
+    val visible = remember(choices, others) { choices.suggested + others }
+
+    LaunchedEffect(visible) {
+        val ids = visible.mapNotNull { it.picture?.id }
+        if (ids.isNotEmpty()) app.chats.pictures.want(ids)
+    }
+
+    fun submitQuery() {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        val exact = (choices.suggested + choices.others).firstOrNull { it.name.equals(trimmed, ignoreCase = true) }
+        when {
+            exact != null -> onPick(exact)
+            visible.size == 1 && choices.newName == null -> onPick(visible.first())
+            choices.newName != null -> onCreate(choices.newName)
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
+        containerColor = brand.page,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            BasicText("Who is this?", style = heading(brand.ink))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(brand.card)
+                    .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        BasicText("Search people or type a new name", style = body(brand.muted))
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = body(brand.ink),
+                        cursorBrush = SolidColor(brand.ink),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { submitQuery() }),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                    )
+                }
+                if (query.isNotEmpty()) {
+                    Box(
+                        Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(brand.tint)
+                            .clickable(role = Role.Button) { query = "" }
+                            .semantics { contentDescription = "Clear" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText("×", style = body(brand.muted))
+                    }
+                }
+            }
+
+            LazyColumn(
+                Modifier.fillMaxWidth().heightIn(max = 380.dp),
+                contentPadding = PaddingValues(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                choices.newName?.let { name ->
+                    item(key = "new:$name") {
+                        VoicePickerRow(
+                            name = name,
+                            note = "new person",
+                            isOrganization = false,
+                            picture = null,
+                            onClick = { onCreate(name) },
+                        )
+                    }
+                }
+                if (choices.suggested.isNotEmpty()) {
+                    item(key = "hdr:suggested") {
+                        BasicText("Suggested", style = small(brand.muted), modifier = Modifier.padding(top = 4.dp))
+                    }
+                    items(choices.suggested, key = { "s:${it.ref}" }) { party ->
+                        VoicePickerRow(
+                            name = if (party.isOwner) "It’s me" else party.name,
+                            avatarName = party.name,
+                            note = partyDisambiguationLine(party, visible),
+                            isOrganization = party.kind == Party.Kind.ORGANIZATION,
+                            picture = party.picture?.id?.let(app.chats.pictures::get),
+                            onClick = { onPick(party) },
+                        )
+                    }
+                }
+                if (others.isNotEmpty()) {
+                    if (choices.suggested.isNotEmpty()) {
+                        item(key = "hdr:everyone") {
+                            BasicText("Everyone", style = small(brand.muted), modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                    items(others, key = { "e:${it.ref}" }) { party ->
+                        VoicePickerRow(
+                            name = party.name,
+                            note = partyDisambiguationLine(party, visible),
+                            isOrganization = party.kind == Party.Kind.ORGANIZATION,
+                            picture = party.picture?.id?.let(app.chats.pictures::get),
+                            onClick = { onPick(party) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoicePickerRow(
+    name: String,
+    avatarName: String = name,
+    note: String?,
+    isOrganization: Boolean,
+    picture: androidx.compose.ui.graphics.ImageBitmap?,
+    onClick: () -> Unit,
+) {
+    val brand = Brand.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(brand.tint)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Face(avatarName, isOrganization, picture, 32.dp)
+        BasicText(
+            name,
+            style = body(brand.ink),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (note != null) {
+            BasicText(note, style = small(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

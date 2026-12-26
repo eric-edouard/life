@@ -639,7 +639,14 @@ class ComputerScreenTest {
 
     @Test fun aCardThatOnlyAsksToLookAndConfirmOpensTheScreenItself() {
         val card = card("[$see,$done]", title = "Solve the check")
-        val launch = ComputerScreenLaunch("dec_1", card.cardVersion, "Solve the check", "done", ComputerFocus(0.4, 0.4, 0.2, 0.2))
+        val launch = ComputerScreenLaunch(
+            "dec_1",
+            card.cardVersion,
+            "Solve the check",
+            "done",
+            ComputerFocus(0.4, 0.4, 0.2, 0.2),
+            doneButtonLabel = "It’s done",
+        )
         assertEquals(launch, direct(card))
         // His no stays on the card, one tap away, and is never Done.
         assertEquals("done", direct(card("""[$see,$done,{"id":"no","label":"Not now","plainNo":true}]"""))?.doneOptionId)
