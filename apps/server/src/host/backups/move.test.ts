@@ -1427,7 +1427,7 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
     expect(OWNER_WRITES.move).toEqual(["prepare", "resume", "restore"]);
   });
 
-  test("prepareMove triggers notifyPhoneHostMoving after parking and still succeeds if push fails", async () => {
+  test("prepareMove triggers notifyPhoneHostMoving before stopping helpers and still succeeds if push fails", async () => {
     const machineDir = makeTemp("life-move-notify-machine-");
     const repoDir = makeTemp("life-move-notify-repo-");
     const voiceDir = makeTemp("life-move-notify-voice-");
@@ -1437,23 +1437,29 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
       "memory.lock"
     );
 
-    let notifiedWhileParked = false;
+    const events: string[] = [];
     const okResult = await prepareMove({
-      backup: () => Promise.resolve({ snapshotId: "snap-life-1", state: "ok" }),
+      backup: () =>
+        Promise.resolve({
+          at: "2026-12-26T12:00:00.000Z",
+          snapshotId: "snap-life-1",
+          state: "ok",
+        }),
       isBackupReady: () => Promise.resolve(true),
       machineDir,
       memoryLockPath,
       notifyPhoneHostMoving: () => {
-        notifiedWhileParked =
-          isMoveParked(machineDir) &&
-          readActiveHostLease(repoDir)?.state === "parked";
+        events.push("notify");
         return Promise.resolve(true);
       },
       platform: "darwin",
       readBackupTarget: () =>
         Promise.resolve({ password: "pw", repository: repoDir }),
       stateDir,
-      stopHelpers: () => Promise.resolve(),
+      stopHelpers: () => {
+        events.push("stopHelpers");
+        return Promise.resolve();
+      },
       voicePaths: {
         helpers: voiceDir,
         resources: voiceDir,
@@ -1462,14 +1468,21 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
       },
     });
     expect(okResult.lifeSnapshotId).toBe("snap-life-1");
-    expect(notifiedWhileParked).toBe(true);
+    expect(events).toEqual(["notify", "stopHelpers"]);
+    expect(isMoveParked(machineDir)).toBe(true);
+    expect(readActiveHostLease(repoDir)?.state).toBe("parked");
 
     // A failing push notification must never abort or roll back prepareMove.
     const machineDir2 = makeTemp("life-move-notify-fail-machine-");
     const repoDir2 = makeTemp("life-move-notify-fail-repo-");
     let failedPushCalled = false;
     const failResult = await prepareMove({
-      backup: () => Promise.resolve({ snapshotId: "snap-life-2", state: "ok" }),
+      backup: () =>
+        Promise.resolve({
+          at: "2026-12-26T12:00:00.000Z",
+          snapshotId: "snap-life-2",
+          state: "ok",
+        }),
       isBackupReady: () => Promise.resolve(true),
       machineDir: machineDir2,
       memoryLockPath,

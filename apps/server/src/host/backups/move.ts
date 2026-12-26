@@ -554,6 +554,17 @@ export async function prepareMove(
     deps
   );
 
+  // Send the opaque zero-PII move-started push BEFORE stopping voice-server so loopback POST /notifications reaches it.
+  // If prepareMove later fails and helpers resume, the active host's next GET /host-update without Life-Host-Moving clears the phone state.
+  try {
+    await (deps.notifyPhoneHostMoving ?? notifyPhoneHostMoving)();
+  } catch (error) {
+    log("run.error", {
+      ...errorOf(error),
+      step: "move.notify-phone-host-moving",
+    });
+  }
+
   writeMoveGate("preparing", machineDir);
   let committed = false;
   try {
@@ -640,14 +651,6 @@ export async function prepareMove(
       throw error;
     }
     committed = true;
-    try {
-      await (deps.notifyPhoneHostMoving ?? notifyPhoneHostMoving)();
-    } catch (error) {
-      log("run.error", {
-        ...errorOf(error),
-        step: "move.notify-phone-host-moving",
-      });
-    }
     return {
       hostId,
       lifeSnapshotId: lifeResult.snapshotId,
