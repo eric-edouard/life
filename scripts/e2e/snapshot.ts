@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
+import { clock } from "@life/server/src/core/clock";
 import { slashed } from "@life/server/src/core/platform";
 import { exec } from "@life/server/src/core/proc";
 import { copyDb } from "@life/server/src/core/sqlite";
@@ -300,7 +301,7 @@ export async function createSnapshot(
   files.sort((a, b) => a.rel.localeCompare(b.rel));
 
   const manifest: SnapshotManifest = SnapshotManifestSchema.parse({
-    createdAt: new Date().toISOString(),
+    createdAt: clock().toISOString(),
     files,
     frozenNow: options.frozenNow,
     includeDerived,
