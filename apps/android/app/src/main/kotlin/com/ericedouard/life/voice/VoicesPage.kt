@@ -251,25 +251,28 @@ data class VoicesPage(val initialRef: String? = null) : Page {
             tappedOptionId = optionId
             selectedPartyRef = partyRef
             val job = answers.answer(request, card, drawn = emptySet()) ?: return
+            confirmedHoldRef = card.ref
             app.store.scope.launch {
-                job.join()
-                if (app.store.api()?.pairingId != expectedConnectorPairing) return@launch
-                val action = answers.states.value[card.ref]
-                val wasConfirmed = action?.isConfirmed(isSend = false) == true
-                val wasQueued = answers.queued.value.any { it.request.ref == card.ref }
-                if (wasConfirmed || wasQueued) {
-                    val recordedWho = who?.takeIf { it.isNotBlank() } ?: "Named"
-                    namedVoices.record(card, recordedWho, expectedConnectorPairing)
-                    if (wasConfirmed) {
-                        confirmedRef = card.ref
-                        confirmedHoldRef = card.ref
-                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        delay(CONFIRM_HOLD_MS)
-                        if (confirmedHoldRef == card.ref) confirmedHoldRef = null
+                try {
+                    job.join()
+                    if (app.store.api()?.pairingId != expectedConnectorPairing) return@launch
+                    val action = answers.states.value[card.ref]
+                    val wasConfirmed = action?.isConfirmed(isSend = false) == true
+                    val wasQueued = answers.queued.value.any { it.request.ref == card.ref }
+                    if (wasConfirmed || wasQueued) {
+                        val recordedWho = who?.takeIf { it.isNotBlank() } ?: "Named"
+                        namedVoices.record(card, recordedWho, expectedConnectorPairing)
+                        if (wasConfirmed) {
+                            confirmedRef = card.ref
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            delay(CONFIRM_HOLD_MS)
+                        }
+                    } else {
+                        tappedOptionId = null
+                        selectedPartyRef = null
                     }
-                } else {
-                    tappedOptionId = null
-                    selectedPartyRef = null
+                } finally {
+                    if (confirmedHoldRef == card.ref) confirmedHoldRef = null
                 }
             }
         }
@@ -918,7 +921,7 @@ private fun VoiceCandidateChip(
             isBusy -> Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(16.dp), color = brand.ink, strokeWidth = 2.dp)
             }
-            else -> Face(label, isOrganization = false, picture = picture, size = 28.dp)
+            else -> Face(party.name, isOrganization = false, picture = picture, size = 28.dp)
         }
         BasicText(
             label,

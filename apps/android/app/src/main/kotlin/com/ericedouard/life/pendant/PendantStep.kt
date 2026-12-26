@@ -143,10 +143,7 @@ fun DayPendantPage(
     val mayScan = !isPicking && !isConnected && !holdsPairing && access == NearbyAccess.Allowed && isBluetoothOn && !isPicked
 
     LaunchedEffect(scans, mayScan, selectedKind) {
-        if (!mayScan) {
-            isScanning = false
-            return@LaunchedEffect
-        }
+        if (!mayScan) return@LaunchedEffect
         heard = emptyList()
         isShown = false
         isScanning = true
@@ -205,6 +202,7 @@ fun DayPendantPage(
     val rescan: () -> Unit = {
         letGo()
         hasGivenUp = false
+        isScanning = true
         scans++
     }
 
@@ -218,7 +216,8 @@ fun DayPendantPage(
         hasGivenUp = hasGivenUp,
     )
 
-    LaunchedEffect(phase) {
+    LaunchedEffect(phase, isPicking) {
+        if (isPicking) return@LaunchedEffect
         if (phase == PendantPairing.Paired) {
             app.store.uiFailures.clear("pendant_pair")
             if (app.setup.record.hasNoPendant || app.store.settings.phone.value.hasNoPendant == true) {
@@ -278,6 +277,7 @@ fun DayPendantPage(
                             leave(DayLeave.Next)
                         } else {
                             selectedKind = picked
+                            isScanning = true
                             sync.askToLook()
                         }
                     })
@@ -398,6 +398,7 @@ fun DayPendantPage(
                             if (!update.isRunning) {
                                 Pill("It’s another model", primary = false, Modifier.fillMaxWidth()) {
                                     letGo()
+                                    passedOver = emptySet()
                                     selectedKind = null
                                 }
                             }

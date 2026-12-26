@@ -190,7 +190,7 @@ fun DayFinale(
     val presence = LocalDayPresence.current
     val pages = walk.dayPages
     val off = pages.filter { walk.standing(it) != SetupWalk.Standing.Lit }
-    var selected by remember(pages) { mutableStateOf(off.firstOrNull() ?: pages.firstOrNull() ?: SetupPage.Awake) }
+    var selected by remember { mutableStateOf(off.firstOrNull() ?: pages.firstOrNull() ?: SetupPage.Awake) }
     var isPlaying by remember { mutableStateOf(false) }
 
     LaunchedEffect(presence.isShown) {
