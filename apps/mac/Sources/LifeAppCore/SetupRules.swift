@@ -7,6 +7,7 @@ public enum SetupStep: String, Sendable {
     case computer
     case fullDiskAccess = "full_disk_access"
     case computerScreen = "computer_screen"
+    case unlock
     case you
     case ai
     case langs

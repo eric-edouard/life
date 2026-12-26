@@ -45,6 +45,7 @@ test("every Mac step has its words and a pane to open, and each network has an i
     "waiting",
   ]);
   expect(FIXED_MAC_STEPS.find((s) => s.id === "ai")?.page).toBe("ai");
+  expect(FIXED_MAC_STEPS.find((s) => s.id === "unlock")?.page).toBe("unlock");
 });
 
 test("agent accounts is a step only while agents are on: before, there is nothing to set up", () => {

@@ -108,6 +108,14 @@
         ".argent/e2e/onboarding-mac.yaml"
       ]
     },
+    "page:unlock": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/LifeAppCoreTests/SetupUnlockTests.swift",
+        "apps/mac/Tests/HelperTests/SetupUnlockRenderedUITests.swift",
+        "apps/server/src/host/setup/mac-steps.test.ts"
+      ]
+    },
     "page:you": {
       "status": "covered",
       "tests": [
@@ -266,6 +274,14 @@
       "status": "covered",
       "tests": [
         "apps/mac/Tests/HelperTests/SetupComputerScreenRenderedUITests.swift",
+        "apps/server/src/host/setup/mac-steps.test.ts"
+      ]
+    },
+    "mac-step:unlock": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/LifeAppCoreTests/SetupUnlockTests.swift",
+        "apps/mac/Tests/HelperTests/SetupUnlockRenderedUITests.swift",
         "apps/server/src/host/setup/mac-steps.test.ts"
       ]
     },

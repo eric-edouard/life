@@ -92,6 +92,13 @@ public final class Setup {
     var screenAt = 0
     var saidYesToUse = false
     var screenSaveFailed = false
+    // Unlock from iPhone: setting, embedded background daemon approval, and Accessibility status.
+    public internal(set) var unlockFromPhone: Bool?
+    public internal(set) var unlockDaemonStatus: UnlockDaemonStatus = .notRegistered
+    public internal(set) var unlockAskedLoginItems = false
+    public internal(set) var unlockAskedAccessibility = false
+    public internal(set) var isSavingUnlock = false
+    var unlockSaveFailed = false
     // Step 3: how Life thinks.
     public var ai: AIPick?
     /// Whether the AI's pick still has to be started: the command `pick` chose, run before its flow's first line and again
@@ -262,7 +269,7 @@ public final class Setup {
         let keptStep = saved == "phone" ? .pair : saved.flatMap(SetupStep.init(rawValue:))
         current = step ?? keptStep ?? .computer
         if step == nil, host.defaults.bool(forKey: Self.returningFromSettings),
-            let keptStep, [.sources, .messaging, .computerScreen].contains(keptStep)
+            let keptStep, [.sources, .messaging, .computerScreen, .unlock].contains(keptStep)
         {
             explicit = keptStep
             inSourceFlow = keptStep == .sources
@@ -434,6 +441,7 @@ public final class Setup {
         }
         if (step == .sources || step == .messaging), sourceProgress == nil { askForFullDiskAccess() }
         if step == .computerScreen { await readScreenAccess() }
+        if step == .unlock { await readUnlockAccess() }
         watchPhone()
     }
 
@@ -466,6 +474,7 @@ public final class Setup {
         }
         neverSleepAnswered = read.host?.neverSleep
         screenOnPhone = read.host?.screenOnPhone
+        unlockFromPhone = read.host?.unlockFromPhone
         listensToCalls = read.voice?.listensToCalls
         remembersWords = read.screen?.remembersWords
         if refreshVoice && becameReady {
@@ -555,7 +564,7 @@ public final class Setup {
             return (isKnown(.far) || !hasEnabledSources) ? [.sources, .messaging] : [.sources, .messaging, .far]
         }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []
-        if explicit != nil, !firstRun.contains(step) || isScreenAlone {
+        if explicit != nil, !firstRun.contains(step) || isScreenAlone || isUnlockAlone {
             return []
         }
         return live
@@ -580,7 +589,7 @@ public final class Setup {
         }
         if step == .voice || (step == .computerScreen && screenAt > 0) { return true }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []
-        if explicit != nil, !firstRun.contains(step) || isScreenAlone {
+        if explicit != nil, !firstRun.contains(step) || isScreenAlone || isUnlockAlone {
             return false
         }
         guard let at = live.firstIndex(of: step) else { return false }
@@ -687,6 +696,7 @@ public final class Setup {
         switch step {
         case .fullDiskAccess: return fullDiskAccess || supervisor.info?.started == true
         case .computerScreen: return supervisor.info?.started == true && !hasMissingScreenPermission
+        case .unlock: return supervisor.info?.started == true && !hasMissingUnlockPermission
         case .you: return supervisor.info?.started == true
         case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
         case .far: return aiIntegration?.howFarBack?.picked != nil

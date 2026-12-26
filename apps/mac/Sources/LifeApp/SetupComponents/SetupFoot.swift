@@ -53,6 +53,9 @@ struct SetupFoot: View {
             if setup.step == .computerScreen, setup.canLeaveScreenOff {
                 QuietChip(words: "Not now", act: leaveScreenOff).disabled(setup.isSavingScreen)
             }
+            if setup.step == .unlock, setup.canLeaveUnlockOff {
+                QuietChip(words: "Not now", act: leaveUnlockOff).disabled(setup.isSavingUnlock)
+            }
             if setup.step == .voice, let quiet = setup.voiceQuietAnswer {
                 QuietChip(words: quiet) { setup.leaveVoiceScreen() }.disabled(setup.voice.isSaving)
             }
@@ -73,6 +76,10 @@ struct SetupFoot: View {
 
     private func leaveScreenOff() {
         Task { await setup.leaveScreenOff() }
+    }
+
+    private func leaveUnlockOff() {
+        Task { await setup.leaveUnlockOff() }
     }
 
     /// A step back: a circle of cream at a tenth, its chevron alone.

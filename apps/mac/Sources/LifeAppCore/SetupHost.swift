@@ -2,6 +2,14 @@ import CoreGraphics
 import Foundation
 import LifeAppWire
 
+/// Approval state of the embedded `SMAppService.daemon` root unlock helper (`com.ericedouard.life.unlock.plist`).
+public enum UnlockDaemonStatus: Equatable, Sendable {
+    case enabled
+    case requiresApproval
+    case notRegistered
+    case notFound
+}
+
 /// What setup does outside its own state: the helper's commands, his browser, the window, his defaults and the clock.
 /// Life.app passes the real ones (`SetupWindow.swift`); tests pass fakes that replay a flow.
 @MainActor
@@ -33,6 +41,12 @@ public struct SetupHost {
     let isWindowVisible: @MainActor () -> Bool
     /// Plays a WAV from its start, or stops the one playing (nil); false when it can't be played.
     let playClip: @MainActor (Data?) -> Bool
+    /// Current `SMAppService.daemon` registration state for the embedded unlock helper.
+    let unlockDaemonStatus: @MainActor () -> UnlockDaemonStatus
+    /// Registers the embedded unlock helper via `SMAppService.daemon` and returns its resulting state.
+    let registerUnlockDaemon: @MainActor () -> UnlockDaemonStatus
+    /// Opens macOS System Settings > General > Login Items & Extensions.
+    let openLoginItems: @MainActor () -> Void
 
     public init(
         progress: SetupProgress? = nil,
@@ -49,7 +63,10 @@ public struct SetupHost {
         defaults: UserDefaults,
         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         isWindowVisible: @escaping @MainActor () -> Bool = { true },
-        playClip: (@MainActor (Data?) -> Bool)? = nil
+        playClip: (@MainActor (Data?) -> Bool)? = nil,
+        unlockDaemonStatus: @escaping @MainActor () -> UnlockDaemonStatus = { .notFound },
+        registerUnlockDaemon: @escaping @MainActor () -> UnlockDaemonStatus = { .notFound },
+        openLoginItems: @escaping @MainActor () -> Void = {}
     ) {
         self.progress = progress ?? SetupProgress { await run($0, nil) }
         runHelper = run
@@ -67,6 +84,9 @@ public struct SetupHost {
         self.isWindowVisible = isWindowVisible
         let player = ClipPlayer()
         self.playClip = playClip ?? { player.play($0) }
+        self.unlockDaemonStatus = unlockDaemonStatus
+        self.registerUnlockDaemon = registerUnlockDaemon
+        self.openLoginItems = openLoginItems
     }
 
     func run(_ args: [String], input: String? = nil) async -> Ran {
