@@ -633,7 +633,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   (withdrawn, expired), the thread does. A question, a failure and
   a result are three pieces of news, each told once. Work of no matter that keeps failing but stays open says so at once in the
   thread, whatever cards are open, even when its agent never got to start on the ask, and again only for a new ask, or if it fails after he acted or after it had worked; its cards and its result still come. A card whose result his thread already gave him never buzzes. An agent he starts
-  in his own words through Ask Life is one he asked: its result comes back to him. A tapped Start owes no news.
+  through Ask Life is one he asked, by a tapped answer ("Yes, tell me when it's live") too: its result comes back to him as a plain message in his thread, with its notification.
+  A Start tapped on a card owes no news.
 
   Life's own pushes follow Only what I ask too: the card about an import it paused and a paired app's card wait quietly
   in Life (his "interrupt" still lets them through), and "Added to your calendar" and "Life update ready" are not sent.

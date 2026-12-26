@@ -36,8 +36,8 @@ export interface WriteCaller extends Caller {
     detail: Record<string, unknown>
   ) => string | undefined;
   byOf: (said: string | undefined) => ChatMarksBy;
-  /** His thread entry whose own words `said` quotes: the main session's alone, none for a paraphrase or his tap. */
-  hisQuotedEntryOf: (said: string) => number | undefined;
+  /** His thread entry the words `hisWords` found are in, typed, spoken or tapped: the main session's alone. */
+  hisWordsEntryOf: (words: string) => number | undefined;
   hisWords: (
     said: string | undefined,
     mode?: "act" | "consent" | "quote"
@@ -209,7 +209,7 @@ export const connectorCallerOf = (call: Caller): WriteCaller => ({
   byOf: () => ({
     clientId: call.reader.kind === "app" ? call.reader.clientId : "",
   }),
-  hisQuotedEntryOf: () => undefined,
+  hisWordsEntryOf: () => undefined,
   hisWords: (said) => said ?? "",
   isSpoken: () => false,
   needsTapConfirm: true,
