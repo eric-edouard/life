@@ -6,7 +6,6 @@ import { count } from "../../core/lists";
 import { log, logFileOf, recentEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR, TEST } from "../../core/paths";
-import { notifyArgs } from "../../core/platform";
 import { execOk } from "../../core/proc";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { settings } from "../../core/settings";
@@ -30,6 +29,7 @@ import { entryLine } from "../../records/ledger-entry";
 import type { Card } from "../health/card";
 import { isCrashLoopCard } from "../health/crash-card";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
+import { notifyArgs } from "../platform/notify";
 import type { Digest, Section } from "./report-mail";
 import { renderHtml } from "./report-mail";
 
@@ -461,10 +461,9 @@ export const REPORTS = join(LIFE_STATE_DIR, "reports");
 async function onMac(keys: string[], mail: Mail) {
   const file = join(REPORTS, `${keys[0]?.replaceAll("/", "-")}.html`);
   await Bun.write(file, mail.html);
-  const notify = notifyArgs(mail.subject, mail.text.split("\n")[0] ?? "");
   // A test run never reaches his real notification centre (19 Dec: a suite's lock report showed him "STUCK").
-  if (notify && !TEST) {
-    await execOk(notify);
+  if (!TEST) {
+    await execOk(notifyArgs(mail.subject, mail.text.split("\n")[0] ?? ""));
   }
   return file;
 }

@@ -6,7 +6,12 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { chromeEnvOf, findChrome, verifyChrome } from "../../core/chrome";
+import type { SignInBrowser } from "../../core/chrome";
+import {
+  chromeEnvOf,
+  findSignInBrowser,
+  verifyChrome,
+} from "../../core/chrome";
 import { clock, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -54,8 +59,10 @@ interface SiteSignIn {
   account?: string | undefined;
   /** Extra Chrome switches, for tests (a self-signed test site). */
   chromeArgs?: readonly string[];
-  /** Explicit Chrome executable override (defaults to verified desktop Google Chrome via `findChrome`). */
+  /** Explicit Chrome executable override (defaults to verified desktop Chrome, or Edge on Windows, via `findSignInBrowser`). */
   chromePath?: string | undefined;
+  /** Browser discovery hook for tests (defaults to `findSignInBrowser`). */
+  findBrowser?: (options: { windows: boolean }) => SignInBrowser | undefined;
   /** Called once when the browser closes, on any path: its deadline, a failure or `close`. */
   onClosed?: () => void;
   password: string;
@@ -63,7 +70,10 @@ interface SiteSignIn {
   sessionMs?: number;
   url: string;
   /** Publisher verification hook (defaults to `verifyChrome`). */
-  verify?: (chromePath: string) => Promise<void> | void;
+  verify?: (
+    chromePath: string,
+    name: "Chrome" | "Edge"
+  ) => Promise<void> | void;
   /** Override platform check in tests (defaults to `hostPlatform.windows`). */
   windows?: boolean;
 }
@@ -553,15 +563,24 @@ const launch = async (
   onClosed: () => void,
   options: {
     chromePath?: string | undefined;
-    verify: (path: string) => Promise<void> | void;
+    findBrowser: (opts: { windows: boolean }) => SignInBrowser | undefined;
+    verify: (path: string, name: "Chrome" | "Edge") => Promise<void> | void;
     windows: boolean;
   }
 ): Promise<Browser> => {
-  const chrome = options.chromePath ?? findChrome({ windows: options.windows });
-  if (chrome === undefined || !(await isThere(chrome))) {
-    throw new Error("Chrome is not installed on this computer");
+  const browser =
+    options.chromePath !== undefined
+      ? { name: "Chrome" as const, path: options.chromePath }
+      : options.findBrowser({ windows: options.windows });
+  if (browser === undefined || !(await isThere(browser.path))) {
+    throw new Error(
+      options.windows
+        ? "Chrome or Edge is not installed on this computer"
+        : "Chrome is not installed on this computer"
+    );
   }
-  await options.verify(chrome);
+  await options.verify(browser.path, browser.name);
+  const chrome = browser.path;
   const profile = await mkdtemp(join(tmpdir(), "life-sign-in-"));
   let isGone = false;
   let closing: Promise<void> | undefined;
@@ -663,6 +682,7 @@ const signInOnSite = async ({
   account,
   chromeArgs = [],
   chromePath,
+  findBrowser = findSignInBrowser,
   onClosed = (): void => undefined,
   password,
   sessionMs = SESSION_MS,
@@ -671,7 +691,9 @@ const signInOnSite = async ({
   windows = hostPlatform.windows,
 }: SiteSignIn): Promise<SiteSignInResult & { session?: SiteSession }> => {
   const verifyBrowser =
-    verify ?? ((p: string): Promise<void> => verifyChrome(p, { windows }));
+    verify ??
+    ((p: string, name: "Chrome" | "Edge"): Promise<void> =>
+      verifyChrome(p, { name, windows }));
   if (new URL(url).protocol !== HTTPS) {
     throw new Error("a sign-in goes only to an https site");
   }
@@ -684,7 +706,7 @@ const signInOnSite = async ({
       clearTimeout(deadline);
       onClosed();
     },
-    { chromePath, verify: verifyBrowser, windows }
+    { chromePath, findBrowser, verify: verifyBrowser, windows }
   );
   deadline = setTimeout((): void => {
     b.close().catch((): undefined => undefined);

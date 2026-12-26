@@ -65,11 +65,11 @@ const unavailableWhyOf = ({
   isOn = isUnlockOn,
 }: UnlockHost): string | undefined => {
   if (!isMacHost) {
-    return "Unlock from iPhone is macOS only: this host can't be unlocked from the owner's phone.";
+    return "Unlock from phone is macOS only: this host can't be unlocked from the owner's phone.";
   }
   return isOn()
     ? undefined
-    : "Unlock from iPhone is off. He turns it on in Life on his phone.";
+    : "Unlock from phone is off. He turns it on in Life on his phone.";
 };
 
 /**

@@ -9,6 +9,7 @@ import {
   isCapable,
   speechModeOf,
 } from "../platform/computer-facts";
+import { hostPlatformFor } from "../platform/host-platform";
 import type { SpeechServiceRecord } from "../platform/speech-install";
 import {
   readSpeechRecord,
@@ -44,7 +45,7 @@ test("the speech service's mode follows the computer and his choice, both ways",
   ) =>
     speechModeOf({
       capable,
-      hearsDictation: !windows,
+      hearsDictation: hostPlatformFor(windows).hearsDictation,
       recognizes: true,
       speakers,
       transcriber,
@@ -60,17 +61,25 @@ test("the speech service's mode follows the computer and his choice, both ways",
     mode(false, false),
     mode(false, false, "mai", false),
     mode(true, false, "local", false),
+    speechModeOf({
+      capable: true,
+      hearsDictation: false,
+      recognizes: true,
+      speakers: true,
+      transcriber: "mai",
+    }),
   ]).toEqual([
     "full",
     "full",
     "full",
-    "recognition",
+    "full",
     "recognition",
     "recognition",
     undefined,
     undefined,
     undefined,
     "full",
+    "recognition",
   ]);
 });
 

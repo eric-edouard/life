@@ -2,10 +2,12 @@ package com.ericedouard.life.unlock
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,9 +32,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -162,6 +166,7 @@ data object UnlockPage : SettingsPlace {
                         Pill("Turn off", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
                             isConfirmingOff = true
                         }
+                        UnlockMoreInfo()
                     }
 
                     else -> {
@@ -335,6 +340,33 @@ private fun UnlockPasswordEntry(
         )
         onCancel?.let {
             Pill("Cancel", primary = false, Modifier.inset.padding(vertical = 4.dp), onClick = it)
+        }
+    }
+    UnlockMoreInfo()
+}
+
+@Composable
+private fun UnlockMoreInfo() {
+    var isMoreShown by remember { mutableStateOf(false) }
+    val brand = Brand.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .inset
+            .heightIn(min = 44.dp)
+            .clickable(role = Role.Button) { isMoreShown = !isMoreShown }
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        BasicText(
+            if (isMoreShown) "Hide info" else "More info",
+            style = small(brand.muted).copy(fontWeight = FontWeight.SemiBold),
+        )
+        if (isMoreShown) {
+            BasicText(
+                "One catch: a harmful program already on your computer could see it too.",
+                style = body(brand.muted),
+            )
         }
     }
 }

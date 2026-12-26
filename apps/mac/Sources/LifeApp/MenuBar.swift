@@ -86,7 +86,7 @@ struct MenuBar: View {
         }
         if supervisor.unlockDaemonNeedsApproval {
             VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
-                Text("Allow Life in the background so your iPhone can unlock this Mac.")
+                Text("Allow Life in the background so your phone can unlock this Mac.")
                     .foregroundStyle(Brand.flag)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: Brand.Spacing.s) {
