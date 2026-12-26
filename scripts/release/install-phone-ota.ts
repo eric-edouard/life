@@ -11,7 +11,7 @@ import { git, gitOut } from "@life/server/src/core/git";
 import { execOk } from "@life/server/src/core/proc";
 import { SECRETS } from "@life/server/src/core/secret";
 import {
-  launchdDomain,
+  bootstrapJob,
   plistOf,
   stopJob,
 } from "@life/server/src/host/platform/launchd-mac";
@@ -456,7 +456,7 @@ async function ensureLocalOtaServer(opts: {
       restart: async (): Promise<boolean> => {
         // bootout returns before the old server is gone; bootstrapping at once fails ("Bootstrap failed: 5").
         await stopJob(opts.launchLabel);
-        await execOk(["launchctl", "bootstrap", launchdDomain(), launchPlist]);
+        await bootstrapJob(opts.launchLabel, launchPlist);
         return await waitHealthy(isHealthy, 20);
       },
       stop: () => stopJob(opts.launchLabel),
