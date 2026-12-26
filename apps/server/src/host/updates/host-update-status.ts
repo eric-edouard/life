@@ -15,7 +15,12 @@ const VERSION = z
   .max(64)
   .regex(/^\d+\.\d+\.\d+$/u);
 export const OFFER = z.uuidv4().lowercase();
-export const HOST_UPDATE_CAPABILITIES = ["check", "retry", "skip"] as const;
+export const HOST_UPDATE_CAPABILITIES = [
+  "cancel",
+  "check",
+  "retry",
+  "skip",
+] as const;
 /** Closed `HostUpdate.Phase` enum decoded by shipped iOS clients: never add values here (use optional refinement fields). */
 export const HOST_UPDATE_PHASES = [
   "current",

@@ -132,6 +132,9 @@ export function supervisorOf(machine: SupervisorMachine) {
   let admitted = false;
   /** Startup admission or a read of `life app` is under way. */
   let isReconciling = false;
+  /** An accepted update is downloading, waiting or installing: skip starting new nightly runs until it ends. */
+  let isUpdateActive = false;
+  let nightlyHeldForUpdate = false;
   let appliedLogin: boolean | undefined;
 
   // What a supervisor that crashed mid-drag left down.
@@ -333,6 +336,10 @@ export function supervisorOf(machine: SupervisorMachine) {
       (machine.isMoveSuppressed?.() ?? isMoveInProgress()) ||
       nightly !== null
     ) {
+      return;
+    }
+    if (isUpdateActive) {
+      nightlyHeldForUpdate = true;
       return;
     }
     const child = machine.start("memory nightly", ["memory", "nightly"]);
@@ -551,6 +558,16 @@ export function supervisorOf(machine: SupervisorMachine) {
     !isNightlyRunning() &&
     runningImport() === null;
 
+  /** Holds new nightly runs while an accepted update is active and runs a deferred nightly once the update ends or cancels. */
+  function setUpdateActive(active: boolean) {
+    const wasActive = isUpdateActive;
+    isUpdateActive = active;
+    if (wasActive && !active && nightlyHeldForUpdate) {
+      nightlyHeldForUpdate = false;
+      nightlyNow();
+    }
+  }
+
   return {
     failures,
     helperPids: () =>
@@ -560,12 +577,14 @@ export function supervisorOf(machine: SupervisorMachine) {
     isAdmitted: () => admitted || !machine.admit,
     isIdle,
     isNightlyRunning,
+    isUpdateActive: () => isUpdateActive,
     latestAnswer: () => answer,
     menu,
     minute,
     nightly: nightlyNow,
     reconcile,
     retry,
+    setUpdateActive,
     stop,
     whileAllStopped,
     whileStopped,

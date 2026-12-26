@@ -33,7 +33,16 @@ const RecoveryDecision = z.strictObject({
 const CheckDecision = z.strictObject({
   action: z.literal("check"),
 });
-const Decision = z.union([OfferDecision, RecoveryDecision, CheckDecision]);
+const CancelDecision = z.strictObject({
+  action: z.literal("cancel"),
+  attemptId: OFFER,
+});
+const Decision = z.union([
+  OfferDecision,
+  RecoveryDecision,
+  CheckDecision,
+  CancelDecision,
+]);
 type ParsedDecision = z.infer<typeof Decision>;
 
 const CHECKABLE_PHASES = new Set<string>([
@@ -243,6 +252,19 @@ export function hostUpdateRoutes(host: HostUpdateHost = local): Hono<Admitted> {
             return text("offer changed", 409);
           }
           writeJson(join(host.dir, "check.json"), now);
+          return new Response(null, { status: 202, headers: HEADERS });
+        }
+        if (cmd.action === "cancel") {
+          if (
+            !rawStatus ||
+            (rawStatus.phase !== "waiting" &&
+              rawStatus.phase !== "downloading") ||
+            !caps.includes("cancel") ||
+            cmd.attemptId !== rawStatus.attemptId ||
+            !publishDecision(host.dir, `cancel-${cmd.attemptId}`, cmd, now)
+          ) {
+            return text("offer changed", 409);
+          }
           return new Response(null, { status: 202, headers: HEADERS });
         }
         if ("recoveryOfferId" in cmd) {

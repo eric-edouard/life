@@ -18,8 +18,25 @@ import {
   mayOffer,
   outcome,
   publishWindows,
+  readHostUpdateCancel,
   readHostUpdateDecision,
 } from "./windows-recovery";
+
+/** Closed host busy reasons published while waiting to install an accepted update. */
+export type HostUpdateBusyReason =
+  | "import"
+  | "nightly"
+  | "ownerStep"
+  | "recoveryKey"
+  | "voice";
+
+/** Closed failure reasons published when an update attempt fails. */
+export type HostUpdateFailureReason =
+  | "busy_timeout"
+  | "disk_space"
+  | "download"
+  | "permission"
+  | "unknown";
 
 // Velopack's updates, without its SDK: the installed app reads the release's feed (`releases.win.json`), offers any
 // newer Full release through the native tray prompt with optional plain-text `ReleaseNotes` (Update or Later), and only
@@ -89,13 +106,30 @@ export function releaseNotesOf(raw: unknown): string | undefined {
     return undefined;
   }
   const lines = cleaned.split("\n");
-  const cappedLines = lines.slice(0, MAX_NOTES_LINES).join("\n");
-  const lineBounded =
-    lines.length > MAX_NOTES_LINES ? `${cappedLines}…` : cleaned;
-  if (lineBounded.length <= MAX_NOTES_CHARS) {
-    return lineBounded;
+  const capped = lines.slice(0, MAX_NOTES_LINES);
+  const kept: string[] = [];
+  let total = 0;
+  for (const line of capped) {
+    const added = kept.length === 0 ? line.length : line.length + 1;
+    if (total + added > MAX_NOTES_CHARS) {
+      break;
+    }
+    kept.push(line);
+    total += added;
   }
-  return `${sliceWellFormedOf(lineBounded, MAX_NOTES_CHARS - 1).trimEnd()}…`;
+  if (kept.length > 0) {
+    const joined = kept.join("\n").trimEnd();
+    if (
+      lines.length > MAX_NOTES_LINES &&
+      kept.length === MAX_NOTES_LINES &&
+      joined.length + 1 <= MAX_NOTES_CHARS
+    ) {
+      return `${joined}…`;
+    }
+    return joined;
+  }
+  // Single first line exceeds MAX_NOTES_CHARS: fall back to well-formed slice.
+  return `${sliceWellFormedOf(lines[0] ?? cleaned, MAX_NOTES_CHARS - 1).trimEnd()}…`;
 }
 
 /** Whether `a` is a higher version than `b`, part by part: Velopack's feed carries no prerelease. */
@@ -342,6 +376,33 @@ const updateErrorMessageOf = (error: unknown): string => {
     : UPDATE_DOWNLOAD_ERROR;
 };
 
+const updateFailureReasonOf = (error: unknown): HostUpdateFailureReason => {
+  const code =
+    typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code)
+      : "";
+  const text = (
+    error instanceof Error ? error.message : String(error)
+  ).toLowerCase();
+  if (
+    code === "ENOSPC" ||
+    text.includes("enospc") ||
+    text.includes("no space") ||
+    text.includes("disk full")
+  ) {
+    return "disk_space";
+  }
+  if (
+    code === "EACCES" ||
+    code === "EPERM" ||
+    text.includes("access is denied") ||
+    text.includes("permission denied")
+  ) {
+    return "permission";
+  }
+  return "download";
+};
+
 /** What the update loop does to this PC: a test gives its own, so a tick installs nothing and reaches no feed. */
 export interface UpdateMachine {
   /**
@@ -356,6 +417,7 @@ export interface UpdateMachine {
     result: typeof outcome;
     publish: typeof publishWindows;
     take: typeof readHostUpdateDecision;
+    takeCancel?: typeof readHostUpdateCancel;
     arm: typeof armRecovery;
     refused: typeof markRefused;
   };
@@ -420,14 +482,18 @@ export const UPDATE_MINUTES = (6 * HOUR) / MIN;
 
 interface ActiveOffer {
   asset: FeedAsset;
+  attemptId?: string;
   deferred: boolean;
   error?: string;
   notes?: string;
   prompt: number;
   readyFile?: string;
+  reason?: HostUpdateBusyReason | HostUpdateFailureReason;
+  requiredBytes?: number;
   offerId?: string;
   recoveryOfferId?: string;
   remote?: boolean;
+  stageAt?: number;
   state: TrayUpdate["state"];
 }
 
@@ -440,12 +506,16 @@ interface ActiveOffer {
  */
 export function updateLoopOf(
   {
+    busyReason,
     isIdle,
+    onActiveChange,
     onChange,
     onError,
     quit,
   }: {
+    busyReason?: () => HostUpdateBusyReason | undefined;
     isIdle: () => boolean;
+    onActiveChange?: (active: boolean) => void;
     onChange?: () => void;
     onError?: (error: unknown) => void;
     quit: (handoff: () => Promise<void>) => void;
@@ -459,6 +529,7 @@ export function updateLoopOf(
       result: outcome,
       publish: publishWindows,
       take: readHostUpdateDecision,
+      takeCancel: readHostUpdateCancel,
       arm: armRecovery,
       refused: markRefused,
     },
@@ -476,7 +547,19 @@ export function updateLoopOf(
   const skippedVersions = new Set<string>();
   const { phone } = machine;
   let installing: string | undefined;
+  let lastReportedActive = false;
   const enabled = () => !phone || phone.enabled();
+  const isActive = (): boolean =>
+    installing !== undefined ||
+    (offer !== undefined &&
+      (offer.state === "downloading" || offer.state === "waiting_idle"));
+  const syncActive = () => {
+    const active = isActive();
+    if (active !== lastReportedActive) {
+      lastReportedActive = active;
+      onActiveChange?.(active);
+    }
+  };
   type UpdateResult = ReturnType<NonNullable<typeof phone>["result"]>;
   /**
    * Whether the last update still bars `version`: one under way bars all. A parked one is over and nothing watches it
@@ -490,6 +573,7 @@ export function updateLoopOf(
     cancelDownload?.abort();
     if (offer) {
       offer = undefined;
+      syncActive();
       onChange?.();
     }
   };
@@ -573,16 +657,60 @@ export function updateLoopOf(
     const target = active.asset.Version;
     const details = { target, notes: active.notes };
     if (active.state !== "available") {
+      if (
+        (active.state === "downloading" || active.state === "waiting_idle") &&
+        active.attemptId !== undefined &&
+        phone.takeCancel?.(active.attemptId) === true
+      ) {
+        cancelDownload?.abort();
+        offer = {
+          ...active,
+          attemptId: undefined,
+          deferred: true,
+          error: undefined,
+          offerId: undefined,
+          readyFile: undefined,
+          reason: undefined,
+          remote: false,
+          requiredBytes: undefined,
+          stageAt: undefined,
+          state: "available",
+        };
+        syncActive();
+        onChange?.();
+        heartbeat();
+        return;
+      }
       if (requested && active.state === "error") {
         reopen(active);
       }
       if (active.state === "error" && takeRecoveryDecision(active, target)) {
         return;
       }
+      const waitingReason =
+        active.state === "waiting_idle" ? busyReason?.() : undefined;
+      const reason =
+        active.state === "waiting_idle"
+          ? waitingReason
+          : active.state === "error"
+            ? (active.reason ?? "unknown")
+            : undefined;
       phone.publish({
         ...details,
+        ...(active.attemptId === undefined
+          ? {}
+          : { attemptId: active.attemptId }),
+        ...(active.stageAt === undefined ? {} : { stageAt: active.stageAt }),
+        ...(reason === undefined ? {} : { reason }),
+        ...(active.state === "error" ? { dataState: "untouched" } : {}),
+        ...(active.state === "error" && active.requiredBytes !== undefined
+          ? { requiredBytes: active.requiredBytes }
+          : {}),
         ...(active.state === "error" && active.recoveryOfferId !== undefined
           ? { recoveryOfferId: active.recoveryOfferId }
+          : {}),
+        ...(active.state === "downloading" || active.state === "waiting_idle"
+          ? { capabilities: ["check", "cancel"] as const }
           : {}),
         ...(lastCheckedAt === undefined ? {} : { lastCheckedAt }),
         phase: {
@@ -870,11 +998,16 @@ export function updateLoopOf(
     const acceptedAsset = offer.asset;
     offer = {
       ...offer,
+      attemptId: crypto.randomUUID(),
       deferred: false,
       error: undefined,
-      state: "downloading",
       offerId: undefined,
+      reason: undefined,
+      requiredBytes: undefined,
+      stageAt: realTime(),
+      state: "downloading",
     };
+    syncActive();
     onChange?.();
     const currentOffer = (): ActiveOffer | undefined => offer;
     // A withdrawn one still ending: the new one starts after it.
@@ -894,6 +1027,8 @@ export function updateLoopOf(
         offer = {
           ...offer,
           readyFile: file,
+          reason: busyReason?.(),
+          stageAt: realTime(),
           state: "waiting_idle",
         };
         if (!tryApply()) {
@@ -910,11 +1045,15 @@ export function updateLoopOf(
         promptSeq += 1;
         offer = {
           ...offer,
+          attemptId: undefined,
           deferred: false,
           error: updateErrorMessageOf(error),
           prompt: promptSeq,
+          reason: updateFailureReasonOf(error),
+          stageAt: undefined,
           state: "error",
         };
+        syncActive();
         onChange?.();
       } finally {
         if (cancelDownload === cancel) {
@@ -937,6 +1076,7 @@ export function updateLoopOf(
 
   return {
     accept,
+    isActive,
     later,
     look,
     tick,

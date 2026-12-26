@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { readJson } from "../../core/files";
 import { clearParkedUpdate } from "../updates/parked-update";
 import type { FeedAsset } from "./feed-asset";
+import { supervisorOf } from "./supervisor-loop";
 import { updateLoopOf } from "./update";
 import {
   isRecoverableFullAsset,
@@ -21,13 +22,20 @@ import {
   outcome,
   publishWindows,
   recoveryWatcherArgsOf,
+  takeCancelDecision,
   takeDecision,
   windowsVersion,
 } from "./windows-recovery";
 
 interface PublishedStatus {
+  attemptId?: string;
+  capabilities?: readonly string[];
+  dataState?: string;
+  deferred?: boolean;
   phase?: string;
+  reason?: string;
   recoveryOfferId?: string;
+  stageAt?: number;
   target?: string;
 }
 
@@ -832,4 +840,139 @@ test("after an update that needs repair, only a newer release is offered, and at
   expect(await offered()).toBe("1.2.4");
   await loop.accept("1.2.4");
   expect(events).toEqual(["apply"]);
+});
+
+test("Windows waiting publishes busy reason, stageAt, cancel capability, and honors cancel cleanly without marking failed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "test-win-cancel-"));
+  try {
+    const attemptId = crypto.randomUUID();
+    const cancelFile = join(dir, `decision-cancel-${attemptId}.json`);
+    writeFileSync(
+      cancelFile,
+      JSON.stringify({ action: "cancel", at: 100, attemptId })
+    );
+    expect(takeCancelDecision(dir, attemptId, 60_000)).toBe(true);
+    expect(takeCancelDecision(dir, attemptId, 60_000)).toBe(false);
+
+    // publishWindows auto-advertises cancel while waiting/downloading with attemptId.
+    publishWindows({ attemptId, phase: "waiting", reason: "nightly" }, dir);
+    expect(
+      readJson<{ capabilities?: string[] }>(join(dir, "status.json"))
+        ?.capabilities
+    ).toEqual(["check", "cancel"]);
+
+    const published: PublishedStatus[] = [];
+    const activeTransitions: boolean[] = [];
+    let cancelId: string | undefined;
+    let downloadError: Error | undefined;
+    const loop = updateLoopOf(
+      {
+        busyReason: () => "nightly",
+        isIdle: () => false,
+        onActiveChange: (active) => {
+          activeTransitions.push(active);
+        },
+        quit: () => {
+          throw new Error("unexpected quit");
+        },
+      },
+      {
+        check: () => Promise.resolve(full),
+        download: () =>
+          downloadError
+            ? Promise.reject(downloadError)
+            : Promise.resolve("C:\\packages\\LifeApp-1.2.3-full.nupkg"),
+        handoffOf: () => () => Promise.resolve(),
+        phone: {
+          arm: () => Promise.resolve(() => true),
+          eligible: () => true,
+          enabled: () => true,
+          publish: (fields) => {
+            published.push(fields);
+          },
+          refused: () => undefined,
+          result: () => undefined,
+          take: () => undefined,
+          takeCancel: (id) => {
+            if (id !== cancelId) {
+              return false;
+            }
+            cancelId = undefined;
+            return true;
+          },
+        },
+      }
+    );
+
+    await loop.look();
+    await loop.accept(full.Version);
+    loop.heartbeat();
+    const waiting = published.at(-1);
+    expect(waiting?.phase).toBe("waiting");
+    expect(waiting?.reason).toBe("nightly");
+    expect(typeof waiting?.stageAt).toBe("number");
+    expect(waiting?.capabilities).toEqual(["check", "cancel"]);
+    expect(typeof waiting?.attemptId).toBe("string");
+    expect(activeTransitions).toEqual([true]);
+
+    // Cancel while waiting returns cleanly to available (deferred), never failed, and clears active.
+    cancelId = String(waiting?.attemptId);
+    loop.heartbeat();
+    expect(published.at(-1)?.phase).toBe("available");
+    expect(published.at(-1)?.deferred).toBe(true);
+    expect(loop.isActive()).toBe(false);
+    expect(activeTransitions).toEqual([true, false]);
+
+    // Disk-space failure publishes explicit closed reason "disk_space" + dataState "untouched".
+    downloadError = Object.assign(
+      new Error("ENOSPC: no space left on device"),
+      {
+        code: "ENOSPC",
+      }
+    );
+    await loop.accept(full.Version);
+    loop.heartbeat();
+    expect(published.at(-1)?.phase).toBe("failed");
+    expect(published.at(-1)?.reason).toBe("disk_space");
+    expect(published.at(-1)?.dataState).toBe("untouched");
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("Windows supervisor holds nightly while an accepted update is active and runs it once cleared", async () => {
+  const started: string[] = [];
+  const supervisor = supervisorOf({
+    app: () =>
+      Promise.resolve({
+        nightlyEveryMinutes: 1,
+        phonePaired: true,
+        restartAfterSeconds: 5,
+        started: true,
+        supervised: [],
+      }),
+    letGoOfScreen: () => undefined,
+    menu: () =>
+      Promise.resolve({
+        broken: false,
+        rows: [],
+        showExportRecordings: false,
+        showTeachVoice: false,
+      }),
+    now: () => 1000,
+    start: (name) => {
+      started.push(name);
+      return { exited: Promise.resolve(0), pid: 100 };
+    },
+    stop: () => undefined,
+    wait: () => Promise.resolve(),
+  });
+
+  await supervisor.reconcile();
+  supervisor.setUpdateActive(true);
+  await supervisor.minute();
+  expect(started).toEqual([]);
+
+  supervisor.setUpdateActive(false);
+  expect(started).toEqual(["memory nightly"]);
 });

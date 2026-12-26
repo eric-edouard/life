@@ -103,6 +103,18 @@ test("releaseNotesOf bounds and cleans untrusted plain text without interpreting
   expect(cappedChars?.length).toBeLessThanOrEqual(2000);
   expect(cappedChars?.endsWith("…")).toBe(true);
   expect(cappedChars?.isWellFormed()).toBe(true);
+
+  // Multi-line notes exceeding 2000 chars cut cleanly at a whole line boundary, never mid-sentence.
+  const multiLine = Array.from(
+    { length: 30 },
+    (_, i) => `- Bullet ${i + 1}: ${"word ".repeat(18).trim()}`
+  ).join("\n");
+  expect(multiLine.length).toBeGreaterThan(2000);
+  const preview = releaseNotesOf(multiLine);
+  expect(preview).toBeDefined();
+  expect(preview?.length).toBeLessThanOrEqual(2000);
+  expect(preview?.endsWith("word")).toBe(true);
+  expect(preview?.endsWith("…")).toBe(false);
 });
 
 test("the feed and its package are read from a local folder, preserving ReleaseNotes and checking sha256 and size", async () => {

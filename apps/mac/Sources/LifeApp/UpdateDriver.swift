@@ -10,6 +10,10 @@ extension MacUpdates: SPUUserDriver {
         guard session.canPublish else { return }
         do { try Files.prepare(session.root) } catch { return }
         session.clearParked()
+        if session.remote != nil, session.takeCancel(now: Files.now) {
+            cancelActiveRemote()
+            return
+        }
         if let tx = Transaction.active {
             if !tx.phase.terminal, let workers = supervisor?.updateWorkers {
                 let health = Health(
@@ -17,7 +21,8 @@ extension MacUpdates: SPUUserDriver {
                     workers: workers.workers, started: session.started)
                 do { try Files.save(health, tx.folder.appending(path: "health")) } catch { HelperRead.log(error) }
             }
-            if session.remote == nil
+            let ignoredUserCancel = tx.phase == .failed && UpdateSession.isUserCancelled(tx, root: session.root)
+            if session.remote == nil && !ignoredUserCancel
                 && (!tx.phase.terminal || session.status.target == nil || session.status.phase == "checking"),
                 [tx.old, tx.target].contains(session.status.current)
             {
@@ -49,36 +54,62 @@ extension MacUpdates: SPUUserDriver {
                     session.status.stage = nil
                     session.status.progress = nil
                     session.status.dataState = "verified"
+                    session.status.recoveryOfferId = nil
+                    session.status.capabilities = ["check"]
                 case .rolledBack:
+                    // Keep rolledBack computer-only on Mac (no phone retry advertised).
                     session.status.phase = "rolledBack"
                     session.status.stage = nil
                     session.status.progress = nil
                     session.status.dataState = "restored"
+                    session.status.recoveryOfferId = nil
+                    session.status.capabilities = ["check"]
                 case .repairNeeded:
                     session.status.phase = "manual"
                     session.status.stage = "recovering"
                     session.status.progress = nil
                     session.status.dataState = nil
+                    session.status.recoveryOfferId = nil
+                    session.status.capabilities = ["check"]
                 case .failed:
                     session.status.phase = "failed"
                     session.status.stage = nil
                     session.status.progress = nil
                     session.status.dataState = tx.hasCrossedWriteBoundary ? nil : "untouched"
+                    if session.status.dataState == "untouched" {
+                        if session.status.recoveryOfferId == nil { session.issueRecoveryOffer() }
+                        session.status.capabilities = ["check", "retry"]
+                    } else {
+                        session.status.recoveryOfferId = nil
+                        session.status.capabilities = ["check"]
+                    }
                 case .manual:
                     session.status.phase = "manual"
                     session.status.stage = nil
                     session.status.progress = nil
+                    session.status.recoveryOfferId = nil
+                    session.status.capabilities = ["check"]
                 default:
                     session.status.phase = "checking"
                 }
             }
         }
         defer { session.publish() }
+        if automatic, session.remote == nil, session.status.phase == "failed",
+            let target = session.status.target,
+            let recoveryAction = session.recoveryChoice(now: Files.now)
+        {
+            if recoveryAction == .retry {
+                session.pendingRetryTarget = target
+                (checkRequested ?? checkSilently)()
+            }
+            return
+        }
         let requested = session.takeCheck(enabled: automatic, now: Files.now)
         guard automatic, let candidate = session.candidate, let choice = session.choice(now: Files.now),
             let reply = session.take(session.generation)
         else {
-            if requested { (checkRequested ?? check)() }
+            if requested { (checkRequested ?? checkSilently)() }
             return
         }
         standard.dismissUpdateInstallation()
@@ -101,14 +132,49 @@ extension MacUpdates: SPUUserDriver {
         let tx = Transaction(
             old: candidate.old, target: candidate.target, shape: candidate.shape,
             targetShape: candidate.targetShape, recoveryProtocol: candidate.recoveryProtocol)
+        beginRemote(tx: tx, size: session.size, reply: reply)
+    }
+
+    private func cancelActiveRemote() {
+        let cancelDl = cancelDownload
+        cancelDownload = nil
+        let cancelWait = cancelWaiting
+        cancelWaiting = nil
+        session.cancelRemote()
+        cancelDl?()
+        cancelWait?()
+    }
+
+    private func beginRemote(tx: Transaction, size: UInt64, reply: @escaping (SPUUserUpdateChoice) -> Void) {
+        var replied = false
+        let sendReply: (SPUUserUpdateChoice) -> Void = { choice in
+            guard !replied else { return }
+            replied = true
+            reply(choice)
+        }
         session.begin(tx)
-        let size = session.size
+        cancelWaiting = { sendReply(.dismiss) }
         Task {
             do {
-                guard await idle(tx) else { throw RecoveryError.unsafe }
+                guard await waitBeforeArm(tx) else {
+                    if session.remote?.id == tx.id {
+                        cancelWaiting = nil
+                        session.fail(reason: "busy_timeout")
+                        sendReply(.dismiss)
+                    }
+                    return
+                }
                 try await Self.arm(tx, size: size)
-                guard await idle(tx), Transaction.active?.id == tx.id, Transaction.active?.phase == .prepared
-                else { throw RecoveryError.unsafe }
+                guard await waitForPreparedIdle(tx), Transaction.active?.id == tx.id,
+                    Transaction.active?.phase == .prepared
+                else {
+                    if session.remote?.id == tx.id {
+                        cancelWaiting = nil
+                        session.fail(reason: "unknown")
+                        sendReply(.dismiss)
+                    }
+                    return
+                }
                 try Files.save(tx.id, tx.folder.appending(path: "begin"))
                 for _ in 0..<50 {
                     if Transaction.active?.phase == .installing { break }
@@ -116,20 +182,61 @@ extension MacUpdates: SPUUserDriver {
                 }
                 guard automatic, session.remote?.id == tx.id, let active = Transaction.active,
                     active.id == tx.id, active.phase == .installing
-                else { throw RecoveryError.unsafe }
+                else {
+                    if session.remote?.id == tx.id {
+                        cancelWaiting = nil
+                        session.fail(reason: "unknown")
+                        sendReply(.dismiss)
+                    }
+                    return
+                }
+                cancelWaiting = nil
                 session.status.stage = nil
+                session.status.stageAt = Files.now
+                session.status.reason = nil
                 session.status.progress = nil
-                session.status.phase = "downloading"; session.publish()
-                reply(.install)
-            } catch { session.fail(); reply(.dismiss) }
+                session.status.capabilities = ["check", "cancel"]
+                session.status.phase = "downloading"
+                session.publish()
+                sendReply(.install)
+            } catch {
+                if session.remote?.id == tx.id {
+                    cancelWaiting = nil
+                    session.fail(reason: UpdateSession.failureReason(for: error))
+                    sendReply(.dismiss)
+                }
+            }
         }
     }
 
-    private func idle(_ tx: Transaction) async -> Bool {
-        for _ in 0..<24 {
-            guard automatic, session.remote?.id == tx.id, session.status.phase != "failed" else { return false }
+    /// Waits before arming `LifeRecovery` while the host is busy; respects cancel and 58-min ceiling.
+    private func waitBeforeArm(_ tx: Transaction) async -> Bool {
+        while automatic, session.remote?.id == tx.id, session.status.phase == "waiting" {
+            if session.takeCancel(now: Files.now) {
+                cancelActiveRemote()
+                return false
+            }
+            if Files.now - tx.started >= 3_480_000 { return false }
+            session.status.reason = supervisor?.drainBlocker
+            session.publish()
             if supervisor?.canDrain == true { return true }
-            do { try await Task.sleep(for: .seconds(5)) } catch { return false }
+            do { try await pollDelay() } catch { return false }
+        }
+        return false
+    }
+
+    /// Brief wait after `LifeRecovery` is armed in `.prepared` (300s prepared limit).
+    private func waitForPreparedIdle(_ tx: Transaction) async -> Bool {
+        while automatic, session.remote?.id == tx.id, session.status.phase == "waiting" {
+            if session.takeCancel(now: Files.now) {
+                cancelActiveRemote()
+                return false
+            }
+            guard let active = Transaction.active, active.id == tx.id, active.phase == .prepared else { return false }
+            session.status.reason = supervisor?.drainBlocker
+            session.publish()
+            if supervisor?.canDrain == true { return true }
+            do { try await pollDelay() } catch { return false }
         }
         return false
     }
@@ -139,10 +246,16 @@ extension MacUpdates: SPUUserDriver {
     ) {
         let target = item.displayVersionString
         let current = session.status.current
-        let prior = Transaction.active.flatMap { $0.target == target ? $0.phase : nil }
+        let prior: Transaction.Phase? = Transaction.active.flatMap { tx in
+            guard tx.target == target else { return nil }
+            if tx.phase == .failed && UpdateSession.isUserCancelled(tx, root: session.root) { return nil }
+            return tx.phase
+        }
+        let isPendingRetry = session.pendingRetryTarget == target && automatic
+        if isPendingRetry { session.pendingRetryTarget = nil }
         let suppressed = Transaction.isSuppressed(
             prior: prior, refused: RefusedRelease.target(for: current, root: session.root) == target,
-            userInitiated: state.userInitiated)
+            userInitiated: state.userInitiated || isPendingRetry)
         if suppressed && !state.userInitiated {
             reply(.dismiss)
             return
@@ -154,10 +267,20 @@ extension MacUpdates: SPUUserDriver {
             !suppressed && automatic && state.stage == .notDownloaded && !item.isInformationOnlyUpdate
             && item.installationType == "application" && item.versionString == target
             && Bundle.main.bundleURL.path == Files.app.path && tx.eligible(size: item.contentLength)
+        let previewNotes = item.itemDescriptionFormat == "plain-text" ? item.itemDescription : nil
+        if isPendingRetry && allowed {
+            session.candidate = nil
+            session.size = item.contentLength
+            session.status.target = target
+            session.status.notes = UpdateSession.phonePreviewNotes(previewNotes)
+            session.status.lastCheckedAt = Files.now
+            beginRemote(tx: tx, size: item.contentLength, reply: reply)
+            return
+        }
         session.candidate = allowed ? tx : nil
         session.size = item.contentLength
         let id = session.offer(
-            target: target, notes: item.itemDescriptionFormat == "plain-text" ? item.itemDescription : nil,
+            target: target, notes: previewNotes,
             eligible: allowed,
             reply: reply)
         standard.showUpdateFound(with: item, state: state) { [weak self] choice in
@@ -181,28 +304,89 @@ extension MacUpdates: SPUUserDriver {
             }
             return
         }
-        // Sparkle documents that dismissing here permits installation on quit. Skip cancels it.
+        // Sparkle documents that dismissing here permits installation on quit. Skip cancels without skipping version.
         guard !session.ready, session.status.phase != "failed" else { reply(.skip); return }
+        var replied = false
+        let sendReply: (SPUUserUpdateChoice) -> Void = { choice in
+            guard !replied else { return }
+            replied = true
+            reply(choice)
+        }
         session.ready = true
         session.status.stage = nil
+        session.status.stageAt = Files.now
         session.status.progress = nil
-        session.status.phase = "waiting"; session.publish()
+        session.status.reason = supervisor?.drainBlocker
+        session.status.capabilities = ["check", "cancel"]
+        session.status.phase = "waiting"
+        session.publish()
+        cancelWaiting = { sendReply(.skip) }
         Task {
-            guard await idle(tx), let supervisor, let active = Transaction.active, active.id == tx.id,
-                active.phase == .installing,
-                await Self.canRelaunch(tx), automatic,
-                session.remote?.id == tx.id,
-                await supervisor.drainForUpdate()
-            else { session.fail(); reply(.skip); return }
-            drained = true
-            guard await Self.clearLife(), automatic, session.remote?.id == tx.id, handOver(tx) else {
-                resumeWorkers(); session.fail(); reply(.skip); return
+            while automatic, session.remote?.id == tx.id, session.status.phase == "waiting" {
+                if session.takeCancel(now: Files.now) {
+                    cancelActiveRemote()
+                    return
+                }
+                guard let active = readActiveTransaction(), active.id == tx.id, active.phase == .installing else {
+                    cancelWaiting = nil
+                    session.fail(reason: "unknown")
+                    sendReply(.skip)
+                    return
+                }
+                guard active.canHandOver(now: Files.now) else {
+                    cancelWaiting = nil
+                    session.fail(reason: "busy_timeout")
+                    sendReply(.skip)
+                    return
+                }
+                session.status.reason = supervisor?.drainBlocker
+                session.publish()
+                if let supervisor, supervisor.canDrain {
+                    guard await canRelaunchCheck(tx), automatic, session.remote?.id == tx.id else {
+                        if session.remote?.id == tx.id {
+                            cancelWaiting = nil
+                            session.fail(reason: "unknown")
+                            sendReply(.skip)
+                        }
+                        return
+                    }
+                    // Publish "installing" before draining so the phone sees it before gateway stops.
+                    session.status.stage = nil
+                    session.status.stageAt = Files.now
+                    session.status.reason = nil
+                    session.status.capabilities = ["check"]
+                    session.status.phase = "installing"
+                    session.publish()
+                    if await supervisor.drainForUpdate() {
+                        drained = true
+                        guard await Self.clearLife(), automatic, session.remote?.id == tx.id, handOver(tx) else {
+                            resumeWorkers()
+                            cancelWaiting = nil
+                            session.fail(reason: "unknown")
+                            sendReply(.skip)
+                            return
+                        }
+                        cancelWaiting = nil
+                        LaunchOrigin.markUpdate()
+                        Self.letDialogsQuit(NSApp.windows)
+                        sendReply(.install)
+                        return
+                    }
+                    // Something became busy in the race window: return to waiting while canHandOver still holds.
+                    if automatic, session.remote?.id == tx.id {
+                        session.status.phase = "waiting"
+                        session.status.reason = supervisor.drainBlocker
+                        session.status.capabilities = ["check", "cancel"]
+                        session.publish()
+                    }
+                }
+                do { try await pollDelay() } catch {
+                    cancelWaiting = nil
+                    return
+                }
             }
-            session.status.stage = nil
-            session.status.phase = "installing"; session.publish()
-            LaunchOrigin.markUpdate()
-            Self.letDialogsQuit(NSApp.windows)
-            reply(.install)
+            cancelWaiting = nil
+            sendReply(.skip)
         }
     }
 
@@ -235,7 +419,7 @@ extension MacUpdates: SPUUserDriver {
 
     @concurrent nonisolated private static func clearLife() async -> Bool { LifeProcesses.clear() }
 
-    @concurrent nonisolated private static func canRelaunch(_ tx: Transaction) async -> Bool {
+    @concurrent nonisolated static func canRelaunch(_ tx: Transaction) async -> Bool {
         tx.canRelaunch()
     }
 
@@ -252,15 +436,18 @@ extension MacUpdates: SPUUserDriver {
         if session.remote == nil { standard.showUpdateReleaseNotesFailedToDownloadWithError(error) }
     }
     func showUpdateNotFoundWithError(_ error: any Error, acknowledgement: @escaping () -> Void) {
-        if session.remote != nil { session.fail(); resumeWorkers(); acknowledgement(); return }
+        session.pendingRetryTarget = nil
+        if session.remote != nil { session.fail(reason: "download"); resumeWorkers(); acknowledgement(); return }
         session.status = UpdateStatus(current: session.status.current, lastCheckedAt: Files.now)
         session.publish()
         standard.showUpdateNotFoundWithError(error, acknowledgement: acknowledgement)
     }
     func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
         LaunchOrigin.forgetUpdate()
-        if session.remote != nil { session.fail(); resumeWorkers(); acknowledgement(); return }
-        if session.status.target != nil { session.fail() }
+        session.pendingRetryTarget = nil
+        let reason = UpdateSession.failureReason(for: error)
+        if session.remote != nil { session.fail(reason: reason); resumeWorkers(); acknowledgement(); return }
+        if session.status.target != nil { session.fail(reason: reason) }
         standard.showUpdaterError(error, acknowledgement: acknowledgement)
     }
     func showDownloadInitiated(cancellation: @escaping () -> Void) {
@@ -306,6 +493,7 @@ extension MacUpdates: SPUUserDriver {
         session.endDownload()
         resumeWorkers()
         cancelDownload = nil
+        cancelWaiting = nil
         session.reset()
         session.publish()
     }

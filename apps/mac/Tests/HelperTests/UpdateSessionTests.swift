@@ -72,8 +72,13 @@ import Testing
             #expect(session.choice(now: Files.now) == nil)
             #expect(session.status.offerId != id)
         }
-        let current = session.status.offerId
-        #expect(session.choice(now: Files.now + 60000) == nil)
+        // offerId stays valid past 60s (no spurious 60s rotation) and only rotates after 24h.
+        let current = try #require(session.status.offerId)
+        #expect(session.choice(now: Files.now + 60_000) == nil)
+        #expect(session.status.offerId == current)
+        #expect(session.choice(now: Files.now + 3_600_000) == nil)
+        #expect(session.status.offerId == current)
+        #expect(session.choice(now: Files.now + UpdateSession.offerLifetimeMs) == nil)
         #expect(session.status.offerId != current)
         session.disable()
         #expect(session.status.offerId == nil)
@@ -93,7 +98,22 @@ import Testing
         let status = try #require(Files.read(UpdateStatus.self, root.appending(path: "status.json")))
         #expect(status.phase == "desktop")
         #expect(status.offerId == nil)
-        #expect(status.notes?.count == 1999)
+        #expect((status.notes?.utf16.count ?? 0) <= 2000)
+        #expect(status.notes?.hasSuffix("…") == true)
+    }
+
+    @Test("mac-updates-whole-line-preview: multi-line notes cut cleanly at a line boundary")
+    func wholeLinePhonePreview() {
+        let lines = (1...30).map {
+            "- Item \($0): " + String(repeating: "word ", count: 16).trimmingCharacters(in: .whitespaces)
+        }
+        let full = lines.joined(separator: "\n")
+        #expect(full.utf16.count > 2000)
+        let preview = UpdateSession.phonePreviewNotes(full)
+        #expect(preview != nil)
+        #expect((preview?.utf16.count ?? 0) <= 2000)
+        #expect(preview?.hasSuffix("word") == true)
+        #expect(preview?.hasSuffix("…") == false)
     }
 
     @Test func sparkleCallbacks() async throws {
@@ -434,12 +454,100 @@ import Testing
         let tx = Transaction(old: "1.0.0", target: "1.2.3", shape: "")
         session.begin(tx)
         #expect(session.status.stage == "preparing")
-        #expect(session.status.capabilities == ["check"])
-        session.fail()
+        #expect(session.status.capabilities == ["check", "cancel"])
+        session.fail(reason: "disk_space", requiredBytes: 4_000_000_000)
         #expect(session.status.phase == "failed")
+        #expect(session.status.reason == "disk_space")
+        #expect(session.status.requiredBytes == 4_000_000_000)
+        #expect(session.status.dataState == "untouched")
         #expect(session.status.stage == nil)
         #expect(session.status.progress == nil)
-        #expect(session.status.capabilities == ["check"])
+        #expect(session.status.recoveryOfferId != nil)
+        #expect(session.status.capabilities == ["check", "retry"])
+    }
+
+    @Test("mac-updates-recovery-retry: failed untouched session issues recoveryOfferId and queues silent retry")
+    func recoveryRetryTriggersSilentCheck() throws {
+        let root = try isolated()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = UpdateSession(root: root)
+        let driver = MacUpdates(session: session)
+        driver.automatic = true
+        session.status.target = "1.2.0"
+        session.fail(reason: "download")
+        let recoveryId = try #require(session.status.recoveryOfferId)
+        #expect(session.status.capabilities == ["check", "retry"])
+        try Files.save(
+            Decision(recoveryOfferId: recoveryId, action: .retry, at: Files.now),
+            root.appending(path: "decision-\(recoveryId).json"))
+        var checks = 0
+        driver.tick { checks += 1 }
+        #expect(checks == 1)
+        #expect(session.pendingRetryTarget == "1.2.0")
+        #expect(session.status.recoveryOfferId == nil)
+    }
+
+    @Test("mac-updates-cancel-while-waiting: cancel decision aborts waiting cleanly without marking failed")
+    func cancelWhileWaitingClearsActiveAndReturnsToDesktop() async throws {
+        let root = try isolated()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = UpdateSession(root: root)
+        let driver = MacUpdates(session: session)
+        driver.automatic = true
+        var activeEvents: [Bool] = []
+        session.onActiveChanged = { activeEvents.append($0) }
+        var tx = Transaction(old: "1.0.0", target: "1.2.0", shape: "")
+        tx.phase = .installing
+        let attemptFolder = root.appending(path: tx.id.uuidString)
+        try Files.prepare(attemptFolder)
+        session.begin(tx)
+        driver.readActiveTransaction = { tx }
+        var polls = 0
+        driver.pollDelay = {
+            polls += 1
+            if polls == 1 {
+                let attemptId = try #require(session.status.attemptId)
+                try Files.save(
+                    Decision(attemptId: attemptId, action: .cancel, at: Files.now),
+                    root.appending(path: "decision-cancel-\(attemptId).json"))
+            }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let choice: SPUUserUpdateChoice = await withCheckedContinuation { continuation in
+            driver.showReady { continuation.resume(returning: $0) }
+        }
+        #expect(choice == .skip)
+        #expect(session.status.phase == "desktop")
+        #expect(session.status.deferred == true)
+        #expect(session.status.attemptId == nil)
+        #expect(!session.isActive)
+        #expect(activeEvents == [true, false])
+        #expect(UpdateSession.isUserCancelled(tx, root: root))
+    }
+
+    @Test("mac-updates-busy-timeout: expired canHandOver fails cleanly with busy_timeout and recoveryOfferId")
+    func expiredHandOverFailsWithBusyTimeout() async throws {
+        let root = try isolated()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = UpdateSession(root: root)
+        let driver = MacUpdates(session: session)
+        driver.automatic = true
+        session.status.target = "1.2.0"
+        let expiredSince = Files.now - 3_500_000
+        let tx = Transaction(
+            id: UUID(), old: "1.0.0", target: "1.2.0", shape: "", started: expiredSince,
+            phase: .installing, since: expiredSince)
+        session.begin(tx)
+        driver.readActiveTransaction = { tx }
+        let choice: SPUUserUpdateChoice = await withCheckedContinuation { continuation in
+            driver.showReady { continuation.resume(returning: $0) }
+        }
+        #expect(choice == .skip)
+        #expect(session.status.phase == "failed")
+        #expect(session.status.reason == "busy_timeout")
+        #expect(session.status.dataState == "untouched")
+        #expect(session.status.recoveryOfferId != nil)
+        #expect(session.status.capabilities == ["check", "retry"])
     }
 
     @Test(

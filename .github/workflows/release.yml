@@ -172,10 +172,17 @@ jobs:
           xargs security list-keychains -d user -s "$KEYCHAIN" < "$RUNNER_TEMP/keychains"
           rm -f "$RUNNER_TEMP/id.p12"
 
+      - if: github.event_name == 'push'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: approved-notes
+          path: dist
+
       - name: Build, sign, notarize
         env:
           POSTHOG_PROJECT_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN }}
           LIFE_RELEASES_REPO: ${{ github.repository }}
+          LIFE_RELEASE_NOTES_FILE: dist/approved-notes.md
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -387,11 +394,18 @@ jobs:
           name: windows-t3
           path: embedded-t3-win
 
+      - if: github.event_name == 'push'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: approved-notes
+          path: dist
+
       - name: Build the Windows package
         shell: bash
         env:
           POSTHOG_PROJECT_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN }}
           LIFE_RELEASES_REPO: ${{ github.repository }}
+          LIFE_RELEASE_NOTES_FILE: dist/approved-notes.md
           LIFE_GOOGLE_CLIENT_JSON: ${{ secrets.LIFE_GOOGLE_CLIENT_JSON }}
           LIFE_TELEGRAM_APP_JSON: ${{ secrets.LIFE_TELEGRAM_APP_JSON }}
           LIFE_WINDOWS_LOCAL_SPEECH: "1"

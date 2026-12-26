@@ -44,6 +44,7 @@ import { EMBEDDED_T3_PIN } from "./embedded-t3-pin";
 import { copyGoogleClient } from "./google-client";
 import { buildHelper, writeEntitlements } from "./helper";
 import { smokeProjectTools, stageProjectTools } from "./project-tools";
+import { copyReleaseNotes } from "./release-notes";
 import { writeRollbackShape } from "./rollback-shape";
 import { copyTelegramApp } from "./telegram-app";
 
@@ -322,6 +323,7 @@ const unpackVoiceTools = async (): Promise<void> => {
 const copyResources = async (): Promise<void> => {
   writeRollbackShape(resources);
   await Promise.all([
+    copyReleaseNotes(resources),
     mkdir(join(resources, "embedder"), { recursive: true }),
     mkdir(join(resources, "identity"), { recursive: true }),
     mkdir(join(contents, "Library", "LaunchDaemons"), { recursive: true }),
