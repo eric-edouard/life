@@ -46,7 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -95,6 +95,8 @@ import com.ericedouard.life.cards.partyDisambiguationLine
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
+import com.ericedouard.life.thread.AskField
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.ThreadRequestPresentation
 import com.ericedouard.life.thread.ThreadRequestVerbPill
 import com.ericedouard.life.ui.Brand
@@ -224,14 +226,15 @@ data class VoicesPage(val initialRef: String? = null) : Page {
             ref?.let { target -> voiceAsks.firstOrNull { it.ref == target }?.card }
         }
 
-        var takenOut by remember(currentCard?.ref) { mutableStateOf(TakenOutVoices(ref = currentCard?.ref)) }
-        var clipJumpPage by remember(currentCard?.ref) { mutableIntStateOf(0) }
-        var clipJumpToken by remember(currentCard?.ref) { mutableIntStateOf(0) }
+        val cardStates = remember { mutableStateMapOf<String, VoiceDeckCardState>() }
+        fun stateOf(ref: String): VoiceDeckCardState =
+            cardStates[ref] ?: VoiceDeckCardState(takenOut = TakenOutVoices(ref = ref))
+
+        fun updateState(ref: String, transform: (VoiceDeckCardState) -> VoiceDeckCardState) {
+            cardStates[ref] = transform(stateOf(ref))
+        }
+
         var isPickingPerson by remember(currentCard?.ref) { mutableStateOf(false) }
-        var typedName by remember(currentCard?.ref) { mutableStateOf("") }
-        var tappedOptionId by remember(currentCard?.ref) { mutableStateOf<String?>(null) }
-        var selectedPartyRef by remember(currentCard?.ref) { mutableStateOf<String?>(null) }
-        var confirmedRef by remember(currentCard?.ref) { mutableStateOf<String?>(null) }
 
         DisposableEffect(currentCard?.ref) {
             onDispose {
@@ -253,6 +256,7 @@ data class VoicesPage(val initialRef: String? = null) : Page {
             if (queuedEntry != null) {
                 return card.voicesLeftOut(queuedEntry.request.excludeVoices.orEmpty())
             }
+            val takenOut = stateOf(card.ref).takenOut
             if (takenOut.ref != card.ref) return emptyList()
             return card.voicesLeftOut(takenOut.voices)
         }
@@ -273,8 +277,7 @@ data class VoicesPage(val initialRef: String? = null) : Page {
         ) {
             if (request == null) return
             val expectedConnectorPairing = app.store.api()?.pairingId ?: return
-            tappedOptionId = optionId
-            selectedPartyRef = partyRef
+            updateState(card.ref) { it.copy(tappedOptionId = optionId, selectedPartyRef = partyRef) }
             val job = answers.answer(request, card, drawn = emptySet()) ?: return
             confirmedHoldRef = card.ref
             app.store.scope.launch {
@@ -288,13 +291,12 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                         val recordedWho = who?.takeIf { it.isNotBlank() } ?: "Named"
                         namedVoices.record(card, recordedWho, expectedConnectorPairing)
                         if (wasConfirmed) {
-                            confirmedRef = card.ref
+                            updateState(card.ref) { it.copy(confirmed = true) }
                             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                             delay(CONFIRM_HOLD_MS)
                         }
                     } else {
-                        tappedOptionId = null
-                        selectedPartyRef = null
+                        updateState(card.ref) { it.copy(tappedOptionId = null, selectedPartyRef = null) }
                     }
                 } finally {
                     if (confirmedHoldRef == card.ref) confirmedHoldRef = null
@@ -325,7 +327,7 @@ data class VoicesPage(val initialRef: String? = null) : Page {
         val isCurrentBusy = currentCard != null && (
             (states[currentCard.ref] ?: ActionState.Idle).isRunning ||
                 currentCard.ref in savingRefs ||
-                confirmedRef == currentCard.ref
+                stateOf(currentCard.ref).confirmed
             )
 
         PageFrame(
@@ -350,18 +352,23 @@ data class VoicesPage(val initialRef: String? = null) : Page {
             },
             field = if (canTypeVoiceName) {
                 {
-                    VoiceNameBottomBar(
-                        value = typedName,
-                        onValueChange = { typedName = it },
-                        enabled = !isCurrentBusy,
-                        onSubmit = {
-                            val active = currentCard ?: return@VoiceNameBottomBar
-                            if (submitTypedVoiceName(active, typedName)) {
-                                app.store.playback.stop()
-                                typedName = ""
-                            }
-                        },
-                    )
+                    val active = currentCard
+                    if (active != null) {
+                        AskField(
+                            app = app,
+                            from = AskedFrom(open = active.ref),
+                            prompt = "Say who it is",
+                            isSendBlocked = isCurrentBusy,
+                            onOverrideSend = { rawWords ->
+                                if (submitTypedVoiceName(active, rawWords)) {
+                                    app.store.playback.stop()
+                                    true
+                                } else {
+                                    false
+                                }
+                            },
+                        )
+                    }
                 }
             } else {
                 null
@@ -384,6 +391,7 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                     if (card == null) {
                         AllVoicesNamedView(onBackToChat = app.pages::back)
                     } else {
+                        val cardState = stateOf(card.ref)
                         val action = states[card.ref] ?: ActionState.Idle
                         val peopleDirectory = app.people.directory.orEmpty()
                         val isQueuedHere = isQueued(card.ref)
@@ -400,8 +408,8 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                                     }
                             }
                         val isRunning = action.isRunning || card.ref in savingRefs
-                        val isConfirmedHere = confirmedRef == card.ref ||
-                            (tappedOptionId != null && action.isConfirmed(isSend = false) &&
+                        val isConfirmedHere = cardState.confirmed ||
+                            (cardState.tappedOptionId != null && action.isConfirmed(isSend = false) &&
                                 answers.answerGiven(card.ref)?.isUndo != true)
                         val out = leftOutOf(card)
 
@@ -409,8 +417,8 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                             app = app,
                             card = card,
                             leftOut = out,
-                            clipJumpPage = clipJumpPage,
-                            clipJumpToken = clipJumpToken,
+                            clipJumpPage = cardState.clipJumpPage,
+                            clipJumpToken = cardState.clipJumpToken,
                             clock = clock,
                             now = now,
                             action = action,
@@ -418,8 +426,8 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                             queuedLabel = queuedLabel,
                             isRunning = isRunning,
                             isConfirmed = isConfirmedHere,
-                            tappedOptionId = tappedOptionId,
-                            selectedPartyRef = selectedPartyRef,
+                            tappedOptionId = cardState.tappedOptionId,
+                            selectedPartyRef = cardState.selectedPartyRef,
                             onStartNaming = {
                                 app.store.playback.stop()
                                 isPickingPerson = true
@@ -427,23 +435,31 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                             onTakeOut = { moment ->
                                 takeOutVoiceMoment(card, moment, out)?.let { (nextTaken, nextIndex) ->
                                     haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                    takenOut = nextTaken
-                                    clipJumpPage = nextIndex
-                                    clipJumpToken += 1
+                                    updateState(card.ref) {
+                                        it.copy(
+                                            takenOut = nextTaken,
+                                            clipJumpPage = nextIndex,
+                                            clipJumpToken = it.clipJumpToken + 1,
+                                        )
+                                    }
                                 }
                             },
                             onPutBack = {
                                 putBackLastVoiceMoment(card, out)?.let { (nextTaken, restoredIndex) ->
                                     haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                    takenOut = nextTaken
-                                    clipJumpPage = restoredIndex
-                                    clipJumpToken += 1
+                                    updateState(card.ref) {
+                                        it.copy(
+                                            takenOut = nextTaken,
+                                            clipJumpPage = restoredIndex,
+                                            clipJumpToken = it.clipJumpToken + 1,
+                                        )
+                                    }
                                 }
                             },
                             onCancelQueued = {
-                                tappedOptionId = null
-                                selectedPartyRef = null
-                                confirmedRef = null
+                                updateState(card.ref) {
+                                    it.copy(tappedOptionId = null, selectedPartyRef = null, confirmed = false)
+                                }
                                 answers.cancelQueued(card.ref)
                                 namedVoices.forget(card.ref)
                             },
@@ -1131,66 +1147,14 @@ private fun VoiceAnswerPill(
     }
 }
 
-@Composable
-private fun VoiceNameBottomBar(
-    value: String,
-    onValueChange: (String) -> Unit,
-    enabled: Boolean,
-    onSubmit: () -> Unit,
-) {
-    val brand = Brand.current
-    val canSend = enabled && value.isNotBlank()
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(brand.card)
-            .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            Modifier
-                .weight(1f)
-                .heightIn(min = 36.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (value.isEmpty()) {
-                BasicText("Say who it is", style = body(brand.muted))
-            }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                enabled = enabled,
-                singleLine = true,
-                textStyle = body(brand.ink),
-                cursorBrush = SolidColor(brand.ink),
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Words,
-                    imeAction = ImeAction.Send,
-                ),
-                keyboardActions = KeyboardActions(onSend = { if (canSend) onSubmit() }),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Box(
-            Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(if (canSend) brand.ink else brand.tint)
-                .clickable(enabled = canSend, role = Role.Button, onClick = onSubmit),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_send),
-                contentDescription = "Name voice",
-                modifier = Modifier.size(16.dp),
-                tint = if (canSend) brand.page else brand.muted,
-            )
-        }
-    }
-}
+private data class VoiceDeckCardState(
+    val takenOut: TakenOutVoices = TakenOutVoices(),
+    val clipJumpPage: Int = 0,
+    val clipJumpToken: Int = 0,
+    val tappedOptionId: String? = null,
+    val selectedPartyRef: String? = null,
+    val confirmed: Boolean = false,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

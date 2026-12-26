@@ -66,6 +66,7 @@ fun AskField(
     matter: String? = null,
     isSendBlocked: Boolean = false,
     sent: () -> Unit = {},
+    onOverrideSend: ((String) -> Boolean)? = null,
 ) {
     val brand = Brand.current
     val haptics = LocalHapticFeedback.current
@@ -79,7 +80,7 @@ fun AskField(
     val replying = thread.replyingTo.takeIf { isThreads && answering == null }
     val offered = if (isThreads && replying == null && answering == null) Composer.offered(thread.offeredSuggestion, words) else null
     val effectivePrompt = if (answering != null) "Your answer" else prompt
-    val shownPrompt = if (isLargeText && answering == null) "Ask Life…" else effectivePrompt
+    val shownPrompt = if (onOverrideSend == null && isLargeText && answering == null) "Ask Life…" else effectivePrompt
     val owner = when {
         matter != null -> ComposerOwner.Matter(matter, resolved = !isSendBlocked)
         from.open != null && listOf("person:", "project:", "area:").any(from.open::startsWith) ->
@@ -97,6 +98,16 @@ fun AskField(
     }
 
     fun sendNow() {
+        val override = onOverrideSend
+        if (override != null) {
+            if (isSendBlocked) return
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            if (override(draft.text.toString())) {
+                app.sent(draft)
+                sent()
+            }
+            return
+        }
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         val target = thread.answeringQuestion.takeIf { isThreads && attached.isEmpty() }
         if (target != null && thread.answerQuestion(target.question, target.entry, draft.text.toString())) {
@@ -127,7 +138,9 @@ fun AskField(
     }
     // He began to write: Life warms up. Sending never waits for it.
     val isWriting = isFocused && words.isNotEmpty()
-    LaunchedEffect(isWriting) { if (isWriting && !thread.isWorking) thread.keepWarm() }
+    LaunchedEffect(isWriting, onOverrideSend) {
+        if (onOverrideSend == null && isWriting && !thread.isWorking) thread.keepWarm()
+    }
 
     val sizeMod = if (isReducedMotion) Modifier else Modifier.animateContentSize()
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).then(sizeMod)) {
@@ -151,13 +164,15 @@ fun AskField(
             DictationStatusBar(dictation)
             AttachmentTray(app.tray, subject)
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
-                AttachKey(
-                    subject = subject,
-                    canCaptureScreen = app.store.settingsModel.view?.setting("phone.composerScreenCapture")?.value?.isOn == true,
-                    onAttach = app::attach,
-                    onToast = app.toasts::say,
-                )
-                Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
+                if (onOverrideSend == null) {
+                    AttachKey(
+                        subject = subject,
+                        canCaptureScreen = app.store.settingsModel.view?.setting("phone.composerScreenCapture")?.value?.isOn == true,
+                        onAttach = app::attach,
+                        onToast = app.toasts::say,
+                    )
+                }
+                Box(Modifier.weight(1f).padding(start = if (onOverrideSend != null) 14.dp else 0.dp, top = 14.dp, bottom = 14.dp)) {
                     if (words.isEmpty()) BasicText(shownPrompt, style = body(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     BasicTextField(
                         draft, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = shownPrompt },
@@ -166,14 +181,19 @@ fun AskField(
                     )
                 }
                 DictationMicKey(dictation)
-                if (thread.canStop) FieldKey(R.drawable.ic_stop, "Stop") {
+                if (onOverrideSend == null && thread.canStop) FieldKey(R.drawable.ic_stop, "Stop") {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     thread.stop()
+                }
+                val canSend = if (onOverrideSend != null) {
+                    !isSendBlocked && !isWritingDictation && (isDictating || words.isNotBlank())
+                } else {
+                    !isSendBlocked && !isWritingDictation && (isDictating || ((words.isNotBlank() || attached.isNotEmpty()) && attached.all { it.sent != null }))
                 }
                 FieldKey(
                     R.drawable.ic_send,
                     "Send",
-                    isOn = !isSendBlocked && !isWritingDictation && (isDictating || ((words.isNotBlank() || attached.isNotEmpty()) && attached.all { it.sent != null })),
+                    isOn = canSend,
                 ) {
                     if (isDictating) {
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
