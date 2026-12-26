@@ -52,13 +52,10 @@ struct ComputerScreenStep: View {
                 .padding(.top, Brand.Spacing.leadLift)
         }
         Part(at: 3) {
-            switch setup.refusedPart {
-            case .screen: asked("Turn on Life in the list", "Then choose Quit & Reopen. You come back right here.")
-            case .microphone:
-                asked("The microphone is off for Life", "Only the other side of a call is remembered", .microphone)
-            case .control:
-                asked("Control is off for Life", "Your phone shows your screen, but can’t click or type", .control)
-            case nil: PrivacyLine(words.privacy)
+            if let missing = setup.missingScreenPermission {
+                missingPermissionRow(missing)
+            } else {
+                PrivacyLine(words.privacy)
             }
         }
     }
@@ -88,24 +85,22 @@ struct ComputerScreenStep: View {
         Task { await setup.answerScreen() }
     }
 
-    /// What macOS keeps from Life, as its own list draws it, and what that costs. The screen's way back is in the foot,
-    /// where nothing else goes on without it.
-    private func asked(_ title: String, _ line: String, _ again: ScreenPart? = nil) -> some View {
+    /// From Settings, a missing permission links straight to its row on the unified Permissions page.
+    private func missingPermissionRow(_ missing: PermissionID) -> some View {
         HStack(spacing: Brand.Spacing.m) {
-            Image(nsImage: Brand.lifeL).resizable().scaledToFit()
-                .foregroundStyle(Brand.on)
-                .padding(Brand.Spacing.s)
-                .frame(width: Brand.Size.integrationIcon, height: Brand.Size.integrationIcon)
-                .background(Brand.fg, in: RoundedRectangle(cornerRadius: Brand.Radius.compact))
-                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Brand.Spacing.optical) {
-                Text(title).font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
-                Text(line).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+                Text("\(missing.title(macOSMajor: setup.macOSMajorVersion)) is off")
+                    .font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
+                Text(missing.deniedLine)
+                    .font(Brand.sans(Brand.TextSize.line))
+                    .foregroundStyle(Brand.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: Brand.Spacing.s)
-            if let again { Chip(words: "Open again", small: true) { Task { await setup.ask(again) } } }
+            Chip(words: "Open Permissions", small: true) {
+                setup.openPermissions(row: missing)
+            }
         }
         .padding(.vertical, Brand.Spacing.m)
         .padding(.horizontal, Brand.Spacing.l)

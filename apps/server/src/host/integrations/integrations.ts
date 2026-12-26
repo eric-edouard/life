@@ -339,7 +339,7 @@ const sourceFactsOf = (
     storeAbsent: r.storeAbsent?.get(d.name) === true,
     storeFailing:
       failing &&
-      (hasOwnArchive
+      (hasOwnArchive || d.bridge !== undefined
         ? archiveError
         : String(failing.error ?? "its copy fails")),
   };

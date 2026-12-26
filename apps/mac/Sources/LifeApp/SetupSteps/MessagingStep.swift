@@ -48,7 +48,8 @@ private struct MessagingRows: View {
                     MessagesAutomationTile(
                         automation: setup.automation, acts: setup.catalog?.automationActs ?? [],
                         check: { checkAutomation() },
-                        turnOff: { turnAutomationOff() }
+                        turnOff: { turnAutomationOff() },
+                        openPermissions: { row in setup.openPermissions(row: row) }
                     )
                     .task { await setup.readAutomation() }
                 }

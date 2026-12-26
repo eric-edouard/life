@@ -96,4 +96,21 @@ enum Keychain {
             }
             .filter { !$0.isEmpty }
     }
+
+    /// Backfills the local `backup.key` into iCloud Keychain (`life.backup-key`) during macOS `prepareMove()`
+    /// if missing, so the receiving Mac can unlock the backup via Touch ID / iCloud Keychain.
+    @discardableResult
+    static func backfillSyncedBackupKey(
+        stateDir: URL? = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+            .first?.appendingPathComponent("Life"),
+        place: String = "Life backup"
+    ) -> Bool {
+        guard let keyURL = stateDir?.appendingPathComponent("backup.key"),
+            let raw = try? String(contentsOf: keyURL, encoding: .utf8)
+        else { return false }
+        let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return false }
+        if readSyncedBackupKeys().contains(key) { return true }
+        return saveSyncedBackupKey(key, place: place)
+    }
 }

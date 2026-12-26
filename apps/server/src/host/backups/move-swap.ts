@@ -157,6 +157,10 @@ function cleanVoiceEntries(dir: string): void {
   }
 }
 
+function hasVoiceEntries(dir: string): boolean {
+  return VOICE_FILES_TO_SWAP.some((name) => existsSync(join(dir, name)));
+}
+
 function restoreSingleTarget(
   asidePath: string,
   childName: string,
@@ -174,6 +178,8 @@ function restoreSingleTarget(
 
 export interface MoveSwapHandle {
   dispose: () => Promise<void>;
+  /** Records that `voice-server import` succeeded over a verified empty/bootstrap fresh destination. */
+  markVoiceImported: () => void;
   parkVoice: (voiceSupportDir: string) => Promise<void>;
   rollback: () => void;
 }
@@ -195,14 +201,29 @@ export async function beginMoveSwap(
   if (!parked) {
     const hadArchive = !isEmpty(install.archive);
     const hadData = !isEmpty(install.data);
+    let hadPreexistingVoice = false;
+    let voiceImportSucceeded = false;
     return {
       dispose: () => Promise.resolve(),
+      markVoiceImported: () => {
+        voiceImportSucceeded = true;
+      },
       parkVoice: (supportDir: string) => {
+        // Fresh install: keep preexisting Voice files IN PLACE so `voice-server import --replace-bootstrap`
+        // inspects the real destination DB via `assertEmptyArchive` without `apps/server` touching SQLite.
         voiceSupportDir = supportDir;
+        hadPreexistingVoice = hasVoiceEntries(supportDir);
         return Promise.resolve();
       },
       rollback: () => {
-        if (voiceSupportDir !== undefined && existsSync(voiceSupportDir)) {
+        // Never delete preexisting Voice files on a failed import; only clean newly written Voice entries
+        // when `import` actually succeeded over a verified empty/bootstrap destination (e.g. post-import commit failure)
+        // or when no Voice files existed beforehand.
+        if (
+          voiceSupportDir !== undefined &&
+          existsSync(voiceSupportDir) &&
+          (voiceImportSucceeded || !hadPreexistingVoice)
+        ) {
           cleanVoiceEntries(voiceSupportDir);
         }
         cleanNonPreservedState(install.state, preserved);
@@ -279,6 +300,7 @@ export async function beginMoveSwap(
 
   return {
     dispose,
+    markVoiceImported: () => undefined,
     parkVoice: async (supportDir: string) => {
       if (!existsSync(supportDir)) {
         return;

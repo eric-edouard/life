@@ -1,4 +1,7 @@
 import AppKit
+@preconcurrency import ApplicationServices
+import CoreGraphics
+import Darwin
 import LifeAppCore
 import LifeAppWire
 import Observation
@@ -44,14 +47,15 @@ enum SetupWindow {
 
     /// Setup, at the step he last reached or at `step`'s id (the menu's pairing step), and reading again while it is open.
     @MainActor
-    static func show(supervisor: Supervisor, step: String? = nil) {
-        show(supervisor: supervisor, step: step, host: nil)
+    static func show(supervisor: Supervisor, step: String? = nil, permissionRow: String? = nil) {
+        show(supervisor: supervisor, step: step, permissionRow: permissionRow, host: nil)
     }
 
     @MainActor
     internal static func show(
         supervisor: Supervisor,
         step: String?,
+        permissionRow: String? = nil,
         host: SetupHost?,
         gateway: (@MainActor @Sendable () -> (any WebAddressGateway)?)? = nil
     ) {
@@ -62,17 +66,21 @@ enum SetupWindow {
         isOpen = true
         let setup: Setup
         if let kept = self.setup {
-            kept.openPage(step)
+            kept.openPage(step, permissionRow: permissionRow)
             setup = kept
         } else {
             setup = Setup(
-                supervisor: supervisor, host: host ?? .mac(supervisor: supervisor), gateway: gateway, pageID: step)
+                supervisor: supervisor, host: host ?? .mac(supervisor: supervisor), gateway: gateway, pageID: step,
+                permissionRow: permissionRow)
             setup.onEnd = { ended($0, supervisor: supervisor) }
             setup.onBackupKey = {
                 if let key = setup.backupKey {
                     Keychain.saveSyncedBackupKey(key, place: setup.folder?.name ?? "Backup")
                 }
                 if !isOpen { showUnsavedKey(supervisor: supervisor) }
+            }
+            setup.onPrepareMove = {
+                Keychain.backfillSyncedBackupKey()
             }
             self.setup = setup
             if step == nil { setup.openPage(nil) }
@@ -207,10 +215,135 @@ extension SetupHost {
                 }
                 return unlockDaemonStatusOf(service.status)
             },
-            openLoginItems: { SMAppService.openSystemSettingsLoginItems() })
+            openLoginItems: { SMAppService.openSystemSettingsLoginItems() },
+            readPermissions: { await readMacPermissions() },
+            askPermission: { id, state in await askMacPermission(id, currentState: state) },
+            reopenApp: { relaunchLifeApp() })
     }
 
     private static let unlockDaemonPlist = "com.ericedouard.life.unlock.plist"
+
+    /// Reads all ten macOS permissions directly from Life.app's own runtime (works before `init`, never SSH).
+    @MainActor
+    private static func readMacPermissions() async -> PermissionsSnapshot {
+        var states: [PermissionID: PermissionState] = [:]
+
+        // 1. Full Disk Access: direct TCC.db readability check in Life.app's own process.
+        let fd = Darwin.open("/Library/Application Support/com.apple.TCC/TCC.db", O_RDONLY)
+        if fd >= 0 {
+            Darwin.close(fd)
+            states[.fullDiskAccess] = .on
+        } else {
+            states[.fullDiskAccess] = .off
+        }
+
+        // 2. Screen & System Audio Recording
+        states[.screenRecording] = CGPreflightScreenCaptureAccess() ? .on : .off
+
+        // 3. Accessibility / Device Control and Data Access
+        states[.accessibility] = AXIsProcessTrusted() ? .on : .off
+
+        // 4. Login Items (main app only; unlock helper asks on its own page)
+        states[.loginItems] = SMAppService.mainApp.status == .enabled ? .on : .off
+
+        // 5-10. Six quick permissions via bundled `life-eventkit` (inherits Life.app's responsible app TCC identity).
+        let eventKitURL = Bundle.main.bundleURL.appending(path: "Contents/Helpers/life-eventkit")
+        if FileManager.default.isExecutableFile(atPath: eventKitURL.path) {
+            let ran = await Helper.run(
+                executable: eventKitURL, ["access", "status"], environment: Helper.toolEnvironment)
+            if ran.code == 0,
+                let raw = try? JSONSerialization.jsonObject(with: Data(ran.out.utf8)) as? [String: String]
+            {
+                for id in PermissionID.quick {
+                    states[id] = PermissionState.fromEventKit(raw[id.rawValue])
+                }
+            } else {
+                for id in PermissionID.quick { states[id] = .fail }
+            }
+        } else {
+            for id in PermissionID.quick { states[id] = .fail }
+        }
+
+        // Confirm remctl's separate signed host access when installed so Reminders never lies green.
+        if states[.reminders] == .on {
+            let remctlURL = FileManager.default.homeDirectoryForCurrentUser.appending(path: "bin/remctl")
+            if FileManager.default.isExecutableFile(atPath: remctlURL.path) {
+                var env = Helper.toolEnvironment
+                env["NO_COLOR"] = "1"
+                env["REMCTL_SKIP_ONBOARD"] = "1"
+                let check = await Helper.run(executable: remctlURL, ["lists", "--json"], environment: env)
+                if check.code != 0 {
+                    let lower = check.err.lowercased()
+                    states[.reminders] =
+                        (lower.contains("denied") || lower.contains("not authorized")
+                            || lower.contains("permission") || lower.contains("tcc")) ? .denied : .fail
+                }
+            }
+        }
+
+        // Check whether Apple Mail's local store exists when Full Disk Access is on (not a permission gap).
+        var mailNeverOpened = false
+        if states[.fullDiskAccess] == .on {
+            let mailDir = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Mail")
+            mailNeverOpened = !FileManager.default.fileExists(atPath: mailDir.path)
+        }
+
+        let sessionDict = CGSessionCopyCurrentDictionary() as? [String: Any]
+        let isLocked = (sessionDict?["CGSSessionScreenIsLocked"] as? Bool) == true
+
+        return PermissionsSnapshot(states: states, isMacLocked: isLocked, mailNeverOpened: mailNeverOpened)
+    }
+
+    /// Prompts for or opens System Settings for a single permission row from Life.app's own runtime.
+    @MainActor
+    private static func askMacPermission(_ id: PermissionID, currentState: PermissionState) async {
+        switch id {
+        case .fullDiskAccess:
+            if let url = id.settingsPaneURL { Browser.open(url) }
+        case .screenRecording:
+            _ = CGRequestScreenCaptureAccess()
+            if let url = id.settingsPaneURL { Browser.open(url) }
+        case .accessibility:
+            let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+            _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+            if let url = id.settingsPaneURL { Browser.open(url) }
+        case .loginItems:
+            if SMAppService.mainApp.status == .notRegistered {
+                try? SMAppService.mainApp.register()
+            }
+            SMAppService.openSystemSettingsLoginItems()
+        case .contacts, .calendars, .reminders, .photos, .microphone, .messages:
+            if currentState == .denied {
+                if let url = id.settingsPaneURL { Browser.open(url) }
+                return
+            }
+            let eventKitURL = Bundle.main.bundleURL.appending(path: "Contents/Helpers/life-eventkit")
+            guard FileManager.default.isExecutableFile(atPath: eventKitURL.path) else {
+                if let url = id.settingsPaneURL { Browser.open(url) }
+                return
+            }
+            _ = await Helper.run(
+                executable: eventKitURL, ["access", "ask", "--of=\(id.rawValue)"], environment: Helper.toolEnvironment)
+        }
+    }
+
+    @MainActor
+    private static func relaunchLifeApp() {
+        RunningLife.beginRelaunch()
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, error in
+            Task { @MainActor in
+                if let error {
+                    RunningLife.cancelRelaunch()
+                    Logger(subsystem: "app.life.mac", category: "setup")
+                        .error("Could not reopen Life: \(error.localizedDescription, privacy: .public)")
+                    return
+                }
+                NSApp.terminate(nil)
+            }
+        }
+    }
 
     private static func unlockDaemonStatusOf(_ status: SMAppService.Status) -> UnlockDaemonStatus {
         switch status {

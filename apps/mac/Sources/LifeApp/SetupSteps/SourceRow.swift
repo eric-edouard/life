@@ -35,7 +35,7 @@ struct SourceRow: View {
                     HStack(alignment: .top, spacing: Brand.Spacing.row) {
                         Text(told).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                         if integration.requiresFullDiskAccess {
-                            Chip(words: "Open System Settings", small: true) { fix?() }
+                            Chip(words: "Open Permissions", small: true) { fix?() }
                         }
                     }
                 } else {

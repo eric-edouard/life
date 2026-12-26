@@ -48,13 +48,21 @@ export async function describePhotos(
   const count = (outcome: PhotoDescriptionRow["outcome"]) =>
     rows.filter((r) => r.outcome === outcome).length;
   try {
-    const images = new Map<string, string>();
+    const images = new Map<
+      string,
+      { cloudGuid?: string; fingerprint?: string; image: string }
+    >();
     for (const w of waiting) {
+      const identity = {
+        ...(w.cloudGuid !== undefined ? { cloudGuid: w.cloudGuid } : {}),
+        ...(w.fingerprint !== undefined ? { fingerprint: w.fingerprint } : {}),
+      };
       const image = await readPhotoImage(w, join(tmp, `${w.uuid}.jpg`));
       if (image) {
-        images.set(w.uuid, image);
+        images.set(w.uuid, { ...identity, image });
       } else {
         rows.push({
+          ...identity,
           model: DESCRIBER_MODEL,
           outcome: "no-image",
           uuid: w.uuid,
@@ -65,18 +73,24 @@ export async function describePhotos(
       const prompt = promptText(photos.descriptionPrompt).trim();
       const describer = await start();
       try {
-        for (const [uuid, image] of images) {
+        for (const [uuid, { cloudGuid, fingerprint, image }] of images) {
+          const identity = {
+            ...(cloudGuid !== undefined ? { cloudGuid } : {}),
+            ...(fingerprint !== undefined ? { fingerprint } : {}),
+          };
           rows.push(
             await describer
               .describe(await Bun.file(image).bytes(), prompt)
               .then(
                 (text): PhotoDescriptionRow => ({
+                  ...identity,
                   model: DESCRIBER_MODEL,
                   outcome: "described",
                   text,
                   uuid,
                 }),
                 (e: unknown): PhotoDescriptionRow => ({
+                  ...identity,
                   error: (e instanceof Error ? e.message : String(e)).slice(
                     0,
                     ERROR_MAX

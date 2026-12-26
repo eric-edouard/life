@@ -7465,7 +7465,7 @@
       "count": 6
     },
     "typescript/strict-boolean-expressions": {
-      "count": 4
+      "count": 3
     }
   },
   "apps/server/src/sources/archive/archived.ts": {

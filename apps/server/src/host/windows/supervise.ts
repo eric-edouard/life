@@ -699,6 +699,7 @@ export async function superviseCommand(): Promise<number> {
   let reconcileOnMutate = () => undefined;
   let isSetupAdmitted = () => false;
   let retryPart = (_part: string): Promise<boolean> => Promise.resolve(false);
+  let aroundMoveTask = <T>(task: () => Promise<T>): Promise<T> => task();
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
   let page: ReturnType<typeof serveSetup> | undefined;
   try {
@@ -707,7 +708,9 @@ export async function superviseCommand(): Promise<number> {
       () => reconcileOnMutate(),
       reporter,
       () => isSetupAdmitted(),
-      { retry: (part) => retryPart(part) }
+      { retry: (part) => retryPart(part) },
+      undefined,
+      (task) => aroundMoveTask(task)
     );
     writeFileSync(SETUP_PAGE_FILE, page.url);
     reached("page_served");
@@ -811,6 +814,7 @@ export async function superviseCommand(): Promise<number> {
   };
   isSetupAdmitted = () => supervisor.isAdmitted();
   retryPart = supervisor.retry;
+  aroundMoveTask = supervisor.whileAllStopped;
 
   const tray = Bun.spawn(
     [

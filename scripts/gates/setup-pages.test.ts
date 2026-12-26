@@ -51,7 +51,7 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
   const firstRun: readonly string[] = SETUP_CATALOG.firstRunPages;
   expect(firstRun).toStrictEqual([
     "computer",
-    "full_disk_access",
+    "permissions",
     "computer_screen",
     "unlock",
     "you",

@@ -29,12 +29,6 @@ struct SourcesStep: View {
                     GroupHeading(words: "One permission opens these", note: "Full Disk Access, in System Settings")
                 }
                 Part(at: 3) {
-                    if !setup.fullDiskAccess {
-                        DiskAccessHelp(setup: setup)
-                            .disabled(setup.sourceProgress != nil)
-                            .opacity(
-                                setup.sourceProgress != nil ? Brand.Opacity.disabled : Brand.Opacity.opaque)
-                    }
                     rows(setup.permissionSources)
                 }
                 if !setup.otherSources.isEmpty {
@@ -109,29 +103,6 @@ struct SourcesStep: View {
                 Field(label: "Google email address", text: $setup.googleEmail)
                     .disabled(setup.sourceProgress != nil)
                 Lead(Setup.googleUnverifiedNote)
-            }
-        }
-    }
-}
-
-/// Finder reveals the installed app so it can be dragged onto the permission list.
-struct DiskAccessHelp: View {
-    let setup: Setup
-    var showOpenButton = true
-
-    var body: some View {
-        Tile {
-            Sentence("To read local apps, turn on Life in Full Disk Access. Life only reads the sources you choose.")
-            Sentence(
-                "If Life isn’t listed, click + and choose Life in Applications, or drag Life from Finder. Choose Quit & Reopen to return here."
-            )
-            HStack(spacing: Brand.Spacing.s) {
-                if showOpenButton {
-                    Chip(words: "Open Full Disk Access") { setup.openFullDiskAccess() }
-                }
-                Chip(words: "Show Life in Finder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
-                }
             }
         }
     }

@@ -98,6 +98,7 @@ public final class Supervisor {
     private var refreshTask: Task<Void, Never>?
     private var refreshWaiters: [CheckedContinuation<Void, Never>] = []
     private var isStopped = false
+    private var isMovePaused = false
     private var admitted = false
     private var generation = 0
     private var integrationRead = 0
@@ -211,7 +212,7 @@ public final class Supervisor {
     }
 
     public func refresh() async {
-        guard !isStopped, !isAsleep else { return }
+        guard !isStopped, !isAsleep, !isMovePaused else { return }
         if isReading {
             hasPendingRefresh = true
             await withCheckedContinuation { continuation in
@@ -227,7 +228,7 @@ public final class Supervisor {
             refreshTask = task
             await task.value
             guard refreshTask == task else { return }
-            if hasPendingRefresh, !isStopped, !isAsleep { continue }
+            if hasPendingRefresh, !isStopped, !isAsleep, !isMovePaused { continue }
             refreshTask = nil
             isReading = false
             resumeRefreshWaiters()
@@ -252,7 +253,7 @@ public final class Supervisor {
     private func runRefreshLoop() async {
         while true {
             hasPendingRefresh = false
-            guard !Task.isCancelled, !isStopped, !isAsleep else { return }
+            guard !Task.isCancelled, !isStopped, !isAsleep, !isMovePaused else { return }
             let current = generation
             if !admitted {
                 if startGatewayBeforeAdmission {
@@ -298,14 +299,15 @@ public final class Supervisor {
                 }
                 if first || previous?.updateChecks != loaded.updateChecks { onUpdateChecks?(loaded.updateChecks) }
                 let changed = startHelpers(previous: previous)
-                if first || changed || previous?.settingsFingerprint != loaded.settingsFingerprint
+                let moveParkedChanged = (previous?.moveParked ?? false) != (loaded.moveParked ?? false)
+                if first || changed || moveParkedChanged || previous?.settingsFingerprint != loaded.settingsFingerprint
                     || (isVoiceStale && voiceRefresh == nil)
                 {
                     startVoiceRefresh()
                 }
                 if first { let hook = onFirstInfo; onFirstInfo = nil; hook?(loaded) }
                 readRetrySeconds = 1
-                scheduleRecovery(after: 60)
+                scheduleRecovery(after: loaded.moveParked == true ? 10 : 60)
             case .failure(let failure):
                 helperFailure = failure
                 UsageReporter.shared.recordNetworkState("host_unreachable")
@@ -498,6 +500,23 @@ public final class Supervisor {
         report(HelperRead.failure(code: code), for: operation)
     }
 
+    /// Stops supervised helpers and pauses refresh/voice restarts while `move prepare` or `move restore` runs.
+    public func pauseForMove() {
+        isMovePaused = true
+        generation += 1
+        cancelInFlightRefresh()
+        recovery?.cancel(); recovery = nil
+        voiceRefresh?.cancel(); voiceRefresh = nil
+        timer?.invalidate(); timer = nil
+        for name in Array(commands.keys) { endCommand(name) }
+    }
+
+    /// Re-enables refresh after `move prepare` or `move restore` finishes and reconciles current host state.
+    public func resumeFromMove() async {
+        isMovePaused = false
+        await refresh()
+    }
+
     public func start() async {
         isStopped = false
         recordHeartbeat()
@@ -543,7 +562,7 @@ public final class Supervisor {
             }
             if commands[name]?.process == nil && commands[name]?.retry == nil { keep(args) }
         }
-        if !info.started {
+        if !info.started || info.moveParked == true {
             timer?.invalidate(); timer = nil
         } else if timer == nil {
             tickIfDue()

@@ -1,8 +1,9 @@
 import { dlopen, FFIType } from "bun:ffi";
-import { existsSync, readlinkSync } from "node:fs";
+import { existsSync, readFileSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
+import { clock } from "./clock";
 import { appMachineDir } from "./helper-environment";
 import {
   LIFE_CODE_DIR,
@@ -145,6 +146,59 @@ export const MACHINE_DIR = (() => {
 
 /** Local parked-for-move marker (`host/backups/move-lease.ts` writes it; supervisors and voice stop while present). */
 export const MOVE_PARKED_FILE = join(MACHINE_DIR, "move-parked.json");
+
+const MOVE_GATE_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+const MOVE_GATE_MAX_PID = 2_147_483_647;
+
+/** Whether a transient `move-preparing.json` or `move-restoring.json` gate is held by a live PID within its max age. */
+export function isMoveSuppressedOnDisk(machineDir = MACHINE_DIR): boolean {
+  for (const kind of ["preparing", "restoring"] as const) {
+    const file = join(machineDir, `move-${kind}.json`);
+    if (!existsSync(file)) {
+      continue;
+    }
+    try {
+      const raw: unknown = JSON.parse(readFileSync(file, "utf8"));
+      if (typeof raw !== "object" || raw === null) {
+        continue;
+      }
+      const pid = "pid" in raw ? raw.pid : undefined;
+      const startedAt = "startedAt" in raw ? raw.startedAt : undefined;
+      if (
+        typeof pid !== "number" ||
+        !Number.isSafeInteger(pid) ||
+        pid <= 0 ||
+        pid > MOVE_GATE_MAX_PID ||
+        typeof startedAt !== "string"
+      ) {
+        continue;
+      }
+      const startedMs = Date.parse(startedAt);
+      if (
+        !Number.isFinite(startedMs) ||
+        clock().getTime() - startedMs > MOVE_GATE_MAX_AGE_MS
+      ) {
+        continue;
+      }
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch (error) {
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === "EPERM"
+        ) {
+          return true;
+        }
+      }
+    } catch {
+      // Corrupt or concurrently removed gate file: ignore cleanly.
+    }
+  }
+  return false;
+}
 
 // A frozen or replayed clock (`clock.ts`, which imports only node's own, so pi's extension can load it) is a second Life's alone.
 for (const clockSet of ["LIFE_NOW", "LIFE_REPLAY_CLOCK"]) {

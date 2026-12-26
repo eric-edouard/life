@@ -33,12 +33,20 @@ const SETUP_LINK = "life-setup";
  * How a setup page opens (pure): in the Life.app this helper runs from, never whichever copy macOS picks for the link;
  * outside the app, by the link alone.
  */
-export const openSetupOf = (page: string, helper: string | undefined) => {
+export const openSetupOf = (
+  page: string,
+  helper: string | undefined,
+  row?: string
+) => {
   const app = helper?.match(/^(?<app>.+\.app)\/Contents\//u)?.groups?.["app"];
+  const query =
+    row !== undefined && row.length > 0
+      ? `?row=${encodeURIComponent(row)}`
+      : "";
   return [
     "open",
     ...(app === undefined ? [] : ["-a", app]),
-    `${SETUP_LINK}://${page}`,
+    `${SETUP_LINK}://${page}${query}`,
   ];
 };
 
@@ -148,11 +156,10 @@ export const MAC_HOST: HostPlatform = {
   launchd: MAC_JOBS,
   localVoiceLaunch: (make) => make(),
   openInBrowser: openInBrowserOnMac,
-  openSetup: async (step, access) => {
+  openSetup: async (step) => {
     if (step.permission) {
-      await showAccessStepOnMac(
-        step.permission,
-        access?.statuses[step.permission] ?? "missing"
+      await execOk(
+        openSetupOf("permissions", permissionsHelperPath(), step.permission)
       );
       return;
     }
@@ -281,6 +288,7 @@ export const MAC_HOST: HostPlatform = {
       : []),
     ...(host.agentService ? ([["agent-service"]] satisfies LifeCommand[]) : []),
   ],
+  bunExecutable: "bun",
   lifeExecutable: "life",
   windows: false,
   words: (text) => text,

@@ -297,21 +297,38 @@ const matches = async (file: string, want: { sha256: string; size: number }) =>
   (await sha256Of(file)) === want.sha256;
 
 // Whether AUDIO_DIR holds the export's audio already: none (false), or exactly it (true: a
-// re-run after an import that crashed between its two renames). Anything else is refused.
-async function audioThere(audioDir: string, m: Manifest) {
-  let there = 0;
-  const wanted = Object.keys(m.files).filter((p) => p.startsWith(AUDIO));
+// re-run after an import that crashed between its two renames). With `replaceBootstrap`, an
+// audio folder holding only daily archive snapshots under `archive/` (zero real audio/recordings)
+// may be replaced cleanly. Anything else is refused.
+async function audioThere(
+  audioDir: string,
+  m: Manifest,
+  options: { replaceBootstrap?: boolean } = {}
+) {
+  const existing: string[] = [];
   for await (const key of filesUnder(audioDir)) {
-    there += 1;
+    existing.push(key);
+  }
+  if (existing.length === 0) {
+    return false;
+  }
+  if (
+    options.replaceBootstrap === true &&
+    existing.every((key) => key.startsWith("archive/"))
+  ) {
+    return false;
+  }
+  const wanted = Object.keys(m.files).filter((p) => p.startsWith(AUDIO));
+  for (const key of existing) {
     const want = m.files[AUDIO + key];
     if (!(want && (await matches(join(audioDir, key), want)))) {
       throw new OccupiedError(`${audioDir} holds audio already`);
     }
   }
-  if (there > 0 && there !== wanted.length) {
+  if (existing.length !== wanted.length) {
     throw new OccupiedError(`${audioDir} holds audio already`);
   }
-  return there > 0;
+  return true;
 }
 
 // Puts an export back into a new install, all or nothing, with the server stopped (its lock is
@@ -321,7 +338,8 @@ async function audioThere(audioDir: string, m: Manifest) {
 export async function importArchive(
   folder: string,
   databasePath: string,
-  audioDir: string
+  audioDir: string,
+  options: { replaceBootstrap?: boolean } = {}
 ) {
   await mkdir(dirname(databasePath), { recursive: true });
   const lock = holdArchive(databasePath);
@@ -338,8 +356,8 @@ export async function importArchive(
     ) {
       throw new Error(`not a voice export of format ${FORMAT}`);
     }
-    assertEmptyArchive(databasePath);
-    const kept = await audioThere(audioDir, m);
+    assertEmptyArchive(databasePath, options);
+    const kept = await audioThere(audioDir, m, options);
     await using db = await stageBeside(databasePath);
     await using audio = kept ? undefined : await stageBeside(audioDir);
     const side = { audio: audio?.path ?? audioDir, db: join(db.path, ARCHIVE) };
@@ -383,13 +401,16 @@ export async function importArchive(
   }
 }
 
-// `voice-server export|import <folder>` with DATABASE_PATH and AUDIO_DIR: one JSON line,
+// `voice-server export|import <folder> [--replace-bootstrap]` with DATABASE_PATH and AUDIO_DIR: one JSON line,
 // `{ ok, files, bytes }`, or `{ ok: false, error }` and exit code 1 (`occupied` when its place already holds something).
 export async function runCommand(
-  [command, folder]: string[],
+  args: string[],
   env: Record<string, string | undefined>,
   archiveWorkerUrl: string
 ) {
+  const [command, ...rest] = args;
+  const replaceBootstrap = rest.includes("--replace-bootstrap");
+  const folder = rest.find((arg) => !arg.startsWith("--"));
   const { AUDIO_DIR: audioDir, DATABASE_PATH: databasePath } = env;
   try {
     if (!(folder && databasePath && (audioDir || command === "export"))) {
@@ -405,7 +426,9 @@ export async function runCommand(
             folder,
             archiveWorkerUrl
           )
-        : await importArchive(folder, databasePath, audioDir as string);
+        : await importArchive(folder, databasePath, audioDir as string, {
+            replaceBootstrap,
+          });
     console.log(JSON.stringify({ ok: true, ...result }));
     return 0;
   } catch (error) {
