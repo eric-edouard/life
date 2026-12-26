@@ -23,6 +23,7 @@ import {
   commitPhotoSyncBatch,
   dropScreenSpoolPrefix,
   ensureValidAccessToken,
+  markPendingPhotoUpserts,
   purgeScreenSpool,
   readNextScreenSeq,
   readPendingScreenBatch,
@@ -275,6 +276,9 @@ export async function flushScreenSpoolOnce(
     const { count, items } = takeByteBoundedScreenItems(spooled);
     const seq = readNextScreenSeq(root);
     pending = { items, origin: cfg.origin, seq };
+    // Reserve `seq` durably BEFORE sending so even if the ack is lost and collection is disabled/purged,
+    // re-enabling collection allocates `seq + 1` and never reuses an already-committed sequence.
+    advanceScreenSeq(seq, root);
     writePendingScreenBatch(pending, root);
     dropScreenSpoolPrefix(count, root, cfg.origin);
   }
@@ -554,6 +558,11 @@ export async function syncPhotosPass(
     }
     const chunk = pendingChunks.shift();
     if (!chunk) break;
+    // Persist outstanding photo identities before upload so a lost ack + subsequent deletion still emits a removal.
+    markPendingPhotoUpserts(
+      chunk.upserts.map((u) => ({ at: u.item.at, uuid: u.item.uuid })),
+      root
+    );
     const res = await authedSatelliteFetch(
       "/satellite/photos",
       {

@@ -333,6 +333,36 @@ export function readSyncedPhotoHashes(
   }
 }
 
+/**
+ * Persists outstanding photo identities before upload (`content_hash = "__pending__"`) using INSERT OR IGNORE so
+ * if the primary commits a new photo, the HTTP response is lost, and the owner deletes/hides that photo before the
+ * next reconciliation, the next pass still knows to emit a removal for it.
+ */
+export function markPendingPhotoUpserts(
+  upserts: readonly { at: string; uuid: string }[],
+  root = SATELLITE_ROOT
+): void {
+  if (upserts.length === 0) {
+    return;
+  }
+  const p = satellitePaths(root);
+  mkdirSync(p.root, { mode: 0o700, recursive: true });
+  const db = openWritable(p.photoSyncDb);
+  try {
+    db.run(PHOTO_SYNC_SCHEMA);
+    const ins = db.query(
+      "insert or ignore into synced_photos (uuid, content_hash, at) values (?, '__pending__', ?)"
+    );
+    db.transaction(() => {
+      for (const u of upserts) {
+        ins.run(u.uuid, u.at);
+      }
+    })();
+  } finally {
+    db.close();
+  }
+}
+
 export function commitPhotoSyncBatch(
   upserts: readonly { at: string; contentHash: string; uuid: string }[],
   removals: readonly string[],

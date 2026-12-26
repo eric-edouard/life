@@ -829,7 +829,9 @@ describe("satellite photos store, strict validation & dirty-day reprocessing", (
       root: satRoot,
     });
     expect(r1.state).toBe("transient");
-    expect(readSyncedPhotoHashes(satRoot).size).toBe(0);
+    expect(readSyncedPhotoHashes(satRoot).get("SYNC1")?.contentHash).toBe(
+      "__pending__"
+    );
 
     // Retry succeeds and commits SYNC1.
     failPost = false;
@@ -2031,5 +2033,180 @@ if (out !== "ok") throw new Error("expected ok");
     );
     expect(keptAfterSwitch).toBe(false);
     expect(readScreenSpool(rRenameRace, hostB)).toEqual([]);
+
+    // 10. Lost screen ack -> disable -> re-enable -> fresh capture gets seq 2 (never reuses committed seq 1).
+    const rSeqReserve = makeTmp("sat-seq-reserve");
+    writeSatelliteConfig(
+      { collectors: { photos: false, screenWords: true }, origin: ORIGIN },
+      rSeqReserve
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "tok",
+        clientId: "c-seq",
+        expiresAt: Date.now() + 3_600_000,
+        origin: ORIGIN,
+        refreshToken: "ref",
+        status: "ok",
+      },
+      rSeqReserve
+    );
+    appendScreenSpool(
+      {
+        app: "com.apple.Notes",
+        appName: "Notes",
+        at: "2026-12-26T10:00:00.000Z",
+        lines: ["batch 1"],
+        title: "Notes",
+      },
+      rSeqReserve
+    );
+    const seqsObserved: number[] = [];
+    expect(
+      await flushScreenSpoolOnce({
+        fetchFn: (_u, init) => {
+          const b = z
+            .object({ seq: z.number() })
+            .parse(
+              JSON.parse(typeof init?.body === "string" ? init.body : "{}")
+            );
+          seqsObserved.push(b.seq);
+          // Simulate primary committing batch 1 while response is lost.
+          return Promise.reject(new Error("connection reset"));
+        },
+        root: rSeqReserve,
+      })
+    ).toBe("transient");
+    // Disable collection (purges pending batch), then re-enable and capture fresh text.
+    writeSatelliteConfig(
+      { collectors: { photos: false, screenWords: false }, origin: ORIGIN },
+      rSeqReserve
+    );
+    expect(await flushScreenSpoolOnce({ root: rSeqReserve })).toBe("disabled");
+    writeSatelliteConfig(
+      { collectors: { photos: false, screenWords: true }, origin: ORIGIN },
+      rSeqReserve
+    );
+    appendScreenSpool(
+      {
+        app: "com.apple.Notes",
+        appName: "Notes",
+        at: "2026-12-26T10:05:00.000Z",
+        lines: ["fresh after re-enable"],
+        title: "Notes",
+      },
+      rSeqReserve
+    );
+    expect(
+      await flushScreenSpoolOnce({
+        fetchFn: (_u, init) => {
+          const b = z
+            .object({ seq: z.number() })
+            .parse(
+              JSON.parse(typeof init?.body === "string" ? init.body : "{}")
+            );
+          seqsObserved.push(b.seq);
+          return Promise.resolve(Response.json({ kept: 1 }));
+        },
+        root: rSeqReserve,
+      })
+    ).toBe("flushed");
+    expect(seqsObserved).toEqual([1, 2]);
+
+    // 11. Lost photo ack + photo deleted/hidden before next pass -> next pass emits removal for that UUID.
+    const rLostPhotoAck = makeTmp("sat-lost-photo-ack");
+    writeSatelliteConfig(
+      {
+        collectors: { photos: true, screenWords: false },
+        origin: ORIGIN,
+        photosFrom: "2026-12-01",
+      },
+      rLostPhotoAck
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "tok",
+        clientId: "c-lpa",
+        expiresAt: Date.now() + 3_600_000,
+        origin: ORIGIN,
+        refreshToken: "ref",
+        status: "ok",
+      },
+      rLostPhotoAck
+    );
+    const lostAckFail = await syncPhotosPass({
+      fetchFn: (url) => {
+        const href =
+          typeof url === "string"
+            ? url
+            : url instanceof URL
+              ? url.href
+              : url.url;
+        if (href.endsWith("/satellite/config")) {
+          return Promise.resolve(
+            Response.json({
+              photos: { enabled: true, from: "2026-12-01" },
+              screen: { enabled: false, excludedApps: [] },
+            })
+          );
+        }
+        // Primary commits photo, response is lost.
+        return Promise.reject(new Error("socket hang up"));
+      },
+      now: () => new Date("2026-12-26T12:00:00.000Z"),
+      readItems: () => [
+        {
+          at: "2026-12-25T10:00:00.000Z",
+          favorite: false,
+          hasOffset: false,
+          isVideo: false,
+          ocr: [],
+          pictured: [],
+          scenes: [],
+          uuid: "GHOST_PHOTO",
+        },
+      ],
+      root: rLostPhotoAck,
+    });
+    expect(lostAckFail.state).toBe("transient");
+    // Owner deletes/hides GHOST_PHOTO before next reconciliation -> next pass must emit removal.
+    const emittedRemovals: string[] = [];
+    const lostAckReconcile = await syncPhotosPass({
+      fetchFn: (url, init) => {
+        const href =
+          typeof url === "string"
+            ? url
+            : url instanceof URL
+              ? url.href
+              : url.url;
+        if (href.endsWith("/satellite/config")) {
+          return Promise.resolve(
+            Response.json({
+              photos: { enabled: true, from: "2026-12-01" },
+              screen: { enabled: false, excludedApps: [] },
+            })
+          );
+        }
+        const body = z
+          .object({
+            removals: z.array(z.string()),
+            upserts: z.array(z.unknown()),
+          })
+          .parse(JSON.parse(typeof init?.body === "string" ? init.body : "{}"));
+        emittedRemovals.push(...body.removals);
+        return Promise.resolve(
+          Response.json({
+            removed: body.removals.length,
+            upserted: body.upserts.length,
+          })
+        );
+      },
+      now: () => new Date("2026-12-26T12:05:00.000Z"),
+      readItems: () => [],
+      root: rLostPhotoAck,
+    });
+    expect(lostAckReconcile).toEqual({ removed: 1, state: "ok", upserted: 0 });
+    expect(emittedRemovals).toEqual(["GHOST_PHOTO"]);
+    expect(readSyncedPhotoHashes(rLostPhotoAck).size).toBe(0);
   });
 });
