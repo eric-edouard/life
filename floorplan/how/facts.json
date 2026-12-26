@@ -132,7 +132,7 @@
       "label": "Search index",
       "runs": "stored",
       "summary": "Builds a local database from the files, with the words of every fact and message, and their meaning as numbers.",
-      "details": "The index can be deleted and rebuilt at any time, because the files remain the original. Messages are cut into passages: a new one begins after 30 minutes of silence, 12 messages or 700 characters.\n\nA small model on the owner's computer turns each text into a list of numbers, so that texts with a similar meaning are close to each other. No text leaves the computer for this. It needs the voice source to be on. Life installs this model only on a Mac.",
+      "details": "The index can be deleted and rebuilt at any time, because the files remain the original. Messages are cut into passages: a new one begins after 30 minutes of silence, 12 messages or 700 characters.\n\nA small model on the owner's computer turns each text into a list of numbers, so that texts with a similar meaning are close to each other. No text leaves the computer for this. Life installs and runs this local embedder on both Mac and Windows.",
       "code": [
         "apps/server/src/memory/search/index-writer.ts",
         "apps/server/src/memory/index/memory-store.ts",

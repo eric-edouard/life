@@ -153,6 +153,13 @@ export function peerToolsOf(
         if (!peer || peer.paused === true) {
           throw notDone("this peer is no longer active.");
         }
+        const hidden = await readHiddenSubjectsNow(clock());
+        if (
+          peer.personRef !== undefined &&
+          hidden.isPersonHidden(peer.personRef)
+        ) {
+          throw notDone("this peer is hidden in Life.");
+        }
         const redacted = redact(text);
         const now = clock();
         const nowIso = now.toISOString();

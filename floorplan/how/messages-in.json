@@ -46,8 +46,8 @@
       "id": "server",
       "label": "Local message server",
       "runs": "stored",
-      "summary": "A Matrix server on the Mac stores every event it receives. A deletion is added as a new event and removes nothing.",
-      "details": "The server is Synapse, normally used to run a public chat service. Here it accepts connections only from the same Mac and is not connected to other servers.\n\nSynapse normally erases the content of a deleted message after some days. Life turns this off. The original and its deletion therefore both wait for the archive, even if Life was closed for a long time.",
+      "summary": "A Matrix server on the Mac or PC stores every event it receives. A deletion is added as a new event and removes nothing.",
+      "details": "The server is Synapse, normally used to run a public chat service. Here it accepts connections only from the same computer and is not connected to other servers.\n\nSynapse normally erases the content of a deleted message after some days. Life turns this off. The original and its deletion therefore both wait for the archive, even if Life was closed for a long time.",
       "code": [
         "apps/server/src/host/bridges/bridges.ts",
         "apps/server/src/sources/matrix/matrix-homeserver.ts"
@@ -58,7 +58,7 @@
       "label": "Notice of a new message",
       "runs": "computer",
       "summary": "A second program waits at the local server and asks for a copy at once, instead of waiting for the next 5 seconds.",
-      "details": "The program keeps one request open, which the server answers as soon as something happens. It then touches a small empty file named after the network. The archive sees the change and copies only that network, at most once a second.\n\nThe notice holds no message text. If it fails, nothing is lost, because the regular copy still comes. It covers the chats that Life's local account has joined.\n\nThe same program tells the iPhone which chats changed and who is typing. It also watches the iMessage database for changes. It runs only on a Mac.",
+      "details": "The program keeps one request open, which the server answers as soon as something happens. It then touches a small empty file named after the network. The archive sees the change and copies only that network, at most once a second.\n\nThe notice holds no message text. If it fails, nothing is lost, because the regular copy still comes. It covers the chats that Life's local account has joined.\n\nThe same program tells the phone which chats changed and who is typing. On a Mac it also watches the iMessage database for changes. It runs on both Mac and Windows.",
       "code": [
         "apps/server/src/host/messaging/chat-sync.ts",
         "apps/server/src/host/processes/archive.ts"

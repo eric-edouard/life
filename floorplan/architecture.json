@@ -152,9 +152,7 @@
         "apps/ios/Life/Export/**",
         "apps/ios/Kit/Sources/LifeOnboarding/**",
         "apps/ios/Kit/Sources/OwnerSettings/**",
-        "apps/ios/Kit/Sources/Export/**",
-        "apps/ios/LifeSettingsUI/Sources/**",
-        "apps/ios/Life/ConnectedLives/**"
+        "apps/ios/Kit/Sources/Export/**"
       ]
     },
     {
@@ -908,7 +906,7 @@
       "parent": "host.messaging",
       "label": "Network accounts",
       "kind": "feature",
-      "summary": "Signs in to messaging networks and runs their bridges on the Mac.",
+      "summary": "Signs in to messaging networks and runs their bridges on Mac and Windows.",
       "paths": [
         "apps/server/src/host/bridges/**"
       ]

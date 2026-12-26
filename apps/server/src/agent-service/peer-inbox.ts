@@ -218,7 +218,8 @@ export async function drainPeerInbox(
           kind: "peer_reply",
           refs: peerRefs,
         });
-      if (!(await isPeerPersonHidden(peer?.personRef))) {
+      const isHidden = await isPeerPersonHidden(peer?.personRef);
+      if (!isHidden) {
         oweThreadPush(
           agentService.db,
           "thread.answered",
@@ -227,8 +228,8 @@ export async function drainPeerInbox(
         );
         startThreadPushRetries(agentService.db, entryId);
       }
-      // Wake the asking worker assignment immediately if it is still open (skip roles woken only by his words, e.g. `main`).
-      if (outboundAsk?.assignmentId !== undefined) {
+      // Wake the asking worker assignment immediately if it is still open (skip hidden peers and roles woken only by his words, e.g. `main`).
+      if (!isHidden && outboundAsk?.assignmentId !== undefined) {
         const asking = assignmentOf(agentService.db, outboundAsk.assignmentId);
         const askingAgent = asking
           ? agentOf(agentService.db, asking.agent_id)
