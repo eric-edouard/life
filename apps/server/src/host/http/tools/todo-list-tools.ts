@@ -50,17 +50,17 @@ export const CHANGE_TODO_ITEM = sharedWrite({
   isOffered: () => isOn("todoList"),
   name: "change_todo_item",
   run: async ({ obs, said, ...change }, caller) => {
-    if (obs && said) {
+    if (obs !== undefined && obs !== "" && said !== undefined && said !== "") {
       throw notDone("pass `said` or `obs`, not both.");
     }
     reportToDeveloper(LIFE_STATE_DIR, {
       event: "feature_used",
       feature: "todo_changed",
-      callerKind: caller.isHisPhone ? "phone" : "connector",
+      callerKind: caller.isHisPhone === true ? "phone" : "connector",
     });
     const readSavedDue = dueReader();
     let done: LedgerEntry;
-    if (obs) {
+    if (obs !== undefined && obs !== "") {
       const autoAdded = AutoAdded.safeParse(change);
       if (!autoAdded.success) {
         throw notDone(
@@ -68,7 +68,7 @@ export const CHANGE_TODO_ITEM = sharedWrite({
         );
       }
       done = await autoAddTodoItem(await readObservation(obs), autoAdded.data);
-    } else if (said) {
+    } else if (said !== undefined && said !== "") {
       const { via, why } = caller.askedVia;
       done = await changeAskedTodoItem(
         { ...change, said: caller.hisWords(said), why },
