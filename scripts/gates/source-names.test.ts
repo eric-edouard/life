@@ -196,10 +196,6 @@ const ASKS_FOR_ONE: Record<string, { reason: string; times: number }> = {
       "WhatsApp's bridge alone asks for its full history on a first link.",
     times: 1,
   },
-  "apps/server/src/host/windows/overview/overview-actions.ts": {
-    reason: "WhatsApp is linked again; every other part is restarted.",
-    times: 1,
-  },
   "apps/server/src/host/windows/setup/setup-state.js": {
     reason: "Windows' setup asks if WhatsApp is on, for its own step and icon.",
     times: 1,

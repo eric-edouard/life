@@ -277,24 +277,6 @@ export const hasCopiedGmail = (
 
 type GmailSkipped = Record<string, string[]>;
 
-/**
- * Which of `ids` (`gmail:<thread>/<Message-ID>`) Gmail's archive copier last saw in Spam or Trash (`closeJunkedMatters`).
- */
-export function readSkippedGmailCopy(
-  ids: readonly string[],
-  {
-    archive = ARCHIVE,
-    skippedPath = archiveCheckpointPath("gmail-skipped", archive),
-  }: { archive?: string; skippedPath?: string } = {}
-): Set<string> {
-  if (ids.length === 0) {
-    return new Set();
-  }
-  const byAccount = readJson<GmailSkipped>(skippedPath) ?? {};
-  const allSkipped = new Set(Object.values(byAccount).flat());
-  return new Set(ids.filter((id) => allSkipped.has(id)));
-}
-
 /** Undated messages remembered per copier so an unreadable date is not re-fetched every minute. */
 const UNDATED_CACHE_MAX = 1000;
 
