@@ -62,7 +62,7 @@ import type { LedgerEntry } from "../../records/ledger-entry";
 import {
   clearDirtyPhotoDaysIfUnchanged,
   readDirtyPhotoDayGenerations,
-} from "../../sources/photos/satellite-photos";
+} from "../../sources/photos/photos-satellite";
 import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/agent-service-health";
 import { readAgentSection } from "../agents/registered-agents";

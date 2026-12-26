@@ -29,7 +29,7 @@ import {
   readSatellitePhotoOffsets,
   SatellitePhotosBatch,
   upsertSatellitePhotos,
-} from "../../sources/photos/satellite-photos";
+} from "../../sources/photos/photos-satellite";
 import { toAppleS } from "../../sources/shared/normalize";
 import { settingDefinitionOf } from "../../wire/settings/setting-definitions";
 import { runSatelliteCli } from "../commands/satellite-command";
