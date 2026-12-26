@@ -123,7 +123,7 @@ public actor SourceStore: PageSink {
         }
         try Self.migrate(db, hasPacks: !packIDs.isEmpty, flushes: flushes)
         if let (from, to) = migrateDeviceID, from != to {
-            try Self.migrateLegacyDeviceID(db, from: from, to: to)
+            try Self.migrateSingleDeviceID(db, from: from, to: to)
         }
         try db.run("UPDATE jobs SET state = 'pending' WHERE state = 'running'")
         // A job that failed for something passing (a full disk) gets one more try each launch, after its backoff.
@@ -867,9 +867,9 @@ public actor SourceStore: PageSink {
         try db.migrate(migrations, tooNew: SourceStoreError.unknownSchemaVersion, flushes: flushes)
     }
 
-    /// Moves a legacy fixed pendant slot (`omi-pendant` / `limitless-pendant`) to its per-device slot once on
+    /// Moves a fixed pendant slot (`omi-pendant` / `limitless-pendant`) to its per-device slot once on
     /// upgrade, only when the destination slot is empty so existing per-device data is never clobbered (#4913).
-    private static func migrateLegacyDeviceID(_ db: SQLite, from legacy: String, to current: String) throws {
+    private static func migrateSingleDeviceID(_ db: SQLite, from prior: String, to current: String) throws {
         let tables = [
             "receipts", "gaps", "incidents", "jobs", "clock_syncs", "recording_changes", "flash_lives",
             "battery_readings",
@@ -883,7 +883,7 @@ public actor SourceStore: PageSink {
             }
             for table in tables {
                 try db.run(
-                    "UPDATE \(table) SET device_id = ?2 WHERE device_id = ?1", [.text(legacy), .text(current)])
+                    "UPDATE \(table) SET device_id = ?2 WHERE device_id = ?1", [.text(prior), .text(current)])
             }
         }
     }
