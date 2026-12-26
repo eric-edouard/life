@@ -720,6 +720,22 @@ const main = (): void => {
       errors.push(...checkBaselinesMerge(baseOid, tree));
     }
     if (baseRefName === "main" && !ignoreBase) {
+      if (files.length > 0) {
+        const scrubResult = execSyncResult([
+          "bun",
+          `${import.meta.dir}/../gates/scrub-check.ts`,
+          "--ref",
+          tree,
+          "--",
+          ...files,
+        ]);
+        if (scrubResult.code !== 0) {
+          errors.push(
+            scrubResult.stderr.trim() ||
+              "PR failed scrub-check (personal traces or credentials found)"
+          );
+        }
+      }
       const staticReader = createGitHubStaticGateReader(repository);
       errors.push(
         ...checkStaticCheckForMerge({
