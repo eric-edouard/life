@@ -23,10 +23,10 @@ export function agentDisplayTitleOf(
   a: { brief: string; name?: string | null; role?: AgentRole | null },
   maxLength = 160
 ): string {
-  if (a.name) {
+  if (a.name !== undefined && a.name !== null && a.name !== "") {
     return a.name;
   }
-  if (a.role != null) {
+  if (a.role !== undefined && a.role !== null) {
     return AGENT_ROLE_NAMES[a.role];
   }
   if (SYSTEM_WORKER_BRIEF.test(a.brief.trimStart())) {
