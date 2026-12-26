@@ -37,6 +37,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.regex.Pattern
 
 /**
  * Deterministic, zero-LLM behavioral E2E suite covering core mobile Golden Flows against [MadeUpLife]:
@@ -53,12 +54,21 @@ class GoldenFlowsE2ETest {
     private val context = instrumentation.targetContext
 
     @Before fun prepareEmulator() {
-        device.executeShellCommand("settings put global hide_error_dialogs 1")
+        device.wakeUp()
+        for (command in listOf(
+            "wm dismiss-keyguard",
+            "settings put global hide_error_dialogs 1",
+            "settings put global window_animation_scale 0",
+            "settings put global transition_animation_scale 0",
+            "settings put global animator_duration_scale 0",
+        )) device.executeShellCommand(command)
     }
 
     /** Golden flow `onboarding-phone`: unpaired prompt, Day setup walk defer, and persisted resume on relaunch. */
     @Test fun onboardingPairingDeferAndResume() {
         launch(life = null, setup = SetupRecord(), cursor = SetupWalkCursor())
+        see("Pair with Life")
+        tap("Pair with Life")
         see("Pair with your computer")
         see("Scan the code")
 
@@ -219,7 +229,10 @@ class GoldenFlowsE2ETest {
     }
 
     private fun see(words: String, within: Long = WAIT_MILLIS) {
-        assertTrue("Expected “$words” on screen", device.wait(Until.hasObject(By.textContains(words)), within))
+        assertTrue(
+            "Expected “$words” on screen (${screenSummary()})",
+            device.wait(Until.hasObject(By.textContains(words)), within),
+        )
     }
 
     private fun tap(words: String) = click(By.text(words), words)
@@ -273,7 +286,15 @@ class GoldenFlowsE2ETest {
     }
 
     private fun find(selector: BySelector, words: String, within: Long = WAIT_MILLIS): UiObject2 =
-        device.wait(Until.findObject(selector), within) ?: error("“$words” never showed")
+        device.wait(Until.findObject(selector), within) ?: error("“$words” never showed (${screenSummary()})")
+
+    private fun screenSummary(): String {
+        val pkg = device.currentPackageName ?: "unknown"
+        val texts = runCatching {
+            device.findObjects(By.text(Pattern.compile(".+"))).mapNotNull { it.text?.trim() }.filter { it.isNotEmpty() }.distinct().take(12)
+        }.getOrDefault(emptyList())
+        return "pkg=$pkg, texts=$texts"
+    }
 
     private fun withSetup(vararg states: Pair<String, String>): MadeUpLife {
         val words = mapOf(
