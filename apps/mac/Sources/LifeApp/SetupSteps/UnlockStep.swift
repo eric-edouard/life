@@ -1,5 +1,6 @@
 import AppKit
 import LifeAppCore
+import LifeAppWire
 import SwiftUI
 
 /// Mac onboarding step for Unlock from iPhone: enables `host.unlockFromPhone`, registers the embedded root
@@ -34,17 +35,18 @@ struct UnlockStep: View {
                             actionTitle: setup.unlockNeedsLoginItemsApproval ? "Open Login Items" : nil,
                             action: { setup.openUnlockLoginItems() }
                         )
-                        prerequisiteRow(
-                            title: "Accessibility",
-                            done: setup.isUnlockAccessibilityAllowed,
-                            waiting: setup.unlockAskedAccessibility && !setup.isUnlockAccessibilityAllowed,
-                            detail: setup.isUnlockAccessibilityAllowed
-                                ? "Life can type the password your iPhone sends on the lock screen."
-                                : "Lets Life type the password your iPhone sends on the lock screen.",
-                            actionTitle: setup.isUnlockEnabled && !setup.isUnlockAccessibilityAllowed
-                                ? "Open Accessibility" : nil,
-                            action: askAccessibility
-                        )
+                        if setup.supervisor.info?.started == true, !setup.screenAccess.isEmpty,
+                            !setup.isUnlockAccessibilityAllowed
+                        {
+                            prerequisiteRow(
+                                title: PermissionID.accessibility.title(macOSMajor: setup.macOSMajorVersion),
+                                done: false,
+                                waiting: false,
+                                detail: "Needed so Life can type the password your iPhone sends on the lock screen.",
+                                actionTitle: "Open Permissions",
+                                action: { setup.openPermissions(row: .accessibility) }
+                            )
+                        }
                     }
                 }
             }
@@ -70,10 +72,6 @@ struct UnlockStep: View {
 
     private func answer() {
         Task { await setup.answerUnlock() }
-    }
-
-    private func askAccessibility() {
-        Task { await setup.askUnlockAccessibility() }
     }
 
     private func readAccess() {

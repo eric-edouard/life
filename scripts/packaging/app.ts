@@ -150,10 +150,11 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
   <key>SUPublicEDKey</key><string>${process.env.LIFE_SPARKLE_KEY ?? ""}</string>
   <key>LifeMainUpdater</key><string>${process.env.LIFE_MAIN_UPDATER ?? ""}</string>
   <key>NSContactsUsageDescription</key><string>Life reads your contacts to know who wrote to you.</string>
-  <key>NSCalendarsFullAccessUsageDescription</key><string>Life writes what happened as past events, when you turn that on.</string>
-  <key>NSAppleEventsUsageDescription</key><string>Life uses Messages to send iMessages when you ask, and keeps the apps you archive open.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Life reads your schedule and adds the events you approve.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>Life reads your reminders, and changes the ones you ask it to.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Life uses Messages to react, reply, edit and unsend when you ask.</string>
   <key>NSMicrophoneUsageDescription</key><string>Life remembers your calls. The microphone lets it remember your side of a call too.</string>
-  <key>NSPhotoLibraryUsageDescription</key><string>When you turn on Photos, Life reads your photo library to remember where you went and who you were with.</string>
+  <key>NSPhotoLibraryUsageDescription</key><string>Life finds photos, receipts and screenshots when you ask.</string>
 </dict></plist>
 `;
 
@@ -190,6 +191,7 @@ const APP_ENTITLEMENTS = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>com.apple.security.personal-information.calendars</key><true/>
+  <key>com.apple.security.personal-information.reminders</key><true/>
   <key>com.apple.security.personal-information.addressbook</key><true/>
   <key>com.apple.security.personal-information.photos-library</key><true/>
   <key>com.apple.security.automation.apple-events</key><true/>

@@ -62,7 +62,12 @@ struct OverviewNativeActions {
     static func mac(supervisor: Supervisor) -> Self {
         Self(
             showSetup: { step in
-                SetupWindow.show(supervisor: supervisor, step: step)
+                if let comps = URLComponents(string: "life-setup://\(step)") {
+                    let row = comps.queryItems?.first { $0.name == "row" }?.value
+                    SetupWindow.show(supervisor: supervisor, step: comps.host ?? step, permissionRow: row)
+                } else {
+                    SetupWindow.show(supervisor: supervisor, step: step)
+                }
             },
             openExternal: { url in
                 if url.scheme == "x-apple.systempreferences" {
@@ -107,8 +112,6 @@ struct OverviewNativeActions {
 @MainActor
 final class OverviewWebBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     static let handlerName = "lifeHost"
-    private static let fullDiskAccessPane = URL(
-        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
     private static let log = Logger(subsystem: "app.life.mac", category: "overview")
 
     private let actions: OverviewNativeActions
@@ -177,16 +180,8 @@ final class OverviewWebBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
                 actions.showSetup(step)
             }
         case "permission":
-            guard let permission = body["permission"] as? String else { return }
-            if permission == "full_disk_access", let pane = Self.fullDiskAccessPane {
-                actions.openExternal(pane)
-            } else if permission == "screen_recording" {
-                let task = Task { @MainActor [weak self] in
-                    _ = await self?.actions.runHelper(["computer-screen", "ask", "screen_recording"])
-                    self?.refresh()
-                }
-                actionTasks.append(task)
-            }
+            guard let permission = body["permission"] as? String, !permission.isEmpty else { return }
+            actions.showSetup("permissions?row=\(permission)")
         case "sign_in":
             guard let network = body["network"] as? String, !network.isEmpty else { return }
             let title = (body["title"] as? String) ?? network

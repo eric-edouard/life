@@ -776,6 +776,8 @@ func replayEverySetupPage() async throws {
     await setup.refresh()
     #expect(setup.step == .computer)
     setup.begin()
+    #expect(setup.step == .permissions)
+    setup.completePermissions()
     #expect(setup.step == .computerScreen)
     for _ in ScreenUse.allCases { await setup.leaveScreenOff() }
     #expect(setup.step == .unlock)
@@ -1478,6 +1480,9 @@ internal func wp1IdentityConfirmationAndSuggestedEmail() async throws {
     #expect(setup.suggestedEmail == "hidden-icloud@example.test")
     #expect(setup.email.isEmpty)
     setup.begin()
+    #expect(setup.step == .permissions)
+    setup.completePermissions()
+    #expect(setup.step == .computerScreen)
     setup.advance()
     #expect(setup.step == .unlock)
     setup.advance()
@@ -1519,6 +1524,7 @@ internal func wp1IdentityConfirmationAndSuggestedEmail() async throws {
     defer { releaseGrant.finish(); grantReplay.supervisor.stop(); grantSetup.pause() }
     await grantSetup.refresh()
     grantSetup.begin()
+    grantSetup.completePermissions()
     grantSetup.advance()
     grantSetup.advance()
     grantSetup.name = "Sample Person"
@@ -1532,17 +1538,17 @@ internal func wp1IdentityConfirmationAndSuggestedEmail() async throws {
 }
 
 @MainActor
-@Test("setup-full-disk-access: the page says what to do when Life isn't in System Settings' list")
-internal func fullDiskAccessWhenLifeIsNotListed() async throws {
+@Test("setup-full-disk-access: opening Full Disk Access from Sources routes to Permissions focused on that row")
+internal func fullDiskAccessRoutesToPermissionsRow() async throws {
     let replay: Replay = try Replay()
     replay.integrations = [try fixtureIntegration("source:notes", ["state": "waiting_on_user"])]
     await replay.supervisor.refresh()
     let setup: Setup = replay.setup(step: .sources)
     defer { replay.supervisor.stop(); setup.pause() }
     await setup.refresh()
-    setup.askForFullDiskAccess()
-    #expect(setup.say.contains { $0.contains("drag Life from Finder") })
-    #expect(setup.say.contains { $0.contains("Quit & Reopen") })
+    setup.openFullDiskAccess()
+    #expect(setup.step == .permissions)
+    #expect(setup.expandedPermission == .fullDiskAccess)
 }
 
 @MainActor
@@ -1973,31 +1979,8 @@ internal func deferredSourceFlowDotsAndStandaloneEntry() async throws {
 }
 
 @MainActor
-@Test("pre-init URL scheme cannot bypass required Full Disk Access or YouStep; Always On OFF survives Quit & Reopen")
+@Test("pre-init URL scheme cannot bypass YouStep; Always On OFF survives Quit & Reopen")
 internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
-    let catalog = try setupCatalog()
-    let firstRun = SetupStep.firstRun(catalog)
-    // 1. Pure navigation rule refuses explicit jump to .ai while .fullDiskAccess is still unanswered.
-    let liveWithFDA = SetupStep.live(firstRun: firstRun, explicit: .ai) { _ in false }
-    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, explicit: .ai, live: liveWithFDA) == .fullDiskAccess)
-
-    // 2. Opening life-setup://ai before init with Full Disk Access missing clamps to .fullDiskAccess (non-explicit),
-    // refuses init, and auto-advances cleanly to the next page once Full Disk Access is granted.
-    let missingFDA = try Replay(started: false, fullDiskAccess: false)
-    defer { missingFDA.supervisor.stop() }
-    let blockedSetup = missingFDA.setup(pageID: "ai")
-    defer { blockedSetup.pause() }
-    await blockedSetup.refresh()
-    #expect(blockedSetup.step == .fullDiskAccess)
-    blockedSetup.ai = .claude
-    #expect(blockedSetup.aiCommand == nil)
-    await blockedSetup.pick(.claude)
-    #expect(!missingFDA.ran.contains { $0.first == "init" })
-    missingFDA.info = try answer(started: false, paired: false, wanted: [], fullDiskAccess: true)
-    await blockedSetup.refresh()
-    #expect(blockedSetup.step == .computerScreen)
-
-    // 3. With Full Disk Access granted before init, both life-setup://pair and life-setup://ai land on YouStep so Always On is disclosed.
     let withFDA = try Replay(started: false, fullDiskAccess: true)
     defer { withFDA.supervisor.stop() }
     let pairDeepLink = withFDA.setup(pageID: "pair")
@@ -2098,8 +2081,8 @@ func farSaveBlocksBackAndDuplicateSubmits() async throws {
 }
 
 @MainActor
-@Test("move-restore-fda-handoff: fresh Mac restore prompts for Full Disk Access when missing, then advances")
-func restoreMoveHandsOffToFullDiskAccessWhenMissingAndAdvancesOnceGranted() async throws {
+@Test("move-restore-permissions-handoff: restoreMove always opens Permissions in move mode even when FDA is already on")
+func restoreMoveHandsOffToPermissionsEvenWhenFDAIsOn() async throws {
     let replay = try Replay(started: false, paired: false, fullDiskAccess: false)
     replay.replies["settings"] = (0, #"{"engine":"claude","sources":["notes"]}"#, "")
     replay.replies["backup check"] = (0, #"{"ready":true}"#, "")
@@ -2119,15 +2102,17 @@ func restoreMoveHandsOffToFullDiskAccessWhenMissingAndAdvancesOnceGranted() asyn
     let ok = await setup.restoreMove(key: "recovery-key-123")
     #expect(ok)
     #expect(setup.moveMode == nil)
-    #expect(setup.step == .fullDiskAccess)
+    #expect(setup.step == .permissions)
+    #expect(setup.permissionsMode == .move)
 
-    // Once Full Disk Access is granted on the new Mac, refresh() clears explicit FDA and lands on the
-    // first remaining unanswered step (skipping welcome, you, and computerScreen).
+    // Even if Full Disk Access turns on, Permissions does not auto-advance until explicit Continue.
     replay.info = try answer(started: true, paired: false, wanted: [], fullDiskAccess: true)
     await setup.refresh()
+    #expect(setup.step == .permissions)
+    setup.completePermissions()
     #expect(setup.step == .ai)
 
-    // When Full Disk Access is already granted on restore, jump straight past welcome & FDA.
+    // When Full Disk Access is already granted on restore, restoreMove still opens Permissions in move mode.
     let replayGranted = try Replay(started: false, paired: false, fullDiskAccess: true)
     replayGranted.replies["settings"] = (0, #"{"engine":"claude","sources":["notes"]}"#, "")
     replayGranted.replies["backup check"] = (0, #"{"ready":true}"#, "")
@@ -2145,5 +2130,6 @@ func restoreMoveHandsOffToFullDiskAccessWhenMissingAndAdvancesOnceGranted() asyn
 
     let okGranted = await setupGranted.restoreMove(key: "recovery-key-123")
     #expect(okGranted)
-    #expect(setupGranted.step == .ai)
+    #expect(setupGranted.step == .permissions)
+    #expect(setupGranted.permissionsMode == .move)
 }

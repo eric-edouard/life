@@ -5,7 +5,7 @@ import LifeAppWire
 /// which a link opens, are the setup catalog's (`SetupCatalog`, the server's `SETUP_CATALOG`).
 public enum SetupStep: String, Sendable {
     case computer
-    case fullDiskAccess = "full_disk_access"
+    case permissions
     case computerScreen = "computer_screen"
     case unlock
     case you
@@ -43,17 +43,11 @@ public enum SetupStep: String, Sendable {
     }
 
     /// The step shown: an explicitly opened outside page stays active; otherwise the reached first-run step, or once
-    /// its answer is known, the next first-run step still unanswered. Required Full Disk Access cannot be bypassed by
-    /// an explicit jump or saved step while it remains unanswered in `firstRun`. An obsolete saved step outside
-    /// `firstRun` falls back cleanly to the first live step.
+    /// its answer is known, the next first-run step still unanswered. An obsolete saved step outside `firstRun` falls
+    /// back cleanly to the first live step.
     public static func shown(
         reached: SetupStep, firstRun: [SetupStep], explicit: SetupStep? = nil, live: [SetupStep]
     ) -> SetupStep {
-        if firstRun.contains(.fullDiskAccess), live.contains(.fullDiskAccess),
-            reached != .computer, reached != .move, explicit != .computer, explicit != .move
-        {
-            return .fullDiskAccess
-        }
         if let explicit, explicit == reached, live.contains(explicit) { return explicit }
         guard let at = firstRun.firstIndex(of: reached) else { return live.first ?? .pair }
         return firstRun[at...].first { live.contains($0) } ?? live.first ?? .pair

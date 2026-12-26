@@ -10,6 +10,7 @@ struct MessagesAutomationTile: View {
     let acts: [SetupCatalog.Act]
     let check: () -> Void
     let turnOff: () -> Void
+    var openPermissions: ((PermissionID) -> Void)?
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
@@ -63,6 +64,10 @@ struct MessagesAutomationTile: View {
             Text("✓").font(Brand.sans(Brand.TextSize.line, Brand.Weight.bold)).foregroundStyle(Brand.ok)
         case .proven(let acts, let isStale):
             Chip(words: isStale || !acts.isEmpty ? "Check again" : "Check now", small: true) { check() }
+        case .permissions(let accessibility, _) where openPermissions != nil:
+            Chip(words: "Open Permissions", small: true) {
+                openPermissions?(accessibility != "done" ? .accessibility : .messages)
+            }
         case .askedAccessibility, .askedAutomation, .permissions, .checked, .failed:
             Chip(words: "Check again", small: true) { check() }
         }
