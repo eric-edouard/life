@@ -82,6 +82,14 @@ export interface ResourceReading {
   system: SystemReading;
 }
 
+/** What a setup command answers, line by line, and the last line of its errors. */
+export type SetupRunner = (
+  args: string[],
+  input: string | undefined,
+  onLine: (line: string) => void,
+  signal?: AbortSignal
+) => Promise<{ code: number; error?: string }>;
+
 /** Host operations whose implementation belongs to the operating system. */
 export interface HostPlatform {
   /** Whether this computer's apps are read only once he gives Life Full Disk Access, in System Settings. */
@@ -135,6 +143,8 @@ export interface HostPlatform {
   localVoiceLaunch: <T>(make: () => T) => T | undefined;
   /** Whether Life's window here can import recordings: Windows' is a web page, which gives no folder, so its tray's Imports asks for it. */
   importsRecordings: boolean;
+  /** Opens an https or loopback URL in the default browser. */
+  openInBrowser: (url: string) => Promise<boolean>;
   openSetup: (step: MacStep, access?: AccessStatuses) => Promise<void>;
   /** Never sleep and Sleep now (`never-sleep.ts`). */
   power: HostPower;
@@ -168,6 +178,8 @@ export interface HostPlatform {
     args: string[],
     env: Record<string, string>
   ) => Promise<number>;
+  /** Runs one Life CLI helper command, streaming stdout lines and returning exit code and last stderr line. */
+  runHelper: SetupRunner;
   /** Whether searching by meaning runs here, on a model of its own (`syncEmbedderModel`). */
   runsEmbedder: boolean;
   /**

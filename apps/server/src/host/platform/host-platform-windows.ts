@@ -8,7 +8,7 @@ import { notDone } from "../../core/refused";
 import { powershellCommandOf } from "../../core/windows-powershell";
 import { windowsCloudFolders } from "./backup-windows";
 import { restartBridgeRunner } from "./bridge-restart";
-import { openInBrowser, setupPageUrlOf } from "./children";
+import { openInBrowser, runHelper, setupPageUrlOf } from "./children";
 import {
   claudeLoginProblemOf,
   windowsClaudePageOf,
@@ -122,6 +122,7 @@ export const WINDOWS_HOST: HostPlatform = {
     stopRunning: () => Promise.resolve(),
   },
   localVoiceLaunch: (make) => make(),
+  openInBrowser,
   openSetup: async (step) => {
     if (!existsSync(SETUP_PAGE_FILE)) {
       throw notDone("Life's setup page is not running here.");
@@ -146,6 +147,7 @@ export const WINDOWS_HOST: HostPlatform = {
       stdout: "inherit",
       windowsHide: true,
     }).exited,
+  runHelper,
   readResources: readWindowsResources,
   screenAccess: {
     ask: openMicrophoneSettings,

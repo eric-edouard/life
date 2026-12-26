@@ -1,6 +1,8 @@
 import { dirname, join, resolve } from "node:path";
 
 import type { LifeCommand } from "../../core/life-processes";
+import { linesFrom } from "../../core/line-stream";
+import { selfCommandOf } from "../../core/paths";
 import { SYNAPSE_VERSION } from "../../core/pinned";
 import { isMac, permissionsHelperPath } from "../../core/platform";
 import { allowlistEnv, exec, execOk } from "../../core/proc";
@@ -12,7 +14,7 @@ import {
   readComputerOnMac,
   readHostComputerOnMac,
 } from "./computer-mac";
-import type { HostPlatform } from "./host-platform-contract";
+import type { HostPlatform, SetupRunner } from "./host-platform-contract";
 import { MAC_JOBS } from "./launchd-mac";
 import { readAccessNow, showAccessStepOnMac } from "./mac-access";
 import { MAC_POWER } from "./power-mac";
@@ -44,6 +46,59 @@ export const openSetupOf = (page: string, helper: string | undefined) => {
 const helperInApp = (name: string) => {
   const helper = permissionsHelperPath();
   return helper === undefined ? undefined : join(dirname(helper), name);
+};
+
+const BROWSER_URL = /^https:\/\/|^http:\/\/127\.0\.0\.1:\d+\//u;
+
+const openInBrowserOnMac = async (url: string): Promise<boolean> => {
+  if (!BROWSER_URL.test(url)) {
+    return false;
+  }
+  const { code } = await exec(["open", url]);
+  return code === 0;
+};
+
+const runHelperOnMac: SetupRunner = async (args, input, onLine, signal) => {
+  if (signal?.aborted === true) {
+    return { code: 1, error: "Cancelled." };
+  }
+  const child = Bun.spawn(selfCommandOf(args), {
+    env: process.env,
+    stderr: "pipe",
+    stdin: input === undefined ? "ignore" : "pipe",
+    stdout: "pipe",
+  });
+  const aborted = { value: false };
+  const onAbort = (): void => {
+    aborted.value = true;
+    child.kill();
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    if (input !== undefined && child.stdin) {
+      void child.stdin.write(input);
+      await child.stdin.end();
+    }
+    let error = "";
+    const errors = (async () => {
+      for await (const line of linesFrom(child.stderr)) {
+        if (line.trim()) {
+          error = line;
+        }
+      }
+    })();
+    for await (const line of linesFrom(child.stdout)) {
+      onLine(line);
+    }
+    await errors;
+    const code = await child.exited;
+    if (aborted.value) {
+      return { code: code === 0 ? 1 : code, error: "Cancelled." };
+    }
+    return { code, ...(error ? { error } : {}) };
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+  }
 };
 
 export const MAC_HOST: HostPlatform = {
@@ -92,6 +147,7 @@ export const MAC_HOST: HostPlatform = {
   keepAppsOpen,
   launchd: MAC_JOBS,
   localVoiceLaunch: (make) => make(),
+  openInBrowser: openInBrowserOnMac,
   openSetup: async (step, access) => {
     if (step.permission) {
       await showAccessStepOnMac(
@@ -122,6 +178,7 @@ export const MAC_HOST: HostPlatform = {
     );
     return Promise.resolve(1);
   },
+  runHelper: runHelperOnMac,
   readResources: undefined,
   screenAccess: {
     ask: async (check) => {

@@ -21,9 +21,11 @@ import { OverviewAction } from "../../../wire/overview";
 import { isBackupKeyUnsaved } from "../../backups/backup";
 import { HEADERS, LOCAL_PORT, text } from "../../connector/connector-http";
 import { localKey } from "../../connector/local-key";
-import type { openInBrowser, SetupRunner } from "../../platform/children";
 import { hostPlatform } from "../../platform/host-platform";
-import type { HostPlatform } from "../../platform/host-platform-contract";
+import type {
+  HostPlatform,
+  SetupRunner,
+} from "../../platform/host-platform-contract";
 import { exportUploads } from "./export-upload";
 import { overviewActions } from "./overview-actions";
 import activityJs from "./overview-activity.js" with { type: "file" };
@@ -131,7 +133,7 @@ const readGateway = (path: string, init?: RequestInit) => {
 /** What the window needs of this computer beyond its routes: the supervisor gives `retry`, a test the rest. */
 export interface OverviewPageHost {
   isKeyUnsaved?: () => boolean;
-  open?: typeof openInBrowser;
+  open?: (url: string) => Promise<boolean>;
   platform?: Pick<HostPlatform, "asksFullDiskAccess" | "setupPage">;
   /** One of the gateway's local status reads or settings writes. */
   read?: (path: string, init?: RequestInit) => Promise<Response>;

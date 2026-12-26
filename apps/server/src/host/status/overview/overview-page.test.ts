@@ -18,7 +18,7 @@ import {
   Overview,
 } from "../../../wire/overview";
 import { localKey } from "../../connector/local-key";
-import type { SetupRunner } from "../../platform/children";
+import type { SetupRunner } from "../../platform/host-platform-contract";
 import { createSetupReporter } from "../../setup/setup-reporting";
 import { serveSetup } from "../../windows/setup-server";
 
