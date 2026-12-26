@@ -254,14 +254,42 @@ fun DayPendantPage(
                 ),
             )
         }
-        if (phase == PendantPairing.Paired) {
-            app.store.reportProgress(
-                PhoneReport.pendant(
-                    event = "pendant_paired",
-                    kind = kindName,
-                    seconds = seconds,
-                ),
-            )
+        when (phase) {
+            is PendantPairing.Failed -> {
+                val reason = when (phase.reason) {
+                    Reason.NoneHeard -> "scan_timed_out"
+                    Reason.DidNotPair -> "did_not_pair"
+                    is Reason.TooOld -> "firmware_too_old"
+                    else -> "nothing_answered"
+                }
+                app.store.reportProgress(
+                    PhoneReport.pendant(
+                        event = "pendant_pairing_failed",
+                        kind = kindName,
+                        seconds = seconds,
+                        reason = reason,
+                    ),
+                )
+            }
+            PendantPairing.Paired -> {
+                status.omi.firmware?.let { revision ->
+                    app.store.reportProgress(
+                        PhoneReport.pendantFirmware(
+                            kind = kindName,
+                            revision = revision,
+                            seconds = seconds,
+                        ),
+                    )
+                }
+                app.store.reportProgress(
+                    PhoneReport.pendant(
+                        event = "pendant_paired",
+                        kind = kindName,
+                        seconds = seconds,
+                    ),
+                )
+            }
+            else -> Unit
         }
     }
 
