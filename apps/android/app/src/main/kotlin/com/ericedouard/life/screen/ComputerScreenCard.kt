@@ -65,12 +65,14 @@ data class ComputerScreenLaunch(
     val doneOptionId: String? = null,
     /** The part of the screen it asks him to look at. */
     val focus: ComputerFocus? = null,
+    /** Confirmed label shown on the outcome tick (`done.doneLabel`, defaulting to `"Done"`). */
+    val doneLabel: String = "Done",
 )
 
 /** How the card ended while its screen was open here. */
 sealed interface ComputerScreenFinish {
     /** He said so here, and Life took it. */
-    data object Done : ComputerScreenFinish
+    data class Done(val label: String = "Done") : ComputerScreenFinish
     /** Its asker saw the step clear and took the card back. */
     data class Solved(val why: String?) : ComputerScreenFinish
     /** Answered elsewhere, or another card took its place: nothing here is his doing. */
@@ -86,7 +88,7 @@ fun computerScreenFinish(
     launch: ComputerScreenLaunch, ask: RequestThreadItem?, state: ActionState?, given: AnswerRequest?,
 ): ComputerScreenFinish? {
     val saidHere = launch.isDone(given)
-    if (saidHere && state?.isConfirmed(isSend = false) == true) return ComputerScreenFinish.Done
+    if (saidHere && state?.isConfirmed(isSend = false) == true) return ComputerScreenFinish.Done(launch.doneLabel)
     if (ask == null || (ask.isOpen && ask.closed == null)) return null
     // Closed in a shape this app can't read: never told as solved.
     val closed = ask.closed ?: return ComputerScreenFinish.Elsewhere
@@ -94,9 +96,9 @@ fun computerScreenFinish(
     val withdrawn = closed.withdrawn
     return when {
         // A read may bring his own Done before its call ends.
-        answer != null -> if (saidHere && launch.doneOptionId in answer.options) ComputerScreenFinish.Done else ComputerScreenFinish.Elsewhere
+        answer != null -> if (saidHere && launch.doneOptionId in answer.options) ComputerScreenFinish.Done(launch.doneLabel) else ComputerScreenFinish.Elsewhere
         withdrawn?.replacedBy != null -> ComputerScreenFinish.Elsewhere
-        withdrawn != null -> ComputerScreenFinish.Solved(withdrawn.why?.trim()?.takeIf { it.isNotEmpty() && it.length <= SHORT_WHY })
+        withdrawn != null -> ComputerScreenFinish.Solved(withdrawn.why?.trim()?.takeIf { it.isNotEmpty() })
         else -> ComputerScreenFinish.Expired
     }
 }
@@ -187,7 +189,7 @@ internal class ComputerScreenCard(
         if (host.pages.top.page != page) return
         host.pages.back()
         val under = host.pages.top.page as? CardPage ?: return
-        val isOver = finish == ComputerScreenFinish.Done || finish is ComputerScreenFinish.Solved
+        val isOver = finish is ComputerScreenFinish.Done || finish is ComputerScreenFinish.Solved
         val shown = RequestThreadItem.latestRef(under.ref, host.threadCard)
         if (isOver && shown == launch.ref) host.pages.back()
     }
@@ -280,5 +282,4 @@ internal fun ComputerScreenCardProblem(
 /** What the card's title and its Done take of the screen's height at each end, the status bar apart. */
 internal val CARD_BAR_ROOM = 68.dp
 
-private const val SHORT_WHY = 90
 private const val READ_EVERY_MILLIS = 2_000L

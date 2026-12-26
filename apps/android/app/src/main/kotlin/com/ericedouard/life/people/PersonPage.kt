@@ -45,8 +45,8 @@ import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.blocks.SealedVisualBlock
-import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
+import com.ericedouard.life.cards.cardPage
 import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.evidence.Evidence
@@ -254,7 +254,7 @@ private fun Known(app: App, read: PersonNow, top: PersonNow.Top?, portrait: Pers
     val brand = Brand.current
     val gone by app.discards.gone.collectAsStateWithLifecycle()
     read.requestsForOwner.mapNotNull { app.thread.page?.card(it.ref) }.forEach { ask ->
-        CardRow(ask, app.store.answers, ask.isDiscarded(gone)) { app.pages.open(CardPage(ask.ref)) }
+        CardRow(ask, app.store.answers, ask.isDiscarded(gone)) { app.pages.open(app.cardPage(ask.ref)) }
     }
     if (top != null) {
         WhereThingsStand(top)
