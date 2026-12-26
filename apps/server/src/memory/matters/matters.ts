@@ -74,6 +74,8 @@ import {
   statusOf,
 } from "./matter-steps";
 
+export { asleepUntilOf } from "./matter-asleep";
+
 // The one matter book (`matterBookOf`): the indexed matter log (`readUnmergedMatters`) read through the records
 // as they stand (`matter-steps.ts`), for every `readMatterBook` reader (the agent service, requests for the owner, situations, icons, thread
 // views). The steps he owes that no matter holds are his owner steps (`ownerStepsOf`), read beside it, never in it.
