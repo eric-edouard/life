@@ -212,45 +212,95 @@ struct WindowState {
     failed: bool,
 }
 
-impl WindowState {
-    unsafe fn resize_controller(&self) {
-        if self.closed || self.controller.is_null() {
-            return;
+unsafe fn close_com_handles(controller: *mut c_void, webview: *mut c_void) {
+    if !controller.is_null() {
+        let vtbl = unsafe { *(controller as *const *const ICoreWebView2ControllerVtbl) };
+        let _ = unsafe { ((*vtbl).close)(controller) };
+        unsafe { com_release(controller) };
+    }
+    if !webview.is_null() {
+        unsafe { com_release(webview) };
+    }
+}
+
+/// Marks state closed and detaches COM handles under a short `borrow_mut`, then closes/releases outside any borrow.
+unsafe fn close_window_state(cell: &RefCell<WindowState>) {
+    let (controller, webview) = {
+        let mut st = cell.borrow_mut();
+        st.closed = true;
+        let ctrl = st.controller;
+        let wv = st.webview;
+        st.controller = null_mut();
+        st.webview = null_mut();
+        (ctrl, wv)
+    };
+    unsafe { close_com_handles(controller, webview) };
+}
+
+unsafe fn resize_controller_handle(hwnd: HWND, controller: *mut c_void) {
+    if controller.is_null() {
+        return;
+    }
+    let mut rect = RECT::default();
+    if unsafe { GetClientRect(hwnd, &mut rect) }.is_ok() {
+        let vtbl = unsafe { *(controller as *const *const ICoreWebView2ControllerVtbl) };
+        let _ = unsafe { ((*vtbl).put_bounds)(controller, rect) };
+    }
+}
+
+unsafe fn resize_window_state(cell: &RefCell<WindowState>) {
+    let target = {
+        let st = cell.borrow();
+        if st.closed || st.controller.is_null() {
+            None
+        } else {
+            unsafe { com_add_ref(st.controller) };
+            Some((st.hwnd, st.controller))
         }
-        let mut rect = RECT::default();
-        if unsafe { GetClientRect(self.hwnd, &mut rect) }.is_ok() {
-            let vtbl = unsafe { *(self.controller as *const *const ICoreWebView2ControllerVtbl) };
-            let _ = unsafe { ((*vtbl).put_bounds)(self.controller, rect) };
+    };
+    if let Some((hwnd, controller)) = target {
+        unsafe {
+            resize_controller_handle(hwnd, controller);
+            com_release(controller);
         }
     }
+}
 
-    unsafe fn navigate(&self, url: &str) {
-        if self.closed || self.webview.is_null() {
-            return;
-        }
-        let wide = to_wide(url);
-        let vtbl = unsafe { *(self.webview as *const *const ICoreWebView2Vtbl) };
-        let _ = unsafe { ((*vtbl).navigate)(self.webview, PCWSTR(wide.as_ptr())) };
+unsafe fn navigate_webview_handle(webview: *mut c_void, url: &str) {
+    if webview.is_null() {
+        return;
     }
+    let wide = to_wide(url);
+    let vtbl = unsafe { *(webview as *const *const ICoreWebView2Vtbl) };
+    let _ = unsafe { ((*vtbl).navigate)(webview, PCWSTR(wide.as_ptr())) };
+}
 
-    unsafe fn close_webview(&mut self) {
-        self.closed = true;
-        if !self.controller.is_null() {
-            let vtbl = unsafe { *(self.controller as *const *const ICoreWebView2ControllerVtbl) };
-            let _ = unsafe { ((*vtbl).close)(self.controller) };
-            unsafe { com_release(self.controller) };
-            self.controller = null_mut();
+unsafe fn navigate_window_state(cell: &RefCell<WindowState>, url: &str) {
+    let webview = {
+        let st = cell.borrow();
+        if st.closed || st.webview.is_null() {
+            null_mut()
+        } else {
+            unsafe { com_add_ref(st.webview) };
+            st.webview
         }
-        if !self.webview.is_null() {
-            unsafe { com_release(self.webview) };
-            self.webview = null_mut();
+    };
+    if !webview.is_null() {
+        unsafe {
+            navigate_webview_handle(webview, url);
+            com_release(webview);
         }
     }
 }
 
 impl Drop for WindowState {
     fn drop(&mut self) {
-        unsafe { self.close_webview() };
+        self.closed = true;
+        let controller = self.controller;
+        let webview = self.webview;
+        self.controller = null_mut();
+        self.webview = null_mut();
+        unsafe { close_com_handles(controller, webview) };
     }
 }
 
@@ -297,21 +347,23 @@ unsafe extern "system" fn env_release(this: *mut c_void) -> u32 {
 
 unsafe extern "system" fn env_invoke(this: *mut c_void, result: HRESULT, env: *mut c_void) -> HRESULT {
     let obj = unsafe { &*(this as *const EnvHandler) };
-    let (closed, hwnd) = {
+    let should_quit = {
         let mut st = obj.state.borrow_mut();
         if st.closed {
             return S_OK;
         }
         if result.is_err() || env.is_null() {
             st.failed = true;
-            unsafe { PostQuitMessage(EXIT_NO_WEBVIEW2) };
-            return S_OK;
+            true
+        } else {
+            false
         }
-        (st.closed, st.hwnd)
     };
-    if closed {
+    if should_quit {
+        unsafe { PostQuitMessage(EXIT_NO_WEBVIEW2) };
         return S_OK;
     }
+    let hwnd = obj.state.borrow().hwnd;
     let handler = Box::into_raw(Box::new(ControllerHandler {
         header: ComObject { vtbl: &CONTROLLER_HANDLER_VTBL, refs: AtomicU32::new(1) },
         state: Rc::clone(&obj.state),
@@ -320,9 +372,16 @@ unsafe extern "system" fn env_invoke(this: *mut c_void, result: HRESULT, env: *m
     let hr = unsafe { ((*env_vtbl).create_controller)(env, hwnd, handler as *mut c_void) };
     unsafe { controller_release(handler as *mut c_void) };
     if hr.is_err() {
-        let mut st = obj.state.borrow_mut();
-        if !st.closed {
-            st.failed = true;
+        let quit_now = {
+            let mut st = obj.state.borrow_mut();
+            if st.closed {
+                false
+            } else {
+                st.failed = true;
+                true
+            }
+        };
+        if quit_now {
             unsafe { PostQuitMessage(EXIT_NO_WEBVIEW2) };
         }
     }
@@ -375,8 +434,8 @@ unsafe extern "system" fn controller_release(this: *mut c_void) -> u32 {
 
 unsafe extern "system" fn controller_invoke(this: *mut c_void, result: HRESULT, controller: *mut c_void) -> HRESULT {
     let obj = unsafe { &*(this as *const ControllerHandler) };
-    let mut state = obj.state.borrow_mut();
-    if state.closed {
+    let is_closed = obj.state.borrow().closed;
+    if is_closed {
         if !controller.is_null() {
             let ctrl_vtbl = unsafe { *(controller as *const *const ICoreWebView2ControllerVtbl) };
             let _ = unsafe { ((*ctrl_vtbl).close)(controller) };
@@ -384,26 +443,59 @@ unsafe extern "system" fn controller_invoke(this: *mut c_void, result: HRESULT, 
         return S_OK;
     }
     if result.is_err() || controller.is_null() {
-        state.failed = true;
+        obj.state.borrow_mut().failed = true;
         unsafe { PostQuitMessage(EXIT_NO_WEBVIEW2) };
         return S_OK;
     }
-    unsafe { com_add_ref(controller) };
-    state.controller = controller;
+
+    // Fetch ICoreWebView2 outside any RefCell borrow.
     let ctrl_vtbl = unsafe { *(controller as *const *const ICoreWebView2ControllerVtbl) };
     let mut webview: *mut c_void = null_mut();
     let hr = unsafe { ((*ctrl_vtbl).get_core_webview2)(controller, &mut webview) };
     if hr.is_err() || webview.is_null() {
-        state.failed = true;
-        unsafe { PostQuitMessage(EXIT_NO_WEBVIEW2) };
+        let quit_now = {
+            let mut st = obj.state.borrow_mut();
+            if st.closed {
+                false
+            } else {
+                st.failed = true;
+                true
+            }
+        };
+        if quit_now {
+            unsafe { PostQuitMessage(EXIT_NO_WEBVIEW2) };
+        }
         return S_OK;
     }
-    state.webview = webview;
-    let port = state.port;
-    let initial_url = state.initial_url.clone();
+
+    // Store handles in WindowState under a short borrow_mut and AddRef local handles for setup calls.
+    let setup = {
+        let mut st = obj.state.borrow_mut();
+        if st.closed {
+            None
+        } else {
+            unsafe {
+                com_add_ref(controller); // owned by WindowState
+                com_add_ref(controller); // local handle for setup calls below
+                com_add_ref(webview); // local handle for setup calls below (WindowState owns initial ref)
+            }
+            st.controller = controller;
+            st.webview = webview;
+            Some((st.hwnd, st.port, st.initial_url.clone()))
+        }
+    };
+    let Some((hwnd, port, initial_url)) = setup else {
+        unsafe {
+            let _ = ((*ctrl_vtbl).close)(controller);
+            com_release(webview);
+        }
+        return S_OK;
+    };
+
+    // Perform all COM setup calls with zero RefCell borrows held.
     unsafe {
         let _ = ((*ctrl_vtbl).put_is_visible)(controller, BOOL(1));
-        state.resize_controller();
+        resize_controller_handle(hwnd, controller);
 
         let wv_vtbl = *(webview as *const *const ICoreWebView2Vtbl);
         let nav_handler = Box::into_raw(Box::new(NavStartingHandler {
@@ -421,7 +513,9 @@ unsafe extern "system" fn controller_invoke(this: *mut c_void, result: HRESULT, 
         let _ = ((*wv_vtbl).add_new_window_requested)(webview, new_win_handler as *mut c_void, &mut token);
         new_win_release(new_win_handler as *mut c_void);
 
-        state.navigate(&initial_url);
+        navigate_webview_handle(webview, &initial_url);
+        com_release(webview);
+        com_release(controller);
     }
     S_OK
 }
@@ -729,7 +823,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_SIZE => {
             if !ptr.is_null() {
-                unsafe { (*ptr).borrow().resize_controller() };
+                unsafe { resize_window_state(&*ptr) };
             }
             LRESULT(0)
         }
@@ -741,9 +835,9 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                     if let Ok(text) = std::str::from_utf8(bytes)
                         && let Some(parsed) = parse_loopback_url(text)
                     {
-                        let state = unsafe { (*ptr).borrow() };
-                        if parsed.port == state.port {
-                            unsafe { state.navigate(&parsed.raw) };
+                        let port = unsafe { (*ptr).borrow().port };
+                        if parsed.port == port {
+                            unsafe { navigate_window_state(&*ptr, &parsed.raw) };
                         }
                     }
                 }
@@ -752,7 +846,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_DESTROY => {
             if !ptr.is_null() {
-                unsafe { (*ptr).borrow_mut().close_webview() };
+                unsafe { close_window_state(&*ptr) };
             }
             unsafe { PostQuitMessage(0) };
             LRESULT(0)
@@ -857,7 +951,7 @@ pub fn run() -> i32 {
             DispatchMessageW(&msg);
         }
         let failed = state.borrow().failed;
-        state.borrow_mut().close_webview();
+        close_window_state(&state);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
         drop(Rc::from_raw(hwnd_state_ptr));
         let _ = DeleteObject(brush.into());
