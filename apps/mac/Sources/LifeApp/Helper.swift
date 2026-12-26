@@ -160,17 +160,30 @@ enum Helper {
     /// One helper command to its end, its process group ended when its task is cancelled: one that waits on his browser, or
     /// that may take only so long.
     @MainActor static func runCancellable(_ args: [String]) async -> CommandResult {
+        await runCancellable(executable: binary, args, environment: environment)
+    }
+
+    @MainActor internal static func runCancellable(
+        executable: URL, _ args: [String], environment: [String: String]
+    ) async -> CommandResult {
         var lines: [String] = []
         let ran = await HelperStream.run(
-            executable: binary, args, environment: environment, directory: support, line: { lines.append($0) })
+            executable: executable, args, environment: environment, directory: support, line: { lines.append($0) })
         return (ran.code, lines.joined(separator: "\n"), ran.err)
     }
 
     /// One helper command with a bounded timeout; cancellation or timeout terminates its process group.
     static func runCancellable(_ args: [String], timeout: Duration) async -> CommandResult {
+        await runCancellable(executable: binary, args, environment: environment, timeout: timeout)
+    }
+
+    /// One command with a bounded timeout; cancellation or timeout terminates its process group.
+    internal static func runCancellable(
+        executable: URL, _ args: [String], environment: [String: String], timeout: Duration
+    ) async -> CommandResult {
         await withTaskGroup(of: CancellableOutcome?.self) { group in
             group.addTask {
-                let result = await runCancellable(args)
+                let result = await runCancellable(executable: executable, args, environment: environment)
                 return .finished(result)
             }
             group.addTask {

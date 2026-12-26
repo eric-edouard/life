@@ -465,36 +465,19 @@ struct MoveStep: View {
     /// Bounded `brctl status` check (<= 3 s) for pending uploads under `Life backup`.
     /// Returns `nil` if `brctl` is unavailable, fails, or times out so UI gracefully omits the row.
     private static func checkICloudBackupPendingUploads() async -> Bool? {
-        await Task.detached(priority: .utility) { () -> Bool? in
-            let process = Process()
-            let pipe = Pipe()
-            process.executableURL = URL(filePath: "/usr/bin/brctl")
-            process.arguments = ["status"]
-            process.standardOutput = pipe
-            process.standardError = FileHandle.nullDevice
-            do { try process.run() } catch { return nil }
-            let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-            timer.schedule(deadline: .now() + .seconds(3))
-            timer.setEventHandler {
-                if process.isRunning { process.terminate() }
+        let ran = await Helper.runCancellable(
+            executable: URL(filePath: "/usr/bin/brctl"), ["status"],
+            environment: Helper.toolEnvironment, timeout: .seconds(3))
+        guard ran.code == 0 else { return nil }
+        for rawLine in ran.out.split(whereSeparator: \.isNewline) {
+            let lower = rawLine.lowercased()
+            if lower.contains("life backup"),
+                lower.contains("upload") || lower.contains("needs-upload") || lower.contains("waiting")
+            {
+                return true
             }
-            timer.resume()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            timer.cancel()
-            guard process.terminationStatus == 0,
-                let text = String(data: data, encoding: .utf8)
-            else { return nil }
-            for rawLine in text.split(whereSeparator: \.isNewline) {
-                let lower = rawLine.lowercased()
-                if lower.contains("life backup"),
-                    lower.contains("upload") || lower.contains("needs-upload") || lower.contains("waiting")
-                {
-                    return true
-                }
-            }
-            return false
-        }.value
+        }
+        return false
     }
 }
 
