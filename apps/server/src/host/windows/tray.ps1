@@ -113,9 +113,9 @@ function Note($state) {
   for ($attempt = 0; $attempt -lt 5; $attempt++) {
     try {
       if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -gt 1MB) {
-        Move-Item -LiteralPath $file -Destination (Join-Path $Logs 'tray.old.log') -Force
+        Move-Item -LiteralPath $file -Destination (Join-Path $Logs 'tray.old.log') -Force -ErrorAction SilentlyContinue
       }
-      $fs = New-Object System.IO.FileStream($file, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+      $fs = [System.IO.File]::Open($file, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
       try { $fs.Write($bytes, 0, $bytes.Length) } finally { $fs.Dispose() }
       return
     } catch [System.IO.IOException] {

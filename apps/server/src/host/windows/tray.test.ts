@@ -1033,6 +1033,7 @@ test("windows-tray-move-life: move-life click maps to move step and tray.ps1 mir
 
 test("tray.ps1 writes tray.log with ReadWrite sharing and retries, and logs started after arming the pump", () => {
   const ps1 = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
+  expect(ps1).toContain("[System.IO.File]::Open(");
   expect(ps1).toContain("[System.IO.FileShare]::ReadWrite");
   expect(ps1).toContain("catch [System.IO.IOException]");
   expect(ps1.indexOf('Note "started"')).toBeGreaterThan(
