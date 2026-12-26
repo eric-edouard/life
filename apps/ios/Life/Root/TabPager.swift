@@ -90,6 +90,7 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
 
         for child in [lifeController as UIViewController, messagingController as UIViewController] {
             addChild(child)
+            child.view.autoresizingMask = []
             child.view.backgroundColor = .clear
             view.addSubview(child.view)
             child.didMove(toParent: self)
@@ -108,13 +109,18 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
 
         // Keep both child views at exact full `view.bounds` (with transform only for horizontal slide) so UIKit's
         // native keyboard safe area propagates identically to `UITabBarController`.
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
         if lifeController.view.bounds != bounds {
             lifeController.view.bounds = bounds
-            lifeController.view.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        }
+        if lifeController.view.center != center {
+            lifeController.view.center = center
         }
         if messagingController.view.bounds != bounds {
             messagingController.view.bounds = bounds
-            messagingController.view.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        }
+        if messagingController.view.center != center {
+            messagingController.view.center = center
         }
         if !isMoving {
             progress = displayed == .life ? 0 : 1
@@ -160,11 +166,23 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
     private func applyTransforms(for progress: CGFloat, width: CGFloat) {
         let clamped = min(max(progress, 0), 1)
         let dx = -clamped * width
-        lifeController.view.transform = CGAffineTransform(translationX: dx, y: 0)
-        messagingController.view.transform = CGAffineTransform(translationX: dx + width, y: 0)
+        let lifeTransform = CGAffineTransform(translationX: dx, y: 0)
+        if lifeController.view.transform != lifeTransform {
+            lifeController.view.transform = lifeTransform
+        }
+        let messagingTransform = CGAffineTransform(translationX: dx + width, y: 0)
+        if messagingController.view.transform != messagingTransform {
+            messagingController.view.transform = messagingTransform
+        }
         // Hide the fully off-screen tab from accessibility & hit-testing while idle.
-        lifeController.view.isUserInteractionEnabled = clamped < 0.99
-        messagingController.view.isUserInteractionEnabled = clamped > 0.01
+        let lifeInteractive = clamped < 0.99
+        if lifeController.view.isUserInteractionEnabled != lifeInteractive {
+            lifeController.view.isUserInteractionEnabled = lifeInteractive
+        }
+        let messagingInteractive = clamped > 0.01
+        if messagingController.view.isUserInteractionEnabled != messagingInteractive {
+            messagingController.view.isUserInteractionEnabled = messagingInteractive
+        }
     }
 
     private func flushPendingRootsIfIdle() {

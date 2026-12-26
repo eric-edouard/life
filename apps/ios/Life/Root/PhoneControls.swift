@@ -48,7 +48,11 @@ struct PhoneControls: ViewModifier {
                         .onGeometryChange(for: CGFloat.self) {
                             $0.frame(in: .global).midY
                         } action: { y in
-                            if rail == nil, y > 0, door.isFrontLayer(scope) { centerY?.wrappedValue = y }
+                            if rail == nil, y > 0, door.isFrontLayer(scope),
+                                abs((centerY?.wrappedValue ?? -1) - y) > 0.5
+                            {
+                                centerY?.wrappedValue = y
+                            }
                         }
                 }
                 .prefersVerticalRail()

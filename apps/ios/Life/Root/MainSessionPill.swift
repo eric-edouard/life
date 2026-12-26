@@ -25,13 +25,15 @@ struct MainSessionPillHost: ViewModifier {
         content
             .onGeometryChange(for: CGRect.self) {
                 $0.frame(in: .global)
-            } action: {
-                containerFrame = $0
+            } action: { next in
+                if abs(containerFrame.width - next.width) > 0.5 || abs(containerFrame.height - next.height) > 0.5 {
+                    containerFrame = next
+                }
             }
             .onGeometryChange(for: CGFloat.self) {
                 $0.safeAreaInsets.top
-            } action: {
-                safeAreaTop = $0
+            } action: { next in
+                if abs(safeAreaTop - next) > 0.5 { safeAreaTop = next }
             }
             .onChange(of: isVisible) { _, visible in
                 if !visible && isExpanded { isExpanded = false }

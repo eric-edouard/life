@@ -118,11 +118,15 @@ private final class LensTabBar: UITabBar {
         // The outlined icons are cut away under the lens: under the pill alone.
         if let cutout = platter.subviews.first(where: { Self.name(of: $0) == "DestOutView" }) {
             let hole = cutout.layer.mask ?? CALayer()
-            hole.backgroundColor = UIColor.black.cgColor
+            if hole.backgroundColor == nil { hole.backgroundColor = UIColor.black.cgColor }
             let size = cutout.bounds.size
-            hole.frame = cutout.bounds.insetBy(dx: size.width * (1 - across) / 2, dy: size.height * (1 - down) / 2)
-            hole.cornerRadius = hole.bounds.height / 2
-            cutout.layer.mask = hole
+            let targetFrame = cutout.bounds.insetBy(
+                dx: size.width * (1 - across) / 2, dy: size.height * (1 - down) / 2
+            )
+            if hole.frame != targetFrame { hole.frame = targetFrame }
+            let targetRadius = targetFrame.height / 2
+            if hole.cornerRadius != targetRadius { hole.cornerRadius = targetRadius }
+            if cutout.layer.mask !== hole { cutout.layer.mask = hole }
         }
     }
 

@@ -185,8 +185,8 @@ struct RootView: View {
                 .background {
                     Color.clear.ignoresSafeArea(.keyboard).onGeometryChange(for: CGFloat.self) {
                         $0.safeAreaInsets.bottom
-                    } action: {
-                        homeIndicatorRoom = $0
+                    } action: { next in
+                        if abs(homeIndicatorRoom - next) > 0.5 { homeIndicatorRoom = next }
                     }
                 }
                 // The software keyboard hides them on its own notice, never on the field's focus a beat before it, so
@@ -539,8 +539,8 @@ struct RootView: View {
             )
             .onGeometryChange(for: CGFloat.self) {
                 $0.frame(in: .global).minY
-            } action: {
-                lifeTabTop = $0
+            } action: { next in
+                if sideBar != nil, abs(lifeTabTop - next) > 0.5 { lifeTabTop = next }
             }
             .onChange(of: sideBar) { _, rail in
                 if rail != nil { settingsCenterY = nil }

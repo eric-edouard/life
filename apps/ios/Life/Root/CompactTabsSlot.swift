@@ -185,8 +185,8 @@ struct TopScrollBlurOverlay: View {
         .ignoresSafeArea(.all, edges: .top)
         .onGeometryChange(for: CGFloat.self) {
             $0.safeAreaInsets.top
-        } action: {
-            topInset = $0
+        } action: { next in
+            if abs(topInset - next) > 0.5 { topInset = next }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -238,13 +238,19 @@ private struct PureBackdropBlur: UIViewRepresentable {
             for subview in subviews {
                 let filters = subview.layer.filters ?? []
                 if let gaussian = filters.first(where: { String(describing: $0).contains("gaussianBlur") }) {
-                    (gaussian as AnyObject).setValue(radius, forKey: "inputRadius")
-                    subview.layer.filters = [gaussian]
-                    subview.isHidden = false
-                    subview.alpha = 1
+                    let object = gaussian as AnyObject
+                    let currentRadius = object.value(forKey: "inputRadius") as? CGFloat
+                    if currentRadius != radius {
+                        object.setValue(radius, forKey: "inputRadius")
+                    }
+                    if filters.count != 1 {
+                        subview.layer.filters = [gaussian]
+                    }
+                    if subview.isHidden { subview.isHidden = false }
+                    if subview.alpha != 1 { subview.alpha = 1 }
                 } else {
-                    subview.isHidden = true
-                    subview.alpha = 0
+                    if !subview.isHidden { subview.isHidden = true }
+                    if subview.alpha != 0 { subview.alpha = 0 }
                 }
             }
         }
@@ -298,7 +304,7 @@ struct ScrollEdgePocket: UIViewRepresentable {
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            shapeElement.frame = bounds
+            if shapeElement.frame != bounds { shapeElement.frame = bounds }
             attachIfNeeded()
         }
 

@@ -43,7 +43,11 @@ extension View {
             let frame = $0.frame(in: .global)
             return CGPoint(x: frame.midX, y: frame.midY)
         } action: { center in
-            if isFront() { places.centers[id] = center }
+            guard isFront() else { return }
+            let prev = places.centers[id]
+            if prev.map({ abs($0.x - center.x) > 0.5 || abs($0.y - center.y) > 0.5 }) ?? true {
+                places.centers[id] = center
+            }
         }
     }
 
