@@ -9,6 +9,7 @@ import { nextLookOfMatter } from "../matters/matter-attention";
 import { recordMatterControl, reopenMatter } from "../matters/matter-controls";
 import {
   answerVoice,
+  answerVoiceSamePerson,
   checkUntilOf,
   deferInLog,
   effectiveDeadlineOf,
@@ -62,6 +63,10 @@ import type {
 } from "./answer-submitted-request";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import { readVersionClosures } from "./submitted-request-version-reads";
+import {
+  isVoiceSamePersonRef,
+  parseVoiceSamePersonRef,
+} from "./voice-owner-requests";
 
 export {
   LATER,
@@ -509,19 +514,28 @@ const WRITERS: {
       );
     },
   },
-  // Bound to the pair he saw (`samePersonRefOf`): "Same person" folds the guess into the other; "Different"
-  // says each of the guess's handles is not them, so the pair is never asked again.
+  // Bound to the pair he saw (`samePersonRefOf` or acoustic `voice:same-person:`): "Same person" folds the guess
+  // (or merges voice profiles); "Different" refuses/dismisses the pair so it is never asked again.
   "same person": {
-    "not-this-person": (c, a) =>
-      correct(
+    "not-this-person": (c, a, { voice }) => {
+      const voicePair = parseVoiceSamePersonRef(c.ref);
+      if (voicePair) {
+        return answerVoiceSamePerson(voice, "different_people", voicePair);
+      }
+      return correct(
         c.about.map((n) => ({
           kind: "not-this-person",
           nameOrHandle: n,
           person: samePersonPairOf(c.ref).other,
         })),
         a
-      ),
-    "same-person": (c, a) => {
+      );
+    },
+    "same-person": (c, a, { voice }) => {
+      const voicePair = parseVoiceSamePersonRef(c.ref);
+      if (voicePair) {
+        return answerVoiceSamePerson(voice, "same_person", voicePair);
+      }
       const { guess, other } = samePersonPairOf(c.ref);
       return correct([{ from: guess, kind: "same-person", to: other }], a);
     },
@@ -747,8 +761,10 @@ export async function answerRequestForOwner(
     });
     return { done, typed, voice: read };
   };
-  // A voice is read and answered in its turn: each reads the voice server's queue after the answer before it landed.
-  const { done, typed, voice } = await (check.group === "voice"
+  // A voice (including an acoustic same-person merge card) is read and answered in its turn: each reads the voice server's queue after the answer before it landed.
+  const isVoiceCard =
+    check.group === "voice" || isVoiceSamePersonRef(check.ref);
+  const { done, typed, voice } = await (isVoiceCard
     ? voiceTurn(async () => await answer(await readVoice(check)))
     : answer());
   if (done.length === 0) {

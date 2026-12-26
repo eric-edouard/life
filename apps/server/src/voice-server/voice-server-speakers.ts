@@ -442,6 +442,11 @@ export async function answerNamingQueue(
     | { kind: "assign"; personId: string }
     | { kind: "stranger" | "media" | "not_relevant" }
     | { kind: "several"; people: string[]; unknown: boolean }
+    | {
+        fromPersonId: string;
+        intoPersonId: string;
+        kind: "same_person" | "different_people";
+      }
 ) {
   const done = await writeVoiceServer({
     body: { answer, voices },
@@ -451,9 +456,15 @@ export async function answerNamingQueue(
   // His answered voice leaves the kept list now, and no read started before it can put it back.
   answered += 1;
   const sent = new Set(voices.map((v) => voiceKey(v.jobId, v.speakerLabel)));
+  const samePersonId =
+    answer.kind === "same_person" || answer.kind === "different_people"
+      ? `same-person:${answer.intoPersonId}:${answer.fromPersonId}`
+      : undefined;
   for (const cache of [unnamed, recent]) {
-    cache.kept = cache.kept?.filter((i) =>
-      i.voices.every((v) => !sent.has(voiceKey(v.jobId, v.speakerLabel)))
+    cache.kept = cache.kept?.filter(
+      (i) =>
+        (samePersonId === undefined || i.id !== samePersonId) &&
+        i.voices.every((v) => !sent.has(voiceKey(v.jobId, v.speakerLabel)))
     );
   }
   return done;

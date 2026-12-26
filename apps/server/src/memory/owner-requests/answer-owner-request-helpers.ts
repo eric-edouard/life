@@ -88,12 +88,25 @@ export async function readVoice(
       `the voice guesses behind ${c.ref} cannot be read now (${message}).`
     );
   });
-  const item = queue.find(
-    (i) =>
-      i.kind !== "several" &&
-      i.kind !== "same_person" &&
-      voiceConfirmationRefOf(people, i) === c.ref
-  );
+  const item = queue.find((i) => {
+    if (i.kind === "several") {
+      return false;
+    }
+    if (i.kind === "same_person") {
+      const intoId = i.personId;
+      const fromId =
+        intoId !== null && intoId !== ""
+          ? i.likely.find((id) => id !== intoId)
+          : undefined;
+      return (
+        intoId !== null &&
+        intoId !== "" &&
+        fromId !== undefined &&
+        `voice:same-person:${intoId}:${fromId}` === c.ref
+      );
+    }
+    return voiceConfirmationRefOf(people, i) === c.ref;
+  });
   if (!item) {
     throw new Error(NO_LONGER_OPEN);
   }
@@ -154,6 +167,24 @@ export async function answerVoice(
     ];
   }
   return [await answerNamingQueue(kept, await answerOf(voice))];
+}
+
+/** His answer to an acoustic `same_person` duplicate-profile voice card (`same_person` merge or `different_people` dismiss). */
+export async function answerVoiceSamePerson(
+  voice: Voice | undefined,
+  kind: "different_people" | "same_person",
+  pair: { fromPersonId: string; intoPersonId: string }
+) {
+  if (!voice) {
+    throw new Error(NO_LONGER_OPEN);
+  }
+  return [
+    await answerNamingQueue([], {
+      fromPersonId: pair.fromPersonId,
+      intoPersonId: pair.intoPersonId,
+      kind,
+    }),
+  ];
 }
 
 const firstTokenOf = (value: string) =>

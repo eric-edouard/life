@@ -31,6 +31,7 @@ import * as matterIndexReads from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { EventFilter } from "../../records/registered-agent";
+import { matterNowFixture } from "../../test-data/test-matters";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { queue } from "../store/agent-service-writes";
 import {
@@ -46,7 +47,7 @@ import {
   readPeopleOnce,
   unreadLinesOf,
 } from "./agent-service-polls";
-import { routeMatterWakes } from "./arrival-route";
+import { pollMatterWakes, routeMatterWakes } from "./arrival-route";
 import { steerRunningTurns } from "./steer-running-turns";
 import { wakeDue } from "./wake-due";
 
@@ -488,4 +489,45 @@ describe("closed Matter steering", () => {
       ).toHaveLength(receiver ? 1 : 0);
     });
   }
+});
+
+it("queued watch wake suppresses duplicate arrival news row for the same sourceRef before handoff (#7)", async () => {
+  const t = setup();
+  const matter = "matter_00000000e707";
+  const msg = "msg-dedup-707";
+  seedOpenMatter(matter, [], [ANA]);
+  const { onMatter } = workerOn(t, matter, [ANA]);
+  const wake = watchWake(matter, msg);
+  const now = clock();
+  const at = now.toISOString();
+  const storedMatter = matterNowFixture({
+    id: matter,
+    primary: {
+      at,
+      by: "person:test-ana",
+      channel: "whatsapp",
+      quote: "Can you check this?",
+      ref: `msg:whatsapp|${msg}`,
+    },
+    sources: [
+      {
+        at,
+        by: "person:test-ana",
+        channel: "whatsapp",
+        quote: "Can you check this?",
+        ref: `msg:whatsapp|${msg}`,
+      },
+    ],
+  });
+  await pollMatterWakes(t.agentService, readPeopleOnce(), {
+    isOwnerHolding: () => false,
+    now,
+    sources: [],
+    storedMatters: [{ ...storedMatter, delivered: undefined }],
+    wakes: [wake],
+  });
+  // Only the single watch wake is queued; routeArrivalNews does not queue a second `news` wake for the same sourceRef.
+  expect(
+    queuedEvents(t.agentService.db, onMatter).map((e) => e.event_id)
+  ).toEqual([wake.eventId]);
 });

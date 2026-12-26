@@ -535,8 +535,10 @@ export const needsAccess = (d: Parameters<typeof requirementsOf>[0]) =>
 export function turnedOffSetupOf(): string[] {
   const on = enabledSources();
   return [
-    ...NETWORKS.filter((n) => !wantsSignIn(n)).map(
-      (n) => `fix:signed-out/${n.name}`
+    ...NETWORKS.flatMap((n) =>
+      wantsSignIn(n)
+        ? []
+        : [`fix:signed-out/${n.name}`, `fix:broken/source/${n.name}`]
     ),
     ...(on.some(needsAccess) ? [] : ["fix:broken/access"]),
     ...(isOn("backup") ? [] : ["fix:broken/backup"]),

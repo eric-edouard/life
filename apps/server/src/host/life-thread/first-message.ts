@@ -40,6 +40,7 @@ import {
   lifeVoice,
   standingInstructionsFor,
 } from "../../memory/matters/instructions";
+import { asleepUntilOf } from "../../memory/matters/matter-asleep";
 import { visibleMatterBookOf } from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import {
@@ -194,30 +195,6 @@ export const isPreparedCurrent = (p: Prepared, now: Date) =>
 
 const localTimeOf = (at: string | null | undefined) =>
   typeof at === "string" ? localTime(at) : undefined;
-
-/**
- * Until when `m` is asleep: it waits on an event, and neither its deadline nor an open step comes due before the wait
- * ends. The one seam with the shared asleep check (the quiet attention plan's PR 2), which replaces this function.
- */
-const asleepUntilOf = (m: MatterNow | undefined, now: Date) => {
-  if (m?.nextStep?.kind !== "wait_event") {
-    return undefined;
-  }
-  const [until] = activeWaitsOfMatter(m)
-    .flatMap(([, w]) => w.until ?? [])
-    .filter((at) => Date.parse(at) > now.getTime())
-    .toSorted((a, b) => Date.parse(a) - Date.parse(b));
-  const dues = [
-    m.deadline,
-    ...m.steps.map((s) => (s.ending ? undefined : s.due)),
-  ];
-  return until !== undefined &&
-    dues.every(
-      (d) => typeof d !== "string" || Date.parse(d) >= Date.parse(until)
-    )
-    ? until
-    : undefined;
-};
 
 /** A day the call is shown, its weekday first: a "tomorrow" or a "Friday" in a step's words counts from it. */
 const namedDay = (day: string) => `${when(day).weekday} ${day}`;

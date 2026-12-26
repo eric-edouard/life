@@ -22,6 +22,7 @@ const REPAIR_MS = 10 * MIN;
 const BACKUP_LASTS_MS = DAY;
 
 const BACKUP_REF = "fix:broken/backup";
+const BROKEN_SOURCE = "fix:broken/source/";
 const SIGNED_OUT = "fix:signed-out/";
 
 /** The parts whose own check says nothing of whether they ever worked: each look keeps those that did. */
@@ -41,6 +42,8 @@ export interface SetupRead {
   ai: { check: Check; isSignedOut: boolean; name: string };
   /** `isNeverMade`: no copy ever succeeded, so nothing stopped. */
   backup: { check: Check; isNeverMade?: boolean; problem?: BackupProblem };
+  /** Enabled, linked messaging bridges whose check reports them unreachable/down (excluding `signedOut`). */
+  bridgesDown?: readonly { label: string; name: string }[];
   google: Check;
   now: number;
   /** The networks whose bridge signed him out (`readSignIns`, which itself keeps one it couldn't read). */
@@ -85,6 +88,14 @@ const checksOf = (
     ref: `${SIGNED_OUT}${n.name}`,
     title: `${n.label} is signed out`,
   })),
+  ...(r.bridgesDown ?? [])
+    .filter((b) => !r.signedOut.some((s) => s.name === b.name))
+    .map((b) => ({
+      check: "broken" as const,
+      line: "Its messages don’t reach Life.",
+      ref: `${BROKEN_SOURCE}${b.name}`,
+      title: `${b.label} stopped answering`,
+    })),
   {
     check: r.google,
     line: "Your mail and calendar don’t reach Life.",
@@ -304,8 +315,10 @@ export const readBroken = (at?: string, redAt?: string): BrokenSetup[] => {
     return setup;
   }
   const hasGoogle = setup.some((p) => p.ref === "fix:broken/google");
+  const seen = new Set(setup.map((p) => p.ref));
   const sources = readBrokenSources(redAt).filter(
-    (s) => !(hasGoogle && s.ref === "fix:broken/source/gmail")
+    (s) =>
+      !seen.has(s.ref) && !(hasGoogle && s.ref === "fix:broken/source/gmail")
   );
   return [...setup, ...sources];
 };
