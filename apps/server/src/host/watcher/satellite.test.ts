@@ -2305,5 +2305,135 @@ if (out !== "ok") throw new Error("expected ok");
         root: rLostPhotoAck,
       })
     ).toEqual({ removed: 0, state: "ok", upserted: 1 });
+
+    // 13. Overnight rolling cutoff: pending removal & lost-ack-then-unhide for a Nov 26 photo still reconcile on Dec 27
+    // (rolling window starts Nov 27) while ordinary acknowledged Nov 26 photos do NOT age out.
+    const rOvernight = makeTmp("sat-overnight-pending");
+    writeSatelliteConfig(
+      { collectors: { photos: true, screenWords: false }, origin: ORIGIN },
+      rOvernight
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "tok",
+        clientId: "c-on",
+        expiresAt: Date.now() + 86_400_000 * 5,
+        origin: ORIGIN,
+        refreshToken: "ref",
+        status: "ok",
+      },
+      rOvernight
+    );
+    const agedKeep = {
+      at: "2026-11-26T09:00:00.000Z",
+      favorite: false,
+      hasOffset: false,
+      isVideo: false,
+      ocr: [],
+      pictured: [],
+      scenes: [],
+      uuid: "AGED_KEEP",
+    };
+    const agedHide = {
+      at: "2026-11-26T10:00:00.000Z",
+      favorite: false,
+      hasOffset: false,
+      isVideo: false,
+      ocr: [],
+      pictured: [],
+      scenes: [],
+      uuid: "AGED_HIDE",
+    };
+    const agedUnhide = {
+      at: "2026-11-26T11:00:00.000Z",
+      favorite: false,
+      hasOffset: false,
+      isVideo: false,
+      ocr: [],
+      pictured: [],
+      scenes: [],
+      uuid: "AGED_UNHIDE",
+    };
+    const overnightRemovals: string[] = [];
+    const overnightUpserts: string[] = [];
+    const overnightOkFetch: SatelliteFetch = (url, init) => {
+      const href =
+        typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
+      if (href.endsWith("/satellite/config")) {
+        return Promise.resolve(
+          Response.json({
+            photos: { enabled: true },
+            screen: { enabled: false, excludedApps: [] },
+          })
+        );
+      }
+      const body = z
+        .object({
+          removals: z.array(z.string()),
+          upserts: z.array(z.object({ uuid: z.string() })),
+        })
+        .parse(JSON.parse(typeof init?.body === "string" ? init.body : "{}"));
+      overnightRemovals.push(...body.removals);
+      overnightUpserts.push(...body.upserts.map((u) => u.uuid));
+      return Promise.resolve(
+        Response.json({
+          removed: body.removals.length,
+          upserted: body.upserts.length,
+        })
+      );
+    };
+    const overnightDropFetch: SatelliteFetch = (url) => {
+      const href =
+        typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
+      if (href.endsWith("/satellite/config")) {
+        return Promise.resolve(
+          Response.json({
+            photos: { enabled: true },
+            screen: { enabled: false, excludedApps: [] },
+          })
+        );
+      }
+      return Promise.reject(new Error("network drop"));
+    };
+    // Dec 26: sync all three Nov 26 photos.
+    expect(
+      await syncPhotosPass({
+        fetchFn: overnightOkFetch,
+        now: () => new Date("2026-12-26T12:00:00.000Z"),
+        readItems: (since) =>
+          [agedKeep, agedHide, agedUnhide].filter(
+            (p) => p.at >= since.toISOString()
+          ),
+        root: rOvernight,
+      })
+    ).toEqual({ removed: 0, state: "ok", upserted: 3 });
+    // Dec 26 evening: hide AGED_HIDE and AGED_UNHIDE; removal fails / ack is lost.
+    expect(
+      (
+        await syncPhotosPass({
+          fetchFn: overnightDropFetch,
+          now: () => new Date("2026-12-26T23:50:00.000Z"),
+          readItems: (since) =>
+            [agedKeep].filter((p) => p.at >= since.toISOString()),
+          root: rOvernight,
+        })
+      ).state
+    ).toBe("transient");
+    // Dec 27 (rolling window now starts Nov 27): AGED_UNHIDE is unhidden, AGED_HIDE stays hidden, AGED_KEEP stays acknowledged.
+    overnightRemovals.length = 0;
+    overnightUpserts.length = 0;
+    const dec27Res = await syncPhotosPass({
+      fetchFn: overnightOkFetch,
+      now: () => new Date("2026-12-27T08:00:00.000Z"),
+      readItems: (since) =>
+        [agedKeep, agedUnhide].filter((p) => p.at >= since.toISOString()),
+      root: rOvernight,
+    });
+    expect(dec27Res).toEqual({ removed: 1, state: "ok", upserted: 1 });
+    expect(overnightRemovals).toEqual(["AGED_HIDE"]);
+    expect(overnightUpserts).toEqual(["AGED_UNHIDE"]);
+    expect(readSyncedPhotoHashes(rOvernight).has("AGED_KEEP")).toBe(true);
+    expect(readSyncedPhotoHashes(rOvernight).has("AGED_UNHIDE")).toBe(true);
+    expect(readSyncedPhotoHashes(rOvernight).has("AGED_HIDE")).toBe(false);
   });
 });

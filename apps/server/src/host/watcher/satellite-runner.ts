@@ -466,6 +466,22 @@ export async function syncPhotosPass(
     };
   }
 
+  const previous = readSyncedPhotoHashes(root);
+  const sinceIso = since.toISOString();
+  // If any `__pending__` photo crossed the rolling cutoff overnight, extend the scan back to cover it so
+  // failed removals and lost-ack unhides always reconcile without treating ordinary aged-out photos as deletions.
+  let scanSince = since;
+  for (const prev of previous.values()) {
+    if (
+      prev.contentHash === "__pending__" &&
+      prev.at < scanSince.toISOString()
+    ) {
+      const pendingDate = new Date(prev.at);
+      if (!Number.isNaN(pendingDate.getTime()) && pendingDate < scanSince) {
+        scanSince = pendingDate;
+      }
+    }
+  }
   const readItems =
     opts.readItems ??
     ((
@@ -474,26 +490,32 @@ export async function syncPhotosPass(
     ) =>
       SOURCES.find((src) => src.photos)?.photos?.readSatelliteItems(s, o) ??
       []);
-  const currentItems = readItems(since, {
+  const currentItems = readItems(scanSince, {
     descriptions: paths.photoDescriptions,
     ...(opts.library === undefined ? {} : { library: opts.library }),
   }).map(boundSatellitePhotoItem);
-  const previous = readSyncedPhotoHashes(root);
   const seen = new Set<string>();
   const toUpsert: { contentHash: string; item: SatellitePhotoItem }[] = [];
   for (const item of currentItems) {
     seen.add(item.uuid);
     const contentHash = photoHashOf(item);
     const prev = previous.get(item.uuid);
+    if (item.at < sinceIso && prev?.contentHash !== "__pending__") {
+      // Only include pre-cutoff items when reconciling a pending retry; ordinary older photos stay untouched.
+      continue;
+    }
     if (!prev || prev.contentHash !== contentHash) {
       toUpsert.push({ contentHash, item });
     }
   }
-  // Restrict removal detection to the authoritative scan range (`>= since`) so older synced photos
-  // never age out as false removals when the default rolling window advances the next day.
-  const sinceIso = since.toISOString();
+  // Restrict removal detection for acknowledged photos to the authoritative scan range (`>= since`) so older synced
+  // photos never age out as false removals, while always reconciling outstanding `__pending__` UUIDs.
   const toRemove = [...previous.entries()]
-    .filter(([uuid, prev]) => !seen.has(uuid) && prev.at >= sinceIso)
+    .filter(
+      ([uuid, prev]) =>
+        !seen.has(uuid) &&
+        (prev.at >= sinceIso || prev.contentHash === "__pending__")
+    )
     .map(([uuid]) => uuid);
 
   interface PhotoChunk {
