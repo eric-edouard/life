@@ -78,7 +78,7 @@ describe("parseMacAskLifeArgs", () => {
 });
 
 describe("buildMacAskLifeEnv", () => {
-  test("wires clean-env with replay clock, loopback fakeModels, and isolated codex home", () => {
+  test("wires clean-env without replay interception, loopback fakeModels, and isolated codex home", () => {
     const clean = createCleanEnv({ hostileGit: true });
     try {
       const wired = buildMacAskLifeEnv(clean, {
@@ -90,10 +90,7 @@ describe("buildMacAskLifeEnv", () => {
       expect(wired.agentToolPort).toBe(51_002);
       expect(wired.env.LIFE_PORT).toBe("51000");
       expect(wired.env.LIFE_NOW).toBeUndefined();
-      expect(wired.env.LIFE_REPLAY_CLOCK).toBe(wired.replayClockFile);
-      expect(
-        Date.parse(readFileSync(wired.replayClockFile, "utf8").trim())
-      ).not.toBeNaN();
+      expect(wired.env.LIFE_REPLAY_CLOCK).toBeUndefined();
 
       // Fail-closed discard proxy stays intact for non-loopback traffic.
       expect(wired.env.HTTPS_PROXY).toBe("http://127.0.0.1:9");

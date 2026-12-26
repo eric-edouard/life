@@ -122,9 +122,9 @@ export function parseMacAskLifeArgs(
 
 /**
  * Wires a `createCleanEnv()` sandbox for `life gateway` + `life agent-service` against loopback `fakeModels()`:
- * switches from frozen `LIFE_NOW` to `LIFE_REPLAY_CLOCK` so `isMeasuredCopy()` stays true (no PostHog, no public iroh
- * relay, never touches owner data) while `isReplayedCopy()` lets `life agent-service` run, and configures both Claude
- * Code and Life's isolated Codex home to talk exclusively to `fakeModelsUrl`.
+ * Builds the isolated environment for macOS Ask Life E2E: strips `LIFE_NOW` and leaves `LIFE_REPLAY_CLOCK` unset so
+ * `gateway` executes `ask_life` instead of intercepting it with `RECORDED`, while `createCleanEnv()`'s isolated dirs
+ * and fail-closed `HTTPS_PROXY=http://127.0.0.1:9` keep traffic strictly on loopback `fakeModelsUrl`.
  */
 export function buildMacAskLifeEnv(
   clean: CleanEnv,
@@ -138,11 +138,7 @@ export function buildMacAskLifeEnv(
   agentToolPort: number;
   codexHome: string;
   env: Record<string, string>;
-  replayClockFile: string;
 } {
-  const replayClockFile = join(clean.root, "replay-clock");
-  writeFileSync(replayClockFile, `${clock().toISOString()}\n`, "utf8");
-
   // Claude Code onboarding marker inside isolated HOME.
   writeFileSync(
     join(clean.homeDir, ".claude.json"),
@@ -169,7 +165,11 @@ export function buildMacAskLifeEnv(
     clean.env.PATH ?? "",
     options.lifeCodeDir
   );
-  const { LIFE_NOW: _frozen, ...baseEnv } = clean.env;
+  const {
+    LIFE_NOW: _frozen,
+    LIFE_REPLAY_CLOCK: _replay,
+    ...baseEnv
+  } = clean.env;
   const env: Record<string, string> = {
     ...baseEnv,
     ...macBundleEnv,
@@ -177,14 +177,12 @@ export function buildMacAskLifeEnv(
     ANTHROPIC_BASE_URL: options.fakeModelsUrl,
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     LIFE_PORT: String(options.gatewayPort),
-    LIFE_REPLAY_CLOCK: replayClockFile,
   };
   return {
     // Matches `AGENT_TOOL_PORT = PUBLIC_PORT + 2` in connector-http.ts.
     agentToolPort: options.gatewayPort + 2,
     codexHome,
     env,
-    replayClockFile,
   };
 }
 
