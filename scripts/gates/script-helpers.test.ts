@@ -343,9 +343,13 @@ describe("release-cache-boundary", () => {
       { ref: "production", "persist-credentials": false },
     ]);
     const keys = parsed.jobs.warm.steps.find((s) => s.id === "keys")?.run;
+    const windowsT3Key =
+      "release-windows-t3-$" +
+      "{{ hashFiles('scripts/packaging/embedded-t3-pin.json', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-patches/**', 'scripts/packaging/windows-t3.ts', 'package.json') }}";
     expect(keys).toContain("sha=$(git rev-parse HEAD)");
     expect(keys).toContain("release-mac-build-$sha");
-    expect(keys).toContain("release-windows-t3-$sha");
+    expect(keys).toContain(windowsT3Key);
+    expect(releaseWorkflow).toContain(windowsT3Key);
     const saved = parsed.jobs.warm.steps
       .filter((s) => stepUses(s.uses).startsWith("actions/cache/save@"))
       .map((s) => s.with?.key);
