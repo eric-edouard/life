@@ -184,7 +184,7 @@
       "kind": "feature",
       "summary": "Keeps the words shown on the computer’s screen, so that the owner can ask about them later. It is off by default.",
       "parent": "capture",
-      "details": "Life keeps the words, never the picture. It leaves out password managers and password fields. Local semantic screen recall lets the owner search “On your screen” in Global Search on iOS and Android.",
+      "details": "Life keeps the words, never the picture. It leaves out password managers and password fields. Incremental full-history word, CJK/Thai and local semantic search power “On your screen” in Global Search on iOS and Android.",
       "paths": [
         "apps/server/src/sources/screen/screen-words.ts",
         "apps/server/src/host/processes/remember-screen.ts",
@@ -696,12 +696,18 @@
       "parent": "agents",
       "label": "Plugins",
       "kind": "feature",
-      "summary": "Runs out-of-process plugins with phone install approvals, declarative settings, data sources and read-only assistant tools.",
-      "details": "Each plugin runs in its own process with crash backoff, guarded writes, proposed actions and connector tools.",
+      "summary": "Runs out-of-process plugins with phone approvals, Settings → Plugins, secrets, event subscriptions and entity annotations.",
+      "details": "Each plugin runs in its own process with crash backoff, scoped memory and message reads, owner-request submission, interactive annotations on messages, people and matters, and read-only connector tools.",
       "paths": [
         "apps/server/src/plugins/**",
         "apps/server/src/host/commands/plugin-command.ts",
-        "apps/server/src/core/plugin-id.ts"
+        "apps/server/src/host/http/plugin-action-route.ts",
+        "apps/server/src/host/messaging/plugin-messaging-read.ts",
+        "apps/server/src/wire/plugin-annotation.ts",
+        "apps/server/src/core/plugin-id.ts",
+        "apps/ios/Life/DesignSystem/PluginAnnotationPill.swift",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/ui/PluginAnnotationPill.kt",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/PluginActionsAPI.kt"
       ]
     },
     {

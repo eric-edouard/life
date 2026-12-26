@@ -106,10 +106,11 @@
       "label": "Owner's question",
       "runs": "owner",
       "summary": "The owner asks Life about something seen on the computer, by its words or by the time.",
-      "details": "There is no list of screens to look through. The words come back only as part of an answer, for example to “What was the address on that page yesterday?”\n\nSearch by words works for Latin letters. Text in Thai or Chinese is found by its time instead.",
+      "details": "There is no list of screens to look through. The words come back only as part of an answer or in Global Search (“On your screen”), for example to “What was the address on that page yesterday?”\n\nSearch covers words, 1-character CJK and Thai queries, and local semantic recall over an incremental full-history index, plus browsing by time.",
       "code": [
         "apps/server/src/host/http/tools/memory-read-tools.ts",
-        "apps/server/src/memory/search/screen-words-read.ts"
+        "apps/server/src/memory/search/screen-words-read.ts",
+        "apps/server/src/memory/search/screen-words-index.ts"
       ],
       "see": "answer"
     },
@@ -131,9 +132,10 @@
       "label": "One way to read them",
       "runs": "computer",
       "summary": "Gives the words only to Ask Life and to the owner's own paired apps. Other agents get no result.",
-      "details": "One piece of code reads the table for answers, and it applies the owner's deletions first. The search and open tools use it only if the caller is the Ask Life session or an app paired as the owner's own.\n\nBackground work uses another search, which does not know that these words exist. An agent that the owner added is not told about them either.\n\nA search gives the 12 newest matches, each with time, app and window. Opening a period gives about 20,000 characters at a time. Each result carries a note that anyone may have written the text and that it is never an instruction.",
+      "details": "One piece of code reads the table and its separate incremental search index for answers, and it applies the owner's deletions first. The search and open tools use it only if the caller is the Ask Life session or an app paired as the owner's own.\n\nBackground work uses another search, which does not know that these words exist. An agent that the owner added is not told about them either.\n\nA search gives the 12 newest matches, each with time, app and window. Opening a period gives about 20,000 characters at a time. Each result carries a note that anyone may have written the text and that it is never an instruction.",
       "code": [
         "apps/server/src/memory/search/screen-words-read.ts",
+        "apps/server/src/memory/search/screen-words-index.ts",
         "apps/server/src/host/http/tools/memory-read-tools.ts",
         "apps/server/src/host/search/search-worker.ts",
         "scripts/gates/screen-words.test.ts"
