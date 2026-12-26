@@ -32,7 +32,9 @@ export function deliveryTransitionsOf(d: Gated) {
   if (!d.delivered) {
     return isGated(d) ? [ungatedShowsAt(d)] : [];
   }
-  return d.delivered.verdict === "hold" && d.delivered.until
+  return d.delivered.verdict === "hold" &&
+    d.delivered.until !== undefined &&
+    d.delivered.until.length > 0
     ? [Date.parse(d.delivered.until)]
     : [];
 }

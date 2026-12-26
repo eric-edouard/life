@@ -748,7 +748,7 @@ export async function readSingleOpenRequestForOwner(
   if (kinds.includes("agent question") && requestsForOwner.length === 1) {
     const draft = requestsForOwner[0]?.draft;
     const draftPerson = draft ? draftPersonOf(base.people, draft) : null;
-    if (draftPerson && base.people.isGuess(draftPerson)) {
+    if (draftPerson !== null && base.people.isGuess(draftPerson)) {
       kinds = ["agent question", "person"];
       onlyRefs = new Set([ref, base.people.refOf(draftPerson)]);
     }

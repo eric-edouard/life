@@ -113,7 +113,7 @@ it("junked-mail-closes-matter: a matter resting only on mail moved to junk close
   expect(
     await closeJunkedMatters(
       matters(file),
-      async (ids) =>
+      (ids) =>
         new Set(
           ids.filter(
             (id) =>

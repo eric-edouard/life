@@ -286,12 +286,14 @@ export const onMattersNow = (
 ): OwnerInstruction => ({
   ...i,
   scope: i.scope.replace(MATTER_ID, (id) => matterNow(id)),
-  ...(i.effect?.about.startsWith(MATTER_SCOPE) && {
-    effect: {
-      ...i.effect,
-      about: `${MATTER_SCOPE}${matterNow(i.effect.about.slice(MATTER_SCOPE.length))}`,
-    },
-  }),
+  ...(i.effect !== undefined && i.effect.about.startsWith(MATTER_SCOPE)
+    ? {
+        effect: {
+          ...i.effect,
+          about: `${MATTER_SCOPE}${matterNow(i.effect.about.slice(MATTER_SCOPE.length))}`,
+        },
+      }
+    : {}),
 });
 
 /** Serialize the short check and append across the phone, session and CLI. Never hold across a model call. */
