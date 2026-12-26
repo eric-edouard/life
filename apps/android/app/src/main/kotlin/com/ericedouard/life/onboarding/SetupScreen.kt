@@ -2,11 +2,16 @@ package com.ericedouard.life.onboarding
 
 import android.app.Application
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -18,9 +23,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,6 +35,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -41,6 +49,7 @@ import com.ericedouard.life.health.HealthAvailability
 import com.ericedouard.life.health.HealthConnectReader
 import com.ericedouard.life.health.HealthStep
 import com.ericedouard.life.location.LocationStep
+import com.ericedouard.life.pendant.DayPendantPage
 import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.pendant.hasBluetoothLe
 import com.ericedouard.life.settings.Integration
@@ -49,6 +58,7 @@ import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.thread.NotificationsStep
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -57,8 +67,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The phone's Day setup walk (`OnboardingFlowView.swift`), shown in place of the tabs until "Open Life":
- * intro, then each moment still to do from night to evening with `DayTrack`, then `DayFinale`.
- * Leaves nothing asked twice and resumes where the user stopped.
+ * intro, then each moment still to do from night to evening with `DayTrack`, ambient glow, and sequential
+ * `OnboardingFlowMachine`-driven staggered transitions, then `DayFinale`.
  */
 @Composable
 fun SetupScreen(app: App) {
@@ -67,13 +77,17 @@ fun SetupScreen(app: App) {
     val brand = Brand.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val reduceMotion = isReducedMotion
     val pairingStatus by app.store.pairing.status.collectAsStateWithLifecycle()
+    val omiUpdateStep by app.store.omiUpdater.step.collectAsStateWithLifecycle()
+    val isUpdatingPendant = omiUpdateStep.isRunning
 
+    val flow = remember(setup) { OnboardingFlowMachine(setup.dayStage, scope) }
     val walk = buildWalk(app, settingsModel.view, settingsModel.integrations)
     var previousWalk by remember { mutableStateOf(walk) }
     var isResuming by remember { mutableStateOf(false) }
 
-    val stage = setup.dayStage
+    val stage = flow.stage
     val visited = setup.dayVisited
     val isFromDay = setup.isFromDay
     val canClose = setup.record.isAgain && stage == DayStage.Intro
@@ -99,13 +113,24 @@ fun SetupScreen(app: App) {
         integrationsJob.await()
     }
 
+    fun moveTo(target: DayStage, direction: Int, beforeEnter: (() -> Unit)? = null) {
+        flow.transition(to = target, direction = direction, reduceMotion = reduceMotion) {
+            beforeEnter?.invoke()
+            setup.dayStage = target
+        }
+    }
+
     LaunchedEffect(pairingStatus.life) {
         if (pairingStatus.life == null) {
+            flow.cancel()
             setup.resetWalk()
+            flow.reset(DayStage.Intro)
             return@LaunchedEffect
         }
         // Returning from a pushed chat sign-in keeps the current Day walk state intact.
         if (setup.hasStartedDay) {
+            flow.reset(setup.dayStage)
+            if (reduceMotion || flow.pause(OnboardingBeat.InitialReveal)) flow.isVisible = true
             reread()
             return@LaunchedEffect
         }
@@ -113,6 +138,8 @@ fun SetupScreen(app: App) {
         val saved = setup.resumePage
         if (saved == null) {
             setup.dayStage = DayStage.Intro
+            flow.reset(DayStage.Intro)
+            if (reduceMotion || flow.pause(OnboardingBeat.InitialReveal)) flow.isVisible = true
             reread()
             return@LaunchedEffect
         }
@@ -124,22 +151,25 @@ fun SetupScreen(app: App) {
             tries++
         }
         val currentWalk = buildWalk(app, settingsModel.view, settingsModel.integrations)
-        if (currentWalk.standing(saved) == SetupWalk.Standing.Open && saved !in setup.laterSetupPages) {
+        val landed: DayStage = if (currentWalk.standing(saved) == SetupWalk.Standing.Open && saved !in setup.laterSetupPages) {
             visited.clear()
             visited += saved
-            setup.dayStage = DayStage.Moment(saved)
+            DayStage.Moment(saved)
         } else {
             val next = currentWalk.next(saved, setup.laterSetupPages)
             if (next != null) {
                 visited.clear()
                 visited += next
                 setup.stands(next)
-                setup.dayStage = DayStage.Moment(next)
+                DayStage.Moment(next)
             } else {
-                setup.dayStage = DayStage.Finale
+                DayStage.Finale
             }
         }
+        setup.dayStage = landed
+        flow.reset(landed)
         isResuming = false
+        if (reduceMotion || flow.pause(OnboardingBeat.InitialReveal)) flow.isVisible = true
     }
 
     LaunchedEffect(walk) {
@@ -165,9 +195,12 @@ fun SetupScreen(app: App) {
         if (stage == DayStage.Finale && walk.canEnd && !isFromDay) {
             val next = walk.next(visited.lastOrNull(), setup.laterSetupPages)
             if (next != null) {
-                visited += next
-                setup.stands(next)
-                setup.dayStage = DayStage.Moment(next)
+                flow.whenSettled {
+                    moveTo(DayStage.Moment(next), direction = 1) {
+                        visited += next
+                        setup.stands(next)
+                    }
+                }
             }
         }
     }
@@ -178,32 +211,40 @@ fun SetupScreen(app: App) {
     }
 
     DisposableEffect(setup) {
-        onDispose { if (!setup.isShowing) undo() }
+        onDispose {
+            flow.cancel()
+            if (!setup.isShowing) undo()
+        }
+    }
+
+    fun stageAfter(from: SetupPage?): DayStage {
+        val next = walk.next(from, setup.laterSetupPages) ?: return DayStage.Finale
+        visited += next
+        setup.stands(next)
+        return DayStage.Moment(next)
     }
 
     fun advance(from: SetupPage?) {
-        val next = walk.next(from, setup.laterSetupPages)
-        if (next != null) {
-            visited += next
-            setup.stands(next)
-            setup.dayStage = DayStage.Moment(next)
-        } else {
-            setup.dayStage = DayStage.Finale
+        flow.whenSettled {
+            val target = stageAfter(from)
+            moveTo(target, direction = 1)
         }
     }
 
     fun leave(page: SetupPage, how: DayLeave) {
-        undo()
-        if (how == DayLeave.Later) setup.leavePage(page)
-        if (setup.isFromDay) {
-            setup.isFromDay = false
-            setup.dayStage = DayStage.Finale
-        } else {
-            advance(page)
+        flow.whenSettled {
+            undo()
+            if (how == DayLeave.Later) setup.leavePage(page)
+            if (setup.isFromDay) {
+                moveTo(DayStage.Finale, direction = 1) { setup.isFromDay = false }
+            } else {
+                val target = stageAfter(page)
+                moveTo(target, direction = 1)
+            }
         }
     }
 
-    val canGoBack = when {
+    val canGoBack = !isUpdatingPendant && when {
         stage is DayStage.Moment && isFromDay -> true
         stage is DayStage.Moment && visited.size > 1 -> true
         canClose -> true
@@ -211,142 +252,187 @@ fun SetupScreen(app: App) {
     }
 
     val goBack = {
-        undo()
-        when {
-            stage is DayStage.Moment && setup.isFromDay -> {
-                setup.isFromDay = false
-                setup.dayStage = DayStage.Finale
+        flow.whenSettled {
+            undo()
+            when {
+                stage is DayStage.Moment && setup.isFromDay -> {
+                    moveTo(DayStage.Finale, direction = -1) { setup.isFromDay = false }
+                }
+                stage is DayStage.Moment && visited.size > 1 -> {
+                    visited.removeAt(visited.lastIndex)
+                    val target = visited.last()
+                    setup.stands(target)
+                    moveTo(DayStage.Moment(target), direction = -1)
+                }
+                canClose -> setup.close()
             }
-            stage is DayStage.Moment && visited.size > 1 -> {
-                visited.removeAt(visited.lastIndex)
-                val target = visited.last()
-                setup.stands(target)
-                setup.dayStage = DayStage.Moment(target)
-            }
-            canClose -> setup.close()
         }
     }
 
-    // Phone steps (including Pendant's "Finish later") already render their own exit control in the page body.
+    // Phone permission steps already render their own exit control in the page body; an active Omi update has none.
     val canLeaveLater = activePage != null &&
-        activePage !in setOf(SetupPage.Health, SetupPage.Notifications, SetupPage.Place, SetupPage.Pendant) &&
+        !isUpdatingPendant &&
+        activePage !in setOf(SetupPage.Health, SetupPage.Notifications, SetupPage.Place) &&
         walk.standing(activePage) != SetupWalk.Standing.Lit
 
     BackHandler(canGoBack, goBack)
 
-    Scaffold(
-        topBar = {
-            Column {
-                CenterAlignedTopAppBar(
-                    title = {
-                        if (activePage != null && !isFromDay) {
-                            DayTrack(activePage, walk.dayPages)
-                        }
-                    },
-                    navigationIcon = {
-                        if (canGoBack) {
-                            IconButton(goBack) {
-                                Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
+    Box(Modifier.fillMaxSize().background(brand.page)) {
+        OnboardingAmbientGlow()
+        if (isResuming) {
+            BreathingLifeGlyph()
+        } else {
+            Scaffold(
+                topBar = {
+                    Column {
+                        CenterAlignedTopAppBar(
+                            title = {
+                                AnimatedVisibility(
+                                    visible = activePage != null && !isFromDay,
+                                    enter = fadeIn(),
+                                    exit = fadeOut(),
+                                ) {
+                                    if (activePage != null) DayTrack(activePage, walk.dayPages)
+                                }
+                            },
+                            navigationIcon = {
+                                if (canGoBack) {
+                                    IconButton(goBack, enabled = !flow.isTransitioning) {
+                                        Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
+                                    }
+                                }
+                            },
+                            actions = {
+                                if (activePage != null && canLeaveLater) {
+                                    Box(
+                                        Modifier
+                                            .heightIn(min = 48.dp)
+                                            .clickable(enabled = !flow.isTransitioning, role = Role.Button) {
+                                                leave(activePage, DayLeave.Later)
+                                            }
+                                            .padding(horizontal = 16.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        BasicText("Later", style = small(brand.muted))
+                                    }
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = Color.Transparent,
+                                scrolledContainerColor = Color.Transparent,
+                            ),
+                        )
+                    }
+                },
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets.safeDrawing,
+            ) { padding ->
+                CompositionLocalProvider(
+                    LocalDayPresence provides DayPresence(isShown = flow.isVisible, direction = flow.direction),
+                ) {
+                    ScrollingColumn(padding) {
+                        key(stage) {
+                            when (val current = stage) {
+                                DayStage.Intro -> DayIntro { advance(null) }
+                                is DayStage.Moment -> {
+                                    val page = current.page
+                                    val isLit = walk.standing(page) == SetupWalk.Standing.Lit
+                                    val onLeave: (DayLeave) -> Unit = { leave(page, it) }
+                                    when (page) {
+                                        SetupPage.Awake -> ComputerMomentPage(
+                                            app = app,
+                                            words = ComputerMomentWords(
+                                                title = "Life works while you sleep",
+                                                lead = "Your computer stays awake at night.\nIt asks for its password once.",
+                                                doneTitle = "Good night, computer",
+                                                doneLead = "It works for Life while you sleep.",
+                                            ),
+                                            stepId = "power",
+                                            isLit = isLit,
+                                            leave = onLeave,
+                                            picture = { NightPicture(isAwake = true) },
+                                        )
+                                        SetupPage.Backup -> BackupPage(app, isLit, onLeave)
+                                        SetupPage.Past -> PastPage(app, walk, isLit, onLeave)
+                                        SetupPage.Answers -> ComputerMomentPage(
+                                            app = app,
+                                            words = ComputerMomentWords(
+                                                title = "Let Life answer you",
+                                                lead = "Use the plan you already pay for.\nSign in right here.",
+                                                doneTitle = "Life can answer you",
+                                                doneLead = "Ask it anything, out loud or in writing.",
+                                            ),
+                                            stepId = "agents",
+                                            isLit = isLit,
+                                            leave = onLeave,
+                                            picture = { AnswerPicture(isAnswered = it) },
+                                        )
+                                        SetupPage.Google -> ComputerMomentPage(
+                                            app = app,
+                                            words = ComputerMomentWords(
+                                                title = "Mail that becomes a plan",
+                                                lead = "Life reads Gmail and your calendar.\nIt drafts, you send.",
+                                                doneTitle = "Mail and calendar are in",
+                                                doneLead = "Plans show up by themselves.",
+                                            ),
+                                            stepId = "google",
+                                            isLit = isLit,
+                                            leave = onLeave,
+                                            picture = { MailPicture() },
+                                        )
+                                        SetupPage.Health -> PhoneStepInDay(
+                                            app = app,
+                                            step = HealthStep,
+                                            isLit = isLit,
+                                            leave = onLeave,
+                                            picture = { SleepPicture() },
+                                        )
+                                        SetupPage.Notifications -> PhoneStepInDay(
+                                            app = app,
+                                            step = NotificationsStep,
+                                            isLit = isLit,
+                                            leave = onLeave,
+                                            picture = { DayLockPicture(isOn = true) },
+                                        )
+                                        SetupPage.Place -> PhoneStepInDay(
+                                            app = app,
+                                            step = LocationStep,
+                                            isLit = isLit,
+                                            leave = onLeave,
+                                            picture = { MapPicture(isOn = true) },
+                                        )
+                                        SetupPage.Pendant -> DayPendantPage(app, isLit, onLeave)
+                                        SetupPage.Voice -> VoicePage(app, walk, isLit, onLeave)
+                                        SetupPage.Chats -> ChatsPage(app, walk, isLit, onLeave)
+                                        SetupPage.Plate -> Unit
+                                    }
+                                }
+                                DayStage.Finale -> DayFinale(
+                                    api = app.store::api,
+                                    walk = walk,
+                                    hasPlayed = setup.hasPlayedDay,
+                                    onPlayed = { setup.hasPlayedDay = true },
+                                    onSetUp = { page ->
+                                        flow.whenSettled {
+                                            moveTo(DayStage.Moment(page), direction = 1) {
+                                                setup.isFromDay = true
+                                            }
+                                        }
+                                    },
+                                    onFinish = {
+                                        setup.completeFlow()
+                                        app.finishSetup()
+                                    },
+                                    onFinishLater = {
+                                        setup.isPutOff = true
+                                    },
+                                    onReread = { reread() },
+                                    pairedKind = app.store.pendant.kind,
+                                )
                             }
                         }
-                    },
-                    actions = {
-                        if (activePage != null && canLeaveLater) {
-                            Box(
-                                Modifier
-                                    .heightIn(min = 48.dp)
-                                    .clickable(role = Role.Button) { leave(activePage, DayLeave.Later) }
-                                    .padding(horizontal = 16.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                BasicText("Later", style = small(brand.muted))
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = brand.page, scrolledContainerColor = brand.page),
-                )
-            }
-        },
-        containerColor = brand.page,
-        contentWindowInsets = WindowInsets.safeDrawing,
-    ) { padding ->
-        ScrollingColumn(padding) {
-            if (isResuming) {
-                DayWait("Picking up where you left off")
-                return@ScrollingColumn
-            }
-            when (val current = stage) {
-                DayStage.Intro -> DayIntro { advance(null) }
-                is DayStage.Moment -> {
-                    val page = current.page
-                    val isLit = walk.standing(page) == SetupWalk.Standing.Lit
-                    val onLeave: (DayLeave) -> Unit = { leave(page, it) }
-                    when (page) {
-                        SetupPage.Awake -> ComputerMomentPage(
-                            app = app,
-                            words = ComputerMomentWords(
-                                title = "Life works while you sleep",
-                                lead = "Your computer stays awake at night.\nIt asks for its password once.",
-                                doneTitle = "Good night, computer",
-                                doneLead = "It works for Life while you sleep.",
-                            ),
-                            stepId = "power",
-                            isLit = isLit,
-                            leave = onLeave,
-                        )
-                        SetupPage.Backup -> BackupPage(app, isLit, onLeave)
-                        SetupPage.Past -> PastPage(app, walk, isLit, onLeave)
-                        SetupPage.Answers -> ComputerMomentPage(
-                            app = app,
-                            words = ComputerMomentWords(
-                                title = "Let Life answer you",
-                                lead = "Use the plan you already pay for.\nSign in right here.",
-                                doneTitle = "Life can answer you",
-                                doneLead = "Ask it anything, out loud or in writing.",
-                            ),
-                            stepId = "agents",
-                            isLit = isLit,
-                            leave = onLeave,
-                        )
-                        SetupPage.Google -> ComputerMomentPage(
-                            app = app,
-                            words = ComputerMomentWords(
-                                title = "Mail that becomes a plan",
-                                lead = "Life reads Gmail and your calendar.\nIt drafts, you send.",
-                                doneTitle = "Mail and calendar are in",
-                                doneLead = "Plans show up by themselves.",
-                            ),
-                            stepId = "google",
-                            isLit = isLit,
-                            leave = onLeave,
-                        )
-                        SetupPage.Health -> PhoneStepInDay(app, HealthStep, isLit, onLeave)
-                        SetupPage.Notifications -> PhoneStepInDay(app, NotificationsStep, isLit, onLeave)
-                        SetupPage.Place -> PhoneStepInDay(app, LocationStep, isLit, onLeave)
-                        SetupPage.Pendant -> PhoneStepInDay(app, PendantStep, isLit, onLeave)
-                        SetupPage.Voice -> VoicePage(app, walk, isLit, onLeave)
-                        SetupPage.Chats -> ChatsPage(app, walk, isLit, onLeave)
-                        SetupPage.Plate -> Unit
                     }
                 }
-                DayStage.Finale -> DayFinale(
-                    api = app.store::api,
-                    walk = walk,
-                    hasPlayed = setup.hasPlayedDay,
-                    onPlayed = { setup.hasPlayedDay = true },
-                    onSetUp = { page ->
-                        setup.isFromDay = true
-                        setup.dayStage = DayStage.Moment(page)
-                    },
-                    onFinish = {
-                        setup.completeFlow()
-                        app.finishSetup()
-                    },
-                    onFinishLater = {
-                        setup.isPutOff = true
-                    },
-                    onReread = { reread() },
-                )
             }
         }
     }
@@ -358,12 +444,14 @@ private fun PhoneStepInDay(
     step: SetupStep,
     isLit: Boolean,
     leave: (DayLeave) -> Unit,
+    picture: (@Composable () -> Unit)? = null,
 ) {
     val isDone = isLit || app.setup.has(step)
     val leaveLater = { leave(DayLeave.Later) }
     DayPage(
         heading = step.title,
         lead = step.lead,
+        picture = picture,
         middle = {
             if (!isDone) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -53,6 +53,14 @@ private var picking by mutableStateOf<Job?>(null)
 /** What he picked, for what its light says, until the sync service has it. */
 private var pickedKind by mutableStateOf<PendantKind?>(null)
 
+/** Filters discovered pendants by the model selected in setup (`discoverPendant(kind:)` on iOS). */
+fun matchesWornPendant(pendant: HeardPendant, worn: PendantKind?): Boolean =
+    worn == null || pendant.kind == worn
+
+/** Filters a list of discovered pendants to [worn], or returns all when [worn] is null. */
+fun filterHeardPendants(heard: List<HeardPendant>, worn: PendantKind?): List<HeardPendant> =
+    if (worn == null) heard else heard.filter { it.kind == worn }
+
 /**
  * Pairing a pendant: look nearby, he picks his, and it is paired once it answered. Its first sync goes on by itself. `worn`: the
  * one he said he wears; `leave`: paired, or he stops.
@@ -75,13 +83,17 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
     var isShown by remember { mutableStateOf(false) }
     val isPicked = picking != null || chosen != null
     val mayScan = access == NearbyAccess.Allowed && isBluetoothOn && !isPicked
-    LaunchedEffect(scans, mayScan) {
+    LaunchedEffect(scans, mayScan, worn) {
         if (!mayScan) return@LaunchedEffect
         heard = emptyList()
         isShown = false
         isScanning = true
         withTimeoutOrNull(SCAN_MILLIS) {
-            nearbyPendants(context).catch { }.collect { if (it.address !in passedOver) heard = heard.hearing(it, isShown) }
+            nearbyPendants(context).catch { }.collect {
+                if (matchesWornPendant(it, worn) && it.address !in passedOver) {
+                    heard = heard.hearing(it, isShown)
+                }
+            }
         }
         isScanning = false
     }
