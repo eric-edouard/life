@@ -379,6 +379,8 @@ const stepContext = {
   S,
   sources,
 };
+/** The page shown: the closing screen once setup is done, else the step he is on. */
+const shownStep = () => (S.done ? "done" : stepNow());
 /** @type {ReturnType<typeof voiceStep>} */
 const voice = voiceStep({
   busy,
@@ -440,8 +442,6 @@ const answer = () => {
  * @returns {{ answers: () => { go: string | null, isOff?: boolean, skip: string | null } } | undefined} */
 const quietStep = () =>
   ({ computer_screen: computerScreen, messaging, voice })[shownStep()];
-/** The page shown: the closing screen once setup is done, else the step he is on. */
-const shownStep = () => (S.done ? "done" : stepNow());
 
 function enterDrawnStep(step) {
   if (step === "address") {
