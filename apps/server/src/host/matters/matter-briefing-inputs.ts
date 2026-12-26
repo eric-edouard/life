@@ -23,6 +23,7 @@ import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import {
   cachedMessagingOf,
+  chatRefOfMessageOf,
   foldChatRef,
   foldStoredChatRef,
   hasAnyHidden,
@@ -39,7 +40,6 @@ import {
 } from "../../memory/reads/hidden-visibility";
 import { mayAskEngine } from "../../memory/runs/schedule";
 import { dayNow } from "../../memory/time/zone-store";
-import { idPartsOfSource } from "../../memory/units/sources";
 import { readOpenRequestsAndKey } from "../open-requests/open-requests";
 
 // The matter briefing's edge (`memory/pages/matter-briefing-pass.ts`): the one function that says what a matter's page
@@ -73,14 +73,7 @@ function syncHiddenVisibilityOf(
   const resolve = people.resolve;
   const resolvers: RequestVisibilityResolvers = {
     chatRefOfDraft: (channel, chat) => foldChatRef(messagingOf, channel, chat),
-    chatRefOfMessage: (source, id) => {
-      const chat =
-        idPartsOfSource(source, id)?.chat ??
-        messagingOf(source)?.chatOfMessage?.(id);
-      return chat !== undefined && chat !== ""
-        ? foldChatRef(messagingOf, source, chat)
-        : null;
-    },
+    chatRefOfMessage: chatRefOfMessageOf(messagingOf),
     foldChatRef: foldChat,
     ...(resolve
       ? {

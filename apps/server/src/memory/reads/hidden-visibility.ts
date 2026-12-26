@@ -211,6 +211,18 @@ export function personOfChatKey(
     : null;
 }
 
+/** The visibility resolver for a message's chat: its folded chat ref, or null when the message names none. */
+export const chatRefOfMessageOf =
+  (messagingOf: MessagingLookup) =>
+  (source: SourceName, id: string): string | null => {
+    const chat =
+      idPartsOfSource(source, id)?.chat ??
+      messagingOf(source)?.chatOfMessage?.(id);
+    return chat !== undefined && chat !== ""
+      ? foldChatRef(messagingOf, source, chat)
+      : null;
+  };
+
 /** Extracts the `(source, chat)` pair referenced by a stored `RawRef`, when it names a chat or chat message. */
 function chatOfRawRef(
   rawRef: string,
@@ -772,14 +784,7 @@ export async function readHiddenSubjectsNow(
   const resolvers: RequestVisibilityResolvers = {
     affectedMatters,
     chatRefOfDraft: (channel, chat) => foldChatRef(messagingOf, channel, chat),
-    chatRefOfMessage: (source, id) => {
-      const chat =
-        idPartsOfSource(source, id)?.chat ??
-        messagingOf(source)?.chatOfMessage?.(id);
-      return chat !== undefined && chat !== ""
-        ? foldChatRef(messagingOf, source, chat)
-        : null;
-    },
+    chatRefOfMessage: chatRefOfMessageOf(messagingOf),
     foldChatRef: foldChat,
     isStepOnHiddenMatter: (ref) => hiddenStepRefs.has(ref),
     mergedInto,
