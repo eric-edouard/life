@@ -114,3 +114,56 @@ it("buildResources ships every public brand file served by the gateway", async (
   const missing = BRAND.filter((file) => !existsSync(join(out, file)));
   expect(missing).toEqual([]);
 }, 60_000);
+
+// Regression case: AOT preserves `/host/search/` in `import.meta.url`, while non-AOT `--compile` flattens to root.
+it("search-worker URL resolution works in both AOT and non-AOT multi-entry compiled binaries", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "life-aot-worker-"));
+  try {
+    await mkdir(join(dir, "agent-service"), { recursive: true });
+    await mkdir(join(dir, "host", "search"), { recursive: true });
+    await writeFile(
+      join(dir, "host", "search", "search-worker.ts"),
+      'import { parentPort } from "node:worker_threads";\nparentPort?.on("message", (m) => parentPort?.postMessage({ ok: m }));\n'
+    );
+    await writeFile(
+      join(dir, "host", "search", "search-in-worker.ts"),
+      [
+        'import { Worker } from "node:worker_threads";',
+        "export function ping() {",
+        '  const path = !import.meta.url.includes("/host/search/") ? "./host/search/search-worker.ts" : "./search-worker.ts";',
+        "  const w = new Worker(new URL(path, import.meta.url));",
+        '  w.on("message", (m) => { console.log(JSON.stringify(m)); w.terminate(); });',
+        '  w.on("error", (e) => { console.error(e); process.exit(1); });',
+        "  w.postMessage(42);",
+        "}",
+      ].join("\n")
+    );
+    await writeFile(
+      join(dir, "agent-service", "life-entry.ts"),
+      'import { ping } from "../host/search/search-in-worker";\nping();\n'
+    );
+    for (const [name, flags] of [
+      ["aot", NATIVE_COMPILE_FLAGS],
+      ["bundle", COMPILE_FLAGS],
+    ] as const) {
+      const binary = join(dir, `probe-${name}`);
+      const built = await Bun.spawn([
+        process.execPath,
+        "build",
+        ...flags,
+        join(dir, "agent-service", "life-entry.ts"),
+        join(dir, "host", "search", "search-worker.ts"),
+        "--outfile",
+        binary,
+      ]).exited;
+      expect(built).toBe(0);
+      const ran = Bun.spawn([binary], {
+        env: { PATH: process.env.PATH ?? "" },
+      });
+      expect((await new Response(ran.stdout).text()).trim()).toBe('{"ok":42}');
+      expect(await ran.exited).toBe(0);
+    }
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
+}, 180_000);
