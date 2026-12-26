@@ -18,7 +18,7 @@ desktop session: linking its bridge signs LINE out of other desktop clients and 
 
 ```sh
 bun life bridge                         # every messaging network checked at once: ✓ or ✗, and why
-bun life bridge add <network>           # line, instagram, messenger, linkedin or telegram: adds it, then links it
+bun life bridge add <network>           # whatsapp, line, instagram, messenger, linkedin or telegram: adds it, then links it
 bun life bridge link <network> [flow]   # links it again, by its login flow (or another flow's id)
 bun life bridge remove <network>        # logs out and removes the bridge; what Life archived of it stays
 ```
@@ -32,9 +32,9 @@ brings; a Matrix server already installed keeps its version. A checkout carries 
 `bun scripts/packaging/bundled-tools.ts <folder>` (it needs `go` and Apple silicon; it fetches its own Rust) and set
 `LIFE_BRIDGES_DIR=<folder>` and `UV_FIND_LINKS=<folder>`. `link` shows a QR code in the terminal, or asks for what the
 network needs (your email and password, a code), hidden as you type. When a network needs your browser's cookies
-(Instagram, Messenger, LinkedIn), it opens a Chrome window on the site: sign in as usual and it closes by itself once you're in
+(Instagram, Messenger, LinkedIn), it opens a Chrome (or Microsoft Edge on Windows) window on the site: sign in as usual and it closes by itself once you're in
 (a fresh profile of its own, deleted after, presenting itself as the browser the bridge claims to be: LinkedIn revokes
-cookies another browser signed in for). Without Chrome, it asks you to paste one request ("Copy as cURL" from
+cookies another browser signed in for). Without Chrome (or Edge on Windows), it asks you to paste one request ("Copy as cURL" from
 the developer tools' Network tab); LinkedIn revokes those within minutes. A linked network is turned on as a
 source, and Life starts copying it within seconds.
 
@@ -45,7 +45,7 @@ On Home, open the card or tap its notification, then tap **Sign in on this phone
 You can also choose the network in **Settings → Phone → Text and messaging → Messaging networks**, even if it has no chats yet.
 If LINE is waiting for confirmation, tap **Show PIN** to open the existing card and enter the code in LINE.
 
-Your iPhone can add a network by itself. The first one takes a few minutes while your computer gets ready. Life uses a pairing code or QR for WhatsApp and Telegram, Telegram’s two-step password if needed, a PIN or email and password for LINE, and a private web view for Instagram, Messenger and LinkedIn. Only your paired phone can call `reconnect_messaging_network`. If your copy of Life carries no Telegram registration of its own, Telegram’s app keys still need your computer once.
+Your phone (iPhone or Android) can add a network by itself. The first one takes a few minutes while your computer gets ready. Life uses a pairing code or QR for WhatsApp and Telegram, Telegram’s two-step password if needed, a PIN or email and password for LINE, and a private web view for Instagram, Messenger and LinkedIn. Only your paired phone can call `reconnect_messaging_network`. If your copy of Life carries no Telegram registration of its own, Telegram’s app keys still need your computer once.
 
 ## Desktop setup
 

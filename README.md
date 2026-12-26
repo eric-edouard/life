@@ -175,7 +175,7 @@ Life is in a private pilot. Choose the computer that will stay on.
 - [Windows PC](docs/use/windows.md) · Install the pilot from your invitation and open setup from the system tray.
 - [Mac](docs/use/install.md#on-your-mac) · Open the disk image and finish setup from the menu bar.
 
-Then [install Life on your iPhone](docs/use/install.md#on-your-iphone) through TestFlight and scan the code on your computer.
+Then [install Life on your iPhone](docs/use/install.md#on-your-iphone) through TestFlight or on Android, and scan the code on your computer.
 For development, follow the [Mac source build](docs/use/install.md#from-source) or [Windows packaging instructions](docs/releasing.md#windows-builds).
 
 ## Platforms
@@ -197,7 +197,7 @@ Life runs as twin hosts (**macOS** and **Windows**) and twin phone apps (**iOS**
 | Connected Lives (peer-to-peer Life links) | ✅ | ✅ |
 | Remember the screen (on-device screen text search) | ✅ | ✅ |
 | Move Life (migrate between computers via backup) | ✅ | ✅ |
-| Local dictation (`hearsDictation`) | ✅ | ❌ |
+| Local dictation (`hearsDictation`) | ✅ | ✅ |
 | Portrait virtual display ("Phone Screen") | ✅ | ❌ |
 | Unlock from phone & phone-approved admin commands | ✅ | ❌ |
 | Apple sources (iMessage, Apple Notes, Photos, Reminders) | ✅ | — |

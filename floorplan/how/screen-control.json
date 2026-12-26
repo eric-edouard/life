@@ -1,8 +1,8 @@
 {
   "id": "screen-control",
   "label": "Computer control",
-  "summary": "The owner sees and controls their Mac or PC from the iPhone, over the private link, while a sign on it says so.",
-  "details": "The owner opens the computer’s screen on the iPhone, taps to click, and types with the iPhone’s keyboard. This helps when something needs a person, such as a check that the visitor is human.\n\nThe view must be quick on a slow network, and it must never stay open unnoticed. The computer sends new pictures only as fast as the phone confirms them. A sign with Stop stays on the computer for the whole view, and the view closes when the phone goes quiet.\n\nThis is off by default. It gives full use of the computer, with no app hidden and no Face ID check, so a person who holds the owner’s unlocked iPhone also has it. Only the paired phone app can open it, only over the private link. Agents and paired assistants cannot.\n\nIt works on a Mac, and on a Windows PC with an HEVC video encoder. Android has no such page. Pictures and typed words are not stored.",
+  "summary": "The owner sees and controls their Mac or PC from their phone, over the private link, while a sign on it says so.",
+  "details": "The owner opens the computer’s screen on their phone, taps to click, and types with the phone’s keyboard. This helps when something needs a person, such as a check that the visitor is human.\n\nThe view must be quick on a slow network, and it must never stay open unnoticed. The computer sends new pictures only as fast as the phone confirms them. A sign with Stop stays on the computer for the whole view, and the view closes when the phone goes quiet.\n\nThis is off by default. It gives full use of the computer, with no app hidden and no biometric check, so a person who holds the owner’s unlocked phone also has it. Only the paired phone app can open it, only over the private link. Agents and paired assistants cannot.\n\nIt works from iPhone or Android, on a Mac or a Windows PC with an HEVC video encoder. Pictures and typed words are not stored.",
   "product": [
     "remote.screen"
   ],
@@ -159,7 +159,7 @@
       "label": "Record of the view",
       "runs": "stored",
       "summary": "The host writes one line: that the phone used the computer, for how long, and why it ended.",
-      "details": "The line holds no picture, no typed word and no name of an app.\n\nOn a Mac, Settings → Computer also shows a small still picture, renewed about every 5 seconds while that page is in front. It uses the same checks, but allows no input, shows no sign from Life and writes no line.",
+      "details": "The line holds no picture, no typed word and no name of an app.\n\nOn both Mac and Windows, while awake and unlocked, Settings → Computer also shows a small still picture, renewed about every 5 seconds while that page is in front. It uses the same checks, but allows no input, shows no sign from Life and writes no line.",
       "code": [
         "apps/server/src/host/connector/computer-screen.ts",
         "apps/server/src/host/health/owner-changes.ts",

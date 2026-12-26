@@ -19,6 +19,8 @@ Click the **L** to see how Life is doing: its rows, with **Try again** under a f
 **Set up Life…** to reopen setup,
 **Pair an app…** to pair your phone or another app,
 **Teach Life your voice…** so “Hey Life” answers you alone,
+**Move to another computer…** (once set up) to move Life via backup,
+**Restart Life** if Life stops responding,
 and **Quit Life**, after which messages stop arriving until Life is open again. While something needs you, the **L** carries a flag.
 
 ## See what Life does
@@ -51,7 +53,7 @@ After setup, change the memory AI under **Memory and summaries** on the accounts
 
 ## Pair your phone
 
-[Install Life through TestFlight](install.md#on-your-iphone) on your iPhone. Choose **Show the code** on the PC, keep Life open and
+[Install Life through TestFlight](install.md#on-your-iphone) on your iPhone, or install the Life Android app. Choose **Show the code** on the PC, keep Life open and
 scan the QR with Life on your phone. The code expires after five minutes. Choose **Pair an app…** for
 a new one. A build without the encrypted link needs a reachable HTTPS connector address.
 
@@ -83,11 +85,9 @@ Google is optional. If you change your mind, go back to Life and choose **Cancel
 Choose **Skip for now** to continue. Cancelling a second sign-in keeps your existing account.
 Google requires the desktop registration in your build or [your own client](google.md).
 
-Connect WhatsApp under **Messaging**. If you linked it before, scan one new code there: your saved chats stay, and
-Life can then also send messages, get files and see edits. The old link keeps reading until a message you send shows
-it is the same account, then Life removes it. If Life asks "Are your saved WhatsApp chats from this account?", check
-the number. **Yes** continues. **No** changes nothing you saved and signs that account out, so you can link the right one.
-If the old device still shows in WhatsApp under **Linked devices**, remove it there.
+Connect WhatsApp under **Messaging** by scanning a QR code or linking with your phone number. The bridge reads new
+messages, media, edits and deletions, and sends approved drafts. If WhatsApp signs out, choose **Sign back in** or
+**Reconnect**; your saved chats stay.
 
 Under **WhatsApp** on this page:
 
@@ -96,9 +96,8 @@ Under **WhatsApp** on this page:
   Use the same name in Life and WhatsApp so Life recognizes your messages in the export.
   A live message can also appear in an export when Life cannot reliably match the two.
 
-An older link reads new texts only. Pausing or unlinking it keeps the archive. To revisit these options, choose **Set up Life…**
-in the tray and **Review setup**. Apple desktop sources are unavailable on Windows. For the other messaging apps, see
-[messaging bridges](bridges.md#on-windows).
+To revisit these options, choose **Set up Life…** in the tray and **Review setup**. Apple desktop sources are
+unavailable on Windows. For the other messaging apps, see [messaging bridges](bridges.md#on-windows).
 
 ## Choose a web address
 

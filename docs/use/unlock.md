@@ -1,21 +1,21 @@
-# Unlock your computer from your iPhone
+# Unlock your computer from your phone
 
-Your iPhone keeps your computer's password behind Touch ID or Face ID. One tap unlocks the computer, even when macOS hides the password field behind Touch ID. It works with a Mac only.
+Your paired iPhone or Android phone keeps your Mac's password behind Touch ID, Face ID, or Android biometrics. One tap unlocks the computer, even when macOS hides the password field behind Touch ID. It works with a Mac host only.
 
 ## Set up your Mac
 
-During Mac onboarding (or later from Settings > Computer > **Unlock from iPhone** or the **L** menu bar):
+During Mac onboarding (or later from Settings > Computer > **Unlock** on your phone or the **L** menu bar):
 
-1. Turn on **Unlock from iPhone** on the **Unlock this Mac from your iPhone?** setup step.
+1. Turn on **Unlock** on the Mac unlock setup step.
 2. When macOS asks, open **System Settings > General > Login Items & Extensions** and allow **Life** in the background so Life can wake and reveal the lock screen's password field.
-3. Allow **Accessibility** for **Life** in **System Settings > Privacy & Security > Accessibility** so Life can type the password your iPhone sends.
+3. Allow **Accessibility** for **Life** in **System Settings > Privacy & Security > Accessibility** so Life can type the password your phone sends.
 
-If you skipped it during onboarding, you can reopen the Mac step any time from **Settings > Computer > Unlock from iPhone** on your iPhone, or from the **L** menu bar on your Mac.
+If you skipped it during onboarding, you can reopen the Mac step any time from **Settings > Computer > Unlock** on your iPhone or Android phone, or from the **L** menu bar on your Mac.
 
-## Save your password on iPhone
+## Save your password on your phone
 
-1. In Life on your iPhone, open Settings, then Computer, then tap **Unlock**.
-2. Type your computer's password once and tap **Save with Touch ID** or **Save with Face ID**, depending on your iPhone.
+1. In Life on your iPhone or Android phone, open **Settings**, then **Computer**, then tap **Unlock**.
+2. Type your Mac's password once and confirm with Touch ID, Face ID, or Android biometrics.
 
 The first unlock shows if the password is right.
 
@@ -26,6 +26,6 @@ you type it again.
 
 ## Turn it off
 
-Tap **Unlock**, then **Turn off**. Your iPhone forgets the password, so **Run once** asks for it again.
+Tap **Unlock**, then **Turn off**. Your phone forgets the password, so **Run once** asks for it again.
 
 One catch: a harmful program already on your computer could see it too.

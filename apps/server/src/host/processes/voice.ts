@@ -61,8 +61,8 @@ const { isLoaded, keepRunning, logOf, plistOf, stopRunning } =
 // Voice: the pendant pipeline's processes on this Mac (its server, speaker recognition, the embedder),
 // each a launchd job Life's helper installs (`voiceStart`), so a Life crash or quit never stops them: the server
 // holds the only copy of the pendant's audio. An update from the phone stops them until Life next starts. Each job runs `life voice run <child>`, which becomes the child (`execve`)
-// with its environment worked out here: the one table of what each runs. On Windows the host keeps the server and speaker
-// recognition instead of launchd, and there is no embedder. Where the cloud transcribes (MAI via OpenRouter on Azure
+// with its environment worked out here: the one table of what each runs. On Windows the supervisor keeps the server,
+// speaker recognition and the embedder (`voice run embedder`, bundled `llama-server.exe`) instead of launchd. Where the cloud transcribes (MAI via OpenRouter on Azure
 // ZDR, only when explicitly chosen) and this computer can't, recognition runs alone (`speechModeOf`).
 
 export const VOICE_CHILDREN = ["server", "identity", "embedder"] as const;
@@ -144,7 +144,7 @@ export interface VoiceInputs {
   speakers: boolean;
   /** Explicit stored `voice.transcriber` choice (`local`, `hybrid`, or `mai`), undefined when unset or legacy. */
   transcriber?: VoiceTranscriber;
-  /** Whether this is the Windows host, which has no embedder and keeps voice itself. */
+  /** Whether this is the Windows host, where the supervisor keeps voice (server, speaker recognition and embedder) instead of launchd. */
   windows: boolean;
 }
 

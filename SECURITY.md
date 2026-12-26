@@ -64,7 +64,7 @@ a local model (llama.cpp, `describePhotos` setting): none of those images goes t
 message (a photo, a PDF's pages) is described by the provider's fast model: that image goes to the provider, once,
 when its message arrives or at night (his word of 19 Nov 2026).
 
-Every read of message, mail, note and file text that a model or a reader sees goes through `redact` (`core/redact.ts`):
+Every read of message, mail, note, screen and file text that a model or a reader sees goes through `redact` (`core/redact.ts`, screen rows via `shownRowOf`):
 card numbers, IBANs, key blocks, lines that look like a password or code; long ids pass (his word of 4 Dec 2026). One exception (his yes of 28 Nov
 2026): on Life's own payment card (a your move card whose step names an amount), the payee's IBAN, exactly as the
 payee wrote it in that step's message or its file, sits in the card's `account` need, and only when his own app reads
@@ -380,7 +380,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   encrypted end to end between the two keys (with Unlock from iPhone on, this includes his Mac's password, sealed
   again to the Mac's helper). An install that never pairs a phone or peer sends it nothing. Off with the connector
   (`connector.off: true`).
-- To a paired peer's Life (`host/connector/peer-link.ts`, `life/peer-pair/1` and `life/peer/1` over the same encrypted iroh link above; off until explicitly paired via `bun life peer invite|join`): only the peer asks and replies sent to that paired peer. Peer state (`SECRET_DIRS.peers`, mode 0700/0600) stays out of exports and backups. Inbound peer asks always run in a reserved `"peers"` agent pinned to `"reads"` power (no shell, host files, web fetch, or external sends) and cannot call `ask_peer_life`. By default (`ask_first`), replies are card-gated and dispatched in code only on owner approval; in `direct` mode (explicit owner opt-in, with an optional plain-English rule), the `"peers"` agent may reply directly. Outbound peer payloads pass through `redact()` (strips card numbers, IBANs, passwords and key blocks, not general private text). Unpairing (`bun life peer unpair`) revokes access immediately (401); pausing (`bun life peer pause`) blocks inbound asks (403).
+- To a paired peer's Life (`host/connector/peer-link.ts`, `life/peer-pair/1` and `life/peer/1` over the same encrypted iroh link above; off until explicitly paired via `bun life peer invite|join` or the phone-only `manage_connected_life` tool): only the peer asks and replies sent to that paired peer. Peer state (`SECRET_DIRS.peers`, mode 0700/0600) stays out of exports and backups. Inbound peer asks always run in a reserved `"peers"` agent pinned to `"reads"` power (no shell, host files, web fetch, or external sends) and cannot call `ask_peer_life`. By default (`ask_first`), replies are card-gated and dispatched in code only on owner approval; in `direct` mode (explicit owner opt-in, with an optional plain-English rule), the `"peers"` agent may reply directly. Outbound peer payloads pass through `redact()` (strips card numbers, IBANs, passwords and key blocks, not general private text). Unpairing (`bun life peer unpair` or `manage_connected_life`) revokes access immediately (401); pausing (`bun life peer pause` or `manage_connected_life`) blocks inbound asks (403).
 - To Cloudflare (`1.1.1.1`), Google (`8.8.8.8`) and Quad9 (`9.9.9.9`), public name servers, from this computer and from
   his phone, iPhone or Android: the question where the relay above is, only when the network's own name servers can't
   be read or don't answer. They see the asker's IP address and the relay's name, never content, an endpoint id or a word
@@ -388,7 +388,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the connector (`connector.off: true`) on the computer; on a phone, with its pairing over the Mac link.
 - To his own paired iPhone, over that same encrypted link alone, only while he has it open there and once he turned it on: his computer's screen
   (`GET /computer-screen`, `host/http/computer-screen-routes.ts`; below), and, while Settings → Computer is the page in front of
-  him on that iPhone, one small picture of it about every 5 s (`GET /computer-screen/still`; a Mac only). Nobody else gets it, and nothing keeps it. Off:
+  him on that phone, one small picture of it about every 5 s (`GET /computer-screen/still`, Mac and Windows while awake and unlocked). Nobody else gets it, and nothing keeps it. Off:
   turn off "Screen on your phone" (`host.screenOnPhone`: no view opens, no small picture is taken, an open one ends within a second), close it, Stop
   in the menu bar (on Windows, on the iPhone icon by the clock), or turn off Screen Recording for Life in System Settings
   (Windows has no such switch).
@@ -496,8 +496,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   with every built-in tool off, no computers, no analytics, error reports, live model catalog or updater (its `.env`,
   docs/operations.md); it keeps each wake's conversation in its own database and session volume there, until
   `docker compose down -v`. Nothing runs unless a developer starts `scripts/evals/replay.ts --run` with such an agent.
-- OpenRouter memory is optional. Its only model is DeepSeek V4.1 Flash 1214. Requests require zero data
-  retention and deny collection. Life may try another eligible host of this model. A refusal or credit error
+- OpenRouter memory is optional. Life discovers eligible Zero Data Retention models dynamically via OpenRouter's
+  `/api/v1/models` and `/api/v1/endpoints/zdr` catalog (defaulting to DeepSeek Flash). Requests require zero data
+  retention and deny collection. Life may try another eligible host of the chosen model. A refusal or credit error
   never forwards the request to allmodels. The separate allmodels engine requires its own selection and key.
   OpenRouter OAuth (PKCE) returns a code on a loopback port once. Life exchanges it at `openrouter.ai` for a
   spending-limited key ($20 by default). Choose another engine to stop using this route.
@@ -966,9 +967,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   After Sleep now no tick holds again until his own keyboard or mouse input, so a dark wake stays asleep. Drag-to-Trash leaves the rule and `SleepDisabled`: `bun life settings never-sleep
   revoke` removes both. Windows needs no rule: Life changes only his active plan's lid and sleep values and puts his
   own back when he turns it off or uninstalls Life; a value it can't read holds nothing, so none is ever made up.
-- Unlock from iPhone (`host.unlockFromPhone`, off by default, Mac only; the owner's yes of 23 Dec 2026). His phone keeps
-  his Mac's password, typed there once, in one Keychain item behind Touch ID or Face ID that never leaves that phone (not iCloud,
-  not a backup), named for the one computer it is paired with: the same item "Run once" on an admin command uses, so
+- Unlock from phone (`host.unlockFromPhone`, off by default, Mac host only, works from iPhone and Android; the owner's yes of 23 Dec 2026). His phone keeps
+  his Mac's password, typed there once, in one device-only secret behind Touch ID, Face ID, or Android biometrics (iPhone Keychain or Android Keystore, never synced to iCloud or a backup), named for the one computer it is paired with: the same item "Run once" on an admin command uses, so
   either one can use what the other kept, and Turn off forgets it for both. For one unlock it goes to the Mac over the Mac link only,
   sealed (HPKE) to a key that `life-unlock`, a short-lived helper inside Life.app under its Accessibility permission, made
   in memory for that try: Life's server passes on bytes it can't open. On a Touch ID Mac, macOS hides the password field
