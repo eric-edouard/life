@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { clock, realTime } from "@life/server/src/core/clock";
+import { realTime } from "@life/server/src/core/clock";
 import { z } from "zod";
 
 import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
