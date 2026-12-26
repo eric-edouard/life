@@ -139,22 +139,41 @@ export function buildMacAskLifeEnv(
   codexHome: string;
   env: Record<string, string>;
 } {
-  // Claude Code onboarding marker and user settings inside isolated HOME
-  // (t3-server strips ambient ANTHROPIC_* env vars, so Claude CLI reads these from ~/.claude/settings.json).
+  // Claude Code onboarding marker inside isolated HOME, plus pre-seeded T3 providerInstances.claudeAgent.environment
+  // inside isolated stateDir (t3-server strips ambient ANTHROPIC_* env vars and sets personalConfig: false, so
+  // ~/.claude/settings.json is ignored; writeT3Settings() preserves providerInstances.claudeAgent.environment).
   writeFileSync(
     join(clean.homeDir, ".claude.json"),
     `${JSON.stringify({ hasCompletedOnboarding: true })}\n`,
     "utf8"
   );
-  const claudeDir = join(clean.homeDir, ".claude");
-  mkdirSync(claudeDir, { recursive: true });
+  const t3UserdataDir = join(clean.stateDir, "agent-service", "t3", "userdata");
+  mkdirSync(t3UserdataDir, { recursive: true });
   writeFileSync(
-    join(claudeDir, "settings.json"),
+    join(t3UserdataDir, "settings.json"),
     `${JSON.stringify({
-      env: {
-        ANTHROPIC_API_KEY: "sk-made-up",
-        ANTHROPIC_BASE_URL: options.fakeModelsUrl,
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+      providerInstances: {
+        claudeAgent: {
+          driver: "claudeAgent",
+          enabled: true,
+          environment: [
+            {
+              name: "ANTHROPIC_API_KEY",
+              sensitive: false,
+              value: "sk-made-up",
+            },
+            {
+              name: "ANTHROPIC_BASE_URL",
+              sensitive: false,
+              value: options.fakeModelsUrl,
+            },
+            {
+              name: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+              sensitive: false,
+              value: "1",
+            },
+          ],
+        },
       },
     })}\n`,
     "utf8"

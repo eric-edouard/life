@@ -107,13 +107,40 @@ describe("buildMacAskLifeEnv", () => {
       expect(claudeJson.hasCompletedOnboarding).toBe(true);
       expect(
         JSON.parse(
-          readFileSync(join(clean.homeDir, ".claude", "settings.json"), "utf8")
+          readFileSync(
+            join(
+              clean.stateDir,
+              "agent-service",
+              "t3",
+              "userdata",
+              "settings.json"
+            ),
+            "utf8"
+          )
         )
       ).toStrictEqual({
-        env: {
-          ANTHROPIC_API_KEY: "sk-made-up",
-          ANTHROPIC_BASE_URL: "http://127.0.0.1:41234",
-          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+        providerInstances: {
+          claudeAgent: {
+            driver: "claudeAgent",
+            enabled: true,
+            environment: [
+              {
+                name: "ANTHROPIC_API_KEY",
+                sensitive: false,
+                value: "sk-made-up",
+              },
+              {
+                name: "ANTHROPIC_BASE_URL",
+                sensitive: false,
+                value: "http://127.0.0.1:41234",
+              },
+              {
+                name: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+                sensitive: false,
+                value: "1",
+              },
+            ],
+          },
         },
       });
 
