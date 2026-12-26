@@ -188,10 +188,34 @@ const keyOf = (line: string) =>
     .normalize("NFKD")
     .toLowerCase()
     .replaceAll(/[^\p{L}\p{N}]+/gu, "");
-/** The same without digits: a clock, a counter or a progress bar only ever changes those. */
+/** The same without digits: used only to recognize volatile counters whose label stayed identical. */
 const letterKeyOf = (line: string) => keyOf(line).replaceAll(/\p{N}+/gu, "");
 
-/** What `look` says that `kept` (the same app's rows) does not; undefined when that is nothing, or digits alone. */
+/** Standalone wall-clock timestamps ("12:04", "12:05:33", "3:45 PM") that tick without meaningful screen changes. */
+const CLOCK_LINE = /^\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?$/iu;
+/** Standalone progress percentages ("42%") and small fractional counters ("3 / 10") with no letters. */
+const STANDALONE_VOLATILE_NUMBER = /^(?:\d{1,3}%|\d{1,3}\s*\/\s*\d{1,3})$/u;
+/** Small volatile UI counters with stable labels ("3 unread", "5 min ago", "2 notifications") that jitter on idle pages. */
+const VOLATILE_COUNTER_LINE =
+  /^\d{1,4}\s*(?:unread|new|online|active|notifications?|messages?|alerts?|items?|tabs?|watching|viewers?|typing|s|sec(?:ond)?s?|m|min(?:ute)?s?|h|hr?s?|hours?)(?:\s+ago)?$/iu;
+/** Tiny bare integers (1–3 digits alone, e.g. unread badge count or scroll page number) vs substantive codes/prices/IDs. */
+const TINY_BARE_NUMBER = /^\d{1,3}$/u;
+
+const isVolatileDigitNoise = (line: string, letters: ReadonlySet<string>) => {
+  const trimmed = line.trim();
+  if (
+    trimmed === "" ||
+    CLOCK_LINE.test(trimmed) ||
+    STANDALONE_VOLATILE_NUMBER.test(trimmed) ||
+    TINY_BARE_NUMBER.test(trimmed)
+  ) {
+    return true;
+  }
+  const lk = letterKeyOf(trimmed);
+  return lk !== "" && letters.has(lk) && VOLATILE_COUNTER_LINE.test(trimmed);
+};
+
+/** What `look` says that `kept` (the same app's rows) does not; undefined when that is nothing or only ticking clocks/counters. */
 function newIn(
   look: Pick<ScreenLook, "lines" | "title">,
   kept: readonly Pick<ScreenWords, "title" | "words">[]
@@ -199,25 +223,31 @@ function newIn(
   const before = kept.flatMap((k) => [k.title, ...k.words.split("\n")]);
   const keys = new Set(before.map(keyOf));
   const letters = new Set(before.map(letterKeyOf));
-  const isNews = (line: string) =>
-    letterKeyOf(line) !== "" && !letters.has(letterKeyOf(line));
+  const isNews = (line: string) => {
+    const key = keyOf(line);
+    if (key === "" || keys.has(key)) {
+      return false;
+    }
+    return !isVolatileDigitNoise(line, letters);
+  };
+  const titleIsNews = isNews(look.title);
   const lines = look.lines.filter((l) => {
     const key = keyOf(l);
     const isNew = key !== "" && !keys.has(key);
     keys.add(key);
     return isNew;
   });
-  return isNews(look.title) || lines.some(isNews) ? lines : undefined;
+  return titleIsNews || lines.some((l) => !isVolatileDigitNoise(l, letters))
+    ? lines
+    : undefined;
 }
 
 /**
  * Keeps what `look` adds to what its app showed in the last day; whether it kept anything. A screen seen twice is kept
  * once, a changed one by its new lines alone, and one seen again the day after is kept again: when it was seen is what he
- * looks for. Lines are kept verbatim on the owner's own device (password managers, secure input, and private browser
- * windows are still skipped; owner ruling of 25 Dec 2026).
- *
- * shortcut: a number that changes alone (a price, a score) is kept only once words beside it change; compare digits too if
- * he misses one.
+ * looks for. Substantive numeric changes (prices, order/invoice IDs, codes) are kept while ticking clocks and small
+ * status counters are skipped. Lines are kept verbatim on the owner's own device (password managers, secure input, and
+ * private browser windows are still skipped; owner ruling of 25 Dec 2026).
  */
 export function keepScreenWords(
   look: ScreenLook,
@@ -225,7 +255,13 @@ export function keepScreenWords(
     dir = ARCHIVE,
     leftOut = appsLeftOut(),
     now,
-  }: { dir?: string; leftOut?: readonly string[]; now: Date }
+    onKept,
+  }: {
+    dir?: string;
+    leftOut?: readonly string[];
+    now: Date;
+    onKept?: (row: ScreenWordRow) => void;
+  }
 ) {
   if (isLeftOut(look, leftOut)) {
     return false;
@@ -234,21 +270,27 @@ export function keepScreenWords(
     lines: look.lines,
     title: look.title.replaceAll(/\s+/g, " ").trim(),
   };
-  return withScreenWordsArchive(dir, (a) => {
+  const kept = withScreenWordsArchive(dir, (a) => {
     const since = new Date(now.getTime() - DAY).toISOString();
     const lines = newIn(seen, a.wordsSince(look.app, since));
     if (!lines) {
-      return false;
+      return undefined;
     }
-    a.append({
+    const row: ScreenWords = {
       app: look.app,
       appName: look.appName,
       at: now.toISOString(),
       title: seen.title,
       words: lines.join("\n"),
-    });
-    return true;
+    };
+    const id = a.append(row);
+    return { ...row, id };
   });
+  if (!kept) {
+    return false;
+  }
+  onKept?.(kept);
+  return true;
 }
 
 export type ScreenWordRow = ScreenWords & { id: number };

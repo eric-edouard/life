@@ -26,14 +26,17 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::Shell::{IShellItem2, SHCreateItemFromParsingName};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GetForegroundWindow, GetShellWindow, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
-    PW_RENDERFULLCONTENT, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_NULL,
+    FindWindowExW, GetForegroundWindow, GetShellWindow, GetSystemMetrics, GetWindowRect, GetWindowTextW,
+    GetWindowThreadProcessId, PW_RENDERFULLCONTENT, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
+    SM_YVIRTUALSCREEN, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_NULL,
 };
 use windows::core::{Error, PCWSTR, PWSTR, Result, w};
 
 use crate::pc;
 use crate::reader::{Picture, reader, words_in};
-use crate::rules::{SettledWindows, WordsLine, WordsState, grey, is_left_out};
+use crate::rules::{
+    SettledWindows, WordsLine, WordsState, grey, grey_small, is_left_out, is_uniform_black, small_probe_size,
+};
 
 const EVERY: Duration = Duration::from_secs(3);
 /// No key, click or scroll for this long is a PC nobody is using: no display Windows turned off by itself is read.
@@ -107,16 +110,31 @@ fn look(
     if is_left_out(left_out, &front.app, &front.app_name) {
         return None;
     }
-    let picture = picture(front.window, OcrEngine::MaxImageDimension().ok()? as i32)?;
+    let max_dim = OcrEngine::MaxImageDimension().ok()? as i32;
     let side = (SMALL_SCALE * unsafe { GetDpiForWindow(front.window) } / 96).max(1);
-    if !windows.is_due(front.window.0 as isize, grey(&picture.pixels, picture.width as usize, side as usize)) {
-        return None;
-    }
-    // A password field may have taken the keyboard, or the PC been locked, meanwhile.
-    if !can_look() || may_hide_password(automation) {
-        windows.forget(front.window.0 as isize);
-        return None;
-    }
+    // Cheap 1/6-scale pre-diff probe: skip full-resolution `PrintWindow` allocation whenever the window hasn't settled
+    // on a real change (mirrors Mac's 1/6-scale pre-capture in `WordsReader.swift`).
+    let picture = if let Some(small) = small_probe(front.window, max_dim, side) {
+        if !windows.is_due(front.window.0 as isize, small) {
+            return None;
+        }
+        // A password field may have taken the keyboard, or the PC been locked, meanwhile.
+        if !can_look() || may_hide_password(automation) {
+            windows.forget(front.window.0 as isize);
+            return None;
+        }
+        picture(front.window, max_dim)?
+    } else {
+        let full = picture(front.window, max_dim)?;
+        if !windows.is_due(front.window.0 as isize, grey(&full.pixels, full.width as usize, side as usize)) {
+            return None;
+        }
+        if !can_look() || may_hide_password(automation) {
+            windows.forget(front.window.0 as isize);
+            return None;
+        }
+        full
+    };
     // Recognition that fails is said by leaving: the job's status shows it, and Life starts it again.
     let lines = words_in(engine, &picture).unwrap_or_else(|error| fail("text recognition", &error));
     Some(WordsLine::Look { app: front.app, app_name: front.app_name, title: front.title, lines })
@@ -241,6 +259,64 @@ fn description_of(path: &str) -> Option<String> {
         let description = said.to_string().ok();
         CoTaskMemFree(Some(said.0.cast()));
         description.map(|d| d.trim().to_string()).filter(|d| !d.is_empty())
+    }
+}
+
+/// Fast 1/6-scale greyscale probe of the foreground window's visible region via `StretchBlt` from the desktop DC,
+/// avoiding full-resolution `PrintWindow` allocations on unchanged ticks. Returns `None` when the window is off-screen,
+/// too large, or reads uniform black so the caller falls back to full `PrintWindow`.
+fn small_probe(window: HWND, largest: i32, side: u32) -> Option<Vec<u8>> {
+    let mut place = RECT::default();
+    unsafe { GetWindowRect(window, &mut place).ok()? };
+    let (vx, vy, vw, vh) = unsafe {
+        (
+            GetSystemMetrics(SM_XVIRTUALSCREEN),
+            GetSystemMetrics(SM_YVIRTUALSCREEN),
+            GetSystemMetrics(SM_CXVIRTUALSCREEN),
+            GetSystemMetrics(SM_CYVIRTUALSCREEN),
+        )
+    };
+    let left = place.left.max(vx);
+    let top = place.top.max(vy);
+    let right = place.right.min(vx + vw);
+    let bottom = place.bottom.min(vy + vh);
+    let (width, height) = (right - left, bottom - top);
+    if width < 1 || height < 1 || width.max(height) > largest {
+        return None;
+    }
+    let (small_w, small_h) = small_probe_size(width, height, side)?;
+    let mut info = BITMAPINFO::default();
+    info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
+    info.bmiHeader.biWidth = small_w;
+    info.bmiHeader.biHeight = -small_h;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    unsafe {
+        let screen = GetDC(None);
+        if screen.is_invalid() {
+            return None;
+        }
+        let context = CreateCompatibleDC(Some(screen));
+        let mut bits = std::ptr::null_mut();
+        let mut taken = None;
+        if let Ok(bitmap) = CreateDIBSection(Some(context), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
+            let before = SelectObject(context, bitmap.into());
+            SetStretchBltMode(context, COLORONCOLOR);
+            if StretchBlt(context, 0, 0, small_w, small_h, Some(screen), left, top, width, height, SRCCOPY).as_bool()
+                && GdiFlush().as_bool()
+            {
+                let bytes = small_w as usize * small_h as usize * 4;
+                let sample = grey_small(std::slice::from_raw_parts(bits.cast::<u8>(), bytes));
+                if !is_uniform_black(&sample) {
+                    taken = Some(sample);
+                }
+            }
+            SelectObject(context, before);
+            _ = DeleteObject(bitmap.into());
+        }
+        _ = DeleteDC(context);
+        ReleaseDC(None, screen);
+        taken
     }
 }
 

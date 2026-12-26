@@ -476,6 +476,28 @@ pub fn is_left_out(left_out: &[String], app: &str, name: &str) -> bool {
     app.is_empty() || left_out.iter().any(|x| is_it(x.to_lowercase()))
 }
 
+/// Small-probe dimensions for pre-diffing a window at `1 / side` scale before any full-resolution capture.
+pub fn small_probe_size(width: i32, height: i32, side: u32) -> Option<(i32, i32)> {
+    let side = i32::try_from(side.max(1)).ok()?;
+    let (small_w, small_h) = (width / side, height / side);
+    (small_w > 0 && small_h > 0).then_some((small_w, small_h))
+}
+
+/// Converts a BGRA buffer already captured at small scale into one luminance byte per pixel.
+pub fn grey_small(pixels: &[u8]) -> Vec<u8> {
+    pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|p| ((u32::from(p[0]) * 29 + u32::from(p[1]) * 150 + u32::from(p[2]) * 77) / 256) as u8)
+        .collect()
+}
+
+/// True when a probe buffer is empty or entirely zero (e.g. hardware-protected surface that desktop DC cannot sample).
+pub fn is_uniform_black(grey: &[u8]) -> bool {
+    grey.is_empty() || grey.iter().all(|&v| v == 0)
+}
+
 /// A picture (4 bytes a pixel, blue first) made small and grey: one value for each `side` by `side` pixels.
 pub fn grey(pixels: &[u8], width: usize, side: usize) -> Vec<u8> {
     let columns = width / side;
@@ -781,6 +803,12 @@ mod tests {
             pixels[row * 20..row * 20 + 8].fill(0);
         }
         assert_eq!(grey(&pixels, 5, 2), [0, 255]);
+        assert_eq!(small_probe_size(1920, 1080, 6), Some((320, 180)));
+        assert_eq!(small_probe_size(4, 100, 6), None);
+        assert_eq!(grey_small(&[0, 0, 0, 255, 255, 255, 255, 255]), [0, 255]);
+        assert!(is_uniform_black(&[]));
+        assert!(is_uniform_black(&[0, 0, 0]));
+        assert!(!is_uniform_black(&[0, 12, 0]));
     }
 
     #[test]

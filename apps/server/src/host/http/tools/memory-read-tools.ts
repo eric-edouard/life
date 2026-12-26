@@ -762,7 +762,7 @@ export const MEMORY_READ_TOOLS = [
     isHisOnly: true,
     name: "search_phone",
     run: (a) => searchPhone(a),
-    says: "Phone search (JSON): `tier: fast` searches Life's thread; `tier: deep` searches voice transcripts (skips hidden and deleted).",
+    says: "Phone search (JSON): `tier: fast` searches Life's thread and remembered screen words; `tier: deep` searches voice transcripts and remembered screen words semantically (skips hidden and deleted).",
     surfaces: ["connector"],
   }),
 ];
