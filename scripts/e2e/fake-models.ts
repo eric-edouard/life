@@ -657,7 +657,8 @@ export function fakeModels(
       const path = new URL(req.url).pathname;
       const body = req.method === "POST" ? await req.text() : "";
       heard.push({ body, path });
-      if (path.endsWith("/chat/completions")) {
+      const segments = path.split("/");
+      if (segments.at(-2) === "chat" && segments.at(-1) === "completions") {
         const resolved = await store.resolve(
           parseCassetteRequest(req, path, body, options.scenarioTag)
         );

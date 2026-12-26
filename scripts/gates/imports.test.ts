@@ -55,8 +55,6 @@ const MODEL_SPAWN =
 const KNOWN_BUN_CHILDREN: Record<string, RegExp> = {
   "apps/server/src/agent-service/runtimes/send-guard-env.ts":
     /\[\s*process\.execPath,\s*script\s*\]/g,
-  // Loopback fake model server for E2E tests: matches route handler, not a model call.
-  "scripts/e2e/fake-models.ts": /path\.endsWith\("\/chat\/completions"\)/g,
   "scripts/release/install-phone-ota.ts":
     /\[\s*process\.execPath,\s*"run",\s*scriptPath\s*\]/g,
 };
