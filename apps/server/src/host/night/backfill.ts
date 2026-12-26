@@ -159,7 +159,11 @@ async function readWeek(
       return "more" as const;
     }
   }
-  return { deferred: collected.deferred, ok: true as const };
+  return {
+    deferred: collected.deferred,
+    ok: true as const,
+    skipped: evidence.skipped,
+  };
 }
 
 const recordWeekFailure = (
@@ -204,8 +208,14 @@ const hasRunWeek = async (
   steps: BackfillSteps,
   engine: Engine,
   began: number
-): Promise<{ deferred: string[]; ok: true } | false | "more"> => {
-  let done: { deferred: string[]; ok: true } | false | "more" | null;
+): Promise<
+  { deferred: string[]; ok: true; skipped: string[] } | false | "more"
+> => {
+  let done:
+    | { deferred: string[]; ok: true; skipped: string[] }
+    | false
+    | "more"
+    | null;
   try {
     done = await locked(() => readWeek(week, zones, steps, engine));
     if (done === null || done === false || done === "more") {
@@ -297,6 +307,11 @@ const MAX_DIRTY_PHOTO_WEEKS_PER_TURN = 4;
  * completed backfill weeks (`<= state.to`) AND days after frozen `state.to` up to `backfillEndOf(today)`.
  * Clears each dirty day only after its week commits durably.
  */
+const isSatellitePhotosActive = (): boolean => {
+  const s = settings();
+  return s.photos?.source === "satellite" && s.sources.includes("photos");
+};
+
 export async function reprocessDirtyPhotoDays(
   now: Date,
   state: BackfillState,
@@ -307,7 +322,11 @@ export async function reprocessDirtyPhotoDays(
     photosDbPath = SATELLITE_PHOTOS_DB,
   }: { maxWeeks?: number; photosDbPath?: string } = {}
 ): Promise<boolean> {
-  // Never run historical model processing without an owner-approved backfill start (`state.from`).
+  // Never clear or process satellite dirty days unless satellite Photos is currently enabled,
+  // and never run historical model processing without an owner-approved backfill start (`state.from`).
+  if (!isSatellitePhotosActive()) {
+    return true;
+  }
   const approvedFrom = state.from;
   if (approvedFrom === undefined || approvedFrom === "") {
     return true;
@@ -348,11 +367,13 @@ export async function reprocessDirtyPhotoDays(
         began
       );
       if (typeof result === "object") {
-        const deferredSet = new Set(result.deferred);
-        const covered = historical.filter(
-          (d) => d >= week.from && d <= week.to && !deferredSet.has(d)
-        );
-        clearDirtyPhotoDaysIfUnchanged(dirtySnapshot, covered, photosDbPath);
+        if (isSatellitePhotosActive() && !result.skipped.includes("photos")) {
+          const deferredSet = new Set(result.deferred);
+          const covered = historical.filter(
+            (d) => d >= week.from && d <= week.to && !deferredSet.has(d)
+          );
+          clearDirtyPhotoDaysIfUnchanged(dirtySnapshot, covered, photosDbPath);
+        }
         break;
       }
       if (result !== "more") return false;

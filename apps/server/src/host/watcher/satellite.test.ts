@@ -16,6 +16,7 @@ import { z } from "zod";
 
 import { sha256Hasher } from "../../core/hash";
 import { LOG_DIR, setLogDir, timedLocalModel } from "../../core/log";
+import { setSettings, settings } from "../../core/settings";
 import type { Evidence } from "../../memory/units/gather";
 import {
   clearDirtyPhotoDays,
@@ -44,6 +45,7 @@ import type { Admitted } from "../http/auth";
 import { admittedPort, ownerTokens } from "../http/auth";
 import { satelliteRoutes } from "../http/satellite-routes";
 import { reprocessDirtyPhotoDays } from "../night/backfill";
+import { clearProcessedNightlyDirtyPhotos } from "../night/nightly";
 import {
   isScreenLookExcluded,
   screenWords,
@@ -501,37 +503,127 @@ describe("satellite photos store, strict validation & dirty-day reprocessing", (
   test("reprocessDirtyPhotoDays covers completed weeks AND post-state.to gap, clearing only after commit", async () => {
     const dir = makeTmp("dirty-reprocess");
     const dbPath = join(dir, "satellite-photos.sqlite");
-    // Today = 2026-12-26 (cutoff = 2026-12-18).
-    // 2026-11-10 is inside a completed week <= state.to (2026-12-01);
-    // 2026-12-12 is in the post-state.to gap (> 2026-12-01 and <= 2026-12-18).
-    upsertSatellitePhotos(
-      SatellitePhotosBatch.parse({
-        removals: [],
-        upserts: [
-          { at: "2026-11-10T10:00:00.000Z", uuid: "OLD1" },
-          { at: "2026-12-12T10:00:00.000Z", uuid: "GAP1" },
-        ],
-      }),
-      { dayOf: (iso) => iso.slice(0, 10), path: dbPath }
-    );
-    const ranWindows: string[] = [];
-    const state = {
-      from: "2026-11-01",
-      to: "2026-12-01",
-      weeks: { "2026-11-09": 12 },
-    };
-    const ok = await reprocessDirtyPhotoDays(
-      new Date("2026-12-26T12:00:00.000Z"),
-      state,
-      () => Promise.resolve(true),
-      {
+    const prevSettings = settings();
+    setSettings({
+      photos: { ...prevSettings.photos, source: "satellite" },
+      sources: [...new Set([...prevSettings.sources, "photos"])],
+    });
+    try {
+      // Today = 2026-12-26 (cutoff = 2026-12-18).
+      // 2026-11-10 is inside a completed week <= state.to (2026-12-01);
+      // 2026-12-12 is in the post-state.to gap (> 2026-12-01 and <= 2026-12-18).
+      upsertSatellitePhotos(
+        SatellitePhotosBatch.parse({
+          removals: [],
+          upserts: [
+            { at: "2026-11-10T10:00:00.000Z", uuid: "OLD1" },
+            { at: "2026-12-12T10:00:00.000Z", uuid: "GAP1" },
+          ],
+        }),
+        { dayOf: (iso) => iso.slice(0, 10), path: dbPath }
+      );
+      const ranWindows: string[] = [];
+      const state = {
+        from: "2026-11-01",
+        to: "2026-12-01",
+        weeks: { "2026-11-09": 12 },
+      };
+      const ok = await reprocessDirtyPhotoDays(
+        new Date("2026-12-26T12:00:00.000Z"),
+        state,
+        () => Promise.resolve(true),
+        {
+          canStart: () => Promise.resolve(true),
+          collect: (w) => {
+            ranWindows.push(`${w.from}..${w.to}`);
+            return Promise.resolve({ deferred: [], failed: 0 });
+          },
+          episodes: () => Promise.resolve({ failed: 0 }),
+          evidence: (w) =>
+            Promise.resolve({
+              at: new Date("2026-12-26T12:00:00.000Z"),
+              built: [],
+              conversations: [],
+              engine: undefined,
+              events: [],
+              failed: [],
+              fileEvents: [],
+              fileLines: new Map(),
+              files: {
+                calls: 0,
+                copied: 0,
+                described: 0,
+                failed: 0,
+                failedRefs: [],
+                missing: [],
+                model: "",
+                ms: 0,
+                read: 0,
+                run: "",
+                waiting: 0,
+              },
+              read: {},
+              skipped: [],
+              truth: {
+                areas: [],
+                chats: [],
+                me: { text: "" },
+                organizations: [],
+                people: [],
+                projects: [],
+              },
+              window: w,
+            } satisfies Evidence),
+          extract: () => Promise.resolve({ failed: 0 }),
+          hear: () => Promise.resolve(undefined),
+          summaries: () => Promise.resolve(true),
+          zones: () => Promise.resolve({ deferred: [], gaps: [], runs: [] }),
+        },
+        { photosDbPath: dbPath }
+      );
+      expect(ok).toBe(true);
+      expect(ranWindows.length).toBe(2);
+      expect(readDirtyPhotoDays(dbPath)).toEqual([]);
+
+      // Absent backfill approval (`state.from` unset): zero processing, dirty days retained untouched.
+      upsertSatellitePhotos(
+        {
+          removals: [],
+          upserts: [
+            {
+              at: "2026-10-15T10:00:00.000Z",
+              favorite: false,
+              hasOffset: false,
+              isVideo: false,
+              ocr: [],
+              pictured: [],
+              scenes: [],
+              uuid: "UNAPPROVED_OLD",
+            },
+            {
+              at: "2026-12-05T10:00:00.000Z",
+              favorite: false,
+              hasOffset: false,
+              isVideo: false,
+              ocr: [],
+              pictured: [],
+              scenes: [],
+              uuid: "APPROVED_MID",
+            },
+          ],
+        },
+        { dayOf: (iso) => iso.slice(0, 10), path: dbPath }
+      );
+      const unapprovedWindows: string[] = [];
+      const noApprovalState = { weeks: {} };
+      const noopSteps = {
         canStart: () => Promise.resolve(true),
-        collect: (w) => {
-          ranWindows.push(`${w.from}..${w.to}`);
+        collect: (w: { from: string; to: string }) => {
+          unapprovedWindows.push(`${w.from}..${w.to}`);
           return Promise.resolve({ deferred: [], failed: 0 });
         },
         episodes: () => Promise.resolve({ failed: 0 }),
-        evidence: (w) =>
+        evidence: (w: { from: string; to: string }) =>
           Promise.resolve({
             at: new Date("2026-12-26T12:00:00.000Z"),
             built: [],
@@ -570,112 +662,107 @@ describe("satellite photos store, strict validation & dirty-day reprocessing", (
         hear: () => Promise.resolve(undefined),
         summaries: () => Promise.resolve(true),
         zones: () => Promise.resolve({ deferred: [], gaps: [], runs: [] }),
-      },
-      { photosDbPath: dbPath }
-    );
-    expect(ok).toBe(true);
-    expect(ranWindows.length).toBe(2);
-    expect(readDirtyPhotoDays(dbPath)).toEqual([]);
+      };
+      await reprocessDirtyPhotoDays(
+        new Date("2026-12-26T12:00:00.000Z"),
+        noApprovalState,
+        () => Promise.resolve(true),
+        noopSteps,
+        { photosDbPath: dbPath }
+      );
+      expect(unapprovedWindows).toEqual([]);
+      expect(readDirtyPhotoDays(dbPath)).toEqual(["2026-10-15", "2026-12-05"]);
 
-    // Absent backfill approval (`state.from` unset): zero processing, dirty days retained untouched.
-    upsertSatellitePhotos(
-      {
-        removals: [],
-        upserts: [
-          {
-            at: "2026-10-15T10:00:00.000Z",
-            favorite: false,
-            hasOffset: false,
-            isVideo: false,
-            ocr: [],
-            pictured: [],
-            scenes: [],
-            uuid: "UNAPPROVED_OLD",
-          },
-          {
-            at: "2026-12-05T10:00:00.000Z",
-            favorite: false,
-            hasOffset: false,
-            isVideo: false,
-            ocr: [],
-            pictured: [],
-            scenes: [],
-            uuid: "APPROVED_MID",
-          },
-        ],
-      },
-      { dayOf: (iso) => iso.slice(0, 10), path: dbPath }
-    );
-    const unapprovedWindows: string[] = [];
-    const noApprovalState = { weeks: {} };
-    const noopSteps = {
-      canStart: () => Promise.resolve(true),
-      collect: (w: { from: string; to: string }) => {
-        unapprovedWindows.push(`${w.from}..${w.to}`);
-        return Promise.resolve({ deferred: [], failed: 0 });
-      },
-      episodes: () => Promise.resolve({ failed: 0 }),
-      evidence: (w: { from: string; to: string }) =>
-        Promise.resolve({
-          at: new Date("2026-12-26T12:00:00.000Z"),
-          built: [],
-          conversations: [],
-          engine: undefined,
-          events: [],
-          failed: [],
-          fileEvents: [],
-          fileLines: new Map(),
-          files: {
-            calls: 0,
-            copied: 0,
-            described: 0,
-            failed: 0,
-            failedRefs: [],
-            missing: [],
-            model: "",
-            ms: 0,
-            read: 0,
-            run: "",
-            waiting: 0,
-          },
-          read: {},
-          skipped: [],
-          truth: {
-            areas: [],
-            chats: [],
-            me: { text: "" },
-            organizations: [],
-            people: [],
-            projects: [],
-          },
-          window: w,
-        } satisfies Evidence),
-      extract: () => Promise.resolve({ failed: 0 }),
-      hear: () => Promise.resolve(undefined),
-      summaries: () => Promise.resolve(true),
-      zones: () => Promise.resolve({ deferred: [], gaps: [], runs: [] }),
-    };
-    await reprocessDirtyPhotoDays(
-      new Date("2026-12-26T12:00:00.000Z"),
-      noApprovalState,
-      () => Promise.resolve(true),
-      noopSteps,
-      { photosDbPath: dbPath }
-    );
-    expect(unapprovedWindows).toEqual([]);
-    expect(readDirtyPhotoDays(dbPath)).toEqual(["2026-10-15", "2026-12-05"]);
+      // Narrower approval (`state.from = "2026-12-01"`): processes only 2026-12-05 and retains 2026-10-15.
+      const narrowState = { from: "2026-12-01", weeks: {} };
+      await reprocessDirtyPhotoDays(
+        new Date("2026-12-26T12:00:00.000Z"),
+        narrowState,
+        () => Promise.resolve(true),
+        noopSteps,
+        { photosDbPath: dbPath }
+      );
+      expect(unapprovedWindows.length).toBe(1);
+      expect(readDirtyPhotoDays(dbPath)).toEqual(["2026-10-15"]);
 
-    // Narrower approval (`state.from = "2026-12-01"`): processes only 2026-12-05 and retains 2026-10-15.
-    const narrowState = { from: "2026-12-01", weeks: {} };
-    await reprocessDirtyPhotoDays(
-      new Date("2026-12-26T12:00:00.000Z"),
-      narrowState,
-      () => Promise.resolve(true),
-      noopSteps,
-      { photosDbPath: dbPath }
-    );
-    expect(unapprovedWindows.length).toBe(1);
-    expect(readDirtyPhotoDays(dbPath)).toEqual(["2026-10-15"]);
+      // Disable Photos / switch to local before processing -> dirty days retained across BOTH backfill and nightly,
+      // then processed and cleared once satellite Photos is re-enabled.
+      upsertSatellitePhotos(
+        {
+          removals: [],
+          upserts: [
+            {
+              at: "2026-12-24T10:00:00.000Z",
+              favorite: false,
+              hasOffset: false,
+              isVideo: false,
+              ocr: [],
+              pictured: [],
+              scenes: [],
+              uuid: "RECENT_DISABLED",
+            },
+            {
+              at: "2026-12-08T10:00:00.000Z",
+              favorite: false,
+              hasOffset: false,
+              isVideo: false,
+              ocr: [],
+              pictured: [],
+              scenes: [],
+              uuid: "HIST_DISABLED",
+            },
+          ],
+        },
+        { dayOf: (iso) => iso.slice(0, 10), path: dbPath }
+      );
+      setSettings({
+        photos: { ...prevSettings.photos, source: "local" },
+        sources: prevSettings.sources.filter((s) => s !== "photos"),
+      });
+      const beforeDisableCount = unapprovedWindows.length;
+      await reprocessDirtyPhotoDays(
+        new Date("2026-12-26T12:00:00.000Z"),
+        { from: "2026-12-01", weeks: {} },
+        () => Promise.resolve(true),
+        noopSteps,
+        { photosDbPath: dbPath }
+      );
+      clearProcessedNightlyDirtyPhotos(
+        readDirtyPhotoDayGenerations(dbPath),
+        { from: "2026-12-20", to: "2026-12-26" },
+        { failed: [], skipped: [] },
+        dbPath
+      );
+      expect(unapprovedWindows.length).toBe(beforeDisableCount);
+      expect(readDirtyPhotoDays(dbPath)).toEqual([
+        "2026-10-15",
+        "2026-12-08",
+        "2026-12-24",
+      ]);
+
+      // Re-enable satellite Photos -> both backfill and nightly now process and clear their covered dirty days.
+      setSettings({
+        photos: { ...prevSettings.photos, source: "satellite" },
+        sources: [...new Set([...prevSettings.sources, "photos"])],
+      });
+      await reprocessDirtyPhotoDays(
+        new Date("2026-12-26T12:00:00.000Z"),
+        { from: "2026-12-01", weeks: {} },
+        () => Promise.resolve(true),
+        noopSteps,
+        { photosDbPath: dbPath }
+      );
+      clearProcessedNightlyDirtyPhotos(
+        readDirtyPhotoDayGenerations(dbPath),
+        { from: "2026-12-20", to: "2026-12-26" },
+        { failed: [], skipped: [] },
+        dbPath
+      );
+      expect(unapprovedWindows.length).toBe(beforeDisableCount + 1);
+      expect(readDirtyPhotoDays(dbPath)).toEqual(["2026-10-15"]);
+    } finally {
+      setSettings(prevSettings);
+    }
   });
 
   test("syncPhotosPass retries idempotently on failure and emits removals on disappearance", async () => {

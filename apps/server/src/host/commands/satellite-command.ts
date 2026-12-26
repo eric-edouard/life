@@ -182,9 +182,14 @@ function installLaunchAgent(binaryPath?: string): number {
   mkdirSync(plistDir, { recursive: true });
   const plistPath = join(plistDir, `${LAUNCH_AGENT_LABEL}.plist`);
   const envBlock = existsSync(lifeHelperBin)
-    ? `  <key>EnvironmentVariables</key>
+    ? `  <key>AssociatedBundleIdentifiers</key>
+  <array>
+    <string>app.life.mac</string>
+  </array>
+  <key>EnvironmentVariables</key>
   <dict>
     <key>LIFE_CODE_DIR</key><string>${join(appContents, "Resources", "life")}</string>
+    <key>LIFE_EVENTKIT</key><string>${join(appContents, "Helpers", "life-eventkit")}</string>
     <key>LIFE_LLAMA_SERVER</key><string>${join(appContents, "Helpers", "llama", "llama-server")}</string>
   </dict>\n`
     : "";
