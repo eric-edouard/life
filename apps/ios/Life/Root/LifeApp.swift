@@ -637,7 +637,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             return .newData
         }
         // A host move started on his computer: persist moving state immediately even if he doesn't tap the alert.
-        if life.hostMove.handleNotification(userInfo: userInfo, for: life.pairedLife?.target) {
+        if let paired = life.pairedLife,
+            life.hostMove.handleNotification(userInfo: userInfo, for: paired.target)
+        {
             life.reportPushEvent(kind: "news", outcome: "received")
             return .newData
         }
