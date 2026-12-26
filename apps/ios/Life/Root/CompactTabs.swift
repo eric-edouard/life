@@ -34,7 +34,11 @@ struct CompactTabs: View {
                         let frame = $0.frame(in: .global)
                         return CGPoint(x: frame.midX, y: frame.midY)
                     } action: { center in
-                        if center.x > 0, center.y > 0 { door.compactSearchCenter = center }
+                        guard center.x > 0, center.y > 0 else { return }
+                        let prev = door.compactSearchCenter
+                        if prev.map({ abs($0.x - center.x) > 0.5 || abs($0.y - center.y) > 0.5 }) ?? true {
+                            door.compactSearchCenter = center
+                        }
                     }
                     .accessibilityLabel("Search Life")
                     .accessibilityIdentifier(AID.search)

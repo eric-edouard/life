@@ -792,4 +792,29 @@ describe("composer", () => {
     );
     expect(app("Root/RootView")).toContain("thread.ask(words, files: files");
   });
+
+  // Regression for build 20261226.0209 scene-update watchdog (99E3AF35): UIKit layoutSubviews and nested
+  // UIHostingController geometry updates must be idempotent so scene-update snapshots cannot loop layout.
+  test("root layoutSubviews and TabPager geometry updates stay idempotent", () => {
+    const slot = app("Root/CompactTabsSlot");
+    expect(slot).toContain("if currentRadius != radius");
+    expect(slot).toContain("if filters.count != 1");
+    expect(slot).toContain("if subview.isHidden { subview.isHidden = false }");
+    expect(slot).toContain("if shapeElement.frame != bounds");
+
+    const pager = app("Root/TabPager");
+    expect(pager).toContain("child.view.autoresizingMask = []");
+    expect(pager).toContain(
+      "if lifeController.view.transform != lifeTransform"
+    );
+    expect(pager).toContain(
+      "if messagingController.view.transform != messagingTransform"
+    );
+
+    const rootView = app("Root/RootView");
+    expect(rootView).toContain(
+      "if sideBar != nil, abs(lifeTabTop - next) > 0.5"
+    );
+    expect(rootView).toContain("if abs(homeIndicatorRoom - next) > 0.5");
+  });
 });
