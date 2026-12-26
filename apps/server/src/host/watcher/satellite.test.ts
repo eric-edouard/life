@@ -1453,5 +1453,137 @@ if (out !== "ok") throw new Error("expected ok");
     expect(seenRemovals.at(-1)).toEqual(["P_RECENT"]);
     expect(readSyncedPhotoHashes(rRoll).has("P_OLD")).toBe(true);
     expect(readSyncedPhotoHashes(rRoll).has("P_RECENT")).toBe(false);
+
+    // 4. Unpair during suspended multi-item upload + 413 must NOT resurrect spool or pending batch files.
+    const rSuspended = makeTmp("sat-suspended-413");
+    writeSatelliteConfig(
+      { collectors: { photos: false, screenWords: true }, origin: ORIGIN },
+      rSuspended
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "tok-susp",
+        clientId: "c-susp",
+        expiresAt: Date.now() + 3_600_000,
+        refreshToken: "ref-susp",
+        status: "ok",
+      },
+      rSuspended
+    );
+    appendScreenSpool(
+      {
+        app: "com.apple.Notes",
+        appName: "Notes",
+        at: "2026-12-26T10:00:00.000Z",
+        lines: ["secret 1"],
+        title: "Notes",
+      },
+      rSuspended
+    );
+    appendScreenSpool(
+      {
+        app: "com.apple.Notes",
+        appName: "Notes",
+        at: "2026-12-26T10:01:00.000Z",
+        lines: ["secret 2"],
+        title: "Notes",
+      },
+      rSuspended
+    );
+    let resolveSuspUpload!: (r: Response) => void;
+    let markSuspUpload!: () => void;
+    const suspUploadStarted = new Promise<void>((resolve) => {
+      markSuspUpload = resolve;
+    });
+    const suspPromise = flushScreenSpoolOnce({
+      fetchFn: () => {
+        markSuspUpload();
+        return new Promise<Response>((resolve) => {
+          resolveSuspUpload = resolve;
+        });
+      },
+      root: rSuspended,
+    });
+    await suspUploadStarted;
+    purgeSatelliteAuthAndSpool(rSuspended);
+    rmSync(satellitePaths(rSuspended).config, { force: true });
+    resolveSuspUpload(new Response("too large", { status: 413 }));
+    expect(await suspPromise).toBe("reauth_required");
+    expect(existsSync(satellitePaths(rSuspended).screenSpool)).toBe(false);
+    expect(existsSync(satellitePaths(rSuspended).pendingScreenBatch)).toBe(
+      false
+    );
+
+    // 5. Re-pairing to host B while host A returns 401 must NEVER retry with host B's token against host A.
+    const rRepair = makeTmp("sat-repair-401");
+    const hostA = "https://host-a.example.test";
+    const hostB = "https://host-b.example.test";
+    writeSatelliteConfig(
+      { collectors: { photos: false, screenWords: true }, origin: hostA },
+      rRepair
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "tok-a",
+        clientId: "c-a",
+        expiresAt: Date.now() + 3_600_000,
+        refreshToken: "ref-a",
+        status: "ok",
+      },
+      rRepair
+    );
+    appendScreenSpool(
+      {
+        app: "com.apple.Notes",
+        appName: "Notes",
+        at: "2026-12-26T10:00:00.000Z",
+        lines: ["hello"],
+        title: "Notes",
+      },
+      rRepair
+    );
+    const seenCalls: { auth: string | null; url: string }[] = [];
+    let resolveHostA!: (r: Response) => void;
+    let markHostA!: () => void;
+    const hostAStarted = new Promise<void>((resolve) => {
+      markHostA = resolve;
+    });
+    const repairPromise = flushScreenSpoolOnce({
+      fetchFn: (url, init) => {
+        const href =
+          typeof url === "string"
+            ? url
+            : url instanceof URL
+              ? url.href
+              : url.url;
+        const headers = new Headers(init?.headers);
+        seenCalls.push({ auth: headers.get("authorization"), url: href });
+        markHostA();
+        return new Promise<Response>((resolve) => {
+          resolveHostA = resolve;
+        });
+      },
+      root: rRepair,
+    });
+    await hostAStarted;
+    writeSatelliteConfig(
+      { collectors: { photos: false, screenWords: true }, origin: hostB },
+      rRepair
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "tok-b",
+        clientId: "c-b",
+        expiresAt: Date.now() + 3_600_000,
+        refreshToken: "ref-b",
+        status: "ok",
+      },
+      rRepair
+    );
+    resolveHostA(new Response("unauthorized", { status: 401 }));
+    expect(await repairPromise).toBe("reauth_required");
+    expect(seenCalls).toEqual([
+      { auth: "Bearer tok-a", url: `${hostA}/satellite/screen-words` },
+    ]);
   });
 });

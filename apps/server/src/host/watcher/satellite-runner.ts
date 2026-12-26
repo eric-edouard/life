@@ -73,6 +73,29 @@ type AuthedFetchOutcome =
         | "transient";
     };
 
+type PairingCheck = "disabled" | "missing" | "ok";
+
+function checkPairingIdentity(
+  expected: { clientId: string; origin: string },
+  root: string,
+  collector?: "photos" | "screenWords"
+): PairingCheck {
+  const currentCfg = readSatelliteConfig(root);
+  const currentTok = readSatelliteToken(root);
+  if (
+    !currentCfg ||
+    !currentTok ||
+    currentCfg.origin !== expected.origin ||
+    currentTok.clientId !== expected.clientId
+  ) {
+    return "missing";
+  }
+  if (collector !== undefined && currentCfg.collectors[collector] !== true) {
+    return "disabled";
+  }
+  return "ok";
+}
+
 async function authedSatelliteFetch(
   path: string,
   init: RequestInit,
@@ -89,11 +112,17 @@ async function authedSatelliteFetch(
   } = {}
 ): Promise<AuthedFetchOutcome> {
   const cfg = readSatelliteConfig(root);
-  if (!cfg) {
+  const initialTok = readSatelliteToken(root);
+  if (!cfg || !initialTok) {
     return { state: "missing" };
   }
+  const expected = { clientId: initialTok.clientId, origin: cfg.origin };
   const url = `${cfg.origin.replace(/\/$/, "")}${path}`;
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    const preCheck = checkPairingIdentity(expected, root, collector);
+    if (preCheck !== "ok") {
+      return { state: preCheck };
+    }
     const tok = await ensureValidAccessToken({
       fetchFn,
       forceRefresh: attempt === 1,
@@ -103,14 +132,10 @@ async function authedSatelliteFetch(
     if (tok.state !== "ok") {
       return { state: tok.state };
     }
-    // Revalidate pairing and collector authorization AFTER token refresh and BEFORE every request/retry.
-    const currentCfg = readSatelliteConfig(root);
-    const currentTok = readSatelliteToken(root);
-    if (!currentCfg || !currentTok) {
-      return { state: "missing" };
-    }
-    if (collector !== undefined && currentCfg.collectors[collector] !== true) {
-      return { state: "disabled" };
+    // Revalidate pairing identity (same origin + clientId) and collector authorization AFTER refresh and BEFORE send.
+    const postRefreshCheck = checkPairingIdentity(expected, root, collector);
+    if (postRefreshCheck !== "ok") {
+      return { state: postRefreshCheck };
     }
     let res: Response;
     const headers = new Headers(init.headers);
@@ -124,6 +149,12 @@ async function authedSatelliteFetch(
       });
     } catch {
       return { state: "transient" };
+    }
+    // Revalidate pairing identity and collector AFTER the in-flight response returns so unpair/re-pair/disable
+    // never retries with a different host's token or resurrects deleted local spool state on 400/413.
+    const postResponseCheck = checkPairingIdentity(expected, root, collector);
+    if (postResponseCheck !== "ok") {
+      return { state: postResponseCheck };
     }
     if (res.status === 401 && attempt === 0) {
       continue;
