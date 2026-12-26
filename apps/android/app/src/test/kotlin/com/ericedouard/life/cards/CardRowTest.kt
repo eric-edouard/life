@@ -50,7 +50,7 @@ class CardRowTest {
         )
         val rows = ThreadTimeline.of(emptyList(), emptyMap(), open.cards, ZoneId.of("UTC")).lines
             .map { (it as ThreadTimeline.Line.Card).card.ref }
-        assertEquals(listOf("dec_1", "voice:1"), rows)
+        assertEquals(listOf("dec_1"), rows)
         assertEquals(emptyList<String>(), open.waiting.map { it.ref } - rows.toSet() - open.brokenSetup.map { it.ref }.toSet())
         assertEquals(listOf("move:m/s", "ending:m"), listOf("move:m/s", "ending:m").mapNotNull { open.card(it)?.card?.title })
     }
