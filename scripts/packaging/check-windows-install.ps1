@@ -90,14 +90,28 @@ try {
   # Fault: the supervisor killed outright (#2460). Its job object ends every child and every grandchild with it. The
   # supervisor is the tray's parent: the life.exe this script started only launched it.
   $all = @(Get-CimInstance Win32_Process)
+  $byPid = @{}
+  foreach ($p in $all) { $byPid[[int]$p.ProcessId] = $p }
   $descendantsOf = {
     param([int]$Root)
     $found = @()
-    $parents = @($Root)
+    $rootProc = $byPid[$Root]
+    $rootStart = if ($rootProc -and $null -ne $rootProc.CreationDate) { $rootProc.CreationDate } else { $life.StartTime.AddSeconds(-1) }
+    $parents = @(@{ Pid = $Root; Start = $rootStart })
+    $seen = [Collections.Generic.HashSet[int]]::new()
+    [void]$seen.Add($Root)
     while ($parents.Count -gt 0) {
-      $next = @($all | Where-Object { $parents -contains $_.ParentProcessId -and $_.CreationDate -ge $life.StartTime.AddSeconds(-1) })
+      $next = @()
+      foreach ($parent in $parents) {
+        foreach ($proc in $all) {
+          # A real child cannot predate its parent; guards against Windows reusing an exited process's PID (e.g. open-page.ps1 -> msedge.exe).
+          if ($proc.ParentProcessId -eq $parent.Pid -and $null -ne $proc.CreationDate -and $proc.CreationDate -ge $parent.Start -and $seen.Add([int]$proc.ProcessId)) {
+            $next += $proc
+          }
+        }
+      }
       $found += $next
-      $parents = @($next | ForEach-Object { $_.ProcessId })
+      $parents = @($next | ForEach-Object { @{ Pid = [int]$_.ProcessId; Start = $_.CreationDate } })
     }
     return $found
   }
