@@ -189,6 +189,18 @@
           {
             "id": "starting_login",
             "words": "Requesting sign-in instructions…"
+          },
+          {
+            "id": "opening_browser",
+            "words": "Opening…"
+          },
+          {
+            "id": "waiting_in_chrome",
+            "words": "Waiting in Chrome…"
+          },
+          {
+            "id": "verifying",
+            "words": "Verifying…"
           }
         ],
         "title": "Connect {app}",
