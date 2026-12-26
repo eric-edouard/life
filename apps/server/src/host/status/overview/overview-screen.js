@@ -3,8 +3,8 @@ import { chip, closeButton, glyph, h, spinner } from "./overview-draw.js";
 // Today on this PC's screen, one level under "Remember the screen": each window a mark on his day, a time to forget, and
 // the apps Life reads. The Mac's twin is `ScreenTodayView.swift`; `overview.js` holds the state and runs what he presses.
 
-/** @typedef {import("../../wire/overview").OverviewControl} OverviewControl */
-/** @typedef {ReturnType<typeof import("../status/screen-words-today").readScreenWordsToday>} ScreenToday */
+/** @typedef {import("../../../wire/overview").OverviewControl} OverviewControl */
+/** @typedef {ReturnType<typeof import("../screen-words-today").readScreenWordsToday>} ScreenToday */
 /** @typedef {"quarter" | "hour" | "today"} Span */
 /** `start`: where what he forgets begins, fixed at his choice. `unsure`: nothing said whether they are gone. @typedef {{ forgetting: "idle" | "running" | "unsure" | "done", isAway: boolean, isLong?: boolean, problem?: string, readAt: number, saving?: string, span?: Span, start?: number, today?: ScreenToday }} ScreenState */
 
