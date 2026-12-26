@@ -82,6 +82,7 @@ import {
 
 export type { EpisodeRows } from "./episode-index-sync";
 export { indexEpisodes } from "./episode-index-sync";
+export { indexScreenWordRowsInBackground } from "./screen-words-index";
 
 // LIFE_STATE_DIR/memory/index.sqlite: the one incremental maintenance path (`reindex`), the row writers `buildIndex` (test-data) shares,
 // `hasTruthChanged` (watcher voice-unit resync on truth/ edit), and `readSearchedTexts` (for `embedNew`).

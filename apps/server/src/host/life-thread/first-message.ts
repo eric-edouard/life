@@ -40,7 +40,6 @@ import {
   lifeVoice,
   standingInstructionsFor,
 } from "../../memory/matters/instructions";
-import { asleepUntilOf } from "../../memory/matters/matter-asleep";
 import { visibleMatterBookOf } from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import {
@@ -49,6 +48,7 @@ import {
 } from "../../memory/matters/matter-index-reads";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import {
+  asleepUntilOf,
   nextStepNow,
   readMatterBookAndRecords,
 } from "../../memory/matters/matters";
