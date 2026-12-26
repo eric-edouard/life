@@ -193,7 +193,7 @@ export function readScreenSpool(root = SATELLITE_ROOT): SpooledScreenItem[] {
   return out;
 }
 
-function writeScreenSpool(
+export function writeScreenSpool(
   items: readonly SpooledScreenItem[],
   root = SATELLITE_ROOT
 ): void {
@@ -247,7 +247,8 @@ export function advanceScreenSeq(
 ): void {
   const p = satellitePaths(root);
   mkdirSync(p.root, { mode: 0o700, recursive: true });
-  writeJson(p.seq, { nextSeq: committedSeq + 1 });
+  const nextSeq = Math.max(readNextScreenSeq(root), committedSeq + 1);
+  writeJson(p.seq, { nextSeq });
 }
 
 const PHOTO_SYNC_SCHEMA = `

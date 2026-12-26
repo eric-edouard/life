@@ -385,17 +385,16 @@ export function readSatellitePhotoHolding(path = SATELLITE_PHOTOS_DB): Holding {
         )
         .get();
       if (!row || row.count === 0) {
-        return { count: 0, noun: "photos" };
+        return { count: 0, earliest: null, noun: "photos" };
       }
       return {
         count: row.count,
-        ...(row.earliest !== null && row.earliest !== ""
-          ? { earliest: row.earliest }
-          : {}),
+        earliest:
+          row.earliest !== null && row.earliest !== "" ? row.earliest : null,
         noun: "photos",
       };
     },
-    { count: 0, noun: "photos" }
+    { count: 0, earliest: null, noun: "photos" }
   );
 }
 

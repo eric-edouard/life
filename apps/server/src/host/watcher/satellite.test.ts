@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,6 +16,7 @@ import { z } from "zod";
 
 import { sha256Hasher } from "../../core/hash";
 import { LOG_DIR, setLogDir, timedLocalModel } from "../../core/log";
+import type { Evidence } from "../../memory/units/gather";
 import {
   clearDirtyPhotoDays,
   clearDirtyPhotoDaysIfUnchanged,
@@ -45,10 +52,12 @@ import { flushScreenSpoolOnce, syncPhotosPass } from "./satellite-runner";
 import {
   appendScreenSpool,
   ensureValidAccessToken,
+  readNextScreenSeq,
   readPendingScreenBatch,
   readScreenSpool,
   readSyncedPhotoHashes,
   SatelliteConfig,
+  writePendingScreenBatch,
   writeSatelliteConfig,
   writeSatelliteToken,
 } from "./satellite-store";
@@ -512,20 +521,45 @@ describe("satellite photos store, strict validation & dirty-day reprocessing", (
           return Promise.resolve({ deferred: [], failed: 0 });
         },
         episodes: () => Promise.resolve({ failed: 0 }),
-        evidence: () =>
+        evidence: (w) =>
           Promise.resolve({
+            at: new Date("2026-12-26T12:00:00.000Z"),
             built: [],
-            days: [],
-            deferred: [],
-            episodes: [],
+            conversations: [],
+            engine: undefined,
             events: [],
             failed: [],
-            passages: [],
-          }),
+            fileEvents: [],
+            fileLines: new Map(),
+            files: {
+              calls: 0,
+              copied: 0,
+              described: 0,
+              failed: 0,
+              failedRefs: [],
+              missing: [],
+              model: "",
+              ms: 0,
+              read: 0,
+              run: "",
+              waiting: 0,
+            },
+            read: {},
+            skipped: [],
+            truth: {
+              areas: [],
+              chats: [],
+              me: { text: "" },
+              organizations: [],
+              people: [],
+              projects: [],
+            },
+            window: w,
+          } satisfies Evidence),
         extract: () => Promise.resolve({ failed: 0 }),
         hear: () => Promise.resolve(undefined),
         summaries: () => Promise.resolve(true),
-        zones: () => Promise.resolve({ deferred: [], gaps: [] }),
+        zones: () => Promise.resolve({ deferred: [], gaps: [], runs: [] }),
       },
       { photosDbPath: dbPath }
     );
@@ -783,9 +817,10 @@ describe("parked-Mac isolation & screen spool disposal", () => {
     expect(seenSeqs).toEqual([1, 1]);
     expect(readPendingScreenBatch(satRoot)).toBeUndefined();
 
-    // Real isolated child-process CLI run leaves primary sentinel dirs completely empty.
+    // Real isolated child-process run exercising CLI, screen collector, and local model logging against connected sentinel dirs.
     const sentinelState = makeTmp("sentinel-state");
     const sentinelData = makeTmp("sentinel-data");
+    const childSatRoot = makeTmp("child-sat-root");
     const proc = Bun.spawn(
       [
         "bun",
@@ -804,7 +839,355 @@ describe("parked-Mac isolation & screen spool disposal", () => {
       }
     );
     expect(await proc.exited).toBe(0);
+
+    const childLogDir = join(childSatRoot, "log");
+    const helperScript = join(childSatRoot, "emit-look.ts");
+    writeFileSync(
+      helperScript,
+      `console.log(JSON.stringify({ app: "com.apple.Notes", appName: "Notes", lines: ["isolated capture"], title: "Notes" }));\n`,
+      "utf8"
+    );
+    const probeScript = join(childSatRoot, "probe.ts");
+    writeFileSync(
+      probeScript,
+      `
+import { setLogDir, timedLocalModel } from ${JSON.stringify(join(process.cwd(), "apps/server/src/core/log.ts"))};
+import { screenWords } from ${JSON.stringify(join(process.cwd(), "apps/server/src/host/processes/remember-screen.ts"))};
+setLogDir(${JSON.stringify(childLogDir)});
+const kept = [];
+let active = true;
+const loop = screenWords({
+  command: () => [process.execPath, ${JSON.stringify(helperScript)}],
+  excluded: () => [],
+  isOn: () => active,
+  isPaused: () => false,
+  keep: (look) => { kept.push(look); },
+  recordStatus: false,
+});
+await loop.tick();
+const deadline = Date.now() + 3000;
+while (kept.length === 0 && Date.now() < deadline) {
+  await Bun.sleep(25);
+}
+active = false;
+await loop.tick();
+if (kept.length < 1) throw new Error("expected kept look");
+const out = await timedLocalModel("describer", 1, () => Promise.resolve("ok"));
+if (out !== "ok") throw new Error("expected ok");
+`,
+      "utf8"
+    );
+    const collectorProc = Bun.spawn([process.execPath, probeScript], {
+      env: {
+        ...process.env,
+        LIFE_OWNER_DATA_DIR: sentinelData,
+        LIFE_STATE_DIR: sentinelState,
+      },
+      stderr: "pipe",
+      stdout: "pipe",
+    });
+    const collectorExit = await collectorProc.exited;
+    if (collectorExit !== 0) {
+      const errText = await new Response(collectorProc.stderr).text();
+      throw new Error(`collectorProc failed (${collectorExit}): ${errText}`);
+    }
     expect(readdirSync(sentinelState)).toEqual([]);
     expect(readdirSync(sentinelData)).toEqual([]);
+    expect(readdirSync(childLogDir).some((f) => f.endsWith(".jsonl"))).toBe(
+      true
+    );
+  });
+
+  test("revocation during refresh never grants ordinary MCP access, screen ack/split preserve captures, and photo sync handles bad items, describe failure, and mid-pass disable", async () => {
+    // 1. Revocation during refresh race: satellite client revoked between refresh check and token commit.
+    const prevOAuth = readOAuthState();
+    try {
+      const issuer = createIssuer(ORIGIN, RESOURCE);
+      const satelliteProof = randomBytes(32).toString("base64url");
+      const code = pair(undefined, Date.now(), undefined, satelliteProof);
+      const issued = await issueClientTokens(issuer, { code, satelliteProof });
+      expect(issued.refused).toBe(false);
+      if (issued.refused) throw new Error("expected satellite pairing");
+      const refreshPromise = issuer.app.request(`${ORIGIN}/auth/oauth2/token`, {
+        body: new URLSearchParams({
+          client_id: issued.clientId,
+          grant_type: "refresh_token",
+          refresh_token: issued.refreshToken,
+        }),
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        method: "POST",
+      });
+      await Promise.resolve();
+      revokePairedApp(issued.clientId, "unit test", "terminal");
+      const raceRes = await refreshPromise;
+      expect(raceRes.status).toBe(400);
+      const raceBody = z
+        .object({ error: z.string(), error_description: z.string().optional() })
+        .parse(await raceRes.json());
+      expect(raceBody.error).toBe("invalid_grant");
+      expect(isSatelliteClient(readOAuthState(), issued.clientId)).toBe(false);
+      expect(
+        Object.values(readOAuthState().refresh).some(
+          (r) => r.client === issued.clientId
+        )
+      ).toBe(false);
+    } finally {
+      updateOAuthState(() => prevOAuth);
+    }
+
+    // 2. Screen ack crash safety: seq advances before pending batch is cleared; 413 split keeps second half in spool.
+    const satRoot = makeTmp("sat-ack-split");
+    writeSatelliteConfig(
+      { collectors: { photos: false, screenWords: true }, origin: ORIGIN },
+      satRoot
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "tok",
+        clientId: "c1",
+        expiresAt: Date.now() + 3_600_000,
+        refreshToken: "ref",
+        status: "ok",
+      },
+      satRoot
+    );
+    appendScreenSpool(
+      {
+        app: "com.apple.Notes",
+        appName: "Notes",
+        at: "2026-12-26T10:00:00.000Z",
+        lines: ["first"],
+        title: "Notes",
+      },
+      satRoot
+    );
+    appendScreenSpool(
+      {
+        app: "com.apple.Notes",
+        appName: "Notes",
+        at: "2026-12-26T10:01:00.000Z",
+        lines: ["second"],
+        title: "Notes",
+      },
+      satRoot
+    );
+    const splitRes = await flushScreenSpoolOnce({
+      fetchFn: () => Promise.resolve(new Response("too big", { status: 413 })),
+      root: satRoot,
+    });
+    expect(splitRes).toBe("transient");
+    expect(readPendingScreenBatch(satRoot)?.items.length).toBe(1);
+    expect(readScreenSpool(satRoot).length).toBe(1);
+
+    // Flush first half -> seq advances to 2 before pending is cleared.
+    expect(
+      await flushScreenSpoolOnce({
+        fetchFn: () => Promise.resolve(Response.json({ kept: 1 })),
+        root: satRoot,
+      })
+    ).toBe("flushed");
+    expect(readNextScreenSeq(satRoot)).toBe(2);
+    expect(readPendingScreenBatch(satRoot)).toBeUndefined();
+
+    // Simulate crash where pending batch still holds seq 1 while seq already advanced to 2.
+    writePendingScreenBatch(
+      {
+        items: [
+          {
+            app: "com.apple.Notes",
+            appName: "Notes",
+            at: "2026-12-26T10:00:00.000Z",
+            lines: ["first"],
+            title: "Notes",
+          },
+        ],
+        seq: 1,
+      },
+      satRoot
+    );
+    const seenAckSeqs: number[] = [];
+    expect(
+      await flushScreenSpoolOnce({
+        fetchFn: (_u, init) => {
+          const b = z
+            .object({ seq: z.number() })
+            .parse(
+              JSON.parse(typeof init?.body === "string" ? init.body : "{}")
+            );
+          seenAckSeqs.push(b.seq);
+          return Promise.resolve(Response.json({ duplicate: true, kept: 0 }));
+        },
+        root: satRoot,
+      })
+    ).toBe("flushed");
+    expect(readNextScreenSeq(satRoot)).toBe(2);
+    expect(
+      await flushScreenSpoolOnce({
+        fetchFn: (_u, init) => {
+          const b = z
+            .object({ seq: z.number() })
+            .parse(
+              JSON.parse(typeof init?.body === "string" ? init.body : "{}")
+            );
+          seenAckSeqs.push(b.seq);
+          return Promise.resolve(Response.json({ kept: 1 }));
+        },
+        root: satRoot,
+      })
+    ).toBe("flushed");
+    expect(seenAckSeqs).toEqual([1, 2]);
+    expect(readNextScreenSeq(satRoot)).toBe(3);
+
+    // 3. Photos: oversized fields are bounded, describe failure does not stall metadata sync, and a 400 poison photo does not block valid ones.
+    const photoRoot = makeTmp("sat-photo-resilient");
+    writeSatelliteConfig(
+      {
+        collectors: { photos: true, screenWords: false },
+        origin: ORIGIN,
+        photosFrom: "2026-12-01",
+      },
+      photoRoot
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "tok",
+        clientId: "c1",
+        expiresAt: Date.now() + 3_600_000,
+        refreshToken: "ref",
+        status: "ok",
+      },
+      photoRoot
+    );
+    const uploadedUuids: string[] = [];
+    const syncRes = await syncPhotosPass({
+      describe: () => Promise.reject(new Error("llama-server missing")),
+      fetchFn: (url, init) => {
+        const href =
+          typeof url === "string"
+            ? url
+            : url instanceof URL
+              ? url.href
+              : url.url;
+        if (href.endsWith("/satellite/config")) {
+          return Promise.resolve(
+            Response.json({
+              photos: {
+                describeEnabled: true,
+                enabled: true,
+                from: "2026-12-01",
+                prompt: "Describe briefly.",
+              },
+              screen: { enabled: false, excludedApps: [] },
+            })
+          );
+        }
+        const body = z
+          .object({
+            removals: z.array(z.string()),
+            upserts: z.array(
+              z.object({
+                caption: z.string().optional(),
+                ocr: z.array(z.string()),
+                uuid: z.string(),
+              })
+            ),
+          })
+          .parse(JSON.parse(typeof init?.body === "string" ? init.body : "{}"));
+        for (const u of body.upserts) {
+          expect((u.caption ?? "").length).toBeLessThanOrEqual(2000);
+          expect(u.ocr.length).toBeLessThanOrEqual(200);
+        }
+        if (body.upserts.some((u) => u.uuid === "BAD")) {
+          return Promise.resolve(
+            Response.json({ error: "invalid_item" }, { status: 400 })
+          );
+        }
+        uploadedUuids.push(...body.upserts.map((u) => u.uuid));
+        return Promise.resolve(
+          Response.json({ removed: 0, upserted: body.upserts.length })
+        );
+      },
+      readItems: () => [
+        {
+          at: "2026-12-26T09:00:00.000Z",
+          caption: "x".repeat(3000),
+          favorite: false,
+          hasOffset: false,
+          isVideo: false,
+          ocr: Array.from({ length: 250 }, (_, i) => `line-${i}`),
+          pictured: [],
+          scenes: [],
+          uuid: "GOOD",
+        },
+        {
+          at: "2026-12-26T09:05:00.000Z",
+          favorite: false,
+          hasOffset: false,
+          isVideo: false,
+          ocr: [],
+          pictured: [],
+          scenes: [],
+          uuid: "BAD",
+        },
+      ],
+      root: photoRoot,
+    });
+    expect(syncRes.state).toBe("ok");
+    expect(syncRes.upserted).toBe(1);
+    expect(uploadedUuids).toEqual(["GOOD"]);
+
+    // 4. Mid-pass Photos disable during describe stops upload before any POST /satellite/photos.
+    let uploadsAfterDisable = 0;
+    const midDisableRes = await syncPhotosPass({
+      describe: () => {
+        writeSatelliteConfig(
+          {
+            collectors: { photos: false, screenWords: false },
+            origin: ORIGIN,
+            photosFrom: "2026-12-01",
+          },
+          photoRoot
+        );
+        return Promise.resolve();
+      },
+      fetchFn: (url) => {
+        const href =
+          typeof url === "string"
+            ? url
+            : url instanceof URL
+              ? url.href
+              : url.url;
+        if (href.endsWith("/satellite/config")) {
+          return Promise.resolve(
+            Response.json({
+              photos: {
+                describeEnabled: true,
+                enabled: true,
+                from: "2026-12-01",
+                prompt: "Describe briefly.",
+              },
+              screen: { enabled: false, excludedApps: [] },
+            })
+          );
+        }
+        uploadsAfterDisable += 1;
+        return Promise.resolve(Response.json({ removed: 0, upserted: 1 }));
+      },
+      readItems: () => [
+        {
+          at: "2026-12-26T10:00:00.000Z",
+          favorite: false,
+          hasOffset: false,
+          isVideo: false,
+          ocr: [],
+          pictured: [],
+          scenes: [],
+          uuid: "AFTER_DISABLE",
+        },
+      ],
+      root: photoRoot,
+    });
+    expect(midDisableRes.state).toBe("disabled");
+    expect(uploadsAfterDisable).toBe(0);
   });
 });

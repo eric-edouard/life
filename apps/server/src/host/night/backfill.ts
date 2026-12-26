@@ -160,7 +160,7 @@ async function readWeek(
       return "more" as const;
     }
   }
-  return true;
+  return { deferred: collected.deferred, ok: true as const };
 }
 
 const recordWeekFailure = (
@@ -206,40 +206,12 @@ const hasRunWeek = async (
   engine: Engine,
   began: number
 ): Promise<{ deferred: string[]; ok: true } | false | "more"> => {
-  let deferred: string[] = [];
+  let done: { deferred: string[]; ok: true } | false | "more" | null;
   try {
-    const done = await locked(async () => {
-      const login = readMemoryLoginStamp(engine);
-      await steps.hear(week);
-      const collected = await steps.collect(
-        week,
-        zones ? () => zones : undefined
-      );
-      deferred = collected.deferred;
-      if (collected.failed > 0) {
-        throw new Error(`${collected.failed} source(s) failed`);
-      }
-      const evidence = withoutDays(
-        await steps.evidence(week, engine),
-        collected.deferred
-      );
-      if (evidence.failed.length > 0) {
-        throw new Error(`${evidence.failed.length} source(s) failed`);
-      }
-      const episodes = await steps.episodes(evidence, historyLimitOf());
-      if (episodes.failed > 0) {
-        throw new Error(`${episodes.failed} episode day(s) failed`);
-      }
-      const extracted = await steps.extract(evidence, historyLimitOf());
-      if (extracted.failed > 0) {
-        throw new Error(`${extracted.failed} extract day(s) failed`);
-      }
-      if (readMemoryLoginStamp(engine) !== login) {
-        return "more" as const;
-      }
-      return true as const;
-    });
-    if (done !== true) return done ?? false;
+    done = await locked(() => readWeek(week, zones, steps, engine));
+    if (done === null || done === false || done === "more") {
+      return done ?? false;
+    }
   } catch (error) {
     recordWeekFailure(state, week.from, error);
     throw error;
@@ -247,7 +219,7 @@ const hasRunWeek = async (
   state.weeks[week.from] = Math.round((clock().getTime() - began) / SECOND);
   clearWeekFailure(state, week.from);
   writeJson(BACKFILL_STATE, state);
-  return { deferred, ok: true };
+  return done;
 };
 
 /**

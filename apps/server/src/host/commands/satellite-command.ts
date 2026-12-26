@@ -184,7 +184,7 @@ function installLaunchAgent(binaryPath?: string): number {
     ? `  <key>EnvironmentVariables</key>
   <dict>
     <key>LIFE_CODE_DIR</key><string>${join(appContents, "Resources", "life")}</string>
-    <key>LIFE_LLAMA_SERVER</key><string>${join(appContents, "Helpers", "llama-server")}</string>
+    <key>LIFE_LLAMA_SERVER</key><string>${join(appContents, "Helpers", "llama", "llama-server")}</string>
   </dict>\n`
     : "";
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

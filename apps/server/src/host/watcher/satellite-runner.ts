@@ -33,6 +33,7 @@ import {
   SATELLITE_ROOT,
   satellitePaths,
   writePendingScreenBatch,
+  writeScreenSpool,
 } from "./satellite-store";
 
 // MacBook Satellite runner: executes `screen-words` (reusing `remember-screen.ts`'s `screenWords({ keep, recordStatus: false })`
@@ -225,26 +226,73 @@ export async function flushScreenSpoolOnce(
       const mid = Math.floor(pending.items.length / 2);
       const firstHalf = pending.items.slice(0, mid);
       const rest = pending.items.slice(mid);
+      // Persist the second half back to the spool BEFORE shrinking the pending batch so a crash never drops it.
+      writeScreenSpool([...rest, ...readScreenSpool(root)], root);
       writePendingScreenBatch({ items: firstHalf, seq: pending.seq }, root);
-      for (const item of rest) {
-        appendScreenSpool(item, root);
-      }
       return "transient";
     }
-    clearPendingScreenBatch(root);
     advanceScreenSeq(pending.seq, root);
+    clearPendingScreenBatch(root);
     return "flushed";
   }
   if (!res.response.ok) {
     return "transient";
   }
-  clearPendingScreenBatch(root);
+  // Persist sequence advancement BEFORE clearing the pending batch so a crash between writes never reuses an acked seq.
   advanceScreenSeq(pending.seq, root);
+  clearPendingScreenBatch(root);
   return "flushed";
 }
 
 const photoHashOf = (item: SatellitePhotoItem): string =>
   digest("sha256", JSON.stringify(item), 32);
+
+const clamp = (value: string | undefined, max: number): string | undefined =>
+  value === undefined ? undefined : value.slice(0, max);
+
+const boundSatellitePhotoItem = (
+  item: SatellitePhotoItem
+): SatellitePhotoItem => ({
+  ...item,
+  ...(item.address === undefined
+    ? {}
+    : { address: item.address.slice(0, 500) }),
+  ...(item.caption === undefined
+    ? {}
+    : { caption: item.caption.slice(0, 2000) }),
+  ...(item.cloudGuid === undefined
+    ? {}
+    : { cloudGuid: item.cloudGuid.slice(0, 200) }),
+  ...(item.description === undefined
+    ? {}
+    : {
+        description: {
+          ...item.description,
+          ...(item.description.cloudGuid === undefined
+            ? {}
+            : { cloudGuid: item.description.cloudGuid.slice(0, 200) }),
+          ...(item.description.fingerprint === undefined
+            ? {}
+            : { fingerprint: item.description.fingerprint.slice(0, 400) }),
+          model: item.description.model.slice(0, 200),
+          ...(item.description.prompt === undefined
+            ? {}
+            : { prompt: item.description.prompt.slice(0, 100) }),
+          text: item.description.text.slice(0, 4000),
+        },
+      }),
+  ...(item.fingerprint === undefined
+    ? {}
+    : { fingerprint: item.fingerprint.slice(0, 400) }),
+  ocr: item.ocr.slice(0, 200).map((s) => s.slice(0, 500)),
+  pictured: item.pictured.slice(0, 50).map((p) => ({
+    ...(p.handle === undefined ? {} : { handle: clamp(p.handle, 200) }),
+    name: p.name.slice(0, 200),
+  })),
+  ...(item.place === undefined ? {} : { place: item.place.slice(0, 300) }),
+  scenes: item.scenes.slice(0, 100).map((s) => s.slice(0, 200)),
+  ...(item.zone === undefined ? {} : { zone: item.zone.slice(0, 100) }),
+});
 
 /**
  * Runs one bounded photos reconciliation pass on the satellite:
@@ -299,12 +347,26 @@ export async function syncPhotosPass(
     remote.config.photos.prompt !== undefined &&
     remote.config.photos.prompt !== ""
   ) {
-    await (opts.describe ?? describePhotos)(from, {
-      descriptions: paths.photoDescriptions,
-      ...(opts.library === undefined ? {} : { library: opts.library }),
-      prompt: remote.config.photos.prompt,
-      since,
-    });
+    try {
+      await (opts.describe ?? describePhotos)(from, {
+        descriptions: paths.photoDescriptions,
+        ...(opts.library === undefined ? {} : { library: opts.library }),
+        prompt: remote.config.photos.prompt,
+        since,
+      });
+    } catch (error) {
+      // Description failure (e.g. llama-server unavailable) must not stall photo metadata sync.
+      log("photos.describe", {
+        error: errorOf(error).error,
+        ok: false,
+        satellite: true,
+      });
+    }
+  }
+
+  // Re-check local Photos authorization after potentially long description pass.
+  if (readSatelliteConfig(root)?.collectors.photos !== true) {
+    return { removed: 0, state: "disabled", upserted: 0 };
   }
 
   const readItems =
@@ -318,7 +380,7 @@ export async function syncPhotosPass(
   const currentItems = readItems(since, {
     descriptions: paths.photoDescriptions,
     ...(opts.library === undefined ? {} : { library: opts.library }),
-  });
+  }).map(boundSatellitePhotoItem);
   const previous = readSyncedPhotoHashes(root);
   const seen = new Set<string>();
   const toUpsert: { contentHash: string; item: SatellitePhotoItem }[] = [];
@@ -332,8 +394,11 @@ export async function syncPhotosPass(
   }
   const toRemove = [...previous.keys()].filter((uuid) => !seen.has(uuid));
 
-  let upserted = 0;
-  let removed = 0;
+  interface PhotoChunk {
+    removals: string[];
+    upserts: { contentHash: string; item: SatellitePhotoItem }[];
+  }
+  const pendingChunks: PhotoChunk[] = [];
   let idx = 0;
   let remIdx = 0;
   while (idx < toUpsert.length || remIdx < toRemove.length) {
@@ -374,12 +439,24 @@ export async function syncPhotosPass(
     if (upsertChunk.length === 0 && removalChunk.length === 0) {
       break;
     }
+    pendingChunks.push({ removals: removalChunk, upserts: upsertChunk });
+  }
+
+  let upserted = 0;
+  let removed = 0;
+  while (pendingChunks.length > 0) {
+    // Re-check local Photos authorization before every upload chunk.
+    if (readSatelliteConfig(root)?.collectors.photos !== true) {
+      return { removed, state: "disabled", upserted };
+    }
+    const chunk = pendingChunks.shift();
+    if (!chunk) break;
     const res = await authedSatelliteFetch(
       "/satellite/photos",
       {
         body: JSON.stringify({
-          removals: removalChunk,
-          upserts: upsertChunk.map((u) => u.item),
+          removals: chunk.removals,
+          upserts: chunk.upserts.map((u) => u.item),
         }),
         headers: { "content-type": "application/json" },
         method: "POST",
@@ -396,20 +473,53 @@ export async function syncPhotosPass(
     if (res.response.status === 409) {
       return { removed, state: "disabled", upserted };
     }
+    if (res.response.status === 400 || res.response.status === 413) {
+      // Split rejected batches so a single invalid photo never stalls valid photos or removals.
+      if (chunk.upserts.length > 0 && chunk.removals.length > 0) {
+        pendingChunks.unshift(
+          { removals: [], upserts: chunk.upserts },
+          { removals: chunk.removals, upserts: [] }
+        );
+        continue;
+      }
+      if (chunk.upserts.length > 1) {
+        const mid = Math.floor(chunk.upserts.length / 2);
+        pendingChunks.unshift(
+          { removals: [], upserts: chunk.upserts.slice(0, mid) },
+          { removals: [], upserts: chunk.upserts.slice(mid) }
+        );
+        continue;
+      }
+      if (chunk.removals.length > 1) {
+        const mid = Math.floor(chunk.removals.length / 2);
+        pendingChunks.unshift(
+          { removals: chunk.removals.slice(0, mid), upserts: [] },
+          { removals: chunk.removals.slice(mid), upserts: [] }
+        );
+        continue;
+      }
+      log("photos.describe", {
+        error: `satellite photo item rejected (${res.response.status})`,
+        ok: false,
+        satellite: true,
+        uuid: chunk.upserts[0]?.item.uuid ?? chunk.removals[0],
+      });
+      continue;
+    }
     if (!res.response.ok) {
       return { removed, state: "transient", upserted };
     }
     commitPhotoSyncBatch(
-      upsertChunk.map((u) => ({
+      chunk.upserts.map((u) => ({
         at: u.item.at,
         contentHash: u.contentHash,
         uuid: u.item.uuid,
       })),
-      removalChunk,
+      chunk.removals,
       root
     );
-    upserted += upsertChunk.length;
-    removed += removalChunk.length;
+    upserted += chunk.upserts.length;
+    removed += chunk.removals.length;
   }
   return { removed, state: "ok", upserted };
 }

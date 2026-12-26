@@ -513,10 +513,14 @@ export function createIssuer(
     const refresh = randomBytes(32).toString("base64url");
     // Atomically re-verify satellite/client role before persisting refresh grant (prevents revocation race).
     const committed = withState((s) => {
-      if (expectedSatellite === true || isSatellite) {
-        if (!isSatelliteClient(s, client)) {
-          return { result: false };
-        }
+      if (
+        (expectedSatellite === true || isSatellite) &&
+        !isSatelliteClient(s, client)
+      ) {
+        return { result: false };
+      }
+      if (expectedSatellite === false && isSatelliteClient(s, client)) {
+        return { result: false };
       }
       return {
         next: {
@@ -661,7 +665,11 @@ export function createIssuer(
       const at = now();
       type RefreshOutcome =
         | { kind: "client_revoked" | "invalid" | "reauth_required" }
-        | { kind: "ok"; record: { agent?: string; client: string } };
+        | {
+            kind: "ok";
+            record: { agent?: string; client: string };
+            satellite: boolean;
+          };
       const outcome = withState<RefreshOutcome>((s) => {
         const r = s.refresh[key];
         if (!r) {
@@ -699,7 +707,11 @@ export function createIssuer(
               },
             },
           },
-          result: { kind: "ok" as const, record: r },
+          result: {
+            kind: "ok" as const,
+            record: r,
+            satellite: isSatelliteClient(s, r.client),
+          },
         };
       });
       if (outcome.kind === "reauth_required") {
@@ -717,7 +729,11 @@ export function createIssuer(
       if (outcome.kind !== "ok") {
         return Response.json({ error: "invalid_grant" }, { status: 400 });
       }
-      return await tokens(outcome.record.client, outcome.record.agent);
+      return await tokens(
+        outcome.record.client,
+        outcome.record.agent,
+        outcome.satellite
+      );
     }
     return Response.json({ error: "unsupported_grant_type" }, { status: 400 });
   }
