@@ -27,15 +27,17 @@ struct PermissionsStep: View {
 
             Part(at: 3) {
                 VStack(spacing: Brand.Spacing.s) {
-                    ForEach(PermissionID.systemSettings) { id in
+                    ForEach(setup.applicableSystemPermissions) { id in
                         systemTile(for: id)
                     }
                 }
             }
 
-            Part(at: 4) {
-                quickGroupTile
-                    .padding(.top, Brand.Spacing.xs)
+            if !setup.applicableQuickPermissions.isEmpty {
+                Part(at: 4) {
+                    quickGroupTile
+                        .padding(.top, Brand.Spacing.xs)
+                }
             }
         }
         .animation(still ? nil : Brand.Motion.standard, value: setup.expandedPermission)
@@ -131,13 +133,13 @@ struct PermissionsStep: View {
         let onCount = setup.quickOnCount
         let total = setup.quickTotalCount
         let offRows = setup.quickOffPermissions
-        let anyDenied = PermissionID.quick.contains { setup.permissionState($0) == .denied }
+        let anyDenied = setup.applicableQuickPermissions.contains { setup.permissionState($0) == .denied }
 
         let subtitle: String =
             if total == 0 {
                 "All off, as you chose"
             } else if onCount == total {
-                total == PermissionID.quick.count ? "All six are on" : "All you chose are on"
+                total == setup.applicableQuickPermissions.count ? "All \(total) are on" : "All you chose are on"
             } else if offRows.count > 1 {
                 "\(onCount) of \(total). Your Mac asks, you press Allow each time"
             } else if anyDenied {
@@ -176,7 +178,7 @@ struct PermissionsStep: View {
 
             if isExpanded {
                 VStack(spacing: Brand.Spacing.none) {
-                    ForEach(PermissionID.quick) { id in
+                    ForEach(setup.applicableQuickPermissions) { id in
                         quickSubRow(for: id)
                     }
                 }

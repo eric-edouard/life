@@ -238,41 +238,86 @@ extension Setup {
         host.defaults.bool(forKey: Self.permissionsCompleted)
     }
 
+    /// Whether a macOS permission pertains to at least one enabled feature/source on this Mac.
+    /// Dead Apple frameworks (`PHPhotoLibrary`, `CNContactStore`) are never requested; FDA covers their SQLite stores.
+    public func isPermissionNeededForFeatures(_ id: PermissionID) -> Bool {
+        switch id {
+        case .photos, .contacts:
+            return false
+        case .fullDiskAccess:
+            if sources.isEmpty { return true }
+            let localFdaSources: Set<String> = ["imessage", "mail", "notes", "phone", "screen"]
+            return sources.contains {
+                localFdaSources.contains($0) || ($0 == "photos" && photosSource != "satellite")
+            }
+        case .screenRecording:
+            return screenOnPhone == true
+                || listensToCalls == true
+                || (remembersWords == true && screenSource != "satellite")
+        case .accessibility:
+            return screenOnPhone == true
+                || unlockFromPhone == true
+                || sources.contains("imessage")
+        case .loginItems:
+            return openAtLogin != false
+        case .microphone:
+            return listensToCalls == true
+        case .calendars:
+            return sources.contains("calendar") || hasApplePastCalendar
+        case .reminders:
+            return todoListBackend == "reminders"
+        case .messages:
+            return sources.contains("imessage")
+        }
+    }
+
+    public var applicablePermissions: [PermissionID] {
+        PermissionID.allCases.filter(isPermissionNeededForFeatures)
+    }
+
+    public var applicableSystemPermissions: [PermissionID] {
+        PermissionID.systemSettings.filter(isPermissionNeededForFeatures)
+    }
+
+    public var applicableQuickPermissions: [PermissionID] {
+        PermissionID.quick.filter(isPermissionNeededForFeatures)
+    }
+
     public func permissionState(_ id: PermissionID) -> PermissionState {
         permissionStates[id] ?? .checking
     }
 
-    /// True ONLY when every row is `on`, `reverified`, or `optedOut` (never on `restricted`, `fail`, or `checking`).
+    /// True ONLY when every applicable row is `on`, `reverified`, or `optedOut` (never on `restricted`, `fail`, or `checking`).
     public var isPowerUserReady: Bool {
-        PermissionID.allCases.allSatisfy { permissionState($0).countsAsPowerUser }
+        applicablePermissions.allSatisfy { permissionState($0).countsAsPowerUser }
     }
 
     public var hasOptedOutPermissions: Bool {
-        PermissionID.allCases.contains { permissionState($0) == .optedOut }
+        applicablePermissions.contains { permissionState($0) == .optedOut }
     }
 
     public var hasRestartPendingPermission: Bool {
-        PermissionID.allCases.contains { permissionState($0) == .restart }
+        applicablePermissions.contains { permissionState($0) == .restart }
     }
 
     public var isCheckingPermissions: Bool {
-        PermissionID.allCases.contains { permissionState($0) == .checking }
+        applicablePermissions.contains { permissionState($0) == .checking }
     }
 
     public var isAnyPermissionPolling: Bool {
-        PermissionID.allCases.contains { permissionState($0).needsPolling }
+        applicablePermissions.contains { permissionState($0).needsPolling }
     }
 
     public var quickOffPermissions: [PermissionID] {
-        PermissionID.quick.filter { permissionState($0) == .off }
+        applicableQuickPermissions.filter { permissionState($0) == .off }
     }
 
     public var quickOnCount: Int {
-        PermissionID.quick.filter { permissionState($0).isOn }.count
+        applicableQuickPermissions.filter { permissionState($0).isOn }.count
     }
 
     public var quickTotalCount: Int {
-        PermissionID.quick.filter { permissionState($0) != .optedOut }.count
+        applicableQuickPermissions.filter { permissionState($0) != .optedOut }.count
     }
 
     public var permissionsTitle: String {
@@ -299,10 +344,11 @@ extension Setup {
 
     /// Honest gap summary for Settings mode: names off rows and unchecked/failed rows separately.
     public var permissionsGapSummary: String {
-        let gaps = PermissionID.allCases.filter { !permissionState($0).countsAsPowerUser }
+        let relevant = applicablePermissions
+        let gaps = relevant.filter { !permissionState($0).countsAsPowerUser }
         let unchecked = gaps.filter { [.fail, .checking].contains(permissionState($0)) }
         let off = gaps.filter { !unchecked.contains($0) }
-        if unchecked.count == PermissionID.allCases.count {
+        if !relevant.isEmpty && unchecked.count == relevant.count {
             return "Checking this Mac."
         }
         var parts: [String] = []
@@ -375,6 +421,7 @@ extension Setup {
 
     /// Called when `PermissionsStep` appears: determines mode, opens any focused/denied row, and runs one live read.
     public func enterPermissions() async {
+        await readSettings(refreshVoice: false)
         if explicit == .permissions, permissionsMode != .move, supervisor.info?.started == true {
             permissionsMode = .settings
         }

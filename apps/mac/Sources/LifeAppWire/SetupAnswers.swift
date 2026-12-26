@@ -34,6 +34,25 @@ public struct SetupSettings: Decodable, Sendable {
     public let backup: Backup?
     public let voice: Voice?
     public let screen: Screen?
+    public let photos: Photos?
+    public let pastCalendar: PastCalendar?
+    public let todoList: TodoList?
+    public let openAtLogin: Bool?
+
+    public struct Photos: Decodable, Sendable {
+        /// Where Photos are collected (`"local"` or `"satellite"`).
+        public let source: String?
+    }
+
+    public struct PastCalendar: Decodable, Sendable {
+        /// Google account when using Google Calendar; nil when using Apple Calendar via EventKit.
+        public let account: String?
+    }
+
+    public struct TodoList: Decodable, Sendable {
+        /// To-do backend (`"reminders"`, `"google"`, etc.).
+        public let backend: String?
+    }
 
     public struct Screen: Decodable, Sendable {
         /// Remember the screen, once he answered.
