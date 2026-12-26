@@ -1168,6 +1168,28 @@ class IdleUnload(unittest.TestCase):
         self.assertEqual(models.unload_idle(now=time.monotonic() + 9999.0, idle_seconds=0.0), [])
         self.assertEqual(len(models.loaded_names()), 4)
 
+    def test_trim_process_memory_calls_malloc_zone_pressure_relief_on_darwin(self):
+        calls = []
+
+        class FakeRelief:
+            argtypes = None
+            restype = None
+
+            def __call__(self, zone, goal):
+                calls.append((zone, goal))
+                return 0
+
+        class FakeLib:
+            malloc_zone_pressure_relief = FakeRelief()
+
+        with (
+            patch.object(app.sys, "platform", "darwin"),
+            patch.object(app.ctypes, "CDLL", return_value=FakeLib()) as cdll,
+        ):
+            app._trim_process_memory()
+        cdll.assert_called_once_with(None)
+        self.assertEqual(calls, [(None, 0)])
+
     def test_idle_reaper_thread_unloads_and_stops_cleanly(self):
         models, _loads, _refs, _locks = self._fake_models(runtime="onnx")
         orig_idle = app.IDLE_UNLOAD_SECONDS

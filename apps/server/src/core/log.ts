@@ -212,9 +212,10 @@ const MB = 1024 * 1024;
 const TRIM_EVERY_TICKS = 60;
 
 /**
- * Whether a process is worth a trim: either its JS heap reached `HEAP_STEP_MB` and at least twice what the last trim
- * left alive, or its RSS grew at least `HEAP_STEP_MB` past what the last trim left while holding at least twice the
- * live JS heap (so incremental GC that left OS pages pinned still triggers a reclaim, without looping on native RSS).
+ * Whether a process is worth a trim: either its JS heap reached `HEAP_STEP_MB` and grew by at least
+ * `min(left, HEAP_STEP_MB)` past what the last trim left alive (so large heaps cap garbage headroom at 100 MB instead
+ * of doubling), or its RSS grew at least `HEAP_STEP_MB` past what the last trim left while exceeding the live JS heap
+ * by at least `min(heap, HEAP_STEP_MB)` (reclaiming incremental-GC pinned pages without looping on native RSS).
  */
 export const isTrimDue = (
   heapMb: number,
@@ -222,9 +223,17 @@ export const isTrimDue = (
   rssMb = 0,
   leftRssByLastTrimMb = 0
 ) =>
-  heapMb >= Math.max(HEAP_STEP_MB, 2 * leftByLastTrimMb) ||
+  heapMb >=
+    Math.max(
+      HEAP_STEP_MB,
+      Math.min(2 * leftByLastTrimMb, leftByLastTrimMb + HEAP_STEP_MB)
+    ) ||
   rssMb >=
-    Math.max(RSS_FLOOR_MB, 2 * heapMb, leftRssByLastTrimMb + HEAP_STEP_MB);
+    Math.max(
+      RSS_FLOOR_MB,
+      Math.min(2 * heapMb, heapMb + HEAP_STEP_MB),
+      leftRssByLastTrimMb + HEAP_STEP_MB
+    );
 
 const NOT_A_NAME = /[^a-z0-9-]/g;
 /**
