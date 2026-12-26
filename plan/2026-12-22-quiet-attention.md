@@ -222,5 +222,6 @@ Third review on `fe6837e1a8`: one blocking, for PR 2 only (his own tick or remov
 - [x] Broken setup reaches him (#4994)
 - [x] Inbox deleted · A05 (#5013)
 - [x] "Tell now": landed 24 Dec, #5207 (server only; not seen live yet)
-- [ ] A move keeps what Life already read (#6028)
+- [x] A move keeps what Life already read (#6028, landed 26 Dec)
+- [ ] A long page of the voice feed answers in time (#6031)
 - [ ] A week of real use, measured (starts once Life runs on its new computer)
