@@ -816,6 +816,23 @@ describe("start-in-his-words-is-his-ask", () => {
   );
 });
 
+// A tap kept under an ordinary key would later read as words he wrote, which may publish a page (review of #6098).
+test.each([undefined, "an-ordinary-key"])(
+  "a tap whose key does not say so is refused before it is kept: %p",
+  async (key) => {
+    const { t } = opened();
+    const words = "Yes, put it online";
+    expect(
+      await askLife(t.agentService, { key, tap: true, words }, () => undefined)
+    ).toMatchObject({ kind: "error" });
+    expect(
+      threadEntriesAskedIn(t.agentService.db, "", "9999").some(
+        (e) => e.words === words
+      )
+    ).toBe(false);
+  }
+);
+
 // Regression case: handed-work-loses-what-he-meant. A worker got "Put that on a page" with neither what "that" was nor
 // the photo sent with it (review of #5142, 23 Dec 2026).
 test("handed-work-loses-what-he-meant: a worker reads the files he attached and Life's note beside his exact words, on a forward and on a start", async () => {
