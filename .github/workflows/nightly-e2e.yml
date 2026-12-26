@@ -45,7 +45,7 @@ jobs:
           fi
           busy=$(gh run list --repo "$GITHUB_REPOSITORY" --limit 25 \
             --json status,headBranch,workflowName,displayTitle \
-            --jq '[.[] | select((.status == "in_progress" or .status == "queued" or .status == "pending") and ((.headBranch | startswith("promote/")) or .workflowName == "Release" or .workflowName == "Warm the release build cache" or (.displayTitle | startswith("Promote "))))] | length')
+            --jq '[.[] | select((.status == "in_progress" or .status == "queued" or .status == "pending") and (((.headBranch // "") | startswith("promote/")) or ((.workflowName // "") == "Release Life for macOS, Windows and TestFlight") or ((.workflowName // "") == "Warm the release build cache") or ((.displayTitle // "") | startswith("Promote "))))] | length')
           if [[ "$busy" -gt 0 ]]; then
             echo "::notice::Active promotion/release detected ($busy runs); yielding Apple macOS E2E slots."
             echo "apple_clear=false" >> "$GITHUB_OUTPUT"
