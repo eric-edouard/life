@@ -492,9 +492,9 @@ it("a replayed answer naming a new person makes one person, and a replayed merge
       method,
     });
   // The phone chose the new person's id: a replay finds the person made the first time.
-  const answer = async (personId: string) => {
+  const answer = async (personId: string, name = "Hugo") => {
     const res = await request("PUT", `/transcripts/${JOB}/speakers/speaker_0`, {
-      target: { id: personId, kind: "new", name: "Hugo" },
+      target: { id: personId, kind: "new", name },
     });
     expect(res.status).toBe(200);
     return ((await res.json()) as { personId: string | null }[]).map(
@@ -503,7 +503,7 @@ it("a replayed answer naming a new person makes one person, and a replayed merge
   };
   expect(await answer(id(10))).toEqual(await answer(id(10)));
   expect(countRows(env.db, people)).toBe(1);
-  await answer(id(11));
+  await answer(id(11), "Mina");
   expect(countRows(env.db, people)).toBe(2);
   // A merge sent again after it succeeded: the same person, 200.
   const merge = () =>
