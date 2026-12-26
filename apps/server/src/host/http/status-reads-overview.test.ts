@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+import { z } from "zod";
+
 import { keyRefusal } from "../connector/local-key";
 import { createStatusReads } from "./status-reads";
 
@@ -64,7 +66,9 @@ test("status-reads-shared-overview: serves shared /overview assets on loopback a
     })
   );
   expect(ownOrigin.status).toBe(200);
-  const body = (await ownOrigin.json()) as { isKeyUnsaved?: unknown };
+  const body = z
+    .object({ isKeyUnsaved: z.boolean() })
+    .parse(await ownOrigin.json());
   expect(typeof body.isKeyUnsaved).toBe("boolean");
 
   // Non-overview routes still reject any browser Origin header (strict localAdmission preserved).
