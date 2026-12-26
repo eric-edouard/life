@@ -3,6 +3,7 @@ import { describe, expect, test as it, onTestFinished } from "bun:test";
 import { rm } from "node:fs/promises";
 
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
+import { shortNameOf } from "../../agent-service-reads/move-read";
 import { HOUR } from "../../core/clock";
 import {
   readSettings,
@@ -17,7 +18,7 @@ import {
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { MATTER_WOKE } from "../matters/matter-waits";
-import { agentsNow } from "./agents-now";
+import { agentsNow, agentsOnMatter } from "./agents-now";
 
 const OVERDUE_HOURS = 4;
 
@@ -228,5 +229,39 @@ describe("agentsNow health on closed and held matters", () => {
     expect(list.find((a) => a.id === "agt_custom")?.title).toBe(
       "Track apartment viewing dates"
     );
+    expect(
+      shortNameOf({
+        brief: "Owner is the person whose memory this is",
+        name: null,
+        role: "main",
+      })
+    ).toBe("Ask Life");
+    expect(
+      shortNameOf({
+        brief: "You are one of Owner's agents: you take Owner's asks of Life.",
+        name: null,
+        role: null,
+      })
+    ).toBe("Worker");
+    expect(
+      shortNameOf({
+        brief: "Track apartment viewing dates",
+        name: null,
+        role: null,
+      })
+    ).toBe("Track apartment viewing dates");
+
+    // Reserved agents (`reminders`, `peers`) are excluded from `agentsOnMatter` as well as `agentsNow`.
+    db.run(
+      "insert into agent(id,brief,role,runtime,folder,status,created_at) values ('agt_rem','Internal reminder prompt','reminders','codex','/tmp/made-up','active',?)",
+      [at]
+    );
+    db.run(
+      "insert into assignment(id,agent_id,opened_at,opened_by,matter_id) values ('asg_rem','agt_rem',?,'agent_service','matter_00000000f299'), ('asg_wrk','agt_worker',?,'agent_service','matter_00000000f299')",
+      [at, at]
+    );
+    expect(
+      agentsOnMatter(db, "matter_00000000f299", Date.parse(at)).map((a) => a.id)
+    ).toEqual(["agt_worker"]);
   });
 });

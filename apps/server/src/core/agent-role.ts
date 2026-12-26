@@ -16,6 +16,25 @@ export const AGENT_ROLE_NAMES: Record<AgentRole, string> = {
   reminders: "Reminders",
 };
 
+const SYSTEM_WORKER_BRIEF = /^You are one of .+'s agents:/u;
+
+/** User-facing title for an agent: never leaks Life's own system prompts (`main`, `peers`, `reminders`, or `worker-brief`). */
+export function agentDisplayTitleOf(
+  a: { brief: string; name?: string | null; role?: AgentRole | null },
+  maxLength = 160
+): string {
+  if (a.name) {
+    return a.name;
+  }
+  if (a.role != null) {
+    return AGENT_ROLE_NAMES[a.role];
+  }
+  if (SYSTEM_WORKER_BRIEF.test(a.brief.trimStart())) {
+    return "Worker";
+  }
+  return (a.brief.trim().split("\n")[0] ?? "").slice(0, maxLength);
+}
+
 /**
  * What one agent turn may do (`powerOf`, `agent-service-reads/assignment-power.ts`), read per turn and never stored: `full`, one
  * of his own sessions (work he or someone he knows started); `reads`, Life's reads, a card and its own assignment's
