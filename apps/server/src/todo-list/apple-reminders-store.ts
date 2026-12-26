@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { fullDiskErrorOf, hasFullDiskAccessFor } from "../core/file-access";
 import { HOME } from "../core/platform";
 import type { StoreShape } from "../core/sqlite";
 import { openNativeStore, openReadOnly } from "../core/sqlite";
@@ -189,6 +190,9 @@ function compareScores(a: number[], b: number[]): number {
 
 /** Finds the active Apple Reminders SQLite store in `dir` (picking the richest populated store across accounts). */
 export function findRemindersDb(dir = REMINDERS_STORE.dir): string {
+  if (!hasFullDiskAccessFor(dir)) {
+    throw fullDiskErrorOf("Apple Reminders");
+  }
   let entries: string[];
   try {
     entries = readdirSync(dir);
@@ -318,17 +322,24 @@ export interface StoredList {
 }
 
 export function readLists(db: Database): StoredList[] {
+  const listEnt = entityId(db, "REMCDList");
+  if (listEnt === undefined) {
+    return [];
+  }
   const cols = tableColumns(db, "ZREMCDBASELIST");
   const groupFilter = cols.has("ZISGROUP")
     ? "AND COALESCE(ZISGROUP, 0) = 0 "
     : "";
   const rows = db
-    .query<{ Z_PK: number; ZCKIDENTIFIER: string | null; ZNAME: string }, []>(
+    .query<
+      { Z_PK: number; ZCKIDENTIFIER: string | null; ZNAME: string },
+      [number]
+    >(
       `SELECT Z_PK, ZNAME, ZCKIDENTIFIER FROM ZREMCDBASELIST ` +
-        `WHERE ZMARKEDFORDELETION = 0 AND Z_ENT = 3 AND ZNAME IS NOT NULL AND ZNAME != '' ` +
+        `WHERE ZMARKEDFORDELETION = 0 AND Z_ENT = ? AND ZNAME IS NOT NULL AND ZNAME != '' ` +
         `${groupFilter}ORDER BY ZNAME`
     )
-    .all();
+    .all(listEnt);
   return rows.map((r) => ({
     id: String(r.Z_PK),
     title: r.ZNAME,
@@ -370,16 +381,30 @@ export function findSectionUuid(
   return row?.ZCKIDENTIFIER ?? undefined;
 }
 
-/** Returns `{ shared, sharees }` for a list by exact title, or `undefined` when the list is unknown (fails closed). */
+/** Returns `{ shared, sharees }` for a list by exact title, or `undefined` when unknown or ambiguous (fails closed). */
 export function readListSharing(
   db: Database,
   listTitle: string
 ): { shared: boolean; sharees: unknown[] } | undefined {
-  const list = db
-    .query<{ Z_PK: number }, [string]>(
-      "SELECT Z_PK FROM ZREMCDBASELIST WHERE ZMARKEDFORDELETION = 0 AND Z_ENT = 3 AND ZNAME = ? LIMIT 1"
+  const listEnt = entityId(db, "REMCDList");
+  if (listEnt === undefined) {
+    return undefined;
+  }
+  const cols = tableColumns(db, "ZREMCDBASELIST");
+  const groupFilter = cols.has("ZISGROUP")
+    ? "AND COALESCE(ZISGROUP, 0) = 0 "
+    : "";
+  const sharingCol = cols.has("ZSHARINGSTATUS") ? "ZSHARINGSTATUS" : "0";
+  const lists = db
+    .query<{ Z_PK: number; ZSHARINGSTATUS: number | null }, [number, string]>(
+      `SELECT Z_PK, ${sharingCol} AS ZSHARINGSTATUS FROM ZREMCDBASELIST ` +
+        `WHERE ZMARKEDFORDELETION = 0 AND Z_ENT = ? ${groupFilter}AND ZNAME = ?`
     )
-    .get(listTitle);
+    .all(listEnt, listTitle);
+  if (lists.length !== 1) {
+    return undefined;
+  }
+  const list = lists[0];
   if (!list) {
     return undefined;
   }
@@ -392,7 +417,9 @@ export function readListSharing(
       "SELECT Z_PK FROM ZREMCDOBJECT WHERE +Z_ENT = ? AND +ZMARKEDFORDELETION = 0 AND ZLIST = ?"
     )
     .all(shareeEnt, list.Z_PK);
-  return { shared: sharees.length > 0, sharees };
+  const statusShared =
+    list.ZSHARINGSTATUS !== null && list.ZSHARINGSTATUS !== 0;
+  return { shared: sharees.length > 0 || statusShared, sharees };
 }
 
 function readSectionMemberships(
@@ -444,6 +471,7 @@ function readSectionMemberships(
 }
 
 interface ReminderRow {
+  has_recurrence: number | null;
   list_name: string | null;
   Z_PK: number;
   ZALLDAY: number | null;
@@ -462,15 +490,22 @@ interface ReminderRow {
 
 function reminderSelectColumns(db: Database): string {
   const cols = tableColumns(db, "ZREMCDREMINDER");
+  const objCols = tableColumns(db, "ZREMCDOBJECT");
+  const recEnt = entityId(db, "REMCDRecurrenceRule");
   const urgent = cols.has("ZISURGENTSTATEENABLEDFORCURRENTUSER")
     ? "r.ZISURGENTSTATEENABLEDFORCURRENTUSER"
     : "0";
   const displayDue = cols.has("ZDISPLAYDATEDATE")
     ? "r.ZDISPLAYDATEDATE"
     : "NULL";
+  const recurrence =
+    recEnt !== undefined && objCols.has("ZREMINDER4")
+      ? `EXISTS(SELECT 1 FROM ZREMCDOBJECT rr WHERE rr.ZREMINDER4 = r.Z_PK AND +rr.ZMARKEDFORDELETION = 0 AND +rr.Z_ENT = ${recEnt})`
+      : "0";
   return (
     `r.Z_PK, r.ZTITLE, r.ZNOTES, r.ZCOMPLETED, r.ZFLAGGED, r.ZPRIORITY, ` +
     `${urgent} AS ZISURGENTSTATEENABLEDFORCURRENTUSER, ` +
+    `${recurrence} AS has_recurrence, ` +
     `r.ZDUEDATE, ${displayDue} AS ZDISPLAYDATEDATE, ` +
     `r.ZALLDAY, r.ZCREATIONDATE, r.ZLIST, r.ZCKIDENTIFIER, l.ZNAME AS list_name`
   );
@@ -514,6 +549,9 @@ function rowToTodoItem(
   }
   if (r.ZNOTES !== null && r.ZNOTES.length > 0) {
     item.notes = r.ZNOTES;
+  }
+  if (r.has_recurrence !== null && r.has_recurrence !== 0) {
+    item.recurrence = true;
   }
   if (section !== undefined && section.length > 0) {
     item.section = section;

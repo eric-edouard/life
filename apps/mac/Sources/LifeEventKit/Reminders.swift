@@ -45,6 +45,15 @@ private struct ReminderCommand: Decodable {
     return f
 }()
 
+@MainActor private let localDateTimeT: DateFormatter = {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.calendar = Calendar(identifier: .gregorian)
+    f.timeZone = TimeZone.current
+    f.dateFormat = "yyyy-MM-dd'T'HH:mm"
+    return f
+}()
+
 @MainActor private let localDateTimeSec: DateFormatter = {
     let f = DateFormatter()
     f.locale = Locale(identifier: "en_US_POSIX")
@@ -54,8 +63,15 @@ private struct ReminderCommand: Decodable {
     return f
 }()
 
+@MainActor private var gregorianLocalCalendar: Calendar {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone.current
+    return cal
+}
+
 @MainActor private func parseLocalDate(_ s: String) -> Date? {
     if let d = localDateTime.date(from: s) { return d }
+    if let d = localDateTimeT.date(from: s) { return d }
     if let d = localDateTimeSec.date(from: s) { return d }
     if let d = isoDay.date(from: s) { return d }
     return instant(s)
@@ -202,7 +218,7 @@ private func isLocationAlarm(_ alarm: EKAlarm) -> Bool {
         // explicitly so CloudKit accepts the dueDate update.
         let comps: Set<Calendar.Component> =
             cmd.allDay == true ? [.year, .month, .day] : [.year, .month, .day, .hour, .minute, .second]
-        reminder.dueDateComponents = Calendar.current.dateComponents(comps, from: date)
+        reminder.dueDateComponents = gregorianLocalCalendar.dateComponents(comps, from: date)
         reminder.timeZone = TimeZone.current
     }
     if cmd.clearRecurrence == true {
@@ -260,7 +276,9 @@ private let privateActions: Set<String> = [
         guard let title = cmd.title, !title.isEmpty else { fail("title is required for create") }
         let reminder = EKReminder(eventStore: store)
         reminder.title = title
-        reminder.calendar = findReminderCalendar(name: cmd.list, listId: cmd.listId)
+        if cmd.list == nil && cmd.listId == nil {
+            reminder.calendar = findReminderCalendar()
+        }
         applyFields(reminder, cmd)
         do {
             try store.save(reminder, commit: true)

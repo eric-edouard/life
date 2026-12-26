@@ -249,9 +249,13 @@ export async function runRemindersHelper(
 
 async function waitForNumericId(uuid: string): Promise<number | undefined> {
   for (let i = 0; i < 15; i += 1) {
-    const pk = withRemindersDb((db) => findNumericIdByUuid(db, uuid));
-    if (pk !== undefined) {
-      return pk;
+    try {
+      const pk = withRemindersDb((db) => findNumericIdByUuid(db, uuid));
+      if (pk !== undefined) {
+        return pk;
+      }
+    } catch {
+      // Transient store lock or unavailable store; keep polling briefly, then fall back to UUID.
     }
     await Bun.sleep(150);
   }
@@ -266,23 +270,26 @@ async function applyPrivateFields(
   const errors: string[] = [];
   const sectionName = c.section;
   if (sectionName !== undefined && sectionName.length > 0) {
-    const targetList =
-      listTitle ?? withRemindersDb((db) => resolveReminderUuid(db, uuid).list);
-    const sectionUuid =
-      targetList !== undefined && targetList.length > 0
-        ? withRemindersDb((db) => findSectionUuid(db, targetList, sectionName))
-        : undefined;
-    if (sectionUuid === undefined || sectionUuid.length === 0) {
-      errors.push(`section "${sectionName}" not found`);
-    } else {
-      try {
+    try {
+      const targetList =
+        listTitle ??
+        withRemindersDb((db) => resolveReminderUuid(db, uuid).list);
+      const sectionUuid =
+        targetList !== undefined && targetList.length > 0
+          ? withRemindersDb((db) =>
+              findSectionUuid(db, targetList, sectionName)
+            )
+          : undefined;
+      if (sectionUuid === undefined || sectionUuid.length === 0) {
+        errors.push(`section "${sectionName}" not found`);
+      } else {
         await runRemindersHelper("assign_section", {
           id: uuid,
           sectionId: sectionUuid,
         });
-      } catch (e) {
-        errors.push(`section: ${errorText(e)}`);
       }
+    } catch (e) {
+      errors.push(`section: ${errorText(e)}`);
     }
   }
   if (c.urgent === true) {
@@ -420,11 +427,14 @@ export const reminders: TodoListBackend = {
         ...fields,
       });
       if (typeof updated.id === "string" && updated.id.length > 0) {
+        const movedUuid = updated.id !== targetUuid;
         targetUuid = updated.id;
-        if (f.list !== undefined && f.list.length > 0) {
+        if (movedUuid || (f.list !== undefined && f.list.length > 0)) {
           const pk = await waitForNumericId(targetUuid);
           if (pk !== undefined) {
             targetId = String(pk);
+          } else if (movedUuid) {
+            targetId = targetUuid;
           }
         }
       }

@@ -12,7 +12,8 @@ const listedTest = test.skipIf(!process.env.LIFE_LISTED);
 
 const FROM = /\bfrom\s+"(\.{1,2}\/[^"]+)"/g;
 const SPEC = /\bfrom\s+"([^"]+)"/g;
-const REMINDERS_HELPER = /\[\s*helper,\s*"reminders"\s*\]/;
+const REMINDERS_HELPER =
+  /\b(?:exec|execOk|spawn|spawnSync)\s*\(\s*\[[^\]\n]+,\s*"reminders"\s*\]/;
 const GOG = /"gog"/;
 const GH = /"gh"/;
 // A read's answer is parsed by `gogJson`, which runs `gogCall`: both name the kind first.

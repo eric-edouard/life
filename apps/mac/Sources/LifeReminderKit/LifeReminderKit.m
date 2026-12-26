@@ -178,6 +178,23 @@ static NSArray *recentlyDeletedForAccount(id store, id account, NSString **errOu
     return reminders;
 }
 
+static NSArray *sanitizeRecentlyDeleted(NSArray *items) {
+    NSMutableArray *out = [NSMutableArray arrayWithCapacity:items.count];
+    for (id item in items) {
+        if (![item isKindOfClass:[NSDictionary class]]) continue;
+        id oid = item[@"objectID"];
+        NSString *uuid = [oid isKindOfClass:[NSDictionary class]] ? oid[@"uuid"] : nil;
+        if (![uuid isKindOfClass:[NSString class]] || uuid.length == 0) continue;
+        id rawSubs = item[@"subtasks"];
+        NSArray *subs = [rawSubs isKindOfClass:[NSArray class]] ? sanitizeRecentlyDeleted(rawSubs) : @[];
+        [out addObject:@{
+            @"objectID": @{@"uuid": uuid},
+            @"subtasks": subs,
+        }];
+    }
+    return out;
+}
+
 static NSDictionary<NSString *, id> *subtasksByUUID(id reminder) {
     if (![reminder respondsToSelector:@selector(subtaskContext)]) return nil;
     id context = [reminder subtaskContext];
@@ -244,7 +261,7 @@ NSData *LifeReminderKitRun(NSData *jsonInput) {
                     }
                 }
                 if (!queried) return errorJSON(@"No account supports Recently Deleted on this Mac");
-                return encodeJSON(@{@"status": @"ok", @"reminders": items});
+                return encodeJSON(@{@"status": @"ok", @"reminders": sanitizeRecentlyDeleted(items)});
             }
 
             if ([action isEqualToString:@"restore_reminder"]) {
@@ -330,7 +347,7 @@ NSData *LifeReminderKitRun(NSData *jsonInput) {
 
             if ([action isEqualToString:@"assign_section"]) {
                 NSString *sectionID = [cmd[@"sectionId"] isKindOfClass:[NSString class]] ? cmd[@"sectionId"] : @"";
-                if (sectionID.length == 0) return errorJSON(@"sectionId is required");
+                if (![[NSUUID alloc] initWithUUIDString:sectionID]) return errorJSON(@"Valid sectionId is required");
                 Class REMMembershipClass = NSClassFromString(@"REMMembership");
                 Class REMMembershipsClass = NSClassFromString(@"REMMemberships");
                 if (!REMMembershipClass || !REMMembershipsClass) {

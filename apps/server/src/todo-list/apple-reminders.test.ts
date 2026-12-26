@@ -26,7 +26,8 @@ function makeFakeRemindersDb(): Database {
   const db = new Database(":memory:");
   db.run(`
     CREATE TABLE Z_PRIMARYKEY (Z_ENT INTEGER PRIMARY KEY, Z_NAME TEXT);
-    INSERT INTO Z_PRIMARYKEY (Z_ENT, Z_NAME) VALUES (1, 'REMCDAlarm'), (2, 'REMCDSharee');
+    INSERT INTO Z_PRIMARYKEY (Z_ENT, Z_NAME)
+    VALUES (1, 'REMCDAlarm'), (2, 'REMCDSharee'), (3, 'REMCDList'), (4, 'REMCDRecurrenceRule');
 
     CREATE TABLE ZREMCDBASELIST (
       Z_PK INTEGER PRIMARY KEY,
@@ -35,6 +36,7 @@ function makeFakeRemindersDb(): Database {
       ZCKIDENTIFIER TEXT,
       ZMARKEDFORDELETION INTEGER DEFAULT 0,
       ZISGROUP INTEGER DEFAULT 0,
+      ZSHARINGSTATUS INTEGER DEFAULT 0,
       ZMEMBERSHIPSOFREMINDERSINSECTIONSASDATA TEXT
     );
     CREATE TABLE ZREMCDBASESECTION (
@@ -68,6 +70,7 @@ function makeFakeRemindersDb(): Database {
       ZMARKEDFORDELETION INTEGER DEFAULT 0,
       ZLIST INTEGER,
       ZREMINDER INTEGER,
+      ZREMINDER4 INTEGER,
       ZTRIGGER INTEGER
     );
   `);
@@ -83,10 +86,13 @@ function makeFakeRemindersDb(): Database {
     ],
   });
   db.run(
-    `INSERT INTO ZREMCDBASELIST (Z_PK, Z_ENT, ZNAME, ZCKIDENTIFIER, ZISGROUP, ZMEMBERSHIPSOFREMINDERSINSECTIONSASDATA)
-     VALUES (1, 3, 'Errands', 'LIST-UUID-1', 0, ?),
-            (2, 3, 'Shared', 'LIST-UUID-2', 0, NULL),
-            (3, 3, 'Folder', 'GRP-UUID-1', 1, NULL)`,
+    `INSERT INTO ZREMCDBASELIST (Z_PK, Z_ENT, ZNAME, ZCKIDENTIFIER, ZISGROUP, ZSHARINGSTATUS, ZMEMBERSHIPSOFREMINDERSINSECTIONSASDATA)
+     VALUES (1, 3, 'Errands', 'LIST-UUID-1', 0, 0, ?),
+            (2, 3, 'Shared', 'LIST-UUID-2', 0, 0, NULL),
+            (3, 3, 'Shared', 'GRP-UUID-1', 1, 0, NULL),
+            (4, 3, 'StatusShared', 'LIST-UUID-4', 0, 2, NULL),
+            (5, 3, 'Dup', 'LIST-UUID-5', 0, 0, NULL),
+            (6, 3, 'Dup', 'LIST-UUID-6', 0, 0, NULL)`,
     [memberships]
   );
   db.run(
@@ -99,9 +105,10 @@ function makeFakeRemindersDb(): Database {
             (413, 'Old task', NULL, 1, 0, 0, NULL, 0, 1, '3C5E7F9A-1B2C-4E8B-9D21-2B4D9F1E6A7C', 0),
             (414, 'Deleted task', NULL, 0, 0, 0, NULL, 0, 1, '4D6F8A0B-2C3D-4E8B-9D21-2B4D9F1E6A7C', 1)`
   );
-  // One alarm on #412, one sharee on list #2.
+  // One alarm + recurrence on #412, one sharee on list #2.
   db.run(
-    `INSERT INTO ZREMCDOBJECT (Z_PK, Z_ENT, ZREMINDER, ZLIST) VALUES (100, 1, 412, NULL), (101, 2, NULL, 2)`
+    `INSERT INTO ZREMCDOBJECT (Z_PK, Z_ENT, ZREMINDER, ZREMINDER4, ZLIST)
+     VALUES (100, 1, 412, NULL, NULL), (101, 2, NULL, NULL, 2), (102, 4, NULL, 412, NULL)`
   );
   return db;
 }
@@ -195,16 +202,25 @@ test("SQLite store reads lists, sections, sharing, items, info, and deleted remi
   const db = makeFakeRemindersDb();
   try {
     expect(readLists(db).map((l) => ({ id: l.id, title: l.title }))).toEqual([
+      { id: "5", title: "Dup" },
+      { id: "6", title: "Dup" },
       { id: "1", title: "Errands" },
       { id: "2", title: "Shared" },
+      { id: "4", title: "StatusShared" },
     ]);
     expect(readSections(db)).toEqual({ Errands: ["Today"] });
     expect(findSectionUuid(db, "Errands", "today")).toBe("SEC-UUID-1");
 
     const errandsSharing = readListSharing(db, "Errands");
     const sharedSharing = readListSharing(db, "Shared");
+    const statusShared = readListSharing(db, "StatusShared");
     expect(errandsSharing && unshared(errandsSharing)).toBe(true);
+    // Folder named 'Shared' is ignored; the real shared list is detected.
     expect(sharedSharing && unshared(sharedSharing)).toBe(false);
+    // ZSHARINGSTATUS != 0 counts as shared even with zero sharee rows.
+    expect(statusShared && unshared(statusShared)).toBe(false);
+    // Duplicate list names fail closed.
+    expect(readListSharing(db, "Dup")).toBeUndefined();
     expect(readListSharing(db, "Unknown")).toBeUndefined();
 
     const open = readItems(db, "1", false);
@@ -215,6 +231,7 @@ test("SQLite store reads lists, sections, sharing, items, info, and deleted remi
       list: "Errands",
       notes: "the blue one",
       priority: "high",
+      recurrence: true,
       section: "Today",
       title: "Buy a lamp",
       urgent: true,
