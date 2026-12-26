@@ -76,6 +76,47 @@ extension Setup {
         return isSavedEngine && aiIntegration?.state == .working ? .inUse : .setUp
     }
 
+    /// Whether the OpenRouter browser sign-in line is active or failed, so manual API-key paste fallback should appear.
+    public var showsOpenRouterKeyFallback: Bool {
+        guard let flow = flows["ai"], ai == .openrouter || ai == .both else { return false }
+        let openRouterLineIndex = ai == .both ? 2 : 0
+        return flow.at == openRouterLineIndex && !flow.done
+    }
+
+    /// Saves a manually pasted OpenRouter API key (fallback when browser sign-in hits Cloudflare/Clerk verification)
+    /// and advances the AI flow past the browser sign-in step.
+    @discardableResult
+    public func submitOpenRouterKey(_ rawKey: String) async -> Bool {
+        let key = rawKey.trimmed
+        guard !key.isEmpty, !savingOpenRouterKey else { return false }
+        savingOpenRouterKey = true
+        openRouterKeyError = nil
+        defer { savingOpenRouterKey = false }
+        let ran = await host.run(["sign-in", "openrouter", "key", "--stdin"], input: "\(key)\n")
+        guard ran.code == 0 else {
+            openRouterKeyError =
+                ran.out.trimmed.isEmpty
+                ? "Enter a valid OpenRouter API key starting with sk-or-."
+                : ran.out.trimmed
+            return false
+        }
+        let previousTask = flowTasks["ai"]
+        cancelFlow("ai")
+        await previousTask?.value
+        await supervisor.restart()
+        if let flow = flows["ai"] {
+            let openRouterLineIndex = ai == .both ? 2 : 0
+            if flow.at <= openRouterLineIndex {
+                flow.at = openRouterLineIndex + 1
+            }
+            flow.why = nil
+            flow.opened = nil
+            flow.running = false
+            await runFlow("ai")
+        }
+        return true
+    }
+
     /// Returns to the provider list when no AI or agent work is currently running.
     public func changeAIAccount() {
         guard !isAIBusy, agentSignIn == nil else { return }

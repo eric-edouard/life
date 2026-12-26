@@ -9,6 +9,7 @@ import { PHOTOS_STORE_SCHEMA } from "../../test-data/store-fixtures";
 import type { Contact } from "../shared/normalize";
 import { toAppleS } from "../shared/normalize";
 import {
+  backfillPhotoFingerprints,
   newestPhoto,
   readPhotoHolding,
   readPhotoOffsets,
@@ -16,7 +17,12 @@ import {
   readSlips,
   waitingPhotos,
 } from "./photos";
-import { writeDescriptions } from "./photos-descriptions";
+import {
+  photoIdentityOf,
+  readDescriptions,
+  readUuidsMissingIdentity,
+  writeDescriptions,
+} from "./photos-descriptions";
 
 // A made-up Photos library: the tables and columns read only, as Photos and its search index name them.
 
@@ -34,8 +40,10 @@ interface Asset {
   app?: [string, string];
   burst?: boolean;
   caption?: string;
+  cloudGuid?: string;
   date?: string;
   favorite?: number;
+  height?: number;
   hidden?: number;
   importedBy?: number;
   kind?: number;
@@ -46,9 +54,12 @@ interface Asset {
   /** Photos holds no file name for it (an asset not fully synced). */
   noFile?: boolean;
   offset?: number;
+  originalFileSize?: number;
+  originalFilename?: string;
   screenshot?: number;
   trashed?: number;
   uuid: string;
+  width?: number;
   zone?: string;
 }
 
@@ -68,6 +79,9 @@ const assetRow = (pk: number, a: Asset) => [
   a.burst ? 2 : 0,
   a.uuid.slice(0, 1).toUpperCase(),
   a.noFile ? null : `${a.uuid}.heic`,
+  a.cloudGuid ?? null,
+  a.width ?? null,
+  a.height ?? null,
 ];
 
 /** An asset's `ZADDITIONALASSETATTRIBUTES` row: its zone, address and the app that saved it (the camera by default). */
@@ -79,6 +93,8 @@ const attributesRow = (pk: number, a: Asset) => [
   a.address ?? null,
   a.importedBy ?? 1,
   ...(a.app ?? ["com.apple.camera", "Camera"]),
+  a.originalFilename ?? null,
+  a.originalFileSize ?? null,
 ];
 
 function library(assets: Asset[], faces: [string, number][] = []) {
@@ -102,11 +118,11 @@ function library(assets: Asset[], faces: [string, number][] = []) {
   for (const [i, a] of assets.entries()) {
     const pk = i + 1;
     db.run(
-      "insert into ZASSET values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "insert into ZASSET values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       assetRow(pk, a)
     );
     db.run(
-      "insert into ZADDITIONALASSETATTRIBUTES values (?, ?, ?, ?, ?, null, ?, ?, ?)",
+      "insert into ZADDITIONALASSETATTRIBUTES values (?, ?, ?, ?, ?, null, ?, ?, ?, ?, ?)",
       attributesRow(pk, a)
     );
     if (a.caption) {
@@ -434,4 +450,241 @@ test("a corrupt or unsupported reverse-location blob never crashes readPhotos", 
     ["photos:BAD1", undefined],
     ["photos:BAD2", undefined],
   ]);
+});
+
+test("legacy descriptions without fingerprints get backfilled from local Photos.sqlite, then match across a moved library with new local UUIDs", () => {
+  const sourceDir = library([
+    {
+      cloudGuid: "CLOUD-GUID-1",
+      date: "2026-10-10T10:00:00Z",
+      height: 3024,
+      originalFileSize: 2_450_123,
+      originalFilename: "IMG_1001.HEIC",
+      uuid: "SRC-1",
+      width: 4032,
+    },
+    {
+      date: "2026-10-10T12:30:00Z",
+      height: 3024,
+      originalFileSize: 1_980_456,
+      originalFilename: "IMG_1002.HEIC",
+      uuid: "SRC-2",
+      width: 4032,
+    },
+  ]);
+  const descriptions = join(dirname(sourceDir), "descriptions.sqlite");
+  // Simulate a pre-C5 7-column store with no cloud_guid/fingerprint columns.
+  const legacy = new Database(descriptions);
+  legacy.run(`create table descriptions (
+    uuid text not null, prompt text not null, outcome text not null, text text, error text, model text not null, at text not null,
+    primary key (uuid, prompt)) without rowid`);
+  legacy.run(
+    "insert into descriptions values ('SRC-1', 'photo-description.v2', 'described', 'Harbor at sunrise.', null, 'qwen', '2026-10-10T11:00:00.000Z')"
+  );
+  legacy.run(
+    "insert into descriptions values ('SRC-2', 'photo-description.v2', 'described', 'Coffee on a wooden table.', null, 'qwen', '2026-10-10T13:00:00.000Z')"
+  );
+  legacy.close();
+
+  expect(readUuidsMissingIdentity(descriptions).toSorted()).toEqual([
+    "SRC-1",
+    "SRC-2",
+  ]);
+  expect(backfillPhotoFingerprints(sourceDir, descriptions)).toBe(2);
+  expect(readUuidsMissingIdentity(descriptions)).toEqual([]);
+  // Second backfill is a zero-row no-op.
+  expect(backfillPhotoFingerprints(sourceDir, descriptions)).toBe(0);
+
+  // Destination Mac has brand-new local UUIDs:
+  // - DST-1 matches by cloudGuid (even if local file metadata is absent)
+  // - DST-2 matches by exact metadata fingerprint (no cloudGuid)
+  const destDir = library([
+    {
+      cloudGuid: "CLOUD-GUID-1",
+      date: "2026-10-10T10:00:00Z",
+      uuid: "DST-1",
+    },
+    {
+      date: "2026-10-10T12:30:00Z",
+      height: 3024,
+      originalFileSize: 1_980_456,
+      originalFilename: "IMG_1002.HEIC",
+      uuid: "DST-2",
+      width: 4032,
+    },
+  ]);
+
+  // Even before waitingPhotos runs, readPhotos resolves migrated descriptions via cross-library identity.
+  const readBefore = readPhotos(since, undefined, {
+    contacts: [],
+    descriptions,
+    library: destDir,
+  });
+  expect(readBefore.map((e) => [e.id, e.photo?.description])).toEqual([
+    ["photos:DST-1", "Harbor at sunrise."],
+    ["photos:DST-2", "Coffee on a wooden table."],
+  ]);
+
+  // waitingPhotos reuses both descriptions, queues zero redundant vision calls, and records the new local UUIDs.
+  expect(waitingPhotos(10, new Date(0), destDir, descriptions)).toEqual([]);
+  expect(readDescriptions(["DST-1", "DST-2"], descriptions)).toEqual(
+    new Map([
+      ["DST-1", "Harbor at sunrise."],
+      ["DST-2", "Coffee on a wooden table."],
+    ])
+  );
+});
+
+test("two different photos on the same day never collide or falsely match", () => {
+  const sourceDir = library([
+    {
+      date: "2026-10-10T10:00:00Z",
+      height: 3024,
+      originalFileSize: 2_000_000,
+      originalFilename: "IMG_2001.HEIC",
+      uuid: "DAY-A",
+      width: 4032,
+    },
+    {
+      date: "2026-10-10T10:00:00Z",
+      uuid: "NO-META-A",
+    },
+  ]);
+  const descriptions = join(dirname(sourceDir), "descriptions.sqlite");
+  const fpA = photoIdentityOf({
+    cloudGuid: null,
+    date: atApple("2026-10-10T10:00:00Z"),
+    height: 3024,
+    originalFileSize: 2_000_000,
+    originalFilename: "IMG_2001.HEIC",
+    width: 4032,
+  });
+  writeDescriptions(
+    [
+      {
+        ...fpA,
+        model: "qwen",
+        outcome: "described",
+        text: "Morning walk.",
+        uuid: "DAY-A",
+      },
+      {
+        model: "qwen",
+        outcome: "described",
+        text: "No metadata photo.",
+        uuid: "NO-META-A",
+      },
+    ],
+    descriptions
+  );
+
+  // Same day, different filename / timestamp / dimensions / fileSize, plus a photo with missing metadata.
+  const destDir = library([
+    {
+      date: "2026-10-10T10:00:00Z",
+      height: 3024,
+      originalFileSize: 2_000_000,
+      originalFilename: "IMG_2002.HEIC",
+      uuid: "DIFF-NAME",
+      width: 4032,
+    },
+    {
+      date: "2026-10-10T10:00:01Z",
+      height: 3024,
+      originalFileSize: 2_000_000,
+      originalFilename: "IMG_2001.HEIC",
+      uuid: "DIFF-TIME",
+      width: 4032,
+    },
+    {
+      date: "2026-10-10T10:00:00Z",
+      height: 4032,
+      originalFileSize: 2_000_000,
+      originalFilename: "IMG_2001.HEIC",
+      uuid: "DIFF-DIM",
+      width: 3024,
+    },
+    {
+      date: "2026-10-10T10:00:00Z",
+      height: 3024,
+      originalFileSize: 2_000_001,
+      originalFilename: "IMG_2001.HEIC",
+      uuid: "DIFF-SIZE",
+      width: 4032,
+    },
+    {
+      date: "2026-10-10T10:00:00Z",
+      uuid: "NO-META-B",
+    },
+  ]);
+
+  const waiting = waitingPhotos(10, new Date(0), destDir, descriptions);
+  expect(waiting.map((w) => w.uuid).toSorted()).toEqual([
+    "DIFF-DIM",
+    "DIFF-NAME",
+    "DIFF-SIZE",
+    "DIFF-TIME",
+    "NO-META-B",
+  ]);
+  const events = readPhotos(since, undefined, {
+    contacts: [],
+    descriptions,
+    library: destDir,
+  });
+  expect(events.every((e) => e.photo?.description === undefined)).toBe(true);
+});
+
+test("different prompt version re-describes rather than reusing stale cross-library output", () => {
+  const destDir = library([
+    {
+      cloudGuid: "CLOUD-PROMPT-1",
+      date: "2026-10-10T10:00:00Z",
+      height: 3024,
+      originalFileSize: 2_500_000,
+      originalFilename: "IMG_3001.HEIC",
+      uuid: "DST-PROMPT-1",
+      width: 4032,
+    },
+  ]);
+  const descriptions = join(dirname(destDir), "descriptions.sqlite");
+  const id = photoIdentityOf({
+    cloudGuid: "CLOUD-PROMPT-1",
+    date: atApple("2026-10-10T10:00:00Z"),
+    height: 3024,
+    originalFileSize: 2_500_000,
+    originalFilename: "IMG_3001.HEIC",
+    width: 4032,
+  });
+  writeDescriptions(
+    [
+      {
+        ...id,
+        model: "qwen",
+        outcome: "described",
+        prompt: "photo-description.v1",
+        text: "Old v1 reading.",
+        uuid: "SRC-PROMPT-1",
+      },
+    ],
+    descriptions
+  );
+
+  // Under current prompt (v2), the v1 row is NOT reused across libraries: the asset is queued for re-description.
+  expect(
+    waitingPhotos(
+      10,
+      new Date(0),
+      destDir,
+      descriptions,
+      "photo-description.v2"
+    ).map((w) => w.uuid)
+  ).toEqual(["DST-PROMPT-1"]);
+  expect(
+    readPhotos(since, undefined, {
+      contacts: [],
+      descriptions,
+      library: destDir,
+      prompt: "photo-description.v2",
+    })[0]?.photo?.description
+  ).toBeUndefined();
 });

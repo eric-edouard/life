@@ -10,7 +10,15 @@ export interface NameRow {
   name: string;
   own_domain: string | null;
   retired_at: string | null;
+  transfer_epoch: number;
 }
+
+export type TransferOutcome =
+  | "epoch_mismatch"
+  | "not_found"
+  | "ok"
+  | "replayed"
+  | "retired";
 
 export type Store = ReturnType<typeof openStore>;
 
@@ -24,7 +32,8 @@ export function openStore(path: string) {
     account_uri TEXT NOT NULL,
     created_at TEXT NOT NULL,
     own_domain TEXT UNIQUE,
-    retired_at TEXT
+    retired_at TEXT,
+    transfer_epoch INTEGER NOT NULL DEFAULT 0
   )`);
   const columns = db
     .query<{ name: string }, []>("PRAGMA table_info(names)")
@@ -32,10 +41,19 @@ export function openStore(path: string) {
   if (columns.some((c) => c.name === "last_seen")) {
     db.run("ALTER TABLE names DROP COLUMN last_seen");
   }
+  if (!columns.some((c) => c.name === "transfer_epoch")) {
+    db.run(
+      "ALTER TABLE names ADD COLUMN transfer_epoch INTEGER NOT NULL DEFAULT 0"
+    );
+  }
   // A row here pauses every new sign-up (the kill switch, admin.ts); the previous image ignores the table.
   db.run("CREATE TABLE IF NOT EXISTS signups_paused (since TEXT NOT NULL)");
   db.run(`CREATE TABLE IF NOT EXISTS aliases (
     name TEXT PRIMARY KEY, mac_id TEXT NOT NULL UNIQUE REFERENCES names(mac_id), created_at TEXT NOT NULL
+  )`);
+  db.run(`CREATE TABLE IF NOT EXISTS transfer_nonces (
+    nonce TEXT PRIMARY KEY,
+    expires_at INTEGER NOT NULL
   )`);
   const byName = (name: string): NameRow | undefined => {
     const row = db
@@ -124,6 +142,112 @@ export function openStore(path: string) {
         if (isPaused) {
           db.query("INSERT INTO signups_paused (since) VALUES (?)").run(now());
         }
+      })();
+    },
+    bumpTransferEpoch(macId: string): number | null {
+      const row = db
+        .query<NameRow, [string]>(
+          "SELECT * FROM names WHERE mac_id = ? AND retired_at IS NULL"
+        )
+        .get(macId);
+      if (!row) {
+        return null;
+      }
+      const next = row.transfer_epoch + 1;
+      db.query("UPDATE names SET transfer_epoch = ? WHERE name = ?").run(
+        next,
+        row.name
+      );
+      return next;
+    },
+    hasTransferNonce(nonce: string, nowMs: number): boolean {
+      db.query("DELETE FROM transfer_nonces WHERE expires_at <= ?").run(nowMs);
+      return (
+        db
+          .query<{ nonce: string }, [string]>(
+            "SELECT nonce FROM transfer_nonces WHERE nonce = ?"
+          )
+          .get(nonce) !== null
+      );
+    },
+    transferName(args: {
+      accountUri: string;
+      expectedEpoch: number;
+      name: string;
+      newMacId: string;
+      nonce: string;
+      nonceExpiresAt: number;
+      nowMs: number;
+      fromMacId: string;
+    }): TransferOutcome {
+      return db.transaction((): TransferOutcome => {
+        db.query("DELETE FROM transfer_nonces WHERE expires_at <= ?").run(
+          args.nowMs
+        );
+        const used = db
+          .query<{ nonce: string }, [string]>(
+            "SELECT nonce FROM transfer_nonces WHERE nonce = ?"
+          )
+          .get(args.nonce);
+        if (used !== null) {
+          return "replayed";
+        }
+        const row = byName(args.name);
+        if (!row || row.mac_id !== args.fromMacId) {
+          return "not_found";
+        }
+        if (row.retired_at !== null && row.retired_at !== "") {
+          return "retired";
+        }
+        if (row.transfer_epoch !== args.expectedEpoch) {
+          return "epoch_mismatch";
+        }
+        if (args.newMacId !== args.fromMacId) {
+          const displaced = db
+            .query<NameRow, [string]>("SELECT * FROM names WHERE mac_id = ?")
+            .get(args.newMacId);
+          if (displaced && displaced.name !== row.name) {
+            const tombstone = `transferred:${displaced.name}:${args.nowMs}`;
+            const displacedAlias = db
+              .query<{ created_at: string; name: string }, [string]>(
+                "SELECT name, created_at FROM aliases WHERE mac_id = ?"
+              )
+              .get(args.newMacId);
+            if (displacedAlias) {
+              db.query("DELETE FROM aliases WHERE mac_id = ?").run(
+                args.newMacId
+              );
+            }
+            db.query(
+              "UPDATE names SET mac_id = ?, retired_at = COALESCE(retired_at, ?), own_domain = NULL WHERE name = ?"
+            ).run(tombstone, now(), displaced.name);
+            if (displacedAlias) {
+              db.query(
+                "INSERT INTO aliases (name, mac_id, created_at) VALUES (?, ?, ?)"
+              ).run(displacedAlias.name, tombstone, displacedAlias.created_at);
+            }
+          }
+        }
+        const sourceAlias = db
+          .query<{ created_at: string; name: string }, [string]>(
+            "SELECT name, created_at FROM aliases WHERE mac_id = ?"
+          )
+          .get(args.fromMacId);
+        if (sourceAlias) {
+          db.query("DELETE FROM aliases WHERE mac_id = ?").run(args.fromMacId);
+        }
+        db.query(
+          "UPDATE names SET mac_id = ?, account_uri = ?, transfer_epoch = transfer_epoch + 1 WHERE name = ?"
+        ).run(args.newMacId, args.accountUri, row.name);
+        if (sourceAlias) {
+          db.query(
+            "INSERT INTO aliases (name, mac_id, created_at) VALUES (?, ?, ?)"
+          ).run(sourceAlias.name, args.newMacId, sourceAlias.created_at);
+        }
+        db.query(
+          "INSERT INTO transfer_nonces (nonce, expires_at) VALUES (?, ?)"
+        ).run(args.nonce, args.nonceExpiresAt);
+        return "ok";
       })();
     },
     setOwnDomain(macId: string, domain: string | null): void {

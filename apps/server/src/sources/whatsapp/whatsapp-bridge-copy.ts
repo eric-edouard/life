@@ -27,7 +27,7 @@ import type {
   WhatsappExportMessage,
 } from "../archive/archive-store";
 import { ARCHIVE, archiveCheckpointPath } from "../archive/archived";
-import { SYNAPSE_COPY_SHAPE } from "../bridges/bridged-copy";
+import { homeserverIdOf, SYNAPSE_COPY_SHAPE } from "../bridges/bridged-copy";
 import type { MatrixEvent } from "../bridges/bridged-details";
 import { versionDetailsOf } from "../bridges/bridged-details";
 import {
@@ -146,6 +146,7 @@ export const whatsappCheckpoint = z.object({
   linkedAt: z.number().positive(),
   baseline: z.number().int().nonnegative(),
   cutover: z.number().positive().optional(),
+  homeserverId: z.string().optional(),
   after: z.number().int(),
   pending: z.array(z.tuple([z.number().int(), z.number()])),
   skipped: z.number().int().nonnegative(),
@@ -562,9 +563,37 @@ function copySlice({
         "select stream_id n from stream_positions where stream_name='events' and instance_name='master'"
       )
       .get()?.n ?? state.after;
+  const hsId = homeserverIdOf(hs, top);
+  const refills = whatsappDetailsRefill(dir);
+  if (hsId !== undefined) {
+    const isGenerationChange =
+      state.homeserverId === undefined
+        ? top < state.after
+        : state.homeserverId !== hsId;
+    if (isGenerationChange) {
+      state.after = 0;
+      state.pending = [];
+      state.homeserverId = hsId;
+      writeJson(path, state);
+      const openRefill = refills.read();
+      if (openRefill && openRefill.to === undefined) {
+        refills.write({
+          ...openRefill,
+          after: openRefill.through,
+          to: a.lastBridgeRow(),
+        });
+      }
+    } else if (state.homeserverId === undefined) {
+      state.homeserverId = hsId;
+      writeJson(path, state);
+    } else if (top < state.after) {
+      throw new Error(
+        `whatsapp: copied past the homeserver's newest event (${state.after} > ${top}): was its database made again?`
+      );
+    }
+  }
   // One time: what an earlier copier left out since the cutover (docs/SCHEMA.md), read again through this one. It has its
   // passes to itself, before anything new: a restored edit never lands after a newer one, and its rows are one range.
-  const refills = whatsappDetailsRefill(dir);
   let refill = refills.read();
   if (!refill) {
     const from = a.lastBridgeRow();

@@ -5,6 +5,7 @@ import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { LIFE_SKILLS, lifeSkillFileOf } from "../../core/paths";
 import { embeddedT3Dir, WINDOWS, WINDOWS_SYSTEM } from "../../core/platform";
 import { exec } from "../../core/proc";
+import { bundledBunPath } from "./host-platform";
 
 export type ToolHealth =
   | "ok"
@@ -107,6 +108,6 @@ export function installedToolHealth(): Promise<ToolHealth> | ToolHealth {
   }
   const dir = embeddedT3Dir();
   return dir !== undefined
-    ? checkProjectTools(dir, process.execPath)
+    ? checkProjectTools(dir, bundledBunPath())
     : "project";
 }

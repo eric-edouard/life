@@ -81,12 +81,15 @@ export const createClaudeLines = ({ command, draw }) => {
 };
 
 /** Runs a setup flow's lines in order; sets `flow.done = true` once every line passes so Continue / key fields unlock.
- * @param {{ at: number, cancelled?: boolean, done: boolean, lines: { run: () => Promise<unknown>, since?: number, why?: string }[], running: boolean, why: string } | undefined} flow
+ * @param {{ at: number, cancelled?: boolean, done: boolean, lines: { run: () => Promise<unknown>, since?: number, why?: string }[], runId?: number, running: boolean, why: string } | undefined} flow
  * @param {{ before?: (() => Promise<string | undefined>) | undefined, draw: () => void, onStartLine?: ((line: unknown) => void) | undefined }} ctx */
 export async function runFlowSteps(flow, { before, draw, onStartLine }) {
   if (!flow || flow.running) {
     return false;
   }
+  const runId = (flow.runId ?? 0) + 1;
+  flow.runId = runId;
+  const isCurrent = () => flow.runId === runId;
   const isCancelled = () => flow.cancelled === true;
   flow.running = true;
   flow.done = false;
@@ -96,6 +99,9 @@ export async function runFlowSteps(flow, { before, draw, onStartLine }) {
   if (before) {
     // A cancel can't stop `init` once it runs: it takes effect when the command ended, and no sign-in follows.
     const failed = await before();
+    if (!isCurrent()) {
+      return false;
+    }
     const why = (failed ?? "") === "" && isCancelled() ? CANCELLED : failed;
     if (why) {
       flow.why = why;
@@ -109,6 +115,9 @@ export async function runFlowSteps(flow, { before, draw, onStartLine }) {
     line.since = pageNow();
     onStartLine?.();
     const outcome = await line.run();
+    if (!isCurrent()) {
+      return false;
+    }
     const isOk =
       typeof outcome === "object" && outcome !== null
         ? outcome.ok === true
@@ -673,9 +682,24 @@ export function createStepsUI(ctx) {
       (aiInterrupted ?? "") !== "" && flows.ai === undefined
         ? `<div class="tile" data-ai-interrupted><div class="why">${esc(interruptedLabel)} sign-in was interrupted when this page reloaded.</div><div class="chips"><button type="button" class="chip sm" data-resume-ai="${esc(aiInterrupted)}">Try again</button></div></div>`
         : "";
+    const orState =
+      /** @type {{ ai?: string | null, openRouterKey?: string, openRouterKeyWhy?: string, savingOpenRouterKey?: boolean }} */ (
+        /** @type {unknown} */ (S)
+      );
+    const openRouterIdx = orState.ai === "both" ? 2 : 0;
+    const showsOpenRouterKeyFallback =
+      (orState.ai === "openrouter" || orState.ai === "both") &&
+      flows.ai !== undefined &&
+      flows.ai.at === openRouterIdx &&
+      flows.ai.done !== true;
+    const openRouterKey = orState.openRouterKey ?? "";
+    const savingKey = orState.savingOpenRouterKey === true;
+    const openRouterKeyFallback = showsOpenRouterKeyFallback
+      ? `<details class="more-opts"><summary>Paste an API key instead</summary><div class="say">If OpenRouter browser sign-in is blocked by verification, paste an API key from openrouter.ai/keys.</div><div class="field"><input type="password" data-openrouter-key-input value="${esc(openRouterKey)}" placeholder="sk-or-v1-…" autocomplete="off"></div><div class="chips chips-start"><button type="button" class="chip sm" data-openrouter-key-save${savingKey || openRouterKey.trim() === "" ? " disabled" : ""}>${savingKey ? "Saving…" : "Use key"}</button></div>${whyLine(orState.openRouterKeyWhy ?? "")}</details>`
+      : "";
     const flow =
       flows.ai !== undefined
-        ? `<div class="tile">${isInAccounts ? flowLines(S, "ai").replace("press Change account", "pick another account") : flowLines(S, "ai")}</div>`
+        ? `<div class="tile">${isInAccounts ? flowLines(S, "ai").replace("press Change account", "pick another account") : flowLines(S, "ai")}${openRouterKeyFallback}</div>`
         : "";
     const readiness =
       isInAccounts || S.confirmingDeepSeek === true

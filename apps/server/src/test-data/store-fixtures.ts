@@ -413,10 +413,11 @@ create table message_global_data (ROWID integer primary key, message_id_header t
 /** Synthetic photos schema shared by reader and query-plan tests. */
 export const PHOTOS_STORE_SCHEMA = `create table ZASSET (Z_PK integer primary key, ZUUID text, ZDATECREATED real, ZKIND integer, ZFAVORITE integer,
     ZLATITUDE real, ZLONGITUDE real, ZMOMENT integer, ZTRASHEDSTATE integer, ZHIDDEN integer,
-    ZISDETECTEDSCREENSHOT integer, ZVISIBILITYSTATE integer, ZDIRECTORY text, ZFILENAME text);
+    ZISDETECTEDSCREENSHOT integer, ZVISIBILITYSTATE integer, ZDIRECTORY text, ZFILENAME text,
+    ZCLOUDASSETGUID text, ZWIDTH integer, ZHEIGHT integer);
 -- Apple's own date index (macOS 27 Photos.sqlite, sqlite_master rows only).
 create index Z_Asset_byDateCreatedIndex on ZASSET (ZDATECREATED collate binary asc);
-create table ZADDITIONALASSETATTRIBUTES (Z_PK integer primary key, ZASSET integer, ZTIMEZONENAME text, ZTIMEZONEOFFSET integer, ZREVERSELOCATIONDATA blob, ZTITLE text, ZIMPORTEDBY integer, ZIMPORTEDBYBUNDLEIDENTIFIER text, ZIMPORTEDBYDISPLAYNAME text);
+create table ZADDITIONALASSETATTRIBUTES (Z_PK integer primary key, ZASSET integer, ZTIMEZONENAME text, ZTIMEZONEOFFSET integer, ZREVERSELOCATIONDATA blob, ZTITLE text, ZIMPORTEDBY integer, ZIMPORTEDBYBUNDLEIDENTIFIER text, ZIMPORTEDBYDISPLAYNAME text, ZORIGINALFILENAME text, ZORIGINALFILESIZE integer);
 create table ZASSETDESCRIPTION (ZASSETATTRIBUTES integer, ZLONGDESCRIPTION text);
 create index ZADDITIONALASSETATTRIBUTES_ZASSET_INDEX on ZADDITIONALASSETATTRIBUTES (ZASSET);
 create index ZASSETDESCRIPTION_ZASSETATTRIBUTES_INDEX on ZASSETDESCRIPTION (ZASSETATTRIBUTES);

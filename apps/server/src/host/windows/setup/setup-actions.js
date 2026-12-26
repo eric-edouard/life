@@ -57,7 +57,7 @@ import {
  *   email: string,
  *   explicitStep: string,
  *   extraGoogle: string,
- *   flows: Record<string, { at: number, cancellable?: boolean, cancelled?: boolean, done: boolean, lines: unknown[], running: boolean, why: string } | undefined>,
+ *   flows: Record<string, { at: number, cancellable?: boolean, cancelled?: boolean, done: boolean, lines: unknown[], runId?: number, running: boolean, why: string } | undefined>,
  *   folder: SetupFolder | null,
  *   folders: SetupFolder[],
  *   hasBackup: boolean,
@@ -69,6 +69,8 @@ import {
  *   keepsAI: boolean,
  *   needsAI: boolean,
  *   openedUrl: string,
+ *   openRouterKey?: string,
+ *   openRouterKeyWhy?: string,
  *   origin: string,
  *   originWhy: string,
  *   pairCheckNote?: string,
@@ -79,6 +81,7 @@ import {
  *   qrFailed?: boolean,
  *   rowWhy: Record<string, string | undefined>,
  *   saveWhy: string,
+ *   savingOpenRouterKey?: boolean,
  *   settings: { engine?: string, sources?: string[] },
  *   unloading?: boolean,
  *   voiceKeySet: boolean,
@@ -538,7 +541,7 @@ export function createSetupActions(rawCtx) {
       sessionStorage.setItem("aiPending", S.ai);
       S.aiInterrupted = "";
     }
-    const ok = await runFlowSteps(flow, {
+    const runPromise = runFlowSteps(flow, {
       before: id === "ai" && S.needsAI && !S.keepsAI ? saveAiPick : undefined,
       draw,
       onStartLine: () => {
@@ -546,6 +549,11 @@ export function createSetupActions(rawCtx) {
         S.popupBlocked = false;
       },
     });
+    const { runId } = flow;
+    const ok = await runPromise;
+    if (S.flows[id] !== flow || flow.runId !== runId) {
+      return;
+    }
     if (id === "ai" && S.unloading !== true) {
       sessionStorage.removeItem("aiPending");
       S.openedUrl = "";
@@ -755,6 +763,54 @@ export function createSetupActions(rawCtx) {
   function cancelAiConfirm() {
     S.confirmingDeepSeek = false;
     draw();
+  }
+
+  /** Saves a manually pasted OpenRouter API key (fallback when browser OAuth hits Cloudflare/Clerk verification)
+   * and advances the AI flow past the browser sign-in line. */
+  async function saveOpenRouterKey() {
+    const key = (S.openRouterKey ?? "").trim();
+    if (key === "" || S.savingOpenRouterKey === true) {
+      return;
+    }
+    S.savingOpenRouterKey = true;
+    S.openRouterKeyWhy = "";
+    draw();
+    try {
+      const out = await command(
+        ["sign-in", "openrouter", "key", "--stdin"],
+        `${key}\n`
+      );
+      if (out.code !== 0) {
+        S.openRouterKeyWhy =
+          out.error !== undefined && out.error !== ""
+            ? out.error
+            : "Enter a valid OpenRouter API key starting with sk-or-.";
+        return;
+      }
+      S.openRouterKey = "";
+      S.openRouterKeyWhy = "";
+      const flow = S.flows.ai;
+      if (flow !== undefined) {
+        const openRouterIdx = S.ai === "both" ? 2 : 0;
+        const activeLine =
+          /** @type {{ controller?: AbortController } | undefined} */ (
+            flow.lines[flow.at]
+          );
+        // Bump runId before aborting so the exiting cancelled run cannot clobber the credits check.
+        flow.runId = (flow.runId ?? 0) + 1;
+        activeLine?.controller?.abort();
+        if (flow.at <= openRouterIdx) {
+          flow.at = openRouterIdx + 1;
+        }
+        flow.why = "";
+        flow.running = false;
+        flow.cancelled = false;
+        void runFlow("ai");
+      }
+    } finally {
+      S.savingOpenRouterKey = false;
+      draw();
+    }
   }
 
   /** Returns to the provider list once no AI flow is running. */
@@ -1088,6 +1144,7 @@ export function createSetupActions(rawCtx) {
     retryComputer,
     runFlow,
     savedKey,
+    saveOpenRouterKey,
     saveOrigin,
     showCode,
     showQr,

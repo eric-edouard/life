@@ -158,23 +158,23 @@ it("on Windows voice launches the server and the local llama-server.exe embedder
     join(at.helpers, "llama", "llama-server"),
     "object",
     "object",
-    join(at.helpers, "life.exe"),
+    join(at.helpers, "bun.exe"),
     [
       `--config=${join(at.resources, "voice-server", "bunfig.toml")}`,
       "--no-env-file",
       "--no-install",
       join(at.resources, "voice-server", "index.js"),
     ],
-    "1",
+    undefined,
     "mai",
-    join(at.helpers, "life"),
+    join(at.helpers, "bun"),
     [
       `--config=${join(at.resources, "voice-server", "bunfig.toml")}`,
       "--no-env-file",
       "--no-install",
       join(at.resources, "voice-server", "index.js"),
     ],
-    "1",
+    undefined,
     undefined,
   ]);
 });

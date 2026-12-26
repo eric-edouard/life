@@ -17,6 +17,7 @@ import { admittedPort } from "./auth";
 import { createStatusReads, setupLines } from "./status-reads";
 import {
   answerSetupAsk,
+  claimPendingTransfer,
   hourly,
   randomNameOf,
   readWebAddressState,
@@ -892,4 +893,189 @@ test("an Android hardware attestation proof provisions an address and drops only
   } finally {
     await restoreAddress(saved);
   }
+});
+
+describe("claimPendingTransfer", () => {
+  const sampleVoucher = (
+    overrides: Partial<{
+      epoch: number;
+      fromMacId: string;
+      name: string;
+    }> = {}
+  ) => ({
+    epoch: overrides.epoch ?? 0,
+    fromMacId: overrides.fromMacId ?? "a".repeat(64),
+    issuedAt: Date.now(),
+    name: overrides.name ?? "garden",
+    nonce: "0123456789abcdef0123456789abcdef",
+    signature: "AAAA",
+  });
+
+  test("two-hop move persists incremented transferEpoch so Move 2 signs the live relay epoch", async () => {
+    const saved = readWebAddressState();
+    using _origin = spyOn(
+      await import("../../core/settings"),
+      "setSettings"
+    ).mockImplementation(() => undefined);
+    using _cert = spyOn(Client.prototype, "auto").mockResolvedValue(
+      "test cert"
+    );
+    let relayEpoch = 0;
+    let relayOwner = "a".repeat(64);
+    const macB = "b".repeat(64);
+    const macC = "c".repeat(64);
+    const statefulRelay =
+      (callerMacId: string) =>
+      (req: {
+        epoch?: number;
+        fromMacId?: string;
+        name?: string;
+        op: string;
+      }) => {
+        if (req.op !== "transfer") {
+          return Promise.resolve({ error: "unexpected" });
+        }
+        if (req.fromMacId !== relayOwner) {
+          return Promise.resolve({ error: "no transferable address" });
+        }
+        if (req.epoch !== relayEpoch) {
+          return Promise.resolve({ error: "transfer cancelled or superseded" });
+        }
+        relayEpoch += 1;
+        relayOwner = callerMacId;
+        return Promise.resolve({
+          address: `${req.name}.hostedbyme.app`,
+          epoch: relayEpoch,
+          name: req.name ?? "garden",
+        });
+      };
+
+    try {
+      // Hop 1: Mac A -> Mac B (epoch 0 -> 1)
+      writePrivate(
+        statePath,
+        JSON.stringify({
+          accountUri: ACCOUNT_URI,
+          pendingTransfer: sampleVoucher({
+            epoch: 0,
+            fromMacId: "a".repeat(64),
+          }),
+        })
+      );
+      expect(await claimPendingTransfer(statefulRelay(macB))).toEqual({
+        address: "garden.hostedbyme.app",
+      });
+      const afterHop1 = readWebAddressState();
+      expect(afterHop1.address).toBe("garden.hostedbyme.app");
+      expect(afterHop1.transferEpoch).toBe(1);
+      expect(afterHop1.pendingTransfer).toBeUndefined();
+
+      // Hop 2: Mac B -> Mac C signs the persisted transferEpoch (1 -> 2)
+      writePrivate(
+        statePath,
+        JSON.stringify({
+          accountUri: ACCOUNT_URI,
+          pendingTransfer: sampleVoucher({
+            epoch: afterHop1.transferEpoch,
+            fromMacId: macB,
+          }),
+        })
+      );
+      expect(await claimPendingTransfer(statefulRelay(macC))).toEqual({
+        address: "garden.hostedbyme.app",
+      });
+      const afterHop2 = readWebAddressState();
+      expect(afterHop2.transferEpoch).toBe(2);
+      expect(relayOwner).toBe(macC);
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
+
+  test("move-back reclaims relay address even when state.address is already set", async () => {
+    const saved = readWebAddressState();
+    using _origin = spyOn(
+      await import("../../core/settings"),
+      "setSettings"
+    ).mockImplementation(() => undefined);
+    using _cert = spyOn(Client.prototype, "auto").mockResolvedValue(
+      "test cert"
+    );
+    try {
+      writePrivate(
+        statePath,
+        JSON.stringify({
+          accountUri: ACCOUNT_URI,
+          address: "garden.hostedbyme.app",
+          pendingTransfer: sampleVoucher({
+            epoch: 1,
+            fromMacId: "b".repeat(64),
+          }),
+          transferEpoch: 0,
+        })
+      );
+      const seen: unknown[] = [];
+      const res = await claimPendingTransfer((req) => {
+        seen.push(req);
+        return Promise.resolve({
+          address: "garden.hostedbyme.app",
+          name: "garden",
+        });
+      });
+      expect(res).toEqual({ address: "garden.hostedbyme.app" });
+      expect(seen).toHaveLength(1);
+      const after = readWebAddressState();
+      expect(after.pendingTransfer).toBeUndefined();
+      // Falls back to voucher.epoch + 1 when relay omits epoch.
+      expect(after.transferEpoch).toBe(2);
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
+
+  test("older relay malformed request drops pendingTransfer cleanly without setting refused", async () => {
+    const saved = readWebAddressState();
+    try {
+      writePrivate(
+        statePath,
+        JSON.stringify({
+          accountUri: ACCOUNT_URI,
+          pendingTransfer: sampleVoucher(),
+        })
+      );
+      expect(
+        await claimPendingTransfer(() =>
+          Promise.resolve({ error: "malformed request" })
+        )
+      ).toEqual({ fallback: true });
+      const after = readWebAddressState();
+      expect(after.pendingTransfer).toBeUndefined();
+      expect(after.refused).toBeUndefined();
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
+
+  test("definitive relay error records refused and clears pendingTransfer", async () => {
+    const saved = readWebAddressState();
+    try {
+      writePrivate(
+        statePath,
+        JSON.stringify({
+          accountUri: ACCOUNT_URI,
+          pendingTransfer: sampleVoucher(),
+        })
+      );
+      expect(
+        await claimPendingTransfer(() =>
+          Promise.resolve({ error: "transfer cancelled or superseded" })
+        )
+      ).toEqual({ refused: "transfer cancelled or superseded" });
+      const after = readWebAddressState();
+      expect(after.pendingTransfer).toBeUndefined();
+      expect(after.refused).toBe("transfer cancelled or superseded");
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
 });

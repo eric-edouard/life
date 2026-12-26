@@ -52,6 +52,7 @@ import {
  *   moveKey?: string,
  *   moveMode?: "arrive" | "leave" | "resting",
  *   name: string,
+ *   openRouterKey?: string,
  *   origin: string,
  *   phone: string,
  *   picked: Record<string, boolean>,
@@ -60,6 +61,7 @@ import {
  *   returnStep: string,
  *   rowWhy: Record<string, string | undefined>,
  *   saveWhy: string,
+ *   savingOpenRouterKey?: boolean,
  *   settings: { reporting?: { setup?: boolean } },
  *   isCloudForOthers: boolean,
  *   speechChoice: string,
@@ -77,6 +79,7 @@ import {
  *     confirmAi: (choice: string) => void,
  *     disableSource: (id: string) => Promise<void>,
  *     savedKey: () => Promise<void>,
+ *     saveOpenRouterKey: () => Promise<void>,
  *     connectAll: (signal?: AbortSignal) => Promise<void>,
  *     connectAnotherGoogle: (signal?: AbortSignal) => Promise<void>,
  *     answerAddress: () => Promise<void>,
@@ -123,7 +126,7 @@ import {
  */
 
 const TAP_SELECTOR =
-  "[data-accounts],[data-ai-change],[data-check-far],[data-check-pair],[data-clear-phone],[data-close-page],[data-copy-text],[data-move-discover],[data-move-open],[data-move-pick],[data-move-prepare],[data-move-restore],[data-move-resume],[data-move-start-fresh],[data-move-takeover],[data-open-step],[data-reload-qr],[data-retry-computer],[data-retry-report],[data-retry-web],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-stop-backup],[data-src],[data-voice-openrouter]";
+  "[data-accounts],[data-ai-change],[data-check-far],[data-check-pair],[data-clear-phone],[data-close-page],[data-copy-text],[data-move-discover],[data-move-open],[data-move-pick],[data-move-prepare],[data-move-restore],[data-move-resume],[data-move-start-fresh],[data-move-takeover],[data-open-step],[data-openrouter-key-save],[data-reload-qr],[data-retry-computer],[data-retry-report],[data-retry-web],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-stop-backup],[data-src],[data-voice-openrouter]";
 
 /** Each plain control's T3 ask, by the data attribute its chip carries. */
 const PLAIN_AGENT_TAPS = [
@@ -557,6 +560,10 @@ export function createSetupHandlers(rawCtx) {
       actions.cancelAiConfirm();
       return true;
     }
+    if (data.openrouterKeySave !== undefined) {
+      void actions.saveOpenRouterKey();
+      return true;
+    }
     if (data.aiChange !== undefined) {
       actions.changeAiAccount();
       return true;
@@ -855,6 +862,20 @@ export function createSetupHandlers(rawCtx) {
             (S.moveFolder ?? "").trim().length > 0 &&
             moveKeyInput.value.trim().length > 0
           );
+        }
+      };
+    }
+    const openRouterKeyInput = body.querySelector(
+      "[data-openrouter-key-input]"
+    );
+    if (openRouterKeyInput instanceof HTMLInputElement) {
+      openRouterKeyInput.oninput = () => {
+        S.openRouterKey = openRouterKeyInput.value;
+        const btn = body.querySelector("[data-openrouter-key-save]");
+        if (btn instanceof HTMLButtonElement) {
+          btn.disabled =
+            S.savingOpenRouterKey === true ||
+            openRouterKeyInput.value.trim().length === 0;
         }
       };
     }
