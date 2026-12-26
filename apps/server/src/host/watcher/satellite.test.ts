@@ -49,17 +49,22 @@ import {
   screenWords,
 } from "../processes/remember-screen";
 import { flushScreenSpoolOnce, syncPhotosPass } from "./satellite-runner";
+import type { SatelliteFetch } from "./satellite-store";
 import {
   appendScreenSpool,
   ensureValidAccessToken,
+  purgeSatelliteAuthAndSpool,
   readNextScreenSeq,
   readPendingScreenBatch,
+  readSatelliteToken,
   readScreenSpool,
   readSyncedPhotoHashes,
   SatelliteConfig,
+  satellitePaths,
   writePendingScreenBatch,
   writeSatelliteConfig,
   writeSatelliteToken,
+  writeScreenSpool,
 } from "./satellite-store";
 
 const ORIGIN = "https://life.example.test";
@@ -1189,5 +1194,264 @@ if (out !== "ok") throw new Error("expected ok");
     });
     expect(midDisableRes.state).toBe("disabled");
     expect(uploadsAfterDisable).toBe(0);
+  });
+
+  test("suspended refresh respects disable and unpair, atomic spool write survives ENOSPC, and rolling photo window never ages out older photos", async () => {
+    // 1a. Disable Photos while token refresh is suspended -> zero POST /satellite/photos uploads.
+    const rDisable = makeTmp("sat-refresh-disable");
+    writeSatelliteConfig(
+      { collectors: { photos: true, screenWords: false }, origin: ORIGIN },
+      rDisable
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "expired",
+        clientId: "c-dis",
+        expiresAt: 0,
+        refreshToken: "ref-dis",
+        status: "ok",
+      },
+      rDisable
+    );
+    let resolveDisRefresh!: (r: Response) => void;
+    let markSecondRefresh!: () => void;
+    const secondRefreshStarted = new Promise<void>((resolve) => {
+      markSecondRefresh = resolve;
+    });
+    let disPhotosPosts = 0;
+    let refreshCall = 0;
+    const disPromise = syncPhotosPass({
+      fetchFn: (url) => {
+        const href =
+          typeof url === "string"
+            ? url
+            : url instanceof URL
+              ? url.href
+              : url.url;
+        if (href.endsWith("/auth/oauth2/token")) {
+          refreshCall += 1;
+          if (refreshCall === 1) {
+            return Promise.resolve(
+              Response.json({
+                access_token: "fresh-1",
+                expires_in: 10,
+                refresh_token: "ref-2",
+              })
+            );
+          }
+          markSecondRefresh();
+          return new Promise<Response>((resolve) => {
+            resolveDisRefresh = resolve;
+          });
+        }
+        if (href.endsWith("/satellite/config")) {
+          return Promise.resolve(
+            Response.json({
+              photos: { enabled: true },
+              screen: { enabled: false, excludedApps: [] },
+            })
+          );
+        }
+        disPhotosPosts += 1;
+        return Promise.resolve(Response.json({ removed: 0, upserted: 1 }));
+      },
+      now: () => new Date("2026-12-26T12:00:00.000Z"),
+      readItems: () => [
+        {
+          at: "2026-12-26T10:00:00.000Z",
+          favorite: false,
+          hasOffset: false,
+          isVideo: false,
+          ocr: [],
+          pictured: [],
+          scenes: [],
+          uuid: "P_DIS",
+        },
+      ],
+      root: rDisable,
+    });
+    // Wait until second refresh (for POST /satellite/photos) is suspended, then disable Photos.
+    await secondRefreshStarted;
+    writeSatelliteConfig(
+      { collectors: { photos: false, screenWords: false }, origin: ORIGIN },
+      rDisable
+    );
+    resolveDisRefresh(
+      Response.json({
+        access_token: "fresh-2",
+        expires_in: 3600,
+        refresh_token: "ref-3",
+      })
+    );
+    const disRes = await disPromise;
+    expect(disRes.state).toBe("disabled");
+    expect(disPhotosPosts).toBe(0);
+
+    // 1b. Unpair while token refresh is suspended -> refresh does NOT recreate deleted token.
+    const rUnpair = makeTmp("sat-refresh-unpair");
+    writeSatelliteConfig(
+      { collectors: { photos: true, screenWords: true }, origin: ORIGIN },
+      rUnpair
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "expired",
+        clientId: "c-unpair",
+        expiresAt: 0,
+        refreshToken: "ref-unpair",
+        status: "ok",
+      },
+      rUnpair
+    );
+    let resolveUnpairRefresh!: (r: Response) => void;
+    const unpairPromise = ensureValidAccessToken({
+      fetchFn: () =>
+        new Promise<Response>((resolve) => {
+          resolveUnpairRefresh = resolve;
+        }),
+      forceRefresh: true,
+      root: rUnpair,
+    });
+    await Promise.resolve();
+    purgeSatelliteAuthAndSpool(rUnpair);
+    rmSync(satellitePaths(rUnpair).config, { force: true });
+    resolveUnpairRefresh(
+      Response.json({
+        access_token: "ghost-tok",
+        expires_in: 3600,
+        refresh_token: "ghost-ref",
+      })
+    );
+    const unpairRes = await unpairPromise;
+    expect(unpairRes.state).toBe("missing");
+    expect(readSatelliteToken(rUnpair)).toBeUndefined();
+
+    // 2. Atomic screen spool rewrite: failed temp write leaves original spool intact and removes temp file.
+    const rSpool = makeTmp("sat-atomic-spool");
+    appendScreenSpool(
+      {
+        app: "com.apple.Notes",
+        appName: "Notes",
+        at: "2026-12-26T10:00:00.000Z",
+        lines: ["must survive"],
+        title: "Notes",
+      },
+      rSpool
+    );
+    expect(() =>
+      writeScreenSpool(
+        [
+          {
+            app: "com.apple.Notes",
+            appName: "Notes",
+            at: "2026-12-26T10:01:00.000Z",
+            lines: ["will fail"],
+            title: "Notes",
+          },
+        ],
+        rSpool,
+        () => {
+          throw new Error("ENOSPC: no space left on device");
+        }
+      )
+    ).toThrow("ENOSPC");
+    expect(readScreenSpool(rSpool).map((i) => i.lines[0])).toEqual([
+      "must survive",
+    ]);
+    expect(readdirSync(rSpool).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+
+    // 3. Rolling 30-day photo window on consecutive days never ages out older synced photos as false removals.
+    const rRoll = makeTmp("sat-rolling-photos");
+    writeSatelliteConfig(
+      { collectors: { photos: true, screenWords: false }, origin: ORIGIN },
+      rRoll
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "tok",
+        clientId: "c-roll",
+        expiresAt: Date.now() + 86_400_000 * 5,
+        refreshToken: "ref",
+        status: "ok",
+      },
+      rRoll
+    );
+    const library = [
+      {
+        at: "2026-11-26T10:00:00.000Z",
+        favorite: false,
+        hasOffset: false,
+        isVideo: false,
+        ocr: [],
+        pictured: [],
+        scenes: [],
+        uuid: "P_OLD",
+      },
+      {
+        at: "2026-12-20T10:00:00.000Z",
+        favorite: false,
+        hasOffset: false,
+        isVideo: false,
+        ocr: [],
+        pictured: [],
+        scenes: [],
+        uuid: "P_RECENT",
+      },
+    ];
+    const seenRemovals: string[][] = [];
+    const rollFetch: SatelliteFetch = (url, init) => {
+      const href =
+        typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
+      if (href.endsWith("/satellite/config")) {
+        return Promise.resolve(
+          Response.json({
+            photos: { enabled: true },
+            screen: { enabled: false, excludedApps: [] },
+          })
+        );
+      }
+      const body = z
+        .object({
+          removals: z.array(z.string()),
+          upserts: z.array(z.unknown()),
+        })
+        .parse(JSON.parse(typeof init?.body === "string" ? init.body : "{}"));
+      seenRemovals.push(body.removals);
+      return Promise.resolve(
+        Response.json({
+          removed: body.removals.length,
+          upserted: body.upserts.length,
+        })
+      );
+    };
+    const day1 = await syncPhotosPass({
+      fetchFn: rollFetch,
+      now: () => new Date("2026-12-26T12:00:00.000Z"),
+      readItems: (since) => library.filter((p) => p.at >= since.toISOString()),
+      root: rRoll,
+    });
+    expect(day1).toEqual({ removed: 0, state: "ok", upserted: 2 });
+
+    // Next day: default window moves to 2026-11-27, so P_OLD is outside readItems(since) but must NOT be removed.
+    const day2 = await syncPhotosPass({
+      fetchFn: rollFetch,
+      now: () => new Date("2026-12-27T12:00:00.000Z"),
+      readItems: (since) => library.filter((p) => p.at >= since.toISOString()),
+      root: rRoll,
+    });
+    expect(day2).toEqual({ removed: 0, state: "ok", upserted: 0 });
+    expect(readSyncedPhotoHashes(rRoll).has("P_OLD")).toBe(true);
+
+    // Actual deletion inside the authoritative scan window (P_RECENT disappears) IS emitted as a removal.
+    const day2Deleted = await syncPhotosPass({
+      fetchFn: rollFetch,
+      now: () => new Date("2026-12-27T12:00:00.000Z"),
+      readItems: () => [],
+      root: rRoll,
+    });
+    expect(day2Deleted).toEqual({ removed: 1, state: "ok", upserted: 0 });
+    expect(seenRemovals.at(-1)).toEqual(["P_RECENT"]);
+    expect(readSyncedPhotoHashes(rRoll).has("P_OLD")).toBe(true);
+    expect(readSyncedPhotoHashes(rRoll).has("P_RECENT")).toBe(false);
   });
 });

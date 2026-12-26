@@ -64,16 +64,29 @@ export type RemoteSatelliteConfig = z.infer<typeof RemoteSatelliteConfig>;
 
 type AuthedFetchOutcome =
   | { response: Response; state: "ok" }
-  | { state: "missing" | "reauth_required" | "revoked" | "transient" };
+  | {
+      state:
+        | "disabled"
+        | "missing"
+        | "reauth_required"
+        | "revoked"
+        | "transient";
+    };
 
 async function authedSatelliteFetch(
   path: string,
   init: RequestInit,
   {
+    collector,
     fetchFn = fetch,
     now = clock,
     root = SATELLITE_ROOT,
-  }: { fetchFn?: SatelliteFetch; now?: () => Date; root?: string } = {}
+  }: {
+    collector?: "photos" | "screenWords";
+    fetchFn?: SatelliteFetch;
+    now?: () => Date;
+    root?: string;
+  } = {}
 ): Promise<AuthedFetchOutcome> {
   const cfg = readSatelliteConfig(root);
   if (!cfg) {
@@ -89,6 +102,15 @@ async function authedSatelliteFetch(
     });
     if (tok.state !== "ok") {
       return { state: tok.state };
+    }
+    // Revalidate pairing and collector authorization AFTER token refresh and BEFORE every request/retry.
+    const currentCfg = readSatelliteConfig(root);
+    const currentTok = readSatelliteToken(root);
+    if (!currentCfg || !currentTok) {
+      return { state: "missing" };
+    }
+    if (collector !== undefined && currentCfg.collectors[collector] !== true) {
+      return { state: "disabled" };
     }
     let res: Response;
     const headers = new Headers(init.headers);
@@ -133,7 +155,7 @@ export async function fetchSatelliteConfig(
     opts
   );
   if (res.state !== "ok") {
-    return { state: res.state };
+    return { state: res.state === "disabled" ? "missing" : res.state };
   }
   if (!res.response.ok) {
     return { state: "transient" };
@@ -212,8 +234,12 @@ export async function flushScreenSpoolOnce(
       headers: { "content-type": "application/json" },
       method: "POST",
     },
-    opts
+    { ...opts, collector: "screenWords" }
   );
+  if (res.state === "disabled") {
+    purgeScreenSpool(root);
+    return "disabled";
+  }
   if (res.state !== "ok") {
     return res.state === "missing" ? "reauth_required" : res.state;
   }
@@ -392,7 +418,12 @@ export async function syncPhotosPass(
       toUpsert.push({ contentHash, item });
     }
   }
-  const toRemove = [...previous.keys()].filter((uuid) => !seen.has(uuid));
+  // Restrict removal detection to the authoritative scan range (`>= since`) so older synced photos
+  // never age out as false removals when the default rolling window advances the next day.
+  const sinceIso = since.toISOString();
+  const toRemove = [...previous.entries()]
+    .filter(([uuid, prev]) => !seen.has(uuid) && prev.at >= sinceIso)
+    .map(([uuid]) => uuid);
 
   interface PhotoChunk {
     removals: string[];
@@ -461,8 +492,11 @@ export async function syncPhotosPass(
         headers: { "content-type": "application/json" },
         method: "POST",
       },
-      opts
+      { ...opts, collector: "photos" }
     );
+    if (res.state === "disabled") {
+      return { removed, state: "disabled", upserted };
+    }
     if (res.state !== "ok") {
       return {
         removed,

@@ -1,7 +1,9 @@
+import { randomBytes } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -195,7 +197,8 @@ export function readScreenSpool(root = SATELLITE_ROOT): SpooledScreenItem[] {
 
 export function writeScreenSpool(
   items: readonly SpooledScreenItem[],
-  root = SATELLITE_ROOT
+  root = SATELLITE_ROOT,
+  writeFile: typeof writeFileSync = writeFileSync
 ): void {
   const p = satellitePaths(root);
   mkdirSync(p.root, { mode: 0o700, recursive: true });
@@ -206,13 +209,15 @@ export function writeScreenSpool(
     const dropped = lines.shift() ?? "";
     totalBytes -= Buffer.byteLength(dropped) + 1;
   }
-  writeFileSync(
-    p.screenSpool,
-    lines.length > 0 ? `${lines.join("\n")}\n` : "",
-    {
-      mode: 0o600,
-    }
-  );
+  const body = lines.length > 0 ? `${lines.join("\n")}\n` : "";
+  const tmp = `${p.screenSpool}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  try {
+    writeFile(tmp, body, { mode: 0o600 });
+    renameSync(tmp, p.screenSpool);
+  } catch (error) {
+    rmSync(tmp, { force: true });
+    throw error;
+  }
 }
 
 export function appendScreenSpool(
@@ -370,6 +375,12 @@ export async function ensureValidAccessToken({
     await res.json().catch(() => null)
   );
   const json = parsedJson.success ? parsedJson.data : null;
+  // Revalidate that pairing still exists and belongs to the same client before mutating local token state.
+  const latestCfg = readSatelliteConfig(root);
+  const latestTok = readSatelliteToken(root);
+  if (!latestCfg || !latestTok || latestTok.clientId !== tok.clientId) {
+    return { state: "missing" };
+  }
   if (!res.ok) {
     if (
       json?.error === "invalid_grant" &&
@@ -379,7 +390,7 @@ export async function ensureValidAccessToken({
       return { state: "revoked" };
     }
     if (json?.error === "invalid_grant" || json?.error === "invalid_client") {
-      writeSatelliteToken({ ...tok, status: "reauth_required" }, root);
+      writeSatelliteToken({ ...latestTok, status: "reauth_required" }, root);
       return { state: "reauth_required" };
     }
     return { state: "transient" };
