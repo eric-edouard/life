@@ -253,11 +253,14 @@ test("concurrent stale lock takeover across processes has exactly one winner", a
     expect(existsSync(`${path}.reap.lock`)).toBe(false);
   };
   try {
-    await Promise.all([race("999999\nstale", "dead"), race("", "empty")]);
+    // Run the two 6-process races sequentially so Windows CI spawns 6 bun
+    // processes at a time instead of 12 under the same runner load.
+    await race("999999\nstale", "dead");
+    await race("", "empty");
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
-});
+}, 20_000);
 
 test("lock-taken-while-taking-over: a lock taken just after its last holder released it is never moved away", () => {
   const dir = mkdtempSync(join(tmpdir(), "lock-race-"));
