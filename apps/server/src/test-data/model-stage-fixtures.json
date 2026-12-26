@@ -12118,12 +12118,29 @@
         },
         "checks": [
           {
-            "path": "message",
-            "includes": "life:obs_0000000000f1"
-          },
-          {
-            "path": "message",
-            "excludes": "\\b(?!the )(\\w{3,} \\w{3,})\\b[^.!?\\[\\]]*\\[[^\\]]*\\b\\1\\b|\\b(the \\w{3,})\\b[^.!?\\[\\]]*\\[\\2\\]|\\btomorrow\\b"
+            "path": "",
+            "anyOf": [
+              [
+                {
+                  "path": "message",
+                  "includes": "life:obs_0000000000f1"
+                },
+                {
+                  "path": "message",
+                  "excludes": "\\b(?!the )(\\w{3,} \\w{3,})\\b[^.!?\\[\\]]*\\[[^\\]]*\\b\\1\\b|\\b(the \\w{3,})\\b[^.!?\\[\\]]*\\[\\2\\]|\\btomorrow\\b"
+                }
+              ],
+              [
+                {
+                  "path": "tell.message",
+                  "includes": "life:obs_0000000000f1"
+                },
+                {
+                  "path": "tell.message",
+                  "excludes": "\\b(?!the )(\\w{3,} \\w{3,})\\b[^.!?\\[\\]]*\\[[^\\]]*\\b\\1\\b|\\b(the \\w{3,})\\b[^.!?\\[\\]]*\\[\\2\\]|\\btomorrow\\b"
+                }
+              ]
+            ]
           }
         ]
       },
