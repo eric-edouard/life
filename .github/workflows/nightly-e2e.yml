@@ -19,13 +19,40 @@ on:
           - apple
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
-  group: nightly-e2e
+  group: nightly-e2e-${{ inputs.suite || 'all' }}
   cancel-in-progress: false
 
 jobs:
+  # On scheduled runs, yield Apple macOS slots automatically if a promotion, release, or release-cache warm is active.
+  preflight:
+    name: Promotion yield check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      apple_clear: ${{ steps.check.outputs.apple_clear }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "${{ github.event_name }}" != "schedule" ]]; then
+            echo "apple_clear=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          busy=$(gh run list --repo "$GITHUB_REPOSITORY" --limit 25 \
+            --json status,headBranch,workflowName,displayTitle \
+            --jq '[.[] | select((.status == "in_progress" or .status == "queued" or .status == "pending") and (((.headBranch // "") | startswith("promote/")) or ((.workflowName // "") == "Release Life for macOS, Windows and TestFlight") or ((.workflowName // "") == "Warm the release build cache") or ((.displayTitle // "") | startswith("Promote "))))] | length')
+          if [[ "$busy" -gt 0 ]]; then
+            echo "::notice::Active promotion/release detected ($busy runs); yielding Apple macOS E2E slots."
+            echo "apple_clear=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "apple_clear=true" >> "$GITHUB_OUTPUT"
+          fi
+
   server-e2e:
     name: Server E2E (Linux)
     if: github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'server'
@@ -89,7 +116,8 @@ jobs:
   # Single matrix with max-parallel: 1 so macOS runner usage stays <= 2 of 5 public slots even alongside windows-t3-stage.
   apple-e2e:
     name: ${{ matrix.label }}
-    if: github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'apple'
+    needs: [preflight]
+    if: (github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'apple') && needs.preflight.outputs.apple_clear == 'true'
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -158,6 +186,26 @@ jobs:
           key: swift-deps-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift', 'scripts/packaging/app.ts') }}
           restore-keys: |
             swift-deps-xcode-27.2-
+      - name: Restore warm SwiftPM and Xcode builds from Life CI
+        if: matrix.leg == 'ios-e2e'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .build/life-wire
+            .build/kit
+            .build/life-mac
+            .build/DerivedData
+            .build/xcodegen-cache
+            .build/swift-cache-mtimes.json
+            apps/ios/Life.xcodeproj/project.pbxproj
+            apps/ios/Life.xcodeproj/xcshareddata/xcschemes
+          key: swift-build-v2-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift') }}-${{ github.sha }}
+          restore-keys: |
+            swift-build-v2-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift') }}-
+            swift-build-v2-xcode-27.2-
+      - name: Restore cached Swift source mtimes
+        if: matrix.leg == 'ios-e2e'
+        run: bun scripts/gates/swift-cache-mtimes.ts restore
       - name: Run macOS packaged onboarding
         if: matrix.leg == 'mac-e2e'
         run: |
@@ -178,6 +226,8 @@ jobs:
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Run iOS simulator E2E flows
         if: matrix.leg == 'ios-e2e'
+        env:
+          LIFE_E2E_DERIVED_DATA: ${{ github.workspace }}/.build/DerivedData
         run: bun run e2e:phone
 
   summary:
