@@ -5,7 +5,11 @@ import {
   selectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { isRegistrationAssignment } from "../../agent-service-reads/requested-work";
-import type { AgentPower, AgentRole } from "../../core/agent-role";
+import {
+  AGENT_ROLE_NAMES,
+  type AgentPower,
+  type AgentRole,
+} from "../../core/agent-role";
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -44,13 +48,6 @@ const standingStepOf = (role: AgentRole | null): "agent" | "main" =>
 // Single session-agent builder for every agent service runtime call (`wakeDue`, `tryRemind`, `main-session`):
 // resolves standing rules (`rulesOf`, including `main`) in one place.
 
-/** The names of the standing roles whose brief is Life's, not his: what their sessions are called until he names them. */
-const ROLE_NAMES: Record<AgentRole, string> = {
-  main: "Ask Life",
-  peers: "Peer Link",
-  reminders: "Reminders",
-};
-
 /** The longest matter title a worker's session title carries, in characters: past it, cut with "…". */
 const MATTER_TITLE_MAX = 60;
 
@@ -62,7 +59,8 @@ export function sessionTitleOf(
   a: Pick<AgentRow, "name" | "role">,
   matterTitle?: string
 ): string {
-  const base = a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? "Worker";
+  const base =
+    a.name ?? (a.role ? AGENT_ROLE_NAMES[a.role] : undefined) ?? "Worker";
   const matter = matterTitle?.replaceAll(/\s+/g, " ").trim();
   if (a.role !== null || matter === undefined || matter === "") {
     return base;

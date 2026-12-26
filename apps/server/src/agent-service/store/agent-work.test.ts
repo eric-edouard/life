@@ -227,3 +227,20 @@ it("the phone counts actual child tasks, even without a child thread, only durin
     tasks.close();
   }
 });
+
+it("never leaks standing worker system prompt as a turn title when no matter, said, or doing exists", () => {
+  const t = setup();
+  const db = t.agentService.db;
+  const worker = register(t.agentService, {
+    brief:
+      "You are one of Owner's agents: you take Owner's asks of Life and what is new for Owner.",
+    folder: t.dir,
+    runtime: "fake",
+  });
+  const now = clock().getTime();
+  seeding(db).run(
+    "insert into turn (agent_id, assignment_id, cause, started_at, begun_at) values (?, ?, 'event', ?, ?)",
+    [worker, asgOf(t.agentService, worker), iso(now - MIN), iso(now - MIN)]
+  );
+  expect(agentWorkOf(db, now).running[0]?.title).toBe("Worker");
+});

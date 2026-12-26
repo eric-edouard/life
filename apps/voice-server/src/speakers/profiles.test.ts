@@ -19,7 +19,7 @@ import {
   seedTranscript,
   testDb,
 } from "../test-support/testing";
-import { readProfiles } from "./profiles";
+import { readProfiles, speakerVoice } from "./profiles";
 
 const vec = (axis: number) =>
   Array.from({ length: 192 }, (_, i) => (i === axis ? 1 : 0));
@@ -278,5 +278,33 @@ describe("readProfiles cache invalidation", () => {
       writer.$client.close(true);
       env.drop();
     }
+  });
+});
+
+describe("speakerVoice model selection", () => {
+  it("picks the model with the most clean speech even when a minority/old-model sample appears first", () => {
+    const voice = speakerVoice([
+      {
+        durationSeconds: 3,
+        embedding: vec(0),
+        modelId: "old",
+        modelRevision: "1",
+      },
+      {
+        durationSeconds: 5,
+        embedding: vec(1),
+        modelId: "new",
+        modelRevision: "2",
+      },
+      {
+        durationSeconds: 6,
+        embedding: vec(1),
+        modelId: "new",
+        modelRevision: "2",
+      },
+    ]);
+    expect(voice.model).toBe("new@2");
+    expect(voice.samples).toHaveLength(2);
+    expect(voice.vector).not.toBeNull();
   });
 });

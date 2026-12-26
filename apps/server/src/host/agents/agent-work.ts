@@ -29,7 +29,7 @@ import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { flagsOf } from "./agents-now";
+import { agentTitleOf, flagsOf } from "./agents-now";
 
 // The phone's overview of agents' work (glossary, "agent work overview"): every worker's turn under way, and those that
 // ended in the last few minutes, in the agents' own words (its task list's step, else its quiet line) and its matter's
@@ -139,8 +139,7 @@ function workOf(
   const matter =
     matterId === null ? null : readMatterById(readMergedInto()(matterId));
   const isOpen = t.ended_at === null;
-  const title =
-    matter?.title ?? s?.said ?? line?.doing ?? a.brief.split("\n")[0] ?? "";
+  const title = matter?.title ?? s?.said ?? line?.doing ?? agentTitleOf(a);
   return {
     doing: plan?.running ?? line?.doing ?? null,
     endedAt: t.ended_at,

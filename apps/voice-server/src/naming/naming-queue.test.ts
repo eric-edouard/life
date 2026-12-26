@@ -1048,6 +1048,62 @@ test("same_person cards can be dismissed once or merged via POST /naming-queue/a
   ).toEqual([me, twinA?.id ?? ""].sort());
 });
 
+test("counts owner exchanges across recording-job boundaries within one conversation", () => {
+  const me = owner();
+  const convId = randomUUID();
+  const start = NOON;
+  env.db
+    .insert(conversations)
+    .values({
+      captureEndedAt: new Date(start + 150_000),
+      captureStartedAt: new Date(start),
+      id: convId,
+    })
+    .run();
+  // Job 1 holds the owner's turns; Job 2 holds interleaved unnamed turns (>60s, <300 words).
+  // Reaches minExchanges (10) only when exchanges are counted across job boundaries.
+  const turns1: Turn[] = Array.from({ length: 6 }, (_, i) => ({
+    end: i * 20 + 9,
+    speakerId: "speaker_0",
+    start: i * 20,
+    text: `owner ${i}`,
+  }));
+  const turns2: Turn[] = Array.from({ length: 7 }, (_, i) => ({
+    end: i * 20 + 19,
+    speakerId: "speaker_1",
+    start: i * 20 + 10,
+    text: `guest ${i}`,
+  }));
+  const job1 = seedTranscript(
+    env.db,
+    turns1,
+    turns1.map((t) => ({ ...t, logprob: null, spacing: " " }))
+  );
+  const job2 = seedTranscript(
+    env.db,
+    turns2,
+    turns2.map((t) => ({ ...t, logprob: null, spacing: " " }))
+  );
+  mapJob(env.db, job1, [[start, start + 140_000]]);
+  mapJob(env.db, job2, [[start, start + 140_000]]);
+  env.db
+    .insert(speakerAssignments)
+    .values({
+      jobId: job1,
+      personId: me,
+      source: "owner",
+      speakerLabel: "speaker_0",
+      status: "person",
+    })
+    .run();
+  const items = queued();
+  expect(
+    items.some((i) =>
+      i.voices.some((v) => v.jobId === job2 && v.speakerLabel === "speaker_1")
+    )
+  ).toBe(true);
+});
+
 test("ambiguous owner first name or duplicate alias never silently assigns the wrong person (#266)", () => {
   const me = owner(); // "Dave (Me)"
   const [otherDave] = env.db

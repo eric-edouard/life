@@ -171,10 +171,30 @@ export function readSpeakerProfiles(db: Db, profiles = readProfiles(db)) {
   };
 }
 
-// One model's samples and their centroid once clean speech reaches minSpeakerSeconds.
+const majorityModelOf = (
+  speakerSamples: VoiceSample[]
+): [string, VoiceSample[]] | undefined => {
+  let best: [string, VoiceSample[]] | undefined;
+  let bestSeconds = -1;
+  for (const entry of Map.groupBy(speakerSamples, modelKey)) {
+    const seconds = entry[1].reduce((sum, s) => sum + s.durationSeconds, 0);
+    if (
+      !best ||
+      seconds > bestSeconds ||
+      (seconds === bestSeconds && entry[1].length > best[1].length)
+    ) {
+      best = entry;
+      bestSeconds = seconds;
+    }
+  }
+  return best;
+};
+
+// One model's samples (the model with the most clean speech) and their centroid once clean speech reaches minSpeakerSeconds.
 export function speakerVoice(speakerSamples: VoiceSample[]) {
-  const model = speakerSamples[0] ? modelKey(speakerSamples[0]) : "";
-  const samples = speakerSamples.filter((s) => modelKey(s) === model);
+  const picked = majorityModelOf(speakerSamples);
+  const model = picked?.[0] ?? "";
+  const samples = picked?.[1] ?? [];
   const seconds = samples.reduce((sum, s) => sum + s.durationSeconds, 0);
   const vector =
     samples.length > 0 && seconds >= RECOGNITION.minSpeakerSeconds

@@ -196,4 +196,37 @@ describe("agentsNow health on closed and held matters", () => {
     expect(broken?.health.verdict).toBe("broken");
     expect(broken?.health.why[0]).toStartWith("Not listening: ");
   });
+
+  it("agents-now-abstracts-system-prompts: never leaks main-session or worker-brief system prompts into user-visible title", (): void => {
+    const db = new Database(":memory:");
+    db.run(SCHEMA);
+    onTestFinished(() => db.close());
+    const at = "2026-12-10T10:00:00.000Z";
+    db.run(
+      "insert into agent(id,brief,role,runtime,folder,status,created_at) values ('agt_main',?,'main','codex','/tmp/made-up','active',?)",
+      ["Owner is the person whose memory this is: me in lines", at]
+    );
+    db.run(
+      "insert into agent(id,brief,runtime,folder,status,created_at) values ('agt_worker',?,'codex','/tmp/made-up','active',?)",
+      [
+        "You are one of Owner's agents: you take Owner's asks of Life and what is new.",
+        at,
+      ]
+    );
+    db.run(
+      "insert into agent(id,brief,name,runtime,folder,status,created_at) values ('agt_named',?,'Travel Desk','codex','/tmp/made-up','active',?)",
+      ["You are one of Owner's agents: you take Owner's asks of Life.", at]
+    );
+    db.run(
+      "insert into agent(id,brief,runtime,folder,status,created_at) values ('agt_custom','Track apartment viewing dates','codex','/tmp/made-up','active',?)",
+      [at]
+    );
+    const list = agentsNow(db, Date.parse(at));
+    expect(list.find((a) => a.id === "agt_main")?.title).toBe("Ask Life");
+    expect(list.find((a) => a.id === "agt_worker")?.title).toBe("Worker");
+    expect(list.find((a) => a.id === "agt_named")?.title).toBe("Travel Desk");
+    expect(list.find((a) => a.id === "agt_custom")?.title).toBe(
+      "Track apartment viewing dates"
+    );
+  });
 });
