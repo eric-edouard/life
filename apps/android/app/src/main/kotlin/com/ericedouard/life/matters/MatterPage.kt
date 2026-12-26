@@ -67,7 +67,7 @@ import com.ericedouard.life.blocks.SealedVisualBlock
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.cardPage
-import com.ericedouard.life.cards.cardToAnswer
+import com.ericedouard.life.cards.cardToAnswerWithMatter
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.proposePluginAction
@@ -547,7 +547,7 @@ private fun MatterInlineRequestRow(
             } else {
                 RequestCard(
                     ask, app.store.answers,
-                    cardNow = { app.thread.page.cardToAnswer(ask.ref) ?: app.matters.askOnAMatter(ask.ref)?.card },
+                    cardNow = { app.cardToAnswerWithMatter(ask.ref) },
                     check = { app.check(ask.ref) },
                     discard = { option -> app.discard(option, card) },
                     signIns = app.store.signIns, refresh = app::refresh,

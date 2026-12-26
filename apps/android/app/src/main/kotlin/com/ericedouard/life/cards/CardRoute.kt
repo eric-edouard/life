@@ -225,11 +225,7 @@ class CardPage(
                         shown.card?.networkIdentity?.let { NetworkIdentityRow(app, it) }
                         RequestCard(
                             shown, app.store.answers,
-                            cardNow = {
-                                app.thread.page.cardToAnswer(activeRef)
-                                    ?: app.matters.askOnAMatter(activeRef)?.card
-                                    ?: app.matters.askOnAMatter(ref)?.card
-                            },
+                            cardNow = { app.cardToAnswerWithMatter(activeRef, fallbackRef = ref) },
                             check = { app.check(activeRef) },
                             discard = { option -> shown.card?.let { app.discard(option, it) } },
                             signIns = app.store.signIns, refresh = app::refresh,
@@ -277,6 +273,13 @@ class CardPage(
             }
         }
     }
+}
+
+/** Resolves an answerable card with thread precedence so a closed card on `thread.page` never falls back to a stale `matterChecks` copy. */
+internal fun App.cardToAnswerWithMatter(ref: String, fallbackRef: String = ref): RequestForOwner? {
+    val threadItem = thread.page?.card(ref)
+    if (threadItem != null) return threadItem.takeIf { it.isAnswerable }?.card
+    return (matters.askOnAMatter(ref) ?: matters.askOnAMatter(fallbackRef))?.takeIf { it.isAnswerable }?.card
 }
 
 /** Where a tap on the card `ref`, or its notification, leads: straight to his computer's screen when that is all it asks,

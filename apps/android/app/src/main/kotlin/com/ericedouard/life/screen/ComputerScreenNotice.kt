@@ -124,7 +124,8 @@ internal fun ComputerScreenNoticeView(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (shownPhase == ComputerScreenView.Phase.Connecting) {
+                // Keep the preparing state visible while fading out into Live so "Try again" never flashes.
+                if (shownPhase == ComputerScreenView.Phase.Connecting || shownPhase == ComputerScreenView.Phase.Live) {
                     CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = brand.muted)
                     BasicText("Getting your computer ready…", style = body(brand.muted))
                 } else {
