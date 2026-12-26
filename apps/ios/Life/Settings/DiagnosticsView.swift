@@ -1,27 +1,38 @@
 import AudioPipeline
-import LifeNavigation
-import CaptureTypes
-import LifeWire
 import Capture
+import CaptureTypes
+import LifeNavigation
+import LifeReadState
+import LifeThreadState
 import LifeUI
+import LifeWire
 import SwiftUI
 import Upload
 
-/// What works, in one place (the "diagnostics" turn): both connections as their pages say it, the Pendant, the audio waiting on the phone. "Run
-/// all checks" is every connection's "Check now"; "Copy report" puts the same lines on the clipboard, with no token and
-/// no address.
+/// What works, in one place (the "diagnostics" turn): both connections as their pages say it, AI providers, the
+/// Pendant, the audio waiting on the phone, plus on-device Apple Foundation Models diagnostics when providers fail.
+/// "Run all checks" is every connection's "Check now"; "Copy report" puts the same lines on the clipboard, with no
+/// token and no address.
 struct DiagnosticsView: View {
     @Environment(SyncStore.self) private var sync
     @Environment(LifeStore.self) private var life
     @Environment(CaptureStore.self) private var capture
+    @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
+    @Environment(LifeThread.self) private var thread: LifeThread?
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.openURL) private var openURL
     @State private var isChecking = false
     @State private var copied = false
+    @State private var diagnosis: ProviderDiagnosis?
 
     private var rows: [(title: String, mark: StateMark)] {
         var rows: [(String, StateMark)] = [
             ("Life answers", isChecking ? LinkState.checking.mark : life.link.mark),
             ("Voice service", isChecking ? LinkState.checking.mark : sync.link.mark),
         ]
+        if let provider = Self.providerMark(settings: settings?.value, integrations: life.integrations.value) {
+            rows.append(("AI providers", provider))
+        }
         if capture.hasKnownPendant {
             rows.append(("Pendant connection", Self.pendantMark(capture)))
         }
@@ -121,15 +132,57 @@ struct DiagnosticsView: View {
         return life.link == .works ? .up : .resting
     }
 
+    private static func providerMark(settings: SettingsView?, integrations: IntegrationList?) -> StateMark? {
+        guard settings?.aiOverview != nil || integrations != nil else { return nil }
+        let context = ProviderFailureContext.from(
+            settings: settings, integrations: integrations, isOutOfReach: false)
+        for alert in context.alerts {
+            if case .memoryAIStopped(let stop) = alert {
+                switch stop {
+                case .usedUp: return StateMark(glyph: .flag, word: "Used up")
+                case .signedOut: return StateMark(glyph: .flag, word: "Signed out")
+                case .other: return StateMark(glyph: .flag, word: needsAttention)
+                }
+            }
+        }
+        if !context.usedUpAccounts.isEmpty { return StateMark(glyph: .flag, word: "Used up") }
+        return StateMark(glyph: .ok, word: "Works")
+    }
+
+    private var latestFailedAsk: ThreadEntry? {
+        guard let last = thread?.entries.last, last.phase == .failed else { return nil }
+        guard last.spoken?.turn == nil,
+            ![.questionClosed, .wakeAlreadyAsked, .wakeDismissed].contains(last.code)
+        else { return nil }
+        return last
+    }
+
+    private var failureContext: ProviderFailureContext {
+        ProviderFailureContext.from(
+            errorMessage: latestFailedAsk?.failure,
+            errorCode: latestFailedAsk?.code,
+            failureAction: latestFailedAsk?.failureAction,
+            settings: settings?.value,
+            integrations: life.integrations.value,
+            isOutOfReach: life.isOutOfReach
+        )
+    }
+
     private var version: String { "Build \(Bundle.main.buildWords) · iOS \(UIDevice.current.systemVersion)" }
 
     var body: some View {
+        let providerFlagged =
+            Self.providerMark(settings: settings?.value, integrations: life.integrations.value)?.glyph
+            == .flag
         DiagnosticsLook(
             readings: rows,
-            isAllWell: Self.summary(life: life, sync: sync, capture: capture) == "Everything works",
+            isAllWell: !providerFlagged && Self.summary(life: life, sync: sync, capture: capture) == "Everything works",
             computer: Self.computerLink(life), pendant: Self.pendantLink(capture, sync),
             isPendantConnected: Self.isPendantConnected(capture),
-            version: version, isChecking: isChecking, isCopied: copied, run: checkAll
+            version: version, isChecking: isChecking, isCopied: copied,
+            diagnosis: diagnosis,
+            openDiagnosis: openDiagnosis,
+            run: checkAll
         ) {
             UIPasteboard.general.string =
                 ([version] + rows.map { "\($0.title): \($0.mark.word)" })
@@ -137,6 +190,17 @@ struct DiagnosticsView: View {
             copied = true
         }
         .task(id: copied) { await clearCopied() }
+        .task(id: failureContext) {
+            diagnosis = await ProviderFailureDiagnostics.diagnose(failureContext)
+        }
+    }
+
+    private func openDiagnosis(_ result: ProviderDiagnosis) {
+        if let door {
+            door.openPage(SettingsPlace(result.settingsSlug), in: settings?.value, zoom: .system)
+        } else if let url = result.deepLink {
+            openURL(url)
+        }
     }
 
     private func runAll() async {
@@ -144,7 +208,9 @@ struct DiagnosticsView: View {
         copied = false
         async let a: Void = life.refreshItems()
         async let b: Void = sync.checkNow()
-        _ = await (a, b)
+        async let c: Void = life.refreshSettings()
+        _ = await (a, b, c)
+        diagnosis = await ProviderFailureDiagnostics.diagnose(failureContext)
         isChecking = false
     }
     private func checkAll() { Task { await runAll() } }

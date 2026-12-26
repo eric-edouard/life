@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import PendantProtocol
 import SourceStore
+import Synchronization
 import Testing
 import Timeline
 
@@ -512,9 +513,9 @@ extension Array {
 }
 
 @MainActor @Test func aLatePlaybackStopNeverLetsGoOfTheSessionADictationTookAfterIt() throws {
-    var applied: [AudioSessionOwner.Use?] = []
+    let applied = Mutex<[AudioSessionOwner.Use?]>([])
     var playbackEnded = 0
-    let owner = AudioSessionOwner { applied.append($0) }
+    let owner = AudioSessionOwner { use in applied.withLock { $0.append(use) } }
     #expect(!owner.isRecording)
     let playback = try owner.take(.playback) { playbackEnded += 1 }
     #expect(!owner.isRecording)
@@ -523,10 +524,10 @@ extension Array {
     #expect(playbackEnded == 1, "the newer lease ends the player")
     owner.release(playback)
     #expect(owner.isRecording)
-    #expect(applied == [.playback, .recording], "the player's late stop leaves the microphone on")
+    #expect(applied.withLock { $0 } == [.playback, .recording], "the player's late stop leaves the microphone on")
     owner.release(recording)
     #expect(!owner.isRecording)
-    #expect(applied == [.playback, .recording, nil])
+    #expect(applied.withLock { $0 } == [.playback, .recording, nil])
 
     // The app's own let-go of an earlier turn, arriving late, ends nothing; the system taking the session ends the
     // holder and lets it go, once.
@@ -536,7 +537,7 @@ extension Array {
     #expect(recordingEnded == 0)
     owner.sessionBecameInactive(byApp: false)
     owner.sessionBecameInactive(byApp: false)
-    #expect(recordingEnded == 1 && applied.suffix(2) == [.recording, nil])
+    #expect(recordingEnded == 1 && applied.withLock { Array($0.suffix(2)) } == [.recording, nil])
 
     // A set-up that fails leaves no holder.
     let failing = AudioSessionOwner { if $0 != nil { throw AudioPipelineError.unsupportedInput } }

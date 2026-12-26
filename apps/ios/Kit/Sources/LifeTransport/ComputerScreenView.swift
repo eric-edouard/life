@@ -110,8 +110,15 @@ import Observation
             let result = await call.result
             guard !Task.isCancelled, let self, !self.isOver else { return }
             if case .failure(let error) = result {
-                self.end(.lost(MCPError.of(error).reason))
+                let mcpError = MCPError.of(error)
+                if mcpError.isTransient || mcpError == .timedOut, self.retryBeforeFirstFrame() {
+                    return
+                }
+                self.end(.lost(mcpError.reason))
             } else {
+                if self.retryBeforeFirstFrame() {
+                    return
+                }
                 self.end(.lost("The connection to your computer dropped."))
             }
         }
@@ -253,15 +260,19 @@ import Observation
             // What his hands did on the display before is dropped, but never a button let go: the computer may hold it.
             waiting.removeAll { $0.kind != .button || $0.isDown == true }
             if shown.isPhoneScreen { pendingPhoneScreen = nil }
-            (screen, phase, isOutOfReach) = (shown, .live, false)
+            (screen, isOutOfReach) = (shown, false)
             _ = draw?(heard)
             if clipboardPreview == nil { refreshClipboardPreview() }
         case .format: _ = draw?(heard)
         case .picture(let picture):
-            startupAttempt = 0
-            if draw?(heard) == false { asked.refresh = true }
+            let didDraw = draw?(heard) != false
+            if !didDraw { asked.refresh = true }
             drawn = picture.seq
             acknowledgeSoon()
+            if didDraw {
+                startupAttempt = 0
+                if screen != nil, phase == .connecting { phase = .live }
+            }
         case .outOfReach(let isOut): isOutOfReach = isOut
         case .clipboard(let preview): clipboardPreview = preview
         case .notice(let message):
@@ -271,20 +282,27 @@ import Observation
         case .ended(.expired) where drawn != nil:
             // Only his token ran out: the next call brings a fresh one.
             open()
-        case .ended(.failed) where drawn == nil && startupAttempt < Self.startupRetries:
-            // Transient capture startup glitch before the first frame: stay calmly in `.connecting` and retry.
-            startupAttempt += 1
-            let delay = Self.retryAfter * startupAttempt
-            stop()
-            phase = .connecting
-            retrySoon = Task { [weak self, wait] in
-                try? await wait(delay)
-                guard !Task.isCancelled, let self, self.phase == .connecting else { return }
-                self.retrySoon = nil
-                self.openStream()
-            }
+        case .ended(.failed) where retryBeforeFirstFrame():
+            break
         case .ended(let why): end(.ended(why))
         }
+    }
+
+    /// Retries transient startup glitches (capture `.ended(.failed)` or pre-frame transport drops) while staying
+    /// calmly in `.connecting` until a frame actually renders.
+    private func retryBeforeFirstFrame() -> Bool {
+        guard phase == .connecting, startupAttempt < Self.startupRetries else { return false }
+        startupAttempt += 1
+        let delay = Self.retryAfter * startupAttempt
+        stop()
+        phase = .connecting
+        retrySoon = Task { [weak self, wait] in
+            do { try await wait(delay) } catch { return }
+            guard !Task.isCancelled, let self, self.phase == .connecting else { return }
+            self.retrySoon = nil
+            self.openStream()
+        }
+        return true
     }
 
     private func acknowledgeSoon() {
@@ -305,6 +323,7 @@ import Observation
     private func stop() {
         for task in [reading, retrySoon, sending, ackSoon, clipboardRefresh] { task?.cancel() }
         (reading, retrySoon, sending, ackSoon, clipboardRefresh) = (nil, nil, nil, nil, nil)
+        screen = nil
         (view, batches, waiting, asked, pendingPhoneScreen, drawn, acked, clipboardPreview, notice) = (
             nil, 0, [], (nil, nil, false), nil, nil, nil, nil, nil
         )
