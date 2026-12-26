@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 
+import { z } from "@hono/zod-openapi";
 import type { Turn } from "@voice/db/schema";
 import {
   conversations,
@@ -467,22 +468,23 @@ test("a card plays clean turns that sound like its voice, never one that is some
   const axis = (k: number) =>
     Array.from({ length: 192 }, (_, i) => (i === k ? 1 : 0));
   // Turns 1 and 3 are Hervé (3 a long one, capped at 30 s); turn 5 is mostly someone else.
+  const sampleRows: [number, number, number[]][] = [
+    [1, 9, axis(7)],
+    [3, 30, axis(7)],
+    [5, 9, axis(8)],
+  ];
   env.db
     .insert(voiceSamples)
     .values(
-      [
-        [1, 9, axis(7)],
-        [3, 30, axis(7)],
-        [5, 9, axis(8)],
-      ].map(([turnIndex, durationSeconds, embedding]) => ({
+      sampleRows.map(([turnIndex, durationSeconds, embedding]) => ({
         conversationId: talked.id,
-        durationSeconds: durationSeconds as number,
-        embedding: embedding as number[],
+        durationSeconds,
+        embedding,
         jobId: talked.jobId,
         modelId: "test/ecapa",
         modelRevision: "r1",
         speakerLabel: "speaker_1",
-        turnIndex: turnIndex as number,
+        turnIndex,
       }))
     )
     .run();
@@ -838,9 +840,10 @@ test("typing the owner's first name assigns the owner instead of creating a seco
     turnIndex: null,
   });
   expect(Array.isArray(rows)).toBe(true);
-  if (Array.isArray(rows)) {
-    expect(rows.find((r) => r.speakerLabel === "speaker_1")?.personId).toBe(me);
-  }
+  const assigned = Array.isArray(rows) ? rows : [];
+  expect(assigned.find((r) => r.speakerLabel === "speaker_1")?.personId).toBe(
+    me
+  );
   // Still only one person in `people` (the owner).
   expect(
     env.db
@@ -983,9 +986,10 @@ test("same_person cards can be dismissed once or merged via POST /naming-queue/a
     Authorization: `Bearer ${OWNER_TOKEN}`,
     "Content-Type": "application/json",
   };
-  const before = (await (
-    await app.request("/naming-queue", { headers: auth })
-  ).json()) as { id: string; kind: string; likely: string[] }[];
+  const QueueCardList = z.array(z.object({ id: z.string(), kind: z.string() }));
+  const before = QueueCardList.parse(
+    await (await app.request("/naming-queue", { headers: auth })).json()
+  );
   const sameBefore = before.filter((c) => c.kind === "same_person");
   expect(sameBefore.map((c) => c.id).sort()).toEqual(
     [`same-person:${me}:${twinA?.id}`, `same-person:${me}:${twinB?.id}`].sort()
@@ -1007,9 +1011,9 @@ test("same_person cards can be dismissed once or merged via POST /naming-queue/a
   expect(dismissRes.status).toBe(200);
   expect(await dismissRes.json()).toEqual({ personId: null });
 
-  const afterDismiss = (await (
-    await app.request("/naming-queue", { headers: auth })
-  ).json()) as { id: string; kind: string }[];
+  const afterDismiss = QueueCardList.parse(
+    await (await app.request("/naming-queue", { headers: auth })).json()
+  );
   expect(
     afterDismiss.filter((c) => c.kind === "same_person").map((c) => c.id)
   ).toEqual([`same-person:${me}:${twinB?.id}`]);
@@ -1030,9 +1034,9 @@ test("same_person cards can be dismissed once or merged via POST /naming-queue/a
   expect(mergeRes.status).toBe(200);
   expect(await mergeRes.json()).toEqual({ personId: me });
 
-  const afterMerge = (await (
-    await app.request("/naming-queue", { headers: auth })
-  ).json()) as { id: string; kind: string }[];
+  const afterMerge = QueueCardList.parse(
+    await (await app.request("/naming-queue", { headers: auth })).json()
+  );
   expect(afterMerge.filter((c) => c.kind === "same_person")).toEqual([]);
   expect(
     env.db
