@@ -623,11 +623,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/android/gradle/**', 'apps/android/**/*.gradle.kts', 'apps/android/gradle.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
       - name: Compile Android release Kotlin
         working-directory: apps/android
         env:
           LIFE_VERSION: 0.0.0
-        run: ./gradlew :app:compileReleaseKotlin --no-daemon --console=plain
+        run: |
+          set -o pipefail
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+          if ! ./gradlew :app:compileReleaseKotlin --no-daemon --console=plain 2>&1 | tee "$log"; then
+            if grep -qE 'could not resolve|was not found in any of the following sources|Could not GET|Could not HEAD|Connection reset|Read timed out' "$log"; then
+              echo "Transient Gradle resolution error; retrying once in 5s"
+              sleep 5
+              ./gradlew :app:compileReleaseKotlin --no-daemon --console=plain
+            else
+              exit 1
+            fi
+          fi
 
   # No checkout or branch code in either writer. A lost start notice must not prevent the final report.
   pending:
