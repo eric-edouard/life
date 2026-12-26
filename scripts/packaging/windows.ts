@@ -32,7 +32,11 @@ import {
 import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { parseScriptArgs } from "../shared/script-cli";
 import { copyGoogleClient } from "./google-client";
-import { buildResources, COMPILE_FLAGS } from "./helper";
+import {
+  buildResources,
+  COMPILE_FLAGS,
+  NATIVE_COMPILE_FLAGS,
+} from "./helper";
 import { smokeProjectTools, stageProjectTools } from "./project-tools";
 import { REPORTING_FLAGS } from "./reporting-flags";
 import { writeRollbackShape } from "./rollback-shape";
@@ -388,7 +392,7 @@ async function compileLifeExe(version: string) {
     [
       "bun",
       "build",
-      ...COMPILE_FLAGS,
+      ...(isWindows ? NATIVE_COMPILE_FLAGS : COMPILE_FLAGS),
       ...REPORTING_FLAGS,
       join(ROOT, "apps", "server", "src", "agent-service", "life-entry.ts"),
       join(ROOT, "apps", "server", "src", "host", "search", "search-worker.ts"),

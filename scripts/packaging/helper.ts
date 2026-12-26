@@ -38,6 +38,8 @@ export const COMPILE_FLAGS = [
   "--no-compile-autoload-dotenv",
   "--no-compile-autoload-bunfig",
 ];
+/** Native-host compile flags (`--aot` compiles JS/TS ahead of time; Bun 1.5 does not support cross-compiling `--aot`). */
+export const NATIVE_COMPILE_FLAGS = [...COMPILE_FLAGS, "--aot"];
 /** Life's own bundles the helper runs as separate processes: the send guard's hook. */
 export const BUNDLES = ["agent-service/runtimes/send-guard-hook"];
 
@@ -105,7 +107,7 @@ export const buildHelper = async (
       [
         "bun",
         "build",
-        ...COMPILE_FLAGS,
+        ...NATIVE_COMPILE_FLAGS,
         ...REPORTING_FLAGS,
         // How the helper tells an update's new version from the one it replaced (`startup-admission.ts`).
         "--define",

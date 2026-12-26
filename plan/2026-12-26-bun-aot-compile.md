@@ -2,7 +2,8 @@
 
 Created: 2026-12-26
 Updated: 2026-12-26
-Branch: t3/bun-aot-m1
+Branch: t3/bun-aot-m2
+PRs: #6055 (merged)
 Work-Outcome: Cut steady RAM and idle CPU across Life's compiled helper processes on both macOS and Windows using Bun 1.5 `--aot` with zero latency regression.
 
 ## Goal
@@ -62,5 +63,5 @@ Astra caught four concrete blockers in the initial 3-milestone draft:
 
 ## Milestones
 
-- [ ] Ship dedicated bun runtime and wire consumers (Mac + Windows) · M1
+- [x] Ship dedicated bun runtime and wire consumers (Mac + Windows) · M1
 - [ ] Enable Bun 1.5 AOT on native life builds with paired RAM/latency/signing proof · M2
