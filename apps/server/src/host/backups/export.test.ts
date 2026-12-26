@@ -223,6 +223,64 @@ test("an export holds everything with its checksum and counts, and never a secre
   }
 });
 
+test("move-keeps-what-was-read: what Life already read comes back, as it was before the data; ids signed by this install's key stay out", async () => {
+  const watchDir = dirname(storeFiles().file);
+  const kept = [
+    "exact-alerts.json",
+    "matter-episodes.json",
+    "matter-seen.json",
+    "matter-waits.json",
+    "meaning-hits.jsonl",
+    "owner-step-seen.json",
+    "unsent-appointment-pushes.json",
+  ];
+  const leftOut = ["health.json", "seen-requests-for-owner.json"];
+  const before = new Map(
+    [...kept, ...leftOut].map((name) => {
+      const path = join(watchDir, name);
+      return [path, existsSync(path) ? readFileSync(path) : undefined];
+    })
+  );
+  mkdirSync(watchDir, { recursive: true });
+  try {
+    for (const path of before.keys()) {
+      writeFileSync(path, "before");
+    }
+    const base = mkdtempSync(join(tmpdir(), "life-export-"));
+    const staged = join(base, "out");
+    // Read while the backup runs: its matter may not be in the data copied, so its mark must not be either.
+    await stage(staged, join(base, "no-archive"), [], () => {
+      for (const path of before.keys()) {
+        writeFileSync(path, "during");
+      }
+    });
+    const target = {
+      archive: join(base, "new", "archive"),
+      data: join(base, "new", "data"),
+      state: join(base, "new", "state"),
+    };
+    await restore(staged, target);
+    const restored = join(target.state, "watch");
+    for (const name of kept) {
+      expect([name, readFileSync(join(restored, name), "utf-8")]).toEqual([
+        name,
+        "before",
+      ]);
+    }
+    for (const name of leftOut) {
+      expect(existsSync(join(restored, name))).toBe(false);
+    }
+  } finally {
+    for (const [path, bytes] of before) {
+      if (bytes === undefined) {
+        rmSync(path, { force: true });
+      } else {
+        writeFileSync(path, bytes);
+      }
+    }
+  }
+});
+
 test("an export goes to any folder name, an apostrophe too; it is refused while a run holds memory's lock", async () => {
   const archive = mkdtempSync(join(tmpdir(), "life-archive-"));
   const db = new Database(join(archive, "notes.sqlite"));

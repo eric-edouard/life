@@ -67,7 +67,7 @@ export const FORMAT = 1;
 export const pathIn = (dir: string, p: string) => slashed(relative(dir, p));
 
 /**
- * In Life's state but never exported: rebuilt (every store memory derives, `DERIVED_STORES`, the chat files' cache, `chat-sync`'s changes and their stamp, what his chat filters made of each chat, the messages translated for him and their stamp, open-chat leases, `imessage-cli`), an unfinished import's unpacked export (`IMPORTS_DIR`: his file is still where he chose it), the watcher's store (copied whole on its own), the
+ * In Life's state but never exported: rebuilt (every store memory derives, `DERIVED_STORES`, the chat files' cache, `chat-sync`'s changes and their stamp, what his chat filters made of each chat, the messages translated for him and their stamp, open-chat leases, `imessage-cli`), an unfinished import's unpacked export (`IMPORTS_DIR`: his file is still where he chose it), the watcher's folder (its store and `WATCH_READ_RECORDS` are copied on their own), the
  * secrets and the embedded T3 server's whole base folder (its settings, sign-ins, provider homes, journals; named in `leftOut`).
  */
 /** Ephemeral updater, recovery, and migration-backup folders inside Life's state: never exported or restored. */
@@ -77,6 +77,22 @@ const INSTRUCTIONS_V1_BACKUP_STATE = join(
   LIFE_STATE_DIR,
   "instructions-v1-backup"
 );
+
+/**
+ * What the watcher's folder remembers and nothing rebuilds: without them a restored Life reads a month of messages again,
+ * judges every old step anew and sends old alerts twice. `seen-requests-for-owner.json` stays out: its ids are signed by
+ * this install's key, so another would push every open card. The rest is this computer's own, or rebuilt.
+ * shortcut: a wait's place in iMessage and Mail is this Mac's row number. Drop those two once a wait misses a reply that came during a move.
+ */
+const WATCH_READ_RECORDS = [
+  "exact-alerts.json",
+  "matter-episodes.json",
+  "matter-seen.json",
+  "matter-waits.json",
+  "meaning-hits.jsonl",
+  "owner-step-seen.json",
+  "unsent-appointment-pushes.json",
+];
 
 const KEPT_OUT = [
   WATCH,
@@ -569,6 +585,16 @@ export async function stage(
   }
   const inData = stateInDataOf(OWNER_DATA_DIR, LIFE_STATE_DIR);
   mkdirSync(join(dir, "archive"), { recursive: true });
+  const watch = join(dir, "state", relative(LIFE_STATE_DIR, WATCH));
+  mkdirSync(watch, { recursive: true });
+  // Before the data: a message marked read whose matter the copy misses would never be read again.
+  for (const name of WATCH_READ_RECORDS) {
+    if (existsSync(join(WATCH, name))) {
+      cpSync(join(WATCH, name), join(watch, name), {
+        preserveTimestamps: true,
+      });
+    }
+  }
   const cloned = await locked(() => {
     // Life's state inside his data (a test run's is): it goes to state/, through its filter, never with the data.
     cpSync(OWNER_DATA_DIR, join(dir, "data"), {
@@ -587,8 +613,6 @@ export async function stage(
   }
   rmSync(join(dir, "data", basename(LOCK)), { force: true });
   const { omitted: projectFilesLeftOut, rows } = stageState(dir);
-  const watch = join(dir, "state", relative(LIFE_STATE_DIR, WATCH));
-  mkdirSync(watch, { recursive: true });
   const { cursor, file } = storeFiles();
   if (existsSync(cursor)) {
     cpSync(cursor, join(watch, basename(cursor)), { preserveTimestamps: true });
