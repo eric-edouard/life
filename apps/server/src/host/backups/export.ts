@@ -79,16 +79,19 @@ const INSTRUCTIONS_V1_BACKUP_STATE = join(
 );
 
 /**
- * What the watcher's folder remembers and nothing rebuilds: without them a restored Life reads a month of messages again
- * and judges every old step anew, so what is over comes back. The rest of the folder is this computer's, or rebuilt.
+ * What the watcher's folder remembers and nothing rebuilds: without them a restored Life reads a month of messages again,
+ * judges every old step anew and sends old alerts twice. `seen-requests-for-owner.json` stays out: its ids are signed by
+ * this install's key, so another would push every open card. The rest is this computer's own, or rebuilt.
+ * shortcut: a wait's place in iMessage and Mail is this Mac's row number. Drop those two once a wait misses a reply that came during a move.
  */
 const WATCH_READ_RECORDS = [
+  "exact-alerts.json",
   "matter-episodes.json",
   "matter-seen.json",
   "matter-waits.json",
   "meaning-hits.jsonl",
   "owner-step-seen.json",
-  "seen-requests-for-owner.json",
+  "unsent-appointment-pushes.json",
 ];
 
 const KEPT_OUT = [
@@ -582,6 +585,16 @@ export async function stage(
   }
   const inData = stateInDataOf(OWNER_DATA_DIR, LIFE_STATE_DIR);
   mkdirSync(join(dir, "archive"), { recursive: true });
+  const watch = join(dir, "state", relative(LIFE_STATE_DIR, WATCH));
+  mkdirSync(watch, { recursive: true });
+  // Before the data: a message marked read whose matter the copy misses would never be read again.
+  for (const name of WATCH_READ_RECORDS) {
+    if (existsSync(join(WATCH, name))) {
+      cpSync(join(WATCH, name), join(watch, name), {
+        preserveTimestamps: true,
+      });
+    }
+  }
   const cloned = await locked(() => {
     // Life's state inside his data (a test run's is): it goes to state/, through its filter, never with the data.
     cpSync(OWNER_DATA_DIR, join(dir, "data"), {
@@ -600,14 +613,9 @@ export async function stage(
   }
   rmSync(join(dir, "data", basename(LOCK)), { force: true });
   const { omitted: projectFilesLeftOut, rows } = stageState(dir);
-  const watch = join(dir, "state", relative(LIFE_STATE_DIR, WATCH));
-  mkdirSync(watch, { recursive: true });
   const { cursor, file } = storeFiles();
-  for (const kept of [
-    cursor,
-    ...WATCH_READ_RECORDS.map((name) => join(WATCH, name)),
-  ].filter(existsSync)) {
-    cpSync(kept, join(watch, basename(kept)), { preserveTimestamps: true });
+  if (existsSync(cursor)) {
+    cpSync(cursor, join(watch, basename(cursor)), { preserveTimestamps: true });
   }
   if (existsSync(file)) {
     await copyDb(file, join(watch, basename(file)));

@@ -127,25 +127,6 @@ test("an export holds everything with its checksum and counts, and never a secre
       store.close();
     }
 
-    // What Life already read goes with it (case move-keeps-what-was-read); the watcher's health is this computer's.
-    const watchDir = dirname(storeFiles().file);
-    const readRecords = [
-      "matter-episodes.json",
-      "matter-seen.json",
-      "matter-waits.json",
-      "meaning-hits.jsonl",
-      "owner-step-seen.json",
-      "seen-requests-for-owner.json",
-    ];
-    for (const name of [...readRecords, "health.json"]) {
-      const path = join(watchDir, name);
-      if (!existsSync(path)) {
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, "{}");
-        created.push(path);
-      }
-    }
-
     // A one-off project's work folder: what a project made, exported apart from the filters.
     const project = join(PROJECT_WORK_FOLDERS, "bakery-page");
     mkdirSync(join(project, "node_modules"), { recursive: true });
@@ -178,10 +159,6 @@ test("an export holds everything with its checksum and counts, and never a secre
     );
     expect(paths).toContain("state/agent-service/agent-service.sqlite");
     expect(paths).toContain("state/watch/voice.sqlite");
-    for (const name of readRecords) {
-      expect(paths).toContain(`state/watch/${name}`);
-    }
-    expect(paths).not.toContain("state/watch/health.json");
     expect(paths).toContain("archive/whatsapp.sqlite");
     expect(paths).toContain("archive/phone.sqlite");
     expect(m.counts.rows["archive/phone.sqlite"]).toEqual({ calls: 1 });
@@ -241,6 +218,64 @@ test("an export holds everything with its checksum and counts, and never a secre
         rmSync(p, { force: true });
       } else {
         writeFileSync(p, text);
+      }
+    }
+  }
+});
+
+test("move-keeps-what-was-read: what Life already read comes back, as it was before the data; ids signed by this install's key stay out", async () => {
+  const watchDir = dirname(storeFiles().file);
+  const kept = [
+    "exact-alerts.json",
+    "matter-episodes.json",
+    "matter-seen.json",
+    "matter-waits.json",
+    "meaning-hits.jsonl",
+    "owner-step-seen.json",
+    "unsent-appointment-pushes.json",
+  ];
+  const leftOut = ["health.json", "seen-requests-for-owner.json"];
+  const before = new Map(
+    [...kept, ...leftOut].map((name) => {
+      const path = join(watchDir, name);
+      return [path, existsSync(path) ? readFileSync(path) : undefined];
+    })
+  );
+  mkdirSync(watchDir, { recursive: true });
+  try {
+    for (const path of before.keys()) {
+      writeFileSync(path, "before");
+    }
+    const base = mkdtempSync(join(tmpdir(), "life-export-"));
+    const staged = join(base, "out");
+    // Read while the backup runs: its matter may not be in the data copied, so its mark must not be either.
+    await stage(staged, join(base, "no-archive"), [], () => {
+      for (const path of before.keys()) {
+        writeFileSync(path, "during");
+      }
+    });
+    const target = {
+      archive: join(base, "new", "archive"),
+      data: join(base, "new", "data"),
+      state: join(base, "new", "state"),
+    };
+    await restore(staged, target);
+    const restored = join(target.state, "watch");
+    for (const name of kept) {
+      expect([name, readFileSync(join(restored, name), "utf-8")]).toEqual([
+        name,
+        "before",
+      ]);
+    }
+    for (const name of leftOut) {
+      expect(existsSync(join(restored, name))).toBe(false);
+    }
+  } finally {
+    for (const [path, bytes] of before) {
+      if (bytes === undefined) {
+        rmSync(path, { force: true });
+      } else {
+        writeFileSync(path, bytes);
       }
     }
   }
