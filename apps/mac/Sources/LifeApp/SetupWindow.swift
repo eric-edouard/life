@@ -177,6 +177,7 @@ extension SetupHost {
                     ? await Helper.runCancellable($0) : await Helper.run($0, input: $1)
             },
             stream: { await Helper.stream($0, $1) },
+            streamInput: { await Helper.stream($0, input: $1, $2) },
             computer: { await Helper.computer() },
             languageMode: { await Helper.languageMode(languages: $0, capable: $1) },
             // No signed-in iCloud account is normal: leave the optional email empty; Helper logs command errors.

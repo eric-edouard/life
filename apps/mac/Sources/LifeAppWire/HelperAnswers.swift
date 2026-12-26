@@ -78,11 +78,21 @@ public struct MoveSource: Decodable, Equatable, Identifiable, Sendable {
     public let repository: String
 }
 
+/// Structured progress line emitted by `life move prepare|restore --progress`.
+public struct MoveProgressEvent: Decodable, Equatable, Sendable {
+    public let type: String
+    public let stage: Int
+    public let phase: String
+    public let label: String
+}
+
 /// JSON reply from `life move prepare|resume|restore`.
 public struct MoveCommandReply: Decodable, Sendable {
     public let ok: Bool
     public let code: String?
     public let error: String?
+    public let lifeFiles: Int?
+    public let voiceRestored: Bool?
 }
 
 /// What this computer is (`life computer`, `apps/server/src/host/platform/computer.ts`): its line for setup's first step, whether

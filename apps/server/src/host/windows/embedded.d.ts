@@ -254,7 +254,43 @@ declare module "*/setup-whatsapp.js" {
 }
 
 declare module "*/setup-move.js" {
+  export interface MoveActions {
+    continueAfterRestore: () => void;
+    discover: (
+      extraFolder?: string,
+      opts?: { silent?: boolean }
+    ) => Promise<void>;
+    leaveArrive: () => void;
+    prepare: () => Promise<void>;
+    restore: (takeover?: boolean) => Promise<void>;
+    resume: () => Promise<void>;
+    stop: () => void;
+    syncPoll: () => void;
+  }
+  export function createMoveActions(deps: {
+    S: Record<string, unknown>;
+    command: (
+      args: string[],
+      input?: string,
+      onLine?: (line: string) => void
+    ) => Promise<{ code: number; error?: string; out: string }>;
+    draw: () => void;
+    nextStepAfterRestore: () => string;
+    readApp: () => Promise<void>;
+    readScreen?: () => Promise<void>;
+    readState: (quick?: boolean) => Promise<void>;
+    shownStep?: () => string;
+  }): MoveActions;
+  export function isMoveSourceActiveElsewhere(
+    S: Record<string, unknown>
+  ): boolean;
   export function movePageHtml(S: Record<string, unknown>): string;
+  export function parseMoveJson(
+    out: string
+  ): Record<string, unknown> | Record<string, unknown>[] | null;
+  export function parseMoveProgressLine(
+    line: string
+  ): { label: string; phase: string; stage: number } | null;
   export function welcomeMoveHtml(S: Record<string, unknown>): string;
   const path: string;
   export default path;

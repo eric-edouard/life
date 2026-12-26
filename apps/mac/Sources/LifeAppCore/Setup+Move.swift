@@ -6,6 +6,7 @@ public enum MoveMode: Equatable, Sendable {
     case arrive
     case leave
     case resting
+    case restored
 }
 
 /// Active background operation inside the Move Life setup step.
@@ -16,15 +17,28 @@ public enum MoveBusyState: Equatable, Sendable {
     case restoring
 }
 
+/// Summary of what carried over after `restoreMove` succeeds.
+public struct MoveRestoreSummary: Equatable, Sendable {
+    public let lifeFiles: Int
+    public let voiceRestored: Bool
+
+    public init(lifeFiles: Int, voiceRestored: Bool) {
+        self.lifeFiles = lifeFiles
+        self.voiceRestored = voiceRestored
+    }
+}
+
 extension Setup {
     /// Discovers existing Life backup repositories in cloud folders (and an optional custom folder).
-    public func discoverMoveSources(extraFolder: String? = nil) async {
-        guard moveBusy != .discovering else { return }
-        moveBusy = .discovering
-        moveError = nil
-        moveErrorCode = nil
+    public func discoverMoveSources(extraFolder: String? = nil, silent: Bool = false) async {
+        guard moveBusy != .discovering, moveBusy != .preparing, moveBusy != .restoring else { return }
+        if !silent {
+            moveBusy = .discovering
+            moveError = nil
+            moveErrorCode = nil
+        }
         defer {
-            moveBusy = nil
+            if !silent { moveBusy = nil }
             moveSourcesLoaded = true
         }
         let args =
@@ -45,6 +59,11 @@ extension Setup {
         if moveFolder.trimmed.isEmpty, let first = list.first {
             moveFolder = first.folder
         }
+        let selected = list.first { $0.folder == moveFolder.trimmed }
+        if moveErrorCode == "active_elsewhere", selected?.activeHost?.state != "active" {
+            moveError = nil
+            moveErrorCode = nil
+        }
     }
 
     /// Opens the Move Life step in the chosen mode (and optional pre-selected folder).
@@ -56,11 +75,28 @@ extension Setup {
         moveError = nil
         moveErrorCode = nil
         moveKeychainNotice = nil
+        moveStageDetail = nil
         explicit = .move
         jump(to: .move)
         if mode == .arrive {
             Task { await discoverMoveSources() }
         }
+    }
+
+    /// Returns from "Move your Life here" back to Welcome (fresh Mac) or Resting (parked Mac).
+    public func leaveMoveArrive() {
+        guard moveBusy == nil else { return }
+        moveError = nil
+        moveErrorCode = nil
+        moveKeychainNotice = nil
+        moveStageDetail = nil
+        if supervisor.info?.moveParked == true {
+            moveMode = .resting
+            return
+        }
+        moveMode = nil
+        explicit = nil
+        keep(.computer)
     }
 
     /// Prepares this Mac to move: runs verified Life + Voice backups, stops Voice, and enters resting state.
@@ -69,28 +105,30 @@ extension Setup {
         moveBusy = .preparing
         moveError = nil
         moveErrorCode = nil
-        moveStage = 1
-        let ticker = Task { @MainActor [weak self] in
-            while let self, self.moveBusy == .preparing, !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(1800)) } catch { return }
-                if self.moveStage < 2 { self.moveStage += 1 }
+        moveStage = 0
+        moveStageDetail = nil
+        defer { moveBusy = nil }
+        supervisor.pauseForMove()
+        var reply: MoveCommandReply?
+        let code = await host.stream(["move", "prepare", "--progress"]) { [weak self] line in
+            guard let self else { return }
+            if let event = Self.decodeMoveProgress(line) {
+                self.moveStage = event.stage
+                self.moveStageDetail = event.label
+            } else if let decoded = Self.decodeMoveReply(line) {
+                reply = decoded
             }
         }
-        defer {
-            ticker.cancel()
-            moveBusy = nil
-        }
-        supervisor.pauseForMove()
-        let ran = await host.run(["move", "prepare"])
-        let reply = Self.decodeMoveReply(ran.out)
-        guard ran.code == 0, reply?.ok == true else {
+        guard code == 0, reply?.ok == true else {
             moveError = reply?.error ?? "Life couldn’t prepare this Mac to move."
             moveErrorCode = reply?.code
+            moveStageDetail = nil
             await supervisor.resumeFromMove()
             return
         }
         onPrepareMove?()
-        moveStage = 3
+        moveStage = 4
+        moveStageDetail = nil
         moveMode = .resting
         await supervisor.resumeFromMove()
     }
@@ -116,8 +154,8 @@ extension Setup {
         jump(to: .pair)
     }
 
-    /// Restores Life (and Voice) from `moveFolder` using `key` (sent via stdin, never argv), then hands off
-    /// to existing unanswered onboarding steps (Pick #3 B).
+    /// Restores Life (and Voice) from `moveFolder` using `key` (sent via stdin, never argv), streaming real progress
+    /// and showing a concise post-restore summary before handing off to unanswered onboarding steps (Pick #3 B).
     @discardableResult
     public func restoreMove(key: String? = nil, takeover: Bool = false) async -> Bool {
         let folder = moveFolder.trimmed
@@ -127,34 +165,47 @@ extension Setup {
         moveError = nil
         moveErrorCode = nil
         moveStage = 0
-        let ticker = Task { @MainActor [weak self] in
-            while let self, self.moveBusy == .restoring, !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(2000)) } catch { return }
-                if self.moveStage < 2 { self.moveStage += 1 }
-            }
-        }
-        defer {
-            ticker.cancel()
-            moveBusy = nil
-        }
-        var args = ["move", "restore", folder, "--key-stdin"]
+        moveStageDetail = nil
+        defer { moveBusy = nil }
+        var args = ["move", "restore", folder, "--key-stdin", "--progress"]
         if takeover { args.append("--takeover") }
         supervisor.pauseForMove()
-        let ran = await host.run(args, input: "\(secret)\n")
-        let reply = Self.decodeMoveReply(ran.out)
-        guard ran.code == 0, reply?.ok == true else {
+        var reply: MoveCommandReply?
+        let code = await host.stream(args, input: "\(secret)\n") { [weak self] line in
+            guard let self else { return }
+            if let event = Self.decodeMoveProgress(line) {
+                self.moveStage = event.stage
+                self.moveStageDetail = event.label
+            } else if let decoded = Self.decodeMoveReply(line) {
+                reply = decoded
+            }
+        }
+        guard code == 0, reply?.ok == true else {
             moveError = reply?.error ?? "Life couldn’t restore from that backup."
             moveErrorCode = reply?.code
+            moveStageDetail = nil
             await supervisor.resumeFromMove()
             return false
         }
-        moveStage = 3
+        moveStage = 4
+        moveStageDetail = nil
         moveKey = ""
+        moveRestoreSummary = MoveRestoreSummary(
+            lifeFiles: reply?.lifeFiles ?? 0,
+            voiceRestored: reply?.voiceRestored == true
+        )
+        moveMode = .restored
         await supervisor.resumeFromMove()
         await readSettings(refreshVoice: false)
         await readScreenAccess()
+        return true
+    }
+
+    /// Leaves the post-restore summary and hands off into unanswered onboarding steps on this Mac (Pick #3 B).
+    public func continueAfterRestore() {
         explicit = nil
         moveMode = nil
+        moveRestoreSummary = nil
         if !fullDiskAccess {
             // Fresh Mac after restore: `started` is now true so `isKnown(.fullDiskAccess)` skips it in `live`.
             // Open `.fullDiskAccess` explicitly; `refresh()` clears `explicit` and advances once granted.
@@ -164,14 +215,25 @@ extension Setup {
             // Jump into existing onboarding after welcome — restored steps are skipped automatically (Pick #3 B).
             jump(to: live.first { $0 != .computer } ?? .pair)
         }
-        return true
     }
 
-    private static func decodeMoveReply(_ out: String) -> MoveCommandReply? {
-        do {
-            return try HelperRead.decode(MoveCommandReply.self, from: Data(out.utf8))
-        } catch {
-            return nil
+    internal static func decodeMoveProgress(_ line: String) -> MoveProgressEvent? {
+        let trimmed = line.trimmed
+        guard trimmed.hasPrefix("{") else { return nil }
+        guard let event = try? HelperRead.decode(MoveProgressEvent.self, from: Data(trimmed.utf8)),
+            event.type == "progress"
+        else { return nil }
+        return event
+    }
+
+    internal static func decodeMoveReply(_ out: String) -> MoveCommandReply? {
+        for raw in out.split(separator: "\n").reversed() {
+            let trimmed = String(raw).trimmed
+            guard trimmed.hasPrefix("{") else { continue }
+            if let reply = try? HelperRead.decode(MoveCommandReply.self, from: Data(trimmed.utf8)) {
+                return reply
+            }
         }
+        return nil
     }
 }

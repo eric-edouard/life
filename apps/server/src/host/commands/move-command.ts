@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { Command } from "commander";
 
+import type { MoveProgressEvent } from "../backups/move";
 import {
   discoverMoveSources,
   MoveError,
@@ -43,6 +44,10 @@ function handleMoveError(error: unknown): number {
   return 1;
 }
 
+const writeProgressLine = (event: MoveProgressEvent): void => {
+  process.stdout.write(`${JSON.stringify(event)}\n`);
+};
+
 export const buildMoveCommand = (slot: ExitSlot): Command => {
   const cmd = new Command("move").description(
     "Move this Life instance between computers using your encrypted backup"
@@ -58,15 +63,23 @@ export const buildMoveCommand = (slot: ExitSlot): Command => {
     return 0;
   });
 
-  addSub(cmd, "prepare", slot, async () => {
-    try {
-      const result = await prepareMove();
-      printJson({ ok: true, ...result });
-      return 0;
-    } catch (error) {
-      return handleMoveError(error);
-    }
-  });
+  addSub(
+    cmd,
+    "prepare",
+    slot,
+    async (opts: { progress?: boolean }) => {
+      try {
+        const result = await prepareMove(
+          opts.progress === true ? { onProgress: writeProgressLine } : {}
+        );
+        printJson({ ok: true, ...result });
+        return 0;
+      } catch (error) {
+        return handleMoveError(error);
+      }
+    },
+    { options: ["--progress"] }
+  );
 
   addSub(cmd, "resume", slot, async () => {
     try {
@@ -84,7 +97,12 @@ export const buildMoveCommand = (slot: ExitSlot): Command => {
     slot,
     async (
       folder: string,
-      opts: { keyFile?: string; keyStdin?: boolean; takeover?: boolean }
+      opts: {
+        keyFile?: string;
+        keyStdin?: boolean;
+        progress?: boolean;
+        takeover?: boolean;
+      }
     ) => {
       try {
         let key: string | undefined;
@@ -93,11 +111,14 @@ export const buildMoveCommand = (slot: ExitSlot): Command => {
         } else if (opts.keyStdin === true) {
           key = await readKeyFromStdin();
         }
-        const result = await restoreFromMove({
-          folder,
-          key,
-          takeover: opts.takeover === true,
-        });
+        const result = await restoreFromMove(
+          {
+            folder,
+            key,
+            takeover: opts.takeover === true,
+          },
+          opts.progress === true ? { onProgress: writeProgressLine } : {}
+        );
         printJson({ ok: true, ...result });
         return 0;
       } catch (error) {
@@ -105,7 +126,7 @@ export const buildMoveCommand = (slot: ExitSlot): Command => {
       }
     },
     {
-      options: ["--key-file <path>", "--key-stdin", "--takeover"],
+      options: ["--key-file <path>", "--key-stdin", "--progress", "--takeover"],
     }
   );
 

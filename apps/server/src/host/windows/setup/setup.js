@@ -193,6 +193,7 @@ function abortStreamsOutside(page) {
 }
 addEventListener("pagehide", () => {
   S.unloading = true;
+  move.stop();
   abortStreamsOutside("");
 });
 const codex = createCodexActions({ command, draw, json, readState, state: S });
@@ -322,6 +323,9 @@ function go(by) {
       keepExplicit = next;
       keepAfterSources(true);
     }
+  } else if (by === -1 && from === "move") {
+    move.leaveArrive();
+    return;
   } else if (by === -1 && S.current === "far") {
     S.current = "messaging";
     keepExplicit = "messaging";
@@ -419,6 +423,7 @@ const move = createMoveActions({
   readScreen: () => computerScreen.read(),
   readState,
   S,
+  shownStep,
 });
 const STEPS_UI = createStepsUI({
   ...stepContext,
@@ -515,15 +520,20 @@ function syncFooter() {
     (S.ai === "claude" || S.ai === "both") &&
     S.flows.ai !== undefined &&
     S.flows.ai.running === true;
+  const canBackOnMove =
+    shownStep() === "move" &&
+    S.moveMode === "arrive" &&
+    (S.moveBusy ?? "") === "";
   back.hidden =
-    (shownStep() !== "voice" &&
+    !canBackOnMove &&
+    ((shownStep() !== "voice" &&
       !isInSourceFlow() &&
       !(shownStep() === "computer_screen" && S.screenAt > 0) &&
       ((S.current !== "far" && stepAt() <= 0) || isAlone())) ||
-    (S.app?.started !== true && S.explicitStep === "pair") ||
-    claudeRunning ||
-    Boolean(S.busy) ||
-    S.done;
+      (S.app?.started !== true && S.explicitStep === "pair") ||
+      claudeRunning ||
+      Boolean(S.busy) ||
+      S.done);
   /** @type {HTMLButtonElement} */
   const goButton = document.querySelector("#go");
   const label = answer();
@@ -602,7 +612,11 @@ function draw() {
   if (entering) {
     voice.stop();
     messaging.stop();
+    move.stop();
     enterDrawnStep(step);
+  }
+  if (step === "move") {
+    move.syncPoll();
   }
   patch(body, STEPS_UI[step]() + speechStatusOf(S.app?.speechJob), entering);
   whatsapp.wire(body);
