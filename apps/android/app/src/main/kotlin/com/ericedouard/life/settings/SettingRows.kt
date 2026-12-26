@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
@@ -27,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -35,6 +40,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeError
@@ -43,6 +50,7 @@ import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.shouldStackRow
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.launch
@@ -131,6 +139,100 @@ fun ChoiceRow(title: String, isPicked: Boolean, detail: String? = null, isEnable
         pick()
     }
     PlainRow(title, detail, select, leading = { RadioButton(isPicked, onClick = null, enabled = isEnabled) })
+}
+
+/**
+ * Top segmented selector matching iOS `ChoiceSelector`: a quiet capsule track with the active choice in full ink.
+ * Adapts to a 2-column grid for 4 long choices and stacks cleanly in large text.
+ */
+@Composable
+fun <T> ChoiceSelector(
+    label: String?,
+    choices: List<Pair<T, String>>,
+    selection: T?,
+    modifier: Modifier = Modifier,
+    isEnabled: Boolean = true,
+    choose: (T) -> Unit,
+) {
+    if (choices.isEmpty()) return
+    val brand = Brand.current
+    val haptics = LocalHapticFeedback.current
+    val columns = choiceSelectorColumns(choices.map { it.second }, isLargeText)
+    val trackShape = RoundedCornerShape(26.dp)
+    val segmentShape = RoundedCornerShape(22.dp)
+
+    val containerModifier = modifier
+        .inset
+        .padding(vertical = 8.dp)
+        .fillMaxWidth()
+        .clip(trackShape)
+        .background(brand.tint, trackShape)
+        .padding(4.dp)
+        .selectableGroup()
+        .semantics { if (!label.isNullOrBlank()) contentDescription = label }
+
+    @Composable
+    fun Segment(value: T, title: String, segmentModifier: Modifier) {
+        val isPicked = value == selection
+        val fill by animateColorAsState(if (isPicked) brand.ink else Color.Transparent, label = "choiceFill")
+        val textColor by animateColorAsState(if (isPicked) brand.page else brand.ink, label = "choiceText")
+        Box(
+            segmentModifier
+                .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+                .clip(segmentShape)
+                .background(fill, segmentShape)
+                .selectable(
+                    selected = isPicked,
+                    enabled = isEnabled,
+                    role = Role.RadioButton,
+                ) {
+                    if (!isPicked) {
+                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        choose(value)
+                    }
+                }
+                .alpha(if (isEnabled) 1f else 0.45f)
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(
+                text = title,
+                style = small(textColor).copy(
+                    fontWeight = if (isPicked) FontWeight.SemiBold else FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                ),
+            )
+        }
+    }
+
+    if (columns == choices.size) {
+        Row(containerModifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            choices.forEach { (value, title) -> Segment(value, title, Modifier.weight(1f)) }
+        }
+    } else if (columns == 1) {
+        Column(containerModifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            choices.forEach { (value, title) -> Segment(value, title, Modifier.fillMaxWidth()) }
+        }
+    } else {
+        Column(containerModifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            choices.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    row.forEach { (value, title) -> Segment(value, title, Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+/** How many segments sit side by side before wrapping to a 2-column grid or stacking (mirrors iOS `ChoiceSelector.columns`). */
+internal fun choiceSelectorColumns(titles: List<String>, isLargeText: Boolean): Int {
+    if (isLargeText || titles.isEmpty()) return 1
+    val maxWord = titles.flatMap { it.split(' ') }.maxOfOrNull { it.length } ?: 0
+    val maxHalf = (titles.maxOfOrNull { it.length } ?: 0) / 2
+    val widest = maxOf(maxWord, maxHalf)
+    fun fits(cols: Int): Boolean = widest * cols <= 36
+    if (titles.size <= 4 && fits(titles.size)) return titles.size
+    return if (titles.size == 4 && fits(2)) 2 else 1
 }
 
 @Composable

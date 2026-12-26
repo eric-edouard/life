@@ -3,8 +3,13 @@ package com.ericedouard.life.settings
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.screen.ComputerScreen
 import com.ericedouard.life.settings.phone.ComputerSleep.Choice
+import com.ericedouard.life.settings.phone.STILL_POLL_MILLIS
+import com.ericedouard.life.settings.phone.STILL_RETRY_MILLIS
+import com.ericedouard.life.settings.phone.watchComputerStills
 import com.ericedouard.life.ui.Design
 import com.ericedouard.life.ui.DesignBasic
 import kotlinx.coroutines.delay
@@ -162,5 +167,56 @@ class PhoneAndComputerTest {
     @Test fun hisAppearanceIsOneOfThree() {
         assertEquals(PhoneSettings.Appearance.Dark, PhoneSettings.Appearance.of("dark"))
         assertNull(PhoneSettings.Appearance.of(JsonNull.text))
+    }
+
+    @Test fun computerStillPreviewPollsEveryFiveSecondsAndStopsWhenOff() = runBlocking {
+        val responses = ArrayDeque(
+            listOf<() -> ComputerScreen.Still>(
+                { ComputerScreen.Still.Picture(byteArrayOf(1)) },
+                { ComputerScreen.Still.Nothing(ComputerScreen.Ending.Failed) },
+                { ComputerScreen.Still.Picture(byteArrayOf(2)) },
+                { ComputerScreen.Still.Nothing(ComputerScreen.Ending.Locked) },
+                { ComputerScreen.Still.Nothing(ComputerScreen.Ending.Off) },
+            ),
+        )
+        val shown = mutableListOf<Int?>()
+        val waits = mutableListOf<Long>()
+        watchComputerStills(
+            readStill = { responses.removeFirst().invoke() },
+            decode = { it.first().toInt() },
+            onStill = { shown += it },
+            wait = { waits += it },
+        )
+        assertEquals(listOf(STILL_POLL_MILLIS, STILL_RETRY_MILLIS, STILL_POLL_MILLIS, STILL_RETRY_MILLIS), waits)
+        // Picture 1 -> transient failure keeps frame -> Picture 2 -> Locked clears -> Off clears -> finally clears.
+        assertEquals(listOf(1, 2, null, null, null), shown)
+    }
+
+    @Test fun computerStillPreviewRetriesAfterLifeError() = runBlocking {
+        var calls = 0
+        val waits = mutableListOf<Long>()
+        val shown = mutableListOf<Int?>()
+        watchComputerStills(
+            readStill = {
+                calls++
+                when (calls) {
+                    1 -> throw LifeError.Unreachable
+                    2 -> ComputerScreen.Still.Picture(byteArrayOf(9))
+                    else -> ComputerScreen.Still.Nothing(ComputerScreen.Ending.Unsupported)
+                }
+            },
+            decode = { it.first().toInt() },
+            onStill = { shown += it },
+            wait = { waits += it },
+        )
+        assertEquals(listOf(STILL_RETRY_MILLIS, STILL_POLL_MILLIS), waits)
+        assertEquals(listOf(9, null, null), shown)
+    }
+
+    @Test fun choiceSelectorAdaptsColumnsToLengthAndLargeText() {
+        assertEquals(3, choiceSelectorColumns(listOf("Ask", "Suggest", "Auto"), isLargeText = false))
+        assertEquals(4, choiceSelectorColumns(listOf("All", "Important", "Urgent", "None"), isLargeText = false))
+        assertEquals(1, choiceSelectorColumns(listOf("All", "Important", "Urgent", "None"), isLargeText = true))
+        assertEquals(2, choiceSelectorColumns(listOf("Only when asked", "Small tasks first", "Most things ready", "Everything auto"), isLargeText = false))
     }
 }

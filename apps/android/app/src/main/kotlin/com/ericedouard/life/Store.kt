@@ -865,12 +865,15 @@ class Store(private val context: Context) {
 
     /** The app's, while it runs (`PushWake.showInFront`). */
     @Volatile var showInFront: (suspend () -> Boolean)? = null
+    /** The app's foreground push router, while it runs (`PushWake.onForegroundPush`). */
+    @Volatile var onForegroundPush: (suspend (Push) -> Boolean)? = null
     val pushWake by lazy {
         PushWake(
             standIns, cardNotices, { pushToken.isOfPairing() }, { showInFront?.invoke() == true },
             { api()?.let { tellNews(it).isSuccess } == true }, { NewsWorker.start(context) }, scope,
             readPush = { push -> api()?.let { tellPushedEntry(it, push) } == true },
             readAppointment = { push -> api()?.let { tellPushedAppointment(it, push) } == true },
+            onForegroundPush = { push -> onForegroundPush?.invoke(push) == true },
             onTimeout = { push ->
                 reportProgress(
                     com.ericedouard.life.settings.phone.PhoneReport.pushEvent(

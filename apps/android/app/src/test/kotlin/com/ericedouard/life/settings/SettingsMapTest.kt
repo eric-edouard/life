@@ -143,6 +143,24 @@ class SettingsMapTest {
         assertEquals(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.AboutYou)), path("profile"))
         assertEquals(listOf(Phone(PhonePage.Connection)), path("connection"))
         assertNull(path("nothing"))
+        // Cold-start / offline links that do not depend on a loaded SettingsView still resolve directly.
+        assertEquals(
+            SettingsOpening(listOf(Area(SettingsArea.Computer), Updates)),
+            SettingsMap.openingOfLink("computer/updates", null),
+        )
+        assertEquals(
+            SettingsOpening(listOf(Area(SettingsArea.Computer), RememberedScreen)),
+            SettingsMap.openingOfLink("computer/screen", null),
+        )
+        assertEquals(
+            SettingsOpening(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Hidden))),
+            SettingsMap.openingOfLink("privacy/hidden", null),
+        )
+        assertEquals(
+            SettingsOpening(listOf(Phone(PhonePage.Connection))),
+            SettingsMap.openingOfLink("connection", null),
+        )
+        assertNull(SettingsMap.openingOfLink("vocabulary", null))
     }
 
     @Test fun aTapOpensASheetForOneTapAndAPageForTheRest() {
