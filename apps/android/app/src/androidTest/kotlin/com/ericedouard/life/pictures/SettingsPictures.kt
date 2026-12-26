@@ -98,8 +98,9 @@ class SettingsPictures : Pictures() {
         see("Quiet at dinner")
     }
 
-    @Test fun ownWords() = at("settings-own-words", "One exception", "The instruction as it stands, the words he said, then Save and Remove.", "interruptions", Light, LargeText) {
-        scrollTo("“Interrupt me about Test Ana, always”")
+    @Test fun ownWords() = at("settings-own-words", "One exception", "The instruction as it stands, the words he said, then Save and Remove.", "interruptions", Light, LargeText, life = ::withYesterday) {
+        // Past the row, so the floating bar no longer covers it at large text.
+        scrollTo("Add exception")
         tap("“Interrupt me about Test Ana, always”")
         see("You said “Always”")
     }
