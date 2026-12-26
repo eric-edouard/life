@@ -8,8 +8,74 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Let’s make you a power user</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="../../../assets/brand/tokens.css">
 <style>
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,200..800;1,9..40,200..800&display=swap");
+/* assets/brand/tokens.css, copied 26 Dec 2026 */
+:root {
+  --bg: light-dark(#f3f4f5, #000000);
+  --fg: light-dark(#0d0e11, #fff8ea);
+  --card: light-dark(#e8e9eb, #0b0c0e);
+  --tile: light-dark(#e8e9eb, #111214);
+  --sheet: light-dark(#f3f4f5, #000000);
+  --raised: light-dark(#f3f4f5, #1a1c20);
+  --paper: light-dark(#fbfbfa, #131416);
+  --muted: light-dark(#57544f, #8a867e);
+  --faint: light-dark(#6c6964, #85817a);
+  --line: light-dark(#d8d9dc, #1f2024);
+  --frame: light-dark(#aeb1b7, #44474e);
+  --flag: light-dark(#b3412b, #f0896f);
+  --ai: light-dark(#33468f, #9aa8ec);
+  --ok: light-dark(#2c7a4b, #78b88a);
+  --warn: light-dark(#b45f06, #f5a742);
+  --critical: light-dark(#c4261a, #ff5f4a);
+  --on: light-dark(#f3f4f5, #000000);
+  --switch-on: light-dark(#3b3935, #56534e);
+  --sans:
+    "DM Sans", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI",
+    sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --tint: color-mix(in srgb, var(--fg) 10%, transparent);
+  --glass: color-mix(in srgb, var(--fg) 14%, transparent);
+  --wash: color-mix(in srgb, var(--fg) 5%, transparent);
+  --face-rose: light-dark(#a3345e, #ee8fb1);
+  --face-amber: light-dark(#8f5510, #f2ad5b);
+  --face-sand: light-dark(#7a5a24, #e3c48f);
+  --face-sage: light-dark(#3f6b35, #a7cf96);
+  --face-teal: light-dark(#126e66, #6cd0c4);
+  --face-sky: light-dark(#1f5f8b, #86c5f0);
+  --face-orchid: light-dark(#6a3ba6, #c59bf0);
+  --face-silver: light-dark(#555963, #c4c7cf);
+  --control-radius: 12px;
+  --block-radius: 18px;
+  --panel-radius: 22px;
+  --mark-scale: 0.78;
+  --text-thread-body: 17px;
+  --text-thread-headline: 48px;
+  --thread-speaker-gap: 28px;
+  --text-greeting: 48px;
+  --text-idea: 44px;
+  --text-question: 34px;
+  --text-widget-title: 24px;
+  --text-widget-title-large: 28px;
+  --text-widget-headline: 36px;
+  --text-widget-minutes: 56px;
+  --text-widget-minutes-large: 84px;
+  --text-onboarding-title: 30px;
+  --text-profile: 26px;
+  --text-header: 19px;
+  --text-title: 16px;
+  --text-body: 15px;
+  --text-line: 13.5px;
+  --text-heading: 13px;
+  --text-meta: 11.5px;
+  color-scheme: light dark;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
 *{box-sizing:border-box}
 :root{--ui:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;--ease:cubic-bezier(.22,1,.36,1);
 --desk:light-dark(#d3d7dc,#17181c);--obj:light-dark(#fbfbfa,#24262b);--obj2:light-dark(#cfd1d6,#3a3d44);--mac:light-dark(#fbfbfa,#26272b);--mac2:light-dark(#e8e9eb,#35363b)}
@@ -250,8 +316,8 @@ function load(id){run++;S.scene=M.some(m=>m[0]==id)?id:'fresh';const m=M.find(m=
  W={mode:'first',page:'perm',open:null,help:0,quick:0,pane:null,unlisted:0,alert:0,pop:null,...o,s:{...st(),...o.s},later:new Set(o.later)};
  if(S.v=='B'&&!W.open&&S.scene!='checking')W.open=N()||null;
  if(S.v=='B'&&S.scene=='later')W.open=null;
- history.replaceState(0,'',`?v=${S.v}&theme=${S.theme}&gate=${S.gate}&rm=${S.rm}#${S.scene}`);chrome();draw();if(!W.map)scrollOpen()}
-function chrome(){const R=document.documentElement;R.dataset.theme=S.theme;R.classList.toggle('still',S.rm=='1');
+ try{history.replaceState(0,'',`?v=${S.v}&theme=${S.theme}&gate=${S.gate}&rm=${S.rm}#${S.scene}`)}catch{}chrome();draw();if(!W.map)scrollOpen()}
+function chrome(){const R=document.documentElement;R.dataset.theme=S.theme;R.style.colorScheme=S.theme;R.classList.toggle('still',S.rm=='1');
  document.querySelectorAll('[data-set]').forEach(g=>g.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',S[g.dataset.set]==b.dataset.x)));
  $('#moments').innerHTML=M.map(m=>`<button data-m="${m[0]}" aria-pressed="${m[0]==S.scene}">${m[1]}</button>`).join('');
  $('#stage').hidden=!!W.map;$('#map').hidden=!W.map;if(W.map)$('#map').innerHTML=MAP}
