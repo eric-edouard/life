@@ -1351,8 +1351,10 @@ if (out !== "ok") throw new Error("expected ok");
           },
         ],
         rSpool,
-        () => {
-          throw new Error("ENOSPC: no space left on device");
+        {
+          writeFile: () => {
+            throw new Error("ENOSPC: no space left on device");
+          },
         }
       )
     ).toThrow("ENOSPC");
@@ -1746,5 +1748,82 @@ if (out !== "ok") throw new Error("expected ok");
     });
     expect(mismatchTok.state).toBe("missing");
     expect(leakedRefreshCalls).toBe(0);
+
+    // 8. Cross-host switch between temp-file write and rename must NEVER resurrect host A's captures for host B.
+    const rRenameRace = makeTmp("sat-spool-rename-race");
+    writeSatelliteConfig(
+      { collectors: { photos: false, screenWords: true }, origin: hostA },
+      rRenameRace
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "tok-a",
+        clientId: "c-a",
+        expiresAt: Date.now() + 3_600_000,
+        origin: hostA,
+        refreshToken: "ref-a",
+        status: "ok",
+      },
+      rRenameRace
+    );
+    writeScreenSpool(
+      [
+        {
+          app: "com.apple.Notes",
+          appName: "Notes",
+          at: "2026-12-26T10:00:00.000Z",
+          lines: ["host-a secret"],
+          origin: hostA,
+          title: "Notes",
+        },
+      ],
+      rRenameRace,
+      {
+        beforeRename: () => {
+          // Concurrent CLI pairs host B and purges host A's spool between temp write and rename.
+          writeSatelliteConfig(
+            { collectors: { photos: false, screenWords: true }, origin: hostB },
+            rRenameRace
+          );
+          writeSatelliteToken(
+            {
+              accessToken: "tok-b",
+              clientId: "c-b",
+              expiresAt: Date.now() + 3_600_000,
+              origin: hostB,
+              refreshToken: "ref-b",
+              status: "ok",
+            },
+            rRenameRace
+          );
+        },
+        expectedOrigin: hostA,
+      }
+    );
+    // Even if a late rename DID land a host-A tagged item on disk, host B's flush filters by origin and sends 0 items.
+    writeScreenSpool(
+      [
+        {
+          app: "com.apple.Notes",
+          appName: "Notes",
+          at: "2026-12-26T10:00:00.000Z",
+          lines: ["host-a late rename"],
+          origin: hostA,
+          title: "Notes",
+        },
+      ],
+      rRenameRace
+    );
+    let hostBRaceCalls = 0;
+    expect(
+      await flushScreenSpoolOnce({
+        fetchFn: () => {
+          hostBRaceCalls += 1;
+          return Promise.resolve(Response.json({ kept: 1 }));
+        },
+        root: rRenameRace,
+      })
+    ).toBe("empty");
+    expect(hostBRaceCalls).toBe(0);
   });
 });

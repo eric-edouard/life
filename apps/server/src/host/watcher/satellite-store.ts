@@ -57,6 +57,7 @@ const SpooledScreenItemSchema = z.object({
   appName: z.string(),
   at: z.string(),
   lines: z.array(z.string()),
+  origin: z.string().optional(),
   title: z.string(),
 });
 export type SpooledScreenItem = z.infer<typeof SpooledScreenItemSchema>;
@@ -192,7 +193,10 @@ export function clearPendingScreenBatch(root = SATELLITE_ROOT): void {
   rmSync(satellitePaths(root).pendingScreenBatch, { force: true });
 }
 
-export function readScreenSpool(root = SATELLITE_ROOT): SpooledScreenItem[] {
+export function readScreenSpool(
+  root = SATELLITE_ROOT,
+  origin?: string
+): SpooledScreenItem[] {
   const p = satellitePaths(root).screenSpool;
   if (!existsSync(p)) {
     return [];
@@ -205,6 +209,9 @@ export function readScreenSpool(root = SATELLITE_ROOT): SpooledScreenItem[] {
     try {
       const parsed = SpooledScreenItemSchema.safeParse(JSON.parse(line));
       if (parsed.success) {
+        if (origin !== undefined && parsed.data.origin !== origin) {
+          continue;
+        }
         out.push(parsed.data);
       }
     } catch {
@@ -217,10 +224,15 @@ export function readScreenSpool(root = SATELLITE_ROOT): SpooledScreenItem[] {
 export function writeScreenSpool(
   items: readonly SpooledScreenItem[],
   root = SATELLITE_ROOT,
-  writeFile: typeof writeFileSync = writeFileSync
+  opts: {
+    beforeRename?: () => void;
+    expectedOrigin?: string;
+    writeFile?: typeof writeFileSync;
+  } = {}
 ): void {
   const p = satellitePaths(root);
   mkdirSync(p.root, { mode: 0o700, recursive: true });
+  const writeFile = opts.writeFile ?? writeFileSync;
   // Enforce item count and byte bounds by dropping oldest entries first.
   const lines = items.slice(-MAX_SPOOL_ITEMS).map((i) => JSON.stringify(i));
   let totalBytes = lines.reduce((sum, l) => sum + Buffer.byteLength(l) + 1, 0);
@@ -232,6 +244,14 @@ export function writeScreenSpool(
   const tmp = `${p.screenSpool}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   try {
     writeFile(tmp, body, { mode: 0o600 });
+    opts.beforeRename?.();
+    if (
+      opts.expectedOrigin !== undefined &&
+      readSatelliteConfig(root)?.origin !== opts.expectedOrigin
+    ) {
+      rmSync(tmp, { force: true });
+      return;
+    }
     renameSync(tmp, p.screenSpool);
   } catch (error) {
     rmSync(tmp, { force: true });
@@ -243,17 +263,25 @@ export function appendScreenSpool(
   item: SpooledScreenItem,
   root = SATELLITE_ROOT
 ): void {
-  const existing = readScreenSpool(root);
-  existing.push(item);
-  writeScreenSpool(existing, root);
+  const origin = item.origin ?? readSatelliteConfig(root)?.origin;
+  const tagged: SpooledScreenItem =
+    origin !== undefined ? { ...item, origin } : item;
+  const existing = readScreenSpool(root, origin);
+  existing.push(tagged);
+  writeScreenSpool(existing, root, {
+    ...(origin !== undefined ? { expectedOrigin: origin } : {}),
+  });
 }
 
 export function dropScreenSpoolPrefix(
   count: number,
-  root = SATELLITE_ROOT
+  root = SATELLITE_ROOT,
+  expectedOrigin?: string
 ): void {
-  const remaining = readScreenSpool(root).slice(count);
-  writeScreenSpool(remaining, root);
+  const remaining = readScreenSpool(root, expectedOrigin).slice(count);
+  writeScreenSpool(remaining, root, {
+    ...(expectedOrigin !== undefined ? { expectedOrigin } : {}),
+  });
 }
 
 export function readNextScreenSeq(root = SATELLITE_ROOT): number {

@@ -268,7 +268,7 @@ export async function flushScreenSpoolOnce(
     pending = undefined;
   }
   if (!pending) {
-    const spooled = readScreenSpool(root);
+    const spooled = readScreenSpool(root, cfg.origin);
     if (spooled.length === 0) {
       return "empty";
     }
@@ -276,12 +276,13 @@ export async function flushScreenSpoolOnce(
     const seq = readNextScreenSeq(root);
     pending = { items, origin: cfg.origin, seq };
     writePendingScreenBatch(pending, root);
-    dropScreenSpoolPrefix(count, root);
+    dropScreenSpoolPrefix(count, root, cfg.origin);
   }
+  const wireItems = pending.items.map(({ origin: _origin, ...rest }) => rest);
   const res = await authedSatelliteFetch(
     "/satellite/screen-words",
     {
-      body: JSON.stringify({ items: pending.items, seq: pending.seq }),
+      body: JSON.stringify({ items: wireItems, seq: pending.seq }),
       headers: { "content-type": "application/json" },
       method: "POST",
     },
@@ -304,7 +305,9 @@ export async function flushScreenSpoolOnce(
       const firstHalf = pending.items.slice(0, mid);
       const rest = pending.items.slice(mid);
       // Persist the second half back to the spool BEFORE shrinking the pending batch so a crash never drops it.
-      writeScreenSpool([...rest, ...readScreenSpool(root)], root);
+      writeScreenSpool([...rest, ...readScreenSpool(root, cfg.origin)], root, {
+        expectedOrigin: cfg.origin,
+      });
       writePendingScreenBatch(
         { items: firstHalf, origin: cfg.origin, seq: pending.seq },
         root
@@ -703,12 +706,17 @@ export async function runSatelliteLoop(
       if (!isScreenActiveNow() || isScreenLookExcluded(look, leftOut)) {
         return;
       }
+      const origin = readSatelliteConfig(root)?.origin;
+      if (origin === undefined) {
+        return;
+      }
       appendScreenSpool(
         {
           app: look.app,
           appName: look.appName,
           at: nowOf().toISOString(),
           lines: look.lines,
+          origin,
           title: look.title,
         },
         root
