@@ -109,7 +109,6 @@ private fun Home(app: App) {
             isReading = true
         }
     }
-    WhileInFront { app.hostUpdates.follow() }
     val state = pendantState(app)
     val context = LocalContext.current
     val hasBle = remember(context) { context.hasBluetoothLe() }

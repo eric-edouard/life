@@ -109,8 +109,8 @@ public struct HostUpdate: Decodable, Sendable, Equatable {
     }
 
     public enum Response: Sendable {
-        case status(HostUpdate, PhoneVersionFit? = nil)
-        case inactive(PhoneVersionFit? = nil), unavailable, received, stale
+        case status(HostUpdate, PhoneVersionFit? = nil, hostMovingSince: String? = nil)
+        case inactive(PhoneVersionFit? = nil, hostMovingSince: String? = nil), unavailable, received, stale
     }
 }
 

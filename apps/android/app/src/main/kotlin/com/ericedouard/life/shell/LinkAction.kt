@@ -15,6 +15,7 @@ sealed interface ScreenLink {
     data object PendantLight : ScreenLink
     data object AgentWork : ScreenLink
     data object ComputerScreen : ScreenLink
+    data object PairNewComputer : ScreenLink
     data object Voices : ScreenLink
     data object Messaging : ScreenLink
 
@@ -38,6 +39,7 @@ sealed interface ScreenLink {
             "pendant/light" -> PendantLight
             "agent-work" -> AgentWork
             "computer-screen" -> ComputerScreen
+            "pair-new-computer" -> PairNewComputer
             "voices" -> Voices
             "messaging" -> Messaging
             "settings" -> Settings(null)

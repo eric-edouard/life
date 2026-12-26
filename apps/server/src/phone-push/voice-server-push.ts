@@ -75,7 +75,11 @@ export async function notifyPhone(push: Push, except: string[] = []) {
       // reach your phone" from those alone.
       if (
         a.sent === true ||
-        !["hostUpdate.available", "notifications.test"].includes(push.kind)
+        ![
+          "hostMove.started",
+          "hostUpdate.available",
+          "notifications.test",
+        ].includes(push.kind)
       ) {
         recordPhonePush(a);
       }

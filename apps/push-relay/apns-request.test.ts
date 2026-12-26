@@ -339,3 +339,20 @@ test("words are cut on a grapheme, never inside an emoji, within the schema's 30
   );
   expect(activityWordsOf("  ")).toBeUndefined();
 });
+
+test("hostMove.started alert push wakes iOS in background with content-available: 1", () => {
+  const req = apnsRequestOf({ kind: "hostMove.started" }, APP_TOPIC);
+  const parsed: unknown = JSON.parse(req.body);
+  expect(parsed).toMatchObject({
+    aps: {
+      alert: {
+        body: "Open Life to connect your new computer.",
+        title: "Moving your Life",
+      },
+      "content-available": 1,
+      sound: "default",
+    },
+    kind: "hostMove.started",
+  });
+  expect(req.headers["apns-push-type"]).toBe("alert");
+});

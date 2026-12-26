@@ -27,6 +27,8 @@ class PushWake(
     private val readAppointment: suspend (Push) -> Boolean = { false },
     /** Handles non-thread pushes in the foreground via [ForegroundNotificationRouter]; true suppresses the system stand-in. */
     private val onForegroundPush: suspend (Push) -> Boolean = { false },
+    /** Persists host-move state as soon as a `hostMove.started` push arrives (foreground or background). */
+    private val onHostMoving: () -> Unit = {},
     private val onTimeout: (Push) -> Unit = {},
 ) {
     suspend fun came(push: Push) {
@@ -49,6 +51,7 @@ class PushWake(
             return
         }
         if (!push.kind.isInThread) {
+            if (push.kind == PushKind.HOST_MOVING) onHostMoving()
             val handledInFront = withTimeoutOrNull(budgetMillis) { onForegroundPush(push) } == true
             if (handledInFront || !isPaired()) return
             standIns.post(push)

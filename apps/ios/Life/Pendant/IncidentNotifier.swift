@@ -38,6 +38,8 @@ final class IncidentNotifier: NSObject {
     var hasPendant: () -> Bool = { true }
     /// A push of Life's cards arrived while the app is in front. Set by the capture store.
     var cardArrived: (() -> Void)?
+    /// A `hostMove.started` push arrived while the app is in front: persist moving state without waiting for a tap.
+    var hostMoveArrived: (() -> Void)?
     /// Refreshes visible destinations for an incoming card/draft push in foreground and reports whether its chat or
     /// card destination is already visible on screen. Set by the root view.
     var refreshCardInFront:
@@ -357,6 +359,8 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
                     }
                 case .appointment, .exactAlert:
                     cardArrived?()
+                case .hostMove:
+                    hostMoveArrived?()
                 case nil, .hostUpdate, .pendant, .removed:
                     break
                 }

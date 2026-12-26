@@ -89,7 +89,10 @@ class PairOfferTest {
     @Test fun aFailureSaysWhy() = runBlocking {
         val expired = PairOffer(link).also { it.run(Door(life = LifeError.WrongCode)) }
         assertEquals(listOf("The link did not work"), expired.words(Half.Life))
-        assertEquals("This link has expired. Make a new one on your computer.", expired.reason(Half.Life, false))
+        assertEquals(
+            "This code has expired. On your computer, open Life and click Pair an app for a fresh code.",
+            expired.reason(Half.Life, false),
+        )
         assertEquals("the voice server pairs alone", 2, expired.lines(Half.Voice).count { it.isPassed == true })
         val refused = Door(takes = false)
         val offer = PairOffer(link).also { it.run(refused) }

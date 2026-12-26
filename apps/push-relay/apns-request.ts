@@ -329,6 +329,10 @@ const ALERTS: Record<
     body: "Open Life to see what matched.",
     title: "Life alert",
   },
+  "hostMove.started": {
+    body: "Open Life to connect your new computer.",
+    title: "Moving your Life",
+  },
   "hostUpdate.available": {
     body: "Tap to see what's new and update your computer.",
     title: "Life update ready",
@@ -509,7 +513,10 @@ export const apnsRequestOf = (
           : {}),
         "mutable-content": 1,
         // An answer may have set or moved a reminder: the app is woken to take its rings (`ringing`).
-        ...(push.kind === "thread.answered" ? { "content-available": 1 } : {}),
+        // A host move started: wake the app in the background so it persists moving state even without a tap.
+        ...(push.kind === "thread.answered" || push.kind === "hostMove.started"
+          ? { "content-available": 1 }
+          : {}),
         ...(category ? { category } : {}),
         ...(thread ? { "thread-id": thread } : {}),
         ...(level ? { "interruption-level": level } : {}),
