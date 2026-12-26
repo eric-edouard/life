@@ -48,6 +48,7 @@ import type {
 import { takesOwnKeys } from "../bridges/app-keys";
 import { latestBridgeChecks } from "../bridges/bridge-check";
 import { isHomeserverInstalled } from "../bridges/bridges";
+import { readPairedApps } from "../connector/oauth-store";
 import { wantsSignIn } from "../health/networks-to-sign-in";
 import { safe } from "../health/safe-read";
 import { readFullDiskAccess } from "../platform/mac-access";
@@ -802,29 +803,40 @@ export const sourceIntegrationsOf = (
     holds?: string;
   } = () => ({}),
   sources: readonly Descriptor[] = SOURCES
-) =>
-  sources
-    .filter((d) => d.integration && !d.bridge && appHere(d))
-    .map((d) => ({ d, lines: linesFor(d) }))
-    // A retired source shows only while on or while it still holds something of his.
-    .filter(
-      ({ d, lines }) =>
-        d.retired !== true || reads.on.has(d.name) || lines.holds !== undefined
-    )
-    .map(({ d, lines }) =>
-      integrationOf({
-        ...lines,
-        ...(d.appearance ? { appearance: d.appearance } : {}),
-        facts: integrationFactsOf(d, reads),
-        group: d.kind === "voice" ? "voice" : "sources",
-        icon: d.name,
-        id: d.kind === "voice" ? "pendant" : `source:${d.name}`,
-        isHiddenInSetup: isHiddenInSetupOf(d, reads),
-        name: d.label,
-        source: d.name,
-        terms: d.integration as IntegrationTerms,
-      })
-    );
+) => {
+  const hasSatellite = readPairedApps().some((a) => a.isSatellite);
+  return (
+    sources
+      .filter(
+        (d) =>
+          d.integration &&
+          !d.bridge &&
+          (appHere(d) || (d.name === "photos" && hasSatellite))
+      )
+      .map((d) => ({ d, lines: linesFor(d) }))
+      // A retired source shows only while on or while it still holds something of his.
+      .filter(
+        ({ d, lines }) =>
+          d.retired !== true ||
+          reads.on.has(d.name) ||
+          lines.holds !== undefined
+      )
+      .map(({ d, lines }) =>
+        integrationOf({
+          ...lines,
+          ...(d.appearance ? { appearance: d.appearance } : {}),
+          facts: integrationFactsOf(d, reads),
+          group: d.kind === "voice" ? "voice" : "sources",
+          icon: d.name,
+          id: d.kind === "voice" ? "pendant" : `source:${d.name}`,
+          isHiddenInSetup: isHiddenInSetupOf(d, reads),
+          name: d.label,
+          source: d.name,
+          terms: d.integration as IntegrationTerms,
+        })
+      )
+  );
+};
 
 /**
  * Each messaging network as an integration, in NETWORKS order. `sources`: a test's in place of this host's.

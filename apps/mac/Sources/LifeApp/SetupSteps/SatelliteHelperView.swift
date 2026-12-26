@@ -135,7 +135,7 @@ struct SatelliteHelperView: View {
             st.tokenStatus == "reauth_required"
             ? "This Mac stopped reading your photos and screen. Pair again to resume."
             : st.paused
-                ? "Nothing is read or sent until you resume. Queued items stay safe."
+                ? "No photos or screen words are read or sent until you resume. Queued items stay safe (your main computer still sees that this Mac is paused)."
                 : "Sending photos and screen words in the background."
         return SetupPage(setup: setup, answer: nil, act: {}) {
             Part(at: 0) { Mark() }
@@ -144,17 +144,28 @@ struct SatelliteHelperView: View {
             Part(at: 3) {
                 Tile {
                     VStack(alignment: .leading, spacing: Brand.Spacing.m) {
+                        HStack(spacing: Brand.Spacing.s) {
+                            Image(systemName: "laptopcomputer")
+                            Image(systemName: "arrow.right")
+                                .foregroundStyle(st.paused ? Brand.muted : Brand.ok)
+                            Image(systemName: "macmini")
+                            Text("This Mac → \(hostLabel)")
+                                .font(Brand.sans(Brand.TextSize.line))
+                                .foregroundStyle(Brand.muted)
+                        }
                         collectorToggleRow(
                             title: "Photos",
                             detail: "\(st.syncedPhotosCount) synced",
                             isOn: st.collectors?.photos == true,
-                            target: "photos"
+                            target: "photos",
+                            settingsURL: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
                         )
                         collectorToggleRow(
                             title: "Remember the screen",
                             detail: st.screenSpoolCount > 0 ? "\(st.screenSpoolCount) waiting" : "Up to date",
                             isOn: st.collectors?.screenWords == true,
-                            target: "screen-words"
+                            target: "screen-words",
+                            settingsURL: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
                         )
                     }
                 }
@@ -195,7 +206,13 @@ struct SatelliteHelperView: View {
         }
     }
 
-    private func collectorToggleRow(title: String, detail: String, isOn: Bool, target: String) -> some View {
+    private func collectorToggleRow(
+        title: String,
+        detail: String,
+        isOn: Bool,
+        target: String,
+        settingsURL: String
+    ) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -206,6 +223,11 @@ struct SatelliteHelperView: View {
                     .foregroundStyle(Brand.muted)
             }
             Spacer()
+            if isOn, let url = URL(string: settingsURL) {
+                QuietChip(words: "Access") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
             Toggle(
                 title,
                 isOn: Binding(

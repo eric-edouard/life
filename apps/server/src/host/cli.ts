@@ -243,18 +243,10 @@ function buildPairCommand(slot: ExitSlot): Command {
         return 2;
       }
       if (opts.satellite === true) {
-        const origin = connectorOrigin();
-        if (origin === undefined || origin === "") {
-          process.stderr.write(
-            "bun life pair --satellite requires a configured connector origin\n"
-          );
-          return 2;
-        }
-        const satelliteProof = randomBytes(32).toString("base64url");
-        const code = pair(undefined, undefined, undefined, satelliteProof);
-        const link = `${origin.replace(/\/$/, "")}/satellite-pair#code=${encodeURIComponent(code)}&proof=${encodeURIComponent(satelliteProof)}`;
-        process.stdout.write(`${link}\n`);
-        return 0;
+        process.stderr.write(
+          "Printing satellite pairing secrets on the command line is disabled. Open Life's window -> Add a computer -> Copy a link.\n"
+        );
+        return 2;
       }
       if (opts.link !== true) {
         console.log(pair(agent));

@@ -46,13 +46,13 @@ import {
   revokePairedApp,
   updateOAuthState,
 } from "../connector/oauth-store";
-import type { Admitted } from "../http/auth";
-import { admittedPort, ownerTokens } from "../http/auth";
 import {
   disconnectSatelliteOnPrimary,
   readSatelliteStatus,
-  satelliteRoutes,
-} from "../http/satellite-routes";
+} from "../connector/satellite-status";
+import type { Admitted } from "../http/auth";
+import { admittedPort, ownerTokens } from "../http/auth";
+import { satelliteRoutes } from "../http/satellite-routes";
 import { reprocessDirtyPhotoDays } from "../night/backfill";
 import { clearProcessedNightlyDirtyPhotos } from "../night/nightly";
 import {
@@ -2663,7 +2663,13 @@ if (out !== "ok") throw new Error("expected ok");
     );
     let collectorUploadAttempted = false;
     let heartbeatReceived = false;
-    const pauseFetch: SatelliteFetch = (url: string) => {
+    const pauseFetch: SatelliteFetch = (input) => {
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url;
       if (url.endsWith("/auth/oauth2/token")) {
         // Flip paused=true while token refresh is in flight.
         const cfg = readSatelliteConfig(rPause);

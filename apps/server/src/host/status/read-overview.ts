@@ -55,13 +55,13 @@ import {
 } from "../bridges/bridge-check";
 import { connectorOrigin } from "../connector/connector-http";
 import { readConnectedApps, readPairedApps } from "../connector/oauth-store";
-import { readBackup } from "../health/backup-status";
-import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
-import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import {
   readSatelliteStatus,
   type StoredSatelliteStatus,
-} from "../http/satellite-routes";
+} from "../connector/satellite-status";
+import { readBackup } from "../health/backup-status";
+import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
+import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import {
   holdingCacheOf,
   type Integration,
@@ -641,7 +641,7 @@ export function satelliteOverviewOf({
     status = hhmm
       ? `Last seen at ${hhmm}. It catches up when it’s back online.`
       : "Paired. Waiting for its first check-in.";
-  } else {
+  } else if (st !== undefined) {
     const refIso = lastSynced ?? st.lastSeenAt;
     const mins = Math.max(
       0,

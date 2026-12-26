@@ -95,14 +95,15 @@ function launchctlDomain(): string | undefined {
   return uid === undefined ? undefined : `gui/${uid}`;
 }
 
-function runLaunchctl(args: string[]): void {
+function runLaunchctl(args: string[]): number {
   try {
-    Bun.spawnSync(["launchctl", ...args], {
+    const proc = Bun.spawnSync(["launchctl", ...args], {
       stderr: "ignore",
       stdout: "ignore",
     });
+    return proc.exitCode ?? 1;
   } catch {
-    // Best-effort outside macOS or sandboxed test environments.
+    return 1;
   }
 }
 
@@ -280,7 +281,13 @@ ${envBlock}  <key>RunAtLoad</key><true/>
   const domain = launchctlDomain();
   if (domain !== undefined) {
     runLaunchctl(["bootout", `${domain}/${LAUNCH_AGENT_LABEL}`]);
-    runLaunchctl(["bootstrap", domain, plistPath]);
+    const bootCode = runLaunchctl(["bootstrap", domain, plistPath]);
+    if (bootCode !== 0) {
+      err(
+        `Wrote ${plistPath}, but launchctl bootstrap failed (exit ${bootCode}). Retry with: launchctl bootstrap ${domain} ${plistPath}`
+      );
+      return 1;
+    }
   }
   out(`Installed and bootstrapped ${plistPath}`);
   return 0;
@@ -337,9 +344,14 @@ export async function runSatelliteCli(
         hostPlatform.keepsVoice === "launchd" &&
         root === SATELLITE_ROOT
       ) {
-        installLaunchAgent();
+        return installLaunchAgent();
       }
       return code;
+    }
+    case "heartbeat": {
+      const state = rest[0] === "sleeping" ? "sleeping" : "awake";
+      const res = await sendSatelliteHeartbeat(state, { root });
+      return res === "ok" ? 0 : 1;
     }
     case "run": {
       const ac = new AbortController();

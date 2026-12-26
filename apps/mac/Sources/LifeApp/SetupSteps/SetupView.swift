@@ -27,7 +27,9 @@ struct SetupView: View {
     }
 
     @ViewBuilder private var step: some View {
-        if setup.catalog == nil {
+        if setup.moveMode == .helper {
+            SatelliteHelperView(setup: setup)
+        } else if setup.catalog == nil {
             VStack(spacing: Brand.Spacing.m) {
                 if let failure = setup.supervisor.helperFailure {
                     Text(failure.reason).font(Brand.sans(Brand.TextSize.line))

@@ -104,6 +104,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         open(links)
         links = []
         let center = NSWorkspace.shared.notificationCenter
+        if Self.isSatelliteHelperOnly {
+            workspaceObservers = [
+                center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+                    Task { _ = await Helper.runSatellite(["satellite", "heartbeat", "sleeping"]) }
+                },
+                center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+                    Task { _ = await Helper.runSatellite(["satellite", "heartbeat", "awake"]) }
+                },
+            ]
+            return
+        }
         workspaceObservers = [
             center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -118,18 +129,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ]
         Task {
             if Bundle.main.bundleURL.path == Files.app.path { await Self.healUpdate() }
-            if !Self.isSatelliteHelperOnly {
-                await supervisor.start()
-            }
+            await supervisor.start()
         }
     }
 
-    /// True on a parked Mac that is already configured as a satellite helper, so cold launch stays isolated from primary state.
+    /// True on a parked Mac (`APP_MACHINE_DIR/move-parked.json`), so cold launch stays isolated from primary state & Supervisor.
     private static var isSatelliteHelperOnly: Bool {
         let fm = FileManager.default
+        let parkedMarker = Helper.support.appending(path: "move-parked.json").path
         let satConfig = Helper.support.appending(path: "satellite/config.json").path
-        let parkedMarker = Helper.state.appending(path: "move-parked.json").path
-        return fm.fileExists(atPath: satConfig) && fm.fileExists(atPath: parkedMarker)
+        return fm.fileExists(atPath: parkedMarker) || fm.fileExists(atPath: satConfig)
     }
 
     /// Life's window: setup's while it is open or holds a recovery key he has not saved, else the map's while it is open,

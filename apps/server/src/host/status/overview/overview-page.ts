@@ -28,7 +28,7 @@ import {
 } from "../../connector/connector-http";
 import { localKey } from "../../connector/local-key";
 import { pair } from "../../connector/oauth";
-import { disconnectSatelliteOnPrimary } from "../../http/satellite-routes";
+import { disconnectSatelliteOnPrimary } from "../../connector/satellite-status";
 import { hostPlatform } from "../../platform/host-platform";
 import type {
   HostPlatform,
@@ -302,7 +302,7 @@ export function overviewRoutes({
     // Generates a single-use 5-minute satellite pairing link for the owner to paste on their helper Mac.
     .post("/overview/satellite/pair-link", (c) => {
       const origin = connectorOrigin();
-      if (origin === undefined || origin === "") {
+      if (origin === undefined || !origin.startsWith("https://")) {
         return c.json({ error: "no_remote_origin" }, 409, HEADERS);
       }
       const proof = randomBytes(32).toString("base64url");

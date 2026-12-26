@@ -1,4 +1,6 @@
-import { hostname } from "node:os";
+import { accessSync, constants } from "node:fs";
+import { homedir, hostname } from "node:os";
+import { join } from "node:path";
 
 import { z } from "zod";
 
@@ -12,6 +14,7 @@ import {
   MAX_SATELLITE_PHOTO_REMOVALS,
   MAX_SATELLITE_PHOTO_UPSERTS,
 } from "../../sources/photos/satellite-photos";
+import { hostPlatform } from "../platform/host-platform";
 import {
   isScreenLookExcluded,
   screenWords,
@@ -203,7 +206,14 @@ export async function fetchSatelliteConfig(
     opts
   );
   if (res.state !== "ok") {
-    return { state: res.state === "disabled" ? "missing" : res.state };
+    return {
+      state:
+        res.state === "disabled"
+          ? "missing"
+          : res.state === "paused"
+            ? "transient"
+            : res.state,
+    };
   }
   if (!res.response.ok) {
     return { state: "transient" };
@@ -456,6 +466,18 @@ export async function syncPhotosPass(
   }
   if (!remote.config.photos.enabled) {
     return { removed: 0, state: "disabled", upserted: 0 };
+  }
+  // Re-check original pairing identity and pause BEFORE starting local description or library scan.
+  const preDescribeCheck = checkPairingIdentity(expected, root, "photos");
+  if (preDescribeCheck !== "ok") {
+    return {
+      removed: 0,
+      state:
+        preDescribeCheck === "disabled" || preDescribeCheck === "paused"
+          ? preDescribeCheck
+          : "reauth_required",
+      upserted: 0,
+    };
   }
   const today =
     (opts.now ?? clock)().toISOString().split("T")[0] ?? "2026-01-01";
@@ -740,6 +762,38 @@ export function keepSatelliteScreenLook(
   return true;
 }
 
+async function detectSatelliteMissingPermissions(collectors: {
+  photos: boolean;
+  screenWords: boolean;
+}): Promise<("full_disk_access" | "screen_recording")[]> {
+  const missing: ("full_disk_access" | "screen_recording")[] = [];
+  if (collectors.screenWords && hostPlatform.asksFullDiskAccess) {
+    try {
+      const access = await hostPlatform.screenAccess.read();
+      if (access.screen_recording !== "done") {
+        missing.push("screen_recording");
+      }
+    } catch {
+      // Best-effort probe; never fail heartbeat on probe error.
+    }
+  }
+  if (collectors.photos && hostPlatform.asksFullDiskAccess) {
+    const photosDb = join(
+      homedir(),
+      "Pictures",
+      "Photos Library.photoslibrary",
+      "database",
+      "Photos.sqlite"
+    );
+    try {
+      accessSync(photosDb, constants.R_OK);
+    } catch {
+      missing.push("full_disk_access");
+    }
+  }
+  return missing;
+}
+
 /**
  * Best-effort status heartbeat to the owner's primary Life host (`/satellite/heartbeat`).
  * Privacy: sends computer name, collector switches, paused/sleep state, and missing permission names every 5 min
@@ -761,12 +815,15 @@ export async function sendSatelliteHeartbeat(
     return "missing";
   }
   const rawName = (opts.name ?? hostname().replace(/\.local$/iu, "")).trim();
+  const missingPermissions =
+    opts.missingPermissions ??
+    (await detectSatelliteMissingPermissions(cfg.collectors));
   const payload = {
     collectors: {
       photos: cfg.collectors.photos,
       screenWords: cfg.collectors.screenWords,
     },
-    missingPermissions: opts.missingPermissions ?? [],
+    missingPermissions,
     name: rawName === "" ? "Mac" : rawName.slice(0, 80),
     paused: cfg.paused === true,
     state,

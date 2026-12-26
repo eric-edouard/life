@@ -900,7 +900,7 @@ async function read() {
   );
   isFollowing = true;
   overview = fresh;
-  if (!nodeOf(selected)) {
+  if (selected !== SATELLITE_ID && !nodeOf(selected)) {
     selected = undefined;
     importing = undefined;
   }
