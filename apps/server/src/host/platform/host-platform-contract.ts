@@ -254,7 +254,9 @@ export interface HostPlatform {
     hasHomeserver?: boolean;
     speechMode?: SpeechMode;
   }) => LifeCommand[];
-  /** Compiled Life helper executable (`life` on macOS, `life.exe` on Windows), also used via `BUN_BE_BUN=1` to run the bundled voice server. */
+  /** Bundled Bun runtime executable (`bun` on macOS, `bun.exe` on Windows) used for `send-guard-hook`, `voice-server`, and `LIFE_BUN`. */
+  bunExecutable: string;
+  /** Compiled Life helper executable (`life` on macOS, `life.exe` on Windows). */
   lifeExecutable: string;
   /** Whether his phone can unlock this computer (`mac-unlock`). */
   unlocksFromPhone: boolean;
