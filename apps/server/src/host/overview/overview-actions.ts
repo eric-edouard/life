@@ -1,23 +1,24 @@
-import { MIN } from "../../../core/clock";
-import { oneAtATime } from "../../../core/lock";
-import { settings } from "../../../core/settings";
-import { SOURCES } from "../../../memory/units/sources";
-import type { OverviewAction } from "../../../wire/overview";
-import type { SetupRunner } from "../../platform/children";
-import { openInBrowser } from "../../platform/children";
-import { WINDOWS_HOST } from "../../platform/host-platform-windows";
+import { MIN } from "../../core/clock";
+import { oneAtATime } from "../../core/lock";
+import { settings } from "../../core/settings";
+import { SOURCES } from "../../memory/units/sources";
+import type { OverviewAction } from "../../wire/overview";
+import type { SetupRunner } from "../platform/children";
+import { openInBrowser } from "../platform/children";
+import { hostPlatform } from "../platform/host-platform";
+import type { HostPlatform } from "../platform/host-platform-contract";
 import { runImport } from "./export-upload";
 
-// What a button of the computer overview does on Windows: the same setup commands and pages the tray and setup already
-// have. The host names the action; the page only passes it back.
+// What a button of the shared computer overview does on Mac or Windows: the same setup commands and pages the host
+// already has. The host names the action; the page only passes it back.
 
-/** The source an integration's id names, when Windows can turn it on: no Mac app. */
-const sourceHere = (integration: string) =>
+/** The source an integration's id names, when this computer can turn it on. */
+const sourceHere = (integration: string, allowMacOnly: boolean) =>
   SOURCES.find(
     (s) =>
       integration ===
         (s.bridge ? `network:${s.bridge.name}` : `source:${s.name}`) &&
-      s.macOnly !== true &&
+      (allowMacOnly || s.macOnly !== true) &&
       s.retired !== true
   )?.name;
 
@@ -25,12 +26,16 @@ const sourceHere = (integration: string) =>
 export interface Pressed {
   /** Done, and what an import could not read. */
   note?: string;
-  /** One of setup's pages (`WINDOWS_PAGES`). */
+  /** One of setup's pages supported by this host. */
   page?: string;
   why?: string;
 }
 
-const NOT_HERE: Pressed = { why: "Life can’t do this on Windows." };
+const notHereOf = (isMac: boolean): Pressed => ({
+  why: isMac
+    ? "Life can’t do this on this Mac."
+    : "Life can’t do this on Windows.",
+});
 /** How long a save may run: a hung one never holds up the next. */
 const SAVE_MS = MIN;
 /** An address, never a flag of the command it is given to. */
@@ -39,15 +44,19 @@ const GOOGLE_ACCOUNT = /^[^\s-]\S*@\S+$/u;
 export function overviewActions({
   onMutate,
   open = openInBrowser,
+  platform = hostPlatform,
   retry = () => Promise.resolve(false),
   run,
 }: {
   onMutate: (() => void) | undefined;
   open?: (url: string) => Promise<boolean>;
+  platform?: Pick<HostPlatform, "asksFullDiskAccess" | "setupPage">;
   /** Starts one of the supervisor's children again; false when it runs none of that name, or keeps it stopped. */
   retry?: (part: string) => Promise<boolean>;
   run: SetupRunner;
 }) {
+  const isMac = platform.asksFullDiskAccess;
+  const notHere = notHereOf(isMac);
   /** Each save writes the whole list of sources: the next one reads it only once this one is in. */
   const inTurn = oneAtATime();
 
@@ -84,9 +93,7 @@ export function overviewActions({
   ): Promise<Pressed> => {
     switch (does.kind) {
       case "page": {
-        return WINDOWS_HOST.setupPage(does.page)
-          ? { page: does.page }
-          : NOT_HERE;
+        return platform.setupPage(does.page) ? { page: does.page } : notHere;
       }
       // Setup's Messaging page connects each network and imports an exported WhatsApp chat.
       case "older_chats": {
@@ -109,9 +116,9 @@ export function overviewActions({
           : { why: "This isn’t an email address." };
       }
       case "turn_on": {
-        const name = sourceHere(does.integration);
+        const name = sourceHere(does.integration, isMac);
         if (name === undefined) {
-          return NOT_HERE;
+          return notHere;
         }
         return await inTurn(() =>
           setUp(
@@ -159,11 +166,11 @@ export function overviewActions({
       case "import":
       case "import_recordings":
       case "permission": {
-        // `activity` and `import` are the page's own. `permission` is macOS's. A browser gives no
-        // recordings' folder: the tray's Imports asks for it.
+        // `activity` and `import` are the page's own. On macOS, `permission` and `import_recordings` are handled
+        // natively by the Mac app window's `lifeHost` bridge; on Windows, the tray's Imports asks for recordings.
         break;
       }
     }
-    return NOT_HERE;
+    return notHere;
   };
 }

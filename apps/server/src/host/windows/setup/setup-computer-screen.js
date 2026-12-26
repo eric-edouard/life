@@ -201,7 +201,8 @@ export function createComputerScreen(ctx) {
       const said = /** @type {{ language?: string, ok?: boolean }} */ (
         json(out)
       );
-      S.screenUnread = said.ok === false ? (said.language ?? "") : "";
+      S.screenUnread =
+        said.ok === false ? said.language || "your language" : "";
     }
   }
 

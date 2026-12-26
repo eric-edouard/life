@@ -22,8 +22,7 @@ let package = Package(
         .executable(name: "life-unlock", targets: ["LifeUnlock"]),
     ],
     dependencies: [
-        .package(path: "../ios/LifeWire"),
-        .package(path: "../ios/LifeSettingsUI"),
+        .package(path: "../ios/LifeWire")
     ],
     targets: [
         .target(name: "MacRecovery", dependencies: ["LifeAppWire"], swiftSettings: kSettings),
@@ -35,8 +34,6 @@ let package = Package(
             name: "LifeApp",
             dependencies: [
                 "MacRecovery", "Sparkle", "LifeAppWire", "LifeAppCore", "UnlockRules",
-                .product(name: "LifeSettingsCore", package: "LifeSettingsUI"),
-                .product(name: "LifeSettingsUI", package: "LifeSettingsUI"),
             ],
             path: "Sources/LifeApp",
             swiftSettings: kSettings,
@@ -48,8 +45,6 @@ let package = Package(
             name: "HelperTests",
             dependencies: [
                 "LifeApp", "LifeAppWire", "MacRecovery", "Sparkle",
-                .product(name: "LifeSettingsCore", package: "LifeSettingsUI"),
-                .product(name: "LifeSettingsUI", package: "LifeSettingsUI"),
             ],
             path: "Tests/HelperTests",
             swiftSettings: kSettings),

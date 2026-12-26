@@ -1,20 +1,29 @@
+import { readFileSync } from "node:fs";
+
 import { Hono } from "hono";
 import { z } from "zod";
 
-import githubMark from "../../../../../../assets/marks/networks/github.svg" with { type: "file" };
-import gmailMark from "../../../../../../assets/marks/networks/gmail.svg" with { type: "file" };
-import imessageMark from "../../../../../../assets/marks/networks/imessage.svg" with { type: "file" };
-import instagramMark from "../../../../../../assets/marks/networks/instagram.png" with { type: "file" };
-import lineMark from "../../../../../../assets/marks/networks/line.png" with { type: "file" };
-import linkedinMark from "../../../../../../assets/marks/networks/linkedin.png" with { type: "file" };
-import messengerMark from "../../../../../../assets/marks/networks/messenger.png" with { type: "file" };
-import telegramMark from "../../../../../../assets/marks/networks/telegram.png" with { type: "file" };
-import { SECOND } from "../../../core/clock";
-import { OverviewAction } from "../../../wire/overview";
-import { isBackupKeyUnsaved } from "../../backups/backup";
-import { HEADERS, LOCAL_PORT, text } from "../../connector/connector-http";
-import { localKey } from "../../connector/local-key";
-import type { openInBrowser, SetupRunner } from "../../platform/children";
+import mark from "../../../../../assets/brand/life-l.svg" with { type: "file" };
+import dmSans from "../../../../../assets/fonts/DMSans.ttf" with { type: "file" };
+import githubMark from "../../../../../assets/marks/networks/github.svg" with { type: "file" };
+import gmailMark from "../../../../../assets/marks/networks/gmail.svg" with { type: "file" };
+import imessageMark from "../../../../../assets/marks/networks/imessage.svg" with { type: "file" };
+import instagramMark from "../../../../../assets/marks/networks/instagram.png" with { type: "file" };
+import lineMark from "../../../../../assets/marks/networks/line.png" with { type: "file" };
+import linkedinMark from "../../../../../assets/marks/networks/linkedin.png" with { type: "file" };
+import messengerMark from "../../../../../assets/marks/networks/messenger.png" with { type: "file" };
+import telegramMark from "../../../../../assets/marks/networks/telegram.png" with { type: "file" };
+import whatsappMark from "../../../../../assets/marks/networks/whatsapp.png" with { type: "file" };
+import claudeMark from "../../../../../assets/marks/providers/claude.svg" with { type: "file" };
+import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
+import { SECOND } from "../../core/clock";
+import { OverviewAction } from "../../wire/overview";
+import { isBackupKeyUnsaved } from "../backups/backup";
+import { HEADERS, LOCAL_PORT, text } from "../connector/connector-http";
+import { localKey } from "../connector/local-key";
+import type { openInBrowser, SetupRunner } from "../platform/children";
+import { hostPlatform } from "../platform/host-platform";
+import type { HostPlatform } from "../platform/host-platform-contract";
 import { exportUploads } from "./export-upload";
 import { overviewActions } from "./overview-actions";
 import activityJs from "./overview-activity.js" with { type: "file" };
@@ -25,16 +34,25 @@ import panelJs from "./overview-panel.js" with { type: "file" };
 import screenJs from "./overview-screen.js" with { type: "file" };
 import settingsJs from "./overview-settings.js" with { type: "file" };
 import overviewJs from "./overview.js" with { type: "file" };
+import pageClockJs from "./page-clock.js" with { type: "file" };
 
+import tokensCss from "../../../../../assets/brand/tokens.css" with { type: "file" };
 import overviewCss from "./overview.css" with { type: "file" };
 
-// Life's window on Windows (`docs/glossary.md`, "computer overview"): a page of the setup server's, on the same address,
-// behind the same local key, `Host` and origin checks. It reads the gateway's answer as it is and runs what its buttons
-// name (`overview-actions.ts`). Its words come from the host, and Activity shows what strangers wrote, on a page that can
-// run commands as the owner: so every word is drawn as text, and the policy below runs no script but these files.
+// Shared computer overview (`docs/glossary.md`, "computer overview") served inside both the Mac (`WKWebView` on
+// `LOCAL_PORT`) and Windows (`life-window.exe` WebView2 on the setup server) host apps, behind the local key, `Host`
+// and origin checks. It reads the host's answer as it is and runs what its buttons name (`overview-actions.ts`). Every
+// word is drawn as text, and the CSP below runs no script but these files.
 
 const JS = "text/javascript; charset=utf-8";
+const TOKENS = readFileSync(tokensCss, "utf-8").replace(/^@import .*$/mu, "");
+const MARK = readFileSync(mark, "utf-8").replace(
+  /fill="[^"]*"/u,
+  'fill="currentColor"'
+);
+
 const FILES: Record<string, { file: string; type: string }> = {
+  "/DMSans.ttf": { file: dmSans, type: "font/ttf" },
   "/overview": {
     file: pageHtml,
     type: "text/html; charset=utf-8",
@@ -47,6 +65,7 @@ const FILES: Record<string, { file: string; type: string }> = {
   "/overview-panel.js": { file: panelJs, type: JS },
   "/overview-screen.js": { file: screenJs, type: JS },
   "/overview-settings.js": { file: settingsJs, type: JS },
+  "/page-clock.js": { file: pageClockJs, type: JS },
   "/marks/networks/github.svg": { file: githubMark, type: "image/svg+xml" },
   "/marks/networks/gmail.svg": { file: gmailMark, type: "image/svg+xml" },
   "/marks/networks/imessage.svg": { file: imessageMark, type: "image/svg+xml" },
@@ -55,6 +74,14 @@ const FILES: Record<string, { file: string; type: string }> = {
   "/marks/networks/linkedin.png": { file: linkedinMark, type: "image/png" },
   "/marks/networks/messenger.png": { file: messengerMark, type: "image/png" },
   "/marks/networks/telegram.png": { file: telegramMark, type: "image/png" },
+  "/marks/networks/whatsapp.png": { file: whatsappMark, type: "image/png" },
+  "/marks/providers/claude.svg": { file: claudeMark, type: "image/svg+xml" },
+  "/marks/providers/openai.svg": { file: openaiMark, type: "image/svg+xml" },
+};
+
+const INLINE_FILES: Record<string, { body: string; type: string }> = {
+  "/life-l.svg": { body: MARK, type: "image/svg+xml" },
+  "/tokens.css": { body: TOKENS, type: "text/css; charset=utf-8" },
 };
 
 /** Only this server's own files, nothing inline, no other origin, no frame around it, and no word turned into markup. */
@@ -72,18 +99,22 @@ const POLICY = [
   "trusted-types 'none'",
 ].join("; ");
 
-/** One of the window's own files, or null. */
+const fileHeaders = (type: string) => ({
+  "content-security-policy": POLICY,
+  "content-type": type,
+  "referrer-policy": "no-referrer",
+  "x-content-type-options": "nosniff",
+});
+
+/** One of the overview's own files, or null. */
 export function overviewFileOf(pathname: string): Response | null {
+  const inline = INLINE_FILES[pathname];
+  if (inline) {
+    return new Response(inline.body, { headers: fileHeaders(inline.type) });
+  }
   const file = FILES[pathname];
   return file
-    ? new Response(Bun.file(file.file), {
-        headers: {
-          "content-security-policy": POLICY,
-          "content-type": file.type,
-          "referrer-policy": "no-referrer",
-          "x-content-type-options": "nosniff",
-        },
-      })
+    ? new Response(Bun.file(file.file), { headers: fileHeaders(file.type) })
     : null;
 }
 
@@ -99,10 +130,11 @@ const readGateway = (path: string, init?: RequestInit) => {
   });
 };
 
-/** What the window needs of this PC beyond setup's page: the supervisor gives `retry`, a test the rest. */
+/** What the window needs of this computer beyond its routes: the supervisor gives `retry`, a test the rest. */
 export interface OverviewPageHost {
   isKeyUnsaved?: () => boolean;
   open?: typeof openInBrowser;
+  platform?: Pick<HostPlatform, "asksFullDiskAccess" | "setupPage">;
   /** One of the gateway's local status reads or settings writes. */
   read?: (path: string, init?: RequestInit) => Promise<Response>;
   retry?: (part: string) => Promise<boolean>;
@@ -124,42 +156,69 @@ async function readBody(req: Request): Promise<unknown> {
   }
 }
 
-/** The window's routes. The setup server has checked the key and the `Host`; `isOwnPage` checks a POST's origin. */
+/** The overview's routes. The host server has checked the key and the `Host`; `isOwnPage` checks a POST's origin. */
 export function overviewRoutes({
   host: {
     isKeyUnsaved = isBackupKeyUnsaved,
     open,
+    platform = hostPlatform,
     read = readGateway,
     retry,
     uploads,
   } = {},
+  includeStatusRoutes = true,
   isOwnPage,
   onMutate,
   run,
 }: {
   host?: OverviewPageHost | undefined;
+  includeStatusRoutes?: boolean;
   isOwnPage: (req: Request) => boolean;
   onMutate: (() => void) | undefined;
   run: SetupRunner;
 }) {
   const press = overviewActions({
     onMutate,
+    platform,
     run,
     ...(open && { open }),
     ...(retry && { retry }),
   });
   const exports = exportUploads({ ...uploads, run });
   const app = new Hono();
-  for (const path of [
-    "/status/overview",
-    "/status/overview/activity",
-    "/status/overview/words",
-    "/status/settings",
-  ]) {
-    app.get(path, async (c) => {
+  if (includeStatusRoutes) {
+    for (const path of [
+      "/status/overview",
+      "/status/overview/activity",
+      "/status/overview/words",
+      "/status/settings",
+    ]) {
+      app.get(path, async (c) => {
+        try {
+          const answer = await read(`${path}${new URL(c.req.url).search}`);
+          // Always JSON, whatever came: never a page.
+          return new Response(await answer.text(), {
+            headers: { ...HEADERS, "content-type": "application/json" },
+            status: answer.status,
+          });
+        } catch {
+          return text("It may still be starting.", 503);
+        }
+      });
+    }
+    app.post("/status/settings", async (c) => {
+      if (!isOwnPage(c.req.raw)) {
+        return text("not our page", 403);
+      }
       try {
-        const answer = await read(`${path}${new URL(c.req.url).search}`);
-        // Always JSON, whatever came: never a page.
+        const answer = await read("/status/settings", {
+          body: await c.req.text(),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        });
+        if (answer.ok) {
+          onMutate?.();
+        }
         return new Response(await answer.text(), {
           headers: { ...HEADERS, "content-type": "application/json" },
           status: answer.status,
@@ -169,27 +228,6 @@ export function overviewRoutes({
       }
     });
   }
-  app.post("/status/settings", async (c) => {
-    if (!isOwnPage(c.req.raw)) {
-      return text("not our page", 403);
-    }
-    try {
-      const answer = await read("/status/settings", {
-        body: await c.req.text(),
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      });
-      if (answer.ok) {
-        onMutate?.();
-      }
-      return new Response(await answer.text(), {
-        headers: { ...HEADERS, "content-type": "application/json" },
-        status: answer.status,
-      });
-    } catch {
-      return text("It may still be starting.", 503);
-    }
-  });
   app
     // His backup's key was made and he hasn't said he saved it: the window gives way to setup's page, which shows it.
     .get("/overview/key-unsaved", (c) =>

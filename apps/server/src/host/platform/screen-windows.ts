@@ -118,13 +118,14 @@ export const writeClipboardOnWindows = async (
 
 /** A helper of apps/windows-screen beside `life.exe`; none in a checkout, nor in a package built off Windows. */
 export const helperBesideLife = (
-  name: "life-listen.exe" | "life-screen.exe"
+  name: "life-listen.exe" | "life-screen.exe" | "life-window.exe"
 ) => {
   const helper = join(dirname(process.execPath), name);
   return existsSync(helper) ? helper : undefined;
 };
 
 export const screenHelperOnWindows = () => helperBesideLife("life-screen.exe");
+export const windowHelperOnWindows = () => helperBesideLife("life-window.exe");
 
 /**
  * Lifts what a view ended with the whole service left down: stopping the service kills its helper with it, so nothing

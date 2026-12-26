@@ -12,10 +12,10 @@ import { SCREEN_CONTROL } from "./overview-screen.js";
 // One node opened, over the map's far side: how it is, what it holds, and the one thing he can do about it. And the
 // import of an assistant's export, which says what is in the file before anything is read.
 
-/** @typedef {import("../../../wire/overview").OverviewNode} OverviewNode */
-/** @typedef {Extract<import("../../../wire/overview").ImportPreview, { can: "import" }>} Found */
-/** @typedef {import("../../../wire/overview").OverviewControl} OverviewControl */
-/** @typedef {import("../../../wire/overview").OverviewAction} OverviewAction */
+/** @typedef {import("../../wire/overview").OverviewNode} OverviewNode */
+/** @typedef {Extract<import("../../wire/overview").ImportPreview, { can: "import" }>} Found */
+/** @typedef {import("../../wire/overview").OverviewControl} OverviewControl */
+/** @typedef {import("../../wire/overview").OverviewAction} OverviewAction */
 /** @typedef {OverviewControl["choices"][number]} Choice */
 /** What is under way on a node (`chosen`: shown as the choice until it is saved), why his last press did not work, and what a finished import could not read. @typedef {{ busy?: string, chosen?: { choice: string, control: string }, note?: string, problem?: string, canPressAgain?: boolean }} Work */
 /** Where one source's import is. @typedef {{ is: "choosing", why?: string } | { is: "looking" } | { is: "found" | "reading", file: string, id: string, found: Found }} ImportStage */

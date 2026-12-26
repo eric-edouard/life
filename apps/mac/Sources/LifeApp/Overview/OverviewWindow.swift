@@ -1,10 +1,261 @@
 import AppKit
+import Foundation
 import LifeAppCore
 import LifeAppWire
-import SwiftUI
+import LifeWire
 import UniformTypeIdentifiers
+import WebKit
+import os
 
-/// Life's window once it is set up: one at a time, reading only while it can be seen, and nothing of it left once closed.
+/// Optional first-run closing notice handed off from Mac setup (`?end=connected` or `?end=pairLater`).
+enum OverviewNotice: String, Equatable, Sendable {
+    case connected
+    case pairLater
+
+    static func ended(_ closing: Setup.ClosingState) -> Self {
+        closing == .connected ? .connected : .pairLater
+    }
+}
+
+/// Pure URL & origin guard for the shared web overview hosted inside `OverviewWindow`.
+enum OverviewWebPolicy {
+    /// Builds the loopback overview URL (`http://127.0.0.1:<port>/overview[?end=...]#[key]`).
+    static func overviewURL(status: Status, end: OverviewNotice? = nil) -> URL? {
+        guard var components = URLComponents(string: status.url) else { return nil }
+        components.path = "/overview"
+        components.queryItems = end.map { [URLQueryItem(name: "end", value: $0.rawValue)] }
+        components.fragment = status.key
+        return components.url
+    }
+
+    /// True only when `url` is an HTTP URL on the exact loopback host and port of `allowed`.
+    static func isLoopback(_ url: URL?, matching allowed: URL?) -> Bool {
+        guard let url, let allowed,
+            url.scheme?.lowercased() == "http",
+            let host = url.host?.lowercased(),
+            host == "127.0.0.1" || host == "localhost",
+            let allowedHost = allowed.host?.lowercased(),
+            allowedHost == "127.0.0.1" || allowedHost == "localhost",
+            url.port == allowed.port
+        else { return false }
+        return true
+    }
+
+    static func isExternalWeb(_ url: URL?) -> Bool {
+        guard let scheme = url?.scheme?.lowercased() else { return false }
+        return scheme == "https" || scheme == "http"
+    }
+}
+
+/// Native macOS actions triggered by the shared overview page's `lifeHost` script message bridge.
+@MainActor
+struct OverviewNativeActions {
+    var showSetup: @MainActor (String) -> Void
+    var openExternal: @MainActor (URL) -> Void
+    var runHelper: @MainActor ([String]) async -> Helper.CommandResult
+    var signIn: @MainActor (String, String, Bool, @escaping @MainActor () -> Void) -> Void
+    var chooseRecordings: @MainActor () async -> URL?
+    var importRecordings: @MainActor (URL) async -> Void
+    var retry: @MainActor (String, String?) async -> Void
+    var onSurface: @MainActor (String) -> Void
+
+    static func mac(supervisor: Supervisor) -> Self {
+        Self(
+            showSetup: { step in
+                SetupWindow.show(supervisor: supervisor, step: step)
+            },
+            openExternal: { url in
+                if url.scheme == "x-apple.systempreferences" {
+                    UserDefaults.standard.removeObject(forKey: Setup.returningFromSettings)
+                }
+                NSWorkspace.shared.open(url)
+            },
+            runHelper: { args in
+                await Helper.run(args)
+            },
+            signIn: { network, title, isDownloadingServer, done in
+                NetworkSignInWindow.show(
+                    network: network, title: title, isDownloadingServer: isDownloadingServer,
+                    supervisor: supervisor, onDone: done)
+            },
+            chooseRecordings: {
+                await OverviewWindow.choose(
+                    message: "Choose a folder made by Export recordings…",
+                    types: [.folder], canChooseFiles: false)
+            },
+            importRecordings: { folder in
+                await supervisor.perform(.voiceImport) {
+                    await Helper.run(["voice", "import", folder.path]).code
+                }
+            },
+            retry: { part, node in
+                await supervisor.retry(part)
+                if part == "chat-sync", let node,
+                    let bridge = supervisor.integrations.first(where: { $0.network == node })
+                {
+                    let setup = Setup(supervisor: supervisor, host: .mac(supervisor: supervisor))
+                    await setup.restartBridge(bridge)
+                }
+            },
+            onSurface: { surface in
+                OverviewWindow.recordSurface(surface)
+            })
+    }
+}
+
+/// Bridges the shared web overview inside `WKWebView` to Mac-native setup, permissions, sign-in, and supervisor actions.
+@MainActor
+final class OverviewWebBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    static let handlerName = "lifeHost"
+    private static let fullDiskAccessPane = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
+    private static let log = Logger(subsystem: "app.life.mac", category: "overview")
+
+    private let actions: OverviewNativeActions
+    private(set) var allowedOrigin: URL?
+    weak var webView: WKWebView?
+    private var waitTask: Task<Void, Never>?
+    private var actionTasks: [Task<Void, Never>] = []
+
+    init(actions: OverviewNativeActions, allowedOrigin: URL? = nil) {
+        self.actions = actions
+        self.allowedOrigin = allowedOrigin
+    }
+
+    func load(url: URL) {
+        allowedOrigin = url
+        webView?.load(URLRequest(url: url))
+    }
+
+    func waitForStatusAndLoad(supervisor: Supervisor, end: OverviewNotice?) {
+        waitTask?.cancel()
+        if let status = supervisor.info?.status, let url = OverviewWebPolicy.overviewURL(status: status, end: end) {
+            load(url: url)
+            return
+        }
+        waitTask = Task { @MainActor [weak self, weak supervisor] in
+            while !Task.isCancelled {
+                if let status = supervisor?.info?.status,
+                    let url = OverviewWebPolicy.overviewURL(status: status, end: end)
+                {
+                    self?.load(url: url)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+    }
+
+    func setSeen(_ isSeen: Bool) {
+        let flag = isSeen ? "true" : "false"
+        webView?.evaluateJavaScript(
+            "window.dispatchEvent(new CustomEvent('life:seen', { detail: \(flag) }));",
+            completionHandler: nil)
+    }
+
+    func refresh() {
+        webView?.evaluateJavaScript("window.dispatchEvent(new Event('life:refresh'));", completionHandler: nil)
+    }
+
+    func stop() {
+        waitTask?.cancel()
+        waitTask = nil
+        for task in actionTasks { task.cancel() }
+        actionTasks = []
+        webView?.stopLoading()
+        webView?.navigationDelegate = nil
+        webView?.uiDelegate = nil
+        webView?.configuration.userContentController.removeAllScriptMessageHandlers()
+        webView = nil
+    }
+
+    func handleMessage(_ body: [String: Any]) {
+        guard let kind = body["kind"] as? String else { return }
+        switch kind {
+        case "show_setup":
+            if let step = body["step"] as? String, !step.isEmpty {
+                actions.showSetup(step)
+            }
+        case "permission":
+            guard let permission = body["permission"] as? String else { return }
+            if permission == "full_disk_access", let pane = Self.fullDiskAccessPane {
+                actions.openExternal(pane)
+            } else if permission == "screen_recording" {
+                let task = Task { @MainActor [weak self] in
+                    _ = await self?.actions.runHelper(["computer-screen", "ask", "screen_recording"])
+                    self?.refresh()
+                }
+                actionTasks.append(task)
+            }
+        case "sign_in":
+            guard let network = body["network"] as? String, !network.isEmpty else { return }
+            let title = (body["title"] as? String) ?? network
+            let isDownloadingServer = (body["isDownloadingServer"] as? Bool) ?? false
+            actions.signIn(network, title, isDownloadingServer) { [weak self] in
+                self?.refresh()
+            }
+        case "import_recordings":
+            let task = Task { @MainActor [weak self] in
+                guard let self, let folder = await self.actions.chooseRecordings() else { return }
+                await self.actions.importRecordings(folder)
+                self.refresh()
+            }
+            actionTasks.append(task)
+        case "retry":
+            guard let part = body["part"] as? String, !part.isEmpty else { return }
+            let node = body["node"] as? String
+            let task = Task { @MainActor [weak self] in
+                await self?.actions.retry(part, node)
+                self?.refresh()
+            }
+            actionTasks.append(task)
+        case "surface":
+            if let surface = body["surface"] as? String,
+                surface == "other" || surface == "activity" || surface == "settings"
+            {
+                actions.onSurface(surface)
+            }
+        default:
+            Self.log.debug("Ignoring unknown overview bridge message")
+        }
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame,
+            OverviewWebPolicy.isLoopback(message.frameInfo.request.url, matching: allowedOrigin),
+            let body = message.body as? [String: Any]
+        else { return }
+        handleMessage(body)
+    }
+
+    func webView(
+        _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
+    ) {
+        let url = navigationAction.request.url
+        if OverviewWebPolicy.isLoopback(url, matching: allowedOrigin) {
+            decisionHandler(.allow)
+            return
+        }
+        if let url, OverviewWebPolicy.isExternalWeb(url) {
+            actions.openExternal(url)
+        }
+        decisionHandler(.cancel)
+    }
+
+    func webView(
+        _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if let url = navigationAction.request.url, OverviewWebPolicy.isExternalWeb(url) {
+            actions.openExternal(url)
+        }
+        return nil
+    }
+}
+
+/// Life's window once it is set up: one native macOS app window hosting the shared `/overview` web page in a
+/// `WKWebView`, polling only while visible and releasing WebKit completely when closed.
 @MainActor
 enum OverviewWindow {
     private static let size = NSSize(width: 1100, height: 818)
@@ -13,10 +264,12 @@ enum OverviewWindow {
     private static let frameName = "Overview"
 
     private(set) static var window: NSWindow?
-    private(set) static var model: OverviewModel?
-    private static let imports = OverviewImports()
+    private(set) static var webView: WKWebView?
+    private(set) static var bridge: OverviewWebBridge?
+    private(set) static var currentSurface: String?
+    private(set) static var lastEndNotice: OverviewNotice?
     private static var observers: [any NSObjectProtocol] = []
-    internal static var hostOf: @MainActor (Supervisor) -> OverviewHost = { .mac(supervisor: $0) }
+    internal static var actionsOf: @MainActor (Supervisor) -> OverviewNativeActions = { .mac(supervisor: $0) }
     internal static var activate: @MainActor () -> Void = {
         NSApp.unhide(nil)
         NSApp.activate()
@@ -34,14 +287,14 @@ enum OverviewWindow {
 
     static func show(supervisor: Supervisor) {
         guard !focus() else { return }
-        show(model: model(supervisor: supervisor), in: NSWindow.life(size, resizable: true))
+        show(supervisor: supervisor, in: NSWindow.life(size, resizable: true), end: nil)
         window?.setFrameAutosaveName(frameName)
     }
 
-    /// Setup's last page: the map opens out of it in the window setup was in, grown around where it stood.
+    /// Setup's last page: the shared overview opens out of it in the window setup was in, grown around where it stood.
     static func take(_ setupWindow: NSWindow, supervisor: Supervisor, end: OverviewNotice) {
         setupWindow.styleMask.insert(.resizable)
-        show(model: model(supervisor: supervisor, end: end), in: setupWindow)
+        show(supervisor: supervisor, in: setupWindow, end: end)
         let old = setupWindow.frame
         let grown = NSRect(
             x: old.midX - size.width / 2, y: old.midY - size.height / 2, width: size.width, height: size.height)
@@ -50,17 +303,20 @@ enum OverviewWindow {
         setupWindow.setFrameAutosaveName(frameName)
     }
 
-    private static func model(supervisor: Supervisor, end: OverviewNotice? = nil) -> OverviewModel {
-        OverviewModel(
-            supervisor: supervisor, host: hostOf(supervisor),
-            setup: Setup(supervisor: supervisor, host: .mac(supervisor: supervisor)), imports: imports, end: end)
-    }
+    internal static func show(supervisor: Supervisor, in window: NSWindow, end: OverviewNotice?) {
+        let actions = actionsOf(supervisor)
+        let bridge = OverviewWebBridge(actions: actions)
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.userContentController.add(bridge, name: OverviewWebBridge.handlerName)
 
-    internal static func show(model: OverviewModel, in window: NSWindow) {
-        let content = NSHostingView(rootView: OverviewView(model: model))
-        // The window decides its size, whatever a panel holds.
-        content.sizingOptions = []
-        window.contentView = content
+        let webView = WKWebView(frame: window.contentRect(forFrameRect: window.frame), configuration: configuration)
+        webView.setValue(false, forKey: "drawsBackground")
+        webView.navigationDelegate = bridge
+        webView.uiDelegate = bridge
+        bridge.webView = webView
+
+        window.contentView = webView
         window.contentMinSize = smallest
         window.contentMaxSize = largest
         if !window.isVisible {
@@ -68,7 +324,11 @@ enum OverviewWindow {
             window.setFrame(fitting(window.frame, on: window.screen), display: false)
         }
         self.window = window
-        self.model = model
+        self.webView = webView
+        self.bridge = bridge
+        self.currentSurface = "other"
+        self.lastEndNotice = end
+
         let center = NotificationCenter.default
         observers = [
             center.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
@@ -81,28 +341,38 @@ enum OverviewWindow {
         ]
         focus()
         seen(true)
+        bridge.waitForStatusAndLoad(supervisor: supervisor, end: end)
+    }
+
+    internal static func recordSurface(_ surface: String) {
+        currentSurface = surface
+        if window?.occlusionState.contains(.visible) == true {
+            UsageReporter.shared.enterSurface(surface)
+        }
     }
 
     /// Read while it can be seen: never behind other windows, in the Dock, on another desktop or a locked screen.
     internal static func seen(_ isSeen: Bool) {
+        bridge?.setSeen(isSeen)
         if isSeen {
-            model?.start()
-            if let surface = model?.mode.telemetrySurface { UsageReporter.shared.enterSurface(surface) }
+            if let surface = currentSurface { UsageReporter.shared.enterSurface(surface) }
         } else {
-            model?.stop()
             UsageReporter.shared.leaveCurrentSurface()
         }
     }
 
-    /// Closed, it lets go of its views and its reads. The content goes once the window has finished closing.
+    /// Closed, it tears down `WKWebView` completely so WebKit drops its WebContent process and uses zero idle RAM.
     private static func letGo() {
-        model?.stop()
+        bridge?.stop()
         UsageReporter.shared.leaveCurrentSurface()
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
         let closed = window
         window = nil
-        model = nil
+        webView = nil
+        bridge = nil
+        currentSurface = nil
+        lastEndNotice = nil
         Task { closed?.contentView = nil }
     }
 

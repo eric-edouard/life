@@ -34,6 +34,8 @@ import {
 } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
 import { integrationsNow } from "../integrations/integrations";
+import { overviewFileOf, overviewRoutes } from "../overview/overview-page";
+import type { OverviewPageHost } from "../overview/overview-page";
 import type { SetupRunner } from "../platform/children";
 import {
   openInBrowser,
@@ -41,6 +43,7 @@ import {
   runHelper,
   setupPageUrlOf,
 } from "../platform/children";
+import { WINDOWS_HOST } from "../platform/host-platform-windows";
 import { hasPhoneLink } from "../platform/phone-link";
 import { isValidBcp47Tag } from "../platform/screen-windows";
 import { hasSpeechBundle, isSpeechModel } from "../platform/speech-windows";
@@ -49,8 +52,6 @@ import { parseSetupLanguages } from "../setup/setup-languages";
 import type { SetupReporter } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer, setupCatalogOf } from "../status/app-answer";
-import { overviewFileOf, overviewRoutes } from "./overview/overview-page";
-import type { OverviewPageHost } from "./overview/overview-page";
 import pageClockJs from "./page-clock.js" with { type: "file" };
 import type { NetworkSignInHost } from "./setup-network-sign-in";
 import {
@@ -700,7 +701,7 @@ export function serveSetup(
   // The port the system chose, known once the listener has it: every request comes after that.
   let port = 0;
   const overview = overviewRoutes({
-    host: overviewHost,
+    host: { platform: WINDOWS_HOST, ...overviewHost },
     isOwnPage: (req) => isOwnOrigin(req.headers.get("origin"), port),
     onMutate,
     run,

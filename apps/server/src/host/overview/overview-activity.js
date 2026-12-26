@@ -11,9 +11,9 @@ import {
 // Activity: what this PC did, newest first, in the host's words. A line opens to the conversation behind it, and to the
 // log's own line under that. Its words are other people's too: all of it is text.
 
-/** @typedef {import("../../../wire/overview").ActivityWords} ActivityWords */
-/** @typedef {import("../../../wire/overview").ActivityPage} ActivityPage */
-/** @typedef {import("../../../wire/overview").ActivityText} ActivityText */
+/** @typedef {import("../../wire/overview").ActivityWords} ActivityWords */
+/** @typedef {import("../../wire/overview").ActivityPage} ActivityPage */
+/** @typedef {import("../../wire/overview").ActivityText} ActivityText */
 
 /** Each layer as he sees it, and as it is asked for. */
 const LAYERS = /** @type {const} */ ([

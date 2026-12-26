@@ -3,8 +3,8 @@ import { h, iconOf, keyed, svg } from "./overview-draw.js";
 // The map: what comes in on the left, this PC in the middle, what Life does with it on the right. Every word and state is
 // the host's; the lines only say the same thing again (whole, stopped short, dotted), so a screen reader skips them.
 
-/** @typedef {import("../../../wire/overview").Overview} Overview */
-/** @typedef {import("../../../wire/overview").OverviewNode} OverviewNode */
+/** @typedef {import("../../wire/overview").Overview} Overview */
+/** @typedef {import("../../wire/overview").OverviewNode} OverviewNode */
 /** @typedef {{ node: OverviewNode, isSource: boolean }} Placed */
 
 /** How long one arrival takes, in and on to Memory; how much of that is the way in. */

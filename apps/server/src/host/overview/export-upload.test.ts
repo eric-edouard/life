@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { SetupRunner } from "../../platform/children";
+import type { SetupRunner } from "../platform/children";
 import { exportUploads, runImport } from "./export-upload";
 
 // How an import's end is told, and that no copy of an export outlives its use: left waiting, left by a stop, or refused

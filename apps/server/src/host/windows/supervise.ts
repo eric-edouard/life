@@ -43,7 +43,10 @@ import {
 } from "../platform/computer-handoffs";
 import { supervisorJob } from "../platform/job-object";
 import { liftNeverSleep } from "../platform/never-sleep";
-import { letGoOfScreenOnWindows } from "../platform/screen-windows";
+import {
+  letGoOfScreenOnWindows,
+  windowHelperOnWindows,
+} from "../platform/screen-windows";
 import { speechToRecheck } from "../platform/speech-windows";
 import { readEmbedderModelStatus } from "../processes/embedder-model";
 import { readVoiceFingerprint } from "../processes/voice";
@@ -331,13 +334,84 @@ export function startupSetupOpenerOf(deps: {
   };
 }
 
+/** Exit code `life-window.exe` returns when Microsoft Edge WebView2 Runtime is unavailable. */
+const NO_WEBVIEW2_EXIT = 2;
+/** How long `openLifeWindow` waits to detect an immediate WebView2-unavailable exit before returning true. */
+const WINDOW_STARTUP_CHECK_MS = 1200;
+
+/**
+ * Opens Life's shared `/overview` page inside the native Windows WebView2 host window (`life-window.exe`), passing
+ * the loopback URL over stdin so the local key never appears in command lines. Falls back to `openInBrowser` for
+ * setup URLs, dev checkouts without `life-window.exe`, or machines lacking the WebView2 Runtime (exit code 2).
+ */
+export async function openLifeWindow(
+  url: string,
+  deps: {
+    fallback?: (url: string) => Promise<boolean>;
+    helper?: () => string | undefined;
+    spawn?: (
+      helper: string,
+      url: string
+    ) => Promise<"exited_ok" | "no_webview2" | "running">;
+  } = {}
+): Promise<boolean> {
+  const fallback = deps.fallback ?? openInBrowser;
+  let isOverview = false;
+  try {
+    isOverview = new URL(url).pathname === "/overview";
+  } catch {
+    return await fallback(url);
+  }
+  if (!isOverview) {
+    return await fallback(url);
+  }
+  const helper = (deps.helper ?? windowHelperOnWindows)();
+  if (helper === undefined) {
+    return await fallback(url);
+  }
+  const launch =
+    deps.spawn ??
+    (async (
+      exe: string,
+      targetUrl: string
+    ): Promise<"exited_ok" | "no_webview2" | "running"> => {
+      try {
+        const child = Bun.spawn([exe], {
+          stderr: "ignore",
+          stdin: "pipe",
+          stdout: "ignore",
+          windowsHide: true,
+        });
+        child.stdin.write(`${targetUrl}\n`);
+        await child.stdin.end();
+        const outcome = await Promise.race([
+          child.exited.then((code) =>
+            code === NO_WEBVIEW2_EXIT
+              ? ("no_webview2" as const)
+              : ("exited_ok" as const)
+          ),
+          Bun.sleep(WINDOW_STARTUP_CHECK_MS).then(() => "running" as const),
+        ]);
+        if (outcome === "running") {
+          child.unref();
+        }
+        return outcome;
+      } catch {
+        return "no_webview2";
+      }
+    });
+  const outcome = await launch(helper, url);
+  return outcome === "no_webview2" ? await fallback(url) : true;
+}
+
 /**
  * Checks whether an existing supervisor's setup server answers (`file`, probed without its key fragment); if live,
- * opens it in the browser without starting a second supervisor. Returns `"takeover"` when no live server answers.
+ * opens it in Life's native host window (or browser for setup) without starting a second supervisor. Returns
+ * `"takeover"` when no live server answers.
  */
 export async function activateExistingSupervisor({
   file = SETUP_PAGE_FILE,
-  open = openInBrowser,
+  open = openLifeWindow,
   reachPage = (url: string) =>
     fetch(url, { signal: AbortSignal.timeout(1000) }),
   urlOf = lifeUrlOf,
@@ -932,7 +1006,7 @@ export async function superviseCommand(): Promise<number> {
       } else {
         initialSetup.markOpenedManually();
         void (click === "open-life"
-          ? openInBrowser(lifeUrlOf(page.url))
+          ? openLifeWindow(lifeUrlOf(page.url))
           : page.open(trayStepOf(click)));
       }
     },

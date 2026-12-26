@@ -258,7 +258,7 @@ jobs:
           $install = Start-Process -FilePath $setup[0].FullName -ArgumentList '--silent' -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Setup failed ($($install.ExitCode))" }
           $current = Join-Path $env:LOCALAPPDATA 'LifeApp/current'
-          foreach ($file in @('life-listen.exe', 'life-screen.exe', 'resources/synapse/synapse-source.tar.gz', 'resources/synapse/RUST-LICENSES', 'resources/synapse/matrix_synapse-*.whl')) {
+          foreach ($file in @('life-listen.exe', 'life-screen.exe', 'life-window.exe', 'tray.ico', 'resources/synapse/synapse-source.tar.gz', 'resources/synapse/RUST-LICENSES', 'resources/synapse/matrix_synapse-*.whl')) {
             if (!(Test-Path (Join-Path $current $file))) { throw "Missing $file" }
           }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -285,7 +285,7 @@ jobs:
           $env:PATH = "$env:LOCALAPPDATA\LifeApp\current\tools\bin;$env:PATH"
           if (!(Get-Command restic -ErrorAction SilentlyContinue)) { throw 'No packaged restic' }
           Set-Location apps/server
-          bun test src/core/chrome.test.ts src/host/windows src/host/platform/children.test.ts src/host/platform/job-object.test.ts src/host/platform/power-windows.test.ts src/host/platform/resource-windows.test.ts src/host/platform/speech-windows.test.ts src/core/lock.test.ts src/memory/matters/matter-index-covered.test.ts src/host/backups/backup-round-trip.test.ts src/host/backups/restore.test.ts
+          bun test src/core/chrome.test.ts src/host/overview src/host/windows src/host/platform/children.test.ts src/host/platform/job-object.test.ts src/host/platform/power-windows.test.ts src/host/platform/resource-windows.test.ts src/host/platform/speech-windows.test.ts src/core/lock.test.ts src/memory/matters/matter-index-covered.test.ts src/host/backups/backup-round-trip.test.ts src/host/backups/restore.test.ts
           if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed' }
           bun test src/memory/matters/matter-index.test.ts -t 'matter-index-rebuild-while-held|matter-index-recovers'
           if ($LASTEXITCODE -ne 0) { throw 'The matter index was not rebuilt' }

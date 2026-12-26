@@ -1,5 +1,5 @@
-/* Life's window on Windows (overview.js): the Mac's window as a page, on the brand's tokens and its own font, in the
-   system's light or dark. Measures are the Mac's (OverviewLayout.swift). No borders: a surface stands out by its fill. */
+/* Shared computer overview (overview.js) shown inside the Mac and Windows host apps, on the brand's tokens and its own
+   font, in the system's light or dark. No borders: a surface stands out by its fill. */
 @font-face {
   font-family: "DM Sans";
   font-style: normal;
@@ -37,13 +37,18 @@ ul {
 }
 
 body {
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   font-size: var(--text-line);
   font-weight: 450;
   line-height: 1.4;
   color: var(--fg);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
+}
+
+.mac-window #page {
+  padding-top: 28px;
 }
 
 h1,
