@@ -6,7 +6,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { allowlistEnv } from "../../core/proc";
 import { settings } from "../../core/settings";
-import { indexScreenWordRowsInBackground } from "../../memory/search/screen-words-index";
+import { indexScreenWordRowsInBackground } from "../../memory/search/index-writer";
 import type {
   ScreenLook,
   ScreenWordRow,
