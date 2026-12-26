@@ -156,6 +156,7 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
         private set
 
     private var network: String? = null
+    private var preferredFlow: String? = null
     /** The pairing this sign-in began under: credentials never cross to another computer. */
     private var originPairingId: String? = null
     /** The page it goes on for: the last one opened. */
@@ -167,6 +168,7 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
         val goesOn = this.network == network && phase != Phase.Idle
         if (!goesOn) forget()
         this.visit = visit
+        this.preferredFlow = flow
         if (goesOn) return
         this.network = network
         start(flow)
@@ -200,7 +202,7 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
     }
 
     /** His tap on Try again. */
-    fun tryAgain() = if ((phase as? Phase.Failed)?.wait == null) start() else cameBack()
+    fun tryAgain() = if ((phase as? Phase.Failed)?.wait == null) start(preferredFlow) else cameBack()
 
     /** He came back to the app, from the messenger maybe: a wait that broke meanwhile goes on. */
     fun cameBack() {
