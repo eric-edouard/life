@@ -410,7 +410,8 @@ private struct HeyLifeStages: View {
                     if status == .off {
                         openNotificationSettings()
                     } else {
-                        Task { await onboarding.permissions.ask(.notifications) }
+                        // Hey Life only needs notifications ("Life is listening…"), never Focus.
+                        Task { await onboarding.permissions.ask(.notifications, pick: 1) }
                     }
                 }
                 .accessibilityIdentifier(AID.heyLifeNotifications)

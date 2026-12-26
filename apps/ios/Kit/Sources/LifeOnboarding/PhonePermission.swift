@@ -2,7 +2,7 @@ import LifeWire
 
 /// One thing iOS lets Life do on this iPhone, as Settings' Permissions lists it: what he gets from it, then its name.
 public enum PhonePermission: String, CaseIterable, Sendable {
-    case notifications, microphone, location, bluetooth, camera, health, focus
+    case notifications, microphone, location, bluetooth, camera, health, focus, alarms
 
     public var name: String {
         switch self {
@@ -13,6 +13,7 @@ public enum PhonePermission: String, CaseIterable, Sendable {
         case .camera: "Camera"
         case .health: "Health"
         case .focus: "Focus"
+        case .alarms: "Alarms"
         }
     }
 
@@ -25,6 +26,7 @@ public enum PhonePermission: String, CaseIterable, Sendable {
         case .camera: "Scan a code, send a photo"
         case .health: "How you slept and moved"
         case .focus: "Quiet while you focus"
+        case .alarms: "Alarm reminders ring on time"
         }
     }
 

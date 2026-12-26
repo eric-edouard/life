@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings.phone
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
@@ -136,9 +137,14 @@ private fun DrawScope.handset(brand: Brand) {
 private enum class PhonePermission(val title: String, val why: String, val names: List<String>) {
     Nearby("Nearby devices", "Finds your pendant and gets its recordings", listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)),
     Notifications("Notifications", "Tells you when Life has answered", listOf(Manifest.permission.POST_NOTIFICATIONS)),
+    Microphone("Microphone", "Lets you speak to Life in the app", listOf(Manifest.permission.RECORD_AUDIO)),
+    Alarms("Alarms", "Rings your alarm reminders on time", emptyList()),
     Location("Location", "Notes where you were, for your days and conversations", listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION));
 
-    fun isAllowed(context: Context) = names.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+    fun isAllowed(context: Context) = when (this) {
+        Alarms -> (context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.canScheduleExactAlarms() == true
+        else -> names.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+    }
 
     fun state(context: Context) = when {
         !isAllowed(context) -> "Off"
@@ -218,7 +224,7 @@ internal fun PermissionsContent(app: App) {
         allowed = PhonePermission.asked(state).filter { it.isAllowed(context) }
         // The service takes location up at once.
         if (PhonePermission.Location in allowed) SyncService.start(context)
-        val permission = PhonePermission.entries.firstOrNull { it.names.first() in answers } ?: return@rememberLauncherForActivityResult
+        val permission = PhonePermission.entries.firstOrNull { it.names.firstOrNull() in answers } ?: return@rememberLauncherForActivityResult
         // Refused twice, Android asks no more and answers no by itself: only its settings can allow it.
         val isForGood = app.store.refusals.isForGood(permission.names.last(), permission in allowed, explains(permission))
         if (isForGood && !wasExplained) openSettings()
@@ -243,7 +249,11 @@ internal fun PermissionsContent(app: App) {
                 } else {
                     PlainRow(permission.title, "${permission.state(context)}\n${permission.why}", trailing = {
                         RowButton(if (isAllowed) "Change" else "Allow", permission.title) {
-                            if (isAllowed) {
+                            if (permission == PhonePermission.Alarms) {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri())
+                                )
+                            } else if (isAllowed) {
                                 openSettings()
                             } else {
                                 wasExplained = explains(permission)
