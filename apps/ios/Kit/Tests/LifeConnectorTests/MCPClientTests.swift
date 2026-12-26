@@ -497,7 +497,7 @@ private func header(_ seen: Seen, _ name: String) -> String? {
         #expect(request.json as? [String: String] == ["action": "update", "offerId": id])
         return Reply(status: 401)
     }
-    guard case .status(let status, _) = try await mcp.hostUpdate(for: target, decision: nil) else {
+    guard case .status(let status, _, _) = try await mcp.hostUpdate(for: target, decision: nil) else {
         Issue.record("missing offer")
         return
     }
@@ -515,13 +515,28 @@ private func header(_ seen: Seen, _ name: String) -> String? {
                 status: code, headers: ["Life-Protocol": "2-3", "Life-Pilot-Build": "20261218.1422"],
                 chunks: code == 200 ? [Data(#"{"phase":"future"}"#.utf8)] : [])
         }
-        guard case .inactive(let phone) = try await mcp.hostUpdate(for: target, decision: nil) else {
+        guard case .inactive(let phone, _) = try await mcp.hostUpdate(for: target, decision: nil) else {
             Issue.record("missing phone version fit")
             return
         }
         #expect(phone?.advice == .updatePhone)
         #expect(phone?.pilotBuild == "20261218.1422")
     }
+}
+
+@Test func hostUpdateParsesHostMovingHeaderWhenParked() async throws {
+    let host = newHost()
+    let target = PairingTarget(origin: testURL("https://\(host)"), clientID: "client-1")
+    let mcp = client(host: host) { _ in
+        Reply(
+            status: 204,
+            headers: ["Life-Protocol": "1-1", "Life-Host-Moving": "2026-12-26T12:00:00.000Z"])
+    }
+    guard case .inactive(_, let hostMovingSince) = try await mcp.hostUpdate(for: target, decision: nil) else {
+        Issue.record("expected inactive response with moving header")
+        return
+    }
+    #expect(hostMovingSince == "2026-12-26T12:00:00.000Z")
 }
 
 @Test func artifactPreviewVerifiesWrapperDigestAndRejectsTampering() async throws {

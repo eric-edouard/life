@@ -73,6 +73,9 @@ public final class HostUpdates {
     public private(set) var lastCheckConfirmed = false
     public private(set) var manualCheckState: ManualCheckState = .idle
     public private(set) var revision = 0
+    /// Notified whenever the paired computer responds to `GET /host-update` with its `Life-Host-Moving` header
+    /// (non-nil while parked, nil when verified active). Never called on network outages.
+    @ObservationIgnored public var onHostMovingStatus: (@MainActor (PairedLife, String?) -> Void)?
 
     public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
@@ -346,11 +349,13 @@ public final class HostUpdates {
         let reply = await send(nil, to: life.target, via: exchange)
         guard !Task.isCancelled, began == revision, pairing == life else { return 60 }
         switch reply {
-        case .status(_, let check), .inactive(let check): phone = check
+        case .status(_, let check, let hostMovingSince), .inactive(let check, let hostMovingSince):
+            phone = check
+            onHostMovingStatus?(life, hostMovingSince)
         default: phone = nil
         }
         switch reply {
-        case .status(let fresh, _):
+        case .status(let fresh, _, _):
             lastContactAt = now
             lostSince = nil
             notice = nil

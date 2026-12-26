@@ -19,23 +19,33 @@ import com.ericedouard.life.toasts.Toasts
 
 /** What the app says over any page: Life out of reach and back, and how his ask goes while he looks elsewhere. */
 @Composable
-fun News(thread: ThreadModel, pages: TabbedPages, toasts: Toasts) {
-    ConnectionNews(thread, toasts)
+fun News(
+    thread: ThreadModel,
+    pages: TabbedPages,
+    toasts: Toasts,
+    isMoving: Boolean = false,
+    openPairing: () -> Unit = {},
+) {
+    ConnectionNews(thread, toasts, isMoving, openPairing)
     AskNews(thread, pages, toasts)
 }
 
 @Composable
-private fun ConnectionNews(thread: ThreadModel, toasts: Toasts) {
+private fun ConnectionNews(thread: ThreadModel, toasts: Toasts, isMoving: Boolean, openPairing: () -> Unit) {
     val context = LocalContext.current
     val answers = thread.answers
     val since = thread.outOfReachSince
     val isOffline = thread.isOffline
     val queued by answers.queued.collectAsStateWithLifecycle()
     val caughtUp by answers.caughtUp.collectAsStateWithLifecycle()
-    LaunchedEffect(since, isOffline, queued.size, caughtUp) {
+    LaunchedEffect(since, isOffline, queued.size, caughtUp, isMoving) {
+        if (isMoving) {
+            toasts.withdraw(CONNECTION)
+            return@LaunchedEffect
+        }
         // The hour today, the day before that.
         val words = since?.let { DateUtils.formatDateTime(context, it, if (DateUtils.isToday(it)) DateUtils.FORMAT_SHOW_TIME else WEEKDAY) }
-        toasts.tellConnection(words, isOffline, queued.size, caughtUp, isSending = !answers.isOutOfReach.value)
+        toasts.tellConnection(words, isOffline, queued.size, caughtUp, isSending = !answers.isOutOfReach.value, openPairing = openPairing)
         // Said, or of an earlier time back.
         if (caughtUp != null) answers.saidCaughtUp()
     }
@@ -45,6 +55,7 @@ private fun ConnectionNews(thread: ThreadModel, toasts: Toasts) {
  * answers kept for later; `caughtUp`: what became of them; `isSending`: they leave now, which a refusal of Life's never starts. */
 internal fun Toasts.tellConnection(
     since: String?, isOffline: Boolean = false, waiting: Int = 0, caughtUp: AnswerQueue.Catchup? = null, isSending: Boolean = true,
+    openPairing: (() -> Unit)? = null,
 ) = when {
     since != null -> stand(
         Toast(
@@ -55,6 +66,7 @@ internal fun Toasts.tellConnection(
                 else "${counted(waiting, "answer waits", "answers wait")} for your computer. If anything changed, Life shows it again before closing it.",
                 "Nothing is lost.",
             ).joinToString("\n"),
+            action = if (!isOffline && openPairing != null) Toast.Action("I see a code", openPairing) else null,
             tone = Toast.Tone.Problem,
         ),
         CONNECTION,

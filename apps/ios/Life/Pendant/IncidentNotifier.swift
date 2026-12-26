@@ -357,7 +357,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
                     }
                 case .appointment, .exactAlert:
                     cardArrived?()
-                case nil, .hostUpdate, .pendant, .removed:
+                case nil, .hostUpdate, .hostMove, .pendant, .removed:
                     break
                 }
             }

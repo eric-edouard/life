@@ -38,6 +38,7 @@ struct RootView: View {
     @Environment(ThreadRequests.self) private var cards
     @Environment(MessagingStore.self) private var messaging
     @Environment(HostUpdates.self) private var hostUpdates
+    @Environment(HostMoveState.self) private var hostMove
     @Environment(PartyBook.self) private var parties
     @Environment(Toasts.self) private var toasts
     @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
@@ -742,7 +743,16 @@ struct RootView: View {
         return VStack(spacing: Metrics.Spacing.zero) {
             if !isTypingSecret { AgentWorkPillSlot(under: page?.what, isAsking: isAsking) }
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
-            if hasComposer { askField }
+            if hasComposer {
+                if hostMove.isMoving && page == nil {
+                    HostMovePausedBar(
+                        onConnect: { openHostMoveScanner(autoScan: true) },
+                        onManualCode: { openHostMoveScanner(autoScan: false) }
+                    )
+                } else {
+                    askField
+                }
+            }
             CompactTabsSlot(layer: page?.id.uuidString ?? AppTab.life.rawValue)
         }
         // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur higher above the composer.
@@ -1313,6 +1323,13 @@ struct RootView: View {
 
     private func refreshItems() { Task { await life.refreshItems() } }
 
+    /// Opens the pairing scanner directly (zero Settings hunt, zero unpairing) when moving to a new computer.
+    private func openHostMoveScanner(autoScan: Bool) {
+        dismissKeyboard()
+        life.autoStartPairingScanner = autoScan
+        door.open(.settings(.phone(.pair)), zoom: .system)
+    }
+
     private func handleNotificationRoute(_ route: NotificationRoute) {
         dismissKeyboard()
         switch route {
@@ -1351,6 +1368,11 @@ struct RootView: View {
             door.replace(with: .pendant)
         case .hostUpdate:
             door.replace(with: .settingsPage(.updates))
+        case .hostMove:
+            if let paired = life.pairedLife {
+                hostMove.markMoving(for: paired.target)
+            }
+            openHostMoveScanner(autoScan: true)
         case let .thread(pushId, entryId, origin, client):
             let trustedEntryId: Int? =
                 PairingStamp(life: origin, client: client).isMismatched(life.pairedLife) ? nil : entryId

@@ -4657,6 +4657,17 @@
                     "properties": {
                       "kind": {
                         "type": "string",
+                        "enum": ["hostMove.started"]
+                      }
+                    },
+                    "required": ["kind"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
                         "enum": ["notifications.test"]
                       }
                     },

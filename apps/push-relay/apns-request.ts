@@ -329,6 +329,10 @@ const ALERTS: Record<
     body: "Open Life to see what matched.",
     title: "Life alert",
   },
+  "hostMove.started": {
+    body: "Open Life to connect your new computer.",
+    title: "Moving your Life",
+  },
   "hostUpdate.available": {
     body: "Tap to see what's new and update your computer.",
     title: "Life update ready",

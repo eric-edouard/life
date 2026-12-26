@@ -7,6 +7,7 @@ import { z } from "zod";
 import { MIN, realTime, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { readParkedState } from "../backups/move-lease";
 import { HEADERS, text } from "../connector/connector-http";
 import { isPhoneClient, readOAuthState } from "../connector/oauth-store";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
@@ -167,12 +168,17 @@ const local = {
   dir: DIR,
   enabled: () => isUpdateChecksAllowed(),
   now: realTime,
+  parked: () => readParkedState(),
   pilot: pilotBuild,
   paired: (client: string) => isPhoneClient(readOAuthState(), client),
 };
 
+type HostUpdateHost = Omit<typeof local, "parked"> & {
+  parked?: typeof local.parked;
+};
+
 /** A decision is a receipt only. Installation and verified recovery belong to the desktop updater. */
-export function hostUpdateRoutes(host = local): Hono<Admitted> {
+export function hostUpdateRoutes(host: HostUpdateHost = local): Hono<Admitted> {
   const path = "/host-update";
   return new Hono<Admitted>().on(
     ["GET", "POST"],
@@ -196,6 +202,10 @@ export function hostUpdateRoutes(host = local): Hono<Admitted> {
         }
         const headers = new Headers(HEADERS);
         headers.set("Life-Protocol", "1-1");
+        const parked = (host.parked ?? local.parked)();
+        if (parked !== undefined) {
+          headers.set("Life-Host-Moving", parked.parkedAt);
+        }
         if (!host.enabled()) {
           return post
             ? text("unavailable", 403)

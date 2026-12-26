@@ -122,6 +122,8 @@ class SystemStandIns(
     private fun linkFor(push: Push, credentials: LifeCredentials?): String = when (push.kind) {
         // C116: open Updates directly inside Settings.
         PushKind.COMPUTER_UPDATE -> "life://open?screen=settings/computer/updates"
+        // C3: deep-link host-move push directly into the pairing scanner (zero Settings hunt).
+        PushKind.HOST_MOVING -> "life://open?screen=pair-new-computer"
         // C115: open thread stamped with the issuing pairing for the matched alert.
         PushKind.EXACT_ALERT -> if (credentials != null && push.pushId != null) {
             "life://open?screen=thread&pushId=${Uri.encode(push.pushId)}&life=${Uri.encode(credentials.endpoint.origin)}&client=${Uri.encode(credentials.endpoint.clientId)}"

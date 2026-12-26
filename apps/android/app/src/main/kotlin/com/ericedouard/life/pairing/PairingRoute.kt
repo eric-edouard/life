@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -17,6 +18,12 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 fun PairingRoute(store: PairingStore, model: PairingModel, offer: (String, Boolean) -> Boolean, close: () -> Unit) {
     val status by store.status.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
+    LaunchedEffect(model.autoScanNext, activity) {
+        if (model.autoScanNext && model.offer == null && activity != null) {
+            model.autoScanNext = false
+            scan(activity, model, offer)
+        }
+    }
     PairingSheet(status, model, scan = { activity?.let { scan(it, model, offer) } }, paired = { model.dismiss(); close() })
 }
 

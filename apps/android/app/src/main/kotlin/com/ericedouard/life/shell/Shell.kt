@@ -137,7 +137,13 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
                 )
             }
         }
-        News(app.thread, app.pages, app.toasts)
+        News(
+            app.thread,
+            app.pages,
+            app.toasts,
+            isMoving = app.hostMove.isMoving,
+            openPairing = { app.openHostMoveScanner(autoScan = false) },
+        )
         SettingsQuestion(app)
         PhoneNotes(
             pairingStore = app.store.pairing,
