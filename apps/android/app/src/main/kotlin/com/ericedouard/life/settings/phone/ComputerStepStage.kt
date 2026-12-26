@@ -16,7 +16,7 @@ internal object ComputerStepWords {
         "pair" to Words("Claude or ChatGPT can use your memory.", "Use the code it shows in your app"),
         "reach" to Words("Life answers when you are away from home.", "Choose your web address"),
         "computer_screen" to Words("See your computer here, and use it.", "Allow Life when your computer asks"),
-        "unlock" to Words("Unlock your Mac from here.", "Allow Life in Login Items and Accessibility"),
+        "unlock" to Words("Unlock your computer from here.", "Allow Life in Login Items and Accessibility"),
         "power" to Words("Life keeps working with the lid closed.", "Enter your computer’s password"),
         "backup" to Words("Your memory survives a broken computer.", "Choose where the copy goes"),
         "permission:full_disk_access" to Words("Life reads your messages, notes and mail.", "Turn on Life under Full Disk Access"),
