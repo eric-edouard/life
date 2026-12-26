@@ -3,6 +3,7 @@ import { reportToDeveloper } from "../../core/developer-reporting";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { isMoveInProgress } from "../backups/move-lease";
 import { runningImport } from "../integrations/unfinished-imports";
 import type { Child } from "../platform/children";
 import {
@@ -38,6 +39,8 @@ export interface SupervisorMachine {
   applyOpenAtLogin?: (on: boolean) => boolean | void;
   /** Effective launch fingerprints by child name (e.g. `"voice run server"`): a change restarts that child. */
   fingerprints?: () => Promise<Partial<Record<string, string>>>;
+  /** Whether a live move-preparing or move-restoring gate suppresses supervised helpers (defaults to `isMoveInProgress`). */
+  isMoveSuppressed?: () => boolean;
   /** Lifts any button or key a view of the screen left down (`letGoOfScreenOnWindows`); never throws. */
   letGoOfScreen: () => void;
   /** The tray's menu: the integrations now (`trayMenuOf`). */
@@ -107,6 +110,8 @@ export function supervisorOf(machine: SupervisorMachine) {
   const startedAts = new Map<string, number>();
   /** Children kept stopped while a task needs what they hold (`whileStopped`). */
   const held = new Set<string>();
+  /** All supervised children held stopped during a move prepare/restore (`whileAllStopped`). */
+  let holdAll = false;
   /** Why Life's own state can't be read, in the Mac's words. */
   let appFailure: string | undefined;
   let toldAppFailure: string | undefined;
@@ -253,8 +258,12 @@ export function supervisorOf(machine: SupervisorMachine) {
     }
     applyLogin(next.openAtLogin !== false);
     answer = next;
+    const moveSuppressed =
+      holdAll ||
+      answer.moveParked === true ||
+      (machine.isMoveSuppressed?.() ?? isMoveInProgress());
     wanted = new Map(
-      (answer.started ? answer.supervised : [])
+      (answer.started && !moveSuppressed ? answer.supervised : [])
         .filter((args) => !held.has(nameOf(args)))
         .map((args) => [nameOf(args), args])
     );
@@ -317,7 +326,13 @@ export function supervisorOf(machine: SupervisorMachine) {
 
   /** The nightly's due run: one that still runs is left to finish (its own lock would refuse a second). */
   function nightlyNow() {
-    if (isQuitting || !answer.started || nightly !== null) {
+    if (
+      isQuitting ||
+      !answer.started ||
+      answer.moveParked === true ||
+      (machine.isMoveSuppressed?.() ?? isMoveInProgress()) ||
+      nightly !== null
+    ) {
       return;
     }
     const child = machine.start("memory nightly", ["memory", "nightly"]);
@@ -436,6 +451,32 @@ export function supervisorOf(machine: SupervisorMachine) {
     }
   }
 
+  /** Runs `task` with every supervised child stopped and kept stopped until `task` finishes, then reconciles. */
+  async function whileAllStopped<T>(task: () => Promise<T>): Promise<T> {
+    holdAll = true;
+    try {
+      const running = [...children.entries()];
+      wanted = new Map();
+      const waits: Promise<unknown>[] = [];
+      for (const [name, child] of running) {
+        stopNamed(name, child);
+        children.delete(name);
+        childFingerprints.delete(name);
+        crashes.delete(name);
+        waits.push(Promise.race([child.exited, machine.wait(STOP_WAIT_MS)]));
+      }
+      if (waits.length > 0) {
+        await Promise.all(waits);
+      }
+      return await task();
+    } finally {
+      holdAll = false;
+      void reconcile().catch((error: unknown) => {
+        log("run.error", { ...errorOf(error), step: "supervisor" });
+      });
+    }
+  }
+
   /** The supervisor's minute: the set again, the nightly on its interval, and the tray's rows. */
   async function minute(): Promise<SupervisorAnswer> {
     minutes += 1;
@@ -526,6 +567,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     reconcile,
     retry,
     stop,
+    whileAllStopped,
     whileStopped,
   };
 }

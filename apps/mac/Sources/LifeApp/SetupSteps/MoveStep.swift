@@ -30,7 +30,7 @@ struct MoveStep: View {
     private var effectiveMode: MoveMode {
         if setup.moveMode == .arrive { return .arrive }
         if setup.supervisor.info?.moveParked == true { return .resting }
-        if let explicit = setup.moveMode { return explicit }
+        if let explicit = setup.moveMode, explicit != .resting { return explicit }
         return setup.supervisor.info?.started == true ? .leave : .arrive
     }
 

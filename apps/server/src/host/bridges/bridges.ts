@@ -63,7 +63,7 @@ const {
   SERVER,
 } = matrixService;
 
-const { keepRunning } = hostPlatform.launchd;
+const { keepRunning, stopRunning } = hostPlatform.launchd;
 
 // `bun life bridge [status]|add|link|remove [network]` (docs/use/bridges.md): the one way to set up and remove a bridge;
 // linked by it or by the Mac app's local sign-in (`host/bridges/network-sign-in.ts`), both through the network's `loginFlow`. A network is added when its folder holds its config (`MACHINE_DIR/bridges/<network>`). The homeserver and each
@@ -337,6 +337,11 @@ export async function restartBridges(signal?: AbortSignal): Promise<void> {
   }
   await keepRunning("bridges", BRIDGES, BRIDGES_JOB, signal);
   await untilHomeserverAnswers(signal);
+}
+
+/** Stops the macOS bridges launchd job (`com.ericedouard.life.bridges`); no-op on Windows where the supervisor stops it. */
+export async function stopBridges(): Promise<void> {
+  await stopRunning("bridges");
 }
 
 /**

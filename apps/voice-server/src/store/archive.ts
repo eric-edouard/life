@@ -134,10 +134,21 @@ export function knownOwnerTables(): ReadonlySet<string> {
   return cachedOwnerTables;
 }
 
+/** Tables populated automatically by a fresh voice-server startup before any owner data arrives. */
+export const STARTUP_BOOTSTRAP_TABLES = new Set([
+  "backup_files",
+  "change_log",
+  "events",
+  "processing_switches",
+]);
+
 /** An import or export refused because its place already holds something: trying again can't work. */
 export class OccupiedError extends Error {}
 
-export function assertEmptyArchive(file: string) {
+export function assertEmptyArchive(
+  file: string,
+  options: { replaceBootstrap?: boolean } = {}
+) {
   if (!existsSync(file)) {
     return;
   }
@@ -167,6 +178,24 @@ export function assertEmptyArchive(file: string) {
     const occupied: string[] = [];
     for (const name of tables) {
       if (isMetadataTable(name)) {
+        continue;
+      }
+      if (
+        options.replaceBootstrap === true &&
+        STARTUP_BOOTSTRAP_TABLES.has(name)
+      ) {
+        if (name === "backup_files") {
+          // Daily archive snapshots (`kind = 'archive'`) are startup bootstrap; packs/source_db are real owner data.
+          if (
+            db
+              .query(
+                "select 1 from \"backup_files\" where kind != 'archive' limit 1"
+              )
+              .get() !== null
+          ) {
+            occupied.push(name);
+          }
+        }
         continue;
       }
       const quoted = name.replaceAll('"', '""');

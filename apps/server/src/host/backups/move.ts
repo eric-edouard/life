@@ -5,15 +5,27 @@ import { basename, join, resolve } from "node:path";
 import type { MacRequest, RelayAnswer } from "@life/web-relay/wire";
 import { z } from "zod";
 
-import { clock, HOUR } from "../../core/clock";
+import { clock, HOUR, SECOND } from "../../core/clock";
 import { readJson } from "../../core/files";
+import { IS_COMPILED_HELPER } from "../../core/helper-environment";
+import { held } from "../../core/lock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import { TEST } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { RESTIC_COMPLETE_TAG } from "../../core/restic";
 import { expand, settings } from "../../core/settings";
+import { LOCK as MEMORY_LOCK } from "../../memory/store/memory-lock";
+import {
+  HOMESERVER_YAML,
+  restartBridges,
+  stopBridges,
+} from "../bridges/bridges";
 import { readBackupTarget } from "../platform/backup-target";
+import { hostPlatform } from "../platform/host-platform";
 import type { VoicePaths } from "../processes/voice";
-import { stopVoiceServer, voicePathsHere } from "../processes/voice";
+import { VOICE_CHILDREN, voicePathsHere, voiceStart } from "../processes/voice";
 import { runVoiceRecordings } from "../processes/voice-recordings-export";
 import { isSetUp } from "../setup/init";
 import {
@@ -31,6 +43,7 @@ import {
 } from "./move-handoff";
 import type { ActiveHostLease, LeasePlatform, ParkedState } from "./move-lease";
 import {
+  clearMoveGate,
   clearParkedState,
   currentLeasePlatform,
   isLeaseOwnedElsewhere,
@@ -39,6 +52,7 @@ import {
   readOrCreateHostId,
   readParkedState,
   writeActiveHostLease,
+  writeMoveGate,
   writeParkedState,
 } from "./move-lease";
 import type { Install, restore } from "./restore";
@@ -131,15 +145,23 @@ export interface MoveDeps {
   isBackupReady?: typeof isBackupReady;
   isSetUp?: () => boolean;
   machineDir?: string;
+  memoryLockPath?: string;
+  memoryLockWaitMs?: number;
   platform?: LeasePlatform;
   readBackupTarget?: typeof readBackupTarget;
+  restartHelpers?: () => Promise<void>;
   resticBin?: string;
   restore?: typeof restore;
+  sleep?: (ms: number) => Promise<void>;
   startVoiceAfterRestore?: boolean;
   stateDir?: string;
+  stopHelpers?: () => Promise<void>;
   stopVoice?: () => Promise<void>;
   voiceExport?: (stagingDir: string) => Promise<void>;
-  voiceImport?: (stagedDir: string) => Promise<void>;
+  voiceImport?: (
+    stagedDir: string,
+    opts?: { replaceBootstrap?: boolean }
+  ) => Promise<void>;
   voicePaths?: VoicePaths;
   voiceStart?: () => Promise<void>;
 }
@@ -408,10 +430,115 @@ async function verifyPreparePreconditions(
   return { password: target.password, repository };
 }
 
+/** macOS launchd jobs stopped during move prepare/restore (`com.ericedouard.life.<job>`). */
+export const MAC_MOVE_STOP_JOBS = [
+  "bridges",
+  ...VOICE_CHILDREN.map((c) => `voice-${c}`),
+  "ota",
+] as const;
+
+const MEMORY_LOCK_WAIT_MS = 60 * SECOND;
+const MEMORY_LOCK_BACKOFF_INITIAL_MS = 250;
+const MEMORY_LOCK_BACKOFF_MAX_MS = 2 * SECOND;
+
+/** Stops all macOS launchd writers (`bridges`, every voice child, and `ota`) so zero writes land during snapshot/swap. */
+export async function stopMacLaunchdWriters(
+  stopJob: (job: string) => Promise<void> = hostPlatform.launchd.stopRunning
+): Promise<void> {
+  const errors: unknown[] = [];
+  for (const job of MAC_MOVE_STOP_JOBS) {
+    try {
+      await (job === "bridges" && stopJob === hostPlatform.launchd.stopRunning
+        ? stopBridges()
+        : stopJob(job));
+    } catch (error) {
+      errors.push(error);
+      log("run.error", { ...errorOf(error), job, step: "move.quiesce-job" });
+    }
+  }
+  if (errors.length > 0) {
+    throw new MoveError(
+      "backup_failed",
+      `Failed to stop background Life services before moving: ${errors
+        .map((e) => (e instanceof Error ? e.message : String(e)))
+        .join("; ")}`
+    );
+  }
+}
+
+/** Quiesces every Life/Voice/bridge writer before snapshot or swap (Windows stops supervised children via the move gate). */
+export async function quiesceHostWriters(deps: MoveDeps = {}): Promise<void> {
+  if (deps.stopHelpers) {
+    await deps.stopHelpers();
+    if (deps.stopVoice) {
+      await deps.stopVoice();
+    }
+    return;
+  }
+  if (deps.stopVoice) {
+    await deps.stopVoice();
+    return;
+  }
+  if (TEST || hostPlatform.keepsVoice !== "launchd") {
+    return;
+  }
+  await stopMacLaunchdWriters();
+}
+
+export async function restartHostWritersBestEffort(
+  deps: MoveDeps,
+  voicePaths: VoicePaths
+): Promise<void> {
+  try {
+    if (deps.restartHelpers) {
+      await deps.restartHelpers();
+      return;
+    }
+    if (TEST) {
+      return;
+    }
+    if (hostPlatform.keepsVoice === "launchd") {
+      if (IS_COMPILED_HELPER) {
+        await (deps.voiceStart ? deps.voiceStart() : voiceStart(voicePaths));
+      }
+      if (existsSync(HOMESERVER_YAML)) {
+        await restartBridges();
+      }
+    }
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "move.restart-helpers" });
+  }
+}
+
+/** Waits with bounded backoff for `memory.lock` to clear before snapshotting, failing cleanly on timeout. */
+export async function waitForMemoryLockFree(
+  lockPath = MEMORY_LOCK,
+  maxWaitMs = MEMORY_LOCK_WAIT_MS,
+  sleep: (ms: number) => Promise<void> = (ms) => Bun.sleep(ms)
+): Promise<void> {
+  if (held(lockPath) === null) {
+    return;
+  }
+  const deadline = performance.now() + maxWaitMs;
+  let delayMs = MEMORY_LOCK_BACKOFF_INITIAL_MS;
+  while (held(lockPath) !== null) {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) {
+      throw new MoveError(
+        "backup_failed",
+        "Another Life process is still updating memory (memory.lock is held). Wait a moment and try again."
+      );
+    }
+    await sleep(Math.min(delayMs, remaining));
+    delayMs = Math.min(delayMs * 2, MEMORY_LOCK_BACKOFF_MAX_MS);
+  }
+}
+
 /**
  * Parks this computer for migration: verifies backup readiness, ensures no other computer is active,
- * runs immediate verified Life (+ Voice when present) snapshots, stops Voice, and writes both `active-host.json`
- * (`state: "parked"`) and local `MACHINE_DIR/move-parked.json`.
+ * writes the crash-safe preparing gate, stops all Life/Voice/bridge writers, waits cleanly if `memory.lock` is held,
+ * runs immediate verified Life (+ Voice when present) snapshots, and writes both local `move-parked.json` and
+ * `active-host.json` (`state: "parked"`). If snapshotting fails before commit, restarts helpers and leaves host active.
  */
 export async function prepareMove(
   deps: MoveDeps = {}
@@ -419,94 +546,114 @@ export async function prepareMove(
   const machineDir = deps.machineDir ?? MACHINE_DIR;
   const hostId = readOrCreateHostId(machineDir);
   const platform = deps.platform ?? currentLeasePlatform();
+  const voicePaths = deps.voicePaths ?? voicePathsHere();
   const { password, repository } = await verifyPreparePreconditions(
     hostId,
     deps
   );
-  const lifeResult = await (deps.backup ?? backup)();
-  if (
-    lifeResult.state !== "ok" ||
-    lifeResult.snapshotId === undefined ||
-    lifeResult.snapshotId.length === 0
-  ) {
-    throw new MoveError(
-      "backup_failed",
-      lifeResult.state === "failed"
-        ? (lifeResult.error ?? "Life backup failed before move.")
-        : "Life backup is turned off."
+
+  writeMoveGate("preparing", machineDir);
+  let committed = false;
+  try {
+    await quiesceHostWriters(deps);
+    await waitForMemoryLockFree(
+      deps.memoryLockPath ?? MEMORY_LOCK,
+      deps.memoryLockWaitMs ?? MEMORY_LOCK_WAIT_MS,
+      deps.sleep
     );
-  }
-  const resticBin = deps.resticBin ?? resolveResticBinary();
-  const resticEnv = {
-    ...process.env,
-    RESTIC_PASSWORD: password,
-    RESTIC_REPOSITORY: repository,
-  };
-  const voiceSnapshotId = await snapshotVoiceIntoRepo(
-    resticBin,
-    resticEnv,
-    deps
-  );
-  const handoff = collectMoveHandoff({
-    ...(deps.stateDir !== undefined ? { stateDir: deps.stateDir } : {}),
-  });
-  if (handoff !== null) {
-    try {
-      await snapshotMoveHandoff({
-        env: resticEnv,
-        payload: handoff,
-        resticBin,
-        runExec: deps.exec ?? exec,
-      });
-    } catch (error) {
+    const lifeResult = await (deps.backup ?? backup)();
+    if (
+      lifeResult.state !== "ok" ||
+      lifeResult.snapshotId === undefined ||
+      lifeResult.snapshotId.length === 0
+    ) {
       throw new MoveError(
         "backup_failed",
-        error instanceof Error
-          ? error.message
-          : "Failed to save encrypted move handoff snapshot."
+        lifeResult.state === "failed"
+          ? (lifeResult.error ?? "Life backup failed before move.")
+          : "Life backup is turned off."
       );
     }
-  }
-  await (deps.stopVoice ? deps.stopVoice() : stopVoiceServer());
-  const parkedAt = clock().toISOString();
-  const voiceField =
-    voiceSnapshotId !== null && voiceSnapshotId.length > 0
-      ? { voiceSnapshotId }
-      : {};
-  // Write local parked marker FIRST so a failed cloud lease write never leaves the remote lease parked while this host stays active.
-  writeParkedState(
-    {
+    const resticBin = deps.resticBin ?? resolveResticBinary();
+    const resticEnv = {
+      ...process.env,
+      RESTIC_PASSWORD: password,
+      RESTIC_REPOSITORY: repository,
+    };
+    const voiceSnapshotId = await snapshotVoiceIntoRepo(
+      resticBin,
+      resticEnv,
+      deps
+    );
+    const handoff = collectMoveHandoff({
+      ...(deps.stateDir !== undefined ? { stateDir: deps.stateDir } : {}),
+    });
+    if (handoff !== null) {
+      try {
+        await snapshotMoveHandoff({
+          env: resticEnv,
+          payload: handoff,
+          resticBin,
+          runExec: deps.exec ?? exec,
+        });
+      } catch (error) {
+        throw new MoveError(
+          "backup_failed",
+          error instanceof Error
+            ? error.message
+            : "Failed to save encrypted move handoff snapshot."
+        );
+      }
+    }
+    const parkedAt = clock().toISOString();
+    const voiceField =
+      voiceSnapshotId !== null && voiceSnapshotId.length > 0
+        ? { voiceSnapshotId }
+        : {};
+    // Write local parked marker FIRST so a failed cloud lease write never leaves the remote lease parked while this host stays active.
+    writeParkedState(
+      {
+        hostId,
+        lifeSnapshotId: lifeResult.snapshotId,
+        parkedAt,
+        repository,
+        version: 1,
+        ...voiceField,
+      },
+      machineDir
+    );
+    try {
+      writeActiveHostLease(repository, {
+        hostId,
+        lifeSnapshotId: lifeResult.snapshotId,
+        parkedAt,
+        platform,
+        state: "parked",
+        updatedAt: parkedAt,
+        version: 1,
+        ...voiceField,
+      });
+    } catch (error) {
+      clearParkedState(machineDir);
+      throw error;
+    }
+    committed = true;
+    return {
       hostId,
       lifeSnapshotId: lifeResult.snapshotId,
       parkedAt,
       repository,
-      version: 1,
-      ...voiceField,
-    },
-    machineDir
-  );
-  try {
-    writeActiveHostLease(repository, {
-      hostId,
-      lifeSnapshotId: lifeResult.snapshotId,
-      parkedAt,
-      platform,
-      state: "parked",
-      updatedAt: parkedAt,
-      version: 1,
-      ...voiceField,
-    });
+      voiceSnapshotId,
+    };
   } catch (error) {
-    clearParkedState(machineDir);
+    if (!committed) {
+      clearMoveGate("preparing", machineDir);
+      await restartHostWritersBestEffort(deps, voicePaths);
+    }
     throw error;
+  } finally {
+    clearMoveGate("preparing", machineDir);
   }
-  return {
-    hostId,
-    lifeSnapshotId: lifeResult.snapshotId,
-    parkedAt,
-    repository,
-    voiceSnapshotId,
-  };
 }
 
 /**

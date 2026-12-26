@@ -157,4 +157,45 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
   ).rejects.toThrow("not listed");
   await rm(join(dir, "missing-snapshot"));
   await calls();
+
+  // Stale lock during cold-packs backup: runs `restic unlock` once and retries cleanly.
+  await writeFile(join(dir, "locked-once"), "");
+  const recoveredId = await restic.archiveColdPacks(["raw/dev1/0001-abc.pack"]);
+  expect(recoveredId).toBe("9a8b7c6d5e");
+  expect(await calls()).toEqual([
+    "cat",
+    "backup",
+    "unlock",
+    "backup",
+    "tag",
+    "snapshots",
+  ]);
+
+  // Bounded cold-packs timeout: kills hung restic, runs `restic unlock` best-effort, and rejects cleanly.
+  const boundedRestic = resticFor(
+    env.db,
+    {
+      ...testConfig("http://x", {
+        AUDIO_DIR: join(dir, "audio"),
+        DATABASE_PATH: join(dir, "archive.sqlite"),
+        RESTIC_BINARY: join(dir, "restic"),
+        RESTIC_PASSWORD: "hunter2",
+        RESTIC_REPOSITORY: join(dir, "repo"),
+      }),
+      coldPacksTimeoutMs: 150,
+    },
+    ARCHIVE_COPY_WORKER_URL
+  );
+  if (!boundedRestic) {
+    throw new Error("boundedRestic is set");
+  }
+  await writeFile(join(dir, "hang-backup"), "");
+  try {
+    await expect(
+      boundedRestic.archiveColdPacks(["raw/dev1/0001-abc.pack"])
+    ).rejects.toThrow(/timed out/i);
+    expect(await calls()).toEqual(["cat", "backup", "unlock"]);
+  } finally {
+    await rm(join(dir, "hang-backup"), { force: true });
+  }
 });

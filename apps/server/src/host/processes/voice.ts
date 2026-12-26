@@ -21,6 +21,7 @@ import {
 import {
   APP_MACHINE_DIR,
   isMac,
+  isMoveSuppressedOnDisk,
   isOwnLife,
   MOVE_PARKED_FILE,
   resticBinaryPath,
@@ -305,16 +306,39 @@ export function voiceServerLaunchOf(
   env: Record<string, string>
 ): VoiceLaunch {
   const bundleDir = join(at.resources, "voice-server");
+  const bundleEntry = join(bundleDir, "index.js");
   const platform = hostPlatformFor(windows);
   const bunPath = join(at.helpers, platform.bunExecutable);
   const lifePath = join(at.helpers, platform.lifeExecutable);
+  // Dev checkout fallback (`bun life move prepare|restore`, `bun life voice export|import`):
+  // `dirname(process.execPath)` is Bun's bin dir, not `Contents/Helpers/life`.
+  if (
+    !IS_COMPILED_HELPER &&
+    at.helpers === dirname(process.execPath) &&
+    !existsSync(bundleEntry)
+  ) {
+    const devEntry = join(
+      LIFE_CODE_DIR,
+      "apps",
+      "voice-server",
+      "src",
+      "index.ts"
+    );
+    if (existsSync(devEntry)) {
+      return {
+        args: ["run", devEntry, ...extraArgs],
+        binary: process.execPath,
+        env: { ...env },
+      };
+    }
+  }
   const useLifeFallback = !isThere(bunPath) && isThere(lifePath);
   return {
     args: [
       `--config=${join(bundleDir, "bunfig.toml")}`,
       "--no-env-file",
       "--no-install",
-      join(bundleDir, "index.js"),
+      bundleEntry,
       ...extraArgs,
     ],
     binary: useLifeFallback ? lifePath : bunPath,
@@ -557,7 +581,7 @@ async function prepareVoiceStart(
   o = { keep: keepVoiceJob, loaded: isLoaded, stop: stopVoiceJob }
 ): Promise<Partial<Record<VoiceChild, string>>> {
   await removeRetiredVoiceJob(o.stop);
-  if (existsSync(MOVE_PARKED_FILE)) {
+  if (existsSync(MOVE_PARKED_FILE) || isMoveSuppressedOnDisk()) {
     const states: Partial<Record<VoiceChild, string>> = {};
     for (const child of VOICE_CHILDREN) {
       await hostPlatform.stopVoice(jobOf(child), o.stop);
@@ -654,7 +678,7 @@ export async function voiceRun(
   at = voicePathsHere(),
   readInputs: () => Promise<VoiceInputs> = () => readVoiceInputs(at)
 ) {
-  if (existsSync(MOVE_PARKED_FILE)) {
+  if (existsSync(MOVE_PARKED_FILE) || isMoveSuppressedOnDisk()) {
     return { reason: "Life is parked for a move", state: "refused" as const };
   }
   const inputs = await readInputs();

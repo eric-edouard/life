@@ -525,6 +525,7 @@ const forwardCommandLine = (
 };
 
 async function runStreamedCommand(opts: {
+  aroundMove?: <T>(task: () => Promise<T>) => Promise<T>;
   args: string[];
   input: string | undefined;
   onMutate: (() => void) | undefined;
@@ -537,9 +538,12 @@ async function runStreamedCommand(opts: {
   // His "That's me" changes the voice server's own state: nothing for the supervisor to reconcile.
   const isReadOnly =
     isReadOnlyCommand(opts.args) || isVoiceStepCommand(opts.args);
+  const isMoveQuiesce =
+    opts.args[0] === "move" &&
+    (opts.args[1] === "prepare" || opts.args[1] === "restore");
   let ended: Awaited<ReturnType<SetupRunner>> = { code: -1 };
-  try {
-    ended = await opts.run(
+  const execRun = () =>
+    opts.run(
       opts.args,
       opts.input,
       (line: string): void => {
@@ -548,6 +552,11 @@ async function runStreamedCommand(opts: {
       },
       opts.signal
     );
+  try {
+    ended =
+      isMoveQuiesce && opts.aroundMove
+        ? await opts.aroundMove(execRun)
+        : await execRun();
   } finally {
     reported.end({
       ...ended,
@@ -571,6 +580,7 @@ async function runStreamedCommand(opts: {
 }
 
 const createCommandStream = (opts: {
+  aroundMove?: <T>(task: () => Promise<T>) => Promise<T>;
   args: string[];
   input: string | undefined;
   onMutate: (() => void) | undefined;
@@ -635,7 +645,8 @@ async function runSetupCommand(
   speech: ReturnType<typeof speechInstallation>,
   reporter: SetupReporter,
   turns: ReturnType<typeof createTurns>,
-  onMutate?: () => void
+  onMutate?: () => void,
+  aroundMove?: <T>(task: () => Promise<T>) => Promise<T>
 ): Promise<Response> {
   if (!isOwnOrigin(req.headers.get("origin"), port)) {
     return text("not our page", 403);
@@ -663,6 +674,7 @@ async function runSetupCommand(
   }
   const input = body.success ? body.data.input : undefined;
   const stream = createCommandStream({
+    aroundMove,
     args,
     input,
     onMutate,
@@ -693,7 +705,8 @@ export function serveSetup(
   reporter: SetupReporter = createSetupReporter(),
   isAdmitted: () => boolean = () => true,
   overviewHost?: OverviewPageHost,
-  signInHost: NetworkSignInHost = NETWORK_SIGN_IN_HOST
+  signInHost: NetworkSignInHost = NETWORK_SIGN_IN_HOST,
+  aroundMove?: <T>(task: () => Promise<T>) => Promise<T>
 ): SetupServer {
   const key = keyRefusal();
   const speech = speechInstallation(run, reporter, onMutate, () => {
@@ -791,7 +804,16 @@ export function serveSetup(
       );
     })
     .post("/run", (c) =>
-      runSetupCommand(c.req.raw, run, port, speech, reporter, turns, onMutate)
+      runSetupCommand(
+        c.req.raw,
+        run,
+        port,
+        speech,
+        reporter,
+        turns,
+        onMutate,
+        aroundMove
+      )
     )
     // One step of a messaging network's sign-in, on the Messaging page (`setup-network-sign-in.ts`).
     .post("/network/sign-in", (c) =>
