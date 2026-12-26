@@ -629,6 +629,12 @@ test("screen-words-scale: incremental deletion/cut avoids full rebuild, 1-2 char
   });
   expect(mixedIds).toEqual([3]);
 
+  // Mixed token with CJK/Thai followed by trailing Latin/digits matches via trigram index.
+  keep(13, ["東京駅Beta platform ไทย2026 猫 犬"]);
+  expect(screenWordsFound("東京駅Beta", {})).toContain("東京駅Beta platform");
+  expect(screenWordsFound("ไทย2026", {})).toContain("ไทย2026");
+  expect(screenWordsFound("猫 犬", {})).toContain("猫 犬");
+
   // Deleted row 1 is gone from index without full rebuild.
   expect(
     searchScreenWordsIndex("alpha", {
@@ -638,6 +644,91 @@ test("screen-words-scale: incremental deletion/cut avoids full rebuild, 1-2 char
       transformRow: (row) => (row.id === 1 ? undefined : row),
     })
   ).toEqual([]);
+});
+
+test("screen-words-bg-privacy: background indexing preserves fresh-install vectors and scrubs deleted rows", async () => {
+  const fakeEmbedder = {
+    embed: (texts: string[]) =>
+      Promise.resolve(
+        texts.map((t) =>
+          /battery|lithium/i.test(t) ? [0.98, 0.1, 0, 0] : [0.1, 0.98, 0, 0]
+        )
+      ),
+    model: "test-bg-v1",
+  };
+  let keptRow:
+    | {
+        app: string;
+        appName: string;
+        at: string;
+        id: number;
+        title: string;
+        words: string;
+      }
+    | undefined;
+  keepScreenWords(
+    {
+      app: "com.example.notes",
+      appName: "Notes",
+      lines: ["Fresh lithium battery notes"],
+      title: "Fresh",
+    },
+    {
+      dir: ARCHIVE,
+      now: new Date("2026-12-23T08:00:00.000Z"),
+      onKept: (row) => {
+        keptRow = row;
+      },
+    }
+  );
+  expect(keptRow?.id).toBe(1);
+  if (!keptRow) {
+    throw new Error("expected keptRow");
+  }
+  await indexScreenWordRowsInBackground([keptRow], { embedder: fakeEmbedder });
+
+  // First search on a fresh install must keep the background-embedded vector without wiping.
+  let embedCalls = 0;
+  const countingEmbedder = {
+    embed: (texts: string[], as: "passage" | "query") => {
+      if (as === "passage") {
+        embedCalls += 1;
+      }
+      return fakeEmbedder.embed(texts);
+    },
+    model: "test-bg-v1",
+  };
+  expect(
+    await searchScreenWordsSemantic("battery", {
+      deletions: deletionsNow(),
+      embedder: countingEmbedder,
+      limit: 5,
+      readRows: readScreenWordRows,
+      transformRow: (row) => row,
+    })
+  ).toEqual([1]);
+  expect(embedCalls).toBe(0);
+
+  // Deleting row 1 before or after background indexing must scrub its vector too.
+  await deleted({ refs: ["screen-words:1"] });
+  expect(
+    await searchScreenWordsSemantic("battery", {
+      deletions: deletionsNow(),
+      embedder: countingEmbedder,
+      limit: 5,
+      readRows: readScreenWordRows,
+      transformRow: (row) => (row.id === 1 ? undefined : row),
+    })
+  ).toEqual([]);
+  await indexScreenWordRowsInBackground([keptRow], { embedder: fakeEmbedder });
+  const db = new Database(SCREEN_WORDS_SEARCH, { readonly: true });
+  try {
+    expect(
+      db.query("select id from stint_vectors where id = 1").get()
+    ).toBeNull();
+  } finally {
+    db.close();
+  }
 });
 
 test("screen-words-semantic-years-and-burst: recalls rows older than 90 days and embeds bursts > 16 rows", async () => {

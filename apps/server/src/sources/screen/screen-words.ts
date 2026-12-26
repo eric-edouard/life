@@ -193,9 +193,11 @@ const letterKeyOf = (line: string) => keyOf(line).replaceAll(/\p{N}+/gu, "");
 
 /** Standalone wall-clock timestamps ("12:04", "12:05:33", "3:45 PM") that tick without meaningful screen changes. */
 const CLOCK_LINE = /^\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?$/iu;
-/** Small volatile UI counters/progress badges ("3 unread", "42%", "5 min ago", "2 notifications") that jitter on idle pages. */
+/** Standalone progress percentages ("42%") and small fractional counters ("3 / 10") with no letters. */
+const STANDALONE_VOLATILE_NUMBER = /^(?:\d{1,3}%|\d{1,3}\s*\/\s*\d{1,3})$/u;
+/** Small volatile UI counters with stable labels ("3 unread", "5 min ago", "2 notifications") that jitter on idle pages. */
 const VOLATILE_COUNTER_LINE =
-  /^(?:\d{1,3}%|\d{1,4}\s*(?:unread|new|online|active|notifications?|messages?|alerts?|items?|tabs?|watching|viewers?|typing|s|sec(?:ond)?s?|m|min(?:ute)?s?|h|hr?s?|hours?)(?:\s+ago)?|(?:\d{1,3}\s*\/\s*\d{1,3}))$/iu;
+  /^\d{1,4}\s*(?:unread|new|online|active|notifications?|messages?|alerts?|items?|tabs?|watching|viewers?|typing|s|sec(?:ond)?s?|m|min(?:ute)?s?|h|hr?s?|hours?)(?:\s+ago)?$/iu;
 /** Tiny bare integers (1–3 digits alone, e.g. unread badge count or scroll page number) vs substantive codes/prices/IDs. */
 const TINY_BARE_NUMBER = /^\d{1,3}$/u;
 
@@ -204,6 +206,7 @@ const isVolatileDigitNoise = (line: string, letters: ReadonlySet<string>) => {
   if (
     trimmed === "" ||
     CLOCK_LINE.test(trimmed) ||
+    STANDALONE_VOLATILE_NUMBER.test(trimmed) ||
     TINY_BARE_NUMBER.test(trimmed)
   ) {
     return true;

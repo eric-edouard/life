@@ -15,8 +15,10 @@ import {
 import { digest } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { openWritable } from "../../core/sqlite";
+import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
-import { parseScreenWordsRef } from "../refs/refs";
+import { isGone } from "../corrections/deletions";
+import { parseScreenWordsRef, screenWordsRefOf } from "../refs/refs";
 import {
   isRebuildable,
   readUserVersion,
@@ -367,6 +369,7 @@ function applyDeletionDelta(
   indexedLastId: number,
   options: Pick<ScreenIndexSearchOptions, "readRows" | "transformRow">
 ) {
+  let deletedAny = false;
   const prevRefs = new Set(prev.refs);
   const currRefs = new Set(curr.refs);
   for (const ref of prev.refs) {
@@ -377,6 +380,7 @@ function applyDeletionDelta(
   for (const ref of curr.refs) {
     if (!prevRefs.has(ref)) {
       removeDeletedRef(db, ref);
+      deletedAny = true;
     }
   }
 
@@ -394,7 +398,13 @@ function applyDeletionDelta(
     const parsed = parseScreenWordsRef(ref);
     if (parsed && "id" in parsed && parsed.id <= indexedLastId) {
       reindexSingleRow(db, parsed.id, options);
+      deletedAny = true;
     }
+  }
+  // Merge FTS5 tombstone segments in place so `secure_delete = on` zeroes deleted/cut terms without full rebuilds.
+  if (deletedAny) {
+    db.run("insert into hits(hits) values('optimize')");
+    db.run("insert into hits_cjk(hits_cjk) values('optimize')");
   }
 }
 
@@ -466,7 +476,14 @@ function syncIndex(
         }
         const shown = transformRow(row);
         if (shown) {
+          if (deletions.cuts.has(screenWordsRefOf(row.id))) {
+            // Scrub any pre-cut background vector so semantic search re-embeds only the surviving words.
+            db.query("delete from stint_vectors where id = ?").run(row.id);
+          }
           indexRow(db, shown);
+        } else {
+          // Scrub any background vector written before this row was deleted.
+          db.query("delete from stint_vectors where id = ?").run(row.id);
         }
         return undefined;
       });
@@ -510,21 +527,15 @@ function parseQueryTerms(trimmed: string): ParsedQueryTerms {
       latinTerms.push(...tokens);
       continue;
     }
-    for (const run of part.matchAll(CJK_OR_THAI_RUNS)) {
-      const value = run[0].toLowerCase();
-      if (Array.from(value).length < 3) {
-        shortGrams.push(value);
-      } else {
-        trigramTerms.push(value);
-      }
+    const lower = part.toLowerCase();
+    // Route any >=3-char token containing CJK/Thai whole to trigram FTS5 so mixed tokens like "東京駅Beta" or "ไทย2026" match.
+    if (Array.from(lower).length >= 3) {
+      trigramTerms.push(lower);
+      continue;
     }
-    const nonCjk = part.replaceAll(CJK_OR_THAI_RUNS, " ");
-    const tokens =
-      nonCjk
-        .normalize("NFKD")
-        .replaceAll(/\p{M}+/gu, "")
-        .match(/[\p{L}\p{N}]+/gu) ?? [];
-    latinTerms.push(...tokens);
+    for (const run of lower.matchAll(CJK_OR_THAI_RUNS)) {
+      shortGrams.push(run[0]);
+    }
   }
   return {
     latinTerms: [...new Set(latinTerms)],
@@ -585,22 +596,37 @@ function runIndexedQuery(
       .map((r) => r.id);
   }
 
-  const { clause: docsClause, params: docsParams } = rangeClauseOf(
-    "d.at",
-    ranges
-  );
   const { clause: gramClause, params: gramParams } = rangeClauseOf(
     "g.at",
     ranges
   );
-  const predicates: string[] = [docsClause];
-  const params: (number | string)[] = [...docsParams];
+  const predicates: string[] = [];
+  const params: (number | string)[] = [];
 
-  for (const gram of shortGrams) {
-    predicates.push(
-      `exists (select 1 from cjk_grams g where g.gram = ? and g.id = d.id and ${gramClause})`
+  // Drive from `cjk_grams` when any short gram is present so multi-gram queries never scan `docs_by_at`.
+  let fromClause = "from docs d";
+  if (shortGrams.length > 0) {
+    const firstGram = shortGrams[0] ?? "";
+    const { clause: g0Clause, params: g0Params } = rangeClauseOf(
+      "g0.at",
+      ranges
     );
-    params.push(gram, ...gramParams);
+    fromClause = "from cjk_grams g0 join docs d on d.id = g0.id";
+    predicates.push(`g0.gram = ? and ${g0Clause}`);
+    params.push(firstGram, ...g0Params);
+    for (const gram of shortGrams.slice(1)) {
+      predicates.push(
+        `exists (select 1 from cjk_grams g where g.gram = ? and g.id = d.id and ${gramClause})`
+      );
+      params.push(gram, ...gramParams);
+    }
+  } else {
+    const { clause: docsClause, params: docsParams } = rangeClauseOf(
+      "d.at",
+      ranges
+    );
+    predicates.push(docsClause);
+    params.push(...docsParams);
   }
   if (trigramTerms.length > 0) {
     predicates.push(
@@ -615,7 +641,7 @@ function runIndexedQuery(
 
   return db
     .query<{ id: number }, (number | string)[]>(
-      `select d.id from docs d where ${predicates.join(" and ")} order by d.at desc, d.id desc limit ?`
+      `select d.id ${fromClause} where ${predicates.join(" and ")} order by d.at desc, d.id desc limit ?`
     )
     .all(...params, limit)
     .map((r) => r.id);
@@ -694,6 +720,29 @@ function storeVectorsInTx(
   }).immediate();
 }
 
+const isDeletedOrCut = (row: IndexedScreenRow, d: Deletions): boolean => {
+  const ref = screenWordsRefOf(row.id);
+  if (isGone(ref, d) || d.cuts.has(ref)) {
+    return true;
+  }
+  const rowAt = Date.parse(row.at);
+  for (const deletedRef of d.refs) {
+    const parsed = parseScreenWordsRef(deletedRef);
+    if (!parsed || !("span" in parsed)) {
+      continue;
+    }
+    const { app, from, to } = parsed.span;
+    if (
+      rowAt >= Date.parse(from) &&
+      rowAt < Date.parse(to) &&
+      (app === undefined || app.toLowerCase() === row.app.toLowerCase())
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
 /**
  * Incrementally indexes and locally embeds newly captured screen rows on the capture path (`remember-screen.ts`) so
  * semantic recall stays warm across bursts without blocking search or making any cloud calls.
@@ -701,10 +750,12 @@ function storeVectorsInTx(
 export async function indexScreenWordRowsInBackground(
   rows: readonly IndexedScreenRow[],
   {
+    deletions,
     embedder,
     path = SCREEN_WORDS_SEARCH,
     timeoutMs = SEMANTIC_TIMEOUT_MS,
   }: {
+    deletions?: Deletions;
     embedder?: Embedder;
     path?: string;
     timeoutMs?: number;
@@ -732,24 +783,50 @@ export async function indexScreenWordRowsInBackground(
     }
   }
 
+  // Re-read deletions after the async embed call so rows deleted or cut mid-flight are never written back.
+  const currentDeletions = deletions ?? deletionsNow();
+  const curr = deletionsStateOf(currentDeletions);
+
   const db = openIndex(path);
   try {
     db.transaction(() => {
-      if (emb && vectors) {
-        const stmt = db.query(
-          "insert or replace into stint_vectors (id, at, model, vec) values (?, ?, ?, ?)"
-        );
-        for (let i = 0; i < sorted.length; i += 1) {
-          const row = sorted[i];
+      const startingLastId = Number(metaGet(db, "last_id") ?? "0");
+      let lastId = startingLastId;
+      const vectorStmt = db.query(
+        "insert or replace into stint_vectors (id, at, model, vec) values (?, ?, ?, ?)"
+      );
+      const hasDocStmt = db.query<{ id: number }, [number]>(
+        "select id from docs where id = ?"
+      );
+
+      for (let i = 0; i < sorted.length; i += 1) {
+        const row = sorted[i];
+        if (!row) {
+          continue;
+        }
+        const blocked = isDeletedOrCut(row, currentDeletions);
+        if (blocked) {
+          if (
+            (lastId === 0 && row.id === 1) ||
+            (lastId > 0 && row.id === lastId + 1)
+          ) {
+            if (lastId === 0) {
+              metaSet(db, "first_key", `${row.id}:${row.at}`);
+            }
+            lastId = row.id;
+          }
+          continue;
+        }
+        // Skip writing a vector if a concurrent search already synced and deleted this row.
+        const alreadyDropped =
+          row.id <= startingLastId && hasDocStmt.get(row.id) === null;
+        if (!alreadyDropped && emb && vectors) {
           const vec = vectors[i];
-          if (row && vec) {
-            stmt.run(row.id, row.at, emb.model, float16BytesOf(vec));
+          if (vec) {
+            vectorStmt.run(row.id, row.at, emb.model, float16BytesOf(vec));
           }
         }
-      }
-      // Advance lexical tables only when contiguous with the synced cursor so no earlier rows are skipped.
-      let lastId = Number(metaGet(db, "last_id") ?? "0");
-      for (const row of sorted) {
+        // Advance lexical tables only when contiguous with the synced cursor so no earlier rows are skipped.
         if (
           (lastId === 0 && row.id === 1) ||
           (lastId > 0 && row.id === lastId + 1)
@@ -761,8 +838,12 @@ export async function indexScreenWordRowsInBackground(
           lastId = row.id;
         }
       }
-      if (lastId > Number(metaGet(db, "last_id") ?? "0")) {
+      if (lastId > startingLastId) {
         metaSet(db, "last_id", String(lastId));
+        if (startingLastId === 0) {
+          metaSet(db, "applied", curr.digest);
+          metaSet(db, "applied_state", curr.json);
+        }
       }
     }).immediate();
   } finally {
