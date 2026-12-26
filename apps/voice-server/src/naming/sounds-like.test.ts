@@ -205,7 +205,10 @@ test("the existing answer settles either name, through the worker", async () => 
     "Content-Type": "application/json",
   };
   expect(evaluate(exportVoices(env.db)).rechecks).toBe(2);
-  expect(await queue.items()).toEqual([]);
+  // Misassigned voices alone add no voice-naming cards; the close centroids raise only a same_person check (#266).
+  expect((await queue.items()).filter((c) => c.kind !== "same_person")).toEqual(
+    []
+  );
   for (const [held, personId] of [
     [same, first],
     [changed, second],
