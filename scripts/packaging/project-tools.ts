@@ -57,7 +57,7 @@ export async function stageProjectTools(dir: string, windows: boolean) {
     }
     await execOk(
       [
-        process.execPath,
+        "bun",
         "install",
         "--frozen-lockfile",
         "--ignore-scripts",
