@@ -30,6 +30,7 @@ A folder uses only the folders above it, with no exceptions.
 | `design/` | The design catalog. |
 | `backups/` | Backup, restore and export. |
 | `status/` | Life's answer to "how are you?": the snapshot, the job cards, readiness. |
+| `overview/` | The shared computer overview page, its actions and assistant export uploads, served on Mac and Windows. |
 | `night/` | The nightly run and the backfill. |
 | `commands/` | The `bun life` commands. |
 | `http/` | The connector's routes, tools and event streams, the web address and the brand. It runs none of `commands/`. |

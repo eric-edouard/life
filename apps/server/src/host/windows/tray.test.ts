@@ -4,13 +4,13 @@ import { join } from "node:path";
 
 import { computerHandoffShownLine } from "../../memory/asks/computer-handoff";
 import type { OverviewAction } from "../../wire/overview";
-import { overviewActions } from "../http/overview/overview-actions";
 import type { IntegrationState } from "../integrations/integration-health";
 import {
   archiveWhyOf,
   PHONE_SILENT_WHY,
 } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
+import { overviewActions } from "../overview/overview-actions";
 import { WINDOWS_HOST } from "../platform/host-platform-windows";
 import { SPEECH_NEEDS_SETUP_WHY } from "../processes/voice";
 import { aiNodeOf } from "../status/life-nodes";

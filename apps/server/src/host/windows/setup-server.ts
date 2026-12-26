@@ -33,9 +33,9 @@ import {
   text,
 } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
-import { overviewFileOf, overviewRoutes } from "../http/overview/overview-page";
-import type { OverviewPageHost } from "../http/overview/overview-page";
 import { integrationsNow } from "../integrations/integrations";
+import { overviewFileOf, overviewRoutes } from "../overview/overview-page";
+import type { OverviewPageHost } from "../overview/overview-page";
 import type { SetupRunner } from "../platform/children";
 import {
   openInBrowser,

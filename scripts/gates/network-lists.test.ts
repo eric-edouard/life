@@ -18,11 +18,11 @@ const quoted = (list = "") =>
 
 test("network-lists-overview: each network's mark is drawn and served in the shared computer overview", () => {
   const drawn = /const PICTURES = new Set\(\[([^\]]+)\]/.exec(
-    read("apps/server/src/host/http/overview/overview-draw.js")
+    read("apps/server/src/host/overview/overview-draw.js")
   )?.[1];
   expect(quoted(drawn)).toEqual(names);
   const served =
-    read("apps/server/src/host/http/overview/overview-page.ts") +
+    read("apps/server/src/host/overview/overview-page.ts") +
     read("apps/server/src/host/windows/setup-server.ts");
   for (const name of names) {
     expect(served).toContain(`"/marks/networks/${name}.png"`);

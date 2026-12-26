@@ -16,10 +16,10 @@ const pageNow = () => Math.round(performance.timeOrigin + performance.now());
 // be seen, draws it, and passes a button's action back as the host named it. It decides no word, state or button of a
 // node (`wire/overview.ts`).
 
-/** @typedef {import("../../../wire/overview").Overview} Overview */
-/** @typedef {import("../../../wire/overview").OverviewNode} OverviewNode */
-/** @typedef {import("../../../wire/overview").OverviewAction} OverviewAction */
-/** @typedef {import("../../../wire/overview").ImportPreview} ImportPreview */
+/** @typedef {import("../../wire/overview").Overview} Overview */
+/** @typedef {import("../../wire/overview").OverviewNode} OverviewNode */
+/** @typedef {import("../../wire/overview").OverviewAction} OverviewAction */
+/** @typedef {import("../../wire/overview").ImportPreview} ImportPreview */
 /** @typedef {import("./overview-panel.js").ImportStage} ImportStage */
 /** @typedef {import("./overview-panel.js").Work} Work */
 

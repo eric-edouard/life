@@ -96,6 +96,7 @@ export const HOST_FOLDERS = [
   "design",
   "backups",
   "status",
+  "overview",
   "night",
   "commands",
   "http",

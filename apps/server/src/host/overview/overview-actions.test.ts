@@ -5,7 +5,7 @@ import {
   SETTINGS,
   settings,
   writeSettings,
-} from "../../../core/settings";
+} from "../../core/settings";
 import { overviewActions } from "./overview-actions";
 
 // What a press does when another is still under way. Every action's own effect is in `overview-page.test.ts`.

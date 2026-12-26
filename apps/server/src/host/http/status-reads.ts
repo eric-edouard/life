@@ -25,12 +25,13 @@ import {
   latestMessagesOf,
   LatestMessagesQuery,
 } from "../messaging/latest-messages";
-import { runHelper } from "../platform/children";
+import { overviewFileOf, overviewRoutes } from "../overview/overview-page";
 import {
   acknowledgeComputerHandoffs,
   clearComputerHandoff,
   readComputerHandoffsReply,
 } from "../platform/computer-handoffs";
+import { hostPlatform } from "../platform/host-platform";
 import { readEmbedderModelStatus } from "../processes/embedder-model";
 import { runningMattersInWorker } from "../search/search-in-worker";
 import { changeSetting } from "../settings/settings-gate";
@@ -51,7 +52,6 @@ import {
   isBeforeWriteBoundary,
   readMigrationProgress,
 } from "../updates/recovery-handshake";
-import { overviewFileOf, overviewRoutes } from "./overview/overview-page";
 import { liveFold } from "./tools/messaging-tools";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 
@@ -214,7 +214,7 @@ export function createStatusReads(
       return origin === null || isOwnLoopbackOrigin(origin, port);
     },
     onMutate: undefined,
-    run: runHelper,
+    run: hostPlatform.runHelper,
   });
   const pairedAdmit = localAdmission(
     port,

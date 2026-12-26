@@ -14,6 +14,7 @@ import { errorOf } from "../../core/log-line";
 import { selfCommandOf } from "../../core/paths";
 import { LOGS, WINDOWS } from "../../core/platform";
 import { powershellCommandOf } from "../../core/windows-powershell";
+import type { SetupRunner } from "./host-platform-contract";
 import type { Containment } from "./job-object";
 import { supervisorJob } from "./job-object";
 import openPageScript from "./open-page.ps1" with { type: "file" };
@@ -37,13 +38,7 @@ export interface Child {
   pid: number;
 }
 
-/** What a setup command answers, line by line, and the last line of its errors. */
-export type SetupRunner = (
-  args: string[],
-  input: string | undefined,
-  onLine: (line: string) => void,
-  signal?: AbortSignal
-) => Promise<{ code: number; error?: string }>;
+export type { SetupRunner } from "./host-platform-contract";
 
 // Use the registered URL handler. Keep the fragment key out of PowerShell source, argv and diagnostics.
 const OPEN_PAGE = readFileSync(openPageScript, "utf8");
