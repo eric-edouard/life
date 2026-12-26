@@ -394,7 +394,13 @@ public enum ContextMarkdown {
         }
     }
 
-    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    private static let linkDetector: NSDataDetector? = {
+        do {
+            return try NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+        } catch {
+            return nil
+        }
+    }()
 
     /// Detect only written web addresses. Leave code and explicit link labels to the Markdown parser.
     private static func textRuns(_ text: String, _ style: Style) -> [Inline] {
