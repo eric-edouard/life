@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 
+import type { MacRequest, RelayAnswer } from "@life/web-relay/wire";
 import { z } from "zod";
 
 import { clock, HOUR } from "../../core/clock";
@@ -23,6 +24,11 @@ import {
   resolveResticBinary,
   runResticBackupAndTag,
 } from "./backup";
+import {
+  cancelRelayTransferBestEffort,
+  collectMoveHandoff,
+  snapshotMoveHandoff,
+} from "./move-handoff";
 import type { ActiveHostLease, LeasePlatform, ParkedState } from "./move-lease";
 import {
   clearParkedState,
@@ -117,6 +123,7 @@ export interface RestoreFromMoveResult {
 }
 
 export interface MoveDeps {
+  askRelay?: (request: MacRequest) => Promise<RelayAnswer>;
   backup?: typeof backup;
   cloudFolders?: typeof cloudFoldersOf;
   exec?: typeof exec;
@@ -129,6 +136,7 @@ export interface MoveDeps {
   resticBin?: string;
   restore?: typeof restore;
   startVoiceAfterRestore?: boolean;
+  stateDir?: string;
   stopVoice?: () => Promise<void>;
   voiceExport?: (stagingDir: string) => Promise<void>;
   voiceImport?: (stagedDir: string) => Promise<void>;
@@ -439,6 +447,26 @@ export async function prepareMove(
     resticEnv,
     deps
   );
+  const handoff = collectMoveHandoff({
+    ...(deps.stateDir !== undefined ? { stateDir: deps.stateDir } : {}),
+  });
+  if (handoff !== null) {
+    try {
+      await snapshotMoveHandoff({
+        env: resticEnv,
+        payload: handoff,
+        resticBin,
+        runExec: deps.exec ?? exec,
+      });
+    } catch (error) {
+      throw new MoveError(
+        "backup_failed",
+        error instanceof Error
+          ? error.message
+          : "Failed to save encrypted move handoff snapshot."
+      );
+    }
+  }
   await (deps.stopVoice ? deps.stopVoice() : stopVoiceServer());
   const parkedAt = clock().toISOString();
   const voiceField =
@@ -484,8 +512,11 @@ export async function prepareMove(
 /**
  * Unparks this computer if you changed your mind before another computer claimed ownership.
  * Refuses if another computer is now active or parked more recently (must use `restoreFromMove` instead).
+ * Best-effort calls `transfer-cancel` on the web relay so earlier move vouchers are invalidated.
  */
-export function resumeMove(deps: MoveDeps = {}): ResumeMoveResult {
+export async function resumeMove(
+  deps: MoveDeps = {}
+): Promise<ResumeMoveResult> {
   const machineDir = deps.machineDir ?? MACHINE_DIR;
   const hostId = readOrCreateHostId(machineDir);
   const platform = deps.platform ?? currentLeasePlatform();
@@ -521,5 +552,9 @@ export function resumeMove(deps: MoveDeps = {}): ResumeMoveResult {
       : {}),
   });
   clearParkedState(machineDir);
+  await cancelRelayTransferBestEffort({
+    ...(deps.askRelay !== undefined ? { askRelay: deps.askRelay } : {}),
+    ...(deps.stateDir !== undefined ? { stateDir: deps.stateDir } : {}),
+  });
   return { hostId, repository: parked.repository, resumedAt };
 }

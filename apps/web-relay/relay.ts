@@ -537,10 +537,12 @@ async function main() {
           return Buffer.from(hex, "hex");
         })
       : undefined;
+  let closeMac: (macId: string) => void = () => undefined;
   const desk = signupDesk({
     androidAppId,
     androidSigners,
     appId: need("APP_ID"),
+    closeMac: (macId) => closeMac(macId),
     dns,
     onNewName: newNameAlertOf(envOf),
     secret: Buffer.from(need("RELAY_SECRET"), "hex"),
@@ -555,6 +557,9 @@ async function main() {
   const endpoint = await builder.bind();
   (globalThis as { relayEndpoint?: Endpoint }).relayEndpoint = endpoint;
   const dialer = macDialer(endpoint, iroh);
+  closeMac = (macId) => {
+    dialer.close(macId);
+  };
   serveTls(store, dialer).listen(443);
   Bun.serve({ fetch: acmeHandler(store, dialer), port: 80 });
   const adminSecret = envOf("RELAY_ADMIN_SECRET");

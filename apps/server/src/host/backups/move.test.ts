@@ -103,6 +103,9 @@ function handleFakeSnapshots(
     voiceSnapId: string;
   }
 ) {
+  if (cmd.includes("move-handoff")) {
+    return { code: 0, stderr: "", stdout: "[]" };
+  }
   const isVoice = cmd.includes("voice");
   const hasVoice =
     opts.voiceExportDir !== undefined && opts.voiceExportDir.length > 0;
@@ -379,9 +382,9 @@ describe("prepareMove & resumeMove", () => {
       updatedAt: "2026-12-25T18:00:00.000Z",
       version: 1,
     });
-    expect(() => resumeMove({ machineDir, platform: "darwin" })).toThrow(
-      MoveError
-    );
+    await expect(
+      resumeMove({ machineDir, platform: "darwin" })
+    ).rejects.toThrow(MoveError);
     expect(isMoveParked(machineDir)).toBe(true);
 
     // When still owned by this host, resumeMove succeeds cleanly.
@@ -393,7 +396,7 @@ describe("prepareMove & resumeMove", () => {
       updatedAt: prepared.parkedAt,
       version: 1,
     });
-    const resumed = resumeMove({ machineDir, platform: "darwin" });
+    const resumed = await resumeMove({ machineDir, platform: "darwin" });
     expect(resumed.hostId).toBe(prepared.hostId);
     expect(isMoveParked(machineDir)).toBe(false);
     expect(readActiveHostLease(repo)?.state).toBe("active");
