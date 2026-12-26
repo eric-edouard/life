@@ -402,6 +402,7 @@ export function readPairedApps(now = clock().getTime()) {
       name: appNameOf(s, client),
       ...(agent ? { agent } : {}),
       isPhone: isPhoneClient(s, client),
+      ...(isSatelliteClient(s, client) ? { isSatellite: true as const } : {}),
       ...(Number.isFinite(last)
         ? { lastUsedAt: new Date(last).toISOString() }
         : {}),
@@ -417,22 +418,24 @@ export function readConnectedApps(now = clock().getTime()) {
   const live = Object.values(readOAuthState().refresh).filter(
     (r) => r.expires >= now
   );
-  return readPairedApps(now).flatMap(({ agent, client, isPhone, name }) => {
-    const mine = live.filter((r) => r.client === client);
-    // One already used only lives out its minute: its end says nothing of when it was made.
-    const made = mine
-      .filter((r) => (r.uses ?? 0) === 0)
-      .map((r) => r.expires - REFRESH_MS);
-    return isPhone || agent !== undefined || mine.length === 0
-      ? []
-      : [
-          {
-            client,
-            name,
-            usedAt: new Date(made.length > 0 ? Math.max(...made) : now),
-          },
-        ];
-  });
+  return readPairedApps(now).flatMap(
+    ({ agent, client, isPhone, isSatellite, name }) => {
+      const mine = live.filter((r) => r.client === client);
+      // One already used only lives out its minute: its end says nothing of when it was made.
+      const made = mine
+        .filter((r) => (r.uses ?? 0) === 0)
+        .map((r) => r.expires - REFRESH_MS);
+      return isPhone || isSatellite || agent !== undefined || mine.length === 0
+        ? []
+        : [
+            {
+              client,
+              name,
+              usedAt: new Date(made.length > 0 ? Math.max(...made) : now),
+            },
+          ];
+    }
+  );
 }
 
 /**

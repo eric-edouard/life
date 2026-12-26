@@ -273,6 +273,171 @@ header p,
   z-index: 0;
 }
 
+.side.in .low {
+  margin-top: 26px;
+}
+
+/* Version B helper Mac positioned between its lower-left sources and the primary hub */
+.trib {
+  position: absolute;
+  bottom: 24px;
+  left: 332px;
+  z-index: 1;
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  padding: 10px 14px;
+  font-size: 13px;
+  text-align: center;
+  border-radius: 14px;
+  transition:
+    background 0.15s ease,
+    opacity 0.25s ease;
+}
+
+.trib:hover {
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+
+.trib[aria-expanded="true"] {
+  background: var(--tint);
+}
+
+.trib.empty {
+  opacity: 0.6;
+}
+
+.trib.empty:hover {
+  opacity: 0.95;
+}
+
+.trib strong {
+  font-weight: 600;
+}
+
+.trib small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.trib small.bad {
+  color: var(--flag);
+}
+
+.map.open-out .trib {
+  pointer-events: none;
+  opacity: 0.12;
+}
+
+/* Drawn laptop & primary box glyphs for Version B */
+.lap {
+  --w: 68;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: calc(var(--w) * 1px);
+  height: calc(var(--w) * 0.62px);
+}
+
+.lap.small {
+  --w: 54;
+}
+
+.lap b {
+  position: absolute;
+  inset: 0 9% 14%;
+  background: var(--tile);
+  border-radius: 5px 5px 2px 2px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 24%, transparent);
+  transform-origin: bottom center;
+  transition: transform 0.35s ease;
+}
+
+.lap i {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 14%;
+  background: color-mix(in srgb, var(--fg) 30%, var(--tile));
+  border-radius: 2px 2px 5px 5px;
+}
+
+.lap.closed b {
+  transform: scaleY(0.14);
+}
+
+.box {
+  --w: 56;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: calc(var(--w) * 1px);
+  height: calc(var(--w) * 0.62px);
+}
+
+.box b {
+  position: absolute;
+  inset: 18% 6% 8%;
+  background: var(--tile);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 24%, transparent);
+}
+
+/* Version B "Collect on" two-computer cards in side panel */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.cards button {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  padding: 12px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+  background: var(--tile);
+  border-radius: 14px;
+  transition: background 0.15s ease;
+}
+
+.cards button[aria-pressed="true"] {
+  font-weight: 600;
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 42%, transparent);
+}
+
+.sat-steps {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  margin: 18px 0 0;
+  list-style: none;
+}
+
+.sat-steps li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 14px;
+}
+
+.sat-steps b {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+  background: var(--tint);
+  border-radius: 999px;
+}
+
 .out .node::before {
   inset: 0 0 0 16px;
 }

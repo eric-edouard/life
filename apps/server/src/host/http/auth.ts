@@ -189,8 +189,10 @@ export const PUBLIC_PORT_ROUTES: Readonly<
   ],
   satellite: [
     "/satellite/config",
-    "/satellite/screen-words",
+    "/satellite/heartbeat",
     "/satellite/photos",
+    "/satellite/screen-words",
+    "/satellite/unpair",
   ],
   token: ["/mcp"],
 };

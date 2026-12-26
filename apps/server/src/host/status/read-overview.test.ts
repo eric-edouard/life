@@ -33,10 +33,12 @@ import {
 import { hostPlatformFor } from "../platform/host-platform";
 import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
 import { helperNodesOf } from "./life-nodes";
+import { collectOnControlOf } from "./overview-controls";
 import type { OverviewReads } from "./read-overview";
 import {
   connectionsOf,
   paymentsHelperOf,
+  satelliteOverviewOf,
   unreadyAgentOf,
   coveredMsOf,
   createOverview,
@@ -568,6 +570,7 @@ test("on Windows a network a bridge reads is there as on a Mac, on or off, with 
     ["messenger", "off", "Not connected", true],
     ["linkedin", "off", "Not connected", true],
     ["telegram", "off", "Off. What it saved is still here.", true],
+    ["screen-words", "off", "Off.", false],
   ]);
 });
 
@@ -907,4 +910,120 @@ test("paymentsHelperOf emits No money only when the money helper is unavailable,
   expect(consentNode?.line).not.toBe("No money");
   expect(consentNode?.status).toContain("consent expired");
   expect(consentNode?.status).not.toContain("money helper");
+});
+
+test("PR 2B: satelliteOverviewOf derives awake, sleeping, offline, paused, and unpaired states; collectOnControlOf disables local Photos on Windows", () => {
+  const now = new Date("2026-12-26T20:10:00.000Z");
+  const saved = {
+    ...readSettings(),
+    photos: { source: "satellite" as const },
+    screen: { remembersWords: true, source: "satellite" as const },
+  };
+  expect(
+    satelliteOverviewOf({
+      now,
+      pairedSatellite: undefined,
+      saved,
+      statusByClient: {},
+    })
+  ).toBeNull();
+
+  const awake = satelliteOverviewOf({
+    now,
+    pairedSatellite: { client: "sat-1", name: "Life Satellite" },
+    saved,
+    statusByClient: {
+      "sat-1": {
+        clientId: "sat-1",
+        collectors: { photos: true, screenWords: true },
+        lastSeenAt: "2026-12-26T20:08:00.000Z",
+        lastSyncedAt: "2026-12-26T20:08:00.000Z",
+        missingPermissions: [],
+        name: "MacBook Pro",
+        paused: false,
+        state: "awake",
+      },
+    },
+  });
+  expect(awake?.health).toBe("ok");
+  expect(awake?.name).toBe("MacBook Pro");
+  expect(awake?.line).toBe("Synced 2 min ago");
+  expect(awake?.collects).toEqual(["Photos", "Remember the screen"]);
+
+  const sleeping = satelliteOverviewOf({
+    now,
+    pairedSatellite: { client: "sat-1", name: "Life Satellite" },
+    saved,
+    statusByClient: {
+      "sat-1": {
+        clientId: "sat-1",
+        collectors: { photos: true, screenWords: true },
+        lastSeenAt: "2026-12-26T20:00:00.000Z",
+        lastSyncedAt: null,
+        missingPermissions: [],
+        name: "MacBook Pro",
+        paused: false,
+        state: "sleeping",
+      },
+    },
+  });
+  expect(sleeping?.health).toBe("away");
+  expect(sleeping?.isSleeping).toBe(true);
+  expect(sleeping?.line).toContain("Asleep");
+
+  const offline = satelliteOverviewOf({
+    now,
+    pairedSatellite: { client: "sat-1", name: "Life Satellite" },
+    saved,
+    statusByClient: {
+      "sat-1": {
+        clientId: "sat-1",
+        collectors: { photos: true, screenWords: true },
+        lastSeenAt: "2026-12-26T19:00:00.000Z",
+        lastSyncedAt: null,
+        missingPermissions: [],
+        name: "MacBook Pro",
+        paused: false,
+        state: "awake",
+      },
+    },
+  });
+  expect(offline?.health).toBe("away");
+  expect(offline?.line).toContain("Last seen");
+
+  const paused = satelliteOverviewOf({
+    now,
+    pairedSatellite: { client: "sat-1", name: "Life Satellite" },
+    saved,
+    statusByClient: {
+      "sat-1": {
+        clientId: "sat-1",
+        collectors: { photos: true, screenWords: true },
+        lastSeenAt: "2026-12-26T20:09:00.000Z",
+        lastSyncedAt: null,
+        missingPermissions: [],
+        name: "MacBook Pro",
+        paused: true,
+        state: "awake",
+      },
+    },
+  });
+  expect(paused?.health).toBe("off");
+  expect(paused?.line).toBe("Paused");
+
+  // Windows disables local Photos while keeping satellite Photos selectable; Mac offers both.
+  const winPhotos = collectOnControlOf(
+    { host: hostPlatformFor(true), settings: saved },
+    "photos",
+    "MacBook Pro"
+  );
+  expect(winPhotos.choices.map((c) => c.id)).toEqual(["satellite"]);
+  expect(winPhotos.detail).toContain("only be read on a Mac");
+
+  const macPhotos = collectOnControlOf(
+    { host: hostPlatformFor(false), settings: saved },
+    "photos",
+    "MacBook Pro"
+  );
+  expect(macPhotos.choices.map((c) => c.id)).toEqual(["local", "satellite"]);
 });

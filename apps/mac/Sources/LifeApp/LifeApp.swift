@@ -118,14 +118,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ]
         Task {
             if Bundle.main.bundleURL.path == Files.app.path { await Self.healUpdate() }
-            await supervisor.start()
+            if !Self.isSatelliteHelperOnly {
+                await supervisor.start()
+            }
         }
+    }
+
+    /// True on a parked Mac that is already configured as a satellite helper, so cold launch stays isolated from primary state.
+    private static var isSatelliteHelperOnly: Bool {
+        let fm = FileManager.default
+        let satConfig = Helper.support.appending(path: "satellite/config.json").path
+        let parkedMarker = Helper.state.appending(path: "move-parked.json").path
+        return fm.fileExists(atPath: satConfig) && fm.fileExists(atPath: parkedMarker)
     }
 
     /// Life's window: setup's while it is open or holds a recovery key he has not saved, else the map's while it is open,
     /// else setup while it is unfinished, else the map.
     func showLife() {
         if SetupWindow.focus() || SetupWindow.showUnsavedKey(supervisor: supervisor) || OverviewWindow.focus() {
+            return
+        }
+        if Self.isSatelliteHelperOnly {
+            SetupWindow.show(supervisor: supervisor, step: SetupStep.move.rawValue, moveMode: .helper)
             return
         }
         isGuessing = supervisor.info == nil

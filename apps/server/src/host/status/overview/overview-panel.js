@@ -125,6 +125,39 @@ export function controlOf(
       break;
     }
     case "pills": {
+      if (control.id.startsWith("collect-on:")) {
+        parts = [
+          h(
+            "div",
+            { "aria-label": label, class: "cards", role: "group" },
+            ...choices.map((c) =>
+              h(
+                "button",
+                {
+                  "aria-pressed": String(c.id === now),
+                  click: () => pick(c),
+                  disabled: isBusy,
+                  type: "button",
+                },
+                c.id === "satellite"
+                  ? h(
+                      "span",
+                      { "aria-hidden": "true", class: "lap small" },
+                      h("b", {}),
+                      h("i", {})
+                    )
+                  : h(
+                      "span",
+                      { "aria-hidden": "true", class: "box small" },
+                      h("b", {})
+                    ),
+                h("span", {}, c.label)
+              )
+            )
+          ),
+        ];
+        break;
+      }
       parts = [
         h(
           "div",
@@ -426,6 +459,152 @@ export function importOf({ again, choose, close, name, stage, start }) {
       `In ${name}, open Settings, then Data controls, then Export. The file comes by mail.`
     ),
     foot,
+  ];
+}
+
+/** Panel for the paired helper Mac, or "Add a computer" when unpaired (Version B).
+ * @param {{ close: () => void, copyLink: () => void, disconnect: () => void, satellite: import("../../../wire/overview").OverviewSatellite | null, work: Work }} given */
+export function satellitePanelOf({
+  close,
+  copyLink,
+  disconnect,
+  satellite,
+  work,
+}) {
+  const isBusy = work.busy !== undefined && work.canPressAgain !== true;
+  if (!satellite) {
+    return [
+      h(
+        "div",
+        { class: "top" },
+        h(
+          "span",
+          { "aria-hidden": "true", class: "lap" },
+          h("b", {}),
+          h("i", {})
+        ),
+        closeButton("Close", close)
+      ),
+      h("h2", { id: "panel-name" }, "Add a computer"),
+      h(
+        "p",
+        { class: "status" },
+        "A Mac you work on can send its photos and what’s on its screen."
+      ),
+      h(
+        "ol",
+        { class: "sat-steps" },
+        h(
+          "li",
+          {},
+          h("b", {}, "1"),
+          h("span", {}, "Open Life on your other Mac.")
+        ),
+        h(
+          "li",
+          {},
+          h("b", {}, "2"),
+          h("span", {}, "Choose Use as helper, then paste this link.")
+        )
+      ),
+      h(
+        "div",
+        { class: "press" },
+        h(
+          "button",
+          {
+            class: "cream",
+            click: copyLink,
+            disabled: isBusy,
+            type: "button",
+          },
+          work.busy ?? "Copy a link"
+        )
+      ),
+      work.note !== undefined &&
+        h("p", { class: "status", role: "status" }, work.note),
+      work.problem !== undefined &&
+        h("p", { class: "status bad", role: "alert" }, work.problem),
+      h(
+        "section",
+        { class: "privacy" },
+        h("h3", {}, "Privacy"),
+        h(
+          "p",
+          {},
+          "The link works once, for five minutes. The helper only sends descriptions and screen words, never pictures, and can’t read your Life."
+        )
+      ),
+    ];
+  }
+  const lastSynced =
+    satellite.lastSynced !== null
+      ? new Date(satellite.lastSynced).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : "Not yet";
+  return [
+    h(
+      "div",
+      { class: "top" },
+      h(
+        "span",
+        {
+          "aria-hidden": "true",
+          class: satellite.isSleeping ? "lap closed" : "lap",
+        },
+        h("b", {}),
+        h("i", {})
+      ),
+      closeButton("Close", close)
+    ),
+    h("h2", { id: "panel-name" }, satellite.name),
+    h(
+      "p",
+      {
+        class: satellite.health === "broken" ? "status bad" : "status",
+        role: "status",
+      },
+      satellite.status
+    ),
+    h(
+      "dl",
+      { class: "facts" },
+      fact(
+        "Collects",
+        satellite.collects.length > 0
+          ? satellite.collects.join(", ")
+          : "Nothing"
+      ),
+      fact("Last synced", lastSynced)
+    ),
+    h(
+      "div",
+      { class: "press" },
+      h(
+        "button",
+        {
+          class: "chip",
+          click: disconnect,
+          disabled: isBusy,
+          type: "button",
+        },
+        work.busy ?? "Disconnect"
+      )
+    ),
+    work.problem !== undefined &&
+      h("p", { class: "status bad", role: "alert" }, work.problem),
+    h(
+      "section",
+      { class: "privacy" },
+      h("h3", {}, "Privacy"),
+      h(
+        "p",
+        {},
+        "It only sends. It can’t read your Life or change anything on this computer."
+      )
+    ),
   ];
 }
 

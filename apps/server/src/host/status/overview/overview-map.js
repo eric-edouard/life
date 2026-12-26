@@ -19,15 +19,25 @@ const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** @param {string} name @param {string} line */
 const spoken = (name, line) => (line === "" ? name : `${name}, ${line}`);
 
-/** Whether `id` opens over what Life does: what comes in, and the computer itself. @param {Overview} overview @param {string | undefined} id */
+/** Synthetic node id for the paired helper computer (or "Add a computer" trigger) on the map. */
+export const SATELLITE_ID = "__satellite__";
+
+/** Whether `id` opens over what Life does: what comes in, the helper computer, and the computer itself. @param {Overview} overview @param {string | undefined} id */
 const isOnTheIn = (overview, id) =>
   id !== undefined &&
-  (id === overview.computer.id || overview.sources.some((n) => n.id === id));
+  (id === overview.computer.id ||
+    id === SATELLITE_ID ||
+    overview.sources.some((n) => n.id === id));
 
 /** @param {(id: string) => void} pick */
 export function createMap(pick) {
   const lines = svg("svg", { "aria-hidden": "true", class: "lines" });
-  const left = h("ul", { "aria-label": "What comes in", class: "side in" });
+  const primaryList = h("ul", { "aria-label": "What comes in" });
+  const satelliteList = h("ul", {
+    "aria-label": "On your helper Mac",
+    class: "low",
+  });
+  const left = h("div", { class: "side in" }, primaryList, satelliteList);
   const right = h("ul", { "aria-label": "What Life does", class: "side out" });
   const mark = h("div", { class: "mark" }, h("span", { class: "l" }));
   const hubName = h("span", {});
@@ -37,7 +47,27 @@ export function createMap(pick) {
     mark,
     hubName
   );
-  const el = h("div", { class: "map" }, lines, left, hub, right);
+  const lapIcon = h(
+    "span",
+    { "aria-hidden": "true", class: "lap" },
+    h("b", {}),
+    h("i", {})
+  );
+  const tribName = h("strong", {}, "Add a computer");
+  const tribLine = h("small", {});
+  const trib = h(
+    "button",
+    {
+      class: "trib empty",
+      click: () => pick(SATELLITE_ID),
+      "data-node": SATELLITE_ID,
+      type: "button",
+    },
+    lapIcon,
+    tribName,
+    tribLine
+  );
+  const el = h("div", { class: "map" }, lines, left, hub, trib, right);
   /** @type {Overview | undefined} */
   let shown;
   /** @type {string | undefined} */
@@ -82,22 +112,39 @@ export function createMap(pick) {
   /** @param {string} id @returns {HTMLElement | null} */
   const buttonOf = (id) => el.querySelector(`[data-node="${CSS.escape(id)}"]`);
 
-  /** The line between a node's port and this PC, the way things move. @param {string} id @param {boolean} isSource */
-  function pathOf(id, isSource) {
+  /** The line between a node's port and its target (this PC, or the helper Mac for satellite sources). @param {string} id @param {boolean} isSource @param {boolean} [toSatellite] */
+  function pathOf(id, isSource, toSatellite = false) {
     const port = buttonOf(id)?.querySelector(".port")?.getBoundingClientRect();
-    const middle = mark.getBoundingClientRect();
+    const target = (toSatellite ? lapIcon : mark).getBoundingClientRect();
     const from = el.getBoundingClientRect();
-    if (!port || port.width === 0 || middle.width === 0) {
+    if (!port || port.width === 0 || target.width === 0) {
       return undefined;
     }
     const y = port.y + port.height / 2 - from.y;
     const at = port.x + port.width / 2 - from.x + (isSource ? GAP : -GAP);
-    const edge = (isSource ? middle.left : middle.right) - from.x;
-    const hubY = middle.y + middle.height / 2 - from.y;
+    const edge =
+      (isSource ? target.left - (toSatellite ? 4 : 0) : target.right) - from.x;
+    const targetY = target.y + target.height / 2 - from.y;
     const mid = (at + edge) / 2;
     return isSource
-      ? `M${at} ${y}C${mid} ${y} ${mid} ${hubY} ${edge} ${hubY}`
-      : `M${edge} ${hubY}C${mid} ${hubY} ${mid} ${y} ${at} ${y}`;
+      ? `M${at} ${y}C${mid} ${y} ${mid} ${targetY} ${edge} ${targetY}`
+      : `M${edge} ${targetY}C${mid} ${targetY} ${mid} ${y} ${at} ${y}`;
+  }
+
+  /** The river line from the paired helper Mac into this PC's hub. */
+  function riverPath() {
+    const lap = lapIcon.getBoundingClientRect();
+    const middle = mark.getBoundingClientRect();
+    const from = el.getBoundingClientRect();
+    if (lap.width === 0 || middle.width === 0) {
+      return undefined;
+    }
+    const x1 = lap.right + 6 - from.x;
+    const y1 = lap.y + lap.height / 2 - from.y;
+    const x2 = middle.left - from.x;
+    const y2 = middle.y + middle.height / 2 - from.y;
+    const mid = (x1 + x2) / 2;
+    return `M${x1} ${y1}C${mid} ${y1} ${mid} ${y2} ${x2} ${y2}`;
   }
 
   function trace() {
@@ -119,16 +166,22 @@ export function createMap(pick) {
     }
     const kept = new Set();
     const added = [];
+    const hasSat = shown.satellite !== undefined && shown.satellite !== null;
     for (const [index, { isSource, node }] of all.entries()) {
-      const d = pathOf(node.id, isSource);
+      const toSat = isSource && hasSat && node.collectedOn === "satellite";
+      const d = pathOf(node.id, isSource, toSat);
       const isCovered = selected !== undefined && isSource !== isSourceOpen;
       if (d === undefined || isCovered) {
         continue;
       }
-      const isLit = node.id === selected || node.id === hovered;
+      const isLit =
+        node.id === selected ||
+        node.id === hovered ||
+        (toSat && (selected === SATELLITE_ID || hovered === SATELLITE_ID));
       const weight = 1.2 + Math.min(1.8, Math.log10(node.arrived + 1) * 0.6);
       const isStopped = node.health === "broken";
-      const isOff = node.health === "off";
+      const isOff =
+        node.health === "off" || (toSat && shown.satellite?.health === "away");
       let path = existing.get(node.id);
       const isNew = path === undefined;
       if (!path) {
@@ -187,6 +240,50 @@ export function createMap(pick) {
             fill: "backwards",
           });
         }
+      }
+    }
+    const sat = shown.satellite;
+    if (sat && (selected === undefined || isSourceOpen)) {
+      const d = riverPath();
+      if (d !== undefined) {
+        const hasAny = shown.sources.some((n) => n.collectedOn === "satellite");
+        const riverHealth = hasAny ? sat.health : "off";
+        let path = existing.get("satellite-river");
+        if (!path) {
+          path = /** @type {SVGPathElement} */ (
+            svg("path", { class: "flow", "data-flow": "satellite-river" })
+          );
+          added.push(path);
+        }
+        kept.add("satellite-river");
+        path.setAttribute("d", d);
+        path.dataset.health = riverHealth;
+        const isLit =
+          selected === SATELLITE_ID ||
+          hovered === SATELLITE_ID ||
+          shown.sources.some(
+            (n) => n.collectedOn === "satellite" && n.id === selected
+          );
+        path.setAttribute("stroke-width", String(isLit ? 3.8 : 3.2));
+        if (riverHealth === "broken") {
+          path.setAttribute("pathLength", "1");
+          path.setAttribute("stroke-dasharray", "0.34 1");
+        } else if (riverHealth === "off" || riverHealth === "away") {
+          path.removeAttribute("pathLength");
+          path.setAttribute("stroke-dasharray", "1 6");
+        } else {
+          path.removeAttribute("pathLength");
+          path.removeAttribute("stroke-dasharray");
+        }
+        path.style.opacity = String(
+          riverHealth === "broken" || isLit
+            ? 0.9
+            : selected !== undefined
+              ? 0.07
+              : riverHealth === "away"
+                ? 0.42
+                : 0.25
+        );
       }
     }
     for (const [id, old] of existing) {
@@ -270,8 +367,29 @@ export function createMap(pick) {
       );
       hub.setAttribute("aria-expanded", String(computer.id === open));
       const isLifeOpen = overview.life.some((n) => n.id === open);
+      const sat = overview.satellite ?? null;
+      const primarySources = overview.sources.filter(
+        (n) => !(sat && n.collectedOn === "satellite")
+      );
+      const satelliteSources = sat
+        ? overview.sources.filter((n) => n.collectedOn === "satellite")
+        : [];
+      trib.classList.toggle("empty", sat === null);
+      lapIcon.classList.toggle("closed", sat?.isSleeping === true);
+      tribName.textContent = sat ? sat.name : "Add a computer";
+      tribLine.textContent = sat ? sat.line : "";
+      tribLine.classList.toggle("bad", sat?.health === "broken");
+      trib.setAttribute("aria-expanded", String(open === SATELLITE_ID));
+      trib.setAttribute(
+        "aria-label",
+        sat ? `${sat.name}, ${sat.line}. ${sat.status}` : "Add a computer"
+      );
+      trib.inert = isLifeOpen;
+      left.inert = isLifeOpen;
+      satelliteList.hidden = satelliteSources.length === 0;
       for (const [side, nodes, isSource, isCovered] of /** @type {const} */ ([
-        [left, overview.sources, true, isLifeOpen],
+        [primaryList, primarySources, true, isLifeOpen],
+        [satelliteList, satelliteSources, true, isLifeOpen],
         [right, overview.life, false, isSourceOpen],
       ])) {
         keyed(

@@ -6,8 +6,14 @@ import {
   h,
   reportUiFailure,
 } from "./overview-draw.js";
-import { createMap } from "./overview-map.js";
-import { askFirst, controlOf, detailOf, importOf } from "./overview-panel.js";
+import { createMap, SATELLITE_ID } from "./overview-map.js";
+import {
+  askFirst,
+  controlOf,
+  detailOf,
+  importOf,
+  satellitePanelOf,
+} from "./overview-panel.js";
 import {
   askApp,
   SCREEN_CONTROL,
@@ -289,6 +295,30 @@ function drawPanel() {
   if (document.querySelector("dialog[open]")) {
     return;
   }
+  if (selected === SATELLITE_ID && overview) {
+    const sat = overview.satellite ?? null;
+    const { stop: _, ...work } = works.get(SATELLITE_ID) ?? {};
+    const seen = JSON.stringify(["sat", sat, work]);
+    panel.hidden = false;
+    if (seen === panelSeen) {
+      return;
+    }
+    panelSeen = seen;
+    panel.replaceChildren(
+      ...satellitePanelOf({
+        close,
+        copyLink: () => {
+          void copySatellitePairLink();
+        },
+        disconnect: () => {
+          void disconnectSatellite(sat?.name ?? "this computer");
+        },
+        satellite: sat,
+        work,
+      })
+    );
+    return;
+  }
   const node = nodeOf(selected);
   panel.hidden = node === undefined;
   if (!node) {
@@ -414,6 +444,63 @@ function close() {
   draw();
   if (was !== undefined) {
     map.buttonOf(was)?.focus({ preventScroll: true });
+  }
+}
+
+async function copySatellitePairLink() {
+  works.set(SATELLITE_ID, { busy: "Making link…" });
+  draw();
+  try {
+    const res = /** @type {{ error?: string, link?: string }} */ (
+      await post("/overview/satellite/pair-link", {})
+    );
+    if (res.link === undefined) {
+      works.set(SATELLITE_ID, {
+        canPressAgain: true,
+        problem:
+          "Turn on outside access first so your other Mac can reach this one.",
+      });
+      draw();
+      return;
+    }
+    await navigator.clipboard.writeText(res.link);
+    works.set(SATELLITE_ID, {
+      canPressAgain: true,
+      note: "Link copied. Paste it on your other Mac within 5 minutes.",
+    });
+  } catch {
+    works.set(SATELLITE_ID, {
+      canPressAgain: true,
+      problem: "Life couldn’t make a pairing link right now.",
+    });
+  }
+  draw();
+}
+
+/** @param {string} name */
+async function disconnectSatellite(name) {
+  const ok = await askFirst({
+    button: "Disconnect",
+    title: `Disconnect ${name}?`,
+    words:
+      "Its photos and screen stop coming in. What Life already has stays. Anything still waiting on the helper is deleted.",
+  });
+  if (!ok) {
+    return;
+  }
+  works.set(SATELLITE_ID, { busy: "Disconnecting…" });
+  draw();
+  try {
+    await post("/overview/satellite/disconnect", {});
+    works.delete(SATELLITE_ID);
+    close();
+    await read();
+  } catch {
+    works.set(SATELLITE_ID, {
+      canPressAgain: true,
+      problem: "Life couldn’t disconnect right now.",
+    });
+    draw();
   }
 }
 

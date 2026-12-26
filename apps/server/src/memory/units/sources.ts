@@ -33,12 +33,24 @@ if (problems.length > 0) {
   throw new Error(`SOURCES registry: ${problems.join("; ")}`);
 }
 
-/** Whether its app is on this system: a Mac-only one only on the Mac. */
-export const appHere = (s: Descriptor) => !(s.macOnly && WINDOWS);
+/** Whether its app is on this system: a Mac-only one only on the Mac, except satellite Photos which runs on any host. */
+export const appHere = (s: Descriptor) =>
+  !(s.macOnly && WINDOWS) ||
+  (s.name === "photos" && settings().photos?.source === "satellite");
 
 /** One registered source, an archived one's holding and missing told by its archive. */
 export const withArchive = (s: Descriptor): Descriptor => {
-  if (!(s.store || appHere(s))) {
+  if (!(s.store || !(s.macOnly && WINDOWS))) {
+    if (s.name === "photos") {
+      const localMissing = s.missing;
+      return {
+        ...s,
+        missing: () =>
+          settings().photos?.source === "satellite"
+            ? localMissing?.()
+            : "macOS only",
+      };
+    }
     return { ...s, missing: () => "macOS only" };
   }
   // An archived source is there once the archive has copied its store.

@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   rmSync,
   writeFileSync,
@@ -32,7 +33,10 @@ import {
 } from "../../sources/photos/satellite-photos";
 import { toAppleS } from "../../sources/shared/normalize";
 import { settingDefinitionOf } from "../../wire/settings/setting-definitions";
-import { runSatelliteCli } from "../commands/satellite-command";
+import {
+  parseSatellitePairLink,
+  runSatelliteCli,
+} from "../commands/satellite-command";
 import { createIssuer, pair } from "../connector/oauth";
 import {
   exportMoveOAuthHandoff,
@@ -44,7 +48,11 @@ import {
 } from "../connector/oauth-store";
 import type { Admitted } from "../http/auth";
 import { admittedPort, ownerTokens } from "../http/auth";
-import { satelliteRoutes } from "../http/satellite-routes";
+import {
+  disconnectSatelliteOnPrimary,
+  readSatelliteStatus,
+  satelliteRoutes,
+} from "../http/satellite-routes";
 import { reprocessDirtyPhotoDays } from "../night/backfill";
 import { clearProcessedNightlyDirtyPhotos } from "../night/nightly";
 import {
@@ -54,6 +62,7 @@ import {
 import {
   flushScreenSpoolOnce,
   keepSatelliteScreenLook,
+  sendSatelliteHeartbeat,
   syncPhotosPass,
 } from "./satellite-runner";
 import type { SatelliteFetch } from "./satellite-store";
@@ -64,6 +73,7 @@ import {
   purgeSatelliteAuthAndSpool,
   readNextScreenSeq,
   readPendingScreenBatch,
+  readSatelliteConfig,
   readSatelliteToken,
   readScreenSpool,
   readSyncedPhotoHashes,
@@ -2522,5 +2532,204 @@ if (out !== "ok") throw new Error("expected ok");
     expect(overnightRemovals.length).toBe(201);
     expect(readSyncedPhotoHashes(rMulti).has("FRAC_1")).toBe(true);
     expect(readSyncedPhotoHashes(rMulti).size).toBe(1);
+  });
+
+  test("PR 2B: stdin-only pairing, heartbeat bounds/auth, pause preserves spool across refresh, and safe remote unpair", async () => {
+    // 1. Argv `pair` is retired and `parseSatellitePairLink` strictly validates HTTPS + path + hash keys.
+    const r = mkdtempSync(join(tmpdir(), "sat-pr2b-"));
+    expect(
+      await runSatelliteCli(
+        ["pair", "https://mini.example.com", "CODE1", "PROOF1"],
+        r
+      )
+    ).toBe(2);
+    expect(
+      parseSatellitePairLink(
+        "http://mini.example.com/satellite-pair#code=a&proof=b"
+      )
+    ).toHaveProperty("error");
+    expect(
+      parseSatellitePairLink("https://mini.example.com/wrong#code=a&proof=b")
+    ).toHaveProperty("error");
+    expect(
+      parseSatellitePairLink(
+        "https://mini.example.com/satellite-pair#code=a&proof=b&extra=1"
+      )
+    ).toHaveProperty("error");
+    expect(
+      parseSatellitePairLink(
+        "https://mini.example.com/satellite-pair#code=ABC&proof=XYZ"
+      )
+    ).toEqual({
+      code: "ABC",
+      origin: "https://mini.example.com",
+      proof: "XYZ",
+    });
+
+    // 2. Heartbeat route enforces 4 KB cap, strict schema, and persists status; remote unpair revokes & cleans up.
+    const statusFile = join(r, "satellite-status.json");
+    const satApp = new Hono<Admitted>()
+      .use("*", async (c, next) => {
+        c.set("auth", {
+          clientId: "sat-client-hb",
+          scopes: [],
+          token: "tok",
+        });
+        return await next();
+      })
+      .route(
+        "/",
+        satelliteRoutes({
+          now: () => new Date("2026-12-26T20:00:00.000Z"),
+          statusFile,
+        })
+      );
+    const oversized = await satApp.request(
+      "http://localhost/satellite/heartbeat",
+      {
+        body: JSON.stringify({
+          collectors: { photos: true, screenWords: true },
+          missingPermissions: [],
+          name: "x".repeat(5000),
+          paused: false,
+          state: "awake",
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }
+    );
+    expect(oversized.status).toBe(413);
+    const badField = await satApp.request(
+      "http://localhost/satellite/heartbeat",
+      {
+        body: JSON.stringify({
+          collectors: { photos: true, screenWords: true },
+          extra: true,
+          missingPermissions: [],
+          name: "MacBook Pro",
+          paused: false,
+          state: "awake",
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }
+    );
+    expect(badField.status).toBe(400);
+    const okHb = await satApp.request("http://localhost/satellite/heartbeat", {
+      body: JSON.stringify({
+        collectors: { photos: true, screenWords: true },
+        missingPermissions: [],
+        name: "MacBook Pro",
+        paused: true,
+        state: "awake",
+      }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+    expect(okHb.status).toBe(200);
+    expect(readSatelliteStatus(statusFile)["sat-client-hb"]?.paused).toBe(true);
+
+    // 3. Mid-flight pause during token refresh preserves pending screen spool AND still allows heartbeats.
+    const rPause = mkdtempSync(join(tmpdir(), "sat-pause-"));
+    writeSatelliteConfig(
+      {
+        collectors: { photos: true, screenWords: true },
+        origin: "https://mini.example.com",
+        paused: false,
+      },
+      rPause
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "expired-access",
+        clientId: "sat-pause-1",
+        expiresAt: Date.parse("2026-12-26T19:00:00.000Z"),
+        origin: "https://mini.example.com",
+        refreshToken: "ref-1",
+        status: "ok",
+      },
+      rPause
+    );
+    appendScreenSpool(
+      {
+        app: "com.apple.Terminal",
+        appName: "Terminal",
+        at: "2026-12-26T19:55:00.000Z",
+        lines: ["important spooled text"],
+        origin: "https://mini.example.com",
+        title: "shell",
+      },
+      rPause
+    );
+    let collectorUploadAttempted = false;
+    let heartbeatReceived = false;
+    const pauseFetch: SatelliteFetch = (url: string) => {
+      if (url.endsWith("/auth/oauth2/token")) {
+        // Flip paused=true while token refresh is in flight.
+        const cfg = readSatelliteConfig(rPause);
+        if (cfg) {
+          writeSatelliteConfig({ ...cfg, paused: true }, rPause);
+        }
+        return Promise.resolve(
+          Response.json(
+            {
+              access_token: "fresh-access",
+              expires_in: 3600,
+              refresh_token: "ref-2",
+            },
+            { status: 200 }
+          )
+        );
+      }
+      if (url.endsWith("/satellite/screen-words")) {
+        collectorUploadAttempted = true;
+        return Promise.resolve(
+          Response.json({ kept: 1, seq: 1 }, { status: 200 })
+        );
+      }
+      if (url.endsWith("/satellite/heartbeat")) {
+        heartbeatReceived = true;
+        return Promise.resolve(Response.json({ ok: true }, { status: 200 }));
+      }
+      return Promise.resolve(new Response("not found", { status: 404 }));
+    };
+    const flushRes = await flushScreenSpoolOnce({
+      fetchFn: pauseFetch,
+      now: () => new Date("2026-12-26T20:00:00.000Z"),
+      root: rPause,
+    });
+    expect(flushRes).toBe("paused");
+    expect(collectorUploadAttempted).toBe(false);
+    // Pending batch is preserved (not purged!).
+    expect(readPendingScreenBatch(rPause)?.items.length).toBe(1);
+    // Heartbeats still work while paused so primary sees "Paused".
+    const hbRes = await sendSatelliteHeartbeat("awake", {
+      fetchFn: pauseFetch,
+      name: "MacBook Pro",
+      now: () => new Date("2026-12-26T20:00:00.000Z"),
+      root: rPause,
+    });
+    expect(hbRes).toBe("ok");
+    expect(heartbeatReceived).toBe(true);
+    // Resuming delivers the preserved pending batch.
+    const cfgPaused = readSatelliteConfig(rPause);
+    if (cfgPaused) {
+      writeSatelliteConfig({ ...cfgPaused, paused: false }, rPause);
+    }
+    const resumeRes = await flushScreenSpoolOnce({
+      fetchFn: pauseFetch,
+      now: () => new Date("2026-12-26T20:01:00.000Z"),
+      root: rPause,
+    });
+    expect(resumeRes).toBe("flushed");
+    expect(collectorUploadAttempted).toBe(true);
+    expect(readPendingScreenBatch(rPause)).toBeUndefined();
+
+    // 4. disconnectSatelliteOnPrimary cleans up stored status safely.
+    await disconnectSatelliteOnPrimary({
+      clientId: "sat-client-hb",
+      statusFile,
+    });
+    expect(readSatelliteStatus(statusFile)["sat-client-hb"]).toBeUndefined();
   });
 });

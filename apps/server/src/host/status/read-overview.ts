@@ -46,7 +46,7 @@ import type { Descriptor, Holding } from "../../sources/shared/contract";
 import { checks as readTodoChecks } from "../../todo-list/backend";
 import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
-import type { Overview } from "../../wire/overview";
+import type { Overview, OverviewSatellite } from "../../wire/overview";
 import { readOrCreateHostId } from "../backups/move-lease";
 import {
   latestBridgeChecks,
@@ -58,6 +58,10 @@ import { readConnectedApps, readPairedApps } from "../connector/oauth-store";
 import { readBackup } from "../health/backup-status";
 import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
+import {
+  readSatelliteStatus,
+  type StoredSatelliteStatus,
+} from "../http/satellite-routes";
 import {
   holdingCacheOf,
   type Integration,
@@ -104,9 +108,11 @@ import {
   appControlsOf,
   backupControlsOf,
   catalogNow,
+  collectOnControlOf,
   computerControlsOf,
   drawn,
   readReadyEngines,
+  screenWordsControlOf,
   sourceControlOf,
 } from "./overview-controls";
 import { headlineOf } from "./overview-headline";
@@ -567,6 +573,97 @@ export type OverviewReads = {
   >;
 };
 
+const SATELLITE_OFFLINE_MS = 15 * MIN;
+
+function shortClockOf(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) {
+    return "";
+  }
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
+/** Pure derivation of the paired helper Mac's overview state (Version B "Two computers"). */
+export function satelliteOverviewOf({
+  now,
+  pairedSatellite,
+  saved,
+  statusByClient,
+}: {
+  now: Date;
+  pairedSatellite: { client: string; name: string } | undefined;
+  saved: ReturnType<typeof settings>;
+  statusByClient: Record<string, StoredSatelliteStatus>;
+}): OverviewSatellite | null {
+  if (!pairedSatellite) {
+    return null;
+  }
+  const st = statusByClient[pairedSatellite.client];
+  const name = st?.name ?? pairedSatellite.name;
+  const collects: string[] = [];
+  if (saved.photos?.source === "satellite") {
+    collects.push("Photos");
+  }
+  if (
+    saved.screen?.source === "satellite" &&
+    saved.screen.remembersWords === true
+  ) {
+    collects.push("Remember the screen");
+  }
+  const lastSeenMs = st ? Date.parse(st.lastSeenAt) : Number.NaN;
+  const isOffline =
+    !Number.isFinite(lastSeenMs) ||
+    now.getTime() - lastSeenMs > SATELLITE_OFFLINE_MS;
+  const isSleeping = st?.state === "sleeping";
+  const paused = st?.paused === true;
+  const missingPermissions = st?.missingPermissions ?? [];
+  const lastSynced = st?.lastSyncedAt ?? null;
+  let health: OverviewSatellite["health"] = "ok";
+  let line = "Connected";
+  let status = "Connected.";
+  if (paused) {
+    health = "off";
+    line = "Paused";
+    status = `Paused on ${name}.`;
+  } else if (isSleeping && st) {
+    health = "away";
+    const hhmm = shortClockOf(st.lastSeenAt);
+    line = hhmm ? `Asleep since ${hhmm}` : "Asleep";
+    status = hhmm
+      ? `Asleep since ${hhmm}. It catches up when it wakes.`
+      : "Asleep. It catches up when it wakes.";
+  } else if (isOffline) {
+    health = "away";
+    const hhmm = st ? shortClockOf(st.lastSeenAt) : "";
+    line = hhmm ? `Last seen ${hhmm}` : "Waiting for helper";
+    status = hhmm
+      ? `Last seen at ${hhmm}. It catches up when it’s back online.`
+      : "Paired. Waiting for its first check-in.";
+  } else {
+    const refIso = lastSynced ?? st.lastSeenAt;
+    const mins = Math.max(
+      0,
+      Math.round((now.getTime() - Date.parse(refIso)) / MIN)
+    );
+    line = mins < 1 ? "Synced just now" : `Synced ${mins} min ago`;
+    status = `Awake, ${line.toLowerCase()}.`;
+  }
+  return {
+    clientId: pairedSatellite.client,
+    collects,
+    health,
+    isSleeping,
+    lastSynced,
+    line,
+    missingPermissions,
+    name,
+    paused,
+    status,
+  };
+}
+
 const S = 1000;
 /** How many waits a look at what is connected may take before the answer goes out without it: 15 s. */
 const LOOK_WAITS = 6;
@@ -756,6 +853,13 @@ export function createOverview(
       accounts?.agents.hasNoAccount === true
         ? undefined
         : accounts?.agents.effective;
+    const pairedSat = readPairedApps(now.getTime()).find((a) => a.isSatellite);
+    const satellite = satelliteOverviewOf({
+      now,
+      pairedSatellite: pairedSat,
+      saved,
+      statusByClient: readSatelliteStatus(),
+    });
     const sources = sourceNodesOf(
       {
         bridges: bridges ?? { checking: [], down: [] },
@@ -788,7 +892,9 @@ export function createOverview(
         registered
           .filter(
             (s) =>
-              s.integration !== undefined && s.retired !== true && appHere(s)
+              s.integration !== undefined &&
+              s.retired !== true &&
+              (appHere(s) || (s.name === "photos" && satellite !== null))
           )
           .map((s) => s.name)
       )
@@ -902,24 +1008,102 @@ export function createOverview(
         ...nodeOnThisComputer(n, host.computerWord),
         controls: drawn(lifeControls[n.id] ?? [], host.computerWord),
       })),
-      sources: sources.map((n) => {
-        // One never connected has its own button and nothing to hide yet.
-        const isKnown =
-          saved.sources.some((s) => s === n.id) ||
-          (holdings?.held.get(n.id)?.count ?? 0) > 0;
-        const node = nodeOnThisComputer(n, host.computerWord);
-        return isKnown && integrations !== undefined
-          ? {
-              ...node,
-              // The control turns it on: one way to do it.
-              action: node.action?.does.kind === "turn_on" ? null : node.action,
-              controls: drawn(
-                [sourceControlOf(controls, n)],
-                host.computerWord
-              ),
-            }
-          : node;
-      }),
+      sources: [
+        ...sources.map((n) => {
+          // One never connected has its own button and nothing to hide yet.
+          const isKnown =
+            saved.sources.some((s) => s === n.id) ||
+            (holdings?.held.get(n.id)?.count ?? 0) > 0;
+          const node = nodeOnThisComputer(n, host.computerWord);
+          const isPhotos = n.id === "photos";
+          const photosOnSat =
+            isPhotos &&
+            satellite !== null &&
+            saved.photos?.source === "satellite";
+          const extraControls =
+            isPhotos && satellite !== null
+              ? [collectOnControlOf(controls, "photos", satellite.name)]
+              : [];
+          const baseControls =
+            isKnown && integrations !== undefined
+              ? [sourceControlOf(controls, n)]
+              : [];
+          const allControls = [...baseControls, ...extraControls];
+          return {
+            ...node,
+            ...(isPhotos
+              ? {
+                  collectedOn: photosOnSat
+                    ? ("satellite" as const)
+                    : ("primary" as const),
+                }
+              : {}),
+            ...(baseControls.length > 0 && node.action?.does.kind === "turn_on"
+              ? { action: null }
+              : {}),
+            ...(allControls.length > 0
+              ? { controls: drawn(allControls, host.computerWord) }
+              : {}),
+          };
+        }),
+        // Promoted "Remember the screen" source row (separate from Screen Time), preserving its drill-down control.
+        (() => {
+          const isOn = saved.screen?.remembersWords === true;
+          const onSat =
+            satellite !== null && saved.screen?.source === "satellite";
+          const missingLocal = isOn && !onSat && isScreenAllowed === false;
+          const missingSat =
+            isOn &&
+            onSat &&
+            satellite.missingPermissions.includes("screen_recording");
+          const health = !isOn
+            ? ("off" as const)
+            : missingLocal || missingSat
+              ? ("broken" as const)
+              : ("ok" as const);
+          const line = !isOn
+            ? "Off"
+            : missingLocal || missingSat
+              ? "No access"
+              : screenWindows !== undefined && screenWindows > 0
+                ? `${screenWindows.toLocaleString("en-US")} windows`
+                : "Nothing yet";
+          const status = !isOn
+            ? "Off."
+            : missingSat
+              ? `Allow Screen Recording on ${satellite.name}.`
+              : missingLocal
+                ? "Needs Screen Recording on this computer."
+                : onSat
+                  ? `Reading words on ${satellite.name}.`
+                  : "Reading words on this computer.";
+          const swControls = [
+            screenWordsControlOf(controls),
+            ...(satellite !== null
+              ? [collectOnControlOf(controls, "screen-words", satellite.name)]
+              : []),
+          ];
+          return nodeOnThisComputer(
+            overviewNodeOf({
+              about: "The words in the window you use, never pictures.",
+              arrived: screenWindows ?? 0,
+              collectedOn: onSat ? "satellite" : "primary",
+              controls: drawn(swControls, host.computerWord),
+              group: 3,
+              health,
+              icon: "computer",
+              id: "screen-words",
+              line,
+              name: "Remember the screen",
+              privacy: onSat
+                ? `Words only, never pictures. Password managers and private windows are skipped. They go from ${satellite.name} to this computer, and nowhere else until your AI reads them to answer you.`
+                : "Words only, never pictures. Password managers and private windows are skipped. They stay on this computer until your AI reads them to answer you.",
+              status,
+            }),
+            host.computerWord
+          );
+        })(),
+      ],
     };
     const sumOf = (ids: (id: string, group: number) => boolean) => {
       const mine = nodes.sources.filter((n) => ids(n.id, n.group));
@@ -956,6 +1140,7 @@ export function createOverview(
       }),
       ...nodes,
       observedAt: now.toISOString(),
+      satellite,
     };
   };
 }

@@ -252,9 +252,8 @@ function buildPairCommand(slot: ExitSlot): Command {
         }
         const satelliteProof = randomBytes(32).toString("base64url");
         const code = pair(undefined, undefined, undefined, satelliteProof);
-        process.stdout.write(
-          `bun life satellite pair ${origin} ${code} ${satelliteProof}\n`
-        );
+        const link = `${origin.replace(/\/$/, "")}/satellite-pair#code=${encodeURIComponent(code)}&proof=${encodeURIComponent(satelliteProof)}`;
+        process.stdout.write(`${link}\n`);
         return 0;
       }
       if (opts.link !== true) {

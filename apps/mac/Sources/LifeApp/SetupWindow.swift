@@ -47,8 +47,13 @@ enum SetupWindow {
 
     /// Setup, at the step he last reached or at `step`'s id (the menu's pairing step), and reading again while it is open.
     @MainActor
-    static func show(supervisor: Supervisor, step: String? = nil, permissionRow: String? = nil) {
-        show(supervisor: supervisor, step: step, permissionRow: permissionRow, host: nil)
+    static func show(
+        supervisor: Supervisor,
+        step: String? = nil,
+        permissionRow: String? = nil,
+        moveMode: MoveMode? = nil
+    ) {
+        show(supervisor: supervisor, step: step, permissionRow: permissionRow, host: nil, moveMode: moveMode)
     }
 
     @MainActor
@@ -57,7 +62,8 @@ enum SetupWindow {
         step: String?,
         permissionRow: String? = nil,
         host: SetupHost?,
-        gateway: (@MainActor @Sendable () -> (any WebAddressGateway)?)? = nil
+        gateway: (@MainActor @Sendable () -> (any WebAddressGateway)?)? = nil,
+        moveMode: MoveMode? = nil
     ) {
         if !isOpen {
             isFirstRun =
@@ -83,13 +89,19 @@ enum SetupWindow {
                 Keychain.backfillSyncedBackupKey()
             }
             self.setup = setup
-            if step == nil { setup.openPage(nil) }
+            if let moveMode {
+                setup.openMove(mode: moveMode)
+            } else if step == nil {
+                setup.openPage(nil)
+            }
         }
         let window = self.window ?? makeWindow(for: setup)
         self.window = window
         front(window)
         UsageReporter.shared.enterSurface("onboarding")
-        Task { await setup.start() }
+        if moveMode != .helper {
+            Task { await setup.start() }
+        }
     }
 
     /// Setup at a recovery key he has not saved: nothing else shows it. False when there is none.

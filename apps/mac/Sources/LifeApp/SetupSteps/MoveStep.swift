@@ -49,6 +49,7 @@ struct MoveStep: View {
         Group {
             switch effectiveMode {
             case .resting: restingView
+            case .helper: SatelliteHelperView(setup: setup)
             case .leave: leaveView
             case .arrive: arriveView
             case .restored: restoredView
@@ -87,15 +88,21 @@ struct MoveStep: View {
                 }
             }
             Part(at: 5) {
-                HStack(spacing: Brand.Spacing.s) {
-                    QuietChip(words: setup.moveBusy == .resuming ? "Resuming…" : "Resume on this Mac") {
-                        Task { await setup.resumeMove() }
+                VStack(spacing: Brand.Spacing.s) {
+                    CreamButton(words: "Use as helper") {
+                        setup.openMove(mode: .helper)
                     }
                     .disabled(setup.moveBusy != nil)
-                    QuietChip(words: "Move Life back here") {
-                        setup.openMove(mode: .arrive)
+                    HStack(spacing: Brand.Spacing.s) {
+                        QuietChip(words: setup.moveBusy == .resuming ? "Resuming…" : "Resume on this Mac") {
+                            Task { await setup.resumeMove() }
+                        }
+                        .disabled(setup.moveBusy != nil)
+                        QuietChip(words: "Move Life back here") {
+                            setup.openMove(mode: .arrive)
+                        }
+                        .disabled(setup.moveBusy != nil)
                     }
-                    .disabled(setup.moveBusy != nil)
                 }
             }
             if let error = setup.moveError {
