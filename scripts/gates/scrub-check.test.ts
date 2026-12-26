@@ -1,6 +1,14 @@
 import { Database } from "bun:sqlite";
 import { expect, test as it } from "bun:test";
-import { chmodSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { testWorkspace } from "../shared/test-workspace";
@@ -258,26 +266,31 @@ people:
 
 it("mask-credentials-without-node-modules: mask CLI works with absent or half-populated node_modules", () => {
   // regression case: mask-credentials-without-node-modules
-  using ws = testWorkspace();
-  const script = join(ws.path, "mask-credentials.ts");
-  copyFileSync(join(import.meta.dir, "mask-credentials.ts"), script);
+  // Outside the repo tree so Bun cannot walk up to the repo's own node_modules.
+  const dir = mkdtempSync(join(tmpdir(), "mask-credentials-"));
+  try {
+    const script = join(dir, "mask-credentials.ts");
+    copyFileSync(join(import.meta.dir, "mask-credentials.ts"), script);
 
-  const run = () =>
-    Bun.spawnSync([process.execPath, script, "--mask"], {
-      cwd: ws.path,
-      stdin: Buffer.from(`leaked: ${KEY}\n`),
-      stderr: "pipe",
-      stdout: "pipe",
-    });
+    const run = () =>
+      Bun.spawnSync([process.execPath, script, "--mask"], {
+        cwd: dir,
+        stdin: Buffer.from(`leaked: ${KEY}\n`),
+        stderr: "pipe",
+        stdout: "pipe",
+      });
 
-  // 1) Completely absent node_modules (before `bun install`).
-  const absent = run();
-  expect(absent.exitCode).toBe(0);
-  expect(absent.stdout.toString()).toBe("leaked: [credential]\n");
+    // 1) Completely absent node_modules (before `bun install`).
+    const absent = run();
+    expect(absent.exitCode).toBe(0);
+    expect(absent.stdout.toString()).toBe("leaked: [credential]\n");
 
-  // 2) Empty node_modules/ directory (mid-`bun install`, when Bun disables auto-install).
-  mkdirSync(join(ws.path, "node_modules"));
-  const partial = run();
-  expect(partial.exitCode).toBe(0);
-  expect(partial.stdout.toString()).toBe("leaked: [credential]\n");
+    // 2) Empty node_modules/ directory (mid-`bun install`, when Bun disables auto-install).
+    mkdirSync(join(dir, "node_modules"));
+    const partial = run();
+    expect(partial.exitCode).toBe(0);
+    expect(partial.stdout.toString()).toBe("leaked: [credential]\n");
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
 });
