@@ -238,7 +238,7 @@ internal struct SetupPermissionsTests {
 
         h.setup.completePermissions()
         #expect(h.setup.step == .computerScreen)
-        h.setup.advance(from: .computerScreen)
+        h.setup.advance()
         #expect(h.setup.step == .unlock)
     }
 
