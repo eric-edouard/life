@@ -3,6 +3,7 @@ export const SETUP_SETTINGS = new Set([
   "connector.origin",
   "host.neverSleep",
   "host.screenOnPhone",
+  "host.unlockFromPhone",
   "reporting.setup",
   "screen.remembersWords",
   "sources",

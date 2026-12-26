@@ -41,8 +41,12 @@ extension Setup {
         unlockAskedAccessibility = false
         unlockSaveFailed = false
         saveWhy = nil
-        await readUnlockAccess()
         await readSettings(refreshVoice: false)
+        await readUnlockAccess()
+        if isUnlockEnabled && unlockDaemonStatus == .notRegistered {
+            unlockDaemonStatus = host.registerUnlockDaemon()
+            supervisor.unlockDaemonNeedsApproval = unlockDaemonStatus == .requiresApproval
+        }
     }
 
     /// Reads live Accessibility status and `SMAppService.daemon` registration state without prompting macOS.
@@ -79,6 +83,10 @@ extension Setup {
             }
             leaveUnlock()
             return
+        }
+        if unlockDaemonStatus == .notRegistered {
+            unlockDaemonStatus = host.registerUnlockDaemon()
+            supervisor.unlockDaemonNeedsApproval = unlockDaemonStatus == .requiresApproval
         }
         if unlockNeedsLoginItemsApproval {
             openUnlockLoginItems()

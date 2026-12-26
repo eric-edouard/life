@@ -456,3 +456,40 @@ test("the computer's screen asks for the Mac only when it is on and can show not
     rmSync(ACCESS_STATUSES, { force: true });
   }
 });
+
+test("unlock Mac step is done when off or Accessibility is granted, and needed when on without Accessibility", async () => {
+  const steps = macStepsOf().filter((step) => step.id === "unlock");
+  const helper = join(LIFE_STATE_DIR, "fake-eventkit-unlock");
+  const statusWith = async (
+    unlockFromPhone: boolean | undefined,
+    accessibility: string
+  ) => {
+    writeFileSync(
+      helper,
+      `#!/bin/sh\necho '${JSON.stringify({ accessibility, automation: "done", calendars: "done", contacts: "done", microphone: "done", photos: "done", screen_recording: "done" })}'\n`
+    );
+    chmodSync(helper, 0o755);
+    rmSync(ACCESS_STATUSES, { force: true });
+    const statuses = await readMacStepStatuses(
+      steps,
+      Date.parse("2026-12-25T10:00:00Z"),
+      Settings.parse(
+        unlockFromPhone === undefined ? {} : { host: { unlockFromPhone } }
+      )
+    );
+    return statuses.get("unlock");
+  };
+  mkdirSync(HOME, { recursive: true });
+  process.env.LIFE_EVENTKIT = helper;
+  try {
+    expect(steps).toHaveLength(1);
+    expect(await statusWith(undefined, "missing")).toBe("done");
+    expect(await statusWith(false, "missing")).toBe("done");
+    expect(await statusWith(true, "missing")).toBe("needed");
+    expect(await statusWith(true, "done")).toBe("done");
+  } finally {
+    delete process.env.LIFE_EVENTKIT;
+    rmSync(helper, { force: true });
+    rmSync(ACCESS_STATUSES, { force: true });
+  }
+});

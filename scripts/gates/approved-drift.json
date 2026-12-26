@@ -2988,12 +2988,10 @@
     "ruling": "The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): effort is the agent's own T3 option, not a Life constant."
   },
   {
-    "after": [
-      "[\"backfillFrom\",\"connector.origin\",\"host.neverSleep\",\"host.screenOnPhone\",\"reporting.setup\",\"screen.remembersWords\",\"sources\",\"voice.listensToCalls\"]"
-    ],
+    "after": ["sha256:521516d972ae00c2"],
     "before": ["[\"backfillFrom\",\"connector.origin\",\"sources\"]"],
     "key": "const:SETUP_SETTINGS",
-    "ruling": "The owner's request of 19 Dec 2026 (setup telemetry to PostHog to monitor installs, stalls and diagnostics): Windows setup's first screen carries Share setup progress (`reporting.setup`) with its off switch, written through `settings set --setup`. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): setup writes `host.neverSleep`. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): the page writes `host.screenOnPhone`, `voice.listensToCalls` and `screen.remembersWords`."
+    "ruling": "The owner's request of 19 Dec 2026 (setup telemetry to PostHog to monitor installs, stalls and diagnostics): Windows setup's first screen carries Share setup progress (`reporting.setup`) with its off switch, written through `settings set --setup`. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): setup writes `host.neverSleep`. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): the page writes `host.screenOnPhone`, `voice.listensToCalls` and `screen.remembersWords`. Then 25 Dec 2026 (Mac Unlock Password Field Flow, owner ruling \"this needs a Mac onboarding step for our users as well\"): Mac onboarding's `unlock` step writes `host.unlockFromPhone` through `settings set --setup`."
   },
   {
     "after": null,
