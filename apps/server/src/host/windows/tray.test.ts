@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { computerHandoffShownLine } from "../../memory/asks/computer-handoff";
 import type { OverviewAction } from "../../wire/overview";
-import { overviewActions } from "../http/overview/overview-actions";
 import type { IntegrationState } from "../integrations/integration-health";
 import {
   archiveWhyOf,
@@ -14,6 +13,7 @@ import type { Integration } from "../integrations/integrations";
 import { WINDOWS_HOST } from "../platform/host-platform-windows";
 import { SPEECH_NEEDS_SETUP_WHY } from "../processes/voice";
 import { aiNodeOf } from "../status/life-nodes";
+import { overviewActions } from "../status/overview/overview-actions";
 import type { SourcesRead } from "../status/source-nodes";
 import { sourceNodesOf } from "../status/source-nodes";
 import { diagnosticsRecordOf } from "./diagnostics";

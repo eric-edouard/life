@@ -14,7 +14,7 @@ import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { EXPORT_UPLOADS_DIR } from "../../../core/paths";
 import { ImportPreview } from "../../../wire/overview";
-import type { SetupRunner } from "../../platform/children";
+import type { SetupRunner } from "../../platform/host-platform-contract";
 
 // An assistant's export on Windows: a browser gives the page its bytes, never its path, so they are streamed into a file
 // of Life's own, looked at (`life import --dry`), and imported only once he chooses Import. The file goes as soon as it is
