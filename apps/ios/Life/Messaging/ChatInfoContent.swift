@@ -21,6 +21,15 @@ struct ChatInfoContent: View {
         var notify: ChatNotify?
     }
 
+    /// A read-only group member shown in the group info page; tapping one with a `ref` pushes their Life profile.
+    struct Member: Identifiable, Equatable {
+        let id: String
+        let name: String
+        let ref: String?
+        let partyKind: Party.Kind?
+        let picture: Party.Picture?
+    }
+
     /// A 1:1's person, by name, and his notify pick on them (nil: their network's).
     struct Person: Equatable {
         let name: String
@@ -42,6 +51,10 @@ struct ChatInfoContent: View {
     let networks: [String]
     var open: ChatOpen?
     var networkNotices: [ChatNetworkNotice] = []
+    /// Read-only list of members on a group chat; empty on 1:1 chats.
+    var members: [Member] = []
+    var openMember: ((Member, String?) -> Void)? = nil
+    var surface = Surface.page
     var receiptNote: String?
     /// Nil: no list he holds has its row, so its marks aren't known here.
     var marks: Marks?
@@ -64,6 +77,7 @@ struct ChatInfoContent: View {
     var hideChat: ((Bool) -> Void)?
     var hidePerson: ((Bool) -> Void)?
     var showHidden: (Bool) -> Void = { _ in }
+    @State private var zoomScope = UUID()
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.xl) {
@@ -76,11 +90,18 @@ struct ChatInfoContent: View {
                         .transition(Motion.appears)
                 }
             }
-            RowGroup(label: receiptNote == nil ? PhoneCopy.onlyInLife : "Chat settings", surface: .sheet) {
+            if !members.isEmpty {
+                RowGroup(label: "Members", surface: surface) {
+                    ForEach(members) { member in
+                        memberRow(member)
+                    }
+                }
+            }
+            RowGroup(label: receiptNote == nil ? PhoneCopy.onlyInLife : "Chat settings", surface: surface) {
                 if let marks { markRows(marks) }
             }
             // His view of this page, not a mark: it works out of reach, so it stands apart from the marks.
-            RowGroup(surface: .sheet) {
+            RowGroup(surface: surface) {
                 Row(title: PhoneCopy.showHiddenMessages, detail: PhoneCopy.showHiddenDetail) {
                     RowSwitch(title: PhoneCopy.showHiddenMessages, isOn: showsHidden, set: showHidden)
                 }
@@ -90,6 +111,41 @@ struct ChatInfoContent: View {
         .motion(Motion.standard, value: person)
         .motion(Motion.standard, value: failure)
         .haptic(.selection, trigger: marks)
+    }
+
+    @ViewBuilder private func memberRow(_ member: Member) -> some View {
+        let rowBody = HStack(spacing: Metrics.Spacing.m) {
+            ChatFace(
+                name: member.name,
+                kind: member.partyKind,
+                picture: member.picture.map { .one($0.id) }
+            )
+            .drawn(size: Metrics.ratingMark)
+            Text(member.name)
+                .font(.line)
+                .foregroundStyle(Palette.fg)
+                .lineLimit(1)
+            Spacer(minLength: Metrics.Spacing.zero)
+            if member.ref != nil {
+                RowValue()
+            }
+        }
+        .padding(.horizontal, Metrics.Spacing.l)
+        .frame(minHeight: Metrics.tapTarget)
+        .contentShape(.rect)
+
+        if member.ref != nil, let openMember {
+            let source = zoomID(zoomScope, "member-\(member.id)")
+            Button {
+                openMember(member, source)
+            } label: {
+                rowBody
+            }
+            .buttonStyle(.plain)
+            .pageZoomSource(source)
+        } else {
+            rowBody
+        }
     }
 
     private var identity: some View {

@@ -594,14 +594,15 @@ struct RootView: View {
             }
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
-                // A chat found from search has its own composer over the tabs' room.
+                // A chat found from search has its own composer over the tabs' room; field pages keep AskField
+                // (without bottom tabs when `hidesTabs` is true).
                 if case .chatPage = page.what {
                     OverlayPage(door: door, page: page)
-                } else if page.what.hidesTabs {
-                    OverlayPage(door: door, page: page)
-                } else {
+                } else if page.what.isFieldPage {
                     OverlayPage(door: door, page: page)
                         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page) }
+                } else {
+                    OverlayPage(door: door, page: page)
                 }
             }
         }

@@ -394,6 +394,8 @@ public struct ChatPageChat: Decodable, Sendable, Equatable {
     public let name: String
     public let isGroup: Bool
     public let memberNames: [String]?
+    /// Read-only group member roster with Life party refs & pictures when resolved; nil on 1:1 chats or older servers.
+    public let participants: [Participant]?
     public let members: Int
     /// What its face shows a 1:1's party as; nil: a group or no one known.
     public let partyKind: Party.Kind?
@@ -418,6 +420,23 @@ public struct ChatPageChat: Decodable, Sendable, Equatable {
     public let personNotify: PersonNotify?
     /// Quiet annotations attached to this chat by enabled plugins; nil when none.
     public let annotations: [PluginAnnotation]?
+
+    /// One member of a group chat, with their Life party ref and picture when resolved.
+    public struct Participant: Decodable, Sendable, Equatable, Identifiable {
+        public let name: String
+        public let ref: String?
+        public let kind: Party.Kind?
+        public let picture: Party.Picture?
+
+        public var id: String { ref ?? name }
+
+        public init(name: String, ref: String? = nil, kind: Party.Kind? = nil, picture: Party.Picture? = nil) {
+            self.name = name
+            self.ref = ref
+            self.kind = kind
+            self.picture = picture
+        }
+    }
 
     /// One member of a merged page, with the capabilities and signals of its own chat.
     public struct Member: Decodable, Sendable, Equatable {

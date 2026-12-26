@@ -4,46 +4,57 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
-/// A chat's info (`.chatInfo`), a sheet over its page from a tap on the head: `ChatInfoContent` over the page's chat
-/// and its marks (`ChatPageStore.marks`, from the page's own read, so they show however the chat was opened), each
-/// mark one chat mark tap (`ChatPageStore.mark`), its person's notify pick one `change_local_chat_state {person, notify}`
-/// (`ChatListStore.notify(_:for:)`), and "Show hidden messages" the page's own
-/// (`ChatPageStore.showsHidden`). Out of reach, the mark heads it and the marks are off.
+/// A chat's info (`.chatInfo`), pushed full-screen onto the current tab's navigation stack from a group chat header
+/// or a person's `"Chat settings"` row: read-only group members (tapping any known member pushes their Life profile),
+/// chat marks, and Life instructions.
 struct ChatInfoSheet: View {
     let target: ChatPageTarget
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
+    @Environment(ReadStore<PeopleList>.self) private var people
     @Environment(MessagingStore.self) private var messaging
     @Environment(PartyBook.self) private var parties
-    @Environment(\.dismiss) private var dismiss
+    @Environment(OutsideThreadDoor.self) private var door
     /// The row of his newest chat mark tap here, so a refusal shows under it.
     @State private var tapped: ChatInfoContent.Failure.Row?
 
     private var page: ChatPageStore { messaging.page(target) }
+    private var chat: ChatPageChat? { page.read.value?.chat }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            MessagingOutOfReach()
-            if let chat = page.read.value?.chat {
-                content(chat).transition(Motion.replaces)
-                if let subject = chat.instructionSubject {
-                    HowLifeHandles(title: "How Life handles \(chat.name)", subject: subject, name: chat.name)
-                        .transition(Motion.replaces)
+        let resolvedMembers = chat.map(members(of:)) ?? []
+        let pictureIDs = resolvedMembers.compactMap(\.picture?.id)
+        PageShell {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                MessagingOutOfReach()
+                if let chat {
+                    content(chat, members: resolvedMembers).transition(Motion.replaces)
+                    if let subject = chat.instructionSubject {
+                        HowLifeHandles(title: "How Life handles \(chat.name)", subject: subject, name: chat.name)
+                            .transition(Motion.replaces)
+                    }
+                } else if life.isOutOfReach {
+                    // Nothing read: the mark above says it once.
+                } else if case .failed(let why) = page.read.phase {
+                    Text("Life couldn’t read this chat: \(why)").font(.line).foregroundStyle(Palette.muted)
+                } else {
+                    PageLoading().padding(.vertical, Metrics.Spacing.xl)
                 }
-            } else if life.isOutOfReach {
-                // Nothing read: the mark above says it once.
-            } else if case .failed(let why) = page.read.phase {
-                Text("Life couldn’t read this chat: \(why)").font(.line).foregroundStyle(Palette.muted)
-            } else {
-                PageLoading().padding(.vertical, Metrics.Spacing.xl)
+            }
+            .motion(Motion.standard, value: life.isOutOfReach)
+        }
+        .navigationTitle(chat?.isGroup == true ? "Group info" : "Chat settings")
+        .task {
+            if chat?.isGroup == true, chat?.participants == nil, people.value == nil {
+                await life.refreshPeople()
             }
         }
-        .motion(Motion.standard, value: life.isOutOfReach)
-        .sheetScroll { SheetHeader { dismiss() } }
-        .background(Palette.sheet)
+        .task(id: pictureIDs) {
+            if !pictureIDs.isEmpty { await parties.pictures.want(pictureIDs) }
+        }
     }
 
-    private func content(_ chat: ChatPageChat) -> some View {
+    private func content(_ chat: ChatPageChat, members: [ChatInfoContent.Member]) -> some View {
         let personDefault = networkNotify(chat.networks.first)
         let person = person(of: chat)
         let hidden = settingsRead.value?.hiddenInLife
@@ -74,6 +85,12 @@ struct ChatInfoSheet: View {
                 ChatNetworkNotice(
                     title: $0.title, message: PhoneCopy.everythingBelowWorks, source: $0.source, reach: $0.reach)
             },
+            members: members,
+            openMember: { member, source in
+                guard let ref = member.ref else { return }
+                door.open(.profile(ProfilePresentation(ref: ref, name: member.name)), zoom: .of(source))
+            },
+            surface: .page,
             receiptNote: messaging.isUnpairedToSend || life.isOutOfReach
                 ? nil : readReceiptNote(page.readReceiptSources),
             marks: page.marks.map(shown), person: person,
@@ -95,7 +112,38 @@ struct ChatInfoSheet: View {
         )
     }
 
-    /// The page's marks as the sheet's rows show them: unread is his "Mark as unread" alone, since the open page is read.
+    /// Read-only group members: uses authoritative `participants` from the server when available, falling back to
+    /// `memberNames` matched against the local `PeopleList` so tapping members works immediately before a server restart.
+    private func members(of chat: ChatPageChat) -> [ChatInfoContent.Member] {
+        guard chat.isGroup else { return [] }
+        if let participants = chat.participants {
+            return participants.map { participant in
+                ChatInfoContent.Member(
+                    id: participant.id,
+                    name: participant.name,
+                    ref: participant.ref,
+                    partyKind: participant.kind,
+                    picture: participant.picture
+                )
+            }
+        }
+        let knownByName: [String: Party] = Dictionary(
+            (people.value?.people ?? []).map { ($0.party.name.lowercased(), $0.party) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return (chat.memberNames ?? []).map { name in
+            let matched = knownByName[name.lowercased()]
+            return ChatInfoContent.Member(
+                id: matched?.ref ?? name,
+                name: name,
+                ref: matched?.ref,
+                partyKind: matched?.kind,
+                picture: matched?.picture
+            )
+        }
+    }
+
+    /// The page's marks as the page's rows show them: unread is his "Mark as unread" alone, since the open page is read.
     private func shown(_ marks: ChatMarks) -> ChatInfoContent.Marks {
         let now = messaging.list.now
         return ChatInfoContent.Marks(
@@ -104,7 +152,7 @@ struct ChatInfoSheet: View {
             isArchived: marks.archived, isUnread: marks.markedUnread, notify: marks.notify)
     }
 
-    /// A 1:1's person as the sheet's notify row shows them: his newest pick here, else the page's read.
+    /// A 1:1's person as the page's notify row shows them: his newest pick here, else the page's read.
     private func person(of chat: ChatPageChat) -> ChatInfoContent.Person? {
         chat.personNotify.map {
             ChatInfoContent.Person(
