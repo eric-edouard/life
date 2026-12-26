@@ -75,3 +75,15 @@ test("screen-words-only-for-him: fetch opens them for his own reads alone", asyn
     expect(found.includes("ends in June"), who).toBe(isTold);
   }
 });
+
+test("search-query-schema: accepts 1-char CJK/Thai queries while keeping 2-char minimum for Latin", () => {
+  const searchTool = MEMORY_READ_TOOLS.find((t) => t.name === "search");
+  if (!searchTool) {
+    throw new Error("no search tool");
+  }
+  expect(searchTool.input.safeParse({ query: "猫" }).success).toBe(true);
+  expect(searchTool.input.safeParse({ query: "ก" }).success).toBe(true);
+  expect(searchTool.input.safeParse({ query: "ab" }).success).toBe(true);
+  expect(searchTool.input.safeParse({ query: "a" }).success).toBe(false);
+  expect(searchTool.input.safeParse({ query: "  " }).success).toBe(false);
+});

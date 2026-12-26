@@ -935,7 +935,8 @@ export function withScreenArchive<T>(
 /** The words of the owner's screen, beside Screen Time's records (the owner's yes of 23 Dec 2026). Never an `ARCHIVED` store's own `copies`: no unit is made of them. */
 export const SCREEN_WORDS_SCHEMA = `create table if not exists screen_words (id integer primary key, at text not null,
     app text not null, appName text not null, title text not null, words text not null);
-  create index if not exists screen_words_by_at on screen_words (at)`;
+  create index if not exists screen_words_by_at on screen_words (at);
+  create index if not exists screen_words_by_app_at on screen_words (app, at)`;
 
 /** What one look at a window added: its app (bundle id and name), its title and the lines not kept before. */
 export interface ScreenWords {
@@ -975,6 +976,16 @@ export function withScreenWordsArchive<T>(
         backUpDb(path, "screen-before-words-");
       }
       db.transaction(() => db.run(SCREEN_WORDS_SCHEMA)).immediate();
+    } else if (
+      db
+        .query(
+          "select 1 from sqlite_master where type = 'index' and name = 'screen_words_by_app_at'"
+        )
+        .get() === null
+    ) {
+      db.run(
+        "create index if not exists screen_words_by_app_at on screen_words (app, at)"
+      );
     }
     return work({
       append: (words) =>

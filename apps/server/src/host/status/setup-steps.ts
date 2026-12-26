@@ -217,12 +217,59 @@ const tried = async <T>(read: () => Promise<T> | T): Promise<T | undefined> => {
   }
 };
 
+/** The computer's screen step across all three uses (screen memory, calls, phone view), macOS Screen Recording, and Windows OCR. Pure. */
+export function computerScreenStepOf({
+  asksFullDiskAccess,
+  host,
+  ocrStatus,
+  screen,
+  screenRecording,
+  voice,
+}: {
+  asksFullDiskAccess: boolean;
+  host?: { screenOnPhone?: boolean };
+  ocrStatus?: { language?: string; ok: boolean };
+  screen?: { remembersWords?: boolean };
+  screenRecording?: "done" | "missing" | "refused";
+  voice?: { listensToCalls?: boolean };
+}): SetupStepFact {
+  const anyOn = [
+    host?.screenOnPhone,
+    screen?.remembersWords,
+    voice?.listensToCalls,
+  ].includes(true);
+  if (!anyOn) {
+    return needed();
+  }
+  if (asksFullDiskAccess) {
+    if (screenRecording === undefined) {
+      return unknown;
+    }
+    return screenRecording === "done"
+      ? done(true)
+      : needed("Your Mac hasn’t allowed it yet.");
+  }
+  if (screen?.remembersWords === true) {
+    if (ocrStatus === undefined) {
+      return unknown;
+    }
+    return ocrStatus.ok
+      ? done(true)
+      : needed("Windows needs the OCR language pack to remember your screen.");
+  }
+  return done(true);
+}
+
 const readFacts = async (
   current: Settings,
   now: Date
 ): Promise<SetupStepFacts> => {
   const { asksFullDiskAccess } = hostPlatform;
   const isPhoneWithoutPendant = current.phone?.noPendant === true;
+  const needsWindowsOcrCheck =
+    !asksFullDiskAccess &&
+    current.screen?.remembersWords === true &&
+    hostPlatform.screenAccess.ocrStatus !== undefined;
   const [
     integrations,
     reads,
@@ -231,6 +278,7 @@ const readFacts = async (
     backup,
     ownerVoice,
     earliestMemoryDay,
+    ocrStatus,
   ] = await Promise.all([
     tried(() => integrationsNow(now)),
     tried(() => readIntegrationReads(now)),
@@ -239,6 +287,9 @@ const readFacts = async (
     tried(() => readBackupStep(current, now)),
     cached("owner voice state", 30_000, readOwnerVoiceState),
     tried(readEarliestMemoryDay),
+    needsWindowsOcrCheck
+      ? tried(() => hostPlatform.screenAccess.ocrStatus?.())
+      : undefined,
   ]);
   const integration = (id: string) => integrations?.find((i) => i.id === id);
   const permissionOf = (id: "full_disk_access" | "screen_recording") =>
@@ -295,16 +346,14 @@ const readFacts = async (
     messaging: messagingStepOf(
       integrations?.filter((i) => i.bridgeLinked !== undefined)
     ),
-    computer_screen:
-      host?.screenOnPhone !== true
-        ? needed()
-        : !asksFullDiskAccess
-          ? done(true)
-          : permissionOf("screen_recording") === undefined
-            ? unknown
-            : permissionOf("screen_recording") === "done"
-              ? done(true)
-              : needed("Your Mac hasn’t allowed it yet."),
+    computer_screen: computerScreenStepOf({
+      asksFullDiskAccess,
+      host,
+      ocrStatus: needsWindowsOcrCheck ? ocrStatus : { ok: true },
+      screen: current.screen,
+      screenRecording: permissionOf("screen_recording"),
+      voice: current.voice,
+    }),
     // Each phone knows its own.
     health: unknown,
     interview: unknown,

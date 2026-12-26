@@ -711,6 +711,7 @@ export async function readSituations(
   );
 }
 
+export { CJK_OR_THAI } from "./screen-words-index";
 export {
   openScreenWords,
   readScreenWordsDaySummary,

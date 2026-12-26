@@ -10,6 +10,7 @@ import {
   readScreenWordRows,
 } from "../../sources/screen/screen-words";
 import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { deleteFromMemory } from "../delete-from-memory";
 import { CORRECTIONS } from "../store/memory-paths";
@@ -811,4 +812,168 @@ test("screen-words-semantic-years-and-burst: recalls rows older than 90 days and
   } finally {
     db.close();
   }
+});
+
+test("screen-words-multiyear-lsh-and-merge: 3-year archive (>2000 rows) uses indexed app/at, LSH semantic recall, and incremental FTS5 merge", async () => {
+  // Seed first row through keepScreenWords to initialize archive schema + screen_words_by_app_at index.
+  keepScreenWords(
+    {
+      app: "com.example.browser",
+      appName: "Arc",
+      lines: ["Ancient 2024 Kyoto ryokan booking and 猫 cafe guide"],
+      title: "Kyoto Trip",
+    },
+    { dir: ARCHIVE, now: new Date("2024-01-10T09:00:00.000Z") }
+  );
+
+  // Bulk-insert 2,399 additional rows spanning 3 years (total = 2,400 > 2,000 LSH & merge thresholds).
+  const archivePath = archiveDb("screen");
+  const archiveDbConn = new Database(archivePath);
+  const allRows: {
+    app: string;
+    appName: string;
+    at: string;
+    id: number;
+    title: string;
+    words: string;
+  }[] = [
+    {
+      app: "com.example.browser",
+      appName: "Arc",
+      at: "2024-01-10T09:00:00.000Z",
+      id: 1,
+      title: "Kyoto Trip",
+      words: "Ancient 2024 Kyoto ryokan booking and 猫 cafe guide",
+    },
+  ];
+  try {
+    const appIdx = archiveDbConn
+      .query<{ name: string }, []>(
+        "select name from sqlite_master where type = 'index' and name = 'screen_words_by_app_at'"
+      )
+      .get();
+    expect(appIdx?.name).toBe("screen_words_by_app_at");
+
+    const startMs = Date.parse("2024-01-11T00:00:00.000Z");
+    const stepMs = Math.floor((3 * 365 * 24 * 60 * 60 * 1000) / 2400);
+    archiveDbConn
+      .transaction(() => {
+        const stmt = archiveDbConn.query(
+          "insert into screen_words (at, app, appName, title, words) values (?, ?, ?, ?, ?)"
+        );
+        for (let i = 2; i <= 2400; i += 1) {
+          const at = new Date(startMs + i * stepMs).toISOString();
+          const title = i === 1200 ? "Deleted secret" : `Window ${i}`;
+          const words =
+            i === 1200
+              ? "ephemeralsecrettoken999"
+              : `Routine daily log entry number ${i} in workspace`;
+          stmt.run(at, "com.example.notes", "Notes", title, words);
+          allRows.push({
+            app: "com.example.notes",
+            appName: "Notes",
+            at,
+            id: i,
+            title,
+            words,
+          });
+        }
+      })
+      .immediate();
+  } finally {
+    archiveDbConn.close();
+  }
+
+  // Deterministic 32-dim embeddings: topic vector for Kyoto/ryokan, spread noise vectors for filler rows.
+  const DIM = 32;
+  const makeVec = (seed: number, isTarget: boolean): number[] => {
+    const v = Array.from({ length: DIM }, () => 0);
+    if (isTarget) {
+      for (let d = 0; d < DIM; d += 1) {
+        v[d] = d < 8 ? 0.35 : 0.01 * ((d % 3) - 1);
+      }
+      return v;
+    }
+    let s = (seed * 48_271) % 2_147_483_647 || 1;
+    for (let d = 0; d < DIM; d += 1) {
+      s = (s * 48_271) % 2_147_483_647;
+      v[d] = d < 8 ? -0.25 : (s / 2_147_483_647 - 0.5) * 0.4;
+    }
+    return v;
+  };
+
+  let callSeed = 0;
+  const scaleEmbedder = {
+    embed: (texts: string[]) =>
+      Promise.resolve(
+        texts.map((t) => {
+          callSeed += 1;
+          return makeVec(callSeed, /kyoto|ryokan|japanese inn/i.test(t));
+        })
+      ),
+    model: "test-lsh-32d",
+  };
+
+  // Index all 2,400 rows via background indexer in chunks so LSH bands (b0..b3) are populated.
+  for (let i = 0; i < allRows.length; i += 600) {
+    await indexScreenWordRowsInBackground(allRows.slice(i, i + 600), {
+      embedder: scaleEmbedder,
+    });
+  }
+
+  // 1-char CJK recall across 3 years hits cjk_grams index cleanly.
+  const cjkIds = searchScreenWordsIndex("猫", {
+    deletions: NO_DELETIONS,
+    limit: 5,
+    readRows: readScreenWordRows,
+    transformRow: (row) => row,
+  });
+  expect(cjkIds).toEqual([1]);
+
+  // Semantic recall over >2000 rows uses LSH buckets and finds the 3-year-old needle (id 1).
+  const semIds = await searchScreenWordsSemantic("japanese inn", {
+    deletions: NO_DELETIONS,
+    embedder: scaleEmbedder,
+    limit: 5,
+    readRows: readScreenWordRows,
+    transformRow: (row) => row,
+  });
+  expect(semIds).toEqual([1]);
+
+  // Deleting a row on a >2000-doc index runs bounded negative-rank FTS5 merge, scrubbing the token on disk without rebuilding stint_vectors.
+  const withDelete: Deletions = {
+    cuts: new Map(),
+    hidden: new Map(),
+    oldHashes: new Set(),
+    refs: new Set(["screen-words:1200"]),
+  };
+  expect(
+    searchScreenWordsIndex("ephemeralsecrettoken999", {
+      deletions: withDelete,
+      limit: 5,
+      readRows: readScreenWordRows,
+      transformRow: (row) => (row.id === 1200 ? undefined : row),
+    })
+  ).toEqual([]);
+  const db = new Database(SCREEN_WORDS_SEARCH);
+  try {
+    db.run("pragma wal_checkpoint(truncate)");
+    expect(
+      db
+        .query<{ n: number }, []>("select count(*) as n from stint_vectors")
+        .get()?.n
+    ).toBe(2399);
+    const plan = db
+      .query<{ detail: string }, [string, number]>(
+        "explain query plan select id, vec from stint_vectors where model = ? and b0 = ? order by at desc, id desc limit 100"
+      )
+      .all("test-lsh-32d", 0)
+      .map((r) => r.detail)
+      .join(" ");
+    expect(plan).toContain("stint_vectors_b0");
+  } finally {
+    db.close();
+  }
+  const rawBytes = await Bun.file(SCREEN_WORDS_SEARCH).bytes();
+  expect(Buffer.from(rawBytes).includes("ephemeralsecrettoken999")).toBe(false);
 });

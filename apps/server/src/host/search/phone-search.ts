@@ -271,7 +271,10 @@ async function searchScreenHits(
       })),
     };
   } catch {
-    return { hits: [] };
+    return {
+      hits: [],
+      notices: ["Remembered screen search is temporarily unavailable."],
+    };
   }
 }
 
