@@ -1082,7 +1082,7 @@ test("network-setup-served: each messaging row says what its setup asks next, an
   expect(setupOf(rows, "network:whatsapp")).toBe("offered");
   const canAdd = (from: ReturnType<typeof networkIntegrationsOf>) =>
     from.filter((i) => i.canAddFromPhone).map((i) => i.id);
-  expect(canAdd(rows).includes("network:whatsapp")).toBe(!WINDOWS);
+  expect(canAdd(rows).includes("network:whatsapp")).toBe(true);
   expect(canAdd(rows)).not.toContain("network:telegram");
   expect(setupOf(rows, "network:telegram")).toBeUndefined();
   const windows = networkIntegrationsOf(

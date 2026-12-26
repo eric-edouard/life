@@ -3,13 +3,14 @@ import { expect, spyOn, test } from "bun:test";
 import { clock, MIN } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { AGENT_WORD } from "../../core/life-names";
-import { notifyArgs, WINDOWS } from "../../core/platform";
+import { WINDOWS } from "../../core/platform";
 import * as proc from "../../core/proc";
 import { setSettings, settings } from "../../core/settings";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { entryLine, LedgerEntry } from "../../records/ledger-entry";
 import { action, madeBy } from "../../test-data/record-fixtures";
 import { WATCHER_HEALTH } from "../health/watcher-health";
+import { notifyArgs } from "../platform/notify";
 import type { Night } from "./report";
 import {
   actFailedReport,
@@ -526,7 +527,7 @@ test.skipIf(WINDOWS)(
   () => {
     const title = 'Life · "night" \u0007 done';
     const body = 'end run\ndisplay dialog "x"';
-    const args = notifyArgs(title, body) ?? [];
+    const args = notifyArgs(title, body);
     expect(args.slice(-2)).toEqual([title, body]);
     expect(args.slice(0, -2).join(" ")).not.toContain("night");
   }

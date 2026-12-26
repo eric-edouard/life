@@ -8,7 +8,6 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { OUTPUTS } from "../../core/outputs";
 import { LIFE_STATE_DIR, TEST } from "../../core/paths";
-import { notifyArgs } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { readOpenRouterKey } from "../../core/secret";
@@ -37,6 +36,7 @@ import { integrationsNow } from "../integrations/integrations";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readAccessNow } from "../platform/mac-access";
+import { notifyArgs } from "../platform/notify";
 import { clearDisplayProbes } from "../settings/display-probes";
 import type { SetupStepFact } from "./shared-setup-facts";
 import { readBackupStep, readReachStep } from "./shared-setup-facts";
@@ -264,9 +264,8 @@ export async function readMacStepStatuses(
 async function openPane(step: MacStep, access?: AccessStatuses) {
   refuseOutwardInCopy("opening a Mac step");
   const { body, title } = macStepNotificationOf(step);
-  const notify = notifyArgs(title, body);
-  if (notify && !TEST) {
-    exec(notify).then(
+  if (!TEST) {
+    exec(notifyArgs(title, body)).then(
       (r) =>
         r.code === 0 ||
         log("run.error", {

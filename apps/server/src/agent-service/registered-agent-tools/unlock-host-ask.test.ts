@@ -198,7 +198,7 @@ describe("ask_owner_to_unlock_host", () => {
     const before = readAll().size;
     for (const [isMacHost, why] of [
       [false, "macOS only"],
-      [true, "Unlock from iPhone is off."],
+      [true, "Unlock from phone is off."],
     ] as const) {
       const res = await askOwnerToUnlockHost(
         { why: "Finish the build" },

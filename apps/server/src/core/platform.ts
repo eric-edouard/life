@@ -179,25 +179,6 @@ export const systemZone = (): string | undefined =>
     ? Intl.DateTimeFormat().resolvedOptions().timeZone
     : readlinkSync("/etc/localtime").split("zoneinfo/")[1];
 
-/**
- * The command that shows a notification, or none where Life has no way to show one yet (Windows: none yet). On
- * the Mac the title and body are the script's arguments, never quoted into its text, so no word of theirs can break it.
- */
-export const notifyArgs = (title: string, body: string) =>
-  WINDOWS
-    ? undefined
-    : [
-        "osascript",
-        "-e",
-        "on run argv",
-        "-e",
-        "display notification (item 2 of argv) with title (item 1 of argv)",
-        "-e",
-        "end run",
-        title,
-        body,
-      ];
-
 /** llama.cpp's server, for the describer: the app's bundled one (`LIFE_LLAMA_SERVER`), else the one on PATH (a checkout). */
 export const llamaServer = () =>
   process.env.LIFE_LLAMA_SERVER ?? Bun.which("llama-server");

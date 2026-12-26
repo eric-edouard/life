@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { isMac, WINDOWS } from "../../core/platform";
+import { canSignInNow } from "../../memory/asks/sign-in-ready";
 import {
   cleanupProfileAndNotify,
   isCodeFieldNameOf,
@@ -78,6 +79,56 @@ describe("a site sign-in's destination and browser guard", () => {
     ).rejects.toThrow(REFUSED);
     expect(await Bun.file(marker).exists()).toBe(false);
   });
+
+  test("accepts Edge-only Windows in canSignInNow and passes name Edge to verifyChrome", async () => {
+    const edgeOnly = {
+      env: { ProgramFiles: "C:\\Program Files" },
+      exists: (path: string) => path.endsWith("msedge.exe"),
+    };
+    expect(canSignInNow({ ...edgeOnly, windows: true })).toBe(true);
+    expect(canSignInNow({ ...edgeOnly, windows: false })).toBe(false);
+
+    const dir = makeTemp();
+    const fakeEdge = join(dir, "msedge.exe");
+    writeFileSync(fakeEdge, "not-a-signed-binary");
+    chmodSync(fakeEdge, 0o755);
+
+    const verified: Array<{ name: "Chrome" | "Edge"; path: string }> = [];
+    await expect(
+      signInOnSite({
+        findBrowser: () => ({ name: "Edge", path: fakeEdge }),
+        password: "synthetic-Pa55",
+        url: "https://example.com/login",
+        verify: (path, name) => {
+          verified.push({ name, path });
+          throw new Error("stop-after-verify");
+        },
+        windows: true,
+      })
+    ).rejects.toThrow("stop-after-verify");
+    expect(verified).toEqual([{ name: "Edge", path: fakeEdge }]);
+  });
+
+  test.skipIf(WINDOWS)(
+    "default verifyChrome checks Microsoft publisher when Edge is discovered on Windows",
+    async () => {
+      const dir = makeTemp();
+      const fakeEdge = join(dir, "msedge.exe");
+      writeFileSync(fakeEdge, "not-a-signed-binary");
+      chmodSync(fakeEdge, 0o755);
+
+      await expect(
+        signInOnSite({
+          findBrowser: () => ({ name: "Edge", path: fakeEdge }),
+          password: "synthetic-Pa55",
+          url: "https://example.com/login",
+          windows: true,
+        })
+      ).rejects.toThrow(
+        "couldn't finish checking that Edge comes from Microsoft"
+      );
+    }
+  );
 });
 
 // Regression case (19 Dec 2026 audit): any field whose name held "code" read as a one-use code field, so a good sign-in

@@ -200,6 +200,7 @@ export const WINDOWS_POWER: HostPower = {
       isGranted: true,
       idleSeconds: readWindowsIdleSeconds(),
       isHeld: isPlanHeldOf(values),
+      // shortcut: WMI MSAcpi_ThermalZoneTemperature needs admin on Windows, revisit if a non-admin thermal API is added
       isHot: false,
       isOnBattery: battery?.isOnBattery ?? false,
     };

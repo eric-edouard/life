@@ -95,7 +95,7 @@ export const WINDOWS_HOST: HostPlatform = {
     }),
     stdin: "pipe",
   },
-  hearsDictation: false,
+  hearsDictation: true,
   keepsVoice: "supervisor",
   localSpeechNeedsLanguages: true,
   importsRecordings: false,
