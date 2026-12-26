@@ -251,11 +251,16 @@ extension SetupHost {
         if FileManager.default.isExecutableFile(atPath: eventKitURL.path) {
             let ran = await Helper.run(
                 executable: eventKitURL, ["access", "status"], environment: Helper.toolEnvironment)
-            if ran.code == 0,
-                let raw = try? JSONSerialization.jsonObject(with: Data(ran.out.utf8)) as? [String: String]
-            {
-                for id in PermissionID.quick {
-                    states[id] = PermissionState.fromEventKit(raw[id.rawValue])
+            if ran.code == 0 {
+                do {
+                    let raw = try EventKitAccessWire.decodeStatus(from: Data(ran.out.utf8))
+                    for id in PermissionID.quick {
+                        states[id] = PermissionState.fromEventKit(raw[id.rawValue])
+                    }
+                } catch {
+                    Logger(subsystem: "app.life.mac", category: "setup")
+                        .error("life-eventkit status decode failed: \(error.localizedDescription, privacy: .public)")
+                    for id in PermissionID.quick { states[id] = .fail }
                 }
             } else {
                 for id in PermissionID.quick { states[id] = .fail }
@@ -309,7 +314,12 @@ extension SetupHost {
             if let url = id.settingsPaneURL { Browser.open(url) }
         case .loginItems:
             if SMAppService.mainApp.status == .notRegistered {
-                try? SMAppService.mainApp.register()
+                do {
+                    try SMAppService.mainApp.register()
+                } catch {
+                    Logger(subsystem: "app.life.mac", category: "login")
+                        .error("login item register failed: \(error.localizedDescription, privacy: .public)")
+                }
             }
             SMAppService.openSystemSettingsLoginItems()
         case .contacts, .calendars, .reminders, .photos, .microphone, .messages:
