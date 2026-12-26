@@ -2,7 +2,7 @@
   "id": "website-sign-in",
   "label": "Website sign-in",
   "summary": "The owner signs in to a website for one task. The agent can then read that site and is never given the password.",
-  "details": "Some work needs a page behind a login, such as an invoice in a customer account. The agent asks with a card. The owner types the login on the iPhone or uses a saved one, and Life signs in on the computer in a separate Chrome.\n\nThe problem is to use a password without showing it to an AI model. The password therefore goes from the phone to a small piece of code, never into the conversation. That code types it only on the exact address of the card. The agent receives the text of the pages, but no password, cookie or control of the browser.\n\nThe access is read-only, lasts at most 30 minutes and is bound to one card. It needs a Mac with Google Chrome and the iPhone app. On Windows it is switched off for now.\n\nThese limits apply to this route. An agent with full access can also use other programs on the computer, as SECURITY.md states.",
+  "details": "Some work needs a page behind a login, such as an invoice in a customer account. The agent asks with a card. The owner types the login on their phone or uses a saved one, and Life signs in on the computer in a separate Chrome or Microsoft Edge window.\n\nThe problem is to use a password without showing it to an AI model. The password therefore goes from the phone to a small piece of code, never into the conversation. That code types it only on the exact address of the card. The agent receives the text of the pages, but no password, cookie or control of the browser.\n\nThe access is read-only by default (interactive only when explicitly requested), lasts at most 30 minutes and is bound to one card. It works on Mac (with Google Chrome) and Windows (with Google Chrome or Microsoft Edge), from iPhone or Android.\n\nThese limits apply to this route. An agent with full access can also use other programs on the computer, as SECURITY.md states.",
   "product": ["agents.sites", "privacy.logins"],
   "technical": ["host.configuration.integrations", "host.requests.answers", "host.agents.tools"],
   "steps": [
@@ -15,8 +15,8 @@
     },
     {
       "id": "allowed", "label": "Check before asking", "runs": "computer",
-      "summary": "Code refuses the card if the page's connection is not encrypted, Chrome is missing, or the owner already declined this site.",
-      "details": "The computer must be a Mac with desktop Google Chrome. An address that contains a user name or password is refused.\n\nA refusal by the owner is found in the earlier cards of the same task. It covers the whole domain, so an agent cannot ask again for a neighbouring address.",
+      "summary": "Code refuses the card if the page's connection is not encrypted, a supported browser is missing, or the owner already declined this site.",
+      "details": "The computer needs desktop Google Chrome on Mac, or Google Chrome or Microsoft Edge on Windows. An address that contains a user name or password is refused.\n\nA refusal by the owner is found in the earlier cards of the same task. It covers the whole domain, so an agent cannot ask again for a neighbouring address.",
       "code": ["apps/server/src/memory/needs-owner/submit-owner-request.ts", "apps/server/src/memory/owner-requests/sign-in-refusals.ts", "apps/server/src/memory/asks/sign-in-ready.ts", "apps/server/src/memory/owner-requests/owner-request-problems.ts"]
     },
     {

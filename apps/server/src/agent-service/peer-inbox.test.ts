@@ -769,7 +769,7 @@ describe("peer-inbox & peer-tools", () => {
       expect(sent.map((s) => s.remoteId)).toEqual([visibleId, unlinkedId]);
 
       // Inbound asks: hidden Claire is acked & skipped (no peers assignment opened), while visible Sam and unlinked Nina queue normally.
-      insertAgent(svc.db, {
+      const { id: peersAgentId } = insertAgent(svc.db, {
         brief: "peer brief",
         role: "peers",
         runtime: "codex",
@@ -825,6 +825,90 @@ describe("peer-inbox & peer-tools", () => {
         "pex_ask_visible",
         "pex_ask_unlinked",
       ]);
+
+      // reply_to_peer refuses if the peer was hidden while a peers turn was already open.
+      const hiddenPeerAssignmentId = openAssignment(svc, peersAgentId, {
+        openedBy: "agent_service",
+      });
+      const hiddenPeerAssign = assignmentOf(svc.db, hiddenPeerAssignmentId);
+      expect(hiddenPeerAssign).not.toBeNull();
+      if (!hiddenPeerAssign) {
+        return;
+      }
+      queue(svc.db, PEER_ASK_EVENT, [
+        {
+          assignment: hiddenPeerAssignmentId,
+          eventId: "ev_hidden_reply_tool",
+          payload: {
+            at: "2026-12-25T11:03:00.000Z",
+            exchangeId: "pex_reply_while_hidden",
+            peerId: hiddenId,
+            peerName: "Claire",
+            question: "Still there?",
+            rule: null,
+            trust: "direct",
+          },
+        },
+      ]);
+      let sendCalled = false;
+      const guardedReplyTool = peerToolsOf(svc, {
+        sendPeer: (input) => {
+          sendCalled = true;
+          return Promise.resolve({ id: input.frame.exchangeId, ok: true });
+        },
+        stateDir: dir,
+      }).find((t) => t.name === "reply_to_peer");
+      expect(guardedReplyTool).toBeDefined();
+      await expect(
+        guardedReplyTool?.run(
+          { text: "Should not send" },
+          hiddenPeerAssign,
+          undefined,
+          mainCaller
+        )
+      ).rejects.toThrow("hidden in Life");
+      expect(sendCalled).toBe(false);
+
+      // Inbound reply from a hidden peer must NOT wake an open worker assignment via PEER_REPLY_EVENT.
+      const workerAgent = insertAgent(svc.db, {
+        brief: "worker brief",
+        runtime: "codex",
+      });
+      const workerAssignment = openAssignment(svc, workerAgent.id, {
+        openedBy: "owner",
+      });
+      appendPeerExchange(
+        {
+          assignmentId: workerAssignment,
+          at: "2026-12-25T11:04:00.000Z",
+          direction: "outbound",
+          exchangeId: "pex_hidden_worker_reply",
+          kind: "ask",
+          peerId: hiddenId,
+          peerName: "Claire",
+          text: "Original ask before hiding",
+        },
+        dir
+      );
+      enqueuePeerInbox(
+        {
+          at: "2026-12-25T11:05:00.000Z",
+          exchangeId: "pex_hidden_worker_reply",
+          id: "pin_hidden_worker_reply",
+          kind: "reply",
+          peerId: hiddenId,
+          peerName: "Claire",
+          text: "Reply after hiding",
+        },
+        dir
+      );
+      await drainPeerInbox(svc, { stateDir: dir });
+      const wokenEvents = svc.db
+        .query<{ rowid: number }, [string, string]>(
+          "select rowid from event where assignment_id = ? and name = ?"
+        )
+        .all(workerAssignment, PEER_REPLY_EVENT);
+      expect(wokenEvents).toEqual([]);
     } finally {
       if (prevMarks === null) {
         rmSync(marksPath, { force: true });

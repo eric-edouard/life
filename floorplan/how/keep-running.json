@@ -49,7 +49,7 @@
       "label": "Programs outside the Mac app",
       "runs": "computer",
       "summary": "On a Mac, macOS itself keeps the messaging bridges and the voice server running, even if Life is closed.",
-      "details": "These programs receive things that cannot be asked for again later, or that the phone is sending. They are registered with launchd, the part of macOS that runs background programs. It starts them at login and starts a stopped one again after 10 seconds.\n\nOnce a day, after the nightly run, Life restarts the bridges and checks that each one answers. This repairs a bridge that hangs while it still reports a working connection.\n\nWindows is the opposite. All programs belong to one Windows job object. When the desktop app ends for any reason, Windows ends all of them too, so the next start never finds old copies. There are no bridges on Windows.",
+      "details": "These programs receive things that cannot be asked for again later, or that the phone is sending. They are registered with launchd, the part of macOS that runs background programs. It starts them at login and starts a stopped one again after 10 seconds.\n\nOnce a day, after the nightly run, Life restarts the bridges and checks that each one answers. This repairs a bridge that hangs while it still reports a working connection.\n\nWindows is the opposite. All programs—including the messaging bridges and voice server—belong to one Windows job object. When the desktop app ends for any reason, Windows ends all of them too, so the next start never finds old copies.",
       "code": [
         "apps/server/src/host/platform/launchd-mac.ts",
         "apps/server/src/host/bridges/bridges.ts",
