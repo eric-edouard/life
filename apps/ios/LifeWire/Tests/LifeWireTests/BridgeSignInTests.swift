@@ -310,5 +310,12 @@ internal struct BridgeSignInMachineTests {
         )
         let json = try #require(String(bytes: emptyAnswers, encoding: .utf8))
         #expect(!json.contains("\"answers\""))
+
+        let phoneReconnect: Data = try JSONEncoder().encode(
+            NetworkReconnectRequest.answering(displayStep, of: "whatsapp", with: [:])
+        )
+        let phoneJson: String = try #require(String(bytes: phoneReconnect, encoding: .utf8))
+        #expect(!phoneJson.contains("\"answers\""))
+        #expect(!phoneJson.contains("\"useExternalBrowser\""))
     }
 }
