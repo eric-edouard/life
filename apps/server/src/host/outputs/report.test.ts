@@ -214,12 +214,12 @@ test("the Actions section lists problems first, then each action with his words;
   expect(successReport("2026-10-15", 1000, n).html).not.toContain("Actions");
   n.acted = {
     actions: [action({}), action({ error: "boom", result: "failed" })],
-    problems: ["Reminders: remctl is not on the PATH"],
+    problems: ["Reminders: helper unavailable"],
   };
   const { subject, text, html } = successReport("2026-10-15", 1000, n);
   expect(subject).toEndWith(", 2 actions");
   expect(text).toContain(
-    "Actions (3)\n- Problem: Reminders: remctl is not on the PATH\n"
+    "Actions (3)\n- Problem: Reminders: helper unavailable\n"
   );
   expect(text).toContain(" · add: “Buy checked baggage” in Travel ←");
   expect(html).toContain("write that down in the to-dos");
@@ -410,12 +410,12 @@ test("the failure email names the step, plainly, and shows the error", () => {
 test("a failed action's alert carries his words and the error", () => {
   const mail = actFailedReport(
     action({
-      error: "remctl is not installed (~/bin/remctl)",
+      error: "Reminders helper unavailable outside Life.app",
       result: "failed",
     })
   );
   expect(mail.subject).toBe("Life · could not add: Buy checked baggage");
-  expect(mail.text).toContain("remctl is not installed");
+  expect(mail.text).toContain("Reminders helper unavailable");
   expect(mail.text).toContain("write that down in the to-dos");
 });
 

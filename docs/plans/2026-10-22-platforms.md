@@ -18,7 +18,7 @@ https://claude.ai/artifact/3abEKt6ftnbG59DiYgTTkc. Facts marked "verify" need a 
 | Auth | Life's own OAuth issuer (`apps/server/src/host/http/oauth.ts`) |
 | Add-ons | The old linter with Ultracite; Turborepo with `apps/web`; the hand-written `.githooks` stay |
 | Desktop | Life.app with SwiftUI on macOS. Life.exe with a tray menu and local browser setup on Windows. |
-| Actions | One actions backend per install, behind the outputs contract: Apple Reminders (remctl) or Google Tasks (`gog`) |
+| Actions | One actions backend per install, behind the outputs contract: Apple Reminders or Google Tasks (`gog`) |
 | Hosts | Windows and macOS are first-class hosts. See [Windows setup](../use/windows.md). |
 | Verification | No GitHub Actions (no build in CI). The pre-push hook's `bun run check` is the gate |
 | Sessions | Phase 0 here; phase 1 in a session of its own, briefed from this doc. lifelog's phases have their own sessions and report |
@@ -96,8 +96,8 @@ system and architecture, the model CLIs' environment, the system time zone (`Int
 Notes) is `macOnly` and reads "macOS only" elsewhere. The October audit identified platform differences in host
 state (`mac.ts`: `launchctl`, `pmset`, `sysctl`, `df`), keeping store apps open (`archive.ts`: `ps`, `open`), the
 Cloudflare tunnel's restart (`tunnel.ts`), the Contacts reader (`contacts.ts`: no address book on Windows), Tailscale's
-binary (`tailscale.ts`: falls back to `tailscale` on PATH), the archive alert's log path (`report.ts`), remctl's path
-(`remctl.ts`: Reminders is Mac-only; Windows acts through Google Tasks) and the checkout's LaunchAgents (`scripts/install.ts`).
+binary (`tailscale.ts`: falls back to `tailscale` on PATH), the archive alert's log path (`report.ts`), Reminders' store path
+(`apple-reminders-store.ts`: Reminders is Mac-only; Windows acts through Google Tasks) and the checkout's LaunchAgents (`scripts/install.ts`).
 
 ### Secrets by place
 
@@ -150,7 +150,7 @@ contracts) and bringing Turborepo; Better Auth in the server, behind the one sig
 ## Actions behind the outputs contract
 
 The invariant "Life acts in one place: Apple Reminders" becomes "Life acts in one actions backend per install: Apple
-Reminders (remctl) or Google Tasks (`gog`)". The ledger stays the truth (`actions.jsonl`, `openItems`); a backend is
+Reminders or Google Tasks (`gog`)". The ledger stays the truth (`actions.jsonl`, `openItems`); a backend is
 only how a change is written and read back. One contract for both: list its lists, read the open and recently closed
 items, add, edit, complete, reopen, delete and restore an item, and the board's list. What one backend lacks (Reminders'
 sections and urgent flag, Google Tasks' none) the contract says by capability, never by the backend's name. The

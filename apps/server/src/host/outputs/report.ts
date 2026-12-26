@@ -42,7 +42,7 @@ type Result<T extends (...args: never[]) => Promise<unknown>> = Awaited<
 
 /** What a finished night produced, step by step. */
 export interface Night {
-  /** Life's actions of the last 24 h, and what keeps it from acting (a remctl check that failed). */
+  /** Life's actions of the last 24 h, and what keeps it from acting (a Reminders check that failed). */
   acted: {
     actions: readonly LedgerEntry[];
     problems: string[];

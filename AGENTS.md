@@ -99,7 +99,7 @@ step with its regression case, never a `correct` line, even when he confirms it.
 - He states or changes a goal: offer to put it in `truth/me.md` `## Goals` (numbered, his order, with the project ids
   it serves), on his yes. His goals live there only.
 - He says which project a repo belongs to: put it in that project's `repos:` in `truth/`, then `bun life validate`.
-- To-do item changes go through `bun life change-todo-item '<json>'`, never `remctl`. Deep work goes to his registered
+- To-do item changes go through `bun life change-todo-item '<json>'`, never Apple Reminders directly. Deep work goes to his registered
   agents, his words verbatim, through the connector's `change_registered_agent`.
 - Questions about his life: `bun life memory …` (`docs/operations.md`, "Reading the memory"); run
   `bun life memory requests-for-owner` before asking him anything. His word beats the memory.

@@ -11,7 +11,7 @@ import { itemsToReopenOf } from "../../memory/matters/move-ended";
 import { LEDGER } from "../../memory/store/memory-paths";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { observationOf, unitOf } from "../../test-data/index-history";
-import { reminders, unshared } from "../../todo-list/remctl";
+import { reminders, unshared } from "../../todo-list/apple-reminders";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { readSettingsView } from "../setup/settings-view";
 import {
@@ -203,7 +203,7 @@ test("the auto-add permission is off until his words in a session turn it on, of
   ).toBeUndefined();
 });
 
-test("the auto-add permission refuses a shared list, and fails closed when remctl does not say", () => {
+test("the auto-add permission refuses a shared list, and fails closed when Reminders does not say", () => {
   expect(unshared({ shared: false, sharees: [] })).toBe(true);
   expect(unshared({ shared: true, sharees: [{ name: "A" }] })).toBe(false);
   expect(unshared({ sharees: [{ name: "A" }] })).toBe(false);
@@ -295,7 +295,7 @@ test("a tick the list app refused is no tick: the ticks throw with its error, so
     `${JSON.stringify({ after: { title: "Call the plumber" }, at: "2026-11-10T10:00:00.000Z", id: "entry_00000000beef", kind: "add", result: "ok", schemaVersion: 1, target: "reminder:41", via: "session", why: "he asked" })}\n`
   );
   const refused = spyOn(reminders, "info").mockRejectedValue(
-    new Error("remctl: no such reminder")
+    new Error("reminders: no such reminder")
   );
   // The failed change's report to him is not this test's: kept out of the state other tests read.
   const reported = spyOn(
@@ -305,7 +305,9 @@ test("a tick the list app refused is no tick: the ticks throw with its error, so
   try {
     await expect(
       changeMatterTodoItems(["entry_00000000beef"], "It is done.", "done")
-    ).rejects.toThrow("Not done: Call the plumber: remctl: no such reminder");
+    ).rejects.toThrow(
+      "Not done: Call the plumber: reminders: no such reminder"
+    );
     // His own tap, with no agent to own the failure: he hears of it.
     expect(reported).toHaveBeenCalledTimes(1);
   } finally {
@@ -341,7 +343,7 @@ test("lost-item-done-tap: his Done or Drop on an item his list no longer has ask
   const written = `${before}${JSON.stringify(line)}\n${JSON.stringify(lost)}\n`;
   writeWhole(LEDGER, written);
   const asked = spyOn(reminders, "info").mockRejectedValue(
-    new Error("remctl: no such reminder")
+    new Error("reminders: no such reminder")
   );
   try {
     expect(await changeMatterTodoItems([key], "It is done.", "done")).toEqual(
@@ -534,7 +536,7 @@ test("a change that names no item (all but add) is refused as the caller's mista
 test("a failed change an agent or session asked for comes back to it, recorded failed, and mails him nothing", async () => {
   await withLedgerAndReport(async (reported) => {
     const added = spyOn(reminders, "add").mockRejectedValue(
-      new Error("remctl add: made-up refusal")
+      new Error("reminders create: made-up refusal")
     );
     try {
       const done = await changeAskedTodoItem(
@@ -556,7 +558,7 @@ test("an add the list app never answered may have happened: it stays an intent, 
     const added = spyOn(reminders, "add").mockImplementation(() => {
       calls += 1;
       return Promise.reject(
-        new TimedOut("remctl add: no answer within a minute")
+        new TimedOut("reminders create: no answer within a minute")
       );
     });
     try {

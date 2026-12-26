@@ -1321,9 +1321,9 @@ and desk as separate processes, and the archive process alone may copy (§3.2). 
 3. **Rows changed in place** (iMessage, native WhatsApp). `changed` sees only new rows, but `date_read`,
    `date_delivered`, `is_read`, `date_edited`, `date_retracted` (chat.db) and `ZMESSAGESTATUS`, `ZUNREADCOUNT`
    (ChatStorage) change existing rows, and neither app's write is heard by a watch: imagent and WhatsApp hold their
-   `-wal` open (`core/file-trigger.ts:15-18`, as remindd does for `todo-list/remctl.ts:104`). So **each source with
+   `-wal` open (`core/file-trigger.ts:15-18`, as remindd does for `todo-list/apple-reminders-store.ts`). So **each source with
    `inPlace` gets its own file trigger read by stat**: `statEveryMs: 500` over its `messaging.inPlaceFiles` (chat.db
-   and `chat.db-wal`; `ChatStorage.sqlite` and its `-wal`), as `host/todo-list-read.ts:72` reads remctl's store, with a
+   and `chat.db-wal`; `ChatStorage.sqlite` and its `-wal`), as `host/todo-list-read.ts:72` reads Reminders' store, with a
    5 s fallback. Nothing watches chat.db today (`host/watch.ts` watches only `MESSAGES_ARRIVED`), and nothing told
    `chat-sync` of a WhatsApp change at all: `copyAll`'s `ended` (`host/archive.ts`) touches `MESSAGES_ARRIVED` only when
    it copied a row, and `copyWhatsapp`'s dedupe ignores status, so a read receipt, an unread change (`ZUNREADCOUNT`,

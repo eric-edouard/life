@@ -1,27 +1,28 @@
 import { describe, expect, it, test } from "bun:test";
 
+import { reminders, unshared } from "./apple-reminders";
 import { openOf, pull } from "./backend";
 import gog from "./gog.json" with { type: "json" };
 import type { GoogleTask } from "./google";
 import { google, taskArgs, itemOfTask as taskItem } from "./google";
-import type { Raw } from "./remctl";
-import { itemOf, reminders, unshared } from "./remctl";
-import answers from "./remctl.json" with { type: "json" };
 
-// Each backend's answers as Life reads them: remctl's (remctl.json), and gog's (gog.json).
+// Each backend's answers as Life reads them: Reminders, and gog's (gog.json).
 
 test("a reminder's due is local wall time, as `read_open_todo_items` shows it, and its id a string", () => {
-  const r = itemOf((answers.show as Raw[])[0] as Raw);
+  const r = {
+    allDay: false,
+    completed: false,
+    deepLink:
+      "x-apple-reminderkit://REMCDReminder/2B4D9F1E-6A7C-4E8B-9D21-3C5E7F9A1B2C",
+    dueDate: "2026-10-22T09:00:00",
+    id: "412",
+    list: "Errands",
+    notes: "the blue one",
+    title: "Buy a lamp",
+  };
   expect(openOf(r).due).toBe("2026-10-22 09:00");
   expect(r.id).toBe("412");
-});
-
-const UUID = /^[0-9A-F-]{36}$/;
-
-test("an add answers its number and its deep link's id, a list says whether it is shared", () => {
-  expect(typeof answers.add.numericId).toBe("number");
-  expect(answers.add.id).toMatch(UUID);
-  expect(unshared(answers["list-info"])).toBe(true);
+  expect(unshared({ shared: false, sharees: [] })).toBe(true);
 });
 
 test("a Google task reads as an item: its list's id in its id, its day only, ticked by its status", () => {
@@ -88,10 +89,10 @@ test("a change's fields go to gog as one value each, a dash kept as a value, nul
   expect(taskArgs({})).toEqual([]);
 });
 
-test("a Reminders id is digits: a string target never reaches remctl's argv as a flag", () => {
+test("a Reminders id is digits or UUID: a string target never reaches the helper as a flag", async () => {
   for (const id of ["--all", "12 --force", "list/task"]) {
-    expect(() => reminders.done(id)).toThrow("is not a Reminders id");
-    expect(() => reminders.remove(id)).toThrow("is not a Reminders id");
+    await expect(reminders.done(id)).rejects.toThrow("is not a Reminders id");
+    await expect(reminders.remove(id)).rejects.toThrow("is not a Reminders id");
   }
 });
 

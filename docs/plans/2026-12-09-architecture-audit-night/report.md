@@ -70,7 +70,7 @@ Format: [severity][effort] title: fix (refs).
 9. [L][S] **Retirement is said three ways, and kind "repo" exists only for git.** Fix: make `retired` the single signal (github.ts:44-86, contract.ts:345-351).
 10. [L][M] **The three chat-store readers repeat one skeleton, and the files sit at the cap.** Fix: move parse/withArchive into chat-reads.ts; split whatsapp.ts into reader, copier and bridge-ids; split whatsapp.test (805) and gmail-archive.test (788) along with them (whatsapp-chats.ts:95/98, bridged-chats.ts:123/144).
 11. [L][S] **The contact-key rule lives in the Contacts reader (17 importers).** Fix: move it to records/ or core/. Say "source file" in architecture.md:237 so that "reader" keeps its glossary meaning (contacts.ts:35-66).
-12. [L][S] **Fixtures sit in todo-list/, and the backend's verbs break the readX rule.** Fix: move gog.json and remctl.json to test-data/; rename to readTodoListBackend and the like.
+12. [L][S] **Fixtures sit in todo-list/, and the backend's verbs break the readX rule.** Fix: move gog.json to test-data/; rename to readTodoListBackend and the like.
 
 ### Voice capture
 1. [H][M] **macSocket is one 454-line closure holding both the model-call scheduler and the privacy watermark.** It has type cycles with providers and quiet-ranges, and the Swift Helper class (about 470 lines) mirrors it. Fix: split into transport, mac/watermark.ts and mac/model-calls.ts, with a leaf types file; split Helper into MicWatcher, SocketLink and LLMRunner in QuietCore (mac-socket.ts:201-654, main.swift:122-594).

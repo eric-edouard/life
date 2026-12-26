@@ -7,7 +7,7 @@ import { LEDGER } from "../../../memory/store/memory-paths";
 import { TOLD_LIFE } from "../../../memory/units/told-life";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
-import { reminders } from "../../../todo-list/remctl";
+import { reminders } from "../../../todo-list/apple-reminders";
 
 // What his phone sends once he confirmed the words Siri gave (`SiriLife`, Kit): the two writes, with no model between.
 

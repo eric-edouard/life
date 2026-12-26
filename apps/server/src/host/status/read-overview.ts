@@ -800,12 +800,7 @@ export function createOverview(
         : todoChecks === undefined
           ? { state: "unknown" }
           : todoChecks.length > 0
-            ? {
-                ...(saved.todoList?.backend === "reminders"
-                  ? { helper: "remctl" }
-                  : {}),
-                state: "broken",
-              }
+            ? { state: "broken" }
             : { state: "ok" },
     });
     const life = [

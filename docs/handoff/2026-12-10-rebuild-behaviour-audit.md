@@ -140,7 +140,7 @@ Non-overlapping assignment (`decisions` and `matters` split out from `memory`, m
 
 ### 5. `capture` (`+2,160` total / `+1,261` prod, 96 files)
 
-- **Gemini (`CLEAN`):** Archive/source splits, `openNativeStore` shape checks, `remctl.ts` narrowed env, `LATEST_VERSIONS` CTE, zero deleted tests.
+- **Gemini (`CLEAN`):** Archive/source splits, `openNativeStore` shape checks, Reminders helper narrowed env, `LATEST_VERSIONS` CTE, zero deleted tests.
 - **Opus (`CLEAN`):** Verified archive DDL 100% identical (no new archive table), `QUIET_MS`/`IN_PLACE_MS`/`ALWAYS_MS`/WhatsApp type-59 call history preserved verbatim, `INCOMING_LIMIT = 501` preserves cursor pagination, `mail-mime.ts` memo bounded to 2,000.
 - **Discrepancies:** None.
 

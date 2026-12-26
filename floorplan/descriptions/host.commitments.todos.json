@@ -24,9 +24,13 @@
       "name": "Google Tasks backend",
       "description": "Reads and writes Google Tasks through the gog command."
     },
-    "apps/server/src/todo-list/remctl.ts": {
+    "apps/server/src/todo-list/apple-reminders.ts": {
       "name": "Apple Reminders backend",
-      "description": "Reads and writes Apple Reminders through the remctl command."
+      "description": "Reads Apple Reminders' local SQLite store and writes through Life.app's bundled EventKit helper."
+    },
+    "apps/server/src/todo-list/apple-reminders-store.ts": {
+      "name": "Apple Reminders SQLite reader",
+      "description": "Reads lists, sections, sharing state, and items directly from Apple Reminders' local store."
     },
     "apps/server/src/todo-list/todo-items-from-ledger.ts": {
       "name": "Ledger to-do item state",

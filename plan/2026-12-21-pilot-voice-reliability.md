@@ -74,7 +74,7 @@ Mac Google setup requests Gmail, Calendar and Tasks together. `host/setup/connec
 
 | Destination | What Life can do today | What should be visible in Life |
 | --- | --- | --- |
-| Apple Reminders on a Mac with access | A timed due value adds an alarm through `todo-list/remctl.ts`. | Name the list, local date, time and zone after a confirmed write. Verify any existing alarm before claiming its time changed. |
+| Apple Reminders on a Mac with access | A timed due value adds an alarm through `todo-list/apple-reminders.ts`. | Name the list, local date, time and zone after a confirmed write. Verify any existing alarm before claiming its time changed. |
 | Google Tasks through Life | This adapter accepts a day and refuses alarms. | Say when only a date is saved. Never silently downgrade a timed request. |
 | Connected Google Calendar | The person picks Add to calendar on an event card. `owner-request-event-calendar.ts` writes one busy event with one to three popup reminders, no guests or mail. | Show the proposed interval and alert times in the app. A card is pending until the person taps. Show the resulting event or error. Never quietly block calendar time to satisfy a reminder. |
 | Life thread | A worker can persist a timed wake and return an update in Life. It requires the host to run. Push also depends on notification settings and delivery. | Offer a follow-up here when the person wants it. Prove the wait exists, then show the result here. Do not promise a phone alarm or name an unrelated service. |

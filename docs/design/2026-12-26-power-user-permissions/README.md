@@ -120,7 +120,7 @@ These look like a missing permission and aren't. None of them may open System Se
 | What happens | What it really is | What Life says or does |
 | --- | --- | --- |
 | No mail, Full Disk Access on | Apple Mail was never opened here, so its store doesn't exist | "Open Mail once". The row stays green (`mail`) |
-| No to-dos, Reminders on | The to-do helper (`remctl`) is missing or broken | Repairs it, or names it |
+| No to-dos, Reminders on | The to-do helper (`life-eventkit`) is missing or broken | Repairs it, or names it |
 | A money or desktop task fails | The helper (`money`, `agent-desktop`) is missing or broken | Names the tool |
 | A chat app is empty | Not signed in, or nothing there yet | Says which |
 | "Signed out" right after signing in | A stale answer on screen | Reads again at once |
@@ -156,7 +156,7 @@ These look like a missing permission and aren't. None of them may open System Se
 - **Can Life see the switch before it reopens?** Not proven for Full Disk Access or Screen Recording. If a fresh helper can't see it, `restart` can't be read. Show the banner then as a question ("Already switched it on?") once the person comes back from the pane without a green row.
 - **Can a System Settings row be told "denied" from "never asked"?** The public reads for Full Disk Access, Screen Recording and Accessibility only say yes or no. macOS's own permission database records the difference, and Life can read it once Full Disk Access is on, but its format is undocumented. If that read isn't dependable, show `off`. Never guess `denied`.
 - **Can `restricted` be read?** Contacts, Calendars, Reminders, Photos and Microphone report it; `Access.swift` folds it into `refused` today and must stop. The System Settings rows have no public read for it. If a profile can't be detected, show `off`, and never reopen the pane by itself.
-- **Reminders is new here.** `life-eventkit` has no Reminders check, and `app.ts` has no `NSRemindersFullAccessUsageDescription`, without which macOS won't show the dialog. `remctl` has its own signed host, so macOS may count its access separately. Confirm whose grant it is from Life's runtime before a green row promises working to-dos.
+- **Reminders runs inside `life-eventkit`.** `app.ts` includes `NSRemindersFullAccessUsageDescription` and `com.apple.security.personal-information.reminders`, so macOS grants Reminders access directly to Life.app.
 - **Can another app's sheet be seen?** Not proven. Window owners may be readable before Screen Recording is on, titles are not. If it can't be seen, keep the sequencing rule and drop the banner.
 - **The dialogs' own sentences** (`scripts/packaging/app.ts`) are too narrow for asking up front. Calendars says Life "writes what happened as past events", and Messages speaks of sending and archiving. The drawing uses new sentences for Calendars, Photos, Messages and Reminders; the build must change or add the real ones.
 - **All ten reads must work before `init`,** as the Full Disk Access read already does.

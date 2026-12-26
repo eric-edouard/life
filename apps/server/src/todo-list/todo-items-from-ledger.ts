@@ -75,7 +75,7 @@ function apply(it: LedgerTodoItem, a: LedgerEntry) {
     if (unsure) {
       it.tried.add(f);
     } else {
-      // remctl adds steps (`--subtask`), never replaces them: the fold keeps every step written.
+      // Reminders adds steps, never replaces them: the fold keeps every step written.
       it.fields[f as keyof Fields] =
         f === "subtasks" && Array.isArray(v)
           ? [...((it.fields.subtasks as unknown[] | undefined) ?? []), ...v]

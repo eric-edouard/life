@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { reminders } from "./apple-reminders";
 import {
   changedFields,
   lacks,
@@ -8,7 +9,6 @@ import {
 } from "./backend";
 import type { TodoItem } from "./contract";
 import { Change } from "./contract";
-import { reminders } from "./remctl";
 
 test("what a backend cannot write is refused by capability: Google Tasks takes a day, notes and subtasks on add, nothing of Reminders' own", () => {
   const google = { can: new Set(["subtasks"] as const) };

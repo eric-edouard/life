@@ -1,10 +1,10 @@
 import EventKit
 import Foundation
 
-// life-eventkit: the permissions helper (`access`, Access.swift), and the Past calendar on an Apple calendar,
-// through EventKit, for an install without Google
-// (apps/server/src/memory/past-events.ts, `calendar held|create|delete`). Life's events carry their episode and hash in their URL,
-// `life://episode/<id>?hash=<hash>`, as Google's carry them in private properties. Reminders is remctl's, never this.
+// life-eventkit: the permissions helper (`access`, Access.swift), the Past calendar on an Apple calendar
+// (`calendar held|create|delete`, apps/server/src/host/outputs/past-calendar.ts), and Apple Reminders writes
+// (`reminders`, Reminders.swift). Life's events carry their episode and hash in their URL,
+// `life://episode/<id>?hash=<hash>`, as Google's carry them in private properties.
 
 @MainActor let store = EKEventStore()
 
@@ -86,8 +86,12 @@ enum LifeEventKit {
             await access(Array(args.dropFirst()))
             exit(0)
         }
+        if args.first == "reminders" {
+            await runReminders()
+            exit(0)
+        }
         guard args.first == "calendar" else {
-            fail("usage: life-eventkit calendar held|create|delete, or access status|ask")
+            fail("usage: life-eventkit calendar held|create|delete, reminders, or access status|ask")
         }
         args.removeFirst()
         let sub = args.isEmpty ? "" : args.removeFirst()

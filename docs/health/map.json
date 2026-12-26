@@ -6056,7 +6056,7 @@
           "apps/server/src/memory/reads/instructions-view.ts",
           "apps/server/src/todo-list/backend.ts",
           "apps/server/src/todo-list/google.ts",
-          "apps/server/src/todo-list/remctl.ts"
+          "apps/server/src/todo-list/apple-reminders.ts"
         ],
         "exclude": ["**/*.test.ts"]
       }
@@ -6258,7 +6258,7 @@
           "apps/server/src/memory/reads/instructions-view.ts",
           "apps/server/src/todo-list/backend.ts",
           "apps/server/src/todo-list/google.ts",
-          "apps/server/src/todo-list/remctl.ts"
+          "apps/server/src/todo-list/apple-reminders.ts"
         ],
         "exclude": ["**/*.test.ts"]
       }
@@ -6328,7 +6328,7 @@
           "apps/server/src/memory/reads/instructions-view.ts",
           "apps/server/src/todo-list/backend.ts",
           "apps/server/src/todo-list/google.ts",
-          "apps/server/src/todo-list/remctl.ts"
+          "apps/server/src/todo-list/apple-reminders.ts"
         ],
         "exclude": ["**/*.test.ts"]
       }
@@ -6625,7 +6625,7 @@
           "apps/server/src/memory/reads/instructions-view.ts",
           "apps/server/src/todo-list/backend.ts",
           "apps/server/src/todo-list/google.ts",
-          "apps/server/src/todo-list/remctl.ts"
+          "apps/server/src/todo-list/apple-reminders.ts"
         ],
         "exclude": ["**/*.test.ts"]
       }

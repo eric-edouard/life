@@ -62,7 +62,7 @@ Reference: the existing helper for each need in the server. Search this page bef
 
 | Need | Helper | File |
 | --- | --- | --- |
-| Reminders / Google Tasks backend (never call `remctl` or `gog tasks` directly) | `backend()` | `apps/server/src/todo-list/backend.ts` |
+| Reminders / Google Tasks backend (never call `life-eventkit reminders` or `gog tasks` directly) | `backend()` | `apps/server/src/todo-list/backend.ts` |
 
 ## In `payments/`
 

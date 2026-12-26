@@ -85,7 +85,7 @@ Independent plan review (`codex:gpt-6.3-astra`, `medium`, rev `84a3437e9edd8eb7c
 
 ### M3. Deduplicated `lists()` in `read_open_todo_items` (`apps/server`)
 
-- **Callers:** `TODO_LIST_TOOLS` `read_open_todo_items` (`apps/server/src/host/http/tools/todo-list-tools.ts`), `openItemsNow` / `sectionsOf` (`apps/server/src/todo-list/backend.ts`), `reminders` (`apps/server/src/todo-list/remctl.ts`), and `google` (`apps/server/src/todo-list/google.ts`).
+- **Callers:** `TODO_LIST_TOOLS` `read_open_todo_items` (`apps/server/src/host/http/tools/todo-list-tools.ts`), `openItemsNow` / `sectionsOf` (`apps/server/src/todo-list/backend.ts`), `reminders` (`apps/server/src/todo-list/apple-reminders.ts`), and `google` (`apps/server/src/todo-list/google.ts`).
 - **Approach:**
   - Add `openItemsAndSectionsNow(list?: string)` in `backend.ts` that resolves `lists = await listsOf(b, list)` **once**, then runs `Promise.all([Promise.all(lists.map((l) => b.items(l, false))), b.sections()])`, returning `{ items: open.flat(), sections: Object.fromEntries(lists.map((l) => [l.title, all[l.title] ?? []])) }`.
   - Update `read_open_todo_items` (`todo-list-tools.ts`) to call `openItemsAndSectionsNow(list)`.

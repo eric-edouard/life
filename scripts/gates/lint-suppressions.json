@@ -8419,7 +8419,7 @@
   },
   "apps/server/src/todo-list/answers.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 6
+      "count": 5
     }
   },
   "apps/server/src/todo-list/backend.ts": {
@@ -8442,20 +8442,6 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 2
-    }
-  },
-  "apps/server/src/todo-list/remctl.ts": {
-    "typescript/no-base-to-string": {
-      "count": 2
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 3
-    },
-    "typescript/restrict-template-expressions": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 10
     }
   },
   "apps/server/src/todo-list/todo-items-from-ledger.ts": {

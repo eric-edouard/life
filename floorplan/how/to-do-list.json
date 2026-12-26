@@ -2,7 +2,7 @@
   "id": "to-do-list",
   "label": "The to-do list",
   "summary": "Life and the owner change the same list in Apple Reminders or Google Tasks, and Life can tell whose change it was.",
-  "details": "The owner keeps using the to-do app they know. An item that Life adds appears there, and an item that the owner ticks there is also done in Life. Nothing has to be entered twice.\n\nThe hard part is to know who changed what. A list app shows only the current state, answers late and sometimes not at all. If Life took its own change for the owner's, it could close something that nobody finished. So Life writes down what it is going to do before it does it. A difference that is not in this record comes from the owner.\n\nThe to-do list is off until the owner chooses an app. Connecting a Google account in setup chooses Google Tasks if nothing was chosen before. Apple Reminders works only on a Mac, through the separate program remctl, which must be installed. Life uses one of the two at a time.\n\nLife changes the list only on the owner's words or tap. Automatic adding is a separate permission and is off by default.",
+  "details": "The owner keeps using the to-do app they know. An item that Life adds appears there, and an item that the owner ticks there is also done in Life. Nothing has to be entered twice.\n\nThe hard part is to know who changed what. A list app shows only the current state, answers late and sometimes not at all. If Life took its own change for the owner's, it could close something that nobody finished. So Life writes down what it is going to do before it does it. A difference that is not in this record comes from the owner.\n\nThe to-do list is off until the owner chooses an app. Connecting a Google account in setup chooses Google Tasks if nothing was chosen before. Apple Reminders works only on a Mac, through Life.app's bundled EventKit helper and Reminders' local store. Life uses one of the two at a time.\n\nLife changes the list only on the owner's words or tap. Automatic adding is a separate permission and is off by default.",
   "product": [
     "commitments.todos"
   ],
@@ -44,7 +44,7 @@
       "code": [
         "apps/server/src/todo-list/backend.ts",
         "apps/server/src/todo-list/contract.ts",
-        "apps/server/src/todo-list/remctl.ts",
+        "apps/server/src/todo-list/apple-reminders.ts",
         "apps/server/src/todo-list/google.ts",
         "apps/server/src/host/acts/change-todo-item.ts"
       ]
@@ -83,7 +83,7 @@
       "details": "Life records the item's state before and after, or the error. For Reminders it also keeps a second, lasting identifier: an item moved to another list can get a new number, and would otherwise look like a new item.\n\nSome changes have several parts. If the item was created but its section failed, the result is “partly saved”. After a change with a date, Life reads the item once more and tells the owner which date and alarm it really found.",
       "code": [
         "apps/server/src/todo-list/backend.ts",
-        "apps/server/src/todo-list/remctl.ts",
+        "apps/server/src/todo-list/apple-reminders.ts",
         "apps/server/src/todo-list/google.ts",
         "apps/server/src/host/acts/change-todo-item.ts"
       ]
@@ -107,7 +107,7 @@
       "summary": "Holds the items in Apple Reminders or Google Tasks, on all devices where the owner uses that app.",
       "details": "The app is where the owner sees and changes items. For Life it is a way to write and to read back, not the only truth: Life's own record is enough to know every item, even when the list is turned off.\n\nWith Google Tasks the titles are stored at Google. With Reminders they go where the owner's Reminders are kept.",
       "code": [
-        "apps/server/src/todo-list/remctl.ts",
+        "apps/server/src/todo-list/apple-reminders.ts",
         "apps/server/src/todo-list/google.ts"
       ]
     },
@@ -131,7 +131,7 @@
         "apps/server/src/host/watcher/todo-list-read.ts",
         "apps/server/src/todo-list/backend.ts",
         "apps/server/src/core/file-trigger.ts",
-        "apps/server/src/todo-list/remctl.ts"
+        "apps/server/src/todo-list/apple-reminders.ts"
       ]
     },
     {

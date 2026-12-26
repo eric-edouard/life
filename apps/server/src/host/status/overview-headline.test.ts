@@ -133,23 +133,23 @@ test("never claims All good when an enabled helper, agent CLI, Chrome connection
     "All good"
   );
 
-  // Missing helper node in life (e.g. remctl or money).
-  const missingRemctl = headlineOf({
+  // Missing helper node in life (e.g. to-do list or money).
+  const missingTodoHelper = headlineOf({
     isNew: false,
     isWatcherStopped: false,
     life: [
       ...LIFE.map((id) => node(id, "ok")),
       node("todo-list", "broken", {
-        line: "No remctl",
+        line: "Stopped",
         name: "To-do list",
-        status: "The remctl helper isn’t working.",
+        status: "Your to-do list helper isn’t working.",
       }),
     ],
     sources: SOURCES.map((id) => node(id, "ok")),
     today: { emails: 0, messages: 0, speech: "" },
   });
-  expect(missingRemctl.headline).not.toBe("All good");
-  expect(missingRemctl.needsHim).toBe("todo-list");
+  expect(missingTodoHelper.headline).not.toBe("All good");
+  expect(missingTodoHelper.needsHim).toBe("todo-list");
 
   // Missing agent CLI executable.
   const missingCli = headlineOf({

@@ -2,12 +2,12 @@ import { isOn, off } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
 import { settings, type Settings } from "../core/settings";
 import type { LedgerEntry } from "../records/ledger-entry";
+import { reminders } from "./apple-reminders";
 import type { Can, Change, TodoItem, TodoListBackend } from "./contract";
 import { google } from "./google";
-import { reminders } from "./remctl";
 
 // The to-do list: one contract, two backends, one per install (the `todoList` setting): Apple Reminders through
-// remctl (`remctl.ts`), Google Tasks through gog (`google.ts`). Nothing else touches either. A backend is how a change
+// Life's bundled EventKit helper + local SQLite store (`apple-reminders.ts`), Google Tasks through gog (`google.ts`). Nothing else touches either. A backend is how a change
 // is written and read back, never the truth: `changeTodoItem` decides each change and `write` (here) makes it,
 // `inbound.ts` reads his changes back as state. Without a backend Life still knows every
 // task and action from the ledger (memory/ledger.jsonl). What one backend lacks is a capability (`can`), never a
