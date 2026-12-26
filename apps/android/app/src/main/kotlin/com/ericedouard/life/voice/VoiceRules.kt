@@ -12,6 +12,7 @@ import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.filled
 import com.ericedouard.life.answers.namingOption
 import com.ericedouard.life.answers.suggestedParty
+import com.ericedouard.life.messaging.TimedWords
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -22,10 +23,26 @@ object VoiceOptionID {
     const val THIS_IS = "this-is"
     const val STRANGER = "not-anyone-i-know"
     const val MEDIA = "media"
+    const val DIFFERENT_PEOPLE = "different-people"
     const val NOT_RELEVANT = "not-relevant"
 }
 
-/** A voice answered by the owner since the app started, shown under "Named just now" on the Voices list. */
+/** Max characters kept per clip on a voice naming card (matches iOS `VoicesFullScreenContent.clipTrimLimit`). */
+const val VOICE_CLIP_TRIM_LIMIT = 220
+
+/** One clip of a voice card, keyed by its original index on the card so taking one out never makes another look new. */
+data class VoiceMoment(
+    val id: Int,
+    val clip: Clip,
+)
+
+/** The voice keys the owner took out of one card, in the order they were taken out; scoped strictly to `ref`. */
+data class TakenOutVoices(
+    val ref: String? = null,
+    val voices: List<String> = emptyList(),
+)
+
+/** A voice answered by the owner since the app started, scoped to one connector `pairingId`. */
 data class NamedVoice(
     val ref: String,
     val who: String,
@@ -61,7 +78,7 @@ class NamedVoices {
         return true
     }
 
-    /** Removes a voice (e.g. after Undo or cancelling a queued offline answer). */
+    /** Removes a voice (e.g. after cancelling a queued offline answer). */
     fun forget(ref: String) {
         entries.removeAll { it.ref == ref }
     }
@@ -83,13 +100,83 @@ class NamedVoices {
 fun openVoiceRefs(cards: List<RequestThreadItem>, queuedRefs: Set<String> = emptySet()): List<String> =
     cards.filter { it.isAnswerable && it.card?.group == RequestForOwnerGroup.VOICE && it.ref !in queuedRefs }.map { it.ref }
 
+/** Builds the initial direct-to-deck `CardWalk` from `openRefs`, placing `initialRef` first when present. */
+fun makeInitialVoiceWalk(openRefs: List<String>, initialRef: String? = null): CardWalk? {
+    if (openRefs.isEmpty()) return null
+    val ordered = if (initialRef != null && initialRef in openRefs) {
+        listOf(initialRef) + openRefs.filter { it != initialRef }
+    } else {
+        openRefs
+    }
+    return CardWalk.of(ordered) { true }
+}
+
+/**
+ * Reconciles the direct-to-deck walk when `openRefs` change:
+ * newly arrived voices join at the end, answered voices advance to the next open voice,
+ * and an empty deck becomes `null` (showing the settled state).
+ */
+fun reconcileVoiceWalk(
+    walk: CardWalk?,
+    openRefs: List<String>,
+    initialRef: String? = null,
+): CardWalk? = when {
+    walk != null -> {
+        val updated = walk.adding(openRefs)
+        if (updated.ref in openRefs) updated else updated.next { it in openRefs }
+    }
+    openRefs.isNotEmpty() -> makeInitialVoiceWalk(openRefs, initialRef)
+    else -> null
+}
+
+/** Skips `currentRef` without answering: advances to the next waiting voice, or `null` past the end of the deck. */
+fun skipVoiceWalk(walk: CardWalk?, currentRef: String, openRefs: List<String>): CardWalk? =
+    walk?.next { it != currentRef && it in openRefs }
+
+/** Compact header counter (`1 of N`) shown only when more than one voice is waiting. */
+fun voiceDeckCounter(walk: CardWalk?, openRefs: List<String>): String? =
+    if (walk != null && openRefs.size > 1) walk.counter else null
+
 /** Index of the latest clip on a voice card by `at` instant (`0` when empty). */
 val RequestForOwner.latestVoiceClipIndex: Int
     get() = clips.indices.maxByOrNull { clips[it].at?.toEpochMilli() ?: Long.MIN_VALUE } ?: 0
 
-/** Latest clip on a voice card by `at` instant, matching the clip `VoicesList` plays. */
+/** Latest clip on a voice card by `at` instant. */
 val RequestForOwner.latestVoiceClip: Clip?
     get() = clips.getOrNull(latestVoiceClipIndex)
+
+/**
+ * Cuts a clip to about `limit` UTF-16 characters of whole words, playing only to the last kept word's end;
+ * stays whole when it already fits. Matches iOS `RequestForOwner.Clip.trimmed(to:)`.
+ */
+fun Clip.trimmed(limit: Int = VOICE_CLIP_TRIM_LIMIT): Clip {
+    if (text.length <= limit) return this
+    val wordList = words
+    val ranges = wordList?.let { TimedWords.ranges(it, text) }
+    if (wordList == null || ranges.isNullOrEmpty()) {
+        val prefix = text.take(limit)
+        val cut = prefix.lastIndexOf(' ').takeIf { it > 0 }?.let { prefix.substring(0, it) } ?: prefix
+        return copy(text = cut, words = null)
+    }
+    val kept = maxOf(1, ranges.takeWhile { it.last + 1 <= limit }.size)
+    val end = ranges[kept - 1].last + 1
+    val shorter = audio?.let { clip ->
+        val endMs = wordList[kept - 1].getOrNull(1) ?: return@let clip
+        clip.copy(end = clip.start + endMs / 1000.0)
+    }
+    return copy(text = text.substring(0, end), audio = shorter, words = wordList.take(kept))
+}
+
+/**
+ * Moments of a voice card ordered newest clip first so `1 / N` is always the most recent moment.
+ * Each keeps its original index on the card as its `id`.
+ */
+fun RequestForOwner.voiceMoments(trimLimit: Int = VOICE_CLIP_TRIM_LIMIT): List<VoiceMoment> {
+    if (clips.isEmpty()) return emptyList()
+    val latest = latestVoiceClipIndex
+    val all = clips.mapIndexed { index, clip -> VoiceMoment(id = index, clip = clip.trimmed(trimLimit)) }
+    return all.filter { it.id == latest } + all.filter { it.id != latest }
+}
 
 /** Life's reason for its voice guess, shown only when a person is actually suggested (`suggestedParty != null`). */
 val RequestForOwner.voiceGuessReason: String?
@@ -102,100 +189,152 @@ val RequestForOwner.voiceGuessReason: String?
 val RequestForOwner.voiceGuessedOption: Option?
     get() = if (group == RequestForOwnerGroup.VOICE) filled?.takeIf { it.takes == null } else null
 
-/** Button copy for a voice option keyed strictly on wire option ID. */
-fun RequestForOwner.voiceDisplayLabel(option: Option, isPrimary: Boolean): String = when (option.id) {
-    VoiceOptionID.IS_THEM -> suggestedParty?.let { if (it.isOwner) "Yes, it’s me" else "Yes, it’s ${it.name}" } ?: option.label
+/**
+ * The voices of `taken` that are out: empty once no clip would be left, so an answer always has a voice to go to.
+ * Matches iOS `RequestForOwner.voicesLeftOut(_:)`.
+ */
+fun RequestForOwner.voicesLeftOut(taken: List<String>): List<String> =
+    if (clips.any { !it.isOf(taken) }) taken else emptyList()
+
+/**
+ * Whether the owner can take `clip`'s voice out as someone else's: Life can tell it from a voice that stays.
+ * Clips of one recording's speaker share a `voiceKey`, named or left out together.
+ * Matches iOS `RequestForOwner.canTakeOut(_:leftOut:)`.
+ */
+fun RequestForOwner.canTakeOut(clip: Clip, leftOut: List<String>): Boolean {
+    val key = clip.voiceKey ?: return false
+    if (key in leftOut) return false
+    return voicesLeftOut(leftOut + key).isNotEmpty()
+}
+
+/** Whether any clip on the card can be taken out as a distinct voice (more than one distinct `voiceKey`). */
+fun RequestForOwner.hasTakeOut(): Boolean = clips.any { canTakeOut(it, emptyList()) }
+
+/**
+ * Takes `moment`'s voice out of the kept clips on `card`, returning the updated `TakenOutVoices`
+ * and the clamped pager index for the remaining kept moments (or `null` if it cannot be taken out).
+ */
+fun takeOutVoiceMoment(
+    card: RequestForOwner,
+    moment: VoiceMoment,
+    currentOut: List<String>,
+): Pair<TakenOutVoices, Int>? {
+    val voice = moment.clip.voiceKey ?: return null
+    if (!card.canTakeOut(moment.clip, currentOut)) return null
+    val before = card.voiceMoments().filter { !it.clip.isOf(currentOut) }
+    val staying = before.filter { !it.clip.isOf(listOf(voice)) }
+    if (staying.isEmpty()) return null
+    val place = before.takeWhile { it.id != moment.id }.count { !it.clip.isOf(listOf(voice)) }
+    val nextOut = currentOut + voice
+    return TakenOutVoices(ref = card.ref, voices = nextOut) to minOf(place, staying.lastIndex)
+}
+
+/**
+ * Puts back the voice taken out last on `card`, returning the updated `TakenOutVoices`
+ * and the pager index of the restored moment (or `null` if nothing is left out).
+ */
+fun putBackLastVoiceMoment(
+    card: RequestForOwner,
+    currentOut: List<String>,
+): Pair<TakenOutVoices, Int>? {
+    if (currentOut.isEmpty()) return null
+    val restoredVoice = currentOut.last()
+    val remainingOut = currentOut.dropLast(1)
+    val kept = card.voiceMoments().filter { !it.clip.isOf(remainingOut) }
+    val index = kept.indexOfFirst { it.clip.isOf(listOf(restoredVoice)) }.takeIf { it >= 0 } ?: 0
+    return TakenOutVoices(ref = card.ref, voices = remainingOut) to index
+}
+
+/**
+ * The card's question, updated for the remaining kept clips once some are left out
+ * (e.g. `"Are the other 2 Leo?"`, `"Is the other one Leo?"`, `"Who are the other 2?"`).
+ * Matches iOS `RequestForOwner.voiceQuestion(keptCount:totalCount:)`.
+ */
+fun RequestForOwner.voiceQuestion(keptCount: Int, totalCount: Int): String {
+    if (keptCount <= 0 || keptCount >= totalCount) return question.ifBlank { "Who is this?" }
+    val isOne = keptCount == 1
+    val others = if (isOne) "Is the other one" else "Are the other $keptCount"
+    when (voiceGuessedOption?.id) {
+        VoiceOptionID.IS_THEM -> suggestedParty?.let { guess ->
+            return "$others ${if (guess.isOwner) "you" else guess.name}?"
+        }
+        VoiceOptionID.MEDIA -> return "$others TV or video?"
+        VoiceOptionID.STRANGER -> return if (isOne) "$others a stranger?" else "$others from a stranger?"
+    }
+    return if (isOne) "Who is the other one?" else "Who are the other $keptCount?"
+}
+
+/**
+ * Button copy for a voice option keyed strictly on wire option ID.
+ * `keptCount`: how many clips its Yes is for once some are left out; `null` for the whole card.
+ * Matches iOS `RequestForOwner.voiceDisplayLabel(for:isPrimary:keptCount:)`.
+ */
+fun RequestForOwner.voiceDisplayLabel(option: Option, isPrimary: Boolean, keptCount: Int? = null): String = when (option.id) {
+    VoiceOptionID.IS_THEM -> suggestedParty?.let { guess ->
+        if (keptCount != null && keptCount > 1) {
+            val quantifier = if (keptCount == 2) "both" else "all"
+            "Yes, $quantifier ${if (guess.isOwner) "me" else guess.name}"
+        } else {
+            if (guess.isOwner) "Yes, it’s me" else "Yes, it’s ${guess.name}"
+        }
+    } ?: option.label
     VoiceOptionID.THIS_IS -> "Someone else"
     VoiceOptionID.STRANGER -> if (isPrimary) "Yes, a stranger" else "A stranger"
     VoiceOptionID.MEDIA -> if (isPrimary) "Yes, TV or video" else "TV or video"
+    VoiceOptionID.DIFFERENT_PEOPLE -> "Different people"
     VoiceOptionID.NOT_RELEVANT -> "Don’t ask again"
     else -> option.label
 }
 
-/** Confirmation toast title for a voice answer keyed strictly on wire option ID. */
-fun RequestForOwner.voiceToastTitle(optionId: String): String? = when (optionId) {
-    VoiceOptionID.IS_THEM -> suggestedParty?.let { if (it.isOwner) "You" else it.name }
-    VoiceOptionID.STRANGER -> "Marked as a stranger"
-    VoiceOptionID.MEDIA -> "Marked as TV or video"
-    VoiceOptionID.NOT_RELEVANT -> "Won’t ask again"
-    else -> null
-}
-
-/** Reach line above voice answers, or removal warning when Life guesses "TV or video". */
-val RequestForOwner.voiceReachLine: String?
-    get() {
-        if (group != RequestForOwnerGroup.VOICE) return null
-        if (voiceGuessedOption?.id == VoiceOptionID.MEDIA) return "Removes this speech from your conversations"
-        val count = conversations ?: return null
-        if (count <= 0) return null
-        val unit = if (count == 1) "1 conversation" else "$count conversations"
-        val guess = suggestedParty
-        return when {
-            guess == null -> "Names them in $unit"
-            guess.isOwner -> "Names you in $unit"
-            else -> "Names ${guess.name} in $unit"
+/**
+ * Quiet secondary options shown under the primary pill (or under likely people chips).
+ * Hides `different-people` when per-clip `"Different voice"` take-out is available, keeping it as the fallback
+ * when all clips share one `voiceKey` (or lack `voiceKey`). Also hides duplicate `"Someone else"` (`this-is`)
+ * on unguessed cards where the `"+ Name someone"` chip sits right beside likely people.
+ */
+fun RequestForOwner.voiceSecondaryOptions(): List<Option> {
+    val guessed = voiceGuessedOption
+    val supportsTakeOut = hasTakeOut()
+    return options.filter { option ->
+        when {
+            option == guessed -> false
+            supportsTakeOut && option.id == VoiceOptionID.DIFFERENT_PEOPLE -> false
+            guessed == null && option.id == VoiceOptionID.THIS_IS -> false
+            else -> true
         }
     }
+}
 
-/** Visible note explaining what "TV or video" does when offered as a quiet secondary option. */
-val RequestForOwner.voiceMediaNote: String?
-    get() = if (
-        group == RequestForOwnerGroup.VOICE &&
-        voiceGuessedOption?.id != VoiceOptionID.MEDIA &&
-        options.any { it.id == VoiceOptionID.MEDIA }
-    ) {
-        "“TV or video” removes this speech from your conversations"
-    } else {
-        null
-    }
-
-/** Concise row title for the Voices list (`Sam?`, `You?`, `TV or video?`, `A stranger?`, or conversation title). */
-val RequestForOwner.voiceListRowTitle: String
+/** Compact conversation count for the voice card's single subtitle line ("3 conversations"), or null when absent. */
+val RequestForOwner.voiceConversationCountLine: String?
     get() {
-        suggestedParty?.let { return if (it.isOwner) "You?" else "${it.name}?" }
-        if (voiceGuessedOption?.id == VoiceOptionID.MEDIA) return "TV or video?"
-        if (voiceGuessedOption?.id == VoiceOptionID.STRANGER) return "A stranger?"
-        latestVoiceClip?.conversation?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
-        return if (question.isBlank()) "Who is this?" else question
+        if (group != RequestForOwnerGroup.VOICE) return null
+        val count = conversations ?: return null
+        if (count <= 0) return null
+        return if (count == 1) "1 conversation" else "$count conversations"
     }
 
-/** Whether the Voices list row title represents Life's guess (drawn in `Brand.ai`). */
-val RequestForOwner.isVoiceListRowGuess: Boolean
-    get() = suggestedParty != null ||
-        voiceGuessedOption?.id == VoiceOptionID.MEDIA ||
-        voiceGuessedOption?.id == VoiceOptionID.STRANGER
-
-/** Human time phrase for a voice clip ("today at 16:24" or "Wed at 16:24") in the clip's own time zone. */
+/** Human time phrase for a voice clip ("Today at 16:24" or "Wed at 16:24") in the clip's own time zone. */
 fun voiceHeardWhen(clip: Clip, clock: HisClock, now: Instant): String? {
     val at = clip.at ?: return null
     val zoned = clock.at(clip.timeZone)
     val day = if (at.atZone(zoned.zone).toLocalDate() == now.atZone(zoned.zone).toLocalDate()) {
-        "today"
+        "Today"
     } else {
         DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH).withZone(zoned.zone).format(at)
     }
     return "$day at ${zoned.time(at)}"
 }
 
-/** Header line under a voice question ("Dinner at Paul's · Heard Wed at 16:24"). */
-fun voiceHeardLine(card: RequestForOwner, clock: HisClock, now: Instant): String {
+/** Single quiet context line: "Cedar Roasters · 3 conversations · Today at 16:24". */
+fun voiceContextSubtitle(card: RequestForOwner, clock: HisClock, now: Instant): String {
     val latest = card.latestVoiceClip
-    val whenPart = latest?.let { voiceHeardWhen(it, clock, now) }?.let { "Heard $it" } ?: "Heard"
-    return listOfNotNull(latest?.conversation?.trim()?.ifEmpty { null }, whenPart).joinToString(" · ")
-}
-
-/** Conversation and time when the row title is a guess, else quote or time. */
-fun voiceListRowDetail(card: RequestForOwner, clock: HisClock, now: Instant): String? {
-    val latest = card.latestVoiceClip
-    if (card.isVoiceListRowGuess) {
-        return listOfNotNull(
-            latest?.conversation?.trim()?.ifEmpty { null },
-            latest?.let { voiceHeardWhen(it, clock, now) },
-        ).joinToString(" · ").ifEmpty { null }
-    }
-    val text = latest?.text?.trim().orEmpty()
-    if (text.isNotEmpty()) return "“$text”"
-    return latest?.let { voiceHeardWhen(it, clock, now) }
+    val whenPart = latest?.let { voiceHeardWhen(it, clock, now) }
+    return listOfNotNull(
+        latest?.conversation?.trim()?.ifEmpty { null },
+        card.voiceConversationCountLine,
+        whenPart,
+    ).joinToString(" · ")
 }
 
 /** Quick candidate chips shown on unguessed voice cards: owner first, then up to 5 likely non-owner people. */
@@ -203,44 +342,4 @@ fun RequestForOwner.voiceQuickCandidates(): List<Party> {
     if (voiceGuessedOption != null || namingOption == null) return emptyList()
     val owner = Party(ref = "person:me", name = "You", kind = Party.Kind.PERSON)
     return listOf(owner) + likelyPeople.filter { !it.isOwner }.distinctBy { it.ref }.take(5)
-}
-
-/** What `VoicesPage` shows now: the list, one chosen voice, or a sequential `CardWalk`. */
-sealed interface VoicesShowing {
-    data object List : VoicesShowing
-    data class One(val ref: String) : VoicesShowing
-    data class Walk(val walk: CardWalk) : VoicesShowing
-}
-
-/** Reconciles `VoicesShowing` when waiting voice refs change: newly arrived voices join the end of an active walk. */
-fun reconcileVoicesShowing(
-    current: VoicesShowing,
-    openRefs: List<String>,
-    isQueued: (String) -> Boolean,
-): VoicesShowing = when (current) {
-    VoicesShowing.List -> VoicesShowing.List
-    is VoicesShowing.One -> if (current.ref in openRefs || isQueued(current.ref)) current else VoicesShowing.List
-    is VoicesShowing.Walk -> {
-        val updated = current.walk.adding(openRefs)
-        when {
-            updated.ref in openRefs -> VoicesShowing.Walk(updated)
-            else -> updated.next { it in openRefs }?.let(VoicesShowing::Walk) ?: VoicesShowing.List
-        }
-    }
-}
-
-/** Skips `currentRef` without answering: advances to the next waiting voice in a walk, else returns to the list. */
-fun skipVoiceShowing(
-    current: VoicesShowing,
-    currentRef: String,
-    openRefs: List<String>,
-): VoicesShowing = when (current) {
-    is VoicesShowing.Walk -> current.walk.next { it != currentRef && it in openRefs }?.let(VoicesShowing::Walk) ?: VoicesShowing.List
-    VoicesShowing.List, is VoicesShowing.One -> VoicesShowing.List
-}
-
-/** Restores the screen after Undo: resumes the walk or reopens the single voice. */
-fun restoreVoiceAfterUndo(previous: VoicesShowing, ref: String): VoicesShowing = when (previous) {
-    is VoicesShowing.Walk -> previous
-    VoicesShowing.List, is VoicesShowing.One -> VoicesShowing.One(ref)
 }

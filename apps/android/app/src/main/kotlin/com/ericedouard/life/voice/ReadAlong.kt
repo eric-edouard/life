@@ -6,13 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -36,12 +33,9 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.R
-import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.messaging.TimedWords
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
@@ -67,7 +61,6 @@ fun ReadAlong(
     ink: Color = Brand.current.ink,
     unlitColor: Color = Brand.current.muted,
     waiting: String? = null,
-    anotherMoment: (() -> Unit)? = null,
     coordinator: RecordingPlayCoordinator = remember(playback, clips) { RecordingPlayCoordinator(playback, clips, pairingId) },
 ) {
     val brand = Brand.current
@@ -134,13 +127,6 @@ fun ReadAlong(
         }
     }
 
-    val duration = source.clipDurationSeconds ?: playback.duration
-    val progress = if (isCurrent && duration != null && duration > 0.0) {
-        ((playback.heardPosition - source.start) / duration).coerceIn(0.0, 1.0).toFloat()
-    } else {
-        0f
-    }
-
     Row(
         modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -191,12 +177,6 @@ fun ReadAlong(
             Modifier.weight(1f).padding(top = if (isVoiceCard) 2.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (isVoiceCard) {
-                source.before?.takeIf { it.text.isNotEmpty() }?.let { before ->
-                    PrecedingLine(before, brand.muted)
-                }
-            }
-
             if (waiting != null && source.text.isEmpty()) {
                 BasicText(waiting, style = small(unlitColor))
             } else {
@@ -210,49 +190,6 @@ fun ReadAlong(
                     isVoiceCard = isVoiceCard,
                     onSeek = ::begin,
                 )
-            }
-
-            if (isVoiceCard && isCurrent) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(brand.tint),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(progress)
-                            .height(3.dp)
-                            .background(ink, RoundedCornerShape(50)),
-                    )
-                }
-            }
-
-            if (isVoiceCard && ((showsSpeed && hasAudio) || anotherMoment != null)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (showsSpeed && hasAudio) {
-                        SpeedPillButton(speed = activeSpeed, ink = ink, onChanged = ::chooseSpeed)
-                    }
-                    if (anotherMoment != null) {
-                        Box(
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clip(RoundedCornerShape(Brand.control))
-                                .clickable(role = Role.Button, onClick = anotherMoment)
-                                .padding(horizontal = 4.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            BasicText(
-                                "Another moment",
-                                style = small(brand.muted).copy(fontWeight = FontWeight.SemiBold),
-                            )
-                        }
-                    }
-                }
             }
         }
     }
@@ -325,20 +262,6 @@ fun ReadAlongWords(
         modifier = modifier.semantics { contentDescription = source.text },
         style = textStyle,
     )
-}
-
-@Composable
-private fun PrecedingLine(before: RequestForOwner.Clip.Before, color: Color) {
-    val line = remember(before) {
-        buildAnnotatedString {
-            val speaker = before.by?.takeIf { it.isNotEmpty() }
-            if (speaker != null) {
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("$speaker: ") }
-            }
-            append(before.text)
-        }
-    }
-    BasicText(line, style = small(color))
 }
 
 @Composable

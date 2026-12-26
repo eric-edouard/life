@@ -91,36 +91,69 @@ fun ComputerMomentPage(
     stepId: String,
     isLit: Boolean,
     leave: (DayLeave) -> Unit,
+    picture: (@Composable (Boolean) -> Unit)? = null,
 ) {
     val canSignInOnPhone = stepId in ComputerSignInOffer.steps
+    val scope = rememberCoroutineScope()
     var showSheet by remember(stepId) { mutableStateOf(false) }
     var usePhoneSignIn by remember(stepId) { mutableStateOf(false) }
+    var isTurningOn by remember(stepId) { mutableStateOf(false) }
 
-    if (usePhoneSignIn && !isLit) {
-        PhoneSignInStep(
-            app = app,
-            words = words,
-            stepId = stepId,
-            onAtComputer = {
-                usePhoneSignIn = false
-                showSheet = true
-            },
-            onDone = { leave(DayLeave.Next) },
-        )
-    } else {
-        DayPage(
-            heading = if (isLit) words.doneTitle else words.title,
-            lead = if (isLit) words.doneLead else words.lead,
-            foot = {
-                if (isLit) {
-                    Pill("Next", primary = true, Modifier.fillMaxWidth()) { leave(DayLeave.Next) }
-                } else if (canSignInOnPhone) {
-                    Pill("Sign in", primary = true, Modifier.fillMaxWidth()) { usePhoneSignIn = true }
-                } else {
-                    Pill("Open it on my computer", primary = true, Modifier.fillMaxWidth()) { showSheet = true }
+    // Mirror iOS `ComputerPages.swift:56-67`: if `host.neverSleep` was turned off earlier,
+    // automatically re-enable it before opening the computer sheet for the Awake/power step.
+    fun openComputerStep() {
+        if (isTurningOn) return
+        val isNeverSleepStep = stepId == "power" || stepId == "neverSleep"
+        val never = if (isNeverSleepStep) app.store.settingsModel.view?.setting("host.neverSleep") else null
+        if (never != null && never.value == JsonPrimitive(false)) {
+            isTurningOn = true
+            scope.launch {
+                runCatching {
+                    app.store.api()?.changeSetting("host.neverSleep", JsonPrimitive(true), confirmed = true)
+                    app.store.settingsModel.refresh()
                 }
-            },
-        )
+                isTurningOn = false
+                showSheet = true
+            }
+        } else {
+            showSheet = true
+        }
+    }
+
+    val showingPhoneSignIn = usePhoneSignIn && !isLit
+    DaySwap(id = showingPhoneSignIn, value = showingPhoneSignIn) { inPhoneSignIn ->
+        if (inPhoneSignIn) {
+            PhoneSignInStep(
+                app = app,
+                words = words,
+                stepId = stepId,
+                picture = picture,
+                onAtComputer = {
+                    usePhoneSignIn = false
+                    openComputerStep()
+                },
+                onDone = { leave(DayLeave.Next) },
+            )
+        } else {
+            DayPage(
+                heading = if (isLit) words.doneTitle else words.title,
+                lead = if (isLit) words.doneLead else words.lead,
+                picture = picture?.let { draw -> { draw(isLit) } },
+                foot = {
+                    if (isLit) {
+                        Pill("Next", primary = true, Modifier.fillMaxWidth()) { leave(DayLeave.Next) }
+                    } else if (canSignInOnPhone) {
+                        Pill("Sign in", primary = true, Modifier.fillMaxWidth()) { usePhoneSignIn = true }
+                    } else {
+                        Pill(
+                            if (isTurningOn) "Opening…" else "Open it on my computer",
+                            primary = true,
+                            Modifier.fillMaxWidth(),
+                        ) { openComputerStep() }
+                    }
+                },
+            )
+        }
     }
 
     if (showSheet) {
@@ -135,6 +168,7 @@ private fun PhoneSignInStep(
     app: App,
     words: ComputerMomentWords,
     stepId: String,
+    picture: (@Composable (Boolean) -> Unit)? = null,
     onAtComputer: () -> Unit,
     onDone: () -> Unit,
 ) {
@@ -203,6 +237,7 @@ private fun PhoneSignInStep(
     DayPage(
         heading = if (isSignedIn) words.doneTitle else words.title,
         lead = if (isSignedIn) "You’re signed in." else words.lead,
+        picture = picture?.let { draw -> { draw(isSignedIn) } },
         middle = {
             if (!isSignedIn && isGoogle && loaded != null) {
                 TextField(
@@ -311,66 +346,69 @@ fun PastPage(
         }
     }
 
-    if (showingSources) {
-        val aiName = model.view?.aiOverview?.memory?.provider ?: "Your AI"
-        DayPage(
-            heading = "What may Life read?",
-            lead = "$aiName turns it into your memory,\nnight by night.",
-            middle = {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    offered.forEach { source ->
-                        val isTicked = source.id !in unticked
-                        SourcePickRow(source.name, isTicked) {
-                            unticked = if (isTicked) unticked + source.id else unticked - source.id
-                        }
-                    }
-                    failure?.let { BasicText(it, style = small(brand.flag)) }
-                }
-            },
-            foot = {
-                val anySelected = offered.any { it.id !in unticked }
-                Pill(if (isSaving) "Saving…" else "Read these", primary = anySelected, Modifier.fillMaxWidth()) {
-                    if (!anySelected) return@Pill
-                    val ids = offered.filter { it.id !in unticked }.mapNotNull { it.source }
-                    saveSetting("sources", { setting ->
-                        ids.fold(setting.value) { acc, id -> acc.with(JsonPrimitive(id), isIn = true) }
-                    }) { hasChosenSources = true }
-                }
-            },
-        )
-        return
-    }
-
     val weeks = (if (isLit) howFar?.picked ?: chosen?.from else chosen?.from)
         ?.let { PastRange.weeks(it, Instant.now()) } ?: 0
-    DayPage(
-        heading = if (isLit) "Reading starts tonight" else "How far back\nshould Life read?",
-        lead = if (isLit) "Newest weeks first. Life gets sharper every morning."
-        else if (weeks > 0) "About $weeks ${if (weeks == 1) "week" else "weeks"} of your life."
-        else "Pick where Life starts reading.",
-        middle = {
-            if (!isLit && chosen != null) {
-                Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    choices.forEach { choice ->
-                        ChoiceRow(PastRange.short(choice.label), choice.from == chosen.from) {
-                            pickedFrom = choice.from
+
+    DaySwap(id = showingSources, value = showingSources) { pickingSources ->
+        if (pickingSources) {
+            val aiName = model.view?.aiOverview?.memory?.provider ?: "Your AI"
+            DayPage(
+                heading = "What may Life read?",
+                lead = "$aiName turns it into your memory,\nnight by night.",
+                middle = {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        offered.forEach { source ->
+                            val isTicked = source.id !in unticked
+                            SourcePickRow(source.name, isTicked) {
+                                unticked = if (isTicked) unticked + source.id else unticked - source.id
+                            }
+                        }
+                        failure?.let { BasicText(it, style = small(brand.flag)) }
+                    }
+                },
+                foot = {
+                    val anySelected = offered.any { it.id !in unticked }
+                    Pill(if (isSaving) "Saving…" else "Read these", primary = anySelected, Modifier.fillMaxWidth()) {
+                        if (!anySelected) return@Pill
+                        val ids = offered.filter { it.id !in unticked }.mapNotNull { it.source }
+                        saveSetting("sources", { setting ->
+                            ids.fold(setting.value) { acc, id -> acc.with(JsonPrimitive(id), isIn = true) }
+                        }) { hasChosenSources = true }
+                    }
+                },
+            )
+        } else {
+            DayPage(
+                heading = if (isLit) "Reading starts tonight" else "How far back\nshould Life read?",
+                lead = if (isLit) "Newest weeks first. Life gets sharper every morning."
+                else if (weeks > 0) "About $weeks ${if (weeks == 1) "week" else "weeks"} of your life."
+                else "Pick where Life starts reading.",
+                picture = { PastPicture(weeks = if (isLit) weeks.coerceAtLeast(1) else weeks) },
+                middle = {
+                    if (!isLit && chosen != null) {
+                        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            choices.forEach { choice ->
+                                ChoiceRow(PastRange.short(choice.label), choice.from == chosen.from) {
+                                    pickedFrom = choice.from
+                                }
+                            }
+                            QuietNote(PastRange.words(chosen.hours, chosen.usd))
+                            failure?.let { BasicText(it, style = small(brand.flag)) }
                         }
                     }
-                    QuietNote(PastRange.words(chosen.hours, chosen.usd))
-                    failure?.let { BasicText(it, style = small(brand.flag)) }
-                }
-            }
-        },
-        foot = {
-            when {
-                isLit -> Pill("Next", primary = true, Modifier.fillMaxWidth()) { leave(DayLeave.Next) }
-                chosen == null -> DayWait("Your computer is counting what it holds")
-                else -> Pill(if (isSaving) "Starting…" else "Start reading", primary = true, Modifier.fillMaxWidth()) {
-                    saveSetting("backfillFrom", { JsonPrimitive(chosen.from) }) {}
-                }
-            }
-        },
-    )
+                },
+                foot = {
+                    when {
+                        isLit -> Pill("Next", primary = true, Modifier.fillMaxWidth()) { leave(DayLeave.Next) }
+                        chosen == null -> DayWait("Your computer is counting what it holds")
+                        else -> Pill(if (isSaving) "Starting…" else "Start reading", primary = true, Modifier.fillMaxWidth()) {
+                            saveSetting("backfillFrom", { JsonPrimitive(chosen.from) }) {}
+                        }
+                    }
+                },
+            )
+        }
+    }
 }
 
 @Composable
@@ -417,6 +455,7 @@ fun ChatsPage(
     DayPage(
         heading = if (isLit) "Your chats are in" else "Where do people\nwrite to you?",
         lead = if (isLit) "Replies wait for your OK, always." else "Life reads them and drafts replies.\nYou send.",
+        picture = if (isLit) ({ ChatsPicture(apps) }) else null,
         middle = {
             if (!isLit) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -533,55 +572,60 @@ fun VoicePage(
     isLit: Boolean,
     leave: (DayLeave) -> Unit,
 ) {
-    if (!isLit && walk.isToDo("transcription")) {
-        ComputerMomentPage(
-            app = app,
-            words = ComputerMomentWords(
-                title = "Turn speech into words",
-                lead = "Your computer needs a service for this.\nPick one there, once.",
-                doneTitle = "Speech becomes words",
-                doneLead = "Next, your voice.",
-            ),
-            stepId = "transcription",
-            isLit = false,
-            leave = leave,
-        )
-    } else {
-        val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
-        WhileInFront { app.voice.readStatus() }
-        val status = app.voice.status
-        val isReady = isLit || status?.state == OwnerVoiceStatus.State.Ready
-        val isUnavailable = status?.state == OwnerVoiceStatus.State.Unavailable ||
-            status?.state == OwnerVoiceStatus.State.Busy ||
-            status?.canRecord == false
-        val canRecord = !isReady && !isUnavailable && activeVoicePairingId != null
-        DayPage(
-            heading = when {
-                isReady -> "Life knows your voice"
-                isUnavailable -> "Voice setup isn’t available"
-                else -> "Teach Life your voice"
-            },
-            lead = when {
-                isReady -> "Your pendant knows when you speak."
-                isUnavailable -> status?.unknownLine ?: "Try again in a moment."
-                else -> "Read a few lines aloud.\nIt takes 20 seconds, somewhere quiet."
-            },
-            foot = {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (canRecord) {
-                        Pill("Record your voice", primary = true, Modifier.fillMaxWidth()) {
-                            app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, activeVoicePairingId))
-                        }
-                        Pill("Continue", primary = false, Modifier.fillMaxWidth()) {
-                            leave(DayLeave.Later)
-                        }
-                    } else {
-                        Pill(if (isReady) "Next" else "Continue", primary = true, Modifier.fillMaxWidth()) {
-                            leave(if (isReady) DayLeave.Next else DayLeave.Later)
+    val needsTranscription = !isLit && walk.isToDo("transcription")
+    DaySwap(id = needsTranscription, value = needsTranscription) { onTranscription ->
+        if (onTranscription) {
+            ComputerMomentPage(
+                app = app,
+                words = ComputerMomentWords(
+                    title = "Turn speech into words",
+                    lead = "Your computer needs a service for this.\nPick one there, once.",
+                    doneTitle = "Speech becomes words",
+                    doneLead = "Next, your voice.",
+                ),
+                stepId = "transcription",
+                isLit = false,
+                leave = leave,
+                picture = { KnownVoicePicture(isKnown = it) },
+            )
+        } else {
+            val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
+            WhileInFront { app.voice.readStatus() }
+            val status = app.voice.status
+            val isReady = isLit || status?.state == OwnerVoiceStatus.State.Ready
+            val isUnavailable = status?.state == OwnerVoiceStatus.State.Unavailable ||
+                status?.state == OwnerVoiceStatus.State.Busy ||
+                status?.canRecord == false
+            val canRecord = !isReady && !isUnavailable && activeVoicePairingId != null
+            DayPage(
+                heading = when {
+                    isReady -> "Life knows your voice"
+                    isUnavailable -> "Voice setup isn’t available"
+                    else -> "Teach Life your voice"
+                },
+                lead = when {
+                    isReady -> "Your pendant knows when you speak."
+                    isUnavailable -> status?.unknownLine ?: "Try again in a moment."
+                    else -> "Read a few lines aloud.\nIt takes 20 seconds, somewhere quiet."
+                },
+                picture = { KnownVoicePicture(isKnown = isReady) },
+                foot = {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (canRecord) {
+                            Pill("Record your voice", primary = true, Modifier.fillMaxWidth()) {
+                                app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, activeVoicePairingId))
+                            }
+                            Pill("Continue", primary = false, Modifier.fillMaxWidth()) {
+                                leave(DayLeave.Later)
+                            }
+                        } else {
+                            Pill(if (isReady) "Next" else "Continue", primary = true, Modifier.fillMaxWidth()) {
+                                leave(if (isReady) DayLeave.Next else DayLeave.Later)
+                            }
                         }
                     }
-                }
-            },
-        )
+                },
+            )
+        }
     }
 }
