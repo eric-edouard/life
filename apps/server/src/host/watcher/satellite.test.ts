@@ -12,6 +12,8 @@ import { sha256Hasher } from "../../core/hash";
 import { LOG_DIR, setLogDir, timedLocalModel } from "../../core/log";
 import {
   clearDirtyPhotoDays,
+  clearDirtyPhotoDaysIfUnchanged,
+  readDirtyPhotoDayGenerations,
   readDirtyPhotoDays,
   readSatellitePhotoEvents,
   readSatellitePhotoHolding,
@@ -20,6 +22,8 @@ import {
   SatellitePhotosBatch,
   upsertSatellitePhotos,
 } from "../../sources/photos/satellite-photos";
+import { settingDefinitionOf } from "../../wire/settings/setting-definitions";
+import { runSatelliteCli } from "../commands/satellite-command";
 import { createIssuer, pair } from "../connector/oauth";
 import {
   exportMoveOAuthHandoff,
@@ -33,13 +37,18 @@ import type { Admitted } from "../http/auth";
 import { admittedPort, ownerTokens } from "../http/auth";
 import { satelliteRoutes } from "../http/satellite-routes";
 import { reprocessDirtyPhotoDays } from "../night/backfill";
-import { screenWords } from "../processes/remember-screen";
+import {
+  isScreenLookExcluded,
+  screenWords,
+} from "../processes/remember-screen";
 import { flushScreenSpoolOnce, syncPhotosPass } from "./satellite-runner";
 import {
   appendScreenSpool,
   ensureValidAccessToken,
+  readPendingScreenBatch,
   readScreenSpool,
   readSyncedPhotoHashes,
+  SatelliteConfig,
   writeSatelliteConfig,
   writeSatelliteToken,
 } from "./satellite-store";
@@ -385,7 +394,7 @@ describe("satellite photos store, strict validation & dirty-day reprocessing", (
             hasOffset: true,
             lat: 13.75,
             lon: 100.5,
-            offsetMinutes: 420,
+            offsetSeconds: 25_200,
             place: "Bangkok",
             scenes: ["Sunrise"],
             uuid: "P1",
@@ -396,6 +405,21 @@ describe("satellite photos store, strict validation & dirty-day reprocessing", (
     );
     expect(res.upserted).toBe(1);
     expect(res.dirtyDays).toEqual(["2026-12-10"]);
+
+    // Rejects description omitting cloudGuid when item has cloudGuid.
+    expect(
+      SatellitePhotosBatch.safeParse({
+        removals: [],
+        upserts: [
+          {
+            at: "2026-12-10T08:00:00.000Z",
+            cloudGuid: "guid-1",
+            description: { model: "qwen", text: "Missing guid." },
+            uuid: "P2",
+          },
+        ],
+      }).success
+    ).toBe(false);
 
     expect(readSatellitePhotoHolding(dbPath)).toEqual({
       count: 1,
@@ -420,8 +444,21 @@ describe("satellite photos store, strict validation & dirty-day reprocessing", (
     );
     expect(events).toHaveLength(1);
     expect(events[0]?.id).toBe("photos:P1");
+    expect(events[0]?.photo?.offset).toBe(25_200);
     expect(events[0]?.text).toContain("Bangkok");
     expect(events[0]?.text).toContain("described: Sunrise over mountains.");
+
+    // Concurrent upsert bumps dirty_days generation so an in-flight snapshot does NOT erase the new change.
+    const snap = readDirtyPhotoDayGenerations(dbPath);
+    upsertSatellitePhotos(
+      SatellitePhotosBatch.parse({
+        removals: [],
+        upserts: [{ at: "2026-12-10T09:00:00.000Z", uuid: "P1-NEW" }],
+      }),
+      { dayOf: (iso) => iso.slice(0, 10), path: dbPath }
+    );
+    clearDirtyPhotoDaysIfUnchanged(snap, ["2026-12-10"], dbPath);
+    expect(readDirtyPhotoDays(dbPath)).toEqual(["2026-12-10"]);
 
     // Capture-date move marks BOTH old and new days dirty; removal marks current day dirty.
     clearDirtyPhotoDays(["2026-12-10"], dbPath);
@@ -435,10 +472,10 @@ describe("satellite photos store, strict validation & dirty-day reprocessing", (
     expect(moved.dirtyDays).toEqual(["2026-12-10", "2026-12-15"]);
 
     const removed = upsertSatellitePhotos(
-      SatellitePhotosBatch.parse({ removals: ["P1"], upserts: [] }),
+      SatellitePhotosBatch.parse({ removals: ["P1", "P1-NEW"], upserts: [] }),
       { dayOf: (iso) => iso.slice(0, 10), path: dbPath }
     );
-    expect(removed.removed).toBe(1);
+    expect(removed.removed).toBe(2);
     expect(readSatellitePhotoHolding(dbPath).count).toBe(0);
   });
 
@@ -647,5 +684,127 @@ describe("parked-Mac isolation & screen spool disposal", () => {
     });
     expect(res).toBe("disabled");
     expect(readScreenSpool(satRoot)).toEqual([]);
+  });
+
+  test("pre-spool privacy filter blocks private windows & password managers, HTTPS is enforced, settings are registered, and pending batch retries idempotently", async () => {
+    expect(
+      isScreenLookExcluded({
+        app: "com.apple.Safari",
+        appName: "Safari",
+        lines: ["secret"],
+        title: "Bank — Private Browsing",
+      })
+    ).toBe(true);
+    expect(
+      isScreenLookExcluded({
+        app: "com.1password.1password",
+        appName: "1Password",
+        lines: ["vault"],
+        title: "Vault",
+      })
+    ).toBe(true);
+    expect(
+      isScreenLookExcluded({
+        app: "com.apple.Safari",
+        appName: "Safari",
+        lines: ["normal page"],
+        title: "Docs",
+      })
+    ).toBe(false);
+
+    expect(
+      SatelliteConfig.safeParse({
+        collectors: { photos: true, screenWords: true },
+        origin: "http://insecure.example.test",
+      }).success
+    ).toBe(false);
+    expect(
+      await runSatelliteCli([
+        "pair",
+        "http://insecure.example.test",
+        "ABC123",
+        "proof",
+      ])
+    ).toBe(2);
+
+    expect(settingDefinitionOf("screen.source")).toBeDefined();
+    expect(settingDefinitionOf("photos.source")).toBeDefined();
+
+    const satRoot = makeTmp("sat-pending");
+    writeSatelliteConfig(
+      { collectors: { photos: false, screenWords: true }, origin: ORIGIN },
+      satRoot
+    );
+    writeSatelliteToken(
+      {
+        accessToken: "tok",
+        clientId: "c1",
+        expiresAt: Date.now() + 3_600_000,
+        refreshToken: "ref",
+        status: "ok",
+      },
+      satRoot
+    );
+    appendScreenSpool(
+      {
+        app: "com.apple.Notes",
+        appName: "Notes",
+        at: new Date().toISOString(),
+        lines: ["note 1"],
+        title: "Notes",
+      },
+      satRoot
+    );
+    const seenSeqs: number[] = [];
+    const rFail = await flushScreenSpoolOnce({
+      fetchFn: (_u, init) => {
+        const body = z
+          .object({ seq: z.number() })
+          .parse(JSON.parse(typeof init?.body === "string" ? init.body : "{}"));
+        seenSeqs.push(body.seq);
+        return Promise.resolve(new Response("err", { status: 503 }));
+      },
+      root: satRoot,
+    });
+    expect(rFail).toBe("transient");
+    expect(readPendingScreenBatch(satRoot)?.seq).toBe(1);
+
+    const rOk = await flushScreenSpoolOnce({
+      fetchFn: (_u, init) => {
+        const body = z
+          .object({ seq: z.number() })
+          .parse(JSON.parse(typeof init?.body === "string" ? init.body : "{}"));
+        seenSeqs.push(body.seq);
+        return Promise.resolve(Response.json({ kept: 1 }));
+      },
+      root: satRoot,
+    });
+    expect(rOk).toBe("flushed");
+    expect(seenSeqs).toEqual([1, 1]);
+    expect(readPendingScreenBatch(satRoot)).toBeUndefined();
+
+    // Real isolated child-process CLI run leaves primary sentinel dirs completely empty.
+    const sentinelState = makeTmp("sentinel-state");
+    const sentinelData = makeTmp("sentinel-data");
+    const proc = Bun.spawn(
+      [
+        "bun",
+        "apps/server/src/agent-service/life-entry.ts",
+        "satellite",
+        "status",
+      ],
+      {
+        env: {
+          ...process.env,
+          LIFE_OWNER_DATA_DIR: sentinelData,
+          LIFE_STATE_DIR: sentinelState,
+        },
+        stderr: "pipe",
+        stdout: "pipe",
+      }
+    );
+    expect(await proc.exited).toBe(0);
+    expect(readdirSync(sentinelState)).toEqual([]);
+    expect(readdirSync(sentinelData)).toEqual([]);
   });
 });

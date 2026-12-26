@@ -47,7 +47,18 @@ async function pairSatellite(
   satelliteProof: string,
   root = SATELLITE_ROOT
 ): Promise<number> {
-  const base = origin.replace(/\/$/, "");
+  let parsedOrigin: URL;
+  try {
+    parsedOrigin = new URL(origin);
+  } catch {
+    err("Satellite pairing requires a valid https:// origin");
+    return 2;
+  }
+  if (parsedOrigin.protocol !== "https:") {
+    err("Satellite pairing requires HTTPS (plain http:// is refused)");
+    return 2;
+  }
+  const base = parsedOrigin.origin;
   const regRes = await fetch(`${base}/auth/oauth2/register`, {
     body: JSON.stringify({
       client_name: "Life Satellite",
@@ -55,6 +66,7 @@ async function pairSatellite(
     }),
     headers: { "content-type": "application/json" },
     method: "POST",
+    redirect: "error",
     signal: AbortSignal.timeout(15_000),
   });
   if (!regRes.ok) {
@@ -89,7 +101,11 @@ async function pairSatellite(
     signal: AbortSignal.timeout(15_000),
   });
   const location = authRes.headers.get("location");
-  if (authRes.status !== 302 || location === null || location === "") {
+  if (
+    authRes.status !== 302 ||
+    location === null ||
+    !location.startsWith(`${REDIRECT_URI}?`)
+  ) {
     err("Satellite authorization refused: check pairing code and proof");
     return 1;
   }
@@ -109,6 +125,7 @@ async function pairSatellite(
   const tokRes = await fetch(`${base}/auth/oauth2/token`, {
     body: tokBody,
     method: "POST",
+    redirect: "error",
     signal: AbortSignal.timeout(15_000),
   });
   if (!tokRes.ok) {
@@ -153,14 +170,23 @@ function installLaunchAgent(binaryPath?: string): number {
     err("install-agent requires macOS launchd");
     return 2;
   }
-  const lifeAppBin = "/Applications/Life.app/Contents/MacOS/life";
+  const appContents = "/Applications/Life.app/Contents";
+  const lifeHelperBin = join(appContents, "Helpers", "life");
   const bin =
-    binaryPath ?? (existsSync(lifeAppBin) ? lifeAppBin : process.execPath);
+    binaryPath ??
+    (existsSync(lifeHelperBin) ? lifeHelperBin : process.execPath);
   const paths = satellitePaths();
   mkdirSync(paths.logDir, { mode: 0o700, recursive: true });
   const plistDir = join(homedir(), "Library", "LaunchAgents");
   mkdirSync(plistDir, { recursive: true });
   const plistPath = join(plistDir, `${LAUNCH_AGENT_LABEL}.plist`);
+  const envBlock = existsSync(lifeHelperBin)
+    ? `  <key>EnvironmentVariables</key>
+  <dict>
+    <key>LIFE_CODE_DIR</key><string>${join(appContents, "Resources", "life")}</string>
+    <key>LIFE_LLAMA_SERVER</key><string>${join(appContents, "Helpers", "llama-server")}</string>
+  </dict>\n`
+    : "";
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -172,7 +198,7 @@ function installLaunchAgent(binaryPath?: string): number {
     <string>satellite</string>
     <string>run</string>
   </array>
-  <key>RunAtLoad</key><true/>
+${envBlock}  <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>StandardOutPath</key><string>${join(paths.logDir, "launchd.out.log")}</string>
   <key>StandardErrorPath</key><string>${join(paths.logDir, "launchd.err.log")}</string>

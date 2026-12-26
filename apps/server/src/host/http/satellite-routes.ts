@@ -115,13 +115,15 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
       s.photos?.source === "satellite" &&
       photosCapability !== undefined &&
       enabledSources().some((src) => src.name === "photos");
-    const photoDescriptionPrompt = photosEnabled
+    const from = s.describePhotos?.from;
+    const describeEnabled = photosEnabled && from !== undefined && from !== "";
+    const photoDescriptionPrompt = describeEnabled
       ? promptText(photosCapability.descriptionPrompt).trim()
       : undefined;
-    const from = s.describePhotos?.from;
     return c.json(
       {
         photos: {
+          describeEnabled,
           enabled: photosEnabled,
           ...(from !== undefined && from !== "" ? { from } : {}),
           ...(photoDescriptionPrompt !== undefined

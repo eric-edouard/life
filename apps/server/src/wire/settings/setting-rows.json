@@ -1541,6 +1541,32 @@
     }
   },
   {
+    "key": "screen.source",
+    "label": "Screen capture computer",
+    "caption": "Which computer reads words on your screen",
+    "section": "host",
+    "default": "local",
+    "info": {
+      "title": "Screen capture computer",
+      "what": "Chooses whether this computer reads its own screen or receives screen words from a paired satellite computer.",
+      "effect": "Set to satellite to stop local screen capture on this computer and accept non-excluded screen words pushed from a paired satellite.",
+      "default": "Local (this computer)."
+    }
+  },
+  {
+    "key": "photos.source",
+    "label": "Photos computer",
+    "caption": "Which computer reads and describes Apple Photos",
+    "section": "sources",
+    "default": "local",
+    "info": {
+      "title": "Photos computer",
+      "what": "Chooses whether this computer reads its own Apple Photos library or receives normalized photo metadata and descriptions from a paired satellite computer.",
+      "effect": "Set to satellite to skip local Photos access and local photo description models on this computer and read photos pushed from a paired satellite.",
+      "default": "Local (this computer)."
+    }
+  },
+  {
     "key": "screen.excludedApps",
     "label": "Apps left out",
     "section": "host",

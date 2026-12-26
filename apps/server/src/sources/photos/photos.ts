@@ -779,12 +779,13 @@ export function readLocalSatellitePhotoItems(
   const db = openNativeStore(join(library, STORE), "photos", PHOTOS_READ_SHAPE);
   try {
     const rows = db
-      .query<Row, [number]>(
+      .query<Row & { importedBy: number | null }, [number]>(
         `select a.Z_PK as pk, a.ZUUID as uuid, a.ZCLOUDASSETGUID as cloudGuid, a.ZDATECREATED as date,
                 a.ZWIDTH as width, a.ZHEIGHT as height, a.ZKIND as kind, a.ZFAVORITE as favorite,
                 a.ZLATITUDE as lat, a.ZLONGITUDE as lon, m.ZTITLE as place,
                 x.ZTIMEZONENAME as zone, x.ZTIMEZONEOFFSET as offset, x.ZREVERSELOCATIONDATA as address,
                 x.ZORIGINALFILENAME as originalFilename, x.ZORIGINALFILESIZE as originalFileSize,
+                x.ZIMPORTEDBY as importedBy,
                 coalesce(d.ZLONGDESCRIPTION, x.ZTITLE) as caption
            from ZASSET a
            left join ZADDITIONALASSETATTRIBUTES x on x.ZASSET = a.Z_PK
@@ -838,8 +839,8 @@ export function readLocalSatellitePhotoItems(
       const id = identities.get(r.uuid);
       const descText = described.get(r.uuid);
       const hasCoords = r.lat !== NO_COORDINATE && r.lon !== NO_COORDINATE;
-      const offsetMinutes =
-        r.offset === null ? undefined : Math.round(r.offset / 60);
+      const isOwnCamera = r.importedBy === 1 || r.importedBy === 2;
+      const offsetSeconds = r.offset ?? undefined;
       return {
         ...(address !== "" ? { address } : {}),
         at: fromAppleS(r.date).toISOString(),
@@ -866,11 +867,11 @@ export function readLocalSatellitePhotoItems(
         ...(id?.fingerprint !== undefined
           ? { fingerprint: id.fingerprint }
           : {}),
-        hasOffset: hasCoords && offsetMinutes !== undefined,
+        hasOffset: (isOwnCamera || hasCoords) && offsetSeconds !== undefined,
         isVideo: r.kind === VIDEO,
         ...(hasCoords ? { lat: r.lat, lon: r.lon } : {}),
         ocr,
-        ...(offsetMinutes === undefined ? {} : { offsetMinutes }),
+        ...(offsetSeconds === undefined ? {} : { offsetSeconds }),
         pictured,
         ...(r.place !== null && r.place !== "" ? { place: r.place } : {}),
         scenes,
@@ -930,7 +931,10 @@ export const photosSource: Descriptor = {
     libraryDir: LIBRARY,
     readSatelliteItems: readLocalSatellitePhotoItems,
     readSlips: (...args) => (isSatellitePhotos() ? [] : readSlips(...args)),
-    waiting: (...args) => (isSatellitePhotos() ? [] : waitingPhotos(...args)),
+    waiting: (limit, since, library, descriptions) =>
+      library === undefined && isSatellitePhotos()
+        ? []
+        : waitingPhotos(limit, since, library, descriptions),
     writeDescriptions,
   },
   read: (since, before) =>

@@ -62,7 +62,8 @@ export const SatellitePhotoItem = z
     lat: z.number().min(-90).max(90).optional(),
     lon: z.number().min(-180).max(180).optional(),
     ocr: z.array(z.string().max(500)).max(200).default([]),
-    offsetMinutes: z.number().int().min(-840).max(840).optional(),
+    /** Photos' `ZTIMEZONEOFFSET` in seconds (matches `Photo.offset` contract). */
+    offsetSeconds: z.number().int().min(-50_400).max(50_400).optional(),
     pictured: z.array(NamedPerson).max(50).default([]),
     place: z.string().max(300).optional(),
     scenes: z.array(z.string().max(200)).max(100).default([]),
@@ -81,15 +82,15 @@ export const SatellitePhotoItem = z
       return true;
     }
     if (
-      item.description.cloudGuid !== undefined &&
-      item.cloudGuid !== undefined &&
+      (item.description.cloudGuid !== undefined ||
+        item.cloudGuid !== undefined) &&
       item.description.cloudGuid !== item.cloudGuid
     ) {
       return false;
     }
     if (
-      item.description.fingerprint !== undefined &&
-      item.fingerprint !== undefined &&
+      (item.description.fingerprint !== undefined ||
+        item.fingerprint !== undefined) &&
       item.description.fingerprint !== item.fingerprint
     ) {
       return false;
@@ -119,7 +120,7 @@ const SCHEMA = `
     at text not null,
     payload_json text not null,
     has_offset integer not null,
-    offset_minutes integer,
+    offset_seconds integer,
     cloud_guid text,
     fingerprint text,
     updated_at text not null
@@ -127,6 +128,7 @@ const SCHEMA = `
   create index if not exists satellite_photos_by_at on photos (at);
   create table if not exists dirty_days (
     day text primary key,
+    generation integer not null default 1,
     marked_at text not null
   ) without rowid;
 `;
@@ -150,7 +152,7 @@ export function canonicalPhotoEventOf(
       : {}),
     ...(item.favorite ? { favorite: true } : {}),
     ...(item.ocr.length > 0 ? { ocr: item.ocr } : {}),
-    ...(item.offsetMinutes === undefined ? {} : { offset: item.offsetMinutes }),
+    ...(item.offsetSeconds === undefined ? {} : { offset: item.offsetSeconds }),
     pictured: item.pictured,
     ...(nonEmpty(item.place) ? { place: item.place } : {}),
     ...(item.lat !== undefined && item.lon !== undefined
@@ -235,21 +237,23 @@ export function upsertSatellitePhotos(
       "select at from photos where uuid = ?"
     );
     const upsertRow = db.query(
-      `insert into photos (uuid, at, payload_json, has_offset, offset_minutes, cloud_guid, fingerprint, updated_at)
+      `insert into photos (uuid, at, payload_json, has_offset, offset_seconds, cloud_guid, fingerprint, updated_at)
        values (?, ?, ?, ?, ?, ?, ?, ?)
        on conflict (uuid) do update set
          at = excluded.at,
          payload_json = excluded.payload_json,
          has_offset = excluded.has_offset,
-         offset_minutes = excluded.offset_minutes,
+         offset_seconds = excluded.offset_seconds,
          cloud_guid = excluded.cloud_guid,
          fingerprint = excluded.fingerprint,
          updated_at = excluded.updated_at`
     );
     const deleteRow = db.query("delete from photos where uuid = ?");
     const markDirty = db.query(
-      `insert into dirty_days (day, marked_at) values (?, ?)
-       on conflict (day) do update set marked_at = excluded.marked_at`
+      `insert into dirty_days (day, generation, marked_at) values (?, 1, ?)
+       on conflict (day) do update set
+         generation = dirty_days.generation + 1,
+         marked_at = excluded.marked_at`
     );
 
     const markedAt = now.toISOString();
@@ -271,7 +275,7 @@ export function upsertSatellitePhotos(
           normalizedAt,
           JSON.stringify(stored),
           item.hasOffset ? 1 : 0,
-          item.offsetMinutes ?? null,
+          item.offsetSeconds ?? null,
           item.cloudGuid ?? null,
           item.fingerprint ?? null,
           markedAt
@@ -409,7 +413,7 @@ export function readSatellitePhotoNewest(path = SATELLITE_PHOTOS_DB): Newest {
   );
 }
 
-/** Offset-bearing photo samples (in minutes) for `photosSource.offsets()` in satellite mode. */
+/** Offset-bearing photo samples (in minutes, matching `readPhotoOffsets`) for `photosSource.zoneSamples()`. */
 export function readSatellitePhotoOffsets(
   since: Date,
   before?: Date,
@@ -422,13 +426,13 @@ export function readSatellitePhotoOffsets(
     (db) =>
       db
         .query<
-          { at: string; offset_minutes: number },
+          { at: string; offset_seconds: number },
           [string, string | null, string | null]
         >(
-          "select at, offset_minutes from photos where has_offset = 1 and offset_minutes is not null and at >= ? and (? is null or at < ?) order by at asc"
+          "select at, offset_seconds from photos where has_offset = 1 and offset_seconds is not null and at >= ? and (? is null or at < ?) order by at asc"
         )
         .all(fromIso, toIso, toIso)
-        .map((r) => ({ at: r.at, offset: r.offset_minutes })),
+        .map((r) => ({ at: r.at, offset: Math.round(r.offset_seconds / 60) })),
     []
   );
 }
@@ -448,7 +452,54 @@ export function readDirtyPhotoDays(path = SATELLITE_PHOTOS_DB): string[] {
   );
 }
 
-/** Clears dirty days that have been durably reprocessed. */
+/** Snapshots `(day, generation)` before processing so concurrent uploads during a run are never erased unseen. */
+export function readDirtyPhotoDayGenerations(
+  path = SATELLITE_PHOTOS_DB
+): Map<string, number> {
+  return readStore<Map<string, number>>(
+    path,
+    (db) =>
+      new Map(
+        db
+          .query<{ day: string; generation: number }, []>(
+            "select day, generation from dirty_days order by day asc"
+          )
+          .all()
+          .map((r) => [r.day, r.generation])
+      ),
+    new Map<string, number>()
+  );
+}
+
+/** Clears only dirty days whose generation is still unchanged since `snapshot` was taken before processing. */
+export function clearDirtyPhotoDaysIfUnchanged(
+  snapshot: ReadonlyMap<string, number>,
+  days: readonly string[],
+  path = SATELLITE_PHOTOS_DB
+): void {
+  if (days.length === 0 || !existsSync(path)) {
+    return;
+  }
+  const db = openWritable(path, 30_000);
+  try {
+    db.run(SCHEMA);
+    const del = db.query(
+      "delete from dirty_days where day = ? and generation = ?"
+    );
+    db.transaction(() => {
+      for (const day of days) {
+        const gen = snapshot.get(day);
+        if (gen !== undefined) {
+          del.run(day, gen);
+        }
+      }
+    })();
+  } finally {
+    db.close();
+  }
+}
+
+/** Clears dirty days unconditionally (for tests). */
 export function clearDirtyPhotoDays(
   days: readonly string[],
   path = SATELLITE_PHOTOS_DB

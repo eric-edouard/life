@@ -176,7 +176,7 @@ export const leftOutAs = (
   });
 };
 
-const isLeftOut = (look: ScreenLook, leftOut: readonly string[]) =>
+export const isLeftOut = (look: ScreenLook, leftOut: readonly string[]) =>
   look.app === "" ||
   LIFES_PAGE.test(look.title) ||
   isPrivateBrowserWindow(look) ||

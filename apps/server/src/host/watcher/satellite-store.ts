@@ -32,7 +32,7 @@ export const SatelliteConfig = z
         screenWords: z.boolean().default(true),
       })
       .default({ photos: true, screenWords: true }),
-    origin: z.url({ protocol: /^https?$/ }),
+    origin: z.url({ protocol: /^https$/ }),
     photosFrom: z.iso.date().optional(),
   })
   .strict();
@@ -66,9 +66,16 @@ const RefreshTokenReply = z.object({
   refresh_token: z.string().optional(),
 });
 
+export const PendingScreenBatchSchema = z.object({
+  items: z.array(SpooledScreenItemSchema),
+  seq: z.number().int().positive(),
+});
+export type PendingScreenBatch = z.infer<typeof PendingScreenBatchSchema>;
+
 export const satellitePaths = (root = SATELLITE_ROOT) => ({
   config: join(root, "config.json"),
   logDir: join(root, "log"),
+  pendingScreenBatch: join(root, "pending-screen-batch.json"),
   photoDescriptions: join(root, "photo-descriptions.sqlite"),
   photoSyncDb: join(root, "photo-sync-state.sqlite"),
   root,
@@ -127,14 +134,41 @@ export function writeSatelliteToken(
 }
 
 export function purgeScreenSpool(root = SATELLITE_ROOT): void {
-  rmSync(satellitePaths(root).screenSpool, { force: true });
+  const p = satellitePaths(root);
+  rmSync(p.screenSpool, { force: true });
+  rmSync(p.pendingScreenBatch, { force: true });
 }
 
 export function purgeSatelliteAuthAndSpool(root = SATELLITE_ROOT): void {
   const p = satellitePaths(root);
   rmSync(p.token, { force: true });
   rmSync(p.screenSpool, { force: true });
+  rmSync(p.pendingScreenBatch, { force: true });
   rmSync(p.seq, { force: true });
+}
+
+export function readPendingScreenBatch(
+  root = SATELLITE_ROOT
+): PendingScreenBatch | undefined {
+  const raw = readJson<unknown>(satellitePaths(root).pendingScreenBatch);
+  if (raw === undefined) {
+    return undefined;
+  }
+  const parsed = PendingScreenBatchSchema.safeParse(raw);
+  return parsed.success ? parsed.data : undefined;
+}
+
+export function writePendingScreenBatch(
+  batch: PendingScreenBatch,
+  root = SATELLITE_ROOT
+): void {
+  const p = satellitePaths(root);
+  mkdirSync(p.root, { mode: 0o700, recursive: true });
+  writeJson(p.pendingScreenBatch, PendingScreenBatchSchema.parse(batch));
+}
+
+export function clearPendingScreenBatch(root = SATELLITE_ROOT): void {
+  rmSync(satellitePaths(root).pendingScreenBatch, { force: true });
 }
 
 export function readScreenSpool(root = SATELLITE_ROOT): SpooledScreenItem[] {
@@ -322,6 +356,7 @@ export async function ensureValidAccessToken({
     res = await fetchFn(`${cfg.origin.replace(/\/$/, "")}/auth/oauth2/token`, {
       body,
       method: "POST",
+      redirect: "error",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch {
@@ -337,14 +372,14 @@ export async function ensureValidAccessToken({
   if (!res.ok) {
     if (
       json?.error === "invalid_grant" &&
-      json.error_description === "reauth_required"
+      json.error_description === "client_revoked"
     ) {
-      writeSatelliteToken({ ...tok, status: "reauth_required" }, root);
-      return { state: "reauth_required" };
-    }
-    if (json?.error === "invalid_grant" || json?.error === "invalid_client") {
       purgeSatelliteAuthAndSpool(root);
       return { state: "revoked" };
+    }
+    if (json?.error === "invalid_grant" || json?.error === "invalid_client") {
+      writeSatelliteToken({ ...tok, status: "reauth_required" }, root);
+      return { state: "reauth_required" };
     }
     return { state: "transient" };
   }

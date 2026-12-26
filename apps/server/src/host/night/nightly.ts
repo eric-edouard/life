@@ -59,8 +59,8 @@ import { installCodex } from "../../models/runtime-auth";
 import { notifyPluginEvent } from "../../plugins/loader";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import {
-  clearDirtyPhotoDays,
-  readDirtyPhotoDays,
+  clearDirtyPhotoDaysIfUnchanged,
+  readDirtyPhotoDayGenerations,
 } from "../../sources/photos/satellite-photos";
 import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/agent-service-health";
@@ -464,6 +464,7 @@ export async function runNight(
   let spending: Awaited<ReturnType<typeof spent>>["spending"];
   let failure: ReturnType<typeof steps.failed> | undefined;
   try {
+    const dirtyPhotoSnapshot = readDirtyPhotoDayGenerations();
     const closed = closedDays(window, day);
     const stepCtx: Parameters<typeof runNightProcessing>[1] = {
       closedDays: closed,
@@ -488,11 +489,11 @@ export async function runNight(
     const archive = await archiveLine(since);
     steps.at = "commit";
     await commitMemory(["memory", "truth"], `Memory: ${day}`);
-    const coveredDirtyPhotos = readDirtyPhotoDays().filter(
+    const coveredDirtyPhotos = [...dirtyPhotoSnapshot.keys()].filter(
       (d) => d >= window.from && d <= window.to
     );
     if (coveredDirtyPhotos.length > 0) {
-      clearDirtyPhotoDays(coveredDirtyPhotos);
+      clearDirtyPhotoDaysIfUnchanged(dirtyPhotoSnapshot, coveredDirtyPhotos);
     }
     for (const closedDay of closed) {
       void notifyPluginEvent({

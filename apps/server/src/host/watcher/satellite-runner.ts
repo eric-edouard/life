@@ -10,29 +10,38 @@ import {
   MAX_SATELLITE_PHOTO_REMOVALS,
   MAX_SATELLITE_PHOTO_UPSERTS,
 } from "../../sources/photos/satellite-photos";
-import { screenWords } from "../processes/remember-screen";
+import {
+  isScreenLookExcluded,
+  screenWords,
+} from "../processes/remember-screen";
 import { describePhotos } from "./describe-photos";
-import type { SatelliteFetch } from "./satellite-store";
+import type { SatelliteFetch, SpooledScreenItem } from "./satellite-store";
 import {
   advanceScreenSeq,
   appendScreenSpool,
+  clearPendingScreenBatch,
   commitPhotoSyncBatch,
   dropScreenSpoolPrefix,
   ensureValidAccessToken,
   purgeScreenSpool,
   readNextScreenSeq,
+  readPendingScreenBatch,
   readSatelliteConfig,
+  readSatelliteToken,
   readScreenSpool,
   readSyncedPhotoHashes,
   SATELLITE_ROOT,
   satellitePaths,
+  writePendingScreenBatch,
 } from "./satellite-store";
 
-// MacBook Satellite runner: executes `screen-words` (reusing `remember-screen.ts`'s `screenWords({ keep, recordStatus: false })`)
-// and `photos` (+ local Qwen `describePhotos()` with injected `since`, `prompt`, and satellite-local `descriptions` path),
-// flushing bounded batches to the primary Life host over HTTPS Bearer OAuth.
+// MacBook Satellite runner: executes `screen-words` (reusing `remember-screen.ts`'s `screenWords({ keep, recordStatus: false })`
+// and pre-spool privacy filtering via `isScreenLookExcluded`) and `photos` (+ local Qwen `describePhotos()` with
+// injected `since`, `prompt`, and satellite-local `descriptions` path), flushing byte-bounded batches over HTTPS.
 
 const FLUSH_BATCH_MAX = 50;
+/** Stay comfortably under the gateway's 256 KiB body limit. */
+const MAX_BATCH_BYTES = 200 * 1024;
 const FLUSH_BASE_MS = 5 * SECOND;
 const FLUSH_MAX_BACKOFF_MS = 5 * MIN;
 const PHOTOS_EVERY_MS = 10 * MIN;
@@ -40,6 +49,7 @@ const HTTP_TIMEOUT_MS = 15 * SECOND;
 
 const RemoteSatelliteConfig = z.object({
   photos: z.object({
+    describeEnabled: z.boolean().optional(),
     enabled: z.boolean(),
     from: z.string().optional(),
     prompt: z.string().optional(),
@@ -86,6 +96,7 @@ async function authedSatelliteFetch(
       res = await fetchFn(url, {
         ...init,
         headers,
+        redirect: "error",
         signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
       });
     } catch {
@@ -134,7 +145,38 @@ export async function fetchSatelliteConfig(
     : { state: "transient" };
 }
 
-/** Flushes one bounded batch of spooled screen-words items; returns next action state. */
+function takeByteBoundedScreenItems(spooled: readonly SpooledScreenItem[]): {
+  count: number;
+  items: SpooledScreenItem[];
+} {
+  const items: SpooledScreenItem[] = [];
+  let bytes = 64;
+  for (const item of spooled.slice(0, FLUSH_BATCH_MAX)) {
+    const size = Buffer.byteLength(JSON.stringify(item)) + 1;
+    if (items.length > 0 && bytes + size > MAX_BATCH_BYTES) {
+      break;
+    }
+    if (items.length === 0 && size > MAX_BATCH_BYTES) {
+      const trimmed: SpooledScreenItem = {
+        ...item,
+        lines: item.lines.slice(0, 50),
+      };
+      items.push(trimmed);
+      return { count: 1, items };
+    }
+    items.push(item);
+    bytes += size;
+  }
+  return { count: items.length, items };
+}
+
+/**
+ * Flushes one immutable pending batch of spooled screen-words items:
+ * - Rechecks local enablement before uploading.
+ * - Persists `pending-screen-batch.json` (`{ seq, items }`) before sending so crashes or lost responses retry the
+ *   identical payload without discarding unsent captures or reusing a seq for different rows.
+ * - Splits on 413/400 (and drops a single poison/expired item) so later captures are never starved.
+ */
 export async function flushScreenSpoolOnce(
   opts: {
     fetchFn?: SatelliteFetch;
@@ -145,16 +187,27 @@ export async function flushScreenSpoolOnce(
   "disabled" | "empty" | "flushed" | "reauth_required" | "revoked" | "transient"
 > {
   const root = opts.root ?? SATELLITE_ROOT;
-  const spooled = readScreenSpool(root);
-  if (spooled.length === 0) {
-    return "empty";
+  const cfg = readSatelliteConfig(root);
+  if (cfg?.collectors.screenWords !== true) {
+    purgeScreenSpool(root);
+    return "disabled";
   }
-  const batch = spooled.slice(0, FLUSH_BATCH_MAX);
-  const seq = readNextScreenSeq(root);
+  let pending = readPendingScreenBatch(root);
+  if (!pending) {
+    const spooled = readScreenSpool(root);
+    if (spooled.length === 0) {
+      return "empty";
+    }
+    const { count, items } = takeByteBoundedScreenItems(spooled);
+    const seq = readNextScreenSeq(root);
+    pending = { items, seq };
+    writePendingScreenBatch(pending, root);
+    dropScreenSpoolPrefix(count, root);
+  }
   const res = await authedSatelliteFetch(
     "/satellite/screen-words",
     {
-      body: JSON.stringify({ items: batch, seq }),
+      body: JSON.stringify({ items: pending.items, seq: pending.seq }),
       headers: { "content-type": "application/json" },
       method: "POST",
     },
@@ -167,11 +220,26 @@ export async function flushScreenSpoolOnce(
     purgeScreenSpool(root);
     return "disabled";
   }
+  if (res.response.status === 400 || res.response.status === 413) {
+    if (pending.items.length > 1) {
+      const mid = Math.floor(pending.items.length / 2);
+      const firstHalf = pending.items.slice(0, mid);
+      const rest = pending.items.slice(mid);
+      writePendingScreenBatch({ items: firstHalf, seq: pending.seq }, root);
+      for (const item of rest) {
+        appendScreenSpool(item, root);
+      }
+      return "transient";
+    }
+    clearPendingScreenBatch(root);
+    advanceScreenSeq(pending.seq, root);
+    return "flushed";
+  }
   if (!res.response.ok) {
     return "transient";
   }
-  dropScreenSpoolPrefix(batch.length, root);
-  advanceScreenSeq(seq, root);
+  clearPendingScreenBatch(root);
+  advanceScreenSeq(pending.seq, root);
   return "flushed";
 }
 
@@ -180,9 +248,10 @@ const photoHashOf = (item: SatellitePhotoItem): string =>
 
 /**
  * Runs one bounded photos reconciliation pass on the satellite:
- * 1. Fetches primary config (respecting Photos enablement, `from`, and pre-rendered `prompt`).
- * 2. Runs local `describePhotos()` with explicit `since`, `prompt`, and satellite-local `photo-descriptions.sqlite`.
- * 3. Diffs local `Photos.sqlite` against `photo-sync-state.sqlite` to emit `upserts` (new/changed) and `removals`.
+ * 1. Fetches primary config (respecting Photos enablement, `describeEnabled`, `from`, and pre-rendered `prompt`).
+ * 2. Runs local `describePhotos()` only when `describeEnabled` is true, with explicit `since`, `prompt`, and
+ *    satellite-local `photo-descriptions.sqlite`.
+ * 3. Diffs local `Photos.sqlite` against `photo-sync-state.sqlite` to emit byte-bounded `upserts` and `removals`.
  * 4. Commits each chunk to `photo-sync-state.sqlite` ONLY after durable HTTP `200` ack.
  */
 export async function syncPhotosPass(
@@ -218,17 +287,15 @@ export async function syncPhotosPass(
   if (!remote.config.photos.enabled) {
     return { removed: 0, state: "disabled", upserted: 0 };
   }
+  const today =
+    (opts.now ?? clock)().toISOString().split("T")[0] ?? "2026-01-01";
   const from =
-    cfg.photosFrom ??
-    remote.config.photos.from ??
-    daysBefore(
-      30,
-      (opts.now ?? clock)().toISOString().split("T")[0] ?? "2026-01-01"
-    );
+    cfg.photosFrom ?? remote.config.photos.from ?? daysBefore(today, 30);
   const since = new Date(`${from}T00:00:00.000Z`);
   const paths = satellitePaths(root);
 
   if (
+    remote.config.photos.describeEnabled === true &&
     remote.config.photos.prompt !== undefined &&
     remote.config.photos.prompt !== ""
   ) {
@@ -267,14 +334,43 @@ export async function syncPhotosPass(
 
   let upserted = 0;
   let removed = 0;
-  for (
-    let i = 0;
-    i < toUpsert.length || i === 0;
-    i += MAX_SATELLITE_PHOTO_UPSERTS
-  ) {
-    const upsertChunk = toUpsert.slice(i, i + MAX_SATELLITE_PHOTO_UPSERTS);
-    const removalChunk =
-      i === 0 ? toRemove.slice(0, MAX_SATELLITE_PHOTO_REMOVALS) : [];
+  let idx = 0;
+  let remIdx = 0;
+  while (idx < toUpsert.length || remIdx < toRemove.length) {
+    const upsertChunk: typeof toUpsert = [];
+    let bytes = 64;
+    while (
+      idx < toUpsert.length &&
+      upsertChunk.length < MAX_SATELLITE_PHOTO_UPSERTS
+    ) {
+      const next = toUpsert[idx];
+      if (!next) break;
+      const size = Buffer.byteLength(JSON.stringify(next.item)) + 1;
+      if (upsertChunk.length > 0 && bytes + size > MAX_BATCH_BYTES) {
+        break;
+      }
+      upsertChunk.push(next);
+      bytes += size;
+      idx += 1;
+    }
+    const removalChunk: string[] = [];
+    while (
+      remIdx < toRemove.length &&
+      removalChunk.length < MAX_SATELLITE_PHOTO_REMOVALS
+    ) {
+      const nextUuid = toRemove[remIdx];
+      if (nextUuid === undefined) break;
+      const size = Buffer.byteLength(JSON.stringify(nextUuid)) + 1;
+      if (
+        (upsertChunk.length > 0 || removalChunk.length > 0) &&
+        bytes + size > MAX_BATCH_BYTES
+      ) {
+        break;
+      }
+      removalChunk.push(nextUuid);
+      bytes += size;
+      remIdx += 1;
+    }
     if (upsertChunk.length === 0 && removalChunk.length === 0) {
       break;
     }
@@ -315,38 +411,6 @@ export async function syncPhotosPass(
     upserted += upsertChunk.length;
     removed += removalChunk.length;
   }
-  for (
-    let j = MAX_SATELLITE_PHOTO_REMOVALS;
-    j < toRemove.length;
-    j += MAX_SATELLITE_PHOTO_REMOVALS
-  ) {
-    const removalChunk = toRemove.slice(j, j + MAX_SATELLITE_PHOTO_REMOVALS);
-    const res = await authedSatelliteFetch(
-      "/satellite/photos",
-      {
-        body: JSON.stringify({ removals: removalChunk, upserts: [] }),
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      },
-      opts
-    );
-    if (res.state !== "ok" || !res.response.ok) {
-      return {
-        removed,
-        state:
-          res.state === "ok"
-            ? res.response.status === 409
-              ? "disabled"
-              : "transient"
-            : res.state === "missing"
-              ? "reauth_required"
-              : res.state,
-        upserted,
-      };
-    }
-    commitPhotoSyncBatch([], removalChunk, root);
-    removed += removalChunk.length;
-  }
   return { removed, state: "ok", upserted };
 }
 
@@ -361,16 +425,14 @@ export async function runSatelliteLoop(
 ): Promise<void> {
   const root = opts.root ?? SATELLITE_ROOT;
   const nowOf = opts.now ?? clock;
-  let screenEnabled = false;
+  let remoteScreenEnabled = false;
   let excludedApps: string[] = [];
   let backoffMs = FLUSH_BASE_MS;
 
   const refreshConfig = async () => {
     const res = await fetchSatelliteConfig(opts);
     if (res.state === "ok") {
-      screenEnabled =
-        res.config.screen.enabled &&
-        (readSatelliteConfig(root)?.collectors.screenWords ?? false);
+      remoteScreenEnabled = res.config.screen.enabled;
       excludedApps = res.config.screen.excludedApps;
       return "ok" as const;
     }
@@ -379,11 +441,19 @@ export async function runSatelliteLoop(
 
   await refreshConfig();
 
+  const isScreenActiveNow = () =>
+    remoteScreenEnabled &&
+    readSatelliteConfig(root)?.collectors.screenWords === true &&
+    readSatelliteToken(root)?.status === "ok";
+
   const screenTask = screenWords({
     excluded: () => excludedApps,
-    isOn: () => screenEnabled,
+    isOn: isScreenActiveNow,
     isPaused: () => false,
-    keep: (look) => {
+    keep: (look, leftOut) => {
+      if (!isScreenActiveNow() || isScreenLookExcluded(look, leftOut)) {
+        return;
+      }
       appendScreenSpool(
         {
           app: look.app,
@@ -408,7 +478,29 @@ export async function runSatelliteLoop(
     });
 
   let nextPhotoAt = 0;
+  let photoPassInFlight: Promise<void> | undefined;
   let nextConfigAt = nowOf().getTime() + MIN;
+  const launchPhotoPass = () => {
+    photoPassInFlight = syncPhotosPass(opts)
+      .then((photoRes) => {
+        if (
+          photoRes.state === "revoked" ||
+          photoRes.state === "reauth_required"
+        ) {
+          log("run.error", {
+            error: photoRes.state,
+            step: "satellite.stopped",
+          });
+          controller.abort();
+        }
+      })
+      .catch((error: unknown) => {
+        log("run.error", { ...errorOf(error), step: "satellite.photos" });
+      })
+      .finally(() => {
+        photoPassInFlight = undefined;
+      });
+  };
   try {
     while (!controller.signal.aborted) {
       const t = nowOf().getTime();
@@ -428,32 +520,21 @@ export async function runSatelliteLoop(
         break;
       }
       if (flush === "disabled") {
-        screenEnabled = false;
+        remoteScreenEnabled = false;
         backoffMs = FLUSH_BASE_MS;
       } else if (flush === "transient") {
         backoffMs = Math.min(backoffMs * 2, FLUSH_MAX_BACKOFF_MS);
       } else {
         backoffMs = FLUSH_BASE_MS;
       }
-      if (t >= nextPhotoAt) {
-        const photoRes = await syncPhotosPass(opts);
+      if (t >= nextPhotoAt && photoPassInFlight === undefined) {
         nextPhotoAt = t + PHOTOS_EVERY_MS;
-        if (
-          photoRes.state === "revoked" ||
-          photoRes.state === "reauth_required"
-        ) {
-          log("run.error", {
-            error: photoRes.state,
-            step: "satellite.stopped",
-          });
-          controller.abort();
-          break;
-        }
+        launchPhotoPass();
       }
       await Bun.sleep(backoffMs);
     }
   } finally {
     controller.abort();
-    await screenLoop;
+    await Promise.allSettled([screenLoop, photoPassInFlight]);
   }
 }

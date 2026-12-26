@@ -13,6 +13,7 @@ import type {
 } from "../../sources/screen/screen-words";
 import {
   appsLeftOut,
+  isLeftOut,
   keepScreenWords,
 } from "../../sources/screen/screen-words";
 import { isScreenStreamActive } from "../connector/computer-screen";
@@ -79,6 +80,17 @@ interface Helper {
   proc: Bun.Subprocess<"pipe", "pipe", "inherit">;
   /** Told to leave: nothing more it says is kept. */
   isOff: boolean;
+}
+
+/**
+ * Shared privacy filter for satellite pre-spooling: drops password managers, Life itself, private/incognito browser
+ * windows, and custom `excludedApps` before anything touches disk or network.
+ */
+export function isScreenLookExcluded(
+  look: ScreenLook,
+  leftOut: readonly string[] = appsLeftOut()
+): boolean {
+  return isLeftOut(look, leftOut);
 }
 
 /**

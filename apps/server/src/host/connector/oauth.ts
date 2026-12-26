@@ -238,7 +238,7 @@ function spendPairing(
         pairing: undefined,
         usedPairingExpires: p.expires,
       },
-      result: { agent: p.agent },
+      result: { agent: p.agent, satellite },
     };
   });
 }
@@ -430,6 +430,7 @@ interface AuthCode {
   client: string;
   expires: number;
   redirect: string;
+  satellite: boolean;
 }
 
 /** In-memory dynamic registrations and unspent authorization codes, shared across minimal-to-full gateway promotion. */
@@ -474,15 +475,27 @@ export function createIssuer(
     }
   }
 
-  async function tokens(client: string, agent: string | undefined) {
+  async function tokens(
+    client: string,
+    agent: string | undefined,
+    expectedSatellite?: boolean
+  ) {
     const { key, pub } = await signingKey();
     const at = Math.floor(now() / 1000);
-    // Re-read at every exchange and refresh: the stored client alone holds the claim, so its removal ends it.
-    const current = read();
+    const currentBefore = read();
     const hasAgent = agent !== undefined && agent !== "";
-    const isPhone = !hasAgent && isPhoneClient(current, client);
+    const isPhone = !hasAgent && isPhoneClient(currentBefore, client);
     const isSatellite =
-      !hasAgent && !isPhone && isSatelliteClient(current, client);
+      !hasAgent && !isPhone && isSatelliteClient(currentBefore, client);
+    if (
+      (expectedSatellite === true && !isSatellite) ||
+      (expectedSatellite === false && isSatellite)
+    ) {
+      return Response.json(
+        { error: "invalid_grant", error_description: "client_revoked" },
+        { status: 400 }
+      );
+    }
     const access = await new SignJWT({
       ...(hasAgent ? { agent } : {}),
       ...(isPhone ? { phone: true } : {}),
@@ -498,16 +511,33 @@ export function createIssuer(
       .setExpirationTime(at + ACCESS_S)
       .sign(key);
     const refresh = randomBytes(32).toString("base64url");
-    update((s) => ({
-      ...s,
-      // Expired ones go as a new one comes.
-      refresh: {
-        ...Object.fromEntries(
-          Object.entries(s.refresh).filter(([, r]) => r.expires >= now())
-        ),
-        [hash(refresh)]: { agent, client, expires: now() + REFRESH_MS },
-      },
-    }));
+    // Atomically re-verify satellite/client role before persisting refresh grant (prevents revocation race).
+    const committed = withState((s) => {
+      if (expectedSatellite === true || isSatellite) {
+        if (!isSatelliteClient(s, client)) {
+          return { result: false };
+        }
+      }
+      return {
+        next: {
+          ...s,
+          // Expired ones go as a new one comes.
+          refresh: {
+            ...Object.fromEntries(
+              Object.entries(s.refresh).filter(([, r]) => r.expires >= now())
+            ),
+            [hash(refresh)]: { agent, client, expires: now() + REFRESH_MS },
+          },
+        },
+        result: true,
+      };
+    });
+    if (!committed) {
+      return Response.json(
+        { error: "invalid_grant", error_description: "client_revoked" },
+        { status: 400 }
+      );
+    }
     if (isPhone) {
       onPhonePaired?.();
     }
@@ -585,6 +615,7 @@ export function createIssuer(
       client: a.data.client_id,
       expires: now() + CODE_MS,
       redirect: a.data.redirect_uri,
+      satellite: pairing.satellite,
     });
     const back = new URL(a.data.redirect_uri);
     // Answer `http://localhost` on `127.0.0.1` (RFC 8252 §8.3): HSTS cached for `localhost` applies across ports and
@@ -623,20 +654,38 @@ export function createIssuer(
       ) {
         return Response.json({ error: "invalid_grant" }, { status: 400 });
       }
-      return await tokens(c.client, c.agent);
+      return await tokens(c.client, c.agent, c.satellite);
     }
     if (f.grant_type === "refresh_token") {
       const key = hash(f.refresh_token ?? "");
       const at = now();
-      const matched = withState((s) => {
+      type RefreshOutcome =
+        | { kind: "client_revoked" | "invalid" | "reauth_required" }
+        | { kind: "ok"; record: { agent?: string; client: string } };
+      const outcome = withState<RefreshOutcome>((s) => {
         const r = s.refresh[key];
-        if (!r || r.client !== f.client_id) {
-          return { result: null };
+        if (!r) {
+          if (
+            typeof f.client_id === "string" &&
+            isSatelliteClient(s, f.client_id)
+          ) {
+            return { result: { kind: "reauth_required" as const } };
+          }
+          if (typeof f.client_id === "string" && !(f.client_id in s.clients)) {
+            return { result: { kind: "client_revoked" as const } };
+          }
+          return { result: { kind: "invalid" as const } };
+        }
+        if (r.client !== f.client_id) {
+          return { result: { kind: "invalid" as const } };
         }
         // Used, it lives on for a minute and serves once more: an app that missed the answer (a dropped connection) asks again and still has its pairing.
         const uses = (r.uses ?? 0) + 1;
         if (uses > 2 || r.expires < at) {
-          return { result: null };
+          if (isSatelliteClient(s, r.client)) {
+            return { result: { kind: "reauth_required" as const } };
+          }
+          return { result: { kind: "invalid" as const } };
         }
         return {
           next: {
@@ -650,21 +699,25 @@ export function createIssuer(
               },
             },
           },
-          result: r,
+          result: { kind: "ok" as const, record: r },
         };
       });
-      if (!matched) {
-        const stillPairedSatellite =
-          typeof f.client_id === "string" &&
-          isSatelliteClient(read(), f.client_id);
+      if (outcome.kind === "reauth_required") {
         return Response.json(
-          stillPairedSatellite
-            ? { error: "invalid_grant", error_description: "reauth_required" }
-            : { error: "invalid_grant" },
+          { error: "invalid_grant", error_description: "reauth_required" },
           { status: 400 }
         );
       }
-      return await tokens(matched.client, matched.agent);
+      if (outcome.kind === "client_revoked") {
+        return Response.json(
+          { error: "invalid_grant", error_description: "client_revoked" },
+          { status: 400 }
+        );
+      }
+      if (outcome.kind !== "ok") {
+        return Response.json({ error: "invalid_grant" }, { status: 400 });
+      }
+      return await tokens(outcome.record.client, outcome.record.agent);
     }
     return Response.json({ error: "unsupported_grant_type" }, { status: 400 });
   }

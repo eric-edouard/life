@@ -13,7 +13,8 @@ import type { Evidence } from "../../memory/units/gather";
 import { prepareHistoricalZones } from "../../memory/units/gather";
 import { llmFor, readMemoryLoginStamp } from "../../models/llm";
 import {
-  clearDirtyPhotoDays,
+  clearDirtyPhotoDaysIfUnchanged,
+  readDirtyPhotoDayGenerations,
   readDirtyPhotoDays,
   SATELLITE_PHOTOS_DB,
 } from "../../sources/photos/satellite-photos";
@@ -204,9 +205,40 @@ const hasRunWeek = async (
   steps: BackfillSteps,
   engine: Engine,
   began: number
-): Promise<boolean | "more"> => {
+): Promise<{ deferred: string[]; ok: true } | false | "more"> => {
+  let deferred: string[] = [];
   try {
-    const done = await locked(() => readWeek(week, zones, steps, engine));
+    const done = await locked(async () => {
+      const login = readMemoryLoginStamp(engine);
+      await steps.hear(week);
+      const collected = await steps.collect(
+        week,
+        zones ? () => zones : undefined
+      );
+      deferred = collected.deferred;
+      if (collected.failed > 0) {
+        throw new Error(`${collected.failed} source(s) failed`);
+      }
+      const evidence = withoutDays(
+        await steps.evidence(week, engine),
+        collected.deferred
+      );
+      if (evidence.failed.length > 0) {
+        throw new Error(`${evidence.failed.length} source(s) failed`);
+      }
+      const episodes = await steps.episodes(evidence, historyLimitOf());
+      if (episodes.failed > 0) {
+        throw new Error(`${episodes.failed} episode day(s) failed`);
+      }
+      const extracted = await steps.extract(evidence, historyLimitOf());
+      if (extracted.failed > 0) {
+        throw new Error(`${extracted.failed} extract day(s) failed`);
+      }
+      if (readMemoryLoginStamp(engine) !== login) {
+        return "more" as const;
+      }
+      return true as const;
+    });
     if (done !== true) return done ?? false;
   } catch (error) {
     recordWeekFailure(state, week.from, error);
@@ -215,7 +247,7 @@ const hasRunWeek = async (
   state.weeks[week.from] = Math.round((clock().getTime() - began) / SECOND);
   clearWeekFailure(state, week.from);
   writeJson(BACKFILL_STATE, state);
-  return true;
+  return { deferred, ok: true };
 };
 
 /**
@@ -242,7 +274,7 @@ async function backfillRange(
       const admission = await mayStart(engine);
       if (admission === false) return false;
       const result = await hasRunWeek(week, state, zones, steps, engine, began);
-      if (result === true) break;
+      if (typeof result === "object") break;
       if (result !== "more") return false;
       if (admission === "unknown") return false;
     }
@@ -304,21 +336,26 @@ export async function reprocessDirtyPhotoDays(
     photosDbPath = SATELLITE_PHOTOS_DB,
   }: { maxWeeks?: number; photosDbPath?: string } = {}
 ): Promise<boolean> {
-  const dirtyDays = readDirtyPhotoDays(photosDbPath);
-  if (dirtyDays.length === 0) {
+  // Snapshot generations BEFORE processing so concurrent uploads during a run are never erased unseen.
+  const dirtySnapshot = readDirtyPhotoDayGenerations(photosDbPath);
+  if (dirtySnapshot.size === 0) {
     return true;
   }
   const cutoff = backfillEndOf(localDate(now.toISOString()));
-  const historical = dirtyDays.filter((d) => d <= cutoff);
+  const historical = [...dirtySnapshot.keys()]
+    .filter((d) => d <= cutoff)
+    .sort();
   if (historical.length === 0) {
     return true;
   }
   const minDay = historical[0];
-  const maxDay = historical.at(-1);
-  if (minDay === undefined || maxDay === undefined) {
+  if (minDay === undefined) {
     return true;
   }
-  const candidateWeeks = backfillWeeks(minDay, maxDay).filter((week) =>
+  // Anchor week windows to canonical `state.from` (when earlier) so we never manufacture partial weeks.
+  const anchorFrom =
+    state.from !== undefined && state.from <= minDay ? state.from : minDay;
+  const candidateWeeks = backfillWeeks(anchorFrom, cutoff).filter((week) =>
     historical.some((d) => d >= week.from && d <= week.to)
   );
   const targetWeeks = newestMonthFirst(candidateWeeks).slice(0, maxWeeks);
@@ -340,11 +377,12 @@ export async function reprocessDirtyPhotoDays(
         engine,
         began
       );
-      if (result === true) {
+      if (typeof result === "object") {
+        const deferredSet = new Set(result.deferred);
         const covered = historical.filter(
-          (d) => d >= week.from && d <= week.to
+          (d) => d >= week.from && d <= week.to && !deferredSet.has(d)
         );
-        clearDirtyPhotoDays(covered, photosDbPath);
+        clearDirtyPhotoDaysIfUnchanged(dirtySnapshot, covered, photosDbPath);
         break;
       }
       if (result !== "more") return false;
@@ -362,7 +400,6 @@ async function runBackfill(now: Date, steps: BackfillSteps = STEPS) {
     return;
   }
   const state = readBackfillState() ?? { weeks: {} };
-  state.weeks ??= {};
   const turnStartedAt = clock().getTime();
   let admitted = false;
   const mayStart = async (engine: Engine) => {
