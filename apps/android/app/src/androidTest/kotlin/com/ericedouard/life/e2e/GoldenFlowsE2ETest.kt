@@ -140,7 +140,8 @@ class GoldenFlowsE2ETest {
             mapOf(
                 "read_life_conversation" to MadeUpDay.thread,
                 "read_chat_list" to MadeUpLife.fixture("read_chat_list_draft_send")!!,
-                "read_messaging_chat_page" to MadeUpLife.fixture("read_messaging_chat_page_draft")!!,
+                "read_messaging_chat_page" to MadeUpLife.fixture("read_messaging_chat_page_draft")!!
+                    .replace("\"state\": \"unknown\"", "\"state\": \"ready\""),
                 "answer_request_for_owner" to MadeUpLife.fixture("answer_request_for_owner_sent")!!,
             ),
         ).use { life ->
