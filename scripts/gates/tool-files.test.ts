@@ -56,6 +56,7 @@ const TOOL_DOMAINS: Record<string, readonly string[]> = {
     "fetch",
     "read_area_page_by_area_or_project",
     "read_chat_history",
+    "read_current_situation",
     "read_day",
     "read_observation",
     "read_people_and_organizations",

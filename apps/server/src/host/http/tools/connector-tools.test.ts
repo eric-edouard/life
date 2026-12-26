@@ -46,6 +46,7 @@ test("tools/list gives the connector's tools in their families' order, then the 
     "search",
     "fetch",
     "read_day",
+    "read_current_situation",
     "read_people_and_organizations",
     "read_area_page_by_area_or_project",
     "read_chat_history",

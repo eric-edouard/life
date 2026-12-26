@@ -31,6 +31,7 @@ import {
   STEP_DELETED,
 } from "../../../memory/owner-requests/submitted-request-state";
 import { readSubmittedRequestById } from "../../../memory/owner-requests/submitted-requests";
+import { readCurrentSituation } from "../../../memory/pages/situation-reads";
 import {
   readPeople,
   readPlacesVisited,
@@ -426,7 +427,7 @@ export function peopleAndOrganizationsPage() {
     (o) => `, \`${o.part}\` (${o.about})`
   );
   return [
-    '`name: "me"` is him: its `situation` is his whole current situation; join its `parts` to quote it word for word. With a `name` (a name, alias or id), JSON, `now`: who they are (`ref`, `name`, `kind`, `line`, `picture`), `level` (how close), `lastExchangeAt`, `needsYou` (a running matter of theirs needs him, or a pending request about them has no matter); `requestsForOwner` (the same requests as `read_pending_owner_requests` gives, answered with `answer_request_for_owner`: answered anywhere, gone from both); `reach` (per app, the accounts that open, last used first, with links; a `life://` one opens the chat in Life\'s own Messaging); `details` (birthday,',
+    "His own current situation: `read_current_situation`. With a `name` (a name, alias or id), JSON, `now`: who they are (`ref`, `name`, `kind`, `line`, `picture`), `level` (how close), `lastExchangeAt`, `needsYou` (a running matter of theirs needs him, or a pending request about them has no matter); `requestsForOwner` (the same requests as `read_pending_owner_requests` gives, answered with `answer_request_for_owner`: answered anywhere, gone from both); `reach` (per app, the accounts that open, last used first, with links; a `life://` one opens the chat in Life's own Messaging); `details` (birthday,",
     `home, work, family, handles: his directory, then his Contacts); \`communicationStyle\` (how each writes to the other: draft his messages to them in it, as the thread now stands) (\`communicationStyleState.digest\`: a draft's \`styleDigest\`); \`episodes\` (what their time together was about, by month); \`situation\` (Life's reading of who they are to him and where things stand${situationDescriptionSuffix()}: Markdown \`parts\` written to him as "you", each with the refs it \`cites\`); an organization's \`domains\` and \`people\` (their`,
     `role, \`until\` once they left); \`open\` (their running matters as \`read_matters\` gives them, the most pressing first); \`knows\` (the parts Life holds, each with its ref for \`fetch\` and its first sentence): \`page\` (who they are to the owner, as Life's page says)${offers.join("")}, \`evidence\` (the observations linked to them, the episodes and the recorded conversations, newest first; \`before\` a day pages back), \`latest\` (their newest exchanges with him, five a`,
     "page, JSON; `before` a day pages back), `reach` (every account they are reached on, JSON, paged: `fetch` its `next` ref; `now`'s `moreReach` opens it). Within about 6,000 characters: `more` counts what each list left out (`requestsForOwner`': `read_pending_owner_requests`; `open`'s: `read_matters` with `person`; `episodes`': the `evidence` part); `reach` keeps to a third of the room, the accounts it has no room for listed in `details` (`from` reach). A name two",
@@ -542,6 +543,20 @@ export const MEMORY_READ_TOOLS = [
         '`view: "summary"` returns compact counts, highlights and a `cursor`; `sections` expands chosen ones. For "what else is open?", `sections: ["open"]` lists every open to-do and promise on no Matter, whatever its day; `read_matters` does not have them.',
       ].join(" "),
     ],
+    surfaces: ["connector", "reads"],
+  }),
+  connectorTool({
+    access: "read",
+    input: z.object({}),
+    name: "read_current_situation",
+    run: async () => {
+      const { built, text } = await readCurrentSituation();
+      if (!text) {
+        return "No current situation yet.";
+      }
+      return built ? `Updated ${built}\n\n${text}` : text;
+    },
+    says: 'The owner\'s current situation as Life wrote it (with recent sleep when recorded): where his life stands right now, written to him as "you". Another person: `read_people_and_organizations`; running matters: `read_matters`.',
     surfaces: ["connector", "reads"],
   }),
   connectorTool({
@@ -664,7 +679,7 @@ export const MEMORY_READ_TOOLS = [
       };
     },
     says: [
-      'Who someone is to him: before he meets, calls or writes to them, and for any question about a person or organization. `name: "me"`: his current `situation`, all of it. With `name` (a name, alias or id): who they are, how close, how to reach them, their details, how each writes to the other (write his drafts to them in that style), what of theirs needs him and their open Matters; older evidence by `before` and `fetch`. With no name: everyone, closest first; `query` narrows it. Their messages in order: `read_chat_history` with `who`.',
+      "Who someone is to him: before he meets, calls or writes to them, and for any question about a person or organization. His own current situation: `read_current_situation`. With `name` (a name, alias or id): who they are, how close, how to reach them, their details, how each writes to the other (write his drafts to them in that style), what of theirs needs him and their open Matters; older evidence by `before` and `fetch`. With no name: everyone, closest first; `query` narrows it. Their messages in order: `read_chat_history` with `who`.",
       peopleAndOrganizationsPage,
     ],
     surfaces: ["connector", "reads"],
