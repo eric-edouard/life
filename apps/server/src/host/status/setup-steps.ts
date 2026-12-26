@@ -230,7 +230,7 @@ export function computerScreenStepOf({
   host?: { screenOnPhone?: boolean };
   ocrStatus?: { language?: string; ok: boolean };
   screen?: { remembersWords?: boolean };
-  screenRecording?: "done" | "missing" | "unknown";
+  screenRecording?: "done" | "missing" | "refused";
   voice?: { listensToCalls?: boolean };
 }): SetupStepFact {
   const anyOn = [

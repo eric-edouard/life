@@ -86,12 +86,14 @@ function lshPlanesOf(dim: number): Float32Array {
     return existing;
   }
   const planes = new Float32Array(LSH_TOTAL_BITS * dim);
-  let state = (0x4c696665 ^ Math.imul(dim, 0x9e3779b1)) >>> 0;
+  // Deterministic Lehmer (Park-Miller) PRNG: pure arithmetic, zero bitwise ops.
+  let state = (1_281_975_909 + dim * 7919) % 2_147_483_647;
+  if (state <= 0) {
+    state += 2_147_483_646;
+  }
   const nextUniform = () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+    state = (state * 48_271) % 2_147_483_647;
+    return state / 2_147_483_647;
   };
   for (let i = 0; i < planes.length; i += 2) {
     const u1 = Math.max(1e-7, nextUniform());
@@ -123,7 +125,7 @@ function lshBandsOf(vec: readonly number[]): [number, number, number, number] {
         dot += (vec[d] ?? 0) * (planes[offset + d] ?? 0);
       }
       if (dot >= 0) {
-        code |= 1 << bit;
+        code += 2 ** bit;
       }
     }
     bands[band] = code;
@@ -134,7 +136,9 @@ function lshBandsOf(vec: readonly number[]): [number, number, number, number] {
 function oneBitNeighborsOf(band: number): number[] {
   const out: number[] = [];
   for (let bit = 0; bit < LSH_BITS_PER_BAND; bit += 1) {
-    out.push(band ^ (1 << bit));
+    const bitValue = 2 ** bit;
+    const hasBit = Math.floor(band / bitValue) % 2 === 1;
+    out.push(hasBit ? band - bitValue : band + bitValue);
   }
   return out;
 }
@@ -488,11 +492,12 @@ function applyDeletionDelta(
       db.run("insert into hits(hits) values('optimize')");
       db.run("insert into hits_cjk(hits_cjk) values('optimize')");
     } else {
+      // Negative N forces SQLite FTS5 to start a bounded merge even with < 4 segments so tombstones scrub on disk.
       db.run(
-        `insert into hits(hits, rank) values('merge', ${FTS_INCREMENTAL_MERGE_PAGES})`
+        `insert into hits(hits, rank) values('merge', -${FTS_INCREMENTAL_MERGE_PAGES})`
       );
       db.run(
-        `insert into hits_cjk(hits_cjk, rank) values('merge', ${FTS_INCREMENTAL_MERGE_PAGES})`
+        `insert into hits_cjk(hits_cjk, rank) values('merge', -${FTS_INCREMENTAL_MERGE_PAGES})`
       );
     }
   }

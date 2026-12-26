@@ -10,6 +10,7 @@ import {
   readScreenWordRows,
 } from "../../sources/screen/screen-words";
 import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { deleteFromMemory } from "../delete-from-memory";
 import { CORRECTIONS } from "../store/memory-paths";
@@ -865,7 +866,7 @@ test("screen-words-multiyear-lsh-and-merge: 3-year archive (>2000 rows) uses ind
           const title = i === 1200 ? "Deleted secret" : `Window ${i}`;
           const words =
             i === 1200
-              ? "ephemeral_secret_token_999"
+              ? "ephemeralsecrettoken999"
               : `Routine daily log entry number ${i} in workspace`;
           stmt.run(at, "com.example.notes", "Notes", title, words);
           allRows.push({
@@ -886,17 +887,17 @@ test("screen-words-multiyear-lsh-and-merge: 3-year archive (>2000 rows) uses ind
   // Deterministic 32-dim embeddings: topic vector for Kyoto/ryokan, spread noise vectors for filler rows.
   const DIM = 32;
   const makeVec = (seed: number, isTarget: boolean): number[] => {
-    const v = new Array<number>(DIM).fill(0);
+    const v = Array.from({ length: DIM }, () => 0);
     if (isTarget) {
       for (let d = 0; d < DIM; d += 1) {
         v[d] = d < 8 ? 0.35 : 0.01 * ((d % 3) - 1);
       }
       return v;
     }
-    let s = (seed * 2_654_435_761) >>> 0;
+    let s = (seed * 48_271) % 2_147_483_647 || 1;
     for (let d = 0; d < DIM; d += 1) {
-      s = (Math.imul(s, 1_664_525) + 1_013_904_223) >>> 0;
-      v[d] = d < 8 ? -0.25 : ((s & 0xff) / 255 - 0.5) * 0.4;
+      s = (s * 48_271) % 2_147_483_647;
+      v[d] = d < 8 ? -0.25 : (s / 2_147_483_647 - 0.5) * 0.4;
     }
     return v;
   };
@@ -939,7 +940,7 @@ test("screen-words-multiyear-lsh-and-merge: 3-year archive (>2000 rows) uses ind
   });
   expect(semIds).toEqual([1]);
 
-  // Deleting a row on a >2000-doc index runs bounded incremental FTS5 merge without rebuilding stint_vectors.
+  // Deleting a row on a >2000-doc index runs bounded negative-rank FTS5 merge, scrubbing the token on disk without rebuilding stint_vectors.
   const withDelete: Deletions = {
     cuts: new Map(),
     hidden: new Map(),
@@ -947,15 +948,16 @@ test("screen-words-multiyear-lsh-and-merge: 3-year archive (>2000 rows) uses ind
     refs: new Set(["screen-words:1200"]),
   };
   expect(
-    searchScreenWordsIndex("ephemeral_secret_token_999", {
+    searchScreenWordsIndex("ephemeralsecrettoken999", {
       deletions: withDelete,
       limit: 5,
       readRows: readScreenWordRows,
       transformRow: (row) => (row.id === 1200 ? undefined : row),
     })
   ).toEqual([]);
-  const db = new Database(SCREEN_WORDS_SEARCH, { readonly: true });
+  const db = new Database(SCREEN_WORDS_SEARCH);
   try {
+    db.run("pragma wal_checkpoint(truncate)");
     expect(
       db
         .query<{ n: number }, []>("select count(*) as n from stint_vectors")
@@ -972,4 +974,6 @@ test("screen-words-multiyear-lsh-and-merge: 3-year archive (>2000 rows) uses ind
   } finally {
     db.close();
   }
+  const rawBytes = await Bun.file(SCREEN_WORDS_SEARCH).bytes();
+  expect(Buffer.from(rawBytes).includes("ephemeralsecrettoken999")).toBe(false);
 });
