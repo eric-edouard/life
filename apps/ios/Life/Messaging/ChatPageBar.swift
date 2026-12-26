@@ -20,15 +20,16 @@ struct ChatPageBar: ViewModifier {
     /// vertically with the top-right status pill inside `window.safeAreaInsets.top`; match that exact `midY`.
     private var isDuoPortrait: Bool { !hasTrailingSideBar && windowSizeClass == .regular }
 
-    private var duoPortraitTopLift: CGFloat {
-        guard isDuoPortrait else { return 0 }
-        let windowTop =
-            UIApplication.shared.connectedScenes
+    private var windowTopInset: CGFloat {
+        UIApplication.shared.connectedScenes
             .compactMap { ($0 as? UIWindowScene)?.keyWindow }
             .first?.safeAreaInsets.top ?? 0
-        guard windowTop > 0 else { return 0 }
-        let targetMinY = (nativeTopBarCenterY ?? (windowTop * 0.55)) - Metrics.tapTarget / 2
-        return max(0, windowTop - max(0, targetMinY))
+    }
+
+    private var duoPortraitTopPadding: CGFloat {
+        let windowTop = windowTopInset
+        guard windowTop > 0 else { return Metrics.Spacing.s }
+        return max(0, (nativeTopBarCenterY ?? (windowTop * 0.55)) - Metrics.tapTarget / 2)
     }
 
     /// The networks whose app is on the phone; one whose link isn't read yet keeps its place.
@@ -36,6 +37,23 @@ struct ChatPageBar: ViewModifier {
         head.opens.filter { one in
             one.open?.isShown(isInstalled: { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) }) ?? true
         }
+    }
+
+    private var headerRow: some View {
+        HStack(spacing: Metrics.Spacing.s) {
+            if !hasTrailingSideBar { back }
+            head.pageZoomSource(zoomFrom)
+            if isDuoPortrait {
+                if !opens.isEmpty { ChatOpenButtons(opens: opens) }
+                Spacer(minLength: Metrics.Spacing.zero)
+            } else {
+                Spacer(minLength: Metrics.Spacing.zero)
+                if !opens.isEmpty { ChatOpenButtons(opens: opens) }
+            }
+        }
+        .padding(.leading, Metrics.Spacing.l)
+        .padding(.trailing, isDuoPortrait ? 160 : Metrics.Spacing.l)
+        .padding(.bottom, Metrics.Spacing.s)
     }
 
     func body(content: Content) -> some View {
@@ -51,21 +69,25 @@ struct ChatPageBar: ViewModifier {
                 }
             }
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
-                HStack(spacing: Metrics.Spacing.s) {
-                    if !hasTrailingSideBar { back }
-                    head.pageZoomSource(zoomFrom)
-                    if isDuoPortrait {
-                        if !opens.isEmpty { ChatOpenButtons(opens: opens) }
-                        Spacer(minLength: Metrics.Spacing.zero)
-                    } else {
-                        Spacer(minLength: Metrics.Spacing.zero)
-                        if !opens.isEmpty { ChatOpenButtons(opens: opens) }
-                    }
+                if isDuoPortrait {
+                    // Reserve only the portion extending below the top safe area; the interactive header itself is
+                    // hosted in `.overlay(alignment: .top)` with `.ignoresSafeArea(.container, edges: .top)` so its
+                    // buttons stay 100% inside hit-test bounds instead of clipped above `.safeAreaBar` by negative padding.
+                    let overflow = max(
+                        0, duoPortraitTopPadding + Metrics.tapTarget + Metrics.Spacing.s - windowTopInset)
+                    Color.clear
+                        .frame(height: overflow)
+                        .allowsHitTesting(false)
+                } else {
+                    headerRow
                 }
-                .padding(.leading, Metrics.Spacing.l)
-                .padding(.trailing, isDuoPortrait ? 160 : Metrics.Spacing.l)
-                .padding(.top, -duoPortraitTopLift)
-                .padding(.bottom, Metrics.Spacing.s)
+            }
+            .overlay(alignment: .top) {
+                if isDuoPortrait {
+                    headerRow
+                        .padding(.top, duoPortraitTopPadding)
+                        .ignoresSafeArea(.container, edges: .top)
+                }
             }
     }
 
