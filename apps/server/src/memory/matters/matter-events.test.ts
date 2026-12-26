@@ -534,10 +534,13 @@ test("his controls on a seeded matter are his events; reopening a missing matter
     recordInstantsNow(),
     NO_DELETIONS
   ).matters[0];
+  if (folded === undefined) {
+    throw new Error("expected folded matter");
+  }
   expect({
     ...fixture,
     steps: fixture.steps.map(({ id: _, ...s }) => s),
-  }).toEqual({ ...folded, steps: folded?.steps.map(({ id: _, ...s }) => s) });
+  }).toEqual({ ...folded, steps: folded.steps.map(({ id: _, ...s }) => s) });
   recordMatterControl(
     ID,
     { kind: "handled" },

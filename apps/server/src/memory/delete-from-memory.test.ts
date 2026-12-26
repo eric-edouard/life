@@ -242,8 +242,13 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
       text: "thanks",
     },
   ];
-  const waUnitId = dayUnitId(waEvents[0] as SourceEvent);
-  const imUnitId = dayUnitId(imEvents[0] as SourceEvent);
+  const firstWa = waEvents[0];
+  const firstIm = imEvents[0];
+  if (firstWa === undefined || firstIm === undefined) {
+    throw new Error("expected seed events");
+  }
+  const waUnitId = dayUnitId(firstWa);
+  const imUnitId = dayUnitId(firstIm);
   // Stored chat units keep ONLY endpoint refs ["m1", "m3"], NOT the middle message "m2".
   const waUnit: Unit = {
     date: day,

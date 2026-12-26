@@ -309,7 +309,10 @@ async function readUnitsWithWhom(
         kindOf(u.source) === "chat"
           ? await styleTargetOfChat(chatRefOf(u.source, u.key), stylePeople)
           : undefined;
-      const styled = styleTarget?.startsWith("person:") ? [styleTarget] : [];
+      const styled =
+        styleTarget !== undefined && styleTarget.startsWith("person:")
+          ? [styleTarget]
+          : [];
       const isUnsaid =
         !who &&
         isDirect(u.source, u.key, 0) &&

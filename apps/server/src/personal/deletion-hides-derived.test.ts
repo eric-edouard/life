@@ -358,6 +358,7 @@ test("a deletion while a month is being read refuses that month: it was read fro
     today: "2026-10-25",
     work: [
       {
+        dropMonths: [],
         isWhole: false,
         months: [
           {
