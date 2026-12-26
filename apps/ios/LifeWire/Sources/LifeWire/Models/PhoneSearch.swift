@@ -68,10 +68,10 @@ public struct ChatMessageSearchReply: Decodable, Equatable, Sendable {
         public var source: String
         public var name: String
         public var partyKind: Party.Kind?
-        public var picture: Party.Picture?
+        public var picture: ChatPicture?
 
         public init(
-            ref: String, source: String, name: String, partyKind: Party.Kind? = nil, picture: Party.Picture? = nil
+            ref: String, source: String, name: String, partyKind: Party.Kind? = nil, picture: ChatPicture? = nil
         ) {
             self.ref = ref
             self.source = source

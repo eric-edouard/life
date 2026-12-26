@@ -255,7 +255,7 @@ extension LifeAPI {
     public func proposePluginAction(
         pluginId: String, action: String, params: [String: PluginAnnotation.Action.ParamValue]?
     ) async throws -> PluginActionProposalResponse {
-        throw LifeError.refused("Plugin actions are unavailable")
+        throw MCPError.refused("Plugin actions are unavailable")
     }
 
     public func readChatList(

@@ -13,6 +13,8 @@ import TipKit
 /// mark, each Life's own.
 struct ChatListScreen: View {
     let list: ChatListStore
+    var searchQuery: String = ""
+    var messageSearch: ChatMessageSearchStore? = nil
     @Environment(OutsideThreadDoor.self) private var door
     @State private var zoomScope = UUID()
     @Environment(LifeStore.self) private var life
@@ -26,6 +28,43 @@ struct ChatListScreen: View {
     }
 
     private var held: ChatList? { list.read.value }
+    private var trimmedQuery: String { searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isFiltering: Bool { !trimmedQuery.isEmpty }
+    private var searchTokens: [String] { GlobalSearch.tokens(of: trimmedQuery) }
+    private var filteredRows: [ChatRow] {
+        guard isFiltering else { return list.rows }
+        let tokens = searchTokens
+        return list.rows.filter {
+            GlobalSearch.matches("\($0.name) \($0.last.preview)", tokens: tokens)
+        }
+    }
+    private var extraServerChats: [ChatMessageSearchReply.ChatHead] {
+        guard isFiltering, let serverChats = messageSearch?.chats else { return [] }
+        let localNames = Set(filteredRows.map { $0.name.lowercased() })
+        let localChatRefs = Set(
+            filteredRows.compactMap { row -> String? in
+                if case .chat(let ref) = row.target { return ref.description }
+                return nil
+            })
+        let allowed = list.sources.flatMap { $0.isEmpty ? nil : Set($0) }
+        var seen = Set<String>()
+        return serverChats.filter { chat in
+            if let allowed, !allowed.contains(chat.source) { return false }
+            if localChatRefs.contains(chat.ref) || localNames.contains(chat.name.lowercased()) { return false }
+            return seen.insert(chat.ref).inserted
+        }
+    }
+    private var filteredMessageHits: [ChatMessageSearchReply.Hit] {
+        guard isFiltering, let hits = messageSearch?.hits else { return [] }
+        guard let sources = list.sources, !sources.isEmpty else { return hits }
+        let allowed = Set(sources)
+        return hits.filter { allowed.contains($0.chat.source) }
+    }
+    private var wantedPictureIDs: [String] {
+        list.pictureIDs
+            + extraServerChats.flatMap { $0.picture?.ids ?? [] }
+            + filteredMessageHits.flatMap { $0.chat.picture?.ids ?? [] }
+    }
 
     var body: some View {
         ScrollViewReader { reader in
@@ -49,6 +88,7 @@ struct ChatListScreen: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .scrollDismissesKeyboard(.immediately)
         .pageLoading(list.read.isAwaitingFirstValue && !life.isOutOfReach)
         .background(Palette.bg.ignoresSafeArea())
         .onScrollGeometryChange(for: Bool.self) { scroll in
@@ -58,7 +98,7 @@ struct ChatListScreen: View {
         }
         .motion(Motion.standard, value: life.isOutOfReach)
         // Chats a filter, a mode or a new message moves slide or fade, each one the same row throughout.
-        .motion(Motion.standard, value: list.rows.map(\.target))
+        .motion(Motion.standard, value: filteredRows.map(\.target))
         .refreshes {
             await list.refresh()
             if held?.networkReach.contains(where: { $0.notice != nil }) == true {
@@ -67,8 +107,8 @@ struct ChatListScreen: View {
         }
         // Each time the page shows: `ifNot` the version held, so the archived list (no poll keeps it) is never stale.
         .task { await list.refresh() }
-        .task(id: list.pictureIDs) {
-            await parties.pictures.want(list.pictureIDs)
+        .task(id: wantedPictureIDs) {
+            await parties.pictures.want(wantedPictureIDs)
         }
         .timesFirstRender(list.isArchived ? "archivedChats" : "chatList", ready: held != nil, rows: list.rows.count)
         .accessibilityIdentifier(AID.messagingList)
@@ -94,7 +134,9 @@ struct ChatListScreen: View {
     // MARK: Content
 
     @ViewBuilder private var content: some View {
-        if let held {
+        if isFiltering {
+            filteredContent
+        } else if let held {
             // Life refused what he picked: the chats held stay, and it says so (out of reach is the app's own toast).
             if !list.isShapeRead, case .failed(let why) = list.read.phase {
                 PageLoadNotice.failed(why) { Task { await list.refresh() } }
@@ -139,6 +181,104 @@ struct ChatListScreen: View {
             notLoaded
         } else if case .failed(let why) = list.read.phase {
             PageLoadNotice.failed(why) { Task { await list.refresh() } }
+        }
+    }
+
+    @ViewBuilder private var filteredContent: some View {
+        let chats = filteredRows
+        let moreChats = extraServerChats
+        let hits = filteredMessageHits
+        let tokens = searchTokens
+        let isSearching = messageSearch?.isSearching == true
+        let hasAnyChats = !chats.isEmpty || !moreChats.isEmpty
+        if hasAnyChats {
+            if !hits.isEmpty { SettingsGroupTitle(title: "Chats", isFirst: true) }
+            ForEach(chats, id: \.target) { row in
+                ChatRowCell(list: list, row: row, isFound: true)
+            }
+            ForEach(moreChats, id: \.ref) { chat in
+                serverChatRow(chat, tokens: tokens)
+            }
+        }
+        if !hits.isEmpty {
+            SettingsGroupTitle(title: "Messages", isFirst: !hasAnyChats)
+            ForEach(hits, id: \.message.id) { hit in
+                messageHitRow(hit, tokens: tokens)
+            }
+        }
+        if !hasAnyChats, hits.isEmpty, !isSearching {
+            ChatListEmpty(title: "Nothing found", message: "Try another name or word", mark: .search)
+                .transition(Motion.fade)
+        }
+        if isSearching {
+            Spinner(size: .small).foregroundStyle(Palette.muted)
+                .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
+                .accessibilityLabel("Searching messages")
+                .transition(Motion.fade)
+        }
+        if messageSearch?.hasFailed == true {
+            SettingsAside(text: "Your computer isn’t answering. Showing chats on your iPhone.")
+                .transition(Motion.fade)
+        }
+    }
+
+    @ViewBuilder private func serverChatRow(_ chat: ChatMessageSearchReply.ChatHead, tokens: [String]) -> some View {
+        if let ref = ChatRef(chat.ref) {
+            let source = zoomID(zoomScope, "chat-\(chat.ref)")
+            SearchRow(
+                title: chat.name,
+                detail: NetworkName.name(chat.source),
+                tokens: tokens,
+                zoom: source
+            ) {
+                door.open(
+                    .chatPage(ChatPagePresentation(target: .chat(ref), name: chat.name)),
+                    on: .messaging, zoom: .from(source)
+                )
+            } leading: {
+                ChatFace(
+                    name: chat.name, kind: chat.partyKind, picture: chat.picture
+                ).badged(networks: [chat.source])
+            }
+        }
+    }
+
+    @ViewBuilder private func messageHitRow(_ hit: ChatMessageSearchReply.Hit, tokens: [String]) -> some View {
+        if let ref = ChatRef(hit.chat.ref) {
+            let source = zoomID(zoomScope, "msg-\(hit.message.id)")
+            let who = hit.message.fromMe ? "You" : hit.message.senderName.flatMap { $0 == hit.chat.name ? nil : $0 }
+            let words = GlobalSearch.excerpt(of: GlobalSearch.plainSnippet(hit.message.snippet), tokens: tokens)
+            SearchRow(
+                title: hit.chat.name,
+                time: Self.parseInstant(hit.message.at).map {
+                    chatRowTimeOf($0, now: list.now, calendar: .autoupdatingCurrent)
+                },
+                detail: who.map { "\($0): \(words)" } ?? words,
+                tokens: tokens,
+                zoom: source
+            ) {
+                let around = MessageRef(hit.message.id)
+                door.open(
+                    .chatPage(ChatPagePresentation(target: .chat(ref), name: hit.chat.name, around: around)),
+                    on: .messaging, zoom: .from(source)
+                )
+            } leading: {
+                ChatFace(
+                    name: hit.chat.name, kind: hit.chat.partyKind, picture: hit.chat.picture
+                ).badged(networks: [hit.chat.source])
+            }
+        }
+    }
+
+    private static func parseInstant(_ text: String) -> Date? {
+        do {
+            return try Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text)
+        } catch {
+            do {
+                return try Date.ISO8601FormatStyle().parse(text)
+            } catch {
+                return nil
+            }
         }
     }
 

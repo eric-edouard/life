@@ -16,6 +16,14 @@ public enum ChatPicture: Decodable, Sendable, Equatable {
     /// A participant stack never identifies the conversation itself.
     public var oneID: String? { if case .one(let id) = self { id } else { nil } }
 
+    /// Every picture id referenced by this avatar (single or group stack).
+    public var ids: [String] {
+        switch self {
+        case .one(let id): [id]
+        case .stack(let stack, more: _): stack
+        }
+    }
+
     private enum Keys: String, CodingKey { case id, stack, more }
 
     public init(from decoder: any Decoder) throws {
