@@ -395,7 +395,7 @@ export function messagingStep({
     const { data = "", image = "", type } = display;
     const network = networkOf(app.id);
     if (
-      network === "whatsapp" &&
+      instructions.trim() === "" &&
       (type === "nothing" || (image === "" && data === ""))
     ) {
       return waitOf(`Connecting to ${app.name}…`);
