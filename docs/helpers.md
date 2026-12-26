@@ -55,7 +55,7 @@ Reference: the existing helper for each need in the server. Search this page bef
 | Need | Helper | File |
 | --- | --- | --- |
 | Exact-thread deep link to a chat's original app | `Descriptor.chatOpenOf`, `ChatOpenFacts` | `sources/shared/contract.ts`, `sources/shared/networks.ts` |
-| Bridged messaging networks, homeserver rooms, sign-in & lifecycle | `NETWORKS`, `readHomeserverRooms`, `homeserverRoomOf`, `copyBridged`, `asReadOf`, `healBridges`, `RUN_BRIDGES` | `sources/shared/networks.ts`, `sources/matrix/matrix-homeserver.ts`, `sources/bridges/bridged-copy.ts`, `sources/bridges/bridged-reads.ts`, `host/bridges/bridges.ts`, `host/bridges/network-sign-in.ts` |
+| Bridged messaging networks, homeserver rooms, sign-in & lifecycle | `NETWORKS`, `readHomeserverRooms`, `copyBridged`, `asReadOf`, `healBridges`, `RUN_BRIDGES` | `sources/shared/networks.ts`, `sources/matrix/matrix-homeserver.ts`, `sources/bridges/bridged-copy.ts`, `sources/bridges/bridged-reads.ts`, `host/bridges/bridges.ts`, `host/bridges/network-sign-in.ts` |
 | Matrix-shaped chat archives and bridged source descriptors | `matrixArchive`, `SHOWN_VERSIONS`, `LATEST_VERSIONS`, `bridgedSource` | `sources/archive/archive-store.ts`, `sources/archive/archived.ts`, `sources/bridges/bridged.ts` |
 
 ## In `todo-list/`

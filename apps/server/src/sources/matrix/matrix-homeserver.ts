@@ -306,19 +306,6 @@ export function botOf(bridge: string) {
   }
 }
 
-/** `chat` when it is a room on Life's homeserver (`readHomeserverRooms`, one indexed read); none otherwise. */
-export const homeserverRoomOf = (chat: string, synapse = SYNAPSE) =>
-  withHomeserver(
-    synapse,
-    (hs) =>
-      hs
-        .query<{ room: string }, [string]>(
-          "select room_id as room from rooms where room_id = ?"
-        )
-        .get(chat),
-    SYNAPSE_ROOMS_SHAPE
-  )?.room;
-
 /**
  * `chat` when it is a room on Life's homeserver that `bridge` belongs to (its bot or a ghost of its template is a
  * joined member); none when the bridge is not configured or has no member in that room.

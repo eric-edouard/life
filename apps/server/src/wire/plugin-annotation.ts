@@ -48,9 +48,6 @@ export const PluginAnnotationActionSchema = z
       .optional(),
   })
   .strict();
-export type PluginAnnotationAction = z.infer<
-  typeof PluginAnnotationActionSchema
->;
 
 export const PluginAnnotationSchema = z
   .object({

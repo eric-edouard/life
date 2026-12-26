@@ -645,10 +645,7 @@ export function changedSinceCommit(root = OWNER_DATA_DIR, dir = PAGES) {
 
 export { placed } from "./page-format";
 
-export type {
-  MatterBriefing,
-  MatterBriefingInput,
-} from "./matter-briefing-pass";
+export type { MatterBriefingInput } from "./matter-briefing-pass";
 export {
   readMatterBriefing,
   writeMatterBriefings,
