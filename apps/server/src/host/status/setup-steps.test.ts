@@ -13,6 +13,7 @@ import { backupStepOf } from "../setup/shared-setup-facts";
 import type { SetupStepFacts } from "./setup-steps";
 import {
   aiStepOf,
+  computerScreenStepOf,
   googleStepOf,
   howFarBackStepOf,
   messagingStepOf,
@@ -306,4 +307,64 @@ test("setup-steps-google-mixed: a missing permission beside an account that coul
       false
     ).state
   ).toBe("needed");
+});
+
+test("setup-steps-computer-screen: counts any of the three screen uses, Mac Screen Recording, and Windows OCR", () => {
+  // None enabled -> needed.
+  expect(
+    computerScreenStepOf({
+      asksFullDiskAccess: true,
+      screenRecording: "done",
+    }).state
+  ).toBe("needed");
+
+  // Mac: screen memory enabled while phone screen control stays off -> done once Screen Recording is granted.
+  expect(
+    computerScreenStepOf({
+      asksFullDiskAccess: true,
+      host: { screenOnPhone: false },
+      screen: { remembersWords: true },
+      screenRecording: "done",
+    })
+  ).toEqual({ isTested: true, state: "done" });
+  expect(
+    computerScreenStepOf({
+      asksFullDiskAccess: true,
+      screen: { remembersWords: true },
+      screenRecording: "missing",
+    })
+  ).toEqual({ reason: "Your Mac hasn’t allowed it yet.", state: "needed" });
+  expect(
+    computerScreenStepOf({
+      asksFullDiskAccess: true,
+      voice: { listensToCalls: true },
+      screenRecording: undefined,
+    }).state
+  ).toBe("unknown");
+
+  // Windows: screen memory requires OCR language pack; other uses don't.
+  expect(
+    computerScreenStepOf({
+      asksFullDiskAccess: false,
+      ocrStatus: { language: "en-US", ok: false },
+      screen: { remembersWords: true },
+    })
+  ).toEqual({
+    reason: "Windows needs the OCR language pack to remember your screen.",
+    state: "needed",
+  });
+  expect(
+    computerScreenStepOf({
+      asksFullDiskAccess: false,
+      ocrStatus: { language: "en-US", ok: true },
+      screen: { remembersWords: true },
+    })
+  ).toEqual({ isTested: true, state: "done" });
+  expect(
+    computerScreenStepOf({
+      asksFullDiskAccess: false,
+      host: { screenOnPhone: true },
+      ocrStatus: { ok: false },
+    })
+  ).toEqual({ isTested: true, state: "done" });
 });

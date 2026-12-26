@@ -123,7 +123,7 @@ export const SETUP_STEPS = [
     "computer_screen",
     "computer",
     "Your computer’s screen",
-    "See and use your computer from your phone",
+    "Remember your screen, catch calls, and see your computer from your phone",
     { macStep: "computer_screen" }
   ),
   stepOf(

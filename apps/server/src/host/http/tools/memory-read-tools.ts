@@ -51,7 +51,7 @@ import {
   deepLinkOf,
   parseRef,
 } from "../../../memory/refs/refs";
-import { openScreenWords } from "../../../memory/search/search";
+import { CJK_OR_THAI, openScreenWords } from "../../../memory/search/search";
 import { asData } from "../../../memory/units/unit-lines";
 import { personalParts } from "../../../personal/person-parts";
 import { situationDescriptionSuffix } from "../../../personal/personal-add-ons";
@@ -467,7 +467,23 @@ export const MEMORY_READ_TOOLS = [
       SCREEN_HINT_FILE,
       join(LIFE_STATE_DIR, "screen-words-search.sqlite"),
     ],
-    input: z.object({ query: z.string().min(2).max(500), ...range }),
+    input: z.object({
+      query: z
+        .string()
+        .min(1)
+        .max(500)
+        .refine(
+          (q) => {
+            const trimmed = q.trim();
+            return trimmed.length >= 2 || CJK_OR_THAI.test(trimmed);
+          },
+          {
+            message:
+              "Query must be at least 2 characters (or 1 CJK/Thai character).",
+          }
+        ),
+      ...range,
+    }),
     name: "search",
     run: ({ query, ...rest }, call) => {
       reportToDeveloper(LIFE_STATE_DIR, {

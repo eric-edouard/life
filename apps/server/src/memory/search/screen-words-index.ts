@@ -30,7 +30,7 @@ import { embedderNow } from "./vectors";
 // memory, never exported, maintained incrementally on capture (`remember-screen.ts`) and read (`screen-words-read.ts`).
 // `pragma secure_delete = on` scrubs deleted/cut row data in place without full-archive rebuilds or VACUUM.
 
-const SCREEN_WORDS_INDEX_VERSION = 4;
+const SCREEN_WORDS_INDEX_VERSION = 5;
 export const SCREEN_WORDS_SEARCH = join(
   LIFE_STATE_DIR,
   "screen-words-search.sqlite"
@@ -48,8 +48,12 @@ create virtual table if not exists hits using fts5(title, words, appName, tokeni
 create virtual table if not exists hits_cjk using fts5(title, words, appName, tokenize = 'trigram');
 create table if not exists cjk_grams (gram text not null, at text not null, id integer not null, primary key (gram, at, id)) without rowid;
 create index if not exists cjk_grams_by_id on cjk_grams (id);
-create table if not exists stint_vectors (id integer primary key, at text not null, model text not null, vec blob not null);
-create index if not exists stint_vectors_by_at on stint_vectors (at, id);
+create table if not exists stint_vectors (id integer primary key, at text not null, model text not null, vec blob not null, b0 integer not null, b1 integer not null, b2 integer not null, b3 integer not null);
+create index if not exists stint_vectors_by_at on stint_vectors (model, at, id);
+create index if not exists stint_vectors_b0 on stint_vectors (model, b0, at, id);
+create index if not exists stint_vectors_b1 on stint_vectors (model, b1, at, id);
+create index if not exists stint_vectors_b2 on stint_vectors (model, b2, at, id);
+create index if not exists stint_vectors_b3 on stint_vectors (model, b3, at, id);
 create table if not exists meta (key text primary key, value text not null)`;
 
 /** Rows embedded per batch during live search catch-up or background indexing. */
@@ -60,6 +64,80 @@ const SEMANTIC_MAX_BATCHES = 8;
 const SEMANTIC_TIMEOUT_MS = 2500;
 /** Minimum cosine similarity for a semantic screen-word hit (calibrated for EmbeddingGemma 300M asymmetric query/document cosine scores). */
 const SEMANTIC_MIN_SIMILARITY = 0.38;
+/** Above this many stored vectors in range, semantic search uses indexed 4-band SimHash LSH instead of a full scan. */
+const SEMANTIC_EXACT_SCAN_LIMIT = 2000;
+/** Hard upper bound on candidate vectors exact-reranked per multi-year LSH semantic query. */
+const SEMANTIC_CANDIDATE_CAP = 4000;
+/** Above this many indexed docs, deletion deltas run bounded incremental FTS5 merges instead of full `optimize`. */
+const FTS_FULL_OPTIMIZE_LIMIT = 2000;
+/** Pages merged per FTS5 incremental merge step on large archives. */
+const FTS_INCREMENTAL_MERGE_PAGES = 128;
+
+const LSH_BANDS = 4;
+const LSH_BITS_PER_BAND = 8;
+const LSH_TOTAL_BITS = LSH_BANDS * LSH_BITS_PER_BAND;
+const LSH_BAND_COLUMNS = ["b0", "b1", "b2", "b3"] as const;
+const lshPlanesByDim = new Map<number, Float32Array>();
+
+/** Deterministic Gaussian hyperplanes (Charikar SimHash) cached per embedding dimension for O(1) multi-year LSH lookup. */
+function lshPlanesOf(dim: number): Float32Array {
+  const existing = lshPlanesByDim.get(dim);
+  if (existing) {
+    return existing;
+  }
+  const planes = new Float32Array(LSH_TOTAL_BITS * dim);
+  let state = (0x4c696665 ^ Math.imul(dim, 0x9e3779b1)) >>> 0;
+  const nextUniform = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+  for (let i = 0; i < planes.length; i += 2) {
+    const u1 = Math.max(1e-7, nextUniform());
+    const u2 = nextUniform();
+    const r = Math.sqrt(-2 * Math.log(u1));
+    const theta = 2 * Math.PI * u2;
+    planes[i] = r * Math.cos(theta);
+    if (i + 1 < planes.length) {
+      planes[i + 1] = r * Math.sin(theta);
+    }
+  }
+  lshPlanesByDim.set(dim, planes);
+  return planes;
+}
+
+function lshBandsOf(vec: readonly number[]): [number, number, number, number] {
+  const dim = vec.length;
+  if (dim === 0) {
+    return [0, 0, 0, 0];
+  }
+  const planes = lshPlanesOf(dim);
+  const bands: [number, number, number, number] = [0, 0, 0, 0];
+  for (let band = 0; band < LSH_BANDS; band += 1) {
+    let code = 0;
+    for (let bit = 0; bit < LSH_BITS_PER_BAND; bit += 1) {
+      const offset = (band * LSH_BITS_PER_BAND + bit) * dim;
+      let dot = 0;
+      for (let d = 0; d < dim; d += 1) {
+        dot += (vec[d] ?? 0) * (planes[offset + d] ?? 0);
+      }
+      if (dot >= 0) {
+        code |= 1 << bit;
+      }
+    }
+    bands[band] = code;
+  }
+  return bands;
+}
+
+function oneBitNeighborsOf(band: number): number[] {
+  const out: number[] = [];
+  for (let bit = 0; bit < LSH_BITS_PER_BAND; bit += 1) {
+    out.push(band ^ (1 << bit));
+  }
+  return out;
+}
 
 async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -401,10 +479,22 @@ function applyDeletionDelta(
       deletedAny = true;
     }
   }
-  // Merge FTS5 tombstone segments in place so `secure_delete = on` zeroes deleted/cut terms without full rebuilds.
+  // Merge FTS5 tombstone segments in place so `secure_delete = on` zeroes deleted/cut terms; bound merge work on multi-year archives.
   if (deletedAny) {
-    db.run("insert into hits(hits) values('optimize')");
-    db.run("insert into hits_cjk(hits_cjk) values('optimize')");
+    const docCount =
+      db.query<{ n: number }, []>("select count(*) as n from docs").get()?.n ??
+      0;
+    if (docCount <= FTS_FULL_OPTIMIZE_LIMIT) {
+      db.run("insert into hits(hits) values('optimize')");
+      db.run("insert into hits_cjk(hits_cjk) values('optimize')");
+    } else {
+      db.run(
+        `insert into hits(hits, rank) values('merge', ${FTS_INCREMENTAL_MERGE_PAGES})`
+      );
+      db.run(
+        `insert into hits_cjk(hits_cjk, rank) values('merge', ${FTS_INCREMENTAL_MERGE_PAGES})`
+      );
+    }
   }
 }
 
@@ -708,13 +798,14 @@ function storeVectorsInTx(
 ) {
   db.transaction(() => {
     const stmt = db.query(
-      "insert or replace into stint_vectors (id, at, model, vec) values (?, ?, ?, ?)"
+      "insert or replace into stint_vectors (id, at, model, vec, b0, b1, b2, b3) values (?, ?, ?, ?, ?, ?, ?, ?)"
     );
     for (let i = 0; i < rows.length; i += 1) {
       const row = rows[i];
       const vec = vectors[i];
       if (row && vec) {
-        stmt.run(row.id, row.at, model, float16BytesOf(vec));
+        const [b0, b1, b2, b3] = lshBandsOf(vec);
+        stmt.run(row.id, row.at, model, float16BytesOf(vec), b0, b1, b2, b3);
       }
     }
   }).immediate();
@@ -793,7 +884,7 @@ export async function indexScreenWordRowsInBackground(
       const startingLastId = Number(metaGet(db, "last_id") ?? "0");
       let lastId = startingLastId;
       const vectorStmt = db.query(
-        "insert or replace into stint_vectors (id, at, model, vec) values (?, ?, ?, ?)"
+        "insert or replace into stint_vectors (id, at, model, vec, b0, b1, b2, b3) values (?, ?, ?, ?, ?, ?, ?, ?)"
       );
       const hasDocStmt = db.query<{ id: number }, [number]>(
         "select id from docs where id = ?"
@@ -806,9 +897,11 @@ export async function indexScreenWordRowsInBackground(
         }
         const blocked = isDeletedOrCut(row, currentDeletions);
         if (blocked) {
+          // Leave cut rows before `last_id` so the next `syncIndex` indexes their surviving words via `transformRow`.
           if (
-            (lastId === 0 && row.id === 1) ||
-            (lastId > 0 && row.id === lastId + 1)
+            !currentDeletions.cuts.has(screenWordsRefOf(row.id)) &&
+            ((lastId === 0 && row.id === 1) ||
+              (lastId > 0 && row.id === lastId + 1))
           ) {
             if (lastId === 0) {
               metaSet(db, "first_key", `${row.id}:${row.at}`);
@@ -823,7 +916,17 @@ export async function indexScreenWordRowsInBackground(
         if (!alreadyDropped && emb && vectors) {
           const vec = vectors[i];
           if (vec) {
-            vectorStmt.run(row.id, row.at, emb.model, float16BytesOf(vec));
+            const [b0, b1, b2, b3] = lshBandsOf(vec);
+            vectorStmt.run(
+              row.id,
+              row.at,
+              emb.model,
+              float16BytesOf(vec),
+              b0,
+              b1,
+              b2,
+              b3
+            );
           }
         }
         // Advance lexical tables only when contiguous with the synced cursor so no earlier rows are skipped.
@@ -988,28 +1091,100 @@ export async function searchScreenWordsSemantic(
       "at",
       effectiveRanges
     );
-    const top: { id: number; sim: number }[] = [];
-    const iter = db
-      .query<{ id: number; vec: Uint8Array }, string[]>(
-        `select id, vec from stint_vectors where model = ? and ${vecClause} order by at desc, id desc`
-      )
-      .iterate(emb.model, ...vecParams);
+    const totalInRange =
+      db
+        .query<{ n: number }, (number | string)[]>(
+          `select count(*) as n from (select 1 from stint_vectors where model = ? and ${vecClause} limit ?)`
+        )
+        .get(emb.model, ...vecParams, SEMANTIC_EXACT_SCAN_LIMIT + 1)?.n ?? 0;
 
-    for (const item of iter) {
-      const sim = similarityOf(queryVector, float16VectorOf(item.vec));
+    const top: { id: number; sim: number }[] = [];
+    const seen = new Set<number>();
+    const consider = (id: number, vecBytes: Uint8Array) => {
+      if (seen.has(id)) {
+        return;
+      }
+      seen.add(id);
+      const sim = similarityOf(queryVector, float16VectorOf(vecBytes));
       if (!(sim >= minSim)) {
-        continue;
+        return;
       }
       if (top.length === limit && (top.at(-1)?.sim ?? 0) >= sim) {
-        continue;
+        return;
       }
       const before = top.findIndex((b) => b.sim < sim);
       if (before === -1) {
-        top.push({ id: item.id, sim });
+        top.push({ id, sim });
       } else {
-        top.splice(before, 0, { id: item.id, sim });
+        top.splice(before, 0, { id, sim });
         if (top.length > limit) {
           top.pop();
+        }
+      }
+    };
+
+    if (totalInRange <= SEMANTIC_EXACT_SCAN_LIMIT) {
+      const iter = db
+        .query<{ id: number; vec: Uint8Array }, string[]>(
+          `select id, vec from stint_vectors where model = ? and ${vecClause} order by at desc, id desc`
+        )
+        .iterate(emb.model, ...vecParams);
+      for (const item of iter) {
+        consider(item.id, item.vec);
+      }
+      return top.map((s) => s.id);
+    }
+
+    // Multi-year scale path: bounded 4-band SimHash LSH index lookup (exact buckets first, then 1-bit multi-probe).
+    const qBands = lshBandsOf(queryVector);
+    const exactPerBand = Math.ceil(SEMANTIC_CANDIDATE_CAP / LSH_BANDS);
+    for (let b = 0; b < LSH_BANDS; b += 1) {
+      if (seen.size >= SEMANTIC_CANDIDATE_CAP) {
+        break;
+      }
+      const col = LSH_BAND_COLUMNS[b];
+      const code = qBands[b];
+      if (col === undefined || code === undefined) {
+        continue;
+      }
+      const rows = db
+        .query<{ id: number; vec: Uint8Array }, (number | string)[]>(
+          `select id, vec from stint_vectors where model = ? and ${col} = ? and ${vecClause} order by at desc, id desc limit ?`
+        )
+        .all(emb.model, code, ...vecParams, exactPerBand);
+      for (const item of rows) {
+        if (seen.size >= SEMANTIC_CANDIDATE_CAP) {
+          break;
+        }
+        consider(item.id, item.vec);
+      }
+    }
+    if (seen.size < SEMANTIC_CANDIDATE_CAP) {
+      const remainingPerBand = Math.max(
+        1,
+        Math.ceil((SEMANTIC_CANDIDATE_CAP - seen.size) / LSH_BANDS)
+      );
+      for (let b = 0; b < LSH_BANDS; b += 1) {
+        if (seen.size >= SEMANTIC_CANDIDATE_CAP) {
+          break;
+        }
+        const col = LSH_BAND_COLUMNS[b];
+        const code = qBands[b];
+        if (col === undefined || code === undefined) {
+          continue;
+        }
+        const neighbors = oneBitNeighborsOf(code);
+        const placeholders = neighbors.map(() => "?").join(", ");
+        const rows = db
+          .query<{ id: number; vec: Uint8Array }, (number | string)[]>(
+            `select id, vec from stint_vectors where model = ? and ${col} in (${placeholders}) and ${vecClause} order by at desc, id desc limit ?`
+          )
+          .all(emb.model, ...neighbors, ...vecParams, remainingPerBand);
+        for (const item of rows) {
+          if (seen.size >= SEMANTIC_CANDIDATE_CAP) {
+            break;
+          }
+          consider(item.id, item.vec);
         }
       }
     }

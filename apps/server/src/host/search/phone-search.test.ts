@@ -330,4 +330,32 @@ describe("searchPhone", () => {
     expect(deep.hits).toEqual([]);
     expect(deep.notices).toEqual(["Screen words are hidden in Privacy."]);
   });
+
+  test("degrades gracefully with a notice when screen search fails on fast or deep tier", async () => {
+    const fast = await searchPhone(
+      { query: "stripe", tier: "fast" },
+      {
+        deletions: emptyDeletions(),
+        readThreadRows: () => [],
+        screenSearch: () => Promise.reject(new Error("index locked")),
+      }
+    );
+    expect(fast.hits).toEqual([]);
+    expect(fast.notices).toEqual([
+      "Remembered screen search is temporarily unavailable.",
+    ]);
+
+    const deep = await searchPhone(
+      { query: "stripe", tier: "deep" },
+      {
+        deletions: emptyDeletions(),
+        screenSearch: () => Promise.reject(new Error("embedder offline")),
+        voiceSearch: () => Promise.resolve([]),
+      }
+    );
+    expect(deep.hits).toEqual([]);
+    expect(deep.notices).toEqual([
+      "Remembered screen search is temporarily unavailable.",
+    ]);
+  });
 });
