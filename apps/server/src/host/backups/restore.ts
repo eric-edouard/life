@@ -13,7 +13,7 @@ import {
 import { dirname, join } from "node:path";
 
 import { rehomeRestoredAgentServiceNotes } from "../../agent-service-reads/store-copies";
-import { stageBeside } from "../../core/files";
+import { readJson, stageBeside } from "../../core/files";
 import { sha256Hasher, sha256Of } from "../../core/hash";
 import {
   AGENT_SERVICE_STORE,
@@ -23,7 +23,11 @@ import {
 import { SETTINGS } from "../../core/settings";
 import { openReadOnly } from "../../core/sqlite";
 import { ARCHIVED } from "../../memory/units/sources";
-import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
+import {
+  ARCHIVE,
+  archiveCheckpointPath,
+  archiveDb,
+} from "../../sources/archive/archived";
 import { storeFiles } from "../../voice-server/voice-store";
 import { isEmpty } from "../setup/init";
 import { migrateStagedRestore } from "../updates/startup-admission";
@@ -205,11 +209,38 @@ function proveArchiveTable(
   throw mismatch();
 }
 
-/** Proves read-only that a bridged archive's mutable `copied.stream` cursor is at or ahead of the export's. */
+const readHomeserverGeneration = (
+  stateDir: string,
+  archiveDir: string | undefined,
+  relPath: string
+): string | undefined => {
+  if (!relPath.endsWith(".sqlite")) {
+    return undefined;
+  }
+  const bridge = relPath.slice(0, -".sqlite".length);
+  const direct = readJson<{ homeserverId?: unknown }>(
+    join(stateDir, `archive-${bridge}-gen.json`)
+  );
+  if (typeof direct?.homeserverId === "string" && direct.homeserverId !== "") {
+    return direct.homeserverId;
+  }
+  if (archiveDir === undefined) {
+    return undefined;
+  }
+  const scoped = readJson<{ homeserverId?: unknown }>(
+    archiveCheckpointPath(`${bridge}-gen`, archiveDir)
+  );
+  return typeof scoped?.homeserverId === "string" && scoped.homeserverId !== ""
+    ? scoped.homeserverId
+    : undefined;
+};
+
+/** Proves read-only that a bridged archive's mutable `copied.stream` cursor is at or ahead of the export's (or reset on a newer homeserver generation). */
 function proveCopiedCursor(
   exportedDb: Database,
   targetDb: Database,
-  relPath: string
+  relPath: string,
+  generations?: { exported?: string; target?: string }
 ) {
   const exported = exportedDb
     .query<{ n: number; stream: number | null }, []>(
@@ -224,10 +255,15 @@ function proveCopiedCursor(
       "select max(stream) as stream from copied"
     )
     .get();
+  // A move onto a fresh homeserver resets `copied.stream` for the new generation while keeping all historical rows.
+  const isGenerationReset =
+    generations?.target !== undefined &&
+    generations.target !== generations.exported;
   if (
     typeof exported.stream !== "number" ||
     typeof target?.stream !== "number" ||
-    target.stream < exported.stream
+    (target.stream < exported.stream &&
+      !(isGenerationReset && target.stream >= 0))
   ) {
     throw new Error(
       `the archive's ${relPath} does not hold exported content (copied): nothing was changed`
@@ -272,7 +308,8 @@ function proveArchiveDb(
   exportedPath: string,
   targetPath: string,
   relPath: string,
-  wantCounts: Record<string, number>
+  wantCounts: Record<string, number>,
+  generations?: { exported?: string; target?: string }
 ) {
   if (!existsSync(targetPath)) {
     throw new Error(`the archive is missing ${relPath}: nothing was changed`);
@@ -288,7 +325,7 @@ function proveArchiveDb(
   try {
     for (const table of Object.keys(wantCounts)) {
       if (table === "copied") {
-        proveCopiedCursor(exportedDb, targetDb, relPath);
+        proveCopiedCursor(exportedDb, targetDb, relPath, generations);
       } else if (table === "cursors") {
         proveGmailCursors(exportedDb, targetDb, relPath);
       } else {
@@ -302,11 +339,12 @@ function proveArchiveDb(
 }
 
 /** Proves read-only that an occupied archive holds all exported DB content and required media files unchanged. */
-async function proveOccupiedArchive(
-  dir: string,
-  m: Manifest,
-  toArchive: string
-) {
+async function proveOccupiedArchive(dir: string, m: Manifest, to: Install) {
+  const toArchive = to.archive;
+  const generationsOf = (relPath: string) => ({
+    exported: readHomeserverGeneration(join(dir, "state"), undefined, relPath),
+    target: readHomeserverGeneration(to.state, toArchive, relPath),
+  });
   const checkedDbs = new Set<string>();
   for (const f of m.files) {
     const { part, path } = partOf(f.path);
@@ -320,7 +358,13 @@ async function proveOccupiedArchive(
     }
     const wantCounts = m.counts.rows[f.path];
     if (wantCounts) {
-      proveArchiveDb(exportedFile, join(toArchive, path), path, wantCounts);
+      proveArchiveDb(
+        exportedFile,
+        join(toArchive, path),
+        path,
+        wantCounts,
+        generationsOf(path)
+      );
       checkedDbs.add(f.path);
       continue;
     }
@@ -337,7 +381,13 @@ async function proveOccupiedArchive(
   for (const [p, want] of Object.entries(m.counts.rows)) {
     const { part, path } = partOf(p);
     if (part === "archive" && !checkedDbs.has(p)) {
-      proveArchiveDb(join(dir, p), join(toArchive, path), path, want);
+      proveArchiveDb(
+        join(dir, p),
+        join(toArchive, path),
+        path,
+        want,
+        generationsOf(path)
+      );
     }
   }
 }
@@ -370,7 +420,7 @@ async function refusal(dir: string, m: Manifest, to: Install) {
     );
   }
   if (there) {
-    await proveOccupiedArchive(dir, m, to.archive);
+    await proveOccupiedArchive(dir, m, to);
   }
   return there;
 }

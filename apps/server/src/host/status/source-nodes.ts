@@ -343,7 +343,13 @@ function waitingStateOf(one: One): State {
 }
 
 function brokenStateOf({ i, r, s }: One): State {
-  if (r.bridges.checking.includes(s.id) && i.why !== archiveWhyOf(i.name)) {
+  const isArchiveError =
+    i.why === archiveWhyOf(i.name) ||
+    i.why === archiveWhyOf(s.name) ||
+    (i.why !== undefined &&
+      !i.why.startsWith("Checking the ") &&
+      !r.bridges.down.includes(s.id));
+  if (r.bridges.checking.includes(s.id) && !isArchiveError) {
     return {
       action: null,
       health: "connecting",
@@ -351,8 +357,7 @@ function brokenStateOf({ i, r, s }: One): State {
       status: "Connecting",
     };
   }
-  const isBridge =
-    r.bridges.down.includes(s.id) && i.why !== archiveWhyOf(i.name);
+  const isBridge = r.bridges.down.includes(s.id) && !isArchiveError;
   return {
     action: tryAgain(isBridge ? PARTS.bridges() : PARTS.archive()),
     health: "broken",
