@@ -247,6 +247,16 @@ function parsePeerDirect(raw: string | null | undefined) {
   return undefined;
 }
 
+function parseHostUpdateKey(
+  askKey: string | null
+): { target: string } | undefined {
+  if (askKey === null || !askKey.startsWith("host_update:")) {
+    return undefined;
+  }
+  const target = askKey.slice("host_update:".length).trim();
+  return target.length > 0 ? { target } : undefined;
+}
+
 function wireThreadEntryOf(
   e: ThreadRow,
   looks: ReadonlyMap<string, { status?: string }>,
@@ -257,6 +267,7 @@ function wireThreadEntryOf(
   const presented = presentThreadFailure(e.error, usageCtx);
   const wakeStart = isHisPhone === true ? e.rootWakeStart : e.wakeStart;
   const peerDirect = parsePeerDirect(e.peerDirect);
+  const hostUpdate = parseHostUpdateKey(e.askKey);
   return {
     answer: e.answer,
     answeredAt: e.answered_at,
@@ -276,6 +287,7 @@ function wireThreadEntryOf(
     files: e.files,
     follows: e.follows,
     handed: enrichHanded(e.handed, looks),
+    ...(hostUpdate !== undefined ? { hostUpdate } : {}),
     id: e.id,
     ...(presented?.isBlocked === true ? { isBlocked: true } : {}),
     kind: "entry" as const,

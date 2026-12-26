@@ -132,7 +132,8 @@ data class DraftLandingPage(val ref: String, val name: String? = null) : Page {
                 },
                 whyOutOfReach = {
                     if (app.thread.outOfReachSince != null || app.store.answers.isOutOfReach.value) {
-                        "Your computer isn’t answering right now."
+                        if (app.hostUpdates.isUpdatingComputer) "Your computer is updating right now."
+                        else "Your computer isn’t answering right now."
                     } else null
                 },
             )

@@ -62,6 +62,10 @@ public final class HostUpdates {
     private var handoff: PhoneHandoff?
     private var showSuccess = false
     private var completedWasCoordinated = false
+    /// Version just finished updating to, held briefly for the "Life is updated" capsule.
+    public private(set) var completedCapsuleVersion: String?
+    /// Whether the phone has received at least one reply (or outage) since pairing.
+    public private(set) var hasLoaded = false
     private var lostSince: Date?
     private var later: (offer: String, until: Date)?
     public private(set) var lastContactAt: Date?
@@ -76,6 +80,9 @@ public final class HostUpdates {
     /// Notified whenever the paired computer responds to `GET /host-update` with its `Life-Host-Moving` header
     /// (non-nil while parked, nil when verified active). Never called on network outages.
     @ObservationIgnored public var onHostMovingStatus: (@MainActor (PairedLife, String?) -> Void)?
+    /// Notified when an offered update starts, finishes, or is dismissed so the phone can withdraw delivered
+    /// `hostUpdate.available` notifications locally.
+    @ObservationIgnored public var onOfferCleared: (@MainActor () -> Void)?
 
     public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
@@ -83,6 +90,8 @@ public final class HostUpdates {
         revision += 1
         showSuccess = false
         completedWasCoordinated = false
+        completedCapsuleVersion = nil
+        hasLoaded = false
         pairing = nil
         phone = nil
         status = nil
@@ -153,9 +162,58 @@ public final class HostUpdates {
         }
         return attempt?.lastProgress
     }
-    public var deviceLabel: String { status?.platform == .windows ? "PC" : "computer" }
+    public var deviceLabel: String { "computer" }
     public var handoffOpenedAt: Date? { handoff?.openedAt }
     public var handoffExpectedBuild: String? { handoff?.expectedBuild }
+
+    /// Shared app-wide signal: true while a computer update is actively running and has not crossed the 10-minute
+    /// silence timeout (persisted across phone relaunch via `attempt`).
+    public func isUpdatingComputer(at now: Date = Date()) -> Bool {
+        guard isInProgress else { return false }
+        if let lostSince, now.timeIntervalSince(lostSince) >= 600 { return false }
+        return true
+    }
+
+    /// Convenience property for SwiftUI views observing the shared updating state.
+    public var isUpdatingComputer: Bool { isUpdatingComputer(at: Date()) }
+
+    /// When the running update began (or when contact dropped), for the "since HH:MM" capsule.
+    public var updatingSince: Date? {
+        if let lostSince { return lostSince }
+        if let ms = status?.startedAt, ms > 0 { return Date(timeIntervalSince1970: Double(ms) / 1000.0) }
+        return attempt?.began
+    }
+
+    /// When the current waiting stage began (`stageAt`), for the 5-minute `Not now` cancel pill.
+    public var waitingSince: Date? {
+        guard status?.phase == .waiting else { return nil }
+        if let ms = status?.stageAt, ms > 0 { return Date(timeIntervalSince1970: Double(ms) / 1000.0) }
+        return nil
+    }
+
+    /// True when the host supports canceling the active wait/download (`Not now`).
+    public var canCancel: Bool {
+        guard let status, !sending else { return false }
+        return HostUpdate.Decision(status: status, action: .cancel) != nil
+    }
+
+    /// Silent for at least 3 minutes (180s) but under 10 minutes (600s) during an active update.
+    public func isSilentThreeMinutes(at now: Date = Date()) -> Bool {
+        guard isInProgress, let lostSince else { return false }
+        let elapsed = now.timeIntervalSince(lostSince)
+        return elapsed >= 180 && elapsed < 600
+    }
+
+    /// Silent for 10+ minutes (600s) during an active update.
+    public func isSilentTenMinutes(at now: Date = Date()) -> Bool {
+        guard isInProgress, let lostSince else { return false }
+        return now.timeIntervalSince(lostSince) >= 600
+    }
+
+    /// Clears the one-shot "Life is updated" capsule flag once shown.
+    public func consumeCompletedCapsule() {
+        completedCapsuleVersion = nil
+    }
 
     /// True ONLY when this iPhone itself needs an update (never `.updateComputer`).
     public var needsPhoneUpdate: Bool {
@@ -356,17 +414,26 @@ public final class HostUpdates {
         }
         switch reply {
         case .status(let fresh, _, _):
+            hasLoaded = true
             lastContactAt = now
             lostSince = nil
             notice = nil
             showSuccess = fresh.phase == .updated && attempt?.version == fresh.current
-            if showSuccess, attempt?.coordinatedTwoDevice == true {
-                completedWasCoordinated = true
+            if showSuccess {
+                completedCapsuleVersion = fresh.current
+                if attempt?.coordinatedTwoDevice == true {
+                    completedWasCoordinated = true
+                }
             }
             let priorCheckedAt = status?.lastCheckedAt
             let priorOffer = status?.offer
             status = fresh
             keepPlatform(fresh.platform, of: life)
+            if fresh.phase == .updated || fresh.deferred == true
+                || [.downloading, .waiting, .installing, .checking].contains(fresh.phase)
+            {
+                onOfferCleared?()
+            }
             if manualCheckState == .unconfirmed,
                 (fresh.lastCheckedAt != nil && fresh.lastCheckedAt != priorCheckedAt) || fresh.offer != priorOffer
             {
@@ -416,12 +483,14 @@ public final class HostUpdates {
                 }
             }
         case .unavailable where attempt == nil, .inactive where attempt == nil:
+            hasLoaded = true
             lastContactAt = now
             status = nil
             lostSince = nil
             notice = nil
             if case .unavailable = reply { notice = "Check for updates in Life on your computer." }
         default:
+            hasLoaded = true
             if lostSince == nil { lostSince = now }
             let elapsed = now.timeIntervalSince(lostSince ?? now)
             if elapsed < 15 {
@@ -510,6 +579,7 @@ public final class HostUpdates {
         case .skip: allowed = canChoose || (shown.recoveryOffer != nil && later == nil && !sending && attempt == nil)
         case .retry: allowed = shown.recoveryOffer != nil && later == nil && !sending && attempt == nil
         case .check: allowed = !sending
+        case .cancel: allowed = !sending && HostUpdate.Decision(status: shown, action: .cancel) != nil
         }
         guard pairing == life, status == shown, allowed,
             let decision = HostUpdate.Decision(status: shown, action: action)
@@ -536,10 +606,17 @@ public final class HostUpdates {
         revision += 1
         switch reply {
         case .received:
-            if (action == .later || action == .skip), let offer = shown.offer ?? shown.recoveryOffer {
+            if action == .cancel {
+                clearAttempt()
+                notice = "Stopping the update…"
+            } else if (action == .later || action == .skip), let offer = shown.offer ?? shown.recoveryOffer {
                 later = (offer, Date().addingTimeInterval(30))
+                onOfferCleared?()
+                notice = "Saving your choice…"
+            } else {
+                onOfferCleared?()
+                notice = action == .update || action == .retry ? "Starting the update…" : "Saving your choice…"
             }
-            notice = action == .update || action == .retry ? "Starting the update…" : "Saving your choice…"
         case .stale, .unavailable:
             clearAttempt()
             status = nil

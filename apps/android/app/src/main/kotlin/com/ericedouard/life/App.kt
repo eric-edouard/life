@@ -603,6 +603,7 @@ class App(application: Application) : AndroidViewModel(application) {
     }.resetWith { forget() }
     val laterVersion = LaterVersion(installedVersion(application), store::api).resetWith { forget() }
     val hostUpdates = store.hostUpdates { laterVersion.offered }.resetWith { forget() }
+        .also { updates -> store.isUpdatingComputerCheck = { updates.isUpdatingComputer } }
     val hostMove get() = store.hostMove
     init { registerReset { store.hostMove.syncPairing() } }
 
@@ -937,6 +938,10 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** Settings, then the page `place` names: static links (`computer/updates`, etc.) open at once even before Settings loads. */
     private fun openSettingsAt(place: String?) {
+        if (place == "computer/updates") {
+            pages.replace(SettingsPathPage(SettingsPath.Updates))
+            return
+        }
         pages.replace(SettingsPage)
         if (place == null) return
         val model = store.settingsModel

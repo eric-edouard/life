@@ -20,6 +20,7 @@ private struct ConnectionToast: ViewModifier {
 
     @Environment(LifeReachability.self) private var reachability
     @Environment(HostMoveState.self) private var hostMove: HostMoveState?
+    @Environment(HostUpdates.self) private var hostUpdates: HostUpdates?
     @Environment(ThreadRequests.self) private var cards
     @Environment(Toasts.self) private var toasts
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -44,9 +45,10 @@ private struct ConnectionToast: ViewModifier {
             .onChange(of: posted, initial: true) { _, posted in say(posted) }
             // "Back" was said. Asked of the stack now: a "Back" just posted is still being said.
             .onChange(of: toasts.stack.holds(.connection)) {
-                guard !toasts.stack.holds(.connection), isBackShown else { return }
+                guard !toasts.stack.holds(.connection), isBackShown || isUpdateCompletedShown else { return }
                 outOfReachPairing = nil
                 cards.caughtUp = nil
+                hostUpdates?.consumeCompletedCapsule()
             }
             .onDisappear { toasts.withdraw(.connection) }
     }
@@ -59,8 +61,67 @@ private struct ConnectionToast: ViewModifier {
         }
     }
 
+    /// Hide the updating capsule while the Updates page itself is open on screen.
+    private var isViewingUpdatesPage: Bool {
+        if door?.settingsPath.last?.page == .updates { return true }
+        if case .settingsPage(.updates) = door?.path.last?.what { return true }
+        return false
+    }
+
+    private var isUpdateCompletedShown: Bool {
+        !reachability.isOutOfReach && hostUpdates?.completedCapsuleVersion != nil && !isViewingUpdatesPage
+    }
+
     private var posted: Posted? {
         if hostMove?.isMoving == true { return nil }
+        if reachability.isOffline {
+            guard toasts.outOfReachCards == 0 else { return nil }
+            let notice = OutOfReachNotice.of(isOffline: reachability.isOffline)
+            let toast = Toast(
+                mark: notice.mark, title: notice.title, detail: notice.since(reachability.outOfReachSince),
+                more: more(notice), action: nil, accessibilityID: AID.noticeOutOfReach)
+            return Posted(toast: toast, stay: .untilWithdrawn)
+        }
+        if let updates = hostUpdates, updates.isUpdatingComputer {
+            guard !isViewingUpdatesPage else { return nil }
+            if updates.status?.phase == .downloading, let progress = updates.status?.progress,
+                progress.unit == .bytes, let fraction = progress.fraction
+            {
+                let pct = Int((fraction * 100).rounded())
+                let toast = Toast(
+                    mark: .mac, title: "Updating your computer, \(pct)%",
+                    action: Toast.Action(label: "Open") { door?.openSettings(.updates, zoom: .system) },
+                    accessibilityID: AID.noticeOutOfReach)
+                return Posted(toast: toast, stay: .untilWithdrawn)
+            }
+            if updates.isSilentThreeMinutes() {
+                let toast = Toast(
+                    mark: .mac, title: "Still updating",
+                    action: Toast.Action(label: "Open") { door?.openSettings(.updates, zoom: .system) },
+                    accessibilityID: AID.noticeOutOfReach)
+                return Posted(toast: toast, stay: .untilWithdrawn)
+            }
+            let since = OutOfReachNotice.of(isOffline: false).since(
+                updates.updatingSince ?? reachability.outOfReachSince)
+            let title = since.map { "Your computer is updating, \($0)" } ?? "Your computer is updating"
+            let toast = Toast(
+                mark: .mac, title: title,
+                more:
+                    "Life restarts there and comes back by itself. What you ask Life waits, then goes. Messages to other people can go once it’s back.",
+                action: nil, accessibilityID: AID.noticeOutOfReach)
+            return Posted(toast: toast, stay: .untilWithdrawn)
+        }
+        if let updates = hostUpdates, updates.isSilentTenMinutes() {
+            guard !isViewingUpdatesPage else { return nil }
+            let toast = Toast(
+                mark: .mac, title: "Your computer hasn’t come back",
+                more: "Is your computer on and awake?\nIs it online?\nIs Life open there?",
+                action: Toast.Action(label: "I see a code") {
+                    door?.open(.settings(.phone(.pair)), zoom: .system)
+                },
+                accessibilityID: AID.noticeOutOfReach)
+            return Posted(toast: toast, stay: .untilWithdrawn)
+        }
         if reachability.isOutOfReach {
             guard toasts.outOfReachCards == 0 else { return nil }
             let notice = OutOfReachNotice.of(isOffline: reachability.isOffline)
@@ -76,6 +137,14 @@ private struct ConnectionToast: ViewModifier {
                 mark: notice.mark, title: notice.title, detail: notice.since(reachability.outOfReachSince),
                 more: more(notice), action: recoveryAction, accessibilityID: AID.noticeOutOfReach)
             return Posted(toast: toast, stay: .untilWithdrawn)
+        }
+        if isUpdateCompletedShown {
+            let caughtUp = cards.caughtUp
+            let detail = caughtUp.flatMap { $0.sent > 0 ? "\($0.sent) sent" : nil }
+            let toast = Toast(
+                mark: .tick, isDone: true, title: "Life is updated", detail: detail,
+                accessibilityID: AID.noticeBack)
+            return Posted(toast: toast, stay: .seconds(4))
         }
         return isBackShown ? Posted(toast: back, stay: .seconds(4)) : nil
     }

@@ -120,7 +120,6 @@ struct RootView: View {
             .computerUnlock, .finishAtComputer, .gallery:
             "settings"
         case .computerBackup: "backup"
-        case .computerUpdates: "updates"
         case .computerScreen: "computer_screen"
         case .pendant, .pendantSheet, .pendantLightGuide: "pendant_sync"
         case .pendantPair, .pendantReplace: "pendant_pair"
@@ -913,7 +912,9 @@ struct RootView: View {
                 case .offline:
                     (.info, "You’re offline", "Life will hear your pendant when you’re back.")
                 case .macNotAnswering:
-                    (.warning, "Your computer isn’t answering", "Life will hear your pendant once it’s back.")
+                    hostUpdates.isUpdatingComputer
+                        ? (.info, "Your computer is updating", "Life will hear your pendant once it’s back.")
+                        : (.warning, "Your computer isn’t answering", "Life will hear your pendant once it’s back.")
                 case .pendantDropped:
                     (.warning, "Pendant disconnected", "Life will hear your request once it syncs.")
                 case .liveLost:

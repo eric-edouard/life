@@ -39,6 +39,7 @@ struct ChatPagePresentation: Hashable {
 struct ChatPage: View {
     let presentation: ChatPagePresentation
     @Environment(LifeStore.self) private var life
+    @Environment(HostUpdates.self) private var hostUpdates
     @Environment(MessagingStore.self) private var messaging
     @Environment(PartyBook.self) private var parties
     @Environment(OutsideThreadDoor.self) private var door
@@ -187,7 +188,11 @@ struct ChatPage: View {
                 TextBubble(
                     text: row.last.preview, look: .of(row.source), isMine: row.last.fromMe)
             }
-            Text("This chat opens when your computer answers").font(.line).foregroundStyle(Palette.muted)
+            Text(
+                hostUpdates.isUpdatingComputer
+                    ? "This chat opens once your computer finishes updating"
+                    : "This chat opens when your computer answers"
+            ).font(.line).foregroundStyle(Palette.muted)
                 .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.xs)

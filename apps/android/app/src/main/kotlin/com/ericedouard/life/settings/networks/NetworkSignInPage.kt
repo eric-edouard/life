@@ -87,7 +87,11 @@ internal fun NetworkSignInContent(app: App, network: String, name: String) {
         val site = (phase as? NetworkSignIn.Phase.Site)?.takeIf { !it.isSending }?.step?.cookies
         if (phase is NetworkSignIn.Phase.Site && site != null) {
             Column(Modifier.fillMaxSize().padding(padding), Arrangement.spacedBy(8.dp)) {
-                if (isOutOfReach) Said("Your computer isn’t answering right now.", isProblem = true)
+                if (isOutOfReach) Said(
+                    if (app.hostUpdates.isUpdatingComputer) "Your computer is updating right now."
+                    else "Your computer isn’t answering right now.",
+                    isProblem = !app.hostUpdates.isUpdatingComputer,
+                )
                 Said(SiteSignInPolicy.passwordNote(name))
                 key(phase.step.stepId) {
                     NetworkSignInSiteView(

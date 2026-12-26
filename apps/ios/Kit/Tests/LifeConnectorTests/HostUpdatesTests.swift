@@ -489,3 +489,47 @@ func anUpdatesStepFollowsWhatTheComputerSaid(phase: String, stage: String?, step
     #expect(updates.isPuttingOff)
     #expect(!updates.canRecover)
 }
+
+@MainActor @Test func updatingComputerStateCancelAndOfferCleared() async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "phone-1", generation: 1)
+    let updates = HostUpdates(defaults: defaults)
+    var cleared = 0
+    updates.onOfferCleared = { cleared += 1 }
+
+    // Before first load, coordination resolves to checking (never flashes up-to-date).
+    #expect(UpdateCoordination.resolve(phone: nil, hostStatus: nil, hasComputerUpdate: false) == .checking)
+    #expect(!updates.hasLoaded)
+
+    let attemptId = UUID().uuidString.lowercased()
+    let waiting = try JSONDecoder().decode(
+        HostUpdate.self,
+        from: Data(
+            """
+            {"platform":"windows","phase":"waiting","current":"1.1.0","target":"1.2.0","attemptId":"\(attemptId)","reason":"nightly","stageAt":1700000000000,"startedAt":1699999900000,"capabilities":["check","cancel"]}
+            """.utf8))
+    let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+    _ = await updates.refresh(paired, at: t0) { _, _ in .status(waiting) }
+    #expect(updates.hasLoaded)
+    #expect(updates.deviceLabel == "computer")
+    #expect(updates.isUpdatingComputer(at: t0))
+    #expect(updates.canCancel)
+    #expect(cleared >= 1)
+
+    // Cancel sends { action: "cancel", attemptId } and clears attempt.
+    var sentCancel = false
+    await updates.choose(.cancel, status: waiting, for: paired) { _, decision in
+        if decision != nil { sentCancel = true }
+        return .received
+    }
+    #expect(sentCancel)
+
+    // 10-minute silence clears isUpdatingComputer so the fallback alarm/help can appear.
+    _ = await updates.refresh(paired, at: t0) { _, _ in throw URLError(.cannotConnectToHost) }
+    #expect(updates.isUpdatingComputer(at: t0.addingTimeInterval(200)))
+    #expect(updates.isSilentThreeMinutes(at: t0.addingTimeInterval(200)))
+    #expect(!updates.isUpdatingComputer(at: t0.addingTimeInterval(605)))
+    #expect(updates.isSilentTenMinutes(at: t0.addingTimeInterval(605)))
+}

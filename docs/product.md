@@ -271,6 +271,7 @@ even after Later. Confirm there or on the phone when offered. A queued check onl
 On his instruction of 20 Dec 2026, the paired phone shows a computer update in Settings. It reads the live offer, with the current and offered versions and release notes.
 It creates no request in memory. An eligible offer gives Update and Later. Later quiets the reminder and
 leaves the offer in Settings. Unsupported or unverified installs direct the owner to the computer.
+On his ruling of 26 Dec 2026 (Variant B), the main Life chat row for a new computer version also carries a 1-tap Update pill bound to the live offer, updating in place through download, wait, restart and completion alongside "See what's new" to the one Updates page (superseding the iPhone Updates sheet).
 The phone gets one notification per new version, never for a deferred one nor under Only what I ask (it is announced once he
 leaves that choice), and a tap opens Updates (an app older than
 this kind opens as it was). Updates draws the computer and the phone side by side, each with its version, how it stands

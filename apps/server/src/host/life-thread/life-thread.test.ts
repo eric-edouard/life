@@ -1314,3 +1314,34 @@ it("agent-page-skips-no-entry: a cut among older cards stays above the oldest en
   expect(page.nextEntries).toBeUndefined();
   expect(page.items).toHaveLength(200);
 });
+
+it("host-update-wire-field: exposes hostUpdate target on host_update entries while keeping markdown fallback", async () => {
+  db.run("delete from thread_entry");
+  const now = new Date(clock()).toISOString();
+  db.run(
+    "insert into thread_entry (ask_key, asked_at, words, answered_at, answer, refs, acts, reactions) values (?, ?, null, ?, ?, '[]', '[]', '[]')",
+    [
+      "host_update:1.2.0",
+      now,
+      now,
+      "Life 1.2.0 is ready for your computer. [See what's new](life://open?screen=settings/computer/updates)",
+    ]
+  );
+  const wire = z.object({
+    items: z.array(
+      z.object({
+        answer: z.string().nullable().optional(),
+        hostUpdate: z.object({ target: z.string() }).optional(),
+        kind: z.string(),
+      })
+    ),
+  });
+  const parsed = wire.parse(await readLifeConversation());
+  const item = parsed.items.find((i) => i.kind === "entry");
+  expect(item).toMatchObject({
+    answer:
+      "Life 1.2.0 is ready for your computer. [See what's new](life://open?screen=settings/computer/updates)",
+    hostUpdate: { target: "1.2.0" },
+    kind: "entry",
+  });
+});

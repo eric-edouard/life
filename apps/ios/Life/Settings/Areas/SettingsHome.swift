@@ -12,6 +12,7 @@ import SwiftUI
 /// in place of the title with the rest on a line under it, and marks the thing it is about.
 struct SettingsHome: View {
     @Environment(LifeStore.self) private var life
+    @Environment(HostUpdates.self) private var hostUpdates
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(ReadStore<IntegrationList>.self) private var integrationsRead
     @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
@@ -54,6 +55,12 @@ struct SettingsHome: View {
                     .transition(.opacity)
                 } else if let setup = needs.setup {
                     SettingsSetupCard(setup: setup).transition(.opacity)
+                }
+                if showUpdateCard {
+                    SettingsUpdateCard(updates: hostUpdates, life: life) {
+                        door.openSettings(.updates, zoom: .system)
+                    }
+                    .transition(.opacity)
                 }
                 FixRows(fixes: fixes)
                 things(view, marked: needs.marked)
@@ -103,6 +110,11 @@ struct SettingsHome: View {
             _ = await (settings, integrations, agents)
             forgetSolved()
         }
+    }
+
+    private var showUpdateCard: Bool {
+        hostUpdates.hasComputerUpdateAvailable || hostUpdates.isInProgress || hostUpdates.needsRecoveryAttention
+            || hostUpdates.needsPhoneUpdate
     }
 
     /// Nothing covers this screen, and the app is open: no page over it, no sheet but the one Settings may be itself.
@@ -277,7 +289,8 @@ extension SettingsNeeds {
     ) -> SettingsNeeds {
         let (view, integrations) = (life.settings.value, life.integrations.value)
         let alerts = SettingsAlert.inOrder(
-            isOutOfReach: life.isOutOfReach, isOffline: life.isOffline, view: view, integrations: integrations,
+            isOutOfReach: life.isOutOfReach && !life.hostUpdates.isUpdatingComputer,
+            isOffline: life.isOffline, view: view, integrations: integrations,
             isPendantFull: capture.isPendantFull, isLeftTyped: life.unlock.memory.isLeftTyped, now: .now)
         // Out of reach, its steps can't be finished nor known.
         let setup =

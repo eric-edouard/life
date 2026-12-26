@@ -73,7 +73,8 @@ internal fun settingsFacts(app: App): SettingsFacts {
     val thread = app.thread
     val facts = SettingsFacts.of(
         model.view, model.failure, model.integrations, model.integrationsFailure,
-        isOutOfReach = thread.outOfReachSince != null, isOffline = thread.outOfReachSince != null && thread.isOffline,
+        isOutOfReach = thread.outOfReachSince != null && !app.hostUpdates.isUpdatingComputer,
+        isOffline = thread.outOfReachSince != null && thread.isOffline,
         isPendantFull = isPendantFull(app), phone = mapOf(NotificationsStep.id to NotificationsStep.isDone(app)),
     )
     LaunchedEffect(facts) { app.store.settings.changeReminders { it.forgetSolved(facts::isSolved) } }

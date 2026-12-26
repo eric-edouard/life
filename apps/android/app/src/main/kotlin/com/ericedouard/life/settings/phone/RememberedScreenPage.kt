@@ -151,7 +151,10 @@ internal fun RememberedScreenContent(
     val today = model.today
     if (today == null) {
         if (model.isAway || isOff) {
-            Said("Your computer isn’t answering. This page fills in by itself when it’s back.")
+            Said(
+                if (app.hostUpdates.isUpdatingComputer) "Your computer is updating. This page fills in by itself when it’s back."
+                else "Your computer isn’t answering. This page fills in by itself when it’s back."
+            )
         } else {
             Said("One moment")
         }

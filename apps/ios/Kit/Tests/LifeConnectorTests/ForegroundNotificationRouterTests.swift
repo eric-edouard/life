@@ -187,13 +187,15 @@ private let baseTime = Date(timeIntervalSince1970: 1_760_000_000)
         pendant, context: .init(isPendantVisible: false), now: baseTime.addingTimeInterval(65))
     #expect(pendantAway.toast?.kind == .pendant)
 
-    // Host updates page in front suppresses hostUpdate toast.
+    // Host updates page in front or main thread (Variant B chat row) suppresses hostUpdate toast.
     let update = ForegroundNotificationRouter.Event(
         identifier: "host-update",
         title: "Update available",
         route: .hostUpdate
     )
     #expect(router.decide(update, context: .init(isHostUpdatesVisible: true), now: baseTime).toast == nil)
+    #expect(
+        router.decide(update, context: .init(isOnMainThread: true), now: baseTime.addingTimeInterval(65)).toast == nil)
 
     // Mac reach is owned by ConnectionToast.
     let macReach = ForegroundNotificationRouter.Event(

@@ -114,10 +114,7 @@ export function announceHostUpdateInThread(
   if (!update) {
     return false;
   }
-  const device = update.platform === "windows" ? "PC" : "Mac";
-  const action =
-    update.confirmOn === "phone" ? "to install it" : "to see how to install it";
-  const answer = `Life ${update.target} is ready for your ${device}. [Open Updates](life://open?screen=settings/computer/updates) ${action}.`;
+  const answer = `Life ${update.target} is ready for your computer. [See what's new](life://open?screen=settings/computer/updates)`;
   return writing(db, () =>
     insertHostUpdateNoticeEntry(db, {
       answer,

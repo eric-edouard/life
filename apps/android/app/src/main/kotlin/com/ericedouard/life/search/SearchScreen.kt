@@ -352,7 +352,10 @@ fun SearchScreen(
         }
 
         val notes = if (store.hasFailed) {
-            listOf("Your computer isn’t answering. This is what this phone holds.")
+            listOf(
+                if (app.hostUpdates.isUpdatingComputer) "Your computer is updating. This is what this phone holds."
+                else "Your computer isn’t answering. This is what this phone holds."
+            )
         } else {
             store.notices
         }

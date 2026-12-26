@@ -206,13 +206,13 @@ test("announceHostUpdateInThread posts once per newer version with a direct Upda
       {
         ask_key: "host_update:1.2.0",
         answer:
-          "Life 1.2.0 is ready for your Mac. [Open Updates](life://open?screen=settings/computer/updates) to install it.",
+          "Life 1.2.0 is ready for your computer. [See what's new](life://open?screen=settings/computer/updates)",
         words: null,
       },
       {
         ask_key: "host_update:1.3.0",
         answer:
-          "Life 1.3.0 is ready for your PC. [Open Updates](life://open?screen=settings/computer/updates) to see how to install it.",
+          "Life 1.3.0 is ready for your computer. [See what's new](life://open?screen=settings/computer/updates)",
         words: null,
       },
     ]);

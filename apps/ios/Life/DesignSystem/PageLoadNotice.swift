@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -12,10 +13,14 @@ struct PageLoadNotice: View {
     /// The connection toast floats under the header whenever Life is out of reach: the notice starts below it.
     var isUnderToast = false
     let retry: () -> Void
+    @Environment(HostUpdates.self) private var hostUpdates: HostUpdates?
 
     var body: some View {
+        let isUpdating = title == GlanceCopy.canTReachYourComputer && hostUpdates?.isUpdatingComputer == true
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            NoticeBlock(title: title, message: message)
+            NoticeBlock(
+                title: isUpdating ? "Your computer is updating" : title,
+                message: isUpdating ? "It’ll open once your computer is back." : message)
             Button(PhoneCopy.tryAgain, action: retry)
                 .buttonStyle(.pill(.quiet))
                 .disabled(isDisabled)
