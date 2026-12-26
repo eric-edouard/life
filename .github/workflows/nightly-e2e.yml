@@ -265,8 +265,9 @@ jobs:
   mac-recovery-e2e:
     name: macOS Recovery E2E
     needs: [preflight, apple-e2e]
-    if: always() && needs.preflight.outputs.clear == 'true' && (github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'apple')
+    if: "!cancelled() && needs.preflight.outputs.clear == 'true' && (github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'apple')"
     permissions:
+      actions: read
       contents: read
     uses: ./.github/workflows/mac-recovery.yml
 
