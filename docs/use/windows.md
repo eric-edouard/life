@@ -21,7 +21,7 @@ Click the **L** to see how Life is doing: its rows, with **Try again** under a f
 **Teach Life your voice…** so “Hey Life” answers you alone,
 **Move to another computer…** (once set up) to move Life via backup,
 **Restart Life** if Life stops responding,
-and **Quit Life**, after which messages stop arriving until Life is open again. While something needs you, the **L** carries a flag.
+and **Quit Life**, after which messages and voice stop until Life is open again. While something needs you, the **L** carries a flag.
 
 ## See what Life does
 

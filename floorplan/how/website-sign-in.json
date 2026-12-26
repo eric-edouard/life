@@ -75,9 +75,9 @@
       "code": ["apps/ios/Life/Items/SignInForm.swift", "apps/server/src/host/http/sign-in-routes.ts", "apps/server/src/host/site-sign-in/sign-in-by-his-word.ts"]
     },
     {
-      "id": "read", "label": "Read-only access", "runs": "computer",
-      "summary": "The agent can read the visible text, open pages of that address, or save a file of at most 10 MB.",
-      "details": "There is no tool to type, click or submit. The agent gets up to 40,000 characters of a page and its links to the same site, but never the content of a form field.\n\nEach use is checked again: the agent must be in a running turn on the assignment that asked, with full access, and the card must still be answered with the sign-in. The page is given as data, because a website can also contain instructions meant to mislead an agent.\n\nOpening a page is a normal visit. If a site changes something when a page is merely opened, Life cannot prevent that.",
+      "id": "read", "label": "Site access", "runs": "computer",
+      "summary": "By default the agent reads pages or saves a file up to 10 MB; clicking or typing needs an interactive card.",
+      "details": "On a standard read-only card there is no tool to type, click or submit. Only when the sign-in card explicitly requested and received interactive access can the agent perform bounded same-origin actions (click, non-password type, select, press). On every read the agent gets up to 40,000 characters of a page and its links to the same site, and never the content of a form field or password input.\n\nEach use is checked again: the agent must be in a running turn on the assignment that asked, with full access, and the card must still be answered with the sign-in. The page is given as data, because a website can also contain instructions meant to mislead an agent.\n\nOpening a page is a normal visit. If a site changes something when a page is merely opened, Life cannot prevent that.",
       "code": ["apps/server/src/agent-service/registered-agent-tools/signed-in-site-read.ts", "apps/server/src/agent-service/registered-agent-tools/outside-work-tools.ts", "apps/server/src/host/site-sign-in/signed-in-page.ts", "apps/server/src/host/site-sign-in/signed-in-site-call.ts"],
       "see": "agent-limits"
     },
