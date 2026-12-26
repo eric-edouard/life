@@ -1020,3 +1020,22 @@ insert into agent (id,name,brief,runtime,role,status,folder,created_at) values
   },
   SERVICE_RESTORE_TIMEOUT
 );
+
+test("same-day restore replaces an ephemeral state/log/YYYY-MM-DD.jsonl written by the restore process", async () => {
+  const logDir = join(LIFE_STATE_DIR, "log");
+  const logFile = join(logDir, "2026-12-26.jsonl");
+  await mkdir(logDir, { recursive: true });
+  await writeFile(logFile, '{"kind":"source.event"}\n');
+  try {
+    const dir = await exported();
+    const to = install();
+    const destLog = join(to.state, "log", "2026-12-26.jsonl");
+    await mkdir(dirname(destLog), { recursive: true });
+    await writeFile(destLog, '{"kind":"restore.started"}\n');
+
+    await restore(dir, to);
+    expect(await readFile(destLog, "utf-8")).toBe('{"kind":"source.event"}\n');
+  } finally {
+    await rm(logFile, { force: true });
+  }
+});

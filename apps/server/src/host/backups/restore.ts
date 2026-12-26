@@ -414,6 +414,12 @@ async function putState(m: Manifest, staged: string, state: string) {
     const from = join(staged, path);
     const to = join(state, path);
     if (existsSync(to)) {
+      if (path.startsWith("log/")) {
+        // The running restore process itself appends to today's UTC log (`state/log/YYYY-MM-DD.jsonl`);
+        // replace it with the exported log rather than aborting a same-day restore.
+        files.push({ from, to, sha256: f.sha256, isProject: false });
+        continue;
+      }
       const expected =
         path === service || path === settingsRel
           ? await sha256Of(from)
