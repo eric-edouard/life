@@ -11,6 +11,7 @@ import { localDate } from "../../memory/time/zone-store";
 import type { Window } from "../../memory/time/zone-time";
 import type { Evidence } from "../../memory/units/gather";
 import { prepareHistoricalZones } from "../../memory/units/gather";
+import { enabledSources } from "../../memory/units/sources";
 import { llmFor, readMemoryLoginStamp } from "../../models/llm";
 import {
   clearDirtyPhotoDaysIfUnchanged,
@@ -309,7 +310,10 @@ const MAX_DIRTY_PHOTO_WEEKS_PER_TURN = 4;
  */
 const isSatellitePhotosActive = (): boolean => {
   const s = settings();
-  return s.photos?.source === "satellite" && s.sources.includes("photos");
+  return (
+    s.photos?.source === "satellite" &&
+    enabledSources(undefined, s.sources).some((d) => d.photos !== undefined)
+  );
 };
 
 export async function reprocessDirtyPhotoDays(

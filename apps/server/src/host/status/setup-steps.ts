@@ -24,6 +24,7 @@ import {
 import { hostPlatform } from "../platform/host-platform";
 import { makeDisplayProbeCache } from "../settings/display-probes";
 import {
+  needsLocalFullDiskAccess,
   readAccess,
   readOpenedMacSteps,
   transcriptionStepStatus,
@@ -261,21 +262,6 @@ export function computerScreenStepOf({
   }
   return done(true);
 }
-
-const needsLocalFullDiskAccess = (current: Settings): boolean => {
-  const localFdaSources = new Set([
-    "imessage",
-    "mail",
-    "notes",
-    "phone",
-    "screen",
-  ]);
-  return current.sources.some(
-    (s) =>
-      localFdaSources.has(s) ||
-      (s === "photos" && current.photos?.source !== "satellite")
-  );
-};
 
 const readFacts = async (
   current: Settings,
