@@ -494,6 +494,32 @@ async function repackFromNupkg(version: string, fromNupkg: string) {
   );
   await rm(join(APP, "sq.version"), { force: true });
   await compileLifeExe(version);
+  await Promise.all([
+    process.platform === "win32"
+      ? copyFile(process.execPath, join(APP, "bun.exe"))
+      : Promise.resolve(),
+    copyFile(
+      join(
+        ROOT,
+        "apps",
+        "server",
+        "src",
+        "agent-service",
+        "runtimes",
+        "send-guard-bunfig.toml"
+      ),
+      join(
+        APP,
+        "resources",
+        "apps",
+        "server",
+        "src",
+        "agent-service",
+        "runtimes",
+        "send-guard-bunfig.toml"
+      )
+    ),
+  ]);
   const shape = writeRollbackShape(join(APP, "resources"));
   await packReleases(version, shape, true);
 }
