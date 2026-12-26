@@ -4,6 +4,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import * as choices from "../../agent-service-reads/agent-choices";
 import { clock, DAY } from "../../core/clock";
 import { rowsOf } from "../../core/jsonl";
+import { WINDOWS } from "../../core/platform";
 import { SECRETS, writeSecret } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import {
@@ -103,25 +104,25 @@ test("every control the panels draw has the wire's shape, and a switch is on or 
 });
 
 test("overview-source-choices: hidden, off and shown again each save both lists at once, and off keeps the hidden mark", async () => {
-  setSettings({ memory: null, sources: ["mail", "notes"] });
+  setSettings({ memory: null, sources: ["gmail", "notes"] });
   await expect(
-    chooseOnOverview("source:mail", "hidden", false)
+    chooseOnOverview("source:gmail", "hidden", false)
   ).rejects.toThrow("Are you sure");
   expect(readSettings().memory?.hiddenSources).toBeUndefined();
-  await chooseOnOverview("source:mail", "hidden", true);
-  expect(readSettings().memory?.hiddenSources).toEqual(["mail"]);
-  await chooseOnOverview("source:mail", "off", false);
+  await chooseOnOverview("source:gmail", "hidden", true);
+  expect(readSettings().memory?.hiddenSources).toEqual(["gmail"]);
+  await chooseOnOverview("source:gmail", "off", false);
   expect(readSettings()).toMatchObject({
-    memory: { hiddenSources: ["mail"] },
+    memory: { hiddenSources: ["gmail"] },
     sources: ["notes"],
   });
-  await chooseOnOverview("source:mail", "shown", true);
-  expect(readSettings().sources).toEqual(["notes", "mail"]);
+  await chooseOnOverview("source:gmail", "shown", true);
+  expect(readSettings().sources).toEqual(["notes", "gmail"]);
   expect(readSettings().memory?.hiddenSources ?? []).toEqual([]);
 });
 
 test("overview-source-choice-keeps-a-new-link: a network linked while another source is switched off stays on", async () => {
-  setSettings({ sources: ["mail", "notes"] });
+  setSettings({ sources: ["gmail", "notes"] });
   const network = NETWORKS.find((n) => n.name === "whatsapp");
   if (!network) {
     throw new Error("no made-up network");
@@ -148,14 +149,19 @@ test("overview-source-choice-keeps-a-new-link: a network linked while another so
         )
     )
   );
-  await chooseOnOverview("source:mail", "off", false);
+  await chooseOnOverview("source:gmail", "off", false);
   expect(readSettings().sources).toEqual(["notes", "whatsapp"]);
 });
 
 test("photos-source-from-window-sets-describe-photos: turning Photos on here starts its describing too", async () => {
-  setSettings({ describePhotos: null, sources: ["mail"] });
-  await chooseOnOverview("source:photos", "shown", true);
-  expect(readSettings().describePhotos?.from).toMatch(/^\d{4}-\d\d-\d\d$/u);
+  setSettings({ describePhotos: null, sources: ["gmail"] });
+  const outcome = await chooseOnOverview("source:photos", "shown", true).then(
+    () => readSettings().describePhotos?.from ?? "",
+    (error: unknown) => (error instanceof Error ? error.message : String(error))
+  );
+  expect(outcome).toMatch(
+    WINDOWS ? /This can’t be changed on this computer\./u : /^\d{4}-\d\d-\d\d$/u
+  );
 });
 
 test("overview-choice-same-writes-nothing: what is already so logs no change", async () => {
@@ -172,7 +178,7 @@ test("a control or choice that isn't offered is refused and saves nothing", asyn
   for (const [control, choice] of [
     ["engine", "claude"],
     ["source:git-of-nobody", "off"],
-    ["source:mail", "sideways"],
+    ["source:gmail", "sideways"],
     ["limit", "7"],
     ["app:nobody", "disconnect"],
   ] as const) {
