@@ -61,7 +61,9 @@ import XCTest
 @MainActor final class SL1BrokenSetupLineTests: FlowTest {
     func testTheLineShowsAndIsThereAtTheNextLaunch() {
         launch("OP1Broken")
-        appears(app.buttons["2 things need you"], "the line")
+        let pill = app.buttons["2 things need you"]
+        appears(pill, "the line")
+        XCTAssertEqual(pill.frame.midX, app.frame.midX, accuracy: 1, "Setup shares the centered toast stack")
         launch("OP1Broken", reset: false)
         appears(app.buttons["2 things need you"], "the line, from the kept read")
         tap(AID.setupLine)

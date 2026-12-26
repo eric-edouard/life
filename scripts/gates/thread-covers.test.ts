@@ -18,7 +18,7 @@ const LAYERS =
   /\.(overlay|overlayPreferenceValue|safeAreaInset|safeAreaBar)\s*[({]/;
 const TAB_VIEW = /\bTabView\b/;
 const NOTICES = /\bNotices\(\)/;
-const TOAST_HOST = /\bToastHost\(\)/;
+const TOAST_HOST = /\bToastHost\(/;
 const TOAST_VIEW = /\bToastView\(/;
 /** A line that only closes, continues or binds: no child of the block. */
 const NOT_A_CHILD = /^[}.]|^let /;
@@ -188,12 +188,11 @@ test("the views holding the thread layer only its fixed frame", () => {
       .map((line) => `${file}: ${line.trim()}`)
   );
   // The compact tabs (drawn once, in each tab's kept room), the toasts (the owner's exception, 17 Dec 2026),
-  // the thread's Liquid Glass top bar and the ask field (on each pushed page, then on the thread).
+  // and the ask field (on each pushed page, then on the thread).
   // ConnectionToast wraps the tabs to post its toast and draws none of its own.
   expect(layered).toEqual([
     "Root/RootView.swift: .overlay(alignment: .bottom) { CompactTabs() }",
-    "Root/RootView.swift: .overlay(alignment: .top) { ToastHost() }",
-    "Root/RootView.swift: .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { topControls }",
+    "Root/RootView.swift: .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine) }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page) }",
   ]);

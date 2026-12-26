@@ -4,8 +4,7 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Observes broken setup state on `lifeStack` even when no top `safeAreaBar` is mounted, so the 2-second `.fixed`
-/// confirmation still runs without keeping a zero-height top bar that cancels the native `.soft` scroll edge blur.
+/// Keep observing while the fix is open, even though only the thread shows the pill.
 struct SetupLineObserver: ViewModifier {
     private static let fixedNoticeDuration: Duration = .seconds(2)
 
@@ -54,7 +53,7 @@ struct SetupLineObserver: ViewModifier {
     }
 }
 
-/// Broken setup, said in one line beside the Pendant and Settings until it works again; a tap opens the fix (the owner,
+/// Broken setup, said in one line under the header until it works again; a tap opens the fix (the owner,
 /// 23 Dec 2026). Life out of reach says so itself (`ConnectionToast`), and nothing else is known then.
 struct SetupLineView: View {
     let shown: SetupLine
