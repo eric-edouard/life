@@ -7887,11 +7887,7 @@
           },
           {
             "path": "parts.*.keep",
-            "includes": "1"
-          },
-          {
-            "path": "parts.*.keep",
-            "excludes": "[02-9]|11|1,"
+            "equals": "1"
           },
           {
             "path": "parts.*.markdown",

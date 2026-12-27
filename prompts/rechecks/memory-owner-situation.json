@@ -1,5 +1,5 @@
 {
-  "codeSha256": "9bcc2335dd0ce272b25e3e6af9d3a8fc01f48c1235081fba46bb1b07a3a7b4a9",
+  "codeSha256": "230ba1d16bb696f0691f3dbe337745a684d3a1e566d137d74d2923094b4627eb",
   "engine": "openrouter",
   "file": "memory-owner-situation.v2.md",
   "mode": "live",
@@ -8,20 +8,20 @@
     {
       "id": "owner-moved-and-new-obligation",
       "inputSha256": "fd7a1708dad1a9e386a037ccd05a984eca982b32b62c9284a0c11337acca4985",
-      "outputSha256": "f8f0ba633c6f28f59ab7d547d7ab087ea920c511e99272b8936a6e6c53ae6732",
+      "outputSha256": "93f45bff89bb1c0e718bcf0f2bf9ceb66197bc39e512311eba56d908c01d3548",
       "passed": true,
       "systemSha256": "46c7cbe6bd4040134e0f276966b771b7fa5af1f3c4caac862be93d513bd283fe"
     },
     {
       "id": "owner-settled-payment",
       "inputSha256": "15ee26a4f6fa5f749aef7f0f6b8751ccef81ae23bd9dae2d733ef212bc99c5b5",
-      "outputSha256": "4d644dce39eca58a887bf538e9131fdef224296b82fa8e8f3ea6bf31eddc6ec0",
+      "outputSha256": "3bcffd8d5c07f0d861589d278535b01f8b3b78f0357ebea700f3fcc6ec22dcb7",
       "passed": true,
       "systemSha256": "46c7cbe6bd4040134e0f276966b771b7fa5af1f3c4caac862be93d513bd283fe"
     }
   ],
   "outputs": "prompts/rechecks/memory-owner-situation.calls.json",
-  "outputsSha256": "cbef39c01d9f4727e5f76c4c3f6f3f240ea1e85140e966153493580f5b5290f8",
+  "outputsSha256": "4001af3a56fc3997a2697e39b138b0535afd9ea6e59c4ec81613735f6d34d986",
   "promptSha256": "fd408fddb9b69bb25303ed0301ab03da5370a75a56c5624dbc3b8b372a3da1c0",
   "realCalls": 2,
   "routes": ["openrouter:DeepInfra"]
