@@ -30,30 +30,19 @@ import {
 } from "./chat-marks";
 
 export {
-  affectedMatterIdsOf,
   type CanonOf,
-  foldChatKey,
-  foldChatRef,
-  foldStoredChatRef,
   hasAnyHidden,
   type HiddenSubjects,
   type HiddenVisibilityNow,
-  hiddenStampOf,
   hiddenSubjectsOf,
   isChatHidden,
   isGroupSenderHidden,
   isMatterHidden,
-  isMatterIdHiddenOf,
   isPersonHidden,
   isRefHidden,
   isRequestHidden,
-  isStoredMatterLinkedToHidden,
-  type MatterLinkContext,
-  type MatterVisibilityTarget,
   NO_HIDDEN,
-  personOfChatKey,
   readHiddenSubjectsNow,
-  type RequestVisibilityResolvers,
   type RequestVisibilityTarget,
 } from "../../memory/reads/hidden-visibility";
 

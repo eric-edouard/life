@@ -4,10 +4,7 @@
 import { isMeasuredCopy } from "../core/clock";
 import { isOwnLife } from "../core/platform";
 
-export {
-  fetchMockCompletion,
-  type MockCompletionResult,
-} from "./providers/mock-completion";
+export { fetchMockCompletion } from "./providers/mock-completion";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 

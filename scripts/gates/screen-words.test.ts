@@ -38,7 +38,7 @@ test("screen-words-gate: only the helper's process writes them and only the read
 });
 
 test("screen-words-gate: the read door opens for his search, his fetch and his deletion alone", () => {
-  // `search.ts` re-exports `openScreenWords` and `screenWordsFound` for `memory`'s public surface without calling them.
+  // `search.ts` re-exports `openScreenWords` for `memory`'s public surface without calling it.
   expect(naming(/screen-words-read"/)).toEqual([
     "memory/deletion-targets.ts",
     "memory/search/search.ts",
@@ -50,7 +50,6 @@ test("screen-words-gate: the read door opens for his search, his fetch and his d
   ]);
   expect(naming(/\bscreenWordsFound\b/)).toEqual([
     "memory/search/screen-words-read.ts",
-    "memory/search/search.ts",
   ]);
   expect(naming(/\bscreenWordsFoundWithMeaning\b/)).toEqual([
     "host/search/search-worker.ts",
@@ -85,7 +84,6 @@ test("screen-words-gate: the read door opens for his search, his fetch and his d
   ).toEqual([
     "openScreenWords",
     "readScreenWordsDaySummary",
-    "screenWordsFound",
     "screenWordsFoundWithMeaning",
     "searchScreenWordsForPhone",
   ]);
