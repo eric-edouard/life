@@ -189,6 +189,7 @@ internal fun ItemsBlock(app: App, refs: List<String>) {
                             laterEffect = later,
                             onDismiss = null,
                             isSoloOpen = isSoloOpen,
+                            isSentOnRecord = card.closed?.sent != null,
                         )
                     } else {
                         CardRow(

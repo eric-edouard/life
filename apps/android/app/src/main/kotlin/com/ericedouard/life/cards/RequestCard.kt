@@ -28,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +71,7 @@ import com.ericedouard.life.answers.isHandOver
 import com.ericedouard.life.answers.isPayment
 import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.isRecipientGuessed
+import com.ericedouard.life.answers.isSend
 import com.ericedouard.life.answers.isSentInPart
 import com.ericedouard.life.answers.laterEffect
 import com.ericedouard.life.answers.line
@@ -137,6 +137,8 @@ fun RequestCard(
     framed: Boolean = true,
     showDeadlineLine: Boolean = true,
     showOwnWordsField: Boolean = true,
+    /** Life's record says it went, while this card gives way to its row. */
+    isSentOnRecord: Boolean = false,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -187,10 +189,7 @@ fun RequestCard(
         Modifier.fillMaxWidth()
     }
     // A sent card says so until its row takes its place: the read that closes it forgets this phone's own run.
-    val landed = doneTickLabel(state, given, card)
-    var sentTick by remember(ask.ref, card?.cardVersion) { mutableStateOf<String?>(null) }
-    if (landed != null && given != null && card?.isSend(given) == true) SideEffect { sentTick = landed }
-    val doneTick = landed ?: sentTick
+    val doneTick = doneTickLabel(state, given, card) ?: "✓ Sent".takeIf { isSentOnRecord }
     val isHeld = doneTick != null || holdsStill(state, given, card)
     Column(
         Modifier.holdsHeight(isHeld).then(containerModifier),
@@ -630,7 +629,7 @@ fun RequestCard(
                     onValueChange = { ownWords = it },
                     enabled = !isRunning,
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text(if (isSaidInField) runningLabel(isSend = given?.let(card::isSend) == true) else card.ownWordsTitle) },
+                    placeholder = { Text(if (isSaidInField) runningLabel(isSend = given?.let { card.isSend(it) } == true) else card.ownWordsTitle) },
                     singleLine = false,
                     maxLines = 4,
                 )

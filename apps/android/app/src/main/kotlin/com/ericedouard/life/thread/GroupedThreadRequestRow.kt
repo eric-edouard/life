@@ -159,6 +159,7 @@ internal fun GroupedThreadRequestRow(
     laterEffect: String?,
     onDismiss: (() -> Unit)?,
     isSoloOpen: Boolean = false,
+    isSentOnRecord: Boolean = false,
 ) {
     val card = ask.card ?: return
     val context = LocalContext.current
@@ -337,6 +338,7 @@ internal fun GroupedThreadRequestRow(
                     onLocalActivityChanged = { active -> hasLocalState = active },
                     showHeader = !showsCompactHeader,
                     framed = !showsCompactHeader,
+                    isSentOnRecord = isSentOnRecord,
                 )
                 if (onDismiss != null && !showsCompactHeader && !isBusy) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

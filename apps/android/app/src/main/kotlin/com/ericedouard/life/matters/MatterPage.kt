@@ -408,6 +408,7 @@ private fun NeedsYouSection(app: App, matter: Matter, zone: java.time.ZoneId) {
                                 day = day,
                                 hasDays = hasDays,
                                 isBusy = isBusy,
+                                isSentOnRecord = resolved?.closed?.sent != null,
                             )
                         }
                     } else {
@@ -493,6 +494,7 @@ private fun MatterInlineRequestRow(
     day: RowDay?,
     hasDays: Boolean,
     isBusy: Boolean,
+    isSentOnRecord: Boolean,
 ) {
     val card = ask.card ?: return
     val brand = Brand.current
@@ -577,6 +579,7 @@ private fun MatterInlineRequestRow(
                     onLocalActivityChanged = { active -> hasCardLocalState = active },
                     showHeader = showHeader, framed = false,
                     showDeadlineLine = day == null, showOwnWordsField = needsTypedOption,
+                    isSentOnRecord = isSentOnRecord,
                 )
                 if (rowState.isFullContentExpanded && (isHeld || (!isBusy && !hasCardLocalState))) {
                     // Out of sight while his answer runs, its room kept.

@@ -480,6 +480,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                                         laterEffect = later,
                                         onDismiss = onDismiss,
                                         isSoloOpen = plan.isSoloOpen,
+                                        isSentOnRecord = card.closed?.sent != null,
                                     )
                                 } else {
                                     CardRow(
