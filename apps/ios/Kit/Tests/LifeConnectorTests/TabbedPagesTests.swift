@@ -458,3 +458,26 @@ enum FakePage: TabbedPage {
     #expect(pages.isTopLayer(nil, in: .life))
     #expect(pages.hasLifeComposer)
 }
+
+@MainActor @Test(arguments: [false, true])
+func onlyTheSelectedRootCanStandBesideItsLastPage(besideRoot: Bool) {
+    let pages = TabbedPages<FakePage>()
+    func visible(_ page: UUID?) -> Bool { pages.isTopLayer(page, in: .life, besideRoot: besideRoot) }
+    #expect(visible(nil))
+    pages.open(.matter)
+    let first = pages.lifePath[0].id
+    pages.open(.file)
+    let last = pages.lifePath[1].id
+    #expect(visible(nil) == besideRoot)
+    #expect(!visible(first))
+    #expect(visible(last))
+    pages.open(.settings)
+    #expect(!visible(nil))
+    #expect(!visible(last))
+    pages.closeModal(from: 0)
+    #expect(visible(nil) == besideRoot)
+    pages.open(.chat)
+    #expect(!visible(nil))
+    #expect(!visible(last))
+    #expect(pages.isTopLayer(nil, in: .messaging, besideRoot: besideRoot) == besideRoot)
+}

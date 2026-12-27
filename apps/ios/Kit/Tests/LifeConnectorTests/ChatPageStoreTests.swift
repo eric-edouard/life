@@ -65,7 +65,7 @@ private func pageText(
     life.paged = { _ in try pageText([1, 2, 3], readMine: 1) }
     life.marksChanged = { _ in try wireText("life/change_local_chat_state.json") }
     let store = quietMessaging(life)
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     let page = store.page(.chat(ben))
     await page.open()
     page.noteShown(msg(2), true)
@@ -198,7 +198,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
         ask.around == nil ? newest.withLock { $0 } : try wireText("life/read_messaging_chat_page_around.json")
     }
     let store = quietMessaging(life, clock: clock)
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     await store.list.refresh()
     let row = try #require(store.list.rows.first)
     #expect(store.list.unread(of: row) == 2)
@@ -239,14 +239,14 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(life.markChanges.withLock { $0.count } == 2)
 
     // A burst while Life is selected marks nothing; coming back to Messaging reads it.
-    store.follow(isActive: true, tab: .life)
+    store.follow(.active, tab: .life)
     newest.withLock { $0 = try! pageText(Array(1...7), fromMe: [1]) }
     await store.apply(try fact(#""message""#))
     await showsNewest(page)
     #expect(page.messages.last?.id == msg(7))
     await settle()
     #expect(life.markChanges.withLock { $0.count } == 2)
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     try await until { life.markChanges.withLock { $0.count } == 3 }
     #expect(life.markChanges.withLock { $0.last?.scope } == .chats([.init(ben, readInLifeThrough: msg(7))]))
 
@@ -267,7 +267,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     life.marksChanged = { _ in try wireText("life/change_local_chat_state.json") }
     let clock = FakeClock()
     let store = quietMessaging(life, clock: clock)
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     let page = store.page(.chat(ben))
     await page.open()
     await page.shows(msg(3), true)
@@ -305,7 +305,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
         }
     }
     let store = quietMessaging(life)
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     let page = store.page(.chat(ben))
     await page.open()
     await showsNewest(page)
@@ -345,7 +345,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let store = messaging(life)
     var isOut = true
     store.isOutOfReach = { isOut }
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     let page = store.page(.chat(ben))
     await page.open()
     await showsNewest(page)
@@ -367,7 +367,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
         return try pageText([1, 2])
     }
     let store = messaging(life)
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     let page = store.page(.chat(ben))
     await page.open()
     #expect(page.read.isUnreachable)
@@ -382,7 +382,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let life = FakeLife()
     life.paged = { _ in try wireText("life/read_messaging_chat_page_person.json") }
     let store = quietMessaging(life)
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     let page = store.page(.person("person:ben"))
     await page.open()
     #expect(page.chats == [telegram, ben])
@@ -421,7 +421,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let life = FakeLife()
     life.paged = { _ in try pageText([1, 2]) }
     let store = quietMessaging(life)
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     await store.list.refresh()
     let row = try #require(store.list.rows.first)
     let chatPage = store.page(.chat(ben))
@@ -451,7 +451,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
         }
     }
     let store = quietMessaging(life)
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     let chatPage = store.page(.chat(ben))
     await chatPage.open()
     await showsNewest(chatPage)
@@ -599,7 +599,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     life.paged = { _ in try pageText([1, 2, 3]) }
     life.marksChanged = { _ in try wireText("life/change_local_chat_state.json") }
     let store = quietMessaging(life)
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     await store.list.refresh()
     let row = try #require(store.list.rows.first)
     let page = store.page(.chat(ben))
@@ -952,7 +952,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     }
     life.marksChanged = { _ in try wireText("life/change_local_chat_state.json") }
     let store = quietMessaging(life)
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     let page = store.page(.chat(ben))
     await page.open()
     page.close()
@@ -1086,7 +1086,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
 @Test @MainActor func onlyWhatLandsUnderHisEyesArrives() async throws {
     let life = FakeLife()
     let store = quietMessaging(life)
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     let page = store.page(.chat(ben))
     var text = try pageText([1, 2])
     life.paged = { [text] _ in text }
@@ -1113,7 +1113,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
 @Test @MainActor func aReactionToHisMessageIsFeltOrWaits() async throws {
     let life = FakeLife()
     let store = quietMessaging(life)
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     let page = store.page(.chat(ben))
     func reads(_ reactions: [Int: (key: String, mine: Bool)]) throws {
         let text = try pageText([1, 2, 3], fromMe: [1, 3]) { n, m in
@@ -1220,4 +1220,26 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     life.paged = { ask in ask.around == nil ? try pageText([1, 2, 3]) : try pageText([]) }
     await page.open(around: msg(9), isJump: true)
     #expect(page.messages.map(\.id) == [msg(1), msg(2), msg(3)])
+}
+
+@Test @MainActor func unfocusedChatKeepsPollingWithoutReadingThroughTheNewest() async throws {
+    let life = FakeLife()
+    let polls = Held<String>()
+    life.polled = { try await polls.wait() }
+    life.paged = { _ in try pageText([1, 2, 3], readMine: 1) }
+    life.marksChanged = { _ in try wireText("life/change_local_chat_state.json") }
+    let store = messaging(life)
+    defer { store.follow(.offScreen, tab: .messaging) }
+    store.follow(.active, tab: .messaging)
+    try await until { polls.waiting == 1 }
+    store.follow(.visibleInactive, tab: .messaging)
+    let page = store.page(.chat(ben))
+    await page.open()
+    await showsNewest(page)
+    polls.give(.success(quietPoll))
+    try await until { polls.calls == 2 && polls.waiting == 1 }
+    #expect(life.polls.withLock { $0.last?.cursor } == "c1")
+    #expect(life.markChanges.withLock { $0 }.isEmpty)
+    store.follow(.active, tab: .messaging)
+    try await until { life.markChanges.withLock { $0.count } == 1 }
 }

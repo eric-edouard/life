@@ -39,7 +39,12 @@ export function extraDesignDecisionChecksOf({
       );
       const door = app("Root/OutsideThread");
       expect(door).toContain("struct OverlayPage");
-      expect(door).not.toContain("zoomOverlayStage");
+      expect(door).toContain(
+        "RoutePageContent.view(for: page.what, life: life)"
+      );
+      const content = app("Root/RoutePageContent");
+      expect(content).toContain("switch route {");
+      expect(door + content).not.toContain("zoomOverlayStage");
     },
     "phone-setup-day": () => {
       const flow = app("Onboarding/OnboardingFlowView");

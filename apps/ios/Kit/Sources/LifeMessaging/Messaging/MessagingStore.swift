@@ -77,7 +77,7 @@ public final class MessagingStore {
     @ObservationIgnored private var prefetch: Task<Void, Never>?
     @ObservationIgnored private var badge: Task<Void, Never>?
     @ObservationIgnored private var cursor: String?
-    @ObservationIgnored private var front: (isActive: Bool, tab: AppTab) = (false, .life)
+    @ObservationIgnored private var front: (visibility: LiveReadVisibility, tab: AppTab) = (.offScreen, .life)
 
     static let pollWait: Duration = .milliseconds(50_000)
     static let pollRetry: Duration = .seconds(5)
@@ -200,7 +200,7 @@ public final class MessagingStore {
         if let page = pages[target] { return page }
         let page = ChatPageStore(
             target: target, list: list, archived: archived, api: api, reads: reads, calendar: calendar, sleep: sleep
-        ) { [weak self] in self?.front.isActive == true && self?.front.tab == .messaging }
+        ) { [weak self] in self?.front.visibility == .active && self?.front.tab == .messaging }
         page.reconcileSends = { [weak self] in self?.chatSends[target]?.shown(messages: $0) }
         page.isRising = { [weak self] in self?.chatSends[target]?.standsIn(for: $0) == true }
         pages[target] = page
@@ -441,22 +441,22 @@ public final class MessagingStore {
         }
     }
 
-    /// In front, poll on Messaging or refresh the badge on Life. Stop both in the background.
-    public func follow(isActive: Bool, tab: AppTab) {
-        front = (isActive, tab)
-        if !isActive {
+    /// On screen, poll on Messaging or refresh the badge on Life. Stop both in the background.
+    public func follow(_ visibility: LiveReadVisibility, tab: AppTab) {
+        front = (visibility, tab)
+        if !visibility.isOnScreen {
             prefetch?.cancel(); prefetch = nil
             event("background.budget", BackgroundBudgetMeter(.messaging).fields)
         }
-        let polls = isActive && tab == .messaging
-        let badges = isActive && tab != .messaging
+        let polls = visibility.isOnScreen && tab == .messaging
+        let badges = visibility.isOnScreen && tab != .messaging
         if !polls {
             poll?.cancel()
             poll = nil
         } else if poll == nil {
             poll = Task { [weak self] in await self?.pollWhileInFront() }
         }
-        if polls { Task { await advancePages() } }  // back in Messaging: read on open where the newest is on screen
+        if polls, visibility == .active { Task { await advancePages() } }  // back in Messaging: read on open where the newest is on screen
         if !badges {
             badge?.cancel()
             badge = nil
@@ -485,7 +485,7 @@ public final class MessagingStore {
 
     /// A card's push came: refresh the list so badges and draft indicators update inline.
     public func cardPushed() async {
-        guard front.isActive else { return }
+        guard front.visibility == .active else { return }
         await list.refresh(isAfterChange: true)
     }
 
@@ -548,7 +548,7 @@ public final class MessagingStore {
         filtered = [:]
         recentChats = []
         chatSends = [:]
-        follow(isActive: front.isActive, tab: front.tab)
+        follow(front.visibility, tab: front.tab)
     }
 
     // MARK: Loops
