@@ -35,6 +35,7 @@ import {
   VOICE_SUPPORT_DIR,
 } from "./ota-signing";
 import type { MakingStep, PastNotes } from "./ota-view";
+import type { PhoneArchive } from "./phone-archive";
 import { archivePhone, inTreeAt } from "./phone-archive";
 import {
   archivePhoneAway,
@@ -44,6 +45,7 @@ import {
   declaredEntitlements,
   ghIn,
   NoPhoneArchive,
+  signAdHoc,
   verifyExportedEntitlements,
 } from "./phone-ci-archive";
 
@@ -567,6 +569,27 @@ const earlierNotesOf = (served: OtaBuild | undefined): PastNotes[] =>
         ...(served.earlier ?? []),
       ].slice(0, KEPT_NOTES);
 
+/** Archives locally unsigned and applies the declared ad hoc signature so `exportArchive` needs only Ad Hoc profiles. */
+const archiveLocalPhone = async (
+  archive: PhoneArchive,
+  declared: Map<string, string>,
+  steps: {
+    archivePhone?: typeof archivePhone;
+    onStep: (step: "mac" | "sign") => Promise<unknown>;
+    signAdHoc?: typeof signAdHoc;
+  }
+): Promise<void> => {
+  await steps.onStep("mac");
+  await (steps.archivePhone ?? archivePhone)(archive);
+  await steps.onStep("sign");
+  await timedStep("ad hoc signature", () =>
+    (steps.signAdHoc ?? signAdHoc)(
+      join(archive.archivePath, "Products/Applications/Life.app"),
+      declared
+    )
+  );
+};
+
 async function main() {
   const baseBundleId: string = project.settings.base.PHONE_BUNDLE_ID;
   const opts = parseCliArgs(process.argv.slice(2));
@@ -632,16 +655,18 @@ async function main() {
   });
   const archiveLocally = async (ios: string = IOS): Promise<string> => {
     const localBuild = buildNumber();
-    await onStep("mac");
-    await archivePhone({
-      archivePath,
-      build: localBuild,
-      configuration: opts.configuration,
-      derived,
-      ios,
-      isSigned: true,
-      packages: spmCache,
-    });
+    await archiveLocalPhone(
+      {
+        archivePath,
+        build: localBuild,
+        configuration: opts.configuration,
+        derived,
+        ios,
+        packages: spmCache,
+      },
+      declared,
+      { onStep }
+    );
     return localBuild;
   };
   // GitHub's fallback compiles the pinned commit in its own tree: the live checkout can move under Xcode mid-build.
@@ -836,4 +861,4 @@ if (import.meta.main) {
   await main();
 }
 
-export { earlierNotesOf, publishOtaFeed };
+export { archiveLocalPhone, earlierNotesOf, publishOtaFeed };
