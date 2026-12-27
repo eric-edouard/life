@@ -17,6 +17,7 @@ import { matterIdOf } from "../../records/matter-event";
 import { Observation } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
 import { Unit } from "../../records/unit";
+import { openGmail } from "../../sources/archive/archive-store";
 import { buildIndex } from "../../test-data/build-index";
 import { madeBy } from "../../test-data/record-fixtures";
 import { writePassages } from "../../test-data/write-passages";
@@ -1407,3 +1408,73 @@ test("a lesson resting on more than twenty refs is kept whole", async () => {
   expect(result.learned).toBe(1);
   expect(readLearnedSkills()[0]?.refs).toHaveLength(26);
 });
+
+test.each(["gmail", "mail"] as const)(
+  "a sent %s draft teaches only once its message can be told, and deleting that message takes the lesson",
+  async (channel) => {
+    const first = "dec_d10000000001";
+    const second = "dec_d10000000002";
+    const draft = {
+      channel,
+      from: "me@example.com",
+      subject: "Lunch",
+      to: "sam@example.com",
+    };
+    const mailAskOf = (id: string, at: string, text: string) => {
+      const ask = draftAskOf(id, at, text);
+      return { ...ask, draft: { ...draft, text } };
+    };
+    const [answered, sent] = sentLinesOf(second, "2026-12-23T10:02:00.000Z");
+    appendCardLines([
+      mailAskOf(first, "2026-12-23T10:00:00.000Z", "Dear Sam, lunch?"),
+      {
+        ...mailAskOf(second, "2026-12-23T10:01:00.000Z", "Lunch?"),
+        revises: first,
+      },
+      answered,
+      { ...sent, eventId: `gmail:api-${channel}` },
+    ]);
+    // Its copy is not in yet: deleting the message could not reach a lesson.
+    expect((await learnOnce(NOW)).seen).toBeUndefined();
+
+    const db = openGmail();
+    db.run(
+      `insert into messages (id, eventId, chat, account, fromMe, at, type, text, deleted, seenAt)
+       values (?1, ?2, 'thread-1', 'me@example.com', 1, ?3, 'mail', 'Lunch?', 0, ?3)`,
+      [`${channel}@example.com`, `api-${channel}`, "2026-12-23T10:02:01.000Z"]
+    );
+    db.close();
+    rmSync(LEARNED_SKILLS_STATE, { force: true });
+    const { result } = await learnOnce(NOW, {
+      ...NOTHING,
+      learn: [
+        {
+          description: "Short mails to Sam.",
+          reason: "The owner cut the greeting.",
+          refs: [second],
+          text: "Skip the greeting.",
+        },
+      ],
+    });
+    expect(result.learned).toBe(1);
+    const message = `msg:gmail|gmail:thread-1/${channel}@example.com`;
+    expect(readLearnedSkillsCatalog()[0]?.refs).toContain(message);
+
+    appendJsonl(CORRECTIONS, Correction, [
+      Correction.parse({
+        at: "2026-12-24T06:00:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: [message],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      }),
+    ]);
+    expect(readLearnedSkillsCatalog()).toEqual([]);
+    rmSync(LEARNED_SKILLS_STATE, { force: true });
+    expect((await learnOnce(NOW)).seen).toBeUndefined();
+  }
+);

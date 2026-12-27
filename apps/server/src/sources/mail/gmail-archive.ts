@@ -449,6 +449,25 @@ export function readGmail(
   );
 }
 
+/** The id `readGmail` gives the message whose send returned `gmail:<API id>` (its `sendId`); `id` as it is when the copy doesn't hold it. */
+export function readGmailIdOfSent(id: string, archive = ARCHIVE): string {
+  const eventId = id.slice("gmail:".length);
+  if (!(id.startsWith("gmail:") && existsSync(archiveDb("gmail", archive)))) {
+    return id;
+  }
+  const db = openArchiveReadOnly("gmail", archive);
+  try {
+    const row = db
+      .query<{ chat: string; id: string }, [string, string]>(
+        "select chat, id from messages where eventId in (?, ?) limit 1"
+      )
+      .get(eventId, `export:${eventId}`);
+    return row ? `gmail:${row.chat}/${row.id}` : id;
+  } finally {
+    db.close();
+  }
+}
+
 /** Require Gmail's SENT evidence. Older copies stored zero even for an owner's From address. */
 export function readGmailSentTo(
   addresses: readonly string[],

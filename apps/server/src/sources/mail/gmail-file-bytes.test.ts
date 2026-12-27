@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { readGmailFileBytes } from "./gmail-archive";
+import { readGmailFileBytes, readGmailIdOfSent } from "./gmail-archive";
 import { gmailCopier } from "./gmail-copy";
 
 const ME = "me@example.com";
@@ -91,4 +91,7 @@ test("a Gmail file's bytes come from its message's raw copy, read as the account
   // A message the archive never copied is asked of no one.
   expect(await read("gmail:nowhere#1")).toBeUndefined();
   expect(g.calls.length).toBe(before + 1);
+  // A send's receipt names the message by Gmail's own id: its copy gives the id memory reads it under.
+  expect(readGmailIdOfSent("gmail:g3", archive)).toBe("gmail:th-g3/g3@x");
+  expect(readGmailIdOfSent("gmail:nowhere", archive)).toBe("gmail:nowhere");
 });

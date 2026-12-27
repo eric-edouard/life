@@ -35,6 +35,7 @@ import {
 import type { ProjectedLearnedSkill } from "../reads/learned-skills";
 import {
   canonicalSkillRefOf,
+  readSentRefsOf,
   resolveSkillEvidenceBatch,
 } from "../reads/learned-skills";
 import { readySources, tables } from "../units/sources";
@@ -413,7 +414,7 @@ function collectCardFeedback(
   const folded = readCardsWithEarlier(cardIds);
   const candidates = cardIds.flatMap((id): CardEvidence[] => {
     const card = folded.get(id);
-    return card
+    return card && readSentRefsOf(card).isTraced
       ? [
           {
             card,

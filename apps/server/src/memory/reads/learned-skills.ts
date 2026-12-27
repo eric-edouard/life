@@ -61,6 +61,7 @@ import {
   OBSERVATIONS,
   UNITS,
 } from "../store/memory-paths";
+import { SOURCES } from "../units/sources";
 
 // Pure read door for situational learned skills (`memory/learned-skills.jsonl`): projects append-only skill events,
 // honors owner edits/disables/removals across regeneration, and excludes deleted or hidden-source evidence at read time.
@@ -198,6 +199,29 @@ const draftEvidenceOf = (
   }
 };
 
+/**
+ * The messages `card`'s send made, each by the ref a deletion of it records: its receipt read back as its source reads
+ * the message (`messageIdOf`; a mail sent from an Apple Mail account is Gmail's copy). `isTraced` is false when one
+ * can't be told, so deleting it could not reach what was learned from the card.
+ */
+export function readSentRefsOf(
+  card: Pick<SubmittedRequestForOwner, "draft" | "send">
+): { isTraced: boolean; refs: string[] } {
+  const channel = card.draft?.channel;
+  const source = SOURCES.find((s) => s.name === channel);
+  let isTraced = true;
+  const refs = (card.send ? eventIdsOf(card.send) : []).map((receipt) => {
+    const id =
+      source?.send?.messageIdOf?.(card.draft?.chat ?? "", receipt) ?? receipt;
+    if (id.startsWith("$") || (source?.kind === "mail" && id === receipt)) {
+      isTraced = false;
+    }
+    const own = SOURCES.find((s) => id.startsWith(`${s.name}:`))?.name;
+    return sourceRefOf(own ?? channel, id);
+  });
+  return { isTraced, refs };
+}
+
 /** Direct evidence refs and sources carried by a submitted request card. */
 export function cardDirectEvidenceOf(
   card: Omit<SubmittedRequestForOwner, "state">
@@ -224,8 +248,8 @@ export function cardDirectEvidenceOf(
   draftEvidenceOf(card.draft, refs, sources);
   draftEvidenceOf(card.agentDraft, refs, sources);
   // What went is his message now: deleting it there takes what was learned from its card.
-  for (const id of card.send ? eventIdsOf(card.send) : []) {
-    refs.add(canonicalSkillRefOf(id, card.draft?.channel));
+  for (const ref of readSentRefsOf(card).refs) {
+    refs.add(ref);
   }
   for (const ref of refs) {
     const channel = sourceChannelOfSkillRef(ref);
