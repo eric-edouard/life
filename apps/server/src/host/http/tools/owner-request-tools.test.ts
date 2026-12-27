@@ -59,6 +59,7 @@ const readChat = ({ files: _, ...d }: MessageDraft) =>
 const SEEN = "msg:whatsapp|whatsapp:166/1";
 const SEEN_AT = new Date(clocks.clock().getTime() - 60_000).toISOString();
 const PHONE = { agent: undefined, phone: true };
+const MAC = { agent: undefined, macApp: true };
 const PLAIN = { agent: undefined };
 const AGENT = {};
 /** One tool call as a token with `over`'s claims (the harness's default: a paired agent's). */
@@ -257,48 +258,51 @@ test("typed-card-only-from-his-app: his open typed card is answered from his pho
   expect(sends).toHaveBeenCalledTimes(1);
 });
 
-test("typed-preempts-at-answer: his typed card asked leaves an agent's open draft in the chat open; his Send withdraws it with today's reason", async () => {
-  const agentCard = await submitOwnerRequest("planner", {
-    context: "A made-up reason to ask.",
-    deadline: new Date(clocks.clock().getTime() + DAY).toISOString(),
-    draft: {
-      channel: "whatsapp",
-      styleDigest: "none",
-      text: "Running late",
-      to: "Mai",
-    },
-    options: [
-      { id: "send", label: "Send it", outgoing: true },
-      { id: "wait", label: "Wait" },
-    ],
-    question: "Tell Mai you are late?",
-    title: "Answer Mai",
-  });
-  const { cardVersion, ref } = JSON.parse(
-    (await askTyped(PHONE)).content[0]?.text ?? "{}"
-  );
-  const of = (id: string) =>
-    agentQuestionsNow(new Date(), { includeOwnerComposedMessages: true }).find(
-      (d) => d.id === id
+test.each([PHONE, MAC])(
+  "%j: typed-preempts-at-answer: his typed card asked leaves an agent's open draft in the chat open; his Send withdraws it with today's reason",
+  async (app) => {
+    const agentCard = await submitOwnerRequest("planner", {
+      context: "A made-up reason to ask.",
+      deadline: new Date(clocks.clock().getTime() + DAY).toISOString(),
+      draft: {
+        channel: "whatsapp",
+        styleDigest: "none",
+        text: "Running late",
+        to: "Mai",
+      },
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Tell Mai you are late?",
+      title: "Answer Mai",
+    });
+    const { cardVersion, ref } = JSON.parse(
+      (await askTyped(app)).content[0]?.text ?? "{}"
     );
-  // Asked, it contests and waits on nothing, and withdraws nothing.
-  expect(of(ref)?.state).toBe("open");
-  expect(of(ref)?.contests).toBeUndefined();
-  expect(of(agentCard.id)?.state).toBe("open");
-  await call(
-    "answer_request_for_owner",
-    { cardVersion, options: ["send"], ref },
-    PHONE
-  );
-  expect(of(agentCard.id)).toMatchObject({
-    state: "withdrawn",
-    withdrawn: {
-      replacedBy: ref,
-      why: "he sent a newer draft into its chat instead",
-    },
-  });
-});
-
+    const of = (id: string) =>
+      agentQuestionsNow(new Date(), {
+        includeOwnerComposedMessages: true,
+      }).find((d) => d.id === id);
+    // Asked, it contests and waits on nothing, and withdraws nothing.
+    expect(of(ref)?.state).toBe("open");
+    expect(of(ref)?.contests).toBeUndefined();
+    expect(of(agentCard.id)?.state).toBe("open");
+    await call(
+      "answer_request_for_owner",
+      { cardVersion, options: ["send"], ref },
+      app
+    );
+    expect(sends).toHaveBeenCalledTimes(1);
+    expect(of(agentCard.id)).toMatchObject({
+      state: "withdrawn",
+      withdrawn: {
+        replacedBy: ref,
+        why: "he sent a newer draft into its chat instead",
+      },
+    });
+  }
+);
 for (const asker of ["planner", OWNER_ASKER]) {
   test(`typed-preempts-at-answer: a card of ${asker}'s asked while his typed card's send runs in the chat waits on it, never throws`, async () => {
     const now = new Date();
@@ -682,52 +686,54 @@ describe("connector-answer-says-names-card-version", () => {
   });
 });
 
-test("only the paired phone approving the exact edit may send it, once, without displacing another draft", async () => {
-  const propose = (draft: MessageDraft) =>
-    submitOwnerRequest("planner", {
-      context: "A made-up reason to ask.",
-      deadline: new Date(clocks.clock().getTime() + DAY).toISOString(),
-      draft,
-      options: [
-        { id: "send", label: "Approve edit", outgoing: true },
-        { id: "wait", label: "Wait" },
-      ],
-      question: "Correct the time?",
-      title: "Correct the time",
+test.each([PHONE, MAC])(
+  "%j: only a paired owner app approving the exact edit may send it, once, without displacing another draft",
+  async (app) => {
+    const propose = (draft: MessageDraft) =>
+      submitOwnerRequest("planner", {
+        context: "A made-up reason to ask.",
+        deadline: new Date(clocks.clock().getTime() + DAY).toISOString(),
+        draft,
+        options: [
+          { id: "send", label: "Approve edit", outgoing: true },
+          { id: "wait", label: "Wait" },
+        ],
+        question: "Correct the time?",
+        title: "Correct the time",
+      });
+    const other = await propose({ ...typedDraft, styleDigest: "none" });
+    const card = await propose({
+      ...typedDraft,
+      text: "At seven",
+      replacesMessage: "mine",
+      styleDigest: "none",
     });
-  const other = await propose({ ...typedDraft, styleDigest: "none" });
-  const card = await propose({
-    ...typedDraft,
-    text: "At seven",
-    replacesMessage: "mine",
-    styleDigest: "none",
-  });
-  const asked = agentQuestionsNow(new Date()).find((d) => d.id === card.id);
-  if (!asked) throw new Error("Missing proposal");
-  const args = {
-    ref: card.id,
-    cardVersion: await readSubmittedRequestVersion(asked),
-    options: ["send"],
-  };
-  const approve = { ...args, approvedEdit: "mine" };
-  for (const [payload, claims] of [
-    [approve, PLAIN],
-    [args, PHONE],
-    [{ ...args, approvedEdit: "other" }, PHONE],
-  ] as const) {
-    const result = await call("answer_request_for_owner", payload, claims);
-    expect(result.content[0]?.text).toContain("approve this edit");
+    const asked = agentQuestionsNow(new Date()).find((d) => d.id === card.id);
+    if (!asked) throw new Error("Missing proposal");
+    const args = {
+      ref: card.id,
+      cardVersion: await readSubmittedRequestVersion(asked),
+      options: ["send"],
+    };
+    const approve = { ...args, approvedEdit: "mine" };
+    for (const [payload, claims] of [
+      [approve, PLAIN],
+      [args, app],
+      [{ ...args, approvedEdit: "other" }, app],
+    ] as const) {
+      const result = await call("answer_request_for_owner", payload, claims);
+      expect(result.content[0]?.text).toContain("approve this edit");
+    }
+    expect(sends).not.toHaveBeenCalled();
+    const result = await call("answer_request_for_owner", approve, app);
+    expect(result.isError, result.content[0]?.text).toBe(false);
+    await call("answer_request_for_owner", approve, app);
+    expect(sends).toHaveBeenCalledTimes(1);
+    expect(
+      agentQuestionsNow(new Date()).find((d) => d.id === other.id)?.state
+    ).toBe("open");
   }
-  expect(sends).not.toHaveBeenCalled();
-  const result = await call("answer_request_for_owner", approve, PHONE);
-  expect(result.isError, result.content[0]?.text).toBe(false);
-  await call("answer_request_for_owner", approve, PHONE);
-  expect(sends).toHaveBeenCalledTimes(1);
-  expect(
-    agentQuestionsNow(new Date()).find((d) => d.id === other.id)?.state
-  ).toBe("open");
-});
-
+);
 test("paired-agent-withdraw-refuses-owner-steered: a paired external agent cannot withdraw a card he hand-edited", async () => {
   const asked = await call(
     "submit_request_for_owner",

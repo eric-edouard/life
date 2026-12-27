@@ -11,19 +11,15 @@ import {
 } from "../../agent-service-reads/reminder-ringing";
 import { clock, DAY } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
-import {
-  readSettings,
-  SETTINGS,
-  setSettings,
-  writeSettings,
-} from "../../core/settings";
+import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
+import * as voice from "../../phone-push/voice-server-push";
 import {
   rpc,
   RESOURCE,
   ISSUER,
-  token as signedToken,
 } from "../../test-data/connector/mcp-test-harness";
 import { keyRefusal } from "../connector/local-key";
 import * as macLink from "../connector/mac-link";
@@ -36,7 +32,10 @@ import {
 } from "../connector/oauth-store";
 import type { Stored } from "../connector/oauth-store";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
-import { faceIdRequestOf } from "../owner-requests/face-id-check";
+import {
+  faceIdOutcomeOf,
+  faceIdRequestOf,
+} from "../owner-requests/face-id-check";
 import { unlockRequestOf } from "../owner-requests/unlock-host-ask";
 import { hostPlatform } from "../platform/host-platform";
 import { appControlsOf } from "../status/overview-controls";
@@ -101,6 +100,13 @@ const closed = [
 
 test("signed callers on the public port: both tool doors, device powers, revoke and contradictory grants", async () => {
   const previous = readOAuthState();
+  const register = spyOn(
+    voice,
+    "registerVoiceLiveActivityToken"
+  ).mockResolvedValue(true);
+  const clear = spyOn(voice, "clearVoiceLiveActivityTokens").mockResolvedValue(
+    true
+  );
   const app = publicPortRoutes();
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -153,7 +159,22 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
       ),
     }));
     recordRinging("ios", { isAllowed: true, pushToken: "synthetic" });
+    const putToken = (token: string) =>
+      fetch(new URL("/live-activity-token", server.url), {
+        method: "PUT",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ token: "ab".repeat(32) }),
+      });
+    expect((await putToken(await bearer("ios", { phone: true }))).status).toBe(
+      200
+    );
+    expect(register).toHaveBeenCalledTimes(1);
     const phoneState = () => [
+      register.mock.calls.length,
+      clear.mock.calls.length,
       hasPairedPhone(),
       isPhoneRinging(),
       readOAuthState().phoneIds,
@@ -229,6 +250,7 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
     }
     expect(sleep).toHaveBeenCalledTimes(4);
     const mac = await bearer("desktop", { macApp: true });
+    expect((await putToken(mac)).status).toBe(403);
     for (const [method, path] of closed)
       expect((await request(mac, method, path)).status, path).toBe(403);
     for (const path of [
@@ -300,6 +322,12 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
         })
       ).json
     ).toMatchObject({ result: { isError: false } });
+    const settled = readSubmittedRequestById(confirmation.id, clock());
+    if (!settled) throw new Error("Missing confirmation");
+    expect(faceIdOutcomeOf(settled, clock())).toMatchObject({
+      status: "verified",
+      ref: confirmation.id,
+    });
     const { id } = await submitOwnerRequest(
       OWNER_ASKER,
       unlockRequestOf("Finish", "Your agent", clock()),
@@ -341,6 +369,8 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
     expect((await request(mac, "POST", "/sign-in")).status).toBe(401);
     expect(phoneState()).toEqual(before);
   } finally {
+    register.mockRestore();
+    clear.mockRestore();
     forgetRingingPhone("ios");
     await server.stop(true);
     link.mockRestore();
@@ -375,42 +405,4 @@ test("only the native local port mints a no-store Mac link without a voice secre
     "macAppProof",
     "relay",
   ]);
-});
-
-test("Mac taps may answer reminders but cannot register a ring or undo one", async () => {
-  const before = readSettings();
-  const mac = await signedToken({ agent: undefined, macApp: true });
-  const relay = spyOn(globalThis, "fetch")
-    .mockResolvedValue(Response.json({ done: true }))
-    .mockResolvedValueOnce(Response.json({ done: true }))
-    .mockResolvedValueOnce(Response.json({ done: true }));
-  try {
-    setSettings({ agentService: {} });
-    const answerWith = async (
-      answer: string,
-      extra: object = {}
-    ): Promise<unknown> =>
-      (
-        await rpc(mac, "tools/call", {
-          name: "ask_life",
-          arguments: {
-            reminder: { answer, id: "r", ring: 1, revision: 1, ...extra },
-          },
-        })
-      ).json;
-    for (const answer of ["done", "later", "stop"])
-      expect(await answerWith(answer)).toMatchObject({
-        result: { isError: false },
-      });
-    expect(await answerWith("undo")).toMatchObject({
-      result: { isError: true },
-    });
-    expect(
-      await answerWith("done", { due: clock().toISOString() })
-    ).toMatchObject({ result: { isError: true } });
-    expect(relay).toHaveBeenCalledTimes(3);
-  } finally {
-    relay.mockRestore();
-    writeSettings(SETTINGS, before);
-  }
 });

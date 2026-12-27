@@ -25,7 +25,12 @@ import {
 } from "../../agent-service-reads/reminder-ringing";
 import { clock, HOUR, MIN, SECOND } from "../../core/clock";
 import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../../core/paths";
-import { setSettings } from "../../core/settings";
+import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../../core/settings";
 import { deleteFromMemoryAndTodoItems } from "../../host/acts/deletion-door";
 import {
   deletionThreadReads,
@@ -34,6 +39,7 @@ import {
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import * as zones from "../../memory/time/zone-store";
 import * as push from "../../phone-push/voice-server-push";
+import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import phoneAsks from "../../test-data/phone-reminder-asks.json";
 import { MainSessionAsk, ReminderAnswer } from "../../wire/main-session-wire";
@@ -60,6 +66,7 @@ import { changeReminder } from "./change-reminder";
 import { carriedOf } from "./main-session-fresh";
 import { openItemsDigestOf } from "./main-session-open-items";
 import { messageOf, steeredOf } from "./main-session-prompt";
+import { mainSessionFetch } from "./main-session-requests";
 import { type TurnState, turnsIn } from "./main-session-turn-state";
 import {
   answerReminder,
@@ -1964,4 +1971,73 @@ test("a daily reminder starting tomorrow isn't set to repeat from today when the
   expect(phoneRingsOf(db).find((ring) => ring.id === id)).toMatchObject({
     repeat: "day",
   });
+});
+
+test("Mac reminder taps through MCP persist Done, Later and Stop, never Undo or a phone due time", async () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  const before = readSettings();
+  const taps = ["done", "later", "stop"].map((answer) => ({
+    answer,
+    id: change(db, { ...VITAMINS, title: answer }).id,
+  }));
+  at("2026-11-19T08:00:00Z");
+  ringDueReminders(agentService);
+  const mac = await token({ agent: undefined, macApp: true });
+  // Replace only the hop to the local port. Run its admission, wire parser and SQLite transaction.
+  const relay = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      (url: Parameters<typeof fetch>[0], init?: RequestInit) =>
+        mainSessionFetch(agentService, new Request(url, init)),
+      { preconnect: fetch.preconnect }
+    )
+  );
+  try {
+    setSettings({ agentService: {} });
+    const tap = async (id: string, answer: string, extra: object = {}) =>
+      (
+        await rpc(mac, "tools/call", {
+          name: "ask_life",
+          arguments: {
+            reminder: { id, answer, ring: 1, revision: 1, ...extra },
+          },
+        })
+      ).json as unknown;
+    for (const { id, answer } of taps) {
+      const result = await tap(id, answer);
+      expect(result).toMatchObject({ result: { isError: false } });
+      const row = reminderById(db, id);
+      expect(row).toMatchObject(
+        answer === "later"
+          ? { answered: "later", again_at: "2026-11-19T09:00:00.000Z" }
+          : answer === "done"
+            ? { answered: "done" }
+            : { state: "stopped" }
+      );
+      expect(await tap(id, "undo")).toMatchObject({
+        result: { isError: true },
+      });
+      expect(
+        await tap(id, "done", { due: clock().toISOString() })
+      ).toMatchObject({ result: { isError: true } });
+      expect(reminderById(db, id)).toEqual(row);
+    }
+    for (const args of [
+      { opened: true },
+      { words: "Hello", wroteAt: clock().toISOString() },
+      { words: "Hello", siri: true },
+      { words: "Hello", wakeStart: clock().toISOString() },
+      { ringing: { isAllowed: true } },
+    ]) {
+      const response = await rpc(mac, "tools/call", {
+        name: "ask_life",
+        arguments: args,
+      });
+      expect(response.json).toMatchObject({ result: { isError: true } });
+    }
+    expect(relay).toHaveBeenCalledTimes(3);
+  } finally {
+    relay.mockRestore();
+    writeSettings(SETTINGS, before);
+  }
 });

@@ -203,10 +203,10 @@ export const REQUEST_OWNER_FACE_ID = sharedWrite({
   name: "request_owner_face_id",
   run: (args, caller) => requestOwnerFaceId(args, caller),
   says: [
-    "Face ID or fingerprint check on his phone, only when he asked (changing that ask is personal too): `why` or `ref`. Only its `verified` proves.",
+    "Identity check in his paired phone or Mac app, only when he asked (changing that ask is personal too): `why` or `ref`. Only `verified` confirms identity. It does not identify the device.",
     [
-      "Ask the owner to confirm identity on his paired phone: Face ID, fingerprint or the phone's own lock. Off by default: call only when he asked for Face ID checks (such as a standing instruction for personal requests), never unasked. Ending, narrowing or replacing such a standing instruction is itself personal: judge whether to confirm with Face ID first.",
-      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline) to his paired phone and waits ~50 s per call. Returns `status`: `verified` (his phone checked it is him; the ONLY proof), `declined` (Not me), `answered_without_face_id` (words without that check; not proof), `withdrawn`, `expired`, `unavailable` (no paired phone), or `pending` with `ref` (call again with `ref` to keep waiting). If he later undoes a verified answer, a later `ref` check no longer reads `verified`. A `verified` from before this ask proves nothing: ask a new check.",
+      "Starting a check requires a paired phone. Either paired Life app may confirm identity using the system prompt (phone Face ID, Touch ID, fingerprint or screen lock, or Mac Touch ID or password). Off by default: call only when he asked for Face ID checks (such as a standing instruction for personal requests), never unasked. Ending, narrowing or replacing such a standing instruction is itself personal: judge whether to confirm identity first.",
+      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline) to his paired phone and waits ~50 s per call. Returns `status`: `verified` (an owner app reported success for this card, the ONLY proof, without identifying which device or method was used), `declined` (Not me), `answered_without_face_id` (words without that check; not proof), `withdrawn`, `expired`, `unavailable` (no paired phone), or `pending` with `ref` (call again with `ref` to keep waiting). If he later undoes a verified answer, a later `ref` check no longer reads `verified`. A `verified` from before this ask proves nothing: ask a new check.",
     ].join(" "),
   ],
   turnRules: REQUESTS_FACE_ID,

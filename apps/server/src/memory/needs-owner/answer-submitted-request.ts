@@ -108,7 +108,7 @@ function actProblemOf(
   return refused !== undefined && refusals[refused];
 }
 
-/** What a pick refuses before anything else: an option not on the card, then a sign-in card's own rules (its `signsIn` option is picked by his sign-in form alone, once the site shows him signed in (`isSignedIn`), and it takes no words), then a Face ID check's (`verifiesOwner` is picked only from his paired phone after it checked him, `isOwnerVerified`, with no words). */
+/** What a pick refuses before anything else: an option not on the card, then a sign-in card's own rules (its `signsIn` option is picked by his sign-in form alone, once the site shows him signed in (`isSignedIn`), and it takes no words), then a Face ID check's (`verifiesOwner` is picked only from an owner app after it checked him, `isOwnerVerified`, with no words). */
 const pickProblemOf = (
   d: Omit<SubmittedRequestForOwner, "state">,
   options: string[],
@@ -133,13 +133,15 @@ const pickProblemOf = (
   }
   if (picked.some((o) => o.verifiesOwner)) {
     if (!isOwnerVerified) {
-      return "Confirm on your phone.";
+      return picked.some((o) => o.unlocksHost)
+        ? "Confirm on your phone."
+        : "Confirm on your phone or Mac.";
     }
     if (
       note !== undefined &&
       hasOptionMarkWhere(picked, (rule) => rule.forbidsNote)
     ) {
-      return "a Face ID confirmation takes no words.";
+      return "an identity confirmation takes no words.";
     }
   }
   if (note !== undefined && adminNeedOf(d.needs) !== undefined) {
@@ -205,7 +207,7 @@ function answerProblemOf(
     /** His phone's `POST /admin/run`, the password already accepted by macOS: its `runsAdmin` option is his answer. */
     isAdminApproved?: boolean;
     canRun?: boolean;
-    /** His paired phone app checked him: Face ID, a fingerprint or the phone's lock (`isHisPhone` and `ownerVerified: true`). */
+    /** His paired app checked him (`isOwnersApp` and `ownerVerified: true`). */
     isOwnerVerified?: boolean;
     /** His card's own sign-in form signed in on the site (`signInByHisWord`): its `signsIn` option is his answer. */
     isSignedIn?: boolean;
@@ -243,7 +245,7 @@ function answerProblemOf(
     (acts.includes("send") &&
       d.draft?.replacesMessage !== undefined &&
       via !== "connector" &&
-      "An edit needs his approval in Life on his phone.") ||
+      "An edit needs his approval in Life on his phone or Mac.") ||
     (acts.includes("send") &&
       (d.reviewFiles?.length ?? 0) > 0 &&
       via !== "connector" &&

@@ -88,7 +88,7 @@ export const OwnerAnswerFields = {
     .literal(true)
     .optional()
     .describe(
-      "His phone app only: set after Face ID, a fingerprint or the phone's lock passed on a `verifiesOwner` option (on an `unlocksHost` one, after its Face ID-signed unlock)"
+      "Set only after the paired phone or Mac app’s system identity check succeeds for this `verifiesOwner` option. Only the phone can confirm `unlocksHost`, after unlocking."
     ),
   person: z
     .string()
