@@ -557,8 +557,10 @@ func anUpdatesStepFollowsWhatTheComputerSaid(phase: String, stage: String?, step
     let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "phone-1", generation: 1)
     let updates = HostUpdates(defaults: defaults)
 
-    // Before first load: fallback ready without action button.
-    #expect(updates.threadRowState(for: "1.2.0") == .ready(canStart: false))
+    // Before first load (and on disconnected cold launch): hidden until a verified offer is loaded.
+    #expect(updates.threadRowState(for: "1.2.0") == .hidden)
+    _ = await updates.refresh(paired) { _, _ in throw URLError(.notConnectedToInternet) }
+    #expect(updates.threadRowState(for: "1.2.0") == .hidden)
 
     func decode(_ json: String) throws -> HostUpdate {
         try JSONDecoder().decode(HostUpdate.self, from: Data(json.utf8))
@@ -688,13 +690,34 @@ func anUpdatesStepFollowsWhatTheComputerSaid(phase: String, stage: String?, step
             """.utf8))
 
     actor Gate {
-        private var cont: CheckedContinuation<HostUpdate.Response, Never>?
+        private var waiter: CheckedContinuation<HostUpdate.Response, Never>?
+        private var enteredWaiter: CheckedContinuation<Void, Never>?
+        private var hasEntered = false
+        private var bufferedResponse: HostUpdate.Response?
+
         func wait() async -> HostUpdate.Response {
-            await withCheckedContinuation { cont = $0 }
+            hasEntered = true
+            enteredWaiter?.resume()
+            enteredWaiter = nil
+            if let buffered = bufferedResponse {
+                bufferedResponse = nil
+                return buffered
+            }
+            return await withCheckedContinuation { waiter = $0 }
         }
+
+        func waitUntilEntered() async {
+            if hasEntered { return }
+            await withCheckedContinuation { enteredWaiter = $0 }
+        }
+
         func release(_ response: HostUpdate.Response) {
-            cont?.resume(returning: response)
-            cont = nil
+            if let waiter {
+                self.waiter = nil
+                waiter.resume(returning: response)
+            } else {
+                bufferedResponse = response
+            }
         }
     }
     let gate = Gate()
@@ -703,7 +726,7 @@ func anUpdatesStepFollowsWhatTheComputerSaid(phase: String, stage: String?, step
             await gate.wait()
         }
     }
-    await Task.yield()
+    await gate.waitUntilEntered()
 
     _ = await updates.refresh(paired) { _, _ in .status(failed) }
     #expect(updates.status?.phase == .failed)
@@ -716,7 +739,7 @@ func anUpdatesStepFollowsWhatTheComputerSaid(phase: String, stage: String?, step
     #expect(updates.unseenFailureKey == "11111111-2222-4333-8444-555555555555")
 }
 
-/// Regression #12: retry confirmation uses `answeredFailureId` precedence (never `OR`).
+/// Regression #12: retry confirmation uses `answeredFailureId` precedence (never `OR`) and expires at 30s.
 @MainActor @Test func retryConfirmationUsesAttemptIdentityPrecedence() async throws {
     let name = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: name))
@@ -737,27 +760,49 @@ func anUpdatesStepFollowsWhatTheComputerSaid(phase: String, stage: String?, step
     let attemptB = "22222222-2222-4333-8444-555555555555"
     let rec1 = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
     let rec2 = "bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+    let t0 = Date(timeIntervalSince1970: 1_700_000_000)
 
-    // (a) Same attemptId + rotated recoveryOfferId keeps waiting for confirmation.
+    // (a) Same attemptId + rotated recoveryOfferId keeps waiting inside the 30s confirmation window.
     let f1 = try failure(attemptId: attemptA, recoveryOffer: rec1)
-    _ = await updates.refresh(paired) { _, _ in .status(f1) }
-    await updates.choose(.retry, status: f1, for: paired) { _, _ in .received }
+    _ = await updates.refresh(paired, at: t0) { _, _ in .status(f1) }
+    await updates.choose(.retry, status: f1, for: paired, at: t0) { _, _ in .received }
     #expect(updates.isInProgress)
     #expect(!updates.needsRecoveryAttention)
     #expect(updates.threadRowState(for: "1.4.0") == .running)
 
     let f1Rotated = try failure(attemptId: attemptA, recoveryOffer: rec2)
-    _ = await updates.refresh(paired) { _, _ in .status(f1Rotated) }
-    #expect(updates.isInProgress, "same attemptId with rotated recoveryOfferId must keep waiting")
+    _ = await updates.refresh(paired, at: t0.addingTimeInterval(29)) { _, _ in .status(f1Rotated) }
+    #expect(updates.isInProgress, "same attemptId inside 30s window must keep waiting")
     #expect(!updates.needsRecoveryAttention)
 
-    // (b) Different attemptId + UNCHANGED recoveryOfferId immediately ends retry and surfaces new failure.
-    let f2SameOffer = try failure(attemptId: attemptB, recoveryOffer: rec1)
-    _ = await updates.refresh(paired) { _, _ in .status(f2SameOffer) }
+    // (b) At 30s, answered-failure suppression ends and recovery surfaces again.
+    _ = await updates.refresh(paired, at: t0.addingTimeInterval(30)) { _, _ in .status(f1Rotated) }
+    #expect(!updates.isInProgress, "answered-failure suppression must end at 30s")
+    #expect(updates.needsRecoveryAttention)
+    #expect(updates.canRecover)
+    #expect(updates.threadRowState(for: "1.4.0") == .failed(canRetry: true))
+
+    // (c) Different attemptId + UNCHANGED recoveryOfferId immediately ends retry inside 30s.
+    await updates.choose(.retry, status: f1Rotated, for: paired, at: t0.addingTimeInterval(31)) { _, _ in .received }
+    let f2SameOffer = try failure(attemptId: attemptB, recoveryOffer: rec2)
+    _ = await updates.refresh(paired, at: t0.addingTimeInterval(35)) { _, _ in .status(f2SameOffer) }
     #expect(!updates.isInProgress, "different attemptId must end retry even if recoveryOfferId is unchanged")
     #expect(updates.needsRecoveryAttention)
     #expect(updates.unseenFailureKey == attemptB)
     #expect(updates.threadRowState(for: "1.4.0") == .failed(canRetry: true))
+
+    // (d) Genuine running evidence survives past the 30s confirmation window.
+    await updates.choose(.retry, status: f2SameOffer, for: paired, at: t0.addingTimeInterval(40)) { _, _ in .received }
+    let downloading = try JSONDecoder().decode(
+        HostUpdate.self,
+        from: Data(
+            """
+            {"platform":"mac","phase":"downloading","current":"1.3.0","target":"1.4.0","attemptId":"33333333-2222-4333-8444-555555555555"}
+            """.utf8))
+    _ = await updates.refresh(paired, at: t0.addingTimeInterval(50)) { _, _ in .status(downloading) }
+    _ = await updates.refresh(paired, at: t0.addingTimeInterval(100)) { _, _ in .status(downloading) }
+    #expect(updates.isInProgress)
+    #expect(!updates.needsRecoveryAttention)
 }
 
 /// Regression #14: cold re-entry after host restart & rotated recoveryOfferId preserves identity and silence clock.
@@ -854,9 +899,41 @@ func anUpdatesStepFollowsWhatTheComputerSaid(phase: String, stage: String?, step
 
     // 10-minute expiry clears expired attempt on non-running `.current` / `.desktop` too.
     let offer = try snapshot("available")
-    _ = await updates.refresh(paired) { _, _ in .status(offer) }
-    await updates.choose(.update, status: offer, for: paired) { _, _ in .received }
+    let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+    _ = await updates.refresh(paired, at: t0) { _, _ in .status(offer) }
+    await updates.choose(.update, status: offer, for: paired, at: t0) { _, _ in .received }
     #expect(updates.isInProgress)
-    _ = await updates.refresh(paired, at: Date().addingTimeInterval(605)) { _, _ in .status(try snapshot("current")) }
+    _ = await updates.refresh(paired, at: t0.addingTimeInterval(605)) { _, _ in .status(try snapshot("current")) }
     #expect(!updates.isInProgress)
+
+    // Pending attempt + disconnect + failure + superseding newer offer + reconnect within 10m clears pending attempt,
+    // surfaces `lastFailure`, and makes the newer offer actionable immediately.
+    let offer14 = try JSONDecoder().decode(
+        HostUpdate.self,
+        from: Data(
+            """
+            {"platform":"mac","phase":"available","current":"1.3.0","target":"1.4.0","offerId":"\(offerId)"}
+            """.utf8))
+    let attemptC = "33333333-2222-4333-8444-555555555555"
+    _ = await updates.refresh(paired, at: t0) { _, _ in .status(offer14) }
+    await updates.choose(.update, status: offer14, for: paired, at: t0) { _, _ in .received }
+    #expect(updates.isInProgress)
+    _ = await updates.refresh(paired, at: t0.addingTimeInterval(30)) { _, _ in throw URLError(.cannotConnectToHost) }
+    #expect(updates.isInProgress)
+    let superseded15 = try JSONDecoder().decode(
+        HostUpdate.self,
+        from: Data(
+            """
+            {"platform":"mac","phase":"available","current":"1.3.0","target":"1.5.0","offerId":"cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            "lastFailure":{"attemptId":"\(attemptC)","phase":"failed","target":"1.4.0","reason":"busy_timeout","dataState":"untouched","at":1700000060000}}
+            """.utf8))
+    _ = await updates.refresh(paired, at: t0.addingTimeInterval(120)) { _, _ in .status(superseded15) }
+    #expect(!updates.isInProgress, "matching lastFailure must clear pending attempt on reconnect")
+    #expect(updates.unseenFailureKey == attemptC)
+    #expect(updates.canChoose, "superseding 1.5.0 offer must become immediately actionable")
+
+    // Visibility-gated acknowledgement key: nil when backgrounded, covered, or checking; non-nil when visibly rendered.
+    #expect(updates.displayedFailureKey(hasNetwork: true, isActiveScene: false, isInFront: true) == nil)
+    #expect(updates.displayedFailureKey(hasNetwork: true, isActiveScene: true, isInFront: false) == nil)
+    #expect(updates.displayedFailureKey(hasNetwork: true, isActiveScene: true, isInFront: true) == attemptC)
 }

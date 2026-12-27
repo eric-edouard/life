@@ -88,21 +88,18 @@ internal fun UpdatesPage(app: App) {
 private fun Where(app: App) {
     val brand = Brand.current
     val updates = app.hostUpdates
+    val network by app.store.network.network.collectAsStateWithLifecycle()
+    val hasNetwork = network != null
     val words = updateWords(app)
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val isInFront = app.pages.top.page == SettingsPathPage(SettingsPath.Updates)
-    val supersededFailure = updates.activeFailure?.takeIf { !it.isLive && !updates.isLooking && !updates.isUnderWay }
-    val displayedFailureKey = if (
-        lifecycleState.isAtLeast(Lifecycle.State.RESUMED) &&
-        isInFront &&
-        !updates.isLooking &&
-        (updates.hasFailed || supersededFailure != null)
-    ) {
-        updates.activeFailure?.key
-    } else {
-        null
-    }
+    val supersededFailure = updates.renderedFailure(hasNetwork)?.takeIf { !it.isLive }
+    val displayedFailureKey = updates.displayedFailureKey(
+        hasNetwork = hasNetwork,
+        isResumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED),
+        isInFront = isInFront,
+    )
     LaunchedEffect(displayedFailureKey) {
         displayedFailureKey?.let(updates::markFailureSeen)
     }

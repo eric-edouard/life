@@ -156,22 +156,17 @@ struct UpdatesPage: View {
     }
 
     private var supersededFailure: HostUpdates.ActiveFailure? {
-        guard !updates.checkingNow, !updates.isInProgress, let failure = updates.activeFailure, !failure.isLive else {
-            return nil
-        }
+        guard let failure = updates.renderedFailure(hasNetwork: !isPhoneOffline), !failure.isLive else { return nil }
         return failure
     }
 
     /// Visibility-gated acknowledgement: acknowledges the displayed failure ONLY when the app is active,
     /// UpdatesPage is visibly in front, and failure copy is actually rendered.
     private var displayedFailureKey: String? {
-        guard scenePhase == .active,
-            door?.isHostUpdatesInFront == true,
-            !updates.checkingNow,
-            let failure = updates.activeFailure,
-            updates.needsRecoveryAttention || supersededFailure != nil
-        else { return nil }
-        return failure.key
+        updates.displayedFailureKey(
+            hasNetwork: !isPhoneOffline,
+            isActiveScene: scenePhase == .active,
+            isInFront: door?.isHostUpdatesInFront == true)
     }
 
     private var stepEyebrow: String? {

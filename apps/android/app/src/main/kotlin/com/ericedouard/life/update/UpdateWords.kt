@@ -13,6 +13,21 @@ import kotlin.math.roundToInt
 /** What the Updates page says first: where the update is, then what it means for him (mirrors iPhone's `UpdatesPage`). */
 data class UpdateWords(val headline: String, val detail: String, val isProblem: Boolean = false)
 
+/** The failure actually rendered on `UpdatesPage` right now; null while checking, sending, offline, or updating. */
+fun HostUpdates.renderedFailure(hasNetwork: Boolean): HostUpdates.ActiveFailure? {
+    if (isLooking || (!hasAnswered && hasNetwork && !isUnderWay && silentFor == null)) return null
+    if (sending != null || !hasNetwork || isUnderWay) return null
+    val failure = activeFailure ?: return null
+    return if (failure.isLive) failure.takeIf { hasFailed && status != null } else failure
+}
+
+/** Visibility-gated failure key for `UpdatesPage` acknowledgement: non-null ONLY when resumed, in front, and rendering failure copy. */
+fun HostUpdates.displayedFailureKey(
+    hasNetwork: Boolean,
+    isResumed: Boolean,
+    isInFront: Boolean,
+): String? = if (isResumed && isInFront) renderedFailure(hasNetwork)?.key else null
+
 /** `areChecksOn`: his switch, null when it isn't known. `offered`: this app's own later version. */
 fun HostUpdates.words(
     hasNetwork: Boolean,

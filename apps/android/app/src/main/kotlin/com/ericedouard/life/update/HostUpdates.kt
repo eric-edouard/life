@@ -53,6 +53,8 @@ class HostUpdates(
         val recoveryOffer: String? = null,
         /** Stable failure identity of the failure he answered with Try again (takes precedence over `recoveryOffer`). */
         val answeredFailureId: String? = null,
+        /** Pre-existing `lastFailure.attemptId` already present when a fresh Update started, so it isn't mistaken for the new attempt failing. */
+        val priorLastFailureId: String? = null,
     )
 
     @Serializable
@@ -186,12 +188,12 @@ class HostUpdates(
         ) {
             return ThreadRowState.Settled
         }
-        if (hasAnswered) {
-            val isOffer = current?.target == target && !isPuttingOff && !current.isDeferred &&
-                (current.phase == Phase.Available || current.phase == Phase.Desktop)
-            return if (isOffer) ThreadRowState.Ready(canStart = canAccept) else ThreadRowState.Hidden
+        if (hasAnswered && current?.target == target && !isPuttingOff && !current.isDeferred &&
+            (current.phase == Phase.Available || current.phase == Phase.Desktop)
+        ) {
+            return ThreadRowState.Ready(canStart = canAccept)
         }
-        return ThreadRowState.Ready(canStart = canAccept && current?.target == target)
+        return ThreadRowState.Hidden
     }
 
     /** The failure to surface to the user: prefers live failed `status`, else non-nil `status.lastFailure` when not updating. */
@@ -403,20 +405,35 @@ class HostUpdates(
         val asked = attempt
         if (asked != null) {
             val isIt = fresh.target == asked.version || fresh.attemptId != null && fresh.attemptId == asked.attemptId
+            val withinConfirmationWindow = now() - asked.began in 0 until 30_000L
             // Retry confirmation uses exact attemptId when both sides know it, falling back to
-            // recoveryOffer only for legacy hosts without attemptId.
+            // recoveryOffer only for legacy hosts without attemptId, and ONLY during the 30s window.
             val freshAttemptId = fresh.attemptId?.trim()?.takeIf { it.isNotEmpty() }
-            val isAnswered = if (asked.answeredFailureId != null && freshAttemptId != null) {
+            val matchesAnsweredFailure = if (asked.answeredFailureId != null && freshAttemptId != null) {
                 freshAttemptId == asked.answeredFailureId
             } else {
                 asked.recoveryOffer != null && fresh.recoveryOffer == asked.recoveryOffer
             }
-            val hasEnded = !isAnswered && when (fresh.phase) {
+            val isAnswered = matchesAnsweredFailure && withinConfirmationWindow
+            val lastFailureEndedAttempt = run {
+                if (fresh.isUnderWay) return@run false
+                val last = fresh.lastFailure ?: return@run false
+                val lastId = last.attemptId.trim()
+                if (asked.priorLastFailureId != null && lastId.isNotEmpty() && lastId == asked.priorLastFailureId) {
+                    return@run false
+                }
+                if (asked.answeredFailureId != null && lastId.isNotEmpty() && lastId == asked.answeredFailureId) {
+                    return@run !withinConfirmationWindow && last.target == asked.version
+                }
+                val trackedId = asked.attemptId?.trim()?.takeIf { it.isNotEmpty() }
+                if (trackedId != null) lastId == trackedId else last.target == asked.version
+            }
+            val hasEnded = lastFailureEndedAttempt || (!isAnswered && when (fresh.phase) {
                 Phase.Updated -> fresh.current == asked.version && (fresh.target == null || isIt)
                 Phase.RolledBack -> isIt && fresh.current == asked.current
                 Phase.Failed, Phase.Manual -> isIt
                 else -> false
-            }
+            })
             // A receipt lost for good must not hide a later offer: he may answer that one.
             if (hasEnded || !fresh.isUnderWay && asked.isLost) {
                 isNews = hasEnded && fresh.phase == Phase.Updated
@@ -428,7 +445,7 @@ class HostUpdates(
                 }
                 notice = when {
                     isIt && fresh.isUnderWay -> null
-                    isIt && (isAnswered || fresh.phase == Phase.Available) && now() - asked.began < 30_000 -> "Waiting for confirmation…"
+                    isIt && (isAnswered || fresh.phase == Phase.Available) && withinConfirmationWindow -> "Waiting for confirmation…"
                     else -> UNCONFIRMED
                 }
             }
@@ -460,6 +477,7 @@ class HostUpdates(
         if (action.starts) {
             shown.target?.let {
                 val answeredAttemptId = if (action == Action.Retry) shown.attemptId?.trim()?.takeIf { id -> id.isNotEmpty() } else null
+                val priorFailureId = if (action == Action.Update) shown.lastFailure?.attemptId?.trim()?.takeIf { id -> id.isNotEmpty() } else null
                 keep(
                     Attempt(
                         version = it,
@@ -468,6 +486,7 @@ class HostUpdates(
                         attemptId = if (action == Action.Retry) null else shown.attemptId,
                         recoveryOffer = if (action == Action.Retry) shown.recoveryOffer else null,
                         answeredFailureId = answeredAttemptId,
+                        priorLastFailureId = priorFailureId,
                     ),
                 )
             }

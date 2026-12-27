@@ -143,6 +143,7 @@ public final class HostUpdates {
         var attemptId: String?
         var recoveryOfferId: String?
         var answeredFailureId: String?
+        var priorLastFailureId: String?
         var lastStage: String?
         var lastProgress: HostUpdate.Progress?
         var coordinatedTwoDevice: Bool?
@@ -397,13 +398,26 @@ public final class HostUpdates {
         {
             return .settled
         }
-        if hasLoaded, status != nil || lostSince == nil {
-            guard status?.target == target, !isPuttingOff, status?.deferred != true,
-                status?.phase == .available || status?.phase == .desktop
-            else { return .hidden }
+        if hasLoaded, status?.target == target, !isPuttingOff, status?.deferred != true,
+            status?.phase == .available || status?.phase == .desktop
+        {
             return .ready(canStart: canChoose)
         }
-        return .ready(canStart: canChoose && status?.target == target)
+        return .hidden
+    }
+
+    /// The failure actually rendered on `UpdatesPage` right now; nil while checking, sending, or updating.
+    public func renderedFailure(hasNetwork: Bool) -> ActiveFailure? {
+        if checkingNow || (!hasLoaded && hasNetwork) { return nil }
+        if sending || isInProgress { return nil }
+        guard let failure = activeFailure else { return nil }
+        return failure.isLive ? (needsRecoveryAttention ? failure : nil) : failure
+    }
+
+    /// Visibility-gated failure key for `UpdatesPage` acknowledgement: non-nil ONLY when active, in front, and rendering failure copy.
+    public func displayedFailureKey(hasNetwork: Bool, isActiveScene: Bool, isInFront: Bool) -> String? {
+        guard isActiveScene, isInFront else { return nil }
+        return renderedFailure(hasNetwork: hasNetwork)?.key
     }
 
     /// The failure to surface to the user: prefers live failed `status`, else non-nil `status.lastFailure` when not updating.
@@ -714,30 +728,52 @@ public final class HostUpdates {
                 let matches =
                     fresh.target == currentAttempt.version
                     || (fresh.attemptId != nil && fresh.attemptId == currentAttempt.attemptId)
+                let withinConfirmationWindow: Bool = {
+                    let elapsed = now.timeIntervalSince(currentAttempt.began)
+                    return elapsed >= 0 && elapsed < 30
+                }()
                 // Retry confirmation uses exact attemptId when both sides know it, falling back to
-                // recoveryOfferId only for legacy hosts without attemptId.
+                // recoveryOfferId only for legacy hosts without attemptId, and ONLY during the 30s window.
                 let freshAttemptId = fresh.attemptId?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let isAnsweredRecovery: Bool
+                let matchesAnsweredFailure: Bool
                 if let answered = currentAttempt.answeredFailureId, let freshAttemptId, !freshAttemptId.isEmpty {
-                    isAnsweredRecovery = (freshAttemptId == answered)
+                    matchesAnsweredFailure = (freshAttemptId == answered)
                 } else {
-                    isAnsweredRecovery =
+                    matchesAnsweredFailure =
                         currentAttempt.recoveryOfferId != nil && fresh.recoveryOffer == currentAttempt.recoveryOfferId
                 }
+                let isAnsweredRecovery = matchesAnsweredFailure && withinConfirmationWindow
+                let lastFailureEndedAttempt: Bool = {
+                    guard !freshIsRunning, let last = fresh.lastFailure else { return false }
+                    let lastId = last.attemptId.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if let prior = currentAttempt.priorLastFailureId, !lastId.isEmpty, lastId == prior {
+                        return false
+                    }
+                    if let answered = currentAttempt.answeredFailureId, !lastId.isEmpty, lastId == answered {
+                        return !withinConfirmationWindow && last.target == currentAttempt.version
+                    }
+                    if let attemptId = currentAttempt.attemptId?.trimmingCharacters(in: .whitespacesAndNewlines),
+                        !attemptId.isEmpty
+                    {
+                        return lastId == attemptId
+                    }
+                    return last.target == currentAttempt.version
+                }()
                 let hasEnded: Bool =
-                    !isAnsweredRecovery
-                    && {
-                        switch fresh.phase {
-                        case .updated:
-                            return fresh.current == currentAttempt.version && (fresh.target == nil || matches)
-                        case .rolledBack:
-                            return matches && fresh.current == currentAttempt.current
-                        case .failed, .manual:
-                            return matches
-                        default:
-                            return false
-                        }
-                    }()
+                    lastFailureEndedAttempt
+                    || (!isAnsweredRecovery
+                        && {
+                            switch fresh.phase {
+                            case .updated:
+                                return fresh.current == currentAttempt.version && (fresh.target == nil || matches)
+                            case .rolledBack:
+                                return matches && fresh.current == currentAttempt.current
+                            case .failed, .manual:
+                                return matches
+                            default:
+                                return false
+                            }
+                        }())
                 if hasEnded || (!freshIsRunning && isAttemptExpired(currentAttempt, at: now)) {
                     clearAttempt()
                 } else {
@@ -752,7 +788,7 @@ public final class HostUpdates {
                     if matches && freshIsRunning {
                         notice = nil
                     } else if matches && (isAnsweredRecovery || fresh.phase == .available)
-                        && now.timeIntervalSince(currentAttempt.began) < 30
+                        && withinConfirmationWindow
                     {
                         notice = "Waiting for confirmation…"
                     } else {
@@ -859,7 +895,10 @@ public final class HostUpdates {
         manualCheckState = .unconfirmed
     }
 
-    public func choose(_ action: HostUpdate.Action, status shown: HostUpdate, for life: PairedLife, exchange: Exchange)
+    public func choose(
+        _ action: HostUpdate.Action, status shown: HostUpdate, for life: PairedLife, at now: Date = Date(),
+        exchange: Exchange
+    )
         async
     {
         let allowed: Bool
@@ -888,11 +927,15 @@ public final class HostUpdates {
             let trimmedAttemptId = shown.attemptId?.trimmingCharacters(in: .whitespacesAndNewlines)
             let answeredAttemptId =
                 (action == .retry && trimmedAttemptId?.isEmpty == false) ? trimmedAttemptId : nil
+            let trimmedPriorLastFailureId = shown.lastFailure?.attemptId.trimmingCharacters(in: .whitespacesAndNewlines)
+            let priorLastFailureId =
+                (action == .update && trimmedPriorLastFailureId?.isEmpty == false) ? trimmedPriorLastFailureId : nil
             let pending = Attempt(
-                origin: life.origin, client: life.clientID, version: version, current: shown.current, began: Date(),
+                origin: life.origin, client: life.clientID, version: version, current: shown.current, began: now,
                 attemptId: action == .retry ? nil : shown.attemptId,
                 recoveryOfferId: action == .retry ? shown.recoveryOffer : nil,
                 answeredFailureId: answeredAttemptId,
+                priorLastFailureId: priorLastFailureId,
                 coordinatedTwoDevice: isTwoDevice)
             persistAttempt(pending)
         }
@@ -908,7 +951,7 @@ public final class HostUpdates {
                 clearAttempt()
                 notice = "Stopping the update…"
             } else if (action == .later || action == .skip), let offer = shown.offer ?? shown.recoveryOffer {
-                later = (offer, Date().addingTimeInterval(30))
+                later = (offer, now.addingTimeInterval(30))
                 onOfferCleared?()
                 notice = "Saving your choice…"
             } else {
@@ -920,7 +963,7 @@ public final class HostUpdates {
             status = nil
             notice = "This update is no longer available. Checking again…"
         default:
-            persistLostSince(Date())
+            persistLostSince(now)
             silentFor = 0
             notice = "Waiting for Life to reconnect…"
         }
