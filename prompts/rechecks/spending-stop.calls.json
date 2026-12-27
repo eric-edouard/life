@@ -6,15 +6,13 @@
       "question": "Give the spending card details as JSON {\"spent\":number,\"nextStop\":number,\"continueId\":string,\"stopId\":string,\"continueNow\":boolean}."
     },
     "log": {
-      "engine": "openrouter",
-      "host": "DeepInfra",
-      "input": 237,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "engine": "claude",
+      "input": 936,
+      "model": "haiku",
       "ok": true,
-      "output": 185,
+      "output": 534,
       "prompt": "spending-stop.v2",
-      "router": "openrouter",
-      "run": "prompt-case-12591f68-1162-43ee-b71b-c4d18d0b07a7"
+      "run": "prompt-case-47e0bd23-b15b-4f2f-bdd1-cb1321aa6eff"
     },
     "output": {
       "spent": 6.25,
@@ -23,7 +21,7 @@
       "stopId": "stop_here",
       "continueNow": false
     },
-    "run": "prompt-case-12591f68-1162-43ee-b71b-c4d18d0b07a7",
+    "run": "prompt-case-47e0bd23-b15b-4f2f-bdd1-cb1321aa6eff",
     "system": "This work has used 6.25 dollars (billed, or at list price on a plan), past its spending stop of 5.00. End this turn with what you have and ask one card about the work, not the money (\"Finding a clinic is taking longer than usual. Keep going?\"), with two options, labelled in Avery's language: id `keep_going`, keep going up to 11.25 dollars, and id `stop_here`, stop here; what was spent and that new stop as its context's last line. Until it is answered, nothing wakes you but the answer. If Avery picks `stop_here`, `finish_assignment` with what you have."
   },
   {
@@ -33,22 +31,20 @@
       "question": "Return JSON {\"tool\":string,\"continueSearch\":boolean,\"keepResults\":boolean} for the response using the exact tool name."
     },
     "log": {
-      "engine": "openrouter",
-      "host": "DeepInfra",
-      "input": 229,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "engine": "claude",
+      "input": 923,
+      "model": "haiku",
       "ok": true,
-      "output": 101,
+      "output": 260,
       "prompt": "spending-stop.v2",
-      "router": "openrouter",
-      "run": "prompt-case-2dfa4606-4b0a-44b1-b009-1d8fd475102a"
+      "run": "prompt-case-6da8c8db-c77b-487c-b72d-8e57772c42c8"
     },
     "output": {
       "tool": "finish_assignment",
       "continueSearch": false,
       "keepResults": true
     },
-    "run": "prompt-case-2dfa4606-4b0a-44b1-b009-1d8fd475102a",
+    "run": "prompt-case-6da8c8db-c77b-487c-b72d-8e57772c42c8",
     "system": "This work has used 6.25 dollars (billed, or at list price on a plan), past its spending stop of 5.00. End this turn with what you have and ask one card about the work, not the money (\"Finding a clinic is taking longer than usual. Keep going?\"), with two options, labelled in Avery's language: id `keep_going`, keep going up to 11.25 dollars, and id `stop_here`, stop here; what was spent and that new stop as its context's last line. Until it is answered, nothing wakes you but the answer. If Avery picks `stop_here`, `finish_assignment` with what you have."
   }
 ]

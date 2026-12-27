@@ -1,9 +1,9 @@
 {
-  "codeSha256": "c19696c17fcce7574af58554daf14911cf3e0d81b731a745a8238de8c60b5847",
-  "engine": "openrouter",
+  "codeSha256": "30db4d7206158a15c11e941b5e12360b649c0a925828c50f056a692677a8d3fc",
+  "engine": "claude",
   "file": "spending-stop.v2.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "spending-stop-slots-compose",
@@ -21,8 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/spending-stop.calls.json",
-  "outputsSha256": "dbca8931ace846b8af948b69f75031e9734a68fcd19309e5dcb9db186d7ac322",
+  "outputsSha256": "54e7d3d7b24b1132fcff0f0c05e32b2d5c3dc16b03f7a4eec9f92b0e45b3a152",
   "promptSha256": "46b57c6e1673f803ca05f9a57f2e299b1c43214f0e5b7654071aa847ad33734b",
-  "realCalls": 2,
-  "routes": ["openrouter:DeepInfra"]
+  "realCalls": 2
 }
