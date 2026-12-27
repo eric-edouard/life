@@ -512,12 +512,7 @@ export function satellitePanelOf({
       h(
         "div",
         { class: "top" },
-        h(
-          "span",
-          { "aria-hidden": "true", class: "lap" },
-          h("b", {}),
-          h("i", {})
-        ),
+        deviceGlyph({ shape: "laptop" }),
         closeButton("Close", close)
       ),
       h("h2", { id: "panel-name" }, "Add a computer"),
@@ -539,7 +534,11 @@ export function satellitePanelOf({
           "li",
           {},
           h("b", {}, "2"),
-          h("span", {}, "Choose Use as helper, then paste this link.")
+          h(
+            "span",
+            {},
+            "Choose Use as helper, then paste this link into Life (not a browser)."
+          )
         )
       ),
       h(
