@@ -86,6 +86,11 @@ public final class ThreadRequests {
         return ref
     }
 
+    /// What Ask page `id` shows, answered or withdrawn too, by the card that replaced it; `nil` on "Already handled".
+    public func shownAsk(for id: UUID) -> String? {
+        openedAsks[id]?.ref.map(latestRef(from:))
+    }
+
     private func isClosedCard(_ ref: String) -> Bool {
         isWithdrawn(ref) || ask(latestRef(from: ref))?.isAnswerable == false
     }

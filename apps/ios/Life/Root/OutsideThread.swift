@@ -264,7 +264,7 @@ extension OutsideThread: TabbedPage {
         guard let top = path.last, isTopLayer(top.id, in: selectedTab) else { return .init() }
         switch top.what {
         case .ask(let shown):
-            let ref = cards.openedAsk(for: shown.id)
+            let ref = cards.shownAsk(for: shown.id)
             return MainSessionScreen(open: ref, visible: ref.map { [$0] })
         case .matter(let shown): return MainSessionScreen(open: shown.matterId)
         case .profile(let shown): return MainSessionScreen(open: shown.ref)
