@@ -2,8 +2,7 @@ import type { Embedder } from "../../core/embedder";
 import { redact } from "../../core/redact";
 import type { SourceEvent } from "../../records/source";
 import { deletionsNow } from "../corrections/corrections";
-import { isCut, messageRefOf } from "../corrections/deletions";
-import type { Deletions } from "../corrections/deletions";
+import { messageRefOf } from "../corrections/deletions";
 import { readMatterNames } from "../matters/matter-index-reads";
 import { readMatterTitles } from "../matters/matter-titles";
 import type { People } from "../people/read-people";
@@ -104,25 +103,13 @@ export function isMessageHidden(
   );
 }
 
-/** A message he cut words from keeps no copy of them: its subject or a photo's caption gives way to the text still left. */
-function withoutCutCopies(e: SourceEvent, d: Deletions): SourceEvent {
-  if (!(isCut(messageRefOf(e.source, e.id), d) || isCut(e.id, d))) {
-    return e;
-  }
-  const text = e.text.trim();
-  return {
-    ...e,
-    chatName: text.split("\n", 1)[0]?.trimEnd(),
-    photo: undefined,
-    text,
-  };
-}
-
 /** A mail or a note without the title its text opens with. */
-const bodyOf = (e: SourceEvent) =>
-  e.chatName !== undefined && e.chatName !== "" && e.text.startsWith(e.chatName)
-    ? e.text.slice(e.chatName.length).trimStart()
-    : e.text;
+const bodyOf = ({ chatName, text }: SourceEvent) => {
+  const said = text.trimStart();
+  return chatName !== undefined && said.startsWith(chatName)
+    ? said.slice(chatName.length).trimStart()
+    : said;
+};
 
 /** Whom a mail is with: its sender, or the first he wrote it to. */
 function partyOf(e: SourceEvent, people: Names) {
@@ -181,9 +168,8 @@ function shownOf(
   sources: readonly string[],
   ids: readonly string[],
   limit: number,
-  isShown: (e: SourceEvent, shownAs: SourceEvent) => boolean
+  isShown: (e: SourceEvent) => boolean
 ) {
-  const d = deletionsNow();
   const shown = new Map<string, SourceEvent>();
   for (let i = 0; i < ids.length && shown.size < limit; i += READ_AT_A_TIME) {
     const slice = ids.slice(i, i + READ_AT_A_TIME);
@@ -192,10 +178,9 @@ function shownOf(
     );
     for (const id of slice) {
       const e = byId.get(id)?.events[0];
-      const shownAs = e && withoutCutCopies(e, d);
-      if (e && shownAs && shown.size < limit && isShown(e, shownAs)) {
+      if (e && shown.size < limit && isShown(e)) {
         const same = sameOf(kind, e);
-        shown.set(same, shown.get(same) ?? shownAs);
+        shown.set(same, shown.get(same) ?? e);
       }
     }
   }
@@ -261,9 +246,9 @@ export async function readPhoneMemoryHits(
         sources,
         byMeaning ? near[kind] : held,
         limit,
-        (e, shownAs) =>
+        (e) =>
           !isMessageHidden(e, visibility, people) &&
-          (byMeaning || holds(`${shownAs.chatName ?? ""} ${shownAs.text}`))
+          (byMeaning || holds(`${e.chatName ?? ""} ${e.text}`))
       ).map((e) => hitOf(kind, e, people, words))
     ),
   };

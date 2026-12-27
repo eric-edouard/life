@@ -14,7 +14,8 @@ import { Correction } from "../../records/correction";
 import type { SourceEvent } from "../../records/source";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { writePassages } from "../../test-data/write-passages";
-import { cutOf } from "../corrections/deletions";
+import { deletionsNow } from "../corrections/corrections";
+import { cutOf, deletedEventsOf } from "../corrections/deletions";
 import { readMatterNames } from "../matters/matter-index-reads";
 import { readPeople } from "../people/read-people";
 import {
@@ -25,6 +26,7 @@ import {
 } from "../reads/hidden-visibility";
 import { CORRECTIONS, PASSAGES, VECTORS } from "../store/memory-paths";
 import { readPassageCandidates } from "../units/passages";
+import { mailHits } from "./chat-hits";
 import type { PhoneMemoryVisibility } from "./phone-memory-hits";
 import { readPhoneMemoryHits, readPhoneNameHits } from "./phone-memory-hits";
 import { embedNew } from "./vectors";
@@ -375,6 +377,39 @@ test("cut words are in no part of a hit: not a mail's subject, not a photo's des
     "Photo",
   ]);
   expect(await find("surprise")).toEqual([]);
+});
+
+test("a cut subject or description comes back in no search once its passages are written again", async () => {
+  const mail = event("m1", {
+    chatName: "Surprise for Ona",
+    text: "Surprise for Ona\nSign the lantern lease by Friday",
+  });
+  const held = photo("p1");
+  erase(
+    [],
+    [
+      [mail, "Surprise for Ona"],
+      [held, "lantern"],
+    ]
+  );
+  // As a rebuild reads them: their text already blank, the title and the description still beside it.
+  const d = deletionsNow();
+  write([
+    ...deletedEventsOf("mail", [mail], d),
+    ...deletedEventsOf("photos", [held], d),
+  ]);
+  for (const range of [{}, { from: DAY, to: DAY }]) {
+    expect(await mailHits("surprise", range)).toEqual(["(nothing found)"]);
+    const left = (await mailHits("lease", range)).join("\n");
+    expect(left).toContain("lantern lease");
+    expect(left).not.toMatch(/Ona|Surprise/);
+  }
+  expect(await find("surprise")).toEqual([]);
+  expect(JSON.stringify(await find("table"))).not.toContain("lantern");
+  // Their vectors were made from what is left, so meaning still finds them.
+  expect(
+    readPassageCandidates("", {}, true, undefined, true).hashes.map((h) => h.id)
+  ).toEqual(["mail|m1"]);
 });
 
 test("a mail that closed a hidden matter stays out, as the real marks and matter log say", async () => {

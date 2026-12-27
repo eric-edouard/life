@@ -141,6 +141,10 @@ test("a store an older recipe wrote is searched in every script and by title aft
   writePassages([note], { from: day, to: day }, [], read, path);
   const db = new Database(path);
   db.run("update passages set normalized = 'lantern'");
+  // A plugin he took out since left a titled passage: it stops no write.
+  db.run(
+    `insert into passages select 'old-notes|1', unit, 'old-notes', chat, start, end, hash, text, events, normalized, run_start, run_end from passages`
+  );
   db.run("pragma user_version = 0");
   db.close();
   const heldFor = (words: string) =>
@@ -152,4 +156,7 @@ test("a store an older recipe wrote is searched in every script and by title aft
   for (const words of ["garden lantern", "ΑΘΗΝΑ", "lant"]) {
     expect(heldFor(words)).toEqual(["notes|n1"]);
   }
+  expect(() =>
+    writePassages([], { from: later, to: later }, [], { notes: () => [] }, path)
+  ).not.toThrow();
 });

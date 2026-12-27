@@ -11,7 +11,12 @@ import type { SourceEvent } from "../../records/source";
 import { chatGroups } from "../../records/source";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
-import { deletedEventsOf, isGone } from "../corrections/deletions";
+import {
+  deletedEventsOf,
+  isCut,
+  isGone,
+  messageRefOf,
+} from "../corrections/deletions";
 import { hiddenSourcesNow } from "../corrections/hidden-sources";
 import { nameKey } from "../identity/unit-names";
 import { parseRef, parseThreadEntryRef } from "../refs/refs";
@@ -19,7 +24,7 @@ import { CORRECTIONS, PASSAGES } from "../store/memory-paths";
 import { dayRanges } from "../time/zone-store";
 import type { DayRange } from "../time/zone-time";
 import { inRanges } from "../time/zone-time";
-import { enabledSources, kindOf } from "./sources";
+import { enabledSources, kindOf, sourceByName } from "./sources";
 import { textOf } from "./units";
 
 // Rebuildable source text, independent of index.sqlite. Each passage belongs to its first message's unit.
@@ -116,6 +121,26 @@ export function readPassageFilter(
   };
 }
 
+/** A chat's name is no copy of its messages, where a mail's or a note's title and a photo's description are. A plugin he removed leaves its passages: nothing says what a title of theirs is. */
+const isTitled = (source: string) => {
+  const kind = sourceByName(source)?.kind;
+  return kind !== undefined && kind !== "chat";
+};
+
+const isCopyCut = (e: SourceEvent, d: Deletions) =>
+  isTitled(e.source) &&
+  (isCut(messageRefOf(e.source, e.id), d) || isCut(e.id, d));
+
+/** A message he cut words from keeps no copy of them: its title or a photo's description gives way to the text still left. */
+const withoutCutCopies = (e: SourceEvent, d: Deletions): SourceEvent =>
+  isCopyCut(e, d)
+    ? {
+        ...e,
+        chatName: e.text.trim().split("\n", 1)[0]?.trimEnd(),
+        photo: e.photo && { pictured: e.photo.pictured },
+      }
+    : e;
+
 /** Applies live deletions to a cached passage row: null when the whole unit or every message in it is gone. */
 function visiblePassageOf(
   row: { events: SourceEvent[]; source: string; text: string; unit: string },
@@ -124,13 +149,16 @@ function visiblePassageOf(
   if (isGone(row.unit, d)) {
     return null;
   }
-  const events = deletedEventsOf(row.source, row.events, d).map(passageEvent);
+  const events = deletedEventsOf(row.source, row.events, d).map((e) =>
+    withoutCutCopies(passageEvent(e), d)
+  );
   if (events.length === 0) {
     return null;
   }
   const text = events.map((e) => e.text).join("\n");
   const changed = events.length !== row.events.length || text !== row.text;
-  return { changed, events, text };
+  const isCopyGone = events.some((e) => isCopyCut(e, d));
+  return { changed, events, isCopyGone, text };
 }
 
 interface DeletionNeedle {
@@ -139,8 +167,9 @@ interface DeletionNeedle {
 }
 
 interface StalePassages {
-  /** The words still left of a passage he cut or deleted from. */
+  /** The words still left of a passage he cut or deleted from, its row written before or after he did. */
   changedTexts: ReadonlyMap<string, string>;
+  /** The rows whose stored text, and so its vector, still holds what he took out. */
   staleIds: ReadonlySet<string>;
 }
 
@@ -237,9 +266,11 @@ function recordStaleRow(
   );
   if (!visible) {
     staleIds.add(row.id);
-  } else if (visible.changed) {
-    staleIds.add(row.id);
+  } else if (visible.changed || visible.isCopyGone) {
     changedTexts.set(row.id, visible.text);
+    if (visible.changed) {
+      staleIds.add(row.id);
+    }
   }
 }
 
@@ -410,11 +441,10 @@ function filteredPassageCandidates(
       if (isGone(row.unit, d)) {
         return false;
       }
-      if (stale === null || !stale.staleIds.has(row.id)) {
-        return true;
-      }
-      const left = stale.changedTexts.get(row.id);
-      return left !== undefined && holdsWords(nameKey(left));
+      const left = stale?.changedTexts.get(row.id);
+      return left === undefined
+        ? stale?.staleIds.has(row.id) !== true
+        : holdsWords(nameKey(left));
     });
   const heldUnits = new Set<string>();
   const held: string[] = [];
@@ -463,7 +493,7 @@ export const searchTextOf = (
   text: string
 ) =>
   nameKey(
-    title === undefined || kindOf(source) === "chat" || text.startsWith(title)
+    title === undefined || !isTitled(source) || text.startsWith(title)
       ? text
       : `${title}\n${text}`
   );
