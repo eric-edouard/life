@@ -128,6 +128,7 @@ import { withRequestChatFiles } from "../open-requests/owner-request-chat-files"
 import { cardPushLevelsNow } from "../owner-requests/owner-request-push";
 import type { ClosedCardReads } from "./life-thread-items";
 import { closedCardOf, endedMoveItemsOf } from "./life-thread-items";
+import { withPeopleLinked } from "./link-people";
 
 // The Life thread (`read_life_conversation`): his asks to Life and its answers (the agent service's `thread_entry` rows), the agents' cards
 // as they were delivered and answered (`requests-for-owner.jsonl`) and Life's own checks, merged by time, a few days a page. Never
@@ -262,6 +263,7 @@ function wireThreadEntryOf(
   looks: ReadonlyMap<string, { status?: string }>,
   isHisPhone: boolean | undefined,
   usageCtx: UsageStatusContext,
+  withPeople: (answer: string) => string,
   matchedEntryId?: number
 ) {
   const presented = presentThreadFailure(e.error, usageCtx);
@@ -269,7 +271,7 @@ function wireThreadEntryOf(
   const peerDirect = parsePeerDirect(e.peerDirect);
   const hostUpdate = parseHostUpdateKey(e.askKey);
   return {
-    answer: e.answer,
+    answer: e.answer === null ? null : withPeople(e.answer),
     answeredAt: e.answered_at,
     askKey:
       isHisPhone === true &&
@@ -695,6 +697,19 @@ const pushedLooks = readOnChange(looksKey, async () =>
 /** Who people are, read again only when what `readPeople` reads moved (the people stamp): a poll reads stats, not truth/. */
 const peopleNow = readOnChange(readPeopleStamp, () => readPeople());
 
+/** An answer with the people he knows linked to their pages (`withPeopleLinked`), but one he hid. */
+const peopleLinkerOf =
+  (
+    people: Awaited<ReturnType<typeof readPeople>>,
+    visibility: HiddenVisibilityNow | undefined
+  ) =>
+  (answer: string) =>
+    withPeopleLinked(
+      answer,
+      people,
+      (ref) => visibility?.isRefHidden(ref) === true
+    );
+
 /** An open check with its matters' icons (`MatterLook`), for the row's face. Pure. */
 export const withMatterIcons = <
   C extends {
@@ -736,10 +751,12 @@ async function readPushIdConversation(
   now: Date
 ) {
   // The one wait: what he deleted and the exchange are read after it, together.
-  const [looks, visibility] = await Promise.all([
+  const [looks, visibility, people] = await Promise.all([
     pushedLooks(),
     readHiddenSubjectsNow(now),
+    peopleNow(),
   ]);
+  const withPeople = peopleLinkerOf(people, visibility);
   const gone = deletionsNow().refs;
   const matched = readAgentServiceStore(
     (db) => entryByPushIdOf(db, pushId, now),
@@ -769,6 +786,7 @@ async function readPushIdConversation(
         looks,
         isHisPhone,
         usageCtx,
+        withPeople,
         found?.matchedEntryId
       );
     });
@@ -867,6 +885,7 @@ function buildConversationItems({
   to,
   usageCtx,
   visibleEntries,
+  withPeople,
 }: {
   before: string | undefined;
   cards: readonly SubmittedRequestForOwner[];
@@ -882,6 +901,7 @@ function buildConversationItems({
   to: string;
   usageCtx: UsageStatusContext;
   visibleEntries: readonly ThreadRow[];
+  withPeople: (answer: string) => string;
 }) {
   const askItemOf = <D>(d: SubmittedRequestForOwner, requestForOwner: D) => {
     const isOpen = open.has(d.id);
@@ -907,7 +927,7 @@ function buildConversationItems({
   };
   return [
     ...visibleEntries.map((e) =>
-      wireThreadEntryOf(e, looks, isHisPhone, usageCtx)
+      wireThreadEntryOf(e, looks, isHisPhone, usageCtx, withPeople)
     ),
     ...cards.flatMap((d) => {
       const ownerRequest = open.get(d.id);
@@ -1092,6 +1112,7 @@ export async function readLifeConversation(
     to,
     usageCtx: usageContextAt(now),
     visibleEntries,
+    withPeople: peopleLinkerOf(people, visibility),
   });
   // An undated request is placed at `to`, the instant of the read: in the version, no two reads would ever match.
   const version = answerVersionOf(

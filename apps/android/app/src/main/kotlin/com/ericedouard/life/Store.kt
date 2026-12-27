@@ -9,6 +9,7 @@ import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.answers.Party
+import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.cards.CardTaps
 import com.ericedouard.life.cards.CardsTold
 import com.ericedouard.life.cards.OwnerPrompt
@@ -939,7 +940,7 @@ class Store(private val context: Context) {
         if (pairing.load()?.pairingId != api.pairingId || page.entries.isEmpty()) return false
         val matched = page.matchedEntryId?.let { id -> page.entries.firstOrNull { it.id == id } } ?: page.entries.last()
         liveNotifications.publish(LiveNotificationSnapshot.fromEntry(api.pairingId, matched, System.currentTimeMillis()))
-        return attempt { told.notifyPush(api.pairingId, push.kind.wire, page) }.getOrDefault(false)
+        return attempt { told.notifyPush(api.pairingId, push.kind.wire, page, alerts = push.level != PushLevel.PASSIVE) }.getOrDefault(false)
     }
 
     /** Reads a pushed calendar appointment (C114) and posts its rich notification with Calendar & Remove actions. */

@@ -141,7 +141,7 @@ const setupWithHandedWorker = async (
 };
 
 describe("1. report_work_result: silent and recurring thread updates", () => {
-  test("initial reply pushes once; update:true + silent:true posts recurring thread replies with zero push; deleted origin & unknown asks refused", async () => {
+  test("initial reply pushes once; update:true + silent:true posts recurring thread replies with a soundless push; deleted origin & unknown asks refused", async () => {
     const { t, worker } = await setupWithHandedWorker();
 
     // Initial setup reply (loud)
@@ -157,14 +157,17 @@ describe("1. report_work_result: silent and recurring thread updates", () => {
     });
     expect(dup).toContain("Not done");
 
-    // Silent recurring update posts to thread with zero new push
+    // Silent recurring update still notifies him, without a sound
     const brief1 = await callAgentToolOf(t, worker, "report_work_result", {
       silent: true,
       text: "Morning brief #1",
       update: true,
     });
-    expect(brief1).toContain("silently in the conversation");
-    expect(readUnsentThreadPushes(t.agentService.db)).toHaveLength(1);
+    expect(brief1).toContain("a notification that makes no sound");
+    expect(readUnsentThreadPushes(t.agentService.db)).toMatchObject([
+      {},
+      { isSoundless: true, kind: "thread.answered", unsolicited: true },
+    ]);
 
     // Loud update queues a push
     const brief2 = await callAgentToolOf(t, worker, "report_work_result", {
@@ -172,7 +175,10 @@ describe("1. report_work_result: silent and recurring thread updates", () => {
       update: true,
     });
     expect(brief2).toContain("in the conversation");
-    expect(readUnsentThreadPushes(t.agentService.db)).toHaveLength(2);
+    expect(readUnsentThreadPushes(t.agentService.db)).toHaveLength(3);
+    expect(
+      readUnsentThreadPushes(t.agentService.db).at(-1)?.isSoundless
+    ).toBeUndefined();
 
     // Unknown ask id on update:true is refused
     const badAsk = await callAgentToolOf(t, worker, "report_work_result", {

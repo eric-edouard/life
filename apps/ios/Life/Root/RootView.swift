@@ -565,7 +565,7 @@ struct RootView: View {
                     .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
                     .environment(\.isInThread, true)
                 BottomTabBlurOverlay(layer: AppTab.life.rawValue)
-                ScrollToBottomButton()
+                ThreadJumpButton()
             }
             .background {
                 Palette.bg.ignoresSafeArea()
@@ -1453,32 +1453,27 @@ extension EnvironmentValues {
     }
 }
 
-/// Isolated observer for `thread.showsScrollToBottom` so crossing the scroll threshold never invalidates `RootView.body`.
-private struct ScrollToBottomButton: View {
+/// The one button floating over the thread's foot: up to Life's words he hasn't read, else down to the newest. Isolated so
+/// crossing a scroll threshold never invalidates `RootView.body`.
+private struct ThreadJumpButton: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeThread.self) private var thread
 
     var body: some View {
-        let isShown = door.selectedTab == .life && thread.showsScrollToBottom
+        let unread = thread.unreadAbove
+        let isShown = door.selectedTab == .life && (unread != nil || thread.showsScrollToBottom)
         GlassEffectContainer {
             if isShown {
-                Button {
+                NewMessagesPill(waiting: unread.map { .unreadAbove($0.count) } ?? .nothing) {
                     Haptics.play(.selection)
-                    thread.scroll.go(.bottom)
-                } label: {
-                    Glyph(.arrowDown, size: 18)
-                        .foregroundStyle(Palette.fg)
-                        .frame(width: Metrics.disc, height: Metrics.disc)
-                        .contentShape(.circle)
+                    thread.scroll.go(unread.map { .unread($0.first) } ?? .bottom)
                 }
-                .buttonStyle(.plain)
-                .glassEffect(.bar.interactive(), in: .circle)
-                .accessibilityLabel("Scroll to bottom")
                 .padding(.bottom, Metrics.Spacing.xs)
                 .appears(AnyTransition(GlassTravel(edge: .bottom)))
             }
         }
         .motion(Motion.toast, value: isShown)
+        .motion(Motion.toast, value: unread)
     }
 }
 

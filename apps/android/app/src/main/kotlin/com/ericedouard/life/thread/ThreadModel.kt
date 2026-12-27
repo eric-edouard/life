@@ -166,6 +166,17 @@ class ThreadModel(
     /** Answered or settled questions he opened again, by entry number. */
     private var reopenedQuestions by mutableStateOf<Map<Int, Set<Int>>>(emptyMap())
 
+    /** Up to when he has read Life's words on this phone. */
+    val readThrough: Instant? get() = phone?.readThrough
+
+    /** He has read Life's words up to `at`. */
+    fun hasRead(through: Instant) {
+        val side = phone ?: return
+        if (side.readThrough?.let { through <= it } == true) return
+        change { it.copy(readThrough = through) }
+        save()
+    }
+
     /** Where the thread is asked to go next, until it went. */
     var jump by mutableStateOf<Jump?>(null)
         private set
@@ -824,6 +835,8 @@ class ThreadModel(
     private fun keyAgain(entry: ThreadEntry) = AskKey.again(entry.key.ifEmpty { history.entries.firstOrNull { it.id == entry.entry }?.askKey })
 
     private fun send(api: LifeAPI, row: String) {
+        // He answered the thread as it stands: nothing in it is left to catch up on.
+        ThreadUnread.lifeLastSpokeAt(timeline.lines)?.let(::hasRead)
         // Words before it still wait for Life: it goes after them and keeps the active request pinned (row A258).
         val isBehind = asks.any { it.id != row && it.isUnsettled && it.id !in flying && streams[it.id]?.isTaken != true }
         val isAdding = isBehind || asks.any { it.id != row && it.phase == Phase.Sending && it.id in flying }
@@ -992,7 +1005,7 @@ class ThreadModel(
                 // Answered on its own it keeps its answer; with none, it shares the earlier ask's.
                 update(row) {
                     it.copy(
-                        phase = Phase.Answered, entry = result.entry, answer = result.text, mayHaveGone = false,
+                        phase = Phase.Answered, entry = result.entry, answer = result.text, answeredAt = now(), mayHaveGone = false,
                         replyEntry = if (result.text.isEmpty()) it.replyEntry else null,
                         memoryReceipt = receipt ?: it.memoryReceipt,
                         lifeReaction = result.reaction ?: it.lifeReaction,

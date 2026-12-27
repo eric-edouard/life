@@ -41,9 +41,14 @@ async function pushThread(
   stage: ThreadPush,
   entryId: number,
   pushId = threadPushIdOf(entryId),
-  except?: string[]
+  except?: string[],
+  isSoundless = false
 ) {
-  const push = { kind: stage, pushId };
+  const push = {
+    kind: stage,
+    pushId,
+    ...(isSoundless ? { level: "passive" as const } : {}),
+  };
   const accepted = await (except !== undefined && except.length > 0
     ? notifyPhone(push, except)
     : notifyPhone(push));
@@ -131,7 +136,8 @@ function sendOutcome(db: Store, id: number) {
     ) {
       replaceUnsentThreadPush(db, item);
     } else {
-      if (item.unsolicited === true) {
+      // A soundless one interrupts nothing, so it never waits for a better moment.
+      if (item.unsolicited === true && item.isSoundless !== true) {
         const { badUntil } = await ownerMomentNow(clock());
         if (badUntil !== undefined && badUntil > now) {
           replaceUnsentThreadPush(db, item, {
@@ -153,7 +159,8 @@ function sendOutcome(db: Store, id: number) {
           id,
           reminder && reminderPushIdOf(reminder.id),
           // A phone that set this ring itself has rung it.
-          reminder && tokensRungFor(id)
+          reminder && tokensRungFor(id),
+          item.isSoundless
         ))
           ? undefined
           : { ...item, attempts, nextAt }

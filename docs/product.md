@@ -587,7 +587,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   closes at once, with nothing to transcribe). An ask he sends gives a light
   tap, and so does a new card's notification while the app is open, once for each card. With the thread in front, an answer to
   his ask, a "Hey Life" one included, gives one light tap as it starts to show (never per word, never for history), and an
-  ask that fails gives the error tap. The scroll-to-bottom button ticks; unlocking his computer with Touch ID or Face ID gives the
+  ask that fails gives the error tap. The scroll-to-bottom button and the catch-up pill tick; unlocking his computer with Touch ID or Face ID gives the
   success or error tap (none when he cancels), and a finished pairing the success tap. Settings → Phone → Haptics (`phone.haptics`, on by default, also
   `bun life settings set phone.haptics false --said "<his words>"`) turns off every haptic Life's app makes;
   notifications, the iPhone's own controls and the Watch keep theirs.

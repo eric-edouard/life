@@ -38,6 +38,25 @@ import XCTest
         theAnswerEndsAboveTheComposer()
     }
 
+    /// It opens at the end of what he hasn't read, and one tap takes him to where he left off (`#26`).
+    internal func testThePillTakesHimBackToWhereHeLeftOff() {
+        relaunchAllAnswered()
+        theAnswerEndsAboveTheComposer()
+        let pill = app.buttons["1 new message"]
+        appears(pill, "the pill, over an answer that starts above the screen")
+        keep("Catch up")
+        pill.tap()
+        let start = text("Here is your whole week")
+        poll("the answer's start") { self.isInView(start) && start.frame.minY > 0 }
+        vanishes(pill, "the pill, once he reads from there")
+        appears(app.buttons["Scroll to bottom"], "the way back down")
+        keep("Where he left off")
+        app.terminate()
+        launch("LongAnswer", reset: false)
+        theAnswerEndsAboveTheComposer()
+        XCTAssertFalse(pill.exists, "read once, read for good")
+    }
+
     /// He reads older messages when it lands (`#3`): nothing under his eyes moves, and the arrow takes him to its end (`#4`).
     internal func testReadingOlderMessagesIsNeverPulledDown() {
         relaunchAllAnswered(holdingTheRead: true)
@@ -216,8 +235,12 @@ import XCTest
         XCTAssertTrue(isInView(answerEnd), "still there")
         let room = field.frame.minY - answerEnd.frame.maxY
         XCTAssertTrue((0..<130).contains(room), "right above the composer, not \(room) pt over it")
+        keep("The end of the answer")
+    }
+
+    private func keep(_ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.lifetime = .keepAlways
+        (shot.name, shot.lifetime) = (name, .keepAlways)
         add(shot)
     }
 

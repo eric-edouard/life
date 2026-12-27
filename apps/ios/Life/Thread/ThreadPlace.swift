@@ -1,4 +1,5 @@
 import LifeThreadState
+import LifeUI
 import SwiftUI
 import UIKit
 
@@ -11,6 +12,8 @@ import UIKit
     /// Each drawn turn's frame in the content, as last laid out. A tab or page over the thread leaves them: coming back
     /// lays nothing out anew.
     private var frames: [UUID: CGRect] = [:]
+    /// Where each drawn line starts in the content, the requests' rows too.
+    private var starts: [UUID: CGFloat] = [:]
     /// Every line drawn, the requests' rows too.
     private var drawn: Set<UUID> = []
     /// The turn that stands still: the topmost on the screen, so what grows inside it opens downwards.
@@ -52,12 +55,24 @@ import UIKit
         scroll.contentOffset.y = max(highest, scroll.contentOffset.y + moved)
     }
 
+    func starts(_ line: UUID, at y: CGFloat) { starts[line] = y }
+
+    /// Whether `line` starts above what he sees; nil until it is laid out.
+    func isAbove(_ line: UUID) -> Bool? { starts[line].map { $0 < top - Metrics.tapTarget } }
+
+    /// Whether he sees where `line` starts.
+    func isOnScreen(_ line: UUID) -> Bool {
+        guard viewportHeight > 0, let start = starts[line], isAbove(line) == false else { return false }
+        return start < top + viewportHeight
+    }
+
     func isDrawn(_ turn: UUID) -> Bool { drawn.contains(turn) }
 
     /// Only these lines are drawn now.
     func draws(_ lines: [UUID]) {
         drawn = Set(lines)
         frames = frames.filter { drawn.contains($0.key) }
+        starts = starts.filter { drawn.contains($0.key) }
     }
 
     /// Scrolls directly to the real bottom of the underlying `UIScrollView`, cancelling any active deceleration and

@@ -253,6 +253,14 @@ class ToldStoreTest {
         assertEquals(1, posts)
     }
 
+    @Test fun `a push that makes no sound still shows, quietly`() {
+        pair("A")
+        val brief = ThreadPage(entries = listOf(entry(78, answer = "Your day is clear.", words = null)), matchedEntryId = 78)
+        assertEquals(true, told.notifyPush("A", "thread.answered", brief, alerts = false))
+        assertEquals(listOf("Your day is clear."), shade.values.toList())
+        assertEquals(emptyList<String>(), heard)
+    }
+
     @Test fun `failure sentence splits cleanly per #5494`() {
         val split = ThreadNotification.failure("Life didn’t recognize your voice. Say “Hey Life” to try again.")
         assertEquals("Life didn’t recognize your voice" to "Say “Hey Life” to try again.", split)

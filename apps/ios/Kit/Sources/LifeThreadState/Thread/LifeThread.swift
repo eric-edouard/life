@@ -28,6 +28,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var replyEntry: Int?
     /// Life's answer: Markdown, with its blocks fenced (`AnswerPart.parts`), every one checked by Life before it is sent.
     public var answer: String?
+    /// When Life answered; nil on an ask with no answer yet.
+    public var answeredAt: Date?
     /// Saved lines confirmed by this phone’s reply.
     public var memoryReceipt: MemoryReceipt?
     public var refs: [String] = []
@@ -174,6 +176,10 @@ public final class LifeThread {
     @ObservationIgnored public var isOnMainThread = false
     /// True when scrolled more than one viewport height above the bottom of the thread; drives the jump-to-bottom chip.
     public var showsScrollToBottom = false
+    /// Up to when he has read Life's words on this phone; nil until the thread first showed.
+    public private(set) var readThrough: Date?
+    /// Life's words he hasn't read, while they start above what he sees; drives the pill that takes him there.
+    public var unreadAbove: ThreadTimeline.Unread?
     fileprivate struct PendingWakeCancel: Codable, Sendable {
         var cancel: HeyLifeCancel
         var at: Date
@@ -193,6 +199,7 @@ public final class LifeThread {
         var deletedKeys: [String]?
         /// Wake cancellations waiting to reach the host so offline/reconnecting cancels survive app restart.
         var pendingWakeCancels: [PendingWakeCancel]?
+        var readThrough: Date?
     }
     /// Cursor for loading older pages of this conversation (`read_life_conversation`).
     public struct HistoryCursor: Equatable, Sendable {
@@ -813,8 +820,16 @@ public final class LifeThread {
         for item in saved.pendingWakeCancels ?? [] where pendingWakeCancels[item.cancel] == nil {
             pendingWakeCancels[item.cancel] = item.at
         }
+        if readThrough == nil { readThrough = saved.readThrough }
         restored = true
         forgetDeleted()
+    }
+
+    /// He has read Life's words up to `at`.
+    public func hasRead(through at: Date) {
+        guard at > readThrough ?? .distantPast else { return }
+        readThrough = at
+        save()
     }
 
     /// Forget the previous pairing.
@@ -844,6 +859,7 @@ public final class LifeThread {
         historyCursorGeneration &+= 1
         (openQuestions, reopenedQuestions) = ([], [:])
         scroll = ThreadScroll()
+        (readThrough, unreadAbove) = (nil, nil)
         (replyTarget, changedReminder) = (nil, nil)
         cache?.clear()
     }
@@ -1269,7 +1285,8 @@ public final class LifeThread {
             id: stableRowID(for: w.id), at: w.at,
             timeZone: w.timeZone, words: w.words ?? "", spoken: w.spoken, files: w.files, key: "",
             phase: phase,
-            entry: w.id, replyEntry: w.replyEntry, answer: w.answer, memoryReceipt: w.memoryReceipt, refs: w.refs,
+            entry: w.id, replyEntry: w.replyEntry, answer: w.answer, answeredAt: w.answeredAt,
+            memoryReceipt: w.memoryReceipt, refs: w.refs,
             lifeReaction: w.reactions.last { $0.by == "life" }?.with,
             ownerReaction: reacted[w.id] ?? Self.ownerReaction(w), input: rowInputs[w.id], why: w.error,
             code: w.canContinue == true ? .interrupted : w.isBlocked == true ? .blocked : nil,
@@ -2384,6 +2401,7 @@ public final class LifeThread {
                 (item.phase, item.entry, item.answer, item.refs, item.memoryReceipt) = (
                     .answered, number, text, refs, MemoryReceipt(acts: acts)
                 )
+                item.answeredAt = now()
                 item.lifeReaction = reaction ?? item.lifeReaction
                 item.mayHaveGone = nil
                 item.isStopping = nil
@@ -2649,7 +2667,8 @@ public final class LifeThread {
             deletedKeys: deletedKeys.sorted(),
             pendingWakeCancels: pendingWakeCancels.isEmpty
                 ? nil
-                : pendingWakeCancels.map { PendingWakeCancel(cancel: $0.key, at: $0.value) }
+                : pendingWakeCancels.map { PendingWakeCancel(cancel: $0.key, at: $0.value) },
+            readThrough: readThrough
         )
         // Encode and write off the main actor, one save after another so an older one never lands last;
         // the gate drops a save that `startOver()` cleared.
@@ -2698,5 +2717,6 @@ extension LifeThread.Kept {
         deletedKeys = try container.decodeIfPresent([String].self, forKey: .deletedKeys)
         pendingWakeCancels = try? container.decodeIfPresent(
             [LifeThread.PendingWakeCancel].self, forKey: .pendingWakeCancels)
+        readThrough = try container.decodeIfPresent(Date.self, forKey: .readThrough)
     }
 }

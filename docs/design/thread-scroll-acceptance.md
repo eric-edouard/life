@@ -1,6 +1,6 @@
 # Life Thread & Composer — Scroll & Motion Acceptance Criteria
 
-Reference grid for any change touching `ThreadView`, `LifeThread` scroll/pinning, `AskComposer`, `ChatComposer`, or `RootView`'s bottom bar. Call out items by number (`#1`–`#25`) when reporting regressions or verifying builds.
+Reference grid for any change touching `ThreadView`, `LifeThread` scroll/pinning, `AskComposer`, `ChatComposer`, or `RootView`'s bottom bar. Call out items by number (`#1`–`#26`) when reporting regressions or verifying builds.
 
 | # | Scenario | Expected Behavior |
 |---|---|---|
@@ -29,11 +29,12 @@ Reference grid for any change touching `ThreadView`, `LifeThread` scroll/pinning
 | **#23** | **Bottom tab blur & swipe** | Breathable progressive blur sitting above scroll content and under tabs/composer so `Life`/`Messaging` stay legible — ONLY when bottom tabs are shown (never on Duo side rail). Smooth horizontal swipe between `Life` and `Messaging`. |
 | **#24** | **Bubbles, streaming & requests** | Owner bubbles enter straight up from bottom (not bottom-left) everywhere and never re-animate when AI starts answering. Deep streaming (text/Markdown/HTML) stays live while scrolling. Copy/Reply/Share sit under AI text; dynamic request UI sits below them with breathing room and collapses into a persistent status row (`Sent to X` / `Done`) with no flash/revert. |
 | **#25** | **Search & 60/120fps floor** | Search reuses the exact same composer (`+` → search icon, same frame/glass), native zoom transition, centered glitch-free empty state, Duo back button. 60/120fps everywhere, zero regressions. |
+| **#26** | **Catch up on what he hasn't read** | The thread still opens at the bottom (#1). When Life said something since he last read it on this phone and it starts above what he sees, the floating slot shows `2 new messages` with an arrow up instead of `↓`; one tap puts the first unread line at the top. It goes once he has seen that start for a moment, or sends anything. What comes in while he follows the thread, his own words and a phone's first thread never count (the owner, 27 Dec 2026). |
 
 ## Invariants
 - **Single scroll owner:** `ThreadScrollState` (`LifeThreadState`) wired into `ThreadView` is the sole owner of scroll intent and `.defaultScrollAnchor(..., for: .sizeChanges)`.
 - **No guessed heights:** the thread is a plain `VStack` of the turns drawn so far, never a `LazyVStack`: its guessed heights left the chat black after a launch (#1). It opens on the newest turns, draws earlier ones while the thread rests or a fling nears them (#8), and drops them once he is back at the bottom.
 - **No keyboard scroll hack:** `safeAreaBar` + `.defaultScrollAnchor(.bottom, for: .sizeChanges)` in `.bottom` mode alone handle keyboard and composer height changes — never add a `keyboardWillShowNotification` `scrollTo`.
 - **Geometry reports facts, never breaks a pin:** A short pinned answer can geometrically touch the bottom while still intentionally `.pinned(id)`.
-- **Floating `↓` never resizes `safeAreaBar` and stays inside hit-testable bounds:** Render `scrollToBottomButton` inside `lifeStack`'s `ZStack(alignment: .bottom)` (never as a `VStack` child of `bottomBar` and never negatively offset outside `safeAreaBar`'s hit-test frame).
+- **The floating button (`↓`, or up to unread words, #26) never resizes `safeAreaBar` and stays inside hit-testable bounds:** Render `ThreadJumpButton` inside `lifeStack`'s `ZStack(alignment: .bottom)` (never as a `VStack` child of `bottomBar` and never negatively offset outside `safeAreaBar`'s hit-test frame).
 - **Reuse built-in composer chrome:** All composer banners and draft/reply bars go through `AskField` (`FieldBar`, `ComposerErrorCard`, `PendantNoticeLine`) — never detached floating boxes or bespoke composer animations.

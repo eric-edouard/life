@@ -322,7 +322,7 @@ public enum ThreadRequestVolume {
         guard !eligible.isEmpty else { return [] }
 
         let budget = space.readingBudget
-        let rowGap = 8.0
+        let rowGap = 10.0
         let expandedGap = 20.0
         let compactRowsHeight =
             candidates.reduce(0.0) { $0 + $1.compactHeight }
@@ -422,8 +422,12 @@ public enum ThreadRequestVolume {
 
     // MARK: - Content Footprint Estimation
 
+    /// What a request's card adds above and below its row (`threadRequestCard`), and at its sides.
+    private static let cardRoom = 20.0
+    private static let cardSides = 32.0
+
     private static func compactRowHeight(space: ThreadRequestSpace) -> Double {
-        max(44, 48 * space.textScale)
+        max(44, 48 * space.textScale) + cardRoom
     }
 
     private static func compactHeight(
@@ -431,7 +435,7 @@ public enum ThreadRequestVolume {
         space: ThreadRequestSpace
     ) -> Double {
         switch presentation {
-        case .inlineDraft, .inlineAction: max(44, 56 * space.textScale)
+        case .inlineDraft, .inlineAction: max(44, 56 * space.textScale) + cardRoom
         case .row: compactRowHeight(space: space)
         }
     }
@@ -445,7 +449,7 @@ public enum ThreadRequestVolume {
             return compactRowHeight(space: space)
         }
         let lineHeight = 22.0 * space.textScale
-        let charsPerLine = max(18.0, (space.columnWidth - 32.0) / (8.2 * space.textScale))
+        let charsPerLine = max(18.0, (space.columnWidth - cardSides) / (8.2 * space.textScale))
 
         switch presentation {
         case .inlineDraft(let info):

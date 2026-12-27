@@ -10,6 +10,8 @@ public struct ThreadScroll: Equatable, Sendable {
         case firstMessage
         case pin(UUID)
         case entry(UUID)
+        /// The first of Life's words he hasn't read, at the top.
+        case unread(UUID)
     }
 
     public struct Jump: Equatable, Sendable {
@@ -113,7 +115,7 @@ public struct ThreadScrollState: Equatable, Sendable {
         case .pin(let id):
             mode = .pinned(id)
             hasUserScrolled = false
-        case .entry:
+        case .entry, .unread:
             mode = .reading
         }
     }

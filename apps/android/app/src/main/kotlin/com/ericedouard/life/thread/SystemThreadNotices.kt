@@ -182,5 +182,11 @@ class SystemThreadNotices(
     }
 }
 
-internal fun threadChannel(manager: NotificationManager): String =
-    "thread".also { manager.createNotificationChannel(NotificationChannel(it, "Answers", NotificationManager.IMPORTANCE_DEFAULT)) }
+internal fun threadChannel(manager: NotificationManager, isQuiet: Boolean = false): String {
+    val (id, name, importance) = if (isQuiet) {
+        Triple("thread-quiet", "Answers, quietly", NotificationManager.IMPORTANCE_LOW)
+    } else {
+        Triple("thread", "Answers", NotificationManager.IMPORTANCE_DEFAULT)
+    }
+    return id.also { manager.createNotificationChannel(NotificationChannel(it, name, importance)) }
+}

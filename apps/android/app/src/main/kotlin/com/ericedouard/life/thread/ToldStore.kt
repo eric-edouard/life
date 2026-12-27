@@ -40,8 +40,8 @@ class ToldStore(private val prefs: SharedPreferences, private val pairing: Pairi
     }
 
     /** A pushed exchange (`read_life_conversation(pushId)`), including `#5207` `told_now` and `#5494` failure titles.
-     * Returns true when a notification was posted or the entry was already told. */
-    fun notifyPush(pairingId: String, kind: String, page: ThreadPage): Boolean = synchronized(prefs) {
+     * Returns true when a notification was posted or the entry was already told. `alerts`: false for a push that makes no sound. */
+    fun notifyPush(pairingId: String, kind: String, page: ThreadPage, alerts: Boolean = true): Boolean = synchronized(prefs) {
         if (pairing.load()?.pairingId != pairingId) return false
         val before = prefs.getString(NAME, null)?.let { runCatching { Json.decodeFromString<Told>(it) }.getOrNull() } ?: Told()
         val preview = ThreadNotification.of(kind, page) ?: return false
@@ -49,7 +49,7 @@ class ToldStore(private val prefs: SharedPreferences, private val pairing: Pairi
         val key = Told.pushKey(preview, entry)
         if (preview.kind != "thread.heard" && key in before.entries) return true
         val news = before.newsOfPush(kind, page) ?: return false
-        notices.post(news, alerts = true)
+        notices.post(news, alerts = alerts)
         if (news.kind != "thread.heard") {
             val now = before.after(page).withSeen(key)
             if (now != before) prefs.edit(commit = true) { putString(NAME, Json.encodeToString(now)) }

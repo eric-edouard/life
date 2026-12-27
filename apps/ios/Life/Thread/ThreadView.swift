@@ -50,6 +50,10 @@ struct ThreadView: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isTopLayer) private var isTopLayer
+    /// Since when he sees the thread, and the unread line whose start is on the screen.
+    @State private var inFrontSince: Date?
+    @State private var unreadOnScreen: UUID?
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(SyncStore.self) private var sync
@@ -478,6 +482,8 @@ struct ThreadView: View {
         let screensAbove: Int
         let viewportHeight: CGFloat
         let isScrolledFarUp: Bool
+        let isUnreadAbove: Bool?
+        let isUnreadOnScreen: Bool
     }
 
     /// Draws earlier turns before he meets the oldest one drawn: at rest, and in a fling that nears it first; never under
@@ -547,6 +553,8 @@ struct ThreadView: View {
                 $0 + (sharedHeights[$1.turnID] ?? 0) + catalog.number("thread.itemGap")
             }
         let first = timeline.firstDrawn(from: firstDrawnTurn, count: Self.drawnTurns) { place.isDrawn($0) }
+        let unread = thread.readThrough.flatMap(timeline.unread(after:))
+        let lifeLastSpokeAt = timeline.lifeLastSpokeAt
         return ScrollView {
             VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 if thread.hasEarlier {
@@ -577,6 +585,8 @@ struct ThreadView: View {
                     .onGeometryChange(for: CGRect.self) {
                         $0.frame(in: .named(Self.space))
                     } action: { frame in
+                        place.starts(item.turnID, at: frame.minY)
+                        if item.turnID == unread?.first { followUnread(unread, firstDrawn: first) }
                         // Never a request's row: turns coming in above can land under it too.
                         guard case .turn = item else { return }
                         place.laidOut(
@@ -679,6 +689,7 @@ struct ThreadView: View {
             let atBottom = distanceFromBottom <= Metrics.tapTarget
             place.reads(at: top)
             let above = visibleHeight > 0 ? Int(top / visibleHeight) : 0
+            let isUnreadAbove = unread.flatMap { place.isAbove($0.first) }
             // Hysteresis prevents transient `↓` flicker near the 1-screen boundary or during keyboard/prepend shifts.
             let wasFarUp = thread.showsScrollToBottom
             let scrolledFarUp =
@@ -692,7 +703,8 @@ struct ThreadView: View {
             let insetHeight = fullHeight - geometry.contentInsets.top - geometry.contentInsets.bottom
             return ScrollMetrics(
                 isAtBottom: atBottom, screensAbove: above, viewportHeight: max(visibleHeight, insetHeight),
-                isScrolledFarUp: scrolledFarUp
+                isScrolledFarUp: scrolledFarUp, isUnreadAbove: isUnreadAbove,
+                isUnreadOnScreen: unread.map { place.isOnScreen($0.first) } ?? false
             )
         } action: { before, metrics in
             place.screensAbove = metrics.screensAbove
@@ -717,6 +729,7 @@ struct ThreadView: View {
             if thread.keepsBottomOnGrowth != scrollState.anchorsBottomOnSizeChanges {
                 thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             }
+            followUnread(unread, firstDrawn: first)
             showEarlierIfNeeded(lines, before: first)
         }
         .onScrollPhaseChange { _, phase in
@@ -759,7 +772,29 @@ struct ThreadView: View {
             if asks > 0 { thread.scroll.go(.bottom) }
         }
         // Whatever he sends, from here or a page, the question doesn't stay under it. A spoken ask is the pin below.
-        .onChange(of: thread.asksSent) { door?.interviewAsks = 0 }
+        .onChange(of: thread.asksSent) {
+            door?.interviewAsks = 0
+            // He answered the thread as it stands: nothing in it is left to catch up on.
+            if let lifeLastSpokeAt { thread.hasRead(through: lifeLastSpokeAt) }
+        }
+        .onChange(of: isInFront, initial: true) { _, isInFront in inFrontSince = isInFront ? .now : nil }
+        .onChange(of: UnreadChange(unread: unread, lifeLastSpokeAt: lifeLastSpokeAt), initial: true) { _, _ in
+            // The first thread this phone shows is no backlog, and what comes in while he follows along is read as it comes.
+            let comesInLive =
+                if let inFrontSince, let unread { unread.since >= inFrontSince && !thread.showsScrollToBottom } else {
+                    false
+                }
+            if let lifeLastSpokeAt, thread.readThrough == nil || comesInLive {
+                thread.hasRead(through: lifeLastSpokeAt)
+            }
+            followUnread(unread, firstDrawn: first)
+        }
+        .task(id: UnreadInView(line: unreadOnScreen, isInFront: isInFront)) {
+            guard isInFront, unreadOnScreen != nil, let lifeLastSpokeAt else { return }
+            // A scroll passing by, or a layout still settling, is no reading.
+            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+            thread.hasRead(through: lifeLastSpokeAt)
+        }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in
             guard let jump else { return }
             place.isPlacedByHim = false
@@ -777,12 +812,12 @@ struct ThreadView: View {
                 if place.viewportHeight > 0 { pinnedViewport.height = place.viewportHeight }
                 door?.interviewAsks = 0
                 scrollToPinnedTurn(id, token: jump.token)
-            case .entry(let entry):
+            case .entry(let entry), .unread(let entry):
                 let id = timeline.turnID(of: entry)
                 if let target = lines[..<first].firstIndex(where: { $0.turnID == id }) {
                     firstDrawnTurn = lines[max(0, target - Self.drawnTurns)].turnID
                 }
-                jumpToEntry(id, token: jump.token)
+                jumpToEntry(id, anchor: jump.target == .unread(entry) ? .top : .center, token: jump.token)
             }
         }
         // Felt only with the thread in front of him.
@@ -833,6 +868,28 @@ struct ThreadView: View {
             answeredVisuals, width: columnWidth, dynamicTypeSize: dynamicTypeSize)
     }
 
+    private struct UnreadChange: Equatable {
+        let unread: ThreadTimeline.Unread?
+        let lifeLastSpokeAt: Date?
+    }
+
+    private struct UnreadInView: Equatable {
+        let line: UUID?
+        let isInFront: Bool
+    }
+
+    /// Whether the thread itself is what he sees.
+    private var isInFront: Bool { scenePhase == .active && isTopLayer }
+
+    /// Says where the unread words start: above him, for the pill, or on the screen, where he reads them.
+    private func followUnread(_ unread: ThreadTimeline.Unread?, firstDrawn: Int) {
+        let isAbove = unread.map { $0.index < firstDrawn || place.isAbove($0.first) == true } ?? false
+        let above = isAbove ? unread : nil
+        if thread.unreadAbove != above { thread.unreadAbove = above }
+        let seen = unread.flatMap { place.isOnScreen($0.first) ? $0.first : nil }
+        if unreadOnScreen != seen { unreadOnScreen = seen }
+    }
+
     private func scrollToPinnedTurn(_ id: UUID, token: UUID) {
         Task { @MainActor in
             await Task.yield()
@@ -859,7 +916,7 @@ struct ThreadView: View {
         }
     }
 
-    private func jumpToEntry(_ id: UUID, token: UUID) {
+    private func jumpToEntry(_ id: UUID, anchor: UnitPoint, token: UUID) {
         let revealDelay: Duration = .milliseconds(80)
         Task {
             // A row that just entered the tree needs a beat before a scroll can land on it.
@@ -873,7 +930,7 @@ struct ThreadView: View {
             // Only now does he leave where he was: the turns drawn for this jump moved nothing on the screen.
             scrollState.applyJump(.entry(id))
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
-            Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: .center) }
+            Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: anchor) }
             thread.scroll.clear(token)
         }
     }

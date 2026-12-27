@@ -29,6 +29,8 @@ export interface UnsentThreadPush {
   attempts: number;
   entryId: number;
   kind: "thread.answered" | "thread.failed";
+  /** Arrives without a sound: in his notifications, never a ring (`report_work_result({ silent: true })`). */
+  isSoundless?: true;
   nextAt: string;
   /** Unsolicited worker update (`report_work_result({ update: true })`): obeys `Only what I ask` and `badUntil`. */
   unsolicited?: true;
@@ -127,7 +129,10 @@ export const oweThreadPush = (
   entryId: number,
   now: Date,
   until?: string,
-  unsolicited?: true
+  {
+    isSoundless,
+    unsolicited,
+  }: Pick<UnsentThreadPush, "isSoundless" | "unsolicited"> = {}
 ): void => {
   const at = now.toISOString();
   saveUnsentThreadPushes(db, [
@@ -136,9 +141,10 @@ export const oweThreadPush = (
       at,
       attempts: 0,
       entryId,
+      ...(isSoundless === true ? { isSoundless } : {}),
       kind,
       nextAt: at,
-      ...(unsolicited === true ? { unsolicited: true as const } : {}),
+      ...(unsolicited === true ? { unsolicited } : {}),
       until,
     },
   ]);

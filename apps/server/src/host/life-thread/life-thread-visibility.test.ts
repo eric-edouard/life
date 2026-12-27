@@ -189,6 +189,22 @@ it("openQuestions names the entries whose question waits, on the first page alon
   });
 });
 
+it("answer-names-a-person: a name he knows opens its page on every client, whoever wrote the answer", async () => {
+  const at = new Date(clock().getTime() - 60_000).toISOString();
+  db.run(
+    "insert into thread_entry (id, asked_at, words, answer, answered_at) values (1, ?, 'Who wrote?', 'Test Ana asked about Friday.', ?)",
+    [at, at]
+  );
+  expect(await readLifeConversation()).toMatchObject({
+    items: [
+      {
+        answer: "[Test Ana](life:person:test-ana) asked about Friday.",
+        words: "Who wrote?",
+      },
+    ],
+  });
+});
+
 it("an agent's open card and Life's own open question wait side by side, each there once", async () => {
   // This card is really open: the stub of every other test here says nothing waits.
   spyOn(openRequestsMod, "readOpenRequests").mockRestore();
