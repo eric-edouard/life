@@ -143,7 +143,7 @@ fun AskField(
     }
 
     val sizeMod = if (isReducedMotion) Modifier else Modifier.animateContentSize()
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).then(sizeMod)) {
+    Column(Modifier.composerInsets().then(sizeMod)) {
         // It fills the field and leaves the keyboard down: nothing moves under a second tap, and nothing is sent.
         if (offered != null) {
             SuggestionChip(
@@ -246,3 +246,6 @@ private fun ReplyBar(to: ThreadEntry, drop: () -> Unit) {
 }
 
 private val BLANKS = Regex("\\s+")
+
+/** The same bottom edge on all three tabs. */
+internal fun Modifier.composerInsets() = fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)

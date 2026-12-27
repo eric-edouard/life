@@ -1,8 +1,17 @@
 package com.ericedouard.life.search
 
 import com.ericedouard.life.answers.Party
-import com.ericedouard.life.messaging.ChatRow
-import com.ericedouard.life.shell.Tab
+import com.ericedouard.life.search.PhoneSearchHit.Kind as Hit
+import com.ericedouard.life.search.PhoneSearchReply.Tier
+import com.ericedouard.life.ReadCache
+import com.ericedouard.life.matters.ProjectInFull
+import com.ericedouard.life.matters.visibleMatters
+import com.ericedouard.life.settings.Setting
+import com.ericedouard.life.settings.SettingsFind
+import com.ericedouard.life.connector.LifeAPI
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import com.ericedouard.life.thread.ThreadEntry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -17,21 +26,8 @@ import org.junit.Test
 import java.io.File
 import java.time.Instant
 
-/** Unit tests for Android Global Search: local ranking/filtering, wire decoding, remote search merge & debounce/cancellation, error/offline fallback, and "Ask Life" handoff. */
 class SearchStoreTest {
     private fun fixture(name: String) = File("../../../fixtures/wire/life/$name").readText()
-
-    @Test fun sectionOrderFollowsOriginTab() {
-        val fromLife = GlobalSearch.sectionOrder(Tab.Life)
-        assertEquals(GlobalSearch.SectionKind.People, fromLife.first())
-        assertTrue(GlobalSearch.SectionKind.Screen in fromLife)
-        assertTrue(GlobalSearch.SectionKind.Settings in fromLife)
-
-        val fromMessaging = GlobalSearch.sectionOrder(Tab.Messaging)
-        assertEquals(listOf(GlobalSearch.SectionKind.Chats, GlobalSearch.SectionKind.Messages), fromMessaging.take(2))
-        assertTrue(GlobalSearch.SectionKind.Screen in fromMessaging)
-        assertFalse(GlobalSearch.SectionKind.Settings in fromMessaging)
-    }
 
     @Test fun matchingFoldsCaseAndDiacriticsAndStripsMarkers() {
         val tokens = GlobalSearch.tokens("  Café Kyoto  ")
@@ -77,325 +73,215 @@ class SearchStoreTest {
         assertTrue(chat.hits.isNotEmpty())
     }
 
-    @Test fun localSearchRanksNamedPeopleFirstAndFiltersByOrigin() {
+    @Test fun localSearchRanksNamedPeopleFirstAndFindsSettingsAndTurns() {
         val people = listOf(
             Party(ref = "person:sam", name = "Sam", kind = Party.Kind.PERSON, line = "Met in Kyoto"),
             Party(ref = "person:kyoto", name = "Kyoto Clinic", kind = Party.Kind.ORGANIZATION, line = "Dentist"),
             Party(ref = "person:maya", name = "Maya", kind = Party.Kind.PERSON, line = "Lives in Osaka"),
-        )
-        val chats = listOf(
-            chatRow("chat:whatsapp|1", "Ben", "Trains to Kyoto"),
-            chatRow("chat:whatsapp|2", "Maya", "See you tomorrow"),
         )
         val entries = listOf(
             ThreadEntry(id = "e1", at = Instant.parse("2026-12-10T10:00:00Z"), phase = ThreadEntry.Phase.Answered, words = "Weather?", entry = 1, answer = "Sunny in Kyoto."),
             ThreadEntry(id = "e2", at = Instant.parse("2026-12-11T10:00:00Z"), phase = ThreadEntry.Phase.Answered, words = "Kyoto train times", entry = 2, answer = "Leaves at 09:00."),
         )
 
-        val onLife = GlobalSearch.searchLocal("kyoto", Tab.Life, people, chats, null, entries)
-        assertEquals(listOf("person:kyoto", "person:sam"), onLife.people.map { it.ref })
-        assertEquals(listOf("chat:whatsapp|1"), onLife.chats.map { it.ref })
-        assertEquals(listOf(2, 1), onLife.heldTurns.map { it.entry })
-
-        // Settings are included on Life tab and omitted on Messaging tab.
-        val settingsOnLife = GlobalSearch.searchLocal("updates", Tab.Life, emptyList(), emptyList(), null, emptyList())
-        assertTrue(settingsOnLife.settings.any { it.title == "Updates" })
-        val settingsOnMessaging = GlobalSearch.searchLocal("updates", Tab.Messaging, emptyList(), emptyList(), null, emptyList())
-        assertTrue(settingsOnMessaging.settings.isEmpty())
+        val found = GlobalSearch.local("kyoto", people, null, entries)
+        assertEquals(listOf("person:kyoto", "person:sam", "turn 2", "turn 1"), found.map { it.id })
+        assertTrue(GlobalSearch.local("updates", emptyList(), null, emptyList()).any { it.kind == Kind.Settings })
     }
 
-    @Test fun mergeTurnsDeduplicatesRemoteByServerEntryId() {
-        val held = listOf(
-            SearchTurn(id = "2", entry = 2, localId = "e2", title = "Kyoto train", detail = "09:00", at = null),
-        )
-        val remote = listOf(
-            PhoneSearchHit(id = "t2", kind = PhoneSearchHit.Kind.LIFE_TURN, title = "Kyoto train", snippet = "dup", at = "2026-12-11T10:00:00Z", turnId = 2),
-            PhoneSearchHit(id = "t5", kind = PhoneSearchHit.Kind.LIFE_TURN, title = "Kyoto hotel", snippet = "Booked", at = "2026-12-12T10:00:00Z", turnId = 5),
-        )
-        val merged = GlobalSearch.mergeTurns(held, remote)
-        assertEquals(listOf(2, 5), merged.map { it.entry })
-        assertEquals("09:00", merged.first().detail)
+    @Test fun wordsStartAtBoundariesExceptForUnspacedScripts() {
+        assertFalse(GlobalSearch.matches("please", listOf("lease")))
+        assertEquals(listOf(7..9), GlobalSearch.matchRanges("please léase", listOf("lea")))
+        assertTrue(GlobalSearch.matches("下星期", listOf("星期")))
+        assertTrue(GlobalSearch.matches("ประเทศไทย", GlobalSearch.tokens("ไทย")))
     }
 
-    @Test fun remoteSearchDebouncesMergesFastThenDeepAndKeepsMatchingWhileTyping(): Unit = runBlocking {
+    private val person = Find(Kind.People, "p", "Lease Office")
+    private val setting = Find(Kind.Settings, "s", "Lease alerts")
+    private fun asked(vararg local: Find) = SearchBoard().ask("lea", local.toList(), false)
+    private fun hit(kind: Hit, id: String, title: String = "Lease") = PhoneSearchHit(id, kind, title)
+    private fun SearchBoard.answer(tier: Tier, vararg hits: PhoneSearchHit) = receive(tier, PhoneSearchReply(tier, hits.toList()))
+
+    @Test fun reverseArrivalFreezesTheVisiblePrefixAndGroupsCopies() {
+        var board = asked(person, setting)
+        assertEquals(listOf(person), board.finds)
+        board = board.answer(Tier.DEEP, hit(Hit.TRANSCRIPT, "v").copy(conversationId = "c"))
+            .answer(Tier.MEANING, hit(Hit.MAIL, "m").copy(group = "thread"), hit(Hit.NOTE, "n"))
+        val before = board.finds
+        board = board.answer(Tier.MEMORY, hit(Hit.MAIL, "copy").copy(group = "thread"), hit(Hit.MAIL, "b"), hit(Hit.NOTE, "n2"))
+        assertEquals(before, board.sections.flatMap { it.finds.take(it.shown) }.take(before.size))
+        assertEquals(1, board.sections[2].shown)
+        assertEquals(listOf("m", "b"), board.sections[2].finds.map { it.ref })
+        assertEquals(2, board.sections.last().shown)
+        assertFalse(board.isSettled)
+        board = board.answer(Tier.FAST, hit(Hit.PROJECT, "project:x"), hit(Hit.MATTER, "a"))
+        assertEquals(listOf(Kind.People, Kind.SaidAloud, Kind.Mail, Kind.Notes, Kind.Matters, Kind.Projects, Kind.Settings),
+            board.sections.map { it.kind })
+        assertTrue(board.isWhole)
+        assertEquals("x", board.finds.first { it.kind == Kind.Projects }.ref)
+    }
+
+    @Test fun lateDirectoryAndFourthResultOnlyAppend() {
+        val hits = (1..4).map { hit(Hit.MAIL, it.toString()) }
+        val board = asked().answer(Tier.MEMORY, *hits.toTypedArray()).addLocal(listOf(person))
+        assertEquals(3, board.sections.first().shown)
+        assertEquals(4, board.sections.first().finds.size)
+        assertEquals(person, board.finds.last())
+        assertEquals(3, board.pending.size)
+    }
+
+    @Test fun turnsAndNearbyScreenLooksShowOnceAndUnknownHitsHaveNoRow() {
+        val turn = Find(Kind.AskedLife, "local", "Lease", entry = 1)
+        val screen = hit(Hit.SCREEN, "one").copy(at = "2026-12-10T10:00:00Z")
+        val board = asked(turn).answer(Tier.FAST, hit(Hit.LIFE_TURN, "remote").copy(turnId = 1), screen)
+            .answer(Tier.DEEP, screen.copy(id = "two", at = "2026-12-10T10:05:00Z"),
+                screen.copy(id = "three", at = "2026-12-10T11:05:00Z"), hit(Hit.UNKNOWN, "u"), hit(Hit.TRANSCRIPT, "t"))
+        assertEquals(listOf("turn 1", "one", "three"), board.finds.map { it.id })
+    }
+
+    @Test fun typingReranksMatchesAndOfflineDropsRemoteRows() {
+        val board = asked().answer(Tier.MEMORY, hit(Hit.MAIL, "1"), hit(Hit.MAIL, "2", "Leather"))
+            .answer(Tier.FAST, hit(Hit.MATTER, "a")).ask("lease", listOf(person), false)
+        assertEquals(listOf("p", "a", "1"), board.finds.map { it.id })
+        val offline = SearchBoard.tiers.fold(board) { b, t -> b.fail(t) }
+        assertTrue(offline.isPhoneOnly)
+        assertEquals(listOf(person), offline.finds)
+        assertEquals(listOf(setting), board.ask("lea", listOf(setting), true).finds)
+        assertTrue(board.ask("", emptyList(), false).finds.isEmpty())
+    }
+
+    @Test fun noEmptyVerdictUntilTheLastAnswerAndANoticeIsNotSuccess() {
+        val board = asked().answer(Tier.MEMORY).answer(Tier.FAST).answer(Tier.MEANING)
+        assertFalse(board.isSettled)
+        val late = board.fail(Tier.DEEP)
+        assertTrue(late.isSettled && !late.isWhole && !late.isPhoneOnly)
+        assertTrue(late.answer(Tier.DEEP).isWhole)
+        assertFalse(board.receive(Tier.DEEP, PhoneSearchReply(notices = listOf("No recordings."))).isWhole)
+    }
+
+    @Test fun anEarlierAskingOfTheSameWordsCannotLandOrFailAndASilentReadTimesOut() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val old = CompletableDeferred<Unit>()
+        val timeout = CompletableDeferred<Unit>()
+        val pending = CompletableDeferred<Unit>()
+        var first = true
+        val calls = mutableListOf<Tier>()
+        val store = SearchStore(scope, { _, tier ->
+            calls += tier
+            if (first) {
+                withContext(NonCancellable) { old.await() }
+                PhoneSearchReply(tier, listOf(hit(Hit.MAIL, "old")))
+            } else {
+                if (tier == Tier.DEEP) pending.await()
+                PhoneSearchReply(tier)
+            }
+        }, pause = { if (it == 20_000L) timeout.await() })
         try {
-            val pauses = mutableListOf<Long>()
-            val calls = mutableListOf<String>()
-            val deepGate = CompletableDeferred<Unit>()
-            val store = SearchStore(
-                scope = scope,
-                searchMessages = { q, _ ->
-                    calls += "messages:$q"
-                    ChatMessageSearchReply(
-                        hits = listOf(
-                            messageHit("m1", "Ben", "Dinner in Kyoto"),
-                            messageHit("m2", "Sam", "Dinner in Osaka"),
-                        ),
-                    )
-                },
-                searchPhone = { q, tier, _ ->
-                    calls += "phone:${tier.wire}:$q"
-                    if (tier == PhoneSearchReply.Tier.DEEP) deepGate.await()
-                    PhoneSearchReply(
-                        tier = tier,
-                        hits = if (tier == PhoneSearchReply.Tier.FAST) {
-                            listOf(
-                                PhoneSearchHit(id = "t1", kind = PhoneSearchHit.Kind.LIFE_TURN, title = "Dinner", snippet = "Kyoto spot", at = "2026-12-10T10:00:00Z", turnId = 7),
-                                PhoneSearchHit(id = "screen-words:1", kind = PhoneSearchHit.Kind.SCREEN, title = "Safari · Dinner", snippet = "Kyoto ramen", at = "2026-12-10T10:00:00Z", appName = "Safari", screenRef = "screen-words:1"),
-                            )
-                        } else {
-                            listOf(
-                                PhoneSearchHit(id = "v1", kind = PhoneSearchHit.Kind.TRANSCRIPT, title = "Maya · Pendant", snippet = "Dinner in Kyoto", at = "2026-12-10T10:00:00Z", conversationId = "conv_1"),
-                                PhoneSearchHit(id = "screen-words:1", kind = PhoneSearchHit.Kind.SCREEN, title = "Safari · Dinner", snippet = "dup", at = "2026-12-10T10:00:00Z", appName = "Safari", screenRef = "screen-words:1"),
-                                PhoneSearchHit(id = "screen-words:2", kind = PhoneSearchHit.Kind.SCREEN, title = "Chrome · Izakaya", snippet = "Evening meal", at = "2026-12-10T09:00:00Z", appName = "Google Chrome", screenRef = "screen-words:2"),
-                            )
-                        },
-                        notices = if (tier == PhoneSearchReply.Tier.DEEP) listOf("Indexing older recordings") else null,
-                    )
-                },
-                pause = { pauses += it },
-            )
+            store.search("a", emptyList(), false)
+            assertEquals(SearchBoard.tiers, calls.toSet())
+            store.search("b", emptyList(), false)
+            first = false
+            store.search("a", emptyList(), false)
+            old.complete(Unit)
+            assertTrue(store.board.finds.isEmpty() && store.board.failed.isEmpty())
+            assertEquals(setOf(Tier.DEEP), store.board.pending)
+            timeout.complete(Unit)
+            assertEquals(setOf(Tier.DEEP), store.board.failed)
+            pending.complete(Unit)
+            assertTrue(store.board.isWhole)
+            store.forget()
+            assertEquals(SearchBoard(), store.board)
+        } finally { scope.cancel() }
+    }
 
-            store.update("dinner", isOutOfReach = false)
-            assertEquals(listOf(SearchStore.DEBOUNCE_MILLIS), pauses)
-            assertEquals(2, store.messages.size)
-            assertEquals(1, store.turns.size)
-            assertEquals(listOf("screen-words:1"), store.screen.map { it.id })
-            assertTrue(store.isSearching)
-            assertFalse(store.hasFailed)
+    @Test fun aProjectDecodesItsGoalSituationAndMatterLinks() {
+        val read = LifeAPI.json.decodeFromString<ProjectInFull>(fixture("read_matters_project.json"))
+        assertTrue(read.project.goal.orEmpty().isNotBlank())
+        assertTrue(read.project.situation.orEmpty().first().markdown.isNotBlank())
+        assertTrue(read.matters.first().id.isNotBlank())
+    }
 
-            deepGate.complete(Unit)
-            assertEquals(1, store.transcripts.size)
-            assertEquals(listOf("screen-words:1", "screen-words:2"), store.screen.map { it.id })
-            assertEquals(listOf("Indexing older recordings"), store.notices)
-            assertFalse(store.isSearching)
-
-            // Narrowing query keeps still-matching hits immediately before next network reply lands.
-            val nextGate = CompletableDeferred<Unit>()
-            val store2 = SearchStore(
-                scope = scope,
-                searchMessages = { q, _ ->
-                    if (q == "dinner kyoto") nextGate.await()
-                    ChatMessageSearchReply(
-                        hits = listOf(
-                            messageHit("m1", "Ben", "Dinner in Kyoto"),
-                            messageHit("m2", "Sam", "Dinner in Osaka"),
-                        ),
-                    )
-                },
-                searchPhone = { _, tier, _ -> PhoneSearchReply(tier = tier) },
-                pause = {},
-            )
-            store2.update("dinner", isOutOfReach = false)
-            assertEquals(2, store2.messages.size)
-            store2.update("dinner kyoto", isOutOfReach = false)
-            assertEquals(listOf("m1"), store2.messages.map { it.message.id })
-            assertTrue(nextGate.complete(Unit))
+    @Test fun historyIsPrivateToThePairingAndPurgedWithTheFields() {
+        val folder = kotlin.io.path.createTempDirectory().toFile()
+        var pairing = "first"
+        val cache = ReadCache(folder) { pairing }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        fun fresh() = SearchStore(scope, { _, _ -> null }, cache, { pairing }).apply { loadHistory() }
+        try {
+            val store = fresh()
+            store.field.setTextAndPlaceCursorAtEnd("lease")
+            store.chats.setTextAndPlaceCursorAtEnd("rent")
+            store.note(person)
+            assertEquals(store.recents, fresh().recents)
+            store.selectedKind = Kind.People
+            pairing = "second"
+            store.forget()
+            assertEquals(null, store.selectedKind)
+            assertTrue(store.field.text.isEmpty() && store.chats.text.isEmpty())
+            assertEquals(Recents(), fresh().recents)
+            pairing = "first"
+            store.forget()
+            assertTrue(store.field.text.isEmpty() && store.chats.text.isEmpty())
+            assertEquals(Recents(), fresh().recents)
         } finally {
             scope.cancel()
+            folder.deleteRecursively()
         }
     }
 
-    @Test fun newerQueryCancelsStaleInFlightSearch() = runBlocking {
+    @Test fun aHiddenSourceDropsTheBoardAndHistoryEvenWhenTheComputerChangedIt() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
-            val firstGate = CompletableDeferred<Unit>()
-            val store = SearchStore(
-                scope = scope,
-                searchMessages = { q, _ ->
-                    if (q == "first") firstGate.await()
-                    ChatMessageSearchReply(hits = listOf(messageHit("m-$q", "Ben", "Hit for $q")))
-                },
-                searchPhone = { q, tier, _ ->
-                    PhoneSearchReply(
-                        tier = tier,
-                        hits = listOf(PhoneSearchHit(id = "t-$q", kind = PhoneSearchHit.Kind.LIFE_TURN, title = q, snippet = q, at = "", turnId = 1)),
-                    )
-                },
-                pause = {},
-            )
-
-            store.update("first", isOutOfReach = false)
-            assertTrue(store.isSearching)
-
-            store.update("second", isOutOfReach = false)
-            assertEquals(listOf("m-second"), store.messages.map { it.message.id })
-            assertFalse(store.isSearching)
-
-            // Completing the stale first call must not overwrite "second".
-            firstGate.complete(Unit)
-            assertEquals(listOf("m-second"), store.messages.map { it.message.id })
-        } finally {
-            scope.cancel()
-        }
+            val store = SearchStore(scope, { _, _ -> null })
+            store.field.setTextAndPlaceCursorAtEnd("lease")
+            store.search("lease", listOf(person), true)
+            store.note(person)
+            store.selectedKind = Kind.People
+            store.followHiddenSources(emptySet())
+            assertEquals(listOf(person), store.board.finds)
+            store.followHiddenSources(setOf("mail"))
+            assertTrue(store.board.finds.isEmpty() && store.field.text.isEmpty())
+            assertTrue(store.recents.opened.isEmpty() && store.recents.searched.isEmpty())
+            assertEquals(null, store.selectedKind)
+            store.field.setTextAndPlaceCursorAtEnd("next")
+            store.followHiddenSources(setOf("mail"))
+            assertEquals("next", store.field.text.toString())
+        } finally { scope.cancel() }
     }
 
-    @Test fun offlineAndErrorFallbackAndRetryRecovery() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            var shouldFail = true
-            var callCount = 0
-            val store = SearchStore(
-                scope = scope,
-                searchMessages = { _, _ ->
-                    callCount++
-                    if (shouldFail) throw RuntimeException("computer unreachable")
-                    ChatMessageSearchReply(hits = listOf(messageHit("m1", "Ben", "Kyoto")))
-                },
-                searchPhone = { _, tier, _ ->
-                    callCount++
-                    if (shouldFail) throw RuntimeException("computer unreachable")
-                    PhoneSearchReply(tier = tier)
-                },
-                pause = {},
-            )
-
-            // Out of reach immediately fails without hitting the network.
-            store.update("kyoto", isOutOfReach = true)
-            assertTrue(store.hasFailed)
-            assertFalse(store.isSearching)
-            assertEquals(0, callCount)
-
-            // Both fast calls failing marks hasFailed and clears computer hits.
-            store.update("kyoto", isOutOfReach = false, isRetry = true)
-            assertTrue(store.hasFailed)
-            assertFalse(store.isSearching)
-            assertTrue(store.messages.isEmpty())
-            assertTrue(callCount > 0)
-
-            // Retry once reachable recovers cleanly.
-            shouldFail = false
-            store.update("kyoto", isOutOfReach = false, isRetry = true)
-            assertFalse(store.hasFailed)
-            assertFalse(store.isSearching)
-            assertEquals(listOf("m1"), store.messages.map { it.message.id })
-        } finally {
-            scope.cancel()
-        }
+    @Test fun emptyVerdictRequiresSearchableWordsAndFourAnswers() {
+        val punctuation = asked(person).ask("?!", listOf(person), false)
+        assertTrue(punctuation.isSettled && punctuation.tokens.isEmpty() && !punctuation.nothingFound)
+        assertEquals(Recents(), Recents().note("?!"))
+        val failed = SearchBoard.tiers.fold(asked()) { board, tier -> board.fail(tier) }
+        assertTrue(failed.isPhoneOnly && !failed.nothingFound)
+        val empty = SearchBoard.tiers.fold(asked()) { board, tier -> board.answer(tier) }
+        assertTrue(empty.nothingFound)
     }
 
-    @Test fun askLifeHandoffGuardsBlankAndOffline() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val asked = mutableListOf<String>()
-            val store = SearchStore(
-                scope = scope,
-                searchMessages = { _, _ -> ChatMessageSearchReply() },
-                searchPhone = { _, tier, _ -> PhoneSearchReply(tier = tier) },
-                onAskLife = { asked += it },
-            )
-
-            assertFalse(store.askLife("   ", isOutOfReach = false))
-            assertFalse(store.askLife("Where is my passport?", isOutOfReach = true))
-            assertTrue(asked.isEmpty())
-
-            assertTrue(store.askLife("  Where is my passport?  ", isOutOfReach = false))
-            assertEquals(listOf("Where is my passport?"), asked)
-        } finally {
-            scope.cancel()
-        }
+    @Test fun permissionsMatchesByPrefixOnly() {
+        val setting = Setting("test", "Permissions", section = "phone", isChanged = false)
+        assertTrue(setting.matches("perm"))
+        assertFalse(setting.matches("mission"))
+        assertFalse(SettingsFind.matching("mission", null).any { it.title == "Permissions" })
     }
 
-    @Test fun mergeScreenHitsDeduplicatesNearbyStintsAndKeepsDistinctOnes() {
-        val fast = listOf(
-            PhoneSearchHit(
-                id = "screen-words:10", kind = PhoneSearchHit.Kind.SCREEN, title = "Energy Journal",
-                snippet = "Cathode", at = "2026-12-10T10:02:00.000Z", appName = "Arc", screenRef = "screen-words:10",
-            ),
-        )
-        val deep = listOf(
-            PhoneSearchHit(
-                id = "screen-words:10", kind = PhoneSearchHit.Kind.SCREEN, title = "Energy Journal",
-                snippet = "dup id", at = "2026-12-10T10:02:00.000Z", appName = "Arc", screenRef = "screen-words:10",
-            ),
-            PhoneSearchHit(
-                id = "screen-words:2026-12-10T10:00:00Z/2026-12-10T10:05:00Z/com.example.arc",
-                kind = PhoneSearchHit.Kind.SCREEN, title = "Energy Journal",
-                snippet = "nearby stint", at = "2026-12-10T10:05:00Z", appName = "Arc",
-                screenRef = "screen-words:2026-12-10T10:00:00Z/2026-12-10T10:05:00Z/com.example.arc",
-            ),
-            PhoneSearchHit(
-                id = "screen-words:40", kind = PhoneSearchHit.Kind.SCREEN, title = "Energy Journal",
-                snippet = "later stint", at = "2026-12-10T12:05:00Z", appName = "Arc", screenRef = "screen-words:40",
-            ),
-            PhoneSearchHit(
-                id = "screen-words:41", kind = PhoneSearchHit.Kind.SCREEN, title = "Energy Journal",
-                snippet = "safari", at = "2026-12-10T10:03:00Z", appName = "Safari", screenRef = "screen-words:41",
-            ),
-        )
-        val merged = GlobalSearch.mergeScreenHits(fast, deep)
-        assertEquals(listOf("screen-words:10", "screen-words:40", "screen-words:41"), merged.map { it.id })
+    @Test fun hiddenMattersDisappearFromAnAlreadyReadProject() {
+        val read = ProjectInFull(ProjectInFull.Project("Home", "active"),
+            listOf(ProjectInFull.Row("one", "Renew"), ProjectInFull.Row("two", "Move")))
+        assertEquals(listOf("two"), read.visibleMatters(setOf("one"), false).map { it.id })
+        assertEquals(read.matters, read.visibleMatters(setOf("one"), true))
     }
 
-    @Test fun partialTierFailureClearsStaleResultsWithoutLosingWorkingTiers() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            var failFast = false
-            var failDeep = false
-            val store = SearchStore(
-                scope = scope,
-                searchMessages = { _, _ ->
-                    ChatMessageSearchReply(hits = listOf(messageHit("m1", "Ben", "Dinner in Kyoto")))
-                },
-                searchPhone = { _, tier, _ ->
-                    if (tier == PhoneSearchReply.Tier.FAST && failFast) throw RuntimeException("fast failed")
-                    if (tier == PhoneSearchReply.Tier.DEEP && failDeep) throw RuntimeException("deep failed")
-                    PhoneSearchReply(
-                        tier = tier,
-                        hits = if (tier == PhoneSearchReply.Tier.FAST) {
-                            listOf(
-                                PhoneSearchHit(id = "t1", kind = PhoneSearchHit.Kind.LIFE_TURN, title = "Dinner", snippet = "Kyoto", at = "2026-12-10T10:00:00Z", turnId = 7),
-                                PhoneSearchHit(id = "screen-words:1", kind = PhoneSearchHit.Kind.SCREEN, title = "Dinner Kyoto", snippet = "Ramen", at = "2026-12-10T10:00:00Z", appName = "Arc", screenRef = "screen-words:1"),
-                            )
-                        } else {
-                            listOf(
-                                PhoneSearchHit(id = "v1", kind = PhoneSearchHit.Kind.TRANSCRIPT, title = "Dinner Kyoto", snippet = "Spoken", at = "2026-12-10T10:00:00Z", conversationId = "conv_1"),
-                            )
-                        },
-                        notices = if (tier == PhoneSearchReply.Tier.DEEP) listOf("note") else null,
-                    )
-                },
-                pause = {},
-            )
-
-            // Seed all tiers with a successful query.
-            store.update("dinner", isOutOfReach = false)
-            assertEquals(1, store.messages.size)
-            assertEquals(1, store.turns.size)
-            assertEquals(1, store.screen.size)
-            assertEquals(1, store.transcripts.size)
-
-            // Narrow query where deep fails: stale transcripts & notices must clear, current fast screen hits stay.
-            failDeep = true
-            store.update("dinner kyoto", isOutOfReach = false)
-            assertFalse(store.hasFailed)
-            assertEquals(1, store.screen.size)
-            assertTrue(store.transcripts.isEmpty())
-            assertTrue(store.notices.isEmpty())
-
-            // Narrow again where fast fails (messages succeed) and deep fails: stale turns & screen must clear.
-            failFast = true
-            store.update("dinner kyoto", isOutOfReach = false, isRetry = true)
-            assertFalse(store.hasFailed)
-            assertEquals(1, store.messages.size)
-            assertTrue(store.turns.isEmpty())
-            assertTrue(store.screen.isEmpty())
-            assertTrue(store.transcripts.isEmpty())
-        } finally {
-            scope.cancel()
-        }
+    @Test fun largeBatchesKeepOnlyTheFirstCopyOfEachGroup() {
+        val hits = List(4000) { hit(Hit.MAIL, "mail:$it").copy(group = "group:${it % 2000}") }
+        val board = asked().receive(Tier.MEMORY, PhoneSearchReply(Tier.MEMORY, hits))
+        assertEquals(hits.take(2000).map { it.id }, board.finds.map { it.ref })
     }
 
-    private fun chatRow(ref: String, name: String, preview: String) = ChatRow(
-        ref = ref,
-        source = "whatsapp",
-        name = name,
-        last = ChatRow.Last(id = "msg:1", at = Instant.parse("2026-12-10T10:00:00Z"), preview = preview),
-    )
-
-    private fun messageHit(id: String, name: String, snippet: String) = ChatMessageSearchReply.Hit(
-        chat = ChatMessageSearchReply.ChatHead(ref = "chat:whatsapp|1", source = "whatsapp", name = name),
-        message = ChatMessageSearchReply.HitMessage(id = id, at = "2026-12-10T10:00:00Z", snippet = snippet),
-    )
+    @Test fun historyKeepsNamesAndWordsButNoEvidence() {
+        val history = Recents().note("le", person).note("Lease", person).note("rent", Find(Kind.Mail, "mail", "Private"))
+        assertEquals(listOf("rent", "Lease"), history.searched)
+        assertEquals(listOf("Lease Office"), history.opened.map { it.title })
+    }
 }

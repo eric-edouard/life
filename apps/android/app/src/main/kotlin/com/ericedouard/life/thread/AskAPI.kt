@@ -335,5 +335,6 @@ suspend fun LifeAPI.removeSavedLine(ref: String, said: String, confirm: String? 
         confirm?.let { put("confirm", it) }
     }
     val reply = call("delete_from_memory", args, isChange = confirm != null, silenceSeconds = 60)
+    if (confirm != null) onMemoryDeleted()
     return failingAsLifeError { SavedLineAnswer.parse(reply, LifeAPI.json) }
 }
