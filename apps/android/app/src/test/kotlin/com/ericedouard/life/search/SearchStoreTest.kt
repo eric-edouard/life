@@ -5,6 +5,9 @@ import com.ericedouard.life.search.PhoneSearchHit.Kind as Hit
 import com.ericedouard.life.search.PhoneSearchReply.Tier
 import com.ericedouard.life.ReadCache
 import com.ericedouard.life.matters.ProjectInFull
+import com.ericedouard.life.matters.visibleMatters
+import com.ericedouard.life.settings.Setting
+import com.ericedouard.life.settings.SettingsFind
 import com.ericedouard.life.connector.LifeAPI
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import kotlinx.coroutines.NonCancellable
@@ -210,7 +213,11 @@ class SearchStoreTest {
             store.chats.setTextAndPlaceCursorAtEnd("rent")
             store.note(person)
             assertEquals(store.recents, fresh().recents)
+            store.selectedKind = Kind.People
             pairing = "second"
+            store.forget()
+            assertEquals(null, store.selectedKind)
+            assertTrue(store.field.text.isEmpty() && store.chats.text.isEmpty())
             assertEquals(Recents(), fresh().recents)
             pairing = "first"
             store.forget()
@@ -220,6 +227,56 @@ class SearchStoreTest {
             scope.cancel()
             folder.deleteRecursively()
         }
+    }
+
+    @Test fun aHiddenSourceDropsTheBoardAndHistoryEvenWhenTheComputerChangedIt() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val store = SearchStore(scope, { _, _ -> null })
+            store.field.setTextAndPlaceCursorAtEnd("lease")
+            store.search("lease", listOf(person), true)
+            store.note(person)
+            store.selectedKind = Kind.People
+            store.followHiddenSources(emptySet())
+            assertEquals(listOf(person), store.board.finds)
+            store.followHiddenSources(setOf("mail"))
+            assertTrue(store.board.finds.isEmpty() && store.field.text.isEmpty())
+            assertTrue(store.recents.opened.isEmpty() && store.recents.searched.isEmpty())
+            assertEquals(null, store.selectedKind)
+            store.field.setTextAndPlaceCursorAtEnd("next")
+            store.followHiddenSources(setOf("mail"))
+            assertEquals("next", store.field.text.toString())
+        } finally { scope.cancel() }
+    }
+
+    @Test fun emptyVerdictRequiresSearchableWordsAndFourAnswers() {
+        val punctuation = asked(person).ask("?!", listOf(person), false)
+        assertTrue(punctuation.isSettled && punctuation.tokens.isEmpty() && !punctuation.nothingFound)
+        assertEquals(Recents(), Recents().note("?!"))
+        val failed = SearchBoard.tiers.fold(asked()) { board, tier -> board.fail(tier) }
+        assertTrue(failed.isPhoneOnly && !failed.nothingFound)
+        val empty = SearchBoard.tiers.fold(asked()) { board, tier -> board.answer(tier) }
+        assertTrue(empty.nothingFound)
+    }
+
+    @Test fun permissionsMatchesByPrefixOnly() {
+        val setting = Setting("test", "Permissions", section = "phone", isChanged = false)
+        assertTrue(setting.matches("perm"))
+        assertFalse(setting.matches("mission"))
+        assertFalse(SettingsFind.matching("mission", null).any { it.title == "Permissions" })
+    }
+
+    @Test fun hiddenMattersDisappearFromAnAlreadyReadProject() {
+        val read = ProjectInFull(ProjectInFull.Project("Home", "active"),
+            listOf(ProjectInFull.Row("one", "Renew"), ProjectInFull.Row("two", "Move")))
+        assertEquals(listOf("two"), read.visibleMatters(setOf("one"), false).map { it.id })
+        assertEquals(read.matters, read.visibleMatters(setOf("one"), true))
+    }
+
+    @Test fun largeBatchesKeepOnlyTheFirstCopyOfEachGroup() {
+        val hits = List(4000) { hit(Hit.MAIL, "mail:$it").copy(group = "group:${it % 2000}") }
+        val board = asked().receive(Tier.MEMORY, PhoneSearchReply(Tier.MEMORY, hits))
+        assertEquals(hits.take(2000).map { it.id }, board.finds.map { it.ref })
     }
 
     @Test fun historyKeepsNamesAndWordsButNoEvidence() {

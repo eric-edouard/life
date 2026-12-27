@@ -72,7 +72,7 @@ class SearchPictures : Pictures() {
         see("Search your life")
         loseTheComputer()
         write("Updates")
-        see("This is what this phone holds")
+        see("Only results from this phone")
     }
 
     @Test fun project() = picture("search-project", "Project", "The goal, current situation and linked matters.", Light, Dark, life = ::life) {

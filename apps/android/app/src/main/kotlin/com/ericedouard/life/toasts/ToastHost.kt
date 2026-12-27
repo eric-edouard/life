@@ -40,6 +40,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -123,7 +124,9 @@ fun ToastHost(toasts: Toasts, modifier: Modifier = Modifier, standingNotice: @Co
                 val visibleState = states[entry.id]
                 if (visibleState != null) {
                     AnimatedVisibility(visibleState = visibleState, enter = enter, exit = exit) {
-                        Box(Modifier.padding(bottom = 8.dp)) { ToastView(entry, toasts, reducedMotion) }
+                        Box(Modifier.onSizeChanged {
+                            if (entry.millis == null) toasts.drawn(entry.subject, it.height)
+                        }.padding(bottom = 8.dp)) { ToastView(entry, toasts, reducedMotion) }
                     }
                 }
             }

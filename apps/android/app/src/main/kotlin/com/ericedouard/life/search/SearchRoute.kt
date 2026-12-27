@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -87,20 +88,20 @@ internal fun SearchRoute(app: App) {
         val clock = hisClock()
         val now = remember(board) { Instant.now() }
         val gutter = LocalDesign.current[DesignBasic.Gutter].dp
-        val awayWords = if (app.hostUpdates.isUpdatingComputer) "Your computer is updating." else "Your computer isn’t answering."
-        var kept by rememberSaveable(words) { mutableStateOf<Kind?>(null) }
-        val one = board.sections.firstOrNull { it.kind == kept }
+        val toastRoom = with(LocalDensity.current) { app.toasts.room.toDp() }
+        val one = board.sections.firstOrNull { it.kind == store.selectedKind }
         fun open(find: Find) {
             focus.clearFocus()
             store.note(find)
             app.openFind(find)
         }
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-            if (words.isEmpty() && recent.opened.isEmpty() && recent.searched.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(padding).padding(top = toastRoom), contentAlignment = Alignment.Center) {
+            if (words != board.words) return@Box
+            val before = if (words.isEmpty()) recent.opened.isEmpty() && recent.searched.isEmpty() else board.tokens.isEmpty()
+            if (before) {
                 Statement("Search your life", "People, projects, matters, mail, notes, photos and what was said out loud.")
                 return@Box
             }
-            if (words != board.words) return@Box
             Column(Modifier.widthIn(max = READING_WIDTH).fillMaxSize()) {
                 if (board.sections.isNotEmpty()) {
                     LazyRow(
@@ -108,8 +109,8 @@ internal fun SearchRoute(app: App) {
                         contentPadding = PaddingValues(horizontal = gutter),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        item { Pill("All", one == null) { kept = null } }
-                        items(board.sections, key = { it.kind }) { Pill(it.kind.heading, one?.kind == it.kind) { kept = it.kind } }
+                        item { Pill("All", one == null) { store.selectedKind = null } }
+                        items(board.sections, key = { it.kind }) { Pill(it.kind.heading, one?.kind == it.kind) { store.selectedKind = it.kind } }
                     }
                 }
                 key(words, one?.kind) {
@@ -125,7 +126,8 @@ internal fun SearchRoute(app: App) {
                             if (recent.opened.isNotEmpty()) item { Heading("Opened last", "Clear", store::clearHistory) }
                             items(recent.opened) { opened ->
                                 val find = Find(opened.kind, opened.ref, opened.title, personRef = opened.ref)
-                                SearchRow(find.title, emptyList(), { open(find) }, time = people[find.ref]?.line ?: if (find.kind == Kind.People) "Person" else find.kind.heading.removeSuffix("s")) {
+                                val detail = if (find.kind == Kind.People) people[find.ref]?.line ?: "Person" else find.kind.heading.removeSuffix("s")
+                                SearchRow(find.title, emptyList(), { open(find) }, detail = detail) {
                                     Mark(app, find, people[find.ref])
                                 }
                             }
@@ -140,7 +142,7 @@ internal fun SearchRoute(app: App) {
                         for (section in one?.let { listOf(it) } ?: board.sections) {
                             item(section.kind.name) {
                                 val more = one == null && section.finds.size > section.shown
-                                Heading(section.kind.heading, if (more) "All ${section.finds.size}" else null) { kept = section.kind }
+                                Heading(section.kind.heading, if (more) "All ${section.finds.size}" else null) { store.selectedKind = section.kind }
                             }
                             items(if (one == null) section.finds.take(section.shown) else section.finds, key = { "${it.kind}:${it.id}" }) { find ->
                                 Box(Modifier.animateItem(placementSpec = null, fadeOutSpec = null)) {
@@ -157,15 +159,16 @@ internal fun SearchRoute(app: App) {
                                     QuietNote(if (board.pending == setOf(Tier.DEEP)) "  Still looking in recordings" else "  Still looking")
                                 }
                                 board.isPhoneOnly -> {
-                                    QuietNote("$awayWords This is what this phone holds.")
-                                    Pill("Try again", false) { search(true) }
+                                    if (board.sections.isEmpty()) Statement("Nothing on this phone", "Your computer gave no answer.")
+                                    else QuietNote("Only results from this phone.")
+                                    if (!away) Pill("Try again", false) { search(true) }
                                 }
                                 !board.isWhole -> {
                                     if (board.sections.isEmpty()) Statement("Couldn’t look everywhere", board.missed())
                                     else QuietNote(board.missed())
                                     Pill("Try again", false) { search(true) }
                                 }
-                                board.sections.isEmpty() -> Statement("Nothing found", "Not in your mail, notes, photos or recordings.")
+                                board.nothingFound -> Statement("Nothing found", "Not in your mail, notes, photos or recordings.")
                             }
                         }
                         if (board.isSettled && !board.isPhoneOnly) item("ends") {

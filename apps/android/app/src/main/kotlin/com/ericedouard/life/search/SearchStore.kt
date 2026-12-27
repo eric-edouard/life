@@ -13,15 +13,15 @@ import kotlinx.serialization.json.Json
 
 @Serializable internal data class Opened(val kind: Kind, val ref: String, val title: String)
 
-@Serializable internal data class Recents(val opened: List<Opened> = emptyList(), val searched: List<String> = emptyList()) {
+@Serializable internal data class Recents(val opened: List<Opened> = emptyList(), val searched: List<String> = emptyList(), val hiddenSources: Set<String> = emptySet()) {
     fun note(raw: String, find: Find? = null): Recents {
         val words = raw.trim()
-        if (words.isEmpty()) return this
+        if (GlobalSearch.tokens(words).isEmpty()) return this
         val searches = (listOf(words) + searched.filterNot { words.startsWith(it, ignoreCase = true) }).take(4)
         val names = if (find != null && find.kind in listOf(Kind.People, Kind.Matters, Kind.Projects, Kind.Settings)) {
             (listOf(Opened(find.kind, find.ref, find.title)) + opened.filterNot { it.kind == find.kind && it.ref == find.ref }).take(5)
         } else opened
-        return Recents(names, searches)
+        return copy(opened = names, searched = searches)
     }
 }
 
@@ -35,6 +35,7 @@ internal class SearchStore(
 ) {
     val field = TextFieldState()
     val chats = TextFieldState()
+    var selectedKind by mutableStateOf<Kind?>(null)
     var wantsFocus by mutableStateOf(false)
     var board by mutableStateOf(SearchBoard())
         private set
@@ -61,8 +62,16 @@ internal class SearchStore(
         pairing()?.let { cache?.write(it, HISTORY, Json.encodeToString(value)) }
     }
 
+    fun followHiddenSources(hidden: Set<String>) {
+        loadHistory()
+        if (hidden == recents.hiddenSources) return
+        if (!recents.hiddenSources.containsAll(hidden)) forget()
+        keep(recents.copy(hiddenSources = hidden))
+        loaded = true
+    }
+
     fun clearHistory() {
-        recents = Recents()
+        recents = Recents(hiddenSources = recents.hiddenSources)
         cache?.clearPrefix(HISTORY)
     }
 
@@ -72,7 +81,9 @@ internal class SearchStore(
         field.clearText()
         chats.clearText()
         wantsFocus = false
+        selectedKind = null
         clearHistory()
+        recents = Recents()
         loaded = false
     }
 
@@ -83,6 +94,7 @@ internal class SearchStore(
             return
         }
         job?.cancel()
+        if (words != board.words) selectedKind = null
         board = board.ask(words, local, away)
         if (board.isSettled) return
         job = scope.launch {

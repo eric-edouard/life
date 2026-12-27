@@ -20,9 +20,8 @@ internal data class Find(
 ) {
     val id = entry?.let { "turn $it" } ?: group ?: ref
 
-    fun same(other: Find) = kind == other.kind && (id == other.id ||
-        kind == Kind.Screen && title == other.title && at != null && other.at != null &&
-            abs(at.epochSecond - other.at.epochSecond) <= 600)
+    fun nearbyScreen(other: Find) = title == other.title && at != null && other.at != null &&
+        abs(at.epochSecond - other.at.epochSecond) <= 600
 }
 
 private fun PhoneSearchHit.find(tokens: List<String>): Find? {
@@ -59,6 +58,7 @@ internal data class SearchBoard(
     val isSettled get() = pending.isEmpty()
     val isWhole get() = isSettled && failed.isEmpty() && notices.isEmpty()
     val isPhoneOnly get() = failed == tiers
+    val nothingFound get() = tokens.isNotEmpty() && isWhole && sections.isEmpty()
     val finds get() = sections.flatMap { it.finds }
 
     fun ask(words: String, local: List<Find>, away: Boolean): SearchBoard {
@@ -95,11 +95,18 @@ internal data class SearchBoard(
     private fun add(found: List<Find>, release: Boolean = false): SearchBoard {
         val rows = if (release) held + found else found
         val next = sections.toMutableList()
+        val byKind = rows.groupBy { it.kind }
         for (kind in Kind.entries) {
+            val incoming = byKind[kind] ?: continue
             val index = next.indexOfFirst { it.kind == kind }
             val old = next.getOrNull(index)
             val all = old?.finds.orEmpty().toMutableList()
-            for (row in rows) if (row.kind == kind && all.none(row::same)) all += row
+            val seen = all.mapTo(hashSetOf()) { it.id }
+            for (row in incoming) {
+                if (!seen.add(row.id)) continue
+                if (kind == Kind.Screen && all.any(row::nearbyScreen)) continue
+                all += row
+            }
             if (old == null && all.isNotEmpty()) next += Section(kind, all)
             else if (old != null) next[index] = if (index == next.lastIndex) Section(kind, all) else old.copy(finds = all)
         }

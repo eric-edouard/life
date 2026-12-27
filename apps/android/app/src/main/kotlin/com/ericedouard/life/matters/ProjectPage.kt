@@ -15,6 +15,9 @@ import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.ui.*
 import kotlinx.coroutines.CancellationException
 
+internal fun ProjectInFull.visibleMatters(hidden: Set<String>, revealing: Boolean) =
+    if (revealing) matters else matters.filterNot { it.id in hidden }
+
 internal data class ProjectPage(val id: String, val name: String) : Page {
     @Composable override fun Content(app: App) {
         var value by remember(id) { mutableStateOf<ProjectInFull?>(null) }
@@ -45,8 +48,9 @@ internal data class ProjectPage(val id: String, val name: String) : Page {
                         }
                         read.project.goal?.let { QuietNote(it) }
                         read.project.situation?.joinToString("\n\n") { it.markdown }?.takeIf { it.isNotBlank() }?.let { MarkdownWords(it) }
-                        if (read.matters.isNotEmpty()) SectionHeading("Matters")
-                        for (row in read.matters) {
+                        val rows = read.visibleMatters(app.hiddenInLife?.allHiddenMatterIDs.orEmpty(), app.hidden.showsHiddenInLife)
+                        if (rows.isNotEmpty()) SectionHeading("Matters")
+                        for (row in rows) {
                             BasicText(row.name, Modifier.fillMaxWidth().clickable { app.pages.open(MatterPage(row.id, row.name)) }
                                 .padding(vertical = 12.dp), style = body(Brand.current.ai))
                         }

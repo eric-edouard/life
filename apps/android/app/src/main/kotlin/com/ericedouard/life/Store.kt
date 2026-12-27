@@ -107,6 +107,8 @@ import com.ericedouard.life.settings.ai.AiAccountActs
 import com.ericedouard.life.settings.networks.NetworksModel
 import com.ericedouard.life.settings.SettingSwitch
 import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.items
+import com.ericedouard.life.settings.text
 import com.ericedouard.life.settings.privacy.ProfileChanges
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.isOn
@@ -446,6 +448,9 @@ class Store(private val context: Context) {
             scope = scope,
             follow = { view ->
                 settings.follow(view)
+                view.setting(SettingsMap.HIDDEN_SOURCES)?.let { sources ->
+                    if (sources.isKnown(sources.value)) search.followHiddenSources(sources.value.items.mapNotNull { it.text }.toSet())
+                }
                 val diagnosticsOn = view.setting("reporting.diagnostics")?.value?.isOn == true
                 val analyticsOn = view.setting("reporting.analytics")?.value?.isOn == true
                 diagnosticConsent.update(isDiagnosticsOn = diagnosticsOn, isAnalyticsOn = analyticsOn)
