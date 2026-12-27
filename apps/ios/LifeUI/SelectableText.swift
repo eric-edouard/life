@@ -4,8 +4,27 @@ import UIKit
 
 /// What a selection's edit menu adds after the system's own (Copy, Look Up, Translate, Share): Ask Life about the
 /// words picked, set by the root; a reaction to the answer, set by its entry. Each gets the selected words.
-struct SelectionMenu {
+@MainActor final class SelectionMenu {
+    var above: SelectionMenu?
+    var actions: ((String) -> [UIMenuElement])?
+
+    func items(_ words: String) -> [UIMenuElement] {
+        (above?.items(words) ?? []) + (actions?(words) ?? [])
+    }
+}
+
+/// Keep each menu stable across parent updates so keyboard animation doesn't
+/// invalidate every native text view in the thread. Resolve actions at selection time.
+private struct AddSelectionMenu: ViewModifier {
+    @Environment(\.selectionMenu) private var above
+    @State private var menu = SelectionMenu()
     let items: @MainActor (String) -> [UIMenuElement]
+
+    func body(content: Content) -> some View {
+        menu.above = above
+        menu.actions = items
+        return content.environment(\.selectionMenu, menu)
+    }
 }
 
 extension EnvironmentValues {
@@ -15,10 +34,7 @@ extension EnvironmentValues {
 extension View {
     /// Adds `items` to every selection's edit menu below, after what the views above add.
     public func selectionMenu(_ items: @escaping @MainActor (String) -> [UIMenuElement]) -> some View {
-        transformEnvironment(\.selectionMenu) { menu in
-            let above = menu
-            menu = SelectionMenu { words in (above?.items(words) ?? []) + items(words) }
-        }
+        modifier(AddSelectionMenu(items: items))
     }
 }
 

@@ -14,7 +14,7 @@ struct PhoneControls: ViewModifier {
     var centerY: Binding<CGFloat?>? = nil
 
     @Environment(\.systemRailEdge) private var rail
-    @Environment(\.windowSizeClass) private var windowSizeClass
+    @Environment(\.phoneLayout) private var phoneLayout
     @Environment(\.pageZoom) private var zoom
     @Environment(CaptureStore.self) private var capture
     @Environment(OnboardingStore.self) private var onboarding
@@ -24,7 +24,7 @@ struct PhoneControls: ViewModifier {
 
     private var isShown: Bool { rail != nil || !isRailOnly }
     /// Unfolded Duo portrait: no vertical rail, regular width — Pendant sits cleanly to the left of Settings.
-    private var isDuoPortrait: Bool { rail == nil && windowSizeClass == .regular }
+    private var isDuoPortrait: Bool { phoneLayout == .openUpright }
 
     func body(content: Content) -> some View {
         let pendantPlacement: ToolbarItemPlacement = isDuoPortrait ? .topBarLeading : .topBarTrailing

@@ -17,7 +17,6 @@ struct MainSessionPillHost: ViewModifier {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.windowSizeClass) private var windowSizeClass
     @State private var containerFrame: CGRect = .zero
     @State private var safeAreaTop: CGFloat = 0
 

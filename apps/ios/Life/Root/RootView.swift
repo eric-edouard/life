@@ -282,21 +282,18 @@ struct RootView: View {
         .outsideThreadDoor(door)
         // Around the door, so its sheets and covers read it too: their Close is the system's on that rail.
         .environment(\.hasTrailingSideBar, sideBar == .trailing)
-        // An answer may have changed the design or settled a card (his words naming a guessed person).
-        .onChange(of: thread.latestLandedAnswer) {
-            answerLanded()
-        }
         .modifier(
-            VoiceRefusalObserver(
-                entryIDs: thread.entries.map(\.id),
-                heyLifeBubbleID: thread.heyLifeBubble?.id,
+            ThreadObserver(
+                thread: thread, life: life, attachments: $attachments,
+                onAnswer: answerLanded,
                 onEntriesChanged: reconcileVoiceRefusalNotice,
                 onBubbleChanged: {
                     if thread.heyLifeBubble != nil { voiceRefusalNoticeID = nil }
                 }
             )
         )
-        .environment(\.windowSizeClass, sizeClass)
+        .environment(\.phoneLayout, phoneLayout)
+        .environment(\.softwareKeyboardUp, isKeyboardUp)
         .preferredColorScheme(appearance.scheme)
         .task(id: scenePhase == .active) {
             guard scenePhase == .active else { return }
@@ -319,8 +316,6 @@ struct RootView: View {
         // flash of chat and zero keyboard autofocus.
         // Developer reporting: a pairing's states until its first sync, onboarding over or not.
         .modifier(PairingReports())
-        // His ask went, from whichever page he sent it.
-        .haptic(.impact(weight: .light), trigger: thread.asksSent) { _, _ in scenePhase == .active }
         .onChange(of: capture.cardPushes) {
             cardPushed()
         }
@@ -440,7 +435,6 @@ struct RootView: View {
             guard scenePhase == .active, life.isPaired else { return }
             await life.followAgentWork()
         }
-        .onChange(of: keptFileIDs, initial: true) { _, ids in life.dropFiles(except: ids) }
         // Another pairing (even at the same URL): unsent words, attachments, open overlays, and confirmations belong to
         // the last one.
         .onChange(of: cards.pairing) {
@@ -560,6 +554,7 @@ struct RootView: View {
         PageRouter(path: Bindable(door).lifePath) {
             ZStack(alignment: .bottom) {
                 ThreadView(thread: thread, isInterviewShown: $isInterviewShown, topRoom: roomUnderPill)
+                    .equatable()
                     .id(parties.generation.current)
                     .toastsUnderHeader()
                     .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
@@ -570,6 +565,11 @@ struct RootView: View {
             .background {
                 Palette.bg.ignoresSafeArea()
                 OnboardingAmbientGlow()
+            }
+            // The work pill reserves thread room but must not extend the native blur above
+            // the standard iPhone's composer. Duo keeps its existing combined bottom bar.
+            .safeAreaInset(edge: .bottom, spacing: Metrics.Spacing.zero) {
+                if phoneLayout == .phone, !isTypingSecret { AgentWorkPillSlot(under: nil, isAsking: isAsking) }
             }
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }
             .navigationBarTitleDisplayMode(.inline)
@@ -637,7 +637,7 @@ struct RootView: View {
     /// On Life's stack, so the thread and every page pushed on it take them.
     private func lifeEnvironment(_ stack: some View) -> some View {
         stack
-            .environment(\.fillAsk, FillAsk(fill: fillAsk, reply: replyToAnswer, answer: answerInOwnWords))
+            .modifier(ProvideFillAsk(actions: FillAsk(fill: fillAsk, reply: replyToAnswer, answer: answerInOwnWords)))
             .environment(\.messageTranslationOwner, messaging.list.read.value?.owner)
             .selectionMenu { words in
                 [
@@ -735,7 +735,9 @@ struct RootView: View {
     private func bottomBar(under page: OutsideThreadDoor.Shown? = nil) -> some View {
         let hasComposer = !isTypingSecret && (page?.what.isFieldPage ?? true)
         return VStack(spacing: Metrics.Spacing.zero) {
-            if !isTypingSecret { AgentWorkPillSlot(under: page?.what, isAsking: isAsking) }
+            if !isTypingSecret, page != nil || phoneLayout != .phone {
+                AgentWorkPillSlot(under: page?.what, isAsking: isAsking)
+            }
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
             if hasComposer { askField }
             CompactTabsSlot(layer: page?.id.uuidString ?? AppTab.life.rawValue)
@@ -828,7 +830,7 @@ struct RootView: View {
                     owner: fieldOwner,
                     text: fieldText,
                     attachments: $attachments, canAttach: !isNaming,
-                    canTakeShares: door.isTopLayer(nil, in: .life), startsTalking: $startsTalking,
+                    canTakeShares: door.isTopLayer(nil, in: .life), startsTalking: startsTalking ? $startsTalking : nil,
                     // Only show Stop on the main Life thread; Request/Matter/Profile overlays always show Send (and steer).
                     isWorking: fieldOwner == .thread && thread.canStop && !isNaming,
                     isFocused: $isAsking,
@@ -983,11 +985,6 @@ struct RootView: View {
             // A real new ask or reply clears any previous voice-not-recognized composer notice.
             voiceRefusalNoticeID = nil
         }
-    }
-
-    /// The files the phone may keep a copy of: his thread's, and the tray's.
-    private var keptFileIDs: Set<String> {
-        thread.shownFileIDs.union(attachments.compactMap(\.sent?.id))
     }
 
     /// Puts `words` in the field to send or change, and focuses it.
@@ -1243,16 +1240,13 @@ struct RootView: View {
         }
         // Clear the shared composer state before popping overlays so the main thread's composer underneath never
         // briefly flashes the overlay's text or races with AskField's owner-change reset during zoom-back.
-        (thread.replyTarget, thread.changedReminder) = (nil, nil)
-        text = ""
-        isAsking = false
-        attachments = []
+        let sentFrom = takeComposerContext(on: screen)
         let sent =
             if let about {
                 thread.tell(
                     about: about.ref, titled: about.title, matter: about.matter, words, files: files, input: input)
             } else {
-                thread.ask(words, files: files, screen: thread.replying(on: screen), input: input)
+                thread.ask(words, files: files, screen: sentFrom, input: input)
             }
         guard sent != nil else { return }
         if about != nil {
@@ -1264,6 +1258,16 @@ struct RootView: View {
         }
     }
 
+    /// Both Send and Queue need the reply or reminder that was visible before the field folded.
+    private func takeComposerContext(on screen: MainSessionScreen) -> MainSessionScreen {
+        let context = thread.replying(on: screen)
+        (thread.replyTarget, thread.changedReminder) = (nil, nil)
+        text = ""
+        isAsking = false
+        attachments = []
+        return context
+    }
+
     private func queueSend(_ words: String, input: MainSessionRequest.Input? = nil) {
         guard !isResolvingOverlay else { return }
         let files = attachments.compactMap(\.sent)
@@ -1271,17 +1275,15 @@ struct RootView: View {
         let screen = Onboarding.screen(
             cards.threadScreen(onTop: door.askPages), asking: onboarding.next,
             isQuestionShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)
-        (thread.replyTarget, thread.changedReminder) = (nil, nil)
-        text = ""
-        isAsking = false
-        attachments = []
+        let sentFrom = takeComposerContext(on: screen)
         Motion.animate(Motion.turn) {
-            _ = thread.queueAsk(words, files: files, screen: thread.replying(on: screen), input: input)
+            _ = thread.queueAsk(words, files: files, screen: sentFrom, input: input)
         }
     }
 
     /// No vertical bar on the side: Life's compact tabs under the field, on every width (owner, 18 Dec 2026).
     private var isTabBarAtBottom: Bool { sideBar == nil }
+    private var phoneLayout: PhoneLayout { PhoneLayout(width: sizeClass, rail: sideBar) }
     private var swipesBetweenTabs: Bool {
         areCompactTabsShown && door.lifePath.isEmpty && door.messagingPath.isEmpty && door.modals.isEmpty
             && !isKeyboardUp && !isAsking
@@ -1446,7 +1448,25 @@ struct RootView: View {
 
 }
 
+/// Use the whole window, never the width of a single pane. The rail also appears
+/// on an open Duo held sideways, so neither width nor rail alone identifies a fold.
+enum PhoneLayout {
+    case phone, foldedDuo, openUpright, openSideways
+
+    init(width: UserInterfaceSizeClass?, rail: HorizontalEdge?) {
+        switch (width == .regular, rail != nil) {
+        case (false, false): self = .phone
+        case (false, true): self = .foldedDuo
+        case (true, false): self = .openUpright
+        case (true, true): self = .openSideways
+        }
+    }
+}
+
 extension EnvironmentValues {
+    @Entry var phoneLayout: PhoneLayout = .phone
+    @Entry var softwareKeyboardUp = false
+
     var systemRailEdge: HorizontalEdge? {
         if #available(iOS 27.1, *) { return toolbarVerticalEdge }
         return nil
@@ -1547,16 +1567,27 @@ private struct PairingReports: ViewModifier {
     }
 }
 
-/// Keeps RootView.body's modifier chain small enough for Swift's type checker while watching thread & wake changes.
-private struct VoiceRefusalObserver: ViewModifier {
-    let entryIDs: [UUID]
-    let heyLifeBubbleID: UUID?
+/// Observe sends and replies here so each thread revision doesn't rebuild both hosted tabs.
+private struct ThreadObserver: ViewModifier {
+    let thread: LifeThread
+    let life: LifeStore
+    @Binding var attachments: [AskAttachment]
+    @Environment(\.scenePhase) private var scenePhase
+    let onAnswer: () -> Void
     let onEntriesChanged: () -> Void
     let onBubbleChanged: () -> Void
 
+    /// The files the phone may keep a copy of: his thread's, and the tray's.
+    private var keptFileIDs: Set<String> {
+        thread.shownFileIDs.union(attachments.compactMap(\.sent?.id))
+    }
+
     func body(content: Content) -> some View {
         content
-            .onChange(of: entryIDs, initial: true) { onEntriesChanged() }
-            .onChange(of: heyLifeBubbleID) { onBubbleChanged() }
+            .onChange(of: thread.latestLandedAnswer) { onAnswer() }
+            .onChange(of: thread.entries.map(\.id), initial: true) { onEntriesChanged() }
+            .onChange(of: thread.heyLifeBubble?.id) { onBubbleChanged() }
+            .onChange(of: keptFileIDs, initial: true) { _, ids in life.dropFiles(except: ids) }
+            .haptic(.impact(weight: .light), trigger: thread.asksSent) { _, _ in scenePhase == .active }
     }
 }
