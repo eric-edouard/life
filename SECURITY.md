@@ -1168,11 +1168,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   never linked. App keys stay on `LOCAL_PORT` alone; the other sign-ins (`reconnect_messaging_network`, above)
   are exposed on `/mcp`, gated to his paired phone or Mac app (`isOwnersApp`, never agents or other apps).
 - A one-off project's backup carries its working files, not its git history (life#1607), and leaves out any file starting `.env`. A secret kept in another file is in the backup; no scan runs. A vault for project secrets is life#1601.
-- The Mac link's relay forwards the phone app's traffic, iPhone or Android, when a direct path fails. It is encrypted end to end between
-  the Mac's and the phone's keys, so the relay can't read it. It sees metadata: the devices' IP addresses, when they
-  connect and how much data moves. It is n0's public relay. Only a phone that
-  proved a live pairing code reaches the connector's port; revoking a phone (`revokePairedApp`) ends its
-  tokens at once and removes the ids only its pairing bound, so its next connection is refused.
+- The Mac link's public n0 relay forwards paired phone and Mac app traffic when a direct path fails. End-to-end
+  encryption keeps content private. The relay sees device IP addresses, connection times and traffic volumes.
+  Only proved endpoints reach the connector over that link. Revocation invalidates tokens and closes open links
+  and event streams immediately in the issuing process. Other processes recheck links every second and before
+  each new stream, and check the stream's pairing before every event and heartbeat.
 - Full Disk Access makes Life a high-value target on the Mac.
 - A grant he gives through an access card (Photos, Contacts, Calendars, Accessibility, Full Disk Access) is Life.app's, so
   every agent's: macOS can't tell Life's scripts apart (his decision of 28 Nov 2026, mini projects ticket 04). Accessibility

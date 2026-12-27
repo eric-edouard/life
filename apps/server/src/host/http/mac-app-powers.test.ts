@@ -163,7 +163,12 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
       .parse(readOAuthState().key);
     const key = await importJWK(jwk, "EdDSA");
     const bearer = (client: string, claims: object) =>
-      new SignJWT({ client_id: client, scope: "life:read", ...claims })
+      new SignJWT({
+        client_id: client,
+        ...(client === "desktop" ? { pairingId: "desk-pair" } : {}),
+        scope: "life:read",
+        ...claims,
+      })
         .setProtectedHeader({ alg: "EdDSA", kid: jwk.kid })
         .setIssuer(ISSUER)
         .setAudience(RESOURCE)
@@ -173,6 +178,7 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
     updateOAuthState((s) => ({
       ...s,
       clients,
+      grants: { desktop: { id: "desk-pair", codeExpires: 0 } },
       phoneIds: ["endpoint"],
       refresh: Object.fromEntries(
         Object.keys(clients).map((client) => [
@@ -180,6 +186,7 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
           {
             client,
             expires: clock().getTime() + DAY,
+            ...(client === "desktop" ? { pairingId: "desk-pair" } : {}),
             ...(client === "worker" ? { agent: "Orbit" } : {}),
           },
         ])
@@ -424,6 +431,50 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
         )
       ).json
     ).toMatchObject({ result: { isError: false } });
+    const stream = await fetch(new URL("/mcp", server.url), {
+      method: "POST",
+      signal: AbortSignal.timeout(4000),
+      headers: {
+        authorization: `Bearer ${mac}`,
+        accept: "application/json, text/event-stream",
+        "content-type": "application/json",
+        "mcp-method": "events/stream",
+        "mcp-name": "message.received",
+        "mcp-protocol-version": "2026-07-28",
+      },
+      body: JSON.stringify({
+        id: 7,
+        jsonrpc: "2.0",
+        method: "events/stream",
+        params: {
+          _meta: {
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              name: "Desk",
+              version: "1",
+            },
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          },
+          arguments: {},
+          cursor: null,
+          name: "message.received",
+        },
+      }),
+    });
+    expect(stream.status).toBe(200);
+    const reader = stream.body
+      ?.pipeThrough(new TextDecoderStream())
+      .getReader();
+    if (!reader) throw new Error("missing stream");
+    let active = "";
+    while (
+      !active.includes("notifications/events/active") ||
+      !active.endsWith("\n\n")
+    ) {
+      const chunk = await reader.read();
+      if (chunk.done) throw new Error(active);
+      active += chunk.value;
+    }
     expect(
       (
         await call(mac, "revoke_paired_app", {
@@ -432,6 +483,7 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
         })
       ).json
     ).toMatchObject({ result: { isError: false } });
+    expect(await reader.read()).toEqual({ done: true, value: undefined });
     expect((await request(mac, "GET", "/live-flow")).status).toBe(401);
     expect((await request(mac, "POST", "/sign-in")).status).toBe(401);
     expect(phoneState()).toEqual(before);

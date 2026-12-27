@@ -82,16 +82,18 @@ export function registerEvents(server: LifeServer) {
     StreamParams.loose(),
     async (params, { agent, auth, ctx, reader }) => {
       const meta = { [SUBSCRIPTION_ID_META_KEY]: ctx.mcpReq.id };
-      const count = await streamEvents(
+      const { count, revoked } = await streamEvents(
         params,
         agent,
         reader,
         ctx.mcpReq.signal,
         auth?.expiresAt === undefined ? undefined : auth.expiresAt * 1000,
         (method, p) =>
-          ctx.mcpReq.notify({ method, params: { ...p, _meta: meta } })
+          ctx.mcpReq.notify({ method, params: { ...p, _meta: meta } }),
+        auth
       );
-      // The final frame when Life ends the stream (its token's end); a client that went hears nothing.
+      // Each request owns its MCP server. Close its transport before the SDK can send a final result.
+      if (revoked) await server.mcp.close();
       return {
         logged: { events: count },
         result: { _meta: meta, resultType: "complete" as const },
