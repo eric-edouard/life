@@ -236,7 +236,7 @@ enum Helper {
         process.arguments = ["bootstrap", "gui/\(getuid())", plist.path]
         try process.run()
         let pollInterval: TimeInterval = 0.2
-        for _ in 0..<150 {
+        for _ in 0..<300 {
             if !process.isRunning && process.terminationStatus != 0 { break }
             if ready() { return }
             Thread.sleep(forTimeInterval: pollInterval)

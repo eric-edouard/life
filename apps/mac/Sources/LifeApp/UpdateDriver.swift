@@ -6,7 +6,7 @@ import MacRecovery
 import Sparkle
 
 extension MacUpdates: SPUUserDriver {
-    func tick(checkRequested: (() -> Void)? = nil) {
+    func tick(checkRequested: (() -> Bool)? = nil) {
         guard session.canPublish else { return }
         do { try Files.prepare(session.root) } catch { return }
         session.clearParked()
@@ -21,15 +21,25 @@ extension MacUpdates: SPUUserDriver {
                     workers: workers.workers, started: session.started)
                 do { try Files.save(health, tx.folder.appending(path: "health")) } catch { HelperRead.log(error) }
             }
+            if tx.phase == .updated {
+                session.clearLastFailureOnSuccess(updatedAt: tx.since)
+            }
+            let attemptId = tx.id.uuidString.lowercased()
             let ignoredUserCancel =
                 (tx.phase == .prepared || tx.phase == .installing || tx.phase == .failed)
                 && UpdateSession.isUserCancelled(tx, root: session.root)
-            if session.remote == nil && !ignoredUserCancel
+            let ignoredClearedFailure =
+                (tx.phase == .failed || tx.phase == .rolledBack || tx.phase == .manual || tx.phase == .repairNeeded)
+                && session.isClearedFailureAttempt(attemptId)
+            let ignoredSupersededTerminal =
+                tx.phase.terminal && session.hasNewerFailureRecord(than: tx.since, excluding: attemptId)
+            if session.remote == nil && !session.isCancellingSparkleSession && !ignoredUserCancel
+                && !ignoredClearedFailure && !ignoredSupersededTerminal
                 && (!tx.phase.terminal || session.status.target == nil || session.status.phase == "checking"),
                 [tx.old, tx.target].contains(session.status.current)
             {
                 session.status.target = tx.target
-                session.status.attemptId = tx.id.uuidString.lowercased()
+                session.status.attemptId = attemptId
                 session.status.startedAt = tx.started
                 switch tx.phase {
                 case .preflight:
@@ -66,6 +76,9 @@ extension MacUpdates: SPUUserDriver {
                     session.status.dataState = "restored"
                     session.status.recoveryOfferId = nil
                     session.status.capabilities = ["check"]
+                    session.recordTerminalFailure(
+                        attemptId: attemptId, phase: "rolledBack", target: tx.target, reason: session.status.reason,
+                        dataState: "restored", at: tx.since)
                 case .repairNeeded:
                     session.status.phase = "manual"
                     session.status.stage = "recovering"
@@ -73,6 +86,9 @@ extension MacUpdates: SPUUserDriver {
                     session.status.dataState = nil
                     session.status.recoveryOfferId = nil
                     session.status.capabilities = ["check"]
+                    session.recordTerminalFailure(
+                        attemptId: attemptId, phase: "manual", target: tx.target, reason: session.status.reason,
+                        dataState: nil, at: tx.since)
                 case .failed:
                     session.status.phase = "failed"
                     session.status.stage = nil
@@ -80,30 +96,50 @@ extension MacUpdates: SPUUserDriver {
                     session.status.dataState = tx.hasCrossedWriteBoundary ? nil : "untouched"
                     if session.status.dataState == "untouched" {
                         if session.status.recoveryOfferId == nil { session.issueRecoveryOffer() }
-                        session.status.capabilities = ["check", "retry"]
+                        session.status.capabilities = ["check", "retry", "skip"]
                     } else {
                         session.status.recoveryOfferId = nil
                         session.status.capabilities = ["check"]
                     }
+                    session.recordTerminalFailure(
+                        attemptId: attemptId, phase: "failed", target: tx.target, reason: session.status.reason,
+                        dataState: session.status.dataState, at: tx.since)
                 case .manual:
                     session.status.phase = "manual"
                     session.status.stage = nil
                     session.status.progress = nil
                     session.status.recoveryOfferId = nil
                     session.status.capabilities = ["check"]
+                    session.recordTerminalFailure(
+                        attemptId: attemptId, phase: "manual", target: tx.target, reason: session.status.reason,
+                        dataState: nil, at: tx.since)
                 default:
                     session.status.phase = "checking"
                 }
             }
         }
         defer { session.publish() }
+        // Strict Sparkle session barrier: never admit a new offer or retry until the cancelling session unwinds.
+        guard !session.isCancellingSparkleSession else { return }
         if automatic, session.remote == nil, session.status.phase == "failed",
             let target = session.status.target,
             let recoveryAction = session.recoveryChoice(now: Files.now)
         {
             if recoveryAction == .retry {
                 session.pendingRetryTarget = target
-                (checkRequested ?? checkSilently)()
+                let started = (checkRequested ?? checkSilently)()
+                if !started {
+                    session.pendingRetryTarget = nil
+                    session.issueRecoveryOffer()
+                    session.status.capabilities = ["check", "retry", "skip"]
+                }
+            } else if recoveryAction == .skip {
+                session.markFailureCleared(
+                    attemptId: session.status.attemptId, phase: session.status.phase, target: target,
+                    reason: session.status.reason, dataState: session.status.dataState,
+                    at: Files.now)
+                session.status = UpdateStatus(
+                    current: session.status.current, lastCheckedAt: session.status.lastCheckedAt)
             }
             return
         }
@@ -111,7 +147,7 @@ extension MacUpdates: SPUUserDriver {
         guard automatic, let candidate = session.candidate, let choice = session.choice(now: Files.now),
             let reply = session.take(session.generation)
         else {
-            if requested { (checkRequested ?? checkSilently)() }
+            if requested { _ = (checkRequested ?? checkSilently)() }
             return
         }
         standard.dismissUpdateInstallation()
@@ -143,23 +179,32 @@ extension MacUpdates: SPUUserDriver {
         let cancelWait = cancelWaiting
         cancelWaiting = nil
         session.cancelRemote()
-        cancelDl?()
-        cancelWait?()
+        cancelDl?.run()
+        cancelWait?.run()
     }
 
-    private func beginRemote(tx: Transaction, size: UInt64, reply: @escaping (SPUUserUpdateChoice) -> Void) {
+    private func attemptFolder(for tx: Transaction) -> URL {
+        session.root.appending(path: tx.id.uuidString)
+    }
+
+    private func downloadBeatAt(for tx: Transaction) -> Int64? {
+        Files.read(Int64.self, attemptFolder(for: tx).appending(path: "download-beat"))
+    }
+
+    func beginRemote(tx: Transaction, size: UInt64, reply: @escaping (SPUUserUpdateChoice) -> Void) {
         var replied = false
         let sendReply: (SPUUserUpdateChoice) -> Void = { choice in
             guard !replied else { return }
             replied = true
             reply(choice)
         }
+        lastDownloadBeatAt = 0
         session.begin(tx)
-        cancelWaiting = { sendReply(.dismiss) }
+        cancelWaiting = (id: tx.id, run: { sendReply(.dismiss) })
         Task {
             // `sendReply` is one-shot: guarantee Sparkle's callback always fires even if cancelled/disabled mid-await.
             defer {
-                cancelWaiting = nil
+                if cancelWaiting?.id == tx.id { cancelWaiting = nil }
                 sendReply(.dismiss)
             }
             do {
@@ -169,31 +214,37 @@ extension MacUpdates: SPUUserDriver {
                     }
                     return
                 }
-                try await Self.arm(tx, size: size)
+                if let armAction {
+                    try await armAction(tx, size)
+                } else {
+                    try await Self.arm(tx, size: size)
+                }
+                let folder = attemptFolder(for: tx)
                 if session.remote?.id != tx.id {
                     // Cancelled or disabled while LifeRecovery created tx.folder: mark and cancel the newly armed tx.
-                    do { try Files.save(tx.id, tx.folder.appending(path: "user-cancel")) } catch {
+                    do { try Files.save(tx.id, folder.appending(path: "user-cancel")) } catch {
                         HelperRead.log(error)
                     }
-                    do { try Files.save(tx.id, tx.folder.appending(path: "cancel")) } catch {
+                    do { try Files.save(tx.id, folder.appending(path: "cancel")) } catch {
                         HelperRead.log(error)
                     }
                     return
                 }
-                guard await waitForPreparedIdle(tx), Transaction.active?.id == tx.id,
-                    Transaction.active?.phase == .prepared
+                guard automatic, session.remote?.id == tx.id, let prepared = readActiveTransaction(),
+                    prepared.id == tx.id, prepared.phase == .prepared
                 else {
                     if session.remote?.id == tx.id {
                         session.fail(reason: "unknown")
                     }
                     return
                 }
-                try Files.save(tx.id, tx.folder.appending(path: "begin"))
+                // Immediately begin downloading without a second `.prepared` idle gate (authoritative drain runs in `showReady`).
+                try Files.save(tx.id, folder.appending(path: "begin"))
                 for _ in 0..<50 {
-                    if Transaction.active?.phase == .installing { break }
+                    if readActiveTransaction()?.phase == .installing { break }
                     try await Task.sleep(for: .milliseconds(200))
                 }
-                guard automatic, session.remote?.id == tx.id, let active = Transaction.active,
+                guard automatic, session.remote?.id == tx.id, let active = readActiveTransaction(),
                     active.id == tx.id, active.phase == .installing
                 else {
                     if session.remote?.id == tx.id {
@@ -201,7 +252,7 @@ extension MacUpdates: SPUUserDriver {
                     }
                     return
                 }
-                cancelWaiting = nil
+                if cancelWaiting?.id == tx.id { cancelWaiting = nil }
                 session.status.stage = nil
                 session.status.stageAt = Files.now
                 session.status.reason = nil
@@ -228,23 +279,7 @@ extension MacUpdates: SPUUserDriver {
             if Files.now - tx.started >= 3_480_000 { return false }
             session.status.reason = supervisor?.drainBlocker
             session.publish()
-            if supervisor?.canDrain == true { return true }
-            do { try await pollDelay() } catch { return false }
-        }
-        return false
-    }
-
-    /// Brief wait after `LifeRecovery` is armed in `.prepared` (300s prepared limit).
-    private func waitForPreparedIdle(_ tx: Transaction) async -> Bool {
-        while automatic, session.remote?.id == tx.id, session.status.phase == "waiting" {
-            if session.takeCancel(now: Files.now) {
-                cancelActiveRemote()
-                return false
-            }
-            guard let active = Transaction.active, active.id == tx.id, active.phase == .prepared else { return false }
-            session.status.reason = supervisor?.drainBlocker
-            session.publish()
-            if supervisor?.canDrain == true { return true }
+            if canDrainCheck?() ?? (supervisor?.canDrain == true) { return true }
             do { try await pollDelay() } catch { return false }
         }
         return false
@@ -262,7 +297,7 @@ extension MacUpdates: SPUUserDriver {
             return tx.phase
         }
         let isPendingRetry = session.pendingRetryTarget == target && automatic
-        if isPendingRetry { session.pendingRetryTarget = nil }
+        if session.pendingRetryTarget != nil { session.pendingRetryTarget = nil }
         let suppressed = Transaction.isSuppressed(
             prior: prior, refused: RefusedRelease.target(for: current, root: session.root) == target,
             userInitiated: userInitiated || isPendingRetry)
@@ -312,6 +347,10 @@ extension MacUpdates: SPUUserDriver {
     }
 
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
+        if session.isCancellingSparkleSession {
+            reply(.skip)
+            return
+        }
         guard let tx = session.remote else {
             session.awaitRelaunch()
             standard.showReady { [weak self] choice in
@@ -339,11 +378,11 @@ extension MacUpdates: SPUUserDriver {
         session.status.capabilities = ["check", "cancel"]
         session.status.phase = "waiting"
         session.publish()
-        cancelWaiting = { sendReply(.skip) }
+        cancelWaiting = (id: tx.id, run: { sendReply(.skip) })
         Task {
             // `sendReply` is one-shot: guarantee Sparkle's callback always fires even if cancelled/disabled mid-await.
             defer {
-                cancelWaiting = nil
+                if cancelWaiting?.id == tx.id { cancelWaiting = nil }
                 sendReply(.skip)
             }
             while automatic, session.remote?.id == tx.id, session.status.phase == "waiting" {
@@ -352,11 +391,15 @@ extension MacUpdates: SPUUserDriver {
                     return
                 }
                 guard let active = readActiveTransaction(), active.id == tx.id, active.phase == .installing else {
-                    session.fail(reason: "unknown")
+                    if session.remote?.id == tx.id {
+                        session.fail(reason: "unknown")
+                    }
                     return
                 }
-                guard active.canHandOver(now: Files.now) else {
-                    session.fail(reason: "busy_timeout")
+                guard active.canHandOver(now: Files.now, downloadBeatAt: downloadBeatAt(for: tx)) else {
+                    if session.remote?.id == tx.id {
+                        session.fail(reason: "busy_timeout")
+                    }
                     return
                 }
                 session.status.reason = supervisor?.drainBlocker
@@ -385,15 +428,17 @@ extension MacUpdates: SPUUserDriver {
                         didDrain = false
                     }
                     if didDrain {
-                        drained = true
+                        drainedAttemptId = tx.id
                         guard await clearLifeCheck(), automatic, session.remote?.id == tx.id,
                             handOverAction?(tx) ?? handOver(tx)
                         else {
-                            resumeWorkers()
-                            session.fail(reason: "unknown")
+                            resumeWorkers(for: tx.id)
+                            if session.remote?.id == tx.id {
+                                session.fail(reason: "unknown")
+                            }
                             return
                         }
-                        cancelWaiting = nil
+                        if cancelWaiting?.id == tx.id { cancelWaiting = nil }
                         LaunchOrigin.markUpdate()
                         Self.letDialogsQuit(NSApp.windows)
                         sendReply(.install)
@@ -419,19 +464,21 @@ extension MacUpdates: SPUUserDriver {
 
     /// Tells the watcher the installer takes over now, so its ten minutes count from here.
     private func handOver(_ tx: Transaction) -> Bool {
-        guard let active = Transaction.active, active.id == tx.id, active.canHandOver(now: Files.now) else {
+        guard let active = readActiveTransaction(), active.id == tx.id,
+            active.canHandOver(now: Files.now, downloadBeatAt: downloadBeatAt(for: tx))
+        else {
             return false
         }
-        do { try Files.save(Files.now, tx.installFile) } catch {
+        do { try Files.save(Files.now, attemptFolder(for: tx).appending(path: "install")) } catch {
             HelperRead.log(error)
             return false
         }
         return true
     }
 
-    private func resumeWorkers() {
-        guard drained else { return }
-        drained = false
+    private func resumeWorkers(for attemptId: UUID) {
+        guard drainedAttemptId == attemptId else { return }
+        drainedAttemptId = nil
         Task { await supervisor?.start() }
     }
 
@@ -452,14 +499,27 @@ extension MacUpdates: SPUUserDriver {
         standard.showUserInitiatedUpdateCheck(cancellation: cancellation)
     }
     func showUpdateReleaseNotes(with data: SPUDownloadData) {
-        if session.remote == nil { standard.showUpdateReleaseNotes(with: data) }
+        if session.remote == nil && !session.isCancellingSparkleSession {
+            standard.showUpdateReleaseNotes(with: data)
+        }
     }
     func showUpdateReleaseNotesFailedToDownloadWithError(_ error: any Error) {
-        if session.remote == nil { standard.showUpdateReleaseNotesFailedToDownloadWithError(error) }
+        if session.remote == nil && !session.isCancellingSparkleSession {
+            standard.showUpdateReleaseNotesFailedToDownloadWithError(error)
+        }
     }
     func showUpdateNotFoundWithError(_ error: any Error, acknowledgement: @escaping () -> Void) {
         session.pendingRetryTarget = nil
-        if session.remote != nil { session.fail(reason: "download"); resumeWorkers(); acknowledgement(); return }
+        if session.isCancellingSparkleSession {
+            acknowledgement()
+            return
+        }
+        if let tx = session.remote {
+            session.fail(reason: "download")
+            resumeWorkers(for: tx.id)
+            acknowledgement()
+            return
+        }
         session.status = UpdateStatus(current: session.status.current, lastCheckedAt: Files.now)
         session.publish()
         standard.showUpdateNotFoundWithError(error, acknowledgement: acknowledgement)
@@ -467,57 +527,116 @@ extension MacUpdates: SPUUserDriver {
     func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
         LaunchOrigin.forgetUpdate()
         session.pendingRetryTarget = nil
+        if session.isCancellingSparkleSession {
+            acknowledgement()
+            return
+        }
         let reason = UpdateSession.failureReason(for: error)
-        if session.remote != nil { session.fail(reason: reason); resumeWorkers(); acknowledgement(); return }
+        if let tx = session.remote {
+            session.fail(reason: reason)
+            resumeWorkers(for: tx.id)
+            acknowledgement()
+            return
+        }
         if session.status.target != nil { session.fail(reason: reason) }
         standard.showUpdaterError(error, acknowledgement: acknowledgement)
     }
     func showDownloadInitiated(cancellation: @escaping () -> Void) {
-        if session.remote == nil {
+        if session.isCancellingSparkleSession {
+            cancellation()
+            return
+        }
+        guard let tx = session.remote else {
             standard.showDownloadInitiated(cancellation: cancellation)
-        } else if automatic {
-            cancelDownload = cancellation
+            return
+        }
+        if automatic {
+            cancelDownload = (id: tx.id, run: cancellation)
         } else {
             cancellation()
         }
     }
     func showDownloadDidReceiveExpectedContentLength(_ length: UInt64) {
+        if session.isCancellingSparkleSession { return }
         if session.remote == nil { standard.showDownloadDidReceiveExpectedContentLength(length) }
         session.expect(length)
     }
     func showDownloadDidReceiveData(ofLength length: UInt64) {
-        if session.remote == nil { standard.showDownloadDidReceiveData(ofLength: length) }
+        if session.isCancellingSparkleSession { return }
+        if let tx = session.remote {
+            let now = Files.now
+            if now - lastDownloadBeatAt >= 15_000 {
+                lastDownloadBeatAt = now
+                let folder = attemptFolder(for: tx)
+                if FileManager.default.fileExists(atPath: folder.path) {
+                    do { try Files.save(now, folder.appending(path: "download-beat")) } catch {
+                        HelperRead.log(error)
+                    }
+                }
+            }
+        } else {
+            standard.showDownloadDidReceiveData(ofLength: length)
+        }
         session.receive(length)
     }
     func showDownloadDidStartExtractingUpdate() {
-        cancelDownload = nil
-        if session.remote == nil {
+        if session.isCancellingSparkleSession { return }
+        if let tx = session.remote {
+            if cancelDownload?.id == tx.id { cancelDownload = nil }
+        } else {
+            cancelDownload = nil
             standard.showDownloadDidStartExtractingUpdate()
             session.awaitRelaunch()
         }
     }
     func showExtractionReceivedProgress(_ progress: Double) {
+        if session.isCancellingSparkleSession { return }
         if session.remote == nil { standard.showExtractionReceivedProgress(progress) }
     }
     func showInstallingUpdate(
         withApplicationTerminated terminated: Bool, retryTerminatingApplication retry: @escaping () -> Void
     ) {
+        if session.isCancellingSparkleSession { return }
         if session.remote == nil {
             standard.showInstallingUpdate(withApplicationTerminated: terminated, retryTerminatingApplication: retry)
         }
     }
     func showUpdateInstalledAndRelaunched(_ relaunched: Bool, acknowledgement: @escaping () -> Void) {
+        if session.isCancellingSparkleSession {
+            acknowledgement()
+            return
+        }
         if session.remote != nil { session.status.phase = "checking"; session.publish(); acknowledgement(); return }
         standard.showUpdateInstalledAndRelaunched(relaunched, acknowledgement: acknowledgement)
     }
     func dismissUpdateInstallation() {
+        if session.isCancellingSparkleSession {
+            session.isCancellingSparkleSession = false
+            if session.remote == nil {
+                cancelDownload = nil
+                cancelWaiting = nil
+                session.reset()
+                session.publish()
+            }
+            return
+        }
         if session.remote == nil { standard.dismissUpdateInstallation() }
+        let activeId = session.remote?.id ?? session.activeSparkleAttemptId
         session.endDownload()
-        resumeWorkers()
-        cancelDownload = nil
-        cancelWaiting = nil
+        if let activeId {
+            resumeWorkers(for: activeId)
+            if cancelDownload?.id == activeId { cancelDownload = nil }
+            if cancelWaiting?.id == activeId { cancelWaiting = nil }
+        } else {
+            cancelDownload = nil
+            cancelWaiting = nil
+        }
         session.reset()
         session.publish()
     }
-    func showUpdateInFocus() { if session.remote == nil { standard.showUpdateInFocus?() } }
+    func showUpdateInFocus() {
+        if session.remote == nil && !session.isCancellingSparkleSession {
+            standard.showUpdateInFocus?()
+        }
+    }
 }

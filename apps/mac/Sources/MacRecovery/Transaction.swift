@@ -146,6 +146,8 @@ extension Transaction {
     public var migrationFile: URL { folder.appending(path: "migration.json") }
     /// When Life handed over to the installer.
     public var installFile: URL { folder.appending(path: "install") }
+    /// Throttled download progress heartbeat written while Sparkle receives bytes.
+    public var downloadBeatFile: URL { folder.appending(path: "download-beat") }
     public var writeBoundaryAckFile: URL { folder.appending(path: "write-boundary.ack") }
 
     public func eligible(size: UInt64) -> Bool {
@@ -191,7 +193,9 @@ extension Transaction {
         }
     }
 
-    public func arm(size: UInt64, launch: (URL, () -> Bool) throws -> Void) throws {
+    public func arm(
+        size: UInt64, launch: (URL, () -> Bool) throws -> Void, now: () -> Int64 = { Files.now }
+    ) throws {
         guard eligible(size: size), Bundle.main.bundleURL.path == Files.app.path else { throw RecoveryError.unsafe }
         let lock = open(Files.root.appending(path: "prepare.lock").path, O_CREAT | O_RDWR | O_NOFOLLOW, 0o600)
         guard lock >= 0 else { throw RecoveryError.unsafe }
@@ -207,10 +211,41 @@ extension Transaction {
         guard try Files.team(backup, app: true) == team, try Files.team(executable, app: false) == team,
             try Files.version(backup) == old, Files.shape(backup) == shape
         else { throw RecoveryError.unsafe }
-        try writeJob()
-        try Files.saveDurably(self, Self.file)
         let readyFile = folder.appending(path: "ready")
-        try launch(plist) { Files.read(UUID.self, readyFile) == id }
+        _ = try finalizeArm(
+            file: Self.file,
+            cancelFile: folder.appending(path: "cancel"),
+            writeJob: { try self.writeJob() },
+            launch: { try launch(self.plist) { Files.read(UUID.self, readyFile) == self.id } },
+            removeJob: { self.removeJob() },
+            now: now)
+    }
+
+    /// Commits an armed `.prepared` transaction with a fresh `since` timestamp (preserving `started`),
+    /// and rolls back cleanly to `.failed` if launching `LifeRecovery` fails.
+    public func finalizeArm(
+        file: URL = Self.file,
+        cancelFile: URL? = nil,
+        writeJob: () throws -> Void,
+        launch: () throws -> Void,
+        removeJob: () -> Void,
+        now: () -> Int64 = { Files.now }
+    ) throws -> Transaction {
+        var armed = self
+        armed.since = now()
+        try writeJob()
+        do {
+            try Files.saveDurably(armed, file)
+            try launch()
+            return armed
+        } catch {
+            do { try Files.save(id, cancelFile ?? folder.appending(path: "cancel")) } catch { HelperRead.log(error) }
+            removeJob()
+            armed.phase = .failed
+            armed.since = now()
+            do { try Files.saveDurably(armed, file) } catch { HelperRead.log(error) }
+            throw error
+        }
     }
 
     func writeJob() throws {

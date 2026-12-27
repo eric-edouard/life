@@ -191,6 +191,35 @@ public struct RefusedRelease: Codable, Sendable {
     public let target: String
 }
 
+/// Durable record of the last terminal update failure, kept idempotently across restarts and newer offers.
+public struct LastFailure: Codable, Equatable, Sendable {
+    public let attemptId: String
+    public let phase: String
+    public let target: String?
+    public let reason: String?
+    public let dataState: String?
+    public let at: Int64
+    public var cleared: Bool?
+
+    public init(
+        attemptId: String,
+        phase: String,
+        target: String? = nil,
+        reason: String? = nil,
+        dataState: String? = nil,
+        at: Int64,
+        cleared: Bool? = nil
+    ) {
+        self.attemptId = attemptId
+        self.phase = phase
+        self.target = target
+        self.reason = reason
+        self.dataState = dataState
+        self.at = at
+        self.cleared = cleared
+    }
+}
+
 /// Persisted Mac update recovery transaction journal shared by LifeApp and LifeRecovery.
 public struct Transaction: Codable, Sendable {
     public enum Phase: String, Sendable {

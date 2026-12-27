@@ -11,12 +11,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { readJson } from "../../core/files";
+import {
+  clearLastFailureOnSuccess,
+  markFailureCleared,
+  readLastFailure,
+  recordTerminalFailure,
+} from "../updates/host-update-status";
 import { clearParkedUpdate } from "../updates/parked-update";
 import type { FeedAsset } from "./feed-asset";
 import { supervisorOf } from "./supervisor-loop";
 import { updateLoopOf } from "./update";
 import {
   isRecoverableFullAsset,
+  markRefused,
   mayOffer,
   isRecoveryRunning,
   outcome,
@@ -615,17 +622,19 @@ test("the recovery script holds an update only while it runs: one that died leav
 test("Windows advertises only executable capabilities, omits unverified dataState on repairNeeded, and enforces bounded recovery retry and skip", async () => {
   const dir = mkdtempSync(join(tmpdir(), "test-win-recovery-cap-"));
   try {
-    // 1. repairNeeded journal NEVER claims backupVerified without evidence.
+    // 1. repairNeeded journal NEVER claims backupVerified without evidence and preserves attemptId.
+    const repairId = crypto.randomUUID();
     writeFileSync(
       join(dir, "transaction.json"),
       JSON.stringify({
-        id: crypto.randomUUID(),
+        id: repairId,
         old: "1.0.0",
         phase: "repairNeeded",
         target: "1.2.3",
       })
     );
     expect(outcome(dir)).toEqual({
+      attemptId: repairId,
       phase: "manual",
       stage: "recovering",
       target: "1.2.3",
@@ -1038,4 +1047,204 @@ test("Windows cancel during download ignores a concurrent download completion an
   expect(quitCalls).toBe(0);
   expect(loop.trayUpdate()?.state).toBe("available");
   expect(loop.isActive()).toBe(false);
+});
+
+test("pr1-case-16-windows-durable-failure: markRefused preserves original at and skip suppresses outcome resurrection", () => {
+  const dir = mkdtempSync(join(tmpdir(), "test-win-durable-fail-"));
+  try {
+    const attemptId = crypto.randomUUID();
+    const t0 = 1_700_000_000_000;
+    markRefused(full, attemptId, t0, dir);
+    // Repeated markRefused for same attemptId preserves original timestamp.
+    markRefused(full, attemptId, t0 + 99_000, dir);
+    expect(outcome(dir)).toEqual({
+      at: t0,
+      attemptId,
+      phase: "failed",
+      target: full.Version,
+    });
+    // Explicit skip clears last-failure.json -> outcome() must NOT resurrect the skipped attempt!
+    markFailureCleared(
+      { at: t0, attemptId, phase: "failed", target: full.Version },
+      dir
+    );
+    expect(outcome(dir)).toBeUndefined();
+
+    // Same guard for terminal transaction.json (rolledBack / failed / manual).
+    const txId = crypto.randomUUID();
+    writeFileSync(
+      join(dir, "transaction.json"),
+      JSON.stringify({
+        id: txId,
+        old: windowsVersion,
+        phase: "rolledBack",
+        since: t0,
+        target: full.Version,
+      })
+    );
+    rmSync(join(dir, "refused.json"), { force: true });
+    expect(outcome(dir)).toEqual({
+      at: t0,
+      attemptId: txId,
+      dataState: "restored",
+      phase: "rolledBack",
+      target: full.Version,
+    });
+    markFailureCleared(
+      {
+        at: t0,
+        attemptId: txId,
+        dataState: "restored",
+        phase: "rolledBack",
+        target: full.Version,
+      },
+      dir
+    );
+    expect(outcome(dir)).toBeUndefined();
+
+    // Production recover-update.ps1 persists `since` at creation and on every phase transition.
+    const ps1 = readFileSync(
+      join(import.meta.dir, "recover-update.ps1"),
+      "utf8"
+    );
+    expect(ps1).toContain("since=$started");
+    expect(ps1).toContain("Set-Prop $t 'since' $now");
+
+    // Exact PS1 journal shape (both with `since` and legacy `start`-only fallback) projects original `at`.
+    const ps1Id = crypto.randomUUID();
+    const ps1Start = t0 + 10_000;
+    const ps1Since = t0 + 25_000;
+    writeFileSync(
+      join(dir, "transaction.json"),
+      JSON.stringify({
+        id: ps1Id,
+        migrationHeartbeatAt: null,
+        newHash: "b".repeat(64),
+        old: windowsVersion,
+        oldHash: "a".repeat(64),
+        phase: "failed",
+        recoveryProtocol: 2,
+        restored: false,
+        shape: "a".repeat(64),
+        since: ps1Since,
+        start: ps1Start,
+        target: full.Version,
+        targetShape: "a".repeat(64),
+        tree: "treehash",
+        watcher: 1234,
+        writeBoundaryAt: null,
+      })
+    );
+    expect(outcome(dir)).toEqual({
+      at: ps1Since,
+      attemptId: ps1Id,
+      dataState: "untouched",
+      phase: "failed",
+      target: full.Version,
+    });
+    // Fallback to `start` when `since` is absent on a pre-existing journal.
+    writeFileSync(
+      join(dir, "transaction.json"),
+      JSON.stringify({
+        id: ps1Id,
+        old: windowsVersion,
+        phase: "failed",
+        start: ps1Start,
+        target: full.Version,
+        watcher: 1234,
+      })
+    );
+    expect(outcome(dir)?.at).toBe(ps1Start);
+
+    // Chronological reconciliation: older `.updated` or `.failed` transaction never replaces/clears a newer pre-arm failure.
+    const newerFailId = crypto.randomUUID();
+    const newerFailAt = ps1Since + 50_000;
+    recordTerminalFailure(
+      {
+        at: newerFailAt,
+        attemptId: newerFailId,
+        dataState: "untouched",
+        phase: "failed",
+        reason: "download",
+        target: "9.9.9",
+      },
+      dir
+    );
+    // Older `.failed` transaction on disk is superseded on restart.
+    expect(outcome(dir)).toBeUndefined();
+    // Older `.updated` transaction on disk is also superseded on restart and cannot clear newer failure.
+    writeFileSync(
+      join(dir, "transaction.json"),
+      JSON.stringify({
+        id: crypto.randomUUID(),
+        old: "0.0.1",
+        phase: "updated",
+        since: ps1Since,
+        start: ps1Start,
+        target: windowsVersion,
+        watcher: 1234,
+      })
+    );
+    expect(outcome(dir)).toBeUndefined();
+    clearLastFailureOnSuccess(dir, ps1Since);
+    expect(readLastFailure(dir, newerFailAt + 1_000)?.attemptId).toBe(
+      newerFailId
+    );
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("pr1-case-17-windows-continuous-attemptId: one UUID from accept through installing, armRecovery, and markRefused", async () => {
+  const published: PublishedStatus[] = [];
+  const armedAttemptIds: (string | undefined)[] = [];
+  const refusedAttemptIds: (string | undefined)[] = [];
+  let idle = false;
+  let handoff: Promise<void> | undefined;
+  const loop = updateLoopOf(
+    {
+      isIdle: () => idle,
+      quit: (run) => {
+        handoff = run().catch(() => undefined);
+      },
+    },
+    {
+      check: () => Promise.resolve(full),
+      download: () => Promise.resolve("C:\\packages\\LifeApp-1.2.3-full.nupkg"),
+      handoffOf: () => () => Promise.resolve(),
+      phone: {
+        arm: (_asset, attemptId) => {
+          armedAttemptIds.push(attemptId);
+          return Promise.reject(new Error("arm failed"));
+        },
+        eligible: () => true,
+        enabled: () => true,
+        publish: (s: PublishedStatus) => {
+          published.push(s);
+        },
+        refused: (_asset, attemptId) => {
+          refusedAttemptIds.push(attemptId);
+        },
+        result: () => undefined,
+        take: () => undefined,
+      },
+    }
+  );
+  await loop.look();
+  const dlPromise = loop.accept(full.Version);
+  loop.heartbeat();
+  const dlId = published.at(-1)?.attemptId;
+  expect(typeof dlId).toBe("string");
+  await dlPromise;
+  loop.heartbeat();
+  const waitingId = published.at(-1)?.attemptId;
+  expect(waitingId).toBe(dlId);
+  idle = true;
+  loop.tick();
+  const installingStatus = published.at(-1);
+  expect(installingStatus?.phase).toBe("installing");
+  expect(installingStatus?.attemptId).toBe(dlId);
+  await handoff;
+  expect(armedAttemptIds).toEqual([dlId]);
+  expect(refusedAttemptIds).toEqual([dlId]);
 });

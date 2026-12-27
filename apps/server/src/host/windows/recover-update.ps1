@@ -53,8 +53,15 @@ function Read-State($path) {
   if ((Get-Item -LiteralPath $path).Length -gt 4096) { throw 'Invalid state size' }
   Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
 }
+function Set-Prop($obj, $name, $value) {
+  if ($obj.PSObject.Properties[$name]) { $obj.$name = $value }
+  else { $obj | Add-Member -NotePropertyName $name -NotePropertyValue $value }
+}
 function Save-Phase($phase) {
+  $now = NowMs
+  $changed = $t.phase -ne $phase
   $t.phase = $phase
+  if ($changed -or !$t.PSObject.Properties['since'] -or !$t.since) { Set-Prop $t 'since' $now }
   $t.watcher = $PID
   $tmp = "$journal.$PID.tmp"
   # On disk before it replaces the last one: a power cut must not leave an empty journal.
@@ -357,9 +364,10 @@ if ($MyInvocation.InvocationName -ne '.') {
         Copy-Verified $current $backup $tree
         if ((Sha256-File "$root\packages\$PackageName") -ne $Digest -or (Installer-Active)) { throw 'Package or installer changed' }
         $effectiveTargetShape = if ($TargetShape) { $TargetShape } else { $Shape }
+        $started = NowMs
         $t = [pscustomobject]@{id=$Attempt; old=$Old; target=$Target; shape=$Shape; targetShape=$effectiveTargetShape;
           recoveryProtocol=$RecoveryProtocol; writeBoundaryAt=$null; migrationHeartbeatAt=$null;
-          oldHash=(Sha256-File $exe); newHash=$newHash; restored=$false; tree=$tree; start=(NowMs); watcher=$PID; phase='prepared'}
+          oldHash=(Sha256-File $exe); newHash=$newHash; restored=$false; tree=$tree; start=$started; since=$started; watcher=$PID; phase='prepared'}
         $command = '"' + $PSHOME + '\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $PSCommandPath + '"'
         if ($command.Length -gt 259) { throw 'Login command too long' }
         if (!(Test-Path -LiteralPath $run)) { $null = New-Item -Path $run }
