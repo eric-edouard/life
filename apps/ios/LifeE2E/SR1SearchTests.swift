@@ -60,10 +60,10 @@ import XCTest
         shot("mail alone")
         let all = app.buttons["All"].firstMatch
         // Asking whether a chip past the edge can be tapped fails the flow: where it stands says it.
-        let chips = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
-        for _ in 0..<4 where all.frame.minX < 0 {
-            let from = chips.withOffset(CGVector(dx: mail.frame.midX, dy: mail.frame.midY))
-            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 220, dy: 0)))
+        for _ in 0..<6 where all.frame.minX < 0 {
+            let from = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: app.frame.width * 0.3, dy: all.frame.midY))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: app.frame.width * 0.5, dy: 0)))
         }
         all.tap()
         text("Renew the flat’s lease").tap()
