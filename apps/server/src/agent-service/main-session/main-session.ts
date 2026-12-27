@@ -61,6 +61,7 @@ import {
   runtimeFor,
   runtimeRefusalOf,
 } from "../runtimes/runtime-for";
+import { verifyTurnCredential } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import {
@@ -303,7 +304,7 @@ async function answer(
   }
   say({ entry, kind: "thinking" });
   try {
-    handle.ended = answerNow(agentService, ask, entry, say, handle, asked);
+    handle.ended = runMainAsk(agentService, ask, entry, say, handle, asked);
     return await handle.ended;
   } finally {
     if (currentAskOf.get(db) === handle) {
@@ -467,8 +468,26 @@ const steerOf =
     return followUp;
   };
 
+/** Both kinds of main-thread answer require a live claim, including a fresh read-only update session. */
+export function answerNow(
+  db: AgentService["db"],
+  runtime: Runtime,
+  ...args: Parameters<Runtime["talk"]>
+) {
+  const [agent] = args;
+  const grant = verifyTurnCredential(
+    db,
+    agent.id,
+    agent.agentToolConnection.key
+  );
+  if (!grant || grant.turnId !== agent.turnId) {
+    throw new PrePromptCancelled("turn credential unavailable");
+  }
+  return runtime.talk(...args);
+}
+
 /** One ask's turn, run now through the unified agent-turn lifecycle. */
-async function answerNow(
+async function runMainAsk(
   agentService: AgentService,
   ask: Ask,
   entry: number,
@@ -729,7 +748,9 @@ async function answerNow(
         );
         // Any new main-session ask supersedes the previous turn's ephemeral prompt suggestion.
         rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
-        const run = await runtime.talk(
+        const run = await answerNow(
+          db,
+          runtime,
           agent,
           session,
           `${moved}${isFresh ? carriedOf(db, entry, message.interruptedEntries) : ""}${digest.text}${message.text}`,
