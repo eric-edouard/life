@@ -1,14 +1,15 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
 
 import {
+  isLocalTaskOf,
   recordAgentAct,
   rootSessionOf,
   turnRecipientsOf,
 } from "../../core/agent-acts";
-import type { GuardedCall } from "./tool-guard";
+import type { GuardedCall, SendFacts } from "./tool-guard";
 import {
   AGENT_TOOL_PREFIX,
   CONNECTOR_TOOL,
@@ -25,6 +26,12 @@ import {
 // session (T3's thread, or a delegated task's root's: `rootSessionOf`), once it ran, never when it was asked; and gives
 // a shell's or an MCP server's result but the agent tool server's `OUTSIDE_NOTICE` beside it, and a delegated task's
 // `DELEGATED_NOTICE` (`tool-results.ts`). The connector's reads come wrapped from their source: none.
+
+/** `SendFacts` as passed in `SEND_FACTS_ENV`. */
+const SendFactsSchema = z.object({
+  owner: z.string().optional(),
+  t3EnvironmentId: z.string().optional(),
+});
 
 /** A call as T3's tool hooks hand it (Life's T3 patch 0004), whatever the driver. */
 const T3ToolCall = z.object({
@@ -91,6 +98,8 @@ try {
     readsRefusalOf,
     SEND_FACTS_ENV,
     sendRefusalOf,
+    T3_ENVIRONMENT_ID_FILE_ENV,
+    T3_OWN_TOOL,
   } = await import("./tool-guard");
   const raw = T3ToolCall.parse(JSON.parse(await Bun.stdin.text()));
   const call = guardedCallOf(raw);
@@ -116,20 +125,36 @@ try {
     }
     process.exit(0);
   }
+  const facts: SendFacts = SendFactsSchema.parse(
+    JSON.parse(process.env[SEND_FACTS_ENV] ?? "")
+  );
+  const isT3Tool = T3_OWN_TOOL.test(raw.toolName);
+  if (isT3Tool && facts.t3EnvironmentId === undefined) {
+    const idFile = process.env[T3_ENVIRONMENT_ID_FILE_ENV];
+    if (idFile !== undefined && idFile !== "") {
+      try {
+        const id = readFileSync(idFile, "utf8").trim();
+        if (id.length > 0) {
+          facts.t3EnvironmentId = id;
+        }
+      } catch {
+        // Missing or unreadable environment-id fails closed in `tool-guard.ts`.
+      }
+    }
+  }
+  const root = isT3Tool ? rootSessionOf(raw.threadId) : raw.threadId;
   const why =
     readsRefusalOf(raw.threadId, raw.toolName) ??
     providerAskRefusalOf(raw.threadId, raw.toolName) ??
     providerPublishRefusalOf(raw) ??
     mainHelperRefusalOf(raw.threadId, raw.toolName) ??
-    delegationRefusalOf(
-      raw.toolName,
-      raw.input,
-      // Read for a delegation alone: no other call waits on the file.
-      raw.toolName.endsWith("delegate_task")
-        ? turnRecipientsOf(rootSessionOf(raw.threadId))
-        : undefined
-    ) ??
-    sendRefusalOf(call, JSON.parse(process.env[SEND_FACTS_ENV] ?? ""));
+    (isT3Tool
+      ? delegationRefusalOf(raw.toolName, raw.input, turnRecipientsOf(root), {
+          isLocalTask: (taskId) => isLocalTaskOf(taskId, root),
+          t3EnvironmentId: facts.t3EnvironmentId,
+        })
+      : undefined) ??
+    sendRefusalOf(call, facts);
   if (why !== undefined) {
     console.error(why);
     process.exit(2);

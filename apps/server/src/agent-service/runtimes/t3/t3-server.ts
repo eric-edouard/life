@@ -11,6 +11,7 @@ import { embeddedT3Dir, WINDOWS } from "../../../core/platform";
 import { allowlistEnv, killGroup } from "../../../core/proc";
 import { EMBEDDED_T3_PORT } from "../../../host/connector/connector-http";
 import { windowsJob } from "../../../host/platform/job-object";
+import { T3_ENVIRONMENT_ID_FILE_ENV } from "../tool-guard";
 import type { T3LifeSettings } from "./t3-settings";
 import { writeT3Settings } from "./t3-settings";
 
@@ -263,6 +264,11 @@ export function t3LaunchOf(
       CLAUDE_CODE_ENABLE_TODO_TOOLS: "1",
       DO_NOT_TRACK: "1",
       HOME: agentEnv.HOME ?? home,
+      [T3_ENVIRONMENT_ID_FILE_ENV]: path.join(
+        base,
+        "userdata",
+        "environment-id"
+      ),
       MCP_CONNECTION_NONBLOCKING: "1",
       ORT_DISABLE_TELEMETRY: "1",
       PATH: windows ? winPath : posixPath,

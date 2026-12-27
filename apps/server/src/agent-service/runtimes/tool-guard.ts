@@ -18,13 +18,18 @@ export interface GuardedCall {
   tool_name: string;
 }
 
-/** What the row knows at spawn and the hook can't read itself: his name. */
+/** What the row knows at spawn and the hook can't read itself: his name and Life's own embedded T3 environment id. */
 export interface SendFacts {
   owner?: string;
+  /** Life's own embedded T3 server's `environment-id`: peer tools refuse when missing or matching it. */
+  t3EnvironmentId?: string;
 }
 
 /** The environment variable that carries `SendFacts` to the guard outside the agent service's process (the hook). */
 export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
+
+/** The environment variable naming the embedded T3 server's `userdata/environment-id` file (set from the launch base). */
+export const T3_ENVIRONMENT_ID_FILE_ENV = "LIFE_T3_ENVIRONMENT_ID_FILE";
 
 /** The `bun life` commands that write as him (`OWNER_WRITES`, `host/cli.ts`, read here), by the CLI's name or its entry file; dash tokens before the command or verb never bypass it. */
 const LIFE_OWNER_WRITE = new RegExp(
@@ -66,7 +71,7 @@ const commandOf = (c: GuardedCall) => {
  * launching, steering and reading Life's internal threads, scheduling, changing embedded T3's servers. This holds on every
  * driver, whatever its config; a full-power turn still keeps normal local access to the owner's own personal T3 on the machine.
  */
-const T3_OWN_TOOL = /^mcp__t3[-_]code(?:[-_]direct)?__/i;
+export const T3_OWN_TOOL = /^mcp__t3[-_]code(?:[-_]direct)?__/i;
 
 /** The start of a read-only turn's T3 thread id: Life names every such thread so (`t3-runtime.ts`), never another. */
 export const READS_THREAD = "life-reads-";
@@ -166,11 +171,25 @@ export const providerPublishRefusalOf = (c: {
 };
 
 /**
- * T3's task tools, the one part of its servers an agent uses (native delegation, any provider on this Mac: the owner's
- * ruling of 18 Dec 2026). Life stops what is left when the turn ends (`t3-runtime.ts`).
+ * Read-only T3 environment and provider discovery tools (allowed on full-power turns; peer-targeted calls still check
+ * matter scopes in `delegationRefusalOf`).
  */
-const T3_TASK_TOOL =
-  /__(delegate_task|task_status|task_cancel|orchestrator_capabilities)$/;
+const T3_DISCOVERY_TOOL =
+  /__(t3_environment_links|t3_environment_read|orchestrator_capabilities)$/;
+
+/**
+ * T3's task tools, allowed on full-power turns (local or peer-delegated on unscoped turns; owner's rulings of 18 Dec
+ * and 27 Dec 2026). Life stops what is left when the turn ends (`t3-runtime.ts`).
+ */
+const T3_TASK_TOOL = /__(delegate_task|task_status|task_cancel)$/;
+
+/**
+ * Verified T3 peer-forwarding tools (`takesLinkedEnvironment` in embedded T3): allowed only when targeting an explicit
+ * non-self linked peer `environmentId` on an unscoped full-power turn. Local-only, config, scheduling, preview, device,
+ * pairing, handoff and unknown tools stay refused even when `environmentId` is passed.
+ */
+const T3_PEER_WORK_TOOL =
+  /__(t3_project_list|t3_thread_list|t3_thread_read|t3_thread_search|t3_thread_launch|t3_thread_send|t3_thread_wait|t3_thread_interrupt|t3_thread_update|t3_worktree_list)$/;
 
 /** Field `key` of a tool's input, if it is an object. Pure. */
 const fieldOf = (input: unknown, key: string): unknown =>
@@ -178,25 +197,39 @@ const fieldOf = (input: unknown, key: string): unknown =>
     ? new Map(Object.entries(input)).get(key)
     : undefined;
 
-/** Whether `delegate_task`'s target names another environment, or can't be read to tell. Pure. */
-function isElsewhere(input: unknown) {
-  let target = fieldOf(input, "target");
-  if (typeof target === "string") {
-    try {
-      target = JSON.parse(target) as unknown;
-    } catch {
-      return true;
-    }
+/** Trimmed non-empty string, or undefined. Pure. */
+const trimmedNonEmpty = (value: unknown): string | undefined => {
+  if (typeof value !== "string") {
+    return undefined;
   }
-  if (target === undefined || target === null) {
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+};
+
+/**
+ * A verified peer `environmentId` on `input`: non-empty string strictly distinct from Life's own `selfId`. Returns
+ * undefined (fails closed) when `selfId` is unknown or `environmentId` is missing, empty, or equals `selfId` (T3's
+ * `remoteTarget` treats `environmentId === selfId` as local embedded T3). Pure.
+ */
+function peerEnvironmentIdOf(input: unknown, selfId?: string) {
+  const own = trimmedNonEmpty(selfId);
+  const envId = trimmedNonEmpty(fieldOf(input, "environmentId"));
+  return own !== undefined && envId !== undefined && envId !== own
+    ? envId
+    : undefined;
+}
+
+/**
+ * Whether `envId` names (or might name) another environment: false only when omitted/null, or when it matches a known
+ * `selfId`. Fails closed when `selfId` is unknown or `envId` is non-string/empty. Pure.
+ */
+function isRemoteEnvironment(envId: unknown, selfId?: string) {
+  if (envId === undefined || envId === null) {
     return false;
   }
-  return (
-    typeof target !== "object" ||
-    ("environmentId" in target &&
-      target.environmentId !== undefined &&
-      target.environmentId !== null)
-  );
+  const parsed = trimmedNonEmpty(envId);
+  const own = trimmedNonEmpty(selfId);
+  return parsed === undefined || own === undefined || parsed !== own;
 }
 
 /** `delegate_task`'s `target`, read whether given as an object or as JSON text; undefined when it can't be read. Pure. */
@@ -212,51 +245,132 @@ function targetOf(input: unknown): unknown {
   }
 }
 
-/**
- * Why a task delegated by `toolName` is refused under its turn's scope (`recipients`, `turnRecipientsOf`): one that names
- * no instance, one the scope leaves out, or one from a child thread not yet linked to its turn (or whose turn ended) while a limit holds. Undefined for any other call, or when no scope limits the turn. Pure.
- */
-export function delegationRefusalOf(
-  toolName: string,
+/** Whether `delegate_task`'s `target` was given but is malformed (unparseable JSON, array, or non-object). Pure. */
+function hasMalformedTarget(input: unknown) {
+  const raw = fieldOf(input, "target");
+  if (raw === undefined || raw === null) {
+    return false;
+  }
+  const parsed = targetOf(input);
+  return typeof parsed !== "object" || parsed === null || Array.isArray(parsed);
+}
+
+/** Context `delegationRefusalOf` reads for scope checks across local and peer T3 tools. */
+export interface ScopeGuardContext {
+  /** Whether `taskId` is verified as a local delegated task of the current root turn. */
+  isLocalTask?: (taskId: string) => boolean;
+  /** Life's own embedded T3 environment id. */
+  t3EnvironmentId?: string;
+}
+
+const UNLINKED_SCOPE_REFUSAL =
+  "Life has not yet linked this thread to the turn that delegated it, or its turn ended, and a scope may limit who sees its work: try once more, then stop.";
+
+/** Scope refusal for `delegate_task` when `recipients` is an explicit allowlist. Pure. */
+function scopedDelegateRefusalOf(
   input: unknown,
-  recipients: readonly string[] | typeof UNLINKED | undefined
+  recipients: readonly string[],
+  t3EnvironmentId?: string
 ) {
-  if (
-    recipients === undefined ||
-    !T3_OWN_TOOL.test(toolName) ||
-    !toolName.endsWith("delegate_task")
-  ) {
-    return undefined;
+  if (hasMalformedTarget(input)) {
+    return "This work's scope requires a readable local `target`: pass an object with an allowed `providerInstanceId` and no remote `environmentId`.";
   }
-  if (recipients === UNLINKED) {
-    return "Life has not yet linked this thread to the turn that delegated it, or its turn ended, and a scope may limit who sees its work: try once more, then stop.";
+  const target = targetOf(input);
+  if (isRemoteEnvironment(fieldOf(target, "environmentId"), t3EnvironmentId)) {
+    return "This work's scope keeps delegated tasks on this Mac: leave out `target.environmentId`.";
   }
-  const instance = fieldOf(targetOf(input), "providerInstanceId");
+  const instance = fieldOf(target, "providerInstanceId");
   return typeof instance === "string" && recipients.includes(instance)
     ? undefined
     : `This work's scope lets only ${recipients.join(", ") || "no agent program"} see it (his agent choices per scope): name one as \`target.providerInstanceId\`.`;
 }
 
-/** Why an embedded T3 tool call `c` is refused: any but a task tool, or a task in another environment. */
+/**
+ * Why a T3 tool call `toolName` is refused under its turn's scope (`recipients`, `turnRecipientsOf`):
+ * - unscoped (`recipients === undefined`): never refused here.
+ * - `delegate_task`: refused when unlinked, when `target` is malformed or targets another environment, or when
+ *   `target.providerInstanceId` is not in `recipients`.
+ * - `task_status` / `task_cancel`: refused when unlinked or unless `taskId` is verified local to this turn (prevents
+ *   touching a remote task from an earlier unscoped turn on a reused thread).
+ * - `T3_PEER_WORK_TOOL` and peer-targeted discovery (`t3_environment_read`, `orchestrator_capabilities` with a remote
+ *   `environmentId`): refused on scoped/unlinked turns because T3's `PeerForwarding` forwards the caller's thread
+ *   (matter) title and peer provider credentials cannot be checked against local matter scopes.
+ * - `t3_environment_links` and local discovery: allowed (no outbound peer call).
+ * Pure.
+ */
+export function delegationRefusalOf(
+  toolName: string,
+  input: unknown,
+  recipients: readonly string[] | typeof UNLINKED | undefined,
+  context: ScopeGuardContext = {}
+) {
+  if (
+    recipients === undefined ||
+    !T3_OWN_TOOL.test(toolName) ||
+    toolName.endsWith("__t3_environment_links")
+  ) {
+    return undefined;
+  }
+  if (toolName.endsWith("delegate_task")) {
+    return recipients === UNLINKED
+      ? UNLINKED_SCOPE_REFUSAL
+      : scopedDelegateRefusalOf(input, recipients, context.t3EnvironmentId);
+  }
+  if (
+    toolName.endsWith("__task_status") ||
+    toolName.endsWith("__task_cancel")
+  ) {
+    if (recipients === UNLINKED) {
+      return UNLINKED_SCOPE_REFUSAL;
+    }
+    const taskId = trimmedNonEmpty(fieldOf(input, "taskId"));
+    return taskId !== undefined && context.isLocalTask?.(taskId) === true
+      ? undefined
+      : "This work's scope allows checking or cancelling only local delegated tasks started in this turn.";
+  }
+  const isPeerTool =
+    T3_PEER_WORK_TOOL.test(toolName) ||
+    ((toolName.endsWith("__t3_environment_read") ||
+      toolName.endsWith("__orchestrator_capabilities")) &&
+      isRemoteEnvironment(
+        fieldOf(input, "environmentId"),
+        context.t3EnvironmentId
+      ));
+  if (!isPeerTool) {
+    return undefined;
+  }
+  return recipients === UNLINKED
+    ? UNLINKED_SCOPE_REFUSAL
+    : "This work's scope keeps peer T3 calls off so its context stays on this Mac.";
+}
+
+/**
+ * Why an embedded T3 tool call `c` is refused: any tool outside read-only discovery, task tools, or verified
+ * peer-forwarding tools targeting an explicit non-self linked peer `environmentId`.
+ */
 function t3RefusalOf(c: GuardedCall, f: SendFacts) {
   // 23 Dec 2026: refused here with the thread tools' words, the main session ended its turn and its render died with it.
   if (c.tool_name.endsWith("__t3_background_wait")) {
     return "This wait does nothing here: background commands stop when your turn ends. Stay in the turn until the command is done and its result delivered, or hand the work on. For a reply or a date, use Life's own wait if you have one.";
   }
-  if (!T3_TASK_TOOL.test(c.tool_name)) {
-    return briefText("send-guard-t3-refusal.v2", [], {
-      owner: f.owner ?? "the owner",
-    });
+  if (T3_DISCOVERY_TOOL.test(c.tool_name)) {
+    return undefined;
   }
-  if (c.tool_name.endsWith("delegate_task")) {
-    return isElsewhere(c.tool_input)
-      ? "A delegated task runs on this Mac only: leave out `target.environmentId`."
+  if (T3_TASK_TOOL.test(c.tool_name)) {
+    return c.tool_name.endsWith("delegate_task") &&
+      hasMalformedTarget(c.tool_input)
+      ? "Could not read `delegate_task` `target`: pass an object (or valid JSON object) or omit `target`."
       : undefined;
   }
-  return c.tool_name.endsWith("orchestrator_capabilities") &&
-    (fieldOf(c.tool_input, "environmentId") ?? null) !== null
-    ? "Delegated tasks run on this Mac only: leave out `environmentId`."
-    : undefined;
+  if (
+    T3_PEER_WORK_TOOL.test(c.tool_name) &&
+    peerEnvironmentIdOf(c.tool_input, f.t3EnvironmentId) !== undefined
+  ) {
+    return undefined;
+  }
+  return briefText("send-guard-t3-refusal.v2", [], {
+    owner: f.owner ?? "the owner",
+  });
 }
 
 /** Each rule: why it refuses the call, or undefined when it doesn't. */

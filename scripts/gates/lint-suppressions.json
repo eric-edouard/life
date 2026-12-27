@@ -1046,9 +1046,6 @@
     "no-console": {
       "count": 2
     },
-    "typescript/no-unsafe-argument": {
-      "count": 1
-    },
     "typescript/restrict-template-expressions": {
       "count": 1
     }
