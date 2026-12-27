@@ -50,7 +50,7 @@ test("a name that isn't surely one person he knows stays plain", () => {
     "Acme sent the invoice.", // an organization
     "Jean, your day is clear.", // himself
     "Zoé Laurent joined.", // another Zoé
-    "Zoé2, Zoé-2, Zoé_old, old_Zoé, my__Zoé and Zoé.com", // a piece of something longer
+    "Zoé2, Zoé-2, Zoé_old, old_Zoé, my____Zoé, cafe\u{301}_Zoé and Zoé.com", // a piece of something longer
     "the zoé file, zoe@example.com, https://example.com/Zoé",
   ]) {
     expect(linked(text)).toBe(text);
@@ -75,6 +75,8 @@ test("links, code and blocks stay as written", () => {
     '"It starts here.\nZoé is late."',
     "'It isn't here.\nZoé is late.'",
     "‘It isn’t Zoé.’",
+    "‘The kids’ teacher called.\nZoé will pick them up.’",
+    "'The kids' teacher called.\nZoé will pick them up.'",
   ]) {
     expect(linked(text)).toBe(text);
   }
