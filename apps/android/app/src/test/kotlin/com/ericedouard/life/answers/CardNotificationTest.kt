@@ -19,7 +19,7 @@ class CardNotificationTest {
         for (card in listOf(
             drafted(""","confirm":[$guess]"""),
             drafted(""","revision":{"at":"2026-12-18T10:00:00Z","words":"Shorter","state":"redoing"}"""),
-            drafted(""","wroteSince":{"at":"2026-12-18T10:00:00Z"}"""),
+            drafted(""","blockedBy":{"at":"2026-12-18T10:00:00Z","by":"Kit","text":"Make it nine?"}"""),
             // More goes out than the notification says.
             drafted(fields = """"text":"Hi","somethingNew":"x""""),
             drafted(fields = """"text":"Hi","files":[{"name":"plan.pdf","size":3}]"""),

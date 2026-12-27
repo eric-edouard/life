@@ -58,6 +58,9 @@ data class ActionFailure(
         /** The kind of a failure Life itself told, or an answer of Life's this app cannot read: no read settles it. */
         const val LIFES_WORD = "life"
 
+        /** Life's `card_moved` refusal, in its words. */
+        private const val CARD_MOVED = "this card changed since you saw it"
+
         /** Life's read shows the card still open, so it holds no answer to it. */
         val neverCame = ActionFailure("Life has no answer to this card.", isRetryAllowed = true)
 
@@ -69,7 +72,9 @@ data class ActionFailure(
         fun of(error: CallError, step: String? = null): ActionFailure {
             val failure = ActionFailure(error.reason, isRetryAllowed = false, step = step, kind = error.kind)
             return when (error) {
-                is CallError.Refused, CallError.NotPaired, CallError.WrongCode -> failure
+                is CallError.Refused ->
+                    if (CARD_MOVED in error.why) failure.copy(reason = "This draft changed. Look at it again.") else failure
+                CallError.NotPaired, CallError.WrongCode -> failure
                 CallError.KeyUnusable -> failure.copy(isRetryAllowed = true)
                 // The tap keeps its key; no button repeats it.
                 CallError.TimedOut -> failure.copy(mayHaveHappened = true, isSameTap = true)

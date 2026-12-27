@@ -349,7 +349,8 @@ class LifeWireTest {
         val whole = cardWith(""""text":"Hi"""")
         fun why(card: RequestForOwner) = card.whyNotSend(DRAWN_DRAFT_FIELDS)
         assertNull(why(whole))
-        assertTrue(why(whole.copy(wroteSince = RequestForOwner.WroteSince("2026-11-18T10:05:00Z")))!!.startsWith("They wrote since."))
+        // Someone wrote since: Send stays, as "Send anyway".
+        assertNull(why(whole.copy(blockedBy = RequestForOwner.BlockedBy("2026-11-18T10:05:00Z", "Kit", "Make it nine?"))))
         assertEquals(
             "Life isn’t sure who this goes to. Say who on your computer, then send.",
             why(whole.copy(confirm = listOf(card(group = "guessed person")))),

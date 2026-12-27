@@ -253,7 +253,7 @@ data class HomeGlance(
 
         fun cardOf(request: RequestForOwner, origin: String?, clientId: String?): Card {
             // Words Life is changing are no draft to open yet.
-            val draft = request.draft.takeUnless { request.isRedoing || request.wroteSince != null }
+            val draft = request.draft.takeUnless { request.isRedoing }
             val words = draft?.bubbleWords?.joinToString(" ")?.trim()?.ifEmpty { null }?.let { clipped(it, DRAFT_KEPT) }
             return Card(
                 ref = request.ref,

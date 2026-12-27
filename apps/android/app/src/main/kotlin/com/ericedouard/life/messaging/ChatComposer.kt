@@ -91,7 +91,6 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     val isDrafting = DraftReply.isDrafting(replyEntry)
     val replyChat = DraftReply.chat(pageTarget, newestMsg, model.hasLater, openDrafts, sends.outgoing.isNotEmpty())
     val replyFailure = DraftReply.failure(replyEntry)
-    val isCurrentDraftRedrafting = model.drafts.any { it.requestForOwner in sends.redrafting }
 
     // Recompose whenever `ComposerStore` mutates (typing, picker, reply/edit from thread, or give-back).
     val revision = app.chats.composers.revision
@@ -179,7 +178,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         if (into == null || readyFiles == null) null
         else slot.ownerComposedMessage(into, isTranslated = false, files = readyFiles, newest = ChatComposerRules.newestIn(into, model.messages, chat))
     }
-    val isSendReady = canSend && ChatComposerRules.canSendCard(composedCard)
+    val isSendReady = canSend && composedCard != null
 
     // Never hold queued sends once reach is gone.
     LaunchedEffect(canSend) {
@@ -248,7 +247,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             liveNetworks,
             targetChat.source,
         )
-        if (!liveCanSend || !ChatComposerRules.canSendCard(liveCard)) return
+        if (!liveCanSend || liveCard == null) return
         val liveEditUnchanged = targetSlot.target is ComposerTarget.EditMessage &&
             targetSlot.text == model.messages.firstOrNull { it.id == (targetSlot.target as ComposerTarget.EditMessage).message.description }?.text
         val liveToTranslate = if (liveEditUnchanged) emptyList() else bubbleIndicesToTranslate(targetSlot.bubbles, chatLanguage, isTranslatedChat, sendsAsTyped)
@@ -373,19 +372,13 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).then(sizeMod),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // Notices over the field: pair again, thread moved, humanized refusal, or draft-ask failure.
+        // Notices over the field: pair again, humanized refusal, or draft-ask failure.
         when {
             sendsFromHere == false -> ComposerNoticeBanner(
                 title = PAIR_AGAIN_TO_SEND,
                 subtitle = null,
                 isWarning = true,
                 onDismiss = null,
-            )
-            sends.movedBy != null && (isCurrentDraftRedrafting || !isComposerEmpty) -> ComposerNoticeBanner(
-                title = if (isCurrentDraftRedrafting) "${sends.movedBy} wrote since this draft" else "${sends.movedBy} wrote while you were typing",
-                subtitle = if (isCurrentDraftRedrafting) "Life is redrafting…" else "Your text is kept.",
-                isWarning = false,
-                onDismiss = sends::clearMovedBy,
             )
             sends.refusal != null -> {
                 val copy = ChatSends.humanizeRefusal(sends.refusal.orEmpty(), firstName)

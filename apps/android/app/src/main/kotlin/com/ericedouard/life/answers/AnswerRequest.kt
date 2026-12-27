@@ -41,6 +41,8 @@ enum class RatingMark(override val wire: String) : WireWord {
     val approvedEdit: String? = null,
     /** Voice keys from `clips[].voiceKey` (`<jobId> <speakerLabel>`) taken out as a different voice on a mixed voice card. */
     val excludeVoices: List<String>? = null,
+    /** His Send on a chat page's own draft: the chat is on screen, so Life doesn't check who wrote since. */
+    val fromChat: Boolean? = null,
 ) {
     /** His hand edit: every bubble he changed, by its index (a one-text draft's is 0). */
     @Serializable data class Edit(val bubbles: List<Bubble>) {

@@ -137,7 +137,7 @@ suspend fun translateComposerBubbles(
 
 /**
  * Confirms a reviewed translated send against current reach, `review.stands(over)`, and full card safeguards
- * (`ChatComposerRules.canSendCard`, including required `seenUpTo`) before consuming `capturedSlot`.
+ * before consuming `capturedSlot`.
  */
 fun consumeReviewedTranslatedSend(
     store: ComposerStore<ThreadFile>,
@@ -164,7 +164,7 @@ fun consumeReviewedTranslatedSend(
         files = files,
         newest = newest,
     )
-    if (!ChatComposerRules.canSendCard(finalCard)) return null
+    if (finalCard == null) return null
     return tryConsumeSendSlot(
         store = store,
         pageTarget = pageTarget,

@@ -43,7 +43,7 @@ class HomeGlanceTest {
         deadline: Long? = null,
         draft: Draft? = null,
         revision: RequestForOwner.Revision? = null,
-        wroteSince: RequestForOwner.WroteSince? = null,
+        blockedBy: RequestForOwner.BlockedBy? = null,
         isWaiting: Boolean = true,
     ) = RequestThreadItem(
         ref = ref,
@@ -64,7 +64,7 @@ class HomeGlanceTest {
             likelyPeople = emptyList(),
             links = emptyList(),
             revision = revision,
-            wroteSince = wroteSince,
+            blockedBy = blockedBy,
         ),
     )
 
@@ -102,14 +102,14 @@ class HomeGlanceTest {
         assertEquals(far, notFar.shown(NOW).event)
     }
 
-    @Test fun draftsRespectRedoingAndWroteSinceAndClipping() {
+    @Test fun draftsRespectRedoingAndClippingAndABlockedOneShows() {
         val longText = "a".repeat(250)
         val page = ThreadPage(
             entries = emptyList(),
             cards = listOf(
                 card("c1", draft = Draft(to = "Mai", text = longText)),
                 card("c2", draft = Draft(to = "Leo", text = "Old"), revision = RequestForOwner.Revision("2026-12-24T00:00:00Z", "shorter", RequestForOwner.Revision.State.REDOING)),
-                card("c3", draft = Draft(to = "Noa", text = "Old"), wroteSince = RequestForOwner.WroteSince("2026-12-24T00:00:00Z")),
+                card("c3", draft = Draft(to = "Noa", text = "Old"), blockedBy = RequestForOwner.BlockedBy("2026-12-24T00:00:00Z", "Noa", "Wait")),
                 card("c4", isWaiting = false),
             ),
         )
@@ -119,8 +119,7 @@ class HomeGlanceTest {
         assertTrue(cards.first[0].hasDraft)
         assertFalse(cards.first[1].hasDraft)
         assertNull(cards.first[1].draft)
-        assertFalse(cards.first[2].hasDraft)
-        assertNull(cards.first[2].draft)
+        assertEquals("Old", cards.first[2].draft)
     }
 
     @Test fun waitingSortsSoonestDeadlineFirstAndDropsGone() {
