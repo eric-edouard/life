@@ -26,6 +26,15 @@ const allowed = [
   "Shared/Palette.swift os(watchOS)", // Watch color values.
 ];
 
+function collectTypes(code: string, names: Set<string>) {
+  let depth = 0;
+  for (const [part, name] of code.matchAll(declaration)) {
+    if (part === "{") depth += 1;
+    if (part === "}") depth -= 1;
+    if (depth === 0 && name !== undefined) names.add(name);
+  }
+}
+
 function boundariesOf(sources: Record<string, string>) {
   const checks: string[] = [];
   const shared = new Map<string, string>();
@@ -34,14 +43,8 @@ function boundariesOf(sources: Record<string, string>) {
   for (const [file, text] of Object.entries(sources)) {
     const code = swiftCodeOf(text).replaceAll(/"[^"\\\n]*"/gu, '""');
     const side = platform.exec(file)?.[1];
-    if (side) {
-      let depth = 0;
-      for (const [part, name] of code.matchAll(declaration)) {
-        if (part === "{") depth += 1;
-        if (part === "}") depth -= 1;
-        if (depth !== 0) continue;
-        if (name) (side === "Phone" ? phone : mac).add(name);
-      }
+    if (side !== undefined) {
+      collectTypes(code, side === "Phone" ? phone : mac);
     } else {
       shared.set(file, code);
       for (const [value] of code.matchAll(check))
