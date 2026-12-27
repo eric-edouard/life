@@ -70,10 +70,10 @@ internal fun SavedWordsSheet(
     var stateTick by remember { mutableIntStateOf(0) }
     var confirmPreview by remember { mutableStateOf<SavedLinePreview?>(null) }
 
-    val originPairingId = remember(ref, words) { api()?.pairingId }
-    val removal = remember(ref, words, originPairingId) {
+    val originPairingId = remember(ref) { api()?.pairingId }
+    val removal = remember(ref, originPairingId) {
         ref?.let { lineRef ->
-            createSavedLineRemoval(api, originPairingId, lineRef, words)
+            createSavedLineRemoval(api, originPairingId, lineRef, "Remove")
         }
     }
 
