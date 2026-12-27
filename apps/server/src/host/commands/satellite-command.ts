@@ -201,7 +201,6 @@ async function pairSatellite(
       ...(existing?.photosFrom !== undefined && existing.photosFrom !== ""
         ? { photosFrom: existing.photosFrom }
         : {}),
-      remoteScreenEnabled: collectors.screenWords,
     },
     root
   );
@@ -490,7 +489,7 @@ export async function runSatelliteCli(
             ...cfg,
             collectors: { ...cfg.collectors, screenWords: on },
             pendingCollect: nextPending,
-            remoteScreenEnabled: on,
+            ...(!on && { remoteScreenEnabled: false }),
           },
           root
         );

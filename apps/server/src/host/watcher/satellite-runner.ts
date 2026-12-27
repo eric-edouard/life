@@ -987,7 +987,9 @@ export async function runSatelliteLoop(
     pairingNow();
   const initialCfg = readSatelliteConfig(root);
   let remoteScreenEnabled =
-    activePairing !== undefined && initialCfg?.remoteScreenEnabled === true;
+    activePairing !== undefined &&
+    initialCfg?.remoteScreenEnabled === true &&
+    initialCfg.remoteExcludedApps !== undefined;
   let lastPhotosEnabled = initialCfg?.collectors.photos ?? false;
   let excludedApps: string[] =
     activePairing !== undefined ? (initialCfg?.remoteExcludedApps ?? []) : [];

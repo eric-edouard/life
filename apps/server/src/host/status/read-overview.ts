@@ -56,6 +56,7 @@ import {
 import { connectorOrigin } from "../connector/connector-http";
 import { readConnectedApps, readPairedApps } from "../connector/oauth-store";
 import {
+  readSatelliteDesiredPaused,
   readSatelliteStatus,
   satelliteHostComputerOf,
   satelliteLiveStateOf,
@@ -590,11 +591,13 @@ function shortClockOf(iso: string): string {
 
 /** Pure derivation of the paired helper Mac's overview state (Version B "Two computers"). */
 export function satelliteOverviewOf({
+  desiredPaused,
   now,
   pairedSatellite,
   saved,
   statusByClient,
 }: {
+  desiredPaused?: boolean;
   now: Date;
   pairedSatellite: { client: string; name: string } | undefined;
   saved: ReturnType<typeof settings>;
@@ -621,7 +624,7 @@ export function satelliteOverviewOf({
     st,
   });
   const isSleeping = liveState === "asleep" || liveState === "offline";
-  const paused = liveState === "paused";
+  const paused = (desiredPaused ?? st?.paused) === true;
   const missingPermissions = st?.missingPermissions ?? [];
   const lastSynced = st?.lastSyncedAt ?? null;
   let health: OverviewSatellite["health"] = "ok";
@@ -916,6 +919,9 @@ export function createOverview(
         : accounts?.agents.effective;
     const pairedSat = readPairedApps(now.getTime()).find((a) => a.isSatellite);
     const satellite = satelliteOverviewOf({
+      ...(pairedSat !== undefined && {
+        desiredPaused: readSatelliteDesiredPaused(pairedSat.client),
+      }),
       now,
       pairedSatellite: pairedSat,
       saved,
