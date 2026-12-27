@@ -88,8 +88,8 @@ import XCTest
         poll("cancel preserves draft") { self.field.value as? String == final }
     }
 
-    /// Dictation started in the field keeps the keyboard and the words' own row.
-    internal func testDictationStartedInTheFieldKeepsFocusAndTwoRows() {
+    /// Acceptance #22: the empty waveform folds to one row over the keyboard, then words get their own row.
+    internal func testDictationStartedInTheFieldKeepsFocusAndFoldsUntilWordsLand() {
         let final = "Apple on-device final text."
         launchDictating(final)
         field.tap()
@@ -100,10 +100,12 @@ import XCTest
         comesToRest(stop)
         XCTAssertTrue(app.keyboards.firstMatch.exists)
         XCTAssertLessThanOrEqual(stop.frame.maxY, app.keyboards.firstMatch.frame.minY)
-        XCTAssertLessThan(field.frame.midY, stop.frame.minY)
+        XCTAssertEqual(field.frame.midY, stop.frame.midY, accuracy: 2)
         XCTAssertFalse(app.staticTexts["Listening…"].exists)
+        Thread.sleep(forTimeInterval: 0.6)  // Under half a second holds no word.
         stop.tap()
         poll("final text lands in draft") { self.field.value as? String == final }
+        poll("the words have their own row") { self.field.frame.midY < self.dictate.frame.minY }
         XCTAssertTrue(app.keyboards.firstMatch.exists)
     }
 
@@ -164,7 +166,8 @@ import XCTest
     /// Dragging up on the microphone or dragging away from Send never sends; explicit Send still sends once.
     func testDraggingMicOrSendNeverSends() {
         let final = "Dragged words"
-        launchDictating(final)
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = final
+        launch("Steer", extraArguments: ["-e2eKeepAnimations", "YES"])
         appears(dictate, "dictate key")
         comesToRest(dictate)
         let restingMicY = dictate.frame.midY
