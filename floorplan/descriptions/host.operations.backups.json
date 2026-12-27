@@ -27,6 +27,14 @@
     "apps/server/src/host/commands/import-command.ts": {
       "name": "Import command",
       "description": "Imports an export from the command line, with a dry run."
+    },
+    "apps/server/src/host/backups/move-handoff.ts": {
+      "name": "Move data snapshot",
+      "description": "Stores the web address transfer, assistant access and OpenRouter key in an encrypted snapshot made only for a move."
+    },
+    "apps/server/src/host/backups/move-phone-notify.ts": {
+      "name": "Move notice to the phone",
+      "description": "Tells the paired phone that Life starts moving, without any name or path."
     }
   }
 }

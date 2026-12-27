@@ -15,6 +15,10 @@
     "tools/sweep.sh": {
       "name": "Work in flight overview",
       "description": "Prints one read-only screen of everything in progress on the Mac."
+    },
+    "scripts/packaging/project-tools.ts": {
+      "name": "Agent tools packaging",
+      "description": "Installs the tools for agents from a fixed list of versions into the app."
     }
   }
 }

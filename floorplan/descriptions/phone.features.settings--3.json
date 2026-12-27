@@ -47,6 +47,10 @@
     "apps/ios/Life/Settings/UpdatesPage.swift": {
       "name": "Computer update page",
       "description": "Shows the host's update status, install steps and recovery, following the computer's progress while the page is open."
+    },
+    "apps/ios/Life/Connection/HostMoveBanner.swift": {
+      "name": "Moving banner on iPhone",
+      "description": "Replaces the message field while Life moves, with a button that connects the new computer."
     }
   }
 }

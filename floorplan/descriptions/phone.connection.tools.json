@@ -147,6 +147,10 @@
     "apps/ios/Kit/Sources/LifeTransport/ComputerStills.swift": {
       "name": "Computer screen stills",
       "description": "Fetches the computer's latest screen picture repeatedly while its page is open, keeping it only in memory."
+    },
+    "apps/ios/Kit/Sources/LifeReadState/HostMoveState.swift": {
+      "name": "Moving state on iPhone",
+      "description": "Remembers that Life is moving to another computer until the phone has connected to the new one."
     }
   }
 }

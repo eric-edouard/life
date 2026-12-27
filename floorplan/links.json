@@ -138,6 +138,7 @@
   ["capture.speakers", "voice.speakers"],
   ["capture.speakers", "voice.speech"],
   ["capture.screen", "host.sources.activity"],
+  ["capture.second-mac", "host.sources.second-mac"],
   ["memory.add-ons", "host.memory.people"],
   ["ask.answers", "phone.features.thread"],
   ["ask.answers", "host.agents.main"],

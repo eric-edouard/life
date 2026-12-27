@@ -2,7 +2,7 @@
   "id": "updates",
   "label": "Updates without losing data",
   "summary": "Installs a new version, copies each store before converting it, and never puts an old app back on converted data.",
-  "details": "A new version can store data in a new form. The risk is not the download but the moment of conversion: an old app cannot read converted data. Life therefore records an exact boundary. Before it, the previous version can come back. After it, only the new version or a newer one may continue.\n\nThe computer keeps a small gateway open during the start, so the paired phone can show progress or a problem. Every conversion begins with a copy of the store it changes.\n\nOn Windows, all of this is in use, including approval from the phone and automatic return to the previous version. On the Mac, the conversions, the copies and the small gateway are in use. Approval from the phone and automatic return are built but switched off in the code, until they have been tested on installed apps. On a Mac, the owner accepts the update at the computer.",
+  "details": "A new version can store data in a new form. The risk is not the download but the moment of conversion: an old app cannot read converted data. Life therefore records an exact boundary. Before it, the previous version can come back. After it, only the new version or a newer one may continue.\n\nThe computer keeps a small gateway open during the start, so the paired phone can show progress or a problem. Every conversion begins with a copy of the store it changes.\n\nThe owner can accept an update on the phone or at the computer. On Windows, an update accepted in either place can return to the previous version. On a Mac, only one accepted on the phone can: an update accepted at the Mac is installed by Sparkle without automatic return.",
   "product": [
     "system.updates"
   ],
@@ -29,13 +29,14 @@
       "id": "offer",
       "label": "Offer on computer and phone",
       "runs": "phone",
-      "summary": "Shows the new version on the computer and in the iPhone app, with one notification per version.",
-      "details": "The computer reports the version to the paired phone with an offer identifier that can be used once.\n\nOn Windows, the phone can accept the offer. On the Mac, the phone shows the offer and the progress, and asks the owner to continue at the computer.",
+      "summary": "Shows the new version on the computer and in the phone app, with one notification per version.",
+      "details": "The computer reports the version to the paired phone with an offer identifier that can be used once. The conversation with Life shows it with an Update button, and Settings has one page for it with the release notes.\n\nThe phone can accept the offer for a Mac and for a Windows PC. If the computer has too little free space, or the release does not say how it stores data, the phone asks the owner to continue at the computer.",
       "code": [
         "apps/ios/Life/Settings/UpdatesPage.swift",
         "apps/server/src/host/updates/host-update-status.ts",
         "apps/server/src/host/updates/host-update-push.ts",
-        "apps/ios/Kit/Sources/LifeReadState/HostUpdates.swift"
+        "apps/ios/Kit/Sources/LifeReadState/HostUpdates.swift",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/update/HostUpdates.kt"
       ]
     },
     {
@@ -54,11 +55,12 @@
       "label": "Download check",
       "runs": "computer",
       "summary": "Checks the downloaded file, then waits for a moment when nothing important is running.",
-      "details": "Windows compares the size and the SHA-256 digest with the list of releases. On the Mac, Sparkle checks the download before it installs it. A file that does not match is not installed.\n\nThe installation waits until setup is finished and no nightly run or import is active.",
+      "details": "Windows compares the size and the SHA-256 digest with the list of releases. On the Mac, Sparkle checks the download before it installs it. A file that does not match is not installed.\n\nThe installation waits while a nightly run or an import is active, and no new nightly run starts meanwhile. The phone shows what the update waits for, and the owner can cancel until the installation starts. On a Mac, an update from the phone that has waited almost an hour ends with a message, and the owner can try again.",
       "code": [
         "apps/server/src/host/windows/update.ts",
         "apps/server/src/host/windows/feed-asset.ts",
-        "apps/mac/Sources/LifeApp/MacUpdates.swift"
+        "apps/mac/Sources/LifeApp/MacUpdates.swift",
+        "apps/mac/Sources/LifeApp/UpdateDriver.swift"
       ],
       "see": "releases"
     },
@@ -66,8 +68,8 @@
       "id": "keep",
       "label": "Copy of the old version",
       "runs": "stored",
-      "summary": "Keeps a complete, checked copy of the installed app and a record of the update. Active on Windows only.",
-      "details": "A separate recovery script copies the app and compares a fingerprint of all its files. It needs free space for three times the installed app, plus the download. It runs outside the app folder, so replacing the app does not stop it.\n\nEach phase is written to a record on disk. The script also starts at login, so a power cut in the middle does not leave the update forgotten.\n\nIf the conditions are not met, for example too little free space, the phone cannot start the update. It can still be installed at the computer, but without automatic return. On the Mac, this protection is built but switched off.",
+      "summary": "Keeps a complete, checked copy of the installed app and a record of the update.",
+      "details": "A separate recovery program copies the app and compares a fingerprint of all its files. It needs free space for several times the size of the update. It runs outside the app folder, so replacing the app does not stop it.\n\nEach phase is written to a record on disk. The program also starts at login, so a power cut in the middle does not leave the update forgotten.\n\nIf the conditions are not met, for example too little free space, the phone cannot start the update. It can still be installed at the computer, but without automatic return. An update accepted at a Mac makes no such copy.",
       "code": [
         "apps/server/src/host/windows/recover-update.ps1",
         "apps/server/src/host/windows/windows-recovery.ts",
@@ -104,11 +106,12 @@
       "label": "Recorded write boundary",
       "runs": "stored",
       "summary": "Records on disk that converted data may now exist. The old app must not return after this point.",
-      "details": "Before its first change, the new version asks the recovery script for permission. The script first writes the new phase to its record, then confirms. The new version waits up to 90 seconds, and changes nothing without the confirmation.\n\nThe boundary is also crossed if the release changes a store that is converted later, such as the voice server's database. A sign of activity is written every 15 seconds. After 120 seconds without one, the update is marked as needing repair.\n\nThis exchange is used only when the recovery script follows the update. In other cases, including on the Mac, the conversion starts directly after the copies.",
+      "details": "Before its first change, the new version asks the recovery program for permission. The program first writes the new phase to its record, then confirms. The new version waits up to 90 seconds, and changes nothing without the confirmation.\n\nThe boundary is also crossed if the release changes a store that is converted later, such as the voice server's database. A sign of activity is written every 15 seconds. After 120 seconds without one, the update is marked as needing repair.\n\nThis exchange is used only when the recovery program follows the update. In other cases, such as an update accepted at a Mac, the conversion starts directly after the copies.",
       "code": [
         "apps/server/src/host/updates/recovery-handshake.ts",
         "apps/server/src/host/updates/startup-admission.ts",
-        "apps/server/src/host/windows/recover-update.ps1"
+        "apps/server/src/host/windows/recover-update.ps1",
+        "apps/mac/Sources/LifeRecovery/main.swift"
       ]
     },
     {
@@ -144,22 +147,24 @@
       "label": "Check after the start",
       "runs": "computer",
       "summary": "Requires Life's helper programs to work for 90 seconds in a row, within 10 minutes.",
-      "details": "On Windows, the recovery script watches the new version after its start. The gateway and the other helpers must stay healthy without a break for 90 seconds. Only then is the update recorded as finished.\n\nA new version that opens and then crashes therefore does not count as a success.",
+      "details": "The recovery program watches the new version after its start. The gateway and the other helpers must stay healthy without a break for 90 seconds. Only then is the update recorded as finished.\n\nA new version that opens and then crashes therefore does not count as a success.",
       "code": [
         "apps/server/src/host/windows/recover-update.ps1",
-        "apps/server/src/host/windows/supervisor-loop.ts"
+        "apps/server/src/host/windows/supervisor-loop.ts",
+        "apps/mac/Sources/MacRecovery/Observation.swift"
       ]
     },
     {
       "id": "goback",
       "label": "Previous version restored",
       "runs": "computer",
-      "summary": "Puts the old app back if the new one fails before any data could have changed. Windows only.",
-      "details": "The recovery script checks the saved copy again, replaces the failed app and starts the old one. The old version must also pass the health check. The data was not converted, so nothing needs to be restored there.\n\nThe app reports that the previous version is back. The failed version is not offered again as new.",
+      "summary": "Puts the old app back if the new one fails before any data could have changed.",
+      "details": "The recovery program checks the saved copy again, replaces the failed app and starts the old one. The old version must also pass the health check. The data was not converted, so nothing needs to be restored there.\n\nThe app reports that the previous version is back. The failed version is not offered again as new.\n\nThis needs the saved copy, so it does not cover an update accepted at a Mac.",
       "code": [
         "apps/server/src/host/windows/recover-update.ps1",
         "apps/server/src/host/windows/windows-recovery.ts",
-        "apps/server/src/host/updates/host-update-status.ts"
+        "apps/server/src/host/updates/host-update-status.ts",
+        "apps/mac/Sources/LifeRecovery/main.swift"
       ]
     },
     {
@@ -175,8 +180,20 @@
       ]
     },
     {
+      "id": "news",
+      "label": "Message about the update",
+      "runs": "computer",
+      "summary": "Writes one message in the conversation about what is new, with one notification.",
+      "details": "An AI model on the owner's account reads the complete release notes, which are included in the app. This turn can only read: it cannot send, change files or run commands. It follows the owner's standing instructions, and writes nothing if one of them says not to report updates.\n\nIf no AI account can answer, Life writes a plain message instead. If the agents are turned off, there is no message. Each update is reported once.",
+      "code": [
+        "apps/server/src/agent-service/main-session/host-updated-turn.ts",
+        "apps/server/src/host/updates/bundled-release-notes.ts"
+      ],
+      "see": "answer"
+    },
+    {
       "id": "iphone",
-      "label": "iPhone app update",
+      "label": "Phone app update",
       "runs": "phone",
       "summary": "Compares the phone and computer versions, and says which one to update first. TestFlight installs the app.",
       "details": "Each side tells the other which versions of their connection it supports. If they do not overlap, the app says to update the computer or this iPhone, and shows “Step 1 of 2” when both need it.\n\nThe iPhone app cannot install itself. The button opens TestFlight, Apple's app for test versions. With automatic updates turned on there, no action is needed.",
@@ -263,6 +280,11 @@
       "from": "health",
       "to": "repair",
       "label": "fails, data form changed"
+    },
+    {
+      "from": "health",
+      "to": "news",
+      "label": "update finished"
     }
   ],
   "walk": [
@@ -296,7 +318,7 @@
     },
     {
       "step": "boundary",
-      "note": "The recovery script records the boundary. From now on, the old app will not be put back."
+      "note": "The recovery program records the boundary. From now on, the old app will not be put back."
     },
     {
       "step": "copies",
@@ -309,6 +331,10 @@
     {
       "step": "health",
       "note": "The new version works for 90 seconds without a problem, and the update is finished."
+    },
+    {
+      "step": "news",
+      "note": "Tom reads one message from Life about what is new in this version."
     }
   ]
 }

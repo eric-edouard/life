@@ -27,6 +27,10 @@
     "apps/server/src/host/updates/convert-chat-marks.ts": {
       "name": "Chat marks conversion",
       "description": "Converts the old automatic archive choice into a chat filter once, keeping a copy of the file."
+    },
+    "apps/server/src/host/updates/bundled-release-notes.ts": {
+      "name": "Included release notes reader",
+      "description": "Reads the release notes included in the installed app."
     }
   }
 }

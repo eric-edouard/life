@@ -59,6 +59,18 @@
     "apps/mac/Sources/LifeScreen/Still.swift": {
       "name": "Screen still capture",
       "description": "Takes one small picture of the display in use for the phone, and reports a locked or dark screen instead."
+    },
+    "apps/mac/Sources/LifeEventKit/Reminders.swift": {
+      "name": "Apple Reminders commands",
+      "description": "Creates, changes, completes and removes items in Apple Reminders for the host."
+    },
+    "apps/mac/Sources/LifeReminderKit/LifeReminderKit.m": {
+      "name": "Extra Reminders operations",
+      "description": "Performs Reminders operations that Apple's public library lacks, such as sections, subtasks and restoring items."
+    },
+    "apps/mac/Sources/LifeReminderKit/include/LifeReminderKit.h": {
+      "name": "Extra Reminders interface",
+      "description": "Declares the extra Reminders operations for the Mac helper."
     }
   }
 }
