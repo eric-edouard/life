@@ -126,6 +126,8 @@ public struct SearchBoard: Equatable, Sendable {
     public private(set) var spelled: [String] = []
     /// Rows up from the last letter that hold only the words as they were spelled then: the next answer says if they stay.
     private var isCarrying = false
+    /// Those rows: each gives way once its kind has one as he typed it.
+    private var carried: Set<String> = []
     public private(set) var sections: [Section] = []
     /// The reads still to answer, and those that gave none.
     public private(set) var pending: Set<PhoneSearchReply.Tier> = []
@@ -166,13 +168,15 @@ public struct SearchBoard: Equatable, Sendable {
         let isSameTry = !spelled.isEmpty && (words.hasPrefix(self.words) || self.words.hasPrefix(words))
         let spelled = isSameTry && !isOutOfReach ? spelled : []
         let localKinds: Set<SearchKind> = [.people, .settings]
+        let typed = Set(local.map(\.kind))
         let kept = finds.filter {
-            $0.holds(spelled) || !localKinds.contains($0.kind) && $0.holds(tokens)
+            $0.holds(spelled) && !typed.contains($0.kind) || !localKinds.contains($0.kind) && $0.holds(tokens)
         }
         let up = Set(sections.map(\.kind)).union([.people])
         (self.words, self.tokens, self.spelled, sections) = (words, tokens, spelled, [])
         meant = []
         isCarrying = !spelled.isEmpty
+        carried = Set(kept.filter { !$0.holds(tokens) }.map(\.id))
         (pending, failed, notices) = isOutOfReach ? ([], Self.tiers, []) : (Self.tiers, [], [])
         held = isOutOfReach ? [] : local.filter { !up.contains($0.kind) }
         (self.local, self.directory) = (local, directory == .awaited && isOutOfReach ? .missing : directory)
@@ -188,7 +192,7 @@ public struct SearchBoard: Equatable, Sendable {
         guard pending.remove(tier) != nil || failed.remove(tier) != nil else { return }
         notices += answer.notices.filter { !notices.contains($0) }
         if isCarrying || !answer.spelled.isEmpty { spelled = answer.spelled }
-        if isCarrying { dropCarried() }
+        dropCarried(for: answer.finds)
         if !answer.local.isEmpty { meant = answer.local }
         add(answer.finds + meantNow(beside: answer.finds), with: tier == .fast)
     }
@@ -227,9 +231,12 @@ public struct SearchBoard: Equatable, Sendable {
         }
     }
 
-    private mutating func dropCarried() {
+    private mutating func dropCarried(for found: [SearchFind]) {
         isCarrying = false
-        let kept = finds.filter { $0.holds(tokens) || $0.holds(spelled) }
+        let typed = Set(found.filter { $0.holds(tokens) }.map(\.kind))
+        let kept = finds.filter {
+            !carried.contains($0.id) || $0.holds(spelled) && !typed.contains($0.kind)
+        }
         guard kept.count < finds.count else { return }
         sections = []
         add(kept)

@@ -180,6 +180,23 @@ private func asked(_ words: String = "lease", local: [SearchFind] = []) -> Searc
     }
 }
 
+@Test func searchDropsARowUpFromTheLastLetterOnceItsKindHasOneAsHeTyped() {
+    func turn(_ id: Int, _ title: String) -> PhoneSearchReply {
+        let hit = PhoneSearchHit(id: "thread:\(id)", kind: .lifeTurn, title: title, snippet: "", at: "", turnId: id)
+        return reply(.fast, [hit], spelled: "apartment")
+    }
+    for isLate in [false, true] {
+        var board = asked("apartmantx")
+        board.receive(turn(1, "The apartment"), for: .fast)
+        board.ask("apartmant", local: [], isOutOfReach: false)
+        if isLate { board.fail(.fast) }
+        board.receive(reply(.memory, [], spelled: "apartment"), for: .memory)
+        #expect(board.finds.map(\.title) == ["The apartment"])
+        board.receive(turn(2, "Apartmant, spelled so"), for: .fast)
+        #expect(board.finds.map(\.title) == ["Apartmant, spelled so"])
+    }
+}
+
 @Test func searchReadsAnUnknownKindAsNothing() {
     #expect(SearchFind(hit(.unknown, "x", "X"), tokens: []) == nil)
     #expect(SearchFind(hit(.project, "project:flat", "Flat"), tokens: [])?.opens == .project("flat"))

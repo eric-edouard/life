@@ -64,6 +64,8 @@ internal data class SearchBoard(
     val spelled: List<String> = emptyList(),
     /** Rows up from the last letter that hold only the words as they were spelled then: the next answer says if they stay. */
     private val isCarrying: Boolean = false,
+    /** Those rows: each gives way once its kind has one as he typed it. */
+    private val carried: Set<String> = emptySet(),
     /** What this phone holds of the words as spelled. */
     private val meant: List<Find> = emptyList(),
 ) {
@@ -83,11 +85,12 @@ internal data class SearchBoard(
         // One letter more or less of a misspelt word: its rows wait for the next answer, never blinking out under his typing.
         val same = if (!away && (words.startsWith(this.words) || this.words.startsWith(words))) spelled else emptyList()
         val kept = if (away) emptyList() else finds.filter {
-            it.holds(same) || it.kind != Kind.People && it.kind != Kind.Settings && it.holds(tokens)
+            it.holds(same) && local.none { typed -> typed.kind == it.kind } || it.kind != Kind.People && it.kind != Kind.Settings && it.holds(tokens)
         }
         return SearchBoard(words, tokens, pending = if (away) emptySet() else tiers,
             failed = if (away) tiers else emptySet(), held = later, local = local, directory = directory,
-            spelled = same, isCarrying = same.isNotEmpty()).add(now + kept)
+            spelled = same, isCarrying = same.isNotEmpty(),
+            carried = kept.filterNot { it.holds(tokens) }.mapTo(hashSetOf()) { it.id }).add(now + kept)
     }
 
     /** [meant]: what this phone holds of the words as [reply] spells them. */
@@ -96,7 +99,7 @@ internal data class SearchBoard(
         val said = GlobalSearch.tokens(reply.spelled.orEmpty())
         val next = copy(pending = pending - tier, failed = failed - tier, notices = (notices + reply.notices.orEmpty()).distinct(),
             spelled = if (isCarrying || said.isNotEmpty()) said else spelled,
-            meant = meant.ifEmpty { this.meant }).dropCarried()
+            meant = meant.ifEmpty { this.meant }).run { dropCarried(reply.hits.mapNotNull { it.find(ink) }) }
         val found = reply.hits.mapNotNull { it.find(next.ink) }
         return next.add(found + next.meantNow(found), tier == Tier.FAST)
     }
@@ -110,9 +113,9 @@ internal data class SearchBoard(
             Tier.FAST !in pending && sections.none { it.kind == find.kind } && found.none { it.kind == find.kind }
     }
 
-    private fun dropCarried(): SearchBoard {
-        if (!isCarrying) return this
-        val kept = finds.filter { it.holds(tokens) || it.holds(spelled) }
+    private fun dropCarried(found: List<Find>): SearchBoard {
+        val typed = found.filter { it.holds(tokens) }.mapTo(hashSetOf()) { it.kind }
+        val kept = finds.filter { it.id !in carried || it.holds(spelled) && it.kind !in typed }
         return if (kept.size == finds.size) copy(isCarrying = false)
         else copy(isCarrying = false, sections = emptyList()).add(kept)
     }

@@ -179,6 +179,19 @@ class SearchStoreTest {
         assertEquals(listOf("The lease"), waiting.fail(Tier.FAST).finds.map { it.title })
     }
 
+    @Test fun aRowUpFromTheLastLetterGivesWayOnceItsKindHasOneAsHeTyped() {
+        fun turn(id: Int, title: String) = PhoneSearchReply(Tier.FAST,
+            listOf(hit(Hit.LIFE_TURN, "thread:$id", title).copy(turnId = id)), spelled = "apartment")
+        val carried = SearchBoard().ask("apartmantx", emptyList(), false)
+            .receive(Tier.FAST, turn(1, "The apartment")).ask("apartmant", emptyList(), false)
+        for (next in listOf(carried, carried.fail(Tier.FAST))) {
+            val board = next.receive(Tier.MEMORY, PhoneSearchReply(Tier.MEMORY, spelled = "apartment"))
+            assertEquals(listOf("The apartment"), board.finds.map { it.title })
+            assertEquals(listOf("Apartmant, spelled so"),
+                board.receive(Tier.FAST, turn(2, "Apartmant, spelled so")).finds.map { it.title })
+        }
+    }
+
     @Test fun reverseArrivalFreezesTheVisiblePrefixAndGroupsCopies() {
         var board = asked(person, setting)
         assertEquals(listOf(person), board.finds)

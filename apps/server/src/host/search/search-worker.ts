@@ -18,6 +18,7 @@ import {
   screenWordsFoundWithMeaning,
   search,
   spelledAs,
+  startsWords,
 } from "../../memory/search/search";
 import type { DayRange } from "../../memory/time/zone-time";
 import { situationReadingsNow } from "../../personal/personal-add-ons";
@@ -117,19 +118,34 @@ async function phoneNamesFor({
   return readPhoneNameHits(query, limit, people, visibility);
 }
 
+/** Hits read to find a word in what a row shows. */
+const READ_TO_SPELL = 5;
+
+/** Whether a row shows the word itself: a hit may hold it only where its text is redacted. */
+export const isSpelledIn = (
+  word: string,
+  hits: readonly { snippet: string; title: string }[]
+) => {
+  const holds = startsWords(word);
+  return hits.some((h) => holds(`${h.title} ${h.snippet}`));
+};
+
 /** His words as his memory spells them (`phoneRespellingInWorker`); null when it holds them, or nothing he may see is close. */
 async function phoneRespellingFor(query: string) {
   const words = readRespellings(query);
   if (words.every(({ closest }) => closest.length === 0)) {
     return null;
   }
-  const spelled = await spelledAs(
-    words,
-    async (spelling) =>
-      (await phoneNamesFor({ limit: 1, query: spelling })).length > 0 ||
-      (await phoneMemoryFor({ byMeaning: false, limit: 1, query: spelling }))
-        .hits.length > 0
-  );
+  const spelled = await spelledAs(words, async (query) => {
+    const limit = READ_TO_SPELL;
+    return (
+      isSpelledIn(query, await phoneNamesFor({ limit, query })) ||
+      isSpelledIn(
+        query,
+        (await phoneMemoryFor({ byMeaning: false, limit, query })).hits
+      )
+    );
+  });
   return spelled ?? null;
 }
 
