@@ -472,5 +472,3 @@ export function lifeActivityDelivery(
     },
   };
 }
-
-export type LifeActivityDelivery = ReturnType<typeof lifeActivityDelivery>;
