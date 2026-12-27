@@ -330,6 +330,14 @@ Everything this host takes in, works out and does, at three levels (`host/status
 - A source that fails is in `unreadable`, never logged by this read: a refresh would fill the log it shows.
 - A line about deleted or hidden words stays, since it holds none of them. Its words do not open.
 
+# Live flow
+
+`GET /live-flow` on the connector requires a currently paired phone or Mac app. It returns `LiveFlow` with
+`sources` on the left, `computer` in the middle, `life` on the right and the paired `satellite` (name and health) or null.
+Array order and `group` place each node. Each has a name, health and today's `arrived` count. `hostOnly` means a helper
+cannot run that part. Helper-capable sources also name their current collector in `collectedOn` (`primary` or `satellite`).
+The response is never cached. A 503 means the overview is still loading.
+
 # Life's window
 
 What Life's own window shows, on a Mac and on Windows (`wire/overview.ts`, `host/status/read-overview.ts`; the plan is `plan/2026-12-22-computer-overview.md`). The host decides every word, state and button, the apps only draw. Same admission as host activity, and nothing is stored.
