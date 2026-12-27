@@ -56,6 +56,7 @@ struct RootView: View {
     /// What is open over the thread: only `OutsideThread`'s cases.
     @State private var door = OutsideThreadDoor()
     @Namespace private var pageZoom
+    @State private var links = RootLinks()
     /// A password field on a page has focus (`SecretFieldFocused`): no Ask Life field.
     @State private var isTypingSecret = false
     @State private var text = ""
@@ -296,7 +297,7 @@ struct RootView: View {
             cards.reconcileMountedAskPages(mountedIDs: mountedIDs, mountedRefs: mountedRefs)
         }
         .environment(\.designCatalog, designs.value ?? .builtIn)
-        .environment(\.draftFileOpening, draftFileOpening)
+        .environment(\.draftFileOpening, links.draftFiles { draftFileOpening })
         .environment(\.pageZoom, pageZoom)
         .outsideThreadDoor(door)
         // Around the door, so its sheets and covers read it too: their Close is the system's on that rail.
@@ -508,7 +509,7 @@ struct RootView: View {
         // A `life:` link in Life's words (`life-open:`, made by `[Inline].styled`) or an in-app `life://` URL opens here.
         .environment(
             \.openURL,
-            OpenURLAction { url in
+            links.openURL { url in
                 if url.scheme == "life" {
                     openAppURL(url, isInApp: true)
                     return .handled
@@ -1583,5 +1584,25 @@ private struct ThreadObserver: ViewModifier {
             .onChange(of: thread.heyLifeBubble?.id) { onBubbleChanged() }
             .onChange(of: keptFileIDs, initial: true) { _, ids in life.dropFiles(except: ids) }
             .haptic(.impact(weight: .light), trigger: thread.asksSent) { _, _ in scenePhase == .active }
+    }
+}
+
+/// What the root hands every page under it as closures, each made once. Made again by each of the root's draws, no two are
+/// equal, and all of every mounted page takes them in anew at each change of tab.
+@MainActor private final class RootLinks {
+    private var draftFileOpening: DraftFileOpening?
+    private var handle: (URL) -> OpenURLAction.Result = { _ in .systemAction }
+    private lazy var opening = OpenURLAction { [weak self] in self?.handle($0) ?? .systemAction }
+
+    /// What a tapped link does, by the root's latest `handle`.
+    func openURL(_ handle: @escaping (URL) -> OpenURLAction.Result) -> OpenURLAction {
+        self.handle = handle
+        return opening
+    }
+
+    func draftFiles(_ make: () -> DraftFileOpening) -> DraftFileOpening {
+        let made = draftFileOpening ?? make()
+        draftFileOpening = made
+        return made
     }
 }

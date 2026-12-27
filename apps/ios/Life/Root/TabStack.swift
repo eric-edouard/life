@@ -62,3 +62,23 @@ private final class TabStackController<Page: View>: UIViewController {
         }
     }
 }
+
+extension View {
+    /// A tab's root: whether it is the page in front, told to its rows and to `changed`. Read here and not by the tab, whose
+    /// whole list a change of tab would draw again.
+    func tabRoot(_ tab: AppTab, changed: @escaping (_ isTop: Bool) -> Void) -> some View {
+        modifier(TabRoot(tab: tab, changed: changed))
+    }
+}
+
+private struct TabRoot: ViewModifier {
+    let tab: AppTab
+    let changed: (Bool) -> Void
+    @Environment(OutsideThreadDoor.self) private var door
+
+    func body(content: Content) -> some View {
+        let isTop = door.isTopLayer(nil, in: tab)
+        content.environment(\.isTopLayer, isTop)
+            .onChange(of: isTop, initial: true) { changed(isTop) }
+    }
+}

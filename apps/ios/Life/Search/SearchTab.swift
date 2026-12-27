@@ -20,12 +20,12 @@ struct SearchTab: View {
     @State private var kept: SearchKind?
     @State private var finds = HeldFinds()
     @State private var heldSettings: [HeldFinds.Setting] = []
+    @State private var settingsRead: SettingsView?
     @FocusState private var isFocused: Bool
 
     private var words: String { life.search.query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        let isRootTop = door.isTopLayer(nil, in: .search)
         PageRouter(path: Bindable(door).searchPath) {
             ZStack(alignment: .bottom) {
                 SearchList(
@@ -49,7 +49,6 @@ struct SearchTab: View {
                     SearchChips(kinds: kinds, kept: kept.flatMap { kinds.contains($0) ? $0 : nil }) { kept = $0 }
                 }
             }
-            .environment(\.isTopLayer, isRootTop)
             .navigationTitle(GlanceCopy.search)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarTitleDisplayMode(.inline)
@@ -63,10 +62,13 @@ struct SearchTab: View {
                 .padding(.top, Metrics.Spacing.l)
             }
             .preference(key: ChatInteraction.self, value: isFocused ? .typing : .idle)
-            // Someone new since the last time is found too (an unchanged directory answers in one line).
-            .task(id: isRootTop) { if isRootTop { await life.refreshPeople() } }
-            .onChange(of: isRootTop) { _, top in
-                if !top { isFocused = false }
+            .tabRoot(.search) { isTop in
+                guard isTop else {
+                    isFocused = false
+                    return
+                }
+                // Someone new since the last time is found too (an unchanged directory answers in one line).
+                Task { await life.refreshPeople() }
             }
             // A second tap on Search, already there.
             .onChange(of: door.searchFocusAsks) { isFocused = true }
@@ -164,6 +166,9 @@ struct SearchTab: View {
     }
 
     private func readSettings() {
+        // Coming back from a page asks again: the same settings are never laid out twice.
+        guard heldSettings.isEmpty || settings.value != settingsRead else { return }
+        settingsRead = settings.value
         heldSettings = SettingsFind.all(in: settings.value, includesDeveloper: true).map { item in
             HeldFinds.Setting(
                 find: SearchFind(
