@@ -4,7 +4,6 @@ import {
   undeletedThreadEntriesOf,
 } from "../../agent-service-reads/thread-reads";
 import type { ThreadEntryRow } from "../../agent-service-reads/thread-reads";
-import { sliceWellFormedOf } from "../../core/clip-words";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { isSourceHidden } from "../../memory/corrections/hidden-sources";
@@ -14,11 +13,8 @@ import {
   readHiddenSubjectsNow,
 } from "../../memory/reads/hidden-visibility";
 import type { HiddenVisibilityNow } from "../../memory/reads/hidden-visibility";
-import type {
-  PhoneMemoryHit,
-  PhoneMemoryKind,
-  PhoneNameHit,
-} from "../../memory/search/phone-memory-hits";
+import { clipFlat, excerptOf } from "../../memory/search/excerpt";
+import type { PhoneMemoryKind } from "../../memory/search/phone-memory-hits";
 import {
   searchScreenWordsForPhone,
   shownVoiceHitsOf,
@@ -92,18 +88,6 @@ export interface PhoneSearchDeps {
 
 const DEFAULT_LIMIT = 12;
 const MAX_LIMIT = 30;
-const WORD = /[\p{L}\p{N}]+/gu;
-const SPACE = /\s+/g;
-
-const clean = (text: string) => text.replace(SPACE, " ").trim();
-
-const clip = (text: string, max: number) => {
-  const flat = clean(text);
-  return flat.length > max
-    ? `${sliceWellFormedOf(flat, max - 1).trimEnd()}…`
-    : flat;
-};
-
 /** An answer as he reads it: no Markdown marks, no code, table or answer block. */
 const proseOf = (answer: string) => {
   const line = (words: string) => `${words}\n`;
@@ -115,28 +99,6 @@ const proseOf = (answer: string) => {
     table: () => "\n",
   });
 };
-
-const LEAD = 24;
-
-/** `text` cut to `max`, from a few words before its first match when that stands past where a row ends. */
-const excerptOf = (text: string, words: readonly string[], max: number) => {
-  const flat = clean(text);
-  const lower = flat.toLowerCase();
-  // Where a word of the text starts with one of his; else inside one (a script without spaces).
-  const at =
-    [...lower.matchAll(WORD)].find((m) => words.some((w) => m[0].startsWith(w)))
-      ?.index ??
-    Math.min(...words.map((w) => lower.indexOf(w)).filter((i) => i !== -1));
-  if (!Number.isFinite(at) || at <= LEAD * 2) {
-    return clip(flat, max);
-  }
-  const space = flat.indexOf(" ", at - LEAD);
-  const from = space !== -1 && space < at ? space + 1 : at;
-  return `…${clip(flat.slice(from), max - 1)}`;
-};
-
-const wordsOf = (query: string) =>
-  (query.toLowerCase().match(WORD) ?? []).filter((w) => w.length > 0);
 
 /** None while the agent service is off or its store unreadable: the other results still come. */
 const readLifeTurns = (): SearchableThreadRow[] => {
@@ -162,10 +124,6 @@ function searchLifeTurns(
   visibility: PhoneSearchVisibility,
   readThreadRows?: () => SearchableThreadRow[]
 ): PhoneSearchHit[] {
-  const words = wordsOf(query);
-  if (words.length === 0) {
-    return [];
-  }
   const holds = startsWords(query);
   const hasHidden = hasAnyHidden(visibility.hidden);
   const rows = readThreadRows ? readThreadRows() : readLifeTurns();
@@ -189,8 +147,8 @@ function searchLifeTurns(
       at: row.asked_at,
       id: `thread:${row.id}`,
       kind: "life_turn",
-      snippet: excerptOf(answered || asked, words, 160),
-      title: clip(asked || answered, 80),
+      snippet: excerptOf(answered || asked, query, 160),
+      title: clipFlat(asked || answered, 80),
       turnId: row.id,
     });
   }
@@ -247,7 +205,7 @@ async function searchTranscripts(
         id: `voice:${h.conversationId}:${h.firstTurn}`,
         kind: "transcript",
         lastTurn: h.lastTurn,
-        snippet: clip(h.text, 160),
+        snippet: clipFlat(h.text, 160),
         title: who ? `${who} · Pendant` : "Spoken transcript",
       };
     });
@@ -279,8 +237,8 @@ async function searchScreenHits(
         id: h.ref,
         kind: "screen" as const,
         screenRef: h.ref,
-        snippet: clip(h.snippet, 160),
-        title: clip(
+        snippet: clipFlat(h.snippet, 160),
+        title: clipFlat(
           h.title && h.title !== h.appName
             ? `${h.appName} · ${h.title}`
             : h.appName,
@@ -301,14 +259,6 @@ interface Section {
   notices?: string[];
 }
 
-const memoryHitOf =
-  (words: readonly string[]) =>
-  ({ text, ...hit }: PhoneMemoryHit | PhoneNameHit): PhoneSearchHit => ({
-    ...hit,
-    snippet: excerptOf(text, words, 160),
-    title: clip(hit.title, 80),
-  });
-
 /** His matters and projects by name; a log that can't be read costs these alone. */
 async function searchNames(
   query: string,
@@ -316,8 +266,7 @@ async function searchNames(
   nameSearch: typeof phoneNamesInWorker
 ): Promise<Section> {
   try {
-    const found = await nameSearch(query, limit);
-    return { hits: found.map(memoryHitOf(wordsOf(query))) };
+    return { hits: await nameSearch(query, limit) };
   } catch {
     return {
       hits: [],
@@ -336,7 +285,7 @@ async function searchMemory(
   try {
     const found = await memorySearch({ byMeaning, limit, query });
     return {
-      hits: found.hits.map(memoryHitOf(wordsOf(query))),
+      hits: found.hits,
       ...(found.isMeaningDown
         ? { notices: ["Searching by meaning is temporarily unavailable."] }
         : {}),

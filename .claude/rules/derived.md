@@ -27,7 +27,8 @@ nor the state above, and on one this file does not name:
   (`memory/store/projection.ts`, `memory/index/memory-store.ts`, `memory/search/index-writer.ts`) holding raw mirrors,
   `unit_quotes`, `ledger_lines`, `owner_request_lines`/`owner_request_cards`/`owner_request_refs` and projected search tables;
   rebuilt by the `index` step, compared equal to the night-by-night build by the gate.
-- `memory/passages.sqlite`: search passages, rebuilt by the `passages` step from his sources.
+- `memory/passages.sqlite`: search passages, rebuilt by the `passages` step from his sources; when `SEARCH_TEXT_VERSION` moves, the next
+  write makes its search column again from its own rows.
 - `memory/vectors.sqlite`: search by meaning's vectors; the watcher's embed timer embeds every searched text again.
 - `memory/exchange-counts.json` and `memory/mentions/`: per-month counts and mentions, rebuilt by their steps from
   a cold cursor (`forgetPeriodConsumer`).

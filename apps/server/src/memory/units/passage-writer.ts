@@ -8,12 +8,17 @@ import { sqliteAttachPath } from "../../core/platform";
 import { openReadOnly, openWritable } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
 import { chatGroups, eventKey } from "../../records/source";
-import { normalize } from "../identity/unit-names";
 import { PASSAGES } from "../store/memory-paths";
+import { readUserVersion } from "../store/projection";
 import { localDate, readZones, windowRanges } from "../time/zone-store";
 import type { Window } from "../time/zone-time";
 import type { Passage } from "./passages";
-import { PASSAGE_GAP, passagesOf, readPassageFilter } from "./passages";
+import {
+  PASSAGE_GAP,
+  passagesOf,
+  readPassageFilter,
+  searchTextOf,
+} from "./passages";
 import type { Tables } from "./sources";
 import {
   enabledSources,
@@ -44,8 +49,40 @@ create trigger if not exists passages_au after update on passages begin
   insert into passage_search(rowid, normalized) values (new.rowid, new.normalized);
 end;`;
 
+/** Which recipe `normalized` follows (`searchTextOf`): 1 holds every script and a title. */
+const SEARCH_TEXT_VERSION = 1;
+
+/** Writes `normalized` again on the rows an older recipe wrote, from what they hold; the word index is rebuilt after. */
+function refreshSearchTexts(db: Database) {
+  if (readUserVersion(db) === SEARCH_TEXT_VERSION) {
+    return;
+  }
+  for (const trigger of ["passages_ai", "passages_ad", "passages_au"]) {
+    db.run(`drop trigger if exists ${trigger}`);
+  }
+  db.run("drop table if exists passage_search");
+  const update = db.prepare("update passages set normalized = ? where id = ?");
+  for (const { id } of db
+    .query<{ id: string }, []>("select id from passages")
+    .all()) {
+    const row = db
+      .query<{ source: string; text: string; title: string | null }, [string]>(
+        "select source, text, json_extract(events, '$[0].chatName') title from passages where id = ?"
+      )
+      .get(id);
+    if (row) {
+      update.run(
+        searchTextOf(row.source, row.title ?? undefined, row.text),
+        id
+      );
+    }
+  }
+  db.run(`pragma user_version = ${SEARCH_TEXT_VERSION}`);
+}
+
 function ensurePassageSchema(db: Database) {
   db.run(SCHEMA);
+  refreshSearchTexts(db);
   const hadFts =
     db
       .query<{ n: number }, []>(
@@ -278,7 +315,7 @@ function publishPassageRows(
         p.hash,
         p.text,
         JSON.stringify(p.events),
-        normalize(p.text),
+        searchTextOf(p.source, group[0]?.chatName, p.text),
         run.start,
         run.end
       );
