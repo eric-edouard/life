@@ -155,7 +155,7 @@ export function casePasses(fixture: StageCase, output: unknown): boolean {
       let value = output;
       const parts = check.path.split(".");
       for (const [i, key] of parts.entries()) {
-        // `*`: the next field of every item, flattened: a list for `equals`, comma-joined for the text checks.
+        // `*`: the next field of every item: as they are for `equals`, flattened and comma-joined for the text checks.
         if (Array.isArray(value) && key === "*") {
           const field = parts[i + 1] ?? "";
           const all = value.flatMap((item: unknown): unknown[] => {
@@ -164,12 +164,11 @@ export function casePasses(fixture: StageCase, output: unknown): boolean {
               item !== null &&
               Object.hasOwn(item, field)
             ) {
-              const entry: unknown = new Map(Object.entries(item)).get(field);
-              return Array.isArray(entry) ? entry : [entry];
+              return [new Map(Object.entries(item)).get(field)];
             }
             return [];
           });
-          value = Object.hasOwn(check, "equals") ? all : all.join(",");
+          value = Object.hasOwn(check, "equals") ? all : all.flat().join(",");
           break;
         }
         // `reply.question`: what a reply's last block of that kind holds, only if Life can read it as his phone gets it.

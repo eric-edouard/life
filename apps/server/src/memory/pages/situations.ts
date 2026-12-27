@@ -158,7 +158,7 @@ export const backingRefsOf = (episodes: Episode[], facts: FactsByEpisode) => {
 export const wordsReadRefsOf = (page: string, episodes: Episode[]) =>
   [
     page,
-    ...episodes.map((m) => JSON.stringify([m.place, m.title, m.what])),
+    ...episodes.map((m) => JSON.stringify([m.id, m.place, m.title, m.what])),
   ].map((words) => `read:${digest("sha256", words, 16)}`);
 
 /**

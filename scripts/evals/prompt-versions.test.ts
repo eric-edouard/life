@@ -58,6 +58,7 @@ test("`*` with `equals` compares the values themselves, never their text", () =>
   const passes = (...parts: object[]) => casePasses(item, { parts });
   expect(passes({ keep: 1 }, { markdown: "New." })).toBe(true);
   expect(passes({ keep: "1" })).toBe(false);
+  expect(passes({ keep: [1] })).toBe(false);
   expect(passes({ keep: 1 }, { keep: 2 })).toBe(false);
   expect(passes({ markdown: "New." })).toBe(false);
 });

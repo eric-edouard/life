@@ -208,6 +208,12 @@ test("a page or an episode told anew under its own ref keeps no line of the last
   expect(
     wordsReadRefsOf("Ana moves on Friday.", [{ ...m, what: "They called." }])
   ).not.toEqual(read);
+  // Two episodes told in the same words: one told anew is still seen to be gone.
+  const twin = { ...m, id: ep(2, "2026-11-01", "person:ana").id };
+  const now = new Set(wordsReadRefsOf("", [{ ...m, what: "Moved." }, twin]));
+  expect(wordsReadRefsOf("", [m, twin]).every((ref) => now.has(ref))).toBe(
+    false
+  );
 });
 
 test("a fact in no episode reaches the page it is about, rebuilds it, and may be cited as that page", () => {
