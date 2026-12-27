@@ -172,7 +172,7 @@ test("events-push: a stream confirms, then sends each event as its signal brings
       },
     ]);
     gone.abort();
-    expect(await streaming).toBe(2);
+    expect(await streaming).toEqual({ count: 2, revoked: false });
     expect(isStopped).toBe(true);
   } finally {
     read.mockRestore();
@@ -282,14 +282,14 @@ test("an external revoke stops delivery mid-page or at the next idle heartbeat",
     const auth = { clientId: "desk" };
     paired.mockReturnValueOnce(true).mockReturnValueOnce(true);
     const busy = openStream(() => page("c1", ["first", "second"]), { auth });
-    expect(await busy.ended).toBe(1);
+    expect(await busy.ended).toEqual({ count: 1, revoked: true });
     expect(methodsOf(busy.frames)).toEqual(["active", "event"]);
     paired.mockReturnValueOnce(true);
     const idle = openStream(() => page("c2", []), { auth });
     await idle.sent(1);
     await settle();
     jest.advanceTimersByTime(30_000);
-    expect(await idle.ended).toBe(0);
+    expect(await idle.ended).toEqual({ count: 0, revoked: true });
     expect(methodsOf(idle.frames)).toEqual(["active"]);
   } finally {
     paired.mockRestore();
@@ -314,7 +314,7 @@ test("events-push: a quiet stream beats every heartbeatMs with its cursor, a sig
     params: { cursor: "c1" },
   });
   s.gone.abort();
-  expect(await s.ended).toBe(0);
+  expect(await s.ended).toEqual({ count: 0, revoked: false });
 });
 
 test("events-push: a stream ends when its token does", async () => {
@@ -325,7 +325,7 @@ test("events-push: a stream ends when its token does", async () => {
   await s.sent(1);
   await settle();
   jest.advanceTimersByTime(45_000);
-  expect(await s.ended).toBe(0);
+  expect(await s.ended).toEqual({ count: 0, revoked: false });
 });
 
 test("events-push: a gap sends a fresh active, a failed read an error and a retry a heartbeat later", async () => {
@@ -370,7 +370,7 @@ test("events-push: a gap sends a fresh active, a failed read an error and a retr
     "event",
   ]);
   s.gone.abort();
-  expect(await s.ended).toBe(2);
+  expect(await s.ended).toEqual({ count: 2, revoked: false });
 });
 
 test("events-push: the heartbeat asked is clamped to 5-50 s", async () => {
@@ -439,7 +439,7 @@ test("events-push: a change heard during the first read is read at once, not a h
   await s.sent(2);
   expect(methodsOf(s.frames)).toEqual(["active", "event"]);
   s.gone.abort();
-  expect(await s.ended).toBe(1);
+  expect(await s.ended).toEqual({ count: 1, revoked: false });
 });
 
 test("event-replay-max-age: one drain announces one gap, then a later drain announces its own", async () => {

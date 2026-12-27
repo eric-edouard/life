@@ -412,12 +412,8 @@ const isPairedIn = (s: Stored, client: string, now = clock().getTime()) =>
   ) ||
   Object.values(s.refresh).some((r) => r.client === client && r.expires >= now);
 
-/**
- * His paired apps: each client Life keeps or holds a live refresh token for, with its name, the agent it was paired as
- * (none for a plain app), whether it has native-phone or existing Mac-link phone authorization, and when it last asked
- * for its tokens (about hourly while in use; none for one that holds no live refresh token).
- */
-export function readPairedApps(now = clock().getTime()) {
+// A metadata URL is the revocation scope. Its installations have separate identities and usage dates.
+function readPairings(now: number) {
   const s = readOAuthState();
   const ids = [
     ...new Set([
@@ -426,58 +422,65 @@ export function readPairedApps(now = clock().getTime()) {
       ...Object.values(s.refresh).map((r) => r.client),
     ]),
   ].filter((id) => isPairedIn(s, id, now));
-  return ids.map((client) => {
+  return ids.flatMap((client) => {
     const live = Object.values(s.refresh).filter(
       (r) => r.client === client && r.expires >= now
     );
-    const agent = live.find((r) => r.agent)?.agent;
-    // A used token is cut to its grace minute, so only the unused ones date a use.
-    const last = Math.max(
-      ...live
-        .filter((r) => (r.uses ?? 0) === 0)
-        .map((r) => r.expires - REFRESH_MS)
+    // A move or initial-generation refresh can lack a pairing id. Keep its agent distinct from ordinary access.
+    const groups = Map.groupBy(
+      live,
+      (r) => r.pairingId ?? `agent:${r.agent ?? ""}`
     );
-    return {
-      client,
-      name: appNameOf(s, client),
-      ...(agent ? { agent } : {}),
-      isPhone: isPhoneClient(s, client),
-      ...(s.clients[client]?.macApp ? { isMacApp: true as const } : {}),
-      ...(isSatelliteClient(s, client) ? { isSatellite: true as const } : {}),
-      ...(Number.isFinite(last)
-        ? { lastUsedAt: new Date(last).toISOString() }
-        : {}),
-    };
+    const installations = live.length ? [...groups.values()] : [[]];
+    return installations.map((tokens) => {
+      const { agent, pairingId } = tokens[0] ?? {};
+      // A used token is cut to its grace minute, so only the unused ones date a use.
+      const last = Math.max(
+        ...tokens
+          .filter((r) => (r.uses ?? 0) === 0)
+          .map((r) => r.expires - REFRESH_MS)
+      );
+      return {
+        hasAccess: tokens.length > 0,
+        app: {
+          client,
+          name: appNameOf(s, client),
+          ...(pairingId && !s.clients[client] ? { pairingId } : {}),
+          ...(agent ? { agent } : {}),
+          isPhone: isPhoneClient(s, client),
+          ...(s.clients[client]?.macApp ? { isMacApp: true as const } : {}),
+          ...(isSatelliteClient(s, client)
+            ? { isSatellite: true as const }
+            : {}),
+          ...(Number.isFinite(last)
+            ? { lastUsedAt: new Date(last).toISOString() }
+            : {}),
+        },
+      };
+    });
   });
 }
 
-/**
- * The apps he connected that can still read, neither his phone nor an agent, each with when it last came back for a new
- * token. One whose tokens all ran out is left out: it can't read, and whether it was an agent is no longer known.
- */
+export function readPairedApps(now = clock().getTime()) {
+  return readPairings(now).map(({ app }) => app);
+}
+
+/** Connected apps excludes agents, phones, satellites and clients without a live refresh. */
 export function readConnectedApps(now = clock().getTime()) {
-  const live = Object.values(readOAuthState().refresh).filter(
-    (r) => r.expires >= now
-  );
-  return readPairedApps(now).flatMap(
-    ({ agent, client, isPhone, isMacApp, isSatellite, name }) => {
-      const mine = live.filter((r) => r.client === client);
-      // One already used only lives out its minute: its end says nothing of when it was made.
-      const made = mine
-        .filter((r) => (r.uses ?? 0) === 0)
-        .map((r) => r.expires - REFRESH_MS);
-      return isPhone || isSatellite || agent !== undefined || mine.length === 0
-        ? []
-        : [
-            {
-              client,
-              name,
-              ...(isMacApp ? { isMacApp } : {}),
-              usedAt: new Date(made.length > 0 ? Math.max(...made) : now),
-            },
-          ];
-    }
-  );
+  return readPairings(now).flatMap(({ hasAccess, app }) => {
+    const { agent, client, isPhone, isMacApp, isSatellite, name, lastUsedAt } =
+      app;
+    return !hasAccess || isPhone || isSatellite || agent !== undefined
+      ? []
+      : [
+          {
+            client,
+            name,
+            ...(isMacApp ? { isMacApp } : {}),
+            usedAt: new Date(lastUsedAt ?? now),
+          },
+        ];
+  });
 }
 
 /**

@@ -61,6 +61,7 @@ import {
   isPairedToken,
   isPairedPhone,
   readPairedApps,
+  readConnectedApps,
   readOAuthState,
   readPairingCodeEnds,
   revokePairedApp,
@@ -1247,7 +1248,14 @@ test("re-pairing the same phone ends its previous client, even for an unmarked r
   expect(await phoneOf(second.access_token)).toBe(true);
 });
 
+function isolateDocumentPairings() {
+  const saved = readOAuthState();
+  onTestFinished(() => updateOAuthState(() => saved));
+  if (isPairedClient(DOC)) revokePairedApp(DOC, "reset test fixture", "tap");
+}
+
 test("metadata installs keep independent grants until their shared client is revoked", async () => {
+  isolateDocumentPairings();
   const laptop = await signIn(DOC, pair("laptop"));
   const mini = await signIn(DOC, pair("mini"));
   if (!("refresh_token" in laptop && "refresh_token" in mini))
@@ -1270,12 +1278,37 @@ test("metadata installs keep independent grants until their shared client is rev
   expect(await verify(rotated.access_token)).toMatchObject({
     extra: { agent: "laptop" },
   });
-  expect(readPairedApps().filter((a) => a.client === DOC)).toHaveLength(1);
+  const installations = readPairedApps().filter((a) => a.client === DOC);
+  expect(installations).toHaveLength(2);
+  expect(new Set(installations.map((a) => a.agent))).toEqual(
+    new Set(["laptop", "mini"])
+  );
+  expect(new Set(installations.map((a) => a.pairingId)).size).toBe(2);
   revokePairedApp(DOC, "remove all installations", "tap");
   for (const tokens of [laptop, rotated, mini]) {
     expect(await verify(tokens.access_token)).toHaveProperty("refusal");
     expect((await rotate(DOC, tokens.refresh_token)).status).toBe(400);
   }
+});
+
+test("a metadata agent cannot hide ordinary access under the same URL", async () => {
+  isolateDocumentPairings();
+  const agent = await signIn(DOC, pair("worker"));
+  const app = await signIn(DOC, pair());
+  if (!("refresh_token" in app && "refresh_token" in agent))
+    throw new Error("missing grant");
+  expect((await rotate(DOC, app.refresh_token)).status).toBe(200);
+  const connected = () => readConnectedApps().filter((a) => a.client === DOC);
+  expect(connected()).toHaveLength(1);
+  expect(
+    readPairedApps()
+      .filter((a) => a.client === DOC)
+      .map((a) => a.agent)
+  ).toEqual(["worker", undefined]);
+  revokePairedApp(DOC, "disconnect shared URL", "tap");
+  expect(connected()).toEqual([]);
+  expect(await verify(agent.access_token)).toHaveProperty("refusal");
+  expect(await verify(app.access_token)).toHaveProperty("refusal");
 });
 
 test("revoking while signing a code or refresh cannot resurrect a metadata client, even after another pairing", async () => {

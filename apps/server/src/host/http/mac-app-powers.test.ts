@@ -401,7 +401,10 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
       .getReader();
     if (!reader) throw new Error("missing stream");
     let active = "";
-    while (!active.includes("notifications/events/active")) {
+    while (
+      !active.includes("notifications/events/active") ||
+      !active.endsWith("\n\n")
+    ) {
       const chunk = await reader.read();
       if (chunk.done) throw new Error(active);
       active += chunk.value;
@@ -414,14 +417,7 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
         })
       ).json
     ).toMatchObject({ result: { isError: false } });
-    let after = "";
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      after += chunk.value;
-    }
-    expect(after).not.toContain("notifications/events/");
-    expect(after).toContain('"resultType":"complete"');
+    expect(await reader.read()).toEqual({ done: true, value: undefined });
     expect((await request(mac, "POST", "/sign-in")).status).toBe(401);
     expect(phoneState()).toEqual(before);
   } finally {

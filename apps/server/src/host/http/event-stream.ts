@@ -191,5 +191,5 @@ export async function streamEvents(
     stop();
     openStreams -= 1;
   }
-  return count;
+  return { count, revoked: revoked.signal.aborted };
 }
