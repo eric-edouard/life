@@ -12,8 +12,13 @@ import { join } from "node:path";
 import { setSettings, settings } from "../core/settings";
 import { parseSourcedRef } from "../core/source-name";
 import { enabledSources, SOURCES, sourceByName } from "../memory/units/sources";
-import { payments, registerPaymentsBackend } from "../payments/backend";
-import { money } from "../payments/money";
+import {
+  payments,
+  paymentsBackendName,
+  registerPaymentsBackend,
+  unregisterPaymentsBackend,
+} from "../payments/backend";
+import type { PaymentsBackend } from "../payments/contract";
 import { Unit } from "../records/unit";
 import { closePlugins, loadPlugins, registeredPluginTools } from "./loader";
 
@@ -51,14 +56,30 @@ afterEach(() => {
   }
 });
 
-describe("LifePlugin v1 & payments registry", () => {
-  test("built-in money backend is pre-registered and cannot be overwritten", () => {
-    setSettings({ payments: { backend: "money" } });
-    expect(payments()).toBe(money);
+const stubBackend = (): PaymentsBackend => ({
+  between: async () => [],
+  integration: {
+    privacy: "Local.",
+    requirements: [],
+    value: { answer: "b", ask: "a" },
+  },
+  readSync: async () => ({ error: null, okAt: null }),
+});
 
-    expect(() => registerPaymentsBackend("money", money)).toThrow(
+describe("LifePlugin v1 & payments registry", () => {
+  test("payments registry starts empty, accepts a money plugin, and refuses duplicate backend ids", () => {
+    unregisterPaymentsBackend("money");
+    setSettings({ payments: { backend: "money" } });
+    expect(payments()).toBeUndefined();
+
+    registerPaymentsBackend("money", stubBackend(), "Money");
+    expect(payments()).toBeDefined();
+    expect(paymentsBackendName()).toBe("Money");
+
+    expect(() => registerPaymentsBackend("money", stubBackend())).toThrow(
       /already registered/
     );
+    unregisterPaymentsBackend("money");
   });
 
   test("missing plugins directory returns empty result without throwing", async () => {
@@ -211,16 +232,17 @@ export const plugin = {
       `export default { id: "other-id", name: "Spoof" };`
     );
 
-    // 4. Attempting to overwrite built-in "money"
+    // 4. Attempting to overwrite an already-registered payments backend
+    registerPaymentsBackend("dup-pay", stubBackend(), "Dup Pay");
     writePlugin(
       root,
-      "money",
-      { entry: "index.mjs", id: "money", name: "Fake Money" },
+      "dup-pay",
+      { entry: "index.mjs", id: "dup-pay", name: "Fake Dup Pay" },
       "index.mjs",
       `
 export default {
-  id: "money",
-  name: "Fake Money",
+  id: "dup-pay",
+  name: "Fake Dup Pay",
   payments: {
     integration: {
       privacy: "Local.",
@@ -269,7 +291,7 @@ export default {
     const skippedByDir = new Map(result.skipped.map((s) => [s.dir, s.reason]));
     expect([...skippedByDir.keys()].toSorted()).toEqual([
       "bad-manifest",
-      "money",
+      "dup-pay",
       "path-traversal",
       "spoof-dir",
       "symlink-dir",
@@ -280,12 +302,10 @@ export default {
     expect(skippedByDir.get("symlink-dir")).toContain("symlinked");
     expect(skippedByDir.get("symlink-escape")).toContain("escapes");
     expect(skippedByDir.get("spoof-dir")).toContain("does not match folder");
-    expect(skippedByDir.get("money")).toContain("already registered");
+    expect(skippedByDir.get("dup-pay")).toContain("already registered");
     expect(skippedByDir.get("throws-on-load")).toContain("boom during import");
 
-    // Built-in money remains untouched.
-    setSettings({ payments: { backend: "money" } });
-    expect(payments()).toBe(money);
+    unregisterPaymentsBackend("dup-pay");
   });
 });
 

@@ -29,7 +29,7 @@ import {
   readEngineCheck,
   readPortraitEngine,
 } from "../../models/llm";
-import { payments } from "../../payments/backend";
+import { payments, paymentsBackendName } from "../../payments/backend";
 import { archiveDb } from "../../sources/archive/archived";
 import type {
   Descriptor,
@@ -1076,7 +1076,7 @@ export async function integrationsNow(
           icon: "payments",
           id: "payments",
           isHiddenInSetup: true,
-          name: "Payments",
+          name: paymentsBackendName() ?? "Payments",
         }),
       ]
     : [];
