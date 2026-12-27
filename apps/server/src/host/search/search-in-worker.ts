@@ -161,6 +161,27 @@ export const phoneNamesInWorker = async (query: string, limit: number) => {
   return z.array(PhoneNameHit).parse(JSON.parse(read));
 };
 
+/** The respellings under way: Search's four reads of the same words share one. */
+const respellings = new Map<string, Promise<string>>();
+
+/** `query` as his memory spells it, by what he may see alone; undefined when there is nothing to respell. */
+export const phoneRespellingInWorker = async (query: string) => {
+  const read =
+    respellings.get(query) ??
+    readInWorker("phone-respelling.worker.roundtrip", {
+      phoneRespelling: query,
+    }).finally(() => {
+      respellings.delete(query);
+    });
+  respellings.set(query, read);
+  return (
+    z
+      .string()
+      .nullable()
+      .parse(JSON.parse(await read)) ?? undefined
+  );
+};
+
 /** The running matters' read under way: his ask joins the one his tap began, never a second cold read. */
 let matters: Promise<string> | undefined;
 

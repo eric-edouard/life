@@ -5,6 +5,7 @@ import { setSettings, settings } from "../../core/settings";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import {
   isEmptySearchResult,
+  isSpelledIn,
   SCREEN_HINT_FILE,
   searchFor,
 } from "./search-worker";
@@ -12,6 +13,14 @@ import {
 afterEach(() => {
   rmSync(archiveDb("screen"), { force: true });
   rmSync(SCREEN_HINT_FILE, { force: true });
+});
+
+test("a spelling counts only where a row shows it, never where its text is redacted", () => {
+  const row = { snippet: "The key is [redacted]", title: "Flat papers" };
+  expect(isSpelledIn("marbeck", [row])).toBe(false);
+  expect(isSpelledIn("marbeck", [row, { ...row, title: "Marbeck flat" }])).toBe(
+    true
+  );
 });
 
 test("screen-words-damaged: a screen store that can't be read costs its own section, never the rest of the answer", async () => {

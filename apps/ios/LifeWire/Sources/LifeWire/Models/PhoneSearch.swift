@@ -10,11 +10,14 @@ public struct PhoneSearchReply: Decodable, Equatable, Sendable {
     public var tier: Tier
     public var hits: [PhoneSearchHit]
     public var notices: [String]?
+    /// His words as his memory spells them, when it holds none typed so: what a kind without them was looked through for.
+    public var spelled: String?
 
-    public init(tier: Tier, hits: [PhoneSearchHit], notices: [String]? = nil) {
+    public init(tier: Tier, hits: [PhoneSearchHit], notices: [String]? = nil, spelled: String? = nil) {
         self.tier = tier
         self.hits = hits
         self.notices = notices
+        self.spelled = spelled
     }
 
     public static func parsed(_ text: String) throws -> Self {

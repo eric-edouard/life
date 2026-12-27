@@ -39,6 +39,8 @@ internal fun parseChatMessageSearch(text: String): ChatMessageSearchReply = Life
     val tier: Tier = Tier.UNKNOWN,
     val hits: List<PhoneSearchHit> = emptyList(),
     val notices: List<String>? = null,
+    /** His words as his memory spells them, when it holds none typed so: what a kind without them was looked through for. */
+    val spelled: String? = null,
 ) {
     @Serializable(with = Tier.Reader::class)
     enum class Tier(override val wire: String) : WireWord {

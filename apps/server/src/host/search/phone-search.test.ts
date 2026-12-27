@@ -296,6 +296,95 @@ describe("searchPhone", () => {
     });
   });
 
+  test("a misspelt word finds, in each kind that holds none, what holds it as his memory spells it, and says so", async () => {
+    const asked: [string, string][] = [];
+    const hitOf = (kind: "matter" | "project", title: string) => ({
+      at: "",
+      id: title,
+      kind,
+      snippet: "",
+      title,
+    });
+    const deps = {
+      deletions: emptyDeletions(),
+      memorySearch: ({ query }: { query: string }) => {
+        asked.push(["memory", query]);
+        return Promise.resolve({ hits: [] });
+      },
+      nameSearch: (query: string) =>
+        Promise.resolve(
+          query === "leese"
+            ? [hitOf("project", "Leese and Co")]
+            : [hitOf("matter", "The lease"), hitOf("project", "Lease papers")]
+        ),
+      readThreadRows: () => [
+        {
+          answer: "The lease ends in May.",
+          asked_at: "2031-01-02T08:00:00+07:00",
+          id: 5,
+          refs: "[]",
+          words: "When does it end?",
+        },
+      ],
+      respell: (query: string) =>
+        Promise.resolve(query === "leese" ? "lease" : undefined),
+      screenSearch: () => Promise.resolve([]),
+      voiceSearch: (query: string) => {
+        asked.push(["voice", query]);
+        const said = (id: string, text: string) => ({
+          capturedFrom: "2031-01-02T08:00:00+07:00",
+          conversationId: id,
+          firstTurn: 1,
+          jobId: id,
+          lastTurn: 1,
+          speakers: ["Sam"],
+          text,
+        });
+        return Promise.resolve(
+          query === "leese"
+            ? [said("near", "Rent and such."), said("exact", "Call Mr Leese.")]
+            : [said("meant", "The lease."), said("exact", "Call Mr Leese.")]
+        );
+      },
+    };
+    const fast = await searchPhone({ query: "leese", tier: "fast" }, deps);
+    expect(fast.spelled).toBe("lease");
+    expect(fast.hits.map((h) => h.title)).toEqual([
+      "Leese and Co",
+      "The lease",
+      "When does it end?",
+    ]);
+    const typed = await searchPhone({ query: "lease", tier: "fast" }, deps);
+    expect(typed.spelled).toBeUndefined();
+    await searchPhone({ query: "leese", tier: "memory" }, deps);
+    await searchPhone({ query: "leese", tier: "meaning" }, deps);
+    // Said just as he typed it comes first, then what he meant.
+    const deep = await searchPhone({ query: "leese", tier: "deep" }, deps);
+    expect(deep.hits.map((h) => h.conversationId)).toEqual(["exact", "meant"]);
+    // By meaning, only the words he meant are asked for.
+    expect(asked).toEqual([
+      ["memory", "leese"],
+      ["memory", "lease"],
+      ["memory", "lease"],
+      ["voice", "leese"],
+      ["voice", "lease"],
+    ]);
+    // Not looked through for what he meant: said, never "Nothing found".
+    const missed = await searchPhone(
+      { query: "leese", tier: "memory" },
+      {
+        ...deps,
+        memorySearch: ({ query }) =>
+          query === "leese"
+            ? Promise.resolve({ hits: [] })
+            : Promise.reject(new Error("worker stopped")),
+      }
+    );
+    expect(missed.notices).toEqual([
+      "Mail, notes and photos are temporarily unavailable.",
+    ]);
+  });
+
   test("filters Life turns and transcripts referencing hidden people, chats, or matters", async () => {
     const marks = {
       chats: { "chat:whatsapp|secret": { hiddenInLife: true as const } },

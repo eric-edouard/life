@@ -28,6 +28,7 @@ Asked by the owner (27 Dec 2026): third tab, reuse the search there is, no swipe
 4. **Chats stay in Messaging.** No chat or message shows here. The last row carries his words over to Messaging's own search.
 5. **A tap on Search shows the tab, keyboard down,** so the field doesn't move as he changes tab. A second tap, or a tap on the field, brings the keyboard. His words and results stay until he clears them.
 6. **Matching starts at a word's beginning,** accents and case aside, on the server and both phones. Thai and Chinese keep matching anywhere.
+   **A misspelt word finds what he meant** (added after the intent check, 27 Dec 2026): a word that starts nothing in Life's memory is respelled as the closest one it does hold (`memory/search/respelling.ts`), by the server alone. Each kind keeps what holds the word as typed; one with nothing shows what holds it respelled, and the phone looks through its own people, settings and answers for it too (`spelled` in the reply). A word the memory knows is never respelled, so "march" never brings Marcel. Out of reach, words are matched as typed.
 7. **Opened last and Searched last** are kept on the phone only, cleared by Clear, and go with the pairing, and when he hides or deletes anything in Life.
 8. **Later, not now:** payments, calendar, places, files and to-dos have their own stores and pages. Ask Life covers them meanwhile.
 
@@ -54,6 +55,9 @@ Its optional cut of S02 was not taken: it had not seen the measurements (82 of 1
 - [x] iOS: the tab as picked, on the same composer glass; the project page. · I02
 - [x] Android: the same tab and page, `HorizontalPager` gone. · A01
 - [x] Docs, gates and picks: supersede the 25 Dec sideways swipe, `global-search` and "two tabs"; the `design-decisions`, `thread-covers` and `SR1SearchTests` cases. · D01
+
+- [x] Misspelt words, on the server and both phones. · F01
+- [ ] Smoothness: tab changes with results, keyboard closing, open and back, on both phones. · F02
 
 S01 and S02 land alone. I01, I02 and A01 land together.
 

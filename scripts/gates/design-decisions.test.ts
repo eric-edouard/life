@@ -494,7 +494,7 @@ const checks: Record<string, () => void> = {
     expect(attachment).toContain("door?.open(.file(presentation)");
     // Both tabs must receive the draft viewer. Otherwise photo taps edit the caption.
     expect(app("Root/RootView")).toMatch(
-      /\.environment\(\\\.draftFileOpening, draftFileOpening\)\s*\.environment\(\\\.pageZoom, pageZoom\)/
+      /\.environment\(\\\.draftFileOpening, links\.draftFiles \{ draftFileOpening \}\)\s*\.environment\(\\\.pageZoom, pageZoom\)/
     );
   },
   "first-design-variants": () => {

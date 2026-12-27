@@ -133,7 +133,7 @@ struct SearchList: View {
             title: find.title,
             time: find.at.map { chatRowTimeOf($0, now: messaging.list.now, calendar: .autoupdatingCurrent) },
             detail: detail.isEmpty && find.isClosed ? "Closed" : detail,
-            tokens: board.tokens, zoom: source, mark: Self.mark
+            tokens: board.ink, zoom: source, mark: Self.mark
         ) {
             note(words, find)
             open(find.opens, title: find.title, at: find.at, zoom: source)

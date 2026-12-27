@@ -14,8 +14,11 @@ import {
 } from "../../memory/reads/phone-memory-hits";
 import type { SearchPhases } from "../../memory/search/search";
 import {
+  readRespellings,
   screenWordsFoundWithMeaning,
   search,
+  spelledAs,
+  startsWords,
 } from "../../memory/search/search";
 import type { DayRange } from "../../memory/time/zone-time";
 import { situationReadingsNow } from "../../personal/personal-add-ons";
@@ -115,6 +118,37 @@ async function phoneNamesFor({
   return readPhoneNameHits(query, limit, people, visibility);
 }
 
+/** Hits read to find a word in what a row shows. */
+const READ_TO_SPELL = 5;
+
+/** Whether a row shows the word itself: a hit may hold it only where its text is redacted. */
+export const isSpelledIn = (
+  word: string,
+  hits: readonly { snippet: string; title: string }[]
+) => {
+  const holds = startsWords(word);
+  return hits.some((h) => holds(`${h.title} ${h.snippet}`));
+};
+
+/** His words as his memory spells them (`phoneRespellingInWorker`); null when it holds them, or nothing he may see is close. */
+async function phoneRespellingFor(query: string) {
+  const words = readRespellings(query);
+  if (words.every(({ closest }) => closest.length === 0)) {
+    return null;
+  }
+  const spelled = await spelledAs(words, async (query) => {
+    const limit = READ_TO_SPELL;
+    return (
+      isSpelledIn(query, await phoneNamesFor({ limit, query })) ||
+      isSpelledIn(
+        query,
+        (await phoneMemoryFor({ byMeaning: false, limit, query })).hits
+      )
+    );
+  });
+  return spelled ?? null;
+}
+
 // Only search, his phone's own and the running matters are read here; no watcher, connector, or memory writer.
 const port = parentPort;
 if (port) {
@@ -129,6 +163,7 @@ if (port) {
         isRunningMatters?: true;
         phoneMemory?: Parameters<typeof phoneMemoryInWorker>[0];
         phoneNames?: Parameters<typeof phoneNamesFor>[0];
+        phoneRespelling?: string;
         traceId?: string;
       }
     ) => {
@@ -142,12 +177,16 @@ if (port) {
             ? JSON.stringify(await phoneMemoryFor(asked.phoneMemory))
             : asked.phoneNames
               ? JSON.stringify(await phoneNamesFor(asked.phoneNames))
-              : await searchFor({
-                  ...asked,
-                  onPhases: (measured) => {
-                    phases = measured;
-                  },
-                });
+              : asked.phoneRespelling !== undefined
+                ? JSON.stringify(
+                    await phoneRespellingFor(asked.phoneRespelling)
+                  )
+                : await searchFor({
+                    ...asked,
+                    onPhases: (measured) => {
+                      phases = measured;
+                    },
+                  });
         port.postMessage({
           id: asked.id,
           phases,

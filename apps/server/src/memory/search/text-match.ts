@@ -10,8 +10,10 @@ export const holdsAll = (query: string) => {
   };
 };
 
-/** Scripts written without spaces between words: a word of theirs starts anywhere. */
 const UNSPACED = /[\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
+
+/** Whether `word` is of a script written without spaces between words: it starts anywhere. */
+export const isUnspaced = (word: string) => UNSPACED.test(word);
 
 /**
  * Whether every word of `query` starts a word of a text, case and accents ignored: what he types finds "lease" by "lea",
@@ -23,7 +25,7 @@ export const startsWords = (query: string) => {
     const t = ` ${nameKey(text)}`;
     return (
       words.length > 0 &&
-      words.every((w) => t.includes(UNSPACED.test(w) ? w : ` ${w}`))
+      words.every((w) => t.includes(isUnspaced(w) ? w : ` ${w}`))
     );
   };
 };

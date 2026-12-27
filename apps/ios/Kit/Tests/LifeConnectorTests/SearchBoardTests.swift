@@ -11,9 +11,11 @@ private func hit(_ kind: PhoneSearchHit.Kind, _ id: String, _ title: String, at:
         conversationId: kind == .transcript ? id : nil, group: group)
 }
 
-private func reply(_ tier: PhoneSearchReply.Tier, _ hits: [PhoneSearchHit], notices: [String]? = nil)
+private func reply(
+    _ tier: PhoneSearchReply.Tier, _ hits: [PhoneSearchHit], notices: [String]? = nil, spelled: String? = nil
+)
     -> PhoneSearchReply
-{ PhoneSearchReply(tier: tier, hits: hits, notices: notices) }
+{ PhoneSearchReply(tier: tier, hits: hits, notices: notices, spelled: spelled) }
 
 private let ana = SearchFind(id: "person:ana", kind: .people, title: "Ana Lease", opens: .person("person:ana"))
 private let setting = SearchFind(id: "s", kind: .settings, title: "Lease alerts", opens: .setting("s"))
@@ -126,6 +128,73 @@ private func asked(_ words: String = "lease", local: [SearchFind] = []) -> Searc
     #expect(board.finds.count == 2)
     for tier in SearchBoard.tiers { board.fail(tier) }
     #expect(board.isPhoneOnly && board.finds == [ana])
+}
+
+@Test func searchInksTheWordsHeMeantAndNeverBlinksWhileHeTypesOn() {
+    var board = asked("leese")
+    #expect(board.ink == ["leese"])
+    board.receive(
+        reply(.fast, [hit(.matter, "m", "The lease"), hit(.matter, "n", "Lease papers")], spelled: "lease"), for: .fast)
+    #expect(board.ink == ["leese", "lease"])
+    // One letter more: the rows stay up until Life says what the new words are.
+    board.ask("leese p", local: [], isOutOfReach: false)
+    #expect(board.finds.map(\.id) == ["m", "n"])
+    board.receive(reply(.memory, [], spelled: "lease p"), for: .memory)
+    #expect(board.finds.map(\.id) == ["n"])
+    // Other words: nothing of the old ones.
+    board.ask("dinner", local: [], isOutOfReach: false)
+    #expect(board.finds.isEmpty && board.ink == ["dinner"])
+}
+
+@MainActor @Test func searchLooksThroughThisPhoneForTheWordsHeMeant() async throws {
+    var waits = SearchStore.Waits()
+    waits.letter = .zero
+    let store = SearchStore(waits: waits)
+    let lea = SearchFind(id: "s2", kind: .settings, title: "Leese", opens: .setting("s2"))
+    let held: SearchStore.Held = { $0 == "lease" ? [ana, setting] : [lea] }
+    store.search("leese", held: held, isOutOfReach: false) { _, tier in reply(tier, [], spelled: "lease") }
+    while store.board.words != "leese" || !store.board.isSettled { try await Task.sleep(for: .milliseconds(5)) }
+    // A setting is spelled as he typed it, so only people are looked for as he meant.
+    #expect(Set(store.board.finds.map(\.id)) == ["s2", "person:ana"])
+}
+
+@MainActor @Test func searchNeverPutsWhatHeMeantBeforeATurnThatSaysWhatHeTyped() async throws {
+    var waits = SearchStore.Waits()
+    waits.letter = .zero
+    for isTyped in [true, false] {
+        let store = SearchStore(waits: waits)
+        let old = SearchFind(id: "old", kind: .askedLife, title: "The lease", opens: .turn(entry: 9, local: nil))
+        let held: SearchStore.Held = { $0 == "lease" ? [old] : [] }
+        var fast: CheckedContinuation<PhoneSearchReply, any Error>?
+        store.search("leese", held: held, isOutOfReach: false) { _, tier in
+            guard tier == .fast else { return reply(tier, [], spelled: "lease") }
+            return try await withCheckedThrowingContinuation { fast = $0 }
+        }
+        try await until { fast != nil && store.board.pending == [.fast] }
+        // The computer may still hold a turn just as he typed it.
+        #expect(store.board.finds.isEmpty)
+        fast?.resume(
+            returning: reply(.fast, isTyped ? [hit(.lifeTurn, "t", "Call Mr Leese")] : [], spelled: "lease"))
+        try await until { store.board.isSettled }
+        #expect(store.board.finds.map(\.title) == [isTyped ? "Call Mr Leese" : "The lease"])
+    }
+}
+
+@Test func searchDropsARowUpFromTheLastLetterOnceItsKindHasOneAsHeTyped() {
+    func turn(_ id: Int, _ title: String) -> PhoneSearchReply {
+        let hit = PhoneSearchHit(id: "thread:\(id)", kind: .lifeTurn, title: title, snippet: "", at: "", turnId: id)
+        return reply(.fast, [hit], spelled: "apartment")
+    }
+    for isLate in [false, true] {
+        var board = asked("apartmantx")
+        board.receive(turn(1, "The apartment"), for: .fast)
+        board.ask("apartmant", local: [], isOutOfReach: false)
+        if isLate { board.fail(.fast) }
+        board.receive(reply(.memory, [], spelled: "apartment"), for: .memory)
+        #expect(board.finds.map(\.title) == ["The apartment"])
+        board.receive(turn(2, "Apartmant, spelled so"), for: .fast)
+        #expect(board.finds.map(\.title) == ["Apartmant, spelled so"])
+    }
 }
 
 @Test func searchReadsAnUnknownKindAsNothing() {

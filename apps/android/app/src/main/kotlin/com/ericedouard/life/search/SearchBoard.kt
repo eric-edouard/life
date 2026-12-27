@@ -20,6 +20,8 @@ internal data class Find(
 ) {
     val id = entry?.let { "turn $it" } ?: group ?: ref
 
+    fun holds(tokens: List<String>) = GlobalSearch.matches("$title $detail", tokens)
+
     fun nearbyScreen(other: Find) = title == other.title && at != null && other.at != null &&
         abs(at.epochSecond - other.at.epochSecond) <= 600
 }
@@ -58,7 +60,17 @@ internal data class SearchBoard(
     private val held: List<Find> = emptyList(),
     private val local: List<Find> = emptyList(),
     val directory: Directory = Directory.Here,
+    /** His words as Life's memory spells them, when it holds none typed so ("leese" is "lease"). */
+    val spelled: List<String> = emptyList(),
+    /** Rows up from the last letter that hold only the words as they were spelled then: the next answer says if they stay. */
+    private val isCarrying: Boolean = false,
+    /** Those rows: each gives way once its kind has one as he typed it. */
+    private val carried: Set<String> = emptySet(),
+    /** What this phone holds of the words as spelled. */
+    private val meant: List<Find> = emptyList(),
 ) {
+    /** What a row draws in full ink. */
+    val ink get() = tokens + spelled
     val isSettled get() = pending.isEmpty() && directory != Directory.Awaited
     val isWhole get() = isSettled && failed.isEmpty() && notices.isEmpty() && directory == Directory.Here
     val isPhoneOnly get() = failed == tiers
@@ -70,29 +82,57 @@ internal data class SearchBoard(
         if (tokens.isEmpty()) return SearchBoard(words)
         val up = sections.map { it.kind } + Kind.People
         val (now, later) = local.partition { away || it.kind in up }
+        // One letter more or less of a misspelt word: its rows wait for the next answer, never blinking out under his typing.
+        val same = if (!away && (words.startsWith(this.words) || this.words.startsWith(words))) spelled else emptyList()
         val kept = if (away) emptyList() else finds.filter {
-            it.kind != Kind.People && it.kind != Kind.Settings && GlobalSearch.matches("${it.title} ${it.detail}", tokens)
+            it.holds(same) && local.none { typed -> typed.kind == it.kind } || it.kind != Kind.People && it.kind != Kind.Settings && it.holds(tokens)
         }
         return SearchBoard(words, tokens, pending = if (away) emptySet() else tiers,
-            failed = if (away) tiers else emptySet(), held = later, local = local, directory = directory).add(now + kept)
+            failed = if (away) tiers else emptySet(), held = later, local = local, directory = directory,
+            spelled = same, isCarrying = same.isNotEmpty(),
+            carried = kept.filterNot { it.holds(tokens) }.mapTo(hashSetOf()) { it.id }).add(now + kept)
     }
 
-    fun receive(tier: Tier, reply: PhoneSearchReply): SearchBoard {
+    /** [meant]: what this phone holds of the words as [reply] spells them. */
+    fun receive(tier: Tier, reply: PhoneSearchReply, meant: List<Find> = emptyList()): SearchBoard {
         if (tier !in pending && tier !in failed) return this
-        return copy(pending = pending - tier, failed = failed - tier, notices = (notices + reply.notices.orEmpty()).distinct())
-            .add(reply.hits.mapNotNull { it.find(tokens) }, tier == Tier.FAST)
+        val said = GlobalSearch.tokens(reply.spelled.orEmpty())
+        val next = copy(pending = pending - tier, failed = failed - tier, notices = (notices + reply.notices.orEmpty()).distinct(),
+            spelled = if (isCarrying || said.isNotEmpty()) said else spelled,
+            meant = meant.ifEmpty { this.meant }).run { dropCarried(reply.hits.mapNotNull { it.find(ink) }) }
+        val found = reply.hits.mapNotNull { it.find(next.ink) }
+        return next.add(found + next.meantNow(found), tier == Tier.FAST)
     }
+
+    /**
+     * People and settings are this phone's alone. Of Life's answers the computer knows more: those as spelled wait for its
+     * first read, and show only when neither holds one as typed.
+     */
+    private fun meantNow(found: List<Find> = emptyList()) = besideTyped(meant).filter { find ->
+        find.kind == Kind.People || find.kind == Kind.Settings ||
+            Tier.FAST !in pending && sections.none { it.kind == find.kind } && found.none { it.kind == find.kind }
+    }
+
+    private fun dropCarried(found: List<Find>): SearchBoard {
+        val typed = found.filter { it.holds(tokens) }.mapTo(hashSetOf()) { it.kind }
+        val kept = finds.filter { it.id !in carried || it.holds(spelled) && it.kind !in typed }
+        return if (kept.size == finds.size) copy(isCarrying = false)
+        else copy(isCarrying = false, sections = emptyList()).add(kept)
+    }
+
+    /** What this phone holds of the words as spelled, in the kinds where it holds none as typed. */
+    private fun besideTyped(finds: List<Find>) = finds.filter { find -> local.none { it.kind == find.kind } }
 
     fun fail(tier: Tier): SearchBoard {
         if (tier !in pending) return this
         val next = copy(pending = pending - tier, failed = failed + tier)
         if (next.isPhoneOnly) return next.copy(sections = emptyList(), held = emptyList()).add(local)
-        return if (tier == Tier.FAST) next.showHeld() else next
+        return if (tier == Tier.FAST) next.add(next.meantNow(), true) else next
     }
 
     /** A directory or settings read can finish after the computer. Append without moving earlier rows. */
-    fun addLocal(finds: List<Find>, directory: Directory = this.directory): SearchBoard =
-        copy(local = finds, directory = directory).add(finds)
+    fun addLocal(finds: List<Find>, directory: Directory = this.directory, meant: List<Find> = emptyList()): SearchBoard =
+        copy(local = finds, directory = directory, meant = meant.ifEmpty { this.meant }).run { add(finds + meantNow(finds)) }
 
     /** The directory gave no answer: that is said, never "Nothing found". */
     fun missDirectory() = if (directory == Directory.Awaited) copy(directory = Directory.Missing) else this

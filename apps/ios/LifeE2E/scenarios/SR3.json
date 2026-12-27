@@ -1,0 +1,38 @@
+{
+  "name": "Search: a misspelt word finds what he meant, on his computer and on this phone",
+  "origins": {
+    "a": "ABC234",
+    "b": "XYZ789"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "wire/life/read_life_conversation.json",
+        "read_chat_list": "wire/life/read_chat_list_merged.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page.json",
+        "read_people_and_organizations": "e2e/search_people.json",
+        "read_settings": "wire/life/read_settings.json",
+        "search_chat_messages": "wire/life/search_chat_messages.json",
+        "search_phone": "wire/life/search_phone.json",
+        "fetch": "e2e/recording_fetch.txt",
+        "read_matters": "wire/life/read_matters_project.json",
+        "read_matter": "wire/life/read_matter.json"
+      },
+      "searches": {
+        "fast": "e2e/search_phone_fast_misspelt.json",
+        "memory": "e2e/search_phone_memory.json",
+        "meaning": "e2e/search_phone_meaning.json",
+        "deep": "e2e/search_phone_deep.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "slow": {
+    "search_chat_messages": 0.4,
+    "search_phone:memory": 0.4,
+    "search_phone:meaning": 0.8,
+    "search_phone:deep": 1.5
+  },
+  "text": "Dinner is on Friday at 8."
+}

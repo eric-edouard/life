@@ -78,6 +78,17 @@ import XCTest
         shot("project")
     }
 
+    /// Someone this phone knows is found once his computer says what the word is: no one is spelled "leese".
+    internal func testAMisspeltWordFindsWhatHeMeant() {
+        launch("SR3")
+        openSearch(typing: "leese")
+        appears(text("Renew the flat’s lease"), "the matter, under the word he meant")
+        appears(text("Hugo Marchetti"), "someone this phone knows, under it too")
+        app.keyboards.buttons["search"].firstMatch.tap()
+        vanishes(app.keyboards.firstMatch, "the keyboard, once he searches")
+        shot("misspelt")
+    }
+
     internal func testWhatHeOpenedLastIsThereUntilCleared() {
         launch("SR1")
         openSearch(typing: "hugo")

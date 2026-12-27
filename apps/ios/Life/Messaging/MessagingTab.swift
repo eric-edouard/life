@@ -23,7 +23,6 @@ struct MessagingTab: View {
     @FocusState private var isSearchFocused: Bool
 
     var body: some View {
-        let isRootTop = door.isTopLayer(nil, in: .messaging)
         PageRouter(path: Bindable(door).messagingPath) {
             ZStack(alignment: .bottom) {
                 ChatListScreen(list: messaging.list, searchQuery: searchQuery, messageSearch: messageSearch)
@@ -33,7 +32,6 @@ struct MessagingTab: View {
                 BottomTabBlurOverlay(layer: AppTab.messaging.rawValue)
             }
             .toastsUnderHeader()
-            .environment(\.isTopLayer, isRootTop)
             // Always in place: the title and the pills rest at the same height on every visit. Omit the bar view
             // completely when no filter shows so a zero-height bar never cancels the native top `.soft` blur.
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
@@ -53,8 +51,8 @@ struct MessagingTab: View {
                 .padding(.top, Metrics.Spacing.l)
             }
             .preference(key: ChatInteraction.self, value: isSearchFocused ? .typing : .idle)
-            .onChange(of: isRootTop) { _, top in
-                if !top { isSearchFocused = false }
+            .tabRoot(.messaging) { isTop in
+                if !isTop { isSearchFocused = false }
             }
             // "Search your chats" on the Search tab.
             .onChange(of: door.chatSearchWords, initial: true) { _, words in
