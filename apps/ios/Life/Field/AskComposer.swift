@@ -143,7 +143,6 @@ struct AskComposer<Plus: View>: View {
                                 ? Composer.accessibilityLineRange
                                 : Composer.inlineLineRange)
                     )
-                    .fixedSize(horizontal: false, vertical: true)
                     .opacity(hidesTextField || arrivingWords != nil ? 0.001 : 1)
                     .accessibilityHidden(hidesTextField || arrivingWords != nil)
                     // Never set `.allowsHitTesting(false)` on `TextField`: in UIKit, `isUserInteractionEnabled = false`
@@ -472,8 +471,10 @@ private struct ComposerLayout: Layout, Animatable {
         let width = proposal.width ?? 320
         let t = min(max(stackProgress, 0), 1)
         let (lead, keys) = (subviews[0].sizeThatFits(.unspecified), subviews[2].sizeThatFits(.unspecified))
-        let words = subviews[1].sizeThatFits(.init(width: wordsWidth(width, lead: lead, keys: keys, t: t), height: nil))
         let foot = max(lead.height, keys.height, subviews[3].sizeThatFits(.unspecified).height)
+        let words = words(
+            subviews[1], width: wordsWidth(width, lead: lead, keys: keys, t: t), within: proposal.height, foot: foot * t
+        ).size
         let inlineHeight = max(words.height, foot)
         let stackedHeight = words.height + foot
         return CGSize(width: width, height: inlineHeight + (stackedHeight - inlineHeight) * t)
@@ -482,9 +483,10 @@ private struct ComposerLayout: Layout, Animatable {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let t = min(max(stackProgress, 0), 1)
         let (lead, keys) = (subviews[0].sizeThatFits(.unspecified), subviews[2].sizeThatFits(.unspecified))
-        let wordsProposal = ProposedViewSize(width: wordsWidth(bounds.width, lead: lead, keys: keys, t: t), height: nil)
-        let wordsSize = subviews[1].sizeThatFits(wordsProposal)
         let foot = max(lead.height, keys.height)
+        let (wordsProposal, wordsSize) = words(
+            subviews[1], width: wordsWidth(bounds.width, lead: lead, keys: keys, t: t), within: proposal.height,
+            foot: foot * t)
         let middle = bounds.maxY - foot / 2
         subviews[0].place(at: CGPoint(x: bounds.minX, y: middle), anchor: .leading, proposal: .unspecified)
         subviews[2].place(at: CGPoint(x: bounds.maxX, y: middle), anchor: .trailing, proposal: .unspecified)
@@ -499,6 +501,18 @@ private struct ComposerLayout: Layout, Animatable {
         let stackedY = bounds.minY + (wordsSize.height + Metrics.Spacing.m) / 2
         let wordsY = bounds.midY * (1 - liftT) + stackedY * liftT
         subviews[1].place(at: CGPoint(x: wordsX, y: wordsY), anchor: .leading, proposal: wordsProposal)
+    }
+
+    /// The words at their whole height, or in the room left over the keys when the bar is offered less: there they
+    /// scroll, never over what stands above them.
+    private func words(
+        _ words: LayoutSubview, width: CGFloat, within height: CGFloat?, foot: CGFloat
+    ) -> (proposal: ProposedViewSize, size: CGSize) {
+        let whole = ProposedViewSize(width: width, height: nil)
+        let size = words.sizeThatFits(whole)
+        guard let height, height.isFinite, size.height > height - foot else { return (whole, size) }
+        let less = ProposedViewSize(width: width, height: max(0, height - foot))
+        return (less, words.sizeThatFits(less))
     }
 
     private func wordsWidth(_ width: CGFloat, lead: CGSize, keys: CGSize, t: CGFloat) -> CGFloat {

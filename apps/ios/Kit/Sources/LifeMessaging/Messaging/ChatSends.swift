@@ -155,14 +155,23 @@ public final class ChatSends {
     private let now: @Sendable () -> Date
     private let newest: @MainActor (ChatRef) -> MessageRef?
     private var landedByCard: [String: Int] = [:]
+    /// The Sends still rising from the field. Their message can come first: swapped in then, the bubble would jump.
+    private var rising: Set<UUID> = []
+    private let rise: @Sendable () async -> Void
+    /// The rise of a bubble from the field (`Motion.turn`), all but its last unseen settling.
+    private static let riseTime = Duration.milliseconds(650)
+    /// A Send reached its place: the page can show the messages it held back (`standsIn(for:)`).
+    @ObservationIgnored var rose: @MainActor () -> Void = {}
     private var shownTexts: [MessageRef: String] = [:]
     @ObservationIgnored public var giveBack: @MainActor ([ReturnedSend]) -> Void = { _ in }
 
     init(
         now: @escaping @Sendable () -> Date, newest: @escaping @MainActor (ChatRef) -> MessageRef?,
         taps: DraftTaps = .shared,
+        rise: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: riseTime) },
         answerSend: @escaping AnswerSend
     ) {
+        self.rise = rise
         (self.now, self.newest, self.answerSend) = (now, newest, answerSend)
         self.taps = taps
     }
@@ -303,6 +312,14 @@ public final class ChatSends {
         if let message = card.editedMessage { await edit(message, card); return }
         outgoing.append(Outgoing(id: id, card: card, phase: .held))
         launched += 1
+        rising.insert(id)
+        Task { [weak self, rise] in
+            await rise()
+            guard let self else { return }
+            rising.remove(id)
+            dropShown()
+            rose()
+        }
         guard !isGoing else { return }
         await go(id)
     }
@@ -431,14 +448,39 @@ public final class ChatSends {
         dropShown()
     }
     /// How many of `ref`'s messages the page shows: its first ones, which no longer stand in at the foot.
-    public func landed(_ ref: String?) -> Int { ref.flatMap { landedByCard[$0] } ?? 0 }
+    public func landed(_ ref: String?) -> Int { isRising(ref) ? 0 : arrived(ref) }
+    /// How many of `ref`'s messages came, drawn or still held back by its rise: each one went.
+    public func arrived(_ ref: String?) -> Int { ref.flatMap { landedByCard[$0] } ?? 0 }
+    /// Whether the bubble rising from the field is this message, not drawn a second time.
+    func standsIn(for message: ChatMessage) -> Bool { isRising(message.sentByCard) }
+    private func isRising(_ ref: String?) -> Bool {
+        guard let ref, !rising.isEmpty else { return false }
+        return outgoing.contains { one in
+            guard one.ref == ref, rising.contains(one.id) else { return false }
+            if case .ended = one.phase { return false }
+            return true
+        }
+    }
+    /// The Sends drawn at the foot: not one whose every message shows while Life still confirms it.
+    public var standing: [Outgoing] {
+        outgoing.filter { $0.phase != .going || landed($0.ref) < $0.card.words.count }
+    }
     public func shown(texts: [MessageRef: String]) {
         shownTexts = texts
         dropShown()
     }
 
     private func dropShown() {
-        outgoing.removeAll { $0.phase == .sent && landed($0.ref) >= $0.card.words.count }
+        // `landed` reads `outgoing`: never from inside its own removal. One Life could not confirm went once all shows.
+        outgoing = outgoing.filter { one in
+            let went =
+                switch one.phase {
+                case .sent: true
+                case .ended(let failure): DraftDelivery(.failed(failure, steps: [])) == .mayHaveGone
+                case .held, .going: false
+                }
+            return !went || landed(one.ref) < one.card.words.count
+        }
         edits = edits.filter { !($0.value.isSent && shownTexts[$0.key] == $0.value.words) }
         activeDrafts = activeDrafts.filter { landed($0.value.activeRef) < $0.value.words.count }
     }
@@ -499,6 +541,8 @@ public final class ChatSends {
                         ActionFailure(reason: "It wasn’t confirmed", retry: .no, mayHaveHappened: true)
                     }
                 outgoing[at].phase = .ended(failure)
+                dropShown()
+                rose()
                 stopHolding()
             }
         }

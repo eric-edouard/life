@@ -219,7 +219,7 @@ struct ChatPage: View {
         let today = calendar.startOfDay(for: now)
         // What he is sending stands under it and says its own.
         let last = page.shown.last?.message.id
-        let newest = messaging.sends(presentation.target).outgoing.isEmpty ? last : nil
+        let newest = messaging.sends(presentation.target).standing.isEmpty ? last : nil
         // The newest message under a date line of its own, his too: the line opens its room, never all at once.
         let dated = last.flatMap { pauses.contains($0) || days.last?.items.first?.id == $0 ? $0 : nil }
         return ScrollView {

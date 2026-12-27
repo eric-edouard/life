@@ -24,15 +24,15 @@ struct ChatPageSends: View {
         let slots = self.slots(reply)
         VStack(spacing: Metrics.Spacing.zero) {
             // Its last message landed: it leaves at once, never fading over the message that replaced it.
-            ForEach(sends.outgoing) { one in
-                let joins: Bool = one.id != sends.outgoing.first?.id || continuesRun(one.card.draft.channel)
+            ForEach(sends.standing) { one in
+                let joins: Bool = one.id != sends.standing.first?.id || continuesRun(one.card.draft.channel)
                 outgoing(one, joins: joins)
                     .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
                     .appears(Self.launchThenGone, reduced: Self.fadeThenGone)
             }
             ForEach(slots) { slot in
                 let joins: Bool =
-                    slot.active != nil && slot.id == slots.first?.id && sends.outgoing.isEmpty
+                    slot.active != nil && slot.id == slots.first?.id && sends.standing.isEmpty
                     && continuesRun(slot.active?.draft.draft?.channel)
                 draftCard(slot, joins: joins, reply: reply)
                     .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
@@ -135,7 +135,7 @@ struct ChatPageSends: View {
                 ? words.count
                 : Self.confirmedCount(of: life.state(of: .answer(ref: one.ref ?? "")), total: words.count)
             bubbles(
-                words, look: look, pending: words.indices.map { $0 >= confirmed },
+                words, look: look, pending: words.indices.map { $0 >= max(confirmed, sends.arrived(one.ref)) },
                 landed: sends.landed(one.ref), joins: joins)
         case .ended(let failure):
             ended(one, words: words, look: look, failure: failure)
@@ -173,8 +173,10 @@ struct ChatPageSends: View {
     ) -> some View {
         let delivery = DraftDelivery(.failed(failure, steps: []))
         let went: Int = if case .partlySent(let sent, _) = delivery { sent } else { 0 }
+        // Those the page shows are not drawn twice; the one that says what went wrong always stays.
+        let first = min(sends.landed(one.ref), delivery == .mayHaveGone ? words.count - 1 : went)
         VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
-            ForEach(words.indices, id: \.self) { i in
+            ForEach(max(first, 0)..<words.count, id: \.self) { i in
                 if i < went {
                     TextBubble(
                         text: words[i], look: look, isMine: true, isFirstOfRun: i == 0,
