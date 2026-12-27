@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 
 import type { Embedder } from "@life/server/src/core/embedder";
@@ -395,6 +395,36 @@ test("with the embedder down, every word typed still finds a passage, in any ord
   const hits = await find(app, { query: "departs ferry" });
   expect(hits.map((h) => h.text)).toEqual([
     "the ferry to the island departs early tomorrow",
+  ]);
+});
+
+test("voice-search-words-in-time: a busy embedder leaves the words time to answer inside Life's 5 s", async () => {
+  const { app, search } = setup();
+  conversation(app, ["the ferry to the island departs early tomorrow"]);
+  await search.index();
+  // The embedder it runs with, whose answer never comes.
+  const timeout = spyOn(AbortSignal, "timeout").mockReturnValue(
+    AbortSignal.abort()
+  );
+  try {
+    const hits = await searchFor(env.db).query({ limit: 5, text: "ferry" });
+    expect(hits.map((h) => h.text)).toEqual([
+      "the ferry to the island departs early tomorrow",
+    ]);
+    expect(timeout.mock.calls).toEqual([[2500]]);
+  } finally {
+    timeout.mockRestore();
+  }
+});
+
+test("two characters are enough to search", async () => {
+  const { app, search } = setup();
+  conversation(app, ["on se retrouve à Aix"]);
+  conversation(app, ["我们明天去北京"]);
+  await search.index();
+  const hits = await find(app, { query: "北京" });
+  expect(hits.filter((h) => h.exact).map((h) => h.text)).toEqual([
+    "我们明天去北京",
   ]);
 });
 
