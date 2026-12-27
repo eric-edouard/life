@@ -115,10 +115,10 @@ public final class TabbedPages<Page: TabbedPage> {
         selectedTab == .life && modals.isEmpty && (lifePath.last?.what.isFieldPage ?? true)
     }
 
-    /// Whether `page` (nil: the tab's root) is the layer on top: its tab is selected, it is the last of its tab's path,
-    /// and no modal is shown.
-    public func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool {
-        selectedTab == tab && modals.isEmpty && pages(in: tab).last?.id == page
+    /// The last page and, when it stands beside that page, the root (nil). A modal covers both.
+    public func isTopLayer(_ page: UUID?, in tab: AppTab, besideRoot: Bool = false) -> Bool {
+        guard selectedTab == tab, modals.isEmpty else { return false }
+        return (page == nil && besideRoot) || pages(in: tab).last?.id == page
     }
 
     /// Whether nothing covers the Settings page `path`, for a page that is itself the top layer (`isTopLayer`): no modal,
