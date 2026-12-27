@@ -191,7 +191,7 @@ export interface AskTurn {
     run: Run,
     ctx: { ref?: string; signal: AbortSignal; turn: number }
   ) => Promise<{ end: RunEnd; isEndedSettled: boolean }>;
-  entry: number;
+  entry?: number;
   mode: "ask";
   /** Called once his words reached the session (the run launched, not cancelled meanwhile). */
   onDispatched: () => void;

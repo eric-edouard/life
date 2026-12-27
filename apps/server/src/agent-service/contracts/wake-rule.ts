@@ -12,6 +12,7 @@ import {
   COMPACTION,
   filtersOf,
   handedCountOf,
+  HOST_UPDATED_CAUSE,
   lastTurns,
   MAIN_ASK,
   SPENDING_STOP,
@@ -288,8 +289,13 @@ export const WAKE_CAUSES = [
 ] as const;
 export type WakeCause = (typeof WAKE_CAUSES)[number];
 
-/** Every `turn.cause` the store holds: a wake's, his ask of the main session, and the spend-only turns. */
-export const TURN_CAUSES = [...WAKE_CAUSES, MAIN_ASK, COMPACTION] as const;
+/** Every `turn.cause` the store holds: a wake's, his ask of the main session, post-update summaries, and the spend-only turns. */
+export const TURN_CAUSES = [
+  ...WAKE_CAUSES,
+  MAIN_ASK,
+  HOST_UPDATED_CAUSE,
+  COMPACTION,
+] as const;
 export type TurnCause = (typeof TURN_CAUSES)[number];
 
 /** A queued event as an agent reads it: its name and its facts. */

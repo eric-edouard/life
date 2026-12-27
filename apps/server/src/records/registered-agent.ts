@@ -195,9 +195,9 @@ export type QuietLine = z.infer<typeof QuietLine>;
 /** Whether an agent in `role` takes no subject but its own (no move to it, no re-point): any standing one. */
 export const hasFixedSubject = (role: AgentRole | null) => role !== null;
 
-/** Whether an agent in `role` is woken only by his words (the main session): never by the clock, so it holds no wait. */
+/** Whether an agent in `role` is never woken by the clock (the main session or the one-shot post-update turn), so it holds no wait. */
 export const isWokenOnlyByHisWords = (role: AgentRole | null) =>
-  role === "main";
+  role === "main" || role === "host_update";
 
 /** Who opened an assignment: he did (`owner`: his word, his Start), or the agent service did itself (`agent_service`, automatic assignment). */
 export type OpenedBy = "owner" | "agent_service";

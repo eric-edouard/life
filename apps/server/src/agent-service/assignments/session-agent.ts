@@ -41,9 +41,9 @@ import { rulesOf } from "./agent-packet";
 import { REMINDER_PROMPT } from "./reminder-packet";
 import { readWorkerBrief } from "./role-agents";
 
-/** Whose standing-instructions reading a session gets: the main session's, else an agent's. Pure. */
+/** Whose standing-instructions reading a session gets: the main session's (and post-update summary), else an agent's. Pure. */
 const standingStepOf = (role: AgentRole | null): "agent" | "main" =>
-  role === "main" ? "main" : "agent";
+  role === "main" || role === "host_update" ? "main" : "agent";
 
 // Single session-agent builder for every agent service runtime call (`wakeDue`, `tryRemind`, `main-session`):
 // resolves standing rules (`rulesOf`, including `main`) in one place.
@@ -225,7 +225,9 @@ export function sessionAgentFor(
     rules:
       a.role === "reminders"
         ? briefText(REMINDER_PROMPT)
-        : rulesOf(profile, isOwnLife()),
+        : a.role === "host_update"
+          ? a.brief
+          : rulesOf(profile, isOwnLife()),
     title: sessionTitleOf(
       a,
       a.role ? undefined : readAssignmentMatterTitle(db, start.assignmentId)

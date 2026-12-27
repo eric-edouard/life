@@ -24,6 +24,7 @@ import {
 } from "./agent-turns/recover-agent-turns";
 import { readMainBrief } from "./assignments/agent-packet";
 import { standUp } from "./assignments/role-agents";
+import { checkAndTriggerHostUpdated } from "./main-session/host-updated-turn";
 import { postLiveActivities } from "./main-session/live-activities";
 import { applyThreadDeletions } from "./main-session/main-questions";
 import {
@@ -325,6 +326,13 @@ export const TICK_PHASES: readonly TickPhase[] = [
   },
   // After his asks are in: what he just asked about needs no telling.
   { after: ["reminders"], isAutomatic: true, name: "tell_now", run: tellNow },
+  {
+    after: ["stand_up", "thread_deletions"],
+    name: "host_updated",
+    run: (agentService): void => {
+      checkAndTriggerHostUpdated(agentService);
+    },
+  },
   // Not waited for: a slow push never holds the tick.
   {
     after: ["spoken_asks", "thread_deletions"],

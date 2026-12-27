@@ -124,6 +124,9 @@ export interface EventRow {
 /** A main session turn's cause: his words through Ask Life. */
 export const MAIN_ASK = "main_ask";
 
+/** A post-update read-only turn's cause: a verified Life host update (`host_updated:<from>><to>`). */
+export const HOST_UPDATED_CAUSE = "host_updated";
+
 /** The turns that answer his own words (his ask of the main session, his question to a worker through it): the spending stop never stops them nor counts them. */
 export const HIS_ASK_CAUSES = [MAIN_ASK, MAIN_QUESTION];
 

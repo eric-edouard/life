@@ -151,13 +151,17 @@ export const readAssignmentPower = async (
     | undefined,
   events: readonly Pick<SelectedEvent, "name" | "payload">[] = []
 ): Promise<AgentPower> => {
-  // Judged reminder and peer-ask turns always stay `reads`, whoever opened them or whether the peer is in `truth/`.
+  // Judged reminder, peer-ask, and post-update (`host_update`) turns always stay `reads`.
+  const agentRole =
+    s !== null && s !== undefined && typeof s.agent_id === "string"
+      ? agentOf(db, s.agent_id)?.role
+      : undefined;
   if (
     s === null ||
     s === undefined ||
     typeof s.reminder_id === "string" ||
-    (typeof s.agent_id === "string" &&
-      agentOf(db, s.agent_id)?.role === "peers")
+    agentRole === "peers" ||
+    agentRole === "host_update"
   ) {
     return "reads";
   }

@@ -362,9 +362,9 @@ function apply(
 ): { error: string } | { id: string } {
   const { db } = agentService;
   const id = c.agent ?? "";
-  // Reserved internal agents (`reminders`, `peers`) are never steered by `change_registered_agent`.
+  // Reserved internal agents (`reminders`, `peers`, `host_update`) are never steered by `change_registered_agent`.
   const role = agentOf(db, id)?.role;
-  if (role === "reminders" || role === "peers") {
+  if (role === "reminders" || role === "peers" || role === "host_update") {
     return { error: `no registered agent ${id}` };
   }
   const refusal = (allowed: string[]) =>

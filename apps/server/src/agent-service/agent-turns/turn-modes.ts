@@ -1,4 +1,7 @@
-import { MAIN_ASK } from "../../agent-service-reads/agent-service-read";
+import {
+  HOST_UPDATED_CAUSE,
+  MAIN_ASK,
+} from "../../agent-service-reads/agent-service-read";
 import type { TurnOutcome } from "../../records/registered-agent";
 
 // What each mode of turn does at settle and at recovery, read by its stored cause: a new mode adds one row here and
@@ -7,6 +10,7 @@ import type { TurnOutcome } from "../../records/registered-agent";
 const WAKE_RULE: TurnRule = { isEndedByCaller: false };
 
 const RULES: Record<string, TurnRule> = {
+  [HOST_UPDATED_CAUSE]: { endsAs: "replied", isEndedByCaller: true },
   [MAIN_ASK]: { endsAs: "replied", isEndedByCaller: true },
 };
 

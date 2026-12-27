@@ -51,7 +51,7 @@ const agent = (brief = "Test brief: a made-up bakery's order"): string => {
 };
 
 /** The one agent of a standing role (`one_agent_per_role`), made once. */
-const ofRole = (role: "main" | "peers" | "reminders") => {
+const ofRole = (role: "host_update" | "main" | "peers" | "reminders") => {
   const held = agentInRole(service.db, role)?.id;
   if (held !== undefined && held !== "") {
     return held;
@@ -369,7 +369,7 @@ test("each role's agent tool server lists its own tools alone, within its descri
   }
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
   try {
-    for (const narrow of ["reminders", "peers"] as const) {
+    for (const narrow of ["reminders", "peers", "host_update"] as const) {
       const readNames = new Set(
         (await readsListOf(ofRole(narrow), "reads")).map((t) => t.name)
       );

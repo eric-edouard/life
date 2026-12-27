@@ -255,8 +255,12 @@ const ENUMS: Record<string, readonly string[]> = {
     todo: true,
   }),
   ProjectStatus: Project.shape.status.options,
-  // Reserved agents (`reminders`, `peers`) stay internal (`agentsNow`).
-  "RegisteredAgent.Role": AgentRole.exclude(["peers", "reminders"]).options,
+  // Reserved agents (`reminders`, `peers`, `host_update`) stay internal (`agentsNow`).
+  "RegisteredAgent.Role": AgentRole.exclude([
+    "host_update",
+    "peers",
+    "reminders",
+  ]).options,
   "RegisteredAgent.RuntimeSwitch.Phase": valuesOf<AgentSwitchPhase>({
     done: true,
     failed: true,

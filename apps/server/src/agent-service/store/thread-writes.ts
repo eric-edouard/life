@@ -326,6 +326,27 @@ export const insertHostUpdateNoticeEntry = (
     [e.key, e.at, e.answer]
   ).changes > 0;
 
+/** Whether a `thread_entry` with `ask_key = key` already exists (used for `host_updated:<from>><to>` idempotency). */
+export const hasHostUpdatedEntry = (db: Database, key: string): boolean =>
+  db
+    .query<{ id: number }, [string]>(
+      "select id from thread_entry where ask_key = ? limit 1"
+    )
+    .get(key) !== null;
+
+/** Inserts one main-thread message for a completed computer update (`host_updated:<from>><to>`): once per transition. */
+export function insertHostUpdatedEntry(
+  db: Database,
+  e: { answer: string; at: string; key: string; refs?: readonly string[] }
+): number | null {
+  const r = runWrite(
+    db,
+    "insert or ignore into thread_entry (ask_key, asked_at, answer, refs, answered_at, kind) values (?1, ?2, ?3, ?4, ?2, 'host_updated')",
+    [e.key, e.at, e.answer, JSON.stringify(e.refs ?? [])]
+  );
+  return r.changes > 0 ? Number(r.lastInsertRowid) : null;
+}
+
 /** Links `thread_entry` `entryId` to running turn `turnId`. */
 export const linkThreadEntryTurn = (
   db: Database,
