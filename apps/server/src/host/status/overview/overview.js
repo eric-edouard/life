@@ -317,7 +317,7 @@ function drawPanel() {
         },
         satellite: sat,
         work,
-      })
+      }).filter((x) => x !== false)
     );
     return;
   }

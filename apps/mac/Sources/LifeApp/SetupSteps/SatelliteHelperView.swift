@@ -178,12 +178,12 @@ struct SatelliteHelperView: View {
                         .buttonStyle(CreamButton())
                         .disabled(busy != nil)
                     } else {
-                        QuietChip(words: busy ?? "Pause") {
+                        Chip(words: busy ?? "Pause") {
                             Task { await setPaused(true) }
                         }
                         .disabled(busy != nil)
                     }
-                    QuietChip(words: "Disconnect") {
+                    Chip(words: "Disconnect") {
                         showDisconnectAlert = true
                     }
                     .disabled(busy != nil)
@@ -242,18 +242,20 @@ struct SatelliteHelperView: View {
             }
             Spacer()
             if isOn, let url = URL(string: settingsURL) {
-                QuietChip(words: "Access") {
+                Chip(words: "Settings", small: true) {
                     NSWorkspace.shared.open(url)
                 }
             }
             Toggle(
-                title,
+                "",
                 isOn: Binding(
                     get: { isOn },
                     set: { next in Task { await toggleCollector(target, enabled: next) } }
                 )
             )
             .labelsHidden()
+            .fixedSize()
+            .accessibilityLabel(title)
             .toggleStyle(LifeSwitchStyle())
             .disabled(busy != nil)
         }
