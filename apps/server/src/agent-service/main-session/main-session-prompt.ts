@@ -552,8 +552,10 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
  */
 export const steeredOf = (db: AgentService["db"], ask: Ask, entry: number) => {
   const { text, told } = messageOf(db, ask, entry);
+  const open = openItemsDigestOf(db, "restated");
   return {
-    text: `${briefText("main-session-steer.v3")}\nEntry: ${entry}\n${openItemsDigestOf(db).text}${text}`,
+    open: open.holds,
+    text: `${briefText("main-session-steer.v3")}\nEntry: ${entry}\n${open.text}${text}`,
     told,
   };
 };

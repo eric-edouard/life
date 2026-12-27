@@ -9,7 +9,12 @@ import { setSettings } from "../../core/settings";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
-import { flush, reply, setup } from "../test-support/test-agent-service";
+import {
+  flush,
+  reply,
+  seeding,
+  setup,
+} from "../test-support/test-agent-service";
 import { askLife, stopMainSession, storedAnswerOf } from "./main-session";
 import {
   hisWordsEntryOf,
@@ -67,6 +72,49 @@ test("an ask while one runs goes into its turn (steered, his words of it now the
   expect(steered).toMatchObject({ kind: "reply", text: "" });
   expect(steered).not.toHaveProperty("reaction");
   expect(t.fake.said).toHaveLength(1);
+});
+
+test("a steer says when no question is open any more, and one open again after it is told on the next ask", async () => {
+  const { db } = t.agentService;
+  const add = (words: string, answer: string, key: string | null) =>
+    seeding(db).run(
+      "insert into thread_entry (asked_at, words, answer, ask_key) values ('2026-12-24T08:00:00.000Z', ?, ?, ?)",
+      [words, answer, key]
+    );
+  add(
+    "Plan Saturday",
+    'Train or car?\n\n```life:question\n{"answers":["Train","Car"]}\n```\n',
+    null
+  );
+  const first = askLife(
+    t.agentService,
+    { words: "Book the plumber" },
+    () => undefined
+  );
+  await flush();
+  const { message = "", ref = "" } = t.fake.said[0] ?? {};
+  expect(message).toContain("Train or car?");
+  const tap = "00000000-0000-4000-8000-000000000001";
+  add("Train", "", tap);
+  const second = askLife(
+    t.agentService,
+    { words: "Tuesday, not Monday" },
+    () => undefined
+  );
+  await flush();
+  expect(t.fake.steered[0]?.text).toContain(
+    "No question of yours is still open in his thread."
+  );
+  t.fake.hear(ref, { kind: "words", text: "Booked." });
+  t.fake.exit(ref);
+  await Promise.all([first, second]);
+  seeding(db).run("delete from thread_entry where ask_key = ?", [tap]);
+  const third = askLife(t.agentService, { words: "Thanks" }, () => undefined);
+  await flush();
+  expect(t.fake.said[1]?.message).toContain("Train or car?");
+  t.fake.hear(ref, { kind: "words", text: "Any time." });
+  t.fake.exit(ref);
+  await third;
 });
 
 test("every ask while a turn opens or runs steers it: one sent while it opens, a spoken one, a third in line; spoken words never set his phone", async () => {

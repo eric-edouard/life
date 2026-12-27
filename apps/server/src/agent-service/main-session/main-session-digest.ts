@@ -191,25 +191,34 @@ const Told = z.object({
   situation: ToldSituation.optional(),
 });
 
-/** What session `session` was last told, or undefined when nothing readable says so: the next digest is then whole. */
-const toldTo = (session: string | null) => {
+type Told = z.infer<typeof Told>;
+type OpenHolds = NonNullable<Told["open"]>;
+
+/** The record of session `session`, or undefined when nothing readable says what it was told. */
+const readTold = (session: string | null) => {
   try {
     const told = Told.parse(
       JSON.parse(readFileSync(AGENT_SERVICE_MAIN_TOLD, "utf8"))
     );
-    return told.ref === session
-      ? {
-          ...told,
-          lines: told.lines && new Map(told.lines),
-          open: told.open && {
-            questions: new Map(told.open.questions),
-            reminders: new Map(told.open.reminders),
-          },
-        }
-      : undefined;
+    return told.ref === session ? told : undefined;
   } catch {
     return undefined;
   }
+};
+
+/** What session `session` was last told; without a record the next digest is whole. */
+const toldTo = (session: string | null) => {
+  const told = readTold(session);
+  return (
+    told && {
+      ...told,
+      lines: told.lines && new Map(told.lines),
+      open: told.open && {
+        questions: new Map(told.open.questions),
+        reminders: new Map(told.open.reminders),
+      },
+    }
+  );
 };
 
 const logUnkept = (error: unknown) =>
@@ -225,6 +234,27 @@ const forgetTold = () => {
     rmSync(AGENT_SERVICE_MAIN_TOLD, { force: true });
   } catch (error) {
     logUnkept(error);
+  }
+};
+
+/** Never throws. An older record left behind would claim what the session was not told: none makes the next digest whole. */
+const keepTold = (told: Told) => {
+  try {
+    writePrivate(AGENT_SERVICE_MAIN_TOLD, JSON.stringify(told));
+  } catch (error) {
+    forgetTold();
+    logUnkept(error);
+  }
+};
+
+/**
+ * A steer told session `session` his reminders and Life's questions as `open`; undefined when it may not have reached it:
+ * the next digest then gives them whole. A record already gone (a compaction) stays gone. Never throws.
+ */
+export const openItemsTold = (session: string, open?: OpenHolds) => {
+  const told = readTold(session);
+  if (told) {
+    keepTold({ ...told, open });
   }
 };
 
@@ -290,20 +320,13 @@ export async function mainSessionDigest(
       const [begun] = await Promise.allSettled([run.begun]);
       if (begun.status === "fulfilled" && !isForgotten) {
         const lines = digest?.holds ?? before?.lines;
-        const told: z.infer<typeof Told> = {
+        keepTold({
           chats: latest?.seen ?? before?.chats,
           lines: lines && [...lines],
           open: open.holds,
           ref: run.ref,
           situation: page ? page.holds : before?.situation,
-        };
-        try {
-          writePrivate(AGENT_SERVICE_MAIN_TOLD, JSON.stringify(told));
-        } catch (error) {
-          // An older record would claim what this session was not told: none makes the next digest whole.
-          forgetTold();
-          logUnkept(error);
-        }
+        });
       }
       const [ended] = await Promise.allSettled([run.ended]);
       if (ended.status === "fulfilled" && ended.value.usedBackup === true) {

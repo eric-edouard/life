@@ -79,7 +79,11 @@ import {
   unlinkThreadEntryTurn,
 } from "../store/thread-writes";
 import { postLiveActivities, trackLiveActivity } from "./live-activities";
-import { mainSessionDigest, warmRunningMatters } from "./main-session-digest";
+import {
+  mainSessionDigest,
+  openItemsTold,
+  warmRunningMatters,
+} from "./main-session-digest";
 import { carriedOf, freshenSession } from "./main-session-fresh";
 import { hearAnswer, recordMainTurnSpan } from "./main-session-lines";
 import type { Ask } from "./main-session-prompt";
@@ -451,6 +455,7 @@ const steerOf =
       state.followUps.delete(nextEntry);
       return;
     }
+    openItemsTold(ref, followUp.isUnsure ? undefined : steered.open);
     followUp.isUndecided = false;
     const { settled } = state;
     if (settled) {

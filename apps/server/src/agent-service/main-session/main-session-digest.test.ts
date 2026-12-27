@@ -27,6 +27,7 @@ import {
   digestLineOf,
   digestOf,
   mainSessionDigest,
+  openItemsTold,
 } from "./main-session-digest";
 
 // What the main session is told of his situation and the running matters, and when it counts as told. Made-up matters.
@@ -239,6 +240,22 @@ it("tells his reminders and open questions once, then what changed and what is g
   const whole = await told("s1", []);
   expect(whole).toContain("Walk or swim?");
   expect(whole).not.toContain("Train or car?");
+});
+
+it("a steer's lists count as told; one that may not have arrived is told whole again, and a compaction's record stays gone", async () => {
+  const { db } = t.agentService;
+  seeding(db).run(
+    `insert into thread_entry (asked_at, words, answer) values ('2026-12-24T08:00:00.000Z', 'Plan Saturday', 'Train or car?\n\n\`\`\`life:question\n{"answers":["Train","Car"]}\n\`\`\`\n')`
+  );
+  expect(await told(null, [])).toContain("Train or car?");
+  openItemsTold("s1", { questions: [], reminders: [] });
+  expect(await told("s1", [])).toContain("Train or car?");
+  expect(await told("s1", [])).toBe("");
+  openItemsTold("s1", undefined);
+  expect(await told("s1", [])).toContain("Your questions still open");
+  await told("s1", [], { isCompacted: true });
+  openItemsTold("s1", { questions: [], reminders: [] });
+  expect(existsSync(AGENT_SERVICE_MAIN_TOLD)).toBe(false);
 });
 
 it("a read never told waits like a first one, while one told before is not waited for", async () => {
