@@ -19,7 +19,7 @@ import XCTest
         step(1)  // Life has sent it.
         rowSays(Self.settled)
         vanishes(last, "the draft, once its row says it went")
-        XCTAssertTrue(text("Sent to Lena").exists)
+        XCTAssertTrue(text("Reply to Lena about Sunday").exists)
         XCTAssertEqual(sends().count, 1)
     }
 

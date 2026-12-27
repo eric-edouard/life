@@ -28,9 +28,6 @@ extension View {
         font(.ownerMessage)
             .foregroundStyle(Palette.fg)
             .frame(minHeight: Metrics.Chat.rowFace)
-            // Always the words' and keys' whole height: a minimum height alone takes any smaller offer, and the bottom bar
-            // makes one, so long words rose over the photo above them and the keys fell out of the glass.
-            .fixedSize(horizontal: false, vertical: true)
             .padding(.leading, hasLeadingKey ? Metrics.Spacing.s : Metrics.Spacing.l)
             .padding(.trailing, Metrics.Spacing.s)
     }
