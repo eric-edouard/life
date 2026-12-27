@@ -248,60 +248,55 @@ internal fun HostUpdateThreadRow(app: App, target: String) {
     val updates = app.hostUpdates
     val brand = Brand.current
     val status = updates.status
-    val isSettled = status?.current == target ||
-        (status?.phase == Phase.Updated && (status.target == null || status.target == target))
-    val isDismissed = status?.target == target && (updates.isPuttingOff || status.isDeferred)
-    if (isDismissed) return
-
     val openUpdates = { app.pages.open(SettingsPathPage(SettingsPath.Updates)) }
-    val isRunningForTarget = updates.isUnderWay &&
-        (updates.expectedVersion == target || status?.target == target || status?.target == null)
-    val isReadyToStart = updates.canAccept && status?.target == target
 
-    if (isSettled) {
-        BasicText("✓ Updated to Life $target", Modifier.padding(vertical = 4.dp), style = small(brand.ok))
-        return
-    }
-    if (isRunningForTarget) {
-        val line = when {
-            updates.isSilentTenMinutes -> "Your computer hasn’t come back"
-            updates.isSilentThreeMinutes -> "Still updating…"
-            status?.phase == Phase.Downloading -> status.progress?.takeIf { it.unit == HostUpdate.Progress.Measure.Bytes }
-                ?.fraction?.let { "Downloading ${(it * 100).roundToInt()}%" } ?: "Downloading…"
-            status?.phase == Phase.Waiting -> when (status.reason) {
-                "nightly" -> "Waiting, updating your memory first…"
-                "import" -> "Waiting, bringing in older messages…"
-                "voice" -> "Waiting, finishing a recording…"
-                "ownerStep", "recoveryKey" -> "Needs you on your computer"
-                else -> "Waiting to restart…"
+    when (val state = updates.threadRowState(target)) {
+        HostUpdates.ThreadRowState.Hidden -> return
+        HostUpdates.ThreadRowState.Settled -> {
+            BasicText("✓ Updated to Life $target", Modifier.padding(vertical = 4.dp), style = small(brand.ok))
+        }
+        HostUpdates.ThreadRowState.Running -> {
+            val line = when {
+                updates.isSilentTenMinutes -> "Your computer hasn’t come back"
+                updates.isSilentThreeMinutes -> "Still updating…"
+                status?.phase == Phase.Downloading -> status.progress?.takeIf { it.unit == HostUpdate.Progress.Measure.Bytes }
+                    ?.fraction?.let { "Downloading ${(it * 100).roundToInt()}%" } ?: "Downloading…"
+                status?.phase == Phase.Waiting -> when (status.reason) {
+                    "nightly" -> "Waiting, updating your memory first…"
+                    "import" -> "Waiting, bringing in older messages…"
+                    "voice" -> "Waiting, finishing a recording…"
+                    "ownerStep", "recoveryKey" -> "Needs you on your computer"
+                    else -> "Waiting to restart…"
+                }
+                status?.phase == Phase.Installing -> "Restarting your computer…"
+                status?.phase == Phase.Checking -> "Checking your data…"
+                else -> "Updating your computer…"
             }
-            status?.phase == Phase.Installing -> "Restarting your computer…"
-            status?.phase == Phase.Checking -> "Checking your data…"
-            else -> "Updating your computer…"
+            Column(
+                Modifier.fillMaxWidth().clickable(onClickLabel = "Open Updates", onClick = openUpdates).padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                BasicText("Updating to Life $target", style = heading(brand.ink))
+                BasicText(line, style = small(brand.muted))
+            }
         }
-        Column(
-            Modifier.fillMaxWidth().clickable(onClickLabel = "Open Updates", onClick = openUpdates).padding(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            BasicText("Updating to Life $target", style = heading(brand.ink))
-            BasicText(line, style = small(brand.muted))
-        }
-        return
-    }
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        BasicText("Life $target is ready", style = heading(brand.ink))
-        BasicText("Life restarts for a few minutes while your computer updates.", style = small(brand.muted))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (isReadyToStart && status != null) {
-                Pill("Update", primary = true) {
-                    app.store.scope.launch { updates.choose(Action.Update, status) }
+        is HostUpdates.ThreadRowState.Ready -> {
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                BasicText("Life $target is ready", style = heading(brand.ink))
+                BasicText("Life restarts for a few minutes while your computer updates.", style = small(brand.muted))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (state.canStart && status != null) {
+                        Pill("Update", primary = true) {
+                            app.store.scope.launch { updates.choose(Action.Update, status) }
+                        }
+                    }
+                    BasicText(
+                        "See what’s new\u2060\u200A\u2197",
+                        Modifier.clickable(onClick = openUpdates).padding(vertical = 8.dp),
+                        style = small(brand.ai),
+                    )
                 }
             }
-            BasicText(
-                "See what’s new\u2060\u200A\u2197",
-                Modifier.clickable(onClick = openUpdates).padding(vertical = 8.dp),
-                style = small(brand.ai),
-            )
         }
     }
 }

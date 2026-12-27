@@ -63,9 +63,7 @@ private struct ConnectionToast: ViewModifier {
 
     /// Hide the updating capsule while the Updates page itself is open on screen.
     private var isViewingUpdatesPage: Bool {
-        if door?.settingsPath.last?.page == .updates { return true }
-        if case .settingsPage(.updates) = door?.path.last?.what { return true }
-        return false
+        door?.isHostUpdatesInFront == true
     }
 
     private var isUpdateCompletedShown: Bool {

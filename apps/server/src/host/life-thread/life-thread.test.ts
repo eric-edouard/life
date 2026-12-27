@@ -1317,7 +1317,7 @@ it("agent-page-skips-no-entry: a cut among older cards stays above the oldest en
 
 it("host-update-wire-field: exposes hostUpdate target on host_update entries while keeping markdown fallback", async () => {
   db.run("delete from thread_entry");
-  const now = new Date(clock()).toISOString();
+  const now = new Date(clock().getTime() - 1000).toISOString();
   db.run(
     "insert into thread_entry (ask_key, asked_at, words, answered_at, answer, refs, acts, reactions) values (?, ?, null, ?, ?, '[]', '[]', '[]')",
     [

@@ -134,6 +134,26 @@ class HostUpdates(
     /** Silent for 10+ minutes (600s) during an active update. */
     val isSilentTenMinutes: Boolean get() = isUnderWay && silentFor?.let { it >= GIVEN_UP_MILLIS } == true
 
+    /** Render state for an in-chat `host_update:<target>` row, kept identical to iPhone's `HostUpdates.ThreadRowState`. */
+    sealed interface ThreadRowState {
+        data object Hidden : ThreadRowState
+        data object Settled : ThreadRowState
+        data object Running : ThreadRowState
+        data class Ready(val canStart: Boolean) : ThreadRowState
+    }
+
+    fun threadRowState(target: String): ThreadRowState {
+        if (status?.current == target) return ThreadRowState.Settled
+        if (isUnderWay && (expectedVersion == target || status?.target == target)) return ThreadRowState.Running
+        if (hasAnswered) {
+            val current = status
+            val isOffer = current?.target == target && !isPuttingOff && !current.isDeferred &&
+                (current.phase == Phase.Available || current.phase == Phase.Desktop)
+            return if (isOffer) ThreadRowState.Ready(canStart = canAccept) else ThreadRowState.Hidden
+        }
+        return ThreadRowState.Ready(canStart = canAccept && status?.target == target)
+    }
+
     val expectedVersion: String? get() = attempt?.version
     val hasFailed: Boolean get() = !isUnderWay && !isPuttingOff && status?.hasFailed == true
 

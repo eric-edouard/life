@@ -190,12 +190,12 @@ final class IncidentNotifier: NSObject {
     /// completes, or is dismissed.
     func withdrawHostUpdateNotifications() {
         let center = self.center
-        Task.detached(priority: .utility) {
+        Task {
             let delivered = await center.deliveredNotifications()
             let ids = delivered.compactMap { note -> String? in
                 let info = note.request.content.userInfo
                 if (info["kind"] as? String) == "hostUpdate.available" { return note.request.identifier }
-                if case .hostUpdate = NotificationRoute.parse(userInfo: info) { return note.request.identifier }
+                if case .hostUpdate = NotificationRoute(userInfo: info) { return note.request.identifier }
                 return nil
             }
             guard !ids.isEmpty else { return }

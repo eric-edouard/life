@@ -66,6 +66,8 @@ public final class HostUpdates {
     public private(set) var completedCapsuleVersion: String?
     /// Whether the phone has received at least one reply (or outage) since pairing.
     public private(set) var hasLoaded = false
+    /// For how long the computer has not answered (seconds), updated on each silent refresh tick; nil while it answers.
+    public private(set) var silentFor: TimeInterval?
     private var lostSince: Date?
     private var later: (offer: String, until: Date)?
     public private(set) var lastContactAt: Date?
@@ -97,6 +99,7 @@ public final class HostUpdates {
         status = nil
         notice = nil
         lostSince = nil
+        silentFor = nil
         lastContactAt = nil
         later = nil
         sending = false
@@ -166,16 +169,22 @@ public final class HostUpdates {
     public var handoffOpenedAt: Date? { handoff?.openedAt }
     public var handoffExpectedBuild: String? { handoff?.expectedBuild }
 
+    private func silenceElapsed(at now: Date?) -> TimeInterval? {
+        guard let lostSince else { return nil }
+        if let now { return max(0, now.timeIntervalSince(lostSince)) }
+        return silentFor ?? max(0, Date().timeIntervalSince(lostSince))
+    }
+
     /// Shared app-wide signal: true while a computer update is actively running and has not crossed the 10-minute
     /// silence timeout (persisted across phone relaunch via `attempt`).
-    public func isUpdatingComputer(at now: Date = Date()) -> Bool {
+    public func isUpdatingComputer(at now: Date? = nil) -> Bool {
         guard isInProgress else { return false }
-        if let lostSince, now.timeIntervalSince(lostSince) >= 600 { return false }
+        if let elapsed = silenceElapsed(at: now), elapsed >= 600 { return false }
         return true
     }
 
     /// Convenience property for SwiftUI views observing the shared updating state.
-    public var isUpdatingComputer: Bool { isUpdatingComputer(at: Date()) }
+    public var isUpdatingComputer: Bool { isUpdatingComputer(at: nil) }
 
     /// When the running update began (or when contact dropped), for the "since HH:MM" capsule.
     public var updatingSince: Date? {
@@ -198,16 +207,35 @@ public final class HostUpdates {
     }
 
     /// Silent for at least 3 minutes (180s) but under 10 minutes (600s) during an active update.
-    public func isSilentThreeMinutes(at now: Date = Date()) -> Bool {
-        guard isInProgress, let lostSince else { return false }
-        let elapsed = now.timeIntervalSince(lostSince)
+    public func isSilentThreeMinutes(at now: Date? = nil) -> Bool {
+        guard isInProgress, let elapsed = silenceElapsed(at: now) else { return false }
         return elapsed >= 180 && elapsed < 600
     }
 
     /// Silent for 10+ minutes (600s) during an active update.
-    public func isSilentTenMinutes(at now: Date = Date()) -> Bool {
-        guard isInProgress, let lostSince else { return false }
-        return now.timeIntervalSince(lostSince) >= 600
+    public func isSilentTenMinutes(at now: Date? = nil) -> Bool {
+        guard isInProgress, let elapsed = silenceElapsed(at: now) else { return false }
+        return elapsed >= 600
+    }
+
+    /// Render state for an in-chat `host_update:<target>` row, kept identical to Android's `HostUpdates.threadRowState`.
+    public enum ThreadRowState: Sendable, Equatable {
+        case hidden
+        case settled
+        case running
+        case ready(canStart: Bool)
+    }
+
+    public func threadRowState(for target: String) -> ThreadRowState {
+        if status?.current == target { return .settled }
+        if isInProgress, expected == target || status?.target == target { return .running }
+        if hasLoaded, status != nil || lostSince == nil {
+            guard status?.target == target, !isPuttingOff, status?.deferred != true,
+                status?.phase == .available || status?.phase == .desktop
+            else { return .hidden }
+            return .ready(canStart: canChoose)
+        }
+        return .ready(canStart: canChoose && status?.target == target)
     }
 
     /// Clears the one-shot "Life is updated" capsule flag once shown.
@@ -417,6 +445,7 @@ public final class HostUpdates {
             hasLoaded = true
             lastContactAt = now
             lostSince = nil
+            silentFor = nil
             notice = nil
             showSuccess = fresh.phase == .updated && attempt?.version == fresh.current
             if showSuccess {
@@ -487,12 +516,14 @@ public final class HostUpdates {
             lastContactAt = now
             status = nil
             lostSince = nil
+            silentFor = nil
             notice = nil
             if case .unavailable = reply { notice = "Check for updates in Life on your computer." }
         default:
             hasLoaded = true
             if lostSince == nil { lostSince = now }
-            let elapsed = now.timeIntervalSince(lostSince ?? now)
+            let elapsed = max(0, now.timeIntervalSince(lostSince ?? now))
+            silentFor = elapsed
             if elapsed < 15 {
                 notice = "Restarting Life…"
                 return 5
@@ -623,6 +654,7 @@ public final class HostUpdates {
             notice = "This update is no longer available. Checking again…"
         default:
             lostSince = Date()
+            silentFor = 0
             notice = "Waiting for Life to reconnect…"
         }
     }

@@ -770,11 +770,11 @@ struct SettingsUpdateCard: View {
             {
                 HStack(spacing: Metrics.Spacing.s) {
                     ActionPill(title: "Update") {
-                        Task { await updates.choose(.update, status: status, for: paired, exchange: exchange) }
+                        choose(.update, status: status, paired: paired, exchange: exchange)
                     }
                     if status.deferred != true {
                         ActionPill(title: UICopy.later, isFilled: false) {
-                            Task { await updates.choose(.later, status: status, for: paired, exchange: exchange) }
+                            choose(.later, status: status, paired: paired, exchange: exchange)
                         }
                     }
                 }
@@ -787,6 +787,12 @@ struct SettingsUpdateCard: View {
         .padding(Metrics.Spacing.l)
         .background(Palette.tile, in: .rect(cornerRadius: Metrics.Settings.tileRadius))
     }
+
+    private func choose(
+        _ action: HostUpdate.Action, status: HostUpdate, paired: PairedLife, exchange: @escaping HostUpdates.Exchange
+    ) {
+        Task { await updates.choose(action, status: status, for: paired, exchange: exchange) }
+    }
 }
 
 /// Variant B in-chat update row bound to live `HostUpdates` state (26 Dec 2026 pick).
@@ -796,26 +802,8 @@ struct HostUpdateThreadRow: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
 
-    private var isSettled: Bool {
-        if updates.status?.current == target { return true }
-        if updates.status?.phase == .updated && (updates.status?.target == nil || updates.status?.target == target) {
-            return true
-        }
-        return false
-    }
-
-    private var isDismissed: Bool {
-        guard updates.status?.target == target else { return false }
-        return updates.isPuttingOff || updates.status?.deferred == true
-    }
-
-    private var isRunningForTarget: Bool {
-        guard updates.isInProgress else { return false }
-        return updates.expected == target || updates.status?.target == target || updates.status?.target == nil
-    }
-
-    private var isReadyToStart: Bool {
-        updates.canChoose && updates.status?.target == target
+    private var rowState: HostUpdates.ThreadRowState {
+        updates.threadRowState(for: target)
     }
 
     private var runningLine: String {
@@ -842,9 +830,10 @@ struct HostUpdateThreadRow: View {
     }
 
     var body: some View {
-        if isDismissed {
+        switch rowState {
+        case .hidden:
             EmptyView()
-        } else if isSettled {
+        case .settled:
             HStack(spacing: Metrics.Spacing.s) {
                 Glyph(.tick, size: 16).foregroundStyle(Palette.ok)
                 Text("Updated to Life \(target)")
@@ -852,7 +841,7 @@ struct HostUpdateThreadRow: View {
                     .foregroundStyle(Palette.muted)
             }
             .padding(.vertical, Metrics.Spacing.xs)
-        } else if isRunningForTarget {
+        case .running:
             Button {
                 door.openSettings(.updates, zoom: .system)
             } label: {
@@ -872,7 +861,7 @@ struct HostUpdateThreadRow: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-        } else {
+        case .ready(let canStart):
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 Text("Life \(target) is ready")
                     .font(.rowTitle)
@@ -882,11 +871,11 @@ struct HostUpdateThreadRow: View {
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: Metrics.Spacing.m) {
-                    if isReadyToStart, let status = updates.status, let paired = life.pairedLife,
+                    if canStart, let status = updates.status, let paired = life.pairedLife,
                         let exchange = life.hostExchange
                     {
                         ActionPill(title: "Update") {
-                            Task { await updates.choose(.update, status: status, for: paired, exchange: exchange) }
+                            startUpdate(status: status, paired: paired, exchange: exchange)
                         }
                         .disabled(!life.hasPath)
                     }
@@ -902,5 +891,9 @@ struct HostUpdateThreadRow: View {
             }
             .padding(.vertical, Metrics.Spacing.xs)
         }
+    }
+
+    private func startUpdate(status: HostUpdate, paired: PairedLife, exchange: @escaping HostUpdates.Exchange) {
+        Task { await updates.choose(.update, status: status, for: paired, exchange: exchange) }
     }
 }
