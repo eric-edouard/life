@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import {
   HOST_UPDATED_CAUSE,
+  openAssignmentsOf,
   openTurn,
   readCursor,
   runtimeOf,
@@ -45,7 +46,10 @@ import {
   setAgentRuntime,
 } from "../store/agent-session-writes";
 import { oweThreadPush } from "../store/thread-push-queue";
-import { insertHostUpdatedEntry } from "../store/thread-writes";
+import {
+  hasHostUpdatedEntry,
+  insertHostUpdatedEntry,
+} from "../store/thread-writes";
 import { digestOf } from "./main-session-digest";
 import { checkedTextOf } from "./main-session-lines";
 import { durationOf } from "./main-session-prompt";
@@ -127,12 +131,7 @@ export function isHostUpdatedHandled(db: Database, key: string): boolean {
   if (readHandledKeys(db).includes(key)) {
     return true;
   }
-  const existing = db
-    .query<{ id: number }, [string]>(
-      "select id from thread_entry where ask_key = ? limit 1"
-    )
-    .get(key);
-  return existing !== null;
+  return hasHostUpdatedEntry(db, key);
 }
 
 export function readPendingHostUpdatedEvent(
@@ -418,11 +417,7 @@ function closeStaleHostUpdateAssignments(db: Database, agentId: string): void {
   if (openTurn(db, agentId) !== null) {
     return;
   }
-  const rows = db
-    .query<{ id: string }, [string]>(
-      "select id from assignment where agent_id = ? and closed_at is null"
-    )
-    .all(agentId);
+  const rows = openAssignmentsOf(db, agentId);
   if (rows.length === 0) {
     return;
   }
