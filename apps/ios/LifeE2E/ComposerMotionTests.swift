@@ -3,6 +3,56 @@ import XCTest
 @MainActor final class ComposerMotionTests: FlowTest {
     deinit { /* FlowTest tears down the app. */  }
 
+    private var message: XCUIElement {
+        app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == %@ AND label == 'Message'", AID.chatComposer)
+        ).firstMatch
+    }
+
+    private func chatKey(_ label: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", AID.chatComposer, label))
+            .firstMatch
+    }
+
+    private func focusChat() {
+        launch("MSFocus", extraArguments: ["-e2eKeepAnimations", "YES"])
+        tap(AID.messagingTab)
+        tap(AID.chatRow)
+        tapAtRest(message)
+        keyboardComesUp("the chat keyboard")
+    }
+
+    func testMessagingDictationKeepsUnseenWordsForReview() {
+        let final = "Meet me there"
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = final
+        focusChat()
+        tapAtRest(chatKey("Dictate"))
+        appears(chatKey("Stop dictating"), "stop key")
+        Thread.sleep(forTimeInterval: 0.6)  // Same minimum recording as the unsure-words case.
+        tapAtRest(chatKey("Send"))
+        poll("the transcript stays visible for review") { self.message.value as? String == final }
+        XCTAssertFalse(calls().contains { $0["tool"] as? String == "submit_request_for_owner" })
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+    }
+
+    func testMessagingKeepsKeyboardForNextMessage() {
+        focusChat()
+        app.typeText("First")
+        tapAtRest(chatKey("Send"))
+        poll("the typed message was submitted") {
+            self.calls().contains { $0["tool"] as? String == "submit_request_for_owner" }
+        }
+        comesToRest(message)
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        app.typeText("Next")
+        poll("the next message starts in an empty field") { self.message.value as? String == "Next" }
+        dragTheKeyboardAway()
+        vanishes(app.keyboards.firstMatch, "dismissed with words still in the field")
+        comesToRest(message)
+        XCTAssertEqual(message.value as? String, "Next")
+        XCTAssertLessThan(message.frame.midY, chatKey("Dictate").frame.minY)
+    }
+
     internal func testDictationKeepsOneRowWhenEmptyAndAnExistingDraft() {
         let final = "Apple on-device final text."
         launchDictating(final)

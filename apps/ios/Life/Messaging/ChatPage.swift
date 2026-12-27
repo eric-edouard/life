@@ -266,7 +266,9 @@ struct ChatPage: View {
         .scrollPosition($position)
         .onChange(of: messaging.sends(presentation.target).outgoing.map(\.id)) { old, new in
             guard let last = new.last, !old.contains(last) else { return }
-            page.goToFoot()
+            // The bottom anchor already follows the bubble's opening room. A second animated
+            // scroll here competes with it. A send from history still explicitly returns to the foot.
+            if !page.isAtNewest || !isAtFoot { page.goToFoot() }
         }
         .onChange(of: page.footAsks) {
             isHeadedToFoot = !isAtFoot

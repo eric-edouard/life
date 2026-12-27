@@ -40,6 +40,14 @@ final class LifeActivityHost {
     /// The activity that shows, by ActivityKit's id (`Activity` isn't `Sendable`, so each change finds it again off the
     /// main actor), and its content as last written or pushed: ActivityKit's own copy lags.
     private var current: (activity: String, state: LifeActivityState)?
+    /// Activity.request synchronously talks to the system. Keep the latest lead or terminal change
+    /// while a typed ask starts off the main actor, without blocking its bubble or keyboard animation.
+    private final class StartingAsk {
+        var state: LifeActivityState
+        var end: Change?
+        init(_ state: LifeActivityState) { self.state = state }
+    }
+    private var starting: StartingAsk?
     /// When what shows was asked, or taken up here.
     private var since = Date.distantPast
     private var unsent: [(ask: UUID?, hex: String)] = []
@@ -84,24 +92,34 @@ final class LifeActivityHost {
     }
 
     /// The ask or send that shows now.
-    var showing: UUID? { current?.state.id }
+    var showing: UUID? { pendingAsk?.state.id ?? current?.state.id }
+
+    private var pendingAsk: StartingAsk? { starting?.end == nil ? starting : nil }
 
     /// What runs now, started by an earlier run of the app or by his computer included.
     var live: [LifeActivityState] {
-        Activity<LifeActivityAttributes>.activities.filter { $0.activityState == .active }.map(\.content.state)
+        let active = Activity<LifeActivityAttributes>.activities.filter { $0.activityState == .active }.map(
+            \.content.state)
+        guard let pendingAsk, !active.contains(where: { $0.id == pendingAsk.state.id }) else { return active }
+        return active + [pendingAsk.state]
     }
 
     /// Shows `lead` for `id`, over anything else, or takes the one his computer already pushed for it. `alert` lights the
     /// screen and sounds once.
     func start(_ id: UUID, _ lead: LifeActivityState.Lead, alert: AlertConfiguration? = nil) -> Start {
-        endAll(except: id)
-        if let pushed = Activity<LifeActivityAttributes>.activities.first(where: {
-            $0.content.state.id == id && Self.isLive($0.activityState)
-        }) {
+        if let pendingAsk, pendingAsk.state.id == id { return .adopted(pendingAsk.state) }
+        if let pushed = endAll(except: id) {
             if current?.activity != pushed.id { take(pushed.id, pushed.content.state, asked: .now) }
             return .adopted(current?.state ?? pushed.content.state)
         }
         let state = LifeActivityState(id: id, lead: lead)
+        if case .asked = lead, alert == nil {
+            let ask = StartingAsk(state)
+            starting = ask
+            since = .now
+            Task { await startAsk(ask, initial: state) }
+            return .started
+        }
         do {
             let started = try Activity.request(
                 attributes: LifeActivityAttributes(), content: content(state), pushType: .token)
@@ -115,8 +133,43 @@ final class LifeActivityHost {
         }
     }
 
+    private func startAsk(_ ask: StartingAsk, initial: LifeActivityState) async {
+        guard starting === ask else { return }
+        do {
+            let activity = try await Self.requestAsk(content(initial))
+            // A newer ask or a push may have taken its place while ActivityKit was busy.
+            guard starting === ask else {
+                endNow(activity)
+                return
+            }
+            starting = nil
+            if let end = ask.end {
+                changes.yield(Job(change: end, id: activity))
+                return
+            }
+            current = (activity, initial)
+            note("started", initial)
+            if ask.state != initial { update(initial.id, ask.state.lead) }
+        } catch {
+            appEvent("life_activity", ["outcome": "refused", "error": "\(error)"])
+            guard starting === ask else { return }
+            starting = nil
+            tell(.gone(initial.id, .ended))
+        }
+    }
+
+    @concurrent nonisolated private static func requestAsk(
+        _ initial: ActivityContent<LifeActivityState>
+    ) async throws -> String {
+        try Activity.request(attributes: LifeActivityAttributes(), content: initial, pushType: .token).id
+    }
+
     /// Changes only what leads the activity of `id`, if that is what shows.
     func update(_ id: UUID, _ lead: LifeActivityState.Lead) {
+        if let pendingAsk, pendingAsk.state.id == id {
+            pendingAsk.state.lead = lead
+            return
+        }
         guard let (activity, shown) = current, shown.id == id else { return }
         var state = shown
         state.lead = lead
@@ -128,23 +181,39 @@ final class LifeActivityHost {
     /// Ends the activity of `id`, if that is what shows: with this last state (nil: as it is) kept `stays` on the Lock
     /// Screen (nil: gone now).
     func end(_ id: UUID, _ lead: LifeActivityState.Lead?, stays: TimeInterval?) {
+        let dismissal: ActivityUIDismissalPolicy = stays.map { .after(Date.now.addingTimeInterval($0)) } ?? .immediate
+        if let ask = pendingAsk, ask.state.id == id {
+            ask.end = .end(lead.map { content(LifeActivityState(id: id, lead: $0)) }, dismissal)
+            return
+        }
         guard let (activity, shown) = current, shown.id == id else { return }
         current = nil
         let last = lead.map { LifeActivityState(id: id, at: shown.at, lead: $0) }
-        let dismissal: ActivityUIDismissalPolicy = stays.map { .after(Date.now.addingTimeInterval($0)) } ?? .immediate
         changes.yield(Job(change: .end(last.map(content), dismissal), id: activity))
         note("ended", last ?? shown)
     }
 
     /// Puts away every activity but the one of `id` (nil: every one), those iOS still shows after their end included.
-    func endAll(except id: UUID?) {
+    /// Return the live match from the same ActivityKit snapshot so a send needs only one lookup.
+    @discardableResult
+    func endAll(except id: UUID?) -> Activity<LifeActivityAttributes>? {
+        if let ask = starting, ask.state.id != id {
+            starting = nil
+            if ask.end == nil { tell(.gone(ask.state.id, .replaced)) }
+        }
         if let shown = current?.state, shown.id != id {
             current = nil
             tell(.gone(shown.id, .replaced))
         }
-        for running in Activity<LifeActivityAttributes>.activities where running.content.state.id != id {
-            endNow(running.id)
+        var kept: Activity<LifeActivityAttributes>?
+        for running in Activity<LifeActivityAttributes>.activities {
+            if running.content.state.id != id {
+                endNow(running.id)
+            } else if kept == nil, Self.isLive(running.activityState) {
+                kept = running
+            }
         }
+        return kept
     }
 
     // MARK: What iOS says
@@ -153,6 +222,9 @@ final class LifeActivityHost {
     /// shows, unless it is a second one for the same ask or Apple brought it after he asked something newer: that one goes.
     private func appeared(_ activity: String, state: LifeActivityState, isLive: Bool) {
         guard isLive, activity != current?.activity else { return }
+        // The local request can reach activityUpdates before its id returns. Only a computer
+        // push carries a timestamp and can supersede an in-flight local start.
+        if case .asked = state.lead, state.at == nil { return }
         if state.id == current?.state.id {
             endNow(activity)
             appEvent("life_activity", ["outcome": "duplicate_ended", "state": Self.name(state)])
@@ -160,7 +232,7 @@ final class LifeActivityHost {
         }
         var asked = Date.now
         if case .heyLife(let ask) = state.lead, let wake = ask.wakes.last { asked = wake.start }
-        if current != nil, asked < since {
+        if showing != nil, asked < since {
             endNow(activity)
             appEvent("life_activity", ["outcome": "late_ended", "state": Self.name(state)])
             return
@@ -171,6 +243,7 @@ final class LifeActivityHost {
     }
 
     private func take(_ activity: String, _ state: LifeActivityState, asked: Date) {
+        starting = nil
         (current, since) = ((activity, state), asked)
         note("adopted", state)
     }

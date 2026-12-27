@@ -27,17 +27,18 @@ struct CompactTabsSlot: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            if isKept {
-                ScrollEdgePocket(edge: .bottom)
-            }
+        // Interpolate the space itself. Animating just the pocket's frame moves its sibling composer
+        // by the whole tab height before the first frame of keyboard dismissal.
+        OpeningRoom(share: isKept ? 1 : 0) {
+            ScrollEdgePocket(edge: .bottom)
+                .frame(maxWidth: .infinity)
+                .frame(height: height + gap)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: isKept ? height + gap : 0, alignment: .bottom)
+        .clipped()
         .zIndex(-1)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .motion(Motion.standard, value: isKept)
+        .motion(Motion.keyboardRoom, value: isKept)
         .onChange(of: isKept, initial: true) { wasShown = isKept }
     }
 }
@@ -67,56 +68,52 @@ struct BottomTabBlurOverlay: View {
     var body: some View {
         let baseHeight = slotHeight + gap + homeIndicatorRoom
         let blurHeight = baseHeight + (hasComposer ? Metrics.Chat.rowFace + Metrics.Spacing.xl : Metrics.Spacing.xl)
+        // Three stepped pure-Gaussian backdrop bands approximate a true progressive variable-radius blur
+        // (light feather near top edge of composer -> lush ~22pt blur behind composer & tabs) with zero
+        // gray tint over pure black and zero dark veil dulling blue bubbles.
         ZStack(alignment: .bottom) {
-            if isKept {
-                // Three stepped pure-Gaussian backdrop bands approximate a true progressive variable-radius blur
-                // (light feather near top edge of composer -> lush ~22pt blur behind composer & tabs) with zero
-                // gray tint over pure black and zero dark veil dulling blue bubbles.
-                ZStack(alignment: .bottom) {
-                    PureBackdropBlur(radius: 6)
-                        .frame(height: blurHeight)
-                        .mask(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black, location: 0.0),
-                                    .init(color: .black, location: 0.72),
-                                    .init(color: .clear, location: 1.0),
-                                ],
-                                startPoint: .bottom,
-                                endPoint: .top
-                            )
-                        )
-                    PureBackdropBlur(radius: 14)
-                        .frame(height: blurHeight * 0.84)
-                        .mask(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black, location: 0.0),
-                                    .init(color: .black, location: 0.62),
-                                    .init(color: .clear, location: 1.0),
-                                ],
-                                startPoint: .bottom,
-                                endPoint: .top
-                            )
-                        )
-                    PureBackdropBlur(radius: 24)
-                        .frame(height: blurHeight * 0.66)
-                        .mask(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black, location: 0.0),
-                                    .init(color: .black, location: 0.55),
-                                    .init(color: .clear, location: 1.0),
-                                ],
-                                startPoint: .bottom,
-                                endPoint: .top
-                            )
-                        )
-                }
-                .frame(height: blurHeight, alignment: .bottom)
-                .transition(.opacity)
-            }
+            PureBackdropBlur(radius: 6)
+                .frame(height: blurHeight)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0.0),
+                            .init(color: .black, location: 0.72),
+                            .init(color: .clear, location: 1.0),
+                        ],
+                        startPoint: .bottom,
+                        endPoint: .top
+                    )
+                )
+            PureBackdropBlur(radius: 14)
+                .frame(height: blurHeight * 0.84)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0.0),
+                            .init(color: .black, location: 0.62),
+                            .init(color: .clear, location: 1.0),
+                        ],
+                        startPoint: .bottom,
+                        endPoint: .top
+                    )
+                )
+            PureBackdropBlur(radius: 24)
+                .frame(height: blurHeight * 0.66)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0.0),
+                            .init(color: .black, location: 0.55),
+                            .init(color: .clear, location: 1.0),
+                        ],
+                        startPoint: .bottom,
+                        endPoint: .top
+                    )
+                )
         }
+        .frame(height: blurHeight, alignment: .bottom)
+        .opacity(isKept ? 1 : 0)
         .frame(maxWidth: .infinity, alignment: .bottom)
         .ignoresSafeArea(.all, edges: .bottom)
         .ignoresSafeArea(.keyboard)

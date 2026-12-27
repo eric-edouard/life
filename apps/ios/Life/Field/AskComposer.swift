@@ -285,7 +285,7 @@ struct AskComposer<Plus: View>: View {
             }
             .frame(minHeight: Metrics.Chat.rowFace)
         }
-        .motion(Motion.keyboard, value: motionState)
+        .motion(Motion.keyboardRoom, value: motionState)
         .modifier(
             Dictating(
                 run: run, text: $text, listens: false, focused: focused, resetKey: resetKey,

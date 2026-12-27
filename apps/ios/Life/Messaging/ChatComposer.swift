@@ -300,8 +300,13 @@ struct ChatComposer: View {
             draftEdit: draftEdit,
             givenBack: Binding(
                 get: { draftEdit == nil ? slot.rows : [] }, set: { composers[target].rows = $0 }),
-            send: { completed, _ in
-                guard text.wrappedValue == completed else { return }
+            send: { completed, input in
+                // A recording can finish with words he hasn't seen. Keep them for review instead
+                // of losing the transcript or sending a different draft from the one on screen.
+                guard text.wrappedValue == completed else {
+                    if input == .dictated { text.wrappedValue = completed }
+                    return
+                }
                 send()
             }, stop: {},
             cancelDraftEdit: cancelDraftEdit,
@@ -419,8 +424,6 @@ struct ChatComposer: View {
         }
         sentInto = into
         composers[target].clear()
-        isFocused = false
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         Task { await sends.send(card) }
     }
 

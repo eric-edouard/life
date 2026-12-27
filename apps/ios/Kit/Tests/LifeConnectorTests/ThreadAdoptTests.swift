@@ -489,6 +489,11 @@ internal func anEndedAskStaysEndedWhenAnOlderReadLandsAfterIt(_ ended: ThreadEnt
     other.evictFile = { evicted.append($0) }
     other.adopt([settled])
     #expect(other.holdsFile(picture) && other.shownFileIDs == [picture.id])
+    let previous = try #require(other.entries.first)
+    let parts = other.parts(of: previous)
+    other.ask("A follow-up", screen: MainSessionScreen())
+    #expect(other.shownFileIDs == [picture.id])
+    #expect(other.parts(of: previous) == parts)
     let raw = #"{"items":[],"deleted":[{"id":7}]}"#
     other.keep(read: raw, at: Date(), deleted: try ThreadRead.parsed(raw).deleted)
     #expect(evicted == [picture] && !other.holdsFile(picture) && other.shownFileIDs.isEmpty)
