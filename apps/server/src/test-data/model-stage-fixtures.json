@@ -3004,9 +3004,29 @@
     "composition": true,
     "frozen": {
       "main-session-steer.v1.md": "bc88c47af21fd7a6b5bd2fbbd246feb9d597b02e4f588010cec4442e5b842aed",
-      "main-session-steer.v2.md": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b"
+      "main-session-steer.v2.md": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b",
+      "main-session-steer.v3.md": "91618a46752dbb1b340489c5e75e8263ffccf3475bdfcd48eb2f4ebe00ab6232"
     },
     "cases": [
+      {
+        "id": "main-session-steer-lookup-and-change",
+        "input": {
+          "opening": "Show me the page for Rowan.",
+          "steered": "Also make the weekly digest silent.",
+          "scenario": "You found the requested page at life:person:rowan. The digest change has just been saved. Neither answer has been delivered.",
+          "question": "Return JSON {\"followUpEntry\":number,\"followUpAnswer\":string,\"finalAnswer\":string} for the replies to deliver. Use 0 and an empty string if no separate answer."
+        },
+        "checks": [
+          {
+            "path": "followUpEntry",
+            "equals": 2
+          },
+          {
+            "path": "finalAnswer",
+            "includes": "life:person:rowan"
+          }
+        ]
+      },
       {
         "id": "main-session-steer-independent",
         "input": {

@@ -25,7 +25,7 @@ import {
   recordHandedWork,
   runWrite,
 } from "../store/agent-service-writes";
-import { setup } from "../test-support/test-agent-service";
+import { seedOwnerTurn, setup } from "../test-support/test-agent-service";
 import { runAgentTurn } from "./run-agent-turn";
 
 // His agent choices per scope (`agentService.scopes`): a matter's work reaches only the instances its scope allows. A
@@ -186,7 +186,7 @@ test("his ask handed to an agent its matter's scope leaves out is refused in wor
     agentService,
     id,
     "Restock it",
-    undefined,
+    seedOwnerTurn(agentService, "Restock it"),
     undefined,
     "other",
     undefined,

@@ -45,7 +45,7 @@ The runtime adds instructions for skills, pages, image work and delegated tasks 
 
 ## Current assembly and repetitions
 
-At `5d07b25a6c`, main v36 has 2,185 source words and 76 recorded cases. [Steer v3](../prompts/main-session-steer.v3.md) has 73 words and five cases. The earlier table records the pre-change baseline.
+At `5d07b25a6c`, main v36 has 2,185 source words and 76 recorded cases. Steer v3 has 73 words and five cases. The earlier table records the pre-change baseline.
 
 Measured with a disposable directory, synthetic three-letter owner name, no standing instructions, no recipient list, default worker brief and two reader servers. Used `rulesOf` (reminders use `briefText` directly), `readInForce` and `instructionsOf` in dispatch order. Counts split on whitespace. Changing the host argument from macOS to Windows gave identical word counts. This checks rendering only. Paths and account settings vary.
 
