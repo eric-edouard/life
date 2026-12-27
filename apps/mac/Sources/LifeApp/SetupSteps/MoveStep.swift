@@ -89,9 +89,10 @@ struct MoveStep: View {
             }
             Part(at: 5) {
                 VStack(spacing: Brand.Spacing.s) {
-                    CreamButton(words: "Use as helper") {
+                    Button("Use as helper") {
                         setup.openMove(mode: .helper)
                     }
+                    .buttonStyle(CreamButton())
                     .disabled(setup.moveBusy != nil)
                     HStack(spacing: Brand.Spacing.s) {
                         QuietChip(words: setup.moveBusy == .resuming ? "Resuming…" : "Resume on this Mac") {
