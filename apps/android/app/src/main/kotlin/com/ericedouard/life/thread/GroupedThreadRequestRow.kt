@@ -1,6 +1,8 @@
 package com.ericedouard.life.thread
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -31,12 +33,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.AnswerRequest
@@ -49,6 +56,7 @@ import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.cards.CardRowMenu
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
+import com.ericedouard.life.cards.holdsStill
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.copyCardTitle
@@ -63,6 +71,7 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.holdsHeight
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 
@@ -107,6 +116,34 @@ internal fun ThreadRequestVerbPill(
     }
 }
 
+/** Seen, but neither tapped nor read aloud. */
+private fun Modifier.inert(): Modifier = clearAndSetSemantics {}.focusProperties { canFocus = false }.pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+    }
+}
+
+/** Drawn as its open card, not as one row. */
+internal fun RequestThreadItem.isDrawnInline(planned: ThreadRequestVolume.Entry?): Boolean =
+    planned != null && planned.presentation != ThreadRequestPresentation.Row && card != null
+
+/** A request's open card and the row it settles to, wherever requests are listed: the card fades out, then its row fades
+ * in where it stood, the room following in one glide. */
+@Composable
+internal fun <T> RequestSettles(shown: T, isInline: (T) -> Boolean, content: @Composable (T) -> Unit) {
+    val reducedMotion = isReducedMotion
+    AnimatedContent(
+        targetState = shown,
+        contentKey = isInline,
+        transitionSpec = { Motion.replaces(reducedMotion) },
+        label = "requestSettles",
+    ) {
+        // What fades out can no longer be answered.
+        val isLeaving = transition.targetState != EnterExitState.Visible
+        Box(if (isLeaving) Modifier.inert() else Modifier, propagateMinConstraints = true) { content(it) }
+    }
+}
+
 /**
  * Inline or compact expandable thread row for safe drafts and everyday non-draft decisions (`#5466`, `#5489`).
  * Reuses [RequestCard] directly so send checks, proof gates, and confirmation rules stay single-sourced.
@@ -122,6 +159,7 @@ internal fun GroupedThreadRequestRow(
     laterEffect: String?,
     onDismiss: (() -> Unit)?,
     isSoloOpen: Boolean = false,
+    isSentOnRecord: Boolean = false,
 ) {
     val card = ask.card ?: return
     val context = LocalContext.current
@@ -167,6 +205,8 @@ internal fun GroupedThreadRequestRow(
     }
 
     val verb = ThreadRequestPresentation.verb(ask, presentation)
+    val states by app.store.answers.states.collectAsStateWithLifecycle()
+    val isHeld = holdsStill(states[ask.ref], app.store.answers.answerGiven(ask.ref), card)
     val reducedMotion = isReducedMotion
     val expandProgress by animateFloatAsState(
         targetValue = if (isExpanded) 1f else 0f,
@@ -247,7 +287,8 @@ internal fun GroupedThreadRequestRow(
                 shrinkVertically(Motion.finiteSpec(Motion.standardSpec(), reducedMotion)),
         ) {
             val inCard = if (showsCompactHeader) Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp) else Modifier
-            Column(inCard.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Hide leaves while his answer runs, its room does not.
+            Column(inCard.fillMaxWidth().holdsHeight(isHeld), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (requiresExpandGate) {
                 Column(
                     if (showsCompactHeader) Modifier.fillMaxWidth()
@@ -297,6 +338,7 @@ internal fun GroupedThreadRequestRow(
                     onLocalActivityChanged = { active -> hasLocalState = active },
                     showHeader = !showsCompactHeader,
                     framed = !showsCompactHeader,
+                    isSentOnRecord = isSentOnRecord,
                 )
                 if (onDismiss != null && !showsCompactHeader && !isBusy) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

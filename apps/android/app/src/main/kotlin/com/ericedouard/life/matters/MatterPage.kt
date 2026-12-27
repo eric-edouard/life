@@ -41,11 +41,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -69,6 +71,7 @@ import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.cardPage
 import com.ericedouard.life.cards.cardToAnswerWithMatter
 import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.cards.holdsStill
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.proposePluginAction
 import com.ericedouard.life.evidence.Evidence
@@ -85,9 +88,11 @@ import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.thread.AskField
 import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.thread.RequestSettles
 import com.ericedouard.life.thread.ThreadRequestPresentation
 import com.ericedouard.life.thread.ThreadRequestRowState
 import com.ericedouard.life.thread.ThreadRequestVolume
+import com.ericedouard.life.thread.isDrawnInline
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DatedRow
 import com.ericedouard.life.ui.Face
@@ -371,57 +376,64 @@ private fun NeedsYouSection(app: App, matter: Matter, zone: java.time.ZoneId) {
         QuietSectionLabel("Needs you")
         for (request in requests) {
             key(request.ref) {
-                val ask = resolvedByRef[request.ref]
-                if (ask != null && ask.isDiscarded(gone)) {
-                    QuietNote("Draft discarded")
-                } else if (ask != null && ask.card != null) {
-                    val entry = volumeByRef[ask.ref]
-                    val presentation = entry?.presentation ?: ThreadRequestPresentation.Row
-                    val plannedMode = entry?.mode ?: ThreadRequestVolume.Mode.Row
-                    val day = requestDeadlineDay(ask.card?.deadline, zone)
-                    if (plannedMode == ThreadRequestVolume.Mode.Row) {
-                        MatterLinkRequestRow(
-                            app = app,
-                            ask = ask,
-                            fallbackTitle = request.title ?: request.question ?: "Request",
-                            day = day,
-                            hasDays = hasDays,
-                        )
+                val resolved = resolvedByRef[request.ref]
+                RequestSettles(
+                    Triple(resolved, resolved?.let { volumeByRef[it.ref] }, resolved?.isDiscarded(gone) == true),
+                    isInline = { (it, entry, isDiscarded) ->
+                        !isDiscarded && it?.isDrawnInline(entry) == true && entry?.mode != ThreadRequestVolume.Mode.Row
+                    },
+                ) { (ask, entry, isDiscarded) ->
+                    if (isDiscarded) {
+                        QuietNote("Draft discarded")
+                    } else if (ask != null && ask.card != null) {
+                        val presentation = entry?.presentation ?: ThreadRequestPresentation.Row
+                        val plannedMode = entry?.mode ?: ThreadRequestVolume.Mode.Row
+                        val day = requestDeadlineDay(ask.card?.deadline, zone)
+                        if (plannedMode == ThreadRequestVolume.Mode.Row) {
+                            MatterLinkRequestRow(
+                                app = app,
+                                ask = ask,
+                                fallbackTitle = request.title ?: request.question ?: "Request",
+                                day = day,
+                                hasDays = hasDays,
+                            )
+                        } else {
+                            val isBusy = states[ask.ref]?.isRunning == true || ask.ref in savingRefs
+                            MatterInlineRequestRow(
+                                app = app,
+                                ask = ask,
+                                fallbackTitle = request.title ?: request.question ?: "Request",
+                                presentation = presentation,
+                                plannedMode = plannedMode,
+                                day = day,
+                                hasDays = hasDays,
+                                isBusy = isBusy,
+                                isSentOnRecord = resolved?.closed?.sent != null,
+                            )
+                        }
                     } else {
-                        val isBusy = states[ask.ref]?.isRunning == true || ask.ref in savingRefs
-                        MatterInlineRequestRow(
-                            app = app,
-                            ask = ask,
-                            fallbackTitle = request.title ?: request.question ?: "Request",
-                            presentation = presentation,
-                            plannedMode = plannedMode,
-                            day = day,
-                            hasDays = hasDays,
-                            isBusy = isBusy,
-                        )
-                    }
-                } else {
-                    val title = request.title ?: request.question ?: "Request"
-                    DatedRow(
-                        day = null,
-                        hasDayColumn = hasDays,
-                        emphasizedDay = true,
-                        spokenDescription = title,
-                        trailing = {
-                            Box(Modifier.size(MIN_TOUCH_TARGET_DP.dp), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painterResource(R.drawable.ic_chevron_right),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = brand.muted,
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
-                            .clickable(role = Role.Button) { app.pages.open(app.cardPage(request.ref)) },
-                    ) {
-                        RowWords(title, titleColor = brand.ink)
+                        val title = request.title ?: request.question ?: "Request"
+                        DatedRow(
+                            day = null,
+                            hasDayColumn = hasDays,
+                            emphasizedDay = true,
+                            spokenDescription = title,
+                            trailing = {
+                                Box(Modifier.size(MIN_TOUCH_TARGET_DP.dp), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_chevron_right),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = brand.muted,
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+                                .clickable(role = Role.Button) { app.pages.open(app.cardPage(request.ref)) },
+                        ) {
+                            RowWords(title, titleColor = brand.ink)
+                        }
                     }
                 }
             }
@@ -482,6 +494,7 @@ private fun MatterInlineRequestRow(
     day: RowDay?,
     hasDays: Boolean,
     isBusy: Boolean,
+    isSentOnRecord: Boolean,
 ) {
     val card = ask.card ?: return
     val brand = Brand.current
@@ -492,6 +505,8 @@ private fun MatterInlineRequestRow(
     val isSavingEdit = app.draftEdits.isSavingEdit(card.ref, card.cardVersion)
     val effectiveBusy = isBusy || isSavingEdit
     val hasLocalState = hasCardLocalState || isEditing
+    val states by app.store.answers.states.collectAsStateWithLifecycle()
+    val isHeld = holdsStill(states[ask.ref], app.store.answers.answerGiven(ask.ref), card)
 
     LaunchedEffect(card.cardVersion) {
         rowState = rowState.onCardVersionChanged()
@@ -564,10 +579,12 @@ private fun MatterInlineRequestRow(
                     onLocalActivityChanged = { active -> hasCardLocalState = active },
                     showHeader = showHeader, framed = false,
                     showDeadlineLine = day == null, showOwnWordsField = needsTypedOption,
+                    isSentOnRecord = isSentOnRecord,
                 )
-                if (rowState.isFullContentExpanded && !isBusy && !hasCardLocalState) {
-                    Pill("Show less", primary = false) {
-                        rowState = rowState.collapseFullContent(isBusy = isBusy, isEditing = hasCardLocalState)
+                if (rowState.isFullContentExpanded && (isHeld || (!isBusy && !hasCardLocalState))) {
+                    // Out of sight while his answer runs, its room kept.
+                    Pill("Show less", primary = false, if (isHeld) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier) {
+                        if (!isHeld) rowState = rowState.collapseFullContent(isBusy = isBusy, isEditing = hasCardLocalState)
                     }
                 }
             }

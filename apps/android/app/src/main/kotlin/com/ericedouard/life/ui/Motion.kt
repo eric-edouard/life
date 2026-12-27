@@ -1,5 +1,7 @@
 package com.ericedouard.life.ui
 
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -13,11 +15,14 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -27,7 +32,9 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.constrainHeight
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -38,6 +45,7 @@ import kotlin.math.sin
  */
 object Motion {
     const val STANDARD_DURATION_MS = 300
+    private const val LEAVE_DURATION_MS = 200
     const val SHIMMER_DURATION_MS = 2_000
     const val ASK_SHIMMER_DURATION_MS = 3_000
     const val TYPING_CYCLE_MS = 1_200
@@ -78,6 +86,16 @@ object Motion {
     fun <T> finiteSpec(spec: FiniteAnimationSpec<T>, reducedMotion: Boolean): FiniteAnimationSpec<T> =
         if (reducedMotion) snap() else spec
 
+    /** One state taking another's place where it stood: the old fades out first, then the new fades in, never both at once
+     * (`Motion.replaces`), the room following. */
+    fun replaces(reducedMotion: Boolean): ContentTransform = ContentTransform(
+        targetContentEnter = fadeIn(tween(STANDARD_DURATION_MS, delayMillis = LEAVE_DURATION_MS)),
+        initialContentExit = fadeOut(tween(LEAVE_DURATION_MS)),
+        sizeTransform = SizeTransform(clip = false) { _, _ ->
+            finiteSpec(tween(STANDARD_DURATION_MS + LEAVE_DURATION_MS), reducedMotion)
+        },
+    )
+
     /** Target scale for `springPress`: still (`1f`) under reduced motion. */
     fun pressScale(pressed: Boolean, reducedMotion: Boolean, pressedScale: Float = PRESSED_SCALE): Float =
         if (pressed && !reducedMotion) pressedScale else 1f
@@ -100,6 +118,19 @@ object Motion {
         val profile = HEY_LIFE_PROFILE[index.coerceIn(0, HEY_LIFE_PROFILE.lastIndex)]
         val wave = if (reducedMotion) 1f else 0.55f + 0.45f * sin(phaseRadians + index * 0.95f)
         return (0.20f + 0.72f * 0.65f * wave * profile).coerceIn(0.15f, 1f)
+    }
+}
+
+/** Never shorter than it last stood while `isHeld`: what leaves inside it moves nothing under it. */
+@Composable
+fun Modifier.holdsHeight(isHeld: Boolean): Modifier {
+    val resting = remember { intArrayOf(0) }
+    return layout { measurable, constraints ->
+        val placeable = measurable.measure(
+            if (isHeld) constraints.copy(minHeight = constraints.constrainHeight(resting[0])) else constraints,
+        )
+        if (!isHeld) resting[0] = placeable.height
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
 }
 

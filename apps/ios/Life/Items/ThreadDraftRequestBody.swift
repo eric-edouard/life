@@ -49,7 +49,7 @@ struct ThreadDraftRequestBody: View {
                     isSent: ask.closed?.sent != nil
                 )
                 .id(ask.ref)
-                if rowState.isFullContentExpanded, !isBusy, !isEditing {
+                if rowState.isFullContentExpanded, !isEditing {
                     Button(PhoneCopy.showLess) {
                         Motion.animate(Motion.standard) {
                             _ = rowState.collapseFullContent(isBusy: isBusy, isEditing: isEditing)
@@ -59,6 +59,7 @@ struct ThreadDraftRequestBody: View {
                     .foregroundStyle(Palette.muted)
                     .buttonStyle(.plain)
                     .frame(minHeight: Metrics.tapTarget)
+                    .heldOutOfSight(isBusy)
                 }
             } else {
                 clippedPreview

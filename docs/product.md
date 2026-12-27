@@ -439,7 +439,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Messaging in under the finger and a swipe right brings Life back. On the Duo open
   on its side, or folded and held sideways, they are the system's own tabs in the vertical bar on the right edge, with
   the Pendant and Settings above them; anywhere else Settings is at the top left of each tab and the Pendant at the top
-  right. It opens on Life after a
+  right. With no pendant paired there is no Pendant button: pairing is in Settings. It opens on Life after a
   cold launch or 5 minutes or more away, else on the tab he left; a link or push opens on its own tab. A `chat:` link
   (in an answer or a card's context) opens that chat in Messaging; a `msg:` link to a chat message (an answer, a card,
   a matter, a person's page, `life://open?ref=`) opens that chat on the message, highlighted, as a search hit does.

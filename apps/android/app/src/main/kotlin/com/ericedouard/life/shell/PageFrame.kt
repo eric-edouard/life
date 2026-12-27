@@ -43,7 +43,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.pendant.PairPendantPage
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantState
 import com.ericedouard.life.pendant.pendantInShort
@@ -138,28 +137,19 @@ fun PageFrame(
     }
 }
 
-/** Search, the recorder (when paired or undecided), and Settings, one tap from every tab. */
+/** Search, the pendant once one is paired, and Settings, one tap from every tab. */
 @Composable
 private fun PhoneActions(app: App) {
     val brand = Brand.current
-    val state = pendantState(app)
     IconButton({ app.openSearch() }) {
         Icon(painterResource(R.drawable.ic_search), contentDescription = "Search", tint = brand.ink)
     }
-    when (state) {
-        PendantState.Paired -> {
-            val pendant = pendantInShort(app)
-            val tone = if (pendant.needsHim) brand.flag else if (pendant.isOn) brand.ok else brand.muted
-            IconButton({ app.pages.open(PendantPage) }, Modifier.semantics { stateDescription = pendant.words }) {
-                Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pendant", tint = tone)
-            }
+    if (pendantState(app) == PendantState.Paired) {
+        val pendant = pendantInShort(app)
+        val tone = if (pendant.needsHim) brand.flag else if (pendant.isOn) brand.ok else brand.muted
+        IconButton({ app.pages.open(PendantPage) }, Modifier.semantics { stateDescription = pendant.words }) {
+            Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pendant", tint = tone)
         }
-        PendantState.Undecided -> {
-            IconButton({ app.pages.open(PairPendantPage) }) {
-                Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pair a pendant", tint = brand.muted)
-            }
-        }
-        PendantState.None -> {}
     }
     IconButton({ app.pages.open(SettingsPage) }) {
         Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings", tint = brand.ink)

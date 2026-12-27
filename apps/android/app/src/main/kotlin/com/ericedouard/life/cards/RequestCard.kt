@@ -71,6 +71,7 @@ import com.ericedouard.life.answers.isHandOver
 import com.ericedouard.life.answers.isPayment
 import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.isRecipientGuessed
+import com.ericedouard.life.answers.isSend
 import com.ericedouard.life.answers.isSentInPart
 import com.ericedouard.life.answers.laterEffect
 import com.ericedouard.life.answers.line
@@ -99,6 +100,7 @@ import com.ericedouard.life.ui.PICK_ONE_OR_MORE
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.holdsHeight
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.springPress
@@ -135,6 +137,8 @@ fun RequestCard(
     framed: Boolean = true,
     showDeadlineLine: Boolean = true,
     showOwnWordsField: Boolean = true,
+    /** Life's record says it went, while this card gives way to its row. */
+    isSentOnRecord: Boolean = false,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -184,8 +188,11 @@ fun RequestCard(
     } else {
         Modifier.fillMaxWidth()
     }
+    // A sent card says so until its row takes its place: the read that closes it forgets this phone's own run.
+    val doneTick = doneTickLabel(state, given, card) ?: "✓ Sent".takeIf { isSentOnRecord }
+    val isHeld = doneTick != null || holdsStill(state, given, card)
     Column(
-        containerModifier,
+        Modifier.holdsHeight(isHeld).then(containerModifier),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (showHeader) BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
@@ -350,7 +357,6 @@ fun RequestCard(
             Pill("Cancel", primary = false) { answers.cancelQueued(ask.ref) }
             return@Column
         }
-        val doneTick = doneTickLabel(state, given, card)
         if (doneTick != null) {
             BasicText(doneTick, style = body(brand.ok))
             if (tappedId != null && onDone != null) {
@@ -362,7 +368,16 @@ fun RequestCard(
             return@Column
         }
         val changing = card.changeUnderWay(state, given)
-        openLine(state, given, card, unsure, clock)?.takeUnless { isSavingEdit || (changing != null && state?.isRunning == true) }?.let { Line(it) }
+        val draft = card.draft?.let { DraftAnswers(card.options, card.askAgainAt, card.isPayment) }
+        val offered = card.offered(state, given, unsure, isOutOfReach, failedReviewFileIDs, activeLoadedReviewIDs)
+            .let { all -> draft?.inOrder?.filter { it in all } ?: all }
+        val buttons = card.splitButtons(offered, draft)
+        val mainOptions = buttons.main
+        // Where he tapped says it, when it is drawn: a line above would push it down.
+        val isSaidOnButton = isHeld && state?.isRunning == true &&
+            ((card.multiSelect && tappedId == MULTI_SELECT_DONE_ID) || mainOptions.any { it.id == tappedId })
+        val isSaidInField = isHeld && state?.isRunning == true && tappedId == null && given?.note != null && showOwnWordsField && card.takesOwnWords
+        openLine(state, given, card, unsure, clock)?.takeUnless { isSaidOnButton || isSaidInField || isSavingEdit || (changing != null && state?.isRunning == true) }?.let { Line(it) }
         if (state?.isRunning != true && card.isUnsure(state, given, unsure)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("Check", primary = false, onClick = check)
@@ -379,11 +394,6 @@ fun RequestCard(
         val signIn = card.signInHere
         val admin = card.adminHere.takeIf { adminRuns != null }
         val showComputer = card.showsComputerOption.takeIf { onOpenComputerScreen != null }
-        val draft = card.draft?.let { DraftAnswers(card.options, card.askAgainAt, card.isPayment) }
-        val offered = card.offered(state, given, unsure, isOutOfReach, failedReviewFileIDs, activeLoadedReviewIDs)
-            .let { all -> draft?.inOrder?.filter { it in all } ?: all }
-        val buttons = card.splitButtons(offered, draft)
-        val mainOptions = buttons.main
         val overflow = buttons.overflow
         val handledForms = (if (signIn != null) 1 else 0) + (if (admin != null) 1 else 0) + (if (showComputer != null) 1 else 0)
         val hasUnavailableProof = card.options.any { card.unavailableProofReason(it.id, failedReviewFileIDs) != null }
@@ -619,7 +629,7 @@ fun RequestCard(
                     onValueChange = { ownWords = it },
                     enabled = !isRunning,
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text(card.ownWordsTitle) },
+                    placeholder = { Text(if (isSaidInField) runningLabel(isSend = given?.let { card.isSend(it) } == true) else card.ownWordsTitle) },
                     singleLine = false,
                     maxLines = 4,
                 )
@@ -667,7 +677,7 @@ private fun OptionButton(
     if (!isBusy) {
         Pill(label, primary = isPrimary, modifier = modifier, onClick = onClick)
     } else {
-        Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Row(modifier.heightIn(min = MIN_TOUCH_TARGET_DP.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Brand.current.muted)
             BasicText(label, style = small(Brand.current.ink))
         }

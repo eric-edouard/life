@@ -83,7 +83,7 @@ test("DraftAnswerBar shares primary glass controls across surfaces and discloses
   const bar = readIOS("Life/Items/DraftAnswerBar.swift");
   const pill = readIOS("Life/DesignSystem/DraftPill.swift");
 
-  expect(bar).toContain("ForEach(state.controls, id: \\.self)");
+  expect(bar).toContain("ForEach(row.controls, id: \\.self)");
   expect(bar).toContain(".buttonStyle(DraftPill(");
   expect(pill).toContain(
     ".glassEffect(glass.interactive(isEnabled), in: .capsule)"
