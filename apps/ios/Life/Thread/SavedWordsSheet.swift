@@ -19,7 +19,7 @@ struct SavedWordsSheet: View {
         (self.words, self.close) = (words, close)
         _removal = State(
             initialValue: ref.map { ref in
-                SavedLineRemoval { try await api.removeSavedLine(ref, said: words, confirm: $0) }
+                SavedLineRemoval { try await api.removeSavedLine(ref, said: "Remove", confirm: $0) }
             })
     }
 

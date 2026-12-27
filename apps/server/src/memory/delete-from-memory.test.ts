@@ -142,6 +142,19 @@ it("said is required and cuts are optional", () => {
   expect(
     DeletionRequest.safeParse({ refs: [], said: "x", something: 1 }).success
   ).toBe(false);
+  // Owner words up to 8,000 chars (matching save_owner_words_to_memory / long asks) are accepted; longer is refused.
+  expect(
+    DeletionRequest.safeParse({ refs: ["unit_x"], said: "a".repeat(500) })
+      .success
+  ).toBe(true);
+  expect(
+    DeletionRequest.safeParse({ refs: ["unit_x"], said: "a".repeat(8000) })
+      .success
+  ).toBe(true);
+  expect(
+    DeletionRequest.safeParse({ refs: ["unit_x"], said: "a".repeat(8001) })
+      .success
+  ).toBe(false);
 });
 
 it("a project's situation is hidden by a deleted fact its call was shown, even one no part cites", async () => {

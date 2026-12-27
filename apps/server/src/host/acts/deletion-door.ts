@@ -1,5 +1,6 @@
 import { rmSync } from "node:fs";
 
+import { digest } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import {
@@ -92,7 +93,11 @@ export async function deleteFromMemoryAndTodoItems(
     return done;
   }
   const { said } = DeletionRequest.parse(ask);
-  const { left, removed } = await removeTodoItems(done.todoItems, said);
+  // Keep raw deletion requests out of `memory/ledger.jsonl` (`instruction.quote`), matching `deleteFromMemory`.
+  const { left, removed } = await removeTodoItems(
+    done.todoItems,
+    digest("sha256", said, 16)
+  );
   if (left.length === 0) {
     return { ...done, removed };
   }

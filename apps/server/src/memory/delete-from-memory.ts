@@ -163,7 +163,7 @@ export const DeletionRequest = z
       .describe(
         "What goes whole: a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn, a file:…, a matter, a card, a matching quiet:… or mev_… from retained, an instruction (ins_…), words seen on his screen (one hit screen-words:<number>, a time span screen-words:<from>/<to>, or one app's screen-words:<from>/<to>/<app's bundle id>, instants with their offset, `to` not in the future), one of his reminders (rem_…: it stops too), one of his asks on the Life thread (thread:<id>: with the reminder it set; that entry and its files alone; a spoken ask's recording stays in memory)"
       ),
-    said: z.string().trim().min(1).max(300),
+    said: z.string().trim().min(1).max(8000),
   })
   .strict();
 export type DeletionRequest = z.infer<typeof DeletionRequest>;
