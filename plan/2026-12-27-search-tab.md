@@ -2,8 +2,8 @@
 
 Created: 2026-12-27
 Updated: 2026-12-27
-Branch: t3/unified-search-tab
-Design: [docs/design/2026-12-27-search-tab](../docs/design/2026-12-27-search-tab/index.html) (open: the owner picks the structure)
+Branch: t3/search-tab-build
+Design: [docs/design/2026-12-27-search-tab](../docs/design/2026-12-27-search-tab/index.html) (picked 27 Dec 2026: C, by kind)
 
 ## Goal
 
@@ -21,7 +21,7 @@ Asked by the owner (27 Dec 2026): third tab, reuse the search there is, no swipe
 
 ## Decisions
 
-1. **Order never changes under him.** Names (from the phone) stand on top. Words arrive under them in the order found: fast, then mail, notes and photos, then recordings. "Ask Life" and "Search your chats" come only once everything has answered. (Structure A. B and C can't keep this rule.)
+1. **By kind, in the order kinds are found** (the owner's pick of C, and the builder's order for it): Matters, People (organizations too), Projects, Settings from the phone; Asked Life, On your screen (`fast`); Mail, Notes, Photos (`memory`); Said aloud (`deep`). Three rows a kind, "All N" beside a heading that holds more, a chip per kind found. A late kind lands under what is shown, never above. "Ask Life" and "Search your chats" come once everything has answered. If a tier answers before an earlier one, it waits for it, 1.5 s at most; an earlier tier later than that joins at the end.
 2. **One row.** The mark says who or what, a small badge where it came from, the title names it, the line under it is the proof with his words in full ink. A result by meaning alone has none in ink, and no label.
 3. **Names are on the phone.** The tab reads matters and projects once as it opens, versioned, as people already are, so they match at 0 ms and with the computer away.
 4. **Chats stay in Messaging.** No chat or message shows here. The last row carries his words over to Messaging's own search.
@@ -30,7 +30,7 @@ Asked by the owner (27 Dec 2026): third tab, reuse the search there is, no swipe
 7. **Opened last and Searched last** are kept on the phone only, cleared by Clear, and go with the pairing.
 8. **Later, not now:** payments, calendar, places, files and to-dos have their own stores and pages. Ask Life covers them meanwhile.
 
-## Build, once the structure is picked
+## Build
 
 - [ ] Server: `search_phone` returns mail, notes and photos as structured hits (`kind`, `ref`, `at`, who, title, snippet) from the rankings `search` uses, never by parsing its prose. New tier `memory` between `fast` and `deep`. Same hidden and deleted filters as `search`, each kind with a refusal test. Runs in the search worker. · S01
 - [ ] Server: find why recordings take 3 s and fix it if the cause is ours. · S02
@@ -43,7 +43,7 @@ S01 and S02 land alone. I01, I02 and A01 land together.
 
 ## Risks and checks
 
-- `TabPager` was also how the keyboard was kept steady (#5837 to #5996). Removing it is proven on the thread's numbered grid (`docs/design/thread-scroll-acceptance.md`) before anything is built on it: if the system `TabView` brings a jump back, keep the plain container without its gesture and slide.
+- The native `TabView` ran until #5941 brought `TabPager` back for the swipe alone; the pager then collected keyboard fixes (#5996, #6123). Removing it is proven on the thread's numbered grid (`docs/design/thread-scroll-acceptance.md`) before anything is built on it: if the system `TabView` brings a jump back, keep the plain container without its gesture and slide.
 - "Smooth Chat and Composer Interactions" is changing the same bars. Read its state and take its merged work before I01.
 - To verify: which page a project opens. No phone has one; the first try is the page a note opens in, fed by `read_area_page_by_area_or_project`.
 - Would expose a wrong result: a hidden person's mail in the results; a row that moves while reading; "Nothing found" before recordings answered; the field at another height on one tab.

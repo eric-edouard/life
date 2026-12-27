@@ -159,13 +159,13 @@ const D=[
 {k:'Said aloud',t:'With Ana, at lunch',w:'“Don’t sign the lease before he has fixed the boiler, I mean it.”',f:'ana',b:'wave',d:'2026-12-12',at:3,m:['landlord','contract']},
 {k:'Said aloud',t:'Call with Hugo',w:'“I can keep it at the same rent if you stay the three years.”',f:'hugo',b:'wave',d:'2026-12-08',at:3,m:['lease','landlord','contract']},
 ].map((x,id)=>({...x,id}));
-const WAIT=[0,60,1000,3100],KINDS=['Matter','Person','Organization','Project','Mail','Said aloud','Note','Asked Life','Screen','Photo','Setting'];
+const WAIT=[0,60,1000,3100],KINDS=['Matter','Person','Organization','Project','Setting','Asked Life','Screen','Mail','Note','Photo','Said aloud'];
 const PL={Matter:'Matters',Person:'People',Organization:'People',Project:'Projects',Note:'Notes',Photo:'Photos',Screen:'On your screen',Setting:'Settings'};
 const WHY={
-A:'<b>Recommended.</b> The thing you named comes first and biggest, then other names, then the words that mention it. Whatever is found late slides in underneath, so nothing moves under your thumb.',
+A:'The thing you named comes first and biggest, then other names, then the words that mention it. Whatever is found late slides in underneath, so nothing moves under your thumb.',
 B:'Everything on one line of time, newest first, the day large on the left as on a matter’s page. Best for “when was that?”. Late finds push rows apart, because they land on their day.',
-C:'A heading per kind, three rows each, and chips to keep one kind. The most familiar, and the longest: the best answer can sit three headings down, and late kinds push the rest.'};
-const st={v:'A',s:'play',l:'dark',d:'one',tab:'search',q:'',shown:[],busy:0,chip:'All',open:null};
+C:'<b>Picked, 27 Dec.</b> A heading per kind, three rows each, chips to keep one kind. Kinds stand in the order they are found, recordings last, so late finds land underneath and nothing moves.'};
+const st={v:'C',s:'play',l:'dark',d:'one',tab:'search',q:'',shown:[],busy:0,chip:'All',open:null};
 const $=x=>document.getElementById(x);let timers=[],typing=[],last='';
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -201,7 +201,7 @@ function draw(){
  else if(st.v=='A')h=names.map((x,i)=>row(x,i?'name':'best',N(x))).join('')+(names.length&&words.length?'<div class="gap"></div>':'')+words.map(x=>row(x,'',N(x))).join('');
  else if(st.v=='B'){h=names.map(x=>row(x,'name',N(x))).join('')+(names.length&&words.length?'<div class="gap"></div>':'')+[...words].sort((a,b)=>b.d.localeCompare(a.d)).map(x=>{const a=new Date(x.d);return`<div class="dayrow${N(x)?' new':''}"><div class="day"><b>${a.getUTCDate()}</b><span>${a.toLocaleDateString('en',{month:'short'})}</span></div>${row(x,'')}</div>`}).join('')}
  else{const by={};S.forEach(x=>(by[PL[x.k]||x.k]??=[]).push(x));const ks=[...new Set(KINDS.map(k=>PL[k]||k))].filter(k=>by[k]);if(st.chip!='All'&&!by[st.chip])st.chip='All';
-  h=`<div class="chips">${['All',...ks].map(k=>`<button class="g" aria-pressed="${st.chip==k}" data-c="${k}">${k}</button>`).join('')}</div>`+ks.filter(k=>st.chip=='All'||st.chip==k).map(k=>`<div class="sec"><span>${k}</span></div>${by[k].slice(0,3).map(x=>row(x,'',N(x))).join('')}`).join('')}
+  h=`<div class="chips">${['All',...ks].map(k=>`<button class="g" aria-pressed="${st.chip==k}" data-c="${k}">${k}</button>`).join('')}</div>`+ks.filter(k=>st.chip=='All'||st.chip==k).map(k=>`<div class="sec"><span>${k}</span>${by[k].length>3&&st.chip=='All'?`<button data-c="${k}">All ${by[k].length}</button>`:''}</div>${by[k].slice(0,st.chip==k?99:3).map(x=>row(x,'',N(x))).join('')}`).join('')}
  if(S.length&&st.busy&&!away)h+=`<div class="look"><span class="spin"></span>${st.busy==3?'Still looking in recordings':'Still looking'}</div>`;
  if(away&&S.length)h+='<p class="note">Your computer isn’t answering. This is what your iPhone holds.</p>';
  if(!away&&!st.busy)h+=ends(q);
