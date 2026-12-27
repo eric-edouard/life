@@ -55,7 +55,8 @@ struct ThreadActionRequestBody: View {
     }
 
     private var subtitle: String {
-        if isOnTheirMatter { return PhoneCopy.viewRequest }
+        // Under its folded row's header, the date already stands above.
+        if isOnTheirMatter || hidesTitle { return PhoneCopy.viewRequest }
         if let deadline = card.deadline {
             return "Due \(deadline.relativeDay(now: life.now())) · \(PhoneCopy.viewRequest)"
         }
