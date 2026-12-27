@@ -1,4 +1,4 @@
-# The owner's own words always send [REVIEWING]
+# The owner's own words always send [IMPLEMENTING]
 
 Created: 2026-12-27
 Updated: 2026-12-27
@@ -40,15 +40,16 @@ Accepted risk: a Life draft sent in its chat can go just after a message not rea
   in-memory `sentFrom` (`chat`, `phone` or none) handed down to `sendInTurn`, which reads the stored draft at its turn. No
   stored shape changes, nothing to migrate, and it is no part of an answer's replay identity: a repeat gets the first
   outcome. A restart never replays an unfinished send.
-- **D3, a block makes a new card version.** `sinceOf` already moves past the message that blocked. `cardVersion` now also
-  binds the newest blocking message (`notSent` and `voided`, so an edit that changes nothing doesn't bring the old version
-  back). A stale Home, notification or Watch tap is refused `card_moved`; only a tap on the card that shows the message
-  sends. The chat page's stamp (`cardsStampOf`) moves with it, so an open page never holds a dead version.
-- **D4, the warning is the card's own.** The wire already carries `notSent.wrote {at, by, text}` on the card and neither phone
-  reads it. Both decode it: the bar says who wrote and what, with Discard, Edit, **Update draft** (`revise`, only where the
-  card can be revised) and **Send anyway**. It survives a restart and shows on every surface. The Watch and a notification
-  don't offer Send on such a card: it opens on the phone. The phones' `wroteSince` on a card, which the server never sends,
-  goes.
+- **D3, a blocked card shows what blocked it, and that is part of its version.** `sinceOf` already moves past the message
+  that blocked. The card gains `blockedBy {at, by, text}`: the newest message that stopped a send of it, read from `notSent`,
+  every voided answer and, for a remainder, the run it was left by; none once the words are the owner's. `cardVersionOf`
+  hashes the card's own `blockedBy`, so both places that compute a version agree and a version can't move without the
+  warning being on the card. A stale Home, notification or Watch tap is refused `card_moved`; only a tap on the card that
+  shows the message sends. The chat page's stamp (`cardsStampOf`) moves with it, so an open page never holds a dead version.
+- **D4, Home's bar.** Both phones draw `blockedBy`: who wrote and what, with Discard, Edit, **Update draft** (`revise`, only
+  where the card can be revised) and **Send anyway**. It survives a restart. The Watch and a notification don't offer Send
+  on such a card: it opens on the phone. The chat page draws no warning: the chat is there, and its Send isn't checked. The
+  phones' `wroteSince` on a card, which the server never sends, goes.
 - **D5, delete block-and-resend on both phones**: `blocked`, `movedBy`, `redrafting`, `redrafted`, the give-back into the
   field, and `wroteSince` on the chat page. "Being changed" then only means the change the owner asked for. The server keeps
   its own `wroteSince` read, which routes arrivals.
@@ -70,8 +71,8 @@ owner then taps Send on the phone, on exactly those words.
 - Server: after someone writes, typed, forwarded and hand-edited drafts send from the phone, one bubble and several,
   including a message that arrives between bubbles; Life's draft with `fromChat` from the phone sends; without it, or with it
   from another client, it is refused; a non-phone edit then a non-phone Send is refused; an edit that changed nothing is
-  refused. After a block the old version is refused, the new one sends, a still newer message refuses again; the same after
-  a restart. A redraft carries no hand edit over. Edit target, once-only and one-per-chat tests unchanged.
+  refused. After a block Home's listed version equals the stored card's, the old one is refused, the new one
+  sends, a still newer message refuses again; the same read afresh, after an edit that changed nothing and on a remainder. A redraft carries no hand edit over. Edit target, once-only and one-per-chat tests unchanged.
 - Phones, both: Send stays on while someone writes; a typed send never comes back into the field; `fromChat` is set on the
   chat page only; Try again repeats with the card's version; a run stopped partway, failed again, lapsed and retried never
   resends a bubble; Delete survives a refresh and a reopen; Home shows the message, Update draft and Send anyway.
