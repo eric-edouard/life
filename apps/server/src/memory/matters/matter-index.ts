@@ -313,7 +313,7 @@ const isGrownInTx = (
 };
 
 /** A readable, nonempty log's stamp; null means the log cannot establish which matters exist. */
-const readLogStamp = (
+export const readLogStamp = (
   file: string
 ): ReturnType<typeof readFileStamp> | null => {
   try {
@@ -325,10 +325,14 @@ const readLogStamp = (
   }
 };
 
+/** Whether the index `db` holds what he deleted applied as of `d`: the last committed one a busy read answers from may not. */
+export const areDeletionsApplied = (db: Database, d: Deletions): boolean =>
+  readProjectionStamp(db, "deletions") === deletionsStampFor(db, d);
+
 /** Brings the index up to the log, in one `BEGIN IMMEDIATE` (a changed deletions stamp reads it whole again); one already up to it is not written. */
 const syncIndex = (db: Database, d: Deletions, file: string): void => {
   db.transaction(() => {
-    if (readProjectionStamp(db, "deletions") !== deletionsStampFor(db, d)) {
+    if (!areDeletionsApplied(db, d)) {
       forgetCursor(db, file);
     }
     syncFile(db, file, MatterEvent, (events, reset) => {
@@ -377,8 +381,7 @@ const readCovered = <T>(
       .transaction(() =>
         readUserVersion(opened) === INDEX_VERSION &&
         !isFileSyncNeeded(opened, file) &&
-        readProjectionStamp(opened, "deletions") ===
-          deletionsStampFor(opened, d)
+        areDeletionsApplied(opened, d)
           ? { rows: rowsInTx(opened, read) }
           : null
       )

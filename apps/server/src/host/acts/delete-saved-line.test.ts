@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { writeJson } from "../../core/files";
+import { digest } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { releasePath, takeOwned } from "../../core/lock";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
@@ -22,6 +23,7 @@ import {
   shownKeyOf,
 } from "../../memory/corrections/deletions";
 import { OWNER } from "../../memory/identity/read-truth";
+import { readLedger } from "../../memory/ledger/read-ledger";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { readMatterBook } from "../../memory/matters/matters";
@@ -746,4 +748,60 @@ test("saved-line-callers: his phone's app alone, at the connector; what each ans
   expect((await call({ agent: undefined }, ask(B))).refusal).not.toBe(
     "already_removed"
   );
+});
+
+test("saved-line-long-words: a >300-char saved line previews, removes, and hashes raw `said` on both intent and ok ledger entries", async () => {
+  const longWords = `${"Remember this whole product note verbatim for later review. ".repeat(8)}Secret phrase: crimson-harbor-9142.`;
+  expect(longWords.length).toBeGreaterThan(300);
+  await day(
+    [{ at: B, said: longWords, schemaVersion: 1 }],
+    [{ at: B, id: FACT.b, text: "Product note" }]
+  );
+  const todoId = "entry_0000000000e1";
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({
+      after: { list: "Home", title: "Review product note" },
+      id: todoId,
+      target: "reminder:1",
+    }),
+  ]);
+  seedMatterEvents([matter(MATTER.b, { at: B, ref: FACT.b }, [todoId])]);
+
+  const call = async (args: object) => {
+    const reply = await rpc(
+      await token({ agent: undefined, client_id: "phone", phone: true }),
+      "tools/call",
+      { arguments: args, name: "delete_from_memory" }
+    );
+    const { content, isError } = ToolReply.parse(reply.json).result;
+    return { isError, text: content.map((c) => c.text).join("") };
+  };
+
+  // Reproduces already-shipped phone builds passing the full >300-char saved text in `said`.
+  const preview = await call({ refs: [savedLineRefOf(B)], said: longWords });
+  expect(preview.isError).toBe(false);
+  const { confirm } = PreviewReply.parse(JSON.parse(preview.text));
+
+  const listed = spyOn(reminders, "remove").mockResolvedValue(undefined);
+  const known = spyOn(reminders, "info").mockResolvedValue({});
+  try {
+    const done = await call({
+      confirm,
+      refs: [savedLineRefOf(B)],
+      said: longWords,
+    });
+    expect(done.isError).toBe(false);
+  } finally {
+    listed.mockRestore();
+    known.mockRestore();
+  }
+
+  const expectedDigest = digest("sha256", longWords, 16);
+  expect(deletedLine().said).toBe(expectedDigest);
+  const removeLines = readLedger().filter((l) => l.kind === "remove");
+  expect(removeLines.map((l) => l.result).toSorted()).toEqual(["intent", "ok"]);
+  for (const line of removeLines) {
+    expect(line.instruction?.quote).toBe(expectedDigest);
+    expect(line.instruction?.quote).not.toContain("crimson-harbor-9142");
+  }
 });

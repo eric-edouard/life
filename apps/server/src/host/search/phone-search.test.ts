@@ -9,7 +9,8 @@ import {
 } from "../../memory/reads/hidden-visibility";
 import { threadEntryRefOf } from "../../memory/refs/refs";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { type PhoneSearchVisibility, searchPhone } from "./phone-search";
+import { searchPhone } from "./phone-search";
+import type { PhoneSearchVisibility } from "./phone-search";
 
 const emptyDeletions = (refs: string[] = []): Deletions => ({
   cuts: new Map(),
@@ -207,6 +208,93 @@ describe("searchPhone", () => {
     expect(deep.hits[0]?.screenRef).toBe("screen-words:42");
   });
 
+  test("fast tier brings matters and projects first; memory and meaning bring mail, notes and photos, and say when they could not look", async () => {
+    const fast = await searchPhone(
+      { query: "harbour", tier: "fast" },
+      {
+        deletions: emptyDeletions(),
+        nameSearch: () =>
+          Promise.resolve([
+            {
+              at: "2026-12-20T09:00:00.000Z",
+              id: "matter_aaaaaaaaaaa1",
+              isClosed: true,
+              kind: "matter",
+              text: "Pay the harbour deposit",
+              title: "Harbour deposit",
+            },
+          ]),
+        readThreadRows: () => [],
+        screenSearch: () => Promise.resolve([]),
+      }
+    );
+    expect(fast.hits).toEqual([
+      {
+        at: "2026-12-20T09:00:00.000Z",
+        id: "matter_aaaaaaaaaaa1",
+        isClosed: true,
+        kind: "matter",
+        snippet: "Pay the harbour deposit",
+        title: "Harbour deposit",
+      },
+    ]);
+    const asked: unknown[] = [];
+    const mail = {
+      at: "2026-12-20T09:15:00.000Z",
+      id: "msg:mail|m1",
+      kind: "mail" as const,
+      personRef: "person:sam",
+      text: "Please sign and send back the whole of it today. The lease ends on Friday.",
+      title: "The flat",
+      who: "Sam Ode",
+    };
+    const memory = await searchPhone(
+      { limit: 4, query: "lease", tier: "memory" },
+      {
+        memorySearch: (a) => {
+          asked.push(a);
+          return Promise.resolve({ hits: [mail] });
+        },
+      }
+    );
+    expect(asked).toEqual([{ byMeaning: false, limit: 4, query: "lease" }]);
+    expect(memory).toEqual({
+      hits: [
+        {
+          at: mail.at,
+          id: mail.id,
+          kind: "mail",
+          personRef: "person:sam",
+          // From where a word starts with his: never the "lease" inside "Please".
+          snippet: "…whole of it today. The lease ends on Friday.",
+          title: "The flat",
+          who: "Sam Ode",
+        },
+      ],
+      tier: "memory",
+    });
+    expectWire("search_phone_memory", memory);
+    const down = await searchPhone(
+      { query: "lease", tier: "meaning" },
+      {
+        memorySearch: () =>
+          Promise.resolve({ hits: [], isMeaningDown: true as const }),
+      }
+    );
+    expect(down.notices).toEqual([
+      "Searching by meaning is temporarily unavailable.",
+    ]);
+    const failed = await searchPhone(
+      { query: "lease", tier: "memory" },
+      { memorySearch: () => Promise.reject(new Error("worker stopped")) }
+    );
+    expect(failed).toEqual({
+      hits: [],
+      notices: ["Mail, notes and photos are temporarily unavailable."],
+      tier: "memory",
+    });
+  });
+
   test("filters Life turns and transcripts referencing hidden people, chats, or matters", async () => {
     const marks = {
       chats: { "chat:whatsapp|secret": { hiddenInLife: true as const } },
@@ -217,6 +305,7 @@ describe("searchPhone", () => {
     const canon = (r: string) => r;
     const visibility: PhoneSearchVisibility = {
       hidden,
+      isMatterIdHidden: (id) => hidden.matters.has(id ?? ""),
       isPersonHidden: (ref) => isPersonHidden(hidden, canon, ref),
       isRefHidden: (ref) => isRefHidden(hidden, canon, ref),
       people: {
