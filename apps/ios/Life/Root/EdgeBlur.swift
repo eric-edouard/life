@@ -22,11 +22,16 @@ enum PhoneLayout {
 ///
 /// | | `phone` | `foldedDuo` | `openUpright` | `openSideways` |
 /// |---|---|---|---|---|
+/// | Status bar | top | on the rail | top | on the rail |
+/// | Tabs | bottom | on the rail | bottom | on the rail |
 /// | Life, top | blur and fade | blur and fade | blur and fade | blur and fade |
 /// | Chat list, top | blur and fade | blur and fade, lower | blur and fade | blur and fade |
-/// | Chat, top | blur only | blur only, short | blur only, medium | blur only |
+/// | Chat, top | blur only | blur only, one row | blur only, medium | blur only, one row |
 /// | All three, bottom | both | blur and fade | both | blur and fade |
 /// | Work pill on Life | above the edge | in the edge | in the edge | in the edge |
+///
+/// The system's edge follows its bar, so it is shorter by itself where the status bar or the tabs are on the rail. A drawn
+/// height is given here for each pose.
 ///
 /// Every other screen has the system's blur and fade, whatever the layout. The computer's screen has a fade without
 /// blur (`ComputerScreenScrim`).
@@ -42,20 +47,21 @@ enum EdgeBlur {
     /// The drawn blur over the system's blur and fade.
     case both(drawnHeight: CGFloat)
 
-    static func top(_ screen: Screen, _ layout: PhoneLayout, statusBar: CGFloat = 0) -> EdgeBlur {
+    /// `headerFoot`: where a chat's header ends, from the top of the screen, the status bar included if one is there.
+    static func top(_ screen: Screen, _ layout: PhoneLayout, headerFoot: CGFloat = 0) -> EdgeBlur {
         switch (screen, layout) {
         case (.life, _), (.chatList, .phone), (.chatList, .openUpright), (.chatList, .openSideways):
             .systemBlurAndFade()
         case (.chatList, .foldedDuo):
             .systemBlurAndFade(lower: Metrics.Spacing.s)
-        case (.chat, .phone), (.chat, .openSideways):
-            .drawnBlurOnly(height: statusBar + Metrics.tapTarget + Metrics.Spacing.xl)
-        // The rail holds the controls and no status bar stands above: one row.
-        case (.chat, .foldedDuo):
+        case (.chat, .phone):
+            .drawnBlurOnly(height: headerFoot + Metrics.tapTarget + Metrics.Spacing.xl)
+        // The rail holds the controls and the status bar: one row.
+        case (.chat, .foldedDuo), (.chat, .openSideways):
             .drawnBlurOnly(height: Metrics.tapTarget + Metrics.Spacing.m)
         // The header stands in the status bar's own row.
         case (.chat, .openUpright):
-            .drawnBlurOnly(height: statusBar + Metrics.Spacing.xl)
+            .drawnBlurOnly(height: headerFoot + Metrics.Spacing.xl)
         }
     }
 
@@ -124,16 +130,16 @@ struct BottomTabBlurOverlay: View {
 /// black bar when a swipe to close was cancelled (owner, 25 Dec 2026).
 struct TopScrollBlurOverlay: View {
     @Environment(\.phoneLayout) private var layout
-    @State private var statusBar: CGFloat = 0
+    @State private var headerFoot: CGFloat = 0
 
     var body: some View {
-        ProgressiveBlur(edge: .top, height: EdgeBlur.top(.chat, layout, statusBar: statusBar).drawnHeight ?? 0)
+        ProgressiveBlur(edge: .top, height: EdgeBlur.top(.chat, layout, headerFoot: headerFoot).drawnHeight ?? 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .ignoresSafeArea(.all, edges: .top)
             .onGeometryChange(for: CGFloat.self) {
                 $0.safeAreaInsets.top
             } action: { next in
-                if abs(statusBar - next) > 0.5 { statusBar = next }
+                if abs(headerFoot - next) > 0.5 { headerFoot = next }
             }
     }
 }
