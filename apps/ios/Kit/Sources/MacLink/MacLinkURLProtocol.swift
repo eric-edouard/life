@@ -6,7 +6,7 @@ import Synchronization
 /// A request tagged with a Mac link (`URLRequest.macLink`, set from its pairing) goes over it: on its own stream of one
 /// iroh connection to that Mac, which pipes it to the connector's port (mac-link.ts). Every other request goes as usual.
 /// Its callers see plain `URLSession` answers: a body as it arrives (an event stream piece by piece), and a dropped
-/// connection as `URLError.networkConnectionLost`, which a read retries once (`ServerClient.send`).
+/// connection as `URLError.networkConnectionLost`, which a read retries once (`MCPClient`, `ServerClient.send`).
 /// URLProtocol requires its inherited unchecked conformance; all added mutable state stays inside loading.
 public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
     #if DEBUG

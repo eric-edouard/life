@@ -3,6 +3,7 @@ package com.ericedouard.life.connector
 import com.ericedouard.life.BuildConfig
 import com.ericedouard.life.MacLinkAddress
 import com.ericedouard.life.maclink.HeldAnswer
+import com.ericedouard.life.maclink.MacLinkDropped
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -36,6 +37,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.EOFException
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.UUID
@@ -119,7 +121,11 @@ class MCPClient(
                     override fun requestHeadersStart(call: Call) { hasGone = true }
                 })
                 .build()
-            for (attempt in 0..1) {
+            val canRetryDrop = onProgress == null && !isChange && !isTap && (tool == null || tool in IDEMPOTENT_READ_TOOLS)
+            var retriedDrop = false
+            var refreshedBearer = false
+            var attempts = 0
+            while (attempts++ < 3) {
                 hasGone = false
                 val request = Request.Builder().url("${pairing.origin}/mcp")
                     .post(body.toRequestBody("application/json".toMediaType()))
@@ -133,6 +139,7 @@ class MCPClient(
                     val response = try {
                         client.newCall(request).execute()
                     } catch (e: IOException) {
+                        if (canRetryDrop && !retriedDrop && isRetryableDrop(e)) throw RetryDrop()
                         // A phone the computer refused ran nothing, though its first bytes may have left before the refusal came.
                         val known = LifeError.of(e)
                         throw if (hasGone && isChange && known != LifeError.UnknownPhone) cut(e, isTap) else known
@@ -140,15 +147,20 @@ class MCPClient(
                     response.use { read(it, progressToken, isTap, onProgress) }
                 }
                 // A read ends with the screen that asked; a tap of his or a change goes on, so it is never cut half sent.
-                val result = if (isChange) exchange() else try {
-                    runInterruptible { exchange() }
+                val result = try {
+                    if (isChange) exchange() else runInterruptible { exchange() }
+                } catch (_: RetryDrop) {
+                    currentCoroutineContext().ensureActive()
+                    retriedDrop = true
+                    continue
                 } catch (e: LifeError) {
                     // Stopped here, not by Life: he opened a page or left. That is no failure to report.
-                    currentCoroutineContext().ensureActive()
+                    if (!isChange) currentCoroutineContext().ensureActive()
                     throw e
                 }
                 if (result != null) return@failingAsLifeError result
-                if (attempt == 1) throw LifeError.NotPaired
+                if (refreshedBearer) throw LifeError.NotPaired
+                refreshedBearer = true
                 bearer = bearer(pairingId, rejected = bearer)
             }
             throw LifeError.NotPaired
@@ -174,15 +186,32 @@ class MCPClient(
         failingAsLifeError {
             val (link, request) = plain(pairingId, path, body, refusal = refusal.takeIf { isSecret })
             val client = link.newBuilder().callTimeout(seconds, TimeUnit.SECONDS).readTimeout(seconds, TimeUnit.SECONDS).build()
-            val send = {
-                client.newCall(request).execute().use { answer ->
-                    val source = answer.body.source()
-                    if (source.request(MAX_PLAIN_BYTES + 1)) throw LifeError.Failed("Life's answer is too long.")
-                    Reply(answer.code, source.readUtf8(), answer.headers)
+            val canRetryDrop = body == null
+            var retriedDrop = false
+            var attempts = 0
+            while (attempts++ < 2) {
+                val send = {
+                    val response = try {
+                        client.newCall(request).execute()
+                    } catch (e: IOException) {
+                        if (canRetryDrop && !retriedDrop && isRetryableDrop(e)) throw RetryDrop()
+                        throw e
+                    }
+                    response.use { answer ->
+                        val source = answer.body.source()
+                        if (source.request(MAX_PLAIN_BYTES + 1)) throw LifeError.Failed("Life's answer is too long.")
+                        Reply(answer.code, source.readUtf8(), answer.headers)
+                    }
+                }
+                // His answer goes on when its screen closes, so it is never cut half sent.
+                try {
+                    return@failingAsLifeError if (body != null) send() else runInterruptible { send() }
+                } catch (_: RetryDrop) {
+                    currentCoroutineContext().ensureActive()
+                    retriedDrop = true
                 }
             }
-            // His answer goes on when its screen closes, so it is never cut half sent.
-            if (body != null) send() else runInterruptible { send() }
+            throw LifeError.Unreachable
         }
     }
 
@@ -209,36 +238,54 @@ class MCPClient(
                 .readTimeout(idleSeconds, TimeUnit.SECONDS)
                 .build()
             var bearer = bearer(pairingId, rejected = null)
-            for (attempt in 0..1) {
+            var retriedDrop = false
+            var refreshedBearer = false
+            var attempts = 0
+            while (attempts++ < 3) {
                 val request = Request.Builder().url(url)
                     .header("authorization", "Bearer $bearer")
                     .tag(HeldAnswer::class.java, HeldAnswer)
                     .build()
                 val call = client.newCall(request)
-                val answer = coroutineScope {
-                    val ending = launch(start = CoroutineStart.UNDISPATCHED) {
+                val answer = try {
+                    coroutineScope {
+                        val ending = launch(start = CoroutineStart.UNDISPATCHED) {
+                            try {
+                                awaitCancellation()
+                            } finally {
+                                call.cancel()
+                            }
+                        }
                         try {
-                            awaitCancellation()
+                            val response = try {
+                                call.execute()
+                            } catch (e: IOException) {
+                                currentCoroutineContext().ensureActive()
+                                if (!retriedDrop && isRetryableDrop(e)) throw RetryDrop()
+                                throw LifeError.of(e)
+                            }
+                            response.use { response ->
+                                if (response.code == 401) null else Answered(read(response))
+                            }
+                        } catch (e: IOException) {
+                            currentCoroutineContext().ensureActive()
+                            throw LifeError.of(e)
+                        } catch (e: LifeError) {
+                            currentCoroutineContext().ensureActive()
+                            throw e
                         } finally {
-                            call.cancel()
+                            ending.cancel()
                         }
                     }
-                    try {
-                        call.execute().use { response ->
-                            if (response.code == 401) null else Answered(read(response))
-                        }
-                    } catch (e: IOException) {
-                        currentCoroutineContext().ensureActive()
-                        throw LifeError.of(e)
-                    } catch (e: LifeError) {
-                        currentCoroutineContext().ensureActive()
-                        throw e
-                    } finally {
-                        ending.cancel()
-                    }
+                } catch (_: RetryDrop) {
+                    currentCoroutineContext().ensureActive()
+                    retriedDrop = true
+                    continue
                 }
                 if (answer != null) return@failingAsLifeError answer.value
-                if (attempt == 0) bearer = bearer(pairingId, rejected = bearer)
+                if (refreshedBearer) throw LifeError.NotPaired
+                refreshedBearer = true
+                bearer = bearer(pairingId, rejected = bearer)
             }
             throw LifeError.NotPaired
         }
@@ -272,12 +319,22 @@ class MCPClient(
                 })
                 .build()
             var bearer = bearer(pairingId, rejected = null)
-            for (attempt in 0..1) {
+            var retriedDrop = false
+            var refreshedBearer = false
+            var attempts = 0
+            while (attempts++ < 3) {
                 hasGone = false
                 val request = Request.Builder().url("${pairing.origin}$path").ask().header("authorization", "Bearer $bearer").build()
+                val canRetryDrop = request.method == "GET"
                 val answer = try {
                     runInterruptible {
-                        client.newCall(request).execute().use {
+                        val response = try {
+                            client.newCall(request).execute()
+                        } catch (e: IOException) {
+                            if (canRetryDrop && !retriedDrop && isRetryableDrop(e)) throw RetryDrop()
+                            throw e
+                        }
+                        response.use {
                             when {
                                 it.code == 401 -> null
                                 it.code !in 200..299 -> throw refusal(it)
@@ -285,19 +342,26 @@ class MCPClient(
                             }
                         }
                     }
+                } catch (_: RetryDrop) {
+                    currentCoroutineContext().ensureActive()
+                    retriedDrop = true
+                    continue
                 } catch (e: IOException) {
                     currentCoroutineContext().ensureActive()
                     val known = LifeError.of(e)
                     throw if (hasGone && known == LifeError.Unreachable) LifeError.StreamDropped else known
                 }
                 if (answer != null) return@failingAsLifeError answer.value
-                if (attempt == 0) bearer = bearer(pairingId, rejected = bearer)
+                if (refreshedBearer) throw LifeError.NotPaired
+                refreshedBearer = true
+                bearer = bearer(pairingId, rejected = bearer)
             }
             throw LifeError.NotPaired
         }
     }
 
     private class Answered<T>(val value: T)
+    private class RetryDrop : Exception()
 
     /** Why Life would not: its own few words, never a proxy's page. */
     private fun refusal(response: Response): LifeError {
@@ -357,6 +421,40 @@ class MCPClient(
     }
 
     companion object {
+        /** Pure, zero-inference phone connector read tools safe to retry once if a stale connection drops before an answer.
+         * Fails closed on all unknown tools and explicitly excludes `read_hey_life_request_end` (starts LLM inference). */
+        internal val IDEMPOTENT_READ_TOOLS: Set<String> = setOf(
+            "fetch",
+            "read_agent_work",
+            "read_chat_list",
+            "read_connected_lives",
+            "read_design_catalog",
+            "read_hey_life_readiness",
+            "read_instructions",
+            "read_integrations",
+            "read_life_calendar_appointment",
+            "read_life_conversation",
+            "read_matter",
+            "read_message_versions",
+            "read_messaging_chat_page",
+            "read_model_spending",
+            "read_next_calendar_event",
+            "read_pending_owner_requests",
+            "read_people_and_organization_pictures",
+            "read_people_and_organizations",
+            "read_registered_agents",
+            "read_screen_words_today",
+            "read_settings",
+            "read_system_resource_samples",
+            "read_voice_note_transcript",
+            "search_chat_messages",
+            "search_phone",
+        )
+
+        /** Whether `error` is a pre-header connection drop safe to retry once on an idempotent read. */
+        internal fun isRetryableDrop(error: IOException): Boolean =
+            error is MacLinkDropped || error is EOFException || (error.javaClass == IOException::class.java && error.cause is EOFException)
+
         const val PROTOCOL_VERSION = "2026-07-28"
         const val READ_TIMEOUT_SECONDS = 10L
         const val FILE_IDLE_SECONDS = 60L

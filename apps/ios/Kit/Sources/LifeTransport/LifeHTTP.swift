@@ -4,15 +4,34 @@ import MacLink
 
 /// One HTTP exchange, its failures as `MCPError`. `URLSession` is the only thing a test replaces (a `URLProtocol`).
 struct LifeHTTP: Sendable {
+    /// Internal marker for a dropped connection (`URLError.networkConnectionLost`) on a call eligible for one retry.
+    struct ConnectionLost: Error {}
+
     let session: URLSession
 
-    func data(for request: URLRequest, followingRedirects: Bool = true) async throws -> (Data, HTTPURLResponse) {
+    func data(
+        for request: URLRequest, followingRedirects: Bool = true, reportConnectionLost: Bool = false
+    ) async throws -> (Data, HTTPURLResponse) {
         do {
             let (data, response) = try await session.data(
                 for: request, delegate: followingRedirects ? nil : NoRedirect())
             guard let http = response as? HTTPURLResponse else { throw MCPError.failed("Not an HTTP answer.") }
             return (data, http)
+        } catch let error as URLError where reportConnectionLost && error.code == .networkConnectionLost {
+            if Task.isCancelled { throw MCPError.cancelled }
+            throw ConnectionLost()
         } catch { throw MCPError.of(error) }
+    }
+
+    /// One idempotent GET whose stale connection may drop once before any answer arrives.
+    func dataRetryingDropOnce(
+        for request: URLRequest, followingRedirects: Bool = true
+    ) async throws -> (Data, HTTPURLResponse) {
+        do {
+            return try await data(for: request, followingRedirects: followingRedirects, reportConnectionLost: true)
+        } catch is ConnectionLost {
+            return try await data(for: request, followingRedirects: followingRedirects, reportConnectionLost: false)
+        }
     }
 
     /// Sends `file` as the body, read from disk as it goes; `sent` hears the bytes gone so far.
@@ -30,11 +49,16 @@ struct LifeHTTP: Sendable {
     }
 
     /// The answer's body as a file of its caller's, to move or delete.
-    func download(for request: URLRequest) async throws -> (URL, HTTPURLResponse) {
+    func download(
+        for request: URLRequest, reportConnectionLost: Bool = false
+    ) async throws -> (URL, HTTPURLResponse) {
         do {
             let (file, response) = try await session.download(for: request)
             guard let http = response as? HTTPURLResponse else { throw MCPError.failed("Not an HTTP answer.") }
             return (file, http)
+        } catch let error as URLError where reportConnectionLost && error.code == .networkConnectionLost {
+            if Task.isCancelled { throw MCPError.cancelled }
+            throw ConnectionLost()
         } catch { throw MCPError.of(error) }
     }
 
