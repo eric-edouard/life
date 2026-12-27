@@ -291,7 +291,7 @@ export function workToolsOf(
       },
       says: [
         "Open a Matter from his words (`said`, or worker `ask`); reuse an open one (`read_matters`). On a direct task, `attach: true` binds this assignment to it.",
-        'A Matter shows on his phone with its steps, people and the agents working on it. Several asks about one outcome belong to one Matter. Give a short `name` and the `goal` (the outcome) when his words alone don\'t say it, as after a bare "yes". Repeating the same ask and `name` returns the Matter it opened; in the main session, one ask that needs several Matters gives each its own `name`. It starts no agent and changes no directory entry (`projects` and `people` only tag it).',
+        'A Matter shows on his phone with its steps, people and the agents working on it. Several asks about one outcome belong to one Matter. Give a short `name` and the `goal` that would satisfy his request, including after a bare "yes". Distinguish finding out how from following through. Repeating the same ask and `name` returns the Matter it opened; in the main session, one ask that needs several Matters gives each its own `name`. It starts no agent and changes no directory entry (`projects` and `people` only tag it).',
       ],
     }),
     registeredAgentTool({

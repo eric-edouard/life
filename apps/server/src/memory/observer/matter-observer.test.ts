@@ -2079,3 +2079,119 @@ test("multi-chat observer batches isolate per-matter skills by cited evidence wi
     rmSync(SKILL_SELECTIONS, { force: true });
   }
 });
+
+test("a revision without a quote keeps the original request and independent waits visible to the observer", async () => {
+  const bagPrimary = {
+    at: "2026-12-01T09:00:00Z",
+    quote: "Get my bag back",
+    ref: "ask-life:turn-bag",
+  };
+  const bagMatter = {
+    ...matterNowFixture({
+      goal: "Know where the bag is and how to get it back",
+      id: "matter_000000000b01",
+      matterKey: "bag-return",
+      origin: "ask",
+      people: ["person:p-one"],
+      primary: bagPrimary,
+      // Simulate a later revision that cited primary.ref without repeating its quote.
+      sources: [
+        { at: bagPrimary.at, ref: bagPrimary.ref },
+        {
+          at: "2026-12-01T12:00:00Z",
+          channel: "gmail",
+          quote: "Checking lost and found now.",
+          ref: "msg:gmail|bag-ack",
+        },
+      ],
+      title: "Get my bag back",
+    }),
+    waits: {
+      default: {
+        ends: false,
+        expects: "Lost-and-found reply with return instructions",
+        since: "2026-12-01T12:00:00Z",
+        triggers: [{ person: "person:p-one" }],
+      },
+      reminder: {
+        ends: false,
+        expects: "Follow-up reminder if no reply by Friday",
+        since: "2026-12-01T12:00:00Z",
+        triggers: [],
+        until: "2026-12-04T09:00:00Z",
+      },
+    },
+    watch: {
+      ends: false,
+      expects: "Lost-and-found reply with return instructions",
+      since: "2026-12-01T12:00:00Z",
+      triggers: [{ person: "person:p-one" }],
+    },
+  };
+  const parcelReply = item({
+    at: "2026-12-02T09:30:00Z",
+    channel: "gmail",
+    ref: "msg:gmail|bag-parcel",
+    text: "09:30 P One: We found your bag. Send a prepaid return parcel label and we will ship it back.",
+  });
+  let bagPayload: unknown;
+  const bagResult = await observeMatter(
+    { items: [parcelReply], matters: [bagMatter] },
+    {
+      ask: (payload) => {
+        bagPayload = payload;
+        return Promise.resolve({
+          actions: [
+            {
+              action: "revise",
+              id: bagMatter.id,
+              nextStep: {
+                kind: "wait_owner",
+                text: "Decide whether to buy and send a prepaid return parcel label",
+                waitsOn: "owner",
+              },
+              sources: [
+                {
+                  at: parcelReply.at,
+                  channel: "gmail",
+                  quote:
+                    "Send a prepaid return parcel label and we will ship it back.",
+                  ref: parcelReply.ref,
+                },
+              ],
+              watch: {
+                ends: false,
+                expects: "Prepaid return parcel label sent or bag shipped",
+                triggers: [{ person: "person:p-one" }],
+              },
+            },
+          ],
+        });
+      },
+      now: NOW,
+      readers: stubReaders(),
+    }
+  );
+  expect(bagResult.rejected).toEqual([]);
+  expect(bagResult.applied[0]?.lifecycle).toBe("open");
+  expect(bagResult.applied[0]?.nextStep).toEqual({
+    kind: "wait_owner",
+    text: "Decide whether to buy and send a prepaid return parcel label",
+    waitsOn: "owner",
+  });
+  expect(bagPayload).toMatchObject({
+    matters: [
+      {
+        goal: "Know where the bag is and how to get it back",
+        id: bagMatter.id,
+        ownerRequest: bagPrimary.quote,
+        sources: [bagPrimary, { ref: "msg:gmail|bag-ack" }],
+        title: "Get my bag back",
+        waits: {
+          default: bagMatter.waits.default,
+          reminder: bagMatter.waits.reminder,
+        },
+      },
+    ],
+  });
+});

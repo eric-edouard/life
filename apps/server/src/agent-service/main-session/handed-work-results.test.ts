@@ -168,7 +168,7 @@ const compared = async (c: Case): Promise<void> => {
       said: COMPARE,
     });
     expect(first).toContain("arrives in this conversation by itself");
-    expect(first).toContain("starts on it now");
+    expect(first).toContain("queued for pickup");
     const alderAsg = workOf(t, alder);
     const second = await said(t, main, "forward_owner_ask_to_agent", {
       agent: birch,

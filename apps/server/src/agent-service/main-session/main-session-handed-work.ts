@@ -1,8 +1,12 @@
-import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
+import type {
+  AgentRow,
+  AssignmentRow,
+} from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
   assignmentOf,
   agentWaitOf,
+  lastTurns,
   openAssignmentsOf,
   openTurn,
   ownAssignmentOf,
@@ -13,10 +17,15 @@ import {
   activeAssignmentOfMatter,
   stoppedCarrierOf,
 } from "../../agent-service-reads/matter-wake-reads";
-import { shortNameOf } from "../../agent-service-reads/move-read";
+import {
+  runtimeBlocksOf,
+  shortNameOf,
+} from "../../agent-service-reads/move-read";
 import {
   currentSubjectOf,
   hasCurrentWait,
+  isClosedSubject,
+  readIsHeld,
 } from "../../agent-service-reads/requested-work";
 import {
   handedActivityOf,
@@ -27,6 +36,7 @@ import { requestedWorkSince } from "../../core/settings";
 import { entryId } from "../../host/acts/change-todo-item";
 import { conversationAroundOf } from "../../host/life-thread/life-thread";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
+import { readIsDirect } from "../../memory/matters/matter-direct";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
 import {
   isClosingMatter,
@@ -41,14 +51,20 @@ import {
   scopeRefusalOf,
 } from "../../memory/matters/matter-scope";
 import { activeWaitsOfMatter } from "../../records/matter-event";
-import { stoppedOutcomeOf } from "../../wire/main-session-wire";
+import {
+  presentPrePromptRefusal,
+  stoppedOutcomeOf,
+} from "../../wire/main-session-wire";
 import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
   endAssignment,
   openAssignment,
   tellAssignment,
 } from "../assignments/assignment-writes";
+import { assignmentWakeOf, isHoldingHisWords } from "../contracts/wake-rule";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
+import { spendingGateOf } from "../owner-requests/spending-stop";
+import { runtimeRefusalOf } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import { markHandedStopped } from "../store/handed-results";
 import { postLiveActivities } from "./live-activities";
@@ -194,6 +210,17 @@ export async function forwardOwnerAskToAgent(
   context?: string
 ) {
   const { db } = agentService;
+  const initialRefusal = notActiveOf(agentService, agent);
+  if (initialRefusal) {
+    return initialRefusal;
+  }
+  const initialRuntime = agentOf(db, agent)?.runtime ?? "";
+  const blocked = await runtimeRefusalOf(agentService, initialRuntime);
+  // Final synchronous validation runs after the single async probe so agent status, scope, matter ownership and reportsTo cannot go stale before opening or handing work.
+  const activeRefusal = notActiveOf(agentService, agent);
+  if (activeRefusal) {
+    return activeRefusal;
+  }
   const answering =
     reportsTo === undefined ? undefined : assignmentOf(db, reportsTo);
   if (
@@ -204,19 +231,30 @@ export async function forwardOwnerAskToAgent(
       error: `Not done: ${reportsTo} is not another open assignment that can take the result.`,
     };
   }
+  const currentRuntime = agentOf(db, agent)?.runtime ?? "";
+  if (currentRuntime !== initialRuntime) {
+    return {
+      error:
+        "Not done: the agent changed runtimes. Check its current assignment.",
+    };
+  }
+  if (blocked !== undefined) {
+    return {
+      error: `Not done: ${presentPrePromptRefusal(blocked.refusal).text}`,
+    };
+  }
   let target = to;
   if (matter !== undefined) {
     const outOfScope = scopeRefusalOf(
       readScopeOfMatter(matter),
-      agentOf(db, agent)?.runtime ?? ""
+      currentRuntime
     );
     const on =
-      notActiveOf(agentService, agent) ??
-      (outOfScope !== undefined
+      outOfScope !== undefined
         ? {
             error: `Not done: ${outOfScope}. Hand it to an agent on an allowed program, or start one there.`,
           }
-        : matterWorkPlaceOf(agentService, agent, matter, target));
+        : matterWorkPlaceOf(agentService, agent, matter, target);
     if ("error" in on) {
       return on;
     }
@@ -278,7 +316,7 @@ export async function forwardOwnerAskToAgent(
 /** What happens next to work handed to assignment `place`, whose agent runs a turn on `running` (none: idle). */
 const nextOf = (running: string | undefined, place: string): string => {
   if (running === undefined) {
-    return "its agent is free and starts on it now";
+    return "queued for pickup by the free agent";
   }
   return running === place
     ? "its agent is on this work now and gets these words while it runs"
@@ -381,8 +419,85 @@ export async function askAgent(
 }
 
 /**
+ * Actual pickup state of assignment `s` for Ask Life (`read_assignment`): distinguishes running, picked_up, waiting,
+ * pending (never started or holds unread owner words), blocked (stopped agent, closed matter, runtime block, spending
+ * approval card, or owner hold), and closed.
+ */
+function assignmentPickupOf(
+  db: AgentService["db"],
+  a: AgentRow,
+  s: AssignmentRow,
+  hasWait: boolean
+) {
+  const [latest] = lastTurns(db, s.id, 1);
+  const lastTurn = latest
+    ? {
+        at: latest.ended_at ?? latest.started_at,
+        begun: latest.begun_at !== null,
+        outcome: latest.outcome,
+      }
+    : null;
+  const unreadOwnerAsk = s.closed_at === null && isHoldingHisWords(db, s);
+  if (s.closed_at !== null && s.closed_at !== "") {
+    return { lastTurn, pickup: "closed" as const, unreadOwnerAsk: false };
+  }
+  const running = openTurn(db, a.id);
+  if (running?.assignment_id === s.id && running.begun_at !== null) {
+    return { lastTurn, pickup: "running" as const, unreadOwnerAsk };
+  }
+  const isHeld = readIsHeld();
+  const wake = assignmentWakeOf(db, s, isHeld, readIsDirect());
+  const runtimeBlock = runtimeBlocksOf(db)[a.runtime];
+  let blocked: string | undefined;
+  if (a.status !== "active") {
+    blocked = `agent is ${a.status}`;
+  } else if (isClosedSubject(s)) {
+    blocked = "its matter is closed";
+  } else if (typeof runtimeBlock === "string" && runtimeBlock.length > 0) {
+    blocked = "runtime is currently blocked";
+  } else if (
+    wake &&
+    spendingGateOf(db, s, {
+      cause: wake.cause,
+      isHisAnswer: wake.rank === 0,
+    }) === "waits"
+  ) {
+    blocked = "waiting for owner approval on spending limit card";
+  } else if (isHeld(s) && !wake) {
+    blocked = "owner is handling this matter";
+  }
+  if (blocked !== undefined) {
+    return { blocked, lastTurn, pickup: "blocked" as const, unreadOwnerAsk };
+  }
+  const hasBegun = Boolean(
+    db
+      .query(
+        "select 1 from turn where assignment_id = ? and matter_id is ? and id > ? and begun_at is not null limit 1"
+      )
+      .get(s.id, s.matter_id, currentSubjectOf(db, s.id)?.turn ?? 0)
+  );
+  if (!hasBegun || unreadOwnerAsk) {
+    return {
+      ...(running && running.assignment_id !== s.id
+        ? { busyOn: running.assignment_id }
+        : {}),
+      lastTurn,
+      pickup: "pending" as const,
+      unreadOwnerAsk,
+    };
+  }
+  return {
+    lastTurn,
+    pickup:
+      wake !== null || hasWait ? ("waiting" as const) : ("picked_up" as const),
+    unreadOwnerAsk,
+  };
+}
+
+/**
  * `read_assignment`: what Life records of assignment `id`, for a question about its matter before its agent is asked:
- * its agent, its matter, whether it is open, its wait and why, its open cards and its notes, all as data.
+ * its agent, its matter, whether it is open, its actual pickup vs pending/blocked state, its wait and why, its open
+ * cards and its notes, all as data.
  */
 export function assignmentRecordOf({ db }: AgentService, id: string) {
   const s = assignmentOf(db, id);
@@ -395,38 +510,46 @@ export function assignmentRecordOf({ db }: AgentService, id: string) {
       ? readMatterById(readMergedInto()(s.matter_id))
       : undefined;
   const direct = agentWaitOf(a, s);
+  const waits = [
+    ...(stored && isOpenMatter(stored)
+      ? activeWaitsOfMatter(stored).map(([waitId, w]) => ({
+          matter: stored.id,
+          id: waitId,
+          reason: w.expects,
+          until: w.until,
+          triggers: w.triggers,
+          since: w.since,
+          control: stored.control,
+        }))
+      : []),
+    ...(direct && !direct.isDefault && hasCurrentWait(db, s)
+      ? [
+          {
+            assignment: s.id,
+            reason: direct.reason,
+            until: direct.until,
+            triggers: direct.events,
+          },
+        ]
+      : []),
+  ];
   return {
     agent: shortNameOf(a),
     cards: pendingOwnerRequestsOf(db, s).map((d) => d.id),
     closed:
       s.closed_at !== null && s.closed_at !== ""
-        ? { at: s.closed_at, outcome: s.outcome }
+        ? {
+            at: s.closed_at,
+            outcome: s.outcome,
+            ...(s.why_not_started !== null && s.why_not_started !== ""
+              ? { whyNotStarted: s.why_not_started }
+              : {}),
+          }
         : null,
     matter: s.matter_id,
     notes: stored ? renderMatterDocument(stored) || null : null,
-    waits: [
-      ...(stored && isOpenMatter(stored)
-        ? activeWaitsOfMatter(stored).map(([id, w]) => ({
-            matter: stored.id,
-            id,
-            reason: w.expects,
-            until: w.until,
-            triggers: w.triggers,
-            since: w.since,
-            control: stored.control,
-          }))
-        : []),
-      ...(direct && !direct.isDefault && hasCurrentWait(db, s)
-        ? [
-            {
-              assignment: s.id,
-              reason: direct.reason,
-              until: direct.until,
-              triggers: direct.events,
-            },
-          ]
-        : []),
-    ],
+    ...assignmentPickupOf(db, a, s, waits.length > 0),
+    waits,
   };
 }
 

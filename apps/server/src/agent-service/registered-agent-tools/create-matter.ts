@@ -209,7 +209,11 @@ export async function createMatter(
     matterId,
     origin,
     people,
-    primary: { at, ref: sourceRef },
+    primary: {
+      at,
+      quote: trimmed.slice(0, 300).trim() || undefined,
+      ref: sourceRef,
+    },
     projects,
     said: trimmed.slice(0, 2000),
     title,

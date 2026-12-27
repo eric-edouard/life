@@ -66,10 +66,17 @@ export const readSessionMessage = async (
   );
   try {
     if (stage === "main-session-steer") {
-      const { steered } = z.object({ steered: z.string() }).parse(item.input);
-      openEntry(db, { words: TALK[0]?.[0] ?? "" });
+      const { opening, steered } = z
+        .object({ opening: z.string().optional(), steered: z.string() })
+        .parse(item.input);
+      const words = opening ?? TALK[0]?.[0] ?? "";
+      const original = openEntry(db, { words });
       const entry = openEntry(db, { words: steered });
-      return atFixedTime(steeredOf(db, { words: steered }, entry).text);
+      return atFixedTime(
+        steeredOf(db, { words: steered }, entry, [
+          { entry: original, role: "original", words },
+        ]).text
+      );
     }
     if (stage === "main-session-carried") {
       for (const [words, text] of TALK) {

@@ -6,6 +6,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { setSettings } from "../../core/settings";
+import * as corrections from "../../memory/corrections/corrections";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
@@ -15,12 +16,14 @@ import {
   seeding,
   setup,
 } from "../test-support/test-agent-service";
+import { answerFollowUp } from "./follow-up-answers";
 import { askLife, stopMainSession, storedAnswerOf } from "./main-session";
 import {
   hisWordsEntryOf,
   hisWordsIn,
   isSpokenWords,
 } from "./main-session-turn-state";
+import { STOPPED } from "./main-turn-end";
 import { askEntryOf } from "./thread-entries";
 
 // Steering (Nod's, 3 Dec 2026; every ask, his ruling of 4 Dec 2026): his ask while the main session's turn opens or runs
@@ -528,4 +531,282 @@ test("stopMainSession emits life_ask_stopped with phase (streaming, tool_running
   } finally {
     send.mockRestore();
   }
+});
+
+describe("steer open-entry context and settlement accounting", () => {
+  test("lookup interrupted by an unrelated instruction (and reversed order) carries original entry identity and preserves independent answer_follow_up", async () => {
+    // 1. Lookup interrupted by a separate change.
+    const lookup = askLife(
+      t.agentService,
+      { key: "lookup-1", words: "What did Sam say about the lease?" },
+      () => undefined
+    );
+    await flush();
+    const ref1 = t.fake.said[0]?.ref ?? "";
+    const turn1 = openTurn(
+      t.agentService.db,
+      agentInRole(t.agentService.db, "main")?.id ?? ""
+    )?.id;
+    const change = askLife(
+      t.agentService,
+      { key: "change-1", words: "Set a reminder to call the dentist at 5" },
+      () => undefined
+    );
+    await flush();
+    const steer1 = t.fake.steered[0]?.text ?? "";
+    expect(steer1).toContain("Entry: 2");
+    expect(steer1).toContain('from="open_turn_entries"');
+    expect(steer1).toContain(
+      '"entry":1,"role":"original","words":"What did Sam say about the lease?"'
+    );
+    await answerFollowUp(t.agentService, turn1, 2, "Reminder set for 5:00 PM.");
+    expect(await change).toMatchObject({
+      entry: 2,
+      kind: "reply",
+      text: "Reminder set for 5:00 PM.",
+    });
+    t.fake.hear(ref1, {
+      kind: "words",
+      text: "Sam said the lease renews on May 1.",
+    });
+    t.fake.exit(ref1);
+    expect(await lookup).toMatchObject({
+      entry: 1,
+      kind: "reply",
+      text: "Sam said the lease renews on May 1.",
+    });
+
+    // 2. Reversed order: a change interrupted by a separate lookup.
+    const edit = askLife(
+      t.agentService,
+      { key: "change-2", words: "Add milk to the grocery list" },
+      () => undefined
+    );
+    await flush();
+    const ref2 = t.fake.said[1]?.ref ?? "";
+    const turn2 = openTurn(
+      t.agentService.db,
+      agentInRole(t.agentService.db, "main")?.id ?? ""
+    )?.id;
+    const quickLookup = askLife(
+      t.agentService,
+      { key: "lookup-2", words: "What time is my train?" },
+      () => undefined
+    );
+    await flush();
+    const steer2 = t.fake.steered[1]?.text ?? "";
+    expect(steer2).toContain("Entry: 4");
+    expect(steer2).toContain(
+      '"entry":3,"role":"original","words":"Add milk to the grocery list"'
+    );
+    await answerFollowUp(
+      t.agentService,
+      turn2,
+      4,
+      "Your train leaves at 14:20."
+    );
+    expect(await quickLookup).toMatchObject({
+      entry: 4,
+      kind: "reply",
+      text: "Your train leaves at 14:20.",
+    });
+    t.fake.hear(ref2, { kind: "words", text: "Added milk to your list." });
+    t.fake.exit(ref2);
+    expect(await edit).toMatchObject({
+      entry: 3,
+      kind: "reply",
+      text: "Added milk to your list.",
+    });
+  });
+
+  test("overlapping and repeated steers only expose confirmed still-unanswered non-deleted entries (never unaccepted, uncertain, refused, answered, or deleted)", async () => {
+    const first = askLife(
+      t.agentService,
+      { key: "orig", words: "Find the Alder invoice" },
+      () => undefined
+    );
+    await flush();
+    const ref = t.fake.said[0]?.ref ?? "";
+    const turn = openTurn(
+      t.agentService.db,
+      agentInRole(t.agentService.db, "main")?.id ?? ""
+    )?.id;
+
+    // Steer A (entry 2) is held in-flight (`isUndecided: true`) while Steer B (entry 3) overlaps it.
+    const gateA = Promise.withResolvers<void>();
+    let steerCalls = 0;
+    t.fake.duringSteer = () => {
+      steerCalls += 1;
+      return steerCalls === 1 ? gateA.promise : Promise.resolve();
+    };
+    const steerA = askLife(
+      t.agentService,
+      { key: "steer-a", words: "Also check Birch" },
+      () => undefined
+    );
+    await flush();
+    const steerB = askLife(
+      t.agentService,
+      { key: "steer-b", words: "And total both" },
+      () => undefined
+    );
+    await flush();
+    // Steer B ran while Steer A was still unaccepted: Steer B sees entry 1, NOT unaccepted entry 2.
+    const steerBText =
+      t.fake.steered.find((s) => s.text.includes("And total both"))?.text ?? "";
+    expect(steerBText).toContain('"entry":1,"role":"original"');
+    expect(steerBText).not.toContain("Also check Birch");
+
+    // Confirm Steer A, then send Steer C (entry 4): sees original + confirmed A + confirmed B.
+    t.fake.duringSteer = undefined;
+    gateA.resolve();
+    await flush();
+    const steerC = askLife(
+      t.agentService,
+      { key: "steer-c", words: "Keep a summary" },
+      () => undefined
+    );
+    await flush();
+    const steerCText =
+      t.fake.steered.find((s) => s.text.includes("Keep a summary"))?.text ?? "";
+    expect(steerCText).toContain('"entry":1,"role":"original"');
+    expect(steerCText).toContain(
+      '"entry":2,"role":"follow_up","words":"Also check Birch"'
+    );
+    expect(steerCText).toContain(
+      '"entry":3,"role":"follow_up","words":"And total both"'
+    );
+
+    // Answer entry 2 via answerFollowUp, delete entry 3 (via correction tombstone), refuse entry 5, fail uncertain entry 6.
+    await answerFollowUp(t.agentService, turn, 2, "Birch is paid.");
+    const baseDeletions = corrections.deletionsNow();
+    const delSpy = spyOn(corrections, "deletionsNow").mockReturnValue({
+      ...baseDeletions,
+      refs: new Set([...baseDeletions.refs, "thread:3"]),
+    });
+    try {
+      t.fake.isSteerless = true;
+      const refused = askLife(
+        t.agentService,
+        { key: "steer-refused", words: "Refused secret" },
+        () => undefined
+      );
+      await flush();
+      t.fake.isSteerless = false;
+      t.fake.duringSteer = () => Promise.reject(new Error("transport lost"));
+      const uncertain = askLife(
+        t.agentService,
+        { key: "steer-uncertain", words: "Uncertain secret" },
+        () => undefined
+      );
+      await flush();
+      t.fake.duringSteer = undefined;
+
+      // Now send confirmed Steer D: must ONLY see entry 1 (original) and entry 4 (confirmed unanswered), never 2, 3, refused, or uncertain.
+      const steerD = askLife(
+        t.agentService,
+        { key: "steer-d", words: "Final check" },
+        () => undefined
+      );
+      await flush();
+      const steerDText =
+        t.fake.steered.find((s) => s.text.includes("Final check"))?.text ?? "";
+      expect(steerDText).toContain('"entry":1,"role":"original"');
+      expect(steerDText).toContain(
+        '"entry":4,"role":"follow_up","words":"Keep a summary"'
+      );
+      expect(steerDText).not.toContain("Also check Birch");
+      expect(steerDText).not.toContain("And total both");
+      expect(steerDText).not.toContain("Refused secret");
+      expect(steerDText).not.toContain("Uncertain secret");
+
+      // Stop the queued refused ask before ending the turn so it doesn't open a second turn.
+      await stopMainSession(t.agentService, "steer-refused");
+      expect(await refused).toMatchObject({ kind: "error", what: STOPPED });
+
+      t.fake.hear(ref, { kind: "words", text: "Alder invoice is $400." });
+      t.fake.exit(ref);
+      expect(await first).toMatchObject({
+        kind: "reply",
+        text: "Alder invoice is $400.",
+      });
+      expect(await steerA).toMatchObject({
+        kind: "reply",
+        text: "Birch is paid.",
+      });
+      const uncertainResult = await uncertain;
+      expect(
+        uncertainResult.kind === "error" && uncertainResult.what
+      ).toContain("may not have got this");
+      await Promise.all([steerB, steerC, steerD]);
+    } finally {
+      delSpy.mockRestore();
+    }
+  });
+
+  test("an in-flight steer that confirms only after settlement begins fails visibly instead of vanishing into a settled reply", async () => {
+    const first = askLife(
+      t.agentService,
+      { key: "settle-1", words: "Check my calendar" },
+      () => undefined
+    );
+    await flush();
+    const ref = t.fake.said[0]?.ref ?? "";
+    const gate = Promise.withResolvers<boolean>();
+    // Simulate a runtime whose steer RPC returns `true` after `run.ended` already settled the turn.
+    const steer = spyOn(t.fake.runtime, "steer").mockImplementation(
+      () => gate.promise
+    );
+    try {
+      const lateSteer = askLife(
+        t.agentService,
+        { key: "settle-2", words: "Also check my email" },
+        () => undefined
+      );
+      await flush();
+      t.fake.hear(ref, { kind: "words", text: "Calendar is clear." });
+      t.fake.exit(ref);
+      expect(await first).toMatchObject({
+        kind: "reply",
+        text: "Calendar is clear.",
+      });
+      // Now the late steer RPC resolves `true` after settlement.
+      gate.resolve(true);
+      const result = await lateSteer;
+      expect(result.kind === "error" && result.what).toContain(
+        "may not have got this"
+      );
+      expect(
+        threadEntriesAskedIn(t.agentService.db, "", "9999").find(
+          (e) => e.askKey === "settle-2"
+        )?.error
+      ).toContain("may not have got this");
+    } finally {
+      steer.mockRestore();
+    }
+  });
+
+  test("turn failure ends both the opening ask and confirmed steered asks with error", async () => {
+    const first = askLife(
+      t.agentService,
+      { key: "fail-1", words: "Find the receipt" },
+      () => undefined
+    );
+    await flush();
+    const ref = t.fake.said[0]?.ref ?? "";
+    const second = askLife(
+      t.agentService,
+      { key: "fail-2", words: "And check the bank" },
+      () => undefined
+    );
+    await flush();
+    t.fake.exit(ref, false, { why: "boom" });
+    expect(await first).toMatchObject({ kind: "error" });
+    expect(await second).toMatchObject({ kind: "error" });
+    const entries = threadEntriesAskedIn(t.agentService.db, "", "9999");
+    expect(entries.map((e) => [e.askKey, e.error !== null])).toEqual([
+      ["fail-1", true],
+      ["fail-2", true],
+    ]);
+  });
 });

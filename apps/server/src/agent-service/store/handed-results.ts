@@ -6,6 +6,7 @@ import type { AssignmentRow } from "../../agent-service-reads/agent-service-read
 import {
   agentOf,
   assignmentOf,
+  handedCountOf,
 } from "../../agent-service-reads/agent-service-read";
 import type {
   HandedRecord,
@@ -26,7 +27,7 @@ import {
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
 import { parseJsonWith } from "../../core/json";
-import { WORK_REPORTED } from "../../events/events";
+import { ASK_TOLD, WORK_REPORTED } from "../../events/events";
 import { isPending } from "../../memory/owner-requests/draft-contest";
 import { readOpenSubmittedRequestsWithClosure } from "../../memory/owner-requests/submitted-requests";
 import { queue, runWrite, saveCursor } from "./agent-service-writes";
@@ -188,6 +189,7 @@ export function deliverHandedWork(
   assignment: string,
   {
     asks,
+    includeUnstarted = false,
     isFailure,
     isQuiet = false,
     isSoundless,
@@ -196,6 +198,7 @@ export function deliverHandedWork(
     text,
   }: {
     asks?: readonly string[] | undefined;
+    includeUnstarted?: boolean;
     isFailure: boolean;
     isQuiet?: boolean;
     isSoundless?: true | undefined;
@@ -208,6 +211,23 @@ export function deliverHandedWork(
   const cards = new Set<string>();
   const toHim: HandedRow[] = [];
   const toAssignments = new Map<string, HandedRow[]>();
+  // Closed subjects can never wake. Mark only their unclaimed handoffs dropped so owedNow
+  // includes them in this transaction and giveBack cannot put them on another worker.
+  if (includeUnstarted) {
+    for (const { record } of handedAsksOf(
+      db,
+      assignment,
+      currentSubjectOf(db, assignment)?.handed
+    )) {
+      if (record.deliveredAt === undefined) {
+        runWrite(
+          db,
+          `update event set dropped_at = ? where assignment_id = ? and name = ? and event_id = ? and ${handedCountOf("event")} = 0 and consumed_at is null and dropped_at is null`,
+          [at, assignment, ASK_TOLD, record.ask]
+        );
+      }
+    }
+  }
   const owed = owedNow(db, assignment).filter(
     (r) => asks?.includes(r.record.ask) ?? true
   );

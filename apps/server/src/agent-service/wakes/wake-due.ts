@@ -27,6 +27,7 @@ import {
   readAssignmentPower,
 } from "../../agent-service-reads/assignment-power";
 import { isSessionClearOfDeletions } from "../../agent-service-reads/deleted-content-sessions";
+import { runtimeBlocksOf } from "../../agent-service-reads/move-read";
 import {
   assignmentForTurn,
   canResumeWork,
@@ -58,6 +59,8 @@ import {
 } from "../../memory/reads/memory-holdings";
 import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
+import type { PrePromptRefusal } from "../../wire/main-session-wire";
+import { presentPrePromptRefusal } from "../../wire/main-session-wire";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import { forwardedWordsOf } from "../assignments/forwarded-ask";
@@ -78,10 +81,15 @@ import {
 } from "../contracts/wake-rule";
 import { movedLinesOf } from "../moves/moved-lines";
 import { spendingGateOf } from "../owner-requests/spending-stop";
-import { blockOf, runtimeFor } from "../runtimes/runtime-for";
+import { runtimeFor, runtimeRefusalOf } from "../runtimes/runtime-for";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
-import { bindResumedSession } from "../store/agent-service-writes";
+import {
+  bindResumedSession,
+  runAgentServiceTransaction,
+} from "../store/agent-service-writes";
+import { upsertRuntimeBlock } from "../store/agent-session-writes";
+import { tellStillFailing } from "../store/handed-results";
 import { unreadLinesOf } from "./agent-service-polls";
 
 // The due wakes (the agent service spec, section 6): which turns the wake rule (`assignmentWakeOf`) says are due now, and what
@@ -284,8 +292,37 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
       }),
     move: due.move,
   });
+  if (
+    result.kind === "refused" &&
+    result.reason === "cancelled" &&
+    result.refusal !== undefined
+  ) {
+    recordRuntimeBlock(db, due.a.runtime, result.why);
+    reportBlockedHandoff(db, s.id, result.refusal);
+  }
   return result.kind === "started" || result.kind === "settled";
 }
+
+const recordRuntimeBlock = (
+  db: AgentService["db"],
+  runtime: string,
+  why: string | null
+): void => {
+  if ((runtimeBlocksOf(db)[runtime] ?? null) !== why) {
+    upsertRuntimeBlock(db, runtime, why, clock().toISOString());
+  }
+};
+
+const reportBlockedHandoff = (
+  db: AgentService["db"],
+  assignmentId: string,
+  refusal: PrePromptRefusal
+): void => {
+  const text = presentPrePromptRefusal(refusal).text;
+  runAgentServiceTransaction(db, () =>
+    tellStillFailing(db, assignmentId, { stopped: text, text })
+  );
+};
 
 /**
  * The open session of assignment `s` that turn `turn` may resume, or null when it starts a fresh one: judged reminders
@@ -494,11 +531,14 @@ export async function wakeDue(agentService: AgentService) {
     })
     .toSorted((x, y) => x.rank - y.rank || x.at - y.at);
   // Each runtime asked once a tick, and only when a turn of it is due: a blocked one starts nothing, so no try is spent.
-  const blocks = new Map<string, Promise<string | undefined>>();
-  const blockOnce = (runtime: string) => {
-    const b = blocks.get(runtime) ?? blockOf(agentService, runtime);
-    blocks.set(runtime, b);
-    return b;
+  const refusals = new Map<
+    string,
+    Promise<Awaited<ReturnType<typeof runtimeRefusalOf>>>
+  >();
+  const refusalOnce = (runtime: string) => {
+    const r = refusals.get(runtime) ?? runtimeRefusalOf(agentService, runtime);
+    refusals.set(runtime, r);
+    return r;
   };
   let started = 0;
   for (const d of due) {
@@ -506,10 +546,16 @@ export async function wakeDue(agentService: AgentService) {
       break;
     }
     const { a } = d;
-    if (!(await blockOnce(a.runtime))) {
+    const blocked = await refusalOnce(a.runtime);
+    recordRuntimeBlock(agentService.db, a.runtime, blocked?.detail ?? null);
+    if (!blocked) {
       started += (await wake(agentService, a, d.s)) ? 1 : 0;
-    } else if (t - d.at > UNCHECKED_AFTER_MS) {
-      tellUnchecked(agentService.db, d.s, "ai");
+    } else if (d.s.reminder_id !== null) {
+      if (t - d.at > UNCHECKED_AFTER_MS) {
+        tellUnchecked(agentService.db, d.s, "ai");
+      }
+    } else {
+      reportBlockedHandoff(agentService.db, d.s.id, blocked.refusal);
     }
   }
 }

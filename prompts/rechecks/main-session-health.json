@@ -1,34 +1,35 @@
 {
-  "codeSha256": "9c488abbe56beb6ceb2afef7ddaaa88fc7c66aecf70530cae003fd697440b04a",
-  "engine": "claude",
+  "codeSha256": "ffcc614f1bb30a47a6c753c0c986b84e4cb0d984a3773a8e3fe51e91992c0364",
+  "engine": "openrouter",
   "file": "main-session-health.v3.md",
   "mode": "live",
-  "model": "haiku",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
     {
       "id": "main-session-health-whatsapp",
       "inputSha256": "b47b8b6eb9f53532a5ee710d639d760e02e265d7d0b64d07c98d794ba16da468",
-      "outputSha256": "330108e645ff7d43bbfad7c313d31bf3da0ce4fafaf0885533990f9ca95c5751",
+      "outputSha256": "94986852c0ae4f1e89d6cef78fc1724045e4f00a4df234bdb82e32981168bc8a",
       "passed": true,
       "systemSha256": "ac6187773227c94ca24614a239e02e7a50effdf7c626a3a1e8d9b4af1007445d"
     },
     {
       "id": "main-session-health-computer",
       "inputSha256": "37b7c84091e0607c42973d09b959d4a79d87ed3114bc41f06dc79b2dffdbec6f",
-      "outputSha256": "821bc97afcff9ba47da0f0fd55bce853745a9901a9f7a96f4b72231eea45f745",
+      "outputSha256": "6ec9dcc3ea37898e5b1821e410e75e8b99c3a7ca032c0390806be1cce4212e51",
       "passed": true,
       "systemSha256": "1c2c2783954c73f72d95f2c804efa06c1532473a6872a8f48c26128930f5bcee"
     },
     {
       "id": "main-session-health-phone",
       "inputSha256": "37b7c84091e0607c42973d09b959d4a79d87ed3114bc41f06dc79b2dffdbec6f",
-      "outputSha256": "5c312ef969ea8555dd0ece01ebf6f9f4be7db524e55146388446b4ab65909cb0",
+      "outputSha256": "8d2987d36331075eb9a386a907fefebe3ab454224dfaa02d8f5f9a9213d49c2c",
       "passed": true,
       "systemSha256": "6f80e4c380f896c9ce2f72894e5e64f19ed81ea125d5cdaa590a5a475c1df028"
     }
   ],
   "outputs": "prompts/rechecks/main-session-health.calls.json",
-  "outputsSha256": "4fc2f0400fab284f79b5dd6cf1cf88680d293b765c72f961677a07be3120fe9a",
+  "outputsSha256": "fce2471d7ed0c31689a283e9ca86a551c129acd614322ae70f25dc89d33d0c3c",
   "promptSha256": "7c3dd6dbe8f0b84366dc9c5b1de9703237105fada297f87f0bb7d4e8c244e3bc",
-  "realCalls": 3
+  "realCalls": 3,
+  "routes": ["openrouter:DeepInfra"]
 }
