@@ -7,8 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.ReadCache
 import com.ericedouard.life.search.PhoneSearchReply.Tier
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -45,7 +46,9 @@ internal class SearchStore(
     private var looking: Job? = null
     private var retries = false
     /** Life's answers as [GlobalSearch.held] read them. */
-    private var turns = ConcurrentHashMap<String, GlobalSearch.HeldTurn>()
+    private var turns = HashMap<String, GlobalSearch.HeldTurn>()
+    /** One look at a time in [turns]: a cancelled one is out before the next begins. */
+    private val reading = Mutex()
     var recents by mutableStateOf(Recents())
         private set
     private var loaded = false
@@ -87,7 +90,7 @@ internal class SearchStore(
         looking?.cancel()
         retries = false
         // Another one: a look on its way out still writes to the last.
-        turns = ConcurrentHashMap()
+        turns = HashMap()
         board = SearchBoard()
         field.clearText()
         chats.clearText()
@@ -114,7 +117,7 @@ internal class SearchStore(
         if (GlobalSearch.tokens(raw).isEmpty()) return start(emptyList())
         val kept = turns
         looking = scope.launch {
-            val local = held(kept)
+            val local = reading.withLock { held(kept) }
             ensureActive()
             start(local)
         }

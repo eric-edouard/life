@@ -107,9 +107,10 @@ public final class SearchStore {
         }
     }
 
-    /// The read of everyone in his life gave no answer.
-    public func missDirectory() {
-        Task { [looking, startOvers] in
+    /// Reads everyone in his life: `directoryRead` follows when `read` finds them, else the search says who it missed.
+    public func readDirectory(_ read: @escaping @MainActor () async -> Bool) {
+        Task { [startOvers] in
+            guard await !read() else { return }
             await looking?.value
             guard startOvers == self.startOvers else { return }
             change(asking) { $0.missDirectory() }

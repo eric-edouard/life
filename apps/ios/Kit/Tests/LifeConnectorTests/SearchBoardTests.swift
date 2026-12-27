@@ -183,12 +183,22 @@ private func asked(_ words: String = "lease", local: [SearchFind] = []) -> Searc
     store.query = "lease"
     store.search("lease", held: { _ in [ana] }, isOutOfReach: true, read: read)
     // Everyone read for what he looked at before joins nothing after it, whatever he types next.
-    store.directoryRead { _ in [setting] }
+    let hugo = SearchFind(
+        id: "person:hugo", kind: .people, title: "Hugo", detail: "", opens: .person("person:hugo"),
+        personRef: "person:hugo")
+    let (unread, answer) = AsyncStream.makeStream(of: Void.self)
+    store.directoryRead { _ in [hugo] }
+    store.readDirectory {
+        for await _ in unread { break }
+        return false
+    }
     store.startOver()
     #expect(store.query.isEmpty)
-    store.search("ana", local: [ana], isOutOfReach: true, directory: .awaited, read: read)
+    store.search("ana", local: [ana], isOutOfReach: false, directory: .awaited, read: read)
+    let before = store.board
+    answer.finish()
     try await Task.sleep(for: .milliseconds(20))
-    #expect(store.board.finds == [ana])
+    #expect(store.board == before)
     store.startOver()
     try await Task.sleep(for: .milliseconds(20))
     #expect(store.board == SearchBoard())

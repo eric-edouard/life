@@ -58,8 +58,11 @@ import XCTest
         mail.tap()
         appears(text("Before the lease ends"), "the fourth mail, past the three rows")
         shot("mail alone")
-        app.buttons["Notes"].firstMatch.swipeRight()
-        app.buttons["All"].firstMatch.tap()
+        let all = app.buttons["All"].firstMatch
+        for _ in 0..<4 where !all.isHittable {
+            ["Projects", "Mail", "Notes"].map { app.buttons[$0].firstMatch }.first(where: \.isHittable)?.swipeRight()
+        }
+        all.tap()
         text("Renew the flat’s lease").tap()
         appears(backToSearch, "the matter's page")
         backToSearch.tap()
@@ -145,8 +148,10 @@ import XCTest
         }
         // The link opened Pair inside Settings: out of it, to the tabs, in the same run of the app.
         let close = app.buttons["Close"].firstMatch
-        for _ in 0..<3 where !tab.isHittable {
-            if close.waitForExistence(timeout: 3) { close.tap() } else { backToSearch.tap() }
+        poll("the tabs again") {
+            if self.tab.isHittable { return true }
+            if close.exists, close.isHittable { close.tap() }
+            return false
         }
         openSearch()
         XCTAssertNotEqual(searchField.value as? String, "lease", "his words for the last one")

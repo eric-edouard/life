@@ -126,9 +126,9 @@ struct SearchTab: View {
         let api = life.api
         let awaitsPeople = people.value == nil && !words.isEmpty
         if awaitsPeople, !life.isOutOfReach {
-            Task {
+            life.search.readDirectory {
                 await life.refreshPeople()
-                if people.value == nil { life.search.missDirectory() }
+                return people.value != nil
             }
         }
         life.search.search(
