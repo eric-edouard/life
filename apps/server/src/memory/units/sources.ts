@@ -36,12 +36,12 @@ if (problems.length > 0) {
 /** Whether its app is on this system: a Mac-only one only on the Mac, except satellite Photos which runs on any host. */
 export const appHere = (s: Descriptor) =>
   !(s.macOnly && WINDOWS) ||
-  (s.name === "photos" && settings().photos?.source === "satellite");
+  (s.photos !== undefined && settings().photos?.source === "satellite");
 
 /** One registered source, an archived one's holding and missing told by its archive. */
 export const withArchive = (s: Descriptor): Descriptor => {
   if (!(s.store || !(s.macOnly && WINDOWS))) {
-    if (s.name === "photos") {
+    if (s.photos !== undefined) {
       const localMissing = s.missing;
       return {
         ...s,
