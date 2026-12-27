@@ -112,83 +112,72 @@ internal fun ChatPageSends(
     val tappedByRef = remember(activeTarget) { mutableStateMapOf<String, String>() }
     var revisingRef by remember(activeTarget) { mutableStateOf<String?>(null) }
 
-    Column(
-        // A message brings its own room over it.
-        modifier.fillMaxWidth().padding(top = if (sends.isStanding) 0.dp else 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        horizontalAlignment = Alignment.End,
-    ) {
-        /** As their messages will stand, the first under its date line (none told while newer messages are still to read). */
-        @Composable fun rowsOf(words: List<String>, chat: String, sentAtMs: Long, before: Long?): List<MessageRow> {
+    // Only what goes last tells how far it is, as only his newest message will.
+    val lastSent = slots.lastOrNull { it.isOnItsWay(answerStates, unsureSends) }
+    val lastGoing = if (lastSent == null) sends.standing.lastOrNull { it.phase !is ChatSends.Phase.Ended } else null
+
+    // What stands here brings its own room over it, as a message does.
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+        /** The words the page does not show yet, exactly as their messages will stand; `label`: what TalkBack says of each. */
+        @Composable fun Pending(
+            words: List<String>, landed: Int, chat: String, sentAtMs: Long, before: Long?, isPending: (Int) -> Boolean, label: (Int) -> String,
+        ) {
             val rows = pendingRows(
-                words, chat, Instant.ofEpochMilli(sentAtMs), before?.let(Instant::ofEpochMilli), model.messages.lastOrNull(), clock.zone,
+                words.drop(landed), chat, Instant.ofEpochMilli(sentAtMs), before?.let(Instant::ofEpochMilli), model.messages.lastOrNull(), clock.zone,
             )
-            if (before != null || !model.hasLater) lineOver(rows.first(), LocalDate.now(clock.zone), clock)?.let { ChatLine(it) }
-            return rows
+            // No line is told while newer messages are still to read.
+            if (before != null || !model.hasLater) rows.firstOrNull()?.let { lineOver(it, LocalDate.now(clock.zone), clock) }?.let { ChatLine(it) }
+            rows.forEachIndexed { offset, row ->
+                val index = landed + offset
+                Column(Modifier.alpha(if (isPending(index)) 0.6f else 1f).clearAndSetSemantics { contentDescription = label(index) }) {
+                    MessageView(
+                        row, isGroup = false, delivery = null, time = "", isFlashed = false, app.chats.pictures,
+                        jump = {}, openVersions = {}, canHide = false, hide = null,
+                    )
+                }
+            }
         }
 
         // Outgoing typed sends
-        if (sends.isStanding) Column(horizontalAlignment = Alignment.End) {
-            for (one in sends.outgoing) {
-                val words = one.card.words.map { text ->
-                    text.ifEmpty { one.card.draft.files?.joinToString(", ") { it.name }.orEmpty() }
-                }
-                val landed = sends.landed(one.ref).coerceAtMost(words.size)
-                val remaining = words.drop(landed)
-                if (remaining.isEmpty()) continue
-                val rows = rowsOf(remaining, one.card.chat.description, one.sentAtMs, sends.sentBefore(one.id))
-                val isPending = one.phase == ChatSends.Phase.Held || one.phase == ChatSends.Phase.Going
-                val appName = chat?.openFor(one.card.chat.description)?.label?.removePrefix("Open in ")
-                val confirmed = outgoingConfirmedCount(one.phase, words.size)
-                Column(horizontalAlignment = Alignment.End) {
-                    remaining.forEachIndexed { offset, bubble ->
-                        val index = landed + offset
-                        val label = outgoingBubbleDescription(
-                            bubble = bubble,
-                            index = index,
-                            phase = one.phase,
-                            channel = one.card.draft.channel,
-                            appName = appName,
-                        )
-                        val isBubblePending = isPending && index >= confirmed
-                        // The message's own bubble, so it takes this one's place to the pixel.
-                        Box(Modifier.alpha(if (isBubblePending) 0.6f else 1f).clearAndSetSemantics { contentDescription = label }) {
-                            MessageView(
-                                rows[offset], isGroup = false, delivery = null, time = "", isFlashed = false, app.chats.pictures,
-                                jump = {}, openVersions = {}, canHide = false, hide = null,
-                            )
-                        }
+        for (one in sends.standing) {
+            val words = one.card.words.map { text ->
+                text.ifEmpty { one.card.draft.files?.joinToString(", ") { it.name }.orEmpty() }
+            }
+            val isPending = one.phase == ChatSends.Phase.Held || one.phase == ChatSends.Phase.Going
+            val appName = chat?.openFor(one.card.chat.description)?.label?.removePrefix("Open in ")
+            val confirmed = outgoingConfirmedCount(one.phase, words.size)
+            Pending(
+                words, sends.landed(one.ref), one.card.chat.description, one.sentAtMs, sends.sentBefore(one.id), isPending = { isPending && it >= confirmed },
+                label = { outgoingBubbleDescription(words[it], it, one.phase, one.card.draft.channel, appName) },
+            )
+            when (val phase = one.phase) {
+                ChatSends.Phase.Held, ChatSends.Phase.Going -> if (one === lastGoing) MessageCaption("Sending…")
+                ChatSends.Phase.Sent -> {
+                    androidx.compose.runtime.LaunchedEffect(one.id) {
+                        app.store.uiFailures.clear("chat_send")
                     }
-                    when (val phase = one.phase) {
-                        ChatSends.Phase.Held, ChatSends.Phase.Going -> MessageCaption("Sending…")
-                        ChatSends.Phase.Sent -> {
-                            androidx.compose.runtime.LaunchedEffect(one.id) {
-                                app.store.uiFailures.clear("chat_send")
-                            }
-                            MessageCaption("Sent")
+                    if (one === lastGoing) MessageCaption("Sent")
+                }
+                is ChatSends.Phase.Ended -> {
+                    val channelNetworks = app.chats.networksForReach(activeTarget, one.card.draft.channel).orEmpty()
+                    val canSendOnChannel = MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, channelNetworks, one.card.draft.channel)
+                    val end = outgoingEndDisplay(
+                        failure = phase.failure,
+                        channel = one.card.draft.channel,
+                        appName = appName,
+                        canSendOnChannel = canSendOnChannel,
+                    )
+                    BasicText(end.text, Modifier.padding(vertical = 3.dp), style = small(brand.flag))
+                    if (!end.isMayHaveGone) {
+                        androidx.compose.runtime.LaunchedEffect(one.id) {
+                            app.store.reportUiFailure("chat_send", "shown")
                         }
-                        is ChatSends.Phase.Ended -> {
-                            val channelNetworks = app.chats.networksForReach(activeTarget, one.card.draft.channel).orEmpty()
-                            val canSendOnChannel = MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, channelNetworks, one.card.draft.channel)
-                            val end = outgoingEndDisplay(
-                                failure = phase.failure,
-                                channel = one.card.draft.channel,
-                                appName = appName,
-                                canSendOnChannel = canSendOnChannel,
-                            )
-                            BasicText(end.text, style = small(brand.flag))
-                            if (!end.isMayHaveGone) {
-                                androidx.compose.runtime.LaunchedEffect(one.id) {
-                                    app.store.reportUiFailure("chat_send", "shown")
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Pill("Delete", primary = false) { sends.delete(one.id) }
-                                    if (end.showRetry && !sends.isGoing) {
-                                        Pill("Try again", primary = false) {
-                                            app.store.reportUiFailure("chat_send", "retry")
-                                            app.store.scope.launch { sends.tryAgain(one.id) }
-                                        }
-                                    }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Pill("Delete", primary = false) { sends.delete(one.id) }
+                            if (end.showRetry && !sends.isGoing) {
+                                Pill("Try again", primary = false) {
+                                    app.store.reportUiFailure("chat_send", "retry")
+                                    app.store.scope.launch { sends.tryAgain(one.id) }
                                 }
                             }
                         }
@@ -198,12 +187,19 @@ internal fun ChatPageSends(
         }
 
         // Life's drafts and the writing bubble
-        slots.firstNotNullOfOrNull { it.active }?.let {
-            rowsOf(it.words, it.draft.draft?.channel.orEmpty(), it.sentAtMs, sends.sentBefore(null))
-        }
+        var before = sends.sentBefore(null)
         for (slot in slots) {
             key(slot.id) {
-                if (slot.draft == null && slot.writing != null) {
+                if (slot.active != null && slot.isOnItsWay(answerStates, unsureSends)) {
+                    val sent = slot.active
+                    val delivery = DraftDelivery.of(answerStates[sent.activeRef] ?: ActionState.Idle)
+                    Pending(
+                        sent.words, sends.landed(sent.activeRef), sent.draft.draft?.channel.orEmpty(), sent.sentAtMs, before, delivery::isDrafted,
+                        label = { "${if (delivery.isDrafted(it)) "Sending" else delivery.spoken(it)}: ${sent.words[it]}" },
+                    )
+                    before = sent.sentAtMs
+                    if (slot === lastSent) MessageCaption(if (delivery == DraftDelivery.Sent) "Sent" else "Sending…")
+                } else if (slot.draft == null && slot.writing != null) {
                     WritingDraftBubble(slot.writing.step, onStopAsk)
                 } else if (slot.draft != null) {
                     val draft = slot.draft
@@ -289,7 +285,7 @@ internal fun ChatPageSends(
                             }
                         }
                         Column(
-                            Modifier.fillMaxWidth(),
+                            Modifier.fillMaxWidth().padding(top = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             horizontalAlignment = Alignment.End,
                         ) {
@@ -451,11 +447,17 @@ internal fun ChatPageSends(
     }
 }
 
+/** Sent, or going with nothing gone wrong: its words stand as messages, no longer a draft. */
+private fun DraftFootSlot.isOnItsWay(states: Map<String, ActionState>, unsure: Map<String, UnsureSend>): Boolean {
+    val sent = active ?: return false
+    return !isDraftUnsure(sent.draft, states[sent.activeRef] ?: ActionState.Idle, sent.activeRef, unsure)
+}
+
 @Composable
 private fun WritingDraftBubble(step: String, onStop: () -> Unit) {
     val brand = Brand.current
     Column(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().padding(top = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.End,
     ) {

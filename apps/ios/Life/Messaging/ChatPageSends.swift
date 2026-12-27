@@ -146,9 +146,11 @@ struct ChatPageSends: View {
             text.isEmpty ? one.card.draft.files?.map(\.name).joined(separator: ", ") ?? text : text
         }
         let look: ChatLook = .of(one.card.draft.channel)
+        // Only the newest tells how far it is, as only his newest message will: nothing moves as an earlier one lands.
+        let isNewest = one.id == sends.standing.last?.id
         switch one.phase {
         case .held:
-            bubbles(words, look: look, pending: words.map { _ in true }, landed: 0, joins: joins)
+            bubbles(words, look: look, pending: words.map { _ in true }, landed: 0, joins: joins, isNewest: isNewest)
         case .going, .sent:
             let confirmed =
                 one.phase == .sent
@@ -156,7 +158,7 @@ struct ChatPageSends: View {
                 : Self.confirmedCount(of: life.state(of: .answer(ref: one.ref ?? "")), total: words.count)
             bubbles(
                 words, look: look, pending: words.indices.map { $0 >= max(confirmed, sends.arrived(one.ref)) },
-                landed: sends.landed(one.ref), joins: joins)
+                landed: sends.landed(one.ref), joins: joins, isNewest: isNewest)
         case .ended(let failure):
             ended(one, words: words, look: look, failure: failure)
         }
@@ -165,7 +167,7 @@ struct ChatPageSends: View {
     /// Each bubble on his side from the first whose message the page does not show yet (`landed`): pending at 60%
     /// until it went, then his sent bubble as the page will show its message, how far they went under them.
     private func bubbles(
-        _ words: [String], look: ChatLook, pending: [Bool], landed: Int, joins: Bool
+        _ words: [String], look: ChatLook, pending: [Bool], landed: Int, joins: Bool, isNewest: Bool
     ) -> some View {
         VStack(alignment: .trailing, spacing: Metrics.Spacing.zero) {
             VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
@@ -180,8 +182,10 @@ struct ChatPageSends: View {
                     .transition(.identity)
                 }
             }
-            MessageCaption(
-                status: pending.contains(true) ? UICopy.sending : MessageCaption.status(.sent), isMine: true)
+            if isNewest {
+                MessageCaption(
+                    status: pending.contains(true) ? UICopy.sending : MessageCaption.status(.sent), isMine: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
     }

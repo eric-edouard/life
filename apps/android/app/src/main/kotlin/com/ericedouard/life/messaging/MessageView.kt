@@ -149,7 +149,8 @@ internal fun MessageView(
             val armsAtPx = with(density) { SWIPE_REPLY_ARMS_DP.dp.toPx() }
             val givesAtPx = with(density) { SWIPE_REPLY_GIVES_DP.dp.toPx() }
             val canReplyThis = canSwipeReply && onSwipeReply != null && message.deleted == null && !message.hidden
-            val canDrag = message.deleted == null && !message.hidden
+            // A bubble with nothing to hold for only stands in for its message.
+            val canDrag = message.deleted == null && !message.hidden && (onFocus != null || hide != null)
             val pull = remember(message.id) { Animatable(0f) }
             val latestOnSwipeReply by rememberUpdatedState(onSwipeReply)
             val isArmed by remember(message.id, armsAtPx, canReplyThis) {
