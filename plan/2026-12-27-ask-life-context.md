@@ -1,8 +1,8 @@
-# What Ask Life is told with each ask [REVIEWING]
+# What Ask Life is told with each ask [AMENDING]
 
 Created: 2026-12-27
 Updated: 2026-12-27
-Branch: t3/da97933b (part 1), t3/ask-screen (part 2)
+Branch: t3/da97933b (server), t3/ask-situation (situation), t3/ask-screen (screen)
 PRs: none yet
 
 ## Goal
@@ -26,49 +26,57 @@ and the running matters 11 times.
 3. **Reminders and open questions join the digest** (`main-session-digest.ts`): a line each, whole on a fresh session and
    after a compaction, then only changed lines and the ids gone, exactly as running matters do through one shared function.
    Their fingerprints live in `main-told.json`, so `follow` and `forget` already cover restart, compaction, backup and a
-   run that never began. A steer carries neither: its turn holds them.
+   run that never began. A steer still reads both
+   lists whole: a reminder dismissed, a question answered or a compaction while the turn runs would otherwise be missed.
 4. **The "Handed work takes about" line goes.** `forward_owner_ask_to_agent` already returns `usually_takes`.
-5. **The situation is amended by evidence, not by wording.** The writer rewords most lines at each rebuild, and 74% of the
-   paragraphs went again in amendments. In half the rebuilds it gets no earlier wording, since one shown ref gone voids it.
-   Each stored owner situation gains optional `evidence`: for each citable ref, a digest of what the call was shown of it.
-   A later ask then sends:
-   - withdrawn: ids told whose cited evidence changed or went, unless the same words still stand on the page;
-   - new: paragraphs whose words are not standing and that cite evidence in a state the session was never told.
-   A reworded line on evidence already told is not sent. A line on evidence no told paragraph cited is. Whole again on a
-   fresh session, after a compaction, on a new local day (a wrong line lives a day at most, as in `lastPartsOf`), or when
-   nothing told stands. A part with no stored evidence (an older record, the sleep line) uses its own words as evidence,
-   which is today's behavior.
-   Replayed on the last 41 real rebuilds: 609k characters in amendments today, 224k with this rule.
-   Rejected: ids for kept bullets in the writer's prompt. It needs a prompt version, a cheap model's obedience and a
-   measure of stale lines, for less.
-   Known limit: a line the writer corrects on unchanged evidence waits for the next whole page.
-6. **After a compaction the reads may take 3 s**, not 1 s (`WAIT_MS.none`), since the model has lost all of it. An ask with
-   an earlier digest still waits 250 ms.
+5. **The writer keeps a line by its number instead of retyping it.** The amendment stays exact: unchanged paragraphs by id,
+   every omitted id withdrawn. What changes is how many paragraphs stay word for word.
+   - Why they do not today, over the last 41 real rebuilds: 19 got no earlier wording, 14 of them because one fact shown
+     before was read again and gone, which voids the whole page (`lastPartsOf`). With wording, most lines were still
+     retyped with small changes.
+   - `wording` becomes numbered lines. A part is written afresh, or is `{"keep": 12, "cites": [...]}`; code puts the
+     earlier words in, then runs the same checks on it as on any part (`isHeldBy`: cites, quotes, numbers).
+   - A line is offered when its own cites are all still citable and it still passes those checks. The rest of the gate
+     stays: same local day, same prompt variant, no newer correction, and nothing after a deletion (`readSituation`
+     hides the whole page then).
+   - The model still decides the contents from the evidence first, so a wrong line is corrected by writing it afresh.
+   - Prompt version: `memory-owner-situation.v2`. The owner approved "the writer keeps unchanged bullets by id" on
+     27 Dec 2026.
+   - Measured before landing on kept real inputs, sizes only: share of paragraphs unchanged, against today's 26%, and
+     lines kept that the evidence contradicts (none allowed).
+   Rejected in review: amending by evidence digests, without the writer. It saved 63% in replay, but a line corrected on
+   unchanged evidence would stay wrong in the session.
+6. **A list never told waits like a first one.** After a partial first digest the missing list gets 1 s again, not 250 ms:
+   the wait goes by what each read has told, not by whether any was. The 1 s itself stays until cold reads are measured.
 7. **Screen, server side**: refs get names. `On his screen: the Life thread. In view, top to bottom: …` with a card's title
    or the start of an answer beside its ref, through the filters the timeline uses; a ref that may not be shown stays out.
-8. **Screen, phones** (no wire change: `visible` already takes any ref): the thread adds `entry:<id>` for the turns in view,
-   worked out when the owner asks, never while scrolling. Hands-free "Hey Life" sends the screen in front, with the open
-   page's ref and title, only while the app is active; otherwise none, as today. Android gains `visible`.
+8. **Screen, phones** (no wire change: `visible` already takes any ref). Each phone sends what is in front and nothing under it:
+   - The thread in front: `entry:<id>` and card refs in view, worked out when the owner asks, never while scrolling.
+   - A page, sheet or the Messaging tab in front: that page's ref and title when it has one, and no thread rows.
+   - Hands-free "Hey Life": captured when the wake is heard and kept with that ask, so moving on during verification or an
+     offline retry changes nothing. App not active, locked, or a page with no ref: no screen, as today.
+   Android gains `visible`.
 
 ## Not doing
 
 - Cards and replies told before a compaction are not told again: the runtime's summary and the read tools hold them.
-- No change to where Claude compacts (the owner's own number) or to the writer's prompt.
+- No change to where Claude compacts (the owner's own number).
 
 ## Callers and stored data
 
 - `messageOf`: `main-session.ts`, `steeredOf`. `mainSessionDigest`: `main-session.ts`. `callOwnerSituation`: the gateway route
   and the digest; `read_current_situation` keeps `built` and `text`.
-- `Situation.evidence` is additive (category A). `main-told.json` is disposable: an unreadable one makes the next digest
+- No stored record changes shape: a kept part is stored as its words. `main-told.json` is disposable: an unreadable one makes the next digest
   whole.
 - `SECURITY.md`: the screen's refs already go to the provider the owner chose; the turns in view are Life's own answers in
   the same session. Name it at the privacy line.
 
 ## Milestones
 
-- [ ] Server · A01: order, timeline, digest lines, evidence, waits, screen names. Tests: words are last on every ask kind;
-  a second ask repeats nothing; a compaction brings all back; a corrected fact withdraws its line; an untold line is sent;
-  a new day is whole; hidden and deleted cards stay out of the screen line.
-- [ ] Phones · A02: turns in view and the hands-free screen on iPhone and Android. Tests: an active app names its page, a
-  background one sends none.
-- [ ] Live · A03: the same measure on the running host after landing.
+- [ ] Server · A01: order, timeline, digest lines, waits. Tests: words are last on every ask kind; a second ask repeats
+  nothing; a compaction brings all back; a steer shows a reminder dismissed during its turn.
+- [ ] Situation · A02: numbered wording, `keep`, the per-line gate. Tests: a kept line is stored word for word; an unknown
+  number, or one whose cites or figures no longer hold, is dropped; a lost fact voids only the lines that rest on it.
+- [ ] Screen · A03: named refs on the server; both phones. Tests: hidden and deleted cards stay out; a page over the
+  thread sends no rows; navigation during verification and an offline retry keep the captured screen; background sends none.
+- [ ] Live · A04: the same measure on the running host after landing.
