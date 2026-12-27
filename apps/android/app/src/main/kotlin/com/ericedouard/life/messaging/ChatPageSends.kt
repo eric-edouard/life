@@ -78,6 +78,8 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.dashedOutline
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
 
 /**
  * Foot of a chat page (`ChatPageSends.swift`):
@@ -115,6 +117,13 @@ internal fun ChatPageSends(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.End,
     ) {
+        // The line his first message sent from here will have over it, there from his tap.
+        val sentAt = (sends.outgoing.firstOrNull()?.sentAtMs ?: slots.firstNotNullOfOrNull { it.active }?.sentAtMs)?.let(Instant::ofEpochMilli)
+        if (sentAt != null && !model.hasLater && opensLine(model.messages.lastOrNull(), sentAt, clock.zone)) {
+            val day = sentAt.atZone(clock.zone).toLocalDate()
+            ChatLine(pauseLine(day, LocalDate.now(clock.zone), clock.time(sentAt)))
+        }
+
         // Outgoing typed sends
         for (one in sends.outgoing) {
             val words = one.card.words.map { text ->

@@ -48,6 +48,8 @@ public final class ChatSends {
         public var ref: String?
         public var cardVersion: String?
         public var askedAt: Date?
+        /// His tap on Send, or on Try again: when its date line says it goes.
+        public var sentAt: Date
         public var phase: Phase
     }
     public enum Phase: Equatable, Sendable {
@@ -66,6 +68,7 @@ public final class ChatSends {
         public var activeRef: String
         public let draft: ChatPage.DraftCard
         public let words: [String]
+        public let sentAt: Date
     }
     /// Confirmed sends are reloadable from Life; unfinished or uncertain work pins its composer.
     public var hasUnfinishedWork: Bool {
@@ -155,6 +158,8 @@ public final class ChatSends {
     private let now: @Sendable () -> Date
     private let newest: @MainActor (ChatRef) -> MessageRef?
     private var landedByCard: [String: Int] = [:]
+    /// The cards whose bubbles stood at the foot here (`stoodIn(for:)`).
+    @ObservationIgnored private var stood: Set<String> = []
     /// The Sends still rising from the field. Their message can come first: swapped in then, the bubble would jump.
     private var rising: Set<UUID> = []
     private let rise: @Sendable () async -> Void
@@ -310,7 +315,7 @@ public final class ChatSends {
     public func send(_ card: OwnerComposedMessage, id: UUID = UUID()) async {
         refusal = nil
         if let message = card.editedMessage { await edit(message, card); return }
-        outgoing.append(Outgoing(id: id, card: card, phase: .held))
+        outgoing.append(Outgoing(id: id, card: card, sentAt: now(), phase: .held))
         launched += 1
         rising.insert(id)
         Task { [weak self, rise] in
@@ -337,6 +342,7 @@ public final class ChatSends {
             (outgoing[at].ref, outgoing[at].cardVersion) = (remainder, stopped.remainderCardVersion)
             outgoing[at].askedAt = now()
         }
+        if let at = outgoing.firstIndex(where: { $0.id == id }) { outgoing[at].sentAt = now() }
         await go(id)
     }
 
@@ -366,7 +372,7 @@ public final class ChatSends {
         // Only words stand in as his sent bubbles; a file or a reaction stays its draft, which says where its send stands.
         if case .card = answer, let shown, let draft = shown.draft, draft.isWordsOnly {
             activeDrafts[ref] = ActiveDraftSend(
-                originalRef: ref, activeRef: ref, draft: shown, words: draft.bubbleWords)
+                originalRef: ref, activeRef: ref, draft: shown, words: draft.bubbleWords, sentAt: now())
         }
         if case .card(let request) = answer {
             taps.tap(request.options.first ?? OwnerComposedMessage.send, on: ref, cardVersion: request.cardVersion)
@@ -453,6 +459,8 @@ public final class ChatSends {
     public func arrived(_ ref: String?) -> Int { ref.flatMap { landedByCard[$0] } ?? 0 }
     /// Whether the bubble rising from the field is this message, not drawn a second time.
     func standsIn(for message: ChatMessage) -> Bool { isRising(message.sentByCard) }
+    /// Whether his bubble stood here for this message, its date line over it: the message takes their place at once.
+    public func stoodIn(for message: ChatMessage) -> Bool { message.sentByCard.map(stood.contains) ?? false }
     private func isRising(_ ref: String?) -> Bool {
         guard let ref, !rising.isEmpty else { return false }
         return outgoing.contains { one in
@@ -471,6 +479,7 @@ public final class ChatSends {
     }
 
     private func dropShown() {
+        stood.formUnion(outgoing.compactMap(\.ref) + activeDrafts.values.map(\.activeRef))
         // `landed` reads `outgoing`: never from inside its own removal. One Life could not confirm went once all shows.
         outgoing = outgoing.filter { one in
             let went =

@@ -66,6 +66,8 @@ class ChatSends(
         val ref: String? = null,
         val cardVersion: String? = null,
         val askedAtMs: Long? = null,
+        /** His tap on Send, or on Try again: when its date line says it goes. */
+        val sentAtMs: Long,
         val phase: Phase,
     )
 
@@ -82,6 +84,7 @@ class ChatSends(
         val activeRef: String,
         val draft: ChatPageDraft,
         val words: List<String>,
+        val sentAtMs: Long,
     )
 
     /** Plain-language copy for a send refusal, stripping schema/wire jargon. */
@@ -266,7 +269,7 @@ class ChatSends(
     /** Submits now or holds behind the active send. */
     suspend fun send(card: OwnerComposedMessage, id: String = UUID.randomUUID().toString()) {
         refusal = null
-        val one = Outgoing(id = id, card = card, phase = Phase.Held)
+        val one = Outgoing(id = id, card = card, sentAtMs = nowMs(), phase = Phase.Held)
         outgoing = outgoing + one
         launched += 1
         if (!isGoing) go(one.id)
@@ -277,6 +280,7 @@ class ChatSends(
         val one = outgoing.firstOrNull { it.id == id } ?: return
         val failure = (one.phase as? Phase.Ended)?.failure ?: return
         if (!failure.canTryAgain || isGoing) return
+        replace(id) { it.copy(sentAtMs = nowMs()) }
         go(id, after = failure)
     }
 
@@ -303,7 +307,7 @@ class ChatSends(
             refusal = null
             val draft = shown?.draft
             if (answer is ChatAnswer.Card && shown != null && draft != null && draft.isWordsOnly) {
-                activeDrafts = activeDrafts + (ref to ActiveDraftSend(ref, ref, shown, draft.bubbleWords))
+                activeDrafts = activeDrafts + (ref to ActiveDraftSend(ref, ref, shown, draft.bubbleWords, sentAtMs = nowMs()))
             }
             val draftChannel = if (draft?.isMail == true) null else (channel ?: draft?.channel)
             val reach: () -> Boolean = when (answer) {

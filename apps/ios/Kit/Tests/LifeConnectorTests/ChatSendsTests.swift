@@ -332,7 +332,9 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a", isHandEdited
     #expect(entry.cards == [request])
     #expect(
         sends.activeDraft("dec_a")
-            == .init(originalRef: "dec_a", activeRef: "dec_a", draft: shown, words: shown.draft?.bubbleWords ?? []))
+            == .init(
+                originalRef: "dec_a", activeRef: "dec_a", draft: shown, words: shown.draft?.bubbleWords ?? [],
+                sentAt: Date(timeIntervalSince1970: 0)))
     // The page read after his tap no longer has the draft, and his own Send goes meanwhile.
     sends.stopHolding()
     let typed = Task { await sends.send(card("Also")) }
