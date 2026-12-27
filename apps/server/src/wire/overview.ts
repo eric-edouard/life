@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+import {
+  HostComputer,
+  SatelliteLiveState,
+  SatelliteUpdateState,
+} from "./host-computer";
+
 // The overview: Life's window on the computer it runs on. The host decides every word, state and button here, once;
 // Life.app and Windows' page draw it and decide nothing (`plan/2026-12-22-computer-overview.md`). `fixtures/overview/`
 // holds made-up answers in this shape: both apps are tested against them, so neither can miss a state the other shows.
@@ -132,6 +138,8 @@ export const OverviewNode = z.strictObject({
     })
   ),
   recentTitle: z.string().nullable(),
+  /** Canonical hardware identity (`shape`, optional `hasScreen`), populated on `overview.computer`. */
+  hostComputer: HostComputer.optional(),
   /** How it is, in one sentence; what is wrong when it is broken. */
   status: z.string(),
 });
@@ -139,16 +147,21 @@ export type OverviewNode = z.infer<typeof OverviewNode>;
 
 /** The paired helper Mac (Version B "Two computers"), or null when none is paired. */
 export const OverviewSatellite = z.strictObject({
+  appVersion: z.string().optional(),
+  availableVersion: z.string().optional(),
   clientId: z.string().min(1),
   collects: z.array(z.string()),
   health: z.enum(["ok", "away", "off", "broken"]),
+  hostComputer: HostComputer.optional(),
   isSleeping: z.boolean(),
   lastSynced: z.string().nullable(),
   line: z.string(),
   missingPermissions: z.array(z.enum(["screen_recording", "full_disk_access"])),
   name: z.string().min(1),
   paused: z.boolean(),
+  state: SatelliteLiveState,
   status: z.string(),
+  updateState: SatelliteUpdateState.optional(),
 });
 export type OverviewSatellite = z.infer<typeof OverviewSatellite>;
 

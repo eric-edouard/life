@@ -65,6 +65,9 @@ test("only an Apple chip, macOS 14 and 16 GB of memory can hear his voice", (): 
 
 test("hostComputerOf detects Mac mini and whether a display is attached", (): void => {
   expect(computerShapeOf("Mac mini")).toBe("mini");
+  expect(computerShapeOf("iMac")).toBe("mini");
+  expect(computerShapeOf("Mac Studio")).toBe("mini");
+  expect(computerShapeOf("Mac Pro")).toBe("mini");
   expect(computerShapeOf("MacBook Pro")).toBe("laptop");
   expect(computerShapeOf(undefined)).toBe("laptop");
   expect(hostComputerOf({ machine_name: "MacBook Air" }, [])).toEqual({

@@ -29,6 +29,7 @@ data class SettingsView(
     val stepWords: Map<String, String> = emptyMap(),
     /** Where an assistant adds Life; null: no web address yet. */
     val connectorAddress: String? = null,
+    val hostComputer: HostComputer? = null,
     val hostPower: HostPower? = null,
     val aiOverview: AiOverview? = null,
     val openRouterModels: List<OpenRouterCatalogModel> = emptyList(),
@@ -52,6 +53,9 @@ data class SettingsView(
     val readAt: Instant? = null,
 ) {
     @Serializable data class Section(val id: String, val title: String)
+
+    /** Canonical hardware shape (`laptop` or `mini`) and whether a display is attached (`false` = headless). */
+    @Serializable data class HostComputer(val shape: String, val hasScreen: Boolean? = null)
 
     /** What never sleep is doing on his computer now: `needsGrant` waits for the computer's own password step. */
     @Serializable data class HostPower(val state: String, val battery: Int? = null, val isHeld: Boolean = false)
@@ -141,6 +145,7 @@ data class SettingsView(
             val profile = part("profile")?.let { reading { LifeAPI.json.decodeFromJsonElement<Profile>(it) } }
             val setupSteps = part("setupSteps")?.let { steps -> reading { steps.jsonArray } }
                 ?.mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<ListedSetupStep>(it) } }
+            val hostComputer = part("hostComputer")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostComputer>(it) } }
             val hostPower = part("hostPower")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostPower>(it) } }
             val hostScreen = part("hostScreen")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostScreen>(it) } }
             val hostUnlock = part("hostUnlock")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostUnlock>(it) } }
@@ -149,7 +154,7 @@ data class SettingsView(
                 .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
             return SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
-                hostPower, aiOverview, openRouterModels, hostScreen, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
+                hostComputer, hostPower, aiOverview, openRouterModels, hostScreen, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
             )
         }
 

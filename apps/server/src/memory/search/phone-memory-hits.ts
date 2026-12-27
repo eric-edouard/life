@@ -63,11 +63,11 @@ const sourcesOf = (kind: PhoneMemoryKind) =>
     )
     .map((s) => s.name);
 
-/** Everyone a message names by an address: its sender, a mail's recipients, whom a photo shows. */
+/** Everyone a message names: its sender, a mail's recipients, whom a photo shows (by name when Photos knows no address). */
 const handlesOf = (e: SourceEvent) => [
   ...(e.fromMe ? [] : [e.sender]),
   ...(e.recipients ?? []),
-  ...(e.photo?.pictured.flatMap((p) => p.handle ?? []) ?? []),
+  ...(e.photo?.pictured.map((p) => p.handle ?? p.name) ?? []),
 ];
 
 /**

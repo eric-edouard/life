@@ -5,6 +5,7 @@ import {
 } from "../../agent-service-reads/thread-reads";
 import type { ThreadEntryRow } from "../../agent-service-reads/thread-reads";
 import { sliceWellFormedOf } from "../../core/clip-words";
+import { clock } from "../../core/clock";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { isSourceHidden } from "../../memory/corrections/hidden-sources";
@@ -375,7 +376,9 @@ export async function searchPhone(
   }
   const deletions = deps?.deletions ?? deletionsNow();
   const screenSearch = deps?.screenSearch ?? searchScreenWordsForPhone;
-  const visibility = deps?.visibility ?? (await readHiddenSubjectsNow());
+  const visibility =
+    deps?.visibility ??
+    (await readHiddenSubjectsNow(clock(), undefined, { mustBeCurrent: true }));
   if (options.tier === "fast") {
     const turns = searchLifeTurns(
       query,

@@ -792,15 +792,37 @@ async function detectSatelliteMissingPermissions(collectors: {
   return missing;
 }
 
+const SEMVER_RE = /^\d+\.\d+\.\d+$/u;
+
+let lastKnownSatelliteComputer:
+  | Awaited<ReturnType<typeof hostPlatform.readHostComputer>>
+  | undefined;
+
+async function detectSatelliteHostComputer() {
+  try {
+    const detected = await hostPlatform.readHostComputer();
+    lastKnownSatelliteComputer = detected;
+    return detected;
+  } catch {
+    return lastKnownSatelliteComputer;
+  }
+}
+
+function readSatelliteAppVersion(): string | undefined {
+  const envVer = process.env.LIFE_VERSION?.trim();
+  return envVer !== undefined && SEMVER_RE.test(envVer) ? envVer : undefined;
+}
+
 /**
  * Best-effort status heartbeat to the owner's primary Life host (`/satellite/heartbeat`).
- * Privacy: sends computer name, collector switches, paused/sleep state, and missing permission names every 5 min
- * (and on pause/resume/sleep/wake, including while paused so the primary displays "Paused"); stops on Disconnect/Unpair.
+ * Privacy: sends computer name, hardware identity (`shape`, `hasScreen`), app version, collector switches,
+ * paused/sleep state, and missing permission names every 5 min (and on pause/resume/sleep/wake); stops on Disconnect/Unpair.
  */
 export async function sendSatelliteHeartbeat(
   state: "awake" | "sleeping",
   opts: {
     fetchFn?: SatelliteFetch;
+    hostComputer?: { hasScreen?: boolean; shape: "laptop" | "mini" };
     missingPermissions?: ("full_disk_access" | "screen_recording")[];
     name?: string;
     now?: () => Date;
@@ -816,11 +838,19 @@ export async function sendSatelliteHeartbeat(
   const missingPermissions =
     opts.missingPermissions ??
     (await detectSatelliteMissingPermissions(cfg.collectors));
+  const hostComputer =
+    opts.hostComputer ?? (await detectSatelliteHostComputer());
+  const appVersion = readSatelliteAppVersion();
   const payload = {
+    ...(appVersion !== undefined && { appVersion }),
     collectors: {
       photos: cfg.collectors.photos,
       screenWords: cfg.collectors.screenWords,
     },
+    ...(hostComputer !== undefined && {
+      hostComputer,
+      shape: hostComputer.shape,
+    }),
     missingPermissions,
     name: rawName === "" ? "Mac" : rawName.slice(0, 80),
     paused: cfg.paused === true,

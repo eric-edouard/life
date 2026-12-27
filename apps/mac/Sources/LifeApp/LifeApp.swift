@@ -16,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let unlockDaemonPlist = "com.ericedouard.life.unlock.plist"
     private static let supersededUnlockDaemonPlist = "com.ericedouard.life.unlock.daemon.plist"
     let supervisor: Supervisor
-    let updates = MacUpdates.release()
+    let updates: MacUpdates? = AppDelegate.isSatelliteHelperOnly ? nil : MacUpdates.release()
     /// The window opened before the helper said whether setup is finished: the first answer corrects it.
     private var isGuessing = false
     /// This is the one Life that runs (`OneLife`). Until then nothing opens, and links wait.

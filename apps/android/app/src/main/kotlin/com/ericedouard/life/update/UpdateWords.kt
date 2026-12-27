@@ -215,6 +215,7 @@ private fun HostUpdates.failed(status: HostUpdate): UpdateWords {
         status.phase == Phase.Manual || status.reason == "permission" -> "Open Life on your computer"
         isDiskSpace -> if (space != null) "Your computer needs $space GB more space" else "Not enough space on your computer"
         status.reason == "download" -> "The download stopped"
+        status.reason == "restartTimeout" -> "The update didn’t restart in time"
         else -> "The update stopped"
     }
     val detail = when {
@@ -222,9 +223,10 @@ private fun HostUpdates.failed(status: HostUpdate): UpdateWords {
         status.reason == "download" -> if (untouched) "Your computer lost its connection. Nothing changed, and it still has Life ${status.current}." else "Your computer lost its connection. Open Life on your computer to check what happened."
         status.reason == "permission" && status.platform == Platform.Windows -> "Open Life from the Windows system tray and approve the update."
         status.reason == "permission" -> "Open Life from the menu bar on your computer and approve the update."
+        status.reason == "restartTimeout" -> if (untouched) "Nothing changed, and your computer still has Life ${status.current}." else "Open Life on your computer to finish updating."
         status.reason == "busy_timeout" -> if (untouched) "Your computer stayed busy too long. Nothing changed, and it still has Life ${status.current}." else "Your computer stayed busy too long. Open Life on your computer."
         status.phase == Phase.RolledBack && safe -> "Life put version ${status.current} back. Your data is safe."
-        safe -> "Life doesn’t know why. Nothing changed, and your computer still has Life ${status.current}."
+        safe -> "It stopped before changing anything. Your computer still has Life ${status.current}."
         else -> "The update stopped partway. Life needs you there to finish it."
     }
     return UpdateWords(headline, detail, isProblem = !(safe || status.dataState == "backupVerified"))

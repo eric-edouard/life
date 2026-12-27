@@ -449,23 +449,44 @@ const hasPassageFts = (db: Database): boolean =>
     )
     .get()?.n === 1;
 
-/** The words `normalized` can hold (Latin letters and digits), and those of another script, looked for in the text as written. */
+const WORD_PART = /[\p{L}\p{M}\p{N}]/u;
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+
+/** The words `normalized` can hold (Latin letters and digits), and every run of letters it drops (another script's), looked for in the text as written. */
 const queryWordsOf = (words: string) => ({
-  asWritten: words
-    .split(/\s+/)
-    .filter((w) => /\p{L}/u.test(w) && normalize(w) === ""),
+  asWritten: Array.from(words.normalize("NFC"), (c) =>
+    WORD_PART.test(c) && normalize(c) === "" ? c : " "
+  )
+    .join("")
+    .split(" ")
+    .filter((w) => LETTER_OR_DIGIT.test(w)),
   terms: normalize(words).split(" ").filter(Boolean),
 });
+
+/** The ways a word is cased in a text: SQLite folds the case of ASCII alone. */
+const casingsOf = (w: string): string[] => {
+  const lower = w.toLowerCase();
+  const [first = "", ...rest] = lower;
+  return [
+    ...new Set([
+      w,
+      lower,
+      w.toUpperCase(),
+      first.toUpperCase() + rest.join(""),
+    ]),
+  ];
+};
 
 /** Whether a text holds every one of `words`, as the passages' SQL looks for them; no word to look for holds nowhere. */
 const holdsEvery = (words: string) => {
   const { asWritten, terms } = queryWordsOf(words);
   return (text: string) => {
     const normalized = normalize(text);
+    const lower = text.normalize("NFC").toLowerCase();
     return (
       terms.length + asWritten.length > 0 &&
       terms.every((t) => normalized.includes(t)) &&
-      asWritten.every((w) => text.includes(w))
+      asWritten.every((w) => lower.includes(w.toLowerCase()))
     );
   };
 };
@@ -488,7 +509,8 @@ export function readPassageCandidates(
   }
   const db = openReadOnly(path);
   const f = readPassageFilter(range, mail, hiddenSourcesNow(), only);
-  const { asWritten, terms } = queryWordsOf(words);
+  const { asWritten: otherScripts, terms } = queryWordsOf(words);
+  const asWritten = otherScripts.map(casingsOf);
   const ftsQuery =
     terms.length > 0 && hasPassageFts(db) ? passageFtsQueryOf(terms) : null;
   const shortTerms =
@@ -500,14 +522,16 @@ export function readPassageCandidates(
         ]
       : []),
     ...shortTerms.map(() => "instr(normalized, ?) > 0"),
-    ...asWritten.map(() => "instr(text, ?) > 0"),
+    ...asWritten.map(
+      (casings) => `(${casings.map(() => "instr(text, ?) > 0").join(" or ")})`
+    ),
   ];
   const where = `${f.sql} and ${textChecks.length > 0 ? textChecks.join(" and ") : "0"}`;
   const args = [
     ...f.args,
     ...(ftsQuery !== null ? [ftsQuery] : []),
     ...shortTerms,
-    ...asWritten,
+    ...asWritten.flat(),
   ];
   const d = deletionsNow();
   try {

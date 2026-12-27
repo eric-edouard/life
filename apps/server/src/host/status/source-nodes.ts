@@ -32,7 +32,9 @@ export type OverviewHost = Pick<
   | "computerWord"
   | "importsRecordings"
   | "keepsVoice"
->;
+> & {
+  readHostComputer?: HostPlatform["readHostComputer"];
+};
 
 export interface SourcesRead {
   /** What came in today by source; `unreadable`: sources whose count failed. */
