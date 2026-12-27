@@ -423,7 +423,7 @@ test("two characters are enough to search", async () => {
   conversation(app, ["我们明天去北京"]);
   await search.index();
   const hits = await find(app, { query: "北京" });
-  expect(hits.filter((h) => h.exact).map((h) => h.text)).toEqual([
+  expect(hits.filter((h) => h.exact === true).map((h) => h.text)).toEqual([
     "我们明天去北京",
   ]);
 });
