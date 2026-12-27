@@ -111,13 +111,13 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
   registerPaymentsBackend(
     "money",
     {
-      between: async () => [],
+      between: () => Promise.resolve([]),
       integration: {
         privacy: "Local.",
         requirements: [],
         value: { answer: "b", ask: "a" },
       },
-      readSync: async () => ({ error: null, okAt: null }),
+      readSync: () => Promise.resolve({ error: null, okAt: null }),
     },
     "Money"
   );

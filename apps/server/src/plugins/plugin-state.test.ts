@@ -208,8 +208,8 @@ export default { id: "lifecycle-toggle", name: "Lifecycle Toggle" };
       { "index.mjs": "export default { id: 'money', name: 'Money' };" }
     );
     const installed = installPluginFromDir(moneySrc, {
-      approve: true,
       dir: pluginsDir,
+      enabled: true,
     });
     expect(installed.id).toBe("money");
 

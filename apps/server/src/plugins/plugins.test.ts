@@ -57,13 +57,13 @@ afterEach(() => {
 });
 
 const stubBackend = (): PaymentsBackend => ({
-  between: async () => [],
+  between: () => Promise.resolve([]),
   integration: {
     privacy: "Local.",
     requirements: [],
     value: { answer: "b", ask: "a" },
   },
-  readSync: async () => ({ error: null, okAt: null }),
+  readSync: () => Promise.resolve({ error: null, okAt: null }),
 });
 
 describe("LifePlugin v1 & payments registry", () => {
