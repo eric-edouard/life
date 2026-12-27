@@ -48,6 +48,7 @@ internal class HeyLifeAudioController(
     private val quietOutbox: () -> QuietRangeOutbox,
     private val hapticsEnabled: () -> Boolean,
     private val encodeOggOpus: (List<ByteArray>) -> ByteArray?,
+    private val onAskHeard: (askId: String) -> Unit,
     private val sendVerified: suspend (HeyLifeVerifiedSend, (HeyLifeSendOutcome) -> Unit) -> HeyLifeSendOutcome,
     private val cancelTurn: suspend (wakeStartMs: Long, wroteAtMs: Long, cancelReason: String?) -> Boolean,
     private val stopTurn: suspend (askId: String, wakeStartMs: Long) -> Pair<Boolean, String?>,
@@ -104,6 +105,7 @@ internal class HeyLifeAudioController(
                     isContinuation = window.isContinuation,
                 )
             },
+            onAskHeard = onAskHeard,
             sendVerified = sendVerified,
             cancelTurn = cancelTurn,
             loadPendingCancels = {

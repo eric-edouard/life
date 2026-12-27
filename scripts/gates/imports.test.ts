@@ -271,12 +271,10 @@ test("only host/processes/archive.ts calls a store's copy()", () => {
   ]);
 });
 
-// Life reads his payments only through money's `tx` contract, behind `payments()`.
-test("only the payments backend imports money, and only money.ts runs the money CLI", () => {
-  expect(importers(["money"], "money")).toEqual([
-    "apps/server/src/payments/backend.ts",
-  ]);
-  expect(running(MONEY)).toEqual(["apps/server/src/payments/money.ts"]);
+// Life no longer ships a built-in money CLI backend; payments backends live in owner-installed plugins.
+test("no core file imports a built-in money backend or shells out to the money CLI directly", () => {
+  expect(importers(["money"], "money")).toEqual([]);
+  expect(running(MONEY)).toEqual([]);
 });
 
 // A name Life gave a voice (docs/glossary.md, "named by Life") shows only where someone reads: a name in a model's

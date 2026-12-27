@@ -106,6 +106,11 @@ class MainActivity : ComponentActivity() {
         app.pages.cameBack(now)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        app.hasWindowFocus = hasFocus
+    }
+
     /** Back from Android's own question too: he may just have let Life notify. */
     override fun onResume() {
         super.onResume()

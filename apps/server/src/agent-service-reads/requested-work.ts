@@ -160,6 +160,16 @@ export const currentSubjectOf = (
 ): SubjectBoundary | undefined =>
   ownerWorkSince() === undefined ? undefined : readBoundary(db, assignment);
 
+/** Has a turn actually begun on the assignment's current subject? */
+export const hasBegunOnSubject = (db: Database, s: AssignmentRow): boolean =>
+  Boolean(
+    db
+      .query(
+        "select 1 from turn where assignment_id = ? and matter_id is ? and id > ? and begun_at is not null limit 1"
+      )
+      .get(s.id, s.matter_id, currentSubjectOf(db, s.id)?.turn ?? 0)
+  );
+
 /** A turn already running when he changed the subject loses access to the new work,
  * even when the assignment has since returned to its earlier matter. */
 export const hasSubjectChanged = (db: Database, turn: TurnRow): boolean =>

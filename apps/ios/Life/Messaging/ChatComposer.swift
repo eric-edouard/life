@@ -406,6 +406,7 @@ struct ChatComposer: View {
         }
         guard let card = card(isTranslated: isTranslated) else { return }
         sentInto = into
+        slot.attachments.forEach { $0.keepPicture() }
         composers[target].clear()
         Task { await sends.send(card) }
     }

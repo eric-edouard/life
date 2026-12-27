@@ -117,19 +117,17 @@ internal fun ChatPageSends(
 
     // What stands here brings its own room over it, as a message does.
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-        /** The words the page does not show yet, exactly as their messages will stand; `label`: what TalkBack says of each. */
-        @Composable fun Pending(
-            words: List<String>, landed: Int, chat: String, sentAtMs: Long, before: ChatMessage?, isPending: (Int) -> Boolean, label: (Int) -> String,
-        ) {
-            val rows = pendingRows(words.drop(landed), chat, sentAtMs, before ?: model.messages.lastOrNull(), clock.zone)
+        /** The messages the page does not show yet, exactly as they will stand, by the bubble each belongs to; `label`: what TalkBack says of each. */
+        @Composable fun Pending(sent: List<Pair<Int, ChatMessage>>, before: ChatMessage?, isPending: (Int) -> Boolean, label: (Int, ChatMessage) -> String) {
+            val rows = pendingRows(sent.map { it.second }, before ?: model.messages.lastOrNull(), clock.zone)
             // No line is told while newer messages are still to read.
             if (before != null || !model.hasLater) rows.firstOrNull()?.let { lineOver(it, LocalDate.now(clock.zone), clock) }?.let { ChatLine(it) }
-            rows.forEachIndexed { offset, row ->
-                val index = landed + offset
-                Column(Modifier.alpha(if (isPending(index)) 0.6f else 1f).clearAndSetSemantics { contentDescription = label(index) }) {
+            rows.forEachIndexed { index, row ->
+                val bubble = sent[index].first
+                Column(Modifier.alpha(if (isPending(bubble)) 0.6f else 1f).clearAndSetSemantics { contentDescription = label(bubble, row.message) }) {
                     MessageView(
                         row, isGroup = false, delivery = null, time = "", isFlashed = false, app.chats.pictures,
-                        jump = {}, openVersions = {}, canHide = false, hide = null,
+                        jump = {}, openVersions = {}, canHide = false, hide = null, media = app.chats.media,
                     )
                 }
             }
@@ -137,15 +135,21 @@ internal fun ChatPageSends(
 
         // Outgoing typed sends
         for (one in sends.standing) {
-            val words = one.card.words.map { text ->
-                text.ifEmpty { one.card.draft.files?.joinToString(", ") { it.name }.orEmpty() }
-            }
+            val card = one.card
             val isPending = one.phase == ChatSends.Phase.Held || one.phase == ChatSends.Phase.Going
-            val appName = chat?.openFor(one.card.chat.description)?.label?.removePrefix("Open in ")
-            val confirmed = outgoingConfirmedCount(one.phase, words.size)
+            val appName = chat?.openFor(card.chat.description)?.label?.removePrefix("Open in ")
+            val confirmed = outgoingConfirmedCount(one.phase, card.words.size)
+            val quoted = card.draft.onMessage?.let { MessageRef(card.draft.channel, it).description }
+            val quote = remember(quoted, model.messages) { model.messages.firstOrNull { it.id == quoted }?.let(::quoteOf) }
             Pending(
-                words, sends.landed(one.ref), one.card.chat.description, one.sentAtMs, sends.sentBefore(one.id), isPending = { isPending && it >= confirmed },
-                label = { outgoingBubbleDescription(words[it], it, one.phase, one.card.draft.channel, appName) },
+                sends.left(one).map { part ->
+                    val file = part.file?.let { it.asPending(app.chats.media.cachedThumb(it.upload)?.run { width to height }) }
+                    part.bubble to pendingMessage(card.chat.description, one.sentAtMs, part.words, part.id, listOfNotNull(file), quote.takeIf { part.id == 0 })
+                },
+                sends.sentBefore(one.id), isPending = { isPending && it >= confirmed },
+                label = { bubble, message ->
+                    outgoingBubbleDescription(message.text.ifEmpty { message.files.first().name.orEmpty() }, bubble, one.phase, card.draft.channel, appName)
+                },
             )
             when (val phase = one.phase) {
                 ChatSends.Phase.Held, ChatSends.Phase.Going -> if (one === lastStanding) MessageCaption("Sending…")
@@ -190,11 +194,13 @@ internal fun ChatPageSends(
                 if (slot.active != null && slot.isOnItsWay(answerStates, unsureSends)) {
                     val sent = slot.active
                     val delivery = DraftDelivery.of(answerStates[sent.activeRef] ?: ActionState.Idle)
+                    val channel = sent.draft.draft?.channel.orEmpty()
                     Pending(
-                        sent.words, sends.landed(sent.activeRef), sent.draft.draft?.channel.orEmpty(), sent.sentAtMs, before, delivery::isDrafted,
-                        label = { "${if (delivery.isDrafted(it)) "Sending" else delivery.spoken(it)}: ${sent.words[it]}" },
+                        sent.words.withIndex().drop(sends.landed(sent.activeRef)).map { (i, words) -> i to pendingMessage(channel, sent.sentAtMs, words, i) },
+                        before, delivery::isDrafted,
+                        label = { bubble, message -> "${if (delivery.isDrafted(bubble)) "Sending" else delivery.spoken(bubble)}: ${message.text}" },
                     )
-                    before = pendingMessage(sent.draft.draft?.channel.orEmpty(), sent.sentAtMs)
+                    before = pendingMessage(channel, sent.sentAtMs)
                     if (slot === lastSent) MessageCaption(if (delivery == DraftDelivery.Sent) "Sent" else "Sending…")
                 } else if (slot.draft == null && slot.writing != null) {
                     WritingDraftBubble(slot.writing.step, onStopAsk)

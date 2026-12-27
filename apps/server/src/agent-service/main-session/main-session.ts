@@ -32,6 +32,8 @@ import type {
   HeyLifeIntent,
   HeyLifeRequestEndResult,
 } from "../../host/status/hey-life-request-end";
+import { deletionsNow } from "../../memory/corrections/corrections";
+import { threadEntryRefOf } from "../../memory/refs/refs";
 import type {
   MainSessionAnswer,
   MainSessionLine,
@@ -82,8 +84,9 @@ import { postLiveActivities, trackLiveActivity } from "./live-activities";
 import { mainSessionDigest, warmRunningMatters } from "./main-session-digest";
 import { carriedOf, freshenSession } from "./main-session-fresh";
 import { hearAnswer, recordMainTurnSpan } from "./main-session-lines";
-import type { Ask } from "./main-session-prompt";
+import type { Ask, SteeredTurnEntry } from "./main-session-prompt";
 import { messageOf, steeredOf } from "./main-session-prompt";
+import { readOpenName } from "./main-session-screen";
 import type { FollowUp, TurnState } from "./main-session-turn-state";
 import {
   askScopeOfAsk,
@@ -413,6 +416,38 @@ const wordsOf = (ask: Ask, entry: number): TurnState["words"][number] => ({
   text: hisOwnWordsOf(ask),
 });
 
+/** Still-open original ask and confirmed, unanswered, non-deleted steered entries of this turn, oldest first. */
+const openTurnEntriesOf = (
+  db: AgentService["db"],
+  state: TurnState,
+  excludeEntry: number
+): SteeredTurnEntry[] => {
+  const gone = deletionsNow().refs;
+  const isVisibleOpen = (id: number) =>
+    id !== excludeEntry &&
+    !gone.has(threadEntryRefOf(id)) &&
+    isEntryOpen(db, id);
+  const open: SteeredTurnEntry[] = [];
+  if (isVisibleOpen(state.entry)) {
+    open.push({
+      entry: state.entry,
+      role: "original",
+      words: state.words[0]?.text ?? "",
+    });
+  }
+  for (const [id, followUp] of state.followUps) {
+    if (followUp.isUndecided || followUp.isUnsure || !isVisibleOpen(id)) {
+      continue;
+    }
+    open.push({
+      entry: id,
+      role: "follow_up",
+      words: followUp.words,
+    });
+  }
+  return open;
+};
+
 /**
  * How turn `turn`'s run `ref` takes his next ask: its words count as this turn's (`hisWordsIn`) from before the turn can
  * act on them, and its entry is this turn's, so a restart refuses to replay it (`storedAnswerOf`), as it does this ask.
@@ -436,9 +471,15 @@ const steerOf =
       isUnsure: false,
       isSpoken: words.isSpoken,
       isUndecided: true,
+      words: words.text,
     };
     state.followUps.set(nextEntry, followUp);
-    const steered = steeredOf(db, next, nextEntry);
+    const steered = steeredOf(
+      db,
+      next,
+      nextEntry,
+      openTurnEntriesOf(db, state, nextEntry)
+    );
     recordTold(db, nextEntry, steered.told);
     // Before it goes, for it may arrive whatever it answers.
     restateOpenItems();
@@ -456,6 +497,13 @@ const steerOf =
     }
     followUp.isUndecided = false;
     const { settled } = state;
+    // Confirmed only after the run already entered settlement: never let it vanish into an already-formed reply.
+    if (
+      state.isSettling === true &&
+      (settled === undefined || settled.answer.kind === "reply")
+    ) {
+      followUp.isUnsure = true;
+    }
     if (settled) {
       runAgentServiceTransaction(db, () => {
         linkThreadEntryTurn(db, nextEntry, turn);
@@ -646,6 +694,9 @@ async function runMainAsk(
           }
         },
         prepareSettleInTx: async (end, isOwnFailure) => {
+          // Stop steering into a run that already ended so arrivals during settlement wait for the next turn.
+          delete handle.steer;
+          state.isSettling = true;
           const ranModel =
             claimedTurn === undefined
               ? undefined
@@ -721,11 +772,19 @@ async function runMainAsk(
         const moved = movedLinesOf(agentService, move)
           .map((l) => `${l}\n\n`)
           .join("");
-        const digest = await mainSessionDigest(agentService, session);
+        const [digest, openName] = await Promise.all([
+          mainSessionDigest(agentService, session),
+          readOpenName(ask.screen),
+        ]);
         if (signal.aborted) {
           throw new PrePromptCancelled("cancelled");
         }
-        const message = messageOf(db, ask, entry);
+        const message = messageOf(
+          db,
+          ask,
+          entry,
+          openName ?? digest.matterNameOf(ask.screen?.open)
+        );
         recordTold(db, entry, message.told);
         const agent = sessionAgentFor(db, a, {
           assignmentId: s.id,

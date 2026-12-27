@@ -104,7 +104,23 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
   const items = await import("../../memory/lookups/read-open-items");
   const msgById = await import("../../memory/units/message-by-id");
   const agents = await import("../agents/registered-agents");
+  const { registerPaymentsBackend, unregisterPaymentsBackend } =
+    await import("../../payments/backend");
   // On: the transfer's look is a payment's (`doneSeenByOf`).
+  unregisterPaymentsBackend("money");
+  registerPaymentsBackend(
+    "money",
+    {
+      between: () => Promise.resolve([]),
+      integration: {
+        privacy: "Local.",
+        requirements: [],
+        value: { answer: "b", ask: "a" },
+      },
+      readSync: () => Promise.resolve({ error: null, okAt: null }),
+    },
+    "Money"
+  );
   setSettings({ payments: { backend: "money" } });
   const agent = {
     amber: [],
@@ -747,6 +763,7 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
   } finally {
     rmSync(MATTER_LOG, { force: true });
     setSettings({ payments: null });
+    unregisterPaymentsBackend("money");
     for (const spy of spies) {
       spy.mockRestore();
     }

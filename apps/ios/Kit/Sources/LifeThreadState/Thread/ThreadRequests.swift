@@ -86,6 +86,11 @@ public final class ThreadRequests {
         return ref
     }
 
+    /// What Ask page `id` shows, answered or withdrawn too, by the card that replaced it; `nil` on "Already handled".
+    public func shownAsk(for id: UUID) -> String? {
+        openedAsks[id]?.ref.map(latestRef(from:))
+    }
+
     private func isClosedCard(_ ref: String) -> Bool {
         isWithdrawn(ref) || ask(latestRef(from: ref))?.isAnswerable == false
     }
@@ -95,7 +100,9 @@ public final class ThreadRequests {
         guard let page = openedAsks[id] else { return false }
         return page.isSettled || (page.isCard && (page.ref.map(isClosedCard) ?? false))
     }
-    /// Visible rows, newest last. Distinct row IDs allow repeated refs. Only outgoing context uses this scroll state.
+    /// The thread's rows on screen, top to bottom, each turn with its entry: read when he asks (`threadScreen`).
+    @ObservationIgnored public var readRowsInView: @MainActor () -> [(id: UUID, turn: ThreadEntry?)] = { [] }
+    /// The cards on screen. Distinct row IDs allow repeated refs. Only outgoing context uses this scroll state.
     @ObservationIgnored private var shownRows: [(ref: String, row: UUID)] = []
     /// Voice or person being named, with the words entered in Ask Life.
     public var naming: String?
@@ -604,13 +611,18 @@ public final class ThreadRequests {
         }
     }
 
-    /// What he has on screen, sent with his words: read when he asks, never while drawing. `pages`: the door's Ask
-    /// pages, oldest first (`openRef(onTop:)`).
-    public func threadScreen(onTop pages: [UUID]) -> MainSessionScreen {
-        var screen = queued.threadScreen(open: openRef(onTop: pages))
-        let refs = shownRows.reversed().map(\.ref).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        if !refs.isEmpty { screen.visible = Array(refs.prefix(20).reversed()) }
-        return screen
+    /// What the thread shows him, with nothing over it, sent with his words: each turn (`entry:<id>`) and the cards under
+    /// it, top to bottom, at most the lowest 20. Read when he asks, never while drawing.
+    public func threadScreen() -> MainSessionScreen {
+        let shown = shownRows.map(\.ref)
+        var refs = readRowsInView().flatMap { row -> [String] in
+            guard let turn = row.turn else {
+                return shown.filter { ThreadTimeline.rowID(ofRequest: $0) == row.id }
+            }
+            return (turn.entry.map { ["entry:\($0)"] } ?? []) + turn.refs.filter(shown.contains)
+        }
+        refs = (refs + shown).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        return MainSessionScreen(tab: "thread", visible: refs.isEmpty ? nil : Array(refs.suffix(20)))
     }
 
     /// A thread row of the ask `ref` came on screen or left it.

@@ -424,11 +424,14 @@ final class LifeStore {
     /// Tapped notifications' reads under way: two taps close together keep the notice until both land.
     private var tapReads = 0
 
+    /// What stands in front of him now (`OutsideThreadDoor.screenInFront`); nothing with no window up.
+    @ObservationIgnored var readScreenInFront: @MainActor () -> MainSessionScreen = { .init() }
+
     /// Records an on-device "Hey Life" wake in both memory and AppGroup so tapping "Life is listening…" (even on cold launch)
     /// opens straight to its live state. With no network path a while already
     /// (`HeyLifeEnd.holds`), it says at once that Life will hear it once back.
     func noteSpokenWake(start: Date, end: Date) {
-        thread.noteSpokenWake(start: start, end: end)
+        thread.noteSpokenWake(start: start, end: end, screen: readScreenInFront())
         tellAskOutOfReach(triedAt: reachability.lastAsked)
         // Kept even out of reach: a delay, so a cold tap restores it and its entry still moves it on.
         if let endpoint = tokens.load()?.endpoint {

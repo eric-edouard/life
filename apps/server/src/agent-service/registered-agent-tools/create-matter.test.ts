@@ -116,6 +116,7 @@ test("c1-open-matter-no-truth: main session create_matter opens a matter from ve
   // Stored in the matter log with owner's verbatim goal, no truth/projects/ written, no new agent registered.
   const stored = readMatterById(id);
   expect(stored?.goal).toBe(words);
+  expect(stored?.primary.quote).toBe(words);
   expect(stored?.origin).toBe("ask");
   expect(stored?.title).toBe("Notary near station");
   expect(readdirSync(projectsDir).toSorted()).toEqual(projectsBefore);
@@ -189,6 +190,7 @@ test("c1-open-matter-no-truth: worker create_matter requires a received ask.told
   });
   const stored = readMatterById(id);
   expect(stored?.goal).toBe(words);
+  expect(stored?.primary.quote).toBe(words);
   expect(stored?.origin).toBe("agent");
   expect(readdirSync(projectsDir).toSorted()).toEqual(projectsBefore);
   expect(

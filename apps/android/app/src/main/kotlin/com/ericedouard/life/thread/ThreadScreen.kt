@@ -201,6 +201,18 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val headerOffset = threadHeaderOffset(hasPeopleRow)
     // Header rows before `lines[0]`: day mark, plus optional `PeopleRow`.
     val last by rememberUpdatedState(threadBottomIndex(lines.size, hasPeopleRow))
+    val rowOffset by rememberUpdatedState(headerOffset)
+    DisposableEffect(model, list) {
+        val read = {
+            list.layoutInfo.run {
+                val foot = viewportEndOffset - afterContentPadding
+                val seen = visibleItemsInfo.filter { it.offset + it.size > 0 && it.offset < foot }.map { it.index - rowOffset }
+                threadRefsInView(currentVisibleLines, seen)
+            }
+        }
+        model.rowsInView = read
+        onDispose { if (model.rowsInView === read) model.rowsInView = { emptyList() } }
+    }
     val keepBottom = remember(list) {
         { if (scroll.keepsBottom && !list.isScrollInProgress && list.isAtBottom) list.requestScrollToItem(last, PAST_ITS_END) }
     }
@@ -578,6 +590,15 @@ internal fun threadEntryLoadState(
     val row = lines.firstOrNull { it is Line.Turn && it.entry.entry == wanted.id }
     if (row != null) return EntryLoadState.Found(row.key)
     return if (pagesRead > wanted.pagesRead) EntryLoadState.NotFound else EntryLoadState.Loading
+}
+
+/** What the rows at `indexes` are, by ref: a turn Life has numbered, a card. A header row or an ask still on its way is none. */
+internal fun threadRefsInView(lines: List<Line>, indexes: List<Int>): List<String> = indexes.mapNotNull { index ->
+    when (val line = lines.getOrNull(index)) {
+        is Line.Turn -> line.entry.entry?.let { "entry:$it" }
+        is Line.Card -> line.card.ref
+        null -> null
+    }
 }
 
 /** Number of header items rendered before `lines[0]` (day mark + optional `PeopleRow`). */

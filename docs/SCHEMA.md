@@ -495,7 +495,7 @@ is a `deleted` correction naming its `ins_…`.
 
 ## learned-skills.jsonl
 
-Situational skills learned from recurring owner feedback (`learnSkills`, `memory/observer/learn-skills-writer.ts`), append-only, single synchronous appends, separate from `instructions.jsonl` and never granting permissions: `{schemaVersion: 1, id: "lsk_…", at, kind: "learned" | "retired" | "edited" | "disabled" | "enabled" | "removed", ...}`. Read through `readLearnedSkills` (`memory/reads/learned-skills.ts`), which honors owner edits, disables and removals across regeneration and excludes deleted or hidden-source evidence at read time.
+Situational skills learned from recurring owner feedback (`learnSkills`, `memory/observer/learn-skills-writer.ts`), append-only, single synchronous appends, separate from `instructions.jsonl` and never granting permissions: `{schemaVersion: 1, id: "lsk_…", at, kind: "learned" | "retired" | "edited" | "disabled" | "enabled" | "removed", ...}`. Read through `readLearnedSkills` (`memory/reads/learned-skills.ts`), which honors owner edits, disables and removals across regeneration and excludes deleted or hidden-source evidence at read time. A skill keeps every ref it rests on (up to `MAX_SKILL_REFS`): one with more is not learned, and counted on its run (`tooMuchEvidence`), never trimmed.
 
 ## corrections.jsonl
 

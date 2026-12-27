@@ -12,8 +12,8 @@ import UIKit
     /// Each drawn turn's frame in the content, as last laid out. A tab or page over the thread leaves them: coming back
     /// lays nothing out anew.
     private var frames: [UUID: CGRect] = [:]
-    /// Where each drawn line starts in the content, the requests' rows too.
-    private var starts: [UUID: CGFloat] = [:]
+    /// Where each drawn line stands in the content, the requests' rows too.
+    private var rows: [UUID: CGRect] = [:]
     /// Every line drawn, the requests' rows too.
     private var drawn: Set<UUID> = []
     /// The turn that stands still: the topmost on the screen, so what grows inside it opens downwards.
@@ -55,15 +55,21 @@ import UIKit
         scroll.contentOffset.y = max(highest, scroll.contentOffset.y + moved)
     }
 
-    func starts(_ line: UUID, at y: CGFloat) { starts[line] = y }
+    func placed(_ line: UUID, at frame: CGRect) { rows[line] = frame }
 
     /// Whether `line` starts above what he sees; nil until it is laid out.
-    func isAbove(_ line: UUID) -> Bool? { starts[line].map { $0 < top - Metrics.tapTarget } }
+    func isAbove(_ line: UUID) -> Bool? { rows[line].map { $0.minY < top - Metrics.tapTarget } }
 
     /// Whether he sees where `line` starts.
     func isOnScreen(_ line: UUID) -> Bool {
-        guard viewportHeight > 0, let start = starts[line], isAbove(line) == false else { return false }
+        guard viewportHeight > 0, let start = rows[line]?.minY, isAbove(line) == false else { return false }
         return start < top + viewportHeight
+    }
+
+    /// The lines any part of which he sees, top to bottom.
+    var inView: [UUID] {
+        rows.filter { $0.value.height > 0 && $0.value.maxY > top && $0.value.minY < top + viewportHeight }
+            .sorted { $0.value.minY < $1.value.minY }.map(\.key)
     }
 
     func isDrawn(_ turn: UUID) -> Bool { drawn.contains(turn) }
@@ -72,7 +78,7 @@ import UIKit
     func draws(_ lines: [UUID]) {
         drawn = Set(lines)
         frames = frames.filter { drawn.contains($0.key) }
-        starts = starts.filter { drawn.contains($0.key) }
+        rows = rows.filter { drawn.contains($0.key) }
     }
 
     /// Scrolls directly to the real bottom of the underlying `UIScrollView`, cancelling any active deceleration and

@@ -26,6 +26,7 @@ import {
   on,
   ownerRequestFields,
   seeding,
+  seedOwnerTurn,
   setup,
   started,
   withAgentTools,
@@ -200,15 +201,16 @@ it("forwarding words to an agent hands them over without blindly withdrawing pen
   const { id: card } = await withMatters([view], () =>
     submitAgentRequest(agentService, on(agentService, id), testRequest())
   );
-  await withMatters([view], () =>
+  const receipt = await withMatters([view], () =>
     forwardOwnerAskToAgent(
       agentService,
       id,
       "Make it shorter",
-      undefined,
+      seedOwnerTurn(agentService, "Make it shorter"),
       s.id,
       "redraft"
     )
   );
+  expect(receipt).toMatchObject({ state: "handed" });
   expect(agentQuestionsNow().find((d) => d.id === card)?.state).toBe("open");
 });

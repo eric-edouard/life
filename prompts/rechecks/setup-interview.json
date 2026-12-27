@@ -1,5 +1,5 @@
 {
-  "codeSha256": "06116b4e426205f1150081ee5ef50a447ad93510c3a0cd80e6bcaffff09b12a0",
+  "codeSha256": "de4aecf193f4ca13b1e2153bdada4c1d97dc1a75baa111e4f5cbfb07c77147b0",
   "engine": "claude",
   "file": "setup-interview.v4.md",
   "mode": "live",
@@ -10,18 +10,18 @@
       "inputSha256": "5124534c07fa253dc7943449c4194131a8c4b337d27ab77989f92f07bad69e7b",
       "outputSha256": "d1eff6da8efc66338519d769da3d68bd2c920655c804f9b0e27d118aa020e96a",
       "passed": true,
-      "systemSha256": "f1e980567c2a35eb061377d2866eb6a71aa9e89445216f239a989cd04ec3ebfe"
+      "systemSha256": "06b745e34c614ac21e05e05b9acf0df8ce072f5d35ab2ccb06a613f5607178dd"
     },
     {
       "id": "setup-interview-standing-contract-kept",
       "inputSha256": "139ffbaba08e0852ff6bf7d86040d545ebd3c0eebd4c73e13f1844db7c837424",
       "outputSha256": "56b770810f6713d5702d0903f7792b0d79a83ce2ec4350585676c0087b1a9ff6",
       "passed": true,
-      "systemSha256": "f1e980567c2a35eb061377d2866eb6a71aa9e89445216f239a989cd04ec3ebfe"
+      "systemSha256": "06b745e34c614ac21e05e05b9acf0df8ce072f5d35ab2ccb06a613f5607178dd"
     }
   ],
   "outputs": "prompts/rechecks/setup-interview.calls.json",
-  "outputsSha256": "32a36690fd9a4d9049808985c53698554b0af44deddf92fc98e039790efed044",
+  "outputsSha256": "4397f3b2bbf0579a697fedf325bfddf8c3ddd21c408e70f9cee436a71c5760e2",
   "promptSha256": "d173f841b6e0b7c75a994a92334f3f33e71f77326733e59063bb88203b27b9b8",
   "realCalls": 2
 }

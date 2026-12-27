@@ -1,48 +1,55 @@
 {
-  "codeSha256": "144d3645711aaaae9f317d5b50e086f24bfa4c4ca2f1be6029da9d9dcc25fc00",
+  "codeSha256": "d8f6f881e8578c9b988551690cb00cdc6067413ae1b4407f7145bc7b73d85d8e",
   "engine": "claude",
-  "file": "main-session-steer.v3.md",
+  "file": "main-session-steer.v4.md",
   "mode": "live",
   "model": "haiku",
   "outcomes": [
+    {
+      "id": "main-session-steer-lookup-and-change",
+      "inputSha256": "f73296fce50b0bc92cc866238ced965de2a30182543853e334117bbe250bb9f6",
+      "outputSha256": "0f05b09964dc5c9343dee90ce796d867fabfb0fb2c708a660e5b4b95473f1a27",
+      "passed": true,
+      "systemSha256": "56fd13b6869c1593fdbb50c21dd0c535e85b02028c6d09ee5add7046ed5e072e"
+    },
     {
       "id": "main-session-steer-independent",
       "inputSha256": "5a5dad0f14b2066ee8214577da192291bfc635a15663c690990bf35b65660d8f",
       "outputSha256": "cfc988c0da57825a4df3d17c78f0c4e25e780877c28c56ae38bc24784bf68e0b",
       "passed": true,
-      "systemSha256": "34ef30016773739423711d8d577baab441b7d8857901faa10cb406fd9b4b90e1"
+      "systemSha256": "2874f94205b73eef3545509bb2e5221cd49c4a37198b855a761011532bb94365"
     },
     {
       "id": "main-session-steer-targeted-stop",
       "inputSha256": "6275d30da5fafb675d0125ab5b8e15c0cd92d616b2cd332fb97b453d11a10813",
       "outputSha256": "1ed6b50d00ff2e12ff2db3e31bdbd62c394f438a5e3c88bccd1d66ccec327461",
       "passed": true,
-      "systemSha256": "d450357a75e80ccb53843543a54df32dcfc2dc918897ac6f42f49fd88a7f66af"
+      "systemSha256": "706fb572cde1525ee4c360b39e4a2e6918c1742129bad634581b16e93e414cca"
     },
     {
       "id": "main-session-steer-replacement",
       "inputSha256": "9c54c4b3fbe2d8c1b9f42a5e85cb4f658fe50005072eff588dbc6af979ba02c9",
       "outputSha256": "adf204a0a15f35c0f0aaa05b7c5e88eb220b1640c65b16ac1b52822415506661",
       "passed": true,
-      "systemSha256": "93d7e394861c1b07e7be88243f91de5438e25a2a294f4fe76f850c016f06467d"
+      "systemSha256": "bbb8af06a40777f81ded94510b640c81f116353bc30e8adb670f7b2bb47c3ba2"
     },
     {
       "id": "main-session-steer-slots-compose",
       "inputSha256": "88b103808310820603210b1dd141f2f328c27aed595ff5fc875e713ef4b8c0b2",
       "outputSha256": "518fb45f1ed4eaf1defcec672794c9046e69bb34a6553110ed71d2136a50c6a2",
       "passed": true,
-      "systemSha256": "b136683095da3c62ecfbd88c77f13ab86b13840c245841b86f8a184d67abbfa9"
+      "systemSha256": "d1869453624ce6646d0d5c3bc0c3a197fc8a4fee96dc567f40d782d77da13985"
     },
     {
       "id": "main-session-steer-standing-contract-kept",
       "inputSha256": "8a3ca600bd3f383fcb9993d0926f987fcdee8e28be96834ba52fbb335abd8e53",
       "outputSha256": "6aa20dbb7cca2fd7066272edee576bff66ed44ce94b6586c8f1e2815ca4add8e",
       "passed": true,
-      "systemSha256": "8f4e5c07693543ea518fcd6ed5ec7b715706101b8a8c81d5ad0c00cb9010c84a"
+      "systemSha256": "98a3bb3dd938e848a64ac2efa5a4036a3a53bf7d9ed2e9944c0b56889c6e4731"
     }
   ],
   "outputs": "prompts/rechecks/main-session-steer.calls.json",
-  "outputsSha256": "028e3ae1b3ba41f6ed003787c3b93fac05ff9cf166d5582a0f5cda3a3ccaf4b1",
-  "promptSha256": "91618a46752dbb1b340489c5e75e8263ffccf3475bdfcd48eb2f4ebe00ab6232",
-  "realCalls": 5
+  "outputsSha256": "f450a63f02a2b50e923cf622dd78ffadd4c088b75076211909522fbade3ee8cd",
+  "promptSha256": "b998e57a8650be6890cda7bd452044c6c591e218c3a066cd4d70fa7e1a521667",
+  "realCalls": 6
 }

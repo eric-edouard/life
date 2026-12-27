@@ -39,6 +39,20 @@ public struct OwnerComposedMessage: Encodable, Sendable, Equatable {
         public let upload: String
         public let name: String
         public let type: String
+        /// Its bytes, for its bubble while it goes: never on the wire.
+        public var size: Int?
+
+        private enum CodingKeys: String, CodingKey { case upload, name, type }
+    }
+
+    /// One message a Send goes as, in the order his chat will show them.
+    public struct Part: Equatable, Sendable, Identifiable {
+        public let id: Int
+        /// The bubble it belongs to: what Life confirms.
+        public let bubble: Int
+        /// Empty for a file alone.
+        public let words: String
+        public let file: File?
     }
 
     public let draft: Draft
@@ -67,7 +81,7 @@ public struct OwnerComposedMessage: Encodable, Sendable, Equatable {
             channel: chat.source, to: chat.key, text: isOne ? texts[0] : nil,
             translation: isOne ? translations?[0] : nil, bubbles: isMany ? texts : nil,
             translations: isMany ? translations : nil, onMessage: replyTo?.id,
-            files: files.isEmpty ? nil : files.map { File(upload: $0.id, name: $0.name, type: $0.type) })
+            files: files.isEmpty ? nil : files.map { File(upload: $0.id, name: $0.name, type: $0.type, size: $0.size) })
         (self.seenUpTo, self.composed) = (seenUpTo, composed)
     }
 
@@ -111,6 +125,20 @@ public struct OwnerComposedMessage: Encodable, Sendable, Equatable {
     /// The words it sends, one per bubble; files alone, one empty bubble (the one his page draws them going with).
     public var words: [String] { draft.bubbles ?? draft.text.map { [$0] } ?? (draft.files == nil ? [] : [""]) }
 
+    /// The messages it goes as: its first file captioned by its first words, then each other file, then its other words;
+    /// through Messages.app each file alone, then its words (`partsOf`, `matrix-content.ts`; `imessage-takes.ts`).
+    public var parts: [Part] {
+        let (texts, files) = (words.filter { !$0.isEmpty }, draft.files ?? [])
+        let isCaptioned = draft.channel != "imessage" && !texts.isEmpty && !files.isEmpty
+        var parts: [(bubble: Int, words: String, file: File?)] = []
+        if isCaptioned { parts.append((0, texts[0], files[0])) }
+        parts += files.dropFirst(isCaptioned ? 1 : 0).map { (0, "", $0) }
+        parts += texts.enumerated().dropFirst(isCaptioned ? 1 : 0).map { ($0.offset, $0.element, nil) }
+        return parts.enumerated().map {
+            Part(id: $0.offset, bubble: $0.element.bubble, words: $0.element.words, file: $0.element.file)
+        }
+    }
+
     /// What is left of it once its first `sent` bubbles went: their words alone (the reply and the files went with the
     /// first).
     public func remainder(after sent: Int) -> Self {
@@ -136,7 +164,7 @@ public struct OwnerComposedMessage: Encodable, Sendable, Equatable {
     public var returned: ReturnedSend {
         ReturnedSend(
             bubbles: composed,
-            files: (draft.files ?? []).map { ThreadFile(id: $0.upload, name: $0.name, type: $0.type) },
+            files: (draft.files ?? []).map { ThreadFile(id: $0.upload, name: $0.name, type: $0.type, size: $0.size) },
             target: editedMessage.map { .editMessage($0, chat) }
                 ?? draft.onMessage.map { .reply(MessageRef(source: draft.channel, id: $0)) })
     }

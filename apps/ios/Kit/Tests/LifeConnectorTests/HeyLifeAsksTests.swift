@@ -785,7 +785,7 @@ private func entry(
         thread.heardLevel(0.9, at: t0.addingTimeInterval(second))
     }
     thread.heardWords("Hey Life, add oat milk", start: t0, end: sentEnd, ask: ask)
-    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    #expect(thread.sendHeyLifeWords() != nil)
     try await until { life.askedRequests.withLock { $0.count == 1 } }
     // The recording's own entry covers less than he sent: what he sent past it is no rest.
     thread.adopt([try entry(475, at: 30, wakeStart: 0, speechStart: 0, speechEnd: 20)])

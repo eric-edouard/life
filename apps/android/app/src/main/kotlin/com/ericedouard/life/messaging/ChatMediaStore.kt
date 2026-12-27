@@ -1,6 +1,8 @@
 package com.ericedouard.life.messaging
 
+import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.media.MediaMetadataRetriever
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.ericedouard.life.files.CHAT_FILE_TOKEN
@@ -10,6 +12,7 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.files.readChatFile
 import com.ericedouard.life.files.readChatFileBytes
 import com.ericedouard.life.files.FileIntake
+import com.ericedouard.life.files.ThreadFile
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -62,6 +65,27 @@ class ChatMedia(
         return thumbs[token]
     }
 
+    /**
+     * Keeps the picture of a photo or video in his field under its upload's id, so its bubble has it from his tap: read
+     * while it uploads, there as soon as it is `sent`.
+     */
+    suspend fun keepPicture(type: String, bytes: File, sent: suspend () -> ThreadFile) {
+        val api = current() ?: return
+        val picture = withContext(Dispatchers.IO) { decodeSentPicture(type, bytes) } ?: return
+        val file = sent()
+        if (current()?.pairingId == api.pairingId) keep(file.id, picture)
+    }
+
+    /** His message `token` took the place of its bubble: it has the same picture at once. */
+    fun handOver(token: String, upload: String) {
+        if (token !in thumbs) cachedThumb(upload)?.let { keep(token, it) }
+    }
+
+    private fun keep(key: String, picture: ImageBitmap) {
+        thumbs[key] = picture
+        while (thumbs.size > MAX_THUMBS) thumbs.remove(thumbs.keys.first())
+    }
+
     fun isThumbFailed(token: String?): Boolean {
         if (token == null || current() == null) return false
         return token in failedThumbs
@@ -89,14 +113,7 @@ class ChatMedia(
                 failedThumbs += token
                 return@withPermit null
             }
-            thumbs[token] = bitmap
-            while (thumbs.size > MAX_THUMBS) {
-                val eldest = thumbs.entries.iterator()
-                if (eldest.hasNext()) {
-                    eldest.next()
-                    eldest.remove()
-                }
-            }
+            keep(token, bitmap)
             bitmap
         }
     }
@@ -176,8 +193,28 @@ class ChatMedia(
     }
 }
 
-private fun decodeChatThumb(bytes: ByteArray): ImageBitmap? = try {
-    ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+/** A photo as his chat will show it, or a video's first frame; null for any other file. */
+private fun decodeSentPicture(type: String, bytes: File): ImageBitmap? = when {
+    type.startsWith("image/") -> decodeThumb(ImageDecoder.createSource(bytes))
+    type.startsWith("video/") -> try {
+        MediaMetadataRetriever().use { video ->
+            video.setDataSource(bytes.path)
+            video.getFrameAtTime(0)?.let { frame ->
+                val (width, height) = FileIntake.within(frame.width, frame.height, 780)
+                Bitmap.createScaledBitmap(frame, width, height, true).asImageBitmap()
+            }
+        }
+    } catch (_: RuntimeException) {
+        // A video this phone cannot read: Android says so only as a RuntimeException.
+        null
+    }
+    else -> null
+}
+
+private fun decodeChatThumb(bytes: ByteArray): ImageBitmap? = decodeThumb(ImageDecoder.createSource(ByteBuffer.wrap(bytes)))
+
+private fun decodeThumb(source: ImageDecoder.Source): ImageBitmap? = try {
+    ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
         val (width, height) = FileIntake.within(info.size.width, info.size.height, 780)
         decoder.setTargetSize(width, height)
     }.asImageBitmap()

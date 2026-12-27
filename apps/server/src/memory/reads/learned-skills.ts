@@ -13,6 +13,7 @@ import {
 } from "../../records/learned-skill";
 import type { MatterNow, RawRef } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
+import { messageIdOfMail } from "../../sources/shared/normalize";
 import { parseTurnRef } from "../../voice-server/voice-turns";
 import type { StoredDraft } from "../asks/draft";
 import { deletionsNow } from "../corrections/corrections";
@@ -41,7 +42,10 @@ import {
 } from "../matters/matter-index-reads";
 import { readRequestClosureEvents } from "../owner-requests/owner-request-store";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
-import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
+import {
+  eventIdsOf,
+  OWNER_REQUESTS,
+} from "../owner-requests/submitted-request-events";
 import {
   CARD_FOLD,
   foldSubmittedRequestEvent,
@@ -58,6 +62,7 @@ import {
   OBSERVATIONS,
   UNITS,
 } from "../store/memory-paths";
+import { SOURCES } from "../units/sources";
 
 // Pure read door for situational learned skills (`memory/learned-skills.jsonl`): projects append-only skill events,
 // honors owner edits/disables/removals across regeneration, and excludes deleted or hidden-source evidence at read time.
@@ -195,6 +200,29 @@ const draftEvidenceOf = (
   }
 };
 
+/**
+ * The messages `card`'s send made, each by the ref a deletion of it records: its receipt read back as its source reads
+ * the message (`messageIdOf`; a mail sent from an Apple Mail account is Gmail's copy). `isTraced` is false when one
+ * can't be told, so deleting it could not reach what was learned from the card.
+ */
+export function readSentRefsOf(
+  card: Pick<SubmittedRequestForOwner, "draft" | "send">
+): { isTraced: boolean; refs: string[] } {
+  const channel = card.draft?.channel;
+  const source = SOURCES.find((s) => s.name === channel);
+  let isTraced = true;
+  const refs = (card.send ? eventIdsOf(card.send) : []).map((receipt) => {
+    const id =
+      source?.send?.messageIdOf?.(card.draft?.chat ?? "", receipt) ?? receipt;
+    if (id.startsWith("$") || (source?.kind === "mail" && id === receipt)) {
+      isTraced = false;
+    }
+    const own = SOURCES.find((s) => id.startsWith(`${s.name}:`))?.name;
+    return sourceRefOf(own ?? channel, id);
+  });
+  return { isTraced, refs };
+}
+
 /** Direct evidence refs and sources carried by a submitted request card. */
 export function cardDirectEvidenceOf(
   card: Omit<SubmittedRequestForOwner, "state">
@@ -220,6 +248,10 @@ export function cardDirectEvidenceOf(
   }
   draftEvidenceOf(card.draft, refs, sources);
   draftEvidenceOf(card.agentDraft, refs, sources);
+  // What went is his message now: deleting it there takes what was learned from its card.
+  for (const ref of readSentRefsOf(card).refs) {
+    refs.add(ref);
+  }
   for (const ref of refs) {
     const channel = sourceChannelOfSkillRef(ref);
     if (channel !== undefined) {
@@ -501,6 +533,16 @@ const expandUnitsInStates = (
   }
 };
 
+/** Whether he deleted or cut `ref`, or, of a Gmail message, the Apple Mail copy it was read as before Gmail's came in. */
+const isTaken = (ref: string, d: Deletions): boolean => {
+  const mail = ref.startsWith("msg:gmail|")
+    ? messageIdOfMail(ref.slice("msg:gmail|".length))
+    : undefined;
+  return [ref, ...(mail === undefined ? [] : [`msg:mail|mail:${mail}`])].some(
+    (r) => isGone(r, d) || isCut(r, d)
+  );
+};
+
 /**
  * Resolves underlying provenance (`dec_` -> `matter_` -> `ep_` / `obs_` -> `unit_` / source refs + channels) in batched
  * read-only store lookups, returning whether any item rests on deleted/cut/oldHash evidence or a hidden source.
@@ -542,8 +584,7 @@ export function resolveSkillEvidenceBatch(
     }
     const sources = [...state.sources];
     const deleted =
-      state.deleted ||
-      refs.some((ref) => isGone(ref, deletions) || isCut(ref, deletions));
+      state.deleted || refs.some((ref) => isTaken(ref, deletions));
     const hidden = sources.some((source) =>
       isSourceHidden(source, hiddenSources)
     );

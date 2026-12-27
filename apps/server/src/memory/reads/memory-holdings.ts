@@ -54,7 +54,7 @@ export {
 export { readSourceUse, sourceUseLine, sourceUseText } from "./source-use";
 
 export {
-  mainSkillIndex,
+  readSkillIndex,
   readLearnedSkillsCatalog,
   readSkillDetail,
   readSkillSelections,

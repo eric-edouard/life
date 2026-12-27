@@ -71,6 +71,7 @@ class HeyLifeLiveTest {
             val sent = mutableListOf<HeyLifeVerifiedSend>()
             val capturedThrough = mutableListOf<Long?>()
             val cues = mutableListOf<HeyLifeCueRouter.Output>()
+            val heard = mutableListOf<String>()
             val coord = HeyLifeLiveCoordinator(
                 scope = scope,
                 pairingId = { "p1" },
@@ -82,6 +83,7 @@ class HeyLifeLiveTest {
                     verifyCalls++
                     HeyLifeVerified(text = "What is on my calendar?", isPartlyUnconfirmed = false)
                 },
+                onAskHeard = { heard += it },
                 sendVerified = { send, _ -> sent += send; HeyLifeSendOutcome.Accepted },
                 emitCue = { cues += it },
                 nowMs = { 1_700L },
@@ -105,6 +107,8 @@ class HeyLifeLiveTest {
             assertEquals(1, verifyCalls)
             assertEquals(1_700L + HeyLifeLiveCoordinator.SPEECH_PADDING_MS, capturedThrough.last())
             assertEquals(1, sent.size)
+            // Its screen is read once, at the wake, under the id its words go with.
+            assertEquals(listOf(sent.single().askId), heard)
             assertEquals("What is on my calendar?", sent.single().text)
             assertFalse(sent.single().isClosed)
             assertEquals(1_000L, sent.single().wakeStartMs)

@@ -34,6 +34,8 @@ export interface FollowUp {
   isUndecided: boolean;
   /** The runtime never said whether it took it: the turn's end alone never counts as its answer. */
   isUnsure: boolean;
+  /** His words of this steered ask (`hisOwnWordsOf`), kept for open-entry context on later steers. */
+  words: string;
 }
 
 /** One running turn of his words: his words, its thread entry, its durable ask key, its acts in order and how it speaks to his phone. */
@@ -48,6 +50,8 @@ export interface TurnState {
   followUps: Map<number, FollowUp>;
   /** How the turn ended, stored with its end: for a steer that answers after it. */
   settled?: { answer: MainSessionAnswer; storedError?: string };
+  /** The run has ended and settlement has begun: no new steer may land as answered by this turn. */
+  isSettling?: boolean;
   /** His Stop reached it: nothing more is published for it. */
   isStopped?: boolean;
   /** His words are what he tapped (`MainSessionAsk.tap`). */

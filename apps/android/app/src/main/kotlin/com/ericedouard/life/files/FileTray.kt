@@ -133,11 +133,14 @@ class FileTray(
         goOn()
     }
 
-    /** An ask on disk carries those of `subject`: they leave the field, and this phone keeps a copy for the thread. */
-    fun asked(subject: String) {
+    /**
+     * An ask on disk carries those of `subject`: they leave the field, and this phone keeps a copy for the thread. A
+     * chat's message `keepsCopy` never: its files stay off this phone's disk.
+     */
+    fun asked(subject: String, keepsCopy: Boolean = true) {
         val pairingId = pairingId ?: return
         for (attachment in of(subject)) {
-            attachment.sent?.let { files.sent(pairingId, it) }?.let(attachment.bytes::renameTo)
+            attachment.sent?.takeIf { keepsCopy }?.let { files.sent(pairingId, it) }?.let(attachment.bytes::renameTo)
             remove(attachment)
         }
     }

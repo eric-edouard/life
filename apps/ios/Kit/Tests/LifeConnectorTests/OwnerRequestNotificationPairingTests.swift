@@ -507,6 +507,7 @@ import Testing
     liveAsks.changeOpenedAsk(id: settledOverlayID, .clear)
     #expect(liveAsks.openedAsk(for: settledOverlayID) == nil)
     #expect(liveAsks.openRef(onTop: [settledOverlayID]) == nil)
+    #expect(liveAsks.shownAsk(for: settledOverlayID) == nil)
     #expect(liveAsks.isOpenedAskSettled(id: settledOverlayID))
 
     let evidenceOverlayID = UUID()
@@ -577,6 +578,8 @@ import Testing
     closedAsks.reconcile(closedRead, asked: epoch.addingTimeInterval(8))
     #expect(closedAsks.draftEdit() == nil)
     #expect(closedAsks.openedAsk(for: closedOverlayID) == nil && closedAsks.openRef(onTop: [closedOverlayID]) == nil)
+    // It is still what he looks at: "this" in his next words names it.
+    #expect(closedAsks.shownAsk(for: closedOverlayID) == "dec_live")
     #expect(closedAsks.isOpenedAskSettled(id: closedOverlayID))
     #expect(closedAsks.ask("dec_live") != nil)
     for _ in 0..<50 where closedHoldCalls.withLock({ $0.count }) < 2 {

@@ -516,7 +516,7 @@ function registerLoadedPlugin(
   dataRoot: string
 ): void {
   if (plugin.payments !== undefined) {
-    registerPaymentsBackend(plugin.id, plugin.payments);
+    registerPaymentsBackend(plugin.id, plugin.payments, plugin.name);
   }
   if (plugin.source !== undefined) {
     registerSource(descriptorOf(plugin.id, plugin.source));

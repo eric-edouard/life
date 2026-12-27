@@ -160,7 +160,10 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     val hasAsked by rememberUpdatedState(hasOpened)
     val activeTarget = model.effectiveTarget
     // With the rows, never an effect after them: a message and the bubble it replaces would both be drawn for a frame.
-    val sends = remember(activeTarget, model.messages) { app.chats.sends(activeTarget).also { it.shown(model.messages) } }
+    val sends = remember(activeTarget, model.messages) { app.chats.sends(activeTarget).also {
+        it.shown(model.messages)
+        it.uploads.forEach(app.chats.media::handOver)
+    } }
     val gone by app.discards.gone.collectAsState()
     val answerStates by app.store.answers.states.collectAsState()
     val unsureSends by app.store.answers.unsureSends.collectAsState()

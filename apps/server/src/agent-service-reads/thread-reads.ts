@@ -127,6 +127,24 @@ export const threadEntriesAskedIn = (
   return rows;
 };
 
+/** The standing entries of `ids` with the answer his thread shows for each: a steered one's is on its turn's first (`replyEntry`). */
+export const threadEntriesShownOf = (db: Database, ids: readonly number[]) => {
+  const read = (wanted: readonly number[]) =>
+    db
+      .query<ThreadEntryRow, [string]>(
+        threadPageSql("id in (select value from json_each(?))")
+      )
+      .all(JSON.stringify(wanted));
+  const rows = read(ids);
+  const replies = new Map(
+    read(rows.flatMap((e) => e.replyEntry ?? [])).map((e) => [e.id, e])
+  );
+  return rows.map((entry) => ({
+    entry,
+    reply: entry.replyEntry === null ? entry : replies.get(entry.replyEntry),
+  }));
+};
+
 /** Whether this spoken ask was still awaiting an answer at the press. Missing entries
  * have not yet made it from the ask ledger into the main session. */
 export const wasAwaitingAnswer = (
@@ -324,6 +342,7 @@ export const firstMessagesSince = (
 
 /** An ask and how it ended, when it ended without an answer. */
 export interface EndedAsk {
+  askedAt: string;
   askKey: string | null;
   acts: string;
   refs: string;
@@ -340,7 +359,7 @@ export const endedAsksBefore = (
 ): EndedAsk[] =>
   db
     .query<EndedAsk, [number, number]>(
-      "select id, ask_key as askKey, words, error, acts, refs from thread_entry where id < ? and follows is null and deleted_at is null and (words is not null or answer is null) order by id desc limit ?"
+      "select id, ask_key as askKey, asked_at as askedAt, words, error, acts, refs from thread_entry where id < ? and follows is null and deleted_at is null and (words is not null or answer is null) order by id desc limit ?"
     )
     .all(entry, limit);
 
@@ -348,7 +367,7 @@ export const endedAsksBefore = (
 export const endedAskOf = (db: Database, entry: number): EndedAsk | undefined =>
   db
     .query<EndedAsk, [number]>(
-      "select id, ask_key as askKey, words, error, acts, refs from thread_entry where id = ? and deleted_at is null"
+      "select id, ask_key as askKey, asked_at as askedAt, words, error, acts, refs from thread_entry where id = ? and deleted_at is null"
     )
     .get(entry) ?? undefined;
 
