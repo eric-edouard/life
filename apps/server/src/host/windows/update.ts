@@ -806,7 +806,9 @@ export function updateLoopOf(
       const requested = machine.takeCheck?.() === true;
       const rawResult = phone.result();
       if (rawResult?.phase === "updated") {
-        phone.clearLastFailure?.();
+        if (rawResult.at !== undefined) {
+          phone.clearLastFailure?.(undefined, rawResult.at);
+        }
       } else if (
         rawResult &&
         (rawResult.phase === "failed" ||

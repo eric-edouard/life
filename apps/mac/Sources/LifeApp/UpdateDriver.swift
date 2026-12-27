@@ -22,7 +22,7 @@ extension MacUpdates: SPUUserDriver {
                 do { try Files.save(health, tx.folder.appending(path: "health")) } catch { HelperRead.log(error) }
             }
             if tx.phase == .updated {
-                session.clearLastFailureOnSuccess()
+                session.clearLastFailureOnSuccess(updatedAt: tx.since)
             }
             let attemptId = tx.id.uuidString.lowercased()
             let ignoredUserCancel =
@@ -31,8 +31,10 @@ extension MacUpdates: SPUUserDriver {
             let ignoredClearedFailure =
                 (tx.phase == .failed || tx.phase == .rolledBack || tx.phase == .manual || tx.phase == .repairNeeded)
                 && session.isClearedFailureAttempt(attemptId)
+            let ignoredSupersededTerminal =
+                tx.phase.terminal && session.hasNewerFailureRecord(than: tx.since, excluding: attemptId)
             if session.remote == nil && !session.isCancellingSparkleSession && !ignoredUserCancel
-                && !ignoredClearedFailure
+                && !ignoredClearedFailure && !ignoredSupersededTerminal
                 && (!tx.phase.terminal || session.status.target == nil || session.status.phase == "checking"),
                 [tx.old, tx.target].contains(session.status.current)
             {
@@ -94,7 +96,7 @@ extension MacUpdates: SPUUserDriver {
                     session.status.dataState = tx.hasCrossedWriteBoundary ? nil : "untouched"
                     if session.status.dataState == "untouched" {
                         if session.status.recoveryOfferId == nil { session.issueRecoveryOffer() }
-                        session.status.capabilities = ["check", "retry"]
+                        session.status.capabilities = ["check", "retry", "skip"]
                     } else {
                         session.status.recoveryOfferId = nil
                         session.status.capabilities = ["check"]
@@ -129,13 +131,13 @@ extension MacUpdates: SPUUserDriver {
                 if !started {
                     session.pendingRetryTarget = nil
                     session.issueRecoveryOffer()
-                    session.status.capabilities = ["check", "retry"]
+                    session.status.capabilities = ["check", "retry", "skip"]
                 }
             } else if recoveryAction == .skip {
                 session.markFailureCleared(
                     attemptId: session.status.attemptId, phase: session.status.phase, target: target,
                     reason: session.status.reason, dataState: session.status.dataState,
-                    at: session.status.startedAt ?? Files.now)
+                    at: Files.now)
                 session.status = UpdateStatus(
                     current: session.status.current, lastCheckedAt: session.status.lastCheckedAt)
             }

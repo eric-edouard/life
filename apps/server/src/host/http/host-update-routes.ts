@@ -119,18 +119,22 @@ function validMigrationProgress(
   if (!active || TERMINAL_MIGRATION_PHASES.has(active.phase)) {
     return undefined;
   }
-  if (expectedAttemptId !== undefined && active.id !== expectedAttemptId) {
-    return { active, progress: undefined };
+  const activeAttemptId = active.id.toLowerCase();
+  if (
+    expectedAttemptId !== undefined &&
+    activeAttemptId !== expectedAttemptId.toLowerCase()
+  ) {
+    return { active, activeAttemptId, progress: undefined };
   }
   const validProgress =
     progress !== undefined &&
-    progress.attempt === active.id &&
+    progress.attempt.toLowerCase() === activeAttemptId &&
     progress.version === active.target &&
     progress.at <= now &&
     now - progress.at < 2 * MIN
       ? progress
       : undefined;
-  return { active, progress: validProgress };
+  return { active, activeAttemptId, progress: validProgress };
 }
 
 /** Projects live `migration.json` stage/progress into `GET /host-update` without adding a second `status.json` writer. */
@@ -146,11 +150,12 @@ function withMigrationOverlay(
   if (!valid?.progress) {
     return status;
   }
-  const { active, progress } = valid;
+  const { activeAttemptId, progress } = valid;
   return {
     ...status,
-    ...(status.attemptId === undefined && OFFER.safeParse(active.id).success
-      ? { attemptId: active.id }
+    ...(status.attemptId === undefined &&
+    OFFER.safeParse(activeAttemptId).success
+      ? { attemptId: activeAttemptId }
       : {}),
     ...(progress.step !== undefined
       ? {
@@ -175,9 +180,11 @@ function fallbackMigrationStatus(
   if (!valid) {
     return undefined;
   }
-  const { active, progress } = valid;
+  const { active, activeAttemptId, progress } = valid;
   const platform = hostPlatform.windows ? "windows" : "mac";
-  const attemptId = OFFER.safeParse(active.id).success ? active.id : undefined;
+  const attemptId = OFFER.safeParse(activeAttemptId).success
+    ? activeAttemptId
+    : undefined;
   if (active.phase === "repairNeeded" || active.phase === "manual") {
     return {
       ...(attemptId === undefined ? {} : { attemptId }),

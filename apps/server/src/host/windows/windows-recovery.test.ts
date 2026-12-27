@@ -11,7 +11,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { readJson } from "../../core/files";
-import { markFailureCleared } from "../updates/host-update-status";
+import {
+  clearLastFailureOnSuccess,
+  markFailureCleared,
+  readLastFailure,
+  recordTerminalFailure,
+} from "../updates/host-update-status";
 import { clearParkedUpdate } from "../updates/parked-update";
 import type { FeedAsset } from "./feed-asset";
 import { supervisorOf } from "./supervisor-loop";
@@ -1096,6 +1101,95 @@ test("pr1-case-16-windows-durable-failure: markRefused preserves original at and
       dir
     );
     expect(outcome(dir)).toBeUndefined();
+
+    // Production recover-update.ps1 persists `since` at creation and on every phase transition.
+    const ps1 = readFileSync(
+      join(import.meta.dir, "recover-update.ps1"),
+      "utf8"
+    );
+    expect(ps1).toContain("since=$started");
+    expect(ps1).toContain("Set-Prop $t 'since' $now");
+
+    // Exact PS1 journal shape (both with `since` and legacy `start`-only fallback) projects original `at`.
+    const ps1Id = crypto.randomUUID();
+    const ps1Start = t0 + 10_000;
+    const ps1Since = t0 + 25_000;
+    writeFileSync(
+      join(dir, "transaction.json"),
+      JSON.stringify({
+        id: ps1Id,
+        migrationHeartbeatAt: null,
+        newHash: "b".repeat(64),
+        old: windowsVersion,
+        oldHash: "a".repeat(64),
+        phase: "failed",
+        recoveryProtocol: 2,
+        restored: false,
+        shape: "a".repeat(64),
+        since: ps1Since,
+        start: ps1Start,
+        target: full.Version,
+        targetShape: "a".repeat(64),
+        tree: "treehash",
+        watcher: 1234,
+        writeBoundaryAt: null,
+      })
+    );
+    expect(outcome(dir)).toEqual({
+      at: ps1Since,
+      attemptId: ps1Id,
+      dataState: "untouched",
+      phase: "failed",
+      target: full.Version,
+    });
+    // Fallback to `start` when `since` is absent on a pre-existing journal.
+    writeFileSync(
+      join(dir, "transaction.json"),
+      JSON.stringify({
+        id: ps1Id,
+        old: windowsVersion,
+        phase: "failed",
+        start: ps1Start,
+        target: full.Version,
+        watcher: 1234,
+      })
+    );
+    expect(outcome(dir)?.at).toBe(ps1Start);
+
+    // Chronological reconciliation: older `.updated` or `.failed` transaction never replaces/clears a newer pre-arm failure.
+    const newerFailId = crypto.randomUUID();
+    const newerFailAt = ps1Since + 50_000;
+    recordTerminalFailure(
+      {
+        at: newerFailAt,
+        attemptId: newerFailId,
+        dataState: "untouched",
+        phase: "failed",
+        reason: "download",
+        target: "9.9.9",
+      },
+      dir
+    );
+    // Older `.failed` transaction on disk is superseded on restart.
+    expect(outcome(dir)).toBeUndefined();
+    // Older `.updated` transaction on disk is also superseded on restart and cannot clear newer failure.
+    writeFileSync(
+      join(dir, "transaction.json"),
+      JSON.stringify({
+        id: crypto.randomUUID(),
+        old: "0.0.1",
+        phase: "updated",
+        since: ps1Since,
+        start: ps1Start,
+        target: windowsVersion,
+        watcher: 1234,
+      })
+    );
+    expect(outcome(dir)).toBeUndefined();
+    clearLastFailureOnSuccess(dir, ps1Since);
+    expect(readLastFailure(dir, newerFailAt + 1_000)?.attemptId).toBe(
+      newerFailId
+    );
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }

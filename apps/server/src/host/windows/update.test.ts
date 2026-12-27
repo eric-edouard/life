@@ -921,16 +921,54 @@ test("pr1-case-17-distinct-failed-download-attemptIds: two failed downloads of t
   loop.heartbeat();
   const firstFailed = published.at(-1);
   expect(firstFailed?.phase).toBe("failed");
-  expect(typeof firstFailed?.attemptId).toBe("string");
+  const firstId = firstFailed?.attemptId;
+  expect(typeof firstId).toBe("string");
 
   await loop.accept(pkg.Version);
   loop.heartbeat();
   const secondFailed = published.at(-1);
   expect(secondFailed?.phase).toBe("failed");
-  expect(typeof secondFailed?.attemptId).toBe("string");
-  expect(secondFailed?.attemptId).not.toBe(firstFailed?.attemptId);
+  const secondId = secondFailed?.attemptId;
+  expect(typeof secondId).toBe("string");
+  expect(secondId).not.toBe(firstId);
   expect(recorded.map((r) => r.attemptId)).toEqual([
-    firstFailed?.attemptId,
-    secondFailed?.attemptId,
+    firstId ?? "",
+    secondId ?? "",
   ]);
+});
+
+test("pr1-windows-older-updated-preserves-newer-failure: heartbeat passes result.at to clearLastFailure", () => {
+  const clearedCalls: (number | undefined)[] = [];
+  const olderAt = 1_700_000_000_000;
+  const loop = updateLoopOf(
+    {
+      isIdle: () => true,
+      quit: () => undefined,
+    },
+    {
+      check: () => Promise.resolve(undefined),
+      download: () => Promise.reject(new Error("unused")),
+      handoffOf: () => undefined,
+      phone: {
+        arm: () => Promise.resolve(() => true),
+        clearLastFailure: (_dir, updatedAt) => {
+          clearedCalls.push(updatedAt);
+        },
+        eligible: () => true,
+        enabled: () => true,
+        publish: () => undefined,
+        refused: () => undefined,
+        result: () => ({
+          at: olderAt,
+          attemptId: crypto.randomUUID(),
+          dataState: "verified",
+          phase: "updated",
+          target: "1.3.0",
+        }),
+        take: () => undefined,
+      },
+    }
+  );
+  loop.heartbeat();
+  expect(clearedCalls).toEqual([olderAt]);
 });

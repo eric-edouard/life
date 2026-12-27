@@ -467,7 +467,7 @@ import Testing
         #expect(session.status.stage == nil)
         #expect(session.status.progress == nil)
         #expect(session.status.recoveryOfferId != nil)
-        #expect(session.status.capabilities == ["check", "retry"])
+        #expect(session.status.capabilities == ["check", "retry", "skip"])
     }
 
     @Test("mac-updates-recovery-retry: failed untouched session issues recoveryOfferId and queues silent retry")
@@ -480,7 +480,7 @@ import Testing
         session.status.target = "1.2.0"
         session.fail(reason: "download")
         let recoveryId = try #require(session.status.recoveryOfferId)
-        #expect(session.status.capabilities == ["check", "retry"])
+        #expect(session.status.capabilities == ["check", "retry", "skip"])
         try Files.save(
             Decision(recoveryOfferId: recoveryId, action: .retry, at: Files.now),
             root.appending(path: "decision-\(recoveryId).json"))
@@ -553,7 +553,7 @@ import Testing
         #expect(session.status.reason == "busy_timeout")
         #expect(session.status.dataState == "untouched")
         #expect(session.status.recoveryOfferId != nil)
-        #expect(session.status.capabilities == ["check", "retry"])
+        #expect(session.status.capabilities == ["check", "retry", "skip"])
     }
 
     @Test("mac-updates-disable-while-waiting: turning automatic updates off invokes reply(.skip) without leaking")
@@ -919,7 +919,7 @@ import Testing
         #expect(session.status.phase == "failed")
         #expect(session.status.recoveryOfferId != nil)
         #expect(session.status.recoveryOfferId != firstRecoveryId)
-        #expect(session.status.capabilities == ["check", "retry"])
+        #expect(session.status.capabilities == ["check", "retry", "skip"])
     }
 
     @Test("pr1-case-7-old-callback-interference: releasing cancelled A's suspended task never touches attempt B")
@@ -1097,6 +1097,7 @@ import Testing
 
         driver.tick()
         #expect(session.status.phase == "failed")
+        #expect(session.status.capabilities == ["check", "retry", "skip"])
         #expect(session.status.attemptId == tx.id.uuidString.lowercased())
         let firstRecord = try #require(Files.read(LastFailure.self, session.lastFailureFile))
         #expect(firstRecord.attemptId == tx.id.uuidString.lowercased())
@@ -1127,6 +1128,73 @@ import Testing
         restartedDriver.readActiveTransaction = { tx }
         restartedDriver.tick()
         #expect(restartedSession.status.phase == "current")
+    }
+
+    @Test(
+        "pr1-mac-chronological-and-failure-time: older tx preserves newer failure; new failures stamp occurrence time")
+    func macChronologicalReconciliationAndFailureOccurrenceTime() throws {
+        let root = try isolated()
+        defer { Files.remove(root) }
+        let oldAt = Files.now - 3_480_000  // 58m earlier
+
+        // 1. Newly detected delayed pre-arm busy timeout records occurrence time (Files.now), NOT tx.since (58m ago).
+        let session = UpdateSession(root: root)
+        session.status.current = "1.3.0"
+        session.status.target = "1.4.0"
+        let preArmTx = Transaction(
+            id: UUID(), old: "1.3.0", target: "1.4.0", shape: "", started: oldAt, phase: .prepared, since: oldAt)
+        session.begin(preArmTx)
+        let beforeFail = Files.now
+        session.fail(reason: "busy_timeout")
+        #expect(session.status.capabilities == ["check", "retry", "skip"])
+        let preArmFail = try #require(Files.read(LastFailure.self, session.lastFailureFile))
+        #expect(preArmFail.attemptId == preArmTx.id.uuidString.lowercased())
+        #expect(preArmFail.at >= beforeFail)
+        #expect(preArmFail.at > oldAt + 3_000_000)
+
+        // 2. Newly detected delayed download failure on an .installing tx also records occurrence time, NOT tx.since.
+        let downloadTx = Transaction(
+            id: UUID(), old: "1.3.0", target: "1.4.0", shape: "", started: oldAt, phase: .installing, since: oldAt)
+        try Files.saveDurably(downloadTx, root.appending(path: "transaction.json"))
+        session.begin(downloadTx)
+        let beforeDlFail = Files.now
+        session.fail(reason: "download")
+        let dlFail = try #require(Files.read(LastFailure.self, session.lastFailureFile))
+        #expect(dlFail.attemptId == downloadTx.id.uuidString.lowercased())
+        #expect(dlFail.at >= beforeDlFail)
+        #expect(dlFail.at > oldAt + 3_000_000)
+
+        // 3. Older .updated transaction on disk does NOT clear newer failure B or resurrect .updated across tick/restart.
+        let olderUpdatedTx = Transaction(
+            id: UUID(), old: "1.2.0", target: "1.3.0", shape: "", started: oldAt - 60_000, phase: .updated,
+            since: oldAt)
+        let driver = MacUpdates(session: session)
+        driver.automatic = true
+        driver.readActiveTransaction = { olderUpdatedTx }
+        driver.tick()
+        #expect(Files.read(LastFailure.self, session.lastFailureFile)?.attemptId == dlFail.attemptId)
+
+        let restartedAfterUpdated = UpdateSession(root: root)
+        restartedAfterUpdated.status.current = "1.3.0"
+        let restartedDriver1 = MacUpdates(session: restartedAfterUpdated)
+        restartedDriver1.automatic = true
+        restartedDriver1.readActiveTransaction = { olderUpdatedTx }
+        restartedDriver1.tick()
+        #expect(restartedAfterUpdated.status.phase == "current")
+        #expect(Files.read(LastFailure.self, restartedAfterUpdated.lastFailureFile)?.attemptId == dlFail.attemptId)
+
+        // 4. Older .failed transaction on disk does NOT overwrite newer failure B or resurrect across tick/restart.
+        let olderFailedTx = Transaction(
+            id: UUID(), old: "1.3.0", target: "1.3.1", shape: "", started: oldAt - 60_000, phase: .failed,
+            since: oldAt)
+        let restartedAfterFailed = UpdateSession(root: root)
+        restartedAfterFailed.status.current = "1.3.0"
+        let restartedDriver2 = MacUpdates(session: restartedAfterFailed)
+        restartedDriver2.automatic = true
+        restartedDriver2.readActiveTransaction = { olderFailedTx }
+        restartedDriver2.tick()
+        #expect(restartedAfterFailed.status.phase == "current")
+        #expect(Files.read(LastFailure.self, restartedAfterFailed.lastFailureFile)?.attemptId == dlFail.attemptId)
     }
 
     @Test("pr1-case-19-honest-failure-attribution: crossed boundary never claims untouched; narrowed Sparkle codes")

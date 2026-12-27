@@ -800,7 +800,123 @@ test("pr1-case-18: stale, terminal, or mismatched migration.json is rejected in 
       version: "9.9.9",
     });
     expect((await get()).status).toBe(204);
+
+    // 5. Realistic Swift UPPERCASE UUID in transaction.json, folder, and migration.json matches lowercase status.attemptId in BOTH overlay and fallback!
+    const swiftUpperId = "DBDADA93-3223-408E-935F-1A9285DEDB4C";
+    const lowerId = swiftUpperId.toLowerCase();
+    writeJson(join(dir, "status.json"), {
+      at,
+      attemptId: lowerId,
+      current: "1.3.0",
+      phase: "checking",
+      platform: "mac",
+      stage: "preparing",
+      stageAt: at - 1000,
+      target: "1.4.0",
+    });
+    writeJson(join(dir, "transaction.json"), {
+      id: swiftUpperId,
+      old: "1.3.0",
+      phase: "migrating",
+      recoveryProtocol: 2,
+      target: "1.4.0",
+    });
+    writeJson(join(dir, swiftUpperId, "migration.json"), {
+      at: at - 500,
+      attempt: swiftUpperId,
+      requestWriteBoundary: true,
+      stage: "migrating",
+      step: 2,
+      total: 5,
+      version: "1.4.0",
+    });
+    const upperOverlay: unknown = await (await get()).json();
+    expect(upperOverlay).toMatchObject({
+      attemptId: lowerId,
+      phase: "checking",
+      progress: { completed: 2, total: 5, unit: "steps" },
+      stage: "migrating",
+      stageAt: at - 500,
+    });
+    // Fallback without status.json also projects canonical lowercase attemptId while reading UPPERCASE folder.
+    rmSync(join(dir, "status.json"));
+    const upperFallbackRes = await get();
+    expect(upperFallbackRes.status).toBe(200);
+    expect(await upperFallbackRes.json()).toMatchObject({
+      attemptId: lowerId,
+      phase: "checking",
+      progress: { completed: 2, total: 5, unit: "steps" },
+      stage: "migrating",
+      stageAt: at - 500,
+      target: "1.4.0",
+    });
   } finally {
     rmSync(root, { force: true, recursive: true });
   }
+});
+
+test("pr1-chronological-and-mac-recovery-skip: older outcomes never erase newer failures, and authorized Mac recovery skip writes decision", async () => {
+  using f = fixture();
+  const olderAt = f.status.at - 60_000;
+  const newerAt = f.status.at - 5_000;
+  const olderId = crypto.randomUUID();
+  const newerId = crypto.randomUUID();
+
+  // Newer pre-arm failure B is recorded.
+  recordTerminalFailure(
+    {
+      at: newerAt,
+      attemptId: newerId,
+      dataState: "untouched",
+      phase: "failed",
+      reason: "busy_timeout",
+      target: "1.4.0",
+    },
+    f.dir
+  );
+  // Older `.updated` transaction A (at < newerAt) must NOT clear newer failure B.
+  clearLastFailureOnSuccess(f.dir, olderAt);
+  expect(readLastFailure(f.dir, f.status.at)?.attemptId).toBe(newerId);
+
+  // Older `.failed` transaction A (at < newerAt) must NOT replace newer failure B.
+  recordTerminalFailure(
+    {
+      at: olderAt,
+      attemptId: olderId,
+      dataState: "untouched",
+      phase: "failed",
+      reason: "download",
+      target: "1.3.0",
+    },
+    f.dir
+  );
+  expect(readLastFailure(f.dir, f.status.at)?.attemptId).toBe(newerId);
+
+  // Newer `.updated` transaction (at >= newerAt) clears B cleanly.
+  clearLastFailureOnSuccess(f.dir, newerAt + 1_000);
+  expect(readLastFailure(f.dir, f.status.at)).toBeUndefined();
+
+  // Authorized POST /host-update recovery skip succeeds for Mac failed status advertising ["check", "retry", "skip"].
+  const recoveryOfferId = crypto.randomUUID();
+  f.publish({
+    attemptId: newerId,
+    capabilities: ["check", "retry", "skip"],
+    dataState: "untouched",
+    offerId: undefined,
+    phase: "failed",
+    platform: "mac",
+    reason: "busy_timeout",
+    recoveryOfferId,
+    target: "1.4.0",
+  });
+  const res = await f.request("phone", {
+    action: "skip",
+    recoveryOfferId,
+  });
+  expect(res.status).toBe(202);
+  expect(readJson(join(f.dir, `decision-${recoveryOfferId}.json`))).toEqual({
+    action: "skip",
+    at: f.status.at,
+    recoveryOfferId,
+  });
 });

@@ -99,6 +99,23 @@ export function isClearedFailureAttempt(
   return existing?.attemptId === attemptId && existing.cleared === true;
 }
 
+/** True when `last-failure.json` records a strictly newer attempt than `at` (active or cleared). */
+export function hasNewerFailureRecord(
+  at: number | undefined,
+  attemptId: string | undefined,
+  dir = folder
+): boolean {
+  if (at === undefined) {
+    return false;
+  }
+  const existing = readLastFailureRecord(dir);
+  return (
+    existing !== undefined &&
+    existing.attemptId !== attemptId &&
+    existing.at > at
+  );
+}
+
 /** Reads the durable last-failure record if active (not cleared) and strictly within its 7-day window. */
 export function readLastFailure(
   dir: string,
@@ -117,7 +134,7 @@ export function readLastFailure(
   return publicFailure;
 }
 
-/** Idempotently persists a terminal failure using its original `at`; never refreshes `at` or resurrects a cleared attempt. */
+/** Idempotently persists a terminal failure using its original `at`; never refreshes `at`, resurrects a cleared attempt, or overwrites a newer failure. */
 export function recordTerminalFailure(
   record: HostUpdateLastFailure,
   dir = folder
@@ -127,14 +144,27 @@ export function recordTerminalFailure(
     return;
   }
   const existing = readLastFailureRecord(dir);
-  if (existing?.attemptId === parsed.data.attemptId) {
+  if (
+    existing !== undefined &&
+    (existing.attemptId === parsed.data.attemptId ||
+      existing.at > parsed.data.at)
+  ) {
     return;
   }
   whileBusy(() => writeJson(join(dir, "last-failure.json"), parsed.data));
 }
 
-/** Clears `last-failure.json` once any update succeeds. */
-export function clearLastFailureOnSuccess(dir = folder): void {
+/** Clears `last-failure.json` once a chronologically newer (or same-time) update succeeds; older `.updated` journals never erase a newer failure. */
+export function clearLastFailureOnSuccess(
+  dir = folder,
+  updatedAt?: number
+): void {
+  if (updatedAt !== undefined) {
+    const existing = readLastFailureRecord(dir);
+    if (existing !== undefined && existing.at > updatedAt) {
+      return;
+    }
+  }
   rmSync(join(dir, "last-failure.json"), { force: true });
 }
 

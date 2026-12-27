@@ -123,7 +123,12 @@ import Sparkle
         return existing.attemptId == attemptId && existing.cleared == true
     }
 
-    /// Idempotently records a terminal failure using its original timestamp; never refreshes `at` or resurrects a cleared attempt.
+    func hasNewerFailureRecord(than timestamp: Int64, excluding attemptId: String) -> Bool {
+        guard let existing = Files.read(LastFailure.self, lastFailureFile) else { return false }
+        return existing.attemptId != attemptId && existing.at > timestamp
+    }
+
+    /// Idempotently records a terminal failure using its original timestamp; never refreshes `at`, resurrects a cleared attempt, or overwrites a newer failure.
     func recordTerminalFailure(
         attemptId: String?,
         phase: String,
@@ -133,7 +138,9 @@ import Sparkle
         at: Int64
     ) {
         guard ["failed", "rolledBack", "manual"].contains(phase), let attemptId, !attemptId.isEmpty else { return }
-        if let existing = Files.read(LastFailure.self, lastFailureFile), existing.attemptId == attemptId {
+        if let existing = Files.read(LastFailure.self, lastFailureFile),
+            existing.attemptId == attemptId || existing.at > at
+        {
             return
         }
         let record = LastFailure(
@@ -141,7 +148,10 @@ import Sparkle
         do { try Files.save(record, lastFailureFile) } catch { HelperRead.log(error) }
     }
 
-    func clearLastFailureOnSuccess() {
+    func clearLastFailureOnSuccess(updatedAt: Int64? = nil) {
+        if let updatedAt, let existing = Files.read(LastFailure.self, lastFailureFile), existing.at > updatedAt {
+            return
+        }
         Files.remove(lastFailureFile)
     }
 
@@ -413,14 +423,20 @@ import Sparkle
         status.dataState = effectiveDataState
         if effectiveDataState == "untouched", status.target != nil {
             issueRecoveryOffer()
-            status.capabilities = ["check", "retry"]
+            status.capabilities = ["check", "retry", "skip"]
         } else {
             status.recoveryOfferId = nil
             status.capabilities = ["check"]
         }
+        let failureAt =
+            if let matchingTx, matchingTx.phase.terminal {
+                matchingTx.since
+            } else {
+                Files.now
+            }
         recordTerminalFailure(
             attemptId: attemptId, phase: "failed", target: status.target, reason: reason,
-            dataState: effectiveDataState, at: matchingTx?.since ?? Files.now)
+            dataState: effectiveDataState, at: failureAt)
         publish()
     }
 

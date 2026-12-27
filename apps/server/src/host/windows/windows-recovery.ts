@@ -19,7 +19,10 @@ import {
 } from "../../core/windows-powershell";
 import { isProcessAlive } from "../platform/children";
 import { reportUnreadableUpdate } from "../updates/host-update-report";
-import { isClearedFailureAttempt } from "../updates/host-update-status";
+import {
+  hasNewerFailureRecord,
+  isClearedFailureAttempt,
+} from "../updates/host-update-status";
 import { writeJsonRetried } from "../updates/parked-update";
 import type { FeedAsset } from "./feed-asset";
 import recovery from "./recover-update.ps1" with { type: "file" };
@@ -167,6 +170,7 @@ interface Transaction {
   target: string;
   old: string;
   id: string;
+  start?: number;
   since?: number;
   watcher: number;
 }
@@ -218,7 +222,10 @@ export function outcome(folder = dir) {
       at?: number;
     }>(join(folder, "refused.json"));
     if (failed?.old === windowsVersion && semver.test(failed.target)) {
-      if (isClearedFailureAttempt(failed.attemptId, folder)) {
+      if (
+        isClearedFailureAttempt(failed.attemptId, folder) ||
+        hasNewerFailureRecord(failed.at, failed.attemptId, folder)
+      ) {
         return undefined;
       }
       return {
@@ -238,19 +245,29 @@ export function outcome(folder = dir) {
   const attemptId =
     "id" in t && typeof t.id === "string" && t.id.length > 0 ? t.id : undefined;
   const since =
-    "since" in t && typeof t.since === "number" ? t.since : undefined;
+    "since" in t && typeof t.since === "number"
+      ? t.since
+      : "start" in t && typeof t.start === "number"
+        ? t.start
+        : undefined;
   const meta = {
     ...(attemptId === undefined ? {} : { attemptId }),
     ...(since === undefined ? {} : { at: since }),
   };
   switch (t.phase) {
     case "updated": {
+      if (hasNewerFailureRecord(since, attemptId, folder)) {
+        return undefined;
+      }
       return windowsVersion === target
         ? { ...meta, dataState: "verified", phase: t.phase, target }
         : undefined;
     }
     case "failed": {
-      if (isClearedFailureAttempt(attemptId, folder)) {
+      if (
+        isClearedFailureAttempt(attemptId, folder) ||
+        hasNewerFailureRecord(since, attemptId, folder)
+      ) {
         return undefined;
       }
       return "old" in t && windowsVersion === t.old
@@ -258,7 +275,10 @@ export function outcome(folder = dir) {
         : undefined;
     }
     case "rolledBack": {
-      if (isClearedFailureAttempt(attemptId, folder)) {
+      if (
+        isClearedFailureAttempt(attemptId, folder) ||
+        hasNewerFailureRecord(since, attemptId, folder)
+      ) {
         return undefined;
       }
       return "old" in t && windowsVersion === t.old
@@ -266,7 +286,10 @@ export function outcome(folder = dir) {
         : undefined;
     }
     case "repairNeeded": {
-      if (isClearedFailureAttempt(attemptId, folder)) {
+      if (
+        isClearedFailureAttempt(attemptId, folder) ||
+        hasNewerFailureRecord(since, attemptId, folder)
+      ) {
         return undefined;
       }
       return {
@@ -277,7 +300,10 @@ export function outcome(folder = dir) {
       };
     }
     case "manual": {
-      if (isClearedFailureAttempt(attemptId, folder)) {
+      if (
+        isClearedFailureAttempt(attemptId, folder) ||
+        hasNewerFailureRecord(since, attemptId, folder)
+      ) {
         return undefined;
       }
       return { ...meta, phase: "manual", target };
@@ -510,7 +536,7 @@ export function resumeRecovery(): void {
 
 export async function armRecovery(
   asset: FeedAsset,
-  attemptId = crypto.randomUUID()
+  attemptId: string = crypto.randomUUID()
 ) {
   if (!mayOffer(asset)) {
     throw new Error("Windows recovery unavailable");
