@@ -95,7 +95,7 @@ async function phoneMemoryFor({
 }: Parameters<typeof phoneMemoryInWorker>[0]) {
   const [people, visibility] = await Promise.all([
     readPeople(),
-    readHiddenSubjectsNow(),
+    readHiddenSubjectsNow(clock(), undefined, { mustBeCurrent: true }),
   ]);
   return readPhoneMemoryHits(query, { byMeaning, limit, people, visibility });
 }
@@ -110,7 +110,7 @@ async function phoneNamesFor({
 }) {
   const [people, visibility] = await Promise.all([
     readPeople(),
-    readHiddenSubjectsNow(),
+    readHiddenSubjectsNow(clock(), undefined, { mustBeCurrent: true }),
   ]);
   return readPhoneNameHits(query, limit, people, visibility);
 }

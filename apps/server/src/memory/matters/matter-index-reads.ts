@@ -13,12 +13,12 @@ import { POLICY_LOOKBACK_DAYS } from "./matter-due";
 import type { AcceptedMatterEvent } from "./matter-events";
 import type { HiddenClosure } from "./matter-index";
 import {
-  areDeletionsApplied,
   DEFAULT_BUSY_MS,
   indexFileOf,
   MATTER_INDEX,
   readLogStamp,
   syncAndRead,
+  syncAndReadCurrent,
 } from "./matter-index";
 import { MARKED_WHERE } from "./matter-index-schema";
 import { arrivalMatchKeysOf } from "./matter-match-keys";
@@ -120,18 +120,40 @@ export interface MatterName {
 }
 
 /**
- * Every matter's name, open or closed, without decoding any matter; one Life closed as junk has none worth finding. None
- * where no log is; throws when it can't be read, or while the index can't show what he deleted since.
+ * `read` of the matters as the log and what he deleted have them now, for a read that must never show what an index behind
+ * them would. Null where no log is; throws while it can't be read or another process keeps the index from catching up.
  */
+function readMattersCurrent<T>(
+  d: Deletions,
+  file: string,
+  read: (db: Database) => T
+): T | null {
+  const out = syncAndReadCurrent(d, file, indexFileOf(file), read);
+  if (
+    out === null &&
+    !readLogStamp(file) &&
+    (readFileStamp(file)?.size ?? 0) > 0
+  ) {
+    throw new Error("The matter log can't be read.");
+  }
+  return out;
+}
+
+/** Refuses (`readMattersCurrent`) unless every read of the matters from here on is as new as this call. */
+export const requireCurrentMatters = (
+  d: Deletions = deletionsNow(),
+  file = MATTER_LOG
+): void => {
+  readMattersCurrent(d, file, () => true);
+};
+
+/** Every matter's name, open or closed, without decoding any matter, current or refused (`readMattersCurrent`); one Life closed as junk has none worth finding. */
 export function readMatterNames(
   d: Deletions = deletionsNow(),
   file = MATTER_LOG
 ): MatterName[] {
-  const read = (db: Database) => {
-    if (!areDeletionsApplied(db, d)) {
-      throw new Error("The matter index is behind what the owner deleted.");
-    }
-    return rawRowsOf<
+  const rows = readMattersCurrent(d, file, (db) =>
+    rawRowsOf<
       Omit<MatterName, "at" | "title"> & {
         changedAt: number;
         title: string | null;
@@ -143,16 +165,8 @@ export function readMatterNames(
        from matters where status != 'merged' and json_valid(matter_json)
        and json_extract(matter_json, '$.closed.why') is not 'junked'
        order by changed_at desc`
-    );
-  };
-  const rows = syncAndRead(d, file, indexFileOf(file), read);
-  if (
-    rows === null &&
-    !readLogStamp(file) &&
-    (readFileStamp(file)?.size ?? 0) > 0
-  ) {
-    throw new Error("The matter log can't be read.");
-  }
+    )
+  );
   return (rows ?? []).map(({ changedAt, title, ...m }) => ({
     ...m,
     at: iso(changedAt),

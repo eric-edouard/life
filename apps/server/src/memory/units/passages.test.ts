@@ -829,6 +829,7 @@ test("a search in two scripts reads what is left after a cut: the cut word is go
     expect(countOf("lantern 北京")).toBe(1);
     cut("北京");
     expect(countOf("lantern 北京")).toBe(0);
+    expect(countOf("lantern-北京")).toBe(0);
     expect(countOf("lantern")).toBe(1);
     cut("harbor");
     expect(countOf("北京")).toBe(1);

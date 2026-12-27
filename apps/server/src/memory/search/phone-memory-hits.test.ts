@@ -39,7 +39,11 @@ const people = {
     ["person:sam", "Sam Ode"],
   ]),
   resolve: (handle: string) =>
-    ({ [MAYA]: "person:maya", [SAM]: "person:sam" })[handle] ?? null,
+    ({
+      [MAYA]: "person:maya",
+      [SAM]: "person:sam",
+      "Maya Lind": "person:maya",
+    })[handle] ?? null,
 };
 
 const event = (id: string, more: Partial<SourceEvent>): SourceEvent => ({
@@ -215,6 +219,14 @@ test("words match from their start: lease never finds please; Thai and Chinese m
   expect(await find("lease")).toEqual([]);
   expect(idsOf(await find("pleas"))).toEqual(["msg:mail|m1"]);
   expect(idsOf(await find("北京"))).toEqual(["msg:mail|m2"]);
+  expect(idsOf(await find("北京,"))).toEqual(["msg:mail|m2"]);
+});
+
+test("another alphabet is found whatever its case", async () => {
+  write([event("m1", { chatName: "Trip", text: "Trip\nМосква в мае" })]);
+  for (const words of ["москва", "МОСКВА", "Москва", "trip-москва"]) {
+    expect(idsOf(await find(words))).toEqual(["msg:mail|m1"]);
+  }
 });
 
 test.each<[string, SourceEvent]>([
@@ -229,6 +241,13 @@ test.each<[string, SourceEvent]>([
     event("x", { fromMe: true, sender: "me" }),
   ],
   ["someone in a photo", photo("x", MAYA)],
+  [
+    "someone in a photo Photos knows only by name",
+    {
+      ...photo("x"),
+      photo: { pictured: [{ name: "Maya Lind" }], scenes: [] },
+    },
+  ],
 ])(
   "someone hidden stays out of search, and shows again once unhidden: %s",
   async (_, e) => {
@@ -323,9 +342,21 @@ test("a mail that closed a hidden matter stays out, as the real marks and matter
     sources: {},
   });
   try {
-    expect(idsOf(await find("lantern", await readHiddenSubjectsNow()))).toEqual(
-      ["msg:mail|m2"]
-    );
+    const current = () =>
+      readHiddenSubjectsNow(undefined, undefined, { mustBeCurrent: true });
+    expect(idsOf(await find("lantern", await current()))).toEqual([
+      "msg:mail|m2",
+    ]);
+    // The index is behind, another process holding it: refused, never read as it was.
+    erase([RAW.ref], []);
+    const held = spyOn(locks, "withSyncLock").mockImplementation(() => {
+      throw new locks.SyncLockTimeout("held");
+    });
+    try {
+      await expect(current()).rejects.toThrow(locks.SyncLockTimeout);
+    } finally {
+      held.mockRestore();
+    }
   } finally {
     rmSync(CHAT_MARKS_PATH, { force: true });
   }
@@ -456,7 +487,7 @@ test("names wait for no stale index: behind a deletion while another process hol
     throw new locks.SyncLockTimeout("held");
   });
   try {
-    expect(() => readMatterNames()).toThrow("behind what the owner deleted");
+    expect(() => readMatterNames()).toThrow(locks.SyncLockTimeout);
   } finally {
     held.mockRestore();
   }
