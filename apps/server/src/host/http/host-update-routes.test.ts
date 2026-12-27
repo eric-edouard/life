@@ -531,8 +531,16 @@ test("omits satellite for 1-Mac users and exposes quiet satellite summary when p
 
     let sat:
       | {
+          hostComputer?: { hasScreen?: boolean; shape: "laptop" | "mini" };
           name: string;
-          shape: "laptop" | "mini";
+          shape?: "laptop" | "mini";
+          state:
+            | "asleep"
+            | "awake"
+            | "never_seen"
+            | "offline"
+            | "paused"
+            | "updating";
           updateState?: "available" | "current" | "needsClick" | "updating";
           version?: string;
         }
@@ -555,12 +563,13 @@ test("omits satellite for 1-Mac users and exposes quiet satellite summary when p
       headers: { authorization: "Bearer phone" },
     });
     expect(singleMac.status).toBe(200);
-    const singleBody = (await singleMac.json()) as Record<string, unknown>;
-    expect(singleBody.satellite).toBeUndefined();
+    expect(await singleMac.json()).not.toHaveProperty("satellite");
 
     sat = {
+      hostComputer: { shape: "laptop" },
       name: "MacBook Pro",
       shape: "laptop",
+      state: "awake",
       updateState: "current",
       version: "1.3.0",
     };
@@ -571,8 +580,10 @@ test("omits satellite for 1-Mac users and exposes quiet satellite summary when p
     expect(await twoComputers.json()).toMatchObject({
       current: "1.3.0",
       satellite: {
+        hostComputer: { shape: "laptop" },
         name: "MacBook Pro",
         shape: "laptop",
+        state: "awake",
         updateState: "current",
         version: "1.3.0",
       },

@@ -138,7 +138,7 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
       ? promptText(photosCapability.descriptionPrompt).trim()
       : undefined;
     const hostComputer = await primaryComputerCache("satellite:primary", () =>
-      hostPlatform.readHostComputer().catch(() => undefined)
+      hostPlatform.readHostComputer()
     );
     return c.json(
       {

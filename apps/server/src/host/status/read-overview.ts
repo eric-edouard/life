@@ -715,17 +715,17 @@ export function createOverview(
   let lastKnownHostComputer:
     | Awaited<ReturnType<typeof hostPlatform.readHostComputer>>
     | undefined;
-  const readHostComputerFresh = () =>
-    typeof host.readHostComputer === "function"
-      ? hostComputerCache("overview:hostComputer", () =>
-          host.readHostComputer!()
-            .then((detected) => {
-              lastKnownHostComputer = detected;
-              return detected;
-            })
-            .catch(() => lastKnownHostComputer)
-        )
-      : Promise.resolve(lastKnownHostComputer);
+  const readHostComputerFresh = () => {
+    const probe = host.readHostComputer;
+    if (typeof probe !== "function") {
+      return Promise.resolve(lastKnownHostComputer);
+    }
+    return hostComputerCache("overview:hostComputer", async () => {
+      const detected = await probe();
+      lastKnownHostComputer = detected;
+      return detected;
+    });
+  };
   const kept = (everyMs: number, staleMs?: number) => ({
     everyMs,
     ...(staleMs !== undefined && { staleMs }),

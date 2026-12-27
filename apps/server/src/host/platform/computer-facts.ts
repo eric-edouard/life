@@ -1,4 +1,7 @@
 import { LOCAL_SPEECH_LANGUAGES } from "../../core/local-speech-languages";
+import type { ComputerShape, HostComputer } from "../../wire/host-computer";
+
+export type { ComputerShape, HostComputer } from "../../wire/host-computer";
 
 const GB = 1e9;
 const GB_PER_TB = 1000;
@@ -57,10 +60,6 @@ export const speechModeOf = (of: {
   }
   return isCloud && of.recognizes && of.speakers ? "recognition" : undefined;
 };
-
-import type { ComputerShape, HostComputer } from "../../wire/host-computer";
-
-export type { ComputerShape, HostComputer };
 
 /** Whether a Mac's `machine_name` names a desktop Mac (Mac mini, iMac, Mac Studio, Mac Pro) vs a laptop (pure). */
 export const computerShapeOf = (machineName?: string): ComputerShape =>

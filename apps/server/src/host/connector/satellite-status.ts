@@ -21,8 +21,6 @@ export const SATELLITE_STATUS_FILE = join(
   "satellite-status.json"
 );
 
-export { SatelliteUpdateState };
-
 const SEMVER = z
   .string()
   .max(32)

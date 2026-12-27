@@ -2616,11 +2616,10 @@ if (out !== "ok") throw new Error("expected ok");
     );
     expect(futureField.status).toBe(200);
     expect(
-      "extra" in
-        (readSatelliteStatus(statusFile)["sat-client-hb"] as Record<
-          string,
-          unknown
-        >)
+      Object.hasOwn(
+        readSatelliteStatus(statusFile)["sat-client-hb"] ?? {},
+        "extra"
+      )
     ).toBe(false);
     const badField = await satApp.request(
       "http://localhost/satellite/heartbeat",

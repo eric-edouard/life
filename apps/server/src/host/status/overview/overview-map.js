@@ -133,7 +133,7 @@ export function createMap(pick) {
 
   /** The river line from the paired helper Mac into this PC's hub. */
   function riverPath() {
-    const lap = lapIcon.getBoundingClientRect();
+    const lap = tribIcon.getBoundingClientRect();
     const middle = mark.getBoundingClientRect();
     const from = el.getBoundingClientRect();
     if (lap.width === 0 || middle.width === 0) {
