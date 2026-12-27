@@ -181,10 +181,11 @@ public struct ThreadTimeline {
                             lines[index] = .turn(turn, day: day, isDayApart: apart, isApart: gap)
                         }
                         // If the reply already renders this request inside an `items` block, skip the duplicate row.
-                        if let answer = reply.answer,
-                            answer.contains("\"type\":\"items\"") || answer.contains("\"type\": \"items\""),
-                            answer.contains(ask.ref) || replaces.map(answer.contains) == true
-                        {
+                        let isListed = AnswerPart.parts(of: reply.answer ?? "").contains { part in
+                            guard case .block(.items(let listed)) = part else { return false }
+                            return listed.contains(ask.ref) || replaces.map(listed.contains) == true
+                        }
+                        if isListed {
                             asks.removeFirst()
                             continue
                         }

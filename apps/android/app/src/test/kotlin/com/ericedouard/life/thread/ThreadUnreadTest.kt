@@ -43,6 +43,14 @@ class ThreadUnreadTest {
         assertNull(ThreadUnread.of(lines(said(0, "I drafted [a reply](life:dec_open)."), cards = listOf(open)), at(0)))
     }
 
+    @Test fun `a request the answer above lists is drawn there alone`() {
+        val cards = listOf("dec_1", "dec_2").map { RequestThreadItem(it, at(30), RequestThreadItem.State.NEEDS_YOU) }
+        val listing = lines(said(0, "Two things:\n```life:items\n[\"life:dec_1\"]\n```"), cards = cards)
+        assertEquals(listOf("row-0", "ask-dec_2"), listing.map { it.key })
+        val linking = lines(said(0, "See [this](life:dec_1)."), cards = cards)
+        assertEquals(listOf("row-0", "ask-dec_1", "ask-dec_2"), linking.map { it.key })
+    }
+
     @Test fun `a week away is read whole before any of it counts as read`() = ThreadKit().use { kit ->
         fun day(n: Long) = at(n * 24 * 60)
         kit.page = { read ->

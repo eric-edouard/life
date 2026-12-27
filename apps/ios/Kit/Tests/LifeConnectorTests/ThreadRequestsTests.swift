@@ -1079,6 +1079,23 @@ private func openAsk(
     #expect(timeline.turnID(of: before.id) == before.id)
 }
 
+/// Regression case `request-listed-and-repeated` (27 Dec 2026): what an answer lists is not drawn again under it.
+@Test func aRequestTheAnswerListsIsDrawnThereAlone() throws {
+    let cards = try ["dec_1", "dec_2"].map { ref in
+        try #require(ThreadRead.parsed(#"{"items":[\#(openAsk(ref, "agent question", waits: true))]}"#).cards.first)
+    }
+    var entry = ThreadEntry(
+        id: UUID(), at: try #require(cards.first?.at) - 5, words: "What needs me?", key: "", phase: .answered)
+    entry.refs = ["dec_1", "dec_2"]
+    func drawn(_ answer: String) -> [String] {
+        entry.answer = answer
+        return ThreadTimeline(entries: [entry], lateReplies: { _ in [] }, calendar: .current, requests: cards).lines
+            .dropFirst().map(\.id)
+    }
+    #expect(drawn("Two things:\n```life:items\n[\"life:dec_1\"]\n```") == ["ask dec_2"])
+    #expect(drawn("See [this](life:dec_1).") == ["ask dec_1", "ask dec_2"])
+}
+
 @Test func onlyAdjacentDraftCardsReplaceTheirOwnInlineLinks() throws {
     func draft(_ ref: String) throws -> RequestThreadItem {
         let json = openAsk(ref, "agent question", waits: true).replacingOccurrences(
