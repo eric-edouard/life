@@ -20,7 +20,7 @@ import java.io.IOException
 import java.net.InetAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
@@ -44,7 +44,11 @@ class MadeUpLife(
     /** The body of each sign-in the phone sent. */
     val signIns = CopyOnWriteArrayList<String>()
 
-    private val closing = CountDownLatch(1)
+    private val news = LinkedBlockingQueue<String>()
+
+    /** Ends the poll the phone holds with `events` (an `events/poll` result). */
+    fun tell(events: String) { news += events }
+
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -82,8 +86,8 @@ class MadeUpLife(
 
     /** What happened in his chats (`CHAT_CHANGES`, else nothing), told once; a held poll then waits, as Life's does. */
     private fun poll(isHeld: Boolean): MockResponse {
-        if (isHeld) closing.await(1, TimeUnit.MINUTES)
-        val news = says[CHAT_CHANGES].takeIf { !isHeld } ?: """{"cursor":"made-up","events":[]}"""
+        val told = if (isHeld) news.poll(1, TimeUnit.MINUTES) else says[CHAT_CHANGES]
+        val news = told ?: """{"cursor":"made-up","events":[]}"""
         return MockResponse.Builder().addHeader("content-type", "application/json").body("""{"jsonrpc":"2.0","id":1,"result":$news}""").build()
     }
 
@@ -101,7 +105,7 @@ class MadeUpLife(
 
     /** The computer goes out of reach. */
     override fun close() {
-        closing.countDown()
+        repeat(4) { tell("""{"cursor":"made-up","events":[]}""") }
         server.close()
     }
 

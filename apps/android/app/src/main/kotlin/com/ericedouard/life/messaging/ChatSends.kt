@@ -267,10 +267,13 @@ class ChatSends(
     /** How many of `ref`'s messages the page currently shows. */
     fun landed(ref: String?): Int = ref?.let { landedByCard[it] } ?: 0
 
-    /** When the Send standing before `id` went (null: before what follows them all); one that failed never comes between. */
-    fun sentBefore(id: String?): Long? = outgoing.takeWhile { it.id != id }.lastOrNull {
-        landed(it.ref) < it.card.words.size && (it.phase as? Phase.Ended)?.failure?.mayHaveHappened != false
-    }?.sentAtMs
+    /** The Sends drawn at the foot: some of their messages do not show yet. */
+    val standing: List<Outgoing> get() = outgoing.filter { landed(it.ref) < it.card.words.size }
+
+    /** The Send standing before `id`, as its message will be (null: before what follows them all); one that failed never comes between. */
+    fun sentBefore(id: String?): ChatMessage? = standing.takeWhile { it.id != id }.lastOrNull {
+        (it.phase as? Phase.Ended)?.failure?.mayHaveHappened != false
+    }?.let { pendingMessage(it.card.chat.description, it.sentAtMs) }
 
     /** Whether his bubble stood here for this message, its date line over it: the message takes their place at once. */
     fun stoodIn(message: ChatMessage): Boolean = message.sentByCard in stood

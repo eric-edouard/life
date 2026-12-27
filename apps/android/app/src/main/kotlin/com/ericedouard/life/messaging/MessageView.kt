@@ -149,7 +149,8 @@ internal fun MessageView(
             val armsAtPx = with(density) { SWIPE_REPLY_ARMS_DP.dp.toPx() }
             val givesAtPx = with(density) { SWIPE_REPLY_GIVES_DP.dp.toPx() }
             val canReplyThis = canSwipeReply && onSwipeReply != null && message.deleted == null && !message.hidden
-            val canDrag = message.deleted == null && !message.hidden
+            // A bubble with nothing to hold for only stands in for its message.
+            val canDrag = message.deleted == null && !message.hidden && (onFocus != null || hide != null)
             val pull = remember(message.id) { Animatable(0f) }
             val latestOnSwipeReply by rememberUpdatedState(onSwipeReply)
             val isArmed by remember(message.id, armsAtPx, canReplyThis) {
@@ -485,7 +486,7 @@ private fun Quote(quote: ChatMessage.ReplyTo, ink: Color, jump: (String) -> Unit
 
 /** Quiet caption outside the bubble: "Edited" (opens versions) and delivery status on the owner's newest message (A214). */
 @Composable
-private fun MessageCaption(status: String?, showEdited: Boolean, openVersions: () -> Unit, isMine: Boolean) {
+internal fun MessageCaption(status: String?, showEdited: Boolean = false, openVersions: () -> Unit = {}, isMine: Boolean = true) {
     val brand = Brand.current
     val style = small(brand.muted).copy(fontSize = 12.sp, lineHeight = 16.sp)
     Row(

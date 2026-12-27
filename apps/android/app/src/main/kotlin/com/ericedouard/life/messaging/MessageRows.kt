@@ -35,9 +35,15 @@ fun messageRows(messages: List<ChatMessage>, firstUnread: Set<String>, zone: Zon
     return rows.mapIndexed { index, row -> row.copy(closesRun = rows.getOrNull(index + 1)?.opensRun != false) }
 }
 
-/** Whether what he sends at `at`, after `last`, comes under a date line of its own: his bubble has it from his tap (the iPhone's `opensLine`). */
-fun opensLine(last: Instant?, at: Instant, zone: ZoneId): Boolean =
-    last == null || last.atZone(zone).toLocalDate() != at.atZone(zone).toLocalDate() || Duration.between(last, at) >= PAUSE_GAP
+/** What he sends, as the message it will be. */
+fun pendingMessage(chat: String, sentAtMs: Long, text: String = "", id: String = "pending") =
+    ChatMessage(id, chat, Instant.ofEpochMilli(sentAtMs), fromMe = true, text = text)
+
+/** What he sends to `chat`, placed after `before` as its messages will be, so nothing moves as they take its place. */
+fun pendingRows(words: List<String>, chat: String, sentAtMs: Long, before: ChatMessage?, zone: ZoneId): List<MessageRow> {
+    val sent = words.mapIndexed { i, text -> pendingMessage(chat, sentAtMs, text, "pending-$i") }
+    return messageRows(listOfNotNull(before) + sent, emptySet(), zone).takeLast(words.size)
+}
 
 private val RUN_ENDS_AFTER = Duration.ofMinutes(2)
 private val PAUSE_GAP = Duration.ofHours(1)
