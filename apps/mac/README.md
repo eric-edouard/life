@@ -4,6 +4,7 @@ The macOS app (SwiftUI, macOS 14+) that installs and runs Life, in the Dock and 
 
 - `Sources/LifeApp`: the app, one line each:
   - `LifeApp.swift`: the app and its one scene (the menu bar item), its menus, Sparkle's updater, and which window a launch opens.
+  - `AppLauncher.swift`: opens or reopens `Contents/Helpers/Life.app` on macOS 26.5 or later. The client owns `life://`, the host owns `life-setup://`. Only the host that won the lock asks its own client to quit. Helper Macs can check for updates manually without running the host supervisor.
   - `LaunchOrigin.swift`: who launched Life: a person, whose window opens, or a machine, whose never does. `Quitting.swift`:
     the one way a person quits, and what a script's quit leaves alone.
   - `RunningLife.swift`: how a second launch asks the running Life to come forward (`LifeAppCore/OneLife.swift` decides). A

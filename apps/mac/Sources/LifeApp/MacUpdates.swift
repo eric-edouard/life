@@ -63,7 +63,7 @@ import SwiftUI
         cancelWait?.run()
     }
 
-    func apply(automatic: Bool) {
+    func apply(automatic: Bool, hostHeartbeat: Bool = true) {
         self.automatic = automatic
         if !automatic {
             disableAutomaticUpdates()
@@ -74,13 +74,14 @@ import SwiftUI
         guard !started else { return }
         started = true
         do { try updater.start() } catch { canCheck = false; return }
+        updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheck)
+        guard hostHeartbeat else { return }
         heartbeat = Task { [weak self] in
             while self != nil, !Task.isCancelled {
                 self?.tick()
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
             }
         }
-        updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheck)
     }
 
     func check() {
