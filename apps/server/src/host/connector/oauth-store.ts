@@ -513,19 +513,28 @@ export function revokePairedApp(
   allowedBy: string,
   from: OwnerChangeFrom
 ) {
-  const name = withOAuthState((s) => {
+  const { name, removed } = withOAuthState((s) => {
     if (!isPairedIn(s, client)) {
       const apps = readPairedApps().map((a) => `${a.client} (${a.name})`);
       throw notDone(
         `no paired app \`${client}\`. Paired apps: ${apps.join(", ") || "none"}.`
       );
     }
-    return {
-      next: withoutClients(s, new Set([client])),
-      result: appNameOf(s, client),
-    };
+    const removed = endpointOwners(s, client);
+    const next = withoutClients(s, removed);
+    const pending = endpointsOf(s.pairing);
+    if (
+      [...removed].some((id) =>
+        endpointsOf(s.clients[id]).some((endpoint) =>
+          pending.includes(endpoint)
+        )
+      )
+    ) {
+      next.pairing = undefined;
+    }
+    return { next, result: { name: appNameOf(s, client), removed } };
   });
-  forgetRingingPhone(client);
+  for (const id of removed) forgetRingingPhone(id);
   recordOwnerChange({
     act: "paired-app",
     allowedBy,
@@ -534,6 +543,26 @@ export function revokePairedApp(
     what: `revoked ${name}`,
   });
   return { client, name, revoked: true };
+}
+
+const endpointsOf = (
+  c: Pick<Stored["clients"][string], "phoneIds" | "macAppIds"> | undefined
+) => [...(c?.phoneIds ?? []), ...(c?.macAppIds ?? [])];
+
+// Older installations may have several registrations for one endpoint. Cut all its owners in the same write.
+export function endpointOwners(
+  s: Stored,
+  client: string,
+  proved: string[] = []
+) {
+  const endpoints = new Set([...endpointsOf(s.clients[client]), ...proved]);
+  const owners = new Set([client]);
+  if (endpoints.size === 0) return owners;
+  for (const [id, c] of Object.entries(s.clients)) {
+    if (endpointsOf(c).some((endpoint) => endpoints.has(endpoint)))
+      owners.add(id);
+  }
+  return owners;
 }
 
 export function withoutClients(s: Stored, ids: Set<string>): Stored {

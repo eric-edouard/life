@@ -18,6 +18,7 @@ import { HEADERS, TOKENS, text } from "./connector-http";
 import type { Stored } from "./oauth-store";
 import {
   deletePendingOAuthClient,
+  endpointOwners,
   matchesGrant,
   withoutClients,
   isPhoneClient,
@@ -188,7 +189,7 @@ function checkPairing(s: Stored, code: string, now: number) {
  */
 function spendPairing(
   code: string,
-  now: number,
+  now: () => number,
   id: string,
   registered?: Client,
   phoneProof?: string,
@@ -196,7 +197,8 @@ function spendPairing(
   macAppProof?: string
 ) {
   return withState((s) => {
-    const { next, pairing: p } = checkPairing(s, code, now);
+    const at = now();
+    const { next, pairing: p } = checkPairing(s, code, at);
     if (!p) return { next, result: undefined };
     const phone = hasProof(p, "phoneProofHash", phoneProof);
     const satellite = hasProof(p, "satelliteProofHash", satelliteProof);
@@ -216,20 +218,17 @@ function spendPairing(
       return { result: undefined };
     const ids = (phone ? p.phoneIds : macApp ? p.macAppIds : undefined) ?? [];
     if (conflicts(s, ids, macApp)) return { result: undefined };
-    const replaced = new Set([id]);
-    for (const [key, c] of Object.entries(s.clients)) {
-      if (
-        (satellite && c.satellite) ||
-        (phone && c.phoneIds?.some((i) => ids.includes(i)) === true) ||
-        (macApp && c.macAppIds?.some((i) => ids.includes(i)) === true)
-      )
-        replaced.add(key);
+    const replaced = endpointOwners(s, id, ids);
+    if (satellite) {
+      for (const [key, c] of Object.entries(s.clients)) {
+        if (c.satellite) replaced.add(key);
+      }
     }
     const state = withoutClients(s, replaced);
     const pairingId = p.id ?? randomBytes(24).toString("base64url");
     state.grants = {
       ...state.grants,
-      [id]: { id: pairingId, codeExpires: now + CODE_MS },
+      [id]: { id: pairingId, codeExpires: at + CODE_MS },
     };
     if (client)
       state.clients[id] = {
@@ -261,12 +260,12 @@ function spendPairing(
 export function provePairing(
   code: string,
   ids: string[],
-  now = clock().getTime(),
+  now = () => clock().getTime(),
   phoneProof?: string,
   macAppProof?: string
 ) {
   return withState((s) => {
-    const { next, pairing: p } = checkPairing(s, code, now);
+    const { next, pairing: p } = checkPairing(s, code, now());
     const [prover] = ids;
     if (
       !p ||
@@ -618,7 +617,7 @@ export function createIssuer(
       req.method === "POST"
         ? spendPairing(
             typed,
-            now(),
+            now,
             a.data.client_id,
             registered,
             a.data.phoneProof,
@@ -685,7 +684,6 @@ export function createIssuer(
     }
     if (f.grant_type === "refresh_token") {
       const key = hash(f.refresh_token ?? "");
-      const at = now();
       type RefreshOutcome =
         | { kind: "client_revoked" | "invalid" | "reauth_required" }
         | {
@@ -694,6 +692,7 @@ export function createIssuer(
             pairingId?: string;
           };
       const outcome = withState<RefreshOutcome>((s) => {
+        const at = now();
         const r = s.refresh[key];
         if (!r) {
           if (

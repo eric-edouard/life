@@ -12,6 +12,7 @@ import {
   recordRinging,
 } from "../../agent-service-reads/reminder-ringing";
 import { clock, DAY } from "../../core/clock";
+import { takeOwned, releasePath } from "../../core/lock";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
 import { rpc } from "../../test-data/connector/mcp-test-harness";
@@ -42,7 +43,7 @@ import {
 } from "./oauth-store";
 
 const PHONE_PROOF = "p".repeat(43);
-const provePairing = (code: string, ids: string[], now?: number) =>
+const provePairing = (code: string, ids: string[], now?: () => number) =>
   provePairingWithProof(code, ids, now, PHONE_PROOF);
 
 const ORIGIN = "https://life.example.test";
@@ -652,10 +653,10 @@ test("an expired pairing's id loses admission, and a late proof is refused", () 
   const at = Date.now();
   const id = phoneId("late");
   const code = pair(undefined, at, PHONE_PROOF);
-  expect(provePairing(code, [id], at + 6 * 60_000)).toBe(false);
+  expect(provePairing(code, [id], () => at + 6 * 60_000)).toBe(false);
   expect(isPairedPhone(id)).toBe(false);
   // Within its five minutes it still binds.
-  expect(provePairing(code, [id], at + 60_000)).toBe(true);
+  expect(provePairing(code, [id], () => at + 60_000)).toBe(true);
   expect(isPairedPhone(id)).toBe(true);
   updateOAuthState((s) => ({
     ...s,
@@ -1169,4 +1170,113 @@ test("revoking while signing a code or refresh cannot resurrect a metadata clien
       spy.mockRestore();
     }
   }
+});
+
+test("upgraded duplicate phone registrations lose both grants on revoke or re-pair, leaving another phone alone", async () => {
+  const shared = phoneId("duplicate");
+  const separate = phoneId("independent");
+  const saved = readOAuthState();
+  const device = (endpoint: string) => ({
+    name: "Phone",
+    redirects: [CALLBACK],
+    phoneIds: [endpoint],
+  });
+  const grant = (client: string) => ({ client, expires: Date.now() + DAY });
+  const fixture = {
+    ...saved,
+    clients: {
+      first: device(shared),
+      second: device(shared),
+      other: device(separate),
+    },
+    phoneIds: [shared, separate],
+    refresh: {
+      first: grant("first"),
+      second: grant("second"),
+      other: grant("other"),
+    },
+    grants: undefined,
+    pairing: undefined,
+  };
+  const check = () => {
+    const state = readOAuthState();
+    expect(state.clients.first).toBeUndefined();
+    expect(state.clients.second).toBeUndefined();
+    expect(state.refresh.first).toBeUndefined();
+    expect(state.refresh.second).toBeUndefined();
+    expect(state.clients.other).toEqual(fixture.clients.other);
+    expect(state.refresh.other).toEqual(fixture.refresh.other);
+    expect(isPairedPhone(separate)).toBe(true);
+  };
+  try {
+    updateOAuthState(() => fixture);
+    const pending = pair(undefined, undefined, PHONE_PROOF);
+    expect(provePairing(pending, [shared])).toBe(true);
+    revokePairedApp("second", "remove duplicate", "tap");
+    check();
+    expect(isPairedPhone(shared)).toBe(false);
+    expect(readOAuthState().pairing).toBeUndefined();
+    updateOAuthState(() => fixture);
+    const client = await registered("New phone");
+    const code = pair(undefined, undefined, PHONE_PROOF);
+    expect(provePairing(code, [shared])).toBe(true);
+    expect(await signIn(client, code, CALLBACK, PHONE_PROOF)).toHaveProperty(
+      "access_token"
+    );
+    check();
+    expect(readOAuthState().clients[client]?.phoneIds).toEqual([shared]);
+    expect(isPairedPhone(shared)).toBe(true);
+  } finally {
+    updateOAuthState(() => saved);
+  }
+});
+
+test("expiry during OAuth lock contention refuses both endpoint proof and authorization", async () => {
+  let at = Date.now();
+  const now = () => at;
+  const issuer = createIssuer(ORIGIN, RESOURCE, {
+    now,
+    fetchDoc: oauthFetchDoc,
+  });
+  const code = pair(undefined, at, PHONE_PROOF);
+  const lock = `${SECRETS.oauth}.lock`;
+  // Advance the issuer clock and release the real lock only when its contender starts waiting.
+  const contend = async (run: () => Promise<boolean> | boolean) => {
+    const owner = takeOwned(lock);
+    if (owner === null) throw new Error("could not hold test lock");
+    const start = at;
+    const wait = spyOn(Atomics, "wait").mockImplementationOnce(() => {
+      at += 6 * 60_000;
+      releasePath(lock, owner);
+      return "timed-out" as const;
+    });
+    try {
+      const accepted = await run();
+      expect(wait).toHaveBeenCalled();
+      expect(accepted).toBe(false);
+    } finally {
+      wait.mockRestore();
+      releasePath(lock, owner);
+      at = start;
+    }
+  };
+  await contend(() => provePairing(code, [phoneId("late-proof")], now));
+  await contend(
+    async () =>
+      (
+        await issuer.app.request(
+          "/auth/oauth2/authorize",
+          form({
+            client_id: DOC,
+            code_challenge: "v".repeat(43),
+            code_challenge_method: "S256",
+            redirect_uri: CALLBACK,
+            resource: RESOURCE,
+            response_type: "code",
+            pairing: code,
+          })
+        )
+      ).status === 302
+  );
+  expect(readOAuthState().pairing?.prover).toBeUndefined();
 });
