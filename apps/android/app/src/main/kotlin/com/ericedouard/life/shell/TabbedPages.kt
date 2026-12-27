@@ -75,7 +75,10 @@ class TabbedPages(
 
     /** Whether he has the thread itself before him, so what it shows he was told: not a page over it, another tab, or
      * the app away. */
-    val isThreadInFront: Boolean get() = isThreadOnTop && awaySince == null
+    val isThreadInFront: Boolean get() = isThreadOnTop && isInFront
+
+    /** Whether the app itself is before him: not the phone locked, or another app. */
+    val isInFront: Boolean get() = awaySince == null
 
     /** Opens `page` over what is open. The page already on top is not opened again: a double tap is one. */
     fun open(page: Page) {

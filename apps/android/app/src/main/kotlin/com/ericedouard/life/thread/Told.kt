@@ -2,7 +2,6 @@ package com.ericedouard.life.thread
 
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.heylife.HeyLifeCueRouter
-import com.ericedouard.life.shell.Tab
 import java.time.Instant
 import kotlinx.serialization.Serializable
 
@@ -175,7 +174,7 @@ data class Told(val entries: Set<String> = emptySet()) {
             tag = "$TAG${it.id}",
             text = body,
             title = title,
-            context = Composer.replying(AskedFrom(tab = Tab.Life.name), it.id, it.words.orEmpty(), it.ending!!),
+            context = Composer.replying(AskedFrom(tab = THREAD_TAB), it.id, it.words.orEmpty(), it.ending!!),
             kind = if (isError) "thread.failed" else "thread.answered",
             isSoundless = it.isSoundless,
         )
@@ -191,8 +190,8 @@ data class Told(val entries: Set<String> = emptySet()) {
             tag = if (preview.reminder != null) tagOf(preview.reminder.id) else "$TAG${preview.entryId}",
             text = preview.body,
             title = preview.title,
-            context = if (preview.isHiddenRedacted) AskedFrom(tab = Tab.Life.name) else Composer.replying(
-                AskedFrom(tab = Tab.Life.name),
+            context = if (preview.isHiddenRedacted) AskedFrom(tab = THREAD_TAB) else Composer.replying(
+                AskedFrom(tab = THREAD_TAB),
                 preview.entryId,
                 entry?.words.orEmpty(),
                 entry?.ending.orEmpty(),
@@ -210,7 +209,7 @@ data class Told(val entries: Set<String> = emptySet()) {
             val rest = entry.answer.orEmpty().removePrefix(ring.title).trim()
             News(
                 tagOf(ring.id), rest, ring.title,
-                Composer.replying(AskedFrom(tab = Tab.Life.name), entry.id, "", entry.answer.orEmpty()), ring,
+                Composer.replying(AskedFrom(tab = THREAD_TAB), entry.id, "", entry.answer.orEmpty()), ring,
             )
         }
 

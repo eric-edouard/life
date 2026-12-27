@@ -127,6 +127,24 @@ export const threadEntriesAskedIn = (
   return rows;
 };
 
+/** The standing entries of `ids` with the answer his thread shows for each: a steered one's is on its turn's first (`replyEntry`). */
+export const threadEntriesShownOf = (db: Database, ids: readonly number[]) => {
+  const read = (wanted: readonly number[]) =>
+    db
+      .query<ThreadEntryRow, [string]>(
+        threadPageSql("id in (select value from json_each(?))")
+      )
+      .all(JSON.stringify(wanted));
+  const rows = read(ids);
+  const replies = new Map(
+    read(rows.flatMap((e) => e.replyEntry ?? [])).map((e) => [e.id, e])
+  );
+  return rows.map((entry) => ({
+    entry,
+    reply: entry.replyEntry === null ? entry : replies.get(entry.replyEntry),
+  }));
+};
+
 /** Whether this spoken ask was still awaiting an answer at the press. Missing entries
  * have not yet made it from the ask ledger into the main session. */
 export const wasAwaitingAnswer = (

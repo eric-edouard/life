@@ -48,6 +48,7 @@ import type { AgentService } from "../store/agent-service-writes";
 import { historyWordsOf } from "./main-session-fresh";
 import { mainSessionHealthAt } from "./main-session-health";
 import { openItemsDigestOf } from "./main-session-open-items";
+import { screenLinesOf } from "./main-session-screen";
 import { usageContextOf } from "./main-turn-end";
 import { followUpStartOf } from "./thread-entries";
 
@@ -531,11 +532,7 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
     ...(ask.matter !== undefined && ask.matter !== ""
       ? [matterLineOf(ask.matter)]
       : []),
-    ...(ask.screen
-      ? [
-          `On his screen (refs; \`fetch\` opens one): ${JSON.stringify(ask.screen)}`,
-        ]
-      : []),
+    ...screenLinesOf(db, ask.screen, () => allCards ?? readAll()),
     ...(setup === undefined ? [] : [setup]),
     ...(draftAsk === undefined ? [] : [draftAsk]),
     `Now ${localTime(clock().toISOString())}.`,

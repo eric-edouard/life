@@ -306,12 +306,14 @@ class AskingTest {
         thread.askAgain(cut)
         assertEquals(1, thread.entries.size)
         kit.clock = at(1)
+        thread.rowsInView = { listOf("entry:4") }
         thread.continueAsk(cut)
         thread.continueAsk(cut)
         until("the answer") { thread.entries.last().phase == Phase.Answered }
         assertEquals(2, thread.entries.size)
         val next = kit.asks.last()
         assertEquals("Continue" to "4", next.words to next.arguments["continues"]!!.jsonPrimitive.content)
+        assertEquals("""{"tab":"thread","visible":["entry:4"]}""", next.arguments["screen"].toString())
     }
 
     /** A limit hides Continue until Life says it can go on, and the row stays the same one. */
@@ -621,6 +623,19 @@ class AskingTest {
         }
         val changes = listOf("notifications" to "allowed", "opened" to "pendant")
         assertEquals(listOf(null, changes, changes, null), told)
+    }
+
+    /** What the thread showed him goes with his words, a retry too, whatever it shows by then. */
+    @Test fun hisWordsNameWhatTheThreadShowedHimAsHeAsked() = kit.run { thread ->
+        thread.rowsInView = { listOf("entry:3", "dec_a") }
+        then({ drop() }, { reply(4, "Done.") })
+        thread.ask("Yes to this", AskedFrom(tab = THREAD_TAB))
+        thread.rowsInView = { listOf("entry:9") }
+        until("its answer") { thread.phases == listOf(Phase.Answered) }
+        assertEquals(
+            List(2) { listOf("entry:3", "dec_a") },
+            kit.asks.map { ask -> ask.arguments["screen"]!!.jsonObject.getValue("visible").jsonArray.map { it.jsonPrimitive.content } },
+        )
     }
 
     @Test fun aReplyNamesTheAnswerAndGoesOnce() = kit.run { thread ->

@@ -21,7 +21,16 @@ import kotlinx.serialization.json.contentOrNull
 internal class HeyLifeAskTransport(
     private val scope: CoroutineScope,
     private val api: () -> LifeAPI?,
+    private val readScreenInFront: () -> AskedFrom? = { null },
 ) {
+    /** What stood in front of him as he said the wake of the ask heard now, kept for its words however late they go. In
+     * memory alone: an ask the app no longer remembers names no screen, never the one in front by then. */
+    private var heard: Pair<String, AskedFrom?>? = null
+
+    fun heard(askId: String) {
+        heard = askId to readScreenInFront()
+    }
+
     suspend fun sendVerified(
         send: HeyLifeVerifiedSend,
         onProgress: (HeyLifeSendOutcome) -> Unit,
@@ -38,6 +47,7 @@ internal class HeyLifeAskTransport(
                     wroteAt = Instant.ofEpochMilli(send.wroteAtMs),
                     wakeStart = Instant.ofEpochMilli(send.wakeStartMs),
                     speechStart = Instant.ofEpochMilli(send.speechStartMs),
+                    screen = heard?.takeIf { it.first == send.askId }?.second,
                     closed = if (send.isClosed) true else null,
                     isPartlyUnconfirmed = if (send.isPartlyUnconfirmed) true else null,
                 ),

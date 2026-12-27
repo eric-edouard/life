@@ -378,10 +378,10 @@ private func opens(_ url: URL) -> ScreenLink? {
     let thread = LifeThread(api: life, cache: nil, now: { t0 })
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
     // No words yet: nothing to send.
-    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
+    #expect(thread.sendHeyLifeWords() == nil)
     let ask = try #require(thread.heyLifeBubble?.id)
     thread.heardWords("Add test oat milk", start: t0, end: t0.addingTimeInterval(2), ask: ask)
-    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    #expect(thread.sendHeyLifeWords() != nil)
     #expect(thread.heyLifeBubble == nil)
     #expect(thread.heyLife.shown?.sent == "Add test oat milk")
     try await until { life.askedRequests.withLock { !$0.isEmpty } }
@@ -390,7 +390,29 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(request.wakeStart == MainSessionRequest.instant(t0))
     #expect(request.wroteAt == MainSessionRequest.instant(t0.addingTimeInterval(2)))
     // A second tap sends nothing.
-    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
+    #expect(thread.sendHeyLifeWords() == nil)
+}
+
+/// A hands-free ask names the screen he had in front of him as he said "Hey Life", kept through the check and a retry; a wake
+/// an earlier run heard names none.
+@MainActor @Test func aHandsFreeAskNamesTheScreenHeHadAtTheWake() async throws {
+    let atWake = MainSessionScreen(open: "card/a", visible: ["card/a"])
+    for (screen, sent) in [(atWake, atWake), (MainSessionScreen(), MainSessionScreen())] {
+        let life = FakeLife()
+        life.asked = { _ in throw MCPError.offline }
+        let thread = LifeThread(api: life, cache: nil, now: { t0 })
+        thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1), screen: screen)
+        // The same wake posted again, once he moved on, changes nothing.
+        thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1), screen: MainSessionScreen(open: "card/later"))
+        let ask = try #require(thread.heyLifeBubble?.id)
+        thread.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(3))
+        #expect(
+            thread.sendHeyLifeWords("Say yes to this", ask: ask, speechEnd: t0.addingTimeInterval(3), audioStart: t0)
+                != nil)
+        await thread.sendWaiting(screen: MainSessionScreen(tab: "thread", visible: ["entry:1"]))
+        try await until { life.askedRequests.withLock { !$0.isEmpty } }
+        #expect(life.askedRequests.withLock { $0.allSatisfy { $0.screen == sent } })
+    }
 }
 
 /// Its answer is counted once as it lands, however often it is read; one Life had before the wake, never.
@@ -422,7 +444,7 @@ private func opens(_ url: URL) -> ScreenLink? {
         let ask = try #require(thread.heyLifeBubble?.id)
         thread.heardWords(
             words, start: t0.addingTimeInterval(start), end: t0.addingTimeInterval(start + 2), ask: ask)
-        try #require(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+        try #require(thread.sendHeyLifeWords() != nil)
     }
     try send("Add test oat milk", at: 0)
     try await until { thread.entries.first?.phase == .answered }
@@ -450,7 +472,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
     thread.heardWords(
         "Water test plants", start: t0, end: t0.addingTimeInterval(2), ask: try #require(thread.heyLifeBubble?.id))
-    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    #expect(thread.sendHeyLifeWords() != nil)
     try await until { life.askedRequests.withLock { !$0.isEmpty } }
     try await until { thread.entries.isEmpty }
     // His ask follows the entry Life already has, so the Live Activity does too.
@@ -466,7 +488,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
     thread.heardWords(
         "Water test plants", start: t0, end: t0.addingTimeInterval(2), ask: try #require(thread.heyLifeBubble?.id))
-    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    #expect(thread.sendHeyLifeWords() != nil)
     try await until { thread.entries.first?.phase == .failed }
     #expect(thread.entries.first?.words == "Water test plants")
 }
@@ -480,7 +502,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
     thread.heardWords(
         "Water test plants", start: t0, end: t0.addingTimeInterval(2), ask: try #require(thread.heyLifeBubble?.id))
-    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    #expect(thread.sendHeyLifeWords() != nil)
     try await until { thread.entries.first?.phase == .failed }
     let row = try #require(thread.entries.first)
     let shown = HeyLifePresentation(try #require(thread.heyLife.shown))
@@ -495,7 +517,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
     thread.heardWords(
         "Water test plants", start: t0, end: t0.addingTimeInterval(2), ask: try #require(thread.heyLifeBubble?.id))
-    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    #expect(thread.sendHeyLifeWords() != nil)
     try await until { thread.entries.first?.phase == .waiting }
     let shown = HeyLifePresentation(try #require(thread.heyLife.shown))
     #expect(shown.title == "Waiting for a connection")
@@ -530,7 +552,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     // Written where his speech ended, never when it went: what he says after it is his own words (a continuation).
     #expect(request.wroteAt == MainSessionRequest.instant(end))
     // Sent once: neither his tap nor a second end sends it again, while following speech still opens a continuation.
-    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
+    #expect(thread.sendHeyLifeWords() == nil)
     #expect(thread.sendHeyLifeWords(verified, ask: ask, speechEnd: end) == nil)
     thread.heardLevel(0.9, at: t0.addingTimeInterval(5))
     #expect(thread.heyLife.shown?.phase == .listening)
@@ -539,7 +561,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     thread.heardWords("and check the hotel", start: t0.addingTimeInterval(5), end: t0.addingTimeInterval(6.5), ask: ask)
     #expect(thread.heyLifeBubble?.id == ask)
     #expect(thread.heyLifeBubble?.words == "and check the hotel")
-    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
+    #expect(thread.sendHeyLifeWords() == nil)
     #expect(life.askedRequests.withLock { $0.count } == 1)
 }
 
@@ -556,7 +578,7 @@ func aSendSaysWhetherItsRequestClosed(turnedAway: Bool, byTap: Bool) async throw
     thread.speechEnded(wakeStart: t0, at: end, request: turnedAway ? "tell Kit yes" : nil)
     let sent =
         byTap
-        ? thread.sendHeyLifeWords(screen: MainSessionScreen())
+        ? thread.sendHeyLifeWords()
         : thread.sendHeyLifeWords("tell Kit yes", ask: ask, speechEnd: end)
     #expect(sent != nil)
     try await until { life.askedRequests.withLock { !$0.isEmpty } }
@@ -599,9 +621,9 @@ func aSendSaysWhetherItsRequestClosed(turnedAway: Bool, byTap: Bool) async throw
     // Preview never arrived: manual tap stays blocked (`canSend == false`), verified submission still reaches outbox.
     #expect(thread.heyLife.shown?.words == nil)
     #expect(thread.heyLife.shown?.canSend == false)
-    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
+    #expect(thread.sendHeyLifeWords() == nil)
     thread.speechEnded(wakeStart: t0, at: end)
-    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
+    #expect(thread.sendHeyLifeWords() == nil)
     let verified = "Hey Life, check my flights"
     #expect(thread.sendHeyLifeWords(verified, ask: ask, speechEnd: end) != nil)
     #expect(thread.heyLife.shown?.sent == verified)
@@ -613,7 +635,7 @@ func aSendSaysWhetherItsRequestClosed(turnedAway: Bool, byTap: Bool) async throw
     #expect(request.wakeStart == MainSessionRequest.instant(t0))
     #expect(request.wroteAt == MainSessionRequest.instant(end))
     // Neither a later tap nor a duplicate verdict submits again.
-    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
+    #expect(thread.sendHeyLifeWords() == nil)
     #expect(thread.sendHeyLifeWords(verified, ask: ask, speechEnd: end) == nil)
     #expect(life.askedRequests.withLock { $0.count } == 1)
 }
@@ -628,7 +650,7 @@ func aSendSaysWhetherItsRequestClosed(turnedAway: Bool, byTap: Bool) async throw
     tapThread.heardWords("Hey Life, set a timer", start: t0, end: t0.addingTimeInterval(2.5), ask: tapAsk)
     let end = t0.addingTimeInterval(2.5)
     tapThread.speechEnded(wakeStart: t0, at: end)
-    #expect(tapThread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    #expect(tapThread.sendHeyLifeWords() != nil)
     #expect(tapThread.sendHeyLifeWords("Hey Life, set a timer", ask: tapAsk, speechEnd: end) == nil)
     try await until { tapLife.askedRequests.withLock { $0.count == 1 } }
     #expect(tapLife.askedRequests.withLock { $0.count } == 1)
@@ -700,7 +722,7 @@ func aSendSaysWhetherItsRequestClosed(turnedAway: Bool, byTap: Bool) async throw
     offlineThread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
     let offlineAsk = try #require(offlineThread.heyLife.shown?.id)
     offlineThread.heardWords("check mail", start: t0, end: t0.addingTimeInterval(1.8), ask: offlineAsk)
-    #expect(offlineThread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    #expect(offlineThread.sendHeyLifeWords() != nil)
     try await until { offlineThread.entries.first?.phase == .waiting }
     let waitingKey = try #require(offlineThread.entries.first?.key)
     let recovered = try JSONDecoder.json().decode(
@@ -739,7 +761,7 @@ func aSendSaysWhetherItsRequestClosed(turnedAway: Bool, byTap: Bool) async throw
     let preGreeting2 = t0.addingTimeInterval(4.5)
     let end2 = t0.addingTimeInterval(7)
     tapThread.heardWords("check the hotel", start: preGreeting2, end: end2, ask: askId)
-    #expect(tapThread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    #expect(tapThread.sendHeyLifeWords() != nil)
     try await until { tapLife.askedRequests.withLock { $0.count == 1 } }
     let tapReq = try #require(tapLife.askedRequests.withLock { $0.last })
     #expect(tapReq.wakeStart == MainSessionRequest.instant(t0.addingTimeInterval(5)))
@@ -824,12 +846,12 @@ func aSendSaysWhetherItsRequestClosed(turnedAway: Bool, byTap: Bool) async throw
     #expect(relaunched.thread.heyLife.shown?.id == ask)
     #expect(relaunched.thread.heyLifeBubble?.phase == .listening)
     #expect(relaunched.thread.rereadsEvery == 2)
-    #expect(relaunched.thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
+    #expect(relaunched.thread.sendHeyLifeWords() == nil)
     #expect(relaunched.settled() == 0)
     // Sent, though Life never got it: the kept question goes again by itself, so the wake must not come back beside it.
     first.thread.heardWords("Hey Life, set a timer", start: t0, end: t0.addingTimeInterval(2.5), ask: ask)
     #expect(first.settled() == 0)
-    #expect(first.thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    #expect(first.thread.sendHeyLifeWords() != nil)
     #expect(first.settled() == 1)
     relaunched.thread.cancelHeyLife(ask: ask)
     #expect(relaunched.settled() == 1)
@@ -837,7 +859,7 @@ func aSendSaysWhetherItsRequestClosed(turnedAway: Bool, byTap: Bool) async throw
     let talking = launched()
     talking.thread.heardWords("Hey Life, set a timer", start: t0, end: t0.addingTimeInterval(2), ask: ask)
     talking.thread.heardLevel(0.9, at: t0.addingTimeInterval(3.5))
-    #expect(talking.thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    #expect(talking.thread.sendHeyLifeWords() != nil)
     #expect(talking.thread.heyLife.shown?.isContinuation == true)
     #expect(talking.settled() == 1)
     // A second ask cancelled while the first, sent, still waits for its entry: forgotten too.

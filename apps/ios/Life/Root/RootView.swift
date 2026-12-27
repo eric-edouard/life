@@ -337,6 +337,7 @@ struct RootView: View {
         }
         // A draft for the chat he is looking at lands on it: no banner says so again.
         .onAppear {
+            life.readScreenInFront = { [door, cards] in door.screenInFront(cards: cards) }
             dictationRun.dictation.liveDestination = { [door, cards, matters, person, life] in
                 guard door.hasLifeComposer else { return nil }
                 if let edit = Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life) {
@@ -653,6 +654,8 @@ struct RootView: View {
         door.isTopLayer(nil, in: .life) ? setupLine : nil
     }
 
+    private var screenInFront: MainSessionScreen { door.screenInFront(cards: cards) }
+
     private var activeOverlayContext: OverlayContext? {
         guard let top = door.topField else { return nil }
         let isAccessibility = dynamicTypeSize.isAccessibilitySize
@@ -895,7 +898,7 @@ struct RootView: View {
         case .listening, .transcribing:
             return PendantComposer(
                 ask: ask,
-                send: { thread.sendHeyLifeWords(screen: cards.threadScreen(onTop: door.askPages)) },
+                send: { thread.sendHeyLifeWords() },
                 // One animation for the field, its bar and the thread over it: they close together.
                 cancel: { Motion.animate { thread.cancelHeyLife(ask: ask.id) } }
             )
@@ -1052,7 +1055,7 @@ struct RootView: View {
     private func flushOnReconnect() async {
         await life.sendLiveActivityTokens()
         await life.flushQueued()
-        await thread.sendWaiting(screen: cards.threadScreen(onTop: door.askPages))
+        await thread.sendWaiting(screen: screenInFront)
     }
 
     /// Opens any `life:` ref in its full-screen view (Matter, Person profile, or Ask). External deep links pass
@@ -1228,7 +1231,7 @@ struct RootView: View {
             return
         }
         let screen = Onboarding.screen(
-            cards.threadScreen(onTop: door.askPages), asking: onboarding.next,
+            screenInFront, asking: onboarding.next,
             isQuestionShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)
         // Words alone answer the question on the bar; with files, or once it closed, they are a reply like any.
         if about == nil, files.isEmpty, let target = thread.replyTarget, let question = target.question,
@@ -1274,7 +1277,7 @@ struct RootView: View {
         let files = attachments.compactMap(\.sent)
         guard files.count == attachments.count else { return }
         let screen = Onboarding.screen(
-            cards.threadScreen(onTop: door.askPages), asking: onboarding.next,
+            screenInFront, asking: onboarding.next,
             isQuestionShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)
         let sentFrom = takeComposerContext(on: screen)
         Motion.animate(Motion.turn) {

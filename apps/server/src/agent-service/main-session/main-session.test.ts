@@ -197,7 +197,7 @@ test("his next words go to the same session without its brief, with his screen's
   }
   const { message, ...sent } = t.fake.said[1] ?? {};
   expect(message).toMatch(
-    /^On his screen \(refs; `fetch` opens one\): \{"open":"matter:mat_x","tab":"messaging"\}\nNow \d{4}-\d\d-\d\d \d\d:\d\d\.\nHis words, through Ask Life: "And this one\?"$/u
+    /^On his screen as he asked \([^\n]*\):\n<life-data[^\n]*>\n?\{"open":"matter:mat_x","tab":"messaging"\}\n?<\/life-data>\nNow \d{4}-\d\d-\d\d \d\d:\d\d\.\nHis words, through Ask Life: "And this one\?"$/u
   );
   expect(sent).toEqual({ ref: first.ref, rules: rulesOf(currentMain, true) });
   t.fake.hear(first.ref, { kind: "words", text: "It waits on Ana." });
@@ -247,9 +247,7 @@ test("the setup interview's line comes after his screen only while his phone's t
   );
   await flush();
   const interview = t.fake.said[1]?.message ?? "";
-  expect(interview).toContain(
-    'On his screen (refs; `fetch` opens one): {"tab":"setup interview"}'
-  );
+  expect(interview).toContain('{"tab":"setup interview"}');
   expect(interview).toContain(
     "\nSetup interview: Test's answer to Life's setup question."
   );
