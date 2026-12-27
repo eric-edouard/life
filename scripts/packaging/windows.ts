@@ -31,10 +31,10 @@ import {
 
 import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { parseScriptArgs } from "../shared/script-cli";
+import { copyReleaseNotes } from "./bundle-release-notes";
 import { copyGoogleClient } from "./google-client";
 import { buildResources, COMPILE_FLAGS, NATIVE_COMPILE_FLAGS } from "./helper";
 import { smokeProjectTools, stageProjectTools } from "./project-tools";
-import { copyReleaseNotes } from "./release-notes";
 import { REPORTING_FLAGS } from "./reporting-flags";
 import { writeRollbackShape } from "./rollback-shape";
 import { copyTelegramApp } from "./telegram-app";

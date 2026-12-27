@@ -26,6 +26,7 @@ import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { MARK_SCALE } from "../gen/life-l";
 import { parseScriptArgs, timedStep } from "../shared/script-cli";
+import { copyReleaseNotes } from "./bundle-release-notes";
 import {
   bundleBridges,
   bundledNotice,
@@ -44,7 +45,6 @@ import { EMBEDDED_T3_PIN } from "./embedded-t3-pin";
 import { copyGoogleClient } from "./google-client";
 import { buildHelper, writeEntitlements } from "./helper";
 import { smokeProjectTools, stageProjectTools } from "./project-tools";
-import { copyReleaseNotes } from "./release-notes";
 import { writeRollbackShape } from "./rollback-shape";
 import { copyTelegramApp } from "./telegram-app";
 
