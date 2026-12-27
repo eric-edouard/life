@@ -258,12 +258,14 @@ private typealias Flag = Box<Bool>
 }
 
 /// Regression: a Send Life could not confirm whose message shows in the chat went: it is never drawn twice.
-@Test @MainActor func anUnconfirmedSendLeavesOnceTheChatShowsIt() async throws {
+@Test(arguments: [
+    ActionFailure(reason: "It wasn’t confirmed", retry: .no, mayHaveHappened: true), .noAnswer,
+])
+@MainActor func anUnconfirmedSendLeavesOnceTheChatShowsIt(failure: ActionFailure) async throws {
     let entry = Entry()
     let sends = sends(entry)
     let first = Task { await sends.send(card("One")) }
     while entry.asked.isEmpty { await Task.yield() }
-    let failure = ActionFailure(reason: "It wasn’t confirmed", retry: .no, mayHaveHappened: true)
     await entry.end(.answered(ref: "dec_1", .failed(failure, steps: [])))
     await first.value
     #expect(sends.outgoing.count == 1)

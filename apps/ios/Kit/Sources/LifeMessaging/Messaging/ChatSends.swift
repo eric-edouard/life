@@ -476,7 +476,7 @@ public final class ChatSends {
             let went =
                 switch one.phase {
                 case .sent: true
-                case .ended(let failure): failure.mayHaveHappened
+                case .ended(let failure): DraftDelivery(.failed(failure, steps: [])) == .mayHaveGone
                 case .held, .going: false
                 }
             return !went || landed(one.ref) < one.card.words.count
