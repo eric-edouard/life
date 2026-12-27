@@ -811,7 +811,7 @@ export const sourceIntegrationsOf = (
         (d) =>
           d.integration &&
           !d.bridge &&
-          (appHere(d) || (d.name === "photos" && hasSatellite))
+          (appHere(d) || (d.photos !== undefined && hasSatellite))
       )
       .map((d) => ({ d, lines: linesFor(d) }))
       // A retired source shows only while on or while it still holds something of his.

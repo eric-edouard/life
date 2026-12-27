@@ -894,7 +894,7 @@ export function createOverview(
             (s) =>
               s.integration !== undefined &&
               s.retired !== true &&
-              (appHere(s) || (s.name === "photos" && satellite !== null))
+              (appHere(s) || (s.photos !== undefined && satellite !== null))
           )
           .map((s) => s.name)
       )
@@ -1015,7 +1015,8 @@ export function createOverview(
             saved.sources.some((s) => s === n.id) ||
             (holdings?.held.get(n.id)?.count ?? 0) > 0;
           const node = nodeOnThisComputer(n, host.computerWord);
-          const isPhotos = n.id === "photos";
+          const isPhotos =
+            registered.find((s) => s.name === n.id)?.photos !== undefined;
           const photosOnSat =
             isPhotos &&
             satellite !== null &&

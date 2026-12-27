@@ -22,7 +22,8 @@ const sourceHere = (integration: string, allowMacOnly: boolean) =>
         (s.bridge ? `network:${s.bridge.name}` : `source:${s.name}`) &&
       (allowMacOnly ||
         s.macOnly !== true ||
-        (s.name === "photos" && settings().photos?.source === "satellite")) &&
+        (s.photos !== undefined &&
+          settings().photos?.source === "satellite")) &&
       s.retired !== true
   )?.name;
 
