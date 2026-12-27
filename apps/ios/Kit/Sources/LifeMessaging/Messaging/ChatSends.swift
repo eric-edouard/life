@@ -158,8 +158,8 @@ public final class ChatSends {
     private let now: @Sendable () -> Date
     private let newest: @MainActor (ChatRef) -> MessageRef?
     private var landedByCard: [String: Int] = [:]
-    /// The same, of their files alone.
-    private var landedFiles: [String: Int] = [:]
+    /// The uploads of theirs the page shows: files can land in any order.
+    private var landedFiles: [String: [String]] = [:]
     /// The upload each file of his came from, by its token on the page: its picture is already on the phone.
     @ObservationIgnored private var uploads: [String: String] = [:]
     /// The cards whose bubbles stood at the foot here (`stoodIn(for:)`).
@@ -445,33 +445,38 @@ public final class ChatSends {
     func shown(messages: [ChatMessage]) {
         guard !outgoing.isEmpty || !activeDrafts.isEmpty else { return }
         let filesOnly = Set(outgoing.compactMap { $0.card.words == [""] ? $0.ref : nil })
-        var (counts, files): ([String: Int], [String: Int]) = ([:], [:])
+        var (counts, files): ([String: Int], [String: [String]]) = ([:], [:])
+        var waiting = Dictionary(
+            outgoing.compactMap { one in one.ref.map { ($0, one.card.draft.files ?? []) } }, uniquingKeysWith: { $1 })
         for message in messages {
             guard let ref = message.sentByCard else { continue }
-            let sent = outgoing.first { $0.ref == ref }?.card.draft.files ?? []
             for file in message.files {
-                let place = files[ref, default: 0]
-                if sent.indices.contains(place) { uploads[file.token] = sent[place].upload }
-                files[ref] = place + 1
+                // Its bytes say which one it is. Else the first still waiting stands for it, never lending its picture.
+                let known = waiting[ref]?.firstIndex { $0.size != nil && $0.size == file.size }
+                guard let place = known ?? waiting[ref]?.indices.first, let mine = waiting[ref]?.remove(at: place)
+                else { continue }
+                files[ref, default: []].append(mine.upload)
+                if known != nil { uploads[file.token] = mine.upload }
             }
             if message.hasWords || (filesOnly.contains(ref) && !message.files.isEmpty) { counts[ref, default: 0] += 1 }
         }
         shown(byCards: counts, files: files)
     }
 
-    func shown(byCards counts: [String: Int], files: [String: Int] = [:]) {
+    func shown(byCards counts: [String: Int], files: [String: [String]] = [:]) {
         (landedByCard, landedFiles) = (counts, files)
         dropShown()
     }
     /// The messages of `one` the page does not show yet: they stand in at the foot.
     public func left(of one: Outgoing) -> [OwnerComposedMessage.Part] {
         guard let ref = one.ref, !isRising(ref) else { return one.card.parts }
-        var (words, files) = (landedByCard[ref] ?? 0, landedFiles[ref] ?? 0)
+        var (words, files) = (landedByCard[ref] ?? 0, landedFiles[ref] ?? [])
         return one.card.parts.filter { part in
-            let hasLanded = part.words.isEmpty ? files > 0 : words > 0
-            if !part.words.isEmpty { words -= 1 }
-            if part.file != nil { files -= 1 }
-            return !hasLanded
+            let place = part.file.flatMap { files.firstIndex(of: $0.upload) }
+            if let place { files.remove(at: place) }
+            guard !part.words.isEmpty else { return place == nil }
+            words -= 1
+            return words < 0
         }
     }
     /// The upload a file of his came from, by its token on the page.

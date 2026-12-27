@@ -278,12 +278,29 @@ class ChatSendsTest {
         going.await()
         fun left() = sends.standing.flatMap { sends.left(it) }.map { it.id }
         assertEquals(listOf(0, 1, 2), left())
-        sends.shown(mapOf("dec_1" to 1), mapOf("dec_1" to 1))
+        sends.shown(mapOf("dec_1" to 1), mapOf("dec_1" to listOf(photo.id)))
         assertEquals(listOf(1, 2), left())
-        sends.shown(mapOf("dec_1" to 2), mapOf("dec_1" to 1))
+        sends.shown(mapOf("dec_1" to 2), mapOf("dec_1" to listOf(photo.id)))
         assertEquals(listOf(1), left())
-        sends.shown(mapOf("dec_1" to 2), mapOf("dec_1" to 2))
+        sends.shown(mapOf("dec_1" to 2), mapOf("dec_1" to listOf(photo.id, "up_2")))
         assertTrue(sends.outgoing.isEmpty())
+    }
+
+    /** Regression: the second photo landing first took the first one's place, and its picture. */
+    @Test fun aFileThatLandsFirstTakesItsOwnBubblesPlace() = runBlocking {
+        val door = FakeDoor()
+        val (sends, _) = makeSends(door)
+        val going = async { sends.send(card(files = listOf(photo.copy(size = 5), photo.copy(id = "up_2", size = 9)))) }
+        while (door.calls.isEmpty()) yield()
+        door.endNext(ChatAnswerEnd.Answered("dec_1", sent()))
+        going.await()
+        val second = ChatMessage(
+            id = "m2", chat = ben.description, at = Instant.EPOCH, fromMe = true, text = "", sentByCard = "dec_1",
+            files = listOf(ChatMessage.File(kind = "photo", token = "t2", size = 9)),
+        )
+        sends.shown(listOf(second))
+        assertEquals(listOf("up_1"), sends.left(sends.outgoing.single()).map { it.file?.upload })
+        assertEquals(mapOf("t2" to "up_2"), sends.uploads)
     }
 
     @Test fun tryAgainOnAStoppedRunAnswersItsRemainder() = runBlocking {

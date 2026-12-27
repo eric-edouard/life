@@ -34,6 +34,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -68,6 +69,8 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -175,7 +178,9 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     val canAttach = ChatFiles.canAttach(chat, into)
     val readyFiles = ChatFiles.readyFiles(trayAttachments.map { it.sent }, slot.attachments)
     for (attachment in trayAttachments) key(attachment.id) {
-        LaunchedEffect(attachment.sent) { attachment.sent?.let { app.chats.media.keepPicture(it, attachment.bytes) } }
+        LaunchedEffect(attachment.id) {
+            app.chats.media.keepPicture(attachment.type, attachment.bytes) { snapshotFlow { attachment.sent }.filterNotNull().first() }
+        }
     }
     val hasFiles = trayAttachments.isNotEmpty() || slot.attachments.isNotEmpty()
     val composedCard = remember(slot, into, model.messages, chat, readyFiles) {
@@ -277,7 +282,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             card = liveCard,
             capturedTrayIds = liveTray.map { it.id },
             readLiveTrayIds = { app.tray.of(fileSubject).map { it.id } },
-            consumeTray = { app.tray.asked(fileSubject) },
+            consumeTray = { app.tray.asked(fileSubject, keepsCopy = false) },
         ) ?: return
         typing.stop()
         app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
@@ -329,7 +334,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             files = liveReadyFiles,
             capturedTrayIds = liveTray.map { it.id },
             readLiveTrayIds = { app.tray.of(fileSubject).map { it.id } },
-            consumeTray = { app.tray.asked(fileSubject) },
+            consumeTray = { app.tray.asked(fileSubject, keepsCopy = false) },
         )
         translationJob?.cancel()
         review = null

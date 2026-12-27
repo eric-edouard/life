@@ -65,11 +65,14 @@ class ChatMedia(
         return thumbs[token]
     }
 
-    /** Keeps the picture of a photo or video in his field under its upload's id, so its bubble has it from his tap. */
-    suspend fun keepPicture(file: ThreadFile, bytes: File) {
+    /**
+     * Keeps the picture of a photo or video in his field under its upload's id, so its bubble has it from his tap: read
+     * while it uploads, there as soon as it is `sent`.
+     */
+    suspend fun keepPicture(type: String, bytes: File, sent: suspend () -> ThreadFile) {
         val api = current() ?: return
-        if (file.id in thumbs) return
-        val picture = withContext(Dispatchers.IO) { decodeSentPicture(file.type, bytes) } ?: return
+        val picture = withContext(Dispatchers.IO) { decodeSentPicture(type, bytes) } ?: return
+        val file = sent()
         if (current()?.pairingId == api.pairingId) keep(file.id, picture)
     }
 
