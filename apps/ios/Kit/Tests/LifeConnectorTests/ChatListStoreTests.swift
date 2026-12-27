@@ -269,7 +269,7 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     await store.list.refresh()
     await store.archived.refresh()
     #expect(store.list.read.isUnreachable && store.archived.read.isUnreachable)
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     isOut.withLock { $0 = false }
     try await until { polls.waiting == 1 }
     polls.give(.success(quietPoll))
@@ -602,9 +602,9 @@ private let (w1, w2, t1, t2) = ("chat:whatsapp|w1", "chat:whatsapp|w2", "chat:te
     life.listed = { _ in try await slow.wait() }
     life.polled = { try await Held<String>().wait() }
     let store = messaging(life)
-    store.follow(isActive: true, tab: .life)
+    store.follow(.active, tab: .life)
     try await until { slow.waiting == 1 }
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     let tab = Task { await store.list.refresh() }
     await settle()
     #expect(slow.waiting == 1)
@@ -612,7 +612,7 @@ private let (w1, w2, t1, t2) = ("chat:whatsapp|w1", "chat:whatsapp|w2", "chat:te
     await tab.value
     #expect(life.listAsks.withLock { $0.count } == 1)
     #expect(store.list.rows.map(\.name) == ["Chat a"])
-    store.follow(isActive: false, tab: .messaging)
+    store.follow(.offScreen, tab: .messaging)
 }
 
 /// Coming forward on Messaging with no list held, page one is read first and waited for, joined with the tab's own
@@ -700,7 +700,7 @@ private let (w1, w2, t1, t2) = ("chat:whatsapp|w1", "chat:whatsapp|w2", "chat:te
     let reach = Reach()
     reach.wire(store)
 
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     try await until { polls.waiting == 1 }
     #expect(life.polls.withLock { $0.map(\.wait) } == [.seconds(50)])
 
@@ -731,7 +731,7 @@ private let (w1, w2, t1, t2) = ("chat:whatsapp|w1", "chat:whatsapp|w2", "chat:te
     #expect(store.isOutOfReach())
 
     // In the background: no poll.
-    store.follow(isActive: false, tab: .messaging)
+    store.follow(.offScreen, tab: .messaging)
     await settle()
     #expect(polls.waiting == 0)
     #expect(polls.calls == 4)
@@ -748,13 +748,13 @@ private let (w1, w2, t1, t2) = ("chat:whatsapp|w1", "chat:whatsapp|w2", "chat:te
     let clock = FakeClock()
     let store = messaging(life, clock: clock)
 
-    store.follow(isActive: true, tab: .messaging)  // nil → c1 → refused
+    store.follow(.active, tab: .messaging)  // nil → c1 → refused
     try await until { clock.slept.withLock { $0 } == [.seconds(5)] }
     #expect(life.listAsks.withLock { $0.map(\.ifNot) } == [nil])
     clock.advance()
     try await until { life.polls.withLock { $0.count } >= 4 }
     #expect(life.polls.withLock { $0.prefix(4).map(\.cursor) } == [nil, "c1", nil, "c1"])
-    store.follow(isActive: false, tab: .messaging)
+    store.follow(.offScreen, tab: .messaging)
 }
 
 /// Case `tab-badge-reads-outside-messaging`: with Life selected, page one is read at launch and on foreground, on a
@@ -768,7 +768,7 @@ private let (w1, w2, t1, t2) = ("chat:whatsapp|w1", "chat:whatsapp|w2", "chat:te
     let store = messaging(life, clock: clock)
     let reads = { life.listAsks.withLock { $0.count } }
 
-    store.follow(isActive: true, tab: .life)  // launch
+    store.follow(.active, tab: .life)  // launch
     try await until { reads() == 1 && clock.held.waiting == 1 }
     #expect(store.list.unreadChats == 4)
     #expect(clock.slept.withLock { $0 } == [.seconds(60)])
@@ -777,16 +777,16 @@ private let (w1, w2, t1, t2) = ("chat:whatsapp|w1", "chat:whatsapp|w2", "chat:te
     await store.cardPushed()
     #expect(reads() == 3)
 
-    store.follow(isActive: false, tab: .life)  // background
+    store.follow(.offScreen, tab: .life)  // background
     await settle()
     await store.cardPushed()
     #expect(reads() == 3)
     #expect(clock.held.waiting == 0)
 
-    store.follow(isActive: true, tab: .life)  // foreground
+    store.follow(.active, tab: .life)  // foreground
     try await until { reads() == 4 }
     // Messaging in front: the poll keeps the list live and the 60 s badge loop stops.
-    store.follow(isActive: true, tab: .messaging)
+    store.follow(.active, tab: .messaging)
     await settle()
     #expect(clock.held.waiting == 0)
     clock.advance()
@@ -799,7 +799,7 @@ private let (w1, w2, t1, t2) = ("chat:whatsapp|w1", "chat:whatsapp|w2", "chat:te
     #expect(reads() == 5)
     #expect(life.listAsks.withLock { $0.map(\.ifNot) } == [nil, "v1", "v1", "v1", "v1"])
 
-    store.follow(isActive: false, tab: .messaging)
+    store.follow(.offScreen, tab: .messaging)
     await settle()
     await store.cardPushed()
     #expect(reads() == 5)

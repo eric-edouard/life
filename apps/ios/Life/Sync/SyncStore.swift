@@ -6,6 +6,7 @@ import Foundation
 import Glance
 import Health
 import Library
+import LifeNavigation
 import MacLink
 import Network
 import Observation
@@ -20,7 +21,7 @@ import Upload
 /// The phone's one run owner (docs/sync.md): it starts the Kit driver's run (`Driver`, whose steps are listed there)
 /// after each Bluetooth sync that saved audio, on the server's silent push, on an edit, in a `BGProcessingTask`, when
 /// the app comes forward. One task does it, one run at a time: a trigger
-/// during a run makes one more. While the app is in front and nothing else is asked, that same task follows the feed
+/// during a run makes one more. While the app is on screen and nothing else is asked, that same task follows the feed
 /// with a long poll, which a trigger cuts short. A cancelled run loses nothing: the next resumes. The raw backup goes in
 /// a second task beside it (`backUp`), so new speech never waits behind an item that takes minutes.
 ///
@@ -303,7 +304,9 @@ final class SyncStore {
                 await runOnce()
                 continue
             }
-            guard UIApplication.shared.applicationState == .active, setUp() != nil, isPaired else { return }
+            let state = UIApplication.shared.applicationState
+            let visibility = LiveReadVisibility(isActive: state == .active, isInactive: state == .inactive)
+            guard visibility.isOnScreen, setUp() != nil, isPaired else { return }
             endAwake()
             let poll = Task {
                 do {

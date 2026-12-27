@@ -538,8 +538,8 @@ private func makeAskJSON(ref: String, state: String, isOpen: Bool, group: String
 @MainActor @Test func messagingBadgeRefreshesOnLifeTab() async throws {
     let life = FakeLife()
     let store = MessagingStore(api: life, generation: PairingGeneration(), rows: .kept())
-    store.follow(isActive: true, tab: .life)
+    store.follow(.active, tab: .life)
     await store.cardPushed()
     // Stop background badge task cleanly.
-    store.follow(isActive: false, tab: .life)
+    store.follow(.offScreen, tab: .life)
 }

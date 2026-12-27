@@ -102,6 +102,10 @@ struct RootView: View {
             || (onboarding.record.showsFlow && !onboarding.isPutOff)
     }
 
+    private var visibility: LiveReadVisibility {
+        LiveReadVisibility(isActive: scenePhase == .active, isInactive: scenePhase == .inactive)
+    }
+
     private var activeSurface: String {
         if showsDedicatedOnboarding {
             return life.isPaired ? "onboarding" : "pairing"
@@ -340,19 +344,19 @@ struct RootView: View {
             cardPushed()
         }
         .task(
-            id: UpdateWatch(pairing: scenePhase == .active ? life.pairedLife : nil, revision: hostUpdates.revision)
+            id: UpdateWatch(pairing: visibility.isOnScreen ? life.pairedLife : nil, revision: hostUpdates.revision)
         ) {
-            guard scenePhase == .active, let paired = life.pairedLife, let exchange = life.hostExchange else { return }
+            guard visibility.isOnScreen, let paired = life.pairedLife, let exchange = life.hostExchange else { return }
             await hostUpdates.follow(paired, exchange: exchange)
         }
-        // Messaging's held poll while it is in front; the tab badge's reads while Life is; neither in the background
+        // Messaging's held poll while its tab shows; the tab badge's reads while Life is; neither in the background
         // nor before a pairing.
         .onChange(
             of: MessagingFront(
-                isActive: scenePhase == .active && life.isPaired,
+                visibility: life.isPaired ? visibility : .offScreen,
                 tab: door.selectedTab), initial: true
         ) {
-            _, front in messaging.follow(isActive: front.isActive, tab: front.tab)
+            _, front in messaging.follow(front.visibility, tab: front.tab)
         }
         // A draft for the chat he is looking at lands on it: no banner says so again.
         .onAppear {
@@ -446,13 +450,13 @@ struct RootView: View {
             thread.isOnMainThread = onThread
         }
         // His "Hey Life" ask as soon as Life hears it, then its steps, whatever became of its bubble.
-        .task(id: scenePhase == .active && life.isPaired) {
-            guard scenePhase == .active, life.isPaired else { return }
+        .task(id: visibility.isOnScreen && life.isPaired) {
+            guard visibility.isOnScreen, life.isPaired else { return }
             await life.followThread()
         }
-        // What his workers are doing, for the agents' pill: read while the app is in front, never in the background.
-        .task(id: scenePhase == .active && life.isPaired) {
-            guard scenePhase == .active, life.isPaired else { return }
+        // What his workers are doing, for the agents' pill: read while the app is on screen.
+        .task(id: visibility.isOnScreen && life.isPaired) {
+            guard visibility.isOnScreen, life.isPaired else { return }
             await life.followAgentWork()
         }
         // Another pairing (even at the same URL): unsent words, attachments, open overlays, and confirmations belong to
@@ -489,7 +493,7 @@ struct RootView: View {
         .onChange(of: life.hasPath) {
             life.noteReach()
             if life.hasPath, scenePhase == .active { reconnected() }
-            if life.hasPath, scenePhase == .active, life.isOutOfReach { refreshItems() }
+            if life.hasPath, visibility.isOnScreen, life.isOutOfReach { refreshItems() }
         }
         .onChange(of: life.isOutOfReach) {
             guard !life.isOutOfReach else { return }
@@ -1541,9 +1545,9 @@ private struct OpeningNote: ViewModifier {
     func body(content: Content) -> some View { content.onAppear { thread?.note(.opened, screen) } }
 }
 
-/// What Messaging's loops follow: whether the app is in front, and its tab.
+/// What Messaging's loops follow: window visibility, focus and tab.
 private struct MessagingFront: Equatable {
-    let isActive: Bool
+    let visibility: LiveReadVisibility
     let tab: AppTab
 }
 
