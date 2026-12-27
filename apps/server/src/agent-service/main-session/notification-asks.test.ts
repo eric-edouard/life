@@ -376,11 +376,24 @@ describe("closed-question-refused", () => {
 });
 
 test.each([
-  ["refused: the next turn answers it", false, "Train, then."],
-  ["taken: it ends with that turn", true, ""],
-])(
+  [
+    "refused: the next turn answers it",
+    false,
+    { kind: "reply", text: "Train, then." },
+    "thread.answered",
+  ],
+  [
+    "taken: it fails visibly instead of vanishing into the settled reply",
+    true,
+    {
+      kind: "error",
+      what: "Life may not have got this. Send it again if it still matters.",
+    },
+    "thread.failed",
+  ],
+] as const)(
   "a tap whose steer answers after the turn ended is %s, told once",
-  async (_, isTaken, text) => {
+  async (_, isTaken, expected, pushKind) => {
     const chat = ask({ key: "chat", words: "Plan Saturday" });
     await flush();
     const onItsWay = Promise.withResolvers<void>();
@@ -398,14 +411,12 @@ test.each([
     expect(entryOf(KEY).answered_at).toBeNull();
     expect(owed()).toEqual([]);
     onItsWay.resolve();
-    if (!isTaken) {
-      await answered(text);
+    if (expected.kind === "reply") {
+      await answered(expected.text);
     }
-    expect(await tap).toMatchObject({ kind: "reply", text });
+    expect(await tap).toMatchObject(expected);
     expect(entryOf(KEY).answered_at).not.toBeNull();
-    expect(owed()).toEqual([
-      { entryId: entryOf(KEY).id, kind: "thread.answered" },
-    ]);
+    expect(owed()).toEqual([{ entryId: entryOf(KEY).id, kind: pushKind }]);
   }
 );
 
