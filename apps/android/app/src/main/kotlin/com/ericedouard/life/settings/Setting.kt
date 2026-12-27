@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.search.GlobalSearch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -284,7 +285,7 @@ import com.ericedouard.life.settings.agents.AISelection
     /** Whether it matches what he searched: its names, old ones too, its caption or "i". */
     fun matches(search: String): Boolean =
         (listOf(given, label, caption, info?.what) + SettingNames.all[key]?.also.orEmpty())
-            .any { it?.contains(search, ignoreCase = true) == true }
+            .any { it != null && GlobalSearch.matches(it, GlobalSearch.tokens(search)) }
 
     companion object {
         const val NOT_SET = "Not set"

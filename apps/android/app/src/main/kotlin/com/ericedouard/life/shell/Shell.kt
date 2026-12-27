@@ -17,8 +17,8 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.key
+import com.ericedouard.life.search.SearchRoute
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -37,7 +37,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -80,7 +79,6 @@ import com.ericedouard.life.ui.clampedTabFontScale
 import com.ericedouard.life.ui.isReducedMotion
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -108,13 +106,16 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
                     val (waiting, what) = when (tab) {
                         Tab.Life -> (app.thread.page?.waiting?.count { !it.isDiscarded(gone) } ?: 0) to "waiting on you"
                         Tab.Messaging -> app.chats.list.unreadChats to "unread"
+                        Tab.Search -> 0 to ""
                     }
                     NavigationSuiteItem(
                         selected = app.pages.selected == tab,
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            if (app.pages.tap(tab) == TabReselectAction.ScrollToLatest) {
-                                app.thread.go(Jump.Target.Bottom)
+                            when (app.pages.tap(tab)) {
+                                TabReselectAction.ScrollToLatest -> app.thread.go(Jump.Target.Bottom)
+                                TabReselectAction.FocusSearch -> app.store.search.wantsFocus = true
+                                else -> Unit
                             }
                         },
                         icon = { Icon(painterResource(tab.icon), contentDescription = null) },
@@ -171,12 +172,10 @@ private val Tab.icon
     get() = when (this) {
         Tab.Life -> R.drawable.ic_mark
         Tab.Messaging -> R.drawable.ic_chat
+        Tab.Search -> R.drawable.ic_search
     }
 
-/** The pages of each tab side by side in a pager (swipeable at tab roots only, so inner horizontal gestures like
- * swipe-to-reply never conflict): back from another tab's root returns to Life. On a wide window a tab's root
- * stays beside its page. Every tab keeps its pages' state (their scroll, a field's words) while another is shown;
- * only his chats come back no further down than the newest page of them. */
+/** Keep each stack's saveable state decorated, but compose only the active tab's Back handler. */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 private fun Pages(app: App) {
@@ -199,48 +198,14 @@ private fun Pages(app: App) {
         )
     }
     val selected = app.pages.selected
-    val selectedIndex = Tab.entries.indexOf(selected)
-    val haptics = LocalHapticFeedback.current
     val reducedMotion = isReducedMotion
-    val pagerState = rememberPagerState(initialPage = selectedIndex) { Tab.entries.size }
-
-    LaunchedEffect(selectedIndex) {
-        if (pagerState.currentPage != selectedIndex) {
-            if (reducedMotion) pagerState.scrollToPage(selectedIndex)
-            else pagerState.animateScrollToPage(selectedIndex)
-        }
-    }
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.targetPage }
-            .distinctUntilChanged()
-            .collect { page ->
-                val tab = Tab.entries[page]
-                if (app.pages.selected != tab) {
-                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                    app.pages.tap(tab)
-                }
-            }
-    }
-    // Back from Messaging's root returns to Life; inner pages are popped by the active tab's NavDisplay.
     BackHandler(enabled = selected != Tab.Life && app.pages.stack(selected).size == 1) {
         app.pages.back()
     }
 
-    HorizontalPager(
-        state = pagerState,
-        modifier = Modifier.fillMaxSize(),
-        beyondViewportPageCount = 1,
-        userScrollEnabled = app.pages.top.page == null,
-    ) { pageIndex ->
-        val tab = Tab.entries[pageIndex]
-        val tabEntries = entries.getValue(tab)
-        val isSelectedTab = tab == selected
-        // Inactive tab renders only its top entry so its NavDisplay never intercepts system Back.
-        val shownEntries = remember(tabEntries, isSelectedTab) {
-            if (isSelectedTab) tabEntries else listOf(tabEntries.last())
-        }
+    key(selected) {
         NavDisplay(
-            entries = shownEntries,
+            entries = entries.getValue(selected),
             sceneStrategies = listOf(
                 rememberListDetailSceneStrategy(backNavigationBehavior = BackNavigationBehavior.PopLatest),
                 SinglePaneSceneStrategy(),
@@ -279,6 +244,7 @@ private fun Pages(app: App) {
 private fun Root(app: App, tab: Tab) = when (tab) {
     Tab.Life -> ThreadRoute(app)
     Tab.Messaging -> MessagingRoute(app)
+    Tab.Search -> SearchRoute(app)
 }
 
 /** Life's own links open in the app; a web page, a mail or a call in the phone's app for it. */

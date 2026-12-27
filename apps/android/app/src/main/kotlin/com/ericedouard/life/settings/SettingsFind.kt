@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.search.GlobalSearch
 import com.ericedouard.life.settings.phone.ComputerSleep
 import com.ericedouard.life.settings.privacy.listed
 
@@ -14,6 +15,7 @@ data class SettingsFind(
     private val also: List<String> = emptyList(),
 ) {
     /** False for a page this app doesn't draw yet: a search says so, and nothing leads there. */
+    val searchID get() = key ?: "page:$title"
     val isBuilt: Boolean get() = path?.isBuilt != false
 
     fun openingIn(view: SettingsView?): SettingsOpening? =
@@ -64,7 +66,7 @@ data class SettingsFind(
         /** What `words` finds, by any name a setting or a page goes by, Developer's included. */
         fun matching(words: String, view: SettingsView?): List<SettingsFind> = all(view, withDeveloper = true).filter { found ->
             found.key?.let { view?.setting(it) }?.matches(words) == true ||
-                (found.also + found.title).any { it.contains(words, ignoreCase = true) }
+                (found.also + found.title).any { GlobalSearch.matches(it, GlobalSearch.tokens(words)) }
         }
     }
 }

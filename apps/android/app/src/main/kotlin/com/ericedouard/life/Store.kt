@@ -2,6 +2,8 @@ package com.ericedouard.life
 
 import android.app.KeyguardManager
 import android.app.NotificationManager
+import com.ericedouard.life.search.SearchStore
+import com.ericedouard.life.search.searchPhone
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
@@ -669,7 +671,16 @@ class Store(private val context: Context) {
     fun pairedMacLink(): String? = pairing.load()?.endpoint?.macLink?.mac
 
     /** Life's connector under the pairing held now; null when not paired. */
-    fun api(): LifeAPI? = pairing.load()?.let { LifeAPI(client, it.pairingId) }
+    fun api(): LifeAPI? = pairing.load()?.let { credentials ->
+        LifeAPI(client, credentials.pairingId) {
+            scope.launch { if (pairing.load()?.pairingId == credentials.pairingId) search.forget() }
+        }
+    }
+
+    internal val search = SearchStore(
+        scope, { words, tier -> api()?.searchPhone(words, tier) }, reads,
+        pairing = { pairing.load()?.pairingId }, revealing = { showsHiddenInLife() },
+    ).resetWith { forget(newPairing = true) }
 
     /** Persisted moving state while his computer moves to a new computer (`HostMoveState`). */
     val hostMove by lazy { HostMoveState(prefs, { pairing.load()?.pairingId }) }

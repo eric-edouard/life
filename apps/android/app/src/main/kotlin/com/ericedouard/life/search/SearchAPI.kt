@@ -54,6 +54,7 @@ internal fun parseChatMessageSearch(text: String): ChatMessageSearchReply = Life
     val title: String = "",
     val snippet: String = "",
     val at: String = "",
+    val group: String? = null,
     val appName: String? = null,
     val screenRef: String? = null,
     val turnId: Int? = null,

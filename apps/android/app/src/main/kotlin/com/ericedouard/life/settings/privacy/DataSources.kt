@@ -192,15 +192,18 @@ private fun Source(app: App, view: SettingsView, source: DataSource) {
     source.holds?.let { Said(it, isLarge = true) }
     RemindAgain(app, "When ${source.name} is signed out", "network:${source.id}")
     source.problem?.let { problem -> Said(source.why?.takeIf { source.isOn } ?: problem, isProblem = true) }
-    val clearClips: () -> Unit = { app.store.scope.launch(Dispatchers.IO) { app.store.clipAudio.clear() } }
+    val clearHidden: () -> Unit = {
+        app.store.search.forget()
+        app.store.scope.launch(Dispatchers.IO) { app.store.clipAudio.clear() }
+    }
     Column(Modifier.selectableGroup()) {
         SourceUse.entries.forEach { use ->
-            ChoiceRow(use.title, use == source.use) { change { model.choose(use, source, view, onHidden = clearClips) } }
+            ChoiceRow(use.title, use == source.use) { change { model.choose(use, source, view, onHidden = clearHidden) } }
         }
     }
     Said(effect(source.use, source.isHidden))
     if (!source.isOn && source.isInUse) {
-        SwitchRow("Hide what it already knows", isOn = source.isHidden) { change { model.hide(it, source, view, onHidden = clearClips) } }
+        SwitchRow("Hide what it already knows", isOn = source.isHidden) { change { model.hide(it, source, view, onHidden = clearHidden) } }
     }
     keys.mapNotNull(model::refusal).distinct().forEach { Said(it, isProblem = true) }
 }
