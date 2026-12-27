@@ -894,10 +894,10 @@
     "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
   },
   {
-    "after": ["sha256:4aae4e9e565eba45"],
+    "after": ["sha256:453cbcf9821903dd"],
     "before": ["sha256:7c5bfbd0b9cf5b9b"],
     "key": "tool:read_assignment",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Owner approved on 24 Dec 2026 (plan/2026-12-24-outcome-continuity.md; PR #5415): show recorded waits with triggers and deadlines, note that Matter watches may outlive an assignment and that holds/disabled sources can block delivery; trimmed to fit the 8,770-character main-session tool description budget (help text only)."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Owner approved on 24 Dec 2026 (plan/2026-12-24-outcome-continuity.md; PR #5415): show recorded waits with triggers and deadlines, note that Matter watches may outlive an assignment and that holds/disabled sources can block delivery; trimmed to fit the 8,770-character main-session tool description budget (help text only). Then 27 Dec 2026 (plan/2026-12-27-unfinished-asks.md; PR #6172): document pickup state, block reason, unreadOwnerAsk and lastTurn in read_assignment help text (help text only)."
   },
   {
     "after": ["sha256:98a54b9301528111"],
@@ -1921,10 +1921,10 @@
     "ruling": "Owner request to fix Ask Life attribution (16 Dec 2026, #3256). Tool help allows quotes from a recent owner ask and excludes agent replies."
   },
   {
-    "after": ["sha256:5d11d3e9ba796eca"],
+    "after": ["sha256:bf2a5ffbaa16046e"],
     "before": ["sha256:b40f22a67722973c"],
     "key": "tool:create_matter",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Then the owner's \"yes\" of 23 Dec 2026 to deleting the month-long re-read, with the agent searching old messages when his words call for it (#5227): one ask found that way may need several Matters, so a repeat is the same ask and `name` (a fix from that PR's review). Then 25 Dec 2026 (PR #5765 / #5844): unhobble own-matter and tool description clarity; help text only."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Then the owner's \"yes\" of 23 Dec 2026 to deleting the month-long re-read, with the agent searching old messages when his words call for it (#5227): one ask found that way may need several Matters, so a repeat is the same ask and `name` (a fix from that PR's review). Then 25 Dec 2026 (PR #5765 / #5844): unhobble own-matter and tool description clarity; help text only. Then 27 Dec 2026 (plan/2026-12-27-unfinished-asks.md; PR #6172): clarify goal wording to distinguish finding out how from following through; help text only."
   },
   {
     "after": null,
