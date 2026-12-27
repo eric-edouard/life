@@ -314,21 +314,15 @@ describe("Ask Life 5-moment historical snapshot suite (exact context + tools, ze
         { words: "Take the previous draft for Ana" },
         2
       ).text;
-      const settledFrom = prompt.indexOf("What became of cards");
-      const settledBlock =
-        settledFrom === -1
-          ? ""
-          : prompt.slice(
-              settledFrom,
-              prompt.indexOf("</life-data>", settledFrom) +
-                "</life-data>".length
-            );
-      expect(settledBlock).toContain("What became of cards");
-      expect(settledBlock).toContain("`fetch` a ref for its draft");
+      const settledBlock = prompt
+        .split("\n")
+        .filter((l) => l.includes('"cardSettled"'))
+        .join("\n");
+      expect(prompt).toContain("a settled card's for its draft");
       expect(settledBlock).toContain("dec_m1_sent");
-      expect(settledBlock).toContain(": sent");
+      expect(settledBlock).toContain('"outcome":"sent');
       expect(settledBlock).toContain("dec_m2_discarded");
-      expect(settledBlock).toContain(": discarded");
+      expect(settledBlock).toContain('"outcome":"discarded');
       expect(settledBlock).toContain("dec_m2_edited");
       expect(settledBlock).toContain("edited by his hand");
       expect(settledBlock).toContain("dec_m2_wrote");

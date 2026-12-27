@@ -376,7 +376,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                             unsureSends,
                             onStopAsk = ::stopDraftAsk,
                             onTapAnnotation = { selectedAnnotation = it },
-                            modifier = line.padding(top = 8.dp),
+                            modifier = line,
                         )
                     }
                 }
@@ -384,11 +384,10 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                 if (model.isLaterMissing) item("later missing") { MissingPage("Newer messages couldn’t be read.", line) { scope.launch { model.readLater(isAsked = true) } } }
                 itemsIndexed(rows, key = { _, row -> row.message.id }, contentType = { _, _ -> "message" }) { _, row ->
                     Column(if (sends.stoodIn(row.message)) line.animateItem(fadeInSpec = null) else line.animateItem()) {
-                        row.newDay?.let { ChatLine(pauseLine(it, today, clock.time(row.message.at))) }
-                        if (row.isPause) ChatLine(pauseLine(row.message.at.atZone(clock.zone).toLocalDate(), today, clock.time(row.message.at)))
+                        lineOver(row, today, clock)?.let { ChatLine(it) }
                         if (row.isFirstUnread) UnreadDivider()
                         MessageView(
-                            row, chat.isGroup, if (row.message.id == newestMineId) model.delivery(row.message) else null, clock.time(row.message.at), isFlashed = flashed == row.message.id,
+                            row, chat.isGroup, if (row.message.id == newestMineId && sends.standing.isEmpty() && sends.activeDrafts.isEmpty()) model.delivery(row.message) else null, clock.time(row.message.at), isFlashed = flashed == row.message.id,
                             app.chats.pictures, jump = { jump(row.message, it) }, openVersions = { edited = row.message },
                             canHide = app.thread.outOfReachSince == null, hide = { hide(row.message, it) },
                             media = app.chats.media, chatKey = chatTempKey(activeTarget), open = chat.openFor(row.message.chat),

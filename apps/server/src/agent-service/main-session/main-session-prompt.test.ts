@@ -32,7 +32,14 @@ import { MainSessionAsk } from "../../wire/main-session-wire";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { seeding } from "../test-support/test-agent-service";
 import { stepOf } from "./main-session-lines";
-import { messageOf, steeredOf } from "./main-session-prompt";
+import { openItemsDigestOf } from "./main-session-open-items";
+import {
+  DRAFT_ASK,
+  messageOf,
+  SETUP_INTERVIEW,
+  steeredOf,
+} from "./main-session-prompt";
+import type { Ask } from "./main-session-prompt";
 import { react, recordTold } from "./thread-entries";
 
 // Made-up thread entries.
@@ -47,6 +54,13 @@ const blockOf = (text: string, start: string): string => {
         text.indexOf("</life-data>", from) + "</life-data>".length
       );
 };
+
+/** The rows of `text`'s timeline that say what became of a card. */
+const settledRowsOf = (text: string): string =>
+  text
+    .split("\n")
+    .filter((l) => l.includes('"cardSettled"'))
+    .join("\n");
 
 test("his reactions put since his ask before this one reach the next turn as data; older ones and Life's own don't", () => {
   const db = openAgentServiceStore(
@@ -80,15 +94,19 @@ test("his reactions put since his ask before this one reach the next turn as dat
   entry("This ask", "2026-12-03T08:00:00.000Z", "", []);
   const line = blockOf(
     messageOf(db, { words: "This ask" }, 4).text,
-    "His reactions"
+    "Since his last ask"
   );
-  expect(line).toContain('❤️ on entry 2 ("The plumber comes Tuesday.")');
-  expect(line).toContain('👎 on entry 3 ("A late reply from an agent.")');
+  expect(line).toContain(
+    '{"entry":2,"on":"The plumber comes Tuesday.","with":"❤️"}'
+  );
+  expect(line).toContain(
+    '{"entry":3,"on":"A late reply from an agent.","with":"👎"}'
+  );
   expect(line).not.toContain("😐");
   expect(line).not.toContain("👍");
 });
 
-test("Life's questions still open reach every ask as data, with the entry to settle, and one he tapped is gone", () => {
+test("Life's questions still open are told as data, with the entry to settle, and one he tapped is gone", () => {
   const db = openAgentServiceStore(
     join(mkdtempSync(join(tmpdir(), "life-prompt-")), "d.sqlite")
   );
@@ -103,12 +121,48 @@ test("Life's questions still open reach every ask as data, with the entry to set
     'Train or car?\n\n```life:question\n{"answers":["Train","Car"]}\n```\n'
   );
   entry("And Sunday", "Nothing planned.");
-  const asked = messageOf(db, { words: "What else?" }, 3).text;
+  const asked = openItemsDigestOf(db).text;
   expect(blockOf(asked, label)).toContain(
     '{"answers":["Train","Car"],"asked":"Train or car?","entry":1}'
   );
   entry("Train", "", "00000000-0000-4000-8000-000000000001");
-  expect(messageOf(db, { words: "Train" }, 3).text).not.toContain(label);
+  expect(openItemsDigestOf(db).text).not.toContain(label);
+});
+
+test("his words come last whatever comes with them, asked or steered, and nothing told of them follows", () => {
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-last-")), "d.sqlite")
+  );
+  for (const at of ["2026-12-24T08:00:00.000Z", "2026-12-24T09:00:00.000Z"]) {
+    seeding(db).run(
+      "insert into thread_entry (asked_at, words, answer, reactions) values (?, 'Hi', 'Hello.', '[]')",
+      [at]
+    );
+  }
+  const context: Ask = {
+    files: [
+      { id: `file_${"a".repeat(64)}`, name: "a.jpg", type: "image/jpeg" },
+    ],
+    matter: "matter_000000005a01",
+    phoneChanges: [
+      { at: "2026-12-24T08:30:00.000Z", key: "location", value: "approximate" },
+    ],
+    words: "And this one?",
+  };
+  const asks: Ask[] = [
+    { ...context, input: "typed", screen: { tab: "thread" } },
+    { ...context, input: "dictated", screen: { tab: SETUP_INTERVIEW } },
+    { ...context, screen: { open: "chat:line|x", tab: DRAFT_ASK } },
+    { ...context, wakeStart: "2026-12-24T08:59:00.000Z" },
+    { ...context, siri: true },
+    { ...context, spoken: { trigger: "press" } },
+  ];
+  for (const ask of asks) {
+    for (const { text } of [messageOf(db, ask, 2), steeredOf(db, ask, 2)]) {
+      expect(text).toEndWith(': "And this one?"');
+      expect(text).toMatch(/\nNow \d{4}-\d\d-\d\d \d\d:\d\d\.\n[^\n]+$/u);
+    }
+  }
 });
 
 test("a reaction is one per person: a new one replaces it, null takes it off, Life's stays; a missing entry says so", () => {
@@ -230,7 +284,7 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
     entry("Remind me tomorrow", "2026-12-02T09:05:00.000Z", "");
     setSystemTime(new Date("2026-12-02T09:05:00.000Z"));
     const message = messageOf(db, { words: "Remind me tomorrow" }, 4).text;
-    const posted = blockOf(message, "Life posted");
+    const posted = blockOf(message, "Since his last ask");
     expect(posted).toContain(nudge);
     expect(posted).toContain("Get the test bakery to confirm");
     expect(posted).toContain("A late reply from an agent.");
@@ -596,11 +650,11 @@ test("what became of cards since his last ask reaches his next one as one compac
   );
   try {
     const { text } = messageOf(db, { words: "Take the previous one" }, 2);
-    const settled = blockOf(text, "What became of cards");
-    expect(settled).toContain("`fetch` a ref for its draft");
+    const settled = settledRowsOf(text);
+    expect(text).toContain("a settled card's for its draft");
     for (const [id, says] of [
-      ["dec_sent", ": sent"],
-      ["dec_gone", ": discarded"],
+      ["dec_sent", '"outcome":"sent'],
+      ["dec_gone", '"outcome":"discarded'],
       ["dec_edited", "edited by his hand"],
       ["dec_wrote", "he wrote in its chat"],
     ] as const) {
@@ -612,7 +666,7 @@ test("what became of cards since his last ask reaches his next one as one compac
       expect(settled).not.toContain(id);
     }
     expect(messageOf(db, { words: "Write to Ana" }, 1).text).not.toContain(
-      "What became of cards"
+      "cardSettled"
     );
   } finally {
     cards.mockRestore();
@@ -659,8 +713,8 @@ test("a queued send waiting behind an earlier send in the same chat is not false
   );
   try {
     const { text } = messageOf(db, { words: "Did both go out?" }, 2);
-    const settled = blockOf(text, "What became of cards");
-    expect(settled).toContain("dec_queued (dec_queued): answered");
+    const settled = settledRowsOf(text);
+    expect(settled).toContain('{"outcome":"answered","ref":"dec_queued"');
     expect(settled).not.toContain("may have gone");
     expect(settled).not.toContain("not sent");
   } finally {

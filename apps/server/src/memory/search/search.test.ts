@@ -342,7 +342,7 @@ test("a search opens with the situation of who it names, then everyone's lines, 
         model: "m",
         prompt: promptNameOf(
           subject === OWNER
-            ? "memory-owner-situation.v1"
+            ? "memory-owner-situation.v2"
             : "memory-situation.v6"
         ),
         run: "r",

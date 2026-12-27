@@ -55,14 +55,20 @@ class MessageRowsTest {
         assertEquals(listOf(false, false, false, true), rows.map { it.isFirstUnread })
     }
 
-    /** Regression: the date line came only with the message, after his bubble had settled. */
-    @Test fun aSendOpensTheLineItsMessageWill() {
-        val last = message("a", "2026-12-09T09:00:00Z")
-        for (at in listOf("2026-12-09T09:59:00Z", "2026-12-09T10:00:00Z", "2026-12-09T23:00:00Z")) {
-            val row = messageRows(listOf(last, message("b", at, from = null)), firstUnread = emptySet(), paris).last()
-            assertEquals(at, row.isPause || row.newDay != null, opensLine(last.at, Instant.parse(at), paris))
+    /** Regression: the date line and the room over a message came only with it, after his bubble had settled. */
+    @Test fun whatHeSendsStandsAsItsMessagesWill() {
+        fun pending(at: String, before: ChatMessage?, chat: String = "chat:whatsapp|a") =
+            pendingRows(listOf("b", "c"), chat, Instant.parse(at).toEpochMilli(), before, paris)
+        for (from in listOf("Ben", null)) for (at in listOf("2026-12-09T09:01:00Z", "2026-12-09T09:59:00Z", "2026-12-09T10:00:00Z", "2026-12-09T23:00:00Z")) {
+            val last = message("a", "2026-12-09T09:00:00Z", from)
+            val sent = messageRows(listOf(last, message("b", at, from = null), message("c", at, from = null)), firstUnread = emptySet(), paris).drop(1)
+            assertEquals("$from, $at", sent, pending(at, last).map { row -> row.copy(message = row.message.copy(id = row.message.text)) })
         }
-        assertTrue(opensLine(null, last.at, paris))
+        assertEquals(listOf(true, false), pending("2026-12-09T09:00:00Z", before = null).map { it.newDay != null })
+        // After a Send still standing on another of a person's networks, its mark is there before either lands.
+        val standing = pendingMessage("chat:whatsapp|a", Instant.parse("2026-12-09T09:00:00Z").toEpochMilli())
+        assertEquals(listOf("imessage", null), pending("2026-12-09T09:01:00Z", standing, "chat:imessage|a").map { it.newNetwork })
+        assertEquals(listOf(false, false), pending("2026-12-09T09:01:00Z", standing).map { it.opensRun })
     }
 
     @Test fun everyKindOfMessageSaysSomething() {

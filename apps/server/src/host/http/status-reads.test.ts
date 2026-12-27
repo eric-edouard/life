@@ -856,7 +856,7 @@ test("owner-situation includes nonempty recent sleep and updates text even when 
       madeBy: {
         engine: "claude",
         model: "m",
-        prompt: promptNameOf("memory-owner-situation.v1"),
+        prompt: promptNameOf("memory-owner-situation.v2"),
         run: "r",
       },
       parts: [{ cites: [OWNER], markdown: "You are in Lyon." }],

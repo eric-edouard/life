@@ -14,9 +14,15 @@ import { hiddenIdsOf } from "../corrections/status-folds";
 import { OWNER } from "../identity/read-truth";
 import { inputsOf } from "../runs/run";
 import { situationPath } from "../store/memory-paths";
-import { situationBlock, situationPartsOf } from "./situation-parts";
+import {
+  situationBlock,
+  situationPartsOf,
+  withKeptParts,
+} from "./situation-parts";
 import { readSituationNow } from "./situation-reads";
 import {
+  backingRefsOf,
+  wordsReadRefsOf,
   inNoEpisode,
   looseFactsOf,
   ownerWordOn,
@@ -94,7 +100,7 @@ test("his own situation may cite any standing episode: his episodes leave him ou
     madeBy: {
       engine: "claude",
       model: "m",
-      prompt: promptNameOf("memory-owner-situation.v1"),
+      prompt: promptNameOf("memory-owner-situation.v2"),
       run: "r",
     },
     parts: [{ cites: [A], markdown: "He moves flats in March." }],
@@ -178,6 +184,38 @@ test("each episode of the last ten days comes with its facts, an older one witho
   ]);
 });
 
+test("a fact backs a kept line only while the call is shown it: a newer episode moves an older one past the window", () => {
+  const old = ep(1, "2026-11-01", "person:ana");
+  const facts = new Map([
+    [
+      old.id,
+      [{ at: "2026-11-01 09:00", by: "Ana", id: "obs_1", text: "Paid." }],
+    ],
+  ]);
+  expect(backingRefsOf([old], facts)).toEqual([...old.units, "obs_1"]);
+  const newer = ep(2, "2026-11-20", "person:ana");
+  expect(backingRefsOf([old, newer], facts)).toEqual([
+    ...old.units,
+    ...newer.units,
+  ]);
+});
+
+test("a page or an episode told anew under its own ref keeps no line of the last version; the same words do", () => {
+  const m = ep(1, "2026-11-01", "person:ana");
+  const read = wordsReadRefsOf("Ana moves on Friday.", [m]);
+  expect(wordsReadRefsOf("Ana moves on Friday.", [{ ...m }])).toEqual(read);
+  expect(wordsReadRefsOf("Ana moves.", [m])).not.toEqual(read);
+  expect(
+    wordsReadRefsOf("Ana moves on Friday.", [{ ...m, what: "They called." }])
+  ).not.toEqual(read);
+  // Two episodes told in the same words: one told anew is still seen to be gone.
+  const twin = { ...m, id: ep(2, "2026-11-01", "person:ana").id };
+  const now = new Set(wordsReadRefsOf("", [{ ...m, what: "Moved." }, twin]));
+  expect(wordsReadRefsOf("", [m, twin]).every((ref) => now.has(ref))).toBe(
+    false
+  );
+});
+
 test("a fact in no episode reaches the page it is about, rebuilds it, and may be cited as that page", () => {
   const settled = {
     at: "2026-11-12 17:19",
@@ -217,6 +255,36 @@ test("a fact in no episode reaches the page it is about, rebuilds it, and may be
       page: { ref: OWNER, text },
     })
   ).toEqual([part]);
+});
+
+test("a line kept by number comes back word for word with its own cites, checked like any part; a wrong number is no part", () => {
+  const input = {
+    episodes: [
+      { id: A, what: "Your train leaves at 14:36, booking 48213." },
+      { id: B, what: "You paid Pat." },
+    ],
+  };
+  const train = {
+    cites: [A],
+    markdown: "- Your train leaves at 14:36, booking 48213.",
+  };
+  const stale = { cites: [B], markdown: "- You owe Pat EUR 720." };
+  const fresh = { cites: [B], markdown: "- You paid Pat." };
+  const partsOf = (parts: unknown[], shown = [A, B]) =>
+    situationPartsOf(
+      withKeptParts({ parts }, [train, stale]),
+      new Set(shown),
+      input
+    );
+  expect(partsOf([{ keep: 1 }, fresh])).toEqual([train, fresh]);
+  // Never on cites the reply gives, nor a number of none.
+  expect(partsOf([{ cites: [B], keep: 1 }, fresh])).toEqual([fresh]);
+  for (const keep of [0, 3, -1, 1.5]) {
+    expect(partsOf([{ keep }, fresh])).toEqual([fresh]);
+  }
+  // A figure the evidence no longer holds, or a cite gone since, takes the line with it.
+  expect(partsOf([{ keep: 2 }, fresh])).toEqual([fresh]);
+  expect(partsOf([{ keep: 1 }, fresh], [B])).toEqual([fresh]);
 });
 
 test("a fact he took off a page, or whose episode he hid or deleted, does not come back as a loose one", () => {

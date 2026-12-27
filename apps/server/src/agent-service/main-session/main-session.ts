@@ -424,7 +424,8 @@ const steerOf =
     runtime: Runtime,
     ref: string,
     state: TurnState,
-    turn: number
+    turn: number,
+    restateOpenItems: () => void
   ) =>
   async (next: Ask, nextEntry: number) => {
     linkThreadEntryTurn(db, nextEntry, turn);
@@ -439,6 +440,8 @@ const steerOf =
     state.followUps.set(nextEntry, followUp);
     const steered = steeredOf(db, next, nextEntry);
     recordTold(db, nextEntry, steered.told);
+    // Before it goes, for it may arrive whatever it answers.
+    restateOpenItems();
     // A steer that threw may have reached the model: kept as taken, never given twice. It ends with the turn.
     const isTaken = await runtime.steer(ref, steered.text).catch(() => {
       followUp.isUnsure = true;
@@ -800,7 +803,9 @@ async function runMainAsk(
         handle.phase = "running";
         handle.moved ??= Promise.withResolvers<void>();
         handle.cancelRun = cancelRun;
-        handle.steer = steerOf(db, runtime, run.ref, state, turn);
+        handle.steer = steerOf(db, runtime, run.ref, state, turn, () =>
+          digest.restateOpenItems(run.ref)
+        );
         handle.launched?.resolve();
         if (signal.aborted) {
           await cancelRun();

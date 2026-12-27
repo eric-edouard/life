@@ -1,5 +1,7 @@
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { filesIn, readJson } from "../../core/files";
 import {
   MAY_KEEP,
@@ -72,7 +74,7 @@ export const situationPartsNow = (
   return live ? partsCitingOnly(stored.parts, live) : stored.parts;
 };
 
-export const OWNER_SITUATION_PROMPT = "memory-owner-situation.v1";
+export const OWNER_SITUATION_PROMPT = "memory-owner-situation.v2";
 export const SITUATION_PROMPT = "memory-situation.v6";
 export const PROJECT_SITUATION_PROMPT = "memory-project-situation.v3";
 
@@ -178,6 +180,22 @@ export function isHeldBy(shown: ReadonlySet<string>, input: unknown) {
     quotesOf(p.markdown).every((q) => locate(q, lines) !== null) &&
     unsupportedNumbersOf([p.markdown], [], backing(p)).length === 0;
 }
+
+const Kept = z.object({ keep: z.number().int() }).strict();
+
+/**
+ * The reply with each `{"keep": n}` replaced by part `n` of `last`, the last version's parts as the call was shown them
+ * (from 1), whole: its own words and cites, never cites the reply gives. A number of none stays, and is no part.
+ */
+export const withKeptParts = (
+  reply: unknown,
+  last: readonly SituationPart[]
+) => ({
+  parts: replyLines(reply, z.unknown(), "parts").map((part) => {
+    const kept = Kept.safeParse(part);
+    return (kept.success ? last[kept.data.keep - 1] : undefined) ?? part;
+  }),
+});
 
 /**
  * The reply's parts that hold only what the call was shown: every cite and `life:` link among `shown`, every quote found

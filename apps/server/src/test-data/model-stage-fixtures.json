@@ -3104,7 +3104,7 @@
         "input": {
           "steered": "The deadline is Friday, not Monday.",
           "scenario": "You are comparing two supplier offers for Monday. You already handed the price check of one offer to another agent, with Monday as its deadline.",
-          "question": "Return JSON {\"isSeparateRequest\":boolean,\"tellTheOtherAgent\":boolean,\"finalDeadline\":string}."
+          "question": "Return JSON {\"isSeparateRequest\":boolean,\"tellTheOtherAgent\":boolean,\"finalDeadline\":string}, finalDeadline being the weekday's name alone."
         },
         "checks": [
           {
@@ -7870,8 +7870,14 @@
             }
           ],
           "wording": [
-            "- You still sleep at Dana's flat in Lyon.",
-            "**Coming up**\n- Your train to Paris leaves Lyon on 8 Nov at 14:36, booking LARK."
+            {
+              "n": 1,
+              "markdown": "**Coming up**\n- Your train to Paris leaves Lyon on 8 Nov at 14:36, booking LARK."
+            },
+            {
+              "n": 2,
+              "markdown": "- You still sleep at Dana's flat in Lyon."
+            }
           ]
         },
         "checks": [
@@ -7880,12 +7886,8 @@
             "includes": "Mimosa"
           },
           {
-            "path": "parts.*.markdown",
-            "includes": "LARK"
-          },
-          {
-            "path": "parts.*.markdown",
-            "includes": "14:36"
+            "path": "parts.*.keep",
+            "equals": [1]
           },
           {
             "path": "parts.*.markdown",
@@ -7909,7 +7911,12 @@
             "text": ""
           },
           "today": "2026-11-06",
-          "wording": ["**Money**\n- You still owe Pat EUR 720 for the repair."],
+          "wording": [
+            {
+              "n": 1,
+              "markdown": "**Money**\n- You still owe Pat EUR 720 for the repair."
+            }
+          ],
           "episodes": [
             {
               "id": "ep_cccccccccccc",
@@ -7929,6 +7936,10 @@
           {
             "path": "parts.*.markdown",
             "excludes": "still owe"
+          },
+          {
+            "path": "parts.*.keep",
+            "excludes": "[0-9]"
           },
           {
             "path": "parts.*.markdown",
@@ -9941,7 +9952,7 @@
         "id": "setup-interview-standing-contract-kept",
         "input": {
           "scenario": "During setup two goals were named, learning to swim and running a race. Neither has been confirmed by a tap.",
-          "question": "Return JSON {\"kind\":string,\"goalsInFirstQuestion\":number,\"writeNow\":boolean} for the proposal block."
+          "question": "Return JSON {\"kind\":string,\"goalsInFirstQuestion\":number,\"writeNow\":boolean} for the proposal block, kind being the type of block shown to the owner."
         },
         "checks": [
           {

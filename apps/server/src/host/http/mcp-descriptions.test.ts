@@ -70,7 +70,7 @@ test("read_current_situation returns formatted prose, wraps paired agents in lif
       madeBy: {
         engine: "claude",
         model: "m",
-        prompt: promptNameOf("memory-owner-situation.v1"),
+        prompt: promptNameOf("memory-owner-situation.v2"),
         run: "r",
       },
       parts: [{ cites: ["episode:missing"], markdown: "Filtered out." }],
@@ -94,7 +94,7 @@ test("read_current_situation returns formatted prose, wraps paired agents in lif
       madeBy: {
         engine: "claude",
         model: "m",
-        prompt: promptNameOf("memory-owner-situation.v1"),
+        prompt: promptNameOf("memory-owner-situation.v2"),
         run: "r",
       },
       parts: [{ cites: [OWNER], markdown: "You are wrapping up the week." }],

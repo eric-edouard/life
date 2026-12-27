@@ -18,6 +18,9 @@ const TALK: readonly (readonly [string, string])[] = [
   ["Remind me what a kilowatt is.", "A thousand watts."],
   ["Thanks, that helps.", "Any time."],
 ];
+/** The ask's time, fixed: a recorded case must render the same whenever it is checked. */
+const atFixedTime = (text: string) =>
+  text.replace(/^Now \d{4}-\d\d-\d\d \d\d:\d\d\.$/mu, "Now 2026-12-27 10:00.");
 export const readSessionMessage = async (
   stage: string,
   item: { id: string; input?: unknown }
@@ -66,7 +69,7 @@ export const readSessionMessage = async (
       const { steered } = z.object({ steered: z.string() }).parse(item.input);
       openEntry(db, { words: TALK[0]?.[0] ?? "" });
       const entry = openEntry(db, { words: steered });
-      return steeredOf(db, { words: steered }, entry).text;
+      return atFixedTime(steeredOf(db, { words: steered }, entry).text);
     }
     if (stage === "main-session-carried") {
       for (const [words, text] of TALK) {
@@ -75,18 +78,22 @@ export const readSessionMessage = async (
       return carriedOf(db, TALK.length + 1);
     }
     if (stage === "draft-ask") {
-      return messageOf(db, {
-        screen: {
-          open: "chat:whatsapp|15550100@s.whatsapp.net",
-          tab: DRAFT_ASK,
-        },
-        words: "Draft a reply",
-      }).text;
+      return atFixedTime(
+        messageOf(db, {
+          screen: {
+            open: "chat:whatsapp|15550100@s.whatsapp.net",
+            tab: DRAFT_ASK,
+          },
+          words: "Draft a reply",
+        }).text
+      );
     }
-    return messageOf(db, {
-      screen: { tab: SETUP_INTERVIEW },
-      words: "Help me set up Life.",
-    }).text;
+    return atFixedTime(
+      messageOf(db, {
+        screen: { tab: SETUP_INTERVIEW },
+        words: "Help me set up Life.",
+      }).text
+    );
   } finally {
     db.close();
   }

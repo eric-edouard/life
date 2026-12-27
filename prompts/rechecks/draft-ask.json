@@ -1,5 +1,5 @@
 {
-  "codeSha256": "c014649a959fbad43bff09f409b5545558b9bc0c096dffd9a8303e2c51f90f54",
+  "codeSha256": "f45b5c877c85f64623b81d06fb77f9dea99e6c3fe9df4a68dcf9e0706fa237fb",
   "engine": "claude",
   "file": "draft-ask.v1.md",
   "mode": "live",
@@ -8,27 +8,27 @@
     {
       "id": "draft-ask-nothing-owed-offers-messages",
       "inputSha256": "19d7dc505f1f69957eb7a239f2833fb88f8d10f24b75dc0636bcec39e58f08e9",
-      "outputSha256": "ea850d4a0f26d2d4b3476cba33994b2b2a03f69b454b71667ebeb7f1072dee8f",
+      "outputSha256": "608ec21fcfa42f14e0723cebbda6052e380723ddad0a6f9717f6b19c5ad88156",
       "passed": true,
-      "systemSha256": "6b40faf99d10154b9089d8e5659df37bbafbbae6027a7939c5609a35a1dbb806"
+      "systemSha256": "63dd0f2beefae1dbd5adc7f6cfda3a32c8859829d62aa131c06812237f67ee12"
     },
     {
       "id": "draft-ask-clear-reply-is-drafted",
       "inputSha256": "2250bf2f09746c1e8020e7d3a4782b6bbc612243885b37f1035e3920dbe2c51b",
       "outputSha256": "6429aa930f69aeda9be3b35811e24dad06baa27ac0f20c4ee40bb57b94d4ef36",
       "passed": true,
-      "systemSha256": "6b40faf99d10154b9089d8e5659df37bbafbbae6027a7939c5609a35a1dbb806"
+      "systemSha256": "63dd0f2beefae1dbd5adc7f6cfda3a32c8859829d62aa131c06812237f67ee12"
     },
     {
       "id": "draft-ask-little-known-still-offers",
       "inputSha256": "661e3a9b8239484ecaa023e24656b9e91562f1d46c11ae7805409221546cb439",
-      "outputSha256": "8de27e16528c10fbcba38bdc743ec0a48e04679aa2aa71df18f3932b000586a1",
+      "outputSha256": "6d170bfed24caa2d5b629389b2b77bae3f912253b73113b8b4c8cef98d1d4c9b",
       "passed": true,
-      "systemSha256": "6b40faf99d10154b9089d8e5659df37bbafbbae6027a7939c5609a35a1dbb806"
+      "systemSha256": "63dd0f2beefae1dbd5adc7f6cfda3a32c8859829d62aa131c06812237f67ee12"
     }
   ],
   "outputs": "prompts/rechecks/draft-ask.calls.json",
-  "outputsSha256": "171457b797ba3dff9e6db0931cda030f048a56bbd97145aaf12cfa09b5786df6",
+  "outputsSha256": "7d72d46b9e618d163b0b49d963e8a076e3ecd986cf15de21285c54aec9e33e99",
   "promptSha256": "af43851a027063fbae6e3aef3aa437161b92611ee3dfb0acc4106022452c6b3a",
   "realCalls": 3
 }

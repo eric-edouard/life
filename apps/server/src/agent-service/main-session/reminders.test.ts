@@ -58,7 +58,8 @@ import {
 import type { ReminderChange } from "./change-reminder";
 import { changeReminder } from "./change-reminder";
 import { carriedOf } from "./main-session-fresh";
-import { messageOf } from "./main-session-prompt";
+import { openItemsDigestOf } from "./main-session-open-items";
+import { messageOf, steeredOf } from "./main-session-prompt";
 import { type TurnState, turnsIn } from "./main-session-turn-state";
 import {
   answerReminder,
@@ -471,7 +472,12 @@ test("through the tool: only on his words, with a receipt; every open reminder i
   advance(HOUR);
   ringDueReminders(agentService);
   const next = ask(db, "done");
-  const { text } = messageOf(db, { words: "done" }, next);
+  const { text } = openItemsDigestOf(db);
+  // An ask leaves them to its digest; words steered into a running turn bring them whole.
+  expect(messageOf(db, { words: "done" }, next).text).not.toContain(
+    "Made-up thing"
+  );
+  expect(steeredOf(db, { words: "done" }, next).text).toContain(text);
   for (let i = 0; i < 15; i += 1) {
     expect(text).toContain(`Made-up thing ${i}"`);
   }

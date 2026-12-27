@@ -110,6 +110,10 @@ fun dayLine(day: LocalDate, today: LocalDate): String = when (day) {
 /** Where a day begins or messages pick up after an hour of quiet: "Today 19:46" (`DateSeparator.swift`). */
 fun pauseLine(day: LocalDate, today: LocalDate, time: String): String = "${dayLine(day, today)} $time"
 
+/** The line over `row`; null when it needs none. */
+fun lineOver(row: MessageRow, today: LocalDate, clock: HisClock): String? =
+    if (row.newDay == null && !row.isPause) null else pauseLine(row.message.at.atZone(clock.zone).toLocalDate(), today, clock.time(row.message.at))
+
 /** Delivery caption words under the owner's newest message (`MessageCaption.swift`). */
 fun deliveryCaption(delivery: String?): String? = when (delivery) {
     "sent" -> "Sent"

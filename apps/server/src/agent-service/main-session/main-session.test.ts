@@ -195,12 +195,11 @@ test("his next words go to the same session without its brief, with his screen's
   if (!currentMain) {
     throw new Error("no main session");
   }
-  expect(t.fake.said[1]).toEqual({
-    message:
-      'His words, through Ask Life: "And this one?"\nOn his screen (refs; `fetch` opens one): {"open":"matter:mat_x","tab":"messaging"}\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min.',
-    ref: first.ref,
-    rules: rulesOf(currentMain, true),
-  });
+  const { message, ...sent } = t.fake.said[1] ?? {};
+  expect(message).toMatch(
+    /^On his screen \(refs; `fetch` opens one\): \{"open":"matter:mat_x","tab":"messaging"\}\nNow \d{4}-\d\d-\d\d \d\d:\d\d\.\nHis words, through Ask Life: "And this one\?"$/u
+  );
+  expect(sent).toEqual({ ref: first.ref, rules: rulesOf(currentMain, true) });
   t.fake.hear(first.ref, { kind: "words", text: "It waits on Ana." });
   t.fake.exit(first.ref);
   expect(await next).toEqual(reply("It waits on Ana."));
