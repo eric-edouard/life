@@ -4006,3 +4006,92 @@ test.skipIf(!browser)(
   },
   25_000
 );
+
+test.skipIf(!browser)(
+  "Pair step keeps #origin focused when the background computer probe redraws the page",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const page = await newSetupPage(browser);
+    const originSaves: string[][] = [];
+    let releaseComputer: (() => void) | undefined;
+    const computerReleased = new Promise<void>((resolve) => {
+      releaseComputer = resolve;
+    });
+    try {
+      await page.route("**/app", (route) =>
+        route.fulfill({
+          json: {
+            phonePairProblem: "Set your custom HTTPS tunnel address.",
+            phonePaired: false,
+            started: true,
+          },
+        })
+      );
+      await page.route("**/settings", (route) =>
+        route.fulfill({
+          json: {
+            host: { screenOnPhone: false },
+            screen: { remembersWords: false },
+            voice: { listensToCalls: false },
+          },
+        })
+      );
+      await page.route("**/integrations", (route) =>
+        route.fulfill({ json: [] })
+      );
+      await page.route("**/run", async (route) => {
+        const body = runBodyOf(route.request().postDataJSON());
+        if (body?.args[0] === "computer") {
+          await computerReleased;
+          await route.fulfill({
+            body: `${JSON.stringify({
+              capable: true,
+              line: "Windows PC",
+              suggestedName: "Sam Rivera",
+            })}\nexit: 0\n`,
+            contentType: "text/plain",
+          });
+          return;
+        }
+        if (
+          body?.args[0] === "settings" &&
+          body.args[1] === "set" &&
+          body.args[2] === "connector.origin"
+        ) {
+          originSaves.push(body.args);
+        }
+        await route.fulfill({
+          body: "{}\nexit: 0\n",
+          contentType: "text/plain",
+        });
+      });
+
+      await page.goto(`${setup.url}&step=pair`);
+      await page.locator("#origin").waitFor();
+      await page.locator("#origin").fill("https://life.example.com");
+      releaseComputer?.();
+      // Wait for the background computer probe and mark fetch to redraw the page.
+      await page.locator(".mark svg").waitFor();
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe(
+        "origin"
+      );
+      await page.keyboard.press("Enter");
+      await until(() => originSaves.length === 1);
+      expect(originSaves).toEqual([
+        [
+          "settings",
+          "set",
+          "connector.origin",
+          JSON.stringify("https://life.example.com"),
+          "--setup",
+        ],
+      ]);
+    } finally {
+      releaseComputer?.();
+      await page.close();
+    }
+  },
+  25_000
+);

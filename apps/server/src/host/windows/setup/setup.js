@@ -655,6 +655,18 @@ const escHtml = (text) =>
 /** Draws `html` into `body`. A new step replaces everything and plays its entrance once; a redraw of the same step
  * replaces only the blocks whose markup changed, so nothing else flickers, replays or loses focus. */
 function patch(body, html, entering) {
+  const root = /** @type {HTMLElement} */ (body);
+  const active =
+    entering !== true &&
+    document.activeElement instanceof HTMLElement &&
+    root.contains(document.activeElement)
+      ? document.activeElement
+      : null;
+  const activeId = active?.id ?? "";
+  const activeSelection =
+    active instanceof HTMLInputElement
+      ? [active.selectionStart, active.selectionEnd]
+      : null;
   const template = document.createElement("template");
   template.innerHTML = html;
   const next = [...template.content.children];
@@ -683,15 +695,38 @@ function patch(body, html, entering) {
   }
   if (entering || next.length !== body.children.length) {
     body.replaceChildren(...next);
-    drawnSources = nextSources;
-    return;
-  }
-  for (const [i, el] of next.entries()) {
-    if (drawn[i] !== nextSources[i]) {
-      body.children[i].replaceWith(el);
+  } else {
+    for (const [i, el] of next.entries()) {
+      if (drawn[i] !== nextSources[i]) {
+        body.children[i].replaceWith(el);
+      }
     }
   }
   drawnSources = nextSources;
+  if (active !== null && !active.isConnected && activeId !== "") {
+    const replacement = root.querySelector(`#${CSS.escape(activeId)}`);
+    const isDisabled =
+      (replacement instanceof HTMLInputElement ||
+        replacement instanceof HTMLButtonElement ||
+        replacement instanceof HTMLTextAreaElement ||
+        replacement instanceof HTMLSelectElement) &&
+      replacement.disabled;
+    if (replacement instanceof HTMLElement && !isDisabled) {
+      replacement.focus({ preventScroll: true });
+      if (
+        activeSelection !== null &&
+        replacement instanceof HTMLInputElement &&
+        activeSelection[0] !== null &&
+        activeSelection[1] !== null
+      ) {
+        try {
+          replacement.setSelectionRange(activeSelection[0], activeSelection[1]);
+        } catch {
+          // Input types without text selection reject setSelectionRange.
+        }
+      }
+    }
+  }
 }
 
 /** An answer that runs a command: the foot says what is running and for how long, the answer can't be pressed twice,
