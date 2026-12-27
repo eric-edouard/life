@@ -494,10 +494,10 @@ struct ThreadView: View, Equatable {
 
     /// Draws earlier turns before he meets the oldest one drawn: at rest, and in a fling that nears it first; never under
     /// his finger or during a jump, nor after one until he scrolls: SwiftUI sets the offset itself until then, so what is
-    /// drawn above would push the turn it took him to off the screen. Those already read come first, then a page from his
-    /// computer.
+    /// drawn above would push the turn it took him to off the screen. Those already read come first, even while a page
+    /// is on its way, then a page from his computer.
     private func showEarlierIfNeeded(_ lines: [ThreadTimeline.Line], before first: Int) {
-        guard place.viewportHeight > 0, place.phase == .idle || place.phase == .decelerating, !thread.isLoadingEarlier,
+        guard place.viewportHeight > 0, place.phase == .idle || place.phase == .decelerating,
             scrollState.anchorsBottomOnSizeChanges || place.isPlacedByHim || position.isPositionedByUser
         else { return }
         guard place.screensAbove < (place.phase == .idle ? Self.screensReady : Self.screensMoving) else { return }
