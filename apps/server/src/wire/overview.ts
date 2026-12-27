@@ -159,6 +159,8 @@ export const OverviewSatellite = z.strictObject({
   missingPermissions: z.array(z.enum(["screen_recording", "full_disk_access"])),
   name: z.string().min(1),
   paused: z.boolean(),
+  photosSynced: z.number().int().nonnegative().optional(),
+  photosTotal: z.number().int().nonnegative().optional(),
   state: SatelliteLiveState,
   status: z.string(),
   updateState: SatelliteUpdateState.optional(),

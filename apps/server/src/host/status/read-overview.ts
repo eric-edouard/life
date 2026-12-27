@@ -648,19 +648,41 @@ export function satelliteOverviewOf({
   } else if (liveState === "paused") {
     health = "off";
     line = "Paused";
-    status = `Paused on ${name}.`;
+    status = "Paused. Nothing is read or sent.";
   } else if (liveState === "updating") {
     health = "ok";
     line = "Updating";
     status = `Updating on ${name}.`;
   } else if (st !== undefined) {
-    const refIso = lastSynced ?? st.lastSeenAt;
-    const mins = Math.max(
-      0,
-      Math.round((now.getTime() - Date.parse(refIso)) / MIN)
-    );
-    line = mins < 1 ? "Synced just now" : `Synced ${mins} min ago`;
-    status = `Awake, ${line.toLowerCase()}.`;
+    const needsPhotosPerm =
+      saved.photos?.source === "satellite" &&
+      missingPermissions.includes("full_disk_access");
+    const needsScreenPerm =
+      saved.screen?.source === "satellite" &&
+      saved.screen.remembersWords === true &&
+      missingPermissions.includes("screen_recording");
+    if (needsPhotosPerm || needsScreenPerm) {
+      health = "broken";
+      line = "Needs permission";
+      status = `Open Life on ${name} and click Allow.`;
+    } else if (
+      saved.photos?.source === "satellite" &&
+      st.photosTotal !== undefined &&
+      st.photosTotal > 0 &&
+      (st.photosSynced ?? 0) < st.photosTotal
+    ) {
+      line = "Sending photos";
+      status = "Sending your photos.";
+    } else if (lastSynced !== null) {
+      line = "Up to date";
+      status = "Everything is up to date.";
+    } else {
+      line = "Connected";
+      status =
+        collects.length === 0
+          ? "Turn on Photos or Remember the screen below."
+          : "Waiting for first sync.";
+    }
   }
   const hostComputer = satelliteHostComputerOf(st);
   return {
@@ -678,6 +700,8 @@ export function satelliteOverviewOf({
     missingPermissions,
     name,
     paused,
+    ...(st?.photosSynced !== undefined && { photosSynced: st.photosSynced }),
+    ...(st?.photosTotal !== undefined && { photosTotal: st.photosTotal }),
     state: liveState,
     status,
     ...(st?.updateState !== undefined && { updateState: st.updateState }),

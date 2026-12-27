@@ -46,6 +46,10 @@ import {
   revokePairedApp,
   updateOAuthState,
 } from "../connector/oauth-store";
+import {
+  cleanComputerName,
+  encodeSatellitePairKey,
+} from "../connector/satellite-pair-key";
 import { readSatelliteStatus } from "../connector/satellite-status";
 import type { Admitted } from "../http/auth";
 import { admittedPort, ownerTokens } from "../http/auth";
@@ -2533,7 +2537,7 @@ if (out !== "ok") throw new Error("expected ok");
   });
 
   test("PR 2B: stdin-only pairing, heartbeat bounds/auth, pause preserves spool across refresh, and safe remote unpair", async () => {
-    // 1. Argv `pair` is retired and `parseSatellitePairLink` strictly validates HTTPS + path + hash keys.
+    // 1. Argv `pair` is retired and `parseSatellitePairLink` strictly validates `LIFE1-<base64url>` keys.
     const r = mkdtempSync(join(tmpdir(), "sat-pr2b-"));
     expect(
       await runSatelliteCli(
@@ -2543,26 +2547,36 @@ if (out !== "ok") throw new Error("expected ok");
     ).toBe(2);
     expect(
       parseSatellitePairLink(
-        "http://mini.example.com/satellite-pair#code=a&proof=b"
-      )
-    ).toHaveProperty("error");
-    expect(
-      parseSatellitePairLink("https://mini.example.com/wrong#code=a&proof=b")
-    ).toHaveProperty("error");
-    expect(
-      parseSatellitePairLink(
-        "https://mini.example.com/satellite-pair#code=a&proof=b&extra=1"
+        "https://mini.example.com/satellite-pair#code=a&proof=b"
       )
     ).toHaveProperty("error");
     expect(
       parseSatellitePairLink(
-        "https://mini.example.com/satellite-pair#code=ABC&proof=XYZ"
+        `LIFE1-${Buffer.from(JSON.stringify({ c: "a", o: "http://mini.example.com", p: "b" })).toString("base64url")}`
       )
-    ).toEqual({
+    ).toHaveProperty("error");
+    expect(
+      parseSatellitePairLink(
+        `LIFE1-${Buffer.from(JSON.stringify({ c: "a", extra: 1, o: "https://mini.example.com", p: "b" })).toString("base64url")}`
+      )
+    ).toHaveProperty("error");
+    const validKey = encodeSatellitePairKey({
       code: "ABC",
+      name: "Mac mini",
       origin: "https://mini.example.com",
       proof: "XYZ",
     });
+    expect(validKey.startsWith("LIFE1-")).toBe(true);
+    expect(parseSatellitePairLink(validKey)).toEqual({
+      code: "ABC",
+      name: "Mac mini",
+      origin: "https://mini.example.com",
+      proof: "XYZ",
+    });
+    expect(
+      cleanComputerName("Sample Owner’s MacBook Pro", "Sample Owner")
+    ).toBe("MacBook Pro");
+    expect(cleanComputerName("Mac.lan")).toBe("Mac");
 
     // 2. Heartbeat route enforces 4 KB cap, strict schema, and persists status; remote unpair revokes & cleans up.
     const statusFile = join(r, "satellite-status.json");
@@ -2752,7 +2766,34 @@ if (out !== "ok") throw new Error("expected ok");
     expect(collectorUploadAttempted).toBe(true);
     expect(readPendingScreenBatch(rPause)).toBeUndefined();
 
-    // 4. disconnectSatelliteOnPrimary cleans up stored status safely.
+    // 4. POST /satellite/collect updates paused state reflected in GET /satellite/config, and rejects invalid payloads.
+    const badCollect = await satApp.request(
+      "http://localhost/satellite/collect",
+      {
+        body: JSON.stringify({ unknown: true }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }
+    );
+    expect(badCollect.status).toBe(400);
+    const pauseCollect = await satApp.request(
+      "http://localhost/satellite/collect",
+      {
+        body: JSON.stringify({ paused: true }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }
+    );
+    expect(pauseCollect.status).toBe(200);
+    const cfgRes = await satApp.request("http://localhost/satellite/config");
+    expect(cfgRes.status).toBe(200);
+    const cfgJson = z
+      .object({ name: z.string(), paused: z.boolean() })
+      .parse(await cfgRes.json());
+    expect(cfgJson.name.length).toBeGreaterThan(0);
+    expect(cfgJson.paused).toBe(true);
+
+    // 5. disconnectSatelliteOnPrimary cleans up stored status safely.
     await disconnectSatelliteOnPrimary({
       clientId: "sat-client-hb",
       statusFile,

@@ -42,6 +42,8 @@ export const SatelliteHeartbeat = z.object({
     .max(4),
   name: z.string().trim().min(1).max(80),
   paused: z.boolean(),
+  photosSynced: z.number().int().nonnegative().optional(),
+  photosTotal: z.number().int().nonnegative().optional(),
   shape: z.enum(["laptop", "mini"]).optional(),
   state: z.enum(["awake", "sleeping"]),
   updateState: SatelliteUpdateState.optional(),
@@ -142,6 +144,23 @@ export function touchSatelliteSynced(
         lastSeenAt: now.toISOString(),
         lastSyncedAt: now.toISOString(),
       };
+      writeJson(statusFile, map);
+    }
+  });
+}
+
+/** Updates stored pause state for a paired helper (triggered from either computer). */
+export function setSatellitePaused(
+  clientId: string,
+  paused: boolean,
+  statusFile = SATELLITE_STATUS_FILE
+): void {
+  mkdirSync(dirname(statusFile), { recursive: true });
+  withSyncLock(`${statusFile}.lock`, () => {
+    const map = readSatelliteStatus(statusFile);
+    const prev = map[clientId];
+    if (prev) {
+      map[clientId] = { ...prev, paused };
       writeJson(statusFile, map);
     }
   });

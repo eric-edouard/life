@@ -102,7 +102,7 @@ struct ComputerStep: View {
                 } else {
                     Part(at: 4) {
                         QuietChip(words: "I already have a Life") {
-                            setup.openMove(mode: .arrive)
+                            setup.openMove(mode: .choose)
                         }
                     }
                 }

@@ -315,6 +315,9 @@ function drawPanel() {
         disconnect: () => {
           void disconnectSatellite(sat?.name ?? "this computer");
         },
+        onToggle: (patch) => {
+          void toggleSatelliteCollect(patch);
+        },
         satellite: sat,
         work,
       }).filter((x) => x !== false)
@@ -468,13 +471,13 @@ function close() {
 }
 
 async function copySatellitePairLink() {
-  works.set(SATELLITE_ID, { busy: "Making link…" });
+  works.set(SATELLITE_ID, { busy: "Making key…" });
   draw();
   try {
-    const res = /** @type {{ error?: string, link?: string }} */ (
+    const res = /** @type {{ error?: string, key?: string }} */ (
       await post("/overview/satellite/pair-link", {})
     );
-    if (res.link === undefined) {
+    if (res.key === undefined) {
       works.set(SATELLITE_ID, {
         canPressAgain: true,
         problem:
@@ -483,18 +486,35 @@ async function copySatellitePairLink() {
       draw();
       return;
     }
-    await navigator.clipboard.writeText(res.link);
+    await navigator.clipboard.writeText(res.key);
     works.set(SATELLITE_ID, {
       canPressAgain: true,
-      note: "Link copied. Paste it on your other Mac within 5 minutes.",
+      note: "Copied. Works once, for 5 minutes.",
     });
   } catch {
     works.set(SATELLITE_ID, {
       canPressAgain: true,
-      problem: "Life couldn’t make a pairing link right now.",
+      problem: "Life couldn’t make a key right now.",
     });
   }
   draw();
+}
+
+/** @param {{ paused?: boolean, photos?: boolean, screenWords?: boolean }} patch */
+async function toggleSatelliteCollect(patch) {
+  works.set(SATELLITE_ID, { busy: "Saving…" });
+  draw();
+  try {
+    await post("/overview/satellite/collect", patch);
+    works.delete(SATELLITE_ID);
+    await read();
+  } catch {
+    works.set(SATELLITE_ID, {
+      canPressAgain: true,
+      problem: "Life couldn’t save this right now.",
+    });
+    draw();
+  }
 }
 
 /** @param {string} name */
@@ -502,8 +522,7 @@ async function disconnectSatellite(name) {
   const ok = await askFirst({
     button: "Disconnect",
     title: `Disconnect ${name}?`,
-    words:
-      "Its photos and screen stop coming in. What Life already has stays. Anything still waiting on the helper is deleted.",
+    words: "Its photos and screen stop coming in. What Life already has stays.",
   });
   if (!ok) {
     return;

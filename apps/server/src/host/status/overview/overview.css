@@ -1061,6 +1061,44 @@ option {
   background: var(--ok);
 }
 
+.switch.neutral[aria-checked="true"] {
+  background: color-mix(in srgb, var(--fg) 38%, transparent);
+}
+
+.sat-switches {
+  display: grid;
+  gap: 14px;
+  padding: 0;
+  margin: 18px 0 0;
+  list-style: none;
+}
+
+.sat-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sat-row-text {
+  display: grid;
+  gap: 2px;
+}
+
+.sat-row-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sat-row-sub {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.sat-row-sub.bad {
+  color: var(--flag);
+}
+
 .switch[aria-checked="true"]::after {
   translate: 18px 0;
 }

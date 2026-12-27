@@ -947,8 +947,52 @@ test("PR 2B: satelliteOverviewOf derives awake, sleeping, offline, paused, and u
   });
   expect(awake?.health).toBe("ok");
   expect(awake?.name).toBe("MacBook Pro");
-  expect(awake?.line).toBe("Synced 2 min ago");
+  expect(awake?.line).toBe("Up to date");
+  expect(awake?.status).toBe("Everything is up to date.");
   expect(awake?.collects).toEqual(["Photos", "Remember the screen"]);
+
+  const sending = satelliteOverviewOf({
+    now,
+    pairedSatellite: { client: "sat-1", name: "Life Satellite" },
+    saved,
+    statusByClient: {
+      "sat-1": {
+        clientId: "sat-1",
+        collectors: { photos: true, screenWords: true },
+        lastSeenAt: "2026-12-26T20:09:00.000Z",
+        lastSyncedAt: null,
+        missingPermissions: [],
+        name: "MacBook Pro",
+        paused: false,
+        photosSynced: 1240,
+        photosTotal: 4820,
+        state: "awake",
+      },
+    },
+  });
+  expect(sending?.line).toBe("Sending photos");
+  expect(sending?.status).toBe("Sending your photos.");
+
+  const needsPerm = satelliteOverviewOf({
+    now,
+    pairedSatellite: { client: "sat-1", name: "Life Satellite" },
+    saved,
+    statusByClient: {
+      "sat-1": {
+        clientId: "sat-1",
+        collectors: { photos: true, screenWords: true },
+        lastSeenAt: "2026-12-26T20:09:00.000Z",
+        lastSyncedAt: null,
+        missingPermissions: ["full_disk_access"],
+        name: "MacBook Pro",
+        paused: false,
+        state: "awake",
+      },
+    },
+  });
+  expect(needsPerm?.health).toBe("broken");
+  expect(needsPerm?.line).toBe("Needs permission");
+  expect(needsPerm?.status).toBe("Open Life on MacBook Pro and click Allow.");
 
   const sleeping = satelliteOverviewOf({
     now,

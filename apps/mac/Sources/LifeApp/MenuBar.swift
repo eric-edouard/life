@@ -339,6 +339,12 @@ struct MenuBar: View {
                     supervisor.info?.moveParked == true ? "Life is ready to move…" : "Move to another computer…",
                     step: .move
                 )
+            } else {
+                Button("Move Life here…") {
+                    SetupWindow.show(supervisor: supervisor, step: SetupStep.move.rawValue, moveMode: .arrive)
+                }
+                .buttonStyle(.plain)
+                .menuRow()
             }
             setupButton("Pair an app…", step: .pair)
             if supervisor.info?.started == true {

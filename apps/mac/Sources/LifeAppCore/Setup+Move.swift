@@ -4,6 +4,7 @@ import LifeAppWire
 /// Active view mode inside the Move Life setup step.
 public enum MoveMode: Equatable, Sendable {
     case arrive
+    case choose
     case helper
     case leave
     case resting
@@ -34,6 +35,7 @@ extension Setup {
     public var effectiveMoveMode: MoveMode {
         if moveMode == .restored { return .restored }
         if moveMode == .arrive { return .arrive }
+        if moveMode == .choose { return .choose }
         if moveMode == .helper { return .helper }
         if supervisor.info?.moveParked == true { return .resting }
         if let explicit = moveMode, explicit != .resting { return explicit }

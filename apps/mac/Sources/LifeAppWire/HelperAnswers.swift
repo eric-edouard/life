@@ -111,10 +111,13 @@ public struct SatelliteStatus: Decodable, Equatable, Sendable {
     }
 
     public let collectors: Collectors?
+    public let hostName: String?
+    public let missingPermissions: [String]?
     public let name: String?
     public let origin: String?
     public let paired: Bool
     public let paused: Bool
+    public let photosTotal: Int?
     public let screenSpoolCount: Int
     public let syncedPhotosCount: Int
     public let tokenStatus: String?

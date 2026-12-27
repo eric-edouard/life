@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, hostname } from "node:os";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -9,8 +9,14 @@ import { clock } from "../../core/clock";
 import { sha256Hasher } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import {
+  detectFriendlyComputerName,
+  parseSatellitePairKey,
+} from "../connector/satellite-pair-key";
 import { hostPlatform } from "../platform/host-platform";
 import {
+  detectSatelliteMissingPermissions,
+  pushSatelliteCollect,
   runSatelliteLoop,
   sendSatelliteHeartbeat,
   sendSatelliteUnpair,
@@ -29,6 +35,7 @@ import {
 } from "../watcher/satellite-store";
 
 const RegisterResponse = z.object({ client_id: z.string().min(1) });
+export { parseSatellitePairKey as parseSatellitePairLink } from "../connector/satellite-pair-key";
 const TokenResponse = z.object({
   access_token: z.string().min(1),
   expires_in: z.number().positive(),
@@ -46,38 +53,6 @@ const out = (s: string) => {
 const err = (s: string) => {
   process.stderr.write(`${s}\n`);
 };
-
-/** Strictly parses a paste-only pairing link (`https://<host>/satellite-pair#code=<code>&proof=<proof>`). */
-export function parseSatellitePairLink(
-  raw: string
-): { code: string; origin: string; proof: string } | { error: string } {
-  const trimmed = raw.trim();
-  let url: URL;
-  try {
-    url = new URL(trimmed);
-  } catch {
-    return { error: "Invalid pairing link format" };
-  }
-  if (url.protocol !== "https:") {
-    return { error: "Pairing link must use https://" };
-  }
-  if (url.pathname !== "/satellite-pair" || url.search !== "") {
-    return { error: "Unexpected pairing link path or query" };
-  }
-  const params = new URLSearchParams(url.hash.replace(/^#/u, ""));
-  const allowedKeys = new Set(["code", "proof"]);
-  for (const key of params.keys()) {
-    if (!allowedKeys.has(key)) {
-      return { error: "Unexpected parameter in pairing link" };
-    }
-  }
-  const code = params.get("code")?.trim() ?? "";
-  const proof = params.get("proof")?.trim() ?? "";
-  if (code === "" || proof === "") {
-    return { error: "Pairing link is missing required credentials" };
-  }
-  return { code, origin: url.origin, proof };
-}
 
 async function readStdinText(): Promise<string> {
   const chunks: Buffer[] = [];
@@ -111,7 +86,12 @@ async function pairSatellite(
   origin: string,
   code: string,
   satelliteProof: string,
-  root = SATELLITE_ROOT
+  root = SATELLITE_ROOT,
+  opts: {
+    hostName?: string;
+    photos?: boolean;
+    screenWords?: boolean;
+  } = {}
 ): Promise<number> {
   let parsedOrigin: URL;
   try {
@@ -207,13 +187,20 @@ async function pairSatellite(
   }
   const tok = tokParsed.data;
   const existing = readSatelliteConfig(root);
+  const collectors = {
+    photos: opts.photos ?? existing?.collectors.photos ?? true,
+    screenWords: opts.screenWords ?? existing?.collectors.screenWords ?? true,
+  };
   writeSatelliteConfig(
     {
-      collectors: existing?.collectors ?? { photos: true, screenWords: true },
+      collectors,
+      ...(opts.hostName !== undefined && { hostName: opts.hostName }),
       origin: base,
+      paused: false,
       ...(existing?.photosFrom !== undefined && existing.photosFrom !== ""
         ? { photosFrom: existing.photosFrom }
         : {}),
+      remoteScreenEnabled: collectors.screenWords,
     },
     root
   );
@@ -228,6 +215,33 @@ async function pairSatellite(
     },
     root
   );
+  const pushed = await pushSatelliteCollect(
+    {
+      paused: false,
+      photos: collectors.photos,
+      screenWords: collectors.screenWords,
+    },
+    { root }
+  ).catch(() => "transient" as const);
+  if (pushed !== "ok") {
+    const after = readSatelliteConfig(root);
+    if (after) {
+      writeSatelliteConfig(
+        {
+          ...after,
+          pendingCollect: {
+            paused: false,
+            photos: collectors.photos,
+            screenWords: collectors.screenWords,
+          },
+        },
+        root
+      );
+    }
+  }
+  await sendSatelliteHeartbeat("awake", { root }).catch((error: unknown) => {
+    log("run.error", { ...errorOf(error), step: "satellite.heartbeat" });
+  });
   out(`Paired satellite with ${base} (root: ${root})`);
   return 0;
 }
@@ -321,14 +335,15 @@ export async function runSatelliteCli(
       return 2;
     }
     case "pair-url": {
-      if (rest.length > 0) {
+      const allowedFlags = new Set(["--no-photos", "--no-screen"]);
+      if (rest.some((arg) => !allowedFlags.has(arg))) {
         err(
-          "Usage: pipe pairing link via stdin to `bun life satellite pair-url` (never pass secrets as arguments)"
+          "Usage: pipe pairing key via stdin to `bun life satellite pair-url [--no-photos] [--no-screen]` (never pass secrets as arguments)"
         );
         return 2;
       }
       const raw = await (io.readStdin ?? readStdinText)();
-      const parsed = parseSatellitePairLink(raw);
+      const parsed = parseSatellitePairKey(raw);
       if ("error" in parsed) {
         err(parsed.error);
         return 2;
@@ -337,7 +352,12 @@ export async function runSatelliteCli(
         parsed.origin,
         parsed.code,
         parsed.proof,
-        root
+        root,
+        {
+          ...(parsed.name !== undefined && { hostName: parsed.name }),
+          photos: !rest.includes("--no-photos"),
+          screenWords: !rest.includes("--no-screen"),
+        }
       );
       if (
         code === 0 &&
@@ -363,14 +383,21 @@ export async function runSatelliteCli(
     case "status": {
       const cfg = readSatelliteConfig(root);
       const tok = readSatelliteToken(root);
+      const name = await detectFriendlyComputerName();
+      const missingPermissions = cfg
+        ? await detectSatelliteMissingPermissions(cfg.collectors)
+        : [];
       out(
         JSON.stringify(
           {
             collectors: cfg?.collectors ?? null,
-            name: hostname().replace(/\.local$/iu, ""),
+            hostName: cfg?.hostName ?? null,
+            missingPermissions,
+            name,
             origin: cfg?.origin ?? null,
             paired: tok !== undefined,
             paused: cfg?.paused === true,
+            photosTotal: cfg?.photosTotal ?? null,
             root,
             screenSpoolCount: readScreenSpool(root).length,
             syncedPhotosCount: readSyncedPhotoHashes(root).size,
@@ -389,7 +416,28 @@ export async function runSatelliteCli(
         err("Satellite is not paired yet.");
         return 1;
       }
-      writeSatelliteConfig({ ...cfg, paused: sub === "pause" }, root);
+      const paused = sub === "pause";
+      const nextPending = { ...cfg.pendingCollect, paused };
+      writeSatelliteConfig(
+        { ...cfg, paused, pendingCollect: nextPending },
+        root
+      );
+      const pushed = await pushSatelliteCollect({ paused }, { root }).catch(
+        () => "transient" as const
+      );
+      if (pushed === "ok") {
+        const after = readSatelliteConfig(root);
+        if (after) {
+          const { paused: _p, ...remaining } = after.pendingCollect ?? {};
+          const { pendingCollect: _pc, ...base } = after;
+          writeSatelliteConfig(
+            Object.keys(remaining).length > 0
+              ? { ...base, pendingCollect: remaining }
+              : base,
+            root
+          );
+        }
+      }
       await sendSatelliteHeartbeat("awake", { root }).catch(
         (error: unknown) => {
           log("run.error", {
@@ -398,7 +446,7 @@ export async function runSatelliteCli(
           });
         }
       );
-      out(sub === "pause" ? "Satellite paused." : "Satellite resumed.");
+      out(paused ? "Satellite paused." : "Satellite resumed.");
       return 0;
     }
     case "enable":
@@ -411,12 +459,36 @@ export async function runSatelliteCli(
       }
       const on = sub === "enable";
       if (target === "screen-words") {
+        const nextPending = { ...cfg.pendingCollect, screenWords: on };
         writeSatelliteConfig(
-          { ...cfg, collectors: { ...cfg.collectors, screenWords: on } },
+          {
+            ...cfg,
+            collectors: { ...cfg.collectors, screenWords: on },
+            pendingCollect: nextPending,
+            remoteScreenEnabled: on,
+          },
           root
         );
         if (!on) {
           purgeScreenSpool(root);
+        }
+        const pushed = await pushSatelliteCollect(
+          { screenWords: on },
+          { root }
+        ).catch(() => "transient" as const);
+        if (pushed === "ok") {
+          const after = readSatelliteConfig(root);
+          if (after) {
+            const { screenWords: _s, ...remaining } =
+              after.pendingCollect ?? {};
+            const { pendingCollect: _pc, ...base } = after;
+            writeSatelliteConfig(
+              Object.keys(remaining).length > 0
+                ? { ...base, pendingCollect: remaining }
+                : base,
+              root
+            );
+          }
         }
         await sendSatelliteHeartbeat("awake", { root }).catch(
           (error: unknown) => {
@@ -429,10 +501,32 @@ export async function runSatelliteCli(
         return 0;
       }
       if (target === "photos") {
+        const nextPending = { ...cfg.pendingCollect, photos: on };
         writeSatelliteConfig(
-          { ...cfg, collectors: { ...cfg.collectors, photos: on } },
+          {
+            ...cfg,
+            collectors: { ...cfg.collectors, photos: on },
+            pendingCollect: nextPending,
+          },
           root
         );
+        const pushed = await pushSatelliteCollect(
+          { photos: on },
+          { root }
+        ).catch(() => "transient" as const);
+        if (pushed === "ok") {
+          const after = readSatelliteConfig(root);
+          if (after) {
+            const { photos: _p, ...remaining } = after.pendingCollect ?? {};
+            const { pendingCollect: _pc, ...base } = after;
+            writeSatelliteConfig(
+              Object.keys(remaining).length > 0
+                ? { ...base, pendingCollect: remaining }
+                : base,
+              root
+            );
+          }
+        }
         await sendSatelliteHeartbeat("awake", { root }).catch(
           (error: unknown) => {
             log("run.error", {
