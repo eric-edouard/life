@@ -1,8 +1,17 @@
 import { describe, expect, test as it } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { exec } from "@life/server/src/core/proc";
 
-import { acquireSimulator, CleanupStack, expectedScreensFor } from "./capture";
+import { testWorkspace } from "../shared/test-workspace";
+import {
+  acquireSimulator,
+  CleanupStack,
+  expectedScreensFor,
+  OWNERSHIP_MARKER,
+  prepareOwnedOutputDir,
+} from "./capture";
 
 describe("capture failure-path cleanup", () => {
   it("runs cleanup handlers in LIFO order once even when one throws", async () => {
@@ -69,10 +78,17 @@ describe("capture failure-path cleanup", () => {
     expect(performance.now() - start).toBeLessThan(5000);
   });
 
-  it("cleans up a simulator acquired right as a signal starts draining", async () => {
+  it("waits for delayed in-flight simulator acquisition and its removal cleanup plus lock release before runAll resolves", async () => {
     const events: string[] = [];
     const cleanup = new CleanupStack();
+    let lockReleased = false;
+    cleanup.add("sim-lane-lock", () => {
+      lockReleased = true;
+      events.push("lock-released");
+    });
+
     let finishCreate!: (udid: string) => void;
+    let finishRemove!: () => void;
     const deps = {
       bootAsync: () => {
         events.push("boot-should-not-run");
@@ -91,10 +107,14 @@ describe("capture failure-path cleanup", () => {
         }),
       grantAllPrivacy: () => Promise.resolve(),
       overrideStatusBar: () => Promise.resolve(""),
-      removeDemoSimulator: (udid: string, ownsBoot: boolean) => {
-        events.push(`remove:${udid}:ownsBoot=${ownsBoot}`);
-        return Promise.resolve();
-      },
+      removeDemoSimulator: (udid: string, ownsBoot: boolean) =>
+        new Promise<void>((resolve) => {
+          events.push(`remove-start:${udid}:ownsBoot=${ownsBoot}`);
+          finishRemove = () => {
+            events.push(`remove-done:${udid}`);
+            resolve();
+          };
+        }),
       setAppearance: () => Promise.resolve(),
       showSoftwareKeyboard: () => Promise.resolve(""),
     };
@@ -106,16 +126,54 @@ describe("capture failure-path cleanup", () => {
       deps
     );
     await Bun.sleep(10);
-    const drain = cleanup.runAll();
+
+    let drainResolved = false;
+    const drain = cleanup.runAll().then((errs) => {
+      drainResolved = true;
+      return errs;
+    });
+    await Bun.sleep(20);
+    // runAll() MUST still be waiting for the in-flight createSimulator to settle.
+    expect(drainResolved).toBe(false);
+
     finishCreate("SIM-RACE");
     await expect(acquiring).rejects.toThrow("Aborted before booting");
-    await drain;
-    // Wait a tick for the late cleanup microtask if it ran after drain finished.
     await Bun.sleep(20);
+    // runAll() MUST still be waiting for removeDemoSimulator to finish.
+    expect(drainResolved).toBe(false);
+    expect(events).toContain("remove-start:SIM-RACE:ownsBoot=false");
+
+    finishRemove();
+    const errors = await drain;
+    expect(drainResolved).toBe(true);
+    expect(errors).toStrictEqual([]);
+    expect(lockReleased).toBe(true);
     expect(events).toStrictEqual([
-      "remove:SIM-RACE:ownsBoot=false",
+      "remove-start:SIM-RACE:ownsBoot=false",
+      "lock-released",
+      "remove-done:SIM-RACE",
       "cleanClones:visual-race",
     ]);
+  });
+
+  it("refuses to delete unrelated files under a non-empty --out without ownership marker, and clears owned runs", () => {
+    using dir = testWorkspace();
+    const unrelatedOut = join(dir.path, "user-folder");
+    mkdirSync(join(unrelatedOut, "shots/base"), { recursive: true });
+    const keepFile = join(unrelatedOut, "shots/base/important.txt");
+    writeFileSync(keepFile, "do not delete");
+
+    expect(() => prepareOwnedOutputDir(unrelatedOut)).toThrow(OWNERSHIP_MARKER);
+    expect(existsSync(keepFile)).toBe(true);
+    expect(readFileSync(keepFile, "utf8")).toBe("do not delete");
+
+    // A fresh or previously owned directory succeeds and clears stale shots on reuse.
+    const ownedOut = join(dir.path, "owned-run");
+    const first = prepareOwnedOutputDir(ownedOut);
+    writeFileSync(join(first.baseShots, "stale.png"), "old");
+    const second = prepareOwnedOutputDir(ownedOut);
+    expect(existsSync(join(second.baseShots, "stale.png"))).toBe(false);
+    expect(existsSync(join(ownedOut, OWNERSHIP_MARKER))).toBe(true);
   });
 
   it("deletes a newly created simulator without shutting down if boot fails", async () => {

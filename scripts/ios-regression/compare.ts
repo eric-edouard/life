@@ -6,12 +6,17 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs } from "../shared/script-cli";
 import { diffBuiltApps, formatAppDiff, inspectBuiltApp } from "./built-app";
-import { CleanupStack, captureTwoCommits, expectedScreensFor } from "./capture";
+import {
+  CleanupStack,
+  captureTwoCommits,
+  expectedScreensFor,
+  OWNERSHIP_MARKER,
+} from "./capture";
 import type { MaskRect } from "./pictures";
 import { diffPngs } from "./pictures";
 import type { ScreenComparison } from "./report";
@@ -115,6 +120,14 @@ export const comparePictureDirs = (
   channelTolerance = 0,
   expectedScreens?: readonly string[]
 ): ScreenComparison[] => {
+  const owned =
+    existsSync(join(diffsDir, OWNERSHIP_MARKER)) ||
+    existsSync(join(dirname(diffsDir), OWNERSHIP_MARKER));
+  if (existsSync(diffsDir) && !owned && readdirSync(diffsDir).length > 0) {
+    throw new Error(
+      `Refusing to clear non-empty diffs directory ${diffsDir} without ${OWNERSHIP_MARKER} marker.`
+    );
+  }
   rmSync(diffsDir, { force: true, recursive: true });
   mkdirSync(diffsDir, { recursive: true });
   const baseFiles = new Set(

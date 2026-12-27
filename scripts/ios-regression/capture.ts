@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -105,14 +106,49 @@ const duoMetaSchema = z.object({
   poses: z.array(z.string()),
 });
 
+export const OWNERSHIP_MARKER = ".ios-regression-owned";
+
+/**
+ * Verifies `--out` is either new/empty or already owned by this tool (`.ios-regression-owned`),
+ * refusing to delete anything under an arbitrary pre-existing directory.
+ */
+export const prepareOwnedOutputDir = (
+  outDir: string
+): { baseShots: string; diffsDir: string; headShots: string } => {
+  const marker = join(outDir, OWNERSHIP_MARKER);
+  if (
+    existsSync(outDir) &&
+    !existsSync(marker) &&
+    readdirSync(outDir).length > 0
+  ) {
+    throw new Error(
+      `Refusing to reuse non-empty output directory ${outDir} without ${OWNERSHIP_MARKER} marker; pass a fresh --out path.`
+    );
+  }
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(marker, "ios-regression\n");
+  const baseShots = join(outDir, "shots/base");
+  const headShots = join(outDir, "shots/head");
+  const diffsDir = join(outDir, "diffs");
+  rmSync(baseShots, { force: true, recursive: true });
+  rmSync(headShots, { force: true, recursive: true });
+  rmSync(diffsDir, { force: true, recursive: true });
+  mkdirSync(baseShots, { recursive: true });
+  mkdirSync(headShots, { recursive: true });
+  mkdirSync(diffsDir, { recursive: true });
+  return { baseShots, diffsDir, headShots };
+};
+
 /**
  * Race-safe LIFO cleanup stack:
  * - Aborts `signal` immediately when `runAll()` begins so active child processes terminate.
- * - Any `add()` arriving after draining starts (from an in-flight acquisition) runs immediately instead of being dropped.
+ * - Awaits all `track()`ed in-flight acquisitions before draining so late-registered cleanups always finish before exit.
+ * - Any `add()` arriving after draining starts runs immediately and is awaited before `runAll()` resolves.
  */
 export class CleanupStack {
   private readonly controller = new AbortController();
   private readonly entries: CleanupEntry[] = [];
+  private readonly inFlight = new Set<Promise<void>>();
   private readonly lateCleanups: Promise<void>[] = [];
   private readonly lateErrors: string[] = [];
   private draining = false;
@@ -124,6 +160,20 @@ export class CleanupStack {
 
   public get isDraining(): boolean {
     return this.draining;
+  }
+
+  /** Tracks an in-flight acquisition+registration block so `runAll()` waits for it to settle and its cleanup to finish. */
+  public track<T>(work: () => Promise<T>): Promise<T> {
+    const promise = work();
+    const settled = promise.then(
+      () => undefined,
+      () => undefined
+    );
+    this.inFlight.add(settled);
+    void settled.finally(() => {
+      this.inFlight.delete(settled);
+    });
+    return promise;
   }
 
   public add(label: string, fn: () => Promise<void> | void): void {
@@ -150,6 +200,10 @@ export class CleanupStack {
 
   private async drain(): Promise<string[]> {
     const errors: string[] = [];
+    // Wait for any in-flight simulator/worktree acquisitions to settle and register their cleanup handlers.
+    while (this.inFlight.size > 0) {
+      await Promise.all([...this.inFlight]);
+    }
     while (this.entries.length > 0) {
       const entry = this.entries.pop();
       if (!entry) {
@@ -231,18 +285,23 @@ export const prepareCheckout = async (
       timeout: GIT_TIMEOUT_MS,
     })
   ).trim();
-  await runOk(["git", "worktree", "add", "--detach", worktreeDir, rev], {
-    cwd: repoRoot,
-    signal: cleanup.signal,
-    timeout: GIT_TIMEOUT_MS,
-  });
-  cleanup.add(`worktree ${rev}`, async () => {
-    await exec(["git", "worktree", "remove", "--force", worktreeDir], {
+  await cleanup.track(async () => {
+    await runOk(["git", "worktree", "add", "--detach", worktreeDir, rev], {
       cwd: repoRoot,
+      signal: cleanup.signal,
       timeout: GIT_TIMEOUT_MS,
     });
-    rmSync(worktreeDir, { force: true, recursive: true });
+    cleanup.add(`worktree ${rev}`, async () => {
+      await exec(["git", "worktree", "remove", "--force", worktreeDir], {
+        cwd: repoRoot,
+        timeout: GIT_TIMEOUT_MS,
+      });
+      rmSync(worktreeDir, { force: true, recursive: true });
+    });
   });
+  if (cleanup.isDraining) {
+    throw new Error(`Aborted after creating worktree for ${rev}`);
+  }
 
   // If the older commit predates VisualBaselineTests.swift, copy only that test file (never app code).
   const targetTest = join(worktreeDir, VISUAL_TEST_REL);
@@ -441,14 +500,17 @@ export const acquireSimulator = async (
   }
 ): Promise<string> => {
   await deps.checkSimulatorCapacity();
-  const udid = await deps.createSimulator(name, deviceType);
   let ownsBoot = false;
-  cleanup.add(`simulator ${name}`, async () => {
-    if (ownsBoot) {
-      await deps.clearStatusBar(udid).catch(() => undefined);
-    }
-    await deps.removeDemoSimulator(udid, ownsBoot);
-    await deps.cleanTestingClones(name).catch(() => undefined);
+  const udid = await cleanup.track(async () => {
+    const created = await deps.createSimulator(name, deviceType);
+    cleanup.add(`simulator ${name}`, async () => {
+      if (ownsBoot) {
+        await deps.clearStatusBar(created).catch(() => undefined);
+      }
+      await deps.removeDemoSimulator(created, ownsBoot);
+      await deps.cleanTestingClones(name).catch(() => undefined);
+    });
+    return created;
   });
   if (cleanup.isDraining) {
     throw new Error(`Aborted before booting ${name}`);
@@ -484,13 +546,7 @@ export const captureTwoCommits = async (
     rmSync(workRoot, { force: true, recursive: true });
   });
 
-  const baseShots = join(options.outDir, "shots/base");
-  const headShots = join(options.outDir, "shots/head");
-  // Clear prior shots so reusing --out can never mix stale PNGs into this run.
-  rmSync(baseShots, { force: true, recursive: true });
-  rmSync(headShots, { force: true, recursive: true });
-  mkdirSync(baseShots, { recursive: true });
-  mkdirSync(headShots, { recursive: true });
+  const { baseShots, headShots } = prepareOwnedOutputDir(options.outDir);
 
   const baseCheckout = await prepareCheckout(
     options.baseRev,

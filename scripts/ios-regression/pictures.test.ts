@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { testWorkspace } from "../shared/test-workspace";
+import { OWNERSHIP_MARKER } from "./capture";
 import { comparePictureDirs } from "./compare";
 import { decodePng, diffPngs, encodePng } from "./pictures";
 
@@ -108,6 +109,7 @@ describe("pictures PNG diff", () => {
     mkdirSync(baseDir, { recursive: true });
     mkdirSync(headDir, { recursive: true });
     mkdirSync(diffsDir, { recursive: true });
+    writeFileSync(join(dir.path, OWNERSHIP_MARKER), "ios-regression\n");
     writeFileSync(join(diffsDir, "stale.png"), solidPng(2, 2, [0, 0, 0, 255]));
     const a = solidPng(4, 4, [10, 10, 10, 255]);
     const b = solidPng(4, 4, [10, 10, 11, 255]);
