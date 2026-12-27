@@ -4,8 +4,8 @@ import XCTest
 /// finds the search as it was. Made-up people and words only.
 @MainActor internal final class SR1SearchTests: FlowTest {
     private var searchField: XCUIElement { app.textFields["Search your life"].firstMatch }
-    /// The system's Back, named after the tab it goes back to.
-    private var backToSearch: XCUIElement { app.navigationBars.buttons["Search"].firstMatch }
+    /// The system's Back: named after the tab it goes back to, or "Back" in the Duo's rail.
+    private var backToSearch: XCUIElement { app.buttons["BackButton"].firstMatch }
     private var tab: XCUIElement { app.buttons.matching(identifier: AID.searchTab).firstMatch }
 
     private func openSearch(typing words: String? = nil) {

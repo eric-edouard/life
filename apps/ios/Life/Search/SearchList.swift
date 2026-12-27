@@ -82,6 +82,7 @@ struct SearchList: View {
                             of: item.kind, personRef: item.opens.personRef, who: item.title, party, size: Self.smallMark
                         )
                         .frame(width: Self.mark)
+                        .accessibilityHidden(true)
                         Text(item.title).font(.titleLight).foregroundStyle(Palette.fg).lineLimit(1).layoutPriority(1)
                         Text(item.opens.personRef.flatMap { party[$0]?.line } ?? item.kind.one)
                             .font(.body15).foregroundStyle(Palette.muted).lineLimit(1)
@@ -120,8 +121,7 @@ struct SearchList: View {
                     }
                 }
                 ForEach(one == nil ? section.rows : section.finds[...]) { find in
-                    // What arrives fades in; what he put away goes at once, never ghosting over what takes its place.
-                    row(find, party).transition(.asymmetric(insertion: Motion.fade, removal: .identity))
+                    row(find, party).transition(Self.arrival)
                 }
             }
             foot
@@ -141,7 +141,9 @@ struct SearchList: View {
             life.noteSearch(words, opening: find)
             open(find.opens, title: find.title, at: find.at, zoom: source)
         } leading: {
+            // The row already says who.
             mark(of: find.kind, personRef: find.personRef, who: find.who, party, size: Self.mark)
+                .accessibilityHidden(true)
         }
     }
 
@@ -195,7 +197,7 @@ struct SearchList: View {
         } else if board.finds.isEmpty {
             if !board.isSettled {
                 Spinner(size: .regular).foregroundStyle(Palette.muted).accessibilityLabel("Searching")
-                    .transition(Motion.fade)
+                    .transition(Self.arrival)
             } else if board.isWhole {
                 nothing("Nothing found", "Not in your mail, notes, photos or recordings.")
             } else if board.isPhoneOnly {
@@ -224,7 +226,9 @@ struct SearchList: View {
         .multilineTextAlignment(.center)
         .padding(.horizontal, Metrics.gutter)
         .accessibilityElement(children: .combine)
-        .transition(Motion.fade)
+        // A row may be arriving under it: it never takes that row's tap.
+        .allowsHitTesting(false)
+        .transition(Self.arrival)
     }
 
     private var tryAgain: some View { Button("Try again", action: retry).buttonStyle(.pill(.quiet)) }
@@ -278,6 +282,8 @@ struct SearchList: View {
 
     // MARK: Parts
 
+    /// What arrives fades in; what gives way goes at once, never ghosting over what takes its place.
+    private static let arrival = AnyTransition.asymmetric(insertion: Motion.fade, removal: .identity)
     private static let mark = Metrics.tapTarget
     private static let smallMark = Metrics.Search.smallMark
 
@@ -340,6 +346,7 @@ private struct SearchChips: View {
     let kinds: [SearchKind]
     let kept: SearchKind?
     let keep: (SearchKind?) -> Void
+    @Environment(\.systemRailEdge) private var sideBar
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -352,7 +359,8 @@ private struct SearchChips: View {
         }
         .contentMargins(.horizontal, Metrics.Spacing.l, for: .scrollContent)
         .scrollIndicators(.hidden)
-        .scrollClipDisabled()
+        // Their glass spills past the row, but never under the Duo's rail.
+        .scrollClipDisabled(sideBar == nil)
         .padding(.horizontal, -Metrics.Spacing.l)
     }
 
