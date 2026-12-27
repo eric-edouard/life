@@ -12,13 +12,13 @@ struct ChatPageBar: ViewModifier {
     @Environment(\.dismiss) private var dismiss
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
-    @Environment(\.windowSizeClass) private var windowSizeClass
+    @Environment(\.phoneLayout) private var phoneLayout
     @Environment(\.nativeTopBarCenterY) private var nativeTopBarCenterY
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
 
     /// Unfolded Duo portrait: no vertical rail, regular width. The system's `UINavigationBar` centers its buttons
     /// vertically with the top-right status pill inside `window.safeAreaInsets.top`; match that exact `midY`.
-    private var isDuoPortrait: Bool { !hasTrailingSideBar && windowSizeClass == .regular }
+    private var isDuoPortrait: Bool { phoneLayout == .openUpright }
 
     private var windowTopInset: CGFloat {
         UIApplication.shared.connectedScenes
