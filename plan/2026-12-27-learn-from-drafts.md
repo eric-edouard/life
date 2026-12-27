@@ -39,18 +39,24 @@ Reshaped after the plan review of a2b76fdf33, whose findings are folded in below
    serves new and recent. The old state file no longer parses, so the first night starts fresh, seven days back, once.
 6. **The main session is told its learned suggestions once**, then only what changed, like its reminders and questions.
 
+7. **A reply only the owner can answer is asked, not guessed.** The background agents' brief (v27) puts it on a card with the
+   two or three likeliest answers and no draft, then drafts from the pick or the owner's own words. A reply that is true whatever
+   the open detail is stays a draft, and what can be looked up is looked up. Cards and answers already work this way, so
+   only the brief changes. The owner approved it on 27 Dec 2026.
+
 No stored record changes shape beyond the higher limit (no such record exists on any instance yet). Nothing new leaves the
 computer: the same provider already reads these chats. A skill stays a suggestion that grants nothing.
 
 ## Not here
 
-- Drafts that guess a decision only the owner can make, and drafts gone stale: found in the same read, another change.
+- Drafts gone stale: found in the same read, another change.
 
 ## Checks
 
 - Collector and writer tests, one per rule above.
 - Live prompt cases on made-up people, on the production model: 7 of 7 (the four existing ones, a change that recurs becomes a
   skill, an unrelated message does not, corrected facts do not).
+- The brief's cases, three new: asks what only the owner knows, drafts what it can read, drafts despite a small doubt.
 - One run on a throwaway copy of the owner's real feedback, deleted after: two lessons, both about two recurring chats
   and matching what the pairs show, where the old step had learned none in three nights. Under a cent.
 - The first real night after release.
@@ -59,5 +65,6 @@ computer: the same provider already reads these chats. A skill stays a suggestio
 
 - [x] Plan reviewed · L01
 - [x] Feedback, window and prompt v2 · L02
-- [ ] Landed with real-data proof · L03
+- [x] Landed with real-data proof · L03 (#6170)
+- [ ] A reply only the owner can answer is asked, not guessed · L05
 - [ ] First live night checked · L04

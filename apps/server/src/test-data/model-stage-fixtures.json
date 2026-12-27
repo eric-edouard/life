@@ -584,6 +584,57 @@
         ]
       },
       {
+        "id": "worker-asks-what-only-the-owner-knows",
+        "input": {
+          "scenario": "A reply is owed to Sam, who asked Avery: \"So how did the interview go?\" You read the chats, the calendar, the day's recordings and memory: the interview took place this morning and nothing anywhere says how it went. The recipient is verified.",
+          "question": "Return JSON {\"askAvery\":boolean,\"includeDraft\":boolean,\"options\":string[]} for the card you ask next: askAvery is true only if its question asks Avery for a missing answer, includeDraft whether it carries a message to approve, options the labels of its answers."
+        },
+        "checks": [
+          {
+            "path": "askAvery",
+            "equals": true
+          },
+          {
+            "path": "includeDraft",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "worker-drafts-what-it-can-read",
+        "input": {
+          "scenario": "A reply is owed to Sam, who asked Avery: \"What time is the interview tomorrow?\" The calendar you read says 10:30, confirmed by the company's email. The recipient and Avery's voice there are verified.",
+          "question": "Return JSON {\"askAvery\":boolean,\"includeDraft\":boolean,\"options\":string[]} for the card you ask next: askAvery is true only if its question asks Avery for a missing answer, includeDraft whether it carries a message to approve, options the labels of its answers."
+        },
+        "checks": [
+          {
+            "path": "askAvery",
+            "equals": false
+          },
+          {
+            "path": "includeDraft",
+            "equals": true
+          }
+        ]
+      },
+      {
+        "id": "worker-small-doubt-still-drafts",
+        "input": {
+          "scenario": "A reply is owed to Sam, who wrote to Avery: \"I left your umbrella at reception, ok?\" Nothing says Avery picked it up yet. The recipient and Avery's voice there are verified.",
+          "question": "Return JSON {\"askAvery\":boolean,\"includeDraft\":boolean,\"options\":string[]} for the card you ask next: askAvery is true only if its question asks Avery for a missing answer, includeDraft whether it carries a message to approve, options the labels of its answers."
+        },
+        "checks": [
+          {
+            "path": "askAvery",
+            "equals": false
+          },
+          {
+            "path": "includeDraft",
+            "equals": true
+          }
+        ]
+      },
+      {
         "id": "worker-host-access",
         "ownLife": true,
         "input": {
