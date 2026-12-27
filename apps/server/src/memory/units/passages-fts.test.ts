@@ -123,3 +123,33 @@ test("passage_search FTS5 trigram index stays consistent across replacements, ma
     rmSync(CORRECTIONS, { force: true });
   }
 });
+
+test("a store an older recipe wrote is searched in every script and by title after the next write", () => {
+  const path = pathOf();
+  const day = "2020-06-14";
+  const note: SourceEvent = {
+    at: `${day}T10:00:00Z`,
+    chat: "n",
+    chatName: "Garden",
+    fromMe: true,
+    id: "n1",
+    sender: "me",
+    source: "notes",
+    text: "Αθήνα lantern",
+  };
+  const read = { notes: readerOf([note]) };
+  writePassages([note], { from: day, to: day }, [], read, path);
+  const db = new Database(path);
+  db.run("update passages set normalized = 'lantern'");
+  db.run("pragma user_version = 0");
+  db.close();
+  const heldFor = (words: string) =>
+    readPassageCandidates(words, {}, false, path).held;
+  expect(heldFor("garden")).toEqual([]);
+  // Another day's write leaves the note's own row alone.
+  const later = "2020-08-01";
+  writePassages([], { from: later, to: later }, [], { notes: () => [] }, path);
+  for (const words of ["garden lantern", "ΑΘΗΝΑ", "lant"]) {
+    expect(heldFor(words)).toEqual(["notes|n1"]);
+  }
+});

@@ -4,7 +4,7 @@ const NON_ALNUM = /[^a-z0-9]+/g;
 
 /**
  * Lower case, no accents, Latin letters and digits only: the recipe of stored text and ids (observation ids, entry ids,
- * slugs, the passages column, topic tags), never to change. Names are compared with `nameKey`.
+ * slugs, topic tags), never to change. Names are compared with `nameKey`.
  */
 export const normalize = (s: string) =>
   withoutMarks(s).toLowerCase().replace(NON_ALNUM, " ").trim();
@@ -15,7 +15,8 @@ const NOT_NAME = /[^\p{L}\p{N}\p{M}]+/gu;
 
 /**
  * How a person's or a project's name is compared, computed fresh on both sides: lower case, Latin accents removed,
- * letters, digits and marks of every script kept. Never stored, never an id: ids and stored text use `normalize`.
+ * letters, digits and marks of every script kept. Never an id, and stored only in the passages' search column, which is rebuilt when
+ * this changes (`SEARCH_TEXT_VERSION`): ids and other stored text use `normalize`.
  */
 export const nameKey = (s: string) =>
   s

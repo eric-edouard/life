@@ -13,7 +13,7 @@ import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { deletedEventsOf, isGone } from "../corrections/deletions";
 import { hiddenSourcesNow } from "../corrections/hidden-sources";
-import { normalize } from "../identity/unit-names";
+import { nameKey } from "../identity/unit-names";
 import { parseRef, parseThreadEntryRef } from "../refs/refs";
 import { CORRECTIONS, PASSAGES } from "../store/memory-paths";
 import { dayRanges } from "../time/zone-store";
@@ -414,7 +414,7 @@ function filteredPassageCandidates(
         return true;
       }
       const left = stale.changedTexts.get(row.id);
-      return left !== undefined && holdsWords(left);
+      return left !== undefined && holdsWords(nameKey(left));
     });
   const heldUnits = new Set<string>();
   const held: string[] = [];
@@ -435,7 +435,7 @@ function filteredPassageCandidates(
 
 /** FTS5 trigram query for substring terms of length >= 3; null when none qualify. */
 const passageFtsQueryOf = (terms: readonly string[]): string | null => {
-  const indexed = terms.filter((t) => t.length >= 3);
+  const indexed = terms.filter((t) => [...t].length >= 3);
   if (indexed.length === 0) {
     return null;
   }
@@ -449,45 +449,30 @@ const hasPassageFts = (db: Database): boolean =>
     )
     .get()?.n === 1;
 
-const WORD_PART = /[\p{L}\p{M}\p{N}]/u;
-const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+const queryWordsOf = (words: string) =>
+  nameKey(words).split(" ").filter(Boolean);
 
-/** The words `normalized` can hold (Latin letters and digits), and every run of letters it drops (another script's), looked for in the text as written. */
-const queryWordsOf = (words: string) => ({
-  asWritten: Array.from(words.normalize("NFC"), (c) =>
-    WORD_PART.test(c) && normalize(c) === "" ? c : " "
-  )
-    .join("")
-    .split(" ")
-    .filter((w) => LETTER_OR_DIGIT.test(w)),
-  terms: normalize(words).split(" ").filter(Boolean),
-});
+/**
+ * What a passage is found by, stored as `normalized`: its words in every script, case and accents aside. A mail or a
+ * note is found by its title too, which a note's later versions (their changed lines alone) don't repeat; a chat's name
+ * is no word of its messages.
+ */
+export const searchTextOf = (
+  source: string,
+  title: string | undefined,
+  text: string
+) =>
+  nameKey(
+    title === undefined || kindOf(source) === "chat" || text.startsWith(title)
+      ? text
+      : `${title}\n${text}`
+  );
 
-/** `w` as GLOB patterns, each letter in either case, for a text stored composed or decomposed: SQLite folds the case of ASCII alone. */
-const globsOf = (w: string): string[] => [
-  ...new Set(
-    [w.normalize("NFC"), w.normalize("NFD")].map(
-      (form) =>
-        `*${Array.from(form, (c) => {
-          const cased = [c, c.toLowerCase(), c.toUpperCase()];
-          return `[${[...new Set(cased)].filter((x) => [...x].length === 1).join("")}]`;
-        }).join("")}*`
-    )
-  ),
-];
-
-/** Whether a text holds every one of `words`, as the passages' SQL looks for them; no word to look for holds nowhere. */
+/** Whether a passage's search text holds every one of `words`; no word to look for is held nowhere. */
 const holdsEvery = (words: string) => {
-  const { asWritten, terms } = queryWordsOf(words);
-  return (text: string) => {
-    const normalized = normalize(text);
-    const lower = text.normalize("NFC").toLowerCase();
-    return (
-      terms.length + asWritten.length > 0 &&
-      terms.every((t) => normalized.includes(t)) &&
-      asWritten.every((w) => lower.includes(w.toLowerCase()))
-    );
-  };
+  const terms = queryWordsOf(words);
+  return (searchText: string) =>
+    terms.length > 0 && terms.every((t) => searchText.includes(t));
 };
 
 /** Candidate ids/hashes only: texts and source events are loaded only after ranking. */
@@ -508,12 +493,11 @@ export function readPassageCandidates(
   }
   const db = openReadOnly(path);
   const f = readPassageFilter(range, mail, hiddenSourcesNow(), only);
-  const { asWritten: otherScripts, terms } = queryWordsOf(words);
-  const asWritten = otherScripts.map(globsOf);
+  const terms = queryWordsOf(words);
   const ftsQuery =
     terms.length > 0 && hasPassageFts(db) ? passageFtsQueryOf(terms) : null;
   const shortTerms =
-    ftsQuery !== null ? terms.filter((t) => t.length < 3) : terms;
+    ftsQuery !== null ? terms.filter((t) => [...t].length < 3) : terms;
   const textChecks = [
     ...(ftsQuery !== null
       ? [
@@ -521,16 +505,12 @@ export function readPassageCandidates(
         ]
       : []),
     ...shortTerms.map(() => "instr(normalized, ?) > 0"),
-    ...asWritten.map(
-      (globs) => `(${globs.map(() => "text glob ?").join(" or ")})`
-    ),
   ];
   const where = `${f.sql} and ${textChecks.length > 0 ? textChecks.join(" and ") : "0"}`;
   const args = [
     ...f.args,
     ...(ftsQuery !== null ? [ftsQuery] : []),
     ...shortTerms,
-    ...asWritten.flat(),
   ];
   const d = deletionsNow();
   try {
@@ -625,6 +605,13 @@ export function boundedPassagesOf(
   const holdsWords = holdsEvery(words);
   return rows.filter(
     (p) =>
-      nearSet.has(p.id) || holdsWords(p.events.map((e) => e.text).join("\n"))
+      nearSet.has(p.id) ||
+      holdsWords(
+        searchTextOf(
+          p.source,
+          p.events[0]?.chatName,
+          p.events.map((e) => e.text).join("\n")
+        )
+      )
   );
 }

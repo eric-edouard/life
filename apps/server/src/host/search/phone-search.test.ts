@@ -220,7 +220,7 @@ describe("searchPhone", () => {
               id: "matter_aaaaaaaaaaa1",
               isClosed: true,
               kind: "matter",
-              text: "Pay the harbour deposit",
+              snippet: "Pay the harbour deposit",
               title: "Harbour deposit",
             },
           ]),
@@ -244,7 +244,7 @@ describe("searchPhone", () => {
       id: "msg:mail|m1",
       kind: "mail" as const,
       personRef: "person:sam",
-      text: "Please sign and send back the whole of it today. The lease ends on Friday.",
+      snippet: "…whole of it today. The lease ends on Friday.",
       title: "The flat",
       who: "Sam Ode",
     };
@@ -265,7 +265,6 @@ describe("searchPhone", () => {
           id: mail.id,
           kind: "mail",
           personRef: "person:sam",
-          // From where a word starts with his: never the "lease" inside "Please".
           snippet: "…whole of it today. The lease ends on Friday.",
           title: "The flat",
           who: "Sam Ode",

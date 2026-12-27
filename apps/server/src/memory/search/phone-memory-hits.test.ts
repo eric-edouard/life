@@ -24,6 +24,7 @@ import {
   readHiddenSubjectsNow,
 } from "../reads/hidden-visibility";
 import { CORRECTIONS, PASSAGES, VECTORS } from "../store/memory-paths";
+import { readPassageCandidates } from "../units/passages";
 import type { PhoneMemoryVisibility } from "./phone-memory-hits";
 import { readPhoneMemoryHits, readPhoneNameHits } from "./phone-memory-hits";
 import { embedNew } from "./vectors";
@@ -173,7 +174,7 @@ test("a mail, a note and a photo each come as what they are, with who and the wo
     id: "msg:mail|m1",
     kind: "mail",
     personRef: "person:sam",
-    text: "Sign the lantern lease by Friday",
+    snippet: "Sign the lantern lease by Friday",
     title: "The lease",
     who: "Sam Ode",
   });
@@ -182,7 +183,7 @@ test("a mail, a note and a photo each come as what they are, with who and the wo
     who: "To Maya Lind",
   });
   expect(hits.find((h) => h.kind === "note")).toMatchObject({
-    text: "Hang the lantern by the gate",
+    snippet: "Hang the lantern by the gate",
     title: "Garden",
   });
   expect(hits.find((h) => h.kind === "photo")?.title).toBe(
@@ -222,14 +223,54 @@ test("words match from their start: lease never finds please; Thai and Chinese m
   expect(idsOf(await find("北京,"))).toEqual(["msg:mail|m2"]);
 });
 
-test("another alphabet is found whatever its case", async () => {
+test("a note's later version, its changed lines alone, is found by the title it doesn't repeat; a chat's name finds none of its messages", async () => {
+  write([
+    note("n1", { text: "Garden\nWater the roses" }),
+    note("n2", { at: `${DAY}T12:00:00.000Z`, text: "Buy a lantern" }),
+  ]);
+  expect(await find("garden lantern")).toMatchObject([
+    { id: "msg:notes|n2", snippet: "Buy a lantern", title: "Garden" },
+  ]);
+  write([event("c1", { chatName: "Garden", source: "line", text: "Hello" })]);
+  expect(readPassageCandidates("garden", {}).held).not.toContain("line|c1");
+});
+
+test("a long mail leaves as a row's words, from where his stand, never one inside another, accents aside", async () => {
+  const filler = "Please sign and send back the whole of it today. ".repeat(
+    4000
+  );
+  write([
+    event("m1", {
+      chatName: "The flat",
+      text: `The flat\n${filler}The lease for the Château ends on Friday.`,
+    }),
+  ]);
+  const [lease] = await find("lease");
+  expect(lease?.snippet).toBe(
+    "…whole of it today. The lease for the Château ends on Friday."
+  );
+  const [castle] = await find("chateau");
+  expect(castle?.snippet).toBe("…The lease for the Château ends on Friday.");
+});
+
+test("another alphabet is found whatever its case or accents", async () => {
   write([
     event("m1", {
       chatName: "Trip",
-      text: `Trip\nМосква в мае, СберБанк, ${"Київ".normalize("NFD")}`,
+      text: `Trip\nМосква в мае, СберБанк, ${"Київ Αθήνα".normalize("NFD")}, Θεσσαλονίκη`,
     }),
   ]);
-  for (const words of ["москва", "МОСКВА", "trip-москва", "сбербанк", "київ"]) {
+  for (const words of [
+    "москва",
+    "МОСКВА",
+    "trip-москва",
+    "сбербанк",
+    "київ",
+    "ΑΘΗΝΑ",
+    "αθηνα",
+    "Αθήνα",
+    "ΘΕΣΣΑΛΟΝΙΚΗ",
+  ]) {
     expect(idsOf(await find(words))).toEqual(["msg:mail|m1"]);
   }
 });
@@ -310,7 +351,7 @@ test("a source hidden from memory, a deleted message and cut words are never fou
   expect(idsOf(await find("lantern"))).toEqual(["msg:notes|n1"]);
   const [left] = await find("lease");
   expect(left?.id).toBe("msg:mail|m2");
-  expect(left?.text).not.toContain("lantern");
+  expect(left?.snippet).not.toContain("lantern");
 });
 
 test("cut words are in no part of a hit: not a mail's subject, not a photo's description", async () => {

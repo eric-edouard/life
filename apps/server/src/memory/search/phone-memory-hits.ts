@@ -13,6 +13,7 @@ import { readPassageCandidates, readPassages } from "../units/passages";
 import { enabledSources, kindOf } from "../units/sources";
 import { unitTitle } from "../units/units";
 import { namedSenderOf } from "./chat-hits";
+import { clipFlat, excerptOf } from "./excerpt";
 import { startsWords } from "./text-match";
 import { embedderNow, embedQuery, readNearestGroups } from "./vectors";
 
@@ -29,7 +30,8 @@ export interface PhoneMemoryHit {
   kind: PhoneMemoryKind;
   /** Who a mail is from, or to when he wrote it, when Life knows them. */
   personRef?: string;
-  text: string;
+  /** What a row shows: the whole text never leaves the worker that read it. */
+  snippet: string;
   title: string;
   who?: string;
 }
@@ -39,7 +41,7 @@ export interface PhoneNameHit {
   id: string;
   isClosed?: true;
   kind: "matter" | "project";
-  text: string;
+  snippet: string;
   title: string;
 }
 
@@ -49,6 +51,9 @@ export type PhoneMemoryVisibility = Pick<
 >;
 
 type Names = Pick<People, "names" | "resolve">;
+
+const SNIPPET_MAX = 160;
+const TITLE_MAX = 80;
 
 /** How many of a ranking are read at a time, until enough of them show. */
 const READ_AT_A_TIME = 40;
@@ -138,23 +143,30 @@ function partyOf(e: SourceEvent, people: Names) {
 function hitOf(
   kind: PhoneMemoryKind,
   e: SourceEvent,
-  people: Names
+  people: Names,
+  words: string
 ): PhoneMemoryHit {
   const at = { at: e.at, id: messageRefOf(e.source, e.id), kind };
   if (kind === "photo") {
     const { caption, description, place } = e.photo ?? {};
     return {
       ...at,
-      text: redact(e.text),
-      title: redact(
-        caption ?? description ?? place ?? (e.photo?.video ? "Video" : "Photo")
+      snippet: excerptOf(redact(e.text), words, SNIPPET_MAX),
+      title: clipFlat(
+        redact(
+          caption ??
+            description ??
+            place ??
+            (e.photo?.video ? "Video" : "Photo")
+        ),
+        TITLE_MAX
       ),
     };
   }
   return {
     ...at,
-    text: redact(bodyOf(e)),
-    title: redact(unitTitle(e)),
+    snippet: excerptOf(redact(bodyOf(e)), words, SNIPPET_MAX),
+    title: clipFlat(redact(unitTitle(e)), TITLE_MAX),
     ...(kind === "mail" ? partyOf(e, people) : {}),
   };
 }
@@ -252,7 +264,7 @@ export async function readPhoneMemoryHits(
         (e, shownAs) =>
           !isMessageHidden(e, visibility, people) &&
           (byMeaning || holds(`${shownAs.chatName ?? ""} ${shownAs.text}`))
-      ).map((e) => hitOf(kind, e, people))
+      ).map((e) => hitOf(kind, e, people, words))
     ),
   };
 }
@@ -293,8 +305,12 @@ export async function readPhoneNameHits(
       id: m.id,
       ...(m.status === "closed" ? { isClosed: true as const } : {}),
       kind: "matter" as const,
-      text: redact(m.title === undefined ? "" : m.goal),
-      title: redact(m.title ?? m.goal),
+      snippet: excerptOf(
+        redact(m.title === undefined ? "" : m.goal),
+        words,
+        SNIPPET_MAX
+      ),
+      title: clipFlat(redact(m.title ?? m.goal), TITLE_MAX),
     }));
   const projects = people.truth.projects
     .filter((p) => holds(p.name))
@@ -303,8 +319,8 @@ export async function readPhoneNameHits(
       at: "",
       id: `project:${p.id}`,
       kind: "project" as const,
-      text: "",
-      title: p.name,
+      snippet: "",
+      title: clipFlat(p.name, TITLE_MAX),
     }));
   return [...matters, ...projects];
 }
