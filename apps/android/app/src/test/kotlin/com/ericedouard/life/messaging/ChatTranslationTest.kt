@@ -213,7 +213,7 @@ class ChatTranslationTest {
         )
         assertEquals("Hello", store[target].text)
 
-        // Valid reach + seenUpTo consumes slot and sends exact reviewed translation.
+        // Valid reach consumes slot and sends exact reviewed translation, with no message seen too: his own words always send.
         val sent = consumeReviewedTranslatedSend(
             store = store,
             pageTarget = target,
@@ -223,7 +223,7 @@ class ChatTranslationTest {
             isLifeOutOfReach = false,
             sendsFromHere = true,
             networks = waOk,
-            newest = MessageRef("whatsapp", "1"),
+            newest = null,
         )
         assertNotNull(sent)
         assertEquals("สวัสดี", sent?.draft?.text)
