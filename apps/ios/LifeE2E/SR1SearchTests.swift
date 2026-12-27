@@ -59,8 +59,11 @@ import XCTest
         appears(text("Before the lease ends"), "the fourth mail, past the three rows")
         shot("mail alone")
         let all = app.buttons["All"].firstMatch
-        for _ in 0..<4 where !all.isHittable {
-            ["Projects", "Mail", "Notes"].map { app.buttons[$0].firstMatch }.first(where: \.isHittable)?.swipeRight()
+        // Asking whether a chip past the edge can be tapped fails the flow: where it stands says it.
+        let chips = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+        for _ in 0..<4 where all.frame.minX < 0 {
+            let from = chips.withOffset(CGVector(dx: mail.frame.midX, dy: mail.frame.midY))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 220, dy: 0)))
         }
         all.tap()
         text("Renew the flat’s lease").tap()
