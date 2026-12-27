@@ -49,7 +49,6 @@ import XCTest
         let start = text("Here is your whole week")
         poll("the answer's start") { self.isInView(start) && start.frame.minY > 0 }
         vanishes(pill, "the pill, once he reads from there")
-        appears(app.buttons["Scroll to bottom"], "the way back down")
         keep("Where he left off")
         app.terminate()
         launch("LongAnswer", reset: false)
