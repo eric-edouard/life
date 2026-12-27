@@ -1,0 +1,43 @@
+{
+  "base": "e2e/thread_draft.json",
+  "earlier": null,
+  "version": "thread-draft-2",
+  "items": [
+    {
+      "at": "2026-11-18T09:59:00.000Z",
+      "requestForOwner": {
+        "answer": {
+          "at": "2026-11-18T10:00:00.000Z",
+          "note": null,
+          "options": ["send"]
+        },
+        "ask": null,
+        "options": [
+          {
+            "id": "send",
+            "label": "Send to Lena"
+          },
+          {
+            "id": "discard",
+            "label": "Don’t send"
+          }
+        ],
+        "question": "Send Lena the message?",
+        "rate": {
+          "mark": null
+        },
+        "sent": {
+          "at": "2026-11-18T10:00:00.000Z"
+        },
+        "title": "Reply to Lena about Sunday",
+        "undo": null,
+        "withdrawn": null
+      },
+      "isOpen": false,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000001",
+      "state": "settled"
+    }
+  ]
+}

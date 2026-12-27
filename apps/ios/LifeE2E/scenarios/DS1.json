@@ -1,0 +1,35 @@
+{
+  "name": "A long draft sent from the thread holds still while it goes, then its card gives way to one settled row",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/thread_draft.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/thread_draft_sent.json"
+      }
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000001",
+      "options": [
+        "send"
+      ],
+      "progress": [
+        "Checking the chat",
+        "Sending"
+      ],
+      "pace": 2,
+      "then": "wire/life/answer_request_for_owner_sent.json"
+    }
+  ],
+  "items": [
+    "dec_000000000001"
+  ]
+}

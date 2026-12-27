@@ -153,8 +153,11 @@ struct CardList: View {
         case .ask(let ref):
             // A matter page's rows include its own checks, which the thread's read never lists.
             if let ask = ask(for: ref) {
-                askRowView(ask, volume: volumeByRef[ask.ref], isSoloOpen: isSoloOpen)
-                    .appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                    askRowView(ask, volume: volumeByRef[ask.ref], isSoloOpen: isSoloOpen)
+                }
+                .settlesInPlace(ask.state)
+                .appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
             }
         case .matter(let id):
             if let matter = matters[id].value?.row {
@@ -173,13 +176,18 @@ struct CardList: View {
             case .inlineDraft(let info):
                 GroupedThreadDraftRow(
                     ask: ask, card: card, info: info, plannedMode: volume.mode, isOnTheirMatter: isOnTheirMatter,
-                    isSoloOpen: isSoloOpen)
+                    isSoloOpen: isSoloOpen
+                )
+                .appears(Motion.replaces, reduced: Motion.replaces)
             case .inlineAction(let info):
                 GroupedThreadActionRow(
                     ask: ask, card: card, info: info, plannedMode: volume.mode, isOnTheirMatter: isOnTheirMatter,
-                    isSoloOpen: isSoloOpen)
+                    isSoloOpen: isSoloOpen
+                )
+                .appears(Motion.replaces, reduced: Motion.replaces)
             case .row:
                 ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter, isSoloOpen: isSoloOpen)
+                    .appears(Motion.replaces, reduced: Motion.replaces)
             }
         } else {
             ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter, isSoloOpen: isSoloOpen)

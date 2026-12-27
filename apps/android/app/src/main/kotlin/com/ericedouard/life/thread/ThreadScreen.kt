@@ -469,33 +469,36 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                                 ThreadRequestGroupHeader(planned.header)
                             }
                             val later = rowLongPressLaterEffect(card, isQueued = card.ref in queuedRefs, now = nowInstant, clock = clock)
-                            if (planned != null && planned.presentation != ThreadRequestPresentation.Row && card.card != null) {
-                                GroupedThreadRequestRow(
-                                    app = app,
-                                    ask = card,
-                                    presentation = planned.presentation,
-                                    plannedMode = planned.mode,
-                                    isBusy = isBusy,
-                                    laterEffect = later,
-                                    onDismiss = onDismiss,
-                                    isSoloOpen = planned.isSoloOpen,
-                                )
-                            } else {
-                                CardRow(
-                                    card,
-                                    model.answers,
-                                    card.isDiscarded(gone),
-                                    laterEffect = later,
-                                    onLater = { model.answers.tell(AnswerRequest.later(card.ref)) },
-                                    onCopyTitle = { title ->
-                                        context.getSystemService(ClipboardManager::class.java)
-                                            ?.setPrimaryClip(ClipData.newPlainText("Title", title))
-                                        app.toasts.say("Copied")
-                                    },
-                                    onHide = onDismiss,
-                                    verb = if (card.isAnswerable) ThreadRequestPresentation.verb(card, ThreadRequestPresentation.Row) else null,
-                                    isSoloOpen = planned?.isSoloOpen == true,
-                                ) { app.pages.open(app.cardPage(card.ref)) }
+                            RequestSettles(card to planned, { (shown, plan) -> shown.isDrawnInline(plan) }) { (shown, plan) ->
+                                if (plan != null && shown.isDrawnInline(plan)) {
+                                    GroupedThreadRequestRow(
+                                        app = app,
+                                        ask = shown,
+                                        presentation = plan.presentation,
+                                        plannedMode = plan.mode,
+                                        isBusy = isBusy,
+                                        laterEffect = later,
+                                        onDismiss = onDismiss,
+                                        isSoloOpen = plan.isSoloOpen,
+                                        isSentOnRecord = card.closed?.sent != null,
+                                    )
+                                } else {
+                                    CardRow(
+                                        shown,
+                                        model.answers,
+                                        shown.isDiscarded(gone),
+                                        laterEffect = later,
+                                        onLater = { model.answers.tell(AnswerRequest.later(shown.ref)) },
+                                        onCopyTitle = { title ->
+                                            context.getSystemService(ClipboardManager::class.java)
+                                                ?.setPrimaryClip(ClipData.newPlainText("Title", title))
+                                            app.toasts.say("Copied")
+                                        },
+                                        onHide = onDismiss,
+                                        verb = if (shown.isAnswerable) ThreadRequestPresentation.verb(shown, ThreadRequestPresentation.Row) else null,
+                                        isSoloOpen = plan?.isSoloOpen == true,
+                                    ) { app.pages.open(app.cardPage(shown.ref)) }
+                                }
                             }
                         }
                     }

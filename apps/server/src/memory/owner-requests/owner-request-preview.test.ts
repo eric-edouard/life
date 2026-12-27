@@ -280,7 +280,10 @@ test("requestShownOf mirrors phone hiding of put-off options, recommended orderi
   expect(withDraft).toContain("Subject: Signed contract");
   expect(withDraft).toContain("File: contract.pdf (142 kB)");
   expect(withDraft).toContain("Translation (shown to him, never sent): Hello");
-  expect(withDraft).toContain("Quick edits: [Shorter] [Warmer]");
+  // Said where they are: told they were on the card, the main session sent him to a button he could not see.
+  expect(withDraft).toContain(
+    'Quick edits (iPhone: not on the card until a tap on the sparkle under the draft; Android: on the card, under "Ask Life to change it"): [Shorter] [Warmer]'
+  );
 
   // File-only draft uses file name in push and prints no blank quote line.
   const fileOnly: StoredDraft = {

@@ -32,8 +32,10 @@ import com.ericedouard.life.pageOf
 import com.ericedouard.life.sealedpage.SealedVisualView
 import com.ericedouard.life.shell.LinkAction
 import com.ericedouard.life.thread.GroupedThreadRequestRow
+import com.ericedouard.life.thread.RequestSettles
 import com.ericedouard.life.thread.ThreadRequestPresentation
 import com.ericedouard.life.thread.ThreadRequestVolume
+import com.ericedouard.life.thread.isDrawnInline
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.Panel
@@ -176,28 +178,31 @@ internal fun ItemsBlock(app: App, refs: List<String>) {
                     card.card?.wroteSince != null ||
                     card.card?.isRedoing == true
                 val later = rowLongPressLaterEffect(card, isQueued = card.ref in queuedRefs, now = nowInstant, clock = clock)
-                if (planned != null && planned.presentation != ThreadRequestPresentation.Row && card.card != null) {
-                    GroupedThreadRequestRow(
-                        app = app,
-                        ask = card,
-                        presentation = planned.presentation,
-                        plannedMode = planned.mode,
-                        isBusy = isBusy,
-                        laterEffect = later,
-                        onDismiss = null,
-                        isSoloOpen = isSoloOpen,
-                    )
-                } else {
-                    CardRow(
-                        card,
-                        app.store.answers,
-                        card.isDiscarded(gone),
-                        laterEffect = later,
-                        onLater = if (later != null) ({ app.thread.answers.tell(AnswerRequest.later(card.ref)) }) else null,
-                        onCopyTitle = { title -> copyCardTitle(context, title) { app.toasts.say("Copied") } },
-                        verb = if (card.isAnswerable) ThreadRequestPresentation.verb(card, ThreadRequestPresentation.Row) else null,
-                        isSoloOpen = isSoloOpen,
-                    ) { app.pages.open(app.cardPage(ref)) }
+                RequestSettles(card to planned, { (shown, plan) -> shown.isDrawnInline(plan) }) { (shown, plan) ->
+                    if (plan != null && shown.isDrawnInline(plan)) {
+                        GroupedThreadRequestRow(
+                            app = app,
+                            ask = shown,
+                            presentation = plan.presentation,
+                            plannedMode = plan.mode,
+                            isBusy = isBusy,
+                            laterEffect = later,
+                            onDismiss = null,
+                            isSoloOpen = isSoloOpen,
+                            isSentOnRecord = card.closed?.sent != null,
+                        )
+                    } else {
+                        CardRow(
+                            shown,
+                            app.store.answers,
+                            shown.isDiscarded(gone),
+                            laterEffect = later,
+                            onLater = if (later != null) ({ app.thread.answers.tell(AnswerRequest.later(shown.ref)) }) else null,
+                            onCopyTitle = { title -> copyCardTitle(context, title) { app.toasts.say("Copied") } },
+                            verb = if (shown.isAnswerable) ThreadRequestPresentation.verb(shown, ThreadRequestPresentation.Row) else null,
+                            isSoloOpen = isSoloOpen,
+                        ) { app.pages.open(app.cardPage(ref)) }
+                    }
                 }
             } else {
                 MatterRow(app, ref, app.matters[ref]?.name)

@@ -16,6 +16,8 @@ struct DraftAnswerBar: View {
     let destination: DraftDestination
     var look: ChatLook = .of(nil)
     let state: DraftBarState
+    /// Its network has it.
+    var isSent = false
     /// What Life is doing to the draft while it rewrites it, beside Stop.
     var step = Self.rewriting
     /// Send names who it goes to: Life only guesses it, or nothing else on the page says it.
@@ -60,7 +62,7 @@ struct DraftAnswerBar: View {
                     .accessibilityIdentifier(AID.askFailure(ref))
                     .appears(Motion.fade)
             }
-            if !state.controls.isEmpty {
+            if !row.controls.isEmpty {
                 // One container, no closer than they stand: neighbours never melt into each other.
                 GlassEffectContainer(spacing: Metrics.Spacing.zero) {
                     RightFlow(spacing: Metrics.Spacing.zero, lineSpacing: Metrics.Spacing.zero) {
@@ -68,20 +70,45 @@ struct DraftAnswerBar: View {
                             rewritingStep.appears(
                                 .asymmetric(insertion: Motion.fade, removal: .opacity.animation(Motion.yields)))
                         }
-                        ForEach(state.controls, id: \.self) { control(for: $0).appears(Motion.fade) }
+                        ForEach(row.controls, id: \.self) { control(for: $0).appears(Motion.fade) }
                     }
+                }
+                .heldOutOfSight(isHeld)
+                .overlay(alignment: .trailing) {
+                    if isHeld { progress.appears(Motion.fade) }
                 }
                 .padding(.vertical, -DraftPill.margin)
                 .appears(Motion.fade)
             }
             if showsQuietRow {
                 RightFlow(spacing: Metrics.Spacing.l, lineSpacing: Metrics.Spacing.zero) { quietRow }
+                    .heldOutOfSight(isHeld)
                     .appears(Motion.fade)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .motion(Motion.standard, value: state)
         .motion(Motion.standard, value: line?.words)
+    }
+
+    /// In the thread his answer is on its way, or just taken: the buttons go but keep their room, so nothing around the
+    /// draft moves until its card gives way to its settled row, once.
+    private var isHeld: Bool { context == .matter && (state == .sending || state == .done) }
+    /// The state whose buttons are laid out.
+    private var row: DraftBarState { isHeld ? .open(failure: nil) : state }
+
+    /// Where Send stood: that it is going, then that it went.
+    private var progress: some View {
+        ZStack(alignment: .trailing) {
+            if state == .sending {
+                ShimmerText(text: Text(UICopy.sending)).font(.line)
+                    .accessibilityElement(children: .ignore).accessibilityLabel(UICopy.sending)
+                    .transition(.opacity)
+            } else if isSent {
+                Text("✓ \(GlanceCopy.sent)").font(.lineStrong).foregroundStyle(Palette.ok).transition(.opacity)
+            }
+        }
+        .accessibleLineLimit(1, accessibility: 1).fixedSize()
     }
 
     /// Life's step, one cross-fading into the next, in the row that is already there: nothing moves.
@@ -175,7 +202,7 @@ struct DraftAnswerBar: View {
 
     private var showsQuietRow: Bool {
         guard context == .card || context == .matter else { return false }
-        return switch state {
+        return switch row {
         case .open, .notSent, .busy: answers.hasLater || answers.closes != nil || !more.isEmpty
         case .writing, .suggesting, .redrafting, .later, .sending, .done, .mayHaveGone, .partlySent: false
         }
@@ -256,5 +283,12 @@ struct DraftAnswerBar: View {
         .disabled(isBusy)
         .accessibilityLabel(PhoneCopy.moreAnswers)
         .accessibilityIdentifier(AID.draftMore(ref))
+    }
+}
+
+extension View {
+    /// Gone from sight and from reach, its room kept: what stands around it stays put.
+    func heldOutOfSight(_ isHeld: Bool) -> some View {
+        opacity(isHeld ? 0 : 1).disabled(isHeld).accessibilityHidden(isHeld)
     }
 }
