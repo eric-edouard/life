@@ -24,6 +24,14 @@ class ShellPictures : Pictures() {
         "thread", "Life", "His thread: two asks answered, two cards, and his newest ask still being worked on.", Light, Dark, LargeText, Wide,
     ) { see(MadeUpDay.WORKING) }
 
+    @Test fun noPendant() = picture("no-pendant", "Pair a pendant", "No pendant paired: no button about one at the top, and Settings pairs one.") {
+        seeIcon("Settings")
+        waitUntilGone("Pair a pendant")
+        tapIcon("Settings")
+        tap("Pair a pendant")
+        see("I don’t use one")
+    }
+
     /** The launcher is another app's: the shortcuts are read back, and Ask Life opened as it opens it. */
     @Test fun ask() = picture("ask-from-the-icon", "Life", "Ask Life, from the app's icon held: his thread, the keyboard up.") {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

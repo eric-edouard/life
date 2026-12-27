@@ -46,9 +46,54 @@ import XCTest
         opensEachPageAndComesBack(tapsPendantGear: false)
     }
 
+    /// No pendant paired: no button about one in any pose, the others close up, and Settings still pairs one.
+    internal func testNoPendantLeavesNoButtonAndSettingsPairsOne() {
+        executionTimeAllowance = 300
+        inEachPose { pose in
+            launch("H1", extraArguments: ["-fakePendant", "lookingForUnknown", "-appearance", "Dark"])
+            appears(gear, "Settings, \(pose)")
+            Thread.sleep(forTimeInterval: Self.zoomEnds)
+            XCTAssertFalse(topPendant.exists, "a Pendant button with none paired, \(pose)")
+            XCTAssertFalse(app.buttons["Pair a pendant"].exists, "a pairing button, \(pose)")
+            let search = app.buttons["thread.search"].firstMatch
+            if search.exists { XCTAssertLessThan(gear.frame.midY, search.frame.midY, "Settings above Search") }
+            shot("unpaired, \(pose), Dark")
+            tapAndRest(gear)
+            tap(AID.settingsArea("pendant"))
+            appears(app.buttons["Pair a pendant"], "pairing in Settings, \(pose)")
+            shot("Settings pairs, \(pose)")
+        }
+    }
+
+    private func inEachPose(_ check: (String) -> Void) {
+        addTeardownBlock { @MainActor in
+            XCUIDevice.shared.orientation = .portrait
+            Self.setHingeAngle(0)
+        }
+        var poses: [(String, CGFloat, UIDeviceOrientation)] = [("folded", 0, .portrait)]
+        if Self.deviceHinge() != nil {
+            poses += [("open portrait", .pi, .portrait), ("open landscape", .pi, .landscapeLeft)]
+        }
+        for (pose, angle, orientation) in poses {
+            Self.setHingeAngle(angle)
+            XCUIDevice.shared.orientation = orientation
+            check(pose)
+        }
+    }
+
+    private var topPendant: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pendant, ")).firstMatch
+    }
+
+    private func shot(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        (shot.name, shot.lifetime) = (name, .keepAlways)
+        add(shot)
+    }
+
     private func opensEachPageAndComesBack(tapsPendantGear: Bool) {
         open()
-        tapAndRest(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pendant, ")).firstMatch)
+        tapAndRest(topPendant)
         isDrawn(back, "the Pendant's Back")
         isDrawn(pageGear, "the Pendant's gear")
         if tapsPendantGear {

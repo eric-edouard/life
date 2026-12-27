@@ -298,7 +298,7 @@ more case of `pageOf` (`App.kt`).
 1. Enable USB debugging on the phone, plug it in, then `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 2. Open Life, tap "Pair with Life", then "Scan the code" (or "Paste the link"), confirm "Pair this phone". Setup opens once Life is
    paired, then the thread; an emulator reaches a Life on the Mac with `adb reverse` and a loopback link.
-3. In setup allow Notifications, then pick Omi, "Pair a pendant", grant Nearby devices and pair yours (or later: the pendant at the top, "Pair a pendant"). Keep the Omi near the phone and away from any other
+3. In setup allow Notifications, then pick Omi, "Pair a pendant", grant Nearby devices and pair yours (or later: Settings, Pendant). Keep the Omi near the phone and away from any other
    phone's Omi app.
 4. Record a minute on the Omi, wait for a copy (up to 5 minutes): the page says "Synced to this phone at" the time, Waiting to upload
    goes to Nothing and Last upload shows the time.
