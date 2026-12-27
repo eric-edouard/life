@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -185,7 +186,12 @@ fun RequestCard(
     } else {
         Modifier.fillMaxWidth()
     }
-    val isHeld = holdsStill(state, given, card)
+    // A sent card says so until its row takes its place: the read that closes it forgets this phone's own run.
+    val landed = doneTickLabel(state, given, card)
+    var sentTick by remember(ask.ref, card?.cardVersion) { mutableStateOf<String?>(null) }
+    if (landed != null && given != null && card?.isSend(given) == true) SideEffect { sentTick = landed }
+    val doneTick = landed ?: sentTick
+    val isHeld = doneTick != null || holdsStill(state, given, card)
     Column(
         Modifier.holdsHeight(isHeld).then(containerModifier),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -352,7 +358,6 @@ fun RequestCard(
             Pill("Cancel", primary = false) { answers.cancelQueued(ask.ref) }
             return@Column
         }
-        val doneTick = doneTickLabel(state, given, card)
         if (doneTick != null) {
             BasicText(doneTick, style = body(brand.ok))
             if (tappedId != null && onDone != null) {
@@ -365,10 +370,15 @@ fun RequestCard(
         }
         val changing = card.changeUnderWay(state, given)
         val draft = card.draft?.let { DraftAnswers(card.options, card.askAgainAt, card.isPayment) }
-        // The button he tapped says it where it stands: a line above would push it down.
+        val offered = card.offered(state, given, unsure, isOutOfReach, failedReviewFileIDs, activeLoadedReviewIDs)
+            .let { all -> draft?.inOrder?.filter { it in all } ?: all }
+        val buttons = card.splitButtons(offered, draft)
+        val mainOptions = buttons.main
+        // Where he tapped says it, when it is drawn: a line above would push it down.
         val isSaidOnButton = isHeld && state?.isRunning == true &&
-            (tappedId == MULTI_SELECT_DONE_ID || card.splitButtons(card.options, draft).main.any { it.id == tappedId })
-        openLine(state, given, card, unsure, clock)?.takeUnless { isSaidOnButton || isSavingEdit || (changing != null && state?.isRunning == true) }?.let { Line(it) }
+            ((card.multiSelect && tappedId == MULTI_SELECT_DONE_ID) || mainOptions.any { it.id == tappedId })
+        val isSaidInField = isHeld && state?.isRunning == true && tappedId == null && given?.note != null && showOwnWordsField && card.takesOwnWords
+        openLine(state, given, card, unsure, clock)?.takeUnless { isSaidOnButton || isSaidInField || isSavingEdit || (changing != null && state?.isRunning == true) }?.let { Line(it) }
         if (state?.isRunning != true && card.isUnsure(state, given, unsure)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("Check", primary = false, onClick = check)
@@ -385,10 +395,6 @@ fun RequestCard(
         val signIn = card.signInHere
         val admin = card.adminHere.takeIf { adminRuns != null }
         val showComputer = card.showsComputerOption.takeIf { onOpenComputerScreen != null }
-        val offered = card.offered(state, given, unsure, isOutOfReach, failedReviewFileIDs, activeLoadedReviewIDs)
-            .let { all -> draft?.inOrder?.filter { it in all } ?: all }
-        val buttons = card.splitButtons(offered, draft)
-        val mainOptions = buttons.main
         val overflow = buttons.overflow
         val handledForms = (if (signIn != null) 1 else 0) + (if (admin != null) 1 else 0) + (if (showComputer != null) 1 else 0)
         val hasUnavailableProof = card.options.any { card.unavailableProofReason(it.id, failedReviewFileIDs) != null }
@@ -624,7 +630,7 @@ fun RequestCard(
                     onValueChange = { ownWords = it },
                     enabled = !isRunning,
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text(card.ownWordsTitle) },
+                    placeholder = { Text(if (isSaidInField) runningLabel(isSend = given?.let(card::isSend) == true) else card.ownWordsTitle) },
                     singleLine = false,
                     maxLines = 4,
                 )

@@ -2,6 +2,7 @@ package com.ericedouard.life.thread
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -32,10 +33,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -111,6 +116,13 @@ internal fun ThreadRequestVerbPill(
     }
 }
 
+/** Seen, but neither tapped nor read aloud. */
+private fun Modifier.inert(): Modifier = clearAndSetSemantics {}.focusProperties { canFocus = false }.pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+    }
+}
+
 /** Drawn as its open card, not as one row. */
 internal fun RequestThreadItem.isDrawnInline(planned: ThreadRequestVolume.Entry?): Boolean =
     planned != null && planned.presentation != ThreadRequestPresentation.Row && card != null
@@ -125,7 +137,11 @@ internal fun <T> RequestSettles(shown: T, isInline: (T) -> Boolean, content: @Co
         contentKey = isInline,
         transitionSpec = { Motion.replaces(reducedMotion) },
         label = "requestSettles",
-    ) { content(it) }
+    ) {
+        // What fades out can no longer be answered.
+        val isLeaving = transition.targetState != EnterExitState.Visible
+        Box(if (isLeaving) Modifier.inert() else Modifier, propagateMinConstraints = true) { content(it) }
+    }
 }
 
 /**
