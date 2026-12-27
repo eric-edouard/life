@@ -219,13 +219,15 @@ struct PairingCard: View {
                     PairingFlowBody(offer: offer)
                     VStack(spacing: Metrics.Spacing.m) { buttons(offer) }
                 } else {
-                    MarkdownView(
-                        text: "1. Open Life on your computer.\n2. Scan the code on its last step with the Camera.")
-                    if isScanning {
-                        InlineQRPreview(isActive: true, onCode: scanned)
-                            .aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: Metrics.Radius.block))
-                    } else {
-                        Button("Scan QR code") { scan() }.buttonStyle(.pill(.filled))
+                    if InlineQRPreview.isAvailable {
+                        MarkdownView(
+                            text: "1. Open Life on your computer.\n2. Scan the code on its last step with the Camera.")
+                        if isScanning {
+                            InlineQRPreview(isActive: true, onCode: scanned)
+                                .aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: Metrics.Radius.block))
+                        } else {
+                            Button("Scan QR code") { scan() }.buttonStyle(.pill(.filled))
+                        }
                     }
                     PairLinkPaste(refusal: $refusal)
                     if let refusal { Text(refusal).font(.line).foregroundStyle(Palette.muted) }
@@ -325,13 +327,15 @@ struct PairingPage: View {
                 } else {
                     PairComputerPicture(shape: settings?.value?.hostComputer?.computerShape ?? .laptop)
                         .padding(.top, Metrics.Spacing.s)
-                    Text("Open Life there and point this iPhone at the square.")
-                        .font(.titleLight).foregroundStyle(Palette.muted)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, Metrics.Spacing.s)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button("Scan") { beginScanning() }.buttonStyle(.pill(.filled))
+                    if InlineQRPreview.isAvailable {
+                        Text("Open Life there and point this iPhone at the square.")
+                            .font(.titleLight).foregroundStyle(Palette.muted)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, Metrics.Spacing.s)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Scan") { beginScanning() }.buttonStyle(.pill(.filled))
+                    }
                     Button("Paste a link instead") { pasteLink() }.buttonStyle(.pill(.quiet))
                     SettingsFailure(text: refusal).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                     PairingPrivacyPolicyLink()
@@ -339,7 +343,7 @@ struct PairingPage: View {
             }
         }
         .task {
-            if life.autoStartPairingScanner, life.pairOffer == nil, !isScanning {
+            if InlineQRPreview.isAvailable, life.autoStartPairingScanner, life.pairOffer == nil, !isScanning {
                 life.autoStartPairingScanner = false
                 await startScanning()
             }

@@ -57,6 +57,14 @@ targetTemplates:
           - Info.plist
           - Life.entitlements
           - README.md
+          - "**/Phone/**"
+          - "**/Mac/**"
+      - path: Life
+        includes: ["**/Phone/**"]
+        destinationFilters: [iOS]
+      - path: Life
+        includes: ["**/Mac/**"]
+        destinationFilters: [macCatalyst]
       # Palette and Metrics are LifeUI's.
       - path: Shared
         excludes: [Palette.swift, Metrics.swift]
@@ -100,6 +108,7 @@ targetTemplates:
         product: Timeline
       - package: LiveKitWakeWord
         product: LiveKitWakeWord
+        destinationFilters: [iOS]
       - package: LifeKit
         product: Glance
       - package: LifeKit
@@ -131,6 +140,7 @@ targetTemplates:
       - package: Lottie
       - package: McuManager
         product: iOSMcuManagerLibrary
+        destinationFilters: [iOS]
       # IrohLib inside: embedded once here, linked by the notification extensions.
       - package: LifeKit
         product: MacLinkFramework
@@ -211,14 +221,25 @@ targets:
     scheme: {testTargets: [LifeE2E]}
     dependencies:
       - target: LifeWidgets
+        destinationFilters: [iOS]
       - target: LifeWatch
+        destinationFilters: [iOS]
       - target: LifeNotificationService
+        destinationFilters: [iOS]
       - target: LifeNotificationContent
+        destinationFilters: [iOS]
       - target: LifeShare
+        destinationFilters: [iOS]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID)
         PRODUCT_NAME: Life
+        # Opt in directly. supportedDestinations also overrides the Designed for iPhone defaults.
+        SUPPORTS_MACCATALYST: YES
+        "TARGETED_DEVICE_FAMILY[sdk=macosx*]": "6"
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Catalyst.entitlements
+        # Keep the Keychain service and app-group defaults separate as well as the bundle.
+        "PHONE_BUNDLE_ID[sdk=macosx*]": $(inherited).desktop
         INFOPLIST_KEY_CFBundleDisplayName: Life
     info:
       path: Life/Info.plist
@@ -377,6 +398,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID).lifeui
+        "TARGETED_DEVICE_FAMILY[sdk=macosx*]": "6"
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         APPLICATION_EXTENSION_API_ONLY: YES

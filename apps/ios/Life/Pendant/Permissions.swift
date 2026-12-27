@@ -1,3 +1,4 @@
+import LifeOnboarding
 import LifeThreadState
 import LifeWire
 import AVFAudio
@@ -31,7 +32,7 @@ final class PermissionsStore {
     /// ponytail: this run only (iOS doesn't say it); after a relaunch it reads "only while the app is open".
     @ObservationIgnored private var isAlwaysPending = false
     /// Kept alive so its authorization prompt stays up.
-    @ObservationIgnored private let locationManager = CLLocationManager()
+    @ObservationIgnored private lazy var locationManager = CLLocationManager()
     /// Notified when a permission's status is determined or changed (wired to developer analytics).
     @ObservationIgnored var onPermissionState: (@MainActor @Sendable (String, String) -> Void)?
 
@@ -82,26 +83,30 @@ final class PermissionsStore {
             case .denied: .off
             default: .notAsked
             }
-        location =
-            switch locationManager.authorizationStatus {
-            case .authorizedAlways where locationManager.accuracyAuthorization == .fullAccuracy: .allowed
-            case .authorizedAlways: .limited(.approximate)
-            case .authorizedWhenInUse: isAlwaysPending ? .half : .limited(.whileOpen)
-            case .denied, .restricted: .off
-            default: .notAsked
-            }
+        if PhoneServices.permissions.contains(.location) {
+            location =
+                switch locationManager.authorizationStatus {
+                case .authorizedAlways where locationManager.accuracyAuthorization == .fullAccuracy: .allowed
+                case .authorizedAlways: .limited(.approximate)
+                case .authorizedWhenInUse: isAlwaysPending ? .half : .limited(.whileOpen)
+                case .denied, .restricted: .off
+                default: .notAsked
+                }
+        }
         microphone =
             switch AVAudioApplication.shared.recordPermission {
             case .granted: .allowed
             case .denied: .off
             default: .notAsked
             }
-        bluetooth =
-            switch CBManager.authorization {
-            case .allowedAlways: .allowed
-            case .denied, .restricted: .off
-            default: .notAsked
-            }
+        if PhoneServices.permissions.contains(.bluetooth) {
+            bluetooth =
+                switch CBManager.authorization {
+                case .allowedAlways: .allowed
+                case .denied, .restricted: .off
+                default: .notAsked
+                }
+        }
         hasRead = true
         reportPermissions(includeHealth: false)
     }
@@ -116,7 +121,7 @@ final class PermissionsStore {
             ("bluetooth", bluetooth),
         ]
         if includeHealth { pairs.append(("health", appleHealth)) }
-        for (name, status) in pairs {
+        for (name, status) in pairs where PhoneServices.permissions.contains(where: { $0.rawValue == name }) {
             guard let state = Self.telemetryState(of: status) else { continue }
             onPermissionState(name, state)
         }
@@ -139,12 +144,19 @@ final class PermissionsStore {
             (.bluetooth, bluetooth),
         ]
         if hasReadHealth { states.append((.appleHealth, appleHealth)) }
-        for (key, status) in states { thread.noteState(key, PhoneAccess.phoneChangeOf(status)) }
+        for (key, status) in states {
+            if key == .location, !PhoneServices.permissions.contains(.location) { continue }
+            if key == .bluetooth, !PhoneServices.permissions.contains(.bluetooth) { continue }
+            if key == .appleHealth, !PhoneServices.permissions.contains(.health) { continue }
+            thread.noteState(key, PhoneAccess.phoneChangeOf(status))
+        }
     }
 
     /// His Allow: iOS asks; the row then shows the answer, or why iOS never asked. `pick`: his choice under Why?, Life's
     /// (0) by default: notifications ask Focus too, location asks Always.
     func ask(_ kind: Kind, pick: Int = 0) async {
+        if kind == .location, !PhoneServices.permissions.contains(.location) { return }
+        if kind == .appleHealth, !PhoneServices.permissions.contains(.health) { return }
         await RowState.tap(
             Binding {
                 self.asks[kind] ?? .known
@@ -173,7 +185,7 @@ final class PermissionsStore {
                     .alert, .sound, .badge,
                 ])
                 // The Focus prompt follows his Allow when he chose quiet during a Focus.
-                if isAllowed, pick == 0, INFocusStatusCenter.default.authorizationStatus == .notDetermined {
+                if PhoneServices.permissions.contains(.focus), isAllowed, pick == 0, INFocusStatusCenter.default.authorizationStatus == .notDetermined {
                     _ = await INFocusStatusCenter.default.requestAuthorization()
                 }
             case .location:

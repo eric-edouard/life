@@ -25,8 +25,16 @@
   "Dictation": ["Connector", "Sync"],
   "E2E": ["Connector", "Playback"],
   "Export": ["Root"],
-  "Field": ["Connector", "Dictation", "Items", "Messaging", "Root", "Toasts"],
-  "Health": ["Sync"],
+  "Field": [
+    "Connector",
+    "Dictation",
+    "Items",
+    "Messaging",
+    "Pendant",
+    "Root",
+    "Toasts"
+  ],
+  "Health": ["Pendant", "Sync"],
   "HeyLife": [
     "Connector",
     "Dictation",

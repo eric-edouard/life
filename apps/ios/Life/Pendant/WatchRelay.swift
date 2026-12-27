@@ -37,7 +37,7 @@ final class WatchRelay: NSObject {
     private var workReadAt: Date?
     private var working: [String] = []
 
-    private let session: WCSession? = WCSession.isSupported() ? .default : nil
+    private let session: WCSession? = PhoneServices.usesWatch && WCSession.isSupported() ? .default : nil
 
     override init() {
         super.init()

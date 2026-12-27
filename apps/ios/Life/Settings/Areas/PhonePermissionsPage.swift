@@ -1,5 +1,4 @@
 import AVFoundation
-import AlarmKit
 import Intents
 import LifeNavigation
 import LifeOnboarding
@@ -40,7 +39,7 @@ extension PermissionsStore {
     func lines(hasNoPendant: Bool) -> PhonePermissions {
         guard hasRead else { return PhonePermissions([]) }
         return PhonePermissions(
-            PhonePermission.allCases.compactMap { permission in
+            PhoneServices.permissions.compactMap { permission in
                 status(permission, hasNoPendant: hasNoPendant).map { PhonePermissions.Line(permission, $0) }
             })
     }
@@ -66,11 +65,7 @@ extension PermissionsStore {
             default: .notAsked
             }
         case .alarms:
-            switch AlarmManager.shared.authorizationState {
-            case .authorized: .allowed
-            case .denied: .off
-            default: .notAsked
-            }
+            alarmStatus
         }
     }
 

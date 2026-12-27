@@ -116,12 +116,17 @@ public struct TypeStep: Equatable {
 
     /// The step's face at a Dynamic Type size, for UIKit text (`SelectableText`, the navigation bar's titles).
     public func uiFont(at size: DynamicTypeSize, italic: Bool = false) -> UIFont {
-        let slant = CGAffineTransform(a: 1, b: 0, c: 0.21, d: 1, tx: 0, ty: 0)
         let base: UIFont
         if isMono {
             let mono = UIFont.monospacedSystemFont(
                 ofSize: self.size, weight: UIFont.Weight(rawValue: (weight - 450) / 500))
-            base = italic ? UIFont(descriptor: mono.fontDescriptor.withMatrix(slant), size: self.size) : mono
+            #if targetEnvironment(macCatalyst)
+                let descriptor = mono.fontDescriptor.withSymbolicTraits(.traitItalic) ?? mono.fontDescriptor
+                base = italic ? UIFont(descriptor: descriptor, size: self.size) : mono
+            #else
+                let slant = CGAffineTransform(a: 1, b: 0, c: 0.21, d: 1, tx: 0, ty: 0)
+                base = italic ? UIFont(descriptor: mono.fontDescriptor.withMatrix(slant), size: self.size) : mono
+            #endif
         } else if isDisplay {
             let opsz = min(max(self.size, 9), 40)
             let descriptor = UIFontDescriptor(fontAttributes: [

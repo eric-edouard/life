@@ -379,7 +379,7 @@ final class HealthReporter {
         return BuildInfo(
             appVersion: info["CFBundleShortVersionString"] as? String ?? "?",
             appBuild: info["CFBundleVersion"] as? String ?? "?",
-            os: "iOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
+            os: "\(PhoneServices.systemName) \(ProcessInfo.processInfo.operatingSystemVersionString)",
             device: ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? machine,
             // The image this code is linked into: the app's executable.
             executableUUID: machOUUID(#dsohandle))
