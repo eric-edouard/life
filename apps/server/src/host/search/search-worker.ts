@@ -6,6 +6,12 @@ import { clock } from "../../core/clock";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { settings } from "../../core/settings";
+import { readPeople } from "../../memory/people/read-people";
+import { readHiddenSubjectsNow } from "../../memory/reads/hidden-visibility";
+import {
+  readPhoneMemoryHits,
+  readPhoneNameHits,
+} from "../../memory/reads/phone-memory-hits";
 import type { SearchPhases } from "../../memory/search/search";
 import {
   screenWordsFoundWithMeaning,
@@ -15,6 +21,7 @@ import type { DayRange } from "../../memory/time/zone-time";
 import { situationReadingsNow } from "../../personal/personal-add-ons";
 import { closePlugins, loadPlugins } from "../../plugins/loader";
 import { readMatterRowsNow } from "../matters/matter-rows";
+import type { phoneMemoryInWorker } from "./search-in-worker";
 
 export const SCREEN_HINT_FILE = join(LIFE_STATE_DIR, "screen-words-hint.json");
 
@@ -80,7 +87,35 @@ export const searchFor = async ({
   }
 };
 
-// Only search and the running matters are read here; no watcher, connector, or memory writer.
+/** His phone's mail, notes and photos (`phoneMemoryInWorker`). */
+async function phoneMemoryFor({
+  byMeaning,
+  limit,
+  query,
+}: Parameters<typeof phoneMemoryInWorker>[0]) {
+  const [people, visibility] = await Promise.all([
+    readPeople(),
+    readHiddenSubjectsNow(clock(), undefined, { mustBeCurrent: true }),
+  ]);
+  return readPhoneMemoryHits(query, { byMeaning, limit, people, visibility });
+}
+
+/** The matters and projects his phone's Search names (`phoneNamesInWorker`). */
+async function phoneNamesFor({
+  limit,
+  query,
+}: {
+  limit: number;
+  query: string;
+}) {
+  const [people, visibility] = await Promise.all([
+    readPeople(),
+    readHiddenSubjectsNow(clock(), undefined, { mustBeCurrent: true }),
+  ]);
+  return readPhoneNameHits(query, limit, people, visibility);
+}
+
+// Only search, his phone's own and the running matters are read here; no watcher, connector, or memory writer.
 const port = parentPort;
 if (port) {
   // Load owner-installed local plugins at worker boot so worker-backed search sees plugin sources.
@@ -92,6 +127,8 @@ if (port) {
       asked: Omit<Parameters<typeof searchFor>[0], "onPhases"> & {
         id: number;
         isRunningMatters?: true;
+        phoneMemory?: Parameters<typeof phoneMemoryInWorker>[0];
+        phoneNames?: Parameters<typeof phoneNamesFor>[0];
         traceId?: string;
       }
     ) => {
@@ -101,12 +138,16 @@ if (port) {
         await pluginsReady;
         const result = asked.isRunningMatters
           ? JSON.stringify(await readMatterRowsNow())
-          : await searchFor({
-              ...asked,
-              onPhases: (measured) => {
-                phases = measured;
-              },
-            });
+          : asked.phoneMemory
+            ? JSON.stringify(await phoneMemoryFor(asked.phoneMemory))
+            : asked.phoneNames
+              ? JSON.stringify(await phoneNamesFor(asked.phoneNames))
+              : await searchFor({
+                  ...asked,
+                  onPhases: (measured) => {
+                    phases = measured;
+                  },
+                });
         port.postMessage({
           id: asked.id,
           phases,

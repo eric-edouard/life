@@ -11,15 +11,20 @@ import type { SourceEvent } from "../../records/source";
 import { chatGroups } from "../../records/source";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
-import { deletedEventsOf, isGone } from "../corrections/deletions";
+import {
+  deletedEventsOf,
+  isCut,
+  isGone,
+  messageRefOf,
+} from "../corrections/deletions";
 import { hiddenSourcesNow } from "../corrections/hidden-sources";
-import { normalize } from "../identity/unit-names";
+import { nameKey } from "../identity/unit-names";
 import { parseRef, parseThreadEntryRef } from "../refs/refs";
 import { CORRECTIONS, PASSAGES } from "../store/memory-paths";
 import { dayRanges } from "../time/zone-store";
 import type { DayRange } from "../time/zone-time";
 import { inRanges } from "../time/zone-time";
-import { enabledSources, kindOf } from "./sources";
+import { enabledSources, kindOf, sourceByName } from "./sources";
 import { textOf } from "./units";
 
 // Rebuildable source text, independent of index.sqlite. Each passage belongs to its first message's unit.
@@ -78,11 +83,13 @@ export interface Passage {
 type Stored = Omit<Passage, "events"> & { events: string };
 
 /** The passages of `range` (`mail`: mail's alone, or none of it) from the enabled sources but `hidden`: memory's reads
- * pass the sources he hid (`hiddenSourcesNow`); the writer's read is raw. */
+ * pass the sources he hid (`hiddenSourcesNow`); the writer's read is raw. `only`: these sources instead of `mail`'s side,
+ * so no other's better matches fill a ranking first. */
 export function readPassageFilter(
   range: DayRange,
   mail?: boolean,
-  hidden: readonly string[] = []
+  hidden: readonly string[] = [],
+  only?: readonly string[]
 ) {
   const ranges = dayRanges(range.from, range.to);
   const bounded =
@@ -95,7 +102,11 @@ export function readPassageFilter(
        ))`
     : "";
   const sources = enabledSources()
-    .filter((s) => mail === undefined || (s.kind === "mail") === mail)
+    .filter((s) =>
+      only
+        ? only.includes(s.name)
+        : mail === undefined || (s.kind === "mail") === mail
+    )
     .map((s) => s.name)
     .filter((s) => !hidden.includes(s));
   return {
@@ -110,6 +121,26 @@ export function readPassageFilter(
   };
 }
 
+/** A chat's name is no copy of its messages, where a mail's or a note's title and a photo's description are. A plugin he removed leaves its passages: nothing says what a title of theirs is. */
+const isTitled = (source: string) => {
+  const kind = sourceByName(source)?.kind;
+  return kind !== undefined && kind !== "chat";
+};
+
+const isCopyCut = (e: SourceEvent, d: Deletions) =>
+  isTitled(e.source) &&
+  (isCut(messageRefOf(e.source, e.id), d) || isCut(e.id, d));
+
+/** A message he cut words from keeps no copy of them: its title or a photo's description gives way to the text still left. */
+const withoutCutCopies = (e: SourceEvent, d: Deletions): SourceEvent =>
+  isCopyCut(e, d)
+    ? {
+        ...e,
+        chatName: e.text.trim().split("\n", 1)[0]?.trimEnd(),
+        photo: e.photo && { pictured: e.photo.pictured, scenes: [] },
+      }
+    : e;
+
 /** Applies live deletions to a cached passage row: null when the whole unit or every message in it is gone. */
 function visiblePassageOf(
   row: { events: SourceEvent[]; source: string; text: string; unit: string },
@@ -118,13 +149,16 @@ function visiblePassageOf(
   if (isGone(row.unit, d)) {
     return null;
   }
-  const events = deletedEventsOf(row.source, row.events, d).map(passageEvent);
+  const events = deletedEventsOf(row.source, row.events, d).map((e) =>
+    withoutCutCopies(passageEvent(e), d)
+  );
   if (events.length === 0) {
     return null;
   }
   const text = events.map((e) => e.text).join("\n");
   const changed = events.length !== row.events.length || text !== row.text;
-  return { changed, events, text };
+  const isCopyGone = events.some((e) => isCopyCut(e, d));
+  return { changed, events, isCopyGone, text };
 }
 
 interface DeletionNeedle {
@@ -133,7 +167,9 @@ interface DeletionNeedle {
 }
 
 interface StalePassages {
-  changedNormalized: ReadonlyMap<string, string>;
+  /** The words still left of a passage he cut or deleted from, its row written before or after he did. */
+  changedTexts: ReadonlyMap<string, string>;
+  /** The rows whose stored text, and so its vector, still holds what he took out. */
   staleIds: ReadonlySet<string>;
 }
 
@@ -222,7 +258,7 @@ function recordStaleRow(
   row: PassageEventRow,
   d: Deletions,
   staleIds: Set<string>,
-  changedNormalized: Map<string, string>
+  changedTexts: Map<string, string>
 ) {
   const visible = visiblePassageOf(
     { ...row, events: JSON.parse(row.events) as SourceEvent[] },
@@ -230,9 +266,11 @@ function recordStaleRow(
   );
   if (!visible) {
     staleIds.add(row.id);
-  } else if (visible.changed) {
-    staleIds.add(row.id);
-    changedNormalized.set(row.id, normalize(visible.text));
+  } else if (visible.changed || visible.isCopyGone) {
+    changedTexts.set(row.id, visible.text);
+    if (visible.changed) {
+      staleIds.add(row.id);
+    }
   }
 }
 
@@ -254,14 +292,14 @@ function readStalePassages(
     return cached;
   }
   const staleIds = new Set<string>();
-  const changedNormalized = new Map<string, string>();
+  const changedTexts = new Map<string, string>();
   const seen = new Set<string>();
   const visit = (row: PassageEventRow) => {
     if (seen.has(row.id)) {
       return;
     }
     seen.add(row.id);
-    recordStaleRow(row, d, staleIds, changedNormalized);
+    recordStaleRow(row, d, staleIds, changedTexts);
   };
   if (needles === null) {
     const rows = db
@@ -309,9 +347,9 @@ function readStalePassages(
       );
     }
   }
-  const result: StalePassages = { changedNormalized, staleIds };
+  const result: StalePassages = { changedTexts, staleIds };
   let weight = 64 + staleIds.size * 64;
-  for (const [id, text] of changedNormalized) {
+  for (const [id, text] of changedTexts) {
     weight += id.length + text.length;
   }
   stalePassageCache.set(cacheKey, result, weight);
@@ -384,7 +422,7 @@ function filteredPassageCandidates(
   f: ReturnType<typeof readPassageFilter>,
   where: string,
   args: string[],
-  terms: string[],
+  holdsWords: (text: string) => boolean,
   mail: boolean,
   hasVector: boolean,
   d: Deletions
@@ -403,15 +441,10 @@ function filteredPassageCandidates(
       if (isGone(row.unit, d)) {
         return false;
       }
-      if (stale === null || !stale.staleIds.has(row.id)) {
-        return true;
-      }
-      const norm = stale.changedNormalized.get(row.id);
-      return (
-        norm !== undefined &&
-        terms.length > 0 &&
-        terms.every((t) => norm.includes(t))
-      );
+      const left = stale?.changedTexts.get(row.id);
+      return left === undefined
+        ? stale?.staleIds.has(row.id) !== true
+        : holdsWords(nameKey(left));
     });
   const heldUnits = new Set<string>();
   const held: string[] = [];
@@ -432,7 +465,7 @@ function filteredPassageCandidates(
 
 /** FTS5 trigram query for substring terms of length >= 3; null when none qualify. */
 const passageFtsQueryOf = (terms: readonly string[]): string | null => {
-  const indexed = terms.filter((t) => t.length >= 3);
+  const indexed = terms.filter((t) => Array.from(t).length >= 3);
   if (indexed.length === 0) {
     return null;
   }
@@ -446,13 +479,40 @@ const hasPassageFts = (db: Database): boolean =>
     )
     .get()?.n === 1;
 
+const queryWordsOf = (words: string) =>
+  nameKey(words).split(" ").filter(Boolean);
+
+/**
+ * What a passage is found by, stored as `normalized`: its words in every script, case and accents aside. A mail or a
+ * note is found by its title too, which a note's later versions (their changed lines alone) don't repeat; a chat's name
+ * is no word of its messages.
+ */
+export const searchTextOf = (
+  source: string,
+  title: string | undefined,
+  text: string
+) =>
+  nameKey(
+    title === undefined || !isTitled(source) || text.startsWith(title)
+      ? text
+      : `${title}\n${text}`
+  );
+
+/** Whether a passage's search text holds every one of `words`; no word to look for is held nowhere. */
+const holdsEvery = (words: string) => {
+  const terms = queryWordsOf(words);
+  return (searchText: string) =>
+    terms.length > 0 && terms.every((t) => searchText.includes(t));
+};
+
 /** Candidate ids/hashes only: texts and source events are loaded only after ranking. */
 export function readPassageCandidates(
   words: string,
   range: DayRange,
   mail = false,
   path = PASSAGES,
-  hasVector = false
+  hasVector = false,
+  only?: readonly string[]
 ) {
   if (!existsSync(path)) {
     return {
@@ -462,12 +522,12 @@ export function readPassageCandidates(
     };
   }
   const db = openReadOnly(path);
-  const f = readPassageFilter(range, mail, hiddenSourcesNow());
-  const terms = normalize(words).split(" ").filter(Boolean);
+  const f = readPassageFilter(range, mail, hiddenSourcesNow(), only);
+  const terms = queryWordsOf(words);
   const ftsQuery =
     terms.length > 0 && hasPassageFts(db) ? passageFtsQueryOf(terms) : null;
   const shortTerms =
-    ftsQuery !== null ? terms.filter((t) => t.length < 3) : terms;
+    ftsQuery !== null ? terms.filter((t) => Array.from(t).length < 3) : terms;
   const textChecks = [
     ...(ftsQuery !== null
       ? [
@@ -491,7 +551,7 @@ export function readPassageCandidates(
         f,
         where,
         args,
-        terms,
+        holdsEvery(words),
         mail,
         hasVector,
         d
@@ -522,13 +582,14 @@ export function readPassages(
   range: DayRange = {},
   mail = false,
   path = PASSAGES,
-  ids?: string[]
+  ids?: string[],
+  only?: readonly string[]
 ): Passage[] {
   if (!existsSync(path)) {
     return [];
   }
   const db = openReadOnly(path);
-  const f = readPassageFilter(range, mail, hiddenSourcesNow());
+  const f = readPassageFilter(range, mail, hiddenSourcesNow(), only);
   const d = deletionsNow();
   const hasDeletions = d.refs.size > 0 || d.cuts.size > 0;
   let rows: Passage[];
@@ -571,12 +632,16 @@ export function boundedPassagesOf(
     return rows;
   }
   const nearSet = new Set(near);
-  const terms = normalize(words).split(" ").filter(Boolean);
-  return rows.filter((p) => {
-    if (nearSet.has(p.id)) {
-      return true;
-    }
-    const text = normalize(p.events.map((e) => e.text).join("\n"));
-    return terms.length > 0 && terms.every((t) => text.includes(t));
-  });
+  const holdsWords = holdsEvery(words);
+  return rows.filter(
+    (p) =>
+      nearSet.has(p.id) ||
+      holdsWords(
+        searchTextOf(
+          p.source,
+          p.events[0]?.chatName,
+          p.events.map((e) => e.text).join("\n")
+        )
+      )
+  );
 }

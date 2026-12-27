@@ -13,9 +13,11 @@ import {
 import { ME } from "../../records/people-file";
 import type { MessagingReads } from "../../sources/shared/chat-contract";
 import { isMailAddress } from "../../sources/shared/normalize";
+import { sourceRefOf } from "../corrections/deletions";
 import {
   readMergedInto,
   readUnmergedMatters,
+  requireCurrentMatters,
 } from "../matters/matter-index-reads";
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
@@ -738,7 +740,9 @@ export interface HiddenVisibilityNow {
 /** Reads current marks, folded chat keys, canonical people and linked matters once to evaluate canonical visibility. */
 export async function readHiddenSubjectsNow(
   now = clock(),
-  messaging?: MessagingLookup
+  messaging?: MessagingLookup,
+  /** Throws rather than answer from an index that may not know yet what a hidden matter rests on: a search can't take back what it showed. */
+  { mustBeCurrent = false } = {}
 ): Promise<HiddenVisibilityNow> {
   const marks = readChatMarksFileNow();
   const baseStamp = hiddenStampOf(marks);
@@ -760,6 +764,9 @@ export async function readHiddenSubjectsNow(
   const people = await readPeople();
   const foldChat = (ref: string) => foldStoredChatRef(messagingOf, ref);
   const hidden = hiddenSubjectsOf(marks, people.canon, foldChat);
+  if (mustBeCurrent) {
+    requireCurrentMatters();
+  }
   const mergedInto = readMergedInto();
   const unmerged = readUnmergedMatters();
   const matterCtx: MatterLinkContext = {
@@ -775,9 +782,11 @@ export async function readHiddenSubjectsNow(
     unmerged.flatMap((m) =>
       isMatterIdHidden(m.id)
         ? [
-            ...sourcesOfMatter(m).map((s) => s.ref),
-            ...m.steps.flatMap((step) => step.refs.map((r) => r.ref)),
-          ]
+            ...sourcesOfMatter(m),
+            ...m.steps.flatMap((step) => step.refs),
+            ...(m.closingRefs ?? []),
+            ...(m.closed?.refs ?? []),
+          ].flatMap((r) => [r.ref, sourceRefOf(r.channel, r.ref)])
         : []
     )
   );

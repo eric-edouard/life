@@ -773,12 +773,12 @@ export const MEMORY_READ_TOOLS = [
     input: z.object({
       limit: z.int().min(1).max(30).optional(),
       query: z.string().max(500),
-      tier: z.enum(["fast", "deep"]),
+      tier: z.enum(["fast", "memory", "meaning", "deep"]),
     }),
     isHisOnly: true,
     name: "search_phone",
     run: (a) => searchPhone(a),
-    says: "Phone search (JSON): `tier: fast` searches Life's thread and remembered screen words; `tier: deep` searches voice transcripts and remembered screen words semantically (skips hidden and deleted).",
+    says: "Phone search (JSON): `fast`: matters, projects, Life's thread and screen words; `memory`: mail, notes and photos by words; `meaning`: the same by meaning; `deep`: voice transcripts and screen words by meaning. Skips hidden and deleted.",
     surfaces: ["connector"],
   }),
 ];

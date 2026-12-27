@@ -237,8 +237,17 @@
       "pushed",
       "silent"
     ],
-    "PhoneSearchHit.Kind": ["life_turn", "screen", "transcript"],
-    "PhoneSearchReply.Tier": ["deep", "fast"],
+    "PhoneSearchHit.Kind": [
+      "life_turn",
+      "mail",
+      "matter",
+      "note",
+      "photo",
+      "project",
+      "screen",
+      "transcript"
+    ],
+    "PhoneSearchReply.Tier": ["deep", "fast", "meaning", "memory"],
     "YesterdayNotifications.Notification.Result": ["held", "pushed", "silent"]
   },
   "sessionKinds": [

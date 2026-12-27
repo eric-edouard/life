@@ -313,7 +313,7 @@ const isGrownInTx = (
 };
 
 /** A readable, nonempty log's stamp; null means the log cannot establish which matters exist. */
-const readLogStamp = (
+export const readLogStamp = (
   file: string
 ): ReturnType<typeof readFileStamp> | null => {
   try {
@@ -325,10 +325,14 @@ const readLogStamp = (
   }
 };
 
+/** Whether the index `db` holds what he deleted applied as of `d`: the last committed one a busy read answers from may not. */
+const areDeletionsApplied = (db: Database, d: Deletions): boolean =>
+  readProjectionStamp(db, "deletions") === deletionsStampFor(db, d);
+
 /** Brings the index up to the log, in one `BEGIN IMMEDIATE` (a changed deletions stamp reads it whole again); one already up to it is not written. */
 const syncIndex = (db: Database, d: Deletions, file: string): void => {
   db.transaction(() => {
-    if (readProjectionStamp(db, "deletions") !== deletionsStampFor(db, d)) {
+    if (!areDeletionsApplied(db, d)) {
       forgetCursor(db, file);
     }
     syncFile(db, file, MatterEvent, (events, reset) => {
@@ -377,8 +381,7 @@ const readCovered = <T>(
       .transaction(() =>
         readUserVersion(opened) === INDEX_VERSION &&
         !isFileSyncNeeded(opened, file) &&
-        readProjectionStamp(opened, "deletions") ===
-          deletionsStampFor(opened, d)
+        areDeletionsApplied(opened, d)
           ? { rows: rowsInTx(opened, read) }
           : null
       )
@@ -448,8 +451,8 @@ const readSnapshot = <T>(
 export const isLockBusy = (e: unknown): boolean =>
   isBusy(e) || e instanceof SyncLockTimeout;
 
-/** Null for unavailable/empty, undefined for absent. An index that covers the log answers without the lock (`readCovered`); else, under it, the index catches up to the log first; while another process holds it past `busyMs`, the last committed snapshot answers (a few seconds behind, never the whole log). */
-export const syncAndRead = <T>(
+/** `syncAndRead` for a read that must not be behind the log or what he deleted: it throws (`isLockBusy`) where that one answers the last committed snapshot. */
+export const syncAndReadCurrent = <T>(
   d: Deletions,
   file: string,
   index: string,
@@ -460,22 +463,33 @@ export const syncAndRead = <T>(
   if (covered) {
     return readLogStamp(file) ? covered.rows : null;
   }
+  return withSyncLock(
+    `${index}.lock`,
+    () => {
+      if (!readLogStamp(file)) {
+        return null;
+      }
+      const out = withIndex(index, busyMs, (db) => {
+        syncIndex(db, d, file);
+        return readRows(db, read);
+      });
+      return readLogStamp(file) ? out : null;
+    },
+    10,
+    busyMs
+  );
+};
+
+/** Null for unavailable/empty, undefined for absent. An index that covers the log answers without the lock (`readCovered`); else, under it, the index catches up to the log first; while another process holds it past `busyMs`, the last committed snapshot answers (a few seconds behind, never the whole log). */
+export const syncAndRead = <T>(
+  d: Deletions,
+  file: string,
+  index: string,
+  read: (db: Database) => T,
+  busyMs = DEFAULT_BUSY_MS
+): T | null => {
   try {
-    return withSyncLock(
-      `${index}.lock`,
-      () => {
-        if (!readLogStamp(file)) {
-          return null;
-        }
-        const out = withIndex(index, busyMs, (db) => {
-          syncIndex(db, d, file);
-          return readRows(db, read);
-        });
-        return readLogStamp(file) ? out : null;
-      },
-      10,
-      busyMs
-    );
+    return syncAndReadCurrent(d, file, index, read, busyMs);
   } catch (error) {
     if (isLockBusy(error)) {
       return readSnapshot(index, read);

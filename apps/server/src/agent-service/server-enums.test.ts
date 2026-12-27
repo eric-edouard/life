@@ -363,12 +363,19 @@ const ENUMS: Record<string, readonly string[]> = {
   >({ earlier: true, held: true, pushed: true, silent: true }),
   "PhoneSearchHit.Kind": valuesOf<PhoneSearchKind>({
     life_turn: true,
+    mail: true,
+    matter: true,
+    note: true,
+    photo: true,
+    project: true,
     screen: true,
     transcript: true,
   }),
   "PhoneSearchReply.Tier": valuesOf<PhoneSearchTier>({
     deep: true,
     fast: true,
+    meaning: true,
+    memory: true,
   }),
   "YesterdayNotifications.Notification.Result": valuesOf<
     YesterdayNotification["result"]

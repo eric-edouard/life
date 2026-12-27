@@ -1,4 +1,4 @@
-import { normalize } from "../identity/unit-names";
+import { nameKey, normalize } from "../identity/unit-names";
 import { clip } from "../units/units";
 
 /** Whether a text holds every word of `query`, case and accents ignored; a query with no word holds nothing. */
@@ -7,6 +7,24 @@ export const holdsAll = (query: string) => {
   return (text: string) => {
     const t = normalize(text);
     return words.length > 0 && words.every((w) => t.includes(w));
+  };
+};
+
+/** Scripts written without spaces between words: a word of theirs starts anywhere. */
+const UNSPACED = /[\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
+
+/**
+ * Whether every word of `query` starts a word of a text, case and accents ignored: what he types finds "lease" by "lea",
+ * and never "please" by "lease". A query with no word finds nothing.
+ */
+export const startsWords = (query: string) => {
+  const words = nameKey(query).split(" ").filter(Boolean);
+  return (text: string) => {
+    const t = ` ${nameKey(text)}`;
+    return (
+      words.length > 0 &&
+      words.every((w) => t.includes(UNSPACED.test(w) ? w : ` ${w}`))
+    );
   };
 };
 

@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** Structured tiered search for the owner's phone (`search_phone`: `fast` Life turns, `deep` pendant transcripts). */
+/** Structured tiered search for the owner's phone (`search_phone`, by `Tier`). */
 suspend fun LifeAPI.searchPhone(query: String, tier: PhoneSearchReply.Tier, limit: Int? = null): PhoneSearchReply {
     val text = call("search_phone", buildJsonObject {
         put("query", query)
@@ -34,7 +34,7 @@ internal fun parsePhoneSearch(text: String): PhoneSearchReply = LifeAPI.json.dec
 
 internal fun parseChatMessageSearch(text: String): ChatMessageSearchReply = LifeAPI.json.decodeFromString(text)
 
-/** Structured tiered search result returned by `search_phone` (`tier: fast | deep`). */
+/** Structured tiered search result returned by `search_phone` (`Tier`). */
 @Serializable data class PhoneSearchReply(
     val tier: Tier = Tier.UNKNOWN,
     val hits: List<PhoneSearchHit> = emptyList(),
@@ -42,7 +42,7 @@ internal fun parseChatMessageSearch(text: String): ChatMessageSearchReply = Life
 ) {
     @Serializable(with = Tier.Reader::class)
     enum class Tier(override val wire: String) : WireWord {
-        FAST("fast"), DEEP("deep"), UNKNOWN("unknown");
+        FAST("fast"), MEMORY("memory"), MEANING("meaning"), DEEP("deep"), UNKNOWN("unknown");
 
         object Reader : WireWordReader<Tier>("PhoneSearchReply.Tier", entries, UNKNOWN)
     }
@@ -60,10 +60,16 @@ internal fun parseChatMessageSearch(text: String): ChatMessageSearchReply = Life
     val conversationId: String? = null,
     val firstTurn: Int? = null,
     val lastTurn: Int? = null,
+    /** A matter that is over. */
+    val isClosed: Boolean? = null,
+    /** Who a mail is from, or to ("To Sam Ode"), and their ref when Life knows them. */
+    val who: String? = null,
+    val personRef: String? = null,
 ) {
     @Serializable(with = Kind.Reader::class)
     enum class Kind(override val wire: String) : WireWord {
-        LIFE_TURN("life_turn"), SCREEN("screen"), TRANSCRIPT("transcript"), UNKNOWN("unknown");
+        LIFE_TURN("life_turn"), MAIL("mail"), MATTER("matter"), NOTE("note"), PHOTO("photo"), PROJECT("project"),
+        SCREEN("screen"), TRANSCRIPT("transcript"), UNKNOWN("unknown");
 
         object Reader : WireWordReader<Kind>("PhoneSearchHit.Kind", entries, UNKNOWN)
     }

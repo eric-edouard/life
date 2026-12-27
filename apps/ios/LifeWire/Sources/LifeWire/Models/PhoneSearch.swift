@@ -1,10 +1,10 @@
 import Foundation
 import Wire
 
-/// Structured tiered search result returned by `search_phone` (`tier: fast | deep`).
+/// Structured tiered search result returned by `search_phone` (`Tier`).
 public struct PhoneSearchReply: Decodable, Equatable, Sendable {
     public enum Tier: String, CaseIterable, UnknownTolerant, Sendable {
-        case fast, deep, unknown
+        case fast, memory, meaning, deep, unknown
     }
 
     public var tier: Tier
@@ -25,6 +25,7 @@ public struct PhoneSearchReply: Decodable, Equatable, Sendable {
 public struct PhoneSearchHit: Decodable, Equatable, Identifiable, Sendable {
     public enum Kind: String, CaseIterable, UnknownTolerant, Sendable {
         case lifeTurn = "life_turn"
+        case mail, matter, note, photo, project
         case screen
         case transcript
         case unknown
@@ -41,11 +42,17 @@ public struct PhoneSearchHit: Decodable, Equatable, Identifiable, Sendable {
     public var conversationId: String?
     public var firstTurn: Int?
     public var lastTurn: Int?
+    /// A matter that is over.
+    public var isClosed: Bool?
+    /// Who a mail is from, or to ("To Sam Ode"), and their ref when Life knows them.
+    public var who: String?
+    public var personRef: String?
 
     public init(
         id: String, kind: Kind, title: String, snippet: String, at: String,
         appName: String? = nil, screenRef: String? = nil,
-        turnId: Int? = nil, conversationId: String? = nil, firstTurn: Int? = nil, lastTurn: Int? = nil
+        turnId: Int? = nil, conversationId: String? = nil, firstTurn: Int? = nil, lastTurn: Int? = nil,
+        isClosed: Bool? = nil, who: String? = nil, personRef: String? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -58,6 +65,9 @@ public struct PhoneSearchHit: Decodable, Equatable, Identifiable, Sendable {
         self.conversationId = conversationId
         self.firstTurn = firstTurn
         self.lastTurn = lastTurn
+        self.isClosed = isClosed
+        self.who = who
+        self.personRef = personRef
     }
 }
 

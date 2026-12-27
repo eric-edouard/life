@@ -1,0 +1,15 @@
+{
+  "hits": [
+    {
+      "at": "2026-12-20T09:15:00.000Z",
+      "id": "msg:mail|m1",
+      "group": "mail|flat",
+      "kind": "mail",
+      "personRef": "person:sam",
+      "snippet": "…whole of it today. The lease ends on Friday.",
+      "title": "The flat",
+      "who": "Sam Ode"
+    }
+  ],
+  "tier": "memory"
+}

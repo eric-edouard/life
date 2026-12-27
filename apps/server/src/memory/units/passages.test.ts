@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,7 +15,12 @@ import { cutOf } from "../corrections/deletions";
 import { CORRECTIONS, PASSAGES } from "../store/memory-paths";
 import { dayStart } from "../time/zone-store";
 import { preparePassages, preparePassageTexts } from "./passage-writer";
-import { passagesOf, readPassageCandidates, readPassages } from "./passages";
+import {
+  boundedPassagesOf,
+  passagesOf,
+  readPassageCandidates,
+  readPassages,
+} from "./passages";
 import { dayUnitId } from "./unit-ids";
 
 const pathOf = () =>
@@ -772,6 +777,66 @@ test("accumulated deletions past 256 refs still filter in SQL without parsing un
     } finally {
       parseSpy.mockRestore();
     }
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
+});
+
+test("a search in two scripts reads what is left after a cut: the cut word is gone, the other script's still found", () => {
+  const day = "2026-11-12";
+  const text = "lantern 北京 harbor";
+  const events: SourceEvent[] = [
+    {
+      at: iso(dayStart(day).getTime() + MIN),
+      chat: "c1",
+      fromMe: false,
+      id: "two-scripts",
+      sender: "ana",
+      source: "whatsapp",
+      text,
+    },
+  ];
+  const path = pathOf();
+  writePassages(
+    events,
+    { from: day, to: day },
+    [],
+    { whatsapp: readerOf(events) },
+    path
+  );
+  const countOf = (words: string, range = {}) =>
+    readPassageCandidates(words, range, false, path).count;
+  const cut = (words: string) => {
+    const from = text.indexOf(words);
+    writeFileSync(CORRECTIONS, "");
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-11-12T12:00:00.000Z",
+        cuts: [
+          cutOf("msg:whatsapp|two-scripts", text, from, from + words.length),
+        ],
+        kind: "deleted",
+        oldHashes: [],
+        refs: [],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+  };
+  try {
+    expect(countOf("lantern 北京")).toBe(1);
+    cut("北京");
+    expect(countOf("lantern 北京")).toBe(0);
+    expect(countOf("lantern-北京")).toBe(0);
+    expect(countOf("lantern")).toBe(1);
+    cut("harbor");
+    expect(countOf("北京")).toBe(1);
+    const range = { from: day, to: day };
+    const rows = readPassages(range, false, path);
+    expect(boundedPassagesOf(rows, "lantern 北京", range, [])).toHaveLength(1);
+    expect(boundedPassagesOf(rows, "北京 上海", range, [])).toEqual([]);
   } finally {
     rmSync(CORRECTIONS, { force: true });
   }
