@@ -118,7 +118,7 @@ export const writeClipboardOnWindows = async (
 
 /** A helper of apps/windows-screen beside `life.exe`; none in a checkout, nor in a package built off Windows. */
 export const helperBesideLife = (
-  name: "life-listen.exe" | "life-screen.exe" | "life-window.exe"
+  name: "life-screen.exe" | "life-window.exe"
 ) => {
   const helper = join(dirname(process.execPath), name);
   return existsSync(helper) ? helper : undefined;

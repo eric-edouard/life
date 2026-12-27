@@ -179,7 +179,7 @@ const pressOnWindows = async (does: OverviewAction) => {
     // The supervisor starts only a part it runs.
     retry: (part) => {
       started.push(part);
-      return Promise.resolve(SUPERVISED.includes(part));
+      return Promise.resolve(SUPERVISED.has(part));
     },
     run: (args) => {
       started.push(args.join(" "));
@@ -188,11 +188,13 @@ const pressOnWindows = async (does: OverviewAction) => {
   })(does, new AbortController().signal);
   return { pressed, started };
 };
-const SUPERVISED = WINDOWS_HOST.supervised({
-  agentService: true,
-  canRunVoiceServer: true,
-  hasHomeserver: true,
-}).map((args) => args.join(" "));
+const SUPERVISED = new Set(
+  WINDOWS_HOST.supervised({
+    agentService: true,
+    canRunVoiceServer: true,
+    hasHomeserver: true,
+  }).map((args) => args.join(" "))
+);
 
 test.each<
   [string, string, Integration[], Partial<SourcesRead>, OverviewAction]
@@ -804,7 +806,6 @@ test("Windows tray update offer serializes cleanly and updateActionOf validates 
   });
   expect(
     trayMenuOf([voiceBroken, pendantUnpaired], [], undefined, undefined, {
-      listensToCalls: true,
       showExportRecordings: true,
     })
   ).toEqual({
@@ -818,7 +819,7 @@ test("Windows tray update offer serializes cleanly and updateActionOf validates 
       },
     ],
     showExportRecordings: true,
-    showTeachVoice: true,
+    showTeachVoice: false,
   });
   expect(trayMenuOf([voiceWorking, pendantPaired])).toEqual({
     broken: false,

@@ -671,7 +671,7 @@ internal struct SetupRenderedUITests {
         let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
         defer { supervisor.stop() }
         let enabledSettings =
-            #"{"sources":["calendar","imessage"],"host":{"screenOnPhone":true},"voice":{"listensToCalls":true}}"#
+            #"{"sources":["calendar","imessage"],"host":{"screenOnPhone":true}}"#
         let host: SetupHost = RenderedSetupHarness.makeHost(defaults: defaults) { args, _ in
             args == ["settings"] ? (0, enabledSettings, "") : (0, "{}", "")
         }

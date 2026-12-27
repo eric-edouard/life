@@ -13,7 +13,6 @@ export const ACCESS_CHECKS = [
   "contacts",
   "disk_free",
   "full_disk_access",
-  "microphone",
   "photos",
   "reminders",
   "screen_recording",

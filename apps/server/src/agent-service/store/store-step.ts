@@ -490,6 +490,17 @@ export const STORE_STEPS: readonly StoreStep[] = [
     id: "retired-phrase-and-which-person",
     isBefore: (db) => answersWithRetiredBlocks(db).length > 0,
   },
+  {
+    // Answers holding `life:settings` blocks naming retired `voice.listensToCalls` (nuked 28 Dec 2026) drop that key
+    // while keeping remaining keys or falling back to plain text.
+    change: (db) => {
+      for (const { answer, id } of answersWithRetiredBlocks(db)) {
+        db.run("update thread_entry set answer = ? where id = ?", [answer, id]);
+      }
+    },
+    id: "retired-call-recording-setting-block",
+    isBefore: (db) => answersWithRetiredBlocks(db).length > 0,
+  },
 ];
 
 const MIN_STORE_VERSION = 1;

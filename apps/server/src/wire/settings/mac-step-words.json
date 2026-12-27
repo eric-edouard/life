@@ -65,12 +65,8 @@
       "caption": "Reads your reminders and changes the ones you ask for"
     },
     "permission:screen_recording": {
-      "label": "Screen and computer sound",
-      "caption": "Shows your screen on your phone and hears your calls"
-    },
-    "permission:microphone": {
-      "label": "Microphone",
-      "caption": "Remembers your side of a call"
+      "label": "Screen Recording",
+      "caption": "Shows your screen on your phone and remembers words on your screen"
     }
   },
   "network": {

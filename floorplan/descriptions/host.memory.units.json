@@ -1,8 +1,8 @@
 {
   "files": {
     "apps/server/src/memory/units/twin-deletions.ts": {
-      "name": "Deletion in both call recordings",
-      "description": "Applies a deletion to the other copy when the computer and the pendant recorded the same call."
+      "name": "Deletion across archived twin recordings",
+      "description": "Applies a deletion to the other copy when an archived computer call recording and the pendant recorded the same call."
     }
   }
 }

@@ -61,7 +61,6 @@ const ALL_DONE = {
   automation: "done",
   calendars: "done",
   contacts: "done",
-  microphone: "done",
   photos: "done",
   screen_recording: "done",
 };

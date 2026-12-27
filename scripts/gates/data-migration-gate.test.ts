@@ -9,6 +9,10 @@ import { repoFiles } from "@life/server/src/core/git";
 import { PI_FLASH } from "@life/server/src/core/model-selection";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import {
+  APP_MACHINE_DIR,
+  isPathInAppMachineDir,
+} from "@life/server/src/core/platform";
+import {
   migrateSettingsFile,
   readSettings,
   Settings,
@@ -32,6 +36,7 @@ import { Correction } from "@life/server/src/records/correction";
 import { ROWS } from "@life/server/src/test-data/stored-record-schemas";
 import { voiceDbOf } from "@life/server/src/test-data/voice-store-test-db";
 import { openStore } from "@life/server/src/voice-server/voice-store";
+import { BLOCKS } from "@life/server/src/wire/answer-blocks";
 import { z } from "zod";
 
 import { connect, migrateDb } from "../../packages/voice-db/src";
@@ -109,6 +114,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     const requiredDurable = [
       ...recordFiles,
       "apps/server/src/core/settings.ts",
+      "apps/server/src/core/settings-schema.ts",
       "apps/server/src/agent-service-reads/agent-service-schema.ts",
       "apps/server/src/agent-service-reads/agent-service-shape.ts",
       "apps/server/src/agent-service/store/store-step.ts",
@@ -800,6 +806,145 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     expect(
       readdirSync(folder).filter((f) => f.startsWith("agent-service-before-"))
     ).toHaveLength(1);
+  });
+
+  test.each([true, false])(
+    "retired voice.listensToCalls (%s) is dropped once behind a dated backup with fresh-install parity",
+    (enabled) => {
+      using dir = testWorkspace();
+      const path = join(dir.path, "settings.json");
+      const withSibling = {
+        voice: { listensToCalls: enabled, speakers: true },
+      };
+      const before = JSON.stringify(withSibling);
+      writeFileSync(path, before);
+      expect(() => readSettings(path)).toThrow();
+      expect(migrateSettingsFile(path, dir.path).changed).toBe(true);
+      const once = readFileSync(path, "utf8");
+      expect(readSettings(path)).toEqual(
+        Settings.parse({ voice: { speakers: true } })
+      );
+      expect(migrateSettingsFile(path, dir.path).changed).toBe(false);
+      expect(readFileSync(path, "utf8")).toBe(once);
+      const copies = readdirSync(dir.path).filter((f) =>
+        /^settings\.json\.before-conversion-\d{4}-\d{2}-\d{2}-/u.test(f)
+      );
+      expect(copies).toHaveLength(1);
+      expect(readFileSync(join(dir.path, copies[0] ?? ""), "utf8")).toBe(
+        before
+      );
+
+      // When `listensToCalls` was the only voice key, converted output matches a fresh install byte-for-byte.
+      writeFileSync(
+        path,
+        JSON.stringify({ voice: { listensToCalls: enabled } })
+      );
+      expect(migrateSettingsFile(path, dir.path).changed).toBe(true);
+      const fresh = join(dir.path, "fresh.json");
+      writeSettings(fresh, {});
+      expect(readFileSync(path, "utf8")).toBe(readFileSync(fresh, "utf8"));
+      expect(migrateSettingsFile(path, dir.path).changed).toBe(false);
+    }
+  );
+
+  test("stored answers holding retired voice.listensToCalls in life:settings convert at v32 behind one copy", async () => {
+    using dir = testWorkspace();
+    const folder = join(dir.path, "agent-service");
+    mkdirSync(folder);
+    const path = join(folder, "agent-service.sqlite");
+    const seed = new Database(path);
+    seed.run(SCHEMA);
+    for (const answer of [
+      '```life:settings\n{"keys":["voice.listensToCalls"]}\n```',
+      '```life:settings\n{"keys":["host.screenOnPhone","voice.listensToCalls"]}\n```',
+      '```life:settings\n{"keys":["connection"]}\n```',
+    ]) {
+      seed.run(
+        "insert into thread_entry (asked_at, answer) values ('2026-12-28T00:00:00Z', ?)",
+        [answer]
+      );
+    }
+    seed.run("pragma user_version = 31");
+    seed.close();
+    const start = () =>
+      runStartupAdmission({
+        dataDir: join(dir.path, "data"),
+        stateDir: dir.path,
+      });
+    expect((await start()).agentServiceMigrated).toBe(true);
+    expect((await start()).agentServiceMigrated).toBe(false);
+    const db = new Database(path, { readonly: true });
+    const rows = db
+      .query<[string], []>("select answer from thread_entry order by id")
+      .values();
+    db.close();
+    expect(rows).toEqual([
+      ["Call recording (removed)"],
+      ['```life:settings\n{"keys":["host.screenOnPhone"]}\n```'],
+      ['```life:settings\n{"keys":["connection"]}\n```'],
+    ]);
+    // Remaining settings blocks still parse strictly under current BLOCKS.settings.body.
+    const settingsPayloads = rows
+      .map(([text]) => /^```life:settings\n([\s\S]+)\n```$/u.exec(text)?.[1])
+      .filter((payload): payload is string => payload !== undefined);
+    expect(settingsPayloads).toHaveLength(2);
+    expect(
+      settingsPayloads.every(
+        (payload) => BLOCKS.settings.body.safeParse(JSON.parse(payload)).success
+      )
+    ).toBe(true);
+    expect(
+      readdirSync(folder).filter((f) => f.startsWith("agent-service-before-"))
+    ).toHaveLength(1);
+  });
+
+  test("startup admission removes empty call-sound spool, retires unsent/unrecognized files, and never touches live APP_MACHINE_DIR from a checkout", async () => {
+    // Checkout isolation guard.
+    expect(isPathInAppMachineDir(join(APP_MACHINE_DIR, "call-sound"))).toBe(
+      true
+    );
+
+    // 1. Metadata/partial-only spool is deleted cleanly.
+    using emptyDir = testWorkspace();
+    const emptySpool = join(emptyDir.path, "call-sound");
+    mkdirSync(emptySpool);
+    writeFileSync(
+      join(emptySpool, "sent.json"),
+      JSON.stringify({ next: 1, source: "computer:test" })
+    );
+    writeFileSync(join(emptySpool, "000000000001-1735344000000.part"), "tmp");
+    await runStartupAdmission({
+      dataDir: join(emptyDir.path, "data"),
+      machineDir: emptyDir.path,
+      stateDir: join(emptyDir.path, "state"),
+    });
+    expect(readdirSync(emptyDir.path).includes("call-sound")).toBe(false);
+
+    // 2. Spool with unsent page files or unrecognized files is retired whole, preserving all contents.
+    using nonEmptyDir = testWorkspace();
+    const activeSpool = join(nonEmptyDir.path, "call-sound");
+    mkdirSync(activeSpool);
+    writeFileSync(
+      join(activeSpool, "000000000001-1735344000000"),
+      "opus-bytes"
+    );
+    writeFileSync(join(activeSpool, "keep-me.txt"), "unrecognized");
+    await runStartupAdmission({
+      dataDir: join(nonEmptyDir.path, "data"),
+      machineDir: nonEmptyDir.path,
+      stateDir: join(nonEmptyDir.path, "state"),
+    });
+    const entries = readdirSync(nonEmptyDir.path);
+    expect(entries.includes("call-sound")).toBe(false);
+    const retired = entries.filter((f) => f.startsWith("call-sound.retired-"));
+    expect(retired).toHaveLength(1);
+    const retiredDir = join(nonEmptyDir.path, retired[0] ?? "");
+    expect(
+      readFileSync(join(retiredDir, "000000000001-1735344000000"), "utf8")
+    ).toBe("opus-bytes");
+    expect(readFileSync(join(retiredDir, "keep-me.txt"), "utf8")).toBe(
+      "unrecognized"
+    );
   });
 
   test("stale derived index.sqlite (old PRAGMA user_version) auto-rebuilds cleanly to MEMORY_STORE_VERSION", () => {

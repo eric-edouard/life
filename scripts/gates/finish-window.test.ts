@@ -34,8 +34,8 @@ const MAC_WINDOWS: Record<string, string[]> = {
 
 test("each window the phone draws has the words of that Mac window", () => {
   const drawn = drawnWords(onMac);
-  // A backup that stopped has its own, and each of the screen's three uses.
-  expect(drawn).toHaveLength(Object.keys(MAC_WINDOWS).length + 3);
+  // A backup that stopped has its own, and each of the screen's two uses.
+  expect(drawn).toHaveLength(Object.keys(MAC_WINDOWS).length + 2);
   expect(new Set(drawn.map((d) => d.groups?.step))).toEqual(
     new Set(Object.keys(MAC_WINDOWS))
   );

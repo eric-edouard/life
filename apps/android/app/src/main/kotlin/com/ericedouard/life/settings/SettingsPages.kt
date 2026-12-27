@@ -62,7 +62,6 @@ import com.ericedouard.life.settings.phone.SleepRows
 import com.ericedouard.life.settings.phone.SpeechRow
 import com.ericedouard.life.settings.phone.SpeechToTextRows
 import com.ericedouard.life.settings.phone.TEXT_AND_SPACING
-import com.ericedouard.life.settings.phone.TeachVoiceForCallsOffer
 import com.ericedouard.life.settings.phone.TextAndSpacingContent
 import com.ericedouard.life.settings.phone.TextPart
 import com.ericedouard.life.settings.phone.VoiceRecognitionRows
@@ -250,7 +249,6 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
                 open = { app.openSettings(SettingsOpening(listOf(SettingsPath.RememberedScreen))) },
             ) { close -> ComputerStepSheet(app, COMPUTER_SCREEN_STEP, opensAtOnce = true, close = close) }
             view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in view.listed }?.let { SpeechRow(app, it) }
-            TeachVoiceForCallsOffer(app, view)
             lines(except = SettingsMap.sleep + SettingsMap.updates + SettingsMap.connection + SettingsMap.rememberedScreen)
         }
         SettingsArea.Interruptions -> lines(except = listOf(SettingsMap.INTERRUPTION_LEVEL))

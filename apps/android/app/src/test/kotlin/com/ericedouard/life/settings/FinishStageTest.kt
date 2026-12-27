@@ -56,7 +56,6 @@ class FinishStageTest {
         fun title(key: String) =
             FinishStage.of(FinishStep.Screen, view("computer_screen", MacStep.Status.Needed, key, true), isOutOfReach = false).window?.title
         assertEquals("Find anything you saw", title("screen.remembersWords"))
-        assertEquals("Remember your calls", title("voice.listensToCalls"))
         assertEquals("Use this computer from your phone", title("host.screenOnPhone"))
     }
 

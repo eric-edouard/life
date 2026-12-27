@@ -184,26 +184,6 @@ internal fun PendantMoreRows(app: App, view: SettingsView) {
 internal fun SpeechRow(app: App, setting: Setting) =
     SettingsRow(app, SettingsPath.SpeechToText, "Speech to text", SpeechPlace.now(setting, app.store.settingsModel.shown(setting)))
 
-/** Inline optional voice-teaching offer when computer calls are turned on without a pendant. */
-@Composable
-internal fun TeachVoiceForCallsOffer(app: App, view: SettingsView) {
-    if (pendantState(app) != PendantState.None) return
-    val listensToCalls = view.setting("voice.listensToCalls")?.let(app.store.settingsModel::shown)?.isOn == true
-    if (!listensToCalls) return
-    val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
-    WhileInFront { app.voice.readStatus() }
-    val status = app.voice.status
-    if (status?.isConfirmed == true) return
-    val canRecord = status?.canRecord != false && activeVoicePairingId != null
-    SettingsRow(
-        "Teach Life your voice",
-        "Optional, helps tell your voice apart on calls",
-    ) {
-        if (canRecord) app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, activeVoicePairingId))
-        else app.pages.open(SettingsPathPage(SettingsPath.VoiceRecognition))
-    }
-}
-
 /** The pendant on its cord, its light as bright as it is set. The choice above says the same. */
 @Composable
 private fun PendantPicture(light: Float) {
@@ -264,7 +244,6 @@ enum class SpeechPlace {
 internal fun SpeechToTextRows(app: App, view: SettingsView) {
     val state = pendantState(app)
     val isPaired = state == PendantState.Paired
-    val listensToCalls = view.setting("voice.listensToCalls")?.let(app.store.settingsModel::shown)?.isOn == true
     view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in view.listed }?.let { SpeechChoice(app, view, it) }
     SettingsMap.speechToText
         .filter { isPaired || it != "voice.heyLifeTranscriber" }
@@ -272,7 +251,7 @@ internal fun SpeechToTextRows(app: App, view: SettingsView) {
         .filter { it in view.listed }
         .forEach { SettingLine(app, view, it) }
     view.setting(SettingsMap.CUSTOM_WORDS)?.takeIf { it in view.listed }?.let { SettingLine(app, view, it) }
-    if (isPaired || listensToCalls) {
+    if (isPaired) {
         WhileInFront { app.voice.readStatus() }
         val speakers = view.listed.filter { it.key in SettingsMap.speakerNames }
         if (speakers.isNotEmpty()) {
@@ -289,7 +268,6 @@ internal fun SpeechToTextRows(app: App, view: SettingsView) {
             },
         )
     }
-    TeachVoiceForCallsOffer(app, view)
 }
 
 @Composable

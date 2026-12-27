@@ -111,18 +111,6 @@
       ]
     },
     {
-      "id": "capture.calls",
-      "parent": "capture",
-      "label": "Call recording",
-      "kind": "feature",
-      "summary": "Records both sides of calls on the computer. It is off by default.",
-      "paths": [
-        "apps/server/src/host/processes/call-sound*.ts",
-        "apps/mac/Sources/{LifeListen,ListenRules}/**",
-        "apps/windows-screen/src/listen/**"
-      ]
-    },
-    {
       "id": "capture.playback",
       "parent": "capture",
       "label": "Recording playback",
@@ -1321,12 +1309,6 @@
       "to": "capture.transcription",
       "kind": "data",
       "label": "recorded sound"
-    },
-    {
-      "from": "capture.calls",
-      "to": "capture.transcription",
-      "kind": "data",
-      "label": "call sound"
     },
     {
       "from": "capture.speakers",

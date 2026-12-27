@@ -16,7 +16,6 @@ let package = Package(
     products: [
         .executable(name: "LifeRecovery", targets: ["LifeRecovery"]),
         .executable(name: "LifeApp", targets: ["LifeApp"]),
-        .executable(name: "life-listen", targets: ["LifeListen"]),
         .executable(name: "life-eventkit", targets: ["LifeEventKit"]),
         .executable(name: "life-screen", targets: ["LifeScreen"]),
         .executable(name: "life-unlock", targets: ["LifeUnlock"]),
@@ -71,13 +70,6 @@ let package = Package(
         // A one-shot command on the main actor; EventKit's and the access prompts' async APIs are awaited in turn.
         .executableTarget(
             name: "LifeEventKit", dependencies: ["LifeReminderKit"], path: "Sources/LifeEventKit",
-            swiftSettings: kSettings),
-        // The owner's calls on this computer, for memory: run by Life's server once he turns listening on, and its rules.
-        .target(name: "ListenRules", path: "Sources/ListenRules", swiftSettings: kSettings),
-        .executableTarget(
-            name: "LifeListen", dependencies: ["ListenRules"], path: "Sources/LifeListen", swiftSettings: kSettings),
-        .testTarget(
-            name: "ListenRulesTests", dependencies: ["ListenRules"], path: "Tests/ListenRulesTests",
             swiftSettings: kSettings),
         // His computer's screen and his hands on it, for his phone: run by Life's server while he watches, and its rules.
         .target(name: "ScreenRules", path: "Sources/ScreenRules", swiftSettings: kSettings),

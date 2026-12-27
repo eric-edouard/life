@@ -11,7 +11,7 @@ internal struct SetupUnlockTests {
     @MainActor
     private final class Rig {
         var settings: [String: [String: Bool]] = [:]
-        var access: [String: String] = ["accessibility": "needed", "screen_recording": "done", "microphone": "done"]
+        var access: [String: String] = ["accessibility": "needed", "screen_recording": "done"]
         var daemonStatus: UnlockDaemonStatus = .notRegistered
         var registeredCount = 0
         var openedLoginItems = 0

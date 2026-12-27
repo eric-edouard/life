@@ -23,7 +23,7 @@ class SettingsHomeTest {
     }
 
     @Test fun aSwitchThatWaitsForTheComputerSaysItsStep() {
-        val on = Setting(key = "voice.listensToCalls", given = "x", section = "host", value = JsonPrimitive(true), isChanged = true)
+        val on = Setting(key = "screen.remembersWords", given = "x", section = "host", value = JsonPrimitive(true), isChanged = true)
         val view = nothing.copy(settings = listOf(on), macSteps = listOf(step("computer_screen", MacStep.Status.Waiting)))
         assertEquals("computer_screen", view.missingStep(on, JsonPrimitive(true))?.id)
         assertNull(view.missingStep(on, JsonPrimitive(false)))

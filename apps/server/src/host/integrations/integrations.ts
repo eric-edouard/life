@@ -1027,12 +1027,8 @@ export async function integrationsNow(
   const currentSettings = settings();
   const isPaired =
     currentSettings.phone?.noPendant !== true && Boolean(pendantOf(reads));
-  const needsTranscription =
-    isPaired || currentSettings.voice?.listensToCalls === true;
   const speechNeedsSetup =
-    needsTranscription && "speechNeedsSetup" in v
-      ? v.speechNeedsSetup
-      : undefined;
+    isPaired && "speechNeedsSetup" in v ? v.speechNeedsSetup : undefined;
   const voiceAnswering = "answering" in v && v.answering === true;
   const voice = integrationOf({
     facts: {

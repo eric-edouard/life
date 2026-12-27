@@ -494,7 +494,6 @@ struct PermissionsStep: View {
         case .calendars: "calendar"
         case .reminders: "checklist"
         case .photos: "photo"
-        case .microphone: "mic"
         case .messages: "bubble.left"
         }
     }

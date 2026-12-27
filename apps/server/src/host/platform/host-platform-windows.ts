@@ -20,10 +20,6 @@ import {
 import type { HostPlatform } from "./host-platform-contract";
 import { windowsJob } from "./job-object";
 import { MAC_JOBS } from "./launchd-mac";
-import {
-  openMicrophoneSettings,
-  readMicrophoneOnWindows,
-} from "./microphone-windows";
 import { hasPhoneLink } from "./phone-link";
 import { WINDOWS_POWER } from "./power-windows";
 import { readWindowsResources } from "./resource-windows";
@@ -74,9 +70,6 @@ export const WINDOWS_HOST: HostPlatform = {
     uv: join(dirname(process.execPath), "uv.exe"),
   },
   containChildren: () => windowsJob().add(process.pid) === "contained",
-  callListener: () => helperBesideLife("life-listen.exe"),
-  callsNotAllowed:
-    "Life can't hear calls: this PC keeps the microphone from apps. In Windows Settings, open Privacy & security, then Microphone, and turn on Let desktop apps access your microphone",
   cloudFolders: windowsCloudFolders,
   computerWord: "PC",
   defaultArgs: (args) => (args.length === 0 ? ["supervise"] : args),
@@ -150,15 +143,15 @@ export const WINDOWS_HOST: HostPlatform = {
   runHelper,
   readResources: readWindowsResources,
   screenAccess: {
-    ask: openMicrophoneSettings,
+    ask: () => Promise.resolve(),
     installOcr: installOcrOnWindows,
     ocrStatus: readOcrStatusOnWindows,
     // Windows asks for neither the screen nor the hands.
-    read: async () => ({
-      accessibility: "done",
-      microphone: await readMicrophoneOnWindows(),
-      screen_recording: "done",
-    }),
+    read: () =>
+      Promise.resolve({
+        accessibility: "done",
+        screen_recording: "done",
+      }),
   },
   screenHelper: screenHelperOnWindows,
   supportsPhoneScreen: false,
@@ -181,9 +174,6 @@ export const WINDOWS_HOST: HostPlatform = {
     ["watch"],
     ...(host.hasHomeserver === true
       ? ([["bridge", "run"], ["chat-sync"]] satisfies LifeCommand[])
-      : []),
-    ...(host.callSound === true
-      ? ([["call-sound"]] satisfies LifeCommand[])
       : []),
     ...(host.agentService ? ([["agent-service"]] satisfies LifeCommand[]) : []),
     ...(host.canRunVoiceServer &&

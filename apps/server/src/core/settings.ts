@@ -212,6 +212,20 @@ function dropRetiredVoiceTranscriber(raw: unknown) {
   return true;
 }
 
+/** One-time drop of retired `voice.listensToCalls` (computer call recording nuked, 28 Dec 2026). */
+function dropVoiceListensToCalls(raw: unknown) {
+  if (
+    !(isObject(raw) && isObject(raw.voice)) ||
+    raw.voice.listensToCalls === undefined
+  ) {
+    return false;
+  }
+  const { listensToCalls: _, ...kept } = raw.voice;
+  if (Object.keys(kept).length > 0) raw.voice = kept;
+  else delete raw.voice;
+  return true;
+}
+
 const convertSettings = (raw: unknown) =>
   // Each runs, whatever the others changed.
   [
@@ -222,6 +236,7 @@ const convertSettings = (raw: unknown) =>
     dropPhoneDictation,
     convertConnectorFalse,
     dropRetiredVoiceTranscriber,
+    dropVoiceListensToCalls,
   ]
     .map((convert) => convert(raw))
     .includes(true);

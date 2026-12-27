@@ -168,7 +168,6 @@ export const pendantStepsOf = ({
   hasPendant,
   isNoPendant,
   isTranscriptionSet,
-  listensToCalls = false,
   ownerVoice,
 }: {
   hasBeenHeard: boolean;
@@ -176,7 +175,6 @@ export const pendantStepsOf = ({
   hasPendant: boolean | undefined;
   isNoPendant: boolean;
   isTranscriptionSet: boolean;
-  listensToCalls?: boolean;
   ownerVoice: Awaited<ReturnType<typeof readOwnerVoiceState>>["state"];
 }): SetupStepFacts => {
   // Before speech is set up, a computer with none of its own runs no voice server: that comes first, and nothing can
@@ -190,7 +188,7 @@ export const pendantStepsOf = ({
       : hasPendant
         ? done(hasBeenHeard)
         : needed();
-  const needsOwnerVoice = !isNoPendant || listensToCalls;
+  const needsOwnerVoice = !isNoPendant;
   return {
     // A computer that tells no voices apart (cloud speech, or Speaker recognition off) has nothing to be taught.
     ...(needsOwnerVoice &&
@@ -218,29 +216,23 @@ const tried = async <T>(read: () => Promise<T> | T): Promise<T | undefined> => {
   }
 };
 
-/** The computer's screen step across all three uses (screen memory, calls, phone view), macOS Screen Recording, and Windows OCR. Pure. */
+/** The computer's screen step across both uses (screen memory and phone view), macOS Screen Recording, and Windows OCR. Pure. */
 export function computerScreenStepOf({
   asksFullDiskAccess,
   host,
   ocrStatus,
   screen,
   screenRecording,
-  voice,
 }: {
   asksFullDiskAccess: boolean;
   host?: { screenOnPhone?: boolean };
   ocrStatus?: { language?: string; ok: boolean };
   screen?: { remembersWords?: boolean; source?: "local" | "satellite" };
   screenRecording?: "done" | "missing" | "refused" | "restricted";
-  voice?: { listensToCalls?: boolean };
 }): SetupStepFact {
   const readsScreenLocally =
     screen?.remembersWords === true && screen.source !== "satellite";
-  const anyOn = [
-    host?.screenOnPhone,
-    readsScreenLocally,
-    voice?.listensToCalls,
-  ].includes(true);
+  const anyOn = [host?.screenOnPhone, readsScreenLocally].includes(true);
   if (!anyOn) {
     return needed();
   }
@@ -345,7 +337,6 @@ const readFacts = async (
         reads?.life.ok === true ? Boolean(reads.life.value.pendant) : undefined,
       isNoPendant: isPhoneWithoutPendant,
       isTranscriptionSet: transcriptionStepStatus(current) === "done",
-      listensToCalls: current.voice?.listensToCalls === true,
       ownerVoice: ownerVoice.state,
     }),
     messaging: messagingStepOf(
@@ -357,7 +348,6 @@ const readFacts = async (
       ocrStatus: needsWindowsOcrCheck ? ocrStatus : { ok: true },
       screen: current.screen,
       screenRecording: permissionOf("screen_recording"),
-      voice: current.voice,
     }),
     // Each phone knows its own.
     health: unknown,

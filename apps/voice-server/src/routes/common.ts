@@ -1,5 +1,6 @@
 // What every route file shares: the error shape, the 400 for invalid input, small helpers.
 import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { isComputer } from "@voice/db/schema";
 import { bodyLimit } from "hono/body-limit";
 
 import { oggOpusSeconds } from "../cut/index";
@@ -28,7 +29,7 @@ export const ApiError = z
   .openapi("Error");
 
 export interface ApiEnv {
-  Variables: { isLifeToken: boolean; isMapToken: boolean };
+  Variables: { isMapToken: boolean };
 }
 
 // Each domain's routes, answering invalid input in the routes' error shape.
@@ -61,7 +62,15 @@ export const FirstPage = z.coerce
 export const SourceId = z
   .string()
   .regex(/^(?!\.{1,2}$)[A-Za-z0-9:._-]{1,128}$/)
-  .describe("A Pendant's deviceID, import:<oldId>, or computer:<id>");
+  .describe(
+    "A Pendant's deviceID, import:<oldId>, or historical computer:<id>"
+  );
+
+// Write routes refuse retired `computer:` sources while read routes keep historical ones readable.
+export const WritableSourceId = SourceId.refine(
+  (id) => !isComputer(id),
+  "computer call sources are retired"
+);
 export const json = <T extends z.ZodType>(schema: T, description: string) => ({
   content: { "application/json": { schema } },
   description,

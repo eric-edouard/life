@@ -14,7 +14,6 @@ import { addSub, printJson, refusingCommand } from "./cli-output";
 /** What setup's computer-screen flow walks through, in its order: the access checks behind its rows. */
 const COMPUTER_SCREEN_CHECKS = [
   "screen_recording",
-  "microphone",
   "accessibility",
 ] as const satisfies readonly ScreenCheck[];
 

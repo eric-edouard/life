@@ -434,7 +434,7 @@ test("the computer's screen asks for the Mac only when it is on and can show not
   ) => {
     writeFileSync(
       helper,
-      `#!/bin/sh\necho '${JSON.stringify({ accessibility: "refused", automation: "done", calendars: "done", contacts: "done", microphone: "refused", photos: "done", screen_recording: screen })}'\n`
+      `#!/bin/sh\necho '${JSON.stringify({ accessibility: "refused", automation: "done", calendars: "done", contacts: "done", photos: "done", screen_recording: screen })}'\n`
     );
     chmodSync(helper, 0o755);
     rmSync(ACCESS_STATUSES, { force: true });
@@ -456,12 +456,11 @@ test("the computer's screen asks for the Mac only when it is on and can show not
     expect(await statusWith(true, "missing")).toBe("needed");
     expect(await statusWith(true, "done")).toBe("done");
     // Macs set up before the page: what he turned on in Settings needs the same permission.
-    for (const on of [
-      { screen: { remembersWords: true } },
-      { voice: { listensToCalls: true } },
-    ]) {
-      expect(await statusWith(undefined, "missing", on)).toBe("needed");
-    }
+    expect(
+      await statusWith(undefined, "missing", {
+        screen: { remembersWords: true },
+      })
+    ).toBe("needed");
   } finally {
     delete process.env.LIFE_EVENTKIT;
     rmSync(helper, { force: true });
@@ -478,7 +477,7 @@ test("unlock Mac step is done when off or Accessibility is granted, and needed w
   ) => {
     writeFileSync(
       helper,
-      `#!/bin/sh\necho '${JSON.stringify({ accessibility, automation: "done", calendars: "done", contacts: "done", microphone: "done", photos: "done", screen_recording: "done" })}'\n`
+      `#!/bin/sh\necho '${JSON.stringify({ accessibility, automation: "done", calendars: "done", contacts: "done", photos: "done", screen_recording: "done" })}'\n`
     );
     chmodSync(helper, 0o755);
     rmSync(ACCESS_STATUSES, { force: true });
@@ -512,7 +511,7 @@ test("device- and feature-aware permission gating: dead TCC permissions stay don
   mkdirSync(HOME, { recursive: true });
   writeFileSync(
     helper,
-    `#!/bin/sh\necho '${JSON.stringify({ accessibility: "missing", automation: "missing", calendars: "missing", contacts: "missing", full_disk_access: "missing", microphone: "missing", photos: "missing", reminders: "missing", screen_recording: "missing" })}'\n`
+    `#!/bin/sh\necho '${JSON.stringify({ accessibility: "missing", automation: "missing", calendars: "missing", contacts: "missing", full_disk_access: "missing", photos: "missing", reminders: "missing", screen_recording: "missing" })}'\n`
   );
   chmodSync(helper, 0o755);
   process.env.LIFE_EVENTKIT = helper;
@@ -534,7 +533,6 @@ test("device- and feature-aware permission gating: dead TCC permissions stay don
     expect(minStatuses.get("permission:contacts")).toBe("done");
     expect(minStatuses.get("permission:screen_recording")).toBe("done");
     expect(minStatuses.get("permission:full_disk_access")).toBe("done");
-    expect(minStatuses.get("permission:microphone")).toBe("done");
     expect(minStatuses.get("permission:accessibility")).toBe("done");
     expect(minStatuses.get("permission:calendars")).toBe("done");
     expect(minStatuses.get("permission:reminders")).toBe("done");
@@ -557,7 +555,6 @@ test("device- and feature-aware permission gating: dead TCC permissions stay don
         host: { screenOnPhone: false },
         screen: { remembersWords: true, source: "satellite" },
         screenRecording: "missing",
-        voice: { listensToCalls: false },
       }).state
     ).toBe("needed");
     expect(
@@ -566,7 +563,6 @@ test("device- and feature-aware permission gating: dead TCC permissions stay don
         host: { screenOnPhone: true },
         ocrStatus: { language: "en-US", ok: false },
         screen: { remembersWords: true, source: "satellite" },
-        voice: { listensToCalls: false },
       }).state
     ).toBe("done");
 
@@ -577,7 +573,6 @@ test("device- and feature-aware permission gating: dead TCC permissions stay don
       screen: { remembersWords: true, source: "local" },
       sources: ["calendar", "imessage", "photos"],
       todoList: { backend: "reminders" },
-      voice: { listensToCalls: true },
     });
     const fullStatuses = await readMacStepStatuses(
       permSteps,
@@ -588,7 +583,6 @@ test("device- and feature-aware permission gating: dead TCC permissions stay don
     expect(fullStatuses.get("permission:contacts")).toBe("done");
     expect(fullStatuses.get("permission:screen_recording")).toBe("needed");
     expect(fullStatuses.get("permission:full_disk_access")).toBe("needed");
-    expect(fullStatuses.get("permission:microphone")).toBe("needed");
     expect(fullStatuses.get("permission:accessibility")).toBe("needed");
     expect(fullStatuses.get("permission:calendars")).toBe("needed");
     expect(fullStatuses.get("permission:reminders")).toBe("needed");

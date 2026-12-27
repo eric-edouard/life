@@ -56,13 +56,6 @@ export const LIFE_PROCESSES = [
     resourceGroup: "life.bridge",
   },
   {
-    // The calls heard on this computer, while the owner listens to calls (`host/processes/call-sound.ts`).
-    isService: true,
-    layer: "capture",
-    name: "call-sound",
-    resourceGroup: "life.call-sound",
-  },
-  {
     isService: false,
     layer: "memory",
     name: "memory",

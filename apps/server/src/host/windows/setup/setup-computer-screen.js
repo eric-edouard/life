@@ -5,8 +5,8 @@
 import { esc, whyLine } from "./setup-agents.js";
 import { isAlone, S as setupState, started } from "./setup-state.js";
 
-/** @typedef {"screen_recording" | "microphone" | "accessibility"} Check */
-/** @typedef {"find" | "calls" | "phone"} UseId */
+/** @typedef {"screen_recording" | "accessibility"} Check */
+/** @typedef {"find" | "phone"} UseId */
 /** Where adding Windows' text reading stands: not asked, being added, opened in Windows' Settings, or failed.
  * @typedef {"" | "adding" | "settings" | "failed"} Adding */
 /** @typedef {{
@@ -20,8 +20,7 @@ import { isAlone, S as setupState, started } from "./setup-state.js";
  *   screenUses: UseId[],
  *   settings: {
  *     host?: { screenOnPhone?: boolean },
- *     screen?: { remembersWords?: boolean },
- *     voice?: { listensToCalls?: boolean },
+ *     screen?: { remembersWords?: boolean, source?: "local" | "satellite" },
  *   },
  * }} ScreenState */
 
@@ -35,13 +34,6 @@ const CABIN =
 const FOUND = `<div aria-label="A page is on the computer’s screen. Life keeps its words and lets the picture go. Days later a question about it gets its answer." class="found scene" role="img"><div class="sheet">${LIGHTS}${CABIN}<span class="read"><b>Alder cabin</b></span><span class="read">By the lake, 140 a night</span></div><div class="talk"><p class="me">Which cabin did I like on Tuesday?</p><p class="life">Alder cabin, by the lake. 140 a night.<small>Seen on this PC, Tuesday at 10:40</small></p></div></div>`;
 /** The same page while Windows can't read it: its words are blanks, and nothing is answered. */
 const UNREAD = `<div aria-label="A page is on the computer’s screen, and its words can’t be read." class="found scene" role="img"><div class="sheet">${LIGHTS}${CABIN}<i class="blank"></i><i class="blank"></i></div></div>`;
-/** What each side of a call says, or a blank for what Life can't hear. @param {boolean} isHeard */
-const talked = (isHeard) => {
-  /** @type {(initial: string, name: string, said: string) => string} */
-  const side = (initial, name, said) =>
-    `<div${isHeard ? "" : ' class="off"'}><span class="face">${initial}</span><span><small>${name}</small>${isHeard ? said : '<i class="blank"></i>'}</span></div>`;
-  return `<div aria-label="${isHeard ? "What two people say in a call, written down." : "A call Life can’t hear."}" class="scene talked" role="img">${side("M", "Mia", "The plumber comes Thursday at nine.")}${side("Y", "You", "I’ll leave the key next door.")}</div>`;
-};
 /** His computer stuck on a check, solved by a tap on his phone. */
 const REACH = `<div aria-label="A computer is stuck on a check. The phone shows it, one tap solves it, and Life carries on." class="reach" role="img"><div class="mac">${LIGHTS}<div class="check"><span class="box"><b>✓</b></span>I’m not a robot</div><div class="line"><span class="a">Life needs you here</span><span class="b">Table booked for 8:00</span></div></div><div class="phone"><p>Your computer needs you</p><div class="mini"><span class="box"><b>✓</b></span>Not a robot</div><div class="tap"></div></div></div>`;
 
@@ -51,17 +43,6 @@ const REACH = `<div aria-label="A computer is stuck on a check. The phone shows 
  *   scene: () => string, title: string, without?: [string, string],
  * }>} */
 const USES = {
-  calls: {
-    isOn: () => S.settings.voice?.listensToCalls,
-    key: "voice.listensToCalls",
-    lead: "What you and they say, written down on this PC.",
-    part: "microphone",
-    privacy: "Other people on a call aren’t told. Telling them is up to you.",
-    scene: () => talked(refused() !== "microphone"),
-    title: "Remember your calls",
-    // Windows gives a refused app neither side of the call; a Mac still gives the other one.
-    without: ["The microphone is off for Life", "No calls are remembered"],
-  },
   find: {
     isOn: () =>
       S.settings.screen?.source === "satellite"
@@ -86,7 +67,7 @@ const USES = {
   },
 };
 /** @type {UseId[]} */
-const ORDER = ["find", "calls", "phone"];
+const ORDER = ["find", "phone"];
 const shownUse = () => S.screenUses[S.screenAt] ?? "find";
 /** @param {UseId} id */
 const missingPart = (id) => {
@@ -129,9 +110,6 @@ function answers() {
   }
   if (refused() !== null) {
     return { go: on, skip: null };
-  }
-  if (missingPart(id) === "microphone") {
-    return { go: "Allow microphone", skip };
   }
   return USES[id].isOn() === true && missingPart(id) === null
     ? { go: on, skip: null }
@@ -317,7 +295,7 @@ export function createComputerScreen(ctx) {
     await Promise.all([refresh(), read()]);
     /** @type {UseId[]} */
     const localOrder =
-      S.settings.screen?.source === "satellite" ? ["calls", "phone"] : ORDER;
+      S.settings.screen?.source === "satellite" ? ["phone"] : ORDER;
     /** @param {UseId} id */
     const isBroken = (id) =>
       USES[id].isOn() === true &&

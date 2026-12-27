@@ -1,6 +1,5 @@
 import AppKit
 @preconcurrency import ApplicationServices
-import AVFoundation
 import Carbon
 import Contacts
 import EventKit
@@ -52,20 +51,12 @@ func accessStatuses() -> [String: String] {
     case .restricted: reminders = "restricted"
     default: reminders = "refused"
     }
-    let microphone: String
-    switch AVCaptureDevice.authorizationStatus(for: .audio) {
-    case .authorized: microphone = "done"
-    case .notDetermined: microphone = "missing"
-    case .restricted: microphone = "restricted"
-    default: microphone = "refused"
-    }
     // Accessibility and Screen Recording have no refused: only System Settings turns them on.
     return [
         "accessibility": AXIsProcessTrusted() ? "done" : "missing",
         "automation": messagesAutomation(),
         "calendars": calendars,
         "contacts": contacts,
-        "microphone": microphone,
         "photos": photos,
         "reminders": reminders,
         "screen_recording": CGPreflightScreenCaptureAccess() ? "done" : "missing",
@@ -98,8 +89,6 @@ func accessStatuses() -> [String: String] {
             fail(error.localizedDescription)
         }
         _ = messagesAutomation(ask: true)
-    case "microphone":
-        _ = await AVCaptureDevice.requestAccess(for: .audio)
     case "screen_recording":
         // The system's alert the first time only, which lists Life in the pane: nothing to wait for.
         _ = CGRequestScreenCaptureAccess()

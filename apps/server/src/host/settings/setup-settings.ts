@@ -7,5 +7,4 @@ export const SETUP_SETTINGS = new Set([
   "reporting.setup",
   "screen.remembersWords",
   "sources",
-  "voice.listensToCalls",
 ]);
