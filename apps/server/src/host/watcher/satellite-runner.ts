@@ -1,5 +1,3 @@
-import { hostname } from "node:os";
-
 import { z } from "zod";
 
 import { clock, daysBefore, MIN, SECOND } from "../../core/clock";
@@ -14,6 +12,7 @@ import {
   MAX_SATELLITE_PHOTO_REMOVALS,
   MAX_SATELLITE_PHOTO_UPSERTS,
 } from "../../sources/photos/photos-satellite";
+import { detectFriendlyComputerName } from "../connector/satellite-pair-key";
 import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccess } from "../platform/mac-access";
 import {
@@ -21,7 +20,11 @@ import {
   screenWords,
 } from "../processes/remember-screen";
 import { describePhotos } from "./describe-photos";
-import type { SatelliteFetch, SpooledScreenItem } from "./satellite-store";
+import type {
+  PendingCollect,
+  SatelliteFetch,
+  SpooledScreenItem,
+} from "./satellite-store";
 import {
   advanceScreenSeq,
   appendScreenSpool,
@@ -40,6 +43,7 @@ import {
   SATELLITE_ROOT,
   satellitePaths,
   writePendingScreenBatch,
+  writeSatelliteConfig,
   writeScreenSpool,
 } from "./satellite-store";
 
@@ -52,11 +56,14 @@ const FLUSH_BATCH_MAX = 50;
 const MAX_BATCH_BYTES = 200 * 1024;
 const FLUSH_BASE_MS = 5 * SECOND;
 const FLUSH_MAX_BACKOFF_MS = 5 * MIN;
+const CONFIG_EVERY_MS = 5 * SECOND;
 const HEARTBEAT_EVERY_MS = 5 * MIN;
 const PHOTOS_EVERY_MS = 10 * MIN;
 const HTTP_TIMEOUT_MS = 15 * SECOND;
 
 const RemoteSatelliteConfig = z.object({
+  name: z.string().optional(),
+  paused: z.boolean().optional(),
   photos: z.object({
     describeEnabled: z.boolean().optional(),
     enabled: z.boolean(),
@@ -554,6 +561,7 @@ export async function syncPhotosPass(
     ...(opts.library === undefined ? {} : { library: opts.library }),
   }).map(boundSatellitePhotoItem);
   const seen = new Set<string>();
+  let eligibleTotal = 0;
   const toUpsert: { contentHash: string; item: SatellitePhotoItem }[] = [];
   for (const item of currentItems) {
     seen.add(item.uuid);
@@ -563,9 +571,23 @@ export async function syncPhotosPass(
       // Only include pre-cutoff items when reconciling a pending retry; ordinary older photos stay untouched.
       continue;
     }
+    if (item.at >= sinceIso) {
+      eligibleTotal += 1;
+    }
     if (!prev || prev.contentHash !== contentHash) {
       toUpsert.push({ contentHash, item });
     }
+  }
+  const latestCfg = readSatelliteConfig(root);
+  if (
+    latestCfg &&
+    (latestCfg.photosTotal !== eligibleTotal ||
+      latestCfg.photosSinceIso !== sinceIso)
+  ) {
+    writeSatelliteConfig(
+      { ...latestCfg, photosSinceIso: sinceIso, photosTotal: eligibleTotal },
+      root
+    );
   }
   // Restrict removal detection for acknowledged photos to the authoritative scan range (`>= since`) so older synced
   // photos never age out as false removals, while always reconciling outstanding `__pending__` UUIDs.
@@ -725,6 +747,15 @@ export async function syncPhotosPass(
     );
     upserted += chunk.upserts.length;
     removed += chunk.removals.length;
+    if (pendingChunks.length > 0 && upserted > 0) {
+      await sendSatelliteHeartbeat("awake", {
+        fetchFn: opts.fetchFn,
+        now: opts.now,
+        root,
+      }).catch((error: unknown) => {
+        log("run.error", { ...errorOf(error), step: "satellite.heartbeat" });
+      });
+    }
   }
   return { removed, state: "ok", upserted };
 }
@@ -763,7 +794,7 @@ export function keepSatelliteScreenLook(
   return true;
 }
 
-async function detectSatelliteMissingPermissions(collectors: {
+export async function detectSatelliteMissingPermissions(collectors: {
   photos: boolean;
   screenWords: boolean;
 }): Promise<("full_disk_access" | "screen_recording")[]> {
@@ -813,11 +844,24 @@ function readSatelliteAppVersion(): string | undefined {
   return envVer !== undefined && SEMVER_RE.test(envVer) ? envVer : undefined;
 }
 
-/**
- * Best-effort status heartbeat to the owner's primary Life host (`/satellite/heartbeat`).
- * Privacy: sends computer name, hardware identity (`shape`, `hasScreen`), app version, collector switches,
- * paused/sleep state, and missing permission names every 5 min (and on pause/resume/sleep/wake); stops on Disconnect/Unpair.
- */
+/** Counts only acknowledged photos (excluding `__pending__`) within the current scan cutoff when known. */
+export function countAcknowledgedPhotos(
+  root = SATELLITE_ROOT,
+  sinceIso?: string
+): number {
+  let count = 0;
+  for (const entry of readSyncedPhotoHashes(root).values()) {
+    if (entry.contentHash === "__pending__") {
+      continue;
+    }
+    if (sinceIso !== undefined && entry.at < sinceIso) {
+      continue;
+    }
+    count += 1;
+  }
+  return count;
+}
+
 export async function sendSatelliteHeartbeat(
   state: "awake" | "sleeping",
   opts: {
@@ -834,13 +878,14 @@ export async function sendSatelliteHeartbeat(
   if (!cfg) {
     return "missing";
   }
-  const rawName = (opts.name ?? hostname().replace(/\.local$/iu, "")).trim();
+  const rawName = (opts.name ?? (await detectFriendlyComputerName())).trim();
   const missingPermissions =
     opts.missingPermissions ??
     (await detectSatelliteMissingPermissions(cfg.collectors));
   const hostComputer =
     opts.hostComputer ?? (await detectSatelliteHostComputer());
   const appVersion = readSatelliteAppVersion();
+  const photosSynced = countAcknowledgedPhotos(root, cfg.photosSinceIso);
   const payload = {
     ...(appVersion !== undefined && { appVersion }),
     collectors: {
@@ -854,6 +899,10 @@ export async function sendSatelliteHeartbeat(
     missingPermissions,
     name: rawName === "" ? "Mac" : rawName.slice(0, 80),
     paused: cfg.paused === true,
+    ...(cfg.photosTotal !== undefined && {
+      photosSynced,
+      photosTotal: cfg.photosTotal,
+    }),
     state,
   };
   const res = await authedSatelliteFetch(
@@ -864,6 +913,32 @@ export async function sendSatelliteHeartbeat(
       method: "POST",
     },
     { fetchFn: opts.fetchFn, now: opts.now, root }
+  );
+  if (res.state !== "ok") {
+    return res.state === "disabled" || res.state === "paused"
+      ? "transient"
+      : res.state;
+  }
+  return res.response.ok ? "ok" : "transient";
+}
+
+/** Best-effort two-way switch sync (`POST /satellite/collect`) from the second Mac to the primary. */
+export async function pushSatelliteCollect(
+  collect: PendingCollect,
+  opts: {
+    fetchFn?: SatelliteFetch;
+    now?: () => Date;
+    root?: string;
+  } = {}
+): Promise<"missing" | "ok" | "reauth_required" | "revoked" | "transient"> {
+  const res = await authedSatelliteFetch(
+    "/satellite/collect",
+    {
+      body: JSON.stringify(collect),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    },
+    opts
   );
   if (res.state !== "ok") {
     return res.state === "disabled" || res.state === "paused"
@@ -900,11 +975,6 @@ export async function runSatelliteLoop(
 ): Promise<void> {
   const root = opts.root ?? SATELLITE_ROOT;
   const nowOf = opts.now ?? clock;
-  let remoteScreenEnabled = false;
-  let excludedApps: string[] = [];
-  let activePairing: { clientId: string; origin: string } | undefined;
-  let backoffMs = FLUSH_BASE_MS;
-
   const pairingNow = (): { clientId: string; origin: string } | undefined => {
     const c = readSatelliteConfig(root);
     const t = readSatelliteToken(root);
@@ -913,6 +983,18 @@ export async function runSatelliteLoop(
     }
     return { clientId: t.clientId, origin: c.origin };
   };
+  let activePairing: { clientId: string; origin: string } | undefined =
+    pairingNow();
+  const initialCfg = readSatelliteConfig(root);
+  let remoteScreenEnabled =
+    activePairing !== undefined &&
+    initialCfg?.remoteScreenEnabled === true &&
+    initialCfg.remoteExcludedApps !== undefined;
+  let lastPhotosEnabled = initialCfg?.collectors.photos ?? false;
+  let excludedApps: string[] =
+    activePairing !== undefined ? (initialCfg?.remoteExcludedApps ?? []) : [];
+  let backoffMs = FLUSH_BASE_MS;
+  let nextPhotoAt = 0;
 
   const samePairing = (
     a: { clientId: string; origin: string } | undefined,
@@ -931,6 +1013,25 @@ export async function runSatelliteLoop(
   const refreshConfig = async () => {
     resetIfPairingChanged();
     const pairingBefore = activePairing;
+    const beforeCfg = readSatelliteConfig(root);
+    if (beforeCfg?.pendingCollect !== undefined) {
+      const pushed = await pushSatelliteCollect(beforeCfg.pendingCollect, opts);
+      if (pushed === "ok") {
+        const afterPush = readSatelliteConfig(root);
+        if (
+          afterPush &&
+          JSON.stringify(afterPush.pendingCollect) ===
+            JSON.stringify(beforeCfg.pendingCollect)
+        ) {
+          const { pendingCollect: _, ...rest } = afterPush;
+          writeSatelliteConfig(rest, root);
+        }
+      } else if (pushed === "revoked" || pushed === "reauth_required") {
+        return pushed;
+      } else {
+        return "transient" as const;
+      }
+    }
     const res = await fetchSatelliteConfig(opts);
     if (
       res.state === "ok" &&
@@ -939,6 +1040,44 @@ export async function runSatelliteLoop(
     ) {
       remoteScreenEnabled = res.config.screen.enabled;
       excludedApps = res.config.screen.excludedApps;
+      const current = readSatelliteConfig(root);
+      if (current && current.pendingCollect === undefined) {
+        const nextPhotos = res.config.photos.enabled;
+        const nextScreen = res.config.screen.enabled;
+        const nextPaused = res.config.paused ?? current.paused === true;
+        const nextHostName = res.config.name ?? current.hostName;
+        if (
+          current.collectors.photos !== nextPhotos ||
+          current.collectors.screenWords !== nextScreen ||
+          (current.paused === true) !== nextPaused ||
+          current.hostName !== nextHostName ||
+          current.remoteScreenEnabled !== nextScreen ||
+          JSON.stringify(current.remoteExcludedApps ?? []) !==
+            JSON.stringify(res.config.screen.excludedApps)
+        ) {
+          writeSatelliteConfig(
+            {
+              ...current,
+              collectors: {
+                photos: nextPhotos,
+                screenWords: nextScreen,
+              },
+              ...(nextHostName !== undefined && { hostName: nextHostName }),
+              paused: nextPaused,
+              remoteExcludedApps: res.config.screen.excludedApps,
+              remoteScreenEnabled: nextScreen,
+            },
+            root
+          );
+          if (!nextScreen) {
+            purgeScreenSpool(root);
+          }
+        }
+        if (nextPhotos && !lastPhotosEnabled) {
+          nextPhotoAt = 0;
+        }
+        lastPhotosEnabled = nextPhotos;
+      }
       return "ok" as const;
     }
     if (!samePairing(pairingNow(), pairingBefore)) {
@@ -986,10 +1125,10 @@ export async function runSatelliteLoop(
       log("run.error", { ...errorOf(error), step: "satellite.screen" });
     });
 
-  let nextPhotoAt = 0;
   let nextHeartbeatAt = 0;
+  let nextFlushAt = 0;
   let photoPassInFlight: Promise<void> | undefined;
-  let nextConfigAt = nowOf().getTime() + MIN;
+  let nextConfigAt = nowOf().getTime() + CONFIG_EVERY_MS;
   const launchPhotoPass = () => {
     photoPassInFlight = syncPhotosPass(opts)
       .then((photoRes) => {
@@ -1016,26 +1155,29 @@ export async function runSatelliteLoop(
       const t = nowOf().getTime();
       if (t >= nextConfigAt) {
         const cfgState = await refreshConfig();
-        nextConfigAt = t + MIN;
+        nextConfigAt = t + CONFIG_EVERY_MS;
         if (cfgState === "revoked" || cfgState === "reauth_required") {
           log("run.error", { error: cfgState, step: "satellite.stopped" });
           controller.abort();
           break;
         }
       }
-      const flush = await flushScreenSpoolOnce(opts);
-      if (flush === "revoked" || flush === "reauth_required") {
-        log("run.error", { error: flush, step: "satellite.stopped" });
-        controller.abort();
-        break;
-      }
-      if (flush === "disabled") {
-        remoteScreenEnabled = false;
-        backoffMs = FLUSH_BASE_MS;
-      } else if (flush === "transient") {
-        backoffMs = Math.min(backoffMs * 2, FLUSH_MAX_BACKOFF_MS);
-      } else {
-        backoffMs = FLUSH_BASE_MS;
+      if (t >= nextFlushAt) {
+        const flush = await flushScreenSpoolOnce(opts);
+        if (flush === "revoked" || flush === "reauth_required") {
+          log("run.error", { error: flush, step: "satellite.stopped" });
+          controller.abort();
+          break;
+        }
+        if (flush === "disabled") {
+          remoteScreenEnabled = false;
+          backoffMs = FLUSH_BASE_MS;
+        } else if (flush === "transient") {
+          backoffMs = Math.min(backoffMs * 2, FLUSH_MAX_BACKOFF_MS);
+        } else {
+          backoffMs = FLUSH_BASE_MS;
+        }
+        nextFlushAt = nowOf().getTime() + backoffMs;
       }
       if (t >= nextHeartbeatAt) {
         nextHeartbeatAt = t + HEARTBEAT_EVERY_MS;
@@ -1050,7 +1192,12 @@ export async function runSatelliteLoop(
         nextPhotoAt = t + PHOTOS_EVERY_MS;
         launchPhotoPass();
       }
-      await Bun.sleep(backoffMs);
+      const nextWakeAt = Math.min(nextConfigAt, nextFlushAt);
+      const sleepMs = Math.max(
+        250,
+        Math.min(CONFIG_EVERY_MS, nextWakeAt - nowOf().getTime())
+      );
+      await Bun.sleep(sleepMs);
     }
   } finally {
     controller.abort();

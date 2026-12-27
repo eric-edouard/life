@@ -26,6 +26,15 @@ export const MAX_SPOOL_BYTES = 5 * 1024 * 1024;
 const REFRESH_SKEW_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 
+export const PendingCollect = z
+  .object({
+    paused: z.boolean().optional(),
+    photos: z.boolean().optional(),
+    screenWords: z.boolean().optional(),
+  })
+  .strict();
+export type PendingCollect = z.infer<typeof PendingCollect>;
+
 export const SatelliteConfig = z
   .object({
     collectors: z
@@ -34,9 +43,15 @@ export const SatelliteConfig = z
         screenWords: z.boolean().default(true),
       })
       .default({ photos: true, screenWords: true }),
+    hostName: z.string().min(1).max(80).optional(),
     origin: z.url({ protocol: /^https$/ }),
     paused: z.boolean().optional(),
+    pendingCollect: PendingCollect.optional(),
     photosFrom: z.iso.date().optional(),
+    photosSinceIso: z.string().optional(),
+    photosTotal: z.number().int().nonnegative().optional(),
+    remoteExcludedApps: z.array(z.string()).optional(),
+    remoteScreenEnabled: z.boolean().optional(),
   })
   .strict();
 export type SatelliteConfig = z.infer<typeof SatelliteConfig>;

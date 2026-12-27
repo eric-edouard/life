@@ -947,8 +947,52 @@ test("PR 2B: satelliteOverviewOf derives awake, sleeping, offline, paused, and u
   });
   expect(awake?.health).toBe("ok");
   expect(awake?.name).toBe("MacBook Pro");
-  expect(awake?.line).toBe("Synced 2 min ago");
+  expect(awake?.line).toBe("Up to date");
+  expect(awake?.status).toBe("Everything is up to date.");
   expect(awake?.collects).toEqual(["Photos", "Remember the screen"]);
+
+  const sending = satelliteOverviewOf({
+    now,
+    pairedSatellite: { client: "sat-1", name: "Life Satellite" },
+    saved,
+    statusByClient: {
+      "sat-1": {
+        clientId: "sat-1",
+        collectors: { photos: true, screenWords: true },
+        lastSeenAt: "2026-12-26T20:09:00.000Z",
+        lastSyncedAt: null,
+        missingPermissions: [],
+        name: "MacBook Pro",
+        paused: false,
+        photosSynced: 1240,
+        photosTotal: 4820,
+        state: "awake",
+      },
+    },
+  });
+  expect(sending?.line).toBe("Sending photos");
+  expect(sending?.status).toBe("Sending your photos.");
+
+  const needsPerm = satelliteOverviewOf({
+    now,
+    pairedSatellite: { client: "sat-1", name: "Life Satellite" },
+    saved,
+    statusByClient: {
+      "sat-1": {
+        clientId: "sat-1",
+        collectors: { photos: true, screenWords: true },
+        lastSeenAt: "2026-12-26T20:09:00.000Z",
+        lastSyncedAt: null,
+        missingPermissions: ["full_disk_access"],
+        name: "MacBook Pro",
+        paused: false,
+        state: "awake",
+      },
+    },
+  });
+  expect(needsPerm?.health).toBe("broken");
+  expect(needsPerm?.line).toBe("Needs permission");
+  expect(needsPerm?.status).toBe("Open Life on MacBook Pro and click Allow.");
 
   const sleeping = satelliteOverviewOf({
     now,
@@ -1012,6 +1056,39 @@ test("PR 2B: satelliteOverviewOf derives awake, sleeping, offline, paused, and u
   });
   expect(paused?.health).toBe("off");
   expect(paused?.line).toBe("Paused");
+  expect(paused?.paused).toBe(true);
+
+  // Requested pause stays visible as paused=true even before first heartbeat or while offline/asleep.
+  const pausedBeforeHeartbeat = satelliteOverviewOf({
+    desiredPaused: true,
+    now,
+    pairedSatellite: { client: "sat-1", name: "Life Satellite" },
+    saved,
+    statusByClient: {},
+  });
+  expect(pausedBeforeHeartbeat?.paused).toBe(true);
+  expect(pausedBeforeHeartbeat?.state).toBe("never_seen");
+
+  const pausedWhileOffline = satelliteOverviewOf({
+    desiredPaused: true,
+    now,
+    pairedSatellite: { client: "sat-1", name: "Life Satellite" },
+    saved,
+    statusByClient: {
+      "sat-1": {
+        clientId: "sat-1",
+        collectors: { photos: true, screenWords: true },
+        lastSeenAt: "2026-12-26T19:00:00.000Z",
+        lastSyncedAt: null,
+        missingPermissions: [],
+        name: "MacBook Pro",
+        paused: false,
+        state: "awake",
+      },
+    },
+  });
+  expect(pausedWhileOffline?.paused).toBe(true);
+  expect(pausedWhileOffline?.state).toBe("offline");
 
   // Windows disables local Photos while keeping satellite Photos selectable; Mac offers both.
   const winPhotos = collectOnControlOf(

@@ -49,6 +49,7 @@ struct MoveStep: View {
         Group {
             switch effectiveMode {
             case .resting: restingView
+            case .choose: chooseView
             case .helper: SatelliteHelperView(setup: setup)
             case .leave: leaveView
             case .arrive: arriveView
@@ -56,6 +57,53 @@ struct MoveStep: View {
             }
         }
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : .easeOut(duration: 0.36), value: effectiveMode)
+    }
+
+    // MARK: - Two-way choice for a Mac that already has a Life elsewhere
+
+    private var chooseView: some View {
+        SetupPage(setup: setup, answer: nil, act: {}) {
+            Part(at: 0) { Mark() }
+            Part(at: 1) { Question("You already have a Life") }
+            Part(at: 2) {
+                Lead("It can only live on one Mac. What should this one do?")
+            }
+            Part(at: 3) {
+                HStack(spacing: Brand.Spacing.s) {
+                    Button {
+                        setup.openMove(mode: .helper)
+                    } label: {
+                        Tile {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Connect to it")
+                                    .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                                Sentence("Send this Mac’s photos and screen words to your main Mac.")
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        setup.openMove(mode: .arrive)
+                    } label: {
+                        Tile {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Move Life here")
+                                    .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                                Sentence("Restore your Life from backup so it lives on this Mac instead.")
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Part(at: 4) {
+                QuietChip(words: "Back") {
+                    setup.leaveMoveArrive()
+                }
+            }
+        }
     }
 
     // MARK: - Resting view (source Mac parked)

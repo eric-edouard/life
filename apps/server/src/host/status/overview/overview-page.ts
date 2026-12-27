@@ -28,12 +28,19 @@ import {
 } from "../../connector/connector-http";
 import { localKey } from "../../connector/local-key";
 import { pair } from "../../connector/oauth";
+import {
+  detectFriendlyComputerName,
+  encodeSatellitePairKey,
+} from "../../connector/satellite-pair-key";
 import { hostPlatform } from "../../platform/host-platform";
 import type {
   HostPlatform,
   SetupRunner,
 } from "../../platform/host-platform-contract";
-import { disconnectSatelliteOnPrimary } from "../../settings/satellite-disconnect";
+import {
+  applySatelliteCollect,
+  disconnectSatelliteOnPrimary,
+} from "../../settings/satellite-disconnect";
 import { exportUploads } from "./export-upload";
 import { overviewActions } from "./overview-actions";
 import activityJs from "./overview-activity.js" with { type: "file" };
@@ -152,6 +159,11 @@ export interface OverviewPageHost {
 /** Between the last minute and a day back, as `life computer-screen forget` takes it. */
 const ForgetBody = z.strictObject({ minutes: z.number().min(1).max(1440) });
 const StartBody = z.strictObject({ id: z.string().min(1) });
+const SatelliteCollectBody = z.strictObject({
+  paused: z.boolean().optional(),
+  photos: z.boolean().optional(),
+  screenWords: z.boolean().optional(),
+});
 /** An assistant's name as the import command takes it, never a flag; the command refuses one it doesn't know. */
 const SOURCE_NAME = /^[a-z]+$/;
 
@@ -299,8 +311,8 @@ export function overviewRoutes({
         ? c.json(await exports.start(body.data.id))
         : text("not an export", 400);
     })
-    // Generates a single-use 5-minute satellite pairing link for the owner to paste on their helper Mac.
-    .post("/overview/satellite/pair-link", (c) => {
+    // Generates a single-use 5-minute satellite pairing key (`LIFE1-...`) for the owner to paste on their other Mac.
+    .post("/overview/satellite/pair-link", async (c) => {
       const origin = connectorOrigin();
       if (origin === undefined || !origin.startsWith("https://")) {
         return c.json({ error: "no_remote_origin" }, 409, HEADERS);
@@ -308,9 +320,26 @@ export function overviewRoutes({
       const proof = randomBytes(32).toString("base64url");
       const code = pair(undefined, undefined, undefined, proof);
       const base = origin.replace(/\/$/, "");
-      const link = `${base}/satellite-pair#code=${encodeURIComponent(code)}&proof=${encodeURIComponent(proof)}`;
+      const name = await detectFriendlyComputerName();
+      const key = encodeSatellitePairKey({ code, name, origin: base, proof });
       const expiresAt = new Date(clock().getTime() + 5 * MIN).toISOString();
-      return c.json({ expiresAt, link, origin: base }, 200, HEADERS);
+      return c.json({ expiresAt, key, name, origin: base }, 200, HEADERS);
+    })
+    // Flips Photos, Remember the screen, or Pause/Resume on the paired second computer from this Mac.
+    .post("/overview/satellite/collect", async (c) => {
+      const parsed = SatelliteCollectBody.safeParse(await readBody(c.req.raw));
+      if (!parsed.success) {
+        return c.json({ error: "invalid_payload" }, 400, HEADERS);
+      }
+      await applySatelliteCollect({
+        ...(parsed.data.paused !== undefined && { paused: parsed.data.paused }),
+        ...(parsed.data.photos !== undefined && { photos: parsed.data.photos }),
+        ...(parsed.data.screenWords !== undefined && {
+          screenWords: parsed.data.screenWords,
+        }),
+      });
+      onMutate?.();
+      return c.json({ ok: true }, 200, HEADERS);
     })
     // Revokes paired helper Mac(s), clears status, and safely disables satellite collectors before resetting to local.
     .post("/overview/satellite/disconnect", async (c) => {

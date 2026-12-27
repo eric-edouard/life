@@ -46,6 +46,10 @@ import {
   revokePairedApp,
   updateOAuthState,
 } from "../connector/oauth-store";
+import {
+  cleanComputerName,
+  encodeSatellitePairKey,
+} from "../connector/satellite-pair-key";
 import { readSatelliteStatus } from "../connector/satellite-status";
 import type { Admitted } from "../http/auth";
 import { admittedPort, ownerTokens } from "../http/auth";
@@ -58,6 +62,7 @@ import {
 } from "../processes/remember-screen";
 import { disconnectSatelliteOnPrimary } from "../settings/satellite-disconnect";
 import {
+  countAcknowledgedPhotos,
   flushScreenSpoolOnce,
   keepSatelliteScreenLook,
   sendSatelliteHeartbeat,
@@ -68,6 +73,7 @@ import {
   appendScreenSpool,
   commitPhotoSyncBatch,
   ensureValidAccessToken,
+  markPendingPhotoBatch,
   purgeSatelliteAuthAndSpool,
   readNextScreenSeq,
   readPendingScreenBatch,
@@ -2533,7 +2539,7 @@ if (out !== "ok") throw new Error("expected ok");
   });
 
   test("PR 2B: stdin-only pairing, heartbeat bounds/auth, pause preserves spool across refresh, and safe remote unpair", async () => {
-    // 1. Argv `pair` is retired and `parseSatellitePairLink` strictly validates HTTPS + path + hash keys.
+    // 1. Argv `pair` is retired and `parseSatellitePairLink` strictly validates `LIFE1-<base64url>` keys.
     const r = mkdtempSync(join(tmpdir(), "sat-pr2b-"));
     expect(
       await runSatelliteCli(
@@ -2543,26 +2549,36 @@ if (out !== "ok") throw new Error("expected ok");
     ).toBe(2);
     expect(
       parseSatellitePairLink(
-        "http://mini.example.com/satellite-pair#code=a&proof=b"
-      )
-    ).toHaveProperty("error");
-    expect(
-      parseSatellitePairLink("https://mini.example.com/wrong#code=a&proof=b")
-    ).toHaveProperty("error");
-    expect(
-      parseSatellitePairLink(
-        "https://mini.example.com/satellite-pair#code=a&proof=b&extra=1"
+        "https://mini.example.com/satellite-pair#code=a&proof=b"
       )
     ).toHaveProperty("error");
     expect(
       parseSatellitePairLink(
-        "https://mini.example.com/satellite-pair#code=ABC&proof=XYZ"
+        `LIFE1-${Buffer.from(JSON.stringify({ c: "a", o: "http://mini.example.com", p: "b" })).toString("base64url")}`
       )
-    ).toEqual({
+    ).toHaveProperty("error");
+    expect(
+      parseSatellitePairLink(
+        `LIFE1-${Buffer.from(JSON.stringify({ c: "a", extra: 1, o: "https://mini.example.com", p: "b" })).toString("base64url")}`
+      )
+    ).toHaveProperty("error");
+    const validKey = encodeSatellitePairKey({
       code: "ABC",
+      name: "Mac mini",
       origin: "https://mini.example.com",
       proof: "XYZ",
     });
+    expect(validKey.startsWith("LIFE1-")).toBe(true);
+    expect(parseSatellitePairLink(validKey)).toEqual({
+      code: "ABC",
+      name: "Mac mini",
+      origin: "https://mini.example.com",
+      proof: "XYZ",
+    });
+    expect(
+      cleanComputerName("Sample Owner’s MacBook Pro", "Sample Owner")
+    ).toBe("MacBook Pro");
+    expect(cleanComputerName("Mac.lan")).toBe("Mac");
 
     // 2. Heartbeat route enforces 4 KB cap, strict schema, and persists status; remote unpair revokes & cleans up.
     const statusFile = join(r, "satellite-status.json");
@@ -2752,7 +2768,87 @@ if (out !== "ok") throw new Error("expected ok");
     expect(collectorUploadAttempted).toBe(true);
     expect(readPendingScreenBatch(rPause)).toBeUndefined();
 
-    // 4. disconnectSatelliteOnPrimary cleans up stored status safely.
+    // 4. POST /satellite/collect persists pause BEFORE first heartbeat and survives an in-flight heartbeat with paused:false.
+    const badCollect = await satApp.request(
+      "http://localhost/satellite/collect",
+      {
+        body: JSON.stringify({ unknown: true }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }
+    );
+    expect(badCollect.status).toBe(400);
+    const preHbStatusFile = join(r, "pre-hb-status.json");
+    const preHbApp = new Hono<Admitted>()
+      .use("*", async (c, next) => {
+        c.set("auth", {
+          clientId: "sat-pre-hb",
+          scopes: [],
+          token: "tok",
+        });
+        return await next();
+      })
+      .route(
+        "/",
+        satelliteRoutes({
+          now: () => new Date("2026-12-26T20:00:00.000Z"),
+          statusFile: preHbStatusFile,
+        })
+      );
+    expect(
+      (
+        await preHbApp.request("http://localhost/satellite/collect", {
+          body: JSON.stringify({ paused: true }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        })
+      ).status
+    ).toBe(200);
+    // In-flight heartbeat reporting paused:false must not undo the requested pause.
+    expect(
+      (
+        await preHbApp.request("http://localhost/satellite/heartbeat", {
+          body: JSON.stringify({
+            collectors: { photos: true, screenWords: true },
+            missingPermissions: [],
+            name: "MacBook Pro",
+            paused: false,
+            state: "awake",
+          }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        })
+      ).status
+    ).toBe(200);
+    const cfgRes = await preHbApp.request("http://localhost/satellite/config");
+    expect(cfgRes.status).toBe(200);
+    const cfgJson = z
+      .object({ name: z.string(), paused: z.boolean() })
+      .parse(await cfgRes.json());
+    expect(cfgJson.name.length).toBeGreaterThan(0);
+    expect(cfgJson.paused).toBe(true);
+    expect(readSatelliteStatus(preHbStatusFile)["sat-pre-hb"]?.paused).toBe(
+      true
+    );
+
+    // 5. countAcknowledgedPhotos excludes __pending__ rows and historical rows before sinceIso.
+    const rCount = mkdtempSync(join(tmpdir(), "sat-count-"));
+    commitPhotoSyncBatch(
+      [
+        { at: "2026-11-01T00:00:00.000Z", contentHash: "h-old", uuid: "OLD" },
+        { at: "2026-12-20T00:00:00.000Z", contentHash: "h-cur", uuid: "CUR" },
+      ],
+      [],
+      rCount
+    );
+    markPendingPhotoBatch(
+      [{ at: "2026-12-25T00:00:00.000Z", uuid: "PEND" }],
+      [],
+      rCount
+    );
+    expect(countAcknowledgedPhotos(rCount, "2026-12-01T00:00:00.000Z")).toBe(1);
+
+    // 6. disconnectSatelliteOnPrimary cleans up stored status safely.
     await disconnectSatelliteOnPrimary({
       clientId: "sat-client-hb",
       statusFile,

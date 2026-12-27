@@ -4,8 +4,78 @@ import { readPairedApps } from "../connector/oauth-store";
 import {
   revokeSatelliteClients,
   SATELLITE_STATUS_FILE,
+  setSatellitePaused,
 } from "../connector/satellite-status";
 import { changeSetting } from "./settings-gate";
+
+/**
+ * Shared two-way switch writer for the paired second computer, called by both `POST /satellite/collect`
+ * (from the second Mac) and `POST /overview/satellite/collect` (from the main Mac's Overview panel).
+ * Writes the exact same primary settings as "Collect on", so one switch stays in sync across both windows.
+ */
+export async function applySatelliteCollect({
+  clientId,
+  paused,
+  photos,
+  screenWords,
+  statusFile = SATELLITE_STATUS_FILE,
+}: {
+  clientId?: string;
+  paused?: boolean;
+  photos?: boolean;
+  screenWords?: boolean;
+  statusFile?: string;
+}): Promise<void> {
+  const s = settings();
+  const changes: { key: string; value: unknown }[] = [];
+  if (photos !== undefined) {
+    const photosName = SOURCES.find((d) => d.photos !== undefined)?.name;
+    if (photos) {
+      if (photosName !== undefined && !s.sources.includes(photosName)) {
+        changes.push({
+          key: "sources",
+          value: [...s.sources, photosName],
+        });
+      }
+      if (s.photos?.source !== "satellite") {
+        changes.push({ key: "photos.source", value: "satellite" });
+      }
+    } else if (s.photos?.source === "satellite") {
+      if (photosName !== undefined && s.sources.includes(photosName)) {
+        changes.push({
+          key: "sources",
+          value: s.sources.filter((src) => src !== photosName),
+        });
+      }
+      changes.push({ key: "photos.source", value: "local" });
+    }
+  }
+  if (screenWords !== undefined) {
+    if (screenWords) {
+      if (s.screen?.remembersWords !== true) {
+        changes.push({ key: "screen.remembersWords", value: true });
+      }
+      if (s.screen?.source !== "satellite") {
+        changes.push({ key: "screen.source", value: "satellite" });
+      }
+    } else if (s.screen?.source === "satellite") {
+      changes.push(
+        { key: "screen.remembersWords", value: false },
+        { key: "screen.source", value: "local" }
+      );
+    }
+  }
+  if (changes.length > 0) {
+    await changeSetting(changes, "satellite collect", "tap", { by: "tap" });
+  }
+  if (paused !== undefined) {
+    const targetId =
+      clientId ?? readPairedApps().find((a) => a.isSatellite)?.client;
+    if (targetId !== undefined) {
+      setSatellitePaused(targetId, paused, statusFile);
+    }
+  }
+}
 
 /**
  * Shared safe disconnect on the primary host, used by both `POST /overview/satellite/disconnect` and

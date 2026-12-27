@@ -21,7 +21,10 @@ import {
   upsertSatellitePhotos,
 } from "../../sources/photos/photos-satellite";
 import { HEADERS } from "../connector/connector-http";
+import { detectFriendlyComputerName } from "../connector/satellite-pair-key";
 import {
+  readSatelliteDesiredPaused,
+  readSatelliteStatus,
   SATELLITE_STATUS_FILE,
   SatelliteHeartbeat,
   touchSatelliteSynced,
@@ -30,7 +33,10 @@ import {
 import { hostPlatform } from "../platform/host-platform";
 import { ingestRemoteScreenLook } from "../processes/remember-screen";
 import { makeDisplayProbeCache } from "../settings/display-probes";
-import { disconnectSatelliteOnPrimary } from "../settings/satellite-disconnect";
+import {
+  applySatelliteCollect,
+  disconnectSatelliteOnPrimary,
+} from "../settings/satellite-disconnect";
 import type { Admitted } from "./auth";
 
 // Least-privilege satellite ingest routes (`/satellite/*`, admitted strictly to `satellite: true` tokens in `auth.ts`).
@@ -58,6 +64,14 @@ const SatelliteScreenBatch = z
   .object({
     items: z.array(ScreenWordItem).max(MAX_SCREEN_ITEMS),
     seq: z.number().int().positive(),
+  })
+  .strict();
+
+const SatelliteCollectBody = z
+  .object({
+    paused: z.boolean().optional(),
+    photos: z.boolean().optional(),
+    screenWords: z.boolean().optional(),
   })
   .strict();
 
@@ -140,9 +154,16 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
     const hostComputer = await primaryComputerCache("satellite:primary", () =>
       hostPlatform.readHostComputer()
     );
+    const name = await detectFriendlyComputerName();
+    const clientId = c.get("auth").clientId;
+    const paused =
+      readSatelliteDesiredPaused(clientId, statusFile) ??
+      readSatelliteStatus(statusFile)[clientId]?.paused === true;
     return c.json(
       {
         ...(hostComputer !== undefined && { hostComputer }),
+        name,
+        paused,
         photos: {
           describeEnabled,
           enabled: photosEnabled,
@@ -159,6 +180,25 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
       200,
       HEADERS
     );
+  });
+
+  app.post("/satellite/collect", async (c) => {
+    const body: unknown = await c.req.json().catch(() => null);
+    const parsed = SatelliteCollectBody.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: "invalid_payload" }, 400, HEADERS);
+    }
+    const clientId = c.get("auth").clientId;
+    await applySatelliteCollect({
+      clientId,
+      ...(parsed.data.paused !== undefined && { paused: parsed.data.paused }),
+      ...(parsed.data.photos !== undefined && { photos: parsed.data.photos }),
+      ...(parsed.data.screenWords !== undefined && {
+        screenWords: parsed.data.screenWords,
+      }),
+      statusFile,
+    });
+    return c.json({ ok: true }, 200, HEADERS);
   });
 
   app.post("/satellite/screen-words", async (c) => {

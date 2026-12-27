@@ -42,6 +42,8 @@ export const SatelliteHeartbeat = z.object({
     .max(4),
   name: z.string().trim().min(1).max(80),
   paused: z.boolean(),
+  photosSynced: z.number().int().nonnegative().optional(),
+  photosTotal: z.number().int().nonnegative().optional(),
   shape: z.enum(["laptop", "mini"]).optional(),
   state: z.enum(["awake", "sleeping"]),
   updateState: SatelliteUpdateState.optional(),
@@ -98,13 +100,48 @@ export interface StoredSatelliteStatus extends SatelliteHeartbeat {
   lastSyncedAt: string | null;
 }
 
+const pauseFileOf = (statusFile: string) => `${statusFile}.pause.json`;
+
+function readDesiredPausedMap(statusFile: string): Record<string, boolean> {
+  const p = pauseFileOf(statusFile);
+  if (!existsSync(p)) {
+    return {};
+  }
+  const raw = readJson<Record<string, unknown>>(p);
+  if (!raw || typeof raw !== "object") {
+    return {};
+  }
+  const out: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === "boolean") {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+export function readSatelliteDesiredPaused(
+  clientId: string,
+  statusFile = SATELLITE_STATUS_FILE
+): boolean | undefined {
+  return readDesiredPausedMap(statusFile)[clientId];
+}
+
 export function readSatelliteStatus(
   statusFile = SATELLITE_STATUS_FILE
 ): Record<string, StoredSatelliteStatus> {
   if (!existsSync(statusFile)) {
     return {};
   }
-  return readJson<Record<string, StoredSatelliteStatus>>(statusFile) ?? {};
+  const map = readJson<Record<string, StoredSatelliteStatus>>(statusFile) ?? {};
+  const desired = readDesiredPausedMap(statusFile);
+  for (const [clientId, entry] of Object.entries(map)) {
+    const requested = desired[clientId];
+    if (requested !== undefined) {
+      map[clientId] = { ...entry, paused: requested };
+    }
+  }
+  return map;
 }
 
 export function writeSatelliteHeartbeat(
@@ -147,6 +184,30 @@ export function touchSatelliteSynced(
   });
 }
 
+/** Persists the authoritative requested pause state for a paired helper (works even before first heartbeat, never overwritten by in-flight heartbeats). */
+export function setSatellitePaused(
+  clientId: string,
+  paused: boolean,
+  statusFile = SATELLITE_STATUS_FILE
+): void {
+  mkdirSync(dirname(statusFile), { recursive: true });
+  withSyncLock(`${statusFile}.lock`, () => {
+    const p = pauseFileOf(statusFile);
+    const desired = readDesiredPausedMap(statusFile);
+    desired[clientId] = paused;
+    writeJson(p, desired);
+    if (existsSync(statusFile)) {
+      const map =
+        readJson<Record<string, StoredSatelliteStatus>>(statusFile) ?? {};
+      const prev = map[clientId];
+      if (prev) {
+        map[clientId] = { ...prev, paused };
+        writeJson(statusFile, map);
+      }
+    }
+  });
+}
+
 /** Revokes target satellite OAuth client(s) and clears their entries in `satellite-status.json`. */
 export function revokeSatelliteClients({
   clientId,
@@ -167,20 +228,38 @@ export function revokeSatelliteClients({
     revokePairedApp(id, "satellite disconnected", "tap");
     revoked.push(id);
   }
-  if (existsSync(statusFile)) {
+  if (existsSync(statusFile) || existsSync(pauseFileOf(statusFile))) {
     withSyncLock(`${statusFile}.lock`, () => {
+      const p = pauseFileOf(statusFile);
       if (clientId === undefined) {
         rmSync(statusFile, { force: true });
+        rmSync(p, { force: true });
       } else {
-        const map = readSatelliteStatus(statusFile);
-        if (clientId in map) {
-          const remaining = Object.fromEntries(
-            Object.entries(map).filter(([k]) => k !== clientId)
-          );
-          if (Object.keys(remaining).length === 0) {
-            rmSync(statusFile, { force: true });
-          } else {
-            writeJson(statusFile, remaining);
+        if (existsSync(statusFile)) {
+          const map =
+            readJson<Record<string, StoredSatelliteStatus>>(statusFile) ?? {};
+          if (clientId in map) {
+            const remaining = Object.fromEntries(
+              Object.entries(map).filter(([k]) => k !== clientId)
+            );
+            if (Object.keys(remaining).length === 0) {
+              rmSync(statusFile, { force: true });
+            } else {
+              writeJson(statusFile, remaining);
+            }
+          }
+        }
+        if (existsSync(p)) {
+          const desired = readDesiredPausedMap(statusFile);
+          if (clientId in desired) {
+            const remaining = Object.fromEntries(
+              Object.entries(desired).filter(([k]) => k !== clientId)
+            );
+            if (Object.keys(remaining).length === 0) {
+              rmSync(p, { force: true });
+            } else {
+              writeJson(p, remaining);
+            }
           }
         }
       }

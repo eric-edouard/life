@@ -379,7 +379,7 @@ export function detailOf({
         h(
           "div",
           { class: "pair" },
-          h("span", {}, "Use a second Mac for Photos or screen"),
+          h("span", {}, "Work on another Mac too?"),
           chip("Add a computer", onAddComputer)
         )
       ),
@@ -497,12 +497,13 @@ export function importOf({ again, choose, close, name, stage, start }) {
   ];
 }
 
-/** Panel for the paired helper Mac, or "Add a computer" when unpaired (Version B).
- * @param {{ close: () => void, copyLink: () => void, disconnect: () => void, satellite: import("../../../wire/overview").OverviewSatellite | null, work: Work }} given */
+/** Panel for the paired second computer, or "Add a computer" when unpaired.
+ * @param {{ close: () => void, copyLink: () => void, disconnect: () => void, onToggle: (patch: { paused?: boolean, photos?: boolean, screenWords?: boolean }) => void, satellite: import("../../../wire/overview").OverviewSatellite | null, work: Work }} given */
 export function satellitePanelOf({
   close,
   copyLink,
   disconnect,
+  onToggle,
   satellite,
   work,
 }) {
@@ -537,7 +538,7 @@ export function satellitePanelOf({
           h(
             "span",
             {},
-            "Choose Use as helper, then paste this link into Life (not a browser)."
+            "Choose I already have a Life → Connect to it, then paste the key."
           )
         )
       ),
@@ -552,7 +553,7 @@ export function satellitePanelOf({
             disabled: isBusy,
             type: "button",
           },
-          work.busy ?? "Copy a link"
+          work.busy ?? "Copy key"
         )
       ),
       work.note !== undefined &&
@@ -566,18 +567,74 @@ export function satellitePanelOf({
         h(
           "p",
           {},
-          "The link works once, for five minutes. The helper only sends descriptions and screen words, never pictures, and can’t read your Life."
+          "The key works once, for five minutes. The other Mac only sends photo descriptions and screen words, never pictures, and can’t read your Life."
         )
       ),
     ];
   }
-  const lastSynced =
-    satellite.lastSynced !== null
-      ? new Date(satellite.lastSynced).toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        })
-      : "Not yet";
+  const photosOn = satellite.collects.includes("Photos");
+  const screenOn = satellite.collects.includes("Remember the screen");
+  const isStopped =
+    satellite.paused ||
+    satellite.state === "asleep" ||
+    satellite.state === "offline";
+  const photosBlocked =
+    photosOn && satellite.missingPermissions.includes("full_disk_access");
+  const screenBlocked =
+    screenOn && satellite.missingPermissions.includes("screen_recording");
+  const photosSub = !photosOn
+    ? "Off"
+    : photosBlocked
+      ? `Allow Photos on ${satellite.name}`
+      : satellite.paused
+        ? "Paused"
+        : satellite.state === "asleep" || satellite.state === "offline"
+          ? "Catches up when back"
+          : satellite.photosTotal !== undefined &&
+              satellite.photosTotal > 0 &&
+              (satellite.photosSynced ?? 0) < satellite.photosTotal
+            ? `${(satellite.photosSynced ?? 0).toLocaleString()} of ${satellite.photosTotal.toLocaleString()} photos`
+            : satellite.lastSynced !== null ||
+                (satellite.photosTotal !== undefined &&
+                  satellite.photosTotal > 0)
+              ? "Up to date"
+              : "Waiting for first sync";
+  const screenSub = !screenOn
+    ? "Off"
+    : screenBlocked
+      ? `Allow screen recording on ${satellite.name}`
+      : satellite.paused
+        ? "Paused"
+        : satellite.state === "asleep" || satellite.state === "offline"
+          ? "Catches up when back"
+          : "Up to date";
+  const switchRow = (
+    /** @type {string} */ title,
+    /** @type {string} */ sub,
+    /** @type {boolean} */ checked,
+    /** @type {boolean} */ neutral,
+    /** @type {boolean} */ bad,
+    /** @type {() => void} */ onClick
+  ) =>
+    h(
+      "li",
+      { class: "sat-row" },
+      h(
+        "div",
+        { class: "sat-row-text" },
+        h("span", { class: "sat-row-title" }, title),
+        h("span", { class: bad ? "sat-row-sub bad" : "sat-row-sub" }, sub)
+      ),
+      h("button", {
+        "aria-checked": String(checked),
+        "aria-label": title,
+        class: neutral ? "switch neutral" : "switch",
+        click: onClick,
+        disabled: isBusy,
+        role: "switch",
+        type: "button",
+      })
+    );
   return [
     h(
       "div",
@@ -595,19 +652,38 @@ export function satellitePanelOf({
       satellite.status
     ),
     h(
-      "dl",
-      { class: "facts" },
-      fact(
-        "Collects",
-        satellite.collects.length > 0
-          ? satellite.collects.join(", ")
-          : "Nothing"
+      "ul",
+      { class: "sat-switches" },
+      switchRow(
+        "Photos",
+        photosSub,
+        photosOn,
+        photosOn && (isStopped || photosBlocked),
+        photosBlocked,
+        () => onToggle({ photos: !photosOn })
       ),
-      fact("Last synced", lastSynced)
+      switchRow(
+        "Remember the screen",
+        screenSub,
+        screenOn,
+        screenOn && (isStopped || screenBlocked),
+        screenBlocked,
+        () => onToggle({ screenWords: !screenOn })
+      )
     ),
     h(
       "div",
       { class: "press" },
+      h(
+        "button",
+        {
+          class: satellite.paused ? "cream" : "chip",
+          click: () => onToggle({ paused: !satellite.paused }),
+          disabled: isBusy,
+          type: "button",
+        },
+        work.busy ?? (satellite.paused ? "Resume" : "Pause")
+      ),
       h(
         "button",
         {
@@ -616,7 +692,7 @@ export function satellitePanelOf({
           disabled: isBusy,
           type: "button",
         },
-        work.busy ?? "Disconnect"
+        "Disconnect"
       )
     ),
     work.problem !== undefined &&
@@ -628,7 +704,7 @@ export function satellitePanelOf({
       h(
         "p",
         {},
-        "It only sends. It can’t read your Life or change anything on this computer."
+        "It sends photo descriptions and screen words, and can switch Photos, Remember the screen, or Pause for this computer. It can’t read your Life."
       )
     ),
   ];

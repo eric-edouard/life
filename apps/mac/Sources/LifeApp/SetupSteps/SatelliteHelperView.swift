@@ -3,14 +3,22 @@ import LifeAppCore
 import LifeAppWire
 import SwiftUI
 
-/// Parked-MacBook helper view (Version B "Two computers").
+/// Second-Mac view (Version B "Two computers").
 /// Runs exclusively against isolated pre-init `bun life satellite ...` commands (never touching primary state or owner data).
 struct SatelliteHelperView: View {
     let setup: Setup
 
+    private struct ParsedPairKey: Equatable {
+        let raw: String
+        let origin: String
+        let host: String
+        let name: String
+    }
+
     @State private var status: SatelliteStatus?
-    @State private var pasteLink = ""
-    @State private var confirmedHost: String?
+    @State private var pendingKey: ParsedPairKey?
+    @State private var connectPhotos = true
+    @State private var connectScreen = true
     @State private var busy: String?
     @State private var notice: String?
     @State private var errorText: String?
@@ -33,64 +41,87 @@ struct SatelliteHelperView: View {
         return "laptopcomputer"
     }
 
-    private var parsedHost: String? {
-        let trimmed = pasteLink.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: trimmed),
+    private static func parsePairKey(_ raw: String) -> ParsedPairKey? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("LIFE1-") else { return nil }
+        let b64url = String(trimmed.dropFirst("LIFE1-".count))
+        var b64 = b64url.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        let rem = b64.count % 4
+        if rem != 0 { b64 += String(repeating: "=", count: 4 - rem) }
+        guard let data = Data(base64Encoded: b64),
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let origin = json["o"] as? String,
+            let code = json["c"] as? String, !code.isEmpty,
+            let proof = json["p"] as? String, !proof.isEmpty,
+            let url = URL(string: origin),
             url.scheme?.lowercased() == "https",
-            let host = url.host, !host.isEmpty,
-            url.path == "/satellite-pair",
-            let fragment = url.fragment, !fragment.isEmpty
+            let host = url.host, !host.isEmpty
         else { return nil }
-        return host
+        let name = (json["n"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ParsedPairKey(
+            raw: trimmed,
+            origin: origin,
+            host: host,
+            name: (name?.isEmpty == false ? name! : host)
+        )
     }
 
     var body: some View {
         Group {
             if let status, status.paired {
                 pairedView(status)
+            } else if let pendingKey {
+                confirmView(pendingKey)
             } else {
                 unpairedView
             }
         }
-        .task { await refreshStatus() }
-        .alert("Disconnect this helper?", isPresented: $showDisconnectAlert) {
+        .task {
+            while !Task.isCancelled {
+                await refreshStatus()
+                do { try await Task.sleep(for: .seconds(2)) } catch { break }
+            }
+        }
+        .alert("Disconnect \(hostDisplayName(status))?", isPresented: $showDisconnectAlert) {
             Button("Cancel", role: .cancel) {}
             Button("Disconnect", role: .destructive, action: startDisconnect)
         } message: {
-            Text("Its photos and screen stop sending. Queued captures on this Mac are deleted.")
+            Text("Its photos and screen stop sending. What \(hostDisplayName(status)) already has stays.")
         }
     }
 
-    // MARK: - Unpaired (paste-only link with explicit destination host confirmation)
+    private func hostDisplayName(_ st: SatelliteStatus?) -> String {
+        if let n = st?.hostName, !n.isEmpty { return n }
+        if let host = st?.origin.flatMap({ URL(string: $0)?.host }), !host.isEmpty { return host }
+        return "your main Mac"
+    }
+
+    // MARK: - Unpaired: Paste key
 
     private var unpairedView: some View {
         SetupPage(setup: setup, answer: nil, act: {}) {
             Part(at: 0) { Mark() }
-            Part(at: 1) { Question("Use this Mac as a helper") }
+            Part(at: 1) { Question("Connect to your main Mac") }
             Part(at: 2) {
                 Lead(
-                    "Open Life on your main computer, click your computer (or the L menu), then Add a computer and copy the link. Paste it below."
+                    "On your main Mac, open Life, click your computer (or the L menu), then Add a computer → Copy key."
                 )
             }
             Part(at: 3) {
-                Tile {
-                    VStack(alignment: .leading, spacing: Brand.Spacing.s) {
-                        SecureField("Paste pairing link", text: $pasteLink)
-                            .textFieldStyle(.roundedBorder)
-                            .disabled(busy != nil)
-                        if let host = parsedHost {
-                            Sentence("Connect to \(host)?")
-                            Button(busy ?? "Connect to \(host)") {
-                                Task { await pairWithPastedLink() }
-                            }
-                            .buttonStyle(CreamButton())
-                            .disabled(busy != nil)
-                        } else if !pasteLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Text("Paste the full https:// link from your main computer.")
-                                .font(Brand.sans(Brand.TextSize.line))
-                                .foregroundStyle(Brand.flag)
+                HStack(spacing: Brand.Spacing.s) {
+                    Button(busy ?? "Paste key") {
+                        pasteKeyFromClipboard()
+                    }
+                    .buttonStyle(CreamButton())
+                    .disabled(busy != nil)
+                    QuietChip(words: "Back") {
+                        if setup.supervisor.info?.moveParked == true {
+                            setup.openMove(mode: .resting)
+                        } else {
+                            setup.openMove(mode: .choose)
                         }
                     }
+                    .disabled(busy != nil)
                 }
             }
             if let notice {
@@ -101,38 +132,137 @@ struct SatelliteHelperView: View {
                     Text(errorText).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                 }
             }
-            Part(at: 5) {
-                HStack(spacing: Brand.Spacing.s) {
-                    QuietChip(words: "Back") {
-                        setup.openMove(mode: .resting)
-                    }
-                    .disabled(busy != nil)
-                    QuietChip(words: "Move Life back here") {
-                        setup.openMove(mode: .arrive)
-                    }
-                    .disabled(busy != nil)
-                }
-            }
             PrivacyLine(
-                "Only photo descriptions and screen words are sent, never pictures. Life itself stays on your main computer."
+                "Only photo descriptions and screen words are sent, never pictures. Life itself stays on your main Mac."
             )
         }
     }
 
-    // MARK: - Paired (Version B river + switches + Pause/Resume + Disconnect)
+    // MARK: - Single confirmation before connecting
+
+    private func confirmView(_ key: ParsedPairKey) -> some View {
+        SetupPage(setup: setup, answer: nil, act: {}) {
+            Part(at: 0) { Mark() }
+            Part(at: 1) { Question("Connect to \(key.name)?") }
+            Part(at: 2) {
+                Text(key.host)
+                    .font(Brand.sans(Brand.FontSize.caption))
+                    .foregroundStyle(Brand.muted)
+            }
+            Part(at: 3) {
+                Tile {
+                    VStack(alignment: .leading, spacing: Brand.Spacing.m) {
+                        confirmToggleRow(
+                            title: "Photos",
+                            detail: "Sends photo descriptions, never pictures.",
+                            isOn: $connectPhotos
+                        )
+                        confirmToggleRow(
+                            title: "Remember the screen",
+                            detail: "Replaces \(key.name)’s screen.",
+                            isOn: $connectScreen
+                        )
+                    }
+                }
+            }
+            Part(at: 4) {
+                HStack(spacing: Brand.Spacing.s) {
+                    Button(busy ?? "Connect") {
+                        Task { await pairWithKey(key) }
+                    }
+                    .buttonStyle(CreamButton())
+                    .disabled(busy != nil)
+                    Chip(words: "Not now") {
+                        pendingKey = nil
+                        errorText = nil
+                    }
+                    .disabled(busy != nil)
+                }
+            }
+            if let errorText {
+                Part(at: 5) {
+                    Text(errorText).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
+                }
+            }
+        }
+    }
+
+    private func confirmToggleRow(title: String, detail: String, isOn: Binding<Bool>) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
+                    .foregroundStyle(Brand.fg)
+                Text(detail)
+                    .font(Brand.sans(Brand.TextSize.line))
+                    .foregroundStyle(Brand.muted)
+            }
+            Spacer()
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityLabel(title)
+                .toggleStyle(LifeSwitchStyle())
+                .disabled(busy != nil)
+        }
+    }
+
+    // MARK: - Paired: same switches, live status, Allow only when missing
 
     private func pairedView(_ st: SatelliteStatus) -> some View {
-        let hostLabel = st.origin.flatMap { URL(string: $0)?.host } ?? "your main computer"
+        let hostName = hostDisplayName(st)
+        let missing = Set(st.missingPermissions ?? [])
+        let photosOn = st.collectors?.photos == true
+        let screenOn = st.collectors?.screenWords == true
+        let photosMissing = photosOn && missing.contains("full_disk_access")
+        let screenMissing = screenOn && missing.contains("screen_recording")
+        let isSendingPhotos =
+            photosOn && !st.paused && !photosMissing
+            && (st.photosTotal ?? 0) > 0
+            && st.syncedPhotosCount < (st.photosTotal ?? 0)
+
         let title =
             st.tokenStatus == "reauth_required"
             ? "Pair again"
-            : st.paused ? "Paused" : "Helping \(hostLabel)"
-        let subtitle =
-            st.tokenStatus == "reauth_required"
-            ? "This Mac stopped reading your photos and screen. Pair again to resume."
-            : st.paused
-                ? "No photos or screen words are read or sent until you resume. Queued items stay safe (your main computer still sees that this Mac is paused)."
-                : "Sending photos and screen words in the background."
+            : st.paused ? "Paused" : "Connected to \(hostName)"
+        let subtitle: String =
+            if st.tokenStatus == "reauth_required" {
+                "This Mac stopped reading your photos and screen. Pair again to resume."
+            } else if st.paused {
+                "Nothing is read or sent until you resume."
+            } else if isSendingPhotos {
+                "Sending your photos. You can close this window."
+            } else {
+                "Everything is up to date. You can close this window."
+            }
+
+        let photosDetail: String =
+            if !photosOn {
+                "Off"
+            } else if photosMissing {
+                "Allow Photos. Click Allow, then switch on Life in the list that opens."
+            } else if st.paused {
+                "Paused"
+            } else if let total = st.photosTotal, total > 0, st.syncedPhotosCount < total {
+                "\(st.syncedPhotosCount.formatted()) of \(total.formatted()) photos"
+            } else {
+                "Up to date"
+            }
+
+        let screenDetail: String =
+            if !screenOn {
+                "Off"
+            } else if screenMissing {
+                "Allow screen recording. Click Allow, then switch on Life in the list that opens."
+            } else if st.paused {
+                "Paused"
+            } else if st.screenSpoolCount > 0 {
+                "\(st.screenSpoolCount) waiting"
+            } else {
+                "Up to date"
+            }
+
+        let flowing = !st.paused && (photosOn || screenOn) && !photosMissing && !screenMissing
         return SetupPage(setup: setup, answer: nil, act: {}) {
             Part(at: 0) { Mark() }
             Part(at: 1) { Question(title) }
@@ -144,25 +274,29 @@ struct SatelliteHelperView: View {
                             Image(systemName: Self.localMacSymbol)
                                 .accessibilityHidden(true)
                             Image(systemName: "arrow.right")
-                                .foregroundStyle(st.paused ? Brand.muted : Brand.ok)
+                                .foregroundStyle(flowing ? Brand.ok : Brand.muted)
                                 .accessibilityHidden(true)
-                            Image(systemName: "desktopcomputer")
+                            Image(systemName: "macmini")
                                 .accessibilityHidden(true)
-                            Text("This Mac → \(hostLabel)")
+                            Text("\(st.name ?? "This Mac") → \(hostName)")
                                 .font(Brand.sans(Brand.TextSize.line))
                                 .foregroundStyle(Brand.muted)
                         }
                         collectorToggleRow(
                             title: "Photos",
-                            detail: "\(st.syncedPhotosCount) synced",
-                            isOn: st.collectors?.photos == true,
+                            detail: photosDetail,
+                            isOn: photosOn,
+                            isNeutral: photosOn && (st.paused || photosMissing),
+                            isMissingPermission: photosMissing,
                             target: "photos",
                             settingsURL: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
                         )
                         collectorToggleRow(
                             title: "Remember the screen",
-                            detail: st.screenSpoolCount > 0 ? "\(st.screenSpoolCount) waiting" : "Up to date",
-                            isOn: st.collectors?.screenWords == true,
+                            detail: screenDetail,
+                            isOn: screenOn,
+                            isNeutral: screenOn && (st.paused || screenMissing),
+                            isMissingPermission: screenMissing,
                             target: "screen-words",
                             settingsURL: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
                         )
@@ -206,19 +340,13 @@ struct SatelliteHelperView: View {
                     Text(errorText).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                 }
             }
-            Part(at: 6) {
-                VStack(alignment: .leading, spacing: Brand.Spacing.s) {
-                    if let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-                        !ver.isEmpty
-                    {
-                        Text("Life \(ver)")
-                            .font(Brand.sans(Brand.TextSize.line))
-                            .foregroundStyle(Brand.muted)
-                    }
-                    QuietChip(words: "Move Life back here") {
-                        setup.openMove(mode: .arrive)
-                    }
-                    .disabled(busy != nil)
+            if let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                !ver.isEmpty
+            {
+                Part(at: 6) {
+                    Text("Life \(ver)")
+                        .font(Brand.sans(Brand.TextSize.line))
+                        .foregroundStyle(Brand.muted)
                 }
             }
         }
@@ -228,6 +356,8 @@ struct SatelliteHelperView: View {
         title: String,
         detail: String,
         isOn: Bool,
+        isNeutral: Bool,
+        isMissingPermission: Bool,
         target: String,
         settingsURL: String
     ) -> some View {
@@ -238,11 +368,11 @@ struct SatelliteHelperView: View {
                     .foregroundStyle(Brand.fg)
                 Text(detail)
                     .font(Brand.sans(Brand.TextSize.line))
-                    .foregroundStyle(Brand.muted)
+                    .foregroundStyle(isMissingPermission ? Brand.flag : Brand.muted)
             }
             Spacer()
-            if isOn, let url = URL(string: settingsURL) {
-                Chip(words: "Settings", small: true) {
+            if isMissingPermission, let url = URL(string: settingsURL) {
+                Chip(words: "Allow", small: true) {
                     NSWorkspace.shared.open(url)
                 }
             }
@@ -257,11 +387,25 @@ struct SatelliteHelperView: View {
             .fixedSize()
             .accessibilityLabel(title)
             .toggleStyle(LifeSwitchStyle())
+            .opacity(isNeutral ? 0.55 : 1.0)
             .disabled(busy != nil)
         }
     }
 
     // MARK: - Pre-init isolated commands
+
+    private func pasteKeyFromClipboard() {
+        errorText = nil
+        notice = nil
+        let raw = NSPasteboard.general.string(forType: .string) ?? ""
+        guard let parsed = Self.parsePairKey(raw) else {
+            errorText = "There’s no key to paste yet. Click Copy key on your main Mac first."
+            return
+        }
+        connectPhotos = true
+        connectScreen = true
+        pendingKey = parsed
+    }
 
     private func refreshStatus() async {
         let res = await Helper.runSatellite(["satellite", "status"])
@@ -270,24 +414,25 @@ struct SatelliteHelperView: View {
         }
     }
 
-    private func pairWithPastedLink() async {
-        let link = pasteLink.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !link.isEmpty else { return }
+    private func pairWithKey(_ key: ParsedPairKey) async {
         busy = "Connecting…"
         errorText = nil
         notice = nil
         defer { busy = nil }
-        let res = await Helper.runSatellite(["satellite", "pair-url"], input: link)
+        var args = ["satellite", "pair-url"]
+        if !connectPhotos { args.append("--no-photos") }
+        if !connectScreen { args.append("--no-screen") }
+        let res = await Helper.runSatellite(args, input: key.raw)
         await refreshStatus()
         if res.code == 0 {
-            pasteLink = ""
+            pendingKey = nil
             needsAgentInstallRetry = false
         } else if status?.paired == true {
-            pasteLink = ""
+            pendingKey = nil
             needsAgentInstallRetry = true
             errorText = "Connected, but background sync didn’t start. Click Retry background sync."
         } else {
-            errorText = "Couldn’t connect. Check that the link is fresh (valid for 5 minutes) and try again."
+            errorText = "That key ran out or didn’t work. Click Copy key on your main Mac and try again."
         }
     }
 
@@ -325,13 +470,17 @@ struct SatelliteHelperView: View {
     }
 
     private func disconnect() async {
+        let host = hostDisplayName(status)
         busy = "Disconnecting…"
         errorText = nil
         notice = nil
         defer { busy = nil }
         let res = await Helper.runSatellite(["satellite", "unpair"])
         if case .success(let reply) = HelperRead.parse(SatelliteUnpairReply.self, code: res.code, out: res.out) {
-            notice = reply.note
+            notice =
+                reply.remoteRevoked
+                ? "Disconnected. \(host) keeps what Life already has."
+                : reply.note
         }
         await refreshStatus()
     }
