@@ -50,8 +50,8 @@ import XCTest
         poll("the answer's start") { self.isInView(start) && start.frame.minY > 0 }
         vanishes(pill, "the pill, once he reads from there")
         keep("Where he left off")
-        // A glance is no reading: the app counts it once he has had the start in front of him for a moment.
-        Thread.sleep(forTimeInterval: 1.5)
+        // Read once it stood in front of him for a moment, and the older page is in: this Life takes 7 s for a page.
+        Thread.sleep(forTimeInterval: 8)
         app.terminate()
         launch("LongAnswer", reset: false)
         theAnswerEndsAboveTheComposer()

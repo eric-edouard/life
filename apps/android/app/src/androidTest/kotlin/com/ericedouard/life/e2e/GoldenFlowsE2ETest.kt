@@ -141,7 +141,9 @@ class GoldenFlowsE2ETest {
     @Test fun whatLifeSaidWhileAwayIsCaughtUpOn() {
         val before = MadeUpDay.turn(1, "07:52", "What’s on today?", "Lunch with Inês at 13:00.")
         val week = "Here is your whole week.\n\n" + (1..30).joinToString("\n\n") { "Item $it: a made-up plan, long enough to take a line or two on a phone." } + "\n\nThat is all."
-        val says = ConcurrentHashMap(mapOf("read_life_conversation" to MadeUpDay.thread(listOf(before))))
+        val says = ConcurrentHashMap(
+            mapOf("read_life_conversation" to MadeUpDay.thread(listOf(before)), "read_agent_work" to agentWorkFixture()),
+        )
         MadeUpLife(says).use { life ->
             launch(life = life)
             see("Lunch with Inês")
@@ -153,6 +155,12 @@ class GoldenFlowsE2ETest {
             relaunch()
             see("That is all.")
             see("1 new message")
+            // Above what his agents are on, never over it.
+            assertTrue(
+                "the pill stands clear of the agents' one",
+                device.wait(Until.findObject(By.text("1 new message")), WAIT_MILLIS).visibleBounds.bottom <=
+                    device.wait(Until.findObject(By.desc("2 agents working")), WAIT_MILLIS).visibleBounds.top,
+            )
             // Away with the pill up: nothing is read meanwhile.
             device.pressHome()
             Thread.sleep(1_500)

@@ -533,33 +533,28 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             agentWork != null && agentWork.running.isNotEmpty() -> 2
             else -> 0
         }
-        when (bottomOverlay) {
-            1 -> heyLifeState?.let { active ->
-                HeyLifeAskRow(
-                    state = active,
-                    stopState = heyLifeStop,
-                    onCancel = { app.store.heyLife.cancelAsk() },
-                    onStop = { askId -> app.store.heyLife.stopAsk(askId) },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .widthIn(max = READING_WIDTH)
-                        .padding(horizontal = gutter)
-                        .padding(bottom = padding.calculateBottomPadding() + 8.dp),
-                )
-            }
-            2 -> agentWork?.let { work ->
-                AgentWorkPill(
-                    work,
-                    onOpen = { app.pages.open(AgentWorkPage) },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 8.dp),
-                )
-            }
-        }
-        JumpButton(
-            list, unread?.takeIf { unreadStart == UnreadStart.Above }?.count, Modifier.padding(bottom = padding.calculateBottomPadding() + 8.dp),
+        // One stack over the field, so the button never covers Life's own pill.
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val target = unread?.first?.takeIf { unreadStart == UnreadStart.Above }
-            model.go(if (target != null) Jump.Target.Row(target) else Jump.Target.Bottom)
+            JumpButton(list, unread?.takeIf { unreadStart == UnreadStart.Above }?.count) {
+                val target = unread?.first?.takeIf { unreadStart == UnreadStart.Above }
+                model.go(if (target != null) Jump.Target.Row(target) else Jump.Target.Bottom)
+            }
+            when (bottomOverlay) {
+                1 -> heyLifeState?.let { active ->
+                    HeyLifeAskRow(
+                        state = active,
+                        stopState = heyLifeStop,
+                        onCancel = { app.store.heyLife.cancelAsk() },
+                        onStop = { askId -> app.store.heyLife.stopAsk(askId) },
+                        modifier = Modifier.widthIn(max = READING_WIDTH).padding(horizontal = gutter),
+                    )
+                }
+                2 -> agentWork?.let { work -> AgentWorkPill(work, onOpen = { app.pages.open(AgentWorkPage) }) }
+            }
         }
     }
 }
@@ -641,7 +636,7 @@ private val LazyListState.isFarUp get() = layoutInfo.run { belowPx > viewportEnd
 
 /** The one button floating over the thread's foot: up to the words he hasn't read, else down to the newest. */
 @Composable
-private fun JumpButton(list: LazyListState, unreadAbove: Int?, modifier: Modifier, go: () -> Unit) {
+private fun JumpButton(list: LazyListState, unreadAbove: Int?, go: () -> Unit) {
     val brand = Brand.current
     val haptics = LocalHapticFeedback.current
     val isFar by remember(list) { derivedStateOf { list.isFarUp } }
@@ -652,24 +647,26 @@ private fun JumpButton(list: LazyListState, unreadAbove: Int?, modifier: Modifie
     // Its words stay as it leaves.
     val lastCount = remember { mutableIntStateOf(0) }
     if (unreadAbove != null) lastCount.intValue = unreadAbove
-    AnimatedVisibility(unreadAbove != null, modifier, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-        val count = unreadAbove ?: lastCount.intValue
-        // Messaging's own words for it (`WaitingPill`).
-        val words = if (count == 1) "1 new message" else "$count new messages"
-        Row(
-            Modifier.heightIn(min = 48.dp).clip(CircleShape).background(brand.card).clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .semantics { contentDescription = "$words. Goes to where you left off" },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            BasicText(words, style = small(brand.ink))
-            Icon(painterResource(R.drawable.ic_arrow_up), contentDescription = null, Modifier.size(16.dp), tint = brand.ink)
+    Box(contentAlignment = Alignment.BottomCenter) {
+        AnimatedVisibility(unreadAbove != null, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+            val count = unreadAbove ?: lastCount.intValue
+            // Messaging's own words for it (`WaitingPill`).
+            val words = if (count == 1) "1 new message" else "$count new messages"
+            Row(
+                Modifier.heightIn(min = 48.dp).clip(CircleShape).background(brand.card).clickable(role = Role.Button, onClick = onClick)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .semantics { contentDescription = "$words. Goes to where you left off" },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BasicText(words, style = small(brand.ink))
+                Icon(painterResource(R.drawable.ic_arrow_up), contentDescription = null, Modifier.size(16.dp), tint = brand.ink)
+            }
         }
-    }
-    AnimatedVisibility(isFar && unreadAbove == null, modifier, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-        SmallFloatingActionButton(onClick, containerColor = brand.card, contentColor = brand.ink) {
-            Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = "Scroll to bottom")
+        AnimatedVisibility(isFar && unreadAbove == null, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+            SmallFloatingActionButton(onClick, containerColor = brand.card, contentColor = brand.ink) {
+                Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = "Scroll to bottom")
+            }
         }
     }
 }
