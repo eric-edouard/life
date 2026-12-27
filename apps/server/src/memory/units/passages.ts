@@ -137,7 +137,7 @@ const withoutCutCopies = (e: SourceEvent, d: Deletions): SourceEvent =>
     ? {
         ...e,
         chatName: e.text.trim().split("\n", 1)[0]?.trimEnd(),
-        photo: e.photo && { pictured: e.photo.pictured },
+        photo: e.photo && { pictured: e.photo.pictured, scenes: [] },
       }
     : e;
 
@@ -465,7 +465,7 @@ function filteredPassageCandidates(
 
 /** FTS5 trigram query for substring terms of length >= 3; null when none qualify. */
 const passageFtsQueryOf = (terms: readonly string[]): string | null => {
-  const indexed = terms.filter((t) => [...t].length >= 3);
+  const indexed = terms.filter((t) => Array.from(t).length >= 3);
   if (indexed.length === 0) {
     return null;
   }
@@ -527,7 +527,7 @@ export function readPassageCandidates(
   const ftsQuery =
     terms.length > 0 && hasPassageFts(db) ? passageFtsQueryOf(terms) : null;
   const shortTerms =
-    ftsQuery !== null ? terms.filter((t) => [...t].length < 3) : terms;
+    ftsQuery !== null ? terms.filter((t) => Array.from(t).length < 3) : terms;
   const textChecks = [
     ...(ftsQuery !== null
       ? [

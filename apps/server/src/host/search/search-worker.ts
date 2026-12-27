@@ -11,7 +11,7 @@ import { readHiddenSubjectsNow } from "../../memory/reads/hidden-visibility";
 import {
   readPhoneMemoryHits,
   readPhoneNameHits,
-} from "../../memory/search/phone-memory-hits";
+} from "../../memory/reads/phone-memory-hits";
 import type { SearchPhases } from "../../memory/search/search";
 import {
   screenWordsFoundWithMeaning,

@@ -18,18 +18,18 @@ import { deletionsNow } from "../corrections/corrections";
 import { cutOf, deletedEventsOf } from "../corrections/deletions";
 import { readMatterNames } from "../matters/matter-index-reads";
 import { readPeople } from "../people/read-people";
+import { mailHits } from "../search/chat-hits";
+import { embedNew } from "../search/vectors";
+import { CORRECTIONS, PASSAGES, VECTORS } from "../store/memory-paths";
+import { readPassageCandidates } from "../units/passages";
 import {
   hiddenSubjectsOf,
   isPersonHidden,
   isRefHidden,
   readHiddenSubjectsNow,
-} from "../reads/hidden-visibility";
-import { CORRECTIONS, PASSAGES, VECTORS } from "../store/memory-paths";
-import { readPassageCandidates } from "../units/passages";
-import { mailHits } from "./chat-hits";
+} from "./hidden-visibility";
 import type { PhoneMemoryVisibility } from "./phone-memory-hits";
 import { readPhoneMemoryHits, readPhoneNameHits } from "./phone-memory-hits";
-import { embedNew } from "./vectors";
 
 const DAY = "2024-03-05";
 const CHAT_MARKS_PATH = join(LIFE_STATE_DIR, "chat-marks.json");
@@ -68,7 +68,7 @@ const photo = (id: string, handle?: string): SourceEvent =>
     fromMe: true,
     photo: {
       description: "A lantern on a table",
-      pictured: handle ? [{ handle, name: "Someone" }] : [],
+      pictured: handle === undefined ? [] : [{ handle, name: "Someone" }],
       scenes: [],
     },
     sender: "me",
@@ -173,6 +173,7 @@ test("a mail, a note and a photo each come as what they are, with who and the wo
   const hits = await find("lantern");
   expect(hits).toContainEqual({
     at: `${DAY}T12:00:00.000Z`,
+    group: "mail|thread-m1",
     id: "msg:mail|m1",
     kind: "mail",
     personRef: "person:sam",

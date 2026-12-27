@@ -242,6 +242,7 @@ describe("searchPhone", () => {
     const mail = {
       at: "2026-12-20T09:15:00.000Z",
       id: "msg:mail|m1",
+      group: "mail|flat",
       kind: "mail" as const,
       personRef: "person:sam",
       snippet: "…whole of it today. The lease ends on Friday.",
@@ -262,6 +263,7 @@ describe("searchPhone", () => {
       hits: [
         {
           at: mail.at,
+          group: mail.group,
           id: mail.id,
           kind: "mail",
           personRef: "person:sam",
