@@ -311,12 +311,12 @@ async function readBoundedUpdateContext(
   const readSit = (agentService.ownerSituation ?? callOwnerSituation)().catch(
     logContextMiss("situation_digest")
   );
-  const readMatters = (
+  const readRunning = (
     agentService.runningMatters ?? callRunningMatters
   )().catch(logContextMiss("matters_digest"));
   const [situation, rows] = await Promise.all([
     Promise.race([readSit, late]),
-    Promise.race([readMatters, late]),
+    Promise.race([readRunning, late]),
   ]);
   const parts: string[] = [];
   if (situation) {
