@@ -57,7 +57,7 @@ internal fun SearchList(
     // What is up stays until this phone's own is looked through: his typing never waits for it.
     fun search(retry: Boolean) {
         val entries = thread.entries.toList()
-        store.search(typed, away, retry, directoryIs) { GlobalSearch.held(typed, people.values, settings, entries, it) }
+        store.search(typed, away, retry, directoryIs) { words, turns -> GlobalSearch.held(words, people.values, settings, entries, turns) }
     }
     fun tryAgain() {
         if (directory == null) directoryReads += 1
@@ -160,7 +160,7 @@ internal fun SearchList(
                         }
                         items(if (one == null) section.finds.take(section.shown) else section.finds, key = { "${it.kind}:${it.id}" }) { find ->
                             Box(Modifier.animateItem(placementSpec = null, fadeOutSpec = null)) {
-                                SearchRow(find.title, board.tokens, { pick(find) }, find.at?.let { clock.rowTime(it, now) }, find.detail) {
+                                SearchRow(find.title, board.ink, { pick(find) }, find.at?.let { clock.rowTime(it, now) }, find.detail) {
                                     Mark(pictures, find, people[find.personRef])
                                 }
                             }

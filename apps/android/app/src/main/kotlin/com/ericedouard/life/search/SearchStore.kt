@@ -44,6 +44,8 @@ internal class SearchStore(
     private var job: Job? = null
     /** Looking through what this phone holds for his newest words. What is up stays until it is done. */
     private var looking: Job? = null
+    /** What this phone holds now, to look through again for his words as Life's memory spells them. */
+    private var look: suspend (String) -> List<Find> = { emptyList() }
     private var retries = false
     /** Life's answers as [GlobalSearch.held] read them. */
     private var turns = HashMap<String, GlobalSearch.HeldTurn>()
@@ -88,6 +90,7 @@ internal class SearchStore(
     fun forget() {
         job?.cancel()
         looking?.cancel()
+        look = { emptyList() }
         retries = false
         // Another one: a look on its way out still writes to the last.
         turns = HashMap()
@@ -104,29 +107,37 @@ internal class SearchStore(
     /** Searches [raw] once [held] looked through what this phone holds. Only the newest look counts, a retry's too. */
     fun search(
         raw: String, away: Boolean, retry: Boolean, directory: Directory,
-        held: suspend (MutableMap<String, GlobalSearch.HeldTurn>) -> List<Find>,
+        held: suspend (String, MutableMap<String, GlobalSearch.HeldTurn>) -> List<Find>,
     ) {
         looking?.cancel()
         // A retry typed or read past before it began is still owed.
         retries = retries || retry
-        fun start(local: List<Find>) {
+        fun start(local: List<Find>, meant: List<Find> = emptyList()) {
             val again = retries
             retries = false
-            search(raw, local, away, again, directory)
+            search(raw, local, away, again, directory, meant)
         }
-        if (GlobalSearch.tokens(raw).isEmpty()) return start(emptyList())
         val kept = turns
+        val through: suspend (String) -> List<Find> = { words -> reading.withLock { held(words, kept) } }
+        look = through
+        if (GlobalSearch.tokens(raw).isEmpty()) return start(emptyList())
         looking = scope.launch {
-            val local = reading.withLock { held(kept) }
+            val local = through(raw)
+            // The same words, more of his life read since: looked through as Life spells them too.
+            val spelled = board.spelled.takeIf { raw.trim() == board.words }.orEmpty()
+            val meant = if (spelled.isEmpty()) emptyList() else through(spelled.joinToString(" "))
             ensureActive()
-            start(local)
+            start(local, meant)
         }
     }
 
-    fun search(raw: String, local: List<Find>, away: Boolean, retry: Boolean = false, directory: Directory = Directory.Here) {
+    fun search(
+        raw: String, local: List<Find>, away: Boolean, retry: Boolean = false, directory: Directory = Directory.Here,
+        meant: List<Find> = emptyList(),
+    ) {
         val words = raw.trim().take(500)
         if (!retry && words == board.words) {
-            if (words.isNotEmpty()) board = board.addLocal(local, directory)
+            if (words.isNotEmpty()) board = board.addLocal(local, directory, meant)
             return
         }
         job?.cancel()
@@ -143,9 +154,10 @@ internal class SearchStore(
                 } catch (_: Exception) {
                     null
                 }
+                val said = reply?.spelled?.let { look(it) }.orEmpty()
                 // A cancelled read can still return, even after he has typed the same words again.
                 ensureActive()
-                board = if (reply == null) board.fail(tier) else board.receive(tier, reply)
+                board = if (reply == null) board.fail(tier) else board.receive(tier, reply, said)
             }
             pause(600)
             ensureActive()

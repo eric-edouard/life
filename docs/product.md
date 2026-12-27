@@ -448,7 +448,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   longer lists, no answer), its evidence takes the spinner's place. Mail, calls and a computer out of reach open
   evidence at once, as before. A search hit or alert whose message is gone shows evidence too, never other messages.
 - Search finds anything in his life but his chats (his pick C, 27 Dec 2026): people and organizations, matters, projects, settings, what he
-  asked Life, what was on his screen, mail, notes, photos and what was said out loud, by his words and by meaning. A tap on the tab
+  asked Life, what was on his screen, mail, notes, photos and what was said out loud, by his words and by meaning (a word his memory never holds is looked for as the closest one it does: "leese" finds the lease). A tap on the tab
   shows it with the keyboard down; a second tap, or one on the field, brings it. Results stand by kind, three rows each, with "All N"
   beside a kind that holds more and a chip per kind under the title. What the phone holds shows as he types, then each of his computer's
   answers as it lands: a later one only adds, and no row on screen moves. "Still looking" stays at the foot until every read has answered;

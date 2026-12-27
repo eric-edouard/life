@@ -17,6 +17,7 @@ import type { PhoneMemoryKind } from "../../memory/reads/phone-memory-hits";
 import {
   clipFlat,
   excerptOf,
+  readRespelling,
   searchScreenWordsForPhone,
   shownVoiceHitsOf,
   startsWords,
@@ -60,6 +61,8 @@ export interface PhoneSearchHit {
 export type PhoneSearchReply = {
   hits: PhoneSearchHit[];
   notices?: string[];
+  /** The query as his memory spells it, when it holds no such words: what a kind without them was looked through for. */
+  spelled?: string;
   tier: PhoneSearchTier;
 };
 
@@ -84,6 +87,7 @@ export interface PhoneSearchDeps {
   memorySearch?: typeof phoneMemoryInWorker;
   nameSearch?: typeof phoneNamesInWorker;
   readThreadRows?: () => SearchableThreadRow[];
+  respell?: typeof readRespelling;
   screenSearch?: typeof searchScreenWordsForPhone;
   visibility?: PhoneSearchVisibility;
   voiceSearch?: typeof searchVoice;
@@ -301,66 +305,105 @@ async function searchMemory(
   }
 }
 
+/** None while the memory's index can't be read: his words are looked for as he typed them. */
+const respellingOf = (query: string, respell: typeof readRespelling) => {
+  try {
+    return respell(query);
+  } catch {
+    return;
+  }
+};
+
+/** What `look` finds for his words as typed and, in each kind that holds none, for them as his memory spells them. */
+async function lookSpelled(
+  look: (words: string) => Promise<Section>,
+  query: string,
+  spelled: string | undefined
+): Promise<Section> {
+  const typed = await look(query);
+  if (spelled === undefined) {
+    return typed;
+  }
+  const kinds = new Set(typed.hits.map((h) => h.kind));
+  const meant = await look(spelled);
+  return {
+    ...typed,
+    hits: [...typed.hits, ...meant.hits.filter((h) => !kinds.has(h.kind))],
+  };
+}
+
 /** Structured tiered search for the owner's phone (`PhoneSearchTier`). */
 export async function searchPhone(
   options: PhoneSearchOptions,
   deps?: PhoneSearchDeps
 ): Promise<PhoneSearchReply> {
+  const { tier } = options;
   const query = options.query.trim();
   const limit = Math.min(
     Math.max(options.limit ?? DEFAULT_LIMIT, 1),
     MAX_LIMIT
   );
   if (!query) {
-    return { hits: [], tier: options.tier };
+    return { hits: [], tier };
   }
-  if (options.tier === "memory" || options.tier === "meaning") {
+  const spelled = respellingOf(query, deps?.respell ?? readRespelling);
+  const replyOf = (sections: Section[]): PhoneSearchReply => {
+    const notices = sections.flatMap((s) => s.notices ?? []);
     return {
-      ...(await searchMemory(
-        query,
-        limit,
-        options.tier === "meaning",
-        deps?.memorySearch ?? phoneMemoryInWorker
-      )),
-      tier: options.tier,
+      hits: sections.flatMap((s) => s.hits),
+      ...(notices.length > 0 ? { notices } : {}),
+      ...(spelled === undefined ? {} : { spelled }),
+      tier,
     };
+  };
+  const memorySearch = deps?.memorySearch ?? phoneMemoryInWorker;
+  // By meaning, only the words he meant have one.
+  const meant = spelled ?? query;
+  if (tier === "meaning") {
+    return replyOf([await searchMemory(meant, limit, true, memorySearch)]);
+  }
+  if (tier === "memory") {
+    return replyOf([
+      await lookSpelled(
+        (words) => searchMemory(words, limit, false, memorySearch),
+        query,
+        spelled
+      ),
+    ]);
   }
   const deletions = deps?.deletions ?? deletionsNow();
   const screenSearch = deps?.screenSearch ?? searchScreenWordsForPhone;
   const visibility = deps?.visibility ?? (await readHiddenSubjectsNow());
-  if (options.tier === "fast") {
-    const turns = searchLifeTurns(
-      query,
-      limit,
-      deletions,
-      visibility,
-      deps?.readThreadRows
+  if (tier === "fast") {
+    const looks: ((words: string) => Promise<Section>)[] = [
+      (words) =>
+        searchNames(words, limit, deps?.nameSearch ?? phoneNamesInWorker),
+      (words) =>
+        Promise.resolve({
+          hits: searchLifeTurns(
+            words,
+            limit,
+            deletions,
+            visibility,
+            deps?.readThreadRows
+          ),
+        }),
+      (words) => searchScreenHits(words, limit, deletions, false, screenSearch),
+    ];
+    return replyOf(
+      await Promise.all(looks.map((look) => lookSpelled(look, query, spelled)))
     );
-    const [names, screen] = await Promise.all([
-      searchNames(query, limit, deps?.nameSearch ?? phoneNamesInWorker),
-      searchScreenHits(query, limit, deletions, false, screenSearch),
-    ]);
-    const notices = [...(names.notices ?? []), ...(screen.notices ?? [])];
-    return {
-      hits: [...names.hits, ...turns, ...screen.hits],
-      ...(notices.length > 0 ? { notices } : {}),
-      tier: "fast",
-    };
   }
-  const [deep, semanticScreen] = await Promise.all([
-    searchTranscripts(
-      query,
-      limit,
-      deps?.voiceSearch ?? searchVoice,
-      deletions,
-      visibility
-    ),
-    searchScreenHits(query, limit, deletions, true, screenSearch),
-  ]);
-  const notices = [...(deep.notices ?? []), ...(semanticScreen.notices ?? [])];
-  return {
-    hits: [...deep.hits, ...semanticScreen.hits],
-    ...(notices.length > 0 ? { notices } : {}),
-    tier: "deep",
-  };
+  return replyOf(
+    await Promise.all([
+      searchTranscripts(
+        meant,
+        limit,
+        deps?.voiceSearch ?? searchVoice,
+        deletions,
+        visibility
+      ),
+      searchScreenHits(meant, limit, deletions, true, screenSearch),
+    ])
+  );
 }

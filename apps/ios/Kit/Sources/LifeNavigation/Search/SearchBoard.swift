@@ -69,12 +69,29 @@ public struct SearchFind: Identifiable, Equatable, Sendable {
 
     public static func turnID(_ entry: Int) -> String { "turn \(entry)" }
 
+    func holds(_ tokens: [String]) -> Bool { GlobalSearch.matches("\(title) \(detail)", tokens: tokens) }
+
     /// Two stretches of one window within ten minutes are one look at it.
     private static let sameLook: TimeInterval = 10 * 60
 
     func isSameLook(as other: Self) -> Bool {
         guard title == other.title, let at, let other = other.at else { return false }
         return abs(at.timeIntervalSince(other)) <= Self.sameLook
+    }
+}
+
+/// One read's answer, its rows made.
+struct SearchFound: Sendable {
+    let finds: [SearchFind]
+    let notices: [String]
+    let spelled: [String]
+    /// What this phone holds of the words as spelled.
+    var local: [SearchFind] = []
+
+    init(_ reply: PhoneSearchReply, tokens: [String]) {
+        let spelled = GlobalSearch.tokens(of: reply.spelled ?? "")
+        finds = reply.hits.compactMap { SearchFind($0, tokens: tokens + spelled) }
+        (notices, self.spelled) = (reply.notices ?? [], spelled)
     }
 }
 
@@ -105,6 +122,10 @@ public struct SearchBoard: Equatable, Sendable {
 
     public private(set) var words = ""
     public private(set) var tokens: [String] = []
+    /// His words as Life's memory spells them, when it holds none typed so ("leese" is "lease").
+    public private(set) var spelled: [String] = []
+    /// Rows up from the last letter that hold only the words as they were spelled then: the next answer says if they stay.
+    private var isCarrying = false
     public private(set) var sections: [Section] = []
     /// The reads still to answer, and those that gave none.
     public private(set) var pending: Set<PhoneSearchReply.Tier> = []
@@ -125,6 +146,8 @@ public struct SearchBoard: Equatable, Sendable {
     /// Everything was looked in.
     public var isWhole: Bool { isSettled && failed.isEmpty && notices.isEmpty && directory == .here }
     public var finds: [SearchFind] { sections.flatMap(\.finds) }
+    /// What a row draws in full ink.
+    public var ink: [String] { tokens + spelled }
 
     /// New words: what still matches stays up, laid out afresh, with what this phone holds (`local`, whole). People and a
     /// kind already up show at once, the rest with the first answer.
@@ -137,12 +160,16 @@ public struct SearchBoard: Equatable, Sendable {
             self.words = words
             return
         }
+        // One letter more or less of a misspelt word: its rows wait for the next answer, never blinking out under his typing.
+        let isSameTry = !spelled.isEmpty && (words.hasPrefix(self.words) || self.words.hasPrefix(words))
+        let spelled = isSameTry && !isOutOfReach ? spelled : []
         let localKinds: Set<SearchKind> = [.people, .settings]
         let kept = finds.filter {
-            !localKinds.contains($0.kind) && GlobalSearch.matches("\($0.title) \($0.detail)", tokens: tokens)
+            $0.holds(spelled) || !localKinds.contains($0.kind) && $0.holds(tokens)
         }
         let up = Set(sections.map(\.kind)).union([.people])
-        (self.words, self.tokens, sections) = (words, tokens, [])
+        (self.words, self.tokens, self.spelled, sections) = (words, tokens, spelled, [])
+        isCarrying = !spelled.isEmpty
         (pending, failed, notices) = isOutOfReach ? ([], Self.tiers, []) : (Self.tiers, [], [])
         held = isOutOfReach ? [] : local.filter { !up.contains($0.kind) }
         (self.local, self.directory) = (local, directory == .awaited && isOutOfReach ? .missing : directory)
@@ -151,12 +178,15 @@ public struct SearchBoard: Equatable, Sendable {
 
     /// `tier` answered, late or again: its results join, and what this phone kept back with the first.
     public mutating func receive(_ reply: PhoneSearchReply, for tier: PhoneSearchReply.Tier) {
-        receive(reply.hits.compactMap { SearchFind($0, tokens: tokens) }, notices: reply.notices ?? [], for: tier)
+        receive(SearchFound(reply, tokens: tokens), for: tier)
     }
 
-    mutating func receive(_ found: [SearchFind], notices said: [String], for tier: PhoneSearchReply.Tier) {
+    mutating func receive(_ answer: SearchFound, for tier: PhoneSearchReply.Tier) {
         guard pending.remove(tier) != nil || failed.remove(tier) != nil else { return }
-        notices += said.filter { !notices.contains($0) }
+        notices += answer.notices.filter { !notices.contains($0) }
+        if isCarrying || !answer.spelled.isEmpty { spelled = answer.spelled }
+        if isCarrying { dropCarried() }
+        let found = answer.finds + besideTyped(answer.local)
         add(found, with: tier == .fast)
     }
 
@@ -172,11 +202,25 @@ public struct SearchBoard: Equatable, Sendable {
         }
     }
 
-    /// Everyone in his life was read: `local` is what this phone holds now.
-    public mutating func receiveDirectory(_ local: [SearchFind]) {
+    /// Everyone in his life was read: `local` is what this phone holds now, `spelled` the same for his words as spelled.
+    public mutating func receiveDirectory(_ local: [SearchFind], spelled: [SearchFind] = []) {
         guard !tokens.isEmpty else { return }
         (self.local, directory) = (local, .here)
-        add(local.filter { $0.kind == .people })
+        add((local + besideTyped(spelled)).filter { $0.kind == .people })
+    }
+
+    /// What this phone holds of the words as spelled, in the kinds where it holds none as typed.
+    private func besideTyped(_ finds: [SearchFind]) -> [SearchFind] {
+        let typed = Set(local.map(\.kind))
+        return finds.filter { !typed.contains($0.kind) }
+    }
+
+    private mutating func dropCarried() {
+        isCarrying = false
+        let kept = finds.filter { $0.holds(tokens) || $0.holds(spelled) }
+        guard kept.count < finds.count else { return }
+        sections = []
+        add(kept)
     }
 
     /// The directory gave no answer: that is said, never "Nothing found".

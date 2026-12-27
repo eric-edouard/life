@@ -109,14 +109,14 @@ class SearchStoreTest {
             val hers = Find(Kind.People, "person:ana", "Ana")
             val his = Find(Kind.People, "person:hugo", "Hugo")
             val slow = CompletableDeferred<Unit>()
-            store.search("a", true, false, Directory.Here) { listOf(hers) }
-            store.search("a", true, true, Directory.Here) { withContext(NonCancellable) { slow.await() }; listOf(hers) }
-            store.search("h", true, false, Directory.Here) { listOf(his) }
+            store.search("a", true, false, Directory.Here) { _, _ -> listOf(hers) }
+            store.search("a", true, true, Directory.Here) { _, _ -> withContext(NonCancellable) { slow.await() }; listOf(hers) }
+            store.search("h", true, false, Directory.Here) { _, _ -> listOf(his) }
             slow.complete(Unit)
             assertEquals("h", store.board.words)
             assertEquals(listOf(his), store.board.finds)
             val hidden = CompletableDeferred<Unit>()
-            store.search("h", true, true, Directory.Here) { withContext(NonCancellable) { hidden.await() }; listOf(his) }
+            store.search("h", true, true, Directory.Here) { _, _ -> withContext(NonCancellable) { hidden.await() }; listOf(his) }
             store.forget()
             hidden.complete(Unit)
             assertEquals(SearchBoard(), store.board)
@@ -137,6 +137,35 @@ class SearchStoreTest {
     private fun asked(vararg local: Find) = SearchBoard().ask("lea", local.toList(), false)
     private fun hit(kind: Hit, id: String, title: String = "Lease") = PhoneSearchHit(id, kind, title)
     private fun SearchBoard.answer(tier: Tier, vararg hits: PhoneSearchHit) = receive(tier, PhoneSearchReply(tier, hits.toList()))
+
+    @Test fun aMisspeltWordInksWhatHeMeantAndNeverBlinksWhileHeTypesOn() {
+        val rows = PhoneSearchReply(Tier.FAST, listOf(hit(Hit.MATTER, "m", "The lease"), hit(Hit.MATTER, "n", "Lease papers")), spelled = "lease")
+        var board = SearchBoard().ask("leese", emptyList(), false).receive(Tier.FAST, rows, listOf(person))
+        assertEquals(listOf("leese", "lease"), board.ink)
+        assertEquals(listOf("p", "m", "n"), board.finds.map { it.id })
+        // One letter more: the rows stay up until Life says what the new words are.
+        board = board.ask("leese p", emptyList(), false)
+        assertEquals(listOf("p", "m", "n"), board.finds.map { it.id })
+        board = board.receive(Tier.MEMORY, PhoneSearchReply(Tier.MEMORY, spelled = "lease p"))
+        assertEquals(listOf("n"), board.finds.map { it.id })
+        // Other words: nothing of the old ones.
+        board = board.ask("dinner", emptyList(), false)
+        assertTrue(board.finds.isEmpty())
+        assertEquals(listOf("dinner"), board.ink)
+    }
+
+    /** People as he meant them; a setting this phone holds as he typed it stays the only kind of its own. */
+    @Test fun thePhoneIsLookedThroughForTheWordsHeMeant() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val typed = Find(Kind.Settings, "s2", "Leese")
+            val store = SearchStore(scope, { _, tier -> PhoneSearchReply(tier, spelled = "lease") }, pause = {})
+            store.search("leese", false, false, Directory.Here) { words, _ -> if (words == "lease") listOf(person, setting) else listOf(typed) }
+            assertEquals(setOf("p", "s2"), store.board.finds.map { it.id }.toSet())
+        } finally {
+            scope.cancel()
+        }
+    }
 
     @Test fun reverseArrivalFreezesTheVisiblePrefixAndGroupsCopies() {
         var board = asked(person, setting)

@@ -296,6 +296,64 @@ describe("searchPhone", () => {
     });
   });
 
+  test("a misspelt word finds, in each kind that holds none, what holds it as his memory spells it, and says so", async () => {
+    const asked: [string, string][] = [];
+    const hitOf = (kind: "matter" | "project", title: string) => ({
+      at: "",
+      id: title,
+      kind,
+      snippet: "",
+      title,
+    });
+    const deps = {
+      deletions: emptyDeletions(),
+      memorySearch: ({ query }: { query: string }) => {
+        asked.push(["memory", query]);
+        return Promise.resolve({ hits: [] });
+      },
+      nameSearch: (query: string) =>
+        Promise.resolve(
+          query === "leese"
+            ? [hitOf("project", "Leese and Co")]
+            : [hitOf("matter", "The lease"), hitOf("project", "Lease papers")]
+        ),
+      readThreadRows: () => [
+        {
+          answer: "The lease ends in May.",
+          asked_at: "2031-01-02T08:00:00+07:00",
+          id: 5,
+          refs: "[]",
+          words: "When does it end?",
+        },
+      ],
+      respell: (query: string) => (query === "leese" ? "lease" : undefined),
+      screenSearch: () => Promise.resolve([]),
+      voiceSearch: (query: string) => {
+        asked.push(["voice", query]);
+        return Promise.resolve([]);
+      },
+    };
+    const fast = await searchPhone({ query: "leese", tier: "fast" }, deps);
+    expect(fast.spelled).toBe("lease");
+    expect(fast.hits.map((h) => h.title)).toEqual([
+      "Leese and Co",
+      "The lease",
+      "When does it end?",
+    ]);
+    const typed = await searchPhone({ query: "lease", tier: "fast" }, deps);
+    expect(typed.spelled).toBeUndefined();
+    await searchPhone({ query: "leese", tier: "memory" }, deps);
+    await searchPhone({ query: "leese", tier: "meaning" }, deps);
+    await searchPhone({ query: "leese", tier: "deep" }, deps);
+    // By meaning, only the words he meant are asked for.
+    expect(asked).toEqual([
+      ["memory", "leese"],
+      ["memory", "lease"],
+      ["memory", "lease"],
+      ["voice", "lease"],
+    ]);
+  });
+
   test("filters Life turns and transcripts referencing hidden people, chats, or matters", async () => {
     const marks = {
       chats: { "chat:whatsapp|secret": { hiddenInLife: true as const } },
