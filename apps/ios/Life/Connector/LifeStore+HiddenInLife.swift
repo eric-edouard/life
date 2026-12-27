@@ -267,7 +267,8 @@ extension LifeStore {
         case .forward(let presentation):
             return isChatTargetHiddenInLife(.chat(presentation.message.chat), canonical: canonical)
                 || wasTemporaryReveal
-        case .messageVersions:
+        // A project read while hidden things show lists its hidden matters too.
+        case .messageVersions, .project:
             return wasTemporaryReveal
         default:
             return false
