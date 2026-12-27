@@ -215,7 +215,7 @@ struct SearchList: View {
         VStack(spacing: Metrics.Spacing.s) {
             Text(title).font(.settingsTitle).foregroundStyle(Palette.fg)
             Text(detail).font(.body15).foregroundStyle(Palette.muted)
-                .frame(maxWidth: Metrics.emptyWidth)
+                .frame(maxWidth: Metrics.Search.sentence)
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, Metrics.gutter)

@@ -1,0 +1,36 @@
+import Foundation
+import LifeNavigation
+
+/// What the Search tab remembers. It stays on this phone, and goes with the pairing and with anything he hides or deletes.
+extension LifeStore {
+    private static let searchHistoryKey = "search_history"
+
+    func loadSearchHistory() {
+        guard let kept = cache.load(Self.searchHistoryKey) else { return }
+        searchRecents = (try? JSONDecoder().decode(SearchRecents.self, from: Data(kept.text.utf8))) ?? SearchRecents()
+    }
+
+    /// He searched `words`, and opened `find` when there is one.
+    func noteSearch(_ words: String, opening find: SearchFind? = nil) {
+        guard !showsHiddenInLife else { return }
+        if let find { searchRecents.note(find, words: words) } else { searchRecents.note(words: words) }
+        keepSearchHistory()
+    }
+
+    func forgetSearchHistory() {
+        guard !searchRecents.isEmpty else { return }
+        searchRecents = SearchRecents()
+        keepSearchHistory()
+    }
+
+    /// The results on screen and the history both: he hid or deleted something, or it is another Life.
+    func forgetSearch() {
+        search.startOver()
+        forgetSearchHistory()
+    }
+
+    private func keepSearchHistory() {
+        guard let data = try? JSONEncoder().encode(searchRecents) else { return }
+        cache.store(String(decoding: data, as: UTF8.self), key: Self.searchHistoryKey)
+    }
+}

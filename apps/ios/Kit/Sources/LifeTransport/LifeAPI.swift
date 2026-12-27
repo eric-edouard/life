@@ -20,6 +20,8 @@ public protocol LifeAPI: Sendable {
     func readPeopleAndOrganizationPictures(_ ids: [String]) async throws -> PersonPictures
     /// A matter in full (`read_matter`), as `Matter`: its page, from `target` (nil: the Life paired now).
     func readMatter(_ id: String, for target: PairingTarget) async throws -> String
+    /// One project with its matters (`read_matters` of it).
+    func readProject(_ id: String) async throws -> ProjectInFull
     /// His directory: everyone with a page, as `PeopleList` (`read_people_and_organizations` with no name).
     func readPeople(ifNot: String?, includeHidden: Bool) async throws -> VersionedReadResponse<PeopleList>
     /// What he can turn on and where each stands (`read_integrations`), for the onboarding.
@@ -242,6 +244,8 @@ extension LifeAPI {
         try await readAgentWork(ifNot: ifNot, includeHidden: false)
     }
 
+    public func readProject(_: String) async throws -> ProjectInFull { throw MCPError.unreachable }
+
     public func searchPhone(query: String, tier: PhoneSearchReply.Tier, limit: Int? = nil) async throws
         -> PhoneSearchReply
     {
@@ -337,6 +341,9 @@ public struct MCPLifeAPI: LifeAPI {
     }
     public func readMatter(_ id: String, for target: PairingTarget) async throws -> String {
         try await client.call("read_matter", ["id": id], for: target)
+    }
+    public func readProject(_ id: String) async throws -> ProjectInFull {
+        try ProjectInFull.parsed(try await client.call("read_matters", ["project": id]))
     }
     public func readPeople(ifNot: String?, includeHidden: Bool = false) async throws
         -> VersionedReadResponse<PeopleList>

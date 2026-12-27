@@ -202,6 +202,7 @@ extension LifeStore {
     /// on disk, and fences all in-flight reads so stale responses can never repopulate memory or disk.
     func purgeHiddenMemoryAndDisk(clearDetailPages: Bool) {
         hiddenResetEpoch &+= 1
+        forgetSearch()
         messaging.purgeHiddenCaches(closeOpenPages: false, includeLists: true)
         peopleStore.startOver()
         personReachStore.startOver()

@@ -429,3 +429,21 @@ public struct Matter: Decodable, Sendable, Equatable {
         annotations = try container.decodeIfPresent([PluginAnnotation].self, forKey: .annotations) ?? []
     }
 }
+
+/// `read_matters` of one project: what it is for, where it stands, and its matters.
+public struct ProjectInFull: Decodable, Sendable, Equatable {
+    public struct Project: Decodable, Sendable, Equatable {
+        public let id: String
+        public let name: String
+        public let status: ProjectStatus
+        public let goal: String?
+        public let situation: [SituationPart]?
+    }
+
+    public let project: Project
+    public let matters: [MatterRow]
+
+    public static func parsed(_ text: String) throws -> Self {
+        try JSONDecoder.wire.decode(Self.self, from: Data(text.utf8))
+    }
+}

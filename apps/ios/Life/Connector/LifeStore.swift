@@ -119,6 +119,10 @@ final class LifeStore {
     }
     /// Bumped whenever hidden state is purged or reset so stale in-flight reads never repopulate memory or disk.
     @ObservationIgnored var hiddenResetEpoch = 0
+    /// The Search tab's results: his words are the tab's own.
+    @ObservationIgnored let search = SearchStore()
+    /// What he opened and searched last, on this phone alone (`LifeStore+Search`).
+    var searchRecents = SearchRecents()
     /// What the Home Screen widget draws.
     @ObservationIgnored let homeGlance = HomeGlancePublisher()
     /// What the Apple Watch shows and answers; wired by `AppDelegate`.
@@ -174,7 +178,7 @@ final class LifeStore {
     private let tokens: any TokenStore
     private let approve: Approve
     let api: any LifeAPI
-    private let cache: ReadCache
+    let cache: ReadCache
     let runner: LifeActions
     /// His one conversation with Life's main session.
     let thread: LifeThread
@@ -292,6 +296,7 @@ final class LifeStore {
         {
             designRead.apply(.succeeded(value, kept.at))
         }
+        loadSearchHistory()
         if let kept = cache.load(Self.settingsKey), let value = try? SettingsView.parsed(kept.text) {
             settings.apply(.succeeded(value, kept.at))
         }
@@ -991,6 +996,7 @@ final class LifeStore {
         homeGlance.clear()
         watch?.clear(now: now())
         cache.clear()
+        forgetSearch()
         ThreadNotificationCache.clearExchanges(in: AppGroup.defaults)
         ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
         thread.startOver()
