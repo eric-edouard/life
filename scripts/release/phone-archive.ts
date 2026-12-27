@@ -12,8 +12,9 @@ import {
 } from "../shared/script-cli";
 
 //   bun scripts/release/phone-archive.ts --out <folder>
-// The one way the iPhone app becomes an archive. The Mac signs as it archives; GitHub's runner holds no certificate, so
-// it archives unsigned and the Mac signs the result (phone-ci-archive.ts).
+// The one way the iPhone app becomes an archive: always unsigned (`CODE_SIGNING_ALLOWED=NO`), on GitHub and on this
+// Mac alike, so archiving never needs iOS App Development profiles or Xcode automatic signing. `install-phone-ota.ts`
+// signs the archive ad hoc with declared entitlements before `xcodebuild -exportArchive` applies the Ad Hoc profiles.
 
 const IOS = join(import.meta.dir, "../../apps/ios");
 const ARCHIVE_LIMIT = 1_800_000;
@@ -26,7 +27,6 @@ interface PhoneArchive {
   derived: string;
   /** The apps/ios folder to compile. */
   ios: string;
-  isSigned: boolean;
   packages: string;
 }
 
@@ -52,7 +52,7 @@ const phoneArchiveCommand = (archive: PhoneArchive): string[] => [
   ...(archive.configuration === "Debug"
     ? ["DEBUG_INFORMATION_FORMAT=dwarf"]
     : []),
-  ...(archive.isSigned ? [] : ["CODE_SIGNING_ALLOWED=NO"]),
+  "CODE_SIGNING_ALLOWED=NO",
   "-quiet",
   "archive",
 ];
@@ -134,7 +134,6 @@ if (import.meta.main) {
     configuration: "Release",
     derived: join(values.out, "derived"),
     ios: IOS,
-    isSigned: false,
     packages: join(values.out, "packages"),
   });
   process.stdout.write(`Archived ${PHONE_SCHEME} ${build}, unsigned\n`);
