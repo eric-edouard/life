@@ -78,6 +78,8 @@ fun DraftBlock(
     editingBubble: Int? = null,
     editedWords: List<String>? = null,
     onTapBubble: ((Int) -> Unit)? = null,
+    /** How many of its first messages the chat already shows: never drawn twice. */
+    landed: Int = 0,
 ) {
     val brand = Brand.current
     val isGuessed = card?.isRecipientGuessed == true
@@ -93,7 +95,7 @@ fun DraftBlock(
             style = small(brand.muted).copy(fontWeight = FontWeight.SemiBold),
         )
         if (shownDraft.isMail) MailDraft(shownDraft, isGuessed, card?.draftNote, clock, delivery, editingBubble, onTapBubble)
-        else ChatDraft(shownDraft, card?.draftNote, clock, delivery, editingBubble, onTapBubble)
+        else ChatDraft(shownDraft, card?.draftNote, clock, delivery, landed, editingBubble, onTapBubble)
         shownDraft.sendBlocked?.let { BasicText(it, style = small(brand.flag)) }
     }
 }
@@ -104,6 +106,7 @@ private fun ChatDraft(
     note: String?,
     clock: HisClock,
     delivery: DraftDelivery,
+    landed: Int,
     editingBubble: Int? = null,
     onTapBubble: ((Int) -> Unit)? = null,
 ) {
@@ -114,7 +117,7 @@ private fun ChatDraft(
     // A reaction alone has no bubble; files or a quote alone still have one.
     val count = if (draft.reaction == null) maxOf(words.size, 1) else words.size
     if (draft.reaction != null) draft.quoted?.let { Quote(draft, it) }
-    for (i in 0 until count) {
+    for (i in landed until count) {
         val isDimmed = editingBubble != null && editingBubble != i
         val tapModifier = if (onTapBubble != null && draft.reaction == null && i in words.indices) {
             Modifier.clickable { onTapBubble(i) }

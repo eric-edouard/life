@@ -1160,6 +1160,24 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.pauses == [msg(121), msg(182)])
 }
 
+/// Regression: his bubble rose without the date line its message would have, which then came in over it once settled.
+@Test @MainActor func aSendOpensTheDateLineItsMessageWill() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1]) }
+    let page = quietMessaging(life).page(.chat(ben))
+    #expect(page.opensLine(at: .now))
+    await page.open()
+    func at(_ minute: Int) -> Date { Date(timeIntervalSince1970: 1_800_000_000 + Double(minute) * 60) }
+    for minute in [30, 60, 61, 1441] {
+        #expect(page.opensLine(at: at(minute)) == (minute >= 61))
+        life.paged = { _ in try pageText([1, minute], fromMe: [minute]) }
+        let after = quietMessaging(life).page(.chat(ben))
+        await after.open()
+        let hasLine = after.pauses.contains(msg(minute)) || after.days.last?.items.first?.id == msg(minute)
+        #expect(page.opensLine(at: at(minute)) == hasLine)
+    }
+}
+
 /// Case `message-link-opens-chat`: a `msg:` ref opens the chat whose page shows it, asked by the message alone; one no
 /// page shows (another message, hidden, a refusal, no way to Life) opens none, so it stays evidence.
 @Test @MainActor func aMessageOpensOnlyAChatPageThatShowsIt() async throws {
