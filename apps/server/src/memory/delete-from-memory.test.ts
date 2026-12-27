@@ -16,6 +16,7 @@ import { communicationStylePath } from "./communication-styles/communication-sty
 import {
   deletionsNow,
   readCorrections,
+  refuseIfCorrectedSince,
   refuseIfDeletedSince,
 } from "./corrections/corrections";
 import type { HoldsDeleted } from "./corrections/deletions";
@@ -753,6 +754,10 @@ it("search finds the id for a deletion, then drops it on confirmation", async ()
     expect(() => refuseIfDeletedSince(before)).toThrow("read again");
     expect(() =>
       refuseIfDeletedSince(new Date(Date.now() + 1000))
+    ).not.toThrow();
+    expect(() => refuseIfCorrectedSince(before)).toThrow("read again");
+    expect(() =>
+      refuseIfCorrectedSince(new Date(Date.now() + 1000))
     ).not.toThrow();
   } finally {
     rmSync(OBSERVATIONS, { force: true, recursive: true });

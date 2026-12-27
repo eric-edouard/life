@@ -7887,7 +7887,7 @@
           },
           {
             "path": "parts.*.keep",
-            "equals": "1"
+            "equals": [1]
           },
           {
             "path": "parts.*.markdown",

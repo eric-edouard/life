@@ -9,6 +9,7 @@ import type { Situation } from "../../records/situation";
 import {
   deletionsNow,
   readCorrections,
+  refuseIfCorrectedSince,
   refuseIfDeletedSince,
 } from "../corrections/corrections";
 import { isHiddenUntilRedone, shownKeyOf } from "../corrections/deletions";
@@ -152,6 +153,13 @@ export const backingRefsOf = (episodes: Episode[], facts: FactsByEpisode) => {
     ...(shown.get(m.id) ?? []).map((f) => f.id),
   ]);
 };
+
+/** The words read under refs that outlive a rewording (the page's own, each episode's), by their digest: once one is told anew, no line of the last version is kept. */
+export const wordsReadRefsOf = (page: string, episodes: Episode[]) =>
+  [
+    page,
+    ...episodes.map((m) => JSON.stringify([m.place, m.title, m.what])),
+  ].map((words) => `read:${digest("sha256", words, 16)}`);
 
 /**
  * What a situation's digest holds: its episodes with their facts, the page's digest and, while the `personas` add-on is
@@ -466,10 +474,8 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
       async () => {
         const persona = personaOf(t.ref, step.today);
         const theirs = looseFactsOf(t.ref, loose);
-        const text = pageWithLooseFacts(
-          await readPageText(t.ref, people),
-          theirs
-        );
+        const page = await readPageText(t.ref, people);
+        const text = pageWithLooseFacts(page, theirs);
         const digested = situationInputOf(
           t.episodes,
           people.nameOf,
@@ -500,7 +506,9 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
           ...citable,
           ...backingRefsOf(t.episodes, facts),
           ...theirs.flatMap((f) => [f.unit, f.id]),
-          ...(t.ref === OWNER ? [mayKeepRefOf(mayKeep)] : []),
+          ...(t.ref === OWNER
+            ? [mayKeepRefOf(mayKeep), ...wordsReadRefsOf(page, t.episodes)]
+            : []),
         ];
         // Prior wording is never evidence for a quote, number or citation.
         const last =
@@ -535,6 +543,9 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
           ]),
         });
         refuseIfDeletedSince(step.now);
+        if (last.length > 0) {
+          refuseIfCorrectedSince(step.now);
+        }
         const situation: Situation = {
           built: step.now.toISOString(),
           inputs,

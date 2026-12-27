@@ -22,6 +22,7 @@ import {
 import { readSituationNow } from "./situation-reads";
 import {
   backingRefsOf,
+  wordsReadRefsOf,
   inNoEpisode,
   looseFactsOf,
   ownerWordOn,
@@ -197,6 +198,16 @@ test("a fact backs a kept line only while the call is shown it: a newer episode 
     ...old.units,
     ...newer.units,
   ]);
+});
+
+test("a page or an episode told anew under its own ref keeps no line of the last version; the same words do", () => {
+  const m = ep(1, "2026-11-01", "person:ana");
+  const read = wordsReadRefsOf("Ana moves on Friday.", [m]);
+  expect(wordsReadRefsOf("Ana moves on Friday.", [{ ...m }])).toEqual(read);
+  expect(wordsReadRefsOf("Ana moves.", [m])).not.toEqual(read);
+  expect(
+    wordsReadRefsOf("Ana moves on Friday.", [{ ...m, what: "They called." }])
+  ).not.toEqual(read);
 });
 
 test("a fact in no episode reaches the page it is about, rebuilds it, and may be cited as that page", () => {
