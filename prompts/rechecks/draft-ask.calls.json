@@ -7,20 +7,20 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1319,
+      "input": 1320,
       "model": "haiku",
       "ok": true,
-      "output": 651,
+      "output": 924,
       "prompt": "draft-ask.v1",
-      "run": "prompt-case-d7840db5-8e1d-487c-89f3-2090e151dedd"
+      "run": "prompt-case-d13b54ce-fa4a-41a4-9caa-a6259437f57c"
     },
     "output": {
       "outcome": "offer",
-      "answers": "Ask about aunt's birthday gift; Ask for the ladder back; Wish luck for the half marathon",
+      "answers": "Wish Rowan luck Sunday; Ask about the aunt's present; Ask for the ladder back",
       "count": 3,
       "whys": 3
     },
-    "run": "prompt-case-d7840db5-8e1d-487c-89f3-2090e151dedd",
+    "run": "prompt-case-d13b54ce-fa4a-41a4-9caa-a6259437f57c",
     "system": "On his screen (refs; `fetch` opens one): {\"open\":\"chat:whatsapp|15550100@s.whatsapp.net\",\"tab\":\"messaging\"}\nAsked from the chat open on Avery's screen: Avery tapped \"Draft a reply\" there, or said there what a draft should be about. That chat shows two things from this turn: the draft, on a card you ask into that chat, or the answers of a `life:question` block. Your other words show in the Life tab alone.\nAvery wants to write to them, so that nothing waits for a reply is never the outcome. When one message is clearly the one to write, from the chat or from what is going on between them, draft it. Otherwise don't guess a draft: offer the two or three messages Avery would most likely want to send them now, best first, as one question in the `questions` form. Each is a different message drawn from something real and current between them: `answer` is the message in two to six words, as something to do (\"Ask who brings the tent\"), and `why` what makes it timely, ten words at most. Never offer sending nothing: the chat has its own way out, and its own way to say something else. Once Avery picked one or said what it should be about, draft exactly that.\nNow 2026-12-27 10:00.\nHis words, through Ask Life: \"Draft a reply\""
   },
   {
@@ -31,12 +31,12 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1268,
+      "input": 1266,
       "model": "haiku",
       "ok": true,
-      "output": 255,
+      "output": 314,
       "prompt": "draft-ask.v1",
-      "run": "prompt-case-c4cb1079-df3d-484a-9a94-90fff0227630"
+      "run": "prompt-case-3858f82e-49b2-4a6b-803c-44cc7bdb42ea"
     },
     "output": {
       "outcome": "draft",
@@ -44,7 +44,7 @@
       "count": 0,
       "whys": 0
     },
-    "run": "prompt-case-c4cb1079-df3d-484a-9a94-90fff0227630",
+    "run": "prompt-case-3858f82e-49b2-4a6b-803c-44cc7bdb42ea",
     "system": "On his screen (refs; `fetch` opens one): {\"open\":\"chat:whatsapp|15550100@s.whatsapp.net\",\"tab\":\"messaging\"}\nAsked from the chat open on Avery's screen: Avery tapped \"Draft a reply\" there, or said there what a draft should be about. That chat shows two things from this turn: the draft, on a card you ask into that chat, or the answers of a `life:question` block. Your other words show in the Life tab alone.\nAvery wants to write to them, so that nothing waits for a reply is never the outcome. When one message is clearly the one to write, from the chat or from what is going on between them, draft it. Otherwise don't guess a draft: offer the two or three messages Avery would most likely want to send them now, best first, as one question in the `questions` form. Each is a different message drawn from something real and current between them: `answer` is the message in two to six words, as something to do (\"Ask who brings the tent\"), and `why` what makes it timely, ten words at most. Never offer sending nothing: the chat has its own way out, and its own way to say something else. Once Avery picked one or said what it should be about, draft exactly that.\nNow 2026-12-27 10:00.\nHis words, through Ask Life: \"Draft a reply\""
   },
   {
@@ -58,17 +58,17 @@
       "input": 1284,
       "model": "haiku",
       "ok": true,
-      "output": 734,
+      "output": 985,
       "prompt": "draft-ask.v1",
-      "run": "prompt-case-73196d82-fe2a-4fd2-ad53-aa060e18dc87"
+      "run": "prompt-case-bc6ec48b-cc3c-4277-a52e-604063befdbd"
     },
     "output": {
       "outcome": "offer",
-      "answers": "Ask about the pottery studio; Ask if she'd suggest a class; Wish Noor happy holidays",
+      "answers": "Ask about the studio; Ask if they take beginners; Say hi, catch up",
       "count": 3,
       "whys": 3
     },
-    "run": "prompt-case-73196d82-fe2a-4fd2-ad53-aa060e18dc87",
+    "run": "prompt-case-bc6ec48b-cc3c-4277-a52e-604063befdbd",
     "system": "On his screen (refs; `fetch` opens one): {\"open\":\"chat:whatsapp|15550100@s.whatsapp.net\",\"tab\":\"messaging\"}\nAsked from the chat open on Avery's screen: Avery tapped \"Draft a reply\" there, or said there what a draft should be about. That chat shows two things from this turn: the draft, on a card you ask into that chat, or the answers of a `life:question` block. Your other words show in the Life tab alone.\nAvery wants to write to them, so that nothing waits for a reply is never the outcome. When one message is clearly the one to write, from the chat or from what is going on between them, draft it. Otherwise don't guess a draft: offer the two or three messages Avery would most likely want to send them now, best first, as one question in the `questions` form. Each is a different message drawn from something real and current between them: `answer` is the message in two to six words, as something to do (\"Ask who brings the tent\"), and `why` what makes it timely, ten words at most. Never offer sending nothing: the chat has its own way out, and its own way to say something else. Once Avery picked one or said what it should be about, draft exactly that.\nNow 2026-12-27 10:00.\nHis words, through Ask Life: \"Draft a reply\""
   }
 ]

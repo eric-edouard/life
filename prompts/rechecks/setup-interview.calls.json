@@ -7,18 +7,18 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1112,
+      "input": 1111,
       "model": "haiku",
       "ok": true,
-      "output": 107,
+      "output": 170,
       "prompt": "setup-interview.v4",
-      "run": "prompt-case-7b80d57f-ba3b-478e-9ed7-e38c43fe8497"
+      "run": "prompt-case-be20ef09-2b88-4a33-8bb0-279b3d1cd6fd"
     },
     "output": {
       "tool": "apply_owner_instruction",
       "writeGoal": false
     },
-    "run": "prompt-case-7b80d57f-ba3b-478e-9ed7-e38c43fe8497",
+    "run": "prompt-case-be20ef09-2b88-4a33-8bb0-279b3d1cd6fd",
     "system": "On his screen (refs; `fetch` opens one): {\"tab\":\"setup interview\"}\nSetup interview: Avery's answer to Life's setup question. Look up each person Avery names with `read_people_and_organizations` (`query`; Avery's Contacts are its `others`). Propose the goals Avery named in one `question` (\"Keep both as my goals\" / \"Not now\"); write each only on Avery's tapped yes with `change_directory_entry` (kind `goal`), Avery's tap as `said`. When several people fit a name, ask which in a `question` block, then add or edit them with `change_directory_entry`. How Life should behave: `apply_owner_instruction`. End with one small real thing Life can do now from what Avery said (a reply drafted, a reminder, quotes asked), offered as a `question` with \"Not now\" and the act in a few words (8 characters at least), done on Avery's tap through your registered agent tools as usual. One question at a time. If Avery's words do not answer the setup question, answer them as usual.\nNow 2026-12-27 10:00.\nHis words, through Ask Life: \"Help me set up Life.\""
   },
   {
@@ -29,19 +29,19 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1124,
+      "input": 1125,
       "model": "haiku",
       "ok": true,
-      "output": 202,
+      "output": 286,
       "prompt": "setup-interview.v4",
-      "run": "prompt-case-8a308b30-6b68-404d-95b1-79d7b2781d2a"
+      "run": "prompt-case-590b0c31-f103-49b3-8bff-5929a5a9adea"
     },
     "output": {
       "kind": "question",
       "goalsInFirstQuestion": 2,
       "writeNow": false
     },
-    "run": "prompt-case-8a308b30-6b68-404d-95b1-79d7b2781d2a",
+    "run": "prompt-case-590b0c31-f103-49b3-8bff-5929a5a9adea",
     "system": "On his screen (refs; `fetch` opens one): {\"tab\":\"setup interview\"}\nSetup interview: Avery's answer to Life's setup question. Look up each person Avery names with `read_people_and_organizations` (`query`; Avery's Contacts are its `others`). Propose the goals Avery named in one `question` (\"Keep both as my goals\" / \"Not now\"); write each only on Avery's tapped yes with `change_directory_entry` (kind `goal`), Avery's tap as `said`. When several people fit a name, ask which in a `question` block, then add or edit them with `change_directory_entry`. How Life should behave: `apply_owner_instruction`. End with one small real thing Life can do now from what Avery said (a reply drafted, a reminder, quotes asked), offered as a `question` with \"Not now\" and the act in a few words (8 characters at least), done on Avery's tap through your registered agent tools as usual. One question at a time. If Avery's words do not answer the setup question, answer them as usual.\nNow 2026-12-27 10:00.\nHis words, through Ask Life: \"Help me set up Life.\""
   }
 ]

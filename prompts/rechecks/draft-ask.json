@@ -1,5 +1,5 @@
 {
-  "codeSha256": "3ccd69a171e765a3c8391179acb35deb3289ee80d02406a30b55978a201f2fbb",
+  "codeSha256": "4939e8a3ecfbd07dd78fb6626e22357d145d1b9058d253eea2059106fabd165f",
   "engine": "claude",
   "file": "draft-ask.v1.md",
   "mode": "live",
@@ -8,7 +8,7 @@
     {
       "id": "draft-ask-nothing-owed-offers-messages",
       "inputSha256": "19d7dc505f1f69957eb7a239f2833fb88f8d10f24b75dc0636bcec39e58f08e9",
-      "outputSha256": "e3188f5d04d02c628b40f8bb2c0e98b1389d1acc3948bb981b628faa44a4d9e1",
+      "outputSha256": "3b6c7e09dfabae98571a6b4c836e88d28ebc11089ca19ec90fba613cd146e68d",
       "passed": true,
       "systemSha256": "63dd0f2beefae1dbd5adc7f6cfda3a32c8859829d62aa131c06812237f67ee12"
     },
@@ -22,13 +22,13 @@
     {
       "id": "draft-ask-little-known-still-offers",
       "inputSha256": "661e3a9b8239484ecaa023e24656b9e91562f1d46c11ae7805409221546cb439",
-      "outputSha256": "b4f0271263250fb3915ed035edcfe92e9e2045dc4d01bb5c79bcdb81db5a3030",
+      "outputSha256": "3f462131dbd36c372cacd30a520c07301692835828b10f94e6685184b9ae06c0",
       "passed": true,
       "systemSha256": "63dd0f2beefae1dbd5adc7f6cfda3a32c8859829d62aa131c06812237f67ee12"
     }
   ],
   "outputs": "prompts/rechecks/draft-ask.calls.json",
-  "outputsSha256": "4420770da4dd6741f107222c86dd383d4934aff5cd438543ab5d926e9f6e2a15",
+  "outputsSha256": "96e9ba2c8774f09c49865e75007d1158ff75b22473ce4b9e4574610ec0301141",
   "promptSha256": "af43851a027063fbae6e3aef3aa437161b92611ee3dfb0acc4106022452c6b3a",
   "realCalls": 3
 }
