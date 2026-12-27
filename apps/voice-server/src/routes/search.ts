@@ -22,7 +22,7 @@ const SearchRequest = z
       .max(50)
       .optional()
       .describe("Person ids: passages where one of them speaks."),
-    query: z.string().trim().min(3).max(500),
+    query: z.string().trim().min(2).max(500),
   })
   .openapi("SearchRequest");
 
@@ -49,7 +49,7 @@ export function searchRoutes({ search }: Pick<Services, "search">) {
       description:
         "Passages (about 30 to 60 s of turns) ranked by meaning and by the passages holding " +
         "every word typed, the two rankings fused, best first: a passage both find outranks " +
-        "one only one finds; by words alone while the embedder is down. Embedded on the Mac " +
+        "one only one finds; by words alone while the embedder is down or busy. Embedded on the Mac " +
         "(docs/providers.md). Conversations are " +
         "indexed in the background after each change.",
       method: "post",
