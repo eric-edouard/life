@@ -4095,3 +4095,63 @@ test.skipIf(!browser)(
   },
   25_000
 );
+
+test.skipIf(!browser)(
+  "Connected closing screen keeps the next-action button steady when web address finishes checking",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const page = await newSetupPage(browser);
+    const webGate = Promise.withResolvers<void>();
+    try {
+      page.setDefaultTimeout(4000);
+      await page.route("**/app", (route) =>
+        route.fulfill({ json: { phonePaired: true, started: true } })
+      );
+      await page.route("**/settings", (route) =>
+        route.fulfill({ json: { sources: ["voice"] } })
+      );
+      await page.route("**/integrations", (route) =>
+        route.fulfill({
+          json: [
+            {
+              group: "sources",
+              icon: "google",
+              id: "google",
+              name: "Google",
+              privacy: "Local tokens only.",
+              requirements: [],
+              state: "working",
+              value: { answer: "Mail and calendar", ask: "What's on today?" },
+            },
+          ],
+        })
+      );
+      await page.route("**/run", async (route) => {
+        const body = runBodyOf(route.request().postDataJSON());
+        if (body?.args[0] === "web" && body.args[1] === "status") {
+          await webGate.promise;
+          await route.fulfill({ body: "{}\nexit: 0" });
+          return;
+        }
+        await route.fulfill({ body: "[]\nexit: 0" });
+      });
+
+      await page.goto(setupPageUrlOf(setup.url, "backup"));
+      await page.locator("#skip").click();
+      await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
+      const backupButton = page.locator('[data-open-step="backup"]');
+      const before = await backupButton.boundingBox();
+      expect(before).not.toBeNull();
+      webGate.resolve();
+      await page.locator('[data-web="open"]').first().waitFor();
+      const after = await backupButton.boundingBox();
+      expect(after?.y).toBe(before?.y);
+    } finally {
+      webGate.resolve();
+      await page.close();
+    }
+  },
+  20_000
+);

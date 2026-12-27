@@ -1050,7 +1050,7 @@ export function createStepsUI(ctx) {
         webRow = `<div class="kv"><span>Web address</span><span class="web-val"><b class="addr-inline">${esc(webReadyAddress)}</b><button type="button" class="chip sm" data-copy-text="${esc(webReadyAddress)}">Copy</button></span></div>`;
       } else if (webPending) {
         webRow =
-          '<div class="kv"><span>Web address</span><span>Setting up…</span></div>';
+          '<div class="kv"><span>Web address</span><span class="web-val">Setting up…</span></div>';
       } else if (state.webState === "failed") {
         webRow =
           '<div class="kv"><span>Web address</span><span class="web-val"><span class="flag">Couldn’t check</span><button type="button" class="chip sm" data-retry-web>Retry</button></span></div>';
@@ -1059,7 +1059,7 @@ export function createStepsUI(ctx) {
           '<div class="kv"><span>Web address</span><span class="web-val"><span>Not set up</span><button type="button" class="chip sm" data-web="open">Set up</button></span></div>';
       } else {
         webRow =
-          '<div class="kv"><span>Web address</span><span>Checking…</span></div>';
+          '<div class="kv"><span>Web address</span><span class="web-val">Checking…</span></div>';
       }
       const memoryStatus =
         readiness?.memory.kind === "ready"
