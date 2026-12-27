@@ -17,7 +17,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.text.BasicText
@@ -86,10 +85,13 @@ object Motion {
 
     /** One state taking another's place where it stood: the old fades out first, then the new fades in, never both at once
      * (`Motion.replaces`), the room following. */
-    fun replaces(reducedMotion: Boolean): ContentTransform =
-        fadeIn(tween(STANDARD_DURATION_MS, delayMillis = LEAVE_DURATION_MS))
-            .togetherWith(fadeOut(tween(LEAVE_DURATION_MS)))
-            .using(SizeTransform(clip = false) { _, _ -> finiteSpec(tween(STANDARD_DURATION_MS + LEAVE_DURATION_MS), reducedMotion) })
+    fun replaces(reducedMotion: Boolean): ContentTransform = ContentTransform(
+        targetContentEnter = fadeIn(tween(STANDARD_DURATION_MS, delayMillis = LEAVE_DURATION_MS)),
+        initialContentExit = fadeOut(tween(LEAVE_DURATION_MS)),
+        sizeTransform = SizeTransform(clip = false) { _, _ ->
+            finiteSpec(tween(STANDARD_DURATION_MS + LEAVE_DURATION_MS), reducedMotion)
+        },
+    )
 
     /** Target scale for `springPress`: still (`1f`) under reduced motion. */
     fun pressScale(pressed: Boolean, reducedMotion: Boolean, pressedScale: Float = PRESSED_SCALE): Float =

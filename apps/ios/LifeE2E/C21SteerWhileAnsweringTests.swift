@@ -48,6 +48,36 @@ import XCTest
     /// Run on a simulator with the sample Photos library.
     func testOneAddAttachesTheSelectedPhoto() {
         launch("Steer")
+        attachAPhoto()
+        XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" })
+    }
+
+    /// Acceptance #20: long words under a photo grow the composer upward. The words never cover the photo, and the keys
+    /// stay where they were, over the keyboard.
+    func testLongWordsUnderAPhotoGrowTheComposerUpward() {
+        launch("Steer", extraArguments: ["-e2eKeepAnimations", "YES"])
+        attachAPhoto()
+        tapAtRest(field)
+        keyboardComesUp("the software keyboard")
+        app.typeText("One")
+        let (photo, send) = (app.buttons["Remove Photo.jpg"], app.buttons["Send"])
+        poll("send key") { send.isHittable }
+        comesToRest(send)
+        let (keysY, photoY) = (send.frame.maxY, photo.frame.minY)
+        for lines in 2...6 {
+            app.typeText("\nmore")
+            comesToRest(send)
+            XCTAssertEqual(send.frame.maxY, keysY, accuracy: 1, "\(lines) lines: the keys stay put")
+            XCTAssertLessThanOrEqual(field.frame.maxY, send.frame.minY + 1, "\(lines) lines: words over the keys")
+            // The remove key's touch area starts at the photo's top: a photo is 88 points tall.
+            XCTAssertGreaterThanOrEqual(
+                field.frame.minY, photo.frame.minY + 88, "\(lines) lines: words under the photo")
+        }
+        XCTAssertLessThan(photo.frame.minY, photoY - 60, "the photo rose with the words")
+        XCTAssertLessThan(send.frame.maxY, app.keyboards.firstMatch.frame.minY)
+    }
+
+    private func attachAPhoto() {
         appears(field, "Life composer")
         tapAtRest(app.buttons["Add photos or files"])
         tapAtRest(app.buttons["Photos"].firstMatch)
@@ -65,7 +95,6 @@ import XCTest
         tapAtRest(add)
         vanishes(add, "the dismissed picker")
         appears(app.buttons["Remove Photo.jpg"], "the selected photo in the composer")
-        XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" })
     }
 
     func testPhotosCanBeCancelledAndReopenedWithFilesAvailable() {
