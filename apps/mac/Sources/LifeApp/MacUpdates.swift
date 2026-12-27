@@ -50,16 +50,21 @@ import SwiftUI
     @Published private(set) var canCheck = true
     @Published private(set) var hasUpdate = false
 
+    func disableAutomaticUpdates() {
+        automatic = false
+        session.disable()
+        let cancel = cancelDownload
+        cancelDownload = nil
+        let cancelWait = cancelWaiting
+        cancelWaiting = nil
+        cancel?()
+        cancelWait?()
+    }
+
     func apply(automatic: Bool) {
         self.automatic = automatic
         if !automatic {
-            session.disable()
-            let cancel = cancelDownload
-            cancelDownload = nil
-            let cancelWait = cancelWaiting
-            cancelWaiting = nil
-            cancel?()
-            cancelWait?()
+            disableAutomaticUpdates()
         }
         // Sparkle should never start a download on its own.
         updater.automaticallyDownloadsUpdates = false

@@ -563,7 +563,7 @@ import Testing
         driver.readActiveTransaction = { tx }
         driver.canDrainCheck = { false }
         driver.pollDelay = {
-            driver.apply(automatic: false)
+            driver.disableAutomaticUpdates()
             throw CancellationError()
         }
         let choice: SPUUserUpdateChoice = await withCheckedContinuation { continuation in
@@ -579,6 +579,7 @@ import Testing
         let root = try isolated()
         defer { try? FileManager.default.removeItem(at: root) }
         let session = UpdateSession(root: root)
+        session.status.current = "1.0.0"
         let driver = MacUpdates(session: session)
         driver.automatic = true
         var tx = Transaction(old: "1.0.0", target: "1.2.0", shape: "")
@@ -619,7 +620,7 @@ import Testing
         var phaseDuringDrain: String?
         var reasonDuringDrain: String?
         driver.drainAction = {
-            let published = Files.read(HostUpdateStatus.self, root.appending(path: "status.json"))
+            let published = Files.read(UpdateStatus.self, root.appending(path: "status.json"))
             phaseDuringDrain = published?.phase
             reasonDuringDrain = published?.reason
             return true

@@ -382,8 +382,9 @@ extension MacUpdates: SPUUserDriver {
                     }
                     if didDrain {
                         drained = true
-                        let didHandOver = handOverAction?(tx) ?? handOver(tx)
-                        guard await clearLifeCheck(), automatic, session.remote?.id == tx.id, didHandOver else {
+                        guard await clearLifeCheck(), automatic, session.remote?.id == tx.id,
+                            handOverAction?(tx) ?? handOver(tx)
+                        else {
                             resumeWorkers()
                             session.fail(reason: "unknown")
                             return
