@@ -201,15 +201,17 @@ export default { id: "lifecycle-toggle", name: "Lifecycle Toggle" };
     expect(existsSync(pluginDataDir)).toBe(false);
   });
 
-  test("refuses built-in plugin ids (money and built-in source names like notes)", () => {
+  test("allows money plugin id while refusing built-in source ids like notes", () => {
     const pluginsDir = makeTempDir();
     const moneySrc = makeSourcePlugin(
-      { entry: "index.mjs", id: "money", name: "Fake Money" },
-      { "index.mjs": "export default { id: 'money', name: 'Fake Money' };" }
+      { entry: "index.mjs", id: "money", name: "Money" },
+      { "index.mjs": "export default { id: 'money', name: 'Money' };" }
     );
-    expect(() => installPluginFromDir(moneySrc, { dir: pluginsDir })).toThrow(
-      /built-in id "money"/
-    );
+    const installed = installPluginFromDir(moneySrc, {
+      dir: pluginsDir,
+      enabled: true,
+    });
+    expect(installed.id).toBe("money");
 
     const notesSrc = makeSourcePlugin(
       { entry: "index.mjs", id: "notes", name: "Fake Notes" },

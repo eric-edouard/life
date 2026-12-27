@@ -31,8 +31,11 @@ import {
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { openById } from "../../memory/reads/open-by-id";
 import { localDate } from "../../memory/time/zone-store";
-import type { Payment } from "../../payments/contract";
-import { money } from "../../payments/money";
+import {
+  registerPaymentsBackend,
+  unregisterPaymentsBackend,
+} from "../../payments/backend";
+import type { Payment, PaymentsBackend } from "../../payments/contract";
 import { openWhatsapp } from "../../sources/archive/archive-store";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import { storedCardVersionNow } from "../../test-data/card-version";
@@ -125,12 +128,24 @@ let booked: Payment[] = [];
 let reads: ReturnType<typeof spyOn>;
 let listed: ReturnType<typeof spyOn>;
 
+const testMoneyBackend: PaymentsBackend = {
+  between: () => Promise.resolve(booked),
+  integration: {
+    privacy: "Local.",
+    requirements: [],
+    value: { answer: "€84.", ask: "What did I spend?" },
+  },
+  readSync: () => Promise.resolve({ error: null, okAt: null }),
+};
+
 beforeEach(async () => {
   rmSync(OWNER_REQUESTS, { force: true });
   await seedPaymentSource();
+  unregisterPaymentsBackend("money");
+  registerPaymentsBackend("money", testMoneyBackend, "Money");
   setSettings({ payments: { backend: "money" }, sources: ["whatsapp"] });
   booked = [];
-  reads = spyOn(money, "between").mockImplementation(() =>
+  reads = spyOn(testMoneyBackend, "between").mockImplementation(() =>
     Promise.resolve(booked)
   );
   listed = spyOn(
@@ -157,6 +172,7 @@ afterEach(() => {
   reads.mockRestore();
   listed.mockRestore();
   setSettings({ payments: null });
+  unregisterPaymentsBackend("money");
 });
 afterAll(async () => {
   rmSync(OWNER_REQUESTS, { force: true });
