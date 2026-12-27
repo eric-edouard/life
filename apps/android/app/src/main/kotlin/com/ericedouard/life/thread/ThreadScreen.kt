@@ -1,5 +1,6 @@
 package com.ericedouard.life.thread
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -419,33 +420,42 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                                 ThreadRequestGroupHeader(planned.header)
                             }
                             val later = rowLongPressLaterEffect(card, isQueued = card.ref in queuedRefs, now = nowInstant, clock = clock)
-                            if (planned != null && planned.presentation != ThreadRequestPresentation.Row && card.card != null) {
-                                GroupedThreadRequestRow(
-                                    app = app,
-                                    ask = card,
-                                    presentation = planned.presentation,
-                                    plannedMode = planned.mode,
-                                    isBusy = isBusy,
-                                    laterEffect = later,
-                                    onDismiss = onDismiss,
-                                    isSoloOpen = planned.isSoloOpen,
-                                )
-                            } else {
-                                CardRow(
-                                    card,
-                                    model.answers,
-                                    card.isDiscarded(gone),
-                                    laterEffect = later,
-                                    onLater = { model.answers.tell(AnswerRequest.later(card.ref)) },
-                                    onCopyTitle = { title ->
-                                        context.getSystemService(ClipboardManager::class.java)
-                                            ?.setPrimaryClip(ClipData.newPlainText("Title", title))
-                                        app.toasts.say("Copied")
-                                    },
-                                    onHide = onDismiss,
-                                    verb = if (card.isAnswerable) ThreadRequestPresentation.verb(card, ThreadRequestPresentation.Row) else null,
-                                    isSoloOpen = planned?.isSoloOpen == true,
-                                ) { app.pages.open(app.cardPage(card.ref)) }
+                            // The card fades out, then its settled row fades in where it stood, the room following in one glide.
+                            val reducedMotion = isReducedMotion
+                            AnimatedContent(
+                                targetState = card to planned,
+                                contentKey = { (shown, plan) -> shown.isDrawnInline(plan) },
+                                transitionSpec = { Motion.replaces(reducedMotion) },
+                                label = "requestSettles",
+                            ) { (shown, plan) ->
+                                if (plan != null && shown.isDrawnInline(plan)) {
+                                    GroupedThreadRequestRow(
+                                        app = app,
+                                        ask = shown,
+                                        presentation = plan.presentation,
+                                        plannedMode = plan.mode,
+                                        isBusy = isBusy,
+                                        laterEffect = later,
+                                        onDismiss = onDismiss,
+                                        isSoloOpen = plan.isSoloOpen,
+                                    )
+                                } else {
+                                    CardRow(
+                                        shown,
+                                        model.answers,
+                                        shown.isDiscarded(gone),
+                                        laterEffect = later,
+                                        onLater = { model.answers.tell(AnswerRequest.later(shown.ref)) },
+                                        onCopyTitle = { title ->
+                                            context.getSystemService(ClipboardManager::class.java)
+                                                ?.setPrimaryClip(ClipData.newPlainText("Title", title))
+                                            app.toasts.say("Copied")
+                                        },
+                                        onHide = onDismiss,
+                                        verb = if (shown.isAnswerable) ThreadRequestPresentation.verb(shown, ThreadRequestPresentation.Row) else null,
+                                        isSoloOpen = plan?.isSoloOpen == true,
+                                    ) { app.pages.open(app.cardPage(shown.ref)) }
+                                }
                             }
                         }
                     }
@@ -623,6 +633,10 @@ private fun NothingYet(app: App, padding: PaddingValues, isLoadingEntry: Boolean
         }
     }
 }
+
+/** Drawn as its open card in the thread, not as one row. */
+private fun RequestThreadItem.isDrawnInline(planned: ThreadRequestVolume.Entry?): Boolean =
+    planned != null && planned.presentation != ThreadRequestPresentation.Row && card != null
 
 @Composable
 private fun Spinner(says: String, modifier: Modifier = Modifier) =

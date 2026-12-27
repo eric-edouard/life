@@ -1,0 +1,148 @@
+{
+  "earlier": null,
+  "version": "thread-draft-1",
+  "items": [
+    {
+      "answer": "The hike is on the north side of the lake, about three hours with the kids, and there is a café halfway. The hike is on the north side of the lake, about three hours with the kids, and there is a café halfway. The hike is on the north side of the lake, about three hours with the kids, and there is a café halfway.",
+      "answeredAt": "2026-11-18T09:40:00.000Z",
+      "at": "2026-11-18T09:40:00.000Z",
+      "error": null,
+      "follows": null,
+      "handed": [],
+      "id": 201,
+      "kind": "entry",
+      "reactions": [],
+      "refs": [],
+      "words": "Where was Sunday’s hike?"
+    },
+    {
+      "answer": "The hike is on the north side of the lake, about three hours with the kids, and there is a café halfway. The hike is on the north side of the lake, about three hours with the kids, and there is a café halfway. The hike is on the north side of the lake, about three hours with the kids, and there is a café halfway.",
+      "answeredAt": "2026-11-18T09:50:00.000Z",
+      "at": "2026-11-18T09:50:00.000Z",
+      "error": null,
+      "follows": null,
+      "handed": [],
+      "id": 202,
+      "kind": "entry",
+      "reactions": [],
+      "refs": [],
+      "words": "And the one before?"
+    },
+    {
+      "answer": "**Your reply to Lena** is ready for your Send. It says how good Sunday was, promises the photos tonight and asks about the weekend after next.\n\nI left out the tent Lena still has.",
+      "answeredAt": "2026-11-18T09:58:00.000Z",
+      "at": "2026-11-18T09:58:00.000Z",
+      "error": null,
+      "follows": null,
+      "handed": [],
+      "id": 203,
+      "kind": "entry",
+      "reactions": [],
+      "refs": ["dec_000000000001"],
+      "words": "Draft a reply"
+    },
+    {
+      "at": "2026-11-18T09:59:00.000Z",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T09:59:00.000Z",
+        "clips": [],
+        "context": null,
+        "deadline": null,
+        "draft": {
+          "channel": "whatsapp",
+          "to": "Lena",
+          "chat": "156@s.whatsapp.net",
+          "recent": [
+            {
+              "at": "2026-11-18T10:05:00.000Z",
+              "sender": {
+                "kind": "person",
+                "name": "Lena",
+                "ref": "person:lena"
+              },
+              "text": "Can you send me the photos from Sunday?"
+            }
+          ],
+          "bubbles": [
+            "Hey! It was so good to see you on Sunday, the kids haven't stopped talking about it.",
+            "I'll send you all the photos tonight, there are a few lovely ones of you by the lake.",
+            "Are you free the weekend after next?"
+          ]
+        },
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [
+          {
+            "ref": "person:lena",
+            "name": "Lena",
+            "kind": "person",
+            "line": "A friend",
+            "picture": null
+          }
+        ],
+        "links": [],
+        "onMatters": [],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": ["Shorter", "Ask about the tent"],
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "send",
+            "label": "Send to Lena",
+            "outgoing": true,
+            "takes": null
+          },
+          {
+            "id": "discard",
+            "label": "Don’t send",
+            "discards": true,
+            "takes": null
+          },
+          {
+            "id": "wait",
+            "label": "Later",
+            "role": "put-off",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "send",
+        "replaces": null,
+        "pushId": "push-dec_000000000001",
+        "question": "Send Lena the message?",
+        "ref": "dec_000000000001",
+        "title": "Reply to Lena about Sunday",
+        "networkIdentity": {
+          "chat": "156@s.whatsapp.net",
+          "handle": "+156",
+          "network": "WhatsApp",
+          "newest": null,
+          "openUrl": "https://wa.me/156",
+          "shownName": "Lena",
+          "party": {
+            "kind": "person",
+            "name": "Lena",
+            "ref": "person:lena"
+          }
+        },
+        "isWaitingOnOwner": true,
+        "cardVersion": "0000000000000000"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000001",
+      "state": "needs_you"
+    }
+  ]
+}

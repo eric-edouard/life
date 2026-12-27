@@ -263,7 +263,8 @@ public struct DraftView: View {
 
     @ViewBuilder private var under: some View {
         switch delivery {
-        case .sent where context != .chat:
+        // In the thread and on its matter its settled row says it, as the card gives way to it.
+        case .sent where context == .card || context == .notification:
             VStack(spacing: Metrics.Spacing.xs) {
                 Text("✓ \(GlanceCopy.sent)").font(.bodyBold).foregroundStyle(Palette.ok)
                 Text(destination.sentTo).font(.line).foregroundStyle(Palette.muted)

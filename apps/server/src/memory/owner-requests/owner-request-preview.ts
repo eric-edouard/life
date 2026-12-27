@@ -295,7 +295,9 @@ export function requestShownOf(
     ...reviewFileLinesOf(reviewFiles, ask.options),
     ...(draft ? draftLinesOf(draft) : []),
     ...(ask.edits?.length
-      ? [`Quick edits: ${ask.edits.map((e) => `[${e}]`).join(" ")}`]
+      ? [
+          `Quick edits, not buttons on the card (iPhone: a tap on the sparkle under the draft shows them; Android: under "Ask Life to change it"): ${ask.edits.map((e) => `[${e}]`).join(" ")}`,
+        ]
       : []),
     ...needLinesOf(ask),
     ...(bankApp ? [bankApp] : []),

@@ -1,5 +1,7 @@
 package com.ericedouard.life.ui
 
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -13,6 +15,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.text.BasicText
@@ -38,6 +43,7 @@ import kotlin.math.sin
  */
 object Motion {
     const val STANDARD_DURATION_MS = 300
+    private const val LEAVE_DURATION_MS = 200
     const val SHIMMER_DURATION_MS = 2_000
     const val ASK_SHIMMER_DURATION_MS = 3_000
     const val TYPING_CYCLE_MS = 1_200
@@ -77,6 +83,13 @@ object Motion {
     /** Returns an instant `snap()` spec under reduced motion; otherwise `spec`. */
     fun <T> finiteSpec(spec: FiniteAnimationSpec<T>, reducedMotion: Boolean): FiniteAnimationSpec<T> =
         if (reducedMotion) snap() else spec
+
+    /** One state taking another's place where it stood: the old fades out first, then the new fades in, never both at once
+     * (`Motion.replaces`), the room following. */
+    fun replaces(reducedMotion: Boolean): ContentTransform =
+        fadeIn(tween(STANDARD_DURATION_MS, delayMillis = LEAVE_DURATION_MS))
+            .togetherWith(fadeOut(tween(LEAVE_DURATION_MS)))
+            .using(SizeTransform(clip = false) { _, _ -> finiteSpec(tween(STANDARD_DURATION_MS + LEAVE_DURATION_MS), reducedMotion) })
 
     /** Target scale for `springPress`: still (`1f`) under reduced motion. */
     fun pressScale(pressed: Boolean, reducedMotion: Boolean, pressedScale: Float = PRESSED_SCALE): Float =

@@ -81,6 +81,17 @@ struct ThreadRequestRowActivity {
     }
 }
 
+extension View {
+    /// A request in the thread or on its matter as its `state` changes: the card fades out, then its settled row fades in
+    /// where it stood, and the room follows in one glide. Without that a thread resting on its foot jumps by the height
+    /// the card gave up (`glidesToItsHeight`).
+    func settlesInPlace(_ state: some Equatable) -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .motion(Motion.standard, value: state)
+            .glidesToItsHeight()
+    }
+}
+
 /// Quiet per-item dismiss button shared across solo headers, expanded bodies, compact rows, and row fallbacks.
 struct ThreadRequestDismissButton: View {
     let ref: String
@@ -269,8 +280,10 @@ struct ThreadRequestView: View {
                         ref: liveAsk.ref,
                         at: liveAsk.at,
                         label: nil,
-                        onDismiss: canDismiss ? { dismissAppearance() } : nil
+                        canDismiss: canDismiss,
+                        onDismiss: { dismissAppearance() }
                     )
+                    .appears(Motion.fade)
                 case .sharedLead(let label):
                     FromLifeSeparator(
                         ref: liveAsk.ref,
@@ -278,14 +291,14 @@ struct ThreadRequestView: View {
                         label: label,
                         onDismiss: nil
                     )
+                    .appears(Motion.fade)
                 case .omitted:
                     EmptyView()
                 }
             }
             contentView(perItemDismiss: perItemDismiss)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .motion(Motion.standard, value: liveAsk.state)
+        .settlesInPlace(liveAsk.state)
         .id(liveAsk.ref)
     }
 
@@ -305,6 +318,7 @@ struct ThreadRequestView: View {
                     isSoloOpen: isSoloOpen,
                     onDismiss: perItemDismiss
                 )
+                .appears(Motion.replaces, reduced: Motion.replaces)
             } else {
                 rowFallback(perItemDismiss: perItemDismiss)
             }
@@ -318,11 +332,12 @@ struct ThreadRequestView: View {
                     isSoloOpen: isSoloOpen,
                     onDismiss: perItemDismiss
                 )
+                .appears(Motion.replaces, reduced: Motion.replaces)
             } else {
                 rowFallback(perItemDismiss: perItemDismiss)
             }
         case .row:
-            rowFallback(perItemDismiss: perItemDismiss)
+            rowFallback(perItemDismiss: perItemDismiss).appears(Motion.replaces, reduced: Motion.replaces)
         }
     }
 
@@ -384,6 +399,8 @@ private struct FromLifeSeparator: View {
     let ref: String
     let at: Date?
     let label: String?
+    /// Off while his answer is on its way; the button's room stays, so the line never shifts.
+    var canDismiss = true
     let onDismiss: (() -> Void)?
     @Environment(\.calendar) private var calendar
 
@@ -411,7 +428,7 @@ private struct FromLifeSeparator: View {
             .accessibilityIdentifier(AID.fromLife(ref))
 
             if let onDismiss {
-                ThreadRequestDismissButton(ref: ref, action: onDismiss)
+                ThreadRequestDismissButton(ref: ref, action: onDismiss).heldOutOfSight(!canDismiss)
             }
         }
         .padding(.top, Metrics.Spacing.xs)

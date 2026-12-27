@@ -269,7 +269,7 @@ struct DraftCard: View {
             ref: card.ref, context: context, answers: answers,
             destination: DraftDestination(
                 draft: draft, name: card.recipient.name, network: network, isGuessed: card.isGuessed),
-            look: .of(draft.channel), state: state, step: step,
+            look: .of(draft.channel), state: state, isSent: delivery == .sent, step: step,
             // The matter page draws no head: only Send says who it goes to.
             isMessageEdit: draft.replacesMessage != nil, namesRecipient: card.isGuessed || context == .matter,
             notice: taps.refusal(of: card.ref, cardVersion: card.cardVersion) ?? (isNotChanged ? "Not changed" : nil),
