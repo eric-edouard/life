@@ -1,4 +1,4 @@
-/// The app's two tabs: Life (the chat thread) and Messaging (his chats). Not a page.
-public enum AppTab: String, Hashable, Sendable {
-    case life, messaging
+/// The app's three tabs: Life (the chat thread), Messaging (his chats) and Search (everything else). Not a page.
+public enum AppTab: String, CaseIterable, Hashable, Sendable {
+    case life, messaging, search
 }

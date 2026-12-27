@@ -41,9 +41,11 @@ public enum TabsShown: Equatable, Sendable {
 public enum TabReselectAction: Equatable, Sendable {
     case noChange
     case poppedOverlays
+    /// Search tapped again at its root: its field takes the keyboard.
+    case focusField
 }
 
-/// What is open over each tab: each tab's pushed pages (its path) and the modals over both, and the selected tab. Every
+/// What is open over each tab: each tab's pushed pages (its path) and the modals over them, and the selected tab. Every
 /// close path funnels the pages it closes through one place, which calls each one's `closed` and drops its files
 /// (`PageTempFiles`).
 @MainActor @Observable
@@ -76,7 +78,7 @@ public final class TabbedPages<Page: TabbedPage> {
 
     public init(drop: @escaping (UUID) -> Void = { PageTempFiles.shared.drop($0) }) { self.drop = drop }
 
-    /// The modals open over both tabs (oldest -> newest).
+    /// The modals open over every tab (oldest -> newest).
     public var modals: [Shown] { shown.filter { !$0.what.isPushed } }
 
     /// Life's `NavigationStack` path. The system's back and swipe set it shorter.
@@ -89,6 +91,11 @@ public final class TabbedPages<Page: TabbedPage> {
     public var messagingPath: [Shown] {
         get { pages(in: .messaging) }
         set { setPath(of: .messaging, to: newValue) }
+    }
+    /// Search's `NavigationStack` path.
+    public var searchPath: [Shown] {
+        get { pages(in: .search) }
+        set { setPath(of: .search, to: newValue) }
     }
 
     /// The Ask/Matter/Profile pages `AskField` speaks to: Life's. They change only on an actual push or dismiss, never
@@ -130,10 +137,9 @@ public final class TabbedPages<Page: TabbedPage> {
         return isKeyboardUp || isFieldFocused || isHiddenByPage ? .hidden : .compact
     }
 
-    /// Opens `what` over whatever is open; a page of the other tab selects it, unless it is opened on `tab` (a chat found
-    /// from Life's search stays over that search).
-    public func open(_ what: Page, on tab: AppTab? = nil, zoomFrom: String? = nil, closed: (() -> Void)? = nil) {
-        let tab = tab ?? what.tab ?? selectedTab
+    /// Opens `what` over whatever is open; a page of another tab selects it.
+    public func open(_ what: Page, zoomFrom: String? = nil, closed: (() -> Void)? = nil) {
+        let tab = what.tab ?? selectedTab
         if what.isPushed { selectedTab = tab }
         shown.append(Shown(what: what, tab: tab, zoomFrom: zoomFrom, closed: closed))
     }
@@ -161,7 +167,7 @@ public final class TabbedPages<Page: TabbedPage> {
     public func closeOverlays() { setPath(of: selectedTab, to: []) }
 
     /// Handles tapping a tab: switches tabs when different, pops pushed pages when the selected tab is not at root,
-    /// and does nothing when already at root or covered by a modal.
+    /// and at root or covered by a modal does nothing, but for Search, whose field then takes the keyboard.
     @discardableResult
     public func selectOrReselect(_ tab: AppTab) -> TabReselectAction {
         guard tab == selectedTab else {
@@ -173,7 +179,7 @@ public final class TabbedPages<Page: TabbedPage> {
             closeOverlays()
             return .poppedOverlays
         }
-        return .noChange
+        return tab == .search ? .focusField : .noChange
     }
 
     /// Back to `tab`: closes every modal and `tab`'s pages, then selects it.
@@ -187,7 +193,7 @@ public final class TabbedPages<Page: TabbedPage> {
         close(shown.filter { !$0.what.isPushed || $0.tab == tab || $0.what.isLanding })
     }
 
-    /// Closes everything, on both tabs, and selects Life: another pairing, nothing of the last one stays open.
+    /// Closes everything, on every tab, and selects Life: another pairing, nothing of the last one stays open.
     public func closeAll() {
         close(shown)
         selectedTab = .life
@@ -223,7 +229,7 @@ public final class TabbedPages<Page: TabbedPage> {
         popHiddenSettingsPath: (SettingsPath) -> Bool = { _ in false }
     ) -> Bool {
         var didDismiss = false
-        for tab in [AppTab.life, .messaging] {
+        for tab in AppTab.allCases {
             let stack = pages(in: tab)
             if let firstHidden = stack.firstIndex(where: { isHidden($0.what) }) {
                 close(Array(stack[firstHidden...]))
@@ -242,7 +248,8 @@ public final class TabbedPages<Page: TabbedPage> {
         return didDismiss
     }
 
-    private func pages(in tab: AppTab) -> [Shown] { shown.filter { $0.what.isPushed && $0.tab == tab } }
+    /// `tab`'s pushed pages (oldest -> newest).
+    public func pages(in tab: AppTab) -> [Shown] { shown.filter { $0.what.isPushed && $0.tab == tab } }
 
     private func setPath(of tab: AppTab, to path: [Shown]) {
         let kept = Set(path.map(\.id))
