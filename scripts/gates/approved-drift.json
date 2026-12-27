@@ -3691,7 +3691,7 @@
     "ruling": "No owner ruling on this constant. The owner, 23 Dec 2026, asked to investigate Life's CPU and memory use and its telemetry; #5217 found the sample's momentary `pcpu` overstated the watcher, so it reads `ps`'s CPU time (`m:ss.ss`) and takes what was spent since the last sample."
   },
   {
-    "after": ["sha256:f8ba16e2225cea8e"],
+    "after": ["sha256:6a27749115869121"],
     "before": ["sha256:a9d2940c4aec06c0"],
     "key": "prompt:prompts/agent-service-brief.v27.md",
     "ruling": "Owner approved editable voice defaults and shared delivery on 24 Dec 2026. Owner ruling 25 Dec 2026 (plan/2026-12-25-booking-autonomy-interactive-vault.md, #5567): workers offer booking/purchase on approval and use interactive Vault sign-in. Then 25 Dec 2026 (PR #5744, owner visually approved 5 exact-model snapshot simulations): agent-service-brief.v26 adds organic voice-mirroring guidance for drafts. Then 27 Dec 2026: v27 asks the owner with likely answers to tap when only they can say what a reply says, approved in chat."

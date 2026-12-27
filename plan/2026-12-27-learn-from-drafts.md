@@ -56,7 +56,7 @@ computer: the same provider already reads these chats. A skill stays a suggestio
 - Collector and writer tests, one per rule above.
 - Live prompt cases on made-up people, on the production model: 7 of 7 (the four existing ones, a change that recurs becomes a
   skill, an unrelated message does not, corrected facts do not).
-- The brief's cases, three new: asks what only the owner knows, drafts what it can read, drafts despite a small doubt.
+- The brief's cases, four new: asks what only the owner knows with labels that fit, stops when the owner answered meanwhile, drafts what it can read, drafts despite a small doubt.
 - One run on a throwaway copy of the owner's real feedback, deleted after: two lessons, both about two recurring chats
   and matching what the pairs show, where the old step had learned none in three nights. Under a cent.
 - The first real night after release.
@@ -66,5 +66,5 @@ computer: the same provider already reads these chats. A skill stays a suggestio
 - [x] Plan reviewed · L01
 - [x] Feedback, window and prompt v2 · L02
 - [x] Landed with real-data proof · L03 (#6170)
-- [ ] A reply only the owner can answer is asked, not guessed · L05
+- [x] A reply only the owner can answer is asked, not guessed · L05
 - [ ] First live night checked · L04
