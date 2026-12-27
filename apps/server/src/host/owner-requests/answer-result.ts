@@ -96,8 +96,6 @@ import { addEventByHisWord } from "./owner-request-event-calendar";
 type PhoneAnswer = OwnerAnswer & {
   /** The sent message whose edit he approved, as his phone showed it. */
   approvedEdit?: string;
-  /** He answered the draft on its own chat's page: the chat was on his screen. */
-  fromChat?: true;
 };
 
 type AnswerCall = ToolCall &
@@ -495,16 +493,15 @@ async function settlePluginActionSafe(
   }
 }
 
-/** Where his paired phone sent `a` from; none for any other client, whatever it says. */
+/** Where his paired phone sent its answer from; none for any other client, whatever it says. */
 const sentFromOf = (
-  a: PhoneAnswer,
   call: AnswerCall,
   via: Answered["via"]
 ): SentFrom | undefined => {
   if (via !== "connector" || call.isHisPhone !== true) {
     return undefined;
   }
-  return a.fromChat === true ? "chat" : "phone";
+  return call.isFromChat === true ? "chat" : "phone";
 };
 
 async function answer(
@@ -637,7 +634,7 @@ async function answer(
         ? true
         : undefined,
     look: lookForDone,
-    sentFrom: sentFromOf(a, call, via),
+    sentFrom: sentFromOf(call, via),
     startAgent,
   }).finally(() => endCardSendInFlight(ref, answerId));
   if (isNonDeferredSubmittedRequestAnswer(check, asRead)) {

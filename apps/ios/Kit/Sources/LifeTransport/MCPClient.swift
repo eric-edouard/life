@@ -47,6 +47,7 @@ public struct MCPClient: Sendable {
         let arguments: Arguments
         var progressToken: String? = nil
         var answerKey: String? = nil
+        var isFromChat = false
         var cursor: String? = nil
         var wait: Int? = nil
 
@@ -66,6 +67,7 @@ public struct MCPClient: Sendable {
             try meta.encode(MCPClient.protocolVersion, forKey: .protocolVersion)
             try meta.encodeIfPresent(progressToken, forKey: .progressToken)
             try meta.encodeIfPresent(answerKey, forKey: .answerKey)
+            if isFromChat { try meta.encode(true, forKey: .fromChat) }
         }
 
         enum Key: String, CodingKey {
@@ -76,6 +78,7 @@ public struct MCPClient: Sendable {
             case protocolVersion = "io.modelcontextprotocol/protocolVersion"
             case progressToken
             case answerKey = "life/answerKey"
+            case fromChat = "life/fromChat"
         }
     }
 
@@ -145,11 +148,13 @@ public struct MCPClient: Sendable {
 
     /// The tool's answer text (JSON, as the tool wrote it). `onProgress` gets each progress message of the stream. `answerKey`
     /// is the one key of one tap of his, the same on every repeat of it: Life then answers a repeat with the first answer's result.
+    /// `isFromChat`: his Send on a chat page's own draft (`AnswerRequest`).
     /// `target`: the Life the call targets (`PairingTarget`); it goes there with that Life's bearer or not at all.
     /// Nil: the Life paired now. `timeout`: optional override (e.g. `NotificationService`'s 20 s budget).
     public func call(
         _ tool: String, _ arguments: some Encodable & Sendable = [:] as [String: String], answerKey: String? = nil,
-        for target: PairingTarget? = nil, timeout: TimeInterval? = nil, requiresMacLink: Bool = false,
+        isFromChat: Bool = false, for target: PairingTarget? = nil, timeout: TimeInterval? = nil,
+        requiresMacLink: Bool = false,
         onProgress: (@Sendable (Data) -> Void)? = nil
     ) async throws -> String {
         let token = onProgress == nil ? nil : UUID().uuidString
@@ -157,7 +162,7 @@ public struct MCPClient: Sendable {
             return try await attempt(
                 Envelope(
                     method: "tools/call", name: tool, arguments: arguments, progressToken: token,
-                    answerKey: answerKey),
+                    answerKey: answerKey, isFromChat: isFromChat),
                 timeout: timeout ?? (onProgress == nil ? Self.readTimeoutSeconds : Self.actionIdleTimeoutSeconds),
                 for: target, requiresMacLink: requiresMacLink, onProgress: onProgress)
         } catch {

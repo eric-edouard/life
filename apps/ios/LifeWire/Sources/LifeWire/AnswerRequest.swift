@@ -35,7 +35,13 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     /// Voice keys from `clips[].voiceKey` (`<jobId> <speakerLabel>`) taken out as a different voice on a mixed voice card.
     public var excludeVoices: [String]?
     /// His Send on a chat page's own draft (`DraftCard`): the chat is on screen, so Life doesn't check who wrote since.
-    public var fromChat: Bool?
+    /// No argument: it travels beside the tap's key (`life/fromChat`), and an answer kept for later loses it.
+    public var isFromChat = false
+
+    private enum CodingKeys: String, CodingKey {
+        case ref, options, cardVersion, approvedEdit, note, person, name, undo, rate, edit, until, revise, stopRevise
+        case ownerVerified, excludeVoices
+    }
 
     /// His hand edit (`answer_request_for_owner`'s `edit`): every bubble he changed, by its index (a one-text draft's is 0).
     public struct Edit: Codable, Sendable, Equatable {

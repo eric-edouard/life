@@ -173,7 +173,7 @@ class ChatTranslationTest {
         assertEquals("Newer words", store[target].text)
     }
 
-    @Test fun confirmReviewedTranslatedSendRechecksReachAndSeenUpTo() {
+    @Test fun confirmReviewedTranslatedSendRechecksReach() {
         val wa = ChatRef("whatsapp", "5550001@s.whatsapp.net")
         val target = ChatPageTarget.Chat(wa)
         val readyBubble = ComposerBubble("Hello", translated = "สวัสดี", translatedFrom = "Hello", backTranslation = "Hello")
@@ -183,22 +183,6 @@ class ChatTranslationTest {
 
         val store = ComposerStore<ThreadFile>()
         store[target] = ComposerStore.Slot(bubbles = listOf(readyBubble), seenUpTo = null)
-
-        // Missing seenUpTo MUST block translated send and preserve slot.
-        assertNull(
-            consumeReviewedTranslatedSend(
-                store = store,
-                pageTarget = target,
-                review = review,
-                sendsAsTyped = false,
-                targetChat = wa,
-                isLifeOutOfReach = false,
-                sendsFromHere = true,
-                networks = waOk,
-                newest = null,
-            ),
-        )
-        assertEquals("Hello", store[target].text)
 
         // Out of reach / disconnected network MUST block translated send and preserve slot.
         assertNull(

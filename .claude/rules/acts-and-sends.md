@@ -182,7 +182,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 - His own words always send (his ruling, 27 Dec 2026). Whether a send checks that someone wrote in the chat since is
   `isChatCheckedOf`'s alone, for its first bubble and every later one. Unchecked: any edit of a sent message, a typed card,
   and from his paired phone alone a draft with bubbles in his words (`bubblesByOwner`) or one sent from its own chat
-  (`fromChat` on `answer_request_for_owner`, set at the tap; `sentFrom`). Checked: every other send (Home, a notification,
+  (`_meta` `life/fromChat`, set at the tap; `sentFrom`). Checked: every other send (Home, a notification,
   the Watch, another client, `sendNow`), counted from the ask or the last message that stopped it.
 - A stopped card shows who wrote and what (`blockedBy`, part of its `cardVersion`): only a tap on the card that shows it
   sends ("Send anyway"), or Life changes it ("Update draft"). The Watch and notifications offer no Send on one.

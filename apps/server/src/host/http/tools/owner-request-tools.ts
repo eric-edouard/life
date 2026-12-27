@@ -333,12 +333,6 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
       .object({
         ...OwnerAnswerFields,
         approvedEdit: z.string().min(1).max(300).optional(),
-        fromChat: z
-          .literal(true)
-          .optional()
-          .describe(
-            "His phone app only: he sent the draft from its own chat's page"
-          ),
         ref: z.string().describe("The request's `ref`"),
         ...AFTER_ANSWER,
         edit: z
