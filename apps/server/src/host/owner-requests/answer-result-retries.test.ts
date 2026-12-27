@@ -156,7 +156,7 @@ const call = (
 
 it("a not-sent outcome reopens the card: the result says so and whether to try again; the same tap again returns it, a new tap sends once", async () => {
   sends.mockRejectedValueOnce(
-    notSent("someone wrote in Kit Moreau since this card was asked")
+    notSent("someone wrote in Kit Moreau since this draft was written")
   );
   const { id } = await card();
   const first = await call(id, ["send"], "tap-1").result;

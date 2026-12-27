@@ -16,7 +16,7 @@ struct ForwardPreview: View {
     /// The files going, by name.
     var files: [String] = []
     var look: ChatLook = .of(nil)
-    /// Why Life refused it, word for word ("Ben wrote since you opened this. Check and send again").
+    /// Why Life refused it, word for word ("That message changed since you previewed it").
     var refusal: String?
     var isSending = false
     /// Off while Life or the chat's network is out of reach.

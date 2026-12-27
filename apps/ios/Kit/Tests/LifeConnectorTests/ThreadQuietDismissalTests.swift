@@ -628,18 +628,6 @@ private func tempCache() -> (cache: ReadCache, directory: URL) {
     #expect(!cards.canDismissIndependentAppearance(ask, isRedrafting: true))
     #expect(!cards.dismissIndependentAppearance(ask, isRedrafting: true))
 
-    // Wire `wroteSince` or `revision.state == .redoing` blocks default dismissal; explicit stop (`isRedrafting: false`) allows it.
-    let wroteSinceAsk = try #require(
-        try parseRead(
-            items: [
-                requestItemJSON(
-                    ref: "dec_redraft", cardVersion: "v1",
-                    extraRequestFields: #","wroteSince":{"at":"2026-12-24T10:05:00Z"}"#)
-            ]).ask("dec_redraft"))
-    #expect(!cards.canDismissIndependentAppearance(wroteSinceAsk))
-    #expect(!cards.dismissIndependentAppearance(wroteSinceAsk))
-    #expect(cards.canDismissIndependentAppearance(wroteSinceAsk, isRedrafting: false))
-
     // 2. Dismiss during `waitForHandBackAndCommit` is blocked and never aborts the pending commit.
     var releaseHandBack: CheckedContinuation<Bool, Never>?
     var handBackStarted = false

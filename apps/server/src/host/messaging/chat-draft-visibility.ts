@@ -14,6 +14,7 @@ import {
   actEndsAtOf,
   isActiveReply,
   isSendingOf,
+  sendBlockOf,
 } from "../../memory/owner-requests/submitted-request-state";
 import type { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { chatRefOf } from "../../memory/refs/refs";
@@ -171,7 +172,15 @@ export const readVisibleCards = (
 export const cardsStampOf = (fold: {
   cards: ReadonlyMap<
     string,
-    readonly Pick<ChatDraftCard, "handEditedAt" | "id">[]
+    readonly Pick<
+      ChatDraftCard,
+      | "bubblesByOwner"
+      | "handEditedAt"
+      | "id"
+      | "notSent"
+      | "remainderOf"
+      | "voided"
+    >[]
   >;
 }): unknown[] => {
   if (fold.cards.size === 0) {
@@ -179,11 +188,12 @@ export const cardsStampOf = (fold: {
   }
   const visible: [string, string[]][] = [];
   for (const [ref, list] of fold.cards) {
-    // His hand edit changes a card in place: its stamp moves with his newest edit, so open pages redraw it.
+    // His hand edit or a message that stopped its send changes a card in place, and its version: its stamp moves with
+    // them, so open pages redraw it.
     visible.push([
       ref,
       list.map((c): string =>
-        c.handEditedAt === undefined ? c.id : `${c.id}@${c.handEditedAt}`
+        JSON.stringify([c.id, c.handEditedAt, sendBlockOf(c)])
       ),
     ]);
   }

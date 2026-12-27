@@ -176,9 +176,6 @@ data class OwnerComposedMessage(
 
     val isReaction: Boolean get() = draft.reaction != null
 
-    /** A new message (not an edit or reaction) must carry `seenUpTo`. */
-    val requiresSeenUpTo: Boolean get() = editedMessage == null && !isReaction
-
     /** What returns to the composer if this send does not go (never its `seenUpTo`). */
     val returned: ReturnedSend
         get() = ReturnedSend(

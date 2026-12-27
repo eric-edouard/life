@@ -27,6 +27,9 @@ struct DraftAnswerBar: View {
     var notice: String?
     /// Why Send can't go now; nil: it can. Every other answer works all the same.
     let whyNotSend: String?
+    /// The message that stopped his Send, where the chat isn't on screen: said over the row, the sparkle turning to
+    /// "Update draft" and Send to "Send anyway".
+    var blockedBy: BlockedBy?
     /// Why an option (Send or `moreMenu`) is disabled (e.g. unavailable bound proof); nil when allowed.
     var whyNotOption: (RequestForOwner.Option) -> String? = { _ in nil }
     let now: Date
@@ -40,6 +43,8 @@ struct DraftAnswerBar: View {
     var canEdit = true
     var canDiscard = true
     var canChange = true
+    /// Life changes the draft for the message that stopped it.
+    var updateDraft: () -> Void = { /* nothing stopped it */  }
     var stop: () -> Void = { /* nothing is being written */  }
     /// Nothing obvious to write: he lets it go, or says what it should be about himself.
     var dismiss: () -> Void = { /* nothing is suggested */  }
@@ -50,12 +55,31 @@ struct DraftAnswerBar: View {
     /// words as stored, not his edit).
     var isEditing = false
 
+    struct BlockedBy: Equatable {
+        let by: String
+        let text: String
+        /// Life's read shows it on the card: that version's Send goes.
+        let canSend: Bool
+    }
+
     static let rewriting = "Rewriting your draft…"
     /// The most of the row its step takes: Stop always stands beside it.
     private static let stepRoom: CGFloat = 260
 
     var body: some View {
         VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
+            if let blockedBy, showsBlock {
+                VStack(alignment: .trailing, spacing: Metrics.Spacing.xs) {
+                    Text("\(blockedBy.by) wrote in the meantime").font(.lineStrong).foregroundStyle(Palette.flag)
+                    if !blockedBy.text.isEmpty {
+                        Text(blockedBy.text).font(.line).foregroundStyle(Palette.fg).accessibleLineLimit(4)
+                    }
+                }
+                .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(AID.askBlocked(ref))
+                .appears(Motion.fade)
+            }
             if let line {
                 Text(line.words).font(.line).foregroundStyle(line.isTrouble ? Palette.flag : Palette.muted)
                     .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
@@ -89,11 +113,19 @@ struct DraftAnswerBar: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
         .motion(Motion.standard, value: state)
         .motion(Motion.standard, value: line?.words)
+        .motion(Motion.standard, value: blockedBy)
     }
 
     /// In the thread his answer is on its way, or just taken: the buttons go but keep their room, so nothing around the
     /// draft moves until its card gives way to its settled row, once.
     private var isHeld: Bool { context == .matter && (state == .sending || state == .done) }
+    /// While he still has the choice.
+    private var showsBlock: Bool {
+        switch state {
+        case .open, .notSent, .busy: true
+        case .writing, .suggesting, .redrafting, .partlySent, .later, .sending, .done, .mayHaveGone: false
+        }
+    }
     /// The state whose buttons are laid out.
     private var row: DraftBarState { isHeld ? .open(failure: nil) : state }
 
@@ -163,15 +195,20 @@ struct DraftAnswerBar: View {
                     .accessibilityIdentifier(AID.draftEdit(ref))
             }
         case .change:
-            if let change {
+            if blockedBy != nil, change != nil {
+                Button("Update draft", action: updateDraft).buttonStyle(DraftPill()).disabled(isBusy || !canChange)
+                    .accessibilityIdentifier(AID.draftUpdate(ref))
+            } else if let change {
                 mark(.sparkle, "Ask Life to change it", act: change).disabled(isBusy || !canChange)
                     .accessibilityIdentifier(AID.draftChange(ref))
             }
         case .send:
             send(
-                isMessageEdit
-                    ? (namesRecipient ? "Approve edit · \(destination.name)" : "Approve edit")
-                    : (namesRecipient ? destination.sendLabel : "Send"))
+                blockedBy != nil
+                    ? "Send anyway"
+                    : isMessageEdit
+                        ? (namesRecipient ? "Approve edit · \(destination.name)" : "Approve edit")
+                        : (namesRecipient ? destination.sendLabel : "Send"))
         case .tryAgain: send(PhoneCopy.tryAgain)
         case .check:
             if let check {
@@ -192,7 +229,9 @@ struct DraftAnswerBar: View {
             let optionWhy = whyNotOption(option)
             Button(label) { pick(option) }
                 .buttonStyle(DraftPill(filled: look))
-                .disabled(whyNotSend != nil || optionWhy != nil || isBusy || isEditing)
+                .disabled(
+                    whyNotSend != nil || optionWhy != nil || isBusy || isEditing || blockedBy?.canSend == false
+                )
                 .accessibilityIdentifier(AID.askAnswer(ref, option.id))
                 .accessibilityHint(optionWhy ?? (namesRecipient ? "" : destination.sentTo))
         }

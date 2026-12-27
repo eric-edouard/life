@@ -161,69 +161,63 @@ private typealias Flag = Box<Bool>
     #expect(sends.outgoing.isEmpty)
 }
 
-/// Regression case `try-again-after-block-sends`: after "Mai wrote since", his words are back in the field with the
-/// banner; Send with them unchanged answers the same card again (it counts from the block), edited ones ask a new card;
-/// past the card's 1 h lapse the same words are asked anew, seen up to the newest.
-@Test @MainActor func afterABlockTheSameWordsAnswerTheSameCard() async throws {
+/// Regression case `owner-words-never-blocked` (27 Dec 2026): a Send of his that did not go stays in its bubble, never
+/// back in the field, even from an older computer that still says someone wrote; Try again answers the same card in the
+/// version it was asked with, else Life refuses it (`card_moved`).
+@Test @MainActor func aSendThatDidNotGoStaysAndTriesAgainOnItsOwnVersion() async throws {
     let entry = Entry()
     let sends = sends(entry)
     let first = Task { await sends.send(card("On my way")) }
     while entry.asked.isEmpty { await Task.yield() }
-    await entry.end(.answered(ref: "dec_1", notSent("Not sent: Mai wrote since you started typing", wrote: "Mai")))
+    await entry.end(.answered(ref: "dec_1", notSent("Not sent: Mai wrote since", wrote: "Mai")))
     await first.value
-    #expect(sends.movedBy == "Mai")
-    #expect(entry.back == [["On my way"]])
-    let again = Task { await sends.send(card("On my way", seenUpTo: msg(9))) }
+    #expect(entry.back.isEmpty && sends.outgoing.count == 1)
+    let id = try #require(sends.outgoing.first?.id)
+    let again = Task { await sends.tryAgain(id) }
     while entry.asked.count < 2 { await Task.yield() }
-    #expect(entry.cards.map(\.ref) == ["dec_1"])
-    #expect(sends.movedBy == nil)
+    #expect(entry.cards == [AnswerRequest(ref: "dec_1", options: ["send"], cardVersion: "0000000000000000")])
     await entry.end(.answered(ref: "dec_1", try sent()))
     await again.value
-    #expect(entry.typed.count == 1)
+    #expect(entry.typed.count == 1 && sends.outgoing.first?.phase == .sent)
 }
 
-/// Case `try-again-after-block-sends`: the blocked card's words sent unchanged while another Send goes are held behind
-/// it like any Send, then answered on the blocked card once it is sent.
-@Test @MainActor func theBlockedCardSentAgainWhileAnotherGoesIsHeldThenAnswered() async throws {
+/// Past the card's 1 h lapse the same words are asked anew, seen up to the newest.
+@Test @MainActor func pastItsLapseTryAgainAsksTheSameWordsAnew() async throws {
     let entry = Entry()
-    let sends = sends(entry)
-    let first = Task { await sends.send(card("One")) }
+    let clock = Box(Date(timeIntervalSince1970: 0))
+    let sends = sends(entry, now: { clock.value })
+    let first = Task { await sends.send(card("On my way")) }
     while entry.asked.isEmpty { await Task.yield() }
     await entry.end(.answered(ref: "dec_1", notSent()))
     await first.value
-    let second = Task { await sends.send(card("Two")) }
+    clock.value.addTimeInterval(ChatSends.lapse)
+    let id = try #require(sends.outgoing.first?.id)
+    let again = Task { await sends.tryAgain(id) }
     while entry.asked.count < 2 { await Task.yield() }
-    await entry.end(.answered(ref: "dec_2", notSent("Not sent: Mai wrote since", wrote: "Mai")))
-    await second.value
-    let retry = Task { await sends.tryAgain(try #require(sends.outgoing.first?.id)) }
-    while entry.asked.count < 3 { await Task.yield() }
-    await sends.send(card("Two", seenUpTo: msg(9)))
-    #expect(sends.outgoing.map(\.phase) == [.going, .held])
-    await entry.end(.answered(ref: "dec_1", try sent()))
-    while entry.asked.count < 4 { await Task.yield() }
-    #expect(entry.cards.map(\.ref) == ["dec_1", "dec_2"])
-    #expect(entry.typed.count == 2)
-    await entry.end(.answered(ref: "dec_2", try sent()))
-    try await retry.value
-}
-
-/// Case `try-again-after-block-sends` (a card with files): a stopped Send comes back with its photo, and only its
-/// whole draft unchanged answers the blocked card; another photo (or none) asks a new card with exactly what is shown.
-@Test @MainActor func onlyTheWholeDraftUnchangedAnswersTheBlockedCard() async throws {
-    let entry = Entry()
-    let sends = sends(entry)
-    let first = Task { await sends.send(card("Here", files: [photo])) }
-    while entry.asked.isEmpty { await Task.yield() }
-    await entry.end(.answered(ref: "dec_1", notSent("Not sent: Mai wrote since", wrote: "Mai")))
-    await first.value
-    #expect(entry.returned == [[ReturnedSend(bubbles: [.init(words: "Here")], files: [photo])]])
-    let other = ThreadFile(id: "up_2", name: "Photo.jpg", type: "image/jpeg")
-    let again = Task { await sends.send(card("Here", files: [photo, other], seenUpTo: msg(9))) }
-    while entry.asked.count < 2 { await Task.yield() }
-    #expect(entry.cards.isEmpty)
-    #expect(entry.typed.last?.draft.files?.map(\.upload) == ["up_1", "up_2"])
+    #expect(entry.cards.isEmpty && entry.typed.map(\.seenUpTo) == [msg(3), msg(9)])
     await entry.end(.answered(ref: "dec_2", try sent()))
     await again.value
+}
+
+/// Delete takes away a Send that did not go, whether or not it could be tried again; one that may have gone stays.
+@Test @MainActor func deleteDropsASendThatDidNotGoNeverOneThatMayHave() async throws {
+    for (state, isLeft) in [
+        (notSent(), false),
+        (.failed(ActionFailure(reason: "This draft changed.", retry: .no), steps: []), false),
+        (.failed(ActionFailure(reason: "Dropped", retry: .no, mayHaveHappened: true), steps: []), true),
+    ] {
+        let entry = Entry()
+        let sends = sends(entry)
+        let first = Task { await sends.send(card("One")) }
+        while entry.asked.isEmpty { await Task.yield() }
+        let id = try #require(sends.outgoing.first?.id)
+        sends.delete(id)
+        #expect(sends.outgoing.count == 1)  // still going
+        await entry.end(.answered(ref: "dec_1", state))
+        await first.value
+        sends.delete(id)
+        #expect(sends.outgoing.isEmpty != isLeft && entry.back.isEmpty)
+    }
 }
 
 /// A sent Send whose message the page showed before its answer ended stands in for it no more once sent.
@@ -239,58 +233,8 @@ private typealias Flag = Box<Bool>
     #expect(sends.outgoing.isEmpty)
 }
 
-@Test @MainActor func afterABlockEditedWordsAskANewCard() async throws {
-    let entry = Entry()
-    let sends = sends(entry)
-    let first = Task { await sends.send(card("On my way")) }
-    while entry.asked.isEmpty { await Task.yield() }
-    await entry.end(.answered(ref: "dec_1", notSent("Not sent: Mai wrote since", wrote: "Mai")))
-    await first.value
-    let again = Task { await sends.send(card("Almost there", seenUpTo: msg(9))) }
-    while entry.asked.count < 2 { await Task.yield() }
-    #expect(entry.typed.map(\.seenUpTo) == [msg(3), msg(9)])
-    await entry.end(.answered(ref: "dec_2", try sent()))
-    await again.value
-}
-
-@Test @MainActor func pastItsLapseTheBlockedWordsAreAskedAnewSeenUpToTheNewest() async throws {
-    let entry = Entry()
-    let clock = Box(Date(timeIntervalSince1970: 0))
-    let now: @Sendable () -> Date = { clock.value }
-    let sends = sends(entry, now: now)
-    let first = Task { await sends.send(card("On my way")) }
-    while entry.asked.isEmpty { await Task.yield() }
-    await entry.end(.answered(ref: "dec_1", notSent("Not sent: Mai wrote since", wrote: "Mai")))
-    await first.value
-    clock.value.addTimeInterval(ChatSends.lapse)
-    let again = Task { await sends.send(card("On my way")) }
-    while entry.asked.count < 2 { await Task.yield() }
-    #expect(entry.cards.isEmpty)
-    #expect(entry.typed.map(\.seenUpTo) == [msg(3), msg(9)])
-    await entry.end(.answered(ref: "dec_2", try sent()))
-    await again.value
-}
-
-/// An agent's draft blocked by a new message: the banner names who wrote and Life is redrafting until a newer draft
-/// lands; his next Send ends it too.
-@Test @MainActor func aBlockedAgentDraftIsRedraftedUntilANewOneLands() async {
-    let entry = Entry()
-    let sends = sends(entry)
-    let answer = Task {
-        await sends.answerDraft(.card(AnswerRequest(ref: "dec_a", options: ["send"])), ref: "dec_a")
-    }
-    while entry.asked.isEmpty { await Task.yield() }
-    await entry.end(.answered(ref: "dec_a", notSent("Not sent: Mai wrote since", wrote: "Mai")))
-    _ = await answer.value
-    #expect(sends.movedBy == "Mai" && sends.redrafting == ["dec_a"])
-    #expect(entry.returned.isEmpty)
-    sends.redrafted()
-    #expect(sends.redrafting.isEmpty && sends.movedBy == nil)
-}
-
-/// His edit saved to a draft sends nothing: no bubble of his stands in for it, and a draft he has rewritten is never
-/// shown as being redrafted when a new message stops its Send.
-@Test @MainActor func aSavedEditStandsInForNothingAndIsNeverRedrafted() async throws {
+/// His edit saved to a draft sends nothing: no bubble of his stands in for it. Its Send stands in, until it ends.
+@Test @MainActor func aSavedEditStandsInForNothing() async throws {
     let entry = Entry()
     let sends = sends(entry)
     let submission = DraftEditSubmission(
@@ -306,23 +250,13 @@ private typealias Flag = Box<Bool>
     let shown = try agentDraft(["Hi", "15h30"], isHandEdited: true)
     let send = Task {
         await sends.answerDraft(
-            .card(AnswerRequest(ref: "dec_a", options: ["send"])), ref: "dec_a", shown: shown, isHandEdited: true)
+            .card(AnswerRequest(ref: "dec_a", options: ["send"])), ref: "dec_a", shown: shown)
     }
     while entry.asked.count < 2 { await Task.yield() }
     #expect(sends.activeDraft("dec_a")?.words == ["Hi", "15h30"])
-    await entry.end(.answered(ref: "dec_a", notSent("Not sent: Mai wrote since", wrote: "Mai")))
+    await entry.end(.answered(ref: "dec_a", notSent()))
     _ = await send.value
-    #expect(sends.redrafting.isEmpty && sends.activeDraft("dec_a") == nil && entry.returned.isEmpty)
-
-    // The same from its card or matter page, where no page of the chat stands in.
-    let away = Task {
-        await sends.answerDraft(
-            .card(AnswerRequest(ref: "dec_a", options: ["send"])), ref: "dec_a", isHandEdited: true)
-    }
-    while entry.asked.count < 3 { await Task.yield() }
-    await entry.end(.answered(ref: "dec_a", notSent("Not sent: Mai wrote since", wrote: "Mai")))
-    _ = await away.value
-    #expect(sends.redrafting.isEmpty)
+    #expect(sends.activeDraft("dec_a") == nil && entry.returned.isEmpty)
 }
 
 /// Life's draft of `bubbles` for Ben's chat, as a chat page reads it (`drafts[]`, whole).
@@ -360,7 +294,6 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a", isHandEdited
         sends.activeDraft("dec_a")
             == .init(originalRef: "dec_a", activeRef: "dec_a", draft: shown, words: shown.draft?.bubbleWords ?? []))
     // The page read after his tap no longer has the draft, and his own Send goes meanwhile.
-    sends.redrafted()
     sends.stopHolding()
     let typed = Task { await sends.send(card("Also")) }
     while entry.asked.count < 2 { await Task.yield() }
@@ -369,7 +302,6 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a", isHandEdited
     #expect(sends.landed("dec_a") == 1 && sends.activeDraft("dec_a") != nil)
     await entry.end(.answered(ref: "dec_a", try sent()))
     _ = await answer.value
-    sends.redrafted()
     sends.shown(byCards: ["dec_a": 2])
     #expect(sends.activeDraft("dec_a") != nil)
     sends.shown(byCards: ["dec_a": 3])
@@ -405,7 +337,8 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a", isHandEdited
 /// Case `bubble-run-stop-retries-remainder` (the Sends' half): Try again on a run that stopped answers its remainder.
 @Test @MainActor func tryAgainOnAStoppedRunAnswersItsRemainder() async throws {
     let entry = Entry()
-    let sends = sends(entry)
+    let clock = Box(Date(timeIntervalSince1970: 0))
+    let sends = sends(entry, now: { clock.value })
     let first = Task { await sends.send(card("One", "Two", "Three")) }
     while entry.asked.isEmpty { await Task.yield() }
     var failure = ActionFailure(reason: "1 of 3 sent. Not sent: Mai wrote since", retry: .allowed)
@@ -416,9 +349,20 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a", isHandEdited
     let id = try #require(sends.outgoing.first?.id)
     let again = Task { await sends.tryAgain(id) }
     while entry.asked.count < 2 { await Task.yield() }
-    #expect(entry.cards.map(\.ref) == [remainder])
-    await entry.end(.answered(ref: remainder, try sent()))
+    #expect(
+        entry.cards == [
+            AnswerRequest(ref: remainder, options: ["send"], cardVersion: failure.stopped?.remainderCardVersion)
+        ])
+    // Failed again and past its lapse, only the words that never went are asked anew: no bubble goes twice.
+    await entry.end(.answered(ref: remainder, notSent()))
     await again.value
+    #expect(sends.outgoing.first?.card.words == ["Two", "Three"])
+    clock.value.addTimeInterval(ChatSends.lapse)
+    let anew = Task { await sends.tryAgain(id) }
+    while entry.asked.count < 3 { await Task.yield() }
+    #expect(entry.typed.last?.draft.bubbles == ["Two", "Three"])
+    await entry.end(.answered(ref: "dec_2", try sent()))
+    await anew.value
 }
 
 /// Case `edit-updates-bubble-in-place`: his edit of a sent message is drawn on that message's bubble, pending, never as

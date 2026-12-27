@@ -21,7 +21,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Ported from `ChatSendsTests.swift` (typed-send queue, wrote-since, remainder, stand-ins, pinning, refusal copy). */
+/** Ported from `ChatSendsTests.swift` (typed-send queue, Try again, Delete, remainder, stand-ins, pinning, refusal copy). */
 class ChatSendsTest {
     private val ben = ChatRef("whatsapp", "33600000001@s.whatsapp.net")
     private val photo = ThreadFile(id = "up_1", name = "Photo.jpg", type = "image/jpeg")
@@ -168,102 +168,55 @@ class ChatSendsTest {
         assertTrue(sends.outgoing.isEmpty())
     }
 
-    @Test fun afterABlockTheSameWordsAnswerTheSameCard() = runBlocking {
+    @Test fun aSendThatDidNotGoStaysAndTriesAgainOnItsOwnVersion() = runBlocking {
         val door = FakeDoor()
         val (sends, returned) = makeSends(door)
         val first = async { sends.send(card("On my way")) }
-        while (door.calls.isEmpty()) yield()
-        door.endNext(ChatAnswerEnd.Answered("dec_1", notSent("Not sent: Mai wrote since", wroteBy = "Mai")))
-        first.await()
-
-        assertEquals("Mai", sends.movedBy)
-        assertEquals(listOf(listOf("On my way")), returned.map { list -> list.flatMap { it.bubbles }.map { it.words } })
-
-        val again = async { sends.send(card("On my way", seenUpTo = msg(9))) }
-        while (door.calls.size < 2) yield()
-        assertEquals(listOf("dec_1"), door.answered.map { it.ref })
-        assertEquals(listOf("v1"), door.answered.map { it.cardVersion })
-        assertNull(sends.movedBy)
-        door.endNext(ChatAnswerEnd.Answered("dec_1", sent()))
-        again.await()
-        assertEquals(1, door.typed.size)
-    }
-
-    @Test fun theBlockedCardSentAgainWhileAnotherGoesIsHeldThenAnswered() = runBlocking {
-        val door = FakeDoor()
-        val (sends, _) = makeSends(door)
-        val first = async { sends.send(card("One")) }
         while (door.calls.isEmpty()) yield()
         door.endNext(ChatAnswerEnd.Answered("dec_1", notSent()))
         first.await()
+        assertTrue(returned.isEmpty())
 
-        val second = async { sends.send(card("Two")) }
+        val again = async { sends.tryAgain(sends.outgoing.single().id) }
         while (door.calls.size < 2) yield()
-        door.endNext(ChatAnswerEnd.Answered("dec_2", notSent("Not sent: Mai wrote since", wroteBy = "Mai")))
-        second.await()
-
-        val retry = async { sends.tryAgain(sends.outgoing.first().id) }
-        while (door.calls.size < 3) yield()
-        sends.send(card("Two", seenUpTo = msg(9)))
-        assertEquals(listOf(ChatSends.Phase.Going, ChatSends.Phase.Held), sends.outgoing.map { it.phase })
-
+        assertEquals(listOf(Call.Answer("dec_1", "v1")), door.answered)
         door.endNext(ChatAnswerEnd.Answered("dec_1", sent()))
-        while (door.calls.size < 4) yield()
-        assertEquals(listOf("dec_1", "dec_2"), door.answered.map { it.ref })
-        assertEquals(2, door.typed.size)
-        door.endNext(ChatAnswerEnd.Answered("dec_2", sent()))
-        retry.await()
-    }
-
-    @Test fun onlyTheWholeDraftUnchangedAnswersTheBlockedCard() = runBlocking {
-        val door = FakeDoor()
-        val (sends, returned) = makeSends(door)
-        val first = async { sends.send(card("Here", files = listOf(photo))) }
-        while (door.calls.isEmpty()) yield()
-        door.endNext(ChatAnswerEnd.Answered("dec_1", notSent("Not sent: Mai wrote since", wroteBy = "Mai")))
-        first.await()
-        assertEquals(listOf(listOf(ReturnedSend(listOf(ComposerBubble("Here")), listOf(photo), chat = ben))), returned)
-
-        val other = ThreadFile(id = "up_2", name = "Photo.jpg", type = "image/jpeg")
-        val again = async { sends.send(card("Here", files = listOf(photo, other), seenUpTo = msg(9))) }
-        while (door.calls.size < 2) yield()
-        assertTrue(door.answered.isEmpty())
-        assertEquals(listOf("up_1", "up_2"), door.typed.last().draft.files?.map { it.upload })
-        door.endNext(ChatAnswerEnd.Answered("dec_2", sent()))
         again.await()
+        assertEquals(ChatSends.Phase.Sent, sends.outgoing.single().phase)
+        assertEquals(1, door.typed.size)
     }
 
-    @Test fun afterABlockEditedWordsAskANewCard() = runBlocking {
-        val door = FakeDoor()
-        val (sends, _) = makeSends(door)
-        val first = async { sends.send(card("On my way")) }
-        while (door.calls.isEmpty()) yield()
-        door.endNext(ChatAnswerEnd.Answered("dec_1", notSent("Not sent: Mai wrote since", wroteBy = "Mai")))
-        first.await()
-
-        val again = async { sends.send(card("Almost there", seenUpTo = msg(9))) }
-        while (door.calls.size < 2) yield()
-        assertEquals(listOf(msg(3), msg(9)), door.typed.map { it.seenUpTo })
-        door.endNext(ChatAnswerEnd.Answered("dec_2", sent()))
-        again.await()
-    }
-
-    @Test fun pastItsLapseTheBlockedWordsAreAskedAnewSeenUpToTheNewest() = runBlocking {
+    @Test fun pastItsLapseTryAgainAsksTheSameWordsAnew() = runBlocking {
         val door = FakeDoor()
         var now = 0L
         val (sends, _) = makeSends(door) { now }
         val first = async { sends.send(card("On my way")) }
         while (door.calls.isEmpty()) yield()
-        door.endNext(ChatAnswerEnd.Answered("dec_1", notSent("Not sent: Mai wrote since", wroteBy = "Mai")))
+        door.endNext(ChatAnswerEnd.Answered("dec_1", notSent()))
         first.await()
 
         now += ChatSends.LAPSE_MILLIS
-        val again = async { sends.send(card("On my way")) }
+        val again = async { sends.tryAgain(sends.outgoing.single().id) }
         while (door.calls.size < 2) yield()
         assertTrue(door.answered.isEmpty())
         assertEquals(listOf(msg(3), msg(9)), door.typed.map { it.seenUpTo })
         door.endNext(ChatAnswerEnd.Answered("dec_2", sent()))
         again.await()
+    }
+
+    @Test fun deleteDropsASendThatDidNotGoNeverOneThatMayHave() = runBlocking {
+        val door = FakeDoor()
+        val (sends, returned) = makeSends(door)
+        val refused = ActionState.Failed(ActionFailure("This draft changed. Look at it again.", isRetryAllowed = false))
+        val unsure = ActionState.Failed(ActionFailure("Dropped", isRetryAllowed = false, mayHaveHappened = true))
+        for ((state, left) in listOf(refused to 0, unsure to 1)) {
+            val send = async { sends.send(card("On my way")) }
+            door.endNext(ChatAnswerEnd.Answered("dec_1", state))
+            send.await()
+            sends.delete(sends.outgoing.single().id)
+            assertEquals(left, sends.outgoing.size)
+        }
+        assertTrue(returned.isEmpty())
     }
 
     @Test fun aMessageShownBeforeItsAnswerEndsDropsItsSendOnceSent() = runBlocking {

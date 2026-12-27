@@ -428,6 +428,8 @@ const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
     "Only sent on approval of an edit proposal, which older hosts cannot create.",
   "answer_request_for_owner.excludeVoices":
     "v0.14.0 did not accept excludeVoices; omitted when nil and only sent on mixed voice cards where the host emitted clip.voiceKey.",
+  "answer_request_for_owner.fromChat":
+    "added with own words always send; sent only when he taps Send on a chat page's own draft: a host that does not know it refuses the answer and nothing is sent.",
   "answer_request_for_owner.ownerVerified":
     "v0.14.0 did not accept ownerVerified; sent only on verifiesOwner cards from host >= 0.14.x (omitted when nil).",
   "answer_request_for_owner.stopRevise":

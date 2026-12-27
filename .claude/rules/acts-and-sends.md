@@ -174,19 +174,24 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   (a question's answer, an offer, a face) are Life's own: they carry no `sendNow`, no `delete_from_memory`, no published
   page and no update of Life, in that turn or a later one, tapped again, continued or answered on another phone
   (`isTapped`, `isQuestionAskKey`: the key says so for good). A deletion always quotes words he wrote or spoke (`consentIn`).
-- Draft bubbles go one by one, 1 s apart, the chat checked again (its archive freshened first) before each after the
+- Draft bubbles go one by one, 1 s apart, the chat of a checked send checked again (its archive freshened first) before each after the
   first (`sendBubbles`, `memory/owner-requests/draft-send-parts.ts`); each bubble its own send id. Stopped after some went, the card
   stays answered (`may have gone:`) and, when the rest surely did not go, `sendOnAnswer` asks a remainder card
   holding only the unsent bubbles; none when the next may have gone.
 - His notification's Send (phone or Watch) is the same `answer_request_for_owner`; a card that asks who its recipient is has none. An open notification never changes card under him, and a tap iOS names for another card, or for other words, answers nothing and opens Life (`NotificationViewController`).
-- Nothing is sent when anyone wrote in the chat since the card was asked or his last failed attempt; his own message
-  there withdraws the card (life#731). Only his typed reaction or any edit skips it (`isChatCheckedOf`); a reaction or edit, typed or an agent's, withdraws no
+- His own words always send (his ruling, 27 Dec 2026). Whether a send checks that someone wrote in the chat since is
+  `isChatCheckedOf`'s alone, for its first bubble and every later one. Unchecked: any edit of a sent message, a typed card,
+  and from his paired phone alone a draft with bubbles in his words (`bubblesByOwner`) or one sent from its own chat
+  (`fromChat` on `answer_request_for_owner`, set at the tap; `sentFrom`). Checked: every other send (Home, a notification,
+  the Watch, another client, `sendNow`), counted from the ask or the last message that stopped it.
+- A stopped card shows who wrote and what (`blockedBy`, part of its `cardVersion`): only a tap on the card that shows it
+  sends ("Send anyway"), or Life changes it ("Update draft"). The Watch and notifications offer no Send on one.
+- His own message in the chat withdraws the card (life#731); a reaction or edit, typed or an agent's, withdraws no
   other card and holds no chat (`isNewMessageDraft`).
 - His typed card (glossary): what he types in a chat page is his own card, asked and answered only from his phone (the
   `phone` claim) by the connector's `typed` part, delivered silent in the same append as its ask (never pushed, never
   among his open requests); a new-message typed card preempts an agent's pending card in that chat through the existing Send
-  withdrawal, a reaction or edit never contests; it checks the chat from its `seenUpTo`, his own sends exempt by id
-  (`ownIdsOf`); one send per chat at a time (`oneAtATimePer`, the `send-started` line), until 5.5 minutes after the network took its
+  withdrawal, a reaction or edit never contests; it never waits on what the chat got since (`seenUpTo` is optional); one send per chat at a time (`oneAtATimePer`, the `send-started` line), until 5.5 minutes after the network took its
   last message (`TURN_AFTER_HANDED_MS`): a large file then waits for its own outcome while the next send goes. `bun life memory answer-request-for-owner`
   refuses a chat Send and any typed card.
 - An edit of his own sent text (`replacesMessage`, within `takes(chat).edit`) requires his paired phone's approval every time. Agents may propose one, never send it directly. The original is shown and checked again at send. Only edits of that message compete.

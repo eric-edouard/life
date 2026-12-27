@@ -32,7 +32,5 @@
   ],
   "remainderOf": "dec_00000000000a",
   "requestForOwner": "dec_00000000000b",
-  "revision": null,
-  "typed": false,
-  "wroteSince": null
+  "revision": null
 }

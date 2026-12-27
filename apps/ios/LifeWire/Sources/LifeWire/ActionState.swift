@@ -163,6 +163,8 @@ extension ActionFailure {
     /// possibly run, so it is repeated as the same tap; what Life refused is final.
     public init(_ error: MCPError, step: String? = nil) {
         switch error {
+        case .refused(let why) where why.contains("this card changed since you saw it"):
+            self.init(step: step, reason: "This draft changed. Look at it again.", retry: .no)
         case .refused, .invalidArguments, .alreadyRemoved, .notPaired, .wrongCode:
             self.init(step: step, reason: error.reason, retry: .no)
         case .timedOut:

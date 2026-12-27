@@ -211,7 +211,6 @@ class MessageActionsTest {
         assertTrue(react is ReactionTap.React)
         val card = (react as ReactionTap.React).card
         assertEquals("👍", card.draft.reaction)
-        assertFalse(card.requiresSeenUpTo)
     }
 
     @Test fun canRunChatActRequiresFullPairingAndReach() {

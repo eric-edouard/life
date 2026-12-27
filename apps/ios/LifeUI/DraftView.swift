@@ -137,7 +137,7 @@ public struct DraftView: View {
         self.init(
             card: requestForOwner.ref, draft: draft, recipient: .of(requestForOwner), context: context,
             delivery: delivery, note: DraftView.note(of: requestForOwner), isHandEdited: requestForOwner.isHandEdited,
-            isRedrafting: isRedrafting || requestForOwner.wroteSince != nil, edit: edit, thumbnails: thumbnails,
+            isRedrafting: isRedrafting, edit: edit, thumbnails: thumbnails,
             isBoxed: isBoxed, maxChatHeight: maxChatHeight, openChat: openChat, section: section,
             isGuessed: requestForOwner.isRecipientGuessed)
     }

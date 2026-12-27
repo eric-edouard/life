@@ -24,7 +24,7 @@
       "eventId": "$ev1",
       "id": "dec_000000000001",
       "schemaVersion": 3,
-      "error": "may have gone: 1 of its 3 parts were sent, the next was not sent (Mai Tran wrote since you started typing)",
+      "error": "may have gone: 1 of its 3 parts were sent, the next was not sent (someone wrote in Mai Tran since this draft was written)",
       "kind": "send-failed",
       "stopped": {
         "of": 3,
@@ -39,7 +39,7 @@
   "send": {
     "at": "2026-11-18T10:00:00.000Z",
     "canRetry": false,
-    "reason": "may have gone: 1 of its 3 parts were sent, the next was not sent (Mai Tran wrote since you started typing)",
+    "reason": "may have gone: 1 of its 3 parts were sent, the next was not sent (someone wrote in Mai Tran since this draft was written)",
     "state": "may_have_gone"
   },
   "stopped": {

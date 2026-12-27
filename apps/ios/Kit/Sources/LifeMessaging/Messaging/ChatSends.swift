@@ -79,10 +79,6 @@ public final class ChatSends {
     public private(set) var activeDrafts: [String: ActiveDraftSend] = [:]
     /// Edits waiting for the page to show their new words.
     public private(set) var edits: [MessageRef: Edit] = [:]
-    /// His typed card a "wrote since" stopped: its words are back in the composer.
-    public private(set) var blocked: Outgoing?
-    /// Who wrote while he typed, for the banner over the composer.
-    public private(set) var movedBy: String?
     /// Life's refusal of his last Send, shown inside the composer until dismissed or his next Send.
     public private(set) var refusal: String?
     /// Plain-language copy for a send refusal, stripping internal schema/wire errors.
@@ -92,7 +88,6 @@ public final class ChatSends {
     }
 
     public func clearRefusal() { refusal = nil }
-    public func clearMovedBy() { movedBy = nil }
 
     /// Translates raw server/wire refusal reasons into calm, second-person copy so internal contract errors never
     /// surface verbatim in the composer.
@@ -127,8 +122,6 @@ public final class ChatSends {
         }
         return RefusalCopy(title: trimmed, subtitle: nil)
     }
-    /// The draft cards a "wrote since" stopped while Life redrafts them.
-    public private(set) var redrafting: Set<String> = []
     /// A typed card lapses 1 h after its ask (`onSilence: drop`).
     public static let lapse: TimeInterval = 3600
     /// The draft cards being answered: double taps are fenced per card.
@@ -187,7 +180,7 @@ public final class ChatSends {
     /// Its answer brought no draft and no suggestion.
     public func askEndedEmpty() { isAskEmpty = draftAskID != nil }
 
-    /// Lets go of the ask: they wrote since, or he read why it failed. `isStopped`: his Stop.
+    /// Lets go of the ask: a newer message came, or he read why it failed. `isStopped`: his Stop.
     public func endAsk(isStopped: Bool = false) {
         guard let ask = draftAskID else { return }
         endedAsks.insert(ask)
@@ -223,7 +216,7 @@ public final class ChatSends {
     /// already there keeps it; one landing after his Stop counts as shown.
     public func reads(_ drafts: [ChatPage.DraftCard]) {
         defer {
-            changing = drafts.filter { $0.isRedrafting || $0.revision?.state == .redoing }.map(\.requestForOwner)
+            changing = drafts.filter { $0.revision?.state == .redoing }.map(\.requestForOwner)
         }
         guard written != nil else {
             written = Dictionary(
@@ -270,7 +263,6 @@ public final class ChatSends {
     /// Stop while Life changes a draft: what it was stands. The change itself may still land.
     public func stopChange(of ref: String, cardVersion: String) {
         stoppedChanges[ref] = cardVersion
-        redrafting.remove(ref)
     }
 
     public func isChangeStopped(of ref: String, cardVersion: String) -> Bool { stoppedChanges[ref] == cardVersion }
@@ -298,26 +290,21 @@ public final class ChatSends {
         let sentChange = revising[card.ref] ?? fallbackSentChange
         let isRedrafting: Bool =
             !isChangeStopped(of: card.ref, cardVersion: card.cardVersion)
-            && (card.wroteSince != nil
-                || card.change(sent: sentChange)?.state == .redoing
-                || redrafting.contains(card.ref)
-                || (hasOther && originalRef.map(redrafting.contains) == true))
+            && card.change(sent: sentChange)?.state == .redoing
         return DraftActivity(isAnswering: isAnswering, isRedrafting: isRedrafting, isRevising: isRevising)
     }
 
-    private var isGoing: Bool { outgoing.contains { $0.phase == .going } }
+    /// Whether a Send is on its way: a failed one's Try again waits for it.
+    public var isGoing: Bool { outgoing.contains { $0.phase == .going } }
 
-    /// Submit now or hold behind the active send. For an unchanged blocked draft, check for new messages since the block.
+    /// Submit now or hold behind the active send.
     public func send(_ card: OwnerComposedMessage, id: UUID = UUID()) async {
-        (refusal, movedBy) = (nil, nil)
+        refusal = nil
         if let message = card.editedMessage { await edit(message, card); return }
-        var one = Outgoing(id: id, card: card, phase: .held)
-        if let blocked, blocked.card.draft == card.draft { (one.ref, one.askedAt) = (blocked.ref, blocked.askedAt) }
-        blocked = nil
-        outgoing.append(one)
+        outgoing.append(Outgoing(id: id, card: card, phase: .held))
         launched += 1
         guard !isGoing else { return }
-        await go(one.id)
+        await go(id)
     }
 
     /// Retry only on his tap, using the remainder after a partial send.
@@ -325,7 +312,22 @@ public final class ChatSends {
         guard let one = outgoing.first(where: { $0.id == id }), case .ended(let failure) = one.phase,
             failure.canTryAgain, !isGoing
         else { return }
-        await go(id, after: failure)
+        // Some went: from here it is the rest alone, on its own card, whatever becomes of this try.
+        if let stopped = failure.stopped, let remainder = stopped.remainder,
+            let at = outgoing.firstIndex(where: { $0.id == id })
+        {
+            outgoing[at].card = one.card.remainder(after: stopped.sent)
+            (outgoing[at].ref, outgoing[at].cardVersion) = (remainder, stopped.remainderCardVersion)
+            outgoing[at].askedAt = now()
+        }
+        await go(id)
+    }
+
+    /// His Delete of a Send that did not go: only this phone still held it. One that may have gone stays.
+    public func delete(_ id: UUID) {
+        outgoing.removeAll { one in
+            if case .ended(let failure) = one.phase { one.id == id && !failure.mayHaveHappened } else { false }
+        }
     }
 
     /// Fence double taps per card. An outgoing answer
@@ -338,14 +340,12 @@ public final class ChatSends {
     }
 
     public func answerDraft(
-        _ answer: ChatAnswer, ref: String, shown: ChatPage.DraftCard? = nil, channel: String? = nil,
-        isHandEdited: Bool = false
+        _ answer: ChatAnswer, ref: String, shown: ChatPage.DraftCard? = nil, channel: String? = nil
     ) async -> ChatAnswerEnd {
         guard !answeringDrafts.contains(ref) else { return .answered(ref: ref, .anotherAnswerRunning) }
         answeringDrafts.insert(ref)
         defer { answeringDrafts.remove(ref) }
-        (refusal, movedBy) = (nil, nil)
-        redrafting.remove(ref)
+        refusal = nil
         // Only words stand in as his sent bubbles; a file or a reaction stays its draft, which says where its send stands.
         if case .card = answer, let shown, let draft = shown.draft, draft.isWordsOnly {
             activeDrafts[ref] = ActiveDraftSend(
@@ -365,11 +365,6 @@ public final class ChatSends {
                 activeDrafts[ref]?.activeRef = sentRef
                 // One that may have gone stays as he sent it: he looks in its app, never sends it again.
                 if ![.sent, .mayHaveGone].contains(DraftDelivery(state)) { activeDrafts[ref] = nil }
-            }
-            // His own words are never redrafted: they stand with the reason and Try again.
-            if case .failed(let failure, _) = state, failure.isWroteSince, !isHandEdited {
-                movedBy = failure.wrote?.by
-                redrafting.insert(ref)
             }
             dropShown()
         case .notAsked(let why):
@@ -402,14 +397,6 @@ public final class ChatSends {
         guard case .byWords = submission.edit.kind else { return nil }
         return await reviseDraft(
             submission.edit.ref, words: submission.words.first ?? "", cardVersion: submission.edit.cardVersion)
-    }
-
-    /// Life wrote new words for the cards the page shows: their redraft is over. A draft he sent stands in until its
-    /// messages land, whatever the page's draft became.
-    public func redrafted(_ shown: [ChatPage.DraftCard] = []) {
-        let still = redrafting.filter { ref in shown.contains { $0.requestForOwner == ref && $0.isRedrafting } }
-        if still.isEmpty, !redrafting.isEmpty { movedBy = nil }
-        redrafting = still
     }
 
     /// Whether a send of `ref` is under way or just went from this page or another (it stands in for its messages).
@@ -472,14 +459,13 @@ public final class ChatSends {
         return now().timeIntervalSince(askedAt) >= Self.lapse
     }
 
-    private func go(_ id: UUID, after failure: ActionFailure? = nil) async {
+    private func go(_ id: UUID) async {
         guard let at = outgoing.firstIndex(where: { $0.id == id }) else { return }
         outgoing[at].phase = .going
         let answer: ChatAnswer
         if let ref = outgoing[at].ref, !isLapsed(outgoing[at]) {
             answer = .card(
-                AnswerRequest(ref: ref, options: [OwnerComposedMessage.send], cardVersion: outgoing[at].cardVersion)
-                    .retried(after: failure.map { .failed($0, steps: []) } ?? .idle))
+                AnswerRequest(ref: ref, options: [OwnerComposedMessage.send], cardVersion: outgoing[at].cardVersion))
         } else {
             // Never asked, or past its lapse: the same words asked anew, seen up to the newest now (§5.1 "Outcomes").
             if outgoing[at].ref != nil {
@@ -506,12 +492,6 @@ public final class ChatSends {
                 outgoing[at].phase = .sent
                 dropShown()
                 if let next = outgoing.first(where: { $0.phase == .held }) { await go(next.id) }
-            } else if case .failed(let failure, _) = state, failure.isWroteSince, let wrote = failure.wrote {
-                // Someone wrote while he typed: his words back in the field, this card his to answer again.
-                blocked = outgoing[at]
-                blocked?.phase = .ended(failure)
-                movedBy = wrote.by
-                giveBackAll(from: at)
             } else {
                 // An unconfirmed send releases held messages back to the composer.
                 let failure =
@@ -531,11 +511,6 @@ public final class ChatSends {
         outgoing.removeAll { ids.contains($0.id) }
         giveBack(back.map(\.card.returned))
     }
-}
-
-extension ActionFailure {
-    /// Someone wrote in the chat since and nothing went (not a run stopped partway).
-    fileprivate var isWroteSince: Bool { wrote != nil && stopped == nil }
 }
 
 extension OwnerComposedMessage {

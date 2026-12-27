@@ -3,7 +3,6 @@ package com.ericedouard.life.messaging
 import com.ericedouard.life.files.ThreadFile
 import java.time.Instant
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -148,7 +147,6 @@ class ComposerStoreTest {
         assertEquals(ben, editMsg.chat)
         assertEquals(msg(4).id, editMsg.draft.replacesMessage)
         assertNull("edits carry no seenUpTo", editMsg.seenUpTo)
-        assertTrue(ChatComposerRules.canSendCard(editMsg))
 
         // Edit with files or >1 bubble is refused.
         assertNull(editing.ownerComposedMessage(into = ben, isTranslated = false, files = listOf(photo), newest = null))
@@ -200,16 +198,6 @@ class ComposerStoreTest {
         assertEquals(msg(13, ben), typedMore.seenUpTo)
         val switched = ChatComposerRules.onNetworkPicked(typedMore, telegram, messages, pageChat)
         assertEquals(msg(20, telegram), switched.seenUpTo)
-
-        // New message without seenUpTo cannot go.
-        val missingSeen = OwnerComposedMessage.create(
-            chat = ben,
-            bubbles = listOf(ComposerBubble.Outgoing("Hi", null)),
-            composed = listOf(ComposerBubble("Hi")),
-            seenUpTo = null,
-        )
-        assertFalse(ChatComposerRules.canSendCard(missingSeen))
-        assertTrue(ChatComposerRules.canSendCard(OwnerComposedMessage.reaction("👍", ben, msg(11, ben))))
     }
 
     @Test fun sendsThroughKeepsBegunChatAcrossNewerMessages() {

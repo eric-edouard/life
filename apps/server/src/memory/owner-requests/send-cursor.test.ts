@@ -6,22 +6,25 @@ import { OWNER_ASKER } from "../../core/life-names";
 import type { SourceEvent } from "../../records/source";
 import { NO_MESSAGE_ACTS } from "../../sources/shared/chat-takes";
 import type { Descriptor } from "../../sources/shared/contract";
-import type { Cursor, MessageDraft, StoredDraft } from "../asks/draft";
-import {
-  cursorAt,
-  isChatCheckedOf,
-  isPastCursor,
-  latestCursorOf,
+import type {
+  Cursor,
+  MessageDraft,
+  SentFrom,
+  StoredDraft,
 } from "../asks/draft";
+import { cursorAt, isPastCursor, latestCursorOf } from "../asks/draft";
 import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request";
 import { withdrawDraftsAnsweredInChat } from "../needs-owner/answered-himself";
+import { editDraftByHand } from "../needs-owner/hand-edit";
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
+import { agentQuestionVersionOf } from "../needs-owner/submitted-request-summary";
 import * as sourcesModule from "../units/sources";
 import { resolveDraft } from "./draft-ask";
 import { wroteSince } from "./draft-send";
+import { STALE_WORDS } from "./owner-request-version";
 import { typedRequestOf } from "./request-submission";
 import { OWNER_REQUESTS } from "./submitted-request-events";
-import { isSendingOf } from "./submitted-request-state";
+import { blockedByOf, isSendingOf } from "./submitted-request-state";
 import { agentQuestionsNow } from "./submitted-requests";
 
 // "Someone wrote since" (chats-tab spec §5.1 check 4): a cursor of a second and what was seen in it, his own sends left
@@ -116,7 +119,7 @@ const readChat = (d: MessageDraft) =>
 
 const typedCard = (
   name: "imessage" | "line",
-  seenUpTo: Cursor,
+  seenUpTo: Cursor | undefined,
   part: Partial<MessageDraft> = { text: "On my way" }
 ) => {
   const now = new Date();
@@ -158,10 +161,13 @@ const agentCard = (
     readChat
   );
 
-/** His Send of card `id`: its outcome line. */
-const send = async (id: string) =>
+/** His Send of card `id`, from his phone (`sentFrom`) or another client: its outcome line. */
+const send = async (id: string, sentFrom?: SentFrom) =>
   (
-    await answerSubmittedRequest(id, ["send"], undefined, { via: "connector" })
+    await answerSubmittedRequest(id, ["send"], undefined, {
+      sentFrom,
+      via: "connector",
+    })
   ).at(-1) as { error?: string; kind: string };
 
 const of = (id: string) =>
@@ -253,38 +259,159 @@ for (const name of ["line", "imessage"] as const) {
   });
 }
 
-test("typed-send-after-thread-moved: blocked by Mai, Try again sends; two messages of one second block once; one archived after the block but written before it blocks; one shown in the page's second never does", async () => {
+test("own-words-always-send: what he typed goes though Mai wrote since, with no word on what his phone had shown", async () => {
   const { write } = useChat("line");
-  write(0, "line:seen");
-  write(300, "line:shown");
-  const seen: Cursor = {
-    at: at(0),
-    id: "line:seen",
-    sameSecond: ["line:shown"],
+  const card = await typedCard("line", undefined);
+  write(clock().getTime() - T0 + 2000, "line:mai-1");
+  expect(await send(card.id, "phone")).toMatchObject({ kind: "sent" });
+});
+
+test("own-words-always-send: a draft he rewrote goes from his phone, from Home too; another client's Send of it is checked, and an edit that changed nothing is still Life's words", async () => {
+  const { write } = useChat("line");
+  const edited = await agentCard("line");
+  await editDraftByHand(edited.id, {
+    bubbles: [{ i: 0, text: "Late, sorry" }],
+  });
+  write(clock().getTime() - T0 + 2000, "line:mai-1");
+  expect(await send(edited.id)).toMatchObject({ kind: "send-failed" });
+  expect(await send(edited.id, "phone")).toMatchObject({ kind: "sent" });
+
+  const same = await agentCard("line", new Date(), undefined, "researcher");
+  await editDraftByHand(same.id, {
+    bubbles: [{ i: 0, text: "Running late" }],
+  });
+  write(clock().getTime() - T0 + 5000, "line:mai-2");
+  expect(await send(same.id, "phone")).toMatchObject({ kind: "send-failed" });
+});
+
+test("in-chat-send: Life's draft goes from its chat's page though Mai wrote since, and is checked from anywhere else", async () => {
+  const { write } = useChat("line");
+  const home = await agentCard("line");
+  write(clock().getTime() - T0 + 2000, "line:mai-1");
+  expect(await send(home.id, "phone")).toMatchObject({ kind: "send-failed" });
+  expect(await send(home.id, "chat")).toMatchObject({ kind: "sent" });
+  const fresh = await agentCard("line");
+  write(clock().getTime() - T0 + 5000, "line:mai-2");
+  expect(await send(fresh.id, "chat")).toMatchObject({ kind: "sent" });
+});
+
+test("blocked-card-shows-why: a block puts Mai's message on the card and moves its version, kept over an edit that changes nothing, gone once the words are his", async () => {
+  const { write } = useChat("line");
+  const card = await agentCard("line");
+  const now = () => {
+    const d = of(card.id);
+    if (!d) {
+      throw new Error("the card is gone");
+    }
+    return { blockedBy: blockedByOf(d), version: agentQuestionVersionOf(d) };
   };
-  const card = await typedCard("line", seen);
+  const before = now();
+  expect(before.blockedBy).toBeNull();
+  write(clock().getTime() - T0 + 2000, "line:mai-1", { text: "Where?" });
+  expect(await send(card.id, "phone")).toMatchObject({ kind: "send-failed" });
+  const blocked = now();
+  expect(blocked.blockedBy).toMatchObject({ by: "Mai Tran", text: "Where?" });
+  expect(blocked.version).not.toBe(before.version);
+  // The tap of a screen that never showed it is refused, with nothing written.
+  await expect(
+    answerSubmittedRequest(card.id, ["send"], undefined, {
+      version: { named: before.version, shown: before.version },
+      via: "connector",
+    })
+  ).rejects.toThrow(STALE_WORDS);
+  await editDraftByHand(card.id, { bubbles: [{ i: 0, text: "Running late" }] });
+  expect(now()).toEqual(blocked);
+  // A newer one stops the next Send too, and is the one shown.
+  write(clock().getTime() - T0 + 5000, "line:mai-2", { text: "Hello?" });
+  expect(await send(card.id, "phone")).toMatchObject({ kind: "send-failed" });
+  const again = now();
+  expect(again.blockedBy).toMatchObject({ text: "Hello?" });
+  expect(again.version).not.toBe(blocked.version);
+  await editDraftByHand(card.id, { bubbles: [{ i: 0, text: "Here" }] });
+  expect(now().blockedBy).toBeNull();
+});
+
+test("blocked-card-shows-why: Mai's second message of the same second with the same words blocks again and moves the version, though the card reads the same", async () => {
+  const { write } = useChat("line");
+  const card = await agentCard("line");
+  const version = () => {
+    const d = of(card.id);
+    if (!d) {
+      throw new Error("the card is gone");
+    }
+    return { blockedBy: blockedByOf(d), version: agentQuestionVersionOf(d) };
+  };
+  const second = Math.ceil((clock().getTime() - T0 + 2000) / 1000) * 1000;
+  write(second, "line:mai-1", { text: "Hello?" });
+  expect(await send(card.id, "phone")).toMatchObject({ kind: "send-failed" });
+  const first = version();
+  write(second, "line:mai-2", { text: "Hello?" });
+  expect(await send(card.id, "phone")).toMatchObject({ kind: "send-failed" });
+  const next = version();
+  expect(next.blockedBy).toEqual(first.blockedBy);
+  expect(next.version).not.toBe(first.version);
+  await expect(
+    answerSubmittedRequest(card.id, ["send"], undefined, {
+      sentFrom: "phone",
+      version: { named: first.version, shown: first.version },
+      via: "connector",
+    })
+  ).rejects.toThrow(STALE_WORDS);
+  expect(await send(card.id, "phone")).toMatchObject({ kind: "sent" });
+});
+
+test("blocked-card-shows-why: a block moves the version of a draft he rewrote too, so another client's tap from before it is refused; his phone shows no warning on his own words", async () => {
+  const { write } = useChat("line");
+  const card = await agentCard("line");
+  await editDraftByHand(card.id, {
+    bubbles: [{ i: 0, text: "Late, sorry" }],
+  });
+  const now = () => {
+    const d = of(card.id);
+    if (!d) {
+      throw new Error("the card is gone");
+    }
+    return { blockedBy: blockedByOf(d), version: agentQuestionVersionOf(d) };
+  };
+  const before = now().version;
+  const tap = () =>
+    answerSubmittedRequest(card.id, ["send"], undefined, {
+      version: { named: before, shown: before },
+      via: "connector",
+    });
+  write(clock().getTime() - T0 + 2000, "line:mai-1");
+  expect((await tap()).at(-1)).toMatchObject({ kind: "send-failed" });
+  await expect(tap()).rejects.toThrow(STALE_WORDS);
+  expect(now().blockedBy).toBeNull();
+  expect(await send(card.id, "phone")).toMatchObject({ kind: "sent" });
+});
+
+test("a checked send blocked by Mai goes on the next Send; two messages of one second block once; one archived after the block but written before it blocks", async () => {
+  const { write } = useChat("line");
+  const card = await agentCard("line", new Date(T0));
   write(2000, "line:mai-1");
   expect(await send(card.id)).toMatchObject({
-    error: "not sent: Mai Tran wrote since you started typing",
+    error: "not sent: someone wrote in Mai Tran since this draft was written",
   });
   expect(of(card.id)?.notSent?.wrote).toMatchObject({
     id: "line:mai-1",
     sameSecond: [],
   });
   expect(await send(card.id)).toMatchObject({ kind: "sent" });
-  const two = await typedCard("line", seen, { text: "And?" });
-  write(5000, "line:mai-2a");
-  write(5300, "line:mai-2b");
+  // Each later card is asked after the Send before it, and Mai writes after that.
+  const later = (ms: number) => clock().getTime() - T0 + ms;
+  const two = await agentCard("line");
+  const second = Math.ceil(later(2000) / 1000) * 1000;
+  write(second, "line:mai-2a");
+  write(second + 300, "line:mai-2b");
   expect(await send(two.id)).toMatchObject({ kind: "send-failed" });
   expect(await send(two.id)).toMatchObject({ kind: "sent" });
-  const late = await typedCard("line", seen, { text: "Well?" });
-  write(8000, "line:mai-3");
+  const late = await agentCard("line", new Date(T0 + second + 1000));
+  write(second + 3000, "line:mai-3");
   expect(await send(late.id)).toMatchObject({ kind: "send-failed" });
   // Written a second after the blocking one, copied to the archive only after the block.
-  write(9000, "line:mai-3-late");
-  expect(await send(late.id)).toMatchObject({
-    error: expect.stringContaining("wrote since you started typing"),
-  });
+  write(second + 4000, "line:mai-3-late");
+  expect(await send(late.id)).toMatchObject({ kind: "send-failed" });
   expect(await send(late.id)).toMatchObject({ kind: "sent" });
 });
 
@@ -295,12 +422,12 @@ test("an agent card's send is blocked by a message in its ask's second; after th
   write(10_200, "line:before-ask");
   write(10_800, "line:after-ask");
   expect(await send(card.id)).toMatchObject({
-    error: "not sent: someone wrote in Mai Tran since this card was asked",
+    error: "not sent: someone wrote in Mai Tran since this draft was written",
   });
   expect(await send(card.id)).toMatchObject({ kind: "sent" });
 });
 
-test("agent-reaction-checks-chat: an agent's 👍 card is refused when Mai wrote since it was asked; only his typed acts skip the check", async () => {
+test("agent-reaction-checks-chat: an agent's 👍 card is refused when Mai wrote since it was asked", async () => {
   const { write } = useChat("line");
   write(-1000, "line:mai-1");
   const like = await agentCard("line", new Date(), {
@@ -309,10 +436,8 @@ test("agent-reaction-checks-chat: an agent's 👍 card is refused when Mai wrote
   });
   write(clock().getTime() - T0 + 1000, "line:mai-2");
   expect(await send(like.id)).toMatchObject({
-    error: "not sent: someone wrote in Mai Tran since this card was asked",
+    error: "not sent: someone wrote in Mai Tran since this draft was written",
   });
-  expect(isChatCheckedOf(of(like.id)?.draft, false)).toBe(true);
-  expect(isChatCheckedOf(of(like.id)?.draft, true)).toBe(false);
 });
 
 test("agent-reaction-keeps-agent-draft: his Send of an agent's 👍 card withdraws no other agent's card in the chat, and its send holds no chat", async () => {

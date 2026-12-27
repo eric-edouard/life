@@ -79,7 +79,6 @@ class ChatSendWireTest {
 
     @Test fun reactionEditAndForwardShapes() {
         val reaction = OwnerComposedMessage.reaction("❤️", ben, msg(5))
-        assertFalse(reaction.requiresSeenUpTo)
         assertNull(reaction.seenUpTo)
         val reactionDraft = reaction.toTypedJson()["draft"]!!.jsonObject
         assertEquals("❤️", reactionDraft["reaction"]!!.jsonPrimitive.content)
@@ -87,14 +86,12 @@ class ChatSendWireTest {
         assertNull(reactionDraft["text"])
 
         val edit = OwnerComposedMessage.edit(msg(6), ben, "Fixed", null, listOf(ComposerBubble("Fixed")))
-        assertFalse(edit.requiresSeenUpTo)
         assertNull(edit.seenUpTo)
         val editDraft = edit.toTypedJson()["draft"]!!.jsonObject
         assertEquals(msg(6).id, editDraft["replacesMessage"]!!.jsonPrimitive.content)
         assertEquals("Fixed", editDraft["text"]!!.jsonPrimitive.content)
 
         val fwd = OwnerComposedMessage.forward(msg(7), "abcd", into = ben, seenUpTo = msg(9))
-        assertTrue(fwd.requiresSeenUpTo)
         val fwdJson = fwd.toTypedJson()
         assertEquals(msg(9).description, fwdJson["seenUpTo"]!!.jsonPrimitive.content)
         assertEquals(msg(7).description, fwdJson["draft"]!!.jsonObject["forwards"]!!.jsonObject["message"]!!.jsonPrimitive.content)

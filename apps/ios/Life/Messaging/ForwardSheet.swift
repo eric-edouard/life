@@ -10,7 +10,7 @@ struct ForwardPresentation {
 
 /// Forward… (§10.5), a sheet from a long-pressed message: his chats, searchable by name, then the one he picks as its
 /// `ForwardPreview`. The preview reads that chat's newest message as it opens; Send asks the forward card seen up to it
-/// (`MessagingStore.forward`), and a refusal (someone wrote since) reads the newest again for him to check and send.
+/// (`MessagingStore.forward`), and a refusal (the message changed) reads the newest again for him to check and send.
 struct ForwardSheet: View {
     let presentation: ForwardPresentation
     /// Closes the sheet once it went.

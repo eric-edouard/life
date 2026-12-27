@@ -169,13 +169,18 @@ internal fun ChatPageSends(
                             canSendOnChannel = canSendOnChannel,
                         )
                         BasicText(end.text, style = small(brand.flag))
-                        if (end.showRetry) {
+                        if (!end.isMayHaveGone) {
                             androidx.compose.runtime.LaunchedEffect(one.id) {
                                 app.store.reportUiFailure("chat_send", "shown")
                             }
-                            Pill("Try again", primary = false) {
-                                app.store.reportUiFailure("chat_send", "retry")
-                                app.store.scope.launch { sends.tryAgain(one.id) }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Pill("Delete", primary = false) { sends.delete(one.id) }
+                                if (end.showRetry && !sends.isGoing) {
+                                    Pill("Try again", primary = false) {
+                                        app.store.reportUiFailure("chat_send", "retry")
+                                        app.store.scope.launch { sends.tryAgain(one.id) }
+                                    }
+                                }
                             }
                         }
                     }
@@ -371,7 +376,6 @@ internal fun ChatPageSends(
                                     canEdit = canEdit,
                                     appName = appName,
                                     openUrl = appLink?.openableUrl,
-                                    movedBy = sends.movedBy,
                                     onStop = {
                                         if (draft.revision?.state == RequestForOwner.Revision.State.REDOING) {
                                             app.store.answers.tell(AnswerRequest.stoppingRevision(ref))
@@ -395,7 +399,7 @@ internal fun ChatPageSends(
                                             shownCard.unavailableProofReason(option.id, failedReviewFileIDs) != null ||
                                             shownCard.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)
                                         ) return@DraftControlRow
-                                        val base = AnswerRequest(ref, listOf(option.id), draft.cardVersion)
+                                        val base = AnswerRequest(ref, listOf(option.id), draft.cardVersion, fromChat = true)
                                         val request = if (isRetry) base.retriedAfter(action) else base
                                         tappedByRef[ref] = option.id
                                         revisingRef = null
@@ -405,7 +409,6 @@ internal fun ChatPageSends(
                                                 ref = ref,
                                                 shown = draft,
                                                 channel = draftChannel,
-                                                isHandEdited = draft.isHandEdited,
                                             )
                                         }
                                     },
@@ -471,7 +474,6 @@ private fun DraftControlRow(
     canEdit: Boolean,
     appName: String,
     openUrl: String?,
-    movedBy: String?,
     onStop: () -> Unit,
     onDiscard: (RequestForOwner.Option) -> Unit,
     onEdit: () -> Unit,
@@ -485,10 +487,7 @@ private fun DraftControlRow(
         is DraftBarState.Open -> if (isSavingEdit) "Saving…" to false else barState.failure?.let { it to true } ?: whyNotSend?.let { it to false }
         is DraftBarState.Busy -> if (isSavingEdit) "Saving…" to false else whyNotSend?.let { it to false }
         DraftBarState.MayHaveGone -> "May have gone. Check in $appName." to true
-        DraftBarState.Redrafting -> {
-            val who = movedBy?.takeIf { it.isNotBlank() }
-            (if (who != null) "$who wrote since. Rewriting your draft…" else "Rewriting your draft…") to false
-        }
+        DraftBarState.Redrafting -> "Rewriting your draft…" to false
         DraftBarState.Writing, is DraftBarState.Later, DraftBarState.Sending, DraftBarState.Done -> null
     }
     line?.let { (words, isTrouble) ->

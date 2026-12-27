@@ -152,7 +152,6 @@ struct ChatComposer: View {
                 }
             }
             .onChange(of: draftRevision) {
-                sends.redrafted(page.drafts)
                 followDraft()
             }
             .onDisappear {
@@ -195,12 +194,7 @@ struct ChatComposer: View {
 
     // MARK: Over the field
 
-    private var isCurrentDraftRedrafting: Bool {
-        page.drafts.contains { sends.redrafting.contains($0.requestForOwner) }
-    }
-
     private static let unpairedNoticeID = UUID()
-    private static let movedNoticeID = UUID()
     private static let refusalNoticeID = UUID()
     private static let draftAskNoticeID = UUID()
 
@@ -208,7 +202,7 @@ struct ChatComposer: View {
         chat?.name.split(separator: " ").first.map(String.init) ?? ""
     }
 
-    /// Pair again, the thread moved, or Life's refusal: shown inside the composer's built-in `ComposerErrorCard`.
+    /// Pair again, or Life's refusal: shown inside the composer's built-in `ComposerErrorCard`.
     private var composerNotice: PendantNotice? {
         if messaging.isUnpairedToSend {
             return PendantNotice(
@@ -219,17 +213,6 @@ struct ChatComposer: View {
                 actionLabel: GlanceCopy.pairAgain,
                 action: { door.openSettings(.phone(.pair), zoom: .system) },
                 dismiss: nil
-            )
-        }
-        if let who = sends.movedBy, isCurrentDraftRedrafting || !slot.isEmpty {
-            return PendantNotice(
-                id: Self.movedNoticeID,
-                tone: .info,
-                title: isCurrentDraftRedrafting
-                    ? "\(who) wrote since this draft"
-                    : "\(who) wrote while you were typing",
-                subtitle: isCurrentDraftRedrafting ? "Life is redrafting…" : "Your text is kept.",
-                dismiss: { sends.clearMovedBy() }
             )
         }
         if let refusal = sends.refusal {
@@ -284,7 +267,7 @@ struct ChatComposer: View {
         else { return nil }
         return ComposerNetwork(chats: slot.target == nil ? choices : [into], into: into) { picked in
             via = picked
-            // What he had seen is the picked chat's own newest: Life stops a send by what came in that chat.
+            // What he had seen is the picked chat's own newest.
             if composers[target].seenUpTo != nil { composers[target].seenUpTo = page.newest(in: picked) }
             sends.clearRefusal()
         }
@@ -315,7 +298,7 @@ struct ChatComposer: View {
             messageTarget: messageTarget, cancelMessageTarget: cancelMessageTarget,
             isSendReady: draftEdit != nil
                 ? isDraftEditReady(reviewed: false)
-                : (canSend && card(isTranslated: false).map { $0.editedMessage != nil || $0.seenUpTo != nil } == true),
+                : (canSend && card(isTranslated: false) != nil),
             network: network, sparkle: sparkle, translation: translation, reviewsFirst: goesTranslated,
             pickQuickEdit: quickEdit
         )
@@ -421,9 +404,7 @@ struct ChatComposer: View {
             submission.edit.isByHand ? life.saveDraftEdit(submission, in: target) : changeDraft(submission)
             return
         }
-        guard let card = card(isTranslated: isTranslated), card.editedMessage != nil || card.seenUpTo != nil else {
-            return
-        }
+        guard let card = card(isTranslated: isTranslated) else { return }
         sentInto = into
         composers[target].clear()
         Task { await sends.send(card) }

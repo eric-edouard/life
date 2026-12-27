@@ -126,7 +126,7 @@ const CASES: {
       delivered: undefined,
       origin: "typed",
     }),
-    hiddenBy: [],
+    hiddenBy: ["typed"],
     name: "his typed card",
   },
   {
@@ -185,6 +185,24 @@ it("cards-stamp-moves-on-edit: his hand edit moves the chat's card stamp (open p
   const after = cardsStampOf({ cards: new Map([["chat:a", [edited]]]) });
   expect(after).not.toEqual(before);
   expect(JSON.stringify(after)).toContain("dec_0000000000e1");
+  // So does a message that stopped its send: the version he answers with moved.
+  const notSent: ChatDraftCard["notSent"] = {
+    at: NOW.toISOString(),
+    error: "not sent: someone wrote in Noa since this draft was written",
+    id: card.id,
+    kind: "send-failed",
+    schemaVersion: OWNER_REQUESTS_VERSION,
+    wrote: {
+      at: NOW.toISOString(),
+      by: "Noa",
+      id: "whatsapp:1",
+      sameSecond: [],
+      text: "Where are you?",
+    },
+  };
+  expect(
+    cardsStampOf({ cards: new Map([["chat:a", [{ ...card, notSent }]]]) })
+  ).not.toEqual(before);
 });
 
 it("draft-readers-table: every reader shows each case as the one rule says (one draft, shown wherever it should be)", () => {
@@ -203,7 +221,8 @@ it("draft-readers-table: every reader shows each case as the one rule says (one 
     deleted: [],
     delivered: all,
     "held unseen (an inline Face ID check)": [],
-    "his typed card": all,
+    // Its bubble stands in its own chat.
+    "his typed card": all.filter((r) => r !== "chatPage"),
     later: ["readMatter", "matterRow", "openRequests", "lifeThread"],
     pending: ["readMatter", "matterRow", "openRequests"],
     "sent back": [],
@@ -230,7 +249,7 @@ it("draft-readers-table: every reader shows each case as the one rule says (one 
   expect(all.filter((r) => isShownTo(r, unsafe))).toEqual([]);
 });
 
-it("chat-page-unsafe-payment: an agent's payment draft whose evidence no longer holds leaves the chat page; his own typed card is never checked", () => {
+it("chat-page-unsafe-payment: an agent's payment draft whose evidence no longer holds leaves the chat page; his own typed card is never checked, nor a draft there", () => {
   const safe = cardOf(1);
   const unsafe = cardOf(2);
   const typed = cardOf(3, { origin: "typed" });
@@ -246,6 +265,6 @@ it("chat-page-unsafe-payment: an agent's payment draft whose evidence no longer 
   const shown = [
     ...readVisibleCards([safe, unsafe, typed], NOW, DELETED).cards.values(),
   ].flatMap((list) => list.map((c) => c.id));
-  expect(shown.toSorted()).toStrictEqual([safe.id, typed.id]);
+  expect(shown.toSorted()).toStrictEqual([safe.id]);
   expect(check).not.toHaveBeenCalledWith(typed);
 });

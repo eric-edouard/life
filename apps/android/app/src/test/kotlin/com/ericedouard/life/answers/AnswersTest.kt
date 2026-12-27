@@ -2,7 +2,9 @@ package com.ericedouard.life.answers
 
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.CardLine
+import com.ericedouard.life.cards.SendBlock
 import com.ericedouard.life.cards.buttonLabel
+import com.ericedouard.life.cards.sendBlock
 import com.ericedouard.life.cards.deliveryOf
 import com.ericedouard.life.cards.isUnsure
 import com.ericedouard.life.cards.offered
@@ -71,7 +73,6 @@ class AnswersTest {
         for (card in listOf(
             drafted(""","confirm":[$guess]"""),
             drafted(""","revision":{"at":"2026-12-18T10:00:00Z","words":"Shorter","state":"redoing"}"""),
-            drafted(""","wroteSince":{"at":"2026-12-18T10:00:00Z"}"""),
             drafted(fields = """"text":"Hi","somethingNew":"x""""),
             drafted(fields = """"text":"Hi","bubbles":["Hello","There"]"""),
             drafted(fields = """"text":"Hi","mentions":[{"name":"Kit"}]"""),
@@ -466,6 +467,31 @@ class AnswersTest {
             assertEquals("Send", label(notSent, other))
         }
         assertEquals("Wait", card.buttonLabel(card.option("wait"), notSent, send))
+    }
+
+    @Test fun aSendStoppedByAMessageSaysWhoAndGoesAnywayOnTheCardThatShowsIt() {
+        val card = drafted()
+        val send = card.answer(card.option("send"))!!
+        val stopped = ActionState.Failed(ActionFailure("Not sent", isRetryAllowed = true, wrote = AnswerResult.Wrote(by = "Kit", text = "Make it nine?")))
+        // This version is refused again: Send waits for the card that carries the message.
+        assertEquals(SendBlock("Kit", "Make it nine?", canSend = false), card.sendBlock(stopped, send))
+        val read = card.copy(cardVersion = "v2", blockedBy = RequestForOwner.BlockedBy("2026-12-18T10:00:00Z", "Kit", "Make it nine?"))
+        assertEquals(SendBlock("Kit", "Make it nine?", canSend = true), read.sendBlock(stopped, send))
+        assertEquals("Send anyway", read.buttonLabel(read.option("send"), stopped, send))
+        // His own words since, or no message: nothing stands in the way.
+        assertNull(card.copy(cardVersion = "v3").sendBlock(stopped, send))
+        assertNull(card.sendBlock(null, null))
+    }
+
+    @Test fun aSendFromTheChatSaysSoOnlyThere() {
+        val fromChat = AnswerRequest("dec_1", listOf("send"), "v1", fromChat = true)
+        assertEquals("true", fromChat.arguments["fromChat"].toString())
+        assertNull(fromChat.copy(fromChat = null).arguments["fromChat"])
+    }
+
+    @Test fun aMovedCardSaysTheDraftChanged() {
+        val refused = CallError.Refused("not done: this card changed since you saw it; read it again")
+        assertEquals("This draft changed. Look at it again.", ActionFailure.of(refused).reason)
     }
 
     /** With no card there, only what says nothing of its words. */

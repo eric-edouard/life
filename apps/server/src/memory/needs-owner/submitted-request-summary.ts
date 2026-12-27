@@ -23,6 +23,8 @@ import {
 } from "../owner-requests/submitted-request-events";
 import {
   isPlainNoOf,
+  blockedByOf,
+  sendBlockOf,
   isRevisingOf,
   notSentOf,
   readAll,
@@ -159,6 +161,7 @@ export const agentQuestionVersionOf = (
     },
     {
       ...(askAgainAt === null ? {} : { askAgainAt }),
+      blockedBy: sendBlockOf(d),
       ...(effectiveClosures === undefined
         ? {}
         : { closures: effectiveClosures }),
@@ -186,6 +189,7 @@ export const agentQuestionCheckOf = (
     ...(askAgainAt === null ? {} : { askAgainAt }),
     asker: d.asker,
     at: d.at,
+    blockedBy: blockedByOf(d),
     cardVersion: agentQuestionVersionOf(d, closures),
     clips: [],
     context: d.context || null,

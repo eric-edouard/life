@@ -2,7 +2,7 @@ import LifeUI
 import SwiftUI
 
 /// His bubble that did not go (§10.5, D17), kept in its place on the chat page at 70% with a small `flag` mark at its
-/// side. Not sent: the exact reason under it and one "Try again", never automatic. The later bubbles of a stopped run
+/// side. Not sent: the exact reason under it, "Try again" (never automatic, not there when it can't work) and "Delete". The later bubbles of a stopped run
 /// stay dashed, each marked "Not sent" (the first one's Try again sends them all). May have gone: no retry, only a way
 /// to check in the chat's own app.
 struct NotSentBubble: View {
@@ -21,6 +21,9 @@ struct NotSentBubble: View {
     var isRetrying = false
     /// Off while Life or the chat's network is out of reach (nothing is queued).
     var canRetry = true
+    /// The same words can't go again: only Delete is left.
+    var isFinal = false
+    var delete: () -> Void = {}
     var retry: () -> Void = {}
 
     var body: some View {
@@ -53,7 +56,10 @@ struct NotSentBubble: View {
                 if isRetrying {
                     Spinner(size: .small)
                 } else {
-                    QuietChip(PhoneCopy.tryAgain, action: retry).disabled(!canRetry)
+                    HStack(spacing: Metrics.Spacing.s) {
+                        QuietChip("Delete", action: delete)
+                        if !isFinal { QuietChip(PhoneCopy.tryAgain, action: retry).disabled(!canRetry) }
+                    }
                 }
             }
         case .restOfRun:

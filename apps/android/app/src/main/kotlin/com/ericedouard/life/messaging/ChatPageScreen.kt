@@ -215,7 +215,6 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     LaunchedEffect(model.drafts, model.loadedAt != null) {
         if (model.loadedAt != null) {
             sends.reads(model.drafts)
-            sends.redrafted(model.drafts)
         }
     }
     val latestEntry by rememberUpdatedState(activeEntry)

@@ -58,7 +58,12 @@ test("a draft to copy is never sent, even once its bridge is back", async () => 
     send: { ...back.send, block: async () => undefined },
   } as Descriptor;
   await expect(
-    sendDraft(stored, "dec_000000000009", { since: SINCE }, [online])
+    sendDraft(
+      stored,
+      "dec_000000000009",
+      { isChatChecked: true, since: SINCE },
+      [online]
+    )
   ).rejects.toThrow("his to copy");
   expect(sent).toHaveLength(0);
 });
@@ -92,7 +97,12 @@ test("the send reads the file again, and sends only the bytes he saw: a file cha
     [net]
   );
   expect(
-    await sendDraft(stored, "dec_000000000001", { since: SINCE }, [net])
+    await sendDraft(
+      stored,
+      "dec_000000000001",
+      { isChatChecked: true, since: SINCE },
+      [net]
+    )
   ).toEqual(["$sent"]);
   expect(sent[0]?.[0]).toMatchObject({
     chat: "!ana:life.local",
@@ -107,11 +117,21 @@ test("the send reads the file again, and sends only the bytes he saw: a file cha
   // Either file changed sends nothing: the second here.
   writeFileSync(second.path, "another bill");
   await expect(
-    sendDraft(stored, "dec_000000000002", { since: SINCE }, [net])
+    sendDraft(
+      stored,
+      "dec_000000000002",
+      { isChatChecked: true, since: SINCE },
+      [net]
+    )
   ).rejects.toThrow("not sent: the file changed since the card was asked");
   rmSync(second.path);
   await expect(
-    sendDraft(stored, "dec_000000000003", { since: SINCE }, [net])
+    sendDraft(
+      stored,
+      "dec_000000000003",
+      { isChatChecked: true, since: SINCE },
+      [net]
+    )
   ).rejects.toThrow("not sent: the file is gone");
   expect(sent).toHaveLength(1);
   rmSync(dir, { force: true, recursive: true });
@@ -138,7 +158,12 @@ test("the chat's refusal is asked again at the send; a stored draft without a ch
   );
   refuse = "this chat takes no replies";
   await expect(
-    sendDraft(stored, "dec_000000000004", { since: SINCE }, [net])
+    sendDraft(
+      stored,
+      "dec_000000000004",
+      { isChatChecked: true, since: SINCE },
+      [net]
+    )
   ).rejects.toThrow("not sent: this chat takes no replies");
   // A card asked before a reaction had to be one emoji reads, and sends nothing.
   refuse = undefined;
@@ -146,14 +171,19 @@ test("the chat's refusal is asked again at the send; a stored draft without a ch
     sendDraft(
       { ...stored, onMessage: ana().id, reaction: "OK", text: undefined },
       "dec_000000000006",
-      { since: SINCE },
+      { isChatChecked: true, since: SINCE },
       [net]
     )
   ).rejects.toThrow("not sent: a reaction is one emoji");
   expect(sends).toBe(0);
   const { chat: _, ...asked } = stored;
   await expect(
-    sendDraft(asked, "dec_000000000005", { since: SINCE }, [net])
+    sendDraft(
+      asked,
+      "dec_000000000005",
+      { isChatChecked: true, since: SINCE },
+      [net]
+    )
   ).rejects.toThrow("no chat to send into");
 });
 
@@ -184,7 +214,11 @@ test("a message in the chat since the card (theirs or his own) sends nothing; on
     NOW,
     [net([ana()])]
   );
-  const opts = { onStep: (x: string) => steps.push(x), since: cursorAt(asked) };
+  const opts = {
+    isChatChecked: true,
+    onStep: (x: string) => steps.push(x),
+    since: cursorAt(asked),
+  };
   for (const late of [
     at("2026-11-18T09:05:00.000Z"),
     at("2026-11-18T09:05:00.000Z", true),
@@ -200,7 +234,7 @@ test("a message in the chat since the card (theirs or his own) sends nothing; on
     net([at("2026-11-18T09:05:00.000Z")]),
   ]).catch((e: unknown) => e);
   expect(refusal).toMatchObject({
-    message: "not sent: someone wrote in Test Ana since this card was asked",
+    message: "not sent: someone wrote in Test Ana since this draft was written",
     wrote: { at: "2026-11-18T09:05:00.000Z", by: "Test Ana" },
   });
   expect(
@@ -212,7 +246,7 @@ test("a message in the chat since the card (theirs or his own) sends nothing; on
     await sendDraft(
       stored,
       "t3",
-      { since: cursorAt("2026-11-18T09:10:00.000Z") },
+      { isChatChecked: true, since: cursorAt("2026-11-18T09:10:00.000Z") },
       [net([at("2026-11-18T09:05:00.000Z")])]
     )
   ).toEqual(["$ev"]);
@@ -259,7 +293,7 @@ test.each(["before the first check", "between two bubbles"] as const)(
       const done = await sendDraft(
         stored,
         "t1",
-        { isTyped: true, ownIds: new Set(["$film"]), since: SINCE },
+        { isChatChecked: true, ownIds: new Set(["$film"]), since: SINCE },
         [net]
       ).catch(String);
       return { done, sent };
@@ -284,18 +318,24 @@ test("a send that can never go says so: the file gone, the chat's refusal, a cha
     NOW,
     [net]
   );
-  const off = await sendDraft(stored, "t", { since: SINCE }, []).catch(
-    (e: unknown) => e
-  );
+  const off = await sendDraft(
+    stored,
+    "t",
+    { isChatChecked: true, since: SINCE },
+    []
+  ).catch((e: unknown) => e);
   expect(off).toMatchObject({ canRetry: false });
   const blocked = source("sendnet", [ana()], false);
   blocked.send = {
     ...(blocked.send as SendPath),
     block: async () => "the bridge is down",
   };
-  const later = await sendDraft(stored, "t", { since: SINCE }, [blocked]).catch(
-    (e: unknown) => e
-  );
+  const later = await sendDraft(
+    stored,
+    "t",
+    { isChatChecked: true, since: SINCE },
+    [blocked]
+  ).catch((e: unknown) => e);
   expect(later).toMatchObject({
     canRetry: undefined,
     message: "not sent: the bridge is down",
@@ -316,9 +356,12 @@ test("a failure before the hand-off is not sent, whatever it says: the archive's
       throw new Error("database is locked");
     },
   });
-  const failed = (await sendDraft(stored, "t", { since: SINCE }, [net]).catch(
-    (e: unknown) => e
-  )) as Error;
+  const failed = (await sendDraft(
+    stored,
+    "t",
+    { isChatChecked: true, since: SINCE },
+    [net]
+  ).catch((e: unknown) => e)) as Error;
   expect(failed.message).toContain("not sent: sendnet can't be read now");
   expect(send).not.toHaveBeenCalled();
 });
@@ -332,12 +375,21 @@ test("each try of a send is one `draft.send` line: its outcome and channel, neve
     NOW,
     [sent]
   );
-  await sendDraft(stored, "dec_a", { since: SINCE }, [sent]);
+  await sendDraft(stored, "dec_a", { isChatChecked: true, since: SINCE }, [
+    sent,
+  ]);
   const lost = source("sendnet", [ana()], false, undefined, () =>
     Promise.reject(new Error("bridge went quiet"))
   );
-  await sendDraft(stored, "dec_b", { since: SINCE }, [lost]).catch(() => null);
-  await sendDraft(stored, "dec_c", { since: SINCE }, []).catch(() => null);
+  await sendDraft(stored, "dec_b", { isChatChecked: true, since: SINCE }, [
+    lost,
+  ]).catch(() => null);
+  await sendDraft(
+    stored,
+    "dec_c",
+    { isChatChecked: true, since: SINCE },
+    []
+  ).catch(() => null);
   const lines = logEvents(day, "draft.send").slice(before);
   expect(lines).toMatchObject([
     { channel: "sendnet", id: "dec_a", ok: true, outcome: "sent" },
@@ -457,7 +509,12 @@ test("send-clones: what goes is a private copy, checked: the file changing mid-s
   );
   const go = () => {
     writeFileSync(path, "lunch menu");
-    return sendDraft(stored, "dec_000000000040", { since: SINCE }, [net]);
+    return sendDraft(
+      stored,
+      "dec_000000000040",
+      { isChatChecked: true, since: SINCE },
+      [net]
+    );
   };
   await go();
   expect(sendFolders()).toEqual([]);
@@ -470,7 +527,7 @@ test("send-clones: what goes is a private copy, checked: the file changing mid-s
     sendDraft(
       stored,
       "dec_000000000041",
-      { since: cursorAt("2020-01-01T00:00:00.000Z") },
+      { isChatChecked: true, since: cursorAt("2020-01-01T00:00:00.000Z") },
       [net]
     )
   ).rejects.toThrow("not sent");
@@ -489,9 +546,12 @@ test("a file that can't be read is never called gone, and he may try again", asy
     [net]
   );
   chmodSync(path, 0o000);
-  const e = await sendDraft(stored, "dec_000000000042", { since: SINCE }, [
-    net,
-  ]).catch((error: unknown) => error);
+  const e = await sendDraft(
+    stored,
+    "dec_000000000042",
+    { isChatChecked: true, since: SINCE },
+    [net]
+  ).catch((error: unknown) => error);
   expect(e).toMatchObject({
     canRetry: undefined,
     message: "not sent: the file couldn't be read (EACCES)",
