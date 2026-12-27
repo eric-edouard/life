@@ -16,7 +16,12 @@ import { RunningMatter } from "../../memory/needs-owner/matter-list";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import type { RunEnd } from "../contracts/contract";
 import type { TestAgentService } from "../test-support/test-agent-service";
-import { advance, flush, setup } from "../test-support/test-agent-service";
+import {
+  advance,
+  flush,
+  seeding,
+  setup,
+} from "../test-support/test-agent-service";
 import { askLife } from "./main-session";
 import {
   digestLineOf,
@@ -204,6 +209,59 @@ it("a restart tells the same session only what changed, and keeps none of the wo
   // A compaction holds across a restart too.
   await told("s2", rows, { isCompacted: true, page });
   expect(existsSync(AGENT_SERVICE_MAIN_TOLD)).toBe(false);
+});
+
+it("tells his reminders and open questions once, then what changed and what is gone, and all again after a compaction", async () => {
+  const { db } = t.agentService;
+  const ask = (words: string, answer: string, key: string | null = null) =>
+    seeding(db).run(
+      "insert into thread_entry (asked_at, words, answer, ask_key) values ('2026-12-24T08:00:00.000Z', ?, ?, ?)",
+      [words, answer, key]
+    );
+  ask(
+    "Plan Saturday",
+    'Train or car?\n\n```life:question\n{"answers":["Train","Car"]}\n```\n'
+  );
+  ask(
+    "Plan Sunday",
+    'Walk or swim?\n\n```life:question\n{"answers":["Walk","Swim"]}\n```\n'
+  );
+  const first = await told(null, []);
+  expect(first).toContain("Train or car?");
+  expect(first).toContain("Walk or swim?");
+  expect(await told("s1", [])).toBe("");
+  // He taps one: only that it is gone is told, the other never again.
+  ask("Train", "", "00000000-0000-4000-8000-000000000001");
+  const answered = await told("s1", []);
+  expect(answered).toContain('{"noLongerListed":["1"]}');
+  expect(answered).not.toContain("Walk or swim?");
+  expect(await told("s1", [], { isCompacted: true })).toBe("");
+  const whole = await told("s1", []);
+  expect(whole).toContain("Walk or swim?");
+  expect(whole).not.toContain("Train or car?");
+});
+
+it("a read never told waits like a first one, while one told before is not waited for", async () => {
+  await told(null, [row("a")]);
+  const kept = z
+    .record(z.string(), z.unknown())
+    .parse(JSON.parse(readFileSync(AGENT_SERVICE_MAIN_TOLD, "utf8")));
+  // The first digest went without the matters: their cold read came too late.
+  delete kept.lines;
+  kept.situation = { entries: [], next: 1, page: "x" };
+  writeFileSync(AGENT_SERVICE_MAIN_TOLD, JSON.stringify(kept));
+  const after = <T>(value: T) => Bun.sleep(500).then(() => value);
+  const { text } = await mainSessionDigest(
+    {
+      db: t.agentService.db,
+      latestMessages: () => Promise.resolve(EMPTY_LATEST),
+      ownerSituation: () => after({ built: "", text: "You are in Lyon." }),
+      runningMatters: () => after({ matters: [row("a")] }),
+    },
+    "s1"
+  );
+  expect(text).toContain('"id":"a"');
+  expect(text).not.toContain("Lyon");
 });
 
 it("tells his situation whole on a fresh session, after a compaction and when it changed", async () => {

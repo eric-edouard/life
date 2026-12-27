@@ -152,7 +152,8 @@ test("background evidence reaches ordinary asks, voice and steers as data only, 
     }
     expect(calls).toBe(1);
     setSystemTime(at + MIN);
-    expect(messageOf(db, ask).text).toBe(clean);
+    const withoutNow = (text: string) => text.replace(/^Now .*$/mu, "");
+    expect(withoutNow(messageOf(db, ask).text)).toBe(withoutNow(clean));
     now = at + MIN;
     observe(now);
     expect(mainSessionHealthAt(now)).toBeUndefined();

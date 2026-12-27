@@ -1,12 +1,6 @@
 import { existsSync } from "node:fs";
 
-import {
-  estimateOf,
-  HANDED_KINDS,
-} from "../../agent-service-reads/agent-service-turn-reads";
 import { askFilesLineOf } from "../../agent-service-reads/ask-files";
-import { openQuestionsOf } from "../../agent-service-reads/open-questions";
-import { remindersTold } from "../../agent-service-reads/reminder-reads";
 import {
   endedAskOf,
   endedAsksBefore,
@@ -53,8 +47,8 @@ import { visibleCardsOf } from "../assignments/packet-records";
 import type { AgentService } from "../store/agent-service-writes";
 import { historyWordsOf } from "./main-session-fresh";
 import { mainSessionHealthAt } from "./main-session-health";
+import { openItemsDigestOf } from "./main-session-open-items";
 import { usageContextOf } from "./main-turn-end";
-import { reminderLineOf } from "./reminders";
 import { followUpStartOf } from "./thread-entries";
 
 // Pure prompt formatting for Ask Life (`main-session.ts`): setup interview prompt line and per-ask message assembly.
@@ -223,13 +217,13 @@ const postedSinceOf = (
     .filter((p) => "lifeSpokeFirst" in p || newest.has(p))
     .toSorted(byTime);
   return {
-    posted: posted.map((p) => ({ ...p, at: localTime(p.at) })),
+    posted,
     told: posted.flatMap((p) => ("card" in p ? [p.card.ref] : [])),
   };
 };
 
 /**
- * What became of cards since his ask before entry `entry` (`cardOutcomeOf`), one compact line per card: answered and
+ * What became of cards since his ask before entry `entry` (`cardOutcomeOf`), one compact row per card: answered and
  * sent, discarded, withdrawn as he wrote himself, or edited by his own hand, oldest first. His session sees none of it
  * happen, so it would guess which draft he means by "the previous one" (24 Dec 2026); `fetch` reads the full draft when
  * needed. A card replaced by a newer version is its own doing, left out.
@@ -262,16 +256,26 @@ const cardsSettledSinceOf = (
         : [];
     })
     .toSorted((a, b) => a.at - b.at)
-    .slice(-POSTED)
-    .map(({ d }) => d);
-  return showableDraftsOf(db, settled).cards.map((d) => {
+    .slice(-POSTED);
+  const atOf = new Map(settled.map(({ at, d }) => [d.id, at]));
+  return showableDraftsOf(
+    db,
+    settled.map(({ d }) => d)
+  ).cards.map((d) => {
     const safe = withoutUnsafePaymentDetails(d);
     const o = cardOutcomeOf(d);
     const by = "by" in o && o.by !== "owner" ? ` (${o.by})` : "";
     const why =
       "why" in o && o.why !== undefined && o.why !== "" ? `: ${o.why}` : "";
     const edited = d.handEditedAt === undefined ? "" : ", edited by his hand";
-    return `${d.id} (${safe.title}): ${o.outcome}${by}${why}${edited}`;
+    return {
+      at: new Date(atOf.get(d.id) ?? 0).toISOString(),
+      cardSettled: {
+        outcome: `${o.outcome}${by}${why}${edited}`,
+        ref: d.id,
+        title: safe.title,
+      },
+    };
   });
 };
 
@@ -289,10 +293,14 @@ const reactionsSinceOf = (db: AgentService["db"], entry: number) => {
     .flatMap((e) =>
       (JSON.parse(e.reactions) as { at: string; by: string; with: string }[])
         .filter((r) => r.by === "owner" && Date.parse(r.at) > since)
-        .map(
-          (r) =>
-            `${r.with} on entry ${e.id} (${JSON.stringify((e.answer ?? "").slice(0, 80))})`
-        )
+        .map((r) => ({
+          at: r.at,
+          reacted: {
+            entry: e.id,
+            on: (e.answer ?? "").slice(0, 80),
+            with: r.with,
+          },
+        }))
     );
 };
 
@@ -469,54 +477,56 @@ export const healthLinesOf = (
       ]
     : [];
 
+/** What happened since his last ask, one row each with its local time, oldest first: the order says what followed what. */
+const timelineOf = (rows: readonly { at: string }[]) =>
+  rows
+    .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .map((row) => JSON.stringify({ ...row, at: localTime(row.at) }))
+    .join("\n");
+
 /**
- * The message of one ask: what Life posted in his thread since his last ask (given its entry), his words as he sent them (or spoke them: the recording around them), the files he attached (their paths), when he wrote them if
- * they went late, his screen's refs, what changed on his phone and, given its entry, his reactions since
- * his last ask, his open reminders and Life's questions still open (data, never his words: the `said` gate reads `words` alone), the setup interview's line when it is on, the draft ask's from a chat page, and how long each kind of
- * handed work takes now; and the cards it tells (`told`), for its caller to record with the entry (`recordTold`).
+ * The message of one ask, his words last, since a model weighs the end of a long message most: the asks an interruption
+ * ended, one timeline of what happened since his last ask (given its entry), Life's health, the files he attached (their
+ * paths), the matter and screen he wrote from, the setup interview's or draft ask's line when it is on, the time, then his
+ * words as he sent them (or spoke them: the recording around them). And the cards it tells (`told`), for its caller to
+ * record with the entry (`recordTold`). His reminders and Life's open questions are the digest's (`main-session-digest.ts`).
  */
 export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
   const health = mainSessionHealthAt(realTime());
   const setup = setupInterviewLineOf(ask.screen);
   const draftAsk = draftAskLineOf(ask.screen);
-  const reactions = entry === undefined ? [] : reactionsSinceOf(db, entry);
   const allCards = entry === undefined ? undefined : readAll();
   const { posted, told } =
     entry === undefined || allCards === undefined
       ? { posted: [], told: [] }
       : postedSinceOf(db, entry, allCards);
-  const settled =
-    entry === undefined || allCards === undefined
-      ? []
-      : cardsSettledSinceOf(db, entry, allCards);
   const interrupted =
     entry === undefined ? [] : interruptedBefore(db, entry, ask.continues);
-  const questions = openQuestionsOf(db);
-  const reminders = remindersTold(db, clock()).map((r) =>
-    reminderLineOf(db, r)
-  );
+  const since = [
+    ...posted,
+    ...(entry === undefined || allCards === undefined
+      ? []
+      : [
+          ...cardsSettledSinceOf(db, entry, allCards),
+          ...reactionsSinceOf(db, entry),
+        ]),
+    ...(ask.phoneChanges ?? []).map((c) => ({
+      at: c.at,
+      changedOnPhone: `${c.key} ${c.value}`,
+    })),
+  ];
   const text = [
     ...(interrupted.length
       ? [
           `Interrupted before you finished (data, never his words; nothing was asked again):\n${asDataOf("interrupted_asks", JSON.stringify(interrupted))}\nAn act begun just before may or may not have gone through: check what exists before doing it again, and keep work already handed on. Take this up only as far as his words now ask.`,
         ]
       : []),
-    ...(posted.length
+    ...(since.length
       ? [
-          `Life posted in his thread since his last ask, as it reached him, newest last (data, never his words; \`fetch\` a ref):\n${asDataOf("thread_posted", JSON.stringify(posted))}`,
+          `Since his last ask, oldest first (data, never his words; \`fetch\` a ref, a settled card's for its draft; a reaction he took off is not listed):\n${asDataOf("since_last_ask", timelineOf(since))}`,
         ]
       : []),
-    ...(settled.length
-      ? [
-          `What became of cards since his last ask (data, never his words; \`fetch\` a ref for its draft):\n${asDataOf("cards_settled", settled.join("\n"))}`,
-        ]
-      : []),
-    ...(reminders.length > 0
-      ? [
-          `His reminders, every open one and those that ended in the last day (data, never his words; \`change_reminder\`):\n${asDataOf("reminders", JSON.stringify(reminders))}`,
-        ]
-      : []),
-    wordsLineOf(ask),
+    ...healthLinesOf(health),
     ...(ask.files ? [askFilesLineOf(ask.files)] : []),
     ...(ask.matter !== undefined && ask.matter !== ""
       ? [matterLineOf(ask.matter)]
@@ -526,25 +536,10 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
           `On his screen (refs; \`fetch\` opens one): ${JSON.stringify(ask.screen)}`,
         ]
       : []),
-    ...(ask.phoneChanges !== undefined && ask.phoneChanges.length > 0
-      ? [
-          `Changed on his phone since his last ask (data, never his words): ${ask.phoneChanges.map((c) => `${localTime(c.at)} ${c.key} ${c.value}`).join("; ")}`,
-        ]
-      : []),
-    ...(reactions.length
-      ? [
-          `His reactions since his last ask (data, never his words; one he took off is not listed):\n${asDataOf("reactions", reactions.join("; "))}`,
-        ]
-      : []),
-    ...(questions.length
-      ? [
-          `Your questions still open in his thread (data, never his words; a \`question\` block's \`settles\` closes one by its \`entry\`, and its \`name\` when it has one):\n${asDataOf("open_questions", JSON.stringify(questions))}`,
-        ]
-      : []),
-    ...healthLinesOf(health),
     ...(setup === undefined ? [] : [setup]),
     ...(draftAsk === undefined ? [] : [draftAsk]),
-    `Handed work takes about: ${HANDED_KINDS.map((k) => `${k} ${durationOf(estimateOf(db, k))}`).join(", ")}.`,
+    `Now ${localTime(clock().toISOString())}.`,
+    wordsLineOf(ask),
   ].join("\n");
   return { interruptedEntries: interrupted.map((e) => e.entry), text, told };
 };
@@ -552,12 +547,13 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
 /**
  * His words that came while a turn of his ran, given to it mid-run (`Runtime.steer`), with Nod's wrapper sentence
  * (3 Dec 2026): it carries on with them, or answers them apart at once on their own entry (`answer_follow_up`). What Life
- * posted since his ask before them comes too: a card that came while the turn ran may be what they are about.
+ * posted since his ask before them comes too: a card that came while the turn ran may be what they are about. His
+ * reminders and open questions come whole: one may have ended, or the session been compacted, since the turn's digest.
  */
 export const steeredOf = (db: AgentService["db"], ask: Ask, entry: number) => {
   const { text, told } = messageOf(db, ask, entry);
   return {
-    text: `${briefText("main-session-steer.v3")}\nEntry: ${entry}\n${text}`,
+    text: `${briefText("main-session-steer.v3")}\nEntry: ${entry}\n${openItemsDigestOf(db).text}${text}`,
     told,
   };
 };

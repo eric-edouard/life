@@ -49,9 +49,9 @@ const reply = (text: string, more: Record<string, unknown> = {}) => ({
   ...more,
 });
 const LATE =
-  /^His words, through Ask Life \(written \d{4}-\d\d-\d\d \d\d:\d\d, sent \d{4}-\d\d-\d\d \d\d:\d\d\): "Is my pendant still recording\?"\n/;
+  /\nHis words, through Ask Life \(written \d{4}-\d\d-\d\d \d\d:\d\d, sent \d{4}-\d\d-\d\d \d\d:\d\d\): "Is my pendant still recording\?"$/;
 const CHANGED =
-  /\nChanged on his phone since his last ask \(data, never his words\): \d{4}-\d\d-\d\d \d\d:\d\d location approximate; \d{4}-\d\d-\d\d \d\d:\d\d opened diagnostics\n/;
+  /\{"at":"\d{4}-\d\d-\d\d \d\d:\d\d","changedOnPhone":"location approximate"\}\n\{"at":"\d{4}-\d\d-\d\d \d\d:\d\d","changedOnPhone":"opened diagnostics"\}\n/;
 
 describe("earlier owner words", () => {
   test("a failed ask can supply evidence again, never its title, a deleted ask or typed authority", async () => {
@@ -225,10 +225,10 @@ test("phone changes and a late send are written into the prompt as data; the `sa
     () => undefined
   );
   await flush();
-  expect(t.fake.said[2]?.message).toStartWith(
-    'His words, through Ask Life: "Thanks"\n'
+  expect(t.fake.said[2]?.message).toEndWith(
+    '\nHis words, through Ask Life: "Thanks"'
   );
-  expect(t.fake.said[2]?.message).not.toContain("Changed on his phone");
+  expect(t.fake.said[2]?.message).not.toContain("changedOnPhone");
   t.fake.hear(first.ref, { kind: "words", text: "Sure." });
   t.fake.exit(first.ref);
   expect(await now).toEqual(reply("Sure."));

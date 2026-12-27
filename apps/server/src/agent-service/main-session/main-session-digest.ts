@@ -24,6 +24,8 @@ import { mainSkillIndex } from "../../memory/reads/memory-holdings";
 import { localDate } from "../../memory/time/zone-store";
 import type { Run } from "../contracts/contract";
 import type { AgentService } from "../store/agent-service-writes";
+import { openItemsDigestOf } from "./main-session-open-items";
+import type { ToldLines } from "./main-session-open-items";
 import {
   toldPrintOf,
   situationDigestOf,
@@ -32,7 +34,8 @@ import {
 
 // What the main session is told ahead of his ask (his yes of 22 Dec 2026): his situation, so it answers knowing where he is,
 // what is coming and who is involved without looking it up, a line for each of the most pressing running matters, so it
-// chooses what to open or hand on, and the newest chat messages (redacted, clipped, filtered by his own choices). Whole on
+// chooses what to open or hand on, the newest chat messages (redacted, clipped, filtered by his own choices), his reminders
+// and Life's questions still open. Whole on
 // a fresh session and after a compaction, then only what changed (his situation: unchanged paragraphs by id; chats: those whose newest
 // message id changed). Data in the ask's message, never an instruction: its words can be other people's.
 
@@ -40,7 +43,7 @@ import {
 const TEXT_CHARS = 100;
 /** How many matters it names, in `read_matters`' own order: about 1.5k tokens. The rest is counted. */
 const NAMED = 20;
-/** How long an ask waits for a cold read (it can take seconds): barely when the session holds an earlier digest, longer when it holds none. */
+/** How long an ask waits for each cold read (it can take seconds): barely when the session was told its like before, longer when it never was. */
 const WAIT_MS = { known: 250, none: 1000 };
 
 type Reads = Pick<
@@ -108,11 +111,11 @@ export const digestLineOf = (m: RunningMatter): string =>
     ...lastOf(m),
   });
 
-/** Each matter told, by id: its line's fingerprint. */
-type Lines = ReadonlyMap<string, string>;
-
 /** What session is told now, and what it holds after: every line when it was told none (`before`), else the changed ones and the ids no longer running. Pure. */
-export const digestOf = (rows: readonly RunningMatter[], before?: Lines) => {
+export const digestOf = (
+  rows: readonly RunningMatter[],
+  before?: ToldLines
+) => {
   const named = rows
     .slice(0, NAMED)
     .map((m) => [m.id, digestLineOf(m)] as const);
@@ -125,7 +128,7 @@ export const digestOf = (rows: readonly RunningMatter[], before?: Lines) => {
     ),
     ...(left.length > 0 ? [JSON.stringify({ noLongerRunning: left })] : []),
   ];
-  const holds: Lines = new Map([
+  const holds: ToldLines = new Map([
     ...known.filter(([id]) => running.has(id)),
     ...named.map(([id, line]) => [id, toldPrintOf(line)] as const),
   ]);
@@ -176,10 +179,14 @@ export const latestMessagesTextOf = (
   return `${label}:\n${asDataOf("latest_messages", latest.chats.map(latestChatLineOf).join("\n"))}\n\n`;
 };
 
+/** Told lines' fingerprints by id, in a JSON file's shape. */
+const Prints = z.array(z.tuple([z.string(), z.string()]));
+
 /** What the main session was last told, by its ref. On disk, for a restart resumes the same session, which still holds it. */
 const Told = z.object({
   chats: z.record(z.string(), z.string()).optional(),
-  lines: z.array(z.tuple([z.string(), z.string()])).optional(),
+  lines: Prints.optional(),
+  open: z.object({ questions: Prints, reminders: Prints }).optional(),
   ref: z.string(),
   situation: ToldSituation.optional(),
 });
@@ -191,7 +198,14 @@ const toldTo = (session: string | null) => {
       JSON.parse(readFileSync(AGENT_SERVICE_MAIN_TOLD, "utf8"))
     );
     return told.ref === session
-      ? { ...told, lines: told.lines && new Map(told.lines) }
+      ? {
+          ...told,
+          lines: told.lines && new Map(told.lines),
+          open: told.open && {
+            questions: new Map(told.open.questions),
+            reminders: new Map(told.open.reminders),
+          },
+        }
       : undefined;
   } catch {
     return undefined;
@@ -235,14 +249,21 @@ export async function mainSessionDigest(
     isForgotten = true;
     forgetTold();
   };
-  const late = Bun.sleep(before ? WAIT_MS.known : WAIT_MS.none).then(
-    () => undefined
-  );
+  // By what each read told, not by whether any did: one left out of a whole digest is still the session's first.
+  const inTime = <T>(read: Promise<T>, isTold: boolean) =>
+    Promise.race([
+      read,
+      Bun.sleep(isTold ? WAIT_MS.known : WAIT_MS.none).then(() => undefined),
+    ]);
   const [rows, situation, latest] = await Promise.all([
-    Promise.race([readRows(agentService), late]),
-    Promise.race([readSituation(agentService), late]),
-    Promise.race([readLatestMessages(agentService, before?.chats), late]),
+    inTime(readRows(agentService), before?.lines !== undefined),
+    inTime(readSituation(agentService), before?.situation !== undefined),
+    inTime(
+      readLatestMessages(agentService, before?.chats),
+      before?.chats !== undefined
+    ),
   ]);
+  const open = openItemsDigestOf(db, before?.open);
   const page = situation && situationDigestOf(situation, before?.situation);
   const agentByMatter = rows
     ? new Map(
@@ -272,6 +293,7 @@ export async function mainSessionDigest(
         const told: z.infer<typeof Told> = {
           chats: latest?.seen ?? before?.chats,
           lines: lines && [...lines],
+          open: open.holds,
           ref: run.ref,
           situation: page ? page.holds : before?.situation,
         };
@@ -289,6 +311,6 @@ export async function mainSessionDigest(
       }
     },
     forget,
-    text: `${page?.text ?? ""}${digest?.text ?? ""}${latestText}${mainSkillIndex()}`,
+    text: `${page?.text ?? ""}${digest?.text ?? ""}${latestText}${open.text}${mainSkillIndex()}`,
   };
 }

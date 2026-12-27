@@ -1,4 +1,4 @@
-# What Ask Life is told with each ask [AMENDING]
+# What Ask Life is told with each ask [IMPLEMENTING]
 
 Created: 2026-12-27
 Updated: 2026-12-27
@@ -34,11 +34,14 @@ and the running matters 11 times.
    - Why they do not today, over the last 41 real rebuilds: 19 got no earlier wording, 14 of them because one fact shown
      before was read again and gone, which voids the whole page (`lastPartsOf`). With wording, most lines were still
      retyped with small changes.
-   - `wording` becomes numbered lines. A part is written afresh, or is `{"keep": 12, "cites": [...]}`; code puts the
-     earlier words in, then runs the same checks on it as on any part (`isHeldBy`: cites, quotes, numbers).
-   - A line is offered when its own cites are all still citable and it still passes those checks. The rest of the gate
-     stays: same local day, same prompt variant, no newer correction, and nothing after a deletion (`readSituation`
-     hides the whole page then).
+   - `wording` becomes numbered lines. A part is written afresh, or is `{"keep": 12}`; code puts that earlier part back
+     whole, its own cites included, then runs the same checks on it as on any part (`isHeldBy`). The writer never gives a
+     kept line new cites, so a wrong number brings back a line that was true today on evidence still shown, never words on
+     evidence that is not theirs.
+   - The gate on which wording is offered does not move (`lastPartsOf`: every ref shown before is still shown, the same
+     retention words, same local day, same prompt variant, no newer correction). Relaxing it line by line was rejected in
+     review: a loose fact cites the page and an episode's facts leave without it, so a line's cites cannot prove its
+     evidence is still there. A rebuild after a lost fact is still written from nothing.
    - The model still decides the contents from the evidence first, so a wrong line is corrected by writing it afresh.
    - Prompt version: `memory-owner-situation.v2`. The owner approved "the writer keeps unchanged bullets by id" on
      27 Dec 2026.
@@ -54,7 +57,8 @@ and the running matters 11 times.
    - The thread in front: `entry:<id>` and card refs in view, worked out when the owner asks, never while scrolling.
    - A page, sheet or the Messaging tab in front: that page's ref and title when it has one, and no thread rows.
    - Hands-free "Hey Life": captured when the wake is heard and kept with that ask, so moving on during verification or an
-     offline retry changes nothing. App not active, locked, or a page with no ref: no screen, as today.
+     retry changes nothing. When only the wake survives a relaunch, no screen, never the page in front by then. App not
+     active, locked, or a page with no ref: no screen, as today.
    Android gains `visible`.
 
 ## Not doing
@@ -75,8 +79,8 @@ and the running matters 11 times.
 
 - [ ] Server · A01: order, timeline, digest lines, waits. Tests: words are last on every ask kind; a second ask repeats
   nothing; a compaction brings all back; a steer shows a reminder dismissed during its turn.
-- [ ] Situation · A02: numbered wording, `keep`, the per-line gate. Tests: a kept line is stored word for word; an unknown
-  number, or one whose cites or figures no longer hold, is dropped; a lost fact voids only the lines that rest on it.
+- [ ] Situation · A02: numbered wording, `keep`. Tests: a kept line is stored word for word with its own cites; an unknown
+  number, or one whose cites or figures no longer hold, is dropped; new retention words offer nothing.
 - [ ] Screen · A03: named refs on the server; both phones. Tests: hidden and deleted cards stay out; a page over the
-  thread sends no rows; navigation during verification and an offline retry keep the captured screen; background sends none.
+  thread sends no rows; navigation during verification and a retry keep the captured screen; a relaunch and the background send none.
 - [ ] Live · A04: the same measure on the running host after landing.
