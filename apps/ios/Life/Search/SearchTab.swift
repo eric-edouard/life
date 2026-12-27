@@ -33,7 +33,7 @@ struct SearchTab: View {
                     opened: opened,
                     searched: life.searchRecents.searched,
                     note: { life.noteSearch($0, opening: $1) }, clearHistory: life.forgetSearchHistory,
-                    openTurn: { entry, at in Task { await life.openTurn(entry, askedAt: at) } },
+                    openTurn: { openTurn($0, askedAt: $1) },
                     pick: { life.search.query = $0 },
                     retry: { search(isRetry: true) }
                 )
@@ -68,7 +68,7 @@ struct SearchTab: View {
                     return
                 }
                 // Someone new since the last time is found too (an unchanged directory answers in one line).
-                Task { await life.refreshPeople() }
+                refreshPeople()
             }
             // A second tap on Search, already there.
             .onChange(of: door.searchFocusAsks) { isFocused = true }
@@ -122,6 +122,14 @@ struct SearchTab: View {
             .composerGlassRow(hasLeadingKey: true)
         }
         .composerBarInsets(sideBar: sideBar, isKeyboardUp: isFocused)
+    }
+
+    private func openTurn(_ entry: Int, askedAt at: Date?) {
+        Task { await life.openTurn(entry, askedAt: at) }
+    }
+
+    private func refreshPeople() {
+        Task { await life.refreshPeople() }
     }
 
     private func search(isRetry: Bool = false) {

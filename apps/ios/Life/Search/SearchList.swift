@@ -338,7 +338,7 @@ struct SearchList: View {
             HStack(spacing: Metrics.Spacing.m) {
                 Glyph(mark, size: Metrics.Search.lineGlyph).foregroundStyle(ink == Palette.fg ? Palette.muted : ink)
                     .frame(width: Self.mark)
-                Text(title).font(.titleLight).foregroundStyle(ink).lineLimit(1)
+                Text(title).font(.titleLight).foregroundStyle(ink).accessibleLineLimit()
                 Spacer(minLength: Metrics.Spacing.zero)
             }
             .frame(minHeight: Metrics.tapTarget)
@@ -375,7 +375,7 @@ struct SearchChips: View {
         return Button {
             keep(kind)
         } label: {
-            Text(title).font(.lineStrong).lineLimit(1)
+            Text(title).font(.lineStrong).accessibleLineLimit()
                 .foregroundStyle(isOn ? Palette.on : Palette.fg)
                 .padding(.horizontal, Metrics.Spacing.l)
                 .frame(minHeight: Metrics.Search.chip)
