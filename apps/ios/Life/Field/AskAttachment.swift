@@ -138,7 +138,11 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
         let frames = AVAssetImageGenerator(asset: AVURLAsset(url: video))
         frames.appliesPreferredTrackTransform = true
         frames.maximumSize = CGSize(width: Thumbnails.maxPixels, height: Thumbnails.maxPixels)
-        return (try? await frames.image(at: .zero)).map { UIImage(cgImage: $0.image) }
+        do {
+            return UIImage(cgImage: try await frames.image(at: .zero).image)
+        } catch {
+            return nil
+        }
     }
 
     /// The screen as he sees it now (the app's window; the keyboard is its own window and stays out), as a photo.
