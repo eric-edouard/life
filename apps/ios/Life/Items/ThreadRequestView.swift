@@ -64,7 +64,7 @@ struct ThreadRequestRowActivity {
             if let chatActivity {
                 chatActivity.isRedrafting
             } else if let card {
-                card.wroteSince != nil || card.change(sent: cards.sentChange(card.ref))?.state == .redoing
+                card.change(sent: cards.sentChange(card.ref))?.state == .redoing
             } else {
                 false
             }

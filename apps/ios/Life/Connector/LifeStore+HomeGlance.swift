@@ -157,7 +157,7 @@ extension LifeStore {
     private static func homeCard(_ request: RequestForOwner, for target: PairingTarget, now: Date) -> HomeGlance.Card {
         let look = AskLook(requestForOwner: request)
         // Words Life is changing are no draft to open yet.
-        let draft = request.isRedoing || request.wroteSince != nil ? nil : request.draft
+        let draft = request.isRedoing ? nil : request.draft
         let later = RequestThreadItem(requestForOwner: request).rowLongPressLaterEffect(isQueued: false, now: now)
         return HomeGlance.Card(
             ref: request.ref, title: look.title(fallback: request.title), face: homeFace(request, look: look),

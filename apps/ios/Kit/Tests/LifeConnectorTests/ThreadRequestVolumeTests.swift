@@ -577,25 +577,13 @@ private func volUTCCalendar() throws -> Calendar {
         !cards.canDismissIndependentAppearance(
             ask, isAnsweringDraft: duringSend.isAnswering, isRedrafting: duringSend.isRedrafting))
 
-    // 2. Failing with `wroteSince` moves the draft into `redrafting`; Stop (`isChangeStopped`) unblocks it.
+    // 2. A send someone's message stopped leaves nothing under way.
     var wroteFailure = ActionFailure(reason: "Nora wrote since", retry: .no, mayHaveHappened: false)
     wroteFailure.wrote = ActionFailure.Wrote(at: nil, by: "Nora", text: "Actually 8pm")
     releaseSend?.resume(returning: .answered(ref: "dec_chat", .failed(wroteFailure, steps: [])))
     _ = await sendTask.value
-
-    let whileRedrafting = sends.draftActivity(for: card)
-    #expect(!whileRedrafting.isAnswering)
-    #expect(whileRedrafting.isRedrafting)
-    #expect(
-        !cards.canDismissIndependentAppearance(
-            ask, isAnsweringDraft: whileRedrafting.isAnswering, isRedrafting: whileRedrafting.isRedrafting))
-
+    #expect(sends.draftActivity(for: card) == .init(isAnswering: false, isRedrafting: false, isRevising: false))
     sends.stopChange(of: card.ref, cardVersion: card.cardVersion)
-    let afterStop = sends.draftActivity(for: card)
-    #expect(!afterStop.isRedrafting)
-    #expect(
-        cards.canDismissIndependentAppearance(
-            ask, isAnsweringDraft: afterStop.isAnswering, isRedrafting: afterStop.isRedrafting))
 
     // 3. In-flight `reviseDraft` clears the prior stop and blocks via `isRevising` + `isAnswering` until settled.
     sendStarted = false

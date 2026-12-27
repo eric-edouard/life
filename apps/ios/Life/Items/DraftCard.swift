@@ -174,12 +174,12 @@ struct DraftCard: View {
     private var change: RequestForOwner.DraftChange? {
         card.change(sent: sends?.revising[card.ref] ?? cards.sentChange(card.ref))
     }
-    /// Life redrafts it (they wrote since), or redoes it on his words, until he stops that.
+    /// Life changes it on his words, until he stops that.
     private var isRedrafting: Bool {
         guard card.active == nil, stoppedVersion != card.cardVersion,
             sends?.isChangeStopped(of: card.ref, cardVersion: card.cardVersion) != true
         else { return false }
-        return card.isRedrafting || change?.state == .redoing || sends?.redrafting.contains(card.ref) == true
+        return change?.state == .redoing
     }
     /// What the agent rewriting it says it is doing (its matter's turn under way), once it says; until then that it is.
     private var step: String {
@@ -273,7 +273,7 @@ struct DraftCard: View {
             // The matter page draws no head: only Send says who it goes to.
             isMessageEdit: draft.replacesMessage != nil, namesRecipient: card.isGuessed || context == .matter,
             notice: taps.refusal(of: card.ref, cardVersion: card.cardVersion) ?? (isNotChanged ? "Not changed" : nil),
-            whyNotSend: whyNotSend(draft),
+            whyNotSend: whyNotSend(draft), blockedBy: blockedBy,
             whyNotOption: { option in
                 card.request?.unavailableProofReason(forOption: option.id, failedFileIDs: failedReviewFileIDs)
             },
@@ -287,11 +287,23 @@ struct DraftCard: View {
             canChange: !isAsking && !life.isOutOfReach && !action.isRunning
                 && sends?.answeringDrafts.contains(card.ref) != true
                 && cards.captureDraftEditSubmission(in: field)?.needsTranslation != true,
-            stop: { stop() }, dismiss: { dismissSuggestions() }, somethingElse: { beginOwnWords() },
+            updateDraft: { updateDraft() }, stop: { stop() }, dismiss: { dismissSuggestions() },
+            somethingElse: { beginOwnWords() },
             check: opensNetworkApp,
             // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page. One on
             // its way holds Send everywhere: what goes is what Life has.
             isEditing: inField != nil || isSavingEdit)
+    }
+
+    /// Who wrote before his Send could go, where he can't see the chat: he sends anyway, or Life updates the draft. Send
+    /// waits for the card that says so (its `blockedBy`), which is the one that can go.
+    private var blockedBy: DraftAnswerBar.BlockedBy? {
+        guard context != .chat, card.active == nil else { return nil }
+        if let wrote = card.request?.blockedBy { return .init(by: wrote.by, text: wrote.text, canSend: true) }
+        guard tapped != nil, tapped == answers.send?.id, case .failed(let failure, _) = action,
+            failure.stopped == nil, let wrote = failure.wrote
+        else { return nil }
+        return .init(by: wrote.by ?? card.recipient.name, text: wrote.text ?? "", canSend: false)
     }
 
     private var isSavingEdit: Bool { cards.isSavingEdit(of: card.ref, cardVersion: card.cardVersion) }
@@ -326,6 +338,7 @@ struct DraftCard: View {
         if option.outgoing == true {
             var approval = request
             approval.approvedEdit = card.draft?.replacesMessage
+            approval.fromChat = context == .chat ? true : nil
             send(approval)
             return
         }
@@ -351,7 +364,7 @@ struct DraftCard: View {
             let shown = ChatSends.standIn(card.pageDraft, isOnChatPage: context == .chat)
             Task {
                 _ = await sends.answerDraft(
-                    .card(request), ref: card.ref, shown: shown, channel: channel, isHandEdited: card.isHandEdited)
+                    .card(request), ref: card.ref, shown: shown, channel: channel)
             }
         } else {
             answer(request.options.first ?? OwnerComposedMessage.send) {
@@ -376,7 +389,6 @@ struct DraftCard: View {
             reply.stop()
             return
         }
-        // They wrote since: only its page waits for a redraft. A change he asked for is Life's to stop.
         if change?.state == .redoing { Task { await life.stopDraftChange(card.ref) } }
         if let sends {
             sends.stopChange(of: card.ref, cardVersion: card.cardVersion)
@@ -424,6 +436,21 @@ struct DraftCard: View {
                 in: field)
         }
     }
+
+    /// Life takes the message that stopped his Send into account: one tap, no field.
+    private func updateDraft() {
+        guard let sends else { return beginChange() }
+        let (ref, version) = (card.ref, card.cardVersion)
+        taps.forget(ref)
+        Task {
+            _ = await sends.reviseDraft(ref, words: Self.updateWords, cardVersion: version)
+            // Said by the draft here, never over the field of a chat he hasn't opened.
+            guard let why = sends.refusal else { return }
+            sends.clearRefusal()
+            taps.refused(ref, cardVersion: version, why: why)
+        }
+    }
+    private static let updateWords = "Update it for their new message"
 
     /// What Life should change, in the same field. What he had changed himself is saved first: Life changes that.
     private func beginChange() {
@@ -534,13 +561,6 @@ extension DraftCard {
             case .writing: nil
             }
         }
-        var isRedrafting: Bool {
-            switch self {
-            case .request(let card): card.wroteSince != nil
-            case .page(let draft, _, _, _): draft.isRedrafting
-            case .writing: false
-            }
-        }
         var title: String {
             switch self {
             case .request(let card): card.head?.name ?? card.title
@@ -647,7 +667,7 @@ extension DraftCard {
                 LifeWire.ChatPage.DraftCard(
                     requestForOwner: card.ref, cardVersion: card.cardVersion, draft: card.draft,
                     options: card.options, matter: card.conversationMatter, title: card.title,
-                    handEditedAt: card.handEditedAt, wroteSince: card.wroteSince, askAgainAt: card.askAgainAt,
+                    handEditedAt: card.handEditedAt, askAgainAt: card.askAgainAt,
                     edits: card.edits ?? [], revision: card.revision,
                     isRevisable: card.draft != nil && !card.isLifesOwn,
                     isRecipientGuessed: card.isRecipientGuessed)

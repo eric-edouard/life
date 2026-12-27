@@ -102,7 +102,7 @@ public struct DismissedThreadAppearances: Codable, Equatable, Sendable {
         feed("context", card.context?.trimmingCharacters(in: .whitespacesAndNewlines))
         feed("deadline", card.deadline.map { String(Int64(($0.timeIntervalSince1970 * 1000).rounded())) })
         feed("onSilence", card.onSilence)
-        feed("wroteSince", card.wroteSince?.at)
+        feed("blockedBy", card.blockedBy?.at)
         feed("handEditedAt", card.handEditedAt)
 
         feedSaid("said", card.said)

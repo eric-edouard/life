@@ -610,12 +610,14 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public let bubblesByOwner: [Int]?
     /// The end of his Later on it ("Back at <time>"); nil when not put off.
     public let laterUntil: Date?
-    /// Someone wrote in the chat since the draft: Life is redrafting it, Send waits; nil otherwise.
-    public let wroteSince: WroteSince?
+    /// The newest message that stopped a send of its draft: this version's Send goes after it; nil when none did, or once
+    /// the words are his own.
+    public let blockedBy: BlockedBy?
 
-    /// Someone wrote in the draft's chat since it was drafted.
-    public struct WroteSince: Decodable, Sendable, Equatable {
+    public struct BlockedBy: Decodable, Sendable, Equatable {
         public let at: String
+        public let by: String
+        public let text: String
     }
 
     /// What changed on a replacing card (`CHANGES`, `memory/owner-requests/request-submission.ts`): `edit:tap` and `edit:words` mark a redraft,

@@ -252,12 +252,13 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     }
 
     /// Sends the card's draft, shown whole above it; never on a card that asks who its recipient is (`confirm`),
-    /// requires inspecting attached proof files, or while its draft is being redone.
+    /// requires inspecting attached proof files, while its draft is being redone, or once someone's message stopped a send (`blockedBy`,
+    /// shown in the app alone).
     private static func isSend(_ option: RequestForOwner.Option, of requestForOwner: RequestForOwner) -> Bool {
         option.outgoing == true && option.takes == nil && requestForOwner.draft != nil
             && requestForOwner.draft?.replacesMessage == nil
             && !requestForOwner.isRecipientGuessed
-            && !requestForOwner.isRedoing
+            && !requestForOwner.isRedoing && requestForOwner.blockedBy == nil
             && !requestForOwner.requiresProofReview(forOption: option.id)
     }
 

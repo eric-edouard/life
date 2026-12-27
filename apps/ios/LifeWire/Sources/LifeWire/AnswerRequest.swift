@@ -34,6 +34,8 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     public var ownerVerified: Bool?
     /// Voice keys from `clips[].voiceKey` (`<jobId> <speakerLabel>`) taken out as a different voice on a mixed voice card.
     public var excludeVoices: [String]?
+    /// His Send on a chat page's own draft (`DraftCard`): the chat is on screen, so Life doesn't check who wrote since.
+    public var fromChat: Bool?
 
     /// His hand edit (`answer_request_for_owner`'s `edit`): every bubble he changed, by its index (a one-text draft's is 0).
     public struct Edit: Codable, Sendable, Equatable {

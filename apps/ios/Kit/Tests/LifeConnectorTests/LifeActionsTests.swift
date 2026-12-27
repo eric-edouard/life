@@ -839,7 +839,7 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
 }
 
 /// Case `bubble-run-stop-retries-remainder`: a run stopped after bubble 1 of 3 with its remainder is 1 sent and the rest
-/// Not sent, and Try again answers the remainder alone; with no remainder it may have gone and nothing is offered again.
+/// Not sent, and Try again is offered (`ChatSendsTests`: on the remainder alone); with no remainder it may have gone and nothing is offered again.
 @Test func bubbleRunStopRetriesRemainder() async throws {
     let life = FakeLife()
     let text = try wireText("life/answer_request_for_owner_stopped.json")
@@ -855,11 +855,6 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     #expect(DraftDelivery(state) == .partlySent(sent: 1, of: 3))
     #expect(!DraftDelivery(state).isDrafted(bubble: 0) && DraftDelivery(state).isDrafted(bubble: 1))
     #expect(failure.canTryAgain)
-    #expect(
-        request.retried(after: state)
-            == AnswerRequest(ref: remainder, options: ["send"], cardVersion: failure.stopped?.remainderCardVersion))
-    // An answer on another card, or after any other failure, stays as it is.
-    #expect(request.retried(after: .failed(ActionFailure(reason: "x", retry: .allowed), steps: [])) == request)
 
     let unsure = text.replacingOccurrences(of: #""remainder": "\#(remainder)""#, with: #""remainder": null"#)
     #expect(unsure != text)
@@ -873,7 +868,6 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     }
     #expect(DraftDelivery(gone) == .mayHaveGone)
     #expect(!mayHave.canTryAgain)
-    #expect(request.retried(after: gone) == request)
 }
 
 /// A run's `confirmed` of a bubble before its last is never `sent`: only the last bubble's is. Its bubbles go solid one
