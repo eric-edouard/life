@@ -5,7 +5,8 @@ import SwiftUI
 
 /// The Pendant and Settings, on every tab (the owner, 23 Dec 2026): side by side, never merged, in the iPhone Duo's vertical
 /// rail wherever the system has one, pages included; on other poses at a tab's root alone, Settings at the top left and the
-/// Pendant at the top right. The system draws their glass and their gap.
+/// Pendant at the top right. No pendant paired: no Pendant button, pairing is in Settings (the owner, 27 Dec 2026).
+/// The system draws their glass and their gap.
 struct PhoneControls: ViewModifier {
     /// The page they are on: the zoom's source is unique to it, since every tab stays mounted.
     let scope: String
@@ -34,11 +35,9 @@ struct PhoneControls: ViewModifier {
         }
         .toolbar {
             if isShown {
-                if onboarding.pendantState != .absent {
+                if onboarding.pendantState == .paired {
                     ToolbarItem(placement: pendantPlacement) {
-                        measured(
-                            PendantButton(scope: scope, pendantState: onboarding.pendantState),
-                            PendantButton.zoomID(scope))
+                        measured(PendantButton(scope: scope), PendantButton.zoomID(scope))
                     }
                     .prefersVerticalRail()
                     if rail != nil || isDuoPortrait { ToolbarSpacer(.fixed, placement: pendantPlacement) }
@@ -72,13 +71,11 @@ struct PhoneControls: ViewModifier {
     }
 }
 
-/// Opens the Pendant's page when paired (status dot), or opens pairing when undecided ("Pair a pendant").
+/// Opens the paired Pendant's page; its dot says how it is doing.
 struct PendantButton: View {
     let scope: String
-    var pendantState: PendantState = .paired
     static func zoomID(_ scope: String) -> String { "toolbar.pendant.\(scope)" }
 
-    @Environment(\.systemRailEdge) private var rail
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(CaptureStore.self) private var capture
     @Environment(LifeThread.self) private var thread
@@ -87,34 +84,15 @@ struct PendantButton: View {
 
     var body: some View {
         Button {
-            if pendantState == .paired {
-                door.open(.pendant, zoom: .from(Self.zoomID(scope)))
-            } else {
-                door.open(.pendantPair, zoom: .from(Self.zoomID(scope)))
-            }
+            door.open(.pendant, zoom: .from(Self.zoomID(scope)))
         } label: {
-            if pendantState == .paired {
-                mark.frame(width: Metrics.Spacing.xl, height: Metrics.Spacing.xl).contentShape(.circle)
-            } else if rail != nil {
-                Circle()
-                    .strokeBorder(Palette.muted, style: StrokeStyle(lineWidth: 1.6, dash: [3, 2]))
-                    .frame(width: Metrics.dot, height: Metrics.dot)
-                    .frame(width: Metrics.Spacing.xl, height: Metrics.Spacing.xl)
-                    .contentShape(.circle)
-            } else {
-                Text("Pair a pendant")
-                    .font(.metaStrong)
-                    .foregroundStyle(Palette.fg)
-                    .padding(.horizontal, Metrics.Spacing.xs)
-                    .contentShape(.capsule)
-            }
+            mark.frame(width: Metrics.Spacing.xl, height: Metrics.Spacing.xl).contentShape(.circle)
         }
         .accessibilityLabel(accessibilityLabel)
     }
 
     private var accessibilityLabel: String {
-        guard pendantState == .paired else { return "Pair a pendant" }
-        return isListening
+        isListening
             ? "Pendant, listening to Hey Life"
             : capture.isRecording ? "Pendant, recording" : "Pendant, not recording"
     }
