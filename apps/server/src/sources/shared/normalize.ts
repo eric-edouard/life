@@ -102,6 +102,10 @@ export const idPartsOf = (source: string, id: string, atLastSlash = false) => {
 export const messageIdOfAppleMail = (id: string) =>
   id.startsWith("mail:") ? id.slice(5) : undefined;
 
+/** The Gmail API id of a `gmail:<id>` send id; none for any other id. */
+export const gmailIdOf = (id: string) =>
+  id.startsWith("gmail:") ? id.slice(6) : undefined;
+
 /**
  * The RFC Message-ID an id `read` gives names: Mail's `mail:<Message-ID>`, or a Gmail message's
  * `gmail:<thread>/<Message-ID>` (a thread's own id holds no `/`); none for another id.
