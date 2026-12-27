@@ -23,7 +23,7 @@ import XCTest
     }
 
     /// The field text starts on the same baseline even when the folded Duo puts tabs on a rail.
-    /// Chat has an extra sparkle key, so its editable text alone can be narrower.
+    /// Chat can omit + or add sparkle, so the editable horizontal range differs.
     func testRestingComposersLineUp() {
         launch("MSFocus")
         appears(field, "Life composer")
@@ -33,7 +33,6 @@ import XCTest
         tap(AID.chatRow)
         appears(message, "chat composer")
         comesToRest(message)
-        XCTAssertEqual(message.frame.minX, life.minX, accuracy: 2)
         XCTAssertEqual(message.frame.midY, life.midY, accuracy: 2)
         XCTAssertEqual(message.frame.height, life.height, accuracy: 2)
     }
