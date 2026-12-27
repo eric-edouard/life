@@ -48,6 +48,17 @@ export const deletedThreadEntriesOf = (
     )
     .all(JSON.stringify([...gone]));
 
+/** The standing thread entries of `ids`: his words, Life's answer and what each cites. */
+export const threadEntriesByIdOf = (db: Database, ids: readonly number[]) =>
+  db
+    .query<
+      { answer: string | null; id: number; refs: string; words: string | null },
+      [string]
+    >(
+      "select id, words, answer, refs from thread_entry where deleted_at is null and id in (select value from json_each(?))"
+    )
+    .all(JSON.stringify(ids));
+
 interface OwnerAskRow {
   askKey: string | null;
   id: number;

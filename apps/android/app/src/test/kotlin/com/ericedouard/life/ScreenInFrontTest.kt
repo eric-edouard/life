@@ -16,7 +16,9 @@ import org.junit.Test
 /** What a spoken ask names as on his screen: the thread's rows only with nothing over them, a page by its ref, else nothing. */
 class ScreenInFrontTest {
     private val pages = TabbedPages(nowMillis = { 0L })
-    private fun screen() = screenInFrontOf(pages.top, pages.isInFront) { listOf("entry:4", "dec_a") }
+    private val replacedBy = mutableMapOf<String, String>()
+    private fun screen() =
+        screenInFrontOf(pages.top, pages.isInFront, latestCard = { replacedBy[it] ?: it }) { listOf("entry:4", "dec_a") }
 
     @Test fun aPageOverTheThreadNamesItselfAndNoRow() {
         assertEquals(AskedFrom(tab = "thread", visible = listOf("entry:4", "dec_a")), screen())
@@ -26,6 +28,12 @@ class ScreenInFrontTest {
         assertEquals(AskedFrom(open = "matter_c"), screen())
         pages.closeAll(Tab.Messaging)
         assertNull("the chat list has no ref", screen())
+    }
+
+    @Test fun aReplacedCardNamesTheOneItsPageShowsNow() {
+        pages.open(CardPage("dec_b"))
+        replacedBy["dec_b"] = "dec_c"
+        assertEquals(AskedFrom(open = "dec_c", visible = listOf("dec_c")), screen())
     }
 
     @Test fun aLockedPhoneOrAnotherAppNamesNothing() {

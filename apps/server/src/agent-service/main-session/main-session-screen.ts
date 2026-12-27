@@ -1,3 +1,4 @@
+import { threadEntriesByIdOf } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { isGoneOf } from "../../host/life-thread/life-thread";
@@ -33,14 +34,7 @@ const turnsOf = (db: AgentService["db"], refs: readonly string[]) => {
     return [];
   }
   const gone = deletionsNow().refs;
-  return db
-    .query<
-      { answer: string | null; id: number; refs: string; words: string | null },
-      number[]
-    >(
-      `select id, words, answer, refs from thread_entry where deleted_at is null and id in (${ids.map(() => "?").join(", ")})`
-    )
-    .all(...ids)
+  return threadEntriesByIdOf(db, ids)
     .filter((e) => !isGoneOf(gone, e))
     .map(
       (e) =>
