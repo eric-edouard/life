@@ -21,6 +21,7 @@ import {
 } from "./situation-parts";
 import { readSituationNow } from "./situation-reads";
 import {
+  backingRefsOf,
   inNoEpisode,
   looseFactsOf,
   ownerWordOn,
@@ -179,6 +180,22 @@ test("each episode of the last ten days comes with its facts, an older one witho
   expect(episodes.map((m) => m.facts)).toEqual([
     undefined,
     [{ at: fact.at, by: "Ana", text: "Paid." }],
+  ]);
+});
+
+test("a fact backs a kept line only while the call is shown it: a newer episode moves an older one past the window", () => {
+  const old = ep(1, "2026-11-01", "person:ana");
+  const facts = new Map([
+    [
+      old.id,
+      [{ at: "2026-11-01 09:00", by: "Ana", id: "obs_1", text: "Paid." }],
+    ],
+  ]);
+  expect(backingRefsOf([old], facts)).toEqual([...old.units, "obs_1"]);
+  const newer = ep(2, "2026-11-20", "person:ana");
+  expect(backingRefsOf([old, newer], facts)).toEqual([
+    ...old.units,
+    ...newer.units,
   ]);
 });
 

@@ -133,6 +133,26 @@ const episodeInput = (
     : {}),
 });
 
+/** The facts a call over `episodes` is shown: those of the last `FACT_DAYS`, and of one left without its own words, which has only its facts to say, however old. */
+const shownFactsOf = (episodes: Episode[], facts: FactsByEpisode) => {
+  const withFacts = new Set(
+    [
+      ...endingAtNewest(episodes, (m) => daysOf(m)[1], FACT_DAYS),
+      ...episodes.filter(isWithoutWords),
+    ].map((m) => m.id)
+  );
+  return new Map([...facts].filter(([id]) => withFacts.has(id)));
+};
+
+/** What backs `episodes` as a call is shown them: their units, and only the facts it sees, or a line kept from the last version could outlive its fact. */
+export const backingRefsOf = (episodes: Episode[], facts: FactsByEpisode) => {
+  const shown = shownFactsOf(episodes, facts);
+  return episodes.flatMap((m) => [
+    ...m.units,
+    ...(shown.get(m.id) ?? []).map((f) => f.id),
+  ]);
+};
+
 /**
  * What a situation's digest holds: its episodes with their facts, the page's digest and, while the `personas` add-on is
  * on, the persona's readings (their text, not their backing, which moves with the clock); never the clock itself.
@@ -144,14 +164,7 @@ export const situationInputOf = (
   persona: PersonaReading[] = [],
   facts: FactsByEpisode = new Map()
 ) => {
-  // One left without its own words has only its facts to say, however old.
-  const withFacts = new Set(
-    [
-      ...endingAtNewest(episodes, (m) => daysOf(m)[1], FACT_DAYS),
-      ...episodes.filter(isWithoutWords),
-    ].map((m) => m.id)
-  );
-  const shown = new Map([...facts].filter(([id]) => withFacts.has(id)));
+  const shown = shownFactsOf(episodes, facts);
   return {
     episodes: episodes.map((m) => episodeInput(m, nameOf, shown)),
     page: digest("sha256", page, 16),
@@ -485,10 +498,7 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
         refuseIfDeletedSince(step.now);
         const rests = [
           ...citable,
-          ...t.episodes.flatMap((m) => [
-            ...m.units,
-            ...(facts.get(m.id) ?? []).map((f) => f.id),
-          ]),
+          ...backingRefsOf(t.episodes, facts),
           ...theirs.flatMap((f) => [f.unit, f.id]),
           ...(t.ref === OWNER ? [mayKeepRefOf(mayKeep)] : []),
         ];
@@ -529,11 +539,7 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
           built: step.now.toISOString(),
           inputs,
           madeBy: step.madeBy(prompt),
-          parts: situationPartsOf(
-            withKeptParts(reply, last),
-            citable,
-            input
-          ),
+          parts: situationPartsOf(withKeptParts(reply, last), citable, input),
           schemaVersion: 2,
           shown: rests,
           subject: t.ref,

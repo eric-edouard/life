@@ -7891,7 +7891,7 @@
           },
           {
             "path": "parts.*.keep",
-            "excludes": "2"
+            "excludes": "[02-9]|11|1,"
           },
           {
             "path": "parts.*.markdown",
@@ -7943,7 +7943,7 @@
           },
           {
             "path": "parts.*.keep",
-            "excludes": "1"
+            "excludes": "[0-9]"
           },
           {
             "path": "parts.*.markdown",
