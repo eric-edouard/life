@@ -72,7 +72,7 @@ import XCTest
         }
         var poses: [(String, CGFloat, UIDeviceOrientation)] = [("folded", 0, .portrait)]
         if Self.deviceHinge() != nil {
-            poses += [("open portrait", .pi, .portrait), ("open landscape", .pi, .landscapeLeft)]
+            poses += [("open sideways", .pi, .portrait), ("open upright", .pi, .landscapeLeft)]
         }
         for (pose, angle, orientation) in poses {
             Self.setHingeAngle(angle)
