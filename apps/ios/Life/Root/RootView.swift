@@ -300,13 +300,13 @@ struct RootView: View {
         .environment(\.draftFileOpening, links.draftFiles { draftFileOpening })
         .environment(\.pageZoom, pageZoom)
         .outsideThreadDoor(door)
+        // Around the door, so its sheets and covers read it too: their Close is the system's on that rail.
+        .environment(\.hasTrailingSideBar, sideBar == .trailing)
         .catalystModalEnvironment(
             designCatalog: designs.value ?? .builtIn,
             draftFileOpening: links.draftFiles { draftFileOpening },
             pageZoom: pageZoom
         )
-        // Around the door, so its sheets and covers read it too: their Close is the system's on that rail.
-        .environment(\.hasTrailingSideBar, sideBar == .trailing)
         .modifier(
             ThreadObserver(
                 thread: thread, life: life, attachments: $attachments,
