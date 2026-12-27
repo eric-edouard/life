@@ -51,16 +51,25 @@ import MacRecovery
             rest: { do { try await Task.sleep(for: OneLife.pause) } catch { HelperRead.log(error) } })
         // Never broadcast URLs. Deliver once to the running copy after it acknowledges the lock.
         let urls = links().filter { ["life", "life-setup"].contains($0.scheme?.lowercased() ?? "") }
-        if lock == nil, !urls.isEmpty, let app = holder?.bundleURL,
-            app.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL
-        {
-            do {
-                _ = try await NSWorkspace.shared.open(urls, withApplicationAt: app, configuration: .init())
-            } catch {
+        if lock == nil, !urls.isEmpty {
+            await forward(urls, to: holder?.bundleURL, from: Bundle.main.bundleURL) { app, links in
+                _ = try await NSWorkspace.shared.open(links, withApplicationAt: app, configuration: .init())
+            } foreground: {
                 ask(showsLife: true)
             }
         }
         return lock != nil
+    }
+
+    static func forward(
+        _ urls: [URL], to holder: URL?, from source: URL,
+        deliver: @MainActor (URL, [URL]) async throws -> Void, foreground: () -> Void
+    ) async {
+        guard let holder, holder.standardizedFileURL == source.standardizedFileURL else {
+            foreground()
+            return
+        }
+        do { try await deliver(holder, urls) } catch { foreground() }
     }
 
     private static func ask(showsLife: Bool) {

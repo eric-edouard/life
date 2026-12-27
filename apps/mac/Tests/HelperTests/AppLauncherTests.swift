@@ -1,4 +1,6 @@
 import Foundation
+import LifeAppWire
+import MacRecovery
 import Testing
 @testable import LifeApp
 
@@ -13,22 +15,66 @@ struct AppLauncherTests {
             #expect(app == client)
             deliveries.append(links)
         }
-        #expect(await launcher.openOrFocusApp(role: .host, updatePhase: nil) == false)
+        #expect(await launcher.openOrFocusApp(role: .host, updates: nil) == false)
         try FileManager.default.createDirectory(at: client, withIntermediateDirectories: true)
         defer { do { try FileManager.default.removeItem(at: host) } catch { Issue.record(error) } }
         let life = try #require(URL(string: "life://thread"))
         let setup = try #require(URL(string: "life-setup://pair"))
-        #expect(await launcher.openOrFocusApp(links: [life, setup], role: .host, updatePhase: nil))
-        #expect(await launcher.openOrFocusApp(role: .helper, updatePhase: nil))
-        #expect(await launcher.openOrFocusApp(links: [life], role: .host, updatePhase: nil))
-        #expect(await launcher.openOrFocusApp(role: .parked, updatePhase: nil) == false)
-        #expect(await launcher.openOrFocusApp(role: .host, updatePhase: "failed") == false)
+        #expect(await launcher.openOrFocusApp(links: [life, setup], role: .host, updates: nil))
+        #expect(await launcher.openOrFocusApp(role: .helper, updates: nil))
+        #expect(await launcher.openOrFocusApp(links: [life], role: .host, updates: nil))
+        #expect(await launcher.openOrFocusApp(role: .parked, updates: nil) == false)
+        let live = UpdateSession(root: host)
+        live.status.phase = "failed"
+        #expect(await launcher.openOrFocusApp(role: .host, updates: live) == false)
         var older = AppLauncher(host: host, system: .init(majorVersion: 26, minorVersion: 4, patchVersion: 9))
         older.launch = launcher.launch
-        #expect(await older.openOrFocusApp(role: .host, updatePhase: nil) == false)
+        #expect(await older.openOrFocusApp(role: .host, updates: nil) == false)
         #expect(deliveries == [[life], [], [life]])
         launcher.launch = { _, _ in throw CocoaError(.fileReadCorruptFile) }
-        #expect(await launcher.openOrFocusApp(role: .host, updatePhase: nil) == false)
+        #expect(await launcher.openOrFocusApp(role: .host, updates: nil) == false)
+    }
+
+    @Test func coldLaunchReadsRecoveryBeforeHeartbeat() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString).resolvingSymlinksInPath()
+        try Files.prepare(root)
+        defer { Files.remove(root) }
+        var launcher = AppLauncher(host: root, system: .init(majorVersion: 27, minorVersion: 0, patchVersion: 0))
+        try FileManager.default.createDirectory(at: launcher.client, withIntermediateDirectories: true)
+        var launches = 0
+        launcher.launch = { _, _ in launches += 1 }
+        let tx = Transaction(
+            id: UUID(), old: "1.0", target: "2.0", shape: "", started: 100, phase: .failed, since: 200)
+        try Files.save(tx, root.appending(path: "transaction.json"))
+        Transaction.heal(root: root)
+        let session = UpdateSession(root: root)
+        session.status.current = tx.old
+        #expect(session.status.phase == "current")
+        #expect(await launcher.openOrFocusApp(role: .host, updates: session) == false)
+        #expect(launches == 0)
+        session.markFailureCleared(
+            attemptId: tx.id.uuidString.lowercased(), phase: tx.phase.rawValue, target: tx.target, reason: nil,
+            dataState: nil, at: tx.since)
+        #expect(await launcher.openOrFocusApp(role: .host, updates: session))
+        #expect(launches == 1)
+    }
+
+    @Test func secondLaunchForegroundsOtherCopyWithoutSharingLinks() async throws {
+        let source = URL(filePath: "/Applications/Life.app")
+        let other = URL(filePath: "/Other/Life.app")
+        let links = [try #require(URL(string: "life://thread")), try #require(URL(string: "life-setup://pair"))]
+        var deliveries: [[URL]] = []
+        var requests = 0
+        for holder in [other, source] {
+            await RunningLife.forward(links, to: holder, from: source) { app, urls in
+                #expect(app == source)
+                deliveries.append(urls)
+            } foreground: {
+                requests += 1
+            }
+        }
+        #expect(requests == 1)
+        #expect(deliveries == [links])
     }
 
     @Test func helperDoesNotStartHost() {

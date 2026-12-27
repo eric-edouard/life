@@ -118,6 +118,23 @@ import Sparkle
 
     var lastFailureFile: URL { root.appending(path: "last-failure.json") }
 
+    /// Opening a window can precede Sparkle's first tick. Read the healed journal without consuming update requests.
+    func needsRecoveryWindow(role: MacRole) -> Bool {
+        if ["failed", "manual", "rolledBack"].contains(status.phase) { return true }
+        guard role == .host, canPublish else { return false }
+        let failure = Files.read(LastFailure.self, lastFailureFile)
+        let outstanding = failure != nil && failure?.cleared != true
+        guard let tx = Files.read(Transaction.self, root.appending(path: "transaction.json")),
+            tx.phase.terminal, [tx.old, tx.target].contains(status.current)
+        else { return outstanding }
+        if let failure, failure.at > tx.since, failure.attemptId != tx.id.uuidString.lowercased() {
+            return outstanding
+        }
+        if tx.phase == .updated { return false }
+        if tx.phase == .failed, Self.isUserCancelled(tx, root: root) { return outstanding }
+        return !isClearedFailureAttempt(tx.id.uuidString.lowercased())
+    }
+
     func isClearedFailureAttempt(_ attemptId: String) -> Bool {
         guard let existing = Files.read(LastFailure.self, lastFailureFile) else { return false }
         return existing.attemptId == attemptId && existing.cleared == true

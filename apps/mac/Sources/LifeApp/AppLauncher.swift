@@ -42,9 +42,9 @@ struct AppLauncher {
 
     static func appLinks(_ urls: [URL]) -> [URL] { urls.filter { $0.scheme?.lowercased() == "life" } }
 
-    func openOrFocusApp(links: [URL] = [], role: MacRole, updatePhase: String?) async -> Bool {
-        guard supported, role != .parked, updatePhase != "manual", updatePhase != "failed",
-            updatePhase != "rolledBack", FileManager.default.fileExists(atPath: client.path)
+    func openOrFocusApp(links: [URL] = [], role: MacRole, updates: UpdateSession?) async -> Bool {
+        guard supported, role != .parked, FileManager.default.fileExists(atPath: client.path),
+            updates?.needsRecoveryWindow(role: role) != true
         else { return false }
         do {
             try await launch(client, Self.appLinks(links))

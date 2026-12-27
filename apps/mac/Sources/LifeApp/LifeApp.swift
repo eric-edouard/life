@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let supervisor: Supervisor
     let updates = MacUpdates.release()
     private let launcher = AppLauncher()
+    private var healing: Task<Void, Never>?
     private var role: MacRole { MacRole.at(Helper.support) }
     /// The window opened before the helper said whether setup is finished: the first answer corrects it.
     private var isGuessing = false
@@ -101,6 +102,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UsageReporter.shared.configure { args in _ = await Helper.run(args) }
         if NSApp.isActive { UsageReporter.shared.beginSession(startKind: "cold") }
         // Apply launch settings after the first successful read, including a retry.
+        if Bundle.main.bundleURL.path == Files.app.path {
+            healing = Task { await Self.healUpdate() }
+        }
         updates?.supervisor = supervisor
         supervisor.onOpenAtLogin = { [weak self] on in self?.applyLoginSetting(on) }
         supervisor.onUnlockFromPhone = { [weak self] on in self?.applyUnlockDaemonSetting(on) }
@@ -137,13 +141,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
         ]
         Task {
-            if Bundle.main.bundleURL.path == Files.app.path { await Self.healUpdate() }
+            await healing?.value
             await supervisor.start()
         }
     }
 
     private func openOrFocusApp(links: [URL] = []) async -> Bool {
-        await launcher.openOrFocusApp(links: links, role: role, updatePhase: updates?.session.status.phase)
+        await healing?.value
+        guard !quitting.isQuitting else { return true }
+        let session = updates?.session ?? UpdateSession()
+        return await launcher.openOrFocusApp(links: links, role: role, updates: session)
     }
 
     private func openClientOrWindow(links: [URL] = []) {
