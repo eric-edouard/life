@@ -18,7 +18,8 @@ const KEPT_AS_IS = new RegExp(
     /!?\[(?:[^[\]]|\[[^[\]]*\])*\](?:\([^)\n]*\)|\[[^\]\n]*\])?/u, // links and images
     /<[^<>\n]*>/u, // tags
     /(?<!\S)\S*(?::\/\/|@)\S*/u, // URLs and addresses
-    /"[^"\n]*"|“[^“”\n]*”|„[^„“”\n]*[“”]|«[^«»\n]*»|‘[^‘’\n]*’|(?<![\p{L}\p{N}])'[^'\n]*'(?![\p{L}\p{N}])/u, // someone's words, quoted in a line
+    /“[^“”]*”|„[^„“”]*[“”]|«[^«»]*»|‘(?:[^‘’]|(?<=\p{L})’(?=\p{L}))*’/u, // someone's words, over as many lines as they take
+    /"(?:[^"\n]|\n(?!\s*\n))*"|(?<![\p{L}\p{N}])'(?:[^'\n]|(?<=\p{L})'(?=\p{L})|\n(?!\s*\n))*'(?![\p{L}\p{N}])/u, // the same in straight quotes, within a paragraph
   ]
     .map((r) => r.source)
     .join("|"),
@@ -26,7 +27,7 @@ const KEPT_AS_IS = new RegExp(
 );
 /** A whole word that opens with a capital, as a name does: never a piece of a longer word, a handle or a domain. */
 const NAME_WORD =
-  /(?<![\p{L}\p{N}\p{M}./#@-])\p{Lu}[\p{L}\p{M}]*(?:-\p{L}[\p{L}\p{M}]*)*(?![\p{L}\p{N}\p{M}@]|[-./_]\p{L}|[-_]\p{N})/gu;
+  /(?<![\p{L}\p{N}\p{M}./#@-]|[\p{L}\p{N}]_{1,3})\p{Lu}[\p{L}\p{M}]*(?:-\p{L}[\p{L}\p{M}]*)*(?![\p{L}\p{N}\p{M}@]|[-./_]\p{L}|[-_]\p{N})/gu;
 /** What may stand between two words of one name. */
 const INSIDE_NAME = /^(?: |\u{A0}|\. )$/u;
 const NAME_WORDS_MAX = 4;

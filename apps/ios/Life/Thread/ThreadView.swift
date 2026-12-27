@@ -523,7 +523,8 @@ struct ThreadView: View {
         let rows = threadRows
         let dismissedIndependent = cards.dismissedIndependentRefs(among: rows)
         let timeline = thread.timeline(
-            calendar: calendar, hiding: hiddenIDs, requests: rows, dismissedIndependent: dismissedIndependent)
+            calendar: calendar, hiding: hiddenIDs, requests: rows, dismissedIndependent: dismissedIndependent,
+            replacedHere: cards.replacedHere(by: rows))
         let space = requestSpace
         let hasStandaloneRequests = timeline.lines.contains {
             if case .request = $0 { return true }

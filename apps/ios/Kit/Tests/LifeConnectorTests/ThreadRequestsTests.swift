@@ -1096,6 +1096,29 @@ private func openAsk(
     #expect(drawn("See [this](life:dec_1).") == ["ask dec_1", "ask dec_2"])
 }
 
+/// An answer lists a request replaced since: its replacement is drawn there only while the phone holds the older one.
+@MainActor @Test func aReplacementIsNeverHiddenByWhatThePhoneNoLongerHolds() throws {
+    let new = openAsk("dec_2", "agent question", waits: true).replacingOccurrences(
+        of: #""needs":[]"#, with: #""needs":[],"replaces":"dec_1""#)
+    let old =
+        #"{"kind":"ask","ref":"dec_1","at":"2026-12-23T08:00:00.000Z","state":"settled","isOpen":false,"#
+        + #""requestForOwner":{"title":"T","withdrawn":{"replacedBy":"dec_2"}}}"#
+    func drawn(_ items: String) throws -> [String] {
+        let cards = ThreadRequests(cache: nil)
+        cards.read.apply(.succeeded(try ThreadRead.parsed(#"{"items":[\#(items)]}"#), Date()))
+        let rows = cards.threadRows { _ in false }
+        let at = try #require(rows.first?.at)
+        var entry = ThreadEntry(id: UUID(), at: at - 5, words: "What needs me?", key: "", phase: .answered)
+        (entry.refs, entry.answer) = (["dec_1"], "One thing:\n```life:items\n[\"life:dec_1\"]\n```")
+        return ThreadTimeline(
+            entries: [entry], lateReplies: { _ in [] }, calendar: .current, requests: rows,
+            replacedHere: cards.replacedHere(by: rows)
+        ).lines.dropFirst().map(\.id)
+    }
+    #expect(try drawn(new) == ["ask dec_2"])
+    #expect(try drawn("\(old),\(new)") == [])
+}
+
 @Test func onlyAdjacentDraftCardsReplaceTheirOwnInlineLinks() throws {
     func draft(_ ref: String) throws -> RequestThreadItem {
         let json = openAsk(ref, "agent question", waits: true).replacingOccurrences(

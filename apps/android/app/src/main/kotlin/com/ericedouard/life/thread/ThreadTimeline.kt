@@ -105,12 +105,14 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
                 turns[index] = turns[index].copy(isAnsweredAbove = isAnsweredAbove, isUnderItsQuestions = isUnderItsQuestions)
             }
             val lines = (turns.map { it.entry.at to it as Line } + cards.filter { it.isRow }.map { (it.at ?: Instant.EPOCH) to Line.Card(it, null) as Line }).sortedBy { it.first }
-            // A request the answer above already lists in an `items` block stands there alone, as on iOS.
+            // A request the answer above already draws in an `items` block stands there alone, as on iOS. One replaced since
+            // is drawn as its replacement only while this phone holds it.
+            val held = cards.associateBy { it.ref }
             var listed = emptySet<String>()
             val shown = lines.filter { (_, line) ->
                 when (line) {
-                    is Line.Turn -> true.also { listed = line.listedRefs() }
-                    is Line.Card -> line.card.ref !in listed && line.card.card?.replaces !in listed
+                    is Line.Turn -> true.also { listed = line.listedRefs().map { RequestThreadItem.latestRef(it, held::get) }.toSet() }
+                    is Line.Card -> line.card.ref !in listed
                 }
             }
             var last: LocalDate? = null

@@ -826,11 +826,12 @@ public final class LifeThread {
     }
 
     /// Whether everything Life said since he last read is here: after days away the newest page alone leaves a gap
-    /// above it, which `loadEarlier` fills.
+    /// above it, which `loadEarlier` fills. Pages end by when he asked, and he reads by when Life answered: a day more
+    /// covers an ask still being answered when he last read.
     public var holdsAllUnread: Bool {
         guard let readThrough, let before = historyCursor?.before else { return true }
         let from = (try? Date.ISO8601FormatStyle.wire.parse(before)) ?? (try? Date.ISO8601FormatStyle().parse(before))
-        return from.map { $0 <= readThrough } ?? false
+        return from.map { $0 <= readThrough - 86_400 } ?? false
     }
 
     /// He has read Life's words up to `at`: never past words this phone has not even loaded.
@@ -977,6 +978,7 @@ public final class LifeThread {
     @ObservationIgnored private var entriesCache: [ThreadEntry]?
     @ObservationIgnored var timelineCache: (Calendar, Set<UUID>, [RequestThreadItem], ThreadTimeline)?
     @ObservationIgnored private var timelineCacheDismissed: Set<String> = []
+    @ObservationIgnored private var timelineCacheReplaced: Set<String> = []
     @ObservationIgnored private var lateCache: [Int: [ThreadEntry]]?
     @ObservationIgnored private var answerParts: [UUID: (String, [AnswerPart])] = [:]
     @ObservationIgnored private var historyFileIDs: Set<String>?
@@ -985,18 +987,18 @@ public final class LifeThread {
     private func invalidateTimeline() {
         threadRevision &+= 1
         (entriesCache, timelineCache, lateCache) = (nil, nil, nil)
-        timelineCacheDismissed = []
+        (timelineCacheDismissed, timelineCacheReplaced) = ([], [])
         shownFilesCache = nil
     }
 
     public func timeline(
         calendar: Calendar, hiding hiddenIDs: Set<UUID> = [], requests: [RequestThreadItem] = [],
-        dismissedIndependent: Set<String> = []
+        dismissedIndependent: Set<String> = [], replacedHere: Set<String> = []
     ) -> ThreadTimeline {
         _ = threadRevision
         if let (heldCalendar, heldHiddenIDs, heldRequests, timeline) = timelineCache,
             heldCalendar == calendar, heldHiddenIDs == hiddenIDs, heldRequests == requests,
-            timelineCacheDismissed == dismissedIndependent
+            timelineCacheDismissed == dismissedIndependent, timelineCacheReplaced == replacedHere
         {
             return timeline
         }
@@ -1004,9 +1006,9 @@ public final class LifeThread {
         let timeline = ThreadTimeline(
             entries: visibleEntries, lateReplies: lateReplies(to:), calendar: calendar,
             requests: requests, pendingSpokenWakeID: heyLifeBubble?.id,
-            dismissedIndependent: dismissedIndependent)
+            dismissedIndependent: dismissedIndependent, replacedHere: replacedHere)
         timelineCache = (calendar, hiddenIDs, requests, timeline)
-        timelineCacheDismissed = dismissedIndependent
+        (timelineCacheDismissed, timelineCacheReplaced) = (dismissedIndependent, replacedHere)
         return timeline
     }
 

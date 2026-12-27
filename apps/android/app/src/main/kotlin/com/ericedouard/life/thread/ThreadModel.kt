@@ -17,6 +17,7 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.heylife.HeyLifeCueRouter
 import com.ericedouard.life.thread.ThreadEntry.Phase
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -170,11 +171,12 @@ class ThreadModel(
     val readThrough: Instant? get() = phone?.readThrough
 
     /** Whether everything Life said since he last read is here: after days away the newest page alone leaves a gap above it,
-     * which `loadEarlier` fills. */
+     * which `loadEarlier` fills. Pages end by when he asked, and he reads by when Life answered: a day more covers an ask
+     * still being answered when he last read. */
     val holdsAllUnread: Boolean get() {
         val read = readThrough ?: return true
         val before = cursor?.before ?: return true
-        return runCatching { Instant.parse(before) }.getOrNull()?.let { it <= read } ?: false
+        return runCatching { Instant.parse(before) }.getOrNull()?.let { it <= read.minus(Duration.ofDays(1)) } ?: false
     }
 
     /** Where the pages read so far end: a new one is a page more. */

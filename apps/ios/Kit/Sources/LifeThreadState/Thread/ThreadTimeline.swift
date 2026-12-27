@@ -98,7 +98,7 @@ public struct ThreadTimeline {
     public init(
         entries: [ThreadEntry], lateReplies: (Int) -> [ThreadEntry], calendar: Calendar,
         requests: [RequestThreadItem] = [], pendingSpokenWakeID: UUID? = nil,
-        dismissedIndependent: Set<String> = []
+        dismissedIndependent: Set<String> = [], replacedHere: Set<String> = []
     ) {
         let late = entries.flatMap { origin in
             (origin.entry.map(lateReplies) ?? []).map { Turn(entry: $0, origin: origin) }
@@ -183,7 +183,8 @@ public struct ThreadTimeline {
                         // If the reply already renders this request inside an `items` block, skip the duplicate row.
                         let isListed = AnswerPart.parts(of: reply.answer ?? "").contains { part in
                             guard case .block(.items(let listed)) = part else { return false }
-                            return listed.contains(ask.ref) || replaces.map(listed.contains) == true
+                            return listed.contains(ask.ref)
+                                || replaces.map { listed.contains($0) && replacedHere.contains($0) } == true
                         }
                         if isListed {
                             asks.removeFirst()

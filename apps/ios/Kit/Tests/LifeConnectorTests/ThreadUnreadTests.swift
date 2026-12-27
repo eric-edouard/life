@@ -91,7 +91,7 @@ private func timeline(_ entries: [ThreadEntry], _ requests: [RequestThreadItem] 
     life.conversationPage = { before, _, _ in
         let isSecond = before == (noon - 3 * 86_400).formatted(.wire)
         return try await VersionedReadResponse.decoded(
-            isSecond ? page(2, daysAgo: 5, earlier: 6) : page(1, daysAgo: 8, earlier: 9), parse: ThreadRead.parsed)
+            isSecond ? page(2, daysAgo: 5, earlier: 7.5) : page(1, daysAgo: 8, earlier: 9), parse: ThreadRead.parsed)
     }
     let thread = LifeThread(api: life)
     thread.hasRead(through: noon - 7 * 86_400)

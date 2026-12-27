@@ -50,7 +50,7 @@ test("a name that isn't surely one person he knows stays plain", () => {
     "Acme sent the invoice.", // an organization
     "Jean, your day is clear.", // himself
     "Zoé Laurent joined.", // another Zoé
-    "Zoé2, Zoé-2, Zoé_old and Zoé.com", // a piece of something longer
+    "Zoé2, Zoé-2, Zoé_old, old_Zoé, my__Zoé and Zoé.com", // a piece of something longer
     "the zoé file, zoe@example.com, https://example.com/Zoé",
   ]) {
     expect(linked(text)).toBe(text);
@@ -71,6 +71,10 @@ test("links, code and blocks stay as written", () => {
     'Her words: "Zoé is late."',
     "Ses mots : «\u{A0}Zoé arrive\u{A0}»",
     "“Zoé is late.” is all it says",
+    "“It starts here.\n\nZoé is late.”",
+    '"It starts here.\nZoé is late."',
+    "'It isn't here.\nZoé is late.'",
+    "‘It isn’t Zoé.’",
   ]) {
     expect(linked(text)).toBe(text);
   }
@@ -80,6 +84,7 @@ test("a possessive, an elision and a nested point still link", () => {
   expect(linked("It's Zoé's day, isn't it?")).toBe(
     "It's [Zoé](life:person:zoe)'s day, isn't it?"
   );
+  expect(linked("_Zoé_ at 5'")).toBe("_[Zoé](life:person:zoe)_ at 5'");
   expect(linked("- Today\n  - Zoé at six.")).toBe(
     "- Today\n  - [Zoé](life:person:zoe) at six."
   );
@@ -87,7 +92,7 @@ test("a possessive, an elision and a nested point still link", () => {
 
 test("a long answer with no spaces costs one pass", () => {
   const time = (n: number) => {
-    const text = `${"a".repeat(n)} ${"[".repeat(n)} ${"<".repeat(n)}`;
+    const text = `${"a".repeat(n)} ${"[".repeat(n)} ${"<".repeat(n)} ${" 'a".repeat(n)} ${" ‘a".repeat(n)} ${' "a'.repeat(n)} ${"“".repeat(n)} ${"_".repeat(n)}A`;
     const t0 = performance.now();
     linked(text);
     return performance.now() - t0;

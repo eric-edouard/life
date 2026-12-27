@@ -47,6 +47,10 @@ class ThreadUnreadTest {
         val cards = listOf("dec_1", "dec_2").map { RequestThreadItem(it, at(30), RequestThreadItem.State.NEEDS_YOU) }
         val listing = lines(said(0, "Two things:\n```life:items\n[\"life:dec_1\"]\n```"), cards = cards)
         assertEquals(listOf("row-0", "ask-dec_2"), listing.map { it.key })
+        val replaced = RequestThreadItem("dec_1", at(29), RequestThreadItem.State.SETTLED, closed = RequestThreadItem.Closed(withdrawn = RequestThreadItem.Closed.Withdrawn(replacedBy = "dec_2")))
+        val older = said(0, "One thing:\n```life:items\n[\"life:dec_1\"]\n```")
+        assertEquals(false, lines(older, cards = listOf(replaced, cards[1])).any { it.key == "ask-dec_2" })
+        assertEquals(true, lines(older, cards = listOf(cards[1])).any { it.key == "ask-dec_2" })
         val linking = lines(said(0, "See [this](life:dec_1)."), cards = cards)
         assertEquals(listOf("row-0", "ask-dec_1", "ask-dec_2"), linking.map { it.key })
     }
@@ -56,7 +60,7 @@ class ThreadUnreadTest {
         kit.page = { read ->
             when (read["before"]?.jsonPrimitive?.contentOrNull) {
                 null -> pageOf(asked(3, "Third", "c"), more = """"earlier":"${day(-3)}"""")
-                day(-3).toString() -> pageOf(asked(2, "Second", "b"), more = """"earlier":"${day(-6)}"""")
+                day(-3).toString() -> pageOf(asked(2, "Second", "b"), more = """"earlier":"${at(-7 * 24 * 60 - 60)}"""")
                 else -> pageOf(asked(1, "First", "a"), more = """"earlier":"${day(-9)}"""")
             }
         }
