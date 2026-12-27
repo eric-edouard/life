@@ -990,7 +990,8 @@ export async function runSatelliteLoop(
     activePairing !== undefined &&
     initialCfg?.remoteScreenEnabled === true &&
     initialCfg.remoteExcludedApps !== undefined;
-  let lastPhotosEnabled = initialCfg?.collectors.photos ?? false;
+  let lastPhotosActive =
+    initialCfg?.collectors.photos === true && initialCfg.paused !== true;
   let excludedApps: string[] =
     activePairing !== undefined ? (initialCfg?.remoteExcludedApps ?? []) : [];
   let backoffMs = FLUSH_BASE_MS;
@@ -1073,10 +1074,11 @@ export async function runSatelliteLoop(
             purgeScreenSpool(root);
           }
         }
-        if (nextPhotos && !lastPhotosEnabled) {
+        const nextPhotosActive = nextPhotos && !nextPaused;
+        if (nextPhotosActive && !lastPhotosActive) {
           nextPhotoAt = 0;
         }
-        lastPhotosEnabled = nextPhotos;
+        lastPhotosActive = nextPhotosActive;
       }
       return "ok" as const;
     }
@@ -1188,7 +1190,13 @@ export async function runSatelliteLoop(
           });
         });
       }
-      if (t >= nextPhotoAt && photoPassInFlight === undefined) {
+      const loopCfg = readSatelliteConfig(root);
+      if (
+        loopCfg?.collectors.photos === true &&
+        loopCfg.paused !== true &&
+        t >= nextPhotoAt &&
+        photoPassInFlight === undefined
+      ) {
         nextPhotoAt = t + PHOTOS_EVERY_MS;
         launchPhotoPass();
       }
