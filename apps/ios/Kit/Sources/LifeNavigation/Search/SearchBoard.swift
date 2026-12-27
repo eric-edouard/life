@@ -1,0 +1,181 @@
+import Foundation
+import LifeWire
+import Wire
+
+/// What Search finds, in the order its headings stand when they are found together.
+public enum SearchKind: String, CaseIterable, Codable, Sendable {
+    case people, matters, projects, settings, askedLife, screen, mail, notes, photos, saidAloud
+}
+
+/// One result: what its row says and the page it opens.
+public struct SearchFind: Identifiable, Equatable, Sendable {
+    public enum Opens: Codable, Hashable, Sendable {
+        case matter(String), person(String), project(String), setting(String)
+        /// Life's answer: its entry in the thread, or this phone's own id before Life numbered it.
+        case turn(entry: Int?, local: UUID?)
+        /// The evidence page, by its ref.
+        case evidence(String)
+    }
+
+    /// One result a thing: a mail thread, a note, a turn, whichever read or phone found it.
+    public let id: String
+    public let kind: SearchKind
+    public let title: String
+    public let detail: String
+    public let at: Date?
+    public let opens: Opens
+    /// Whose face a mail shows, when Life knows them, and the name when it doesn't.
+    public let personRef: String?
+    public let who: String?
+    /// A matter that is over.
+    public let isClosed: Bool
+
+    public init(
+        id: String, kind: SearchKind, title: String, detail: String = "", at: Date? = nil, opens: Opens,
+        personRef: String? = nil, who: String? = nil, isClosed: Bool = false
+    ) {
+        (self.id, self.kind, self.title, self.detail, self.at) = (id, kind, title, detail, at)
+        (self.opens, self.personRef, self.who, self.isClosed) = (opens, personRef, who, isClosed)
+    }
+
+    /// A hit of `search_phone`; nil: a kind this app doesn't know, or one with nothing to open.
+    public init?(_ hit: PhoneSearchHit, tokens: [String]) {
+        let kind: SearchKind
+        let opens: Opens
+        var id = hit.group ?? hit.id
+        switch hit.kind {
+        case .matter: (kind, opens) = (.matters, .matter(hit.id))
+        case .project: (kind, opens) = (.projects, .project(String(hit.id.trimmingPrefix("project:"))))
+        case .lifeTurn:
+            guard let turn = hit.turnId else { return nil }
+            (kind, opens, id) = (.askedLife, .turn(entry: turn, local: nil), Self.turnID(turn))
+        case .mail: (kind, opens) = (.mail, .evidence(hit.id))
+        case .note: (kind, opens) = (.notes, .evidence(hit.id))
+        case .photo: (kind, opens) = (.photos, .evidence(hit.id))
+        case .screen: (kind, opens) = (.screen, .evidence(hit.screenRef ?? hit.id))
+        case .transcript:
+            guard let conversation = hit.conversationId else { return nil }
+            (kind, opens) = (.saidAloud, .evidence(conversation))
+        case .unknown: return nil
+        }
+        self.init(
+            id: id, kind: kind, title: hit.title.replacing(" · Pendant", with: ""),
+            detail: GlobalSearch.excerpt(of: hit.snippet, tokens: tokens), at: Date(wire: hit.at), opens: opens,
+            personRef: hit.personRef, who: hit.who, isClosed: hit.isClosed ?? false)
+    }
+
+    public static func turnID(_ entry: Int) -> String { "turn \(entry)" }
+
+    /// Two stretches of one window within ten minutes are one look at it.
+    private static let sameLook: TimeInterval = 10 * 60
+
+    func isSame(as other: Self) -> Bool {
+        guard kind == other.kind else { return false }
+        if id == other.id { return true }
+        guard kind == .screen, title == other.title, let at, let other = other.at else { return false }
+        return abs(at.timeIntervalSince(other)) <= Self.sameLook
+    }
+}
+
+/// What Search shows for the words he typed, as each read answers. Nothing on screen ever moves for a late answer: a kind
+/// found late goes under those shown, a later read only adds to its kind, and a kind with another under it keeps the rows
+/// it draws. Only his typing lays the kinds out again.
+public struct SearchBoard: Equatable, Sendable {
+    /// Rows a kind draws under its heading.
+    public static let rowsShown = 3
+    public static let tiers: Set<PhoneSearchReply.Tier> = [.fast, .memory, .meaning, .deep]
+
+    public struct Section: Identifiable, Equatable, Sendable {
+        public let kind: SearchKind
+        public fileprivate(set) var finds: [SearchFind]
+        fileprivate var shown: Int
+
+        public var id: SearchKind { kind }
+        public var rows: ArraySlice<SearchFind> { finds.prefix(shown) }
+        public var hasMore: Bool { finds.count > shown }
+
+        fileprivate init(kind: SearchKind, finds: [SearchFind]) {
+            (self.kind, self.finds, shown) = (kind, finds, min(finds.count, SearchBoard.rowsShown))
+        }
+    }
+
+    public private(set) var words = ""
+    public private(set) var tokens: [String] = []
+    public private(set) var sections: [Section] = []
+    /// The reads still to answer, and those that gave none.
+    public private(set) var pending: Set<PhoneSearchReply.Tier> = []
+    public private(set) var failed: Set<PhoneSearchReply.Tier> = []
+    /// What Life says it could not look in.
+    public private(set) var notices: [String] = []
+    /// What this phone holds, kept back until the first read answers, so it lands in its place and moves nothing.
+    private var held: [SearchFind] = []
+
+    public init() {}
+
+    public var isSettled: Bool { pending.isEmpty }
+    /// The computer answered nothing at all: what shows is this phone's alone.
+    public var isPhoneOnly: Bool { failed == Self.tiers }
+    /// Everything was looked in.
+    public var isWhole: Bool { isSettled && failed.isEmpty && notices.isEmpty }
+    public var finds: [SearchFind] { sections.flatMap(\.finds) }
+
+    /// New words: what still matches stays up, laid out afresh, with what this phone holds (`local`, whole). People and a
+    /// kind already up show at once, the rest with the first answer.
+    public mutating func ask(_ words: String, local: [SearchFind], isOutOfReach: Bool) {
+        let tokens = GlobalSearch.tokens(of: words)
+        guard !tokens.isEmpty else {
+            self = Self()
+            self.words = words
+            return
+        }
+        let localKinds: Set<SearchKind> = [.people, .settings]
+        let kept = finds.filter {
+            !localKinds.contains($0.kind) && GlobalSearch.matches("\($0.title) \($0.detail)", tokens: tokens)
+        }
+        let up = Set(sections.map(\.kind)).union([.people])
+        (self.words, self.tokens, sections) = (words, tokens, [])
+        (pending, failed, notices) = isOutOfReach ? ([], Self.tiers, []) : (Self.tiers, [], [])
+        held = isOutOfReach ? [] : local.filter { !up.contains($0.kind) }
+        add(local.filter { isOutOfReach || up.contains($0.kind) } + (isOutOfReach ? [] : kept))
+    }
+
+    /// `tier` answered, late or again: its results join, and what this phone kept back with the first.
+    public mutating func receive(_ reply: PhoneSearchReply, for tier: PhoneSearchReply.Tier) {
+        guard pending.remove(tier) != nil || failed.remove(tier) != nil else { return }
+        notices += (reply.notices ?? []).filter { !notices.contains($0) }
+        add(reply.hits.compactMap { SearchFind($0, tokens: tokens) }, with: tier == .fast)
+    }
+
+    public mutating func fail(_ tier: PhoneSearchReply.Tier) {
+        guard pending.remove(tier) != nil else { return }
+        failed.insert(tier)
+        if tier == .fast { showHeld() }
+    }
+
+    /// What this phone kept back shows now: the first read is late.
+    public mutating func showHeld() { add([], with: true) }
+
+    private mutating func add(_ finds: [SearchFind], with isHeldToo: Bool) {
+        let all = isHeldToo ? held + finds : finds
+        if isHeldToo { held = [] }
+        add(all)
+    }
+
+    private mutating func add(_ found: [SearchFind]) {
+        for kind in SearchKind.allCases {
+            var new: [SearchFind] = []
+            let index = sections.firstIndex { $0.kind == kind }
+            let known = index.map { sections[$0].finds } ?? []
+            for find in found where find.kind == kind && !(known + new).contains(where: find.isSame) { new.append(find) }
+            guard !new.isEmpty else { continue }
+            if let index {
+                sections[index].finds += new
+                if index == sections.count - 1 {
+                    sections[index].shown = min(sections[index].finds.count, Self.rowsShown)
+                }
+            } else {
+                sections.append(Section(kind: kind, finds: new))
+            }
+        }
+    }
+}

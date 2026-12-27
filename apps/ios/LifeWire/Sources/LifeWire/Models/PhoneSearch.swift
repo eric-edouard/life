@@ -47,12 +47,14 @@ public struct PhoneSearchHit: Decodable, Equatable, Identifiable, Sendable {
     /// Who a mail is from, or to ("To Sam Ode"), and their ref when Life knows them.
     public var who: String?
     public var personRef: String?
+    /// What it is one of: a mail's thread, a note's versions. Two hits of one group are one result.
+    public var group: String?
 
     public init(
         id: String, kind: Kind, title: String, snippet: String, at: String,
         appName: String? = nil, screenRef: String? = nil,
         turnId: Int? = nil, conversationId: String? = nil, firstTurn: Int? = nil, lastTurn: Int? = nil,
-        isClosed: Bool? = nil, who: String? = nil, personRef: String? = nil
+        isClosed: Bool? = nil, who: String? = nil, personRef: String? = nil, group: String? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -68,6 +70,7 @@ public struct PhoneSearchHit: Decodable, Equatable, Identifiable, Sendable {
         self.isClosed = isClosed
         self.who = who
         self.personRef = personRef
+        self.group = group
     }
 }
 
