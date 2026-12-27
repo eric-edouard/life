@@ -23,6 +23,9 @@
         "meaning": "e2e/search_phone_meaning.json",
         "deep": "e2e/search_phone_deep.json"
       }
+    },
+    {
+      "up": []
     }
   ],
   "answers": [],

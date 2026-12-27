@@ -82,6 +82,19 @@ import XCTest
         vanishes(text("Opened last"), "his history, cleared")
     }
 
+    /// Away from his computer the tab still opens, and says that only this phone was searched.
+    internal func testOutOfReachThePhoneStillSearchesWhatItHolds() {
+        launch("SR1")
+        appears(field, "the thread")
+        step(1)
+        tap(AID.messagingTab)
+        appears(element(AID.noticeOutOfReach), "his computer, out of reach", within: 60)
+        openSearch(typing: "hugo")
+        appears(text("Hugo Marchetti"), "someone this phone knows")
+        appears(text("This is what your iPhone holds."), "that only the phone was searched")
+        shot("out of reach")
+    }
+
     internal func testNothingFoundIsSaidOnceAllAnsweredThenLifeIsAsked() {
         launch("SR2")
         openSearch(typing: "zebra")
