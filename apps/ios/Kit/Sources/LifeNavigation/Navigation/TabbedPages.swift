@@ -8,7 +8,7 @@ public protocol TabbedPage {
     /// The tab it always opens on (a chat page: Messaging); nil: a pushed page goes on the tab it is opened from, and a
     /// link or a push opens it on Life.
     var tab: AppTab? { get }
-    /// Pushed on its tab's path; else a modal over both tabs.
+    /// Pushed on its tab's path; else a modal over every tab.
     var isPushed: Bool { get }
     /// A page Life's field speaks to (a file's page only shows a file over the page below it).
     var isFieldPage: Bool { get }

@@ -2,7 +2,7 @@
 
 Reference: the folders of the iPhone app, and where to start.
 
-The app has two tabs, Life and Messaging, one field to ask with, and a pendant to look after. These folders draw it.
+The app has three tabs, Life, Messaging and Search, one field to ask with, and a pendant to look after. These folders draw it.
 The logic without a screen is next door, in `../Kit` and `../LifeWire`.
 
 | Folder            | What it holds                                                               |

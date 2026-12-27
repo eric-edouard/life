@@ -46,7 +46,6 @@ struct SearchList: View {
         .scrollDismissesKeyboard(.immediately)
         .overlay { middle }
         .motion(Motion.standard, value: life.search.arrivals)
-        .motion(Motion.standard, value: kept)
         .onChange(of: words) { kept = nil }
         .task(id: pictures(party)) { await parties.pictures.want(pictures(party)) }
     }
@@ -75,10 +74,14 @@ struct SearchList: View {
             heading("Opened last") { clearHistory }
             ForEach(opened) { item in
                 let source = zoomID(zoomScope, "last \(item.id)")
-                Button { open(item.opens, title: item.title, zoom: source) } label: {
+                Button {
+                    open(item.opens, title: item.title, zoom: source)
+                } label: {
                     HStack(spacing: Metrics.Spacing.m) {
-                        mark(of: item.kind, personRef: item.opens.personRef, who: item.title, party, size: Self.smallMark)
-                            .frame(width: Self.mark)
+                        mark(
+                            of: item.kind, personRef: item.opens.personRef, who: item.title, party, size: Self.smallMark
+                        )
+                        .frame(width: Self.mark)
                         Text(item.title).font(.titleLight).foregroundStyle(Palette.fg).lineLimit(1).layoutPriority(1)
                         Text(item.opens.personRef.flatMap { party[$0]?.line } ?? item.kind.one)
                             .font(.body15).foregroundStyle(Palette.muted).lineLimit(1)
@@ -117,7 +120,8 @@ struct SearchList: View {
                     }
                 }
                 ForEach(one == nil ? section.rows : section.finds[...]) { find in
-                    row(find, party).transition(Motion.fade)
+                    // What arrives fades in; what he put away goes at once, never ghosting over what takes its place.
+                    row(find, party).transition(.asymmetric(insertion: Motion.fade, removal: .identity))
                 }
             }
             foot
@@ -354,7 +358,9 @@ private struct SearchChips: View {
 
     private func chip(_ title: String, _ kind: SearchKind?) -> some View {
         let isOn = kind == kept
-        return Button { keep(kind) } label: {
+        return Button {
+            keep(kind)
+        } label: {
             Text(title).font(.lineStrong).lineLimit(1)
                 .foregroundStyle(isOn ? Palette.on : Palette.fg)
                 .padding(.horizontal, Metrics.Spacing.l)

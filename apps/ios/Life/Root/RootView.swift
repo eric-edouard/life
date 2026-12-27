@@ -11,11 +11,11 @@ import Sharing
 import SwiftUI
 import UIKit
 
-/// The whole app: once paired and past onboarding, two tabs (Life's bare tabs under the field, `CompactTabs`, unless
+/// The whole app: once paired and past onboarding, three tabs (Life's bare tabs under the field, `CompactTabs`, unless
 /// the system has a vertical bar on the right edge, the Duo open on its side or folded and held sideways: there the
 /// system's own tabs; never a sidebar, owner 18 Dec 2026): Life, a pure chat with a bottom input bar and a top-right
 /// Pendant dot, Asks, Matters, and Profiles pushed natively over it (`OutsideThread`); and
-/// Messaging, his chats (`MessagingTab`). Before that, onboarding alone, no tab bar.
+/// Messaging, his chats (`MessagingTab`); and Search, anything but his chats (`SearchTab`). Before that, onboarding alone, no tab bar.
 struct RootView: View {
     private struct UpdateWatch: Equatable {
         let pairing: PairedLife?

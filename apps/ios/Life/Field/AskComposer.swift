@@ -47,7 +47,7 @@ struct AskComposer<Plus: View>: View {
     /// A translated chat's switch, before the microphone; nil everywhere else.
     var translation: ComposerTranslation?
     var act = SendKey.Act.send
-    /// A tab's search: one line, whose Return searches instead of adding a line.
+    /// A tab's search: always one row, so the field stands still, and Return searches instead of adding a line.
     var isSearch = false
     /// Changes (e.g. a re-pair or draft edit closing) cancel any in-flight dictation and drop its captured caret.
     var resetKey = ""
@@ -431,6 +431,7 @@ struct AskComposer<Plus: View>: View {
 
     private var isStacked: Bool {
         if isPendantActive { return true }
+        if isSearch { return false }
         // While dictating with an empty draft, collapse to the sleek 1-row pill (waveform between × and keys)
         // even if the keyboard is open — matching ChatGPT's composer. With existing text, keep the text visible above.
         if isDictationShown && text.isEmpty { return false }

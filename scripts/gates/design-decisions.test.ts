@@ -231,7 +231,8 @@ const checks: Record<string, () => void> = {
   },
   "no-inbox": () => {
     const root = app("Root/RootView");
-    expect(root.match(/\bTab\(/g)).toHaveLength(2);
+    // Life, Messaging and Search.
+    expect(root.match(/\bTab\(/g)).toHaveLength(3);
     expect(
       phone("Kit/Sources/LifeNavigation/Navigation/AppTab.swift")
     ).not.toMatch(/inbox/i);
@@ -608,8 +609,17 @@ const checks: Record<string, () => void> = {
       "Messaging's chats are his real chats"
     );
   },
+  "search-third-tab": () => {
+    const search = app("Search/SearchTab");
+    expect(search).toContain("PageRouter(path: Bindable(door).searchPath)");
+    expect(search).toContain(".composerBarInsets(");
+    expect(search).toContain("CompactTabsSlot(layer: AppTab.search.rawValue)");
+    expect(search).toContain("onChange(of: door.searchFocusAsks)");
+    // Three rows a kind, and nothing said before every read has answered: Kit's, and tested there.
+    expect(app("Search/SearchList")).toContain("board.isSettled");
+  },
   "messaging-tab": () => {
-    // Two tabs once paired: Life's thread with its field and pendant, and Messaging's own stack.
+    // Life's thread with its field and pendant, and Messaging's own stack.
     const rootView = app("Root/RootView");
     expect(rootView).toContain("TabView(selection: tabSelection)");
     expect(rootView).toContain("door.selectOrReselect(tab)");
@@ -830,22 +840,13 @@ describe("composer", () => {
 
   // Regression for build 20261226.0209 scene-update watchdog (99E3AF35): UIKit layoutSubviews and nested
   // UIHostingController geometry updates must be idempotent so scene-update snapshots cannot loop layout.
-  test("root layoutSubviews and TabPager geometry updates stay idempotent", () => {
+  test("root layoutSubviews and geometry updates stay idempotent", () => {
     const blur = app("Root/EdgeBlur");
     expect(blur).toContain("if currentRadius != radius");
     expect(blur).toContain("if filters.count != 1");
     expect(blur).toContain("if subview.isHidden { subview.isHidden = false }");
     expect(app("Root/CompactTabsSlot")).toContain(
       "if shapeElement.frame != bounds"
-    );
-
-    const pager = app("Root/TabPager");
-    expect(pager).toContain("child.view.autoresizingMask = []");
-    expect(pager).toContain(
-      "if lifeController.view.transform != lifeTransform"
-    );
-    expect(pager).toContain(
-      "if messagingController.view.transform != messagingTransform"
     );
 
     const rootView = app("Root/RootView");

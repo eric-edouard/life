@@ -410,9 +410,10 @@ extension CatalogView {
                 }
             },
             Sample("CompactTabBar", route: ("messaging", 24)) {
-                // Life chosen with a few unread chats; Messaging chosen past 99.
+                // Life chosen with a few unread chats; Messaging chosen past 99; Search chosen.
                 CompactTabBar(selection: .constant(.life), unreadChats: 3)
                 CompactTabBar(selection: .constant(.messaging), unreadChats: 120)
+                CompactTabBar(selection: .constant(.search), unreadChats: 0)
             },
             Sample("CompactTabs", route: ("messaging", 25)) {
                 // The bar as the tab view draws it, on a door of its own so a tap never switches the app's tab.

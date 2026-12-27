@@ -174,7 +174,7 @@ doc named.
   of 22 Dec 2026) and Windows' setup page, on 127.0.0.1 behind the local key.
 - **He is the center, not one more person:** his page and situation are projections like anyone's; his goals live only
   in `truth/me.md`; no separate record about him.
-- **Nothing draws over the thread except `OutsideThread`'s cases, the tabs (`TabView`, the Life and Messaging tabs;
+- **Nothing draws over the thread except `OutsideThread`'s cases, the tabs (`TabView`, the Life, Messaging and Search tabs;
   Life's `CompactTabBar` in compact width) and the toasts (`ToastHost` alone draws them, the owner's rulings of
   17 Dec 2026); the check enforces it.** Each tab has its own path on the one door. `.claude/rules/surfaces.md`.
 - **Prompts name the owner (`{{owner}}`), never a pronoun.** Model calls go only through the provider he chose.

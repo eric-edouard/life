@@ -39,7 +39,7 @@ describe("drift-sweeper path matching", () => {
     expect(featureDirOf("apps/server/src/plugins/loader.ts")).toBe(
       "apps/server/src/plugins"
     );
-    expect(featureDirOf("apps/ios/Life/Search/SearchPage.swift")).toBe(
+    expect(featureDirOf("apps/ios/Life/Search/SearchTab.swift")).toBe(
       "apps/ios/Life/Search"
     );
     expect(
