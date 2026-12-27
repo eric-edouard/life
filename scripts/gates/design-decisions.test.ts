@@ -326,6 +326,7 @@ const checks: Record<string, () => void> = {
       "Thread/ThreadView",
       "DesignSystem/PageShell",
       "Messaging/ChatListScreen",
+      "Messaging/ChatPage",
     ]) {
       expect(app(screen)).toContain(
         ".scrollEdgeEffectStyle(.soft, for: .vertical)"
@@ -348,14 +349,8 @@ const checks: Record<string, () => void> = {
       );
       expect(app(screen)).not.toContain("PureBackdropBlur");
     }
-    // ChatPage keeps soft edge at the bottom and hides the top edge effect so interactive zoom-dismiss never flashes
-    // a top black gradient when cancelled (the owner, 25 Dec 2026).
-    expect(app("Messaging/ChatPage")).toContain(
-      ".scrollEdgeEffectStyle(.soft, for: .bottom)"
-    );
-    expect(app("Messaging/ChatPage")).toContain(
-      ".scrollEdgeEffectHidden(true, for: .top)"
-    );
+    // A chat's top is the system's own edge, as on Life, with nothing drawn (the owner, 27 Dec 2026).
+    expect(app("Messaging/ChatPage")).not.toContain("TopScrollBlurOverlay");
     for (const screen of [
       "Settings/SettingsScroll",
       "Settings/Areas/SettingsPageScaffold",

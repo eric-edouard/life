@@ -101,7 +101,6 @@ struct ChatPage: View {
         // Stacked, so only what is inside comes and goes: the page's own background and composer never fade with it.
         ZStack(alignment: .bottom) {
             content
-            TopScrollBlurOverlay()
             BottomTabBlurOverlay(layer: pageID?.uuidString ?? AppTab.messaging.rawValue)
         }
         .background(Palette.bg.ignoresSafeArea())
@@ -320,10 +319,7 @@ struct ChatPage: View {
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
         .defaultScrollAnchor(page.isAtNewest ? .bottom : .top, for: .sizeChanges)
-        // Keep soft edge at the bottom (composer/tabs), hide the top edge effect so interactive zoom-dismiss never
-        // flashes/glitches a top black gradient when cancelled (the owner, 25 Dec 2026).
-        .scrollEdgeEffectStyle(.soft, for: .bottom)
-        .scrollEdgeEffectHidden(true, for: .top)
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
         // Someone reacted to a message of his he is looking at.
         .haptic(.impact(weight: .light), trigger: page.reactionsInSight)
         // At the newest the foot sits right over the field. Above the newest, keyboard, media, and incoming layout

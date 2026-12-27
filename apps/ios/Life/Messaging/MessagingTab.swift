@@ -14,7 +14,6 @@ struct MessagingTab: View {
     var settingsCenterY: Binding<CGFloat?>? = nil
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.areCompactTabsShown) private var showsTabs
-    @Environment(\.phoneLayout) private var phoneLayout
     @Environment(\.systemRailEdge) private var sideBar
     @Environment(LifeStore.self) private var life
     @Environment(MessagingStore.self) private var messaging
@@ -28,6 +27,9 @@ struct MessagingTab: View {
         PageRouter(path: Bindable(door).messagingPath) {
             ZStack(alignment: .bottom) {
                 ChatListScreen(list: messaging.list, searchQuery: searchQuery, messageSearch: messageSearch)
+                    // Its top edge is all Life's (`EdgeBlur`).
+                    .scrollEdgeEffectHidden(true, for: .top)
+                TopScrollBlurOverlay(screen: .chatList)
                 BottomTabBlurOverlay(layer: AppTab.messaging.rawValue)
             }
             .toastsUnderHeader()
@@ -35,14 +37,7 @@ struct MessagingTab: View {
             // Always in place: the title and the pills rest at the same height on every visit. Omit the bar view
             // completely when no filter shows so a zero-height bar never cancels the native top `.soft` blur.
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
-                let lower = EdgeBlur.top(.chatList, phoneLayout).lower
-                if hasFilter {
-                    filterRow.appears(Motion.fade).padding(.bottom, lower)
-                } else if lower > 0 {
-                    ScrollEdgePocket(edge: .top)
-                        .frame(height: lower)
-                        .allowsHitTesting(false)
-                }
+                if hasFilter { filterRow.appears(Motion.fade) }
             }
             .navigationTitle(GlanceCopy.messaging)
             // Small and stationary in every state: never expands into a large title or minimizes on scroll.

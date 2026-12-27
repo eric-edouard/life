@@ -24,44 +24,36 @@ enum PhoneLayout {
 /// |---|---|---|---|---|
 /// | Status bar | top | on the rail | top | on the rail |
 /// | Tabs | bottom | on the rail | bottom | on the rail |
-/// | Life, top | blur and fade | blur and fade | blur and fade | blur and fade |
-/// | Chat list, top | blur and fade | blur and fade, lower | blur and fade | blur and fade |
-/// | Chat, top | blur only | blur only, one row | blur only, medium | blur only, one row |
+/// | Life and a chat, top | blur and fade | blur and fade | blur and fade | blur and fade |
+/// | Chat list, top | drawn blur and fade | drawn blur and fade | drawn blur and fade | drawn blur and fade |
 /// | All three, bottom | both | blur and fade | both | blur and fade |
 /// | Work pill on Life | above the edge | in the edge | in the edge | in the edge |
 ///
-/// The system's edge follows its bar, so it is shorter by itself where the status bar or the tabs are on the rail. A drawn
-/// height is given here for each pose.
+/// The system's edge follows its bar, so it is shorter by itself where the status bar or the tabs are on the rail. The
+/// chat list's drawn blur follows its bar too, down to the foot of the network filters.
 ///
 /// Every other screen has the system's blur and fade, whatever the layout. The computer's screen has a fade without
 /// blur (`ComputerScreenScrim`).
 enum EdgeBlur {
     enum Screen { case life, chatList, chat }
 
-    /// iOS's soft scroll edge: blurs, and fades to the page's color (black in dark mode). As tall as the bar over it,
-    /// plus `lower`.
-    case systemBlurAndFade(lower: CGFloat = 0)
-    /// Life's `ProgressiveBlur`: no fade, so black stays black and a blue bubble keeps its blue. Measured from the
-    /// screen's edge.
-    case drawnBlurOnly(height: CGFloat)
-    /// The drawn blur over the system's blur and fade.
+    /// iOS's soft scroll edge: blurs, and fades to the page's color (black in dark mode). As tall as the bar over it.
+    case systemBlurAndFade
+    /// Life's `ProgressiveBlur` over the system's, measured from the screen's edge. It only blurs, so a blue bubble keeps
+    /// its blue.
     case both(drawnHeight: CGFloat)
+    /// Life's alone, the system's hidden: blurs, and dims toward the page's color without ever reaching it, so what
+    /// passes stays visible.
+    case drawnBlurAndFade(height: CGFloat)
 
-    /// `headerFoot`: where a chat's header ends, from the top of the screen, the status bar included if one is there.
-    static func top(_ screen: Screen, _ layout: PhoneLayout, headerFoot: CGFloat = 0) -> EdgeBlur {
-        switch (screen, layout) {
-        case (.life, _), (.chatList, .phone), (.chatList, .openUpright), (.chatList, .openSideways):
-            .systemBlurAndFade()
-        case (.chatList, .foldedDuo):
-            .systemBlurAndFade(lower: Metrics.Spacing.s)
-        case (.chat, .phone):
-            .drawnBlurOnly(height: headerFoot + Metrics.tapTarget + Metrics.Spacing.xl)
-        // The rail holds the controls and the status bar: one row.
-        case (.chat, .foldedDuo), (.chat, .openSideways):
-            .drawnBlurOnly(height: Metrics.tapTarget + Metrics.Spacing.m)
-        // The header stands in the status bar's own row.
-        case (.chat, .openUpright):
-            .drawnBlurOnly(height: headerFoot + Metrics.Spacing.xl)
+    /// `barFoot`: where the screen's top bar ends, from the top of the screen, the status bar included if one is there.
+    static func top(_ screen: Screen, barFoot: CGFloat) -> EdgeBlur {
+        switch screen {
+        // A chat is Life's own, with nothing drawn (owner, 27 Dec 2026).
+        case .life, .chat: .systemBlurAndFade
+        // The system's edge has faded out by the filters, where rows ran sharp behind them, and is near black at the
+        // title. This one melts away just under the filters, with no line where it ends (owner, 27 Dec 2026).
+        case .chatList: .drawnBlurAndFade(height: barFoot + Metrics.Spacing.xl)
         }
     }
 
@@ -75,7 +67,7 @@ enum EdgeBlur {
                     + Metrics.CompactTab.edge + Metrics.Chat.rowFace + Metrics.Spacing.xl)
         // The tabs are on the rail.
         case .foldedDuo, .openSideways:
-            .systemBlurAndFade()
+            .systemBlurAndFade
         }
     }
 
@@ -87,16 +79,14 @@ enum EdgeBlur {
         }
     }
 
-    var drawnHeight: CGFloat? {
+    /// What Life draws of it, at the screen's `edge`.
+    @ViewBuilder
+    func drawn(at edge: VerticalEdge) -> some View {
         switch self {
-        case .systemBlurAndFade: nil
-        case .drawnBlurOnly(let height), .both(let height): height
+        case .systemBlurAndFade: EmptyView()
+        case .both(let height): ProgressiveBlur(edge: edge, height: height, fades: false)
+        case .drawnBlurAndFade(let height): ProgressiveBlur(edge: edge, height: height, fades: true)
         }
-    }
-
-    /// Room added under the bar, which the system's edge follows.
-    var lower: CGFloat {
-        if case .systemBlurAndFade(let lower) = self { lower } else { 0 }
     }
 }
 
@@ -114,9 +104,7 @@ struct BottomTabBlurOverlay: View {
 
     var body: some View {
         ZStack {
-            if let height = EdgeBlur.bottom(layout).drawnHeight {
-                ProgressiveBlur(edge: .bottom, height: height).opacity(isKept ? 1 : 0)
-            }
+            EdgeBlur.bottom(layout).drawn(at: .bottom).opacity(isKept ? 1 : 0)
         }
         .frame(maxWidth: .infinity, alignment: .bottom)
         .ignoresSafeArea(.all, edges: .bottom)
@@ -126,36 +114,55 @@ struct BottomTabBlurOverlay: View {
     }
 }
 
-/// A chat's drawn top edge, over the scroll and under its header. Part of the page, where the system's edge flashed a
-/// black bar when a swipe to close was cancelled (owner, 25 Dec 2026).
+/// The chat list's drawn top edge, over the rows and under the title and the network filters.
 struct TopScrollBlurOverlay: View {
-    @Environment(\.phoneLayout) private var layout
-    @State private var headerFoot: CGFloat = 0
+    let screen: EdgeBlur.Screen
+
+    @State private var barFoot: CGFloat = 0
 
     var body: some View {
-        ProgressiveBlur(edge: .top, height: EdgeBlur.top(.chat, layout, headerFoot: headerFoot).drawnHeight ?? 0)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .ignoresSafeArea(.all, edges: .top)
-            .onGeometryChange(for: CGFloat.self) {
-                $0.safeAreaInsets.top
-            } action: { next in
-                if abs(headerFoot - next) > 0.5 { headerFoot = next }
-            }
+        ZStack {
+            EdgeBlur.top(screen, barFoot: barFoot).drawn(at: .top)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea(.all, edges: .top)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.safeAreaInsets.top
+        } action: { next in
+            if abs(barFoot - next) > 0.5 { barFoot = next }
+        }
+        .allowsHitTesting(false)
     }
 }
 
-/// Three bands of pure blur, stronger toward the screen's edge, each feathered at its inner end. No gray and no dark
-/// veil: black stays black and a blue bubble keeps its blue.
+/// Bands of pure blur, stronger toward the screen's edge, each feathered at its inner end. No gray and no dark
+/// veil: black stays black and a blue bubble keeps its blue, unless it `fades`.
 private struct ProgressiveBlur: View {
     let edge: VerticalEdge
     let height: CGFloat
+    let fades: Bool
 
     /// A band's radius, its share of the height, and how much of it is solid before the feather.
     private var bands: [(radius: CGFloat, share: CGFloat, solid: CGFloat)] {
         switch edge {
-        case .top: [(6, 1, 0.70), (14, 0.84, 0.60), (24, 0.66, 0.52)]
+        // Light steps with long feathers: a row softens little by little as it goes under the filters, and is still
+        // seen behind the title, as on Life. Stronger, the blur smears a row into nothing.
+        case .top: [(1.5, 1, 0.6), (3, 0.92, 0.55), (6, 0.82, 0.5)]
         case .bottom: [(6, 1, 0.72), (14, 0.84, 0.62), (24, 0.66, 0.55)]
         }
+    }
+
+    private var start: UnitPoint { edge == .top ? .top : .bottom }
+    private var end: UnitPoint { edge == .top ? .bottom : .top }
+
+    /// A fade is slow at both ends, so no line shows where it starts or stops.
+    private func feather(_ color: Color, solid: CGFloat) -> LinearGradient {
+        LinearGradient(
+            stops: stride(from: 0, through: 1, by: 0.125).map { step in
+                .init(
+                    color: color.opacity(1 - (fades ? UnitCurve.easeInOut.value(at: step) : step)),
+                    location: solid + (1 - solid) * step)
+            }, startPoint: start, endPoint: end)
     }
 
     var body: some View {
@@ -164,18 +171,9 @@ private struct ProgressiveBlur: View {
             ForEach(bands, id: \.radius) { band in
                 PureBackdropBlur(radius: band.radius)
                     .frame(height: height * band.share)
-                    .mask(
-                        LinearGradient(
-                            stops: [
-                                .init(color: .black, location: 0),
-                                .init(color: .black, location: band.solid),
-                                .init(color: .clear, location: 1),
-                            ],
-                            startPoint: edge == .top ? .top : .bottom,
-                            endPoint: edge == .top ? .bottom : .top
-                        )
-                    )
+                    .mask(feather(.black, solid: band.solid))
             }
+            if fades { feather(Palette.bg, solid: 0.35).opacity(0.42) }
         }
         .frame(height: height, alignment: outer)
         .allowsHitTesting(false)
