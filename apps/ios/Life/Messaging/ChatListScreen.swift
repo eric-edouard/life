@@ -238,7 +238,7 @@ struct ChatListScreen: View {
             ) {
                 door.open(
                     .chatPage(ChatPagePresentation(target: .chat(ref), name: chat.name)),
-                    on: .messaging, zoom: .from(source)
+                    zoom: .from(source)
                 )
             } leading: {
                 ChatFace(
@@ -265,7 +265,7 @@ struct ChatListScreen: View {
                 let around = MessageRef(hit.message.id)
                 door.open(
                     .chatPage(ChatPagePresentation(target: .chat(ref), name: hit.chat.name, around: around)),
-                    on: .messaging, zoom: .from(source)
+                    zoom: .from(source)
                 )
             } leading: {
                 ChatFace(
