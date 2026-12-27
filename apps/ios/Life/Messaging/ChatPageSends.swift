@@ -173,8 +173,10 @@ struct ChatPageSends: View {
     ) -> some View {
         let delivery = DraftDelivery(.failed(failure, steps: []))
         let went: Int = if case .partlySent(let sent, _) = delivery { sent } else { 0 }
+        // Those the page shows are not drawn twice; the one that says what went wrong always stays.
+        let first = min(sends.landed(one.ref), delivery == .mayHaveGone ? words.count - 1 : went)
         VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
-            ForEach(words.indices, id: \.self) { i in
+            ForEach(max(first, 0)..<words.count, id: \.self) { i in
                 if i < went {
                     TextBubble(
                         text: words[i], look: look, isMine: true, isFirstOfRun: i == 0,

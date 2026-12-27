@@ -79,7 +79,7 @@ struct SelectableText: UIViewRepresentable {
         context.coordinator.assigned = text
     }
 
-    /// One text's height at each rounded width: a layout pass asks for several, so keeping only the last one measured
+    /// One text's height at each width: a layout pass asks for several, so keeping only the last one measured
     /// every text again on each pass.
     private final class Heights {
         var byWidth: [CGFloat: CGFloat] = [:]
@@ -95,9 +95,8 @@ struct SelectableText: UIViewRepresentable {
     /// on the main thread during SwiftUI `sizeThatFits` passes while scrolling).
     private static func measureHeight(of text: NSAttributedString, width: CGFloat) -> CGFloat {
         guard text.length > 0, width > 0 else { return 0 }
-        let roundedWidth = width.rounded(.toNearestOrAwayFromZero)
         let heights = heightCache.object(forKey: text) ?? Heights()
-        if let hit = heights.byWidth[roundedWidth] { return hit }
+        if let hit = heights.byWidth[width] { return hit }
         let framesetter = CTFramesetterCreateWithAttributedString(text)
         let fit = CTFramesetterSuggestFrameSizeWithConstraints(
             framesetter,
@@ -107,7 +106,7 @@ struct SelectableText: UIViewRepresentable {
             nil
         )
         let height = ceil(fit.height)
-        heights.byWidth[roundedWidth] = height
+        heights.byWidth[width] = height
         heightCache.setObject(heights, forKey: text)
         return height
     }

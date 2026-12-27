@@ -293,9 +293,6 @@ struct AskField: View {
         Task { @MainActor in isFocused.wrappedValue = true }
     }
 
-    /// Asked once: iOS takes over 10 ms to answer, and the field redraws several times on each focus and send.
-    private static let hasCamera = UIImagePickerController.isSourceTypeAvailable(.camera)
-
     /// The plus before the words: a standalone UIKit `UIButton` menu anchor over the Liquid Glass `+` disc so iOS 26
     /// presents the contextual menu from the `+` button alone instead of morphing the entire enclosing `ComposerGlass`
     /// pill into the popup menu.
@@ -309,7 +306,6 @@ struct AskField: View {
             .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
             .overlay {
                 AttachMenuButton(
-                    hasCamera: Self.hasCamera,
                     hasCurrentScreen: settings.value?.isComposerScreenCaptureOn == true,
                     onCamera: {
                         door.open(
@@ -418,7 +414,6 @@ struct AskField: View {
 }
 
 private struct AttachMenuButton: UIViewRepresentable {
-    let hasCamera: Bool
     let hasCurrentScreen: Bool
     let onCamera: () -> Void
     let onCurrentScreen: () -> Void
@@ -426,7 +421,6 @@ private struct AttachMenuButton: UIViewRepresentable {
     let onFiles: () -> Void
 
     final class Coordinator {
-        var hasCamera = false
         var hasCurrentScreen = false
         var onCamera: () -> Void = {}
         var onCurrentScreen: () -> Void = {}
@@ -453,16 +447,19 @@ private struct AttachMenuButton: UIViewRepresentable {
         coordinator.onFiles = onFiles
         guard
             !coordinator.didBuildMenu
-                || coordinator.hasCamera != hasCamera
                 || coordinator.hasCurrentScreen != hasCurrentScreen
         else { return }
         coordinator.didBuildMenu = true
-        coordinator.hasCamera = hasCamera
         coordinator.hasCurrentScreen = hasCurrentScreen
-        var actions: [UIAction] = []
-        if hasCamera {
-            actions.append(UIAction(title: "Camera", image: Glyph.uiImage(.camera)) { _ in coordinator.onCamera() })
-        }
+        // Asked as the menu opens, never on a redraw: iOS takes over 10 ms to answer, and a busy camera changes it.
+        var actions: [UIMenuElement] = [
+            UIDeferredMenuElement.uncached { show in
+                show(
+                    UIImagePickerController.isSourceTypeAvailable(.camera)
+                        ? [UIAction(title: "Camera", image: Glyph.uiImage(.camera)) { _ in coordinator.onCamera() }]
+                        : [])
+            }
+        ]
         if hasCurrentScreen {
             actions.append(
                 UIAction(title: "Current screen", image: Glyph.uiImage(.full)) { _ in coordinator.onCurrentScreen() }
