@@ -16,7 +16,8 @@ struct SavedWordsSheet: View {
     @State private var isShown = true
     private let removed: () -> Void
 
-    init(words: String, ref: String?, api: any LifeAPI, removed: @escaping () -> Void = {}, close: @escaping () -> Void) {
+    init(words: String, ref: String?, api: any LifeAPI, removed: @escaping () -> Void = {}, close: @escaping () -> Void)
+    {
         (self.words, self.removed, self.close) = (words, removed, close)
         _removal = State(
             initialValue: ref.map { ref in
