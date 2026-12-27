@@ -30,6 +30,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -173,6 +174,9 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     val disabledReason = sendDisabledReason(isLifeOutOfReach, sendsFromHere, effectiveNetworks, into?.source)
     val canAttach = ChatFiles.canAttach(chat, into)
     val readyFiles = ChatFiles.readyFiles(trayAttachments.map { it.sent }, slot.attachments)
+    for (attachment in trayAttachments) key(attachment.id) {
+        LaunchedEffect(attachment.sent) { attachment.sent?.let { app.chats.media.keepPicture(it, attachment.bytes) } }
+    }
     val hasFiles = trayAttachments.isNotEmpty() || slot.attachments.isNotEmpty()
     val composedCard = remember(slot, into, model.messages, chat, readyFiles) {
         if (into == null || readyFiles == null) null

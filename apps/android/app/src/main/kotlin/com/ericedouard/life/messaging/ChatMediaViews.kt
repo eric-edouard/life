@@ -64,6 +64,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.R
 import com.ericedouard.life.files.ChatFileForm
+import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.body
@@ -126,6 +127,8 @@ internal fun PhotoOrVideoTile(
     var failed by remember(token) { mutableStateOf(token == null || media.isThumbFailed(token)) }
     LaunchedEffect(token, file.present) {
         if (!file.present || token == null || thumb != null) return@LaunchedEffect
+        // One he is sending: only this phone has it.
+        if (ThreadFile.ID.matches(token)) return@LaunchedEffect
         val loaded = media.thumb(token)
         thumb = loaded
         failed = loaded == null

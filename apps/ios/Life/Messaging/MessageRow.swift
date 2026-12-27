@@ -607,8 +607,11 @@ struct MessageRow: View {
     }
 
     /// A thumb decoded for this row, or kept from an earlier pass: a row scrolled back into view draws its picture at
-    /// once, never its spinner again.
-    private func thumbnail(_ token: String) -> UIImage? { thumbnails[token] ?? Thumbnails.image(token) }
+    /// once, never its spinner again. One he just sent has the phone's own from its first frame.
+    private func thumbnail(_ token: String) -> UIImage? {
+        thumbnails[token] ?? Thumbnails.image(token)
+            ?? messaging.sends(page.target).upload(of: token).flatMap(Thumbnails.image)
+    }
 
     /// Each thumb read once and decoded once while the app runs (`Thumbnails`); URLCache keeps the bytes.
     private func readThumbnails() async {

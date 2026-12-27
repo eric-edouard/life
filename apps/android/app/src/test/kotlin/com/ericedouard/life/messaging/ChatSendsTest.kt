@@ -259,6 +259,33 @@ class ChatSendsTest {
         assertEquals("files-only send counts file without caption", listOf("dec_1"), sends.outgoing.map { it.ref })
     }
 
+    /** Regression: a photo, a file or a quote came only with its message, and moved the chat. */
+    @Test fun aSendStandsAsEachMessageItGoesAs() = runBlocking {
+        val paper = photo.copy(id = "up_2", name = "Plan.pdf", type = "application/pdf")
+        val captioned = card("Look", "And this", files = listOf(photo, paper))
+        assertEquals(listOf("Look", "", "And this"), captioned.parts.map { it.words })
+        assertEquals(listOf(photo.id, "up_2", null), captioned.parts.map { it.file?.upload })
+        assertEquals(listOf(0, 0, 1), captioned.parts.map { it.bubble })
+        assertEquals(listOf(photo.id, "up_2"), card(files = listOf(photo, paper)).parts.map { it.file?.upload })
+        val apart = captioned.copy(draft = captioned.draft.copy(channel = "imessage"))
+        assertEquals("Messages.app sends each file alone", listOf("", "", "Look", "And this"), apart.parts.map { it.words })
+
+        val door = FakeDoor()
+        val (sends, _) = makeSends(door)
+        val going = async { sends.send(captioned) }
+        while (door.calls.isEmpty()) yield()
+        door.endNext(ChatAnswerEnd.Answered("dec_1", sent()))
+        going.await()
+        fun left() = sends.standing.flatMap { sends.left(it) }.map { it.id }
+        assertEquals(listOf(0, 1, 2), left())
+        sends.shown(mapOf("dec_1" to 1), mapOf("dec_1" to 1))
+        assertEquals(listOf(1, 2), left())
+        sends.shown(mapOf("dec_1" to 2), mapOf("dec_1" to 1))
+        assertEquals(listOf(1), left())
+        sends.shown(mapOf("dec_1" to 2), mapOf("dec_1" to 2))
+        assertTrue(sends.outgoing.isEmpty())
+    }
+
     @Test fun tryAgainOnAStoppedRunAnswersItsRemainder() = runBlocking {
         val door = FakeDoor()
         val (sends, _) = makeSends(door)

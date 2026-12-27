@@ -145,7 +145,26 @@ data class OwnerComposedMessage(
 
     data class Forward(val message: String, val digest: String)
 
-    data class File(val upload: String, val name: String, val type: String)
+    /** `size`: its bytes, for its bubble while it goes, never on the wire. */
+    data class File(val upload: String, val name: String, val type: String, val size: Long? = null)
+
+    /** One message a Send goes as. `bubble`: the one it belongs to, what Life confirms. `words`: empty for a file alone. */
+    data class Part(val id: Int, val bubble: Int, val words: String, val file: File?)
+
+    /**
+     * The messages it goes as, in the order his chat will show them: its first file captioned by its first words, then each other
+     * file, then its other words; through Messages.app each file alone, then its words (the iPhone's `parts`).
+     */
+    val parts: List<Part>
+        get() {
+            val texts = words.filter { it.isNotEmpty() }
+            val files = draft.files.orEmpty()
+            val captioned = if (draft.channel != "imessage" && texts.isNotEmpty() && files.isNotEmpty()) 1 else 0
+            val parts = List(captioned) { Triple(0, texts[0], files[0]) } +
+                files.drop(captioned).map { Triple(0, "", it) } +
+                texts.withIndex().drop(captioned).map { Triple(it.index, it.value, null) }
+            return parts.mapIndexed { id, (bubble, words, file) -> Part(id, bubble, words, file) }
+        }
 
     /** Words sent, one per bubble; files alone become one empty bubble for display. */
     val words: List<String>
@@ -180,7 +199,7 @@ data class OwnerComposedMessage(
     val returned: ReturnedSend
         get() = ReturnedSend(
             bubbles = composed,
-            files = draft.files.orEmpty().map { ThreadFile(id = it.upload, name = it.name, type = it.type) },
+            files = draft.files.orEmpty().map { ThreadFile(id = it.upload, name = it.name, type = it.type, size = it.size) },
             target = editedMessage?.let { ComposerTarget.EditMessage(it, chat) }
                 ?: draft.onMessage?.let { ComposerTarget.Reply(MessageRef(source = draft.channel, id = it)) },
             chat = chat,
@@ -243,7 +262,7 @@ data class OwnerComposedMessage(
                     bubbles = if (isMany) texts else null,
                     translations = if (isMany) translations else null,
                     onMessage = replyTo?.id,
-                    files = files.takeIf { it.isNotEmpty() }?.map { File(upload = it.id, name = it.name, type = it.type) },
+                    files = files.takeIf { it.isNotEmpty() }?.map { File(upload = it.id, name = it.name, type = it.type, size = it.size) },
                 ),
                 seenUpTo = seenUpTo,
                 composed = composed,

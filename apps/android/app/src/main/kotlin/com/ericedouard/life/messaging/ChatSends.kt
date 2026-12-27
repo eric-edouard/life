@@ -145,6 +145,13 @@ class ChatSends(
     var giveBack: (List<ReturnedSend>) -> Unit = {}
 
     private var landedByCard: Map<String, Int> = emptyMap()
+
+    /** The same, of their files alone. */
+    private var landedFiles: Map<String, Int> = emptyMap()
+
+    /** The upload each file of his came from, by its token on the page: its picture is already on the phone. */
+    var uploads: Map<String, String> = emptyMap()
+        private set
     private val stood = mutableSetOf<String>()
 
     /** True while any send or draft answer is unfinished; pins the chat in memory. */
@@ -268,7 +275,19 @@ class ChatSends(
     fun landed(ref: String?): Int = ref?.let { landedByCard[it] } ?: 0
 
     /** The Sends drawn at the foot: some of their messages do not show yet. */
-    val standing: List<Outgoing> get() = outgoing.filter { landed(it.ref) < it.card.words.size }
+    val standing: List<Outgoing> get() = outgoing.filter { left(it).isNotEmpty() }
+
+    /** The messages of `one` the page does not show yet: they stand in at the foot. */
+    fun left(one: Outgoing): List<OwnerComposedMessage.Part> {
+        var words = landed(one.ref)
+        var files = one.ref?.let { landedFiles[it] } ?: 0
+        return one.card.parts.filter { part ->
+            val hasLanded = if (part.words.isEmpty()) files > 0 else words > 0
+            if (part.words.isNotEmpty()) words--
+            if (part.file != null) files--
+            !hasLanded
+        }
+    }
 
     /** The Send standing before `id`, as its message will be (null: before what follows them all); one that failed never comes between. */
     fun sentBefore(id: String?): ChatMessage? = standing.takeWhile { it.id != id }.lastOrNull {
@@ -433,25 +452,33 @@ class ChatSends(
         if (outgoing.isEmpty() && activeDrafts.isEmpty()) return
         val filesOnly = outgoing.filter { it.card.words == listOf("") }.mapNotNull { it.ref }.toSet()
         val counts = mutableMapOf<String, Int>()
+        val files = mutableMapOf<String, Int>()
         for (message in messages) {
             val ref = message.sentByCard ?: continue
+            val sent = outgoing.firstOrNull { it.ref == ref }?.card?.draft?.files.orEmpty()
+            for (file in message.files) {
+                val place = files[ref] ?: 0
+                sent.getOrNull(place)?.let { mine -> file.token?.let { uploads = uploads + (it to mine.upload) } }
+                files[ref] = place + 1
+            }
             val hasWords = message.text.isNotBlank()
             if (hasWords || (ref in filesOnly && message.files.isNotEmpty())) {
                 counts[ref] = (counts[ref] ?: 0) + 1
             }
         }
-        shown(counts)
+        shown(counts, files)
     }
 
     /** Updates landed counts directly (tests / fast path). */
-    fun shown(byCards: Map<String, Int>) {
+    fun shown(byCards: Map<String, Int>, files: Map<String, Int> = emptyMap()) {
         landedByCard = byCards
+        landedFiles = files
         dropShown()
     }
 
     private fun dropShown() {
         stood += outgoing.mapNotNull { it.ref } + activeDrafts.values.map { it.activeRef }
-        outgoing = outgoing.filterNot { it.phase == Phase.Sent && landed(it.ref) >= it.card.words.size }
+        outgoing = outgoing.filterNot { it.phase == Phase.Sent && left(it).isEmpty() }
         activeDrafts = activeDrafts.filterValues { landed(it.activeRef) < it.words.size }
     }
 
