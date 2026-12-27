@@ -72,7 +72,7 @@ struct CardList: View {
         let resolved = CardRow.resolved(rows, latestRef: cards.latestRef(from:))
         let volumeByRef = threadVolume(for: resolved)
         if !resolved.isEmpty {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            VStack(alignment: .leading, spacing: isInThread ? Metrics.Spacing.row : Metrics.Spacing.xs) {
                 rowViews(resolved, volumeByRef: volumeByRef)
                 if more > 0 {
                     Button(action: showMore) {
@@ -90,6 +90,8 @@ struct CardList: View {
                         .frame(minHeight: Metrics.tapTarget)
                 }
             }
+            // Room between the words around it and its cards.
+            .padding(.vertical, isInThread ? Metrics.Spacing.xs : 0)
             // A matter's row draws once its page is read, as an ask's row once the thread is.
             .task(id: resolved) { await readMatters(in: resolved) }
             .onChange(of: life.isOutOfReach) { _, isOutOfReach in

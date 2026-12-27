@@ -149,6 +149,8 @@ data class Told(val entries: Set<String> = emptySet()) {
         val askKey: String? = null,
         /** True when the server redacted a `#5468` hidden-subject entry. */
         val isHiddenRedacted: Boolean = false,
+        /** Told without a sound (`WireEntry.isSoundless`). */
+        val isSoundless: Boolean = false,
     )
 
     /** `page` told after this. Only the newest are kept: the page read is the thread's newest. */
@@ -175,6 +177,7 @@ data class Told(val entries: Set<String> = emptySet()) {
             title = title,
             context = Composer.replying(AskedFrom(tab = Tab.Life.name), it.id, it.words.orEmpty(), it.ending!!),
             kind = if (isError) "thread.failed" else "thread.answered",
+            isSoundless = it.isSoundless,
         )
     }
 

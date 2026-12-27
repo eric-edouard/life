@@ -135,7 +135,7 @@ class SystemStandIns(
 
     private fun channel(push: Push): String = when (push.kind.about) {
         PushKind.About.Card -> cardChannel(manager, push.level ?: PushLevel.ACTIVE)
-        PushKind.About.Answer, PushKind.About.Ask -> threadChannel(manager)
+        PushKind.About.Answer, PushKind.About.Ask -> threadChannel(manager, isQuiet = push.level == PushLevel.PASSIVE)
         PushKind.About.Other -> newsChannel()
     }
 

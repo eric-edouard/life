@@ -2,6 +2,7 @@ package com.ericedouard.life.thread
 
 import com.ericedouard.life.ReadCache
 import com.ericedouard.life.answers.AnswerRecords
+import com.ericedouard.life.answers.WireInstant
 import com.ericedouard.life.answers.wireJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -23,6 +24,8 @@ internal data class PhoneSide(
     val retiredEntries: Set<Int> = emptySet(),
     /** The matter he asked an entry on, by Life's number: Life's record of the thread does not say. */
     val matters: Map<Int, String> = emptyMap(),
+    /** Up to when he has read Life's words on this phone; null until the thread first showed. */
+    val readThrough: WireInstant? = null,
 ) {
     fun hasRetired(record: WireEntry) = record.id in retiredEntries || record.askKey in retiredKeys
 

@@ -132,6 +132,18 @@ struct ThreadRequestVerbPill: View {
     }
 }
 
+extension View {
+    /// The quiet card a request sits on in the Life chat, folded or open (the owner, 27 Dec 2026), so what can be opened
+    /// reads as one thing. Off (`isOn` false) on a matter's page, whose rows stand on the page itself.
+    @ViewBuilder func threadRequestCard(_ isOn: Bool) -> some View {
+        if isOn {
+            frame(maxWidth: .infinity, alignment: .leading).card(Palette.tile)
+        } else {
+            self
+        }
+    }
+}
+
 /// Shared collapsible header row for compact inline drafts and actions, with optional visible per-item dismiss.
 /// Uses a cream (`Palette.fg`) title and a trailing verb pill that cross-fades smoothly into the fold mark when open.
 struct ThreadRequestCompactHeader<MenuContent: View>: View {
@@ -145,6 +157,8 @@ struct ThreadRequestCompactHeader<MenuContent: View>: View {
     let isExpanded: Bool
     let isToggleDisabled: Bool
     var isOnTheirMatter = false
+    /// On its card in the chat: the card's room around the row is part of what he taps.
+    var isOnCard = false
     let onToggle: () -> Void
     let onDismiss: (() -> Void)?
     @ViewBuilder let menu: () -> MenuContent
@@ -180,7 +194,9 @@ struct ThreadRequestCompactHeader<MenuContent: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     trailingAffordance
                 }
-                .padding(.vertical, Metrics.Spacing.xs)
+                .padding(.vertical, isOnCard ? Metrics.Spacing.content : Metrics.Spacing.xs)
+                .padding(.leading, isOnCard ? Metrics.Spacing.l : 0)
+                .padding(.trailing, isOnCard && onDismiss == nil ? Metrics.Spacing.l : 0)
                 .frame(minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
             }
@@ -192,6 +208,7 @@ struct ThreadRequestCompactHeader<MenuContent: View>: View {
 
             if let onDismiss {
                 ThreadRequestDismissButton(ref: ref, action: onDismiss)
+                    .padding(.trailing, isOnCard ? Metrics.Spacing.s : 0)
             }
         }
     }
@@ -347,14 +364,8 @@ struct ThreadRequestView: View {
         {
             MarkdownView(text: reason, isAnswer: true)
         }
-        if liveAsk.isAnswerable, let perItemDismiss {
-            HStack(alignment: .center, spacing: Metrics.Spacing.s) {
-                ItemRow(ask: liveAsk, isSoloOpen: isSoloOpen)
-                ThreadRequestDismissButton(ref: liveAsk.ref, action: perItemDismiss)
-            }
-        } else {
-            ItemRow(ask: liveAsk, isSoloOpen: isSoloOpen)
-        }
+        ItemRow(
+            ask: liveAsk, isSoloOpen: isSoloOpen, onDismiss: liveAsk.isAnswerable ? perItemDismiss : nil)
     }
 
     private func dismissAppearance() {

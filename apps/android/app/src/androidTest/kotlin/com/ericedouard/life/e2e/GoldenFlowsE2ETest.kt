@@ -38,6 +38,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import java.util.regex.Pattern
 
 /**
@@ -132,6 +133,37 @@ class GoldenFlowsE2ETest {
 
             tap("What Marta wrote")
             see("Friday between 9 and 11 works")
+        }
+    }
+
+    /** Golden flow `thread-catch-up`: what Life said while the app was away waits behind the pill, which goes back to where it starts;
+     * read once, it is read for good. */
+    @Test fun whatLifeSaidWhileAwayIsCaughtUpOn() {
+        val before = MadeUpDay.turn(1, "07:52", "What’s on today?", "Lunch with Inês at 13:00.")
+        val week = "Here is your whole week.\n\n" + (1..30).joinToString("\n\n") { "Item $it: a made-up plan, long enough to take a line or two on a phone." } + "\n\nThat is all."
+        val says = ConcurrentHashMap(mapOf("read_life_conversation" to MadeUpDay.thread(listOf(before))))
+        MadeUpLife(says).use { life ->
+            launch(life = life)
+            see("Lunch with Inês")
+            // Seen, and kept as read.
+            Thread.sleep(1_500)
+
+            device.pressHome()
+            says["read_life_conversation"] = MadeUpDay.thread(listOf(before, MadeUpDay.turn(2, "09:00", "And the week?", week)))
+            relaunch()
+            see("That is all.")
+            see("1 new message")
+            // Away with the pill up: nothing is read meanwhile.
+            device.pressHome()
+            Thread.sleep(1_500)
+            relaunch()
+            tap("1 new message")
+            see("Here is your whole week.")
+            waitUntilGone(By.text("1 new message"))
+
+            relaunch()
+            see("That is all.")
+            assertFalse("read once, read for good", device.hasObject(By.text("1 new message")))
         }
     }
 

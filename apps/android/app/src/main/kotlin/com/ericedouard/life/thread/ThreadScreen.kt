@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -26,7 +28,9 @@ import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SmallFloatingActionButton
@@ -66,11 +70,15 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.isRedoing
@@ -97,6 +105,7 @@ import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.small
 import com.ericedouard.life.settings.AgentWorkPage
 import com.ericedouard.life.settings.AgentWorkPill
 import com.ericedouard.life.voice.OwnerVoiceCandidateBatcher
@@ -265,6 +274,47 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     }
     val room = remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+    // What Life said since he last read, and where it starts against what he sees.
+    val readThrough = model.readThrough
+    val unread = remember(lines, readThrough) { readThrough?.let { ThreadUnread.of(lines, it) } }
+    val lifeLastSpokeAt = remember(lines) { ThreadUnread.lifeLastSpokeAt(lines) }
+    val unreadIndex = unread?.let { threadListIndex(it.index, hasPeopleRow) }
+    val slack = with(density) { 48.dp.roundToPx() }
+    val unreadStart by remember(list, unreadIndex) {
+        derivedStateOf {
+            val drawn = list.layoutInfo.visibleItemsInfo
+            val row = drawn.firstOrNull { it.index == unreadIndex }
+            when {
+                unreadIndex == null || drawn.isEmpty() -> UnreadStart.Elsewhere
+                row == null -> if (unreadIndex < drawn.first().index) UnreadStart.Above else UnreadStart.Elsewhere
+                row.offset < -slack -> UnreadStart.Above
+                row.offset < list.layoutInfo.run { viewportEndOffset - afterContentPadding } -> UnreadStart.OnScreen
+                else -> UnreadStart.Elsewhere
+            }
+        }
+    }
+    // The app's own state, not the tabs': leaving the app ends a reading at once.
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val isInFront = lifecycle.isAtLeast(Lifecycle.State.RESUMED) && app.pages.isThreadOnTop && !app.setup.isShowing
+    val inFrontSince = remember(isInFront) { if (isInFront) Instant.now() else null }
+    val holdsAllUnread = model.holdsAllUnread
+    // Days away: what he has not read goes further back than the newest page. A failed read is tried again on his next look,
+    // never by itself.
+    LaunchedEffect(isInFront && !holdsAllUnread, model.earliestRead) {
+        if (isInFront && !holdsAllUnread) model.loadEarlier()
+    }
+    LaunchedEffect(unread, lifeLastSpokeAt, inFrontSince, holdsAllUnread) {
+        val newest = lifeLastSpokeAt ?: return@LaunchedEffect
+        // The first thread this phone shows is no backlog, and what comes in while he follows along is read as it comes.
+        val comesInLive = unread != null && inFrontSince != null && unread.since >= inFrontSince && !list.isFarUp
+        if (readThrough == null || comesInLive) model.hasRead(newest)
+    }
+    LaunchedEffect(unread?.first, unreadStart, isInFront, holdsAllUnread) {
+        if (!isInFront || unreadStart != UnreadStart.OnScreen || lifeLastSpokeAt == null) return@LaunchedEffect
+        // A scroll passing by, or a layout still settling, is no reading.
+        delay(600)
+        model.hasRead(lifeLastSpokeAt)
+    }
     val bars = with(density) { (padding.calculateTopPadding() + padding.calculateBottomPadding() + EDGE * 2).roundToPx() }
     val staleBecause = model.staleBecause
     val gone by app.discards.gone.collectAsStateWithLifecycle()
@@ -517,7 +567,12 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 )
             }
         }
-        ToBottom(list, Modifier.padding(bottom = padding.calculateBottomPadding() + 8.dp)) { model.go(Jump.Target.Bottom) }
+        JumpButton(
+            list, unread?.takeIf { unreadStart == UnreadStart.Above }?.count, Modifier.padding(bottom = padding.calculateBottomPadding() + 8.dp),
+        ) {
+            val target = unread?.first?.takeIf { unreadStart == UnreadStart.Above }
+            model.go(if (target != null) Jump.Target.Row(target) else Jump.Target.Bottom)
+        }
     }
 }
 
@@ -590,20 +645,44 @@ private fun gapBetween(above: Line, line: Line, model: ThreadModel) = remember(l
     }
 }.value ?: LocalDesign.current[DesignBasic.TurnGap].dp
 
-/** Once he is more than a screen above the newest words. */
+/** Where the oldest unread words start, against what he sees. */
+private enum class UnreadStart { Above, OnScreen, Elsewhere }
+
+/** More than a screen above the newest words. */
+private val LazyListState.isFarUp get() = layoutInfo.run { belowPx > viewportEndOffset - afterContentPadding }
+
+/** The one button floating over the thread's foot: up to the words he hasn't read, else down to the newest. */
 @Composable
-private fun ToBottom(list: LazyListState, modifier: Modifier, go: () -> Unit) {
+private fun JumpButton(list: LazyListState, unreadAbove: Int?, modifier: Modifier, go: () -> Unit) {
     val brand = Brand.current
     val haptics = LocalHapticFeedback.current
-    val isFar by remember(list) { derivedStateOf { list.layoutInfo.run { belowPx > viewportEndOffset - afterContentPadding } } }
-    AnimatedVisibility(isFar, modifier, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-        SmallFloatingActionButton(
-            {
-                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                go()
-            },
-            containerColor = brand.card, contentColor = brand.ink,
-        ) { Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = "Scroll to bottom") }
+    val isFar by remember(list) { derivedStateOf { list.isFarUp } }
+    val onClick = {
+        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        go()
+    }
+    // Its words stay as it leaves.
+    val lastCount = remember { mutableIntStateOf(0) }
+    if (unreadAbove != null) lastCount.intValue = unreadAbove
+    AnimatedVisibility(unreadAbove != null, modifier, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+        val count = unreadAbove ?: lastCount.intValue
+        // Messaging's own words for it (`WaitingPill`).
+        val words = if (count == 1) "1 new message" else "$count new messages"
+        Row(
+            Modifier.heightIn(min = 48.dp).clip(CircleShape).background(brand.card).clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .semantics { contentDescription = "$words. Goes to where you left off" },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BasicText(words, style = small(brand.ink))
+            Icon(painterResource(R.drawable.ic_arrow_up), contentDescription = null, Modifier.size(16.dp), tint = brand.ink)
+        }
+    }
+    AnimatedVisibility(isFar && unreadAbove == null, modifier, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+        SmallFloatingActionButton(onClick, containerColor = brand.card, contentColor = brand.ink) {
+            Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = "Scroll to bottom")
+        }
     }
 }
 

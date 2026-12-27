@@ -12,6 +12,8 @@ struct ItemRow: View {
     var isOnTheirMatter = false
     /// True when this is the turn's only open request (draws its verb pill in cream/primary).
     var isSoloOpen = false
+    /// Hides it from the chat, on an arrival of several.
+    var onDismiss: (() -> Void)?
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -101,40 +103,49 @@ struct ItemRow: View {
 
     private var verbThreadRow: some View {
         let verb = ThreadRequestPresentation.verb(for: ask, presentation: .row)
-        return Button(action: openAsk) {
-            HStack(alignment: .center, spacing: Metrics.Spacing.s) {
-                ItemDisc(face: face, bare: faceSize)
-                    .frame(width: faceSize + 2)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                    Text(title)
-                        .font(.rowTitle)
-                        .foregroundStyle(Palette.fg)
-                        .accessibleLineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let subtitle, !subtitle.isEmpty {
-                        Text(subtitle)
-                            .font(.line)
-                            .foregroundStyle(Palette.muted)
+        return HStack(spacing: 0) {
+            Button(action: openAsk) {
+                HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+                    ItemDisc(face: face, bare: faceSize)
+                        .frame(width: faceSize + 2)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                        Text(title)
+                            .font(.rowTitle)
+                            .foregroundStyle(Palette.fg)
                             .accessibleLineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
+                        if let subtitle, !subtitle.isEmpty {
+                            Text(subtitle)
+                                .font(.line)
+                                .foregroundStyle(Palette.muted)
+                                .accessibleLineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if dynamicTypeSize.isAccessibilitySize {
+                            ThreadRequestVerbPill(verb: verb, isPrimary: isSoloOpen)
+                                .padding(.top, Metrics.Spacing.xs)
+                        }
                     }
-                    if dynamicTypeSize.isAccessibilitySize {
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !dynamicTypeSize.isAccessibilitySize {
                         ThreadRequestVerbPill(verb: verb, isPrimary: isSoloOpen)
-                            .padding(.top, Metrics.Spacing.xs)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if !dynamicTypeSize.isAccessibilitySize {
-                    ThreadRequestVerbPill(verb: verb, isPrimary: isSoloOpen)
-                }
+                .padding(.vertical, Metrics.Spacing.content)
+                .padding(.leading, Metrics.Spacing.l)
+                .padding(.trailing, onDismiss == nil ? Metrics.Spacing.l : 0)
+                .frame(minHeight: Metrics.tapTarget)
+                .contentShape(.rect)
             }
-            .padding(.vertical, Metrics.Spacing.xs)
-            .frame(minHeight: Metrics.tapTarget)
-            .contentShape(.rect)
+            .buttonStyle(SpringPressStyle(pressedScale: 0.97))
+            .identified(AID.askRow(ask.ref))
+            if let onDismiss {
+                ThreadRequestDismissButton(ref: ask.ref, action: onDismiss)
+                    .padding(.horizontal, Metrics.Spacing.s)
+            }
         }
-        .buttonStyle(SpringPressStyle(pressedScale: 0.97))
-        .identified(AID.askRow(ask.ref))
+        .threadRequestCard(true)
     }
 
     /// Settled request in the thread: calm tick and what happened, with no strikethrough on the title.

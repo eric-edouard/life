@@ -13,6 +13,7 @@ import {
   eventChannelsOf,
   readOwnerDayCursor,
 } from "../agent-service-reads/owner-day";
+import { readSoundlessEntries } from "../agent-service-reads/soundless-entries";
 import { clock, DAY, HOUR } from "../core/clock";
 import { setSettings } from "../core/settings";
 import { callFilterOf } from "../events/ended-calls";
@@ -25,6 +26,7 @@ import { isEligibleForMatterReview } from "../memory/matters/matter-events";
 import { readMatterById } from "../memory/matters/matter-index-reads";
 import { LEDGER } from "../memory/store/memory-paths";
 import * as zoneStore from "../memory/time/zone-store";
+import * as push from "../phone-push/voice-server-push";
 import {
   register,
   setAssignmentWakeConditions,
@@ -141,7 +143,7 @@ const setupWithHandedWorker = async (
 };
 
 describe("1. report_work_result: silent and recurring thread updates", () => {
-  test("initial reply pushes once; update:true + silent:true posts recurring thread replies with zero push; deleted origin & unknown asks refused", async () => {
+  test("initial reply pushes once; update:true + silent:true posts recurring thread replies with a soundless push; deleted origin & unknown asks refused", async () => {
     const { t, worker } = await setupWithHandedWorker();
 
     // Initial setup reply (loud)
@@ -157,14 +159,42 @@ describe("1. report_work_result: silent and recurring thread updates", () => {
     });
     expect(dup).toContain("Not done");
 
-    // Silent recurring update posts to thread with zero new push
+    // Silent recurring update still notifies him, without a sound
     const brief1 = await callAgentToolOf(t, worker, "report_work_result", {
       silent: true,
       text: "Morning brief #1",
       update: true,
     });
-    expect(brief1).toContain("silently in the conversation");
-    expect(readUnsentThreadPushes(t.agentService.db)).toHaveLength(1);
+    expect(brief1).toContain("a notification that makes no sound");
+    expect(readUnsentThreadPushes(t.agentService.db)).toMatchObject([
+      {},
+      { isSoundless: true, kind: "thread.answered", unsolicited: true },
+    ]);
+
+    // A phone that finds the entry before its push is told the same.
+    const [, briefPush] = readUnsentThreadPushes(t.agentService.db);
+    expect([...readSoundlessEntries(t.agentService.db)]).toStrictEqual([
+      briefPush?.entryId ?? 0,
+    ]);
+
+    // The relay refuses it once, then takes it: the same soundless push both times.
+    let isAccepted = false;
+    const pushes = spyOn(push, "notifyPhone").mockImplementation(() =>
+      Promise.resolve(isAccepted)
+    );
+    const soundless = () =>
+      pushes.mock.calls
+        .map(([p]) => p)
+        .filter((p) => "level" in p && p.level === "passive");
+    await tick(t);
+    expect(soundless()).toHaveLength(1);
+    isAccepted = true;
+    advance(2 * 60_000);
+    await tick(t);
+    expect(soundless()).toHaveLength(2);
+    expect(soundless()[1]).toStrictEqual(soundless()[0]);
+    expect(readUnsentThreadPushes(t.agentService.db)).toHaveLength(0);
+    pushes.mockRestore();
 
     // Loud update queues a push
     const brief2 = await callAgentToolOf(t, worker, "report_work_result", {
@@ -172,7 +202,10 @@ describe("1. report_work_result: silent and recurring thread updates", () => {
       update: true,
     });
     expect(brief2).toContain("in the conversation");
-    expect(readUnsentThreadPushes(t.agentService.db)).toHaveLength(2);
+    expect(readUnsentThreadPushes(t.agentService.db)).toHaveLength(1);
+    expect(
+      readUnsentThreadPushes(t.agentService.db).at(-1)?.isSoundless
+    ).toBeUndefined();
 
     // Unknown ask id on update:true is refused
     const badAsk = await callAgentToolOf(t, worker, "report_work_result", {

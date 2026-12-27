@@ -10,6 +10,7 @@ struct VoicesRow: View {
     var isSoloOpen = false
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.isInThread) private var isInThread
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var faceSize: CGFloat = 15
     @State private var zoomScope = UUID()
@@ -45,8 +46,10 @@ struct VoicesRow: View {
                         ThreadRequestVerbPill(verb: .start, isPrimary: isSoloOpen)
                     }
                 }
-                .padding(.vertical, Metrics.Spacing.xs)
+                .padding(.vertical, isInThread ? Metrics.Spacing.content : Metrics.Spacing.xs)
+                .padding(.horizontal, isInThread ? Metrics.Spacing.l : 0)
                 .frame(minHeight: Metrics.tapTarget)
+                .threadRequestCard(isInThread)
                 .contentShape(.rect)
             }
             .buttonStyle(SpringPressStyle(pressedScale: 0.97))

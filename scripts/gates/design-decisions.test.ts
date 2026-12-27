@@ -176,7 +176,12 @@ const checks: Record<string, () => void> = {
       ],
       [
         "Life/Root/RootView",
-        ".glassEffect(.bar.interactive(), in: .circle)",
+        "NewMessagesPill(waiting: unread.map",
+        FROSTED_GLASS,
+      ],
+      [
+        "Life/Messaging/NewMessagesPill",
+        ".glassEffect(.bar.interactive(), in: .capsule)",
         FROSTED_GLASS,
       ],
       [
@@ -362,7 +367,9 @@ const checks: Record<string, () => void> = {
       expect(app(screen)).toContain(".stationaryNavigationBar()");
       expect(app(screen)).not.toContain("LinearGradient");
     }
-    expect(app("Toasts/ToastHost")).toContain("SetupLineView(shown: setupLine)");
+    expect(app("Toasts/ToastHost")).toContain(
+      "SetupLineView(shown: setupLine)"
+    );
     expect(rootView).toContain("if sideBar != nil");
     expect(rootView).toContain("ToolbarItem(placement: .principal)");
     expect(rootView).not.toContain(
@@ -621,6 +628,23 @@ const checks: Record<string, () => void> = {
     );
     expect(app("Items/VoicesRow")).toContain(
       "ThreadRequestVerbPill(verb: .start, isPrimary: isSoloOpen)"
+    );
+  },
+  "thread-request-cards": () => {
+    expect(app("Items/ThreadRequestView")).toContain("threadRequestCard");
+    for (const row of ["GroupedThreadActionRow", "GroupedThreadDraftRow"]) {
+      expect(app(`Items/${row}`)).toContain("threadRequestCard");
+    }
+  },
+  "thread-catch-up-pill": () => {
+    expect(app("Root/RootView")).toContain(".unreadAbove($0.count)");
+    expect(app("Messaging/NewMessagesPill")).toContain(
+      "Goes to where you left off"
+    );
+  },
+  "people-links-in-answers": () => {
+    expect(read("apps/server/src/host/life-thread/life-thread.ts")).toContain(
+      "withPeopleLinked"
     );
   },
   ...extraDesignDecisionChecksOf({

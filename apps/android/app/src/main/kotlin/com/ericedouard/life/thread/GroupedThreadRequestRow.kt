@@ -174,15 +174,16 @@ internal fun GroupedThreadRequestRow(
         label = "requestRowExpand",
     )
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // One card for the row and what it opens to: the owner's pick of 27 Dec 2026, on both phones.
+    Column(
+        if (showsCompactHeader) Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card) else Modifier.fillMaxWidth(),
+    ) {
         if (showsCompactHeader) {
             Box {
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(Brand.block))
-                        .background(brand.card)
                         .combinedClickable(
                             role = Role.Button,
                             onClickLabel = if (isExpanded) "Collapse" else verb.label,
@@ -245,17 +246,15 @@ internal fun GroupedThreadRequestRow(
             exit = fadeOut(Motion.finiteSpec(Motion.standardSpec(), reducedMotion)) +
                 shrinkVertically(Motion.finiteSpec(Motion.standardSpec(), reducedMotion)),
         ) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val inCard = if (showsCompactHeader) Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp) else Modifier
+            Column(inCard.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (requiresExpandGate) {
                 Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(Brand.block))
-                        .background(brand.card)
-                        .padding(16.dp),
+                    if (showsCompactHeader) Modifier.fillMaxWidth()
+                    else Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    BasicText(title, style = heading(brand.ink))
+                    if (!showsCompactHeader) BasicText(title, style = heading(brand.ink))
                     if (preview.isNotBlank()) {
                         BasicText(preview, style = body(brand.ink), maxLines = 4, overflow = TextOverflow.Ellipsis)
                     } else {
@@ -296,6 +295,8 @@ internal fun GroupedThreadRequestRow(
                     onCommitEdit = { app.commitDraftEdit() },
                     dictationHost = app.dictationHost,
                     onLocalActivityChanged = { active -> hasLocalState = active },
+                    showHeader = !showsCompactHeader,
+                    framed = !showsCompactHeader,
                 )
                 if (onDismiss != null && !showsCompactHeader && !isBusy) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
