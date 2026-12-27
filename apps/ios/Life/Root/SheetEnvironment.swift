@@ -1,4 +1,5 @@
 import Library
+import LifeUI
 import LifeWire
 import SwiftUI
 
@@ -47,6 +48,25 @@ struct ModalSheetEnvironment: DynamicProperty {
                 .environment(\.openURL, openURL)
         #else
             content
+        #endif
+    }
+}
+
+extension View {
+    /// Mirrors root-only environment values outside `ModalLevel(level: 0)` on Mac Catalyst so sheets
+    /// (including nested sheets) inherit the live values instead of defaults. No-op on iPhone.
+    @ViewBuilder
+    func catalystModalEnvironment(
+        designCatalog: DesignCatalog,
+        draftFileOpening: DraftFileOpening,
+        pageZoom: Namespace.ID
+    ) -> some View {
+        #if targetEnvironment(macCatalyst)
+            environment(\.designCatalog, designCatalog)
+                .environment(\.draftFileOpening, draftFileOpening)
+                .environment(\.pageZoom, pageZoom)
+        #else
+            self
         #endif
     }
 }
