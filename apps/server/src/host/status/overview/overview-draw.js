@@ -199,6 +199,75 @@ export const spinner = () =>
 export const chip = (words, press) =>
   h("button", { class: "chip", click: press, type: "button" }, words);
 
+/**
+ * Unified, borderless computer drawing shared across Overview map, Collect on cards, and panels.
+ * - Laptop: open lid (awake), shut lid (asleep/offline/never_seen), two bars (paused), spinner (updating).
+ * - Mini with screen (`hasScreen !== false`): display + mini box + LED.
+ * - Headless mini (`hasScreen === false`): mini box alone + LED (never a screen or closed lid).
+ * - Life's `L` appears only on the primary computer (`isPrimary: true`).
+ * @param {{ hasScreen?: boolean, shape: "laptop" | "mini" } | undefined} computer
+ * @param {{ isPrimary?: boolean, isSmall?: boolean, state?: "asleep" | "awake" | "never_seen" | "offline" | "paused" | "updating" }} [opts]
+ */
+export function deviceGlyph(
+  computer,
+  { isPrimary = false, isSmall = false, state = "awake" } = {}
+) {
+  const shape = computer?.shape ?? "laptop";
+  const isMini = shape === "mini";
+  const isHeadless = isMini && computer?.hasScreen === false;
+  const isAsleep =
+    state === "asleep" || state === "offline" || state === "never_seen";
+  const isPaused = state === "paused";
+  const isUpdating = state === "updating";
+  const kind = isHeadless ? "mini-headless" : isMini ? "mini-screen" : "laptop";
+  const cls = [
+    "dev",
+    `dev-${kind}`,
+    isSmall ? "small" : "",
+    isPrimary ? "primary" : "",
+    isAsleep ? "asleep" : "",
+    isPaused ? "paused" : "",
+    isUpdating ? "updating" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const overlay = isPaused
+    ? h("span", { class: "dev-bars" }, h("i", {}), h("i", {}))
+    : isUpdating
+      ? h("span", { class: "dev-spin" })
+      : isPrimary && !isAsleep
+        ? h("span", { class: "dev-l" })
+        : null;
+
+  if (isHeadless) {
+    return h(
+      "span",
+      { "aria-hidden": "true", class: cls },
+      h("span", { class: "dev-mini" }, h("span", { class: "dev-led" }))
+    );
+  }
+  if (isMini) {
+    return h(
+      "span",
+      { "aria-hidden": "true", class: cls },
+      h(
+        "span",
+        { class: "dev-display" },
+        h("span", { class: "dev-glass" }, overlay)
+      ),
+      h("span", { class: "dev-stand" }),
+      h("span", { class: "dev-mini" }, h("span", { class: "dev-led" }))
+    );
+  }
+  return h(
+    "span",
+    { "aria-hidden": "true", class: cls },
+    h("span", { class: "dev-lid" }, h("span", { class: "dev-glass" }, overlay)),
+    h("span", { class: "dev-base" })
+  );
+}
+
 /** Copies `text`, and says so for a moment. @param {() => string} text */
 export function copyChip(text) {
   const button = chip("Copy", async () => {

@@ -39,9 +39,24 @@ data class HostUpdate(
     val dataState: String? = null,
     val capabilities: List<String> = emptyList(),
     val lastCheckedAt: Long? = null,
+    val satellite: Satellite? = null,
     private val offerId: String? = null,
     private val recoveryOfferId: String? = null,
 ) {
+    @Serializable data class SatelliteHostComputer(
+        val shape: String,
+        val hasScreen: Boolean? = null,
+    )
+
+    @Serializable data class Satellite(
+        val name: String,
+        val hostComputer: SatelliteHostComputer? = null,
+        val shape: String? = null,
+        val state: String? = null,
+        val version: String? = null,
+        val updateState: String? = null,
+        val availableVersion: String? = null,
+    )
     @Serializable enum class Platform {
         @SerialName("mac") Mac,
         @SerialName("windows") Windows,

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.LinearProgressIndicator
@@ -40,9 +41,12 @@ import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsPathPage
+import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.isOn
+import com.ericedouard.life.settings.phone.ComputerState
+import com.ericedouard.life.settings.phone.LaptopPicture
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Line
@@ -71,7 +75,7 @@ internal fun UpdatesPage(app: App) {
             TenMinuteChecks(updates)
             Choices(app)
             updates.status?.takeIf { !updates.isUnderWay && !it.hasFailed && it.target != null }?.let { Notes(it) }
-            Versions(updates)
+            Versions(updates, model.view?.hostComputer)
             val switches = SettingsMap.updates.mapNotNull { model.view?.setting(it) }
             switches.forEach { SettingLine(app, model.view!!, it) }
         }
@@ -177,20 +181,40 @@ private fun Choices(app: App) {
             }
         }
         updates.hasFailed -> {
-            choice("Try again", Action.Retry, isPrimary = true)
+            if (status != null && updates.allows(Action.Retry, status)) {
+                choice("Try again", Action.Retry, isPrimary = true)
+            } else if (!updates.isLooking) {
+                Pill("Check for updates", primary = true, Modifier.inset.padding(vertical = 4.dp).fillMaxWidth()) {
+                    app.viewModelScope.launch {
+                        updates.check()
+                        app.laterVersion.read()
+                    }
+                }
+            }
             choice("Skip this version", Action.Skip, isPrimary = false)
         }
-        updates.isPhonesTurn && status?.isDeferred != true -> {}
+        updates.isPhonesTurn && status?.isDeferred != true -> {
+            if (!app.hasNewVersion && !updates.isLooking) {
+                Pill("Check for updates", primary = false, Modifier.inset.padding(vertical = 4.dp).fillMaxWidth()) {
+                    app.viewModelScope.launch {
+                        updates.check()
+                        app.laterVersion.read()
+                    }
+                }
+            }
+        }
         updates.canAccept -> {
             choice(if (!updates.phoneNeedsUpdate) "Update" else "Update computer", Action.Update, isPrimary = !updates.isPhonesTurn)
             if (status?.isDeferred == false) choice("Later", Action.Later, isPrimary = false)
         }
-    }
-    if (!updates.isUnderWay && !updates.isLooking) {
-        Pill("Check for updates", primary = false, Modifier.inset.padding(vertical = 4.dp).fillMaxWidth()) {
-            app.viewModelScope.launch {
-                updates.check()
-                app.laterVersion.read()
+        else -> {
+            if (!updates.isLooking) {
+                Pill("Check for updates", primary = false, Modifier.inset.padding(vertical = 4.dp).fillMaxWidth()) {
+                    app.viewModelScope.launch {
+                        updates.check()
+                        app.laterVersion.read()
+                    }
+                }
             }
         }
     }
@@ -231,14 +255,58 @@ private fun Notes(status: HostUpdate) {
 }
 
 @Composable
-private fun Versions(updates: HostUpdates) {
+private fun Versions(updates: HostUpdates, hostComputer: SettingsView.HostComputer?) {
     val brand = Brand.current
     val context = LocalContext.current
     val installed = remember(context) { installedVersion(context) }
     SettingsHeading("Versions")
+    // Pick #5 & #6: faithful computer picture stays visible during updates, matching iPhone.
+    Box(Modifier.inset.width(120.dp)) {
+        LaptopPicture(
+            state = ComputerState(ComputerState.Power.Awake),
+            hostComputer = hostComputer,
+            showMark = true,
+        )
+    }
     Column(Modifier.inset.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
         Line("Computer", brand.muted, if (updates.isUnderWay) "Updating" else updates.version ?: "Unknown")
         Line("This phone", brand.muted, installed ?: "Development build")
+        updates.status?.satellite?.let { sat ->
+            val satNeedsClick = sat.state == "awake" && sat.updateState == "needsClick"
+            val satAsleep = sat.state == "asleep" || sat.state == "offline" || sat.state == "never_seen"
+            val satPaused = sat.state == "paused"
+            val satComputer = sat.hostComputer?.let { SettingsView.HostComputer(it.shape, it.hasScreen) }
+                ?: sat.shape?.let { SettingsView.HostComputer(it, null) }
+            val satDetail = when (sat.state) {
+                "never_seen" -> "Waiting for helper"
+                "offline" -> "Offline"
+                "asleep" -> "Asleep"
+                "paused" -> "Paused"
+                "updating" -> "Updating…"
+                else -> when {
+                    satNeedsClick -> "Needs a click there"
+                    sat.version != null -> "Life ${sat.version}"
+                    else -> "Connected"
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.width(44.dp)) {
+                    LaptopPicture(
+                        state = ComputerState(if (satAsleep) ComputerState.Power.Asleep else ComputerState.Power.Awake),
+                        hostComputer = satComputer,
+                        showMark = false,
+                        isPaused = satPaused,
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    BasicText(sat.name, style = body(brand.ink))
+                    BasicText(satDetail, style = small(if (satNeedsClick) brand.flag else brand.muted))
+                }
+            }
+        }
     }
 }
 

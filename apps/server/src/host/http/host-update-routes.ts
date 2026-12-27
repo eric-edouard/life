@@ -9,7 +9,16 @@ import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { readParkedState } from "../backups/move-lease";
 import { HEADERS, text } from "../connector/connector-http";
-import { isPhoneClient, readOAuthState } from "../connector/oauth-store";
+import {
+  isPhoneClient,
+  readOAuthState,
+  readPairedApps,
+} from "../connector/oauth-store";
+import {
+  readSatelliteStatus,
+  satelliteHostComputerOf,
+  satelliteLiveStateOf,
+} from "../connector/satellite-status";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { hostPlatform } from "../platform/host-platform";
 import { androidVersion } from "../status/android-version";
@@ -180,10 +189,31 @@ const local = {
   parked: () => readParkedState(),
   pilot: pilotBuild,
   paired: (client: string) => isPhoneClient(readOAuthState(), client),
+  satellite: (now: number) => {
+    const pairedSat = readPairedApps(now).find((a) => a.isSatellite);
+    if (!pairedSat) {
+      return undefined;
+    }
+    const st = readSatelliteStatus()[pairedSat.client];
+    const hostComputer = satelliteHostComputerOf(st);
+    const state = satelliteLiveStateOf({ now: new Date(now), st });
+    return {
+      ...(st?.availableVersion !== undefined && {
+        availableVersion: st.availableVersion,
+      }),
+      ...(hostComputer !== undefined && { hostComputer }),
+      name: st?.name ?? pairedSat.name,
+      ...(hostComputer !== undefined && { shape: hostComputer.shape }),
+      state,
+      ...(st?.updateState !== undefined && { updateState: st.updateState }),
+      ...(st?.appVersion !== undefined && { version: st.appVersion }),
+    };
+  },
 };
 
-type HostUpdateHost = Omit<typeof local, "parked"> & {
+type HostUpdateHost = Omit<typeof local, "parked" | "satellite"> & {
   parked?: typeof local.parked;
+  satellite?: typeof local.satellite;
 };
 
 /** A decision is a receipt only. Installation and verified recovery belong to the desktop updater. */
@@ -237,9 +267,14 @@ export function hostUpdateRoutes(host: HostUpdateHost = local): Hono<Admitted> {
           const status = rawStatus
             ? withMigrationOverlay(host.dir, rawStatus)
             : fallbackMigrationStatus(host.dir, now);
-          return status
-            ? Response.json(status, { headers })
-            : new Response(null, { status: 204, headers });
+          if (!status) {
+            return new Response(null, { status: 204, headers });
+          }
+          const sat = (host.satellite ?? local.satellite)(now);
+          return Response.json(
+            sat === undefined ? status : { ...status, satellite: sat },
+            { headers }
+          );
         }
         const cmd = parsed.data;
         const caps = rawStatus?.capabilities ?? [];

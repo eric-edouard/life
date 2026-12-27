@@ -70,7 +70,7 @@ struct ReachLook: View {
 
     private var checks: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            check(.moon, "Is it awake?", "Open its lid, or press a key.")
+            check(.moon, "Is it awake?", "Wake it or press a key.")
             check(.wifi, "Is it online?", "Open any web page on it.")
             check(.life, "Is Life open there?", "Open Life like any other app.")
             check(.lock, "Did it restart?", "After a restart, type the password there once.")

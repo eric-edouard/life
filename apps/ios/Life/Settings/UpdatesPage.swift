@@ -198,6 +198,7 @@ struct UpdatesPage: View {
                 }
                 if status.reason == "download" { return "The download stopped" }
                 if status.reason == "permission" { return "Open Life on your computer" }
+                if status.reason == "restartTimeout" { return "The update didn’t restart in time" }
                 return "The update stopped"
             case .manual:
                 return "Open Life on your computer"
@@ -314,6 +315,11 @@ struct UpdatesPage: View {
                     ? "Open Life from the Windows system tray and approve the update."
                     : "Open Life from the menu bar on your computer and approve the update."
             }
+            if status.reason == "restartTimeout" {
+                return untouched
+                    ? "Nothing changed, and your computer still has Life \(status.current)."
+                    : "Open Life on your computer to finish updating."
+            }
             if status.reason == "busy_timeout" {
                 return untouched
                     ? "Your computer stayed busy too long. Nothing changed, and it still has Life \(status.current)."
@@ -323,7 +329,7 @@ struct UpdatesPage: View {
                 return "Life put version \(status.current) back. Your data is safe."
             }
             if hasSafeDataProof(status) {
-                return "Life doesn’t know why. Nothing changed, and your computer still has Life \(status.current)."
+                return "It stopped before changing anything. Your computer still has Life \(status.current)."
             }
             return "The update stopped partway. Life needs you there to finish it."
         }
@@ -562,18 +568,33 @@ struct UpdatesPage: View {
             .filter { !$0.isEmpty }
     }
 
-    /// Unified device versions and update switches (moved here from the removed UpdatesSheet).
+    /// Friendly short version for the phone glyph (never raw build stamps like `20261227.0234`).
+    private var friendlyPhoneVersion: String? {
+        if let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+            !short.isEmpty
+        {
+            return short
+        }
+        return installedBuild
+    }
+
+    /// Unified device versions and update switches (Pick #5: device pictures stay visible during an update).
     @ViewBuilder private var devicesAndSwitchesSection: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            if !updates.isInProgress {
-                UpdateDevicePair(
-                    computerVersion: updates.lastVersion,
-                    computerState: updates.isConfirmedUpToDate
-                        ? "Up to date" : updates.status?.target.map { "\($0) ready" },
-                    phoneVersion: installedBuild,
-                    phoneState: updates.needsPhoneUpdate
-                        ? (updates.phone?.pilotBuild.map { "\($0) ready" } ?? "Update available")
-                        : (updates.isConfirmedUpToDate ? "Up to date" : nil))
+            UpdateDevicePair(
+                computerVersion: updates.lastVersion,
+                computerState: updates.isInProgress
+                    ? "Updating…"
+                    : updates.isConfirmedUpToDate
+                        ? "Up to date"
+                        : updates.needsRecoveryAttention
+                            ? nil : updates.status?.target.map { "\($0) ready" },
+                phoneVersion: friendlyPhoneVersion,
+                phoneState: updates.needsPhoneUpdate
+                    ? (updates.phone?.pilotBuild.map { "\($0) ready" } ?? "Update available")
+                    : (updates.isConfirmedUpToDate ? "Up to date" : nil))
+            if let sat = updates.status?.satellite {
+                SatelliteUpdateRow(satellite: sat)
             }
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 if let checks = settings.value?.setting("updateChecks") {
@@ -610,8 +631,8 @@ struct UpdatesPage: View {
                             .onAppear { life.reportUiFailure("updates", action: "shown") }
                             .disabled(isPhoneOffline)
                         } else {
-                            ActionPill(title: "Check again") { passiveRefresh() }
-                                .disabled(isPhoneOffline)
+                            ActionPill(title: "Check for updates") { explicitCheck() }
+                                .disabled(updates.checkingNow || isPhoneOffline)
                         }
                         if updates.canRecover, status.supports("skip") {
                             ActionPill(title: "Skip this version", isFilled: false) {
@@ -644,9 +665,7 @@ struct UpdatesPage: View {
                         }
                         .disabled(isPhoneOffline)
                     }
-                }
-                // Check for updates is always available when idle and not mid-run.
-                if !updates.isInProgress {
+                } else {
                     ActionPill(
                         title: "Check for updates",
                         isFilled: false
@@ -721,6 +740,66 @@ private struct UpdateDevicePair: View {
             .accessibilityValue([version.map { "Version \($0)" }, state].compactMap(\.self).joined(separator: ". "))
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Quiet secondary row for a paired helper computer (Variant A: hidden completely for 1-Mac 1-phone users).
+private struct SatelliteUpdateRow: View {
+    let satellite: HostUpdate.Satellite
+
+    private var needsClick: Bool {
+        satellite.state == "awake" && satellite.updateState == "needsClick"
+    }
+    private var isAsleepOrOffline: Bool {
+        satellite.state == "asleep" || satellite.state == "offline" || satellite.state == "never_seen"
+    }
+    private var isPaused: Bool { satellite.state == "paused" }
+    private var computerShape: ComputerShape {
+        let shape = satellite.hostComputer?.shape ?? satellite.shape
+        if shape == "mini" {
+            return .mini(hasScreen: satellite.hostComputer?.hasScreen != false)
+        }
+        return .laptop
+    }
+
+    private var detail: String {
+        switch satellite.state {
+        case "never_seen": return "Waiting for helper"
+        case "offline": return "Offline"
+        case "asleep": return "Asleep"
+        case "paused": return "Paused"
+        case "updating": return "Updating…"
+        default:
+            if needsClick { return "Needs a click there" }
+            if let version = satellite.version { return "Life \(version)" }
+            return "Connected"
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: Metrics.Spacing.m) {
+            // Pick #2: Life's L appears only on the main computer; helper screen is lit but blank.
+            LaptopPicture(
+                screen: isAsleepOrOffline ? .dark : .blank,
+                shape: computerShape,
+                isShutLid: computerShape == .laptop && isAsleepOrOffline,
+                isPaused: isPaused,
+                isDimmed: computerShape != .laptop && isAsleepOrOffline
+            )
+            .frame(width: 38, height: 26)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(satellite.name)
+                    .font(.rowTitle)
+                    .foregroundStyle(Palette.fg)
+                Text(detail)
+                    .font(.line)
+                    .foregroundStyle(needsClick ? Palette.flag : Palette.muted)
+            }
+            Spacer(minLength: Metrics.Spacing.s)
+        }
+        .padding(.vertical, Metrics.Spacing.xs)
+        .accessibilityElement(children: .combine)
     }
 }
 
