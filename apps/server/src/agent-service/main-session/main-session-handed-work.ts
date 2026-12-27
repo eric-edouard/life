@@ -23,6 +23,7 @@ import {
 } from "../../agent-service-reads/move-read";
 import {
   currentSubjectOf,
+  hasBegunOnSubject,
   hasCurrentWait,
   isClosedSubject,
   readIsHeld,
@@ -478,14 +479,7 @@ function assignmentPickupOf(
   if (blocked !== undefined) {
     return { blocked, lastTurn, pickup: "blocked" as const, unreadOwnerAsk };
   }
-  const hasBegun = Boolean(
-    db
-      .query(
-        "select 1 from turn where assignment_id = ? and matter_id is ? and id > ? and begun_at is not null limit 1"
-      )
-      .get(s.id, s.matter_id, currentSubjectOf(db, s.id)?.turn ?? 0)
-  );
-  if (!hasBegun || unreadOwnerAsk) {
+  if (unreadOwnerAsk || !hasBegunOnSubject(db, s)) {
     return {
       ...(running && running.assignment_id !== s.id
         ? { busyOn: running.assignment_id }

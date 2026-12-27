@@ -1255,7 +1255,7 @@ test("blocked runtime is refused at handoff, reported once if blocked at dispatc
   const finalReplies = threadEntriesAskedIn(db, "", "9999")
     .filter((e) => e.follows === asking)
     .map((e) => e.answer);
-  expect(finalReplies).toEqual([notices[0], "Spoke Shop opens Sunday."]);
+  expect(finalReplies).toEqual([...notices, "Spoke Shop opens Sunday."]);
 });
 
 test("pre-prompt refusal during worker start reports once and recovers to exactly-once delivery", async () => {
