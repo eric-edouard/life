@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import Foundation
 import LifeAppCore
+import LifeAppWire
 import MacRecovery
 import Sparkle
 import SwiftUI
@@ -19,7 +20,14 @@ import SwiftUI
 
     lazy var standard: any SPUUserDriver = SPUStandardUserDriver(hostBundle: .main, delegate: self)
     private lazy var updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: self, delegate: nil)
-    weak var supervisor: Supervisor?
+    weak var supervisor: Supervisor? {
+        didSet {
+            supervisor?.isUpdateActive = session.isActive
+            session.onActiveChanged = { [weak self] active in
+                self?.supervisor?.isUpdateActive = active
+            }
+        }
+    }
     let session: UpdateSession
     init(session: UpdateSession = UpdateSession()) {
         self.session = session
@@ -28,18 +36,35 @@ import SwiftUI
     var automatic = false
     var heartbeat: Task<Void, Never>?
     var cancelDownload: (() -> Void)?
+    var cancelWaiting: (() -> Void)?
+    var pollDelay: @MainActor () async throws -> Void = { try await Task.sleep(for: .seconds(5)) }
+    var readActiveTransaction: @MainActor () -> LifeAppWire.Transaction? = { LifeAppWire.Transaction.active }
+    var canRelaunchCheck: (LifeAppWire.Transaction) async -> Bool = { tx in await MacUpdates.canRelaunch(tx) }
+    var canDrainCheck: (@MainActor () -> Bool)?
+    var drainAction: (@MainActor () async -> Bool)?
+    var clearLifeCheck: () async -> Bool = { await MacUpdates.clearLife() }
+    var handOverAction: (@MainActor (LifeAppWire.Transaction) -> Bool)?
+    var isInstalledBundleCheck: () -> Bool = { Bundle.main.bundleURL.path == Files.app.path }
     var drained = false
     private var started = false
     @Published private(set) var canCheck = true
     @Published private(set) var hasUpdate = false
 
+    func disableAutomaticUpdates() {
+        automatic = false
+        session.disable()
+        let cancel = cancelDownload
+        cancelDownload = nil
+        let cancelWait = cancelWaiting
+        cancelWaiting = nil
+        cancel?()
+        cancelWait?()
+    }
+
     func apply(automatic: Bool) {
         self.automatic = automatic
         if !automatic {
-            session.disable()
-            let cancel = cancelDownload
-            cancelDownload = nil
-            cancel?()
+            disableAutomaticUpdates()
         }
         // Sparkle should never start a download on its own.
         updater.automaticallyDownloadsUpdates = false
@@ -62,6 +87,13 @@ import SwiftUI
         guard updater.canCheckForUpdates else { return }
         NSApp.activate()
         updater.checkForUpdates()
+    }
+
+    /// Background check for phone-triggered check and retry: never activates Life or pops a Mac window.
+    func checkSilently() {
+        if !started { apply(automatic: false) }
+        guard updater.canCheckForUpdates else { return }
+        updater.checkForUpdatesInBackground()
     }
 
     func noteUpdateAvailable() {

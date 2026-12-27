@@ -134,6 +134,33 @@ export function takeDecision(folder: string, id: string, now: number) {
   return "invalid";
 }
 
+export function takeCancelDecision(
+  folder: string,
+  attemptId: string,
+  now: number
+): boolean {
+  const file = join(folder, `decision-cancel-${attemptId}.json`);
+  if (!existsSync(file)) {
+    return false;
+  }
+  const d = readSmall<{
+    attemptId?: unknown;
+    action?: unknown;
+    at?: unknown;
+  }>(file);
+  rmSync(file);
+  return (
+    d !== undefined &&
+    d.attemptId === attemptId &&
+    d.action === "cancel" &&
+    Object.keys(d).length === 3 &&
+    typeof d.at === "number" &&
+    Number.isSafeInteger(d.at) &&
+    now >= d.at &&
+    now - d.at < 60 * SECOND
+  );
+}
+
 interface Transaction {
   phase: string;
   target: string;
@@ -311,7 +338,7 @@ export function mayOffer(asset: FeedAsset) {
 }
 
 export function publishWindows(status: object, folder = dir) {
-  const capabilities: ("check" | "retry" | "skip")[] = ["check"];
+  const capabilities: ("cancel" | "check" | "retry" | "skip")[] = ["check"];
   if (
     "recoveryOfferId" in status &&
     typeof status.recoveryOfferId === "string"
@@ -319,6 +346,13 @@ export function publishWindows(status: object, folder = dir) {
     capabilities.push("retry", "skip");
   } else if ("offerId" in status && typeof status.offerId === "string") {
     capabilities.push("skip");
+  } else if (
+    "phase" in status &&
+    (status.phase === "waiting" || status.phase === "downloading") &&
+    "attemptId" in status &&
+    typeof status.attemptId === "string"
+  ) {
+    capabilities.push("cancel");
   }
   writeJsonRetried(join(folder, "status.json"), {
     capabilities,
@@ -331,6 +365,10 @@ export function publishWindows(status: object, folder = dir) {
 
 export function readHostUpdateDecision(id: string) {
   return takeDecision(dir, id, realTime());
+}
+
+export function readHostUpdateCancel(attemptId: string) {
+  return takeCancelDecision(dir, attemptId, realTime());
 }
 
 export function reportHelpers(

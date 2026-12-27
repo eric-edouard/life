@@ -428,3 +428,89 @@ test("exposes Life-Host-Moving header while parked even with updateChecks off, a
     rmSync(root, { force: true, recursive: true });
   }
 });
+
+test("cancel decision is accepted only while waiting or downloading with matching attemptId and cancel capability", async () => {
+  using f = fixture();
+  const attemptId = crypto.randomUUID();
+  const otherId = crypto.randomUUID();
+
+  // Not valid while phase is "available".
+  f.publish({
+    attemptId,
+    capabilities: ["check", "cancel"],
+    phase: "available",
+  });
+  expect(
+    (await f.request("phone", { action: "cancel", attemptId })).status
+  ).toBe(409);
+
+  // Not valid while "installing".
+  f.publish({
+    attemptId,
+    capabilities: ["check", "cancel"],
+    offerId: undefined,
+    phase: "installing",
+  });
+  expect(
+    (await f.request("phone", { action: "cancel", attemptId })).status
+  ).toBe(409);
+
+  // Not valid without "cancel" capability.
+  f.publish({
+    attemptId,
+    capabilities: ["check"],
+    offerId: undefined,
+    phase: "waiting",
+  });
+  expect(
+    (await f.request("phone", { action: "cancel", attemptId })).status
+  ).toBe(409);
+
+  // Not valid with mismatched attemptId or invalid body.
+  f.publish({
+    attemptId,
+    capabilities: ["check", "cancel"],
+    offerId: undefined,
+    phase: "waiting",
+    reason: "nightly",
+    stageAt: f.status.at - 5000,
+  });
+  expect(
+    (await f.request("phone", { action: "cancel", attemptId: otherId })).status
+  ).toBe(409);
+  expect(
+    (await f.request("phone", { action: "cancel", attemptId: "not-a-uuid" }))
+      .status
+  ).toBe(400);
+
+  // Valid while waiting: atomically writes decision-cancel-<attemptId>.json; replay returns 409.
+  expect(
+    (await f.request("phone", { action: "cancel", attemptId })).status
+  ).toBe(202);
+  expect(readJson(join(f.dir, `decision-cancel-${attemptId}.json`))).toEqual({
+    action: "cancel",
+    at: f.status.at,
+    attemptId,
+  });
+  expect(
+    (await f.request("phone", { action: "cancel", attemptId })).status
+  ).toBe(409);
+
+  // Also valid while downloading with a fresh attemptId.
+  const dlAttemptId = crypto.randomUUID();
+  f.publish({
+    attemptId: dlAttemptId,
+    capabilities: ["check", "cancel"],
+    offerId: undefined,
+    phase: "downloading",
+  });
+  expect(
+    (await f.request("phone", { action: "cancel", attemptId: dlAttemptId }))
+      .status
+  ).toBe(202);
+  expect(readJson(join(f.dir, `decision-cancel-${dlAttemptId}.json`))).toEqual({
+    action: "cancel",
+    at: f.status.at,
+    attemptId: dlAttemptId,
+  });
+});

@@ -867,3 +867,72 @@ func restartRecoversFromHungReadInfo() async throws {
     await initialTask.value
     await waiterTask.value
 }
+
+@MainActor
+@Test("mac-update-holds-nightly: isUpdateActive skips starting nightly and runs it once update ends")
+func updateHoldsNightlyUntilFinished() async throws {
+    var time = Date(timeIntervalSince1970: 100)
+    var fire: (@MainActor () -> Void)?
+    var nightlyRuns = 0
+    let ready = try answer(wanted: [])
+    let supervisor = Supervisor(
+        readInfo: { .success(ready) },
+        process: { args in
+            if args == ["memory", "nightly"] { nightlyRuns += 1 }
+            return Process()
+        },
+        refreshVoice: { 0 }, readIntegrations: { _ in .success([]) }, now: { time }, runProcess: { _ in },
+        makeTimer: { interval, callback in
+            fire = callback
+            return Timer(timeInterval: interval, repeats: true) { _ in }
+        })
+    defer { supervisor.stop() }
+    await supervisor.start()
+    #expect(nightlyRuns == 1)
+
+    // While an accepted update is active, due nightly ticks are skipped.
+    supervisor.isUpdateActive = true
+    time += 1800
+    let timerFire = try #require(fire)
+    timerFire()
+    #expect(nightlyRuns == 1)
+
+    // Clearing isUpdateActive runs the deferred due nightly immediately.
+    supervisor.isUpdateActive = false
+    #expect(nightlyRuns == 2)
+}
+
+@MainActor
+@Test("mac-update-drain-blocker: drainBlocker exposes closed busy reasons")
+func drainBlockerReportsClosedReasons() async throws {
+    let info = TestValue(try answer(wanted: [["gateway"]], importRunning: true))
+    let handoffs = TestValue<[ComputerHandoff]>([])
+    let supervisor = Supervisor(
+        readInfo: { .success(info.value) },
+        process: sleepingServices, refreshVoice: { 0 }, readIntegrations: { _ in .success([]) },
+        readHandoffs: { _, after, waitMs in
+            if after != nil && waitMs > 0 {
+                try? await Task.sleep(for: .seconds(60))
+                return .failure(.unreachable)
+            }
+            return .success(ComputerHandoffsReply(handoffs: handoffs.value, version: "v1"))
+        },
+        ackHandoffs: { _, _ in true })
+    defer { supervisor.stop() }
+    await supervisor.start()
+    #expect(supervisor.drainBlocker == "import")
+
+    info.value = try answer(wanted: [["gateway"]], importRunning: false)
+    handoffs.value = [
+        ComputerHandoff(
+            id: "setup:backup", title: "Save key", detail: "Save it", action: .setupPage(page: "backup"),
+            requestedAt: "2026-12-27T00:00:00.000Z", acknowledgedAt: "2026-12-27T00:00:01.000Z")
+    ]
+    await supervisor.refresh()
+    #expect(supervisor.drainBlocker == "ownerStep")
+
+    handoffs.value = []
+    await supervisor.refresh()
+    try await soon { supervisor.canDrain }
+    #expect(supervisor.drainBlocker == nil)
+}

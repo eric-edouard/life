@@ -34,6 +34,7 @@ import { parseScriptArgs } from "../shared/script-cli";
 import { copyGoogleClient } from "./google-client";
 import { buildResources, COMPILE_FLAGS, NATIVE_COMPILE_FLAGS } from "./helper";
 import { smokeProjectTools, stageProjectTools } from "./project-tools";
+import { copyReleaseNotes } from "./release-notes";
 import { REPORTING_FLAGS } from "./reporting-flags";
 import { writeRollbackShape } from "./rollback-shape";
 import { copyTelegramApp } from "./telegram-app";
@@ -491,6 +492,7 @@ async function repackFromNupkg(version: string, fromNupkg: string) {
   await rm(join(APP, "sq.version"), { force: true });
   await compileLifeExe(version);
   await Promise.all([
+    copyReleaseNotes(join(APP, "resources")),
     process.platform === "win32"
       ? copyFile(process.execPath, join(APP, "bun.exe"))
       : Promise.resolve(),
@@ -540,6 +542,7 @@ async function build(version: string) {
       await buildResources(resources);
       const nextShape = writeRollbackShape(resources);
       await Promise.all([
+        copyReleaseNotes(resources),
         copyGoogleClient(resources),
         copyTelegramApp(resources),
         copyFile(

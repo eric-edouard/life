@@ -108,6 +108,12 @@ public final class Supervisor {
     private var isVoiceStale = false
     /// A backup's recovery key is being made or is on setup's page unsaved: stopping the app now would lose it.
     var isRecoveryKeyWaiting = false
+    /// An accepted update is preparing, downloading, waiting or installing: skip starting new nightly runs until it ends.
+    public var isUpdateActive = false {
+        didSet {
+            if oldValue && !isUpdateActive { tickIfDue() }
+        }
+    }
     public var loginItemNeedsApproval = false
     public var unlockDaemonNeedsApproval = false
     public var onOpenAtLogin: ((Bool) -> Void)?
@@ -580,9 +586,18 @@ public final class Supervisor {
         return (gateway.processIdentifier, commands.values.compactMap { $0.process?.processIdentifier })
     }
 
+    /// Closed reason why `canDrain` is currently blocked by an active host task, or `nil` when free.
+    public var drainBlocker: String? {
+        if nightly?.isRunning == true { return "nightly" }
+        if info?.importRunning == true { return "import" }
+        if voiceRefresh != nil { return "voice" }
+        if !handoffs.isEmpty { return "ownerStep" }
+        if isRecoveryKeyWaiting { return "recoveryKey" }
+        return nil
+    }
+
     public var canDrain: Bool {
-        updateWorkers != nil && !isReading && nightly?.isRunning != true && info?.importRunning != true
-            && voiceRefresh == nil && handoffs.isEmpty && !isRecoveryKeyWaiting
+        updateWorkers != nil && !isReading && drainBlocker == nil
     }
 
     /// A routine refresh ends within seconds: it is waited for briefly, so it never costs an update he asked for.
@@ -745,13 +760,15 @@ public final class Supervisor {
 
     /// The existing due cadence; a running nightly is never overlapped or retried as a service.
     private func tickIfDue(isRetry: Bool = false) {
-        guard let info, !isAsleep, !isStopped, nightly?.isRunning != true else { return }
+        guard let info, info.started, info.moveParked != true, !isAsleep, !isStopped, !isUpdateActive,
+            nightly?.isRunning != true
+        else { return }
         if !isRetry, let lastTick, now().timeIntervalSince(lastTick) < Double(info.nightlyEveryMinutes) * 60 { return }
         tick(isRetry: isRetry)
     }
 
     private func tick(isRetry: Bool = false) {
-        guard let info, !isAsleep, !isStopped, nightly?.isRunning != true else { return }
+        guard let info, !isAsleep, !isStopped, !isUpdateActive, nightly?.isRunning != true else { return }
         if !isRetry { lastTick = now() }
         let p = process(info.nightlyCommand)
         p.terminationHandler = { [weak self] p in

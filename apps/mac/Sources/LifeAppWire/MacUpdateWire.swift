@@ -80,16 +80,18 @@ public struct UpdateStatus: Codable, Sendable {
 
 /// Remote update offer answer written by the gateway for Life.app.
 public struct Decision: Codable, Sendable {
-    public enum Action: String, Codable, Sendable { case update, later, skip, retry }
+    public enum Action: String, Codable, Sendable { case update, later, skip, retry, cancel }
 
     public let offerId: String?
     public let recoveryOfferId: String?
+    public let attemptId: String?
     public let action: Action
     public let at: Int64
 
     public init(offerId: String, action: Action, at: Int64) {
         self.offerId = offerId
         self.recoveryOfferId = nil
+        self.attemptId = nil
         self.action = action
         self.at = at
     }
@@ -97,6 +99,15 @@ public struct Decision: Codable, Sendable {
     public init(recoveryOfferId: String, action: Action, at: Int64) {
         self.offerId = nil
         self.recoveryOfferId = recoveryOfferId
+        self.attemptId = nil
+        self.action = action
+        self.at = at
+    }
+
+    public init(attemptId: String, action: Action = .cancel, at: Int64) {
+        self.offerId = nil
+        self.recoveryOfferId = nil
+        self.attemptId = attemptId
         self.action = action
         self.at = at
     }

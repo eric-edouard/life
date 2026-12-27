@@ -28,6 +28,7 @@ import { isBackupKeyUnsaved } from "../backups/backup";
 import { isMoveParked } from "../backups/move-lease";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
+import { runningImport } from "../integrations/unfinished-imports";
 import { readRestartAsked } from "../platform/bridge-restart";
 import {
   onLines,
@@ -935,11 +936,30 @@ export async function superviseCommand(): Promise<number> {
   // Velopack's update: checked at start and every six hours; prompts via the tray and only downloads/applies after
   // acceptance for that version, at the first idle minute (setup done, no nightly or import running).
   const updates = updateLoopOf({
+    busyReason: () => {
+      if (supervisor.isNightlyRunning()) {
+        return "nightly";
+      }
+      if (runningImport() !== null) {
+        return "import";
+      }
+      if (recordings.isRunning()) {
+        return "voice";
+      }
+      if (readComputerHandoffs().length > 0) {
+        return "ownerStep";
+      }
+      if (supervisor.latestAnswer().backupKeyUnsaved === true) {
+        return "recoveryKey";
+      }
+      return undefined;
+    },
     isIdle: () =>
       supervisor.isIdle() &&
       isSetUp() &&
       held(hostMigrationsLockOf()) === null &&
       !recordings.isRunning(),
+    onActiveChange: (active) => supervisor.setUpdateActive(active),
     onChange: () => {
       tell(lastMenu);
       updates.heartbeat();
