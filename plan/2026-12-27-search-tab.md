@@ -1,0 +1,50 @@
+# Search as the third tab [DRAFTING]
+
+Created: 2026-12-27
+Updated: 2026-12-27
+Branch: t3/unified-search-tab
+Design: [docs/design/2026-12-27-search-tab](../docs/design/2026-12-27-search-tab/index.html) (open: the owner picks the structure)
+
+## Goal
+
+One place finds anything in the owner's life but his chats. Search is a third tab beside Life and Messaging, in place of the round button at the bottom right. The field, the tabs and the blur under them stand at the same place on all three tabs. Swiping between tabs goes. Both phones.
+
+Asked by the owner (27 Dec 2026): third tab, reuse the search there is, no swipe, same composer and blur everywhere, people, projects, matters, transcripts and mail, chats kept to Messaging, words and meaning, live results with the fast ones first, "nothing" only once settled.
+
+## What there is
+
+- iOS: `Search/` is a page pushed on either tab (`OutsideThread.search`), with its origin tab, its zoom source and its exits. `Root/TabPager.swift` (303 lines) exists for the swipe; the Duo held sideways already uses the system `TabView`.
+- Android: `search/` is a pushed page; `Shell.kt` holds the tabs in a `HorizontalPager`.
+- Server: `search_phone` gives Life's answers and screen words (`fast`), recordings and screen by meaning (`deep`). Mail, notes and photos are already ranked by words and meaning in `memory/search/search.ts`, for agents only, as prose.
+- Time on the owner's Mac, 24 to 27 Dec, 199 agent searches: median 0.6 s for the question's vector, 0.9 s for mail and notes, 3.2 s for recordings, 11 s for recordings at the 90th percentile. `search_phone` `fast` answers in about 5 ms.
+- A word matches inside another ("please" for "lease"): `GlobalSearch.matches` and `matchesAll` use `contains`.
+
+## Decisions
+
+1. **Order never changes under him.** Names (from the phone) stand on top. Words arrive under them in the order found: fast, then mail, notes and photos, then recordings. "Ask Life" and "Search your chats" come only once everything has answered. (Structure A. B and C can't keep this rule.)
+2. **One row.** The mark says who or what, a small badge where it came from, the title names it, the line under it is the proof with his words in full ink. A result by meaning alone has none in ink, and no label.
+3. **Names are on the phone.** The tab reads matters and projects once as it opens, versioned, as people already are, so they match at 0 ms and with the computer away.
+4. **Chats stay in Messaging.** No chat or message shows here. The last row carries his words over to Messaging's own search.
+5. **A tap on Search shows the tab, keyboard down,** so the field doesn't move as he changes tab. A second tap, or a tap on the field, brings the keyboard. His words and results stay until he clears them.
+6. **Matching starts at a word's beginning,** accents and case aside, on the server and both phones. Thai and Chinese keep matching anywhere.
+7. **Opened last and Searched last** are kept on the phone only, cleared by Clear, and go with the pairing.
+8. **Later, not now:** payments, calendar, places, files and to-dos have their own stores and pages. Ask Life covers them meanwhile.
+
+## Build, once the structure is picked
+
+- [ ] Server: `search_phone` returns mail, notes and photos as structured hits (`kind`, `ref`, `at`, who, title, snippet) from the rankings `search` uses, never by parsing its prose. New tier `memory` between `fast` and `deep`. Same hidden and deleted filters as `search`, each kind with a refusal test. Runs in the search worker. · S01
+- [ ] Server: find why recordings take 3 s and fix it if the cause is ours. · S02
+- [ ] iOS: `AppTab.search` with its own path. Remove `TabPager`, `swipesBetweenTabs`, `SearchPresentation.origin`, `closeSearch`, `CompactSearchZoomSource`, `compactSearchCenter`, the rail's Search button and the "chat over Life's search" exception. One `TabView` everywhere. · I01
+- [ ] iOS: the tab as picked, on the same composer glass. · I02
+- [ ] Android: the same tab, `HorizontalPager` gone. · A01
+- [ ] Docs, gates and picks: supersede the 25 Dec sideways swipe, `global-search` and "two tabs"; the `design-decisions`, `thread-covers` and `SR1SearchTests` cases. · D01
+
+S01 and S02 land alone. I01, I02 and A01 land together.
+
+## Risks and checks
+
+- `TabPager` was also how the keyboard was kept steady (#5837 to #5996). Removing it is proven on the thread's numbered grid (`docs/design/thread-scroll-acceptance.md`) before anything is built on it: if the system `TabView` brings a jump back, keep the plain container without its gesture and slide.
+- "Smooth Chat and Composer Interactions" is changing the same bars. Read its state and take its merged work before I01.
+- To verify: which page a project opens. No phone has one; the first try is the page a note opens in, fed by `read_area_page_by_area_or_project`.
+- Would expose a wrong result: a hidden person's mail in the results; a row that moves while reading; "Nothing found" before recordings answered; the field at another height on one tab.
+- `search_phone` is on a strict path: independent plan review before the build, independent code review before landing.
