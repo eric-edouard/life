@@ -61,7 +61,8 @@ private func asked(_ words: String = "lease", local: [SearchFind] = []) -> Searc
     var board = asked(local: [local])
     board.receive(
         reply(
-            .fast, [hit(.lifeTurn, "thread:1", "Lease?"), hit(.screen, "s1", "Arc · Lease", at: "2026-12-10T10:00:00Z")]
+            .fast,
+            [hit(.lifeTurn, "thread:1", "Lease?"), hit(.screen, "s1", "Arc · Lease", at: "2026-12-10T10:00:00Z")]
         ), for: .fast)
     board.receive(reply(.memory, [hit(.mail, "m1", "Lease", group: "t")]), for: .memory)
     board.receive(reply(.meaning, [hit(.mail, "m2", "Re: Lease", group: "t")]), for: .meaning)

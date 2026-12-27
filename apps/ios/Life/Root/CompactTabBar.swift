@@ -166,11 +166,11 @@ private struct LensTabs: UIViewRepresentable {
             ("tab.life", "tab.life"), ("tab.messaging.outline", "tab.messaging"),
             ("tab.search.outline", "tab.search"),
         ]
-            .map { outline, filled in
-                UITabBarItem(
-                    title: nil, image: icon(outline, in: Palette.muted, scheme),
-                    selectedImage: icon(filled, in: Palette.fg, scheme))
-            }
+        .map { outline, filled in
+            UITabBarItem(
+                title: nil, image: icon(outline, in: Palette.muted, scheme),
+                selectedImage: icon(filled, in: Palette.fg, scheme))
+        }
     }
 
     /// In its own colour: the bar's tints are made for its platter's glass.

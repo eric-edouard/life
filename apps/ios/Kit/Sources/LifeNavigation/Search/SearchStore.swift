@@ -4,7 +4,7 @@ import Observation
 
 /// Runs Search: every read at once, a moment after his last letter, each shown as it answers. An answer to words he typed
 /// past, or to an earlier asking of the same words, changes nothing.
-@MainActor @Observable
+@preconcurrency @MainActor @Observable
 public final class SearchStore {
     public typealias Read = @MainActor (_ words: String, _ tier: PhoneSearchReply.Tier) async throws -> PhoneSearchReply
 

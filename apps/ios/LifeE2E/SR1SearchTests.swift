@@ -91,7 +91,12 @@ import XCTest
     /// Away from his computer the tab still opens, and says that only this phone was searched.
     internal func testOutOfReachThePhoneStillSearchesWhatItHolds() {
         launch("SR1")
-        appears(field, "the thread")
+        // With a list on the page: the toast that stays redrew it without end, and the keyboard never came (27 Dec 2026).
+        openSearch(typing: "zebra")
+        app.keyboards.buttons["search"].firstMatch.tap()
+        vanishes(app.keyboards.firstMatch, "the keyboard, once he searches")
+        app.buttons["Clear text"].firstMatch.tap()
+        appears(text("Searched last"), "what he searched last")
         step(1)
         tap(AID.messagingTab)
         appears(element(AID.noticeOutOfReach), "his computer, out of reach", within: 60)

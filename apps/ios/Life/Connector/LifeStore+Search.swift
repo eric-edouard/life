@@ -7,7 +7,12 @@ extension LifeStore {
 
     func loadSearchHistory() {
         guard let kept = cache.load(Self.searchHistoryKey) else { return }
-        searchRecents = (try? JSONDecoder().decode(SearchRecents.self, from: Data(kept.text.utf8))) ?? SearchRecents()
+        do {
+            searchRecents = try JSONDecoder().decode(SearchRecents.self, from: Data(kept.text.utf8))
+        } catch {
+            // Kept by another version: a list of shortcuts, begun again.
+            searchRecents = SearchRecents()
+        }
     }
 
     /// He searched `words`, and opened `find` when there is one.
@@ -30,7 +35,11 @@ extension LifeStore {
     }
 
     private func keepSearchHistory() {
-        guard let data = try? JSONEncoder().encode(searchRecents) else { return }
-        cache.store(String(decoding: data, as: UTF8.self), key: Self.searchHistoryKey)
+        do {
+            let data = try JSONEncoder().encode(searchRecents)
+            cache.store(String(decoding: data, as: UTF8.self), key: Self.searchHistoryKey)
+        } catch {
+            // Unsaved, it lasts until the app closes.
+        }
     }
 }
