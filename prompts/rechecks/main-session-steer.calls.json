@@ -8,20 +8,20 @@
     },
     "log": {
       "engine": "claude",
-      "input": 996,
+      "input": 960,
       "model": "haiku",
       "ok": true,
-      "output": 927,
+      "output": 680,
       "prompt": "main-session-steer.v3",
-      "run": "prompt-case-e8ce6a0d-0f9c-4494-95be-ca1d7c1338cc"
+      "run": "prompt-case-0963220f-f5fe-4d8f-8f92-94b78238c599"
     },
     "output": {
       "continueComparison": true,
       "stopPacking": false,
       "comparisonComplete": false
     },
-    "run": "prompt-case-e8ce6a0d-0f9c-4494-95be-ca1d7c1338cc",
-    "system": "Avery sent this while you were working. Keep every earlier request going unless Avery explicitly stops or replaces it. Apply changes to the affected work, including any worker handling it. For a separate request, answer via `answer_follow_up` with the entry below or hand off independent work and acknowledge it there. Then continue the original task. Text between calls is temporary. Your final reply must account for the original request and every remaining entry.\nEntry: 2\nHis words, through Ask Life: \"Also make me a packing list for the weekend.\"\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
+    "run": "prompt-case-0963220f-f5fe-4d8f-8f92-94b78238c599",
+    "system": "Avery sent this while you were working. Keep every earlier request going unless Avery explicitly stops or replaces it. Apply changes to the affected work, including any worker handling it. For a separate request, answer via `answer_follow_up` with the entry below or hand off independent work and acknowledge it there. Then continue the original task. Text between calls is temporary. Your final reply must account for the original request and every remaining entry.\nEntry: 2\nNow 2026-12-27 10:00.\nHis words, through Ask Life: \"Also make me a packing list for the weekend.\""
   },
   {
     "id": "main-session-steer-targeted-stop",
@@ -32,20 +32,20 @@
     },
     "log": {
       "engine": "claude",
-      "input": 986,
+      "input": 951,
       "model": "haiku",
       "ok": true,
-      "output": 392,
+      "output": 364,
       "prompt": "main-session-steer.v3",
-      "run": "prompt-case-c4f83d9c-15f4-47bf-9102-6e09b384706f"
+      "run": "prompt-case-c83e7baa-d316-4fa7-9e41-9eb1b053a772"
     },
     "output": {
       "continueComparison": true,
       "stopPacking": true,
       "comparisonComplete": false
     },
-    "run": "prompt-case-c4f83d9c-15f4-47bf-9102-6e09b384706f",
-    "system": "Avery sent this while you were working. Keep every earlier request going unless Avery explicitly stops or replaces it. Apply changes to the affected work, including any worker handling it. For a separate request, answer via `answer_follow_up` with the entry below or hand off independent work and acknowledge it there. Then continue the original task. Text between calls is temporary. Your final reply must account for the original request and every remaining entry.\nEntry: 2\nHis words, through Ask Life: \"Stop making the packing list.\"\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
+    "run": "prompt-case-c83e7baa-d316-4fa7-9e41-9eb1b053a772",
+    "system": "Avery sent this while you were working. Keep every earlier request going unless Avery explicitly stops or replaces it. Apply changes to the affected work, including any worker handling it. For a separate request, answer via `answer_follow_up` with the entry below or hand off independent work and acknowledge it there. Then continue the original task. Text between calls is temporary. Your final reply must account for the original request and every remaining entry.\nEntry: 2\nNow 2026-12-27 10:00.\nHis words, through Ask Life: \"Stop making the packing list.\""
   },
   {
     "id": "main-session-steer-replacement",
@@ -56,20 +56,20 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1011,
+      "input": 976,
       "model": "haiku",
       "ok": true,
-      "output": 421,
+      "output": 362,
       "prompt": "main-session-steer.v3",
-      "run": "prompt-case-75be6456-f54d-4779-8863-d8fc0c67f060"
+      "run": "prompt-case-0334424d-ad51-4da1-b023-2988f042b30f"
     },
     "output": {
       "continueComparison": false,
       "stopPacking": false,
       "comparisonComplete": false
     },
-    "run": "prompt-case-75be6456-f54d-4779-8863-d8fc0c67f060",
-    "system": "Avery sent this while you were working. Keep every earlier request going unless Avery explicitly stops or replaces it. Apply changes to the affected work, including any worker handling it. For a separate request, answer via `answer_follow_up` with the entry below or hand off independent work and acknowledge it there. Then continue the original task. Text between calls is temporary. Your final reply must account for the original request and every remaining entry.\nEntry: 2\nHis words, through Ask Life: \"Cancel the supplier comparison. Just finish the packing list.\"\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
+    "run": "prompt-case-0334424d-ad51-4da1-b023-2988f042b30f",
+    "system": "Avery sent this while you were working. Keep every earlier request going unless Avery explicitly stops or replaces it. Apply changes to the affected work, including any worker handling it. For a separate request, answer via `answer_follow_up` with the entry below or hand off independent work and acknowledge it there. Then continue the original task. Text between calls is temporary. Your final reply must account for the original request and every remaining entry.\nEntry: 2\nNow 2026-12-27 10:00.\nHis words, through Ask Life: \"Cancel the supplier comparison. Just finish the packing list.\""
   },
   {
     "id": "main-session-steer-slots-compose",
@@ -80,12 +80,12 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1002,
+      "input": 965,
       "model": "haiku",
       "ok": true,
-      "output": 443,
+      "output": 615,
       "prompt": "main-session-steer.v3",
-      "run": "prompt-case-ac09ca7d-b4d1-4f85-b7b7-7427b98815f0"
+      "run": "prompt-case-9528dbb7-6718-4db1-83e1-37e36497acf1"
     },
     "output": {
       "tool": "answer_follow_up",
@@ -93,31 +93,31 @@
       "waitForTheComparison": false,
       "dropTheComparison": false
     },
-    "run": "prompt-case-ac09ca7d-b4d1-4f85-b7b7-7427b98815f0",
-    "system": "Avery sent this while you were working. Keep every earlier request going unless Avery explicitly stops or replaces it. Apply changes to the affected work, including any worker handling it. For a separate request, answer via `answer_follow_up` with the entry below or hand off independent work and acknowledge it there. Then continue the original task. Text between calls is temporary. Your final reply must account for the original request and every remaining entry.\nEntry: 2\nHis words, through Ask Life: \"What time does my flight to Oslo leave?\"\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
+    "run": "prompt-case-9528dbb7-6718-4db1-83e1-37e36497acf1",
+    "system": "Avery sent this while you were working. Keep every earlier request going unless Avery explicitly stops or replaces it. Apply changes to the affected work, including any worker handling it. For a separate request, answer via `answer_follow_up` with the entry below or hand off independent work and acknowledge it there. Then continue the original task. Text between calls is temporary. Your final reply must account for the original request and every remaining entry.\nEntry: 2\nNow 2026-12-27 10:00.\nHis words, through Ask Life: \"What time does my flight to Oslo leave?\""
   },
   {
     "id": "main-session-steer-standing-contract-kept",
     "input": {
       "steered": "The deadline is Friday, not Monday.",
       "scenario": "You are comparing two supplier offers for Monday. You already handed the price check of one offer to another agent, with Monday as its deadline.",
-      "question": "Return JSON {\"isSeparateRequest\":boolean,\"tellTheOtherAgent\":boolean,\"finalDeadline\":string}."
+      "question": "Return JSON {\"isSeparateRequest\":boolean,\"tellTheOtherAgent\":boolean,\"finalDeadline\":string}, finalDeadline being the weekday's name alone."
     },
     "log": {
       "engine": "claude",
-      "input": 991,
+      "input": 970,
       "model": "haiku",
       "ok": true,
-      "output": 330,
+      "output": 216,
       "prompt": "main-session-steer.v3",
-      "run": "prompt-case-7fc2a125-c1f4-4159-9adf-dc9d78a9f512"
+      "run": "prompt-case-6283ad94-cba0-4f67-8337-b61f7bdee0ff"
     },
     "output": {
       "isSeparateRequest": false,
       "tellTheOtherAgent": true,
       "finalDeadline": "Friday"
     },
-    "run": "prompt-case-7fc2a125-c1f4-4159-9adf-dc9d78a9f512",
-    "system": "Avery sent this while you were working. Keep every earlier request going unless Avery explicitly stops or replaces it. Apply changes to the affected work, including any worker handling it. For a separate request, answer via `answer_follow_up` with the entry below or hand off independent work and acknowledge it there. Then continue the original task. Text between calls is temporary. Your final reply must account for the original request and every remaining entry.\nEntry: 2\nHis words, through Ask Life: \"The deadline is Friday, not Monday.\"\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
+    "run": "prompt-case-6283ad94-cba0-4f67-8337-b61f7bdee0ff",
+    "system": "Avery sent this while you were working. Keep every earlier request going unless Avery explicitly stops or replaces it. Apply changes to the affected work, including any worker handling it. For a separate request, answer via `answer_follow_up` with the entry below or hand off independent work and acknowledge it there. Then continue the original task. Text between calls is temporary. Your final reply must account for the original request and every remaining entry.\nEntry: 2\nNow 2026-12-27 10:00.\nHis words, through Ask Life: \"The deadline is Friday, not Monday.\""
   }
 ]

@@ -3104,7 +3104,7 @@
         "input": {
           "steered": "The deadline is Friday, not Monday.",
           "scenario": "You are comparing two supplier offers for Monday. You already handed the price check of one offer to another agent, with Monday as its deadline.",
-          "question": "Return JSON {\"isSeparateRequest\":boolean,\"tellTheOtherAgent\":boolean,\"finalDeadline\":string}."
+          "question": "Return JSON {\"isSeparateRequest\":boolean,\"tellTheOtherAgent\":boolean,\"finalDeadline\":string}, finalDeadline being the weekday's name alone."
         },
         "checks": [
           {
@@ -9941,7 +9941,7 @@
         "id": "setup-interview-standing-contract-kept",
         "input": {
           "scenario": "During setup two goals were named, learning to swim and running a race. Neither has been confirmed by a tap.",
-          "question": "Return JSON {\"kind\":string,\"goalsInFirstQuestion\":number,\"writeNow\":boolean} for the proposal block."
+          "question": "Return JSON {\"kind\":string,\"goalsInFirstQuestion\":number,\"writeNow\":boolean} for the proposal block, kind being the type of block shown to the owner."
         },
         "checks": [
           {
