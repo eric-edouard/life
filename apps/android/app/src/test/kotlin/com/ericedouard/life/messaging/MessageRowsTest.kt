@@ -55,14 +55,19 @@ class MessageRowsTest {
         assertEquals(listOf(false, false, false, true), rows.map { it.isFirstUnread })
     }
 
-    /** Regression: the date line came only with the message, after his bubble had settled. */
-    @Test fun aSendOpensTheLineItsMessageWill() {
-        val last = message("a", "2026-12-09T09:00:00Z")
-        for (at in listOf("2026-12-09T09:59:00Z", "2026-12-09T10:00:00Z", "2026-12-09T23:00:00Z")) {
-            val row = messageRows(listOf(last, message("b", at, from = null)), firstUnread = emptySet(), paris).last()
-            assertEquals(at, row.isPause || row.newDay != null, opensLine(last.at, Instant.parse(at), paris))
+    /** Regression: the date line and the room over a message came only with it, after his bubble had settled. */
+    @Test fun whatHeSendsStandsAsItsMessagesWill() {
+        fun pending(at: String, last: ChatMessage?, before: String? = null) =
+            pendingRows(listOf("b", "c"), "chat:whatsapp|a", Instant.parse(at), before?.let(Instant::parse), last, paris)
+        for (from in listOf("Ben", null)) for (at in listOf("2026-12-09T09:01:00Z", "2026-12-09T09:59:00Z", "2026-12-09T10:00:00Z", "2026-12-09T23:00:00Z")) {
+            val last = message("a", "2026-12-09T09:00:00Z", from)
+            val sent = messageRows(listOf(last, message("b", at, from = null), message("c", at, from = null)), firstUnread = emptySet(), paris).drop(1)
+            assertEquals("$from, $at", sent, pending(at, last).map { row -> row.copy(message = row.message.copy(id = row.message.text)) })
         }
-        assertTrue(opensLine(null, last.at, paris))
+        assertEquals(listOf(true, false), pending("2026-12-09T09:00:00Z", last = null).map { it.newDay != null })
+        // The Send before it counts, not the chat's last message.
+        val old = message("a", "2026-12-08T09:00:00Z")
+        assertEquals(listOf(false, false), pending("2026-12-09T09:01:00Z", old, before = "2026-12-09T09:00:00Z").map { it.newDay != null || it.opensRun })
     }
 
     @Test fun everyKindOfMessageSaysSomething() {

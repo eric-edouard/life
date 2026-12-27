@@ -267,6 +267,9 @@ class ChatSends(
     /** How many of `ref`'s messages the page currently shows. */
     fun landed(ref: String?): Int = ref?.let { landedByCard[it] } ?: 0
 
+    /** A Send stands at the foot: some of its messages do not show yet. */
+    val isStanding: Boolean get() = outgoing.any { landed(it.ref) < it.card.words.size }
+
     /** When the Send standing before `id` went (null: before what follows them all); one that failed never comes between. */
     fun sentBefore(id: String?): Long? = outgoing.takeWhile { it.id != id }.lastOrNull {
         landed(it.ref) < it.card.words.size && (it.phase as? Phase.Ended)?.failure?.mayHaveHappened != false

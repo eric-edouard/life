@@ -23,6 +23,8 @@ import com.ericedouard.life.pictures.MadeUpDay
 import com.ericedouard.life.pictures.MadeUpLife
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -208,6 +210,56 @@ class GoldenFlowsE2ETest {
             val sent = life.answers.single()
             assertTrue("sent payload should reference draft request", "dec_000000000001" in sent)
             assertTrue("sent payload should choose send option", "\"send\"" in sent)
+        }
+    }
+
+    /** Regression: the date line came after his bubble, and everything over it moved as the message took its place. */
+    @Test fun aSentMessageLandsWhereItsBubbleStood() {
+        val page = Json.parseToJsonElement(
+            MadeUpLife.fixture("read_messaging_chat_page")!!.replace("\"state\": \"unknown\"", "\"state\": \"ready\""),
+        ).jsonObject
+        val messages = page.getValue("messages").jsonArray
+        fun pageWith(messages: List<JsonElement>) = JsonObject(page + ("messages" to JsonArray(messages))).toString()
+        val before = JsonObject(
+            messages.first().jsonObject + mapOf("kind" to JsonPrimitive("text"), "text" to JsonPrimitive("Dinner at 8?"), "sticker" to JsonNull),
+        )
+        val says = ConcurrentHashMap(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread,
+                "read_chat_list" to MadeUpLife.fixture("read_chat_list_draft_send")!!,
+                "read_messaging_chat_page" to pageWith(listOf(before)),
+                "submit_request_for_owner" to MadeUpLife.fixture("submit_request_for_owner_typed")!!,
+                "answer_request_for_owner" to MadeUpLife.fixture("answer_request_for_owner_sent")!!,
+            ),
+        )
+        MadeUpLife(says).use { life ->
+            launch(life = life)
+            tap("Messaging")
+            tapRow("Ben")
+            see("Dinner at 8?")
+            write("On my way")
+            tapIcon("Send")
+            see("Today ")
+            waitUntil("the send answered") { life.answers.isNotEmpty() }
+            val bubble = By.desc("Sent: On my way")
+            find(bubble, "his sent bubble")
+            device.waitForIdle()
+            fun top(words: String) = find(By.textContains(words), words).visibleBounds.top
+            val stood = listOf(top("Dinner at 8?"), top("Today "))
+
+            val mine = JsonObject(
+                before + mapOf(
+                    "id" to JsonPrimitive("msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/9"), "at" to JsonPrimitive(Instant.now().toString()),
+                    "fromMe" to JsonPrimitive(true), "sender" to JsonNull, "text" to JsonPrimitive("On my way"),
+                    "sentByCard" to JsonPrimitive("dec_000000000001"), "delivery" to JsonPrimitive("sent"),
+                ),
+            )
+            says["read_messaging_chat_page"] = pageWith(listOf(mine, before))
+            life.tell(MadeUpLife.fixture("events_poll_chat_changed_reread")!!)
+            waitUntilGone(bubble)
+            see("On my way")
+            device.waitForIdle()
+            assertEquals("nothing over it moves", stood, listOf(top("Dinner at 8?"), top("Today ")))
         }
     }
 

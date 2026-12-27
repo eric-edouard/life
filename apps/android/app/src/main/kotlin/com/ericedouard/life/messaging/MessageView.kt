@@ -485,7 +485,7 @@ private fun Quote(quote: ChatMessage.ReplyTo, ink: Color, jump: (String) -> Unit
 
 /** Quiet caption outside the bubble: "Edited" (opens versions) and delivery status on the owner's newest message (A214). */
 @Composable
-private fun MessageCaption(status: String?, showEdited: Boolean, openVersions: () -> Unit, isMine: Boolean) {
+internal fun MessageCaption(status: String?, showEdited: Boolean = false, openVersions: () -> Unit = {}, isMine: Boolean = true) {
     val brand = Brand.current
     val style = small(brand.muted).copy(fontSize = 12.sp, lineHeight = 16.sp)
     Row(
