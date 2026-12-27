@@ -172,8 +172,12 @@ extension MacUpdates: SPUUserDriver {
                 try await Self.arm(tx, size: size)
                 if session.remote?.id != tx.id {
                     // Cancelled or disabled while LifeRecovery created tx.folder: mark and cancel the newly armed tx.
-                    try? Files.save(tx.id, tx.folder.appending(path: "user-cancel"))
-                    try? Files.save(tx.id, tx.folder.appending(path: "cancel"))
+                    do { try Files.save(tx.id, tx.folder.appending(path: "user-cancel")) } catch {
+                        HelperRead.log(error)
+                    }
+                    do { try Files.save(tx.id, tx.folder.appending(path: "cancel")) } catch {
+                        HelperRead.log(error)
+                    }
                     return
                 }
                 guard await waitForPreparedIdle(tx), Transaction.active?.id == tx.id,
