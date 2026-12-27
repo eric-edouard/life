@@ -257,6 +257,78 @@ private typealias Flag = Box<Bool>
     #expect(sends.outgoing.isEmpty)
 }
 
+/// Regression: a photo, a file or a quote came only with its message, and moved the chat. A Send stands as each message
+/// it goes as, and each leaves as its own lands, whatever the order.
+@Test @MainActor func aSendStandsAsEachMessageItGoesAs() async throws {
+    let paper = ThreadFile(id: "up_2", name: "Plan.pdf", type: "application/pdf", size: 9)
+    let captioned = card("Look", "And this", files: [photo, paper])
+    #expect(captioned.parts.map(\.words) == ["Look", "", "And this"])
+    #expect(captioned.parts.map { $0.file?.upload } == ["up_1", "up_2", nil])
+    #expect(captioned.parts.map(\.bubble) == [0, 0, 1])
+    #expect(card(files: [photo, paper]).parts.map { $0.file?.upload } == ["up_1", "up_2"])
+    #expect(card("One", "Two").parts.map(\.words) == ["One", "Two"])
+    // Messages.app sends each file as its own message, then the words.
+    let apart = OwnerComposedMessage(
+        chat: ChatRef(source: "imessage", key: "a"), bubbles: [.init(text: "Look", translation: nil)],
+        composed: [], files: [photo, paper], seenUpTo: nil)
+    #expect(apart.parts.map(\.words) == ["", "", "Look"])
+    #expect(try !JSONEncoder().encode(captioned).contains("size".utf8))
+
+    let entry = Entry()
+    let sends = sends(entry)
+    let going = Task { await sends.send(captioned) }
+    while entry.asked.isEmpty { await Task.yield() }
+    await entry.end(.answered(ref: "dec_1", try sent()))
+    await going.value
+    let one = try #require(sends.outgoing.first)
+    #expect(sends.left(of: one).map(\.id) == [0, 1, 2])
+    sends.shown(byCards: ["dec_1": 1], files: ["dec_1": ["up_1"]])
+    #expect(sends.left(of: one).map(\.id) == [1, 2])
+    sends.shown(byCards: ["dec_1": 2], files: ["dec_1": ["up_1"]])
+    #expect(sends.left(of: one).map(\.id) == [1] && sends.outgoing.count == 1)
+    sends.shown(byCards: ["dec_1": 2], files: ["dec_1": ["up_1", "up_2"]])
+    #expect(sends.outgoing.isEmpty)
+}
+
+/// Regression: the second photo landing first took the first one's place, and its picture.
+@Test @MainActor func aFileThatLandsFirstTakesItsOwnBubblesPlace() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let photos = [("up_1", 5), ("up_2", 9)].map {
+        ThreadFile(id: $0.0, name: "Photo.jpg", type: "image/jpeg", size: $0.1)
+    }
+    let going = Task { await sends.send(card(files: photos)) }
+    while entry.asked.isEmpty { await Task.yield() }
+    await entry.end(.answered(ref: "dec_1", try sent()))
+    await going.value
+    let page = try edited("read_messaging_chat_page_person") { json in
+        var second = try #require((json["messages"] as? [[String: Any]])?.first)
+        (second["text"], second["sentByCard"], second["fromMe"]) = ("", "dec_1", true)
+        second["files"] = [
+            ["kind": "photo", "mime": "image/jpeg", "present": true, "size": 9, "token": "t2", "name": "Photo.jpg"]
+        ]
+        json["messages"] = [second]
+    }
+    sends.shown(messages: try JSONDecoder.wire.decode(ChatPage.self, from: Data(page.utf8)).messages)
+    #expect(sends.left(of: try #require(sends.outgoing.first)).map { $0.file?.upload } == ["up_1"])
+    #expect(sends.upload(of: "t2") == "up_2")
+}
+
+/// Regression: the same photo attached twice, its copy without the words landing first: both bubbles stayed, beside it.
+@Test @MainActor func theSamePhotoTwiceLeavesOneBubbleAsEachLands() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let going = Task { await sends.send(card("Look", files: [photo, photo])) }
+    while entry.asked.isEmpty { await Task.yield() }
+    await entry.end(.answered(ref: "dec_1", try sent()))
+    await going.value
+    let one = try #require(sends.outgoing.first)
+    sends.shown(byCards: [:], files: ["dec_1": ["up_1"]])
+    #expect(sends.left(of: one).map(\.words) == ["Look"])
+    sends.shown(byCards: ["dec_1": 1], files: ["dec_1": ["up_1"]])
+    #expect(sends.left(of: one).map(\.words) == [""])
+}
+
 /// Regression: a failed Send left at the foot hid the date line of the one after it.
 @Test @MainActor func aFailedSendNeverComesBetweenTheChatAndTheNext() async throws {
     let entry = Entry()

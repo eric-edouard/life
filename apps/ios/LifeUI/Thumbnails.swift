@@ -5,7 +5,7 @@ import UIKit
 /// message, so a row scrolled back into view draws its picture at once, never its placeholder again.
 @preconcurrency @MainActor public enum Thumbnails {
     /// The long edge a chat's picture is decoded at: Life's thumbs are 780 px.
-    public static let maxPixels = 780
+    nonisolated public static let maxPixels = 780
     /// True while temporary reveal or a hidden detail view is active so hidden thumbnails never enter the shared cache.
     public static var suppressesCaching = false
     private static let cache: NSCache<NSString, UIImage> = {

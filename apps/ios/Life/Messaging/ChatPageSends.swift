@@ -146,48 +146,91 @@ struct ChatPageSends: View {
             text.isEmpty ? one.card.draft.files?.map(\.name).joined(separator: ", ") ?? text : text
         }
         let look: ChatLook = .of(one.card.draft.channel)
-        // Only the newest tells how far it is, as only his newest message will: nothing moves as an earlier one lands.
-        let isNewest = one.id == sends.standing.last?.id
         switch one.phase {
         case .held:
-            bubbles(words, look: look, pending: words.map { _ in true }, landed: 0, joins: joins, isNewest: isNewest)
+            bubbles(one, look: look, joins: joins) { _ in true }
         case .going, .sent:
             let confirmed =
                 one.phase == .sent
                 ? words.count
                 : Self.confirmedCount(of: life.state(of: .answer(ref: one.ref ?? "")), total: words.count)
-            bubbles(
-                words, look: look, pending: words.indices.map { $0 >= max(confirmed, sends.arrived(one.ref)) },
-                landed: sends.landed(one.ref), joins: joins, isNewest: isNewest)
+            bubbles(one, look: look, joins: joins) { $0 >= max(confirmed, sends.arrived(one.ref)) }
         case .ended(let failure):
             ended(one, words: words, look: look, failure: failure)
         }
     }
 
-    /// Each bubble on his side from the first whose message the page does not show yet (`landed`): pending at 60%
-    /// until it went, then his sent bubble as the page will show its message, how far they went under them.
+    /// Each message on his side the page does not show yet, exactly as it will: pending at 60% until its bubble went.
+    /// Only the newest Send tells how far it is, as only his newest message will: nothing moves as an earlier one lands.
     private func bubbles(
-        _ words: [String], look: ChatLook, pending: [Bool], landed: Int, joins: Bool, isNewest: Bool
+        _ one: ChatSends.Outgoing, look: ChatLook, joins: Bool, waits: @escaping (Int) -> Bool
     ) -> some View {
-        VStack(alignment: .trailing, spacing: Metrics.Spacing.zero) {
+        let parts = one.card.parts
+        let left = sends.left(of: one)
+        return VStack(alignment: .trailing, spacing: Metrics.Spacing.zero) {
             VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
-                ForEach(min(landed, words.count)..<words.count, id: \.self) { i in
-                    let isPending = pending[i]
-                    let isLast = i == words.count - 1
-                    TextBubble(
-                        text: words[i], look: look, isMine: true, isFirstOfRun: i == 0 && !joins, isLastOfRun: isLast,
-                        isPending: isPending
-                    ) { EmptyView() }
-                    .sendingBubble(words[i], isPending: isPending)
+                ForEach(left) { part in
+                    let isPending = waits(part.bubble)
+                    message(
+                        part, look: look, opensRun: part.id == 0 && !joins, closesRun: part.id == parts.count - 1,
+                        quote: part.id == 0 ? quote(in: one.card) : nil
+                    )
+                    .opacity(isPending ? Metrics.Opacity.pending : 1)
+                    .sendingBubble(part.words.isEmpty ? part.file?.name ?? "" : part.words, isPending: isPending)
                     .transition(.identity)
                 }
             }
-            if isNewest {
+            if one.id == sends.standing.last?.id {
                 MessageCaption(
-                    status: pending.contains(true) ? UICopy.sending : MessageCaption.status(.sent), isMine: true)
+                    status: left.contains { waits($0.bubble) } ? UICopy.sending : MessageCaption.status(.sent),
+                    isMine: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    /// One message he sends, in the bubbles and at the size `MessageRow` gives it: its file, its quote, its words.
+    private func message(
+        _ part: OwnerComposedMessage.Part, look: ChatLook, opensRun: Bool, closesRun: Bool, quote: MessageQuote?
+    ) -> some View {
+        let isCaptioned = !look.isCaptionApart && !part.words.isEmpty && part.file?.isPictured == true
+        return VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
+            if let file = part.file, !isCaptioned {
+                fileBubble(file, look: look, opensRun: opensRun, closesRun: closesRun && part.words.isEmpty)
+            }
+            if !part.words.isEmpty {
+                TextBubble(
+                    text: part.words, look: look, isMine: true,
+                    isFirstOfRun: opensRun && (part.file == nil || isCaptioned),
+                    isLastOfRun: closesRun, quote: quote
+                ) {
+                    if isCaptioned, let file = part.file { fileBubble(file, look: look, isCaptioned: true) }
+                }
+            }
+        }
+    }
+
+    private func fileBubble(
+        _ file: OwnerComposedMessage.File, look: ChatLook, opensRun: Bool = true, closesRun: Bool = true,
+        isCaptioned: Bool = false
+    ) -> some View {
+        let picture = Thumbnails.image(file.upload)
+        // Life tells no size for a HEIC: its message is a square.
+        let size = file.type.hasPrefix("image/hei") ? nil : picture?.size
+        return FileBubble(
+            kind: file.kind, name: file.name, size: file.size, look: look, isMine: true, isFirstOfRun: opensRun,
+            isLastOfRun: closesRun, decodedThumb: picture, isCaptioned: isCaptioned,
+            tile: ChatTile.size(
+                width: size.map { Int($0.width) }, height: size.map { Int($0.height) }, side: Metrics.Chat.thumb))
+    }
+
+    /// The message it replies to, as its own will quote it.
+    private func quote(in card: OwnerComposedMessage) -> MessageQuote? {
+        guard let id = card.draft.onMessage,
+            let message = page.messages.first(where: { $0.id == MessageRef(source: card.draft.channel, id: id) })
+        else { return nil }
+        let words = message.text.isEmpty ? message.files.first.map { ChatPage.word(of: $0.kind) } ?? "" : message.text
+        return MessageQuote(sender: message.fromMe ? GlanceCopy.you : message.sender?.name, preview: words)
     }
 
     /// A Send that did not go: the bubbles that went solid, the first that did not with its reason, Try again and
@@ -254,5 +297,20 @@ extension View {
     /// "Sent: …". A label alone would stamp each of its parts (words, time, tick), read three times.
     internal func sendingBubble(_ words: String, isPending: Bool) -> some View {
         accessibilityElement(children: .ignore).accessibilityLabel(isPending ? "Sending: \(words)" : "Sent: \(words)")
+    }
+}
+
+extension OwnerComposedMessage.File {
+    /// Drawn as a tile, its words its caption.
+    fileprivate var isPictured: Bool { kind == .photo || kind == .video }
+
+    fileprivate var kind: FileKind {
+        switch type {
+        case let type where type.hasPrefix("image/"): .photo
+        case let type where type.hasPrefix("video/"): .video
+        case let type where type.hasPrefix("audio/"): .audio
+        case "application/pdf": .pdf
+        default: .document
+        }
     }
 }

@@ -36,14 +36,30 @@ fun messageRows(messages: List<ChatMessage>, firstUnread: Set<String>, zone: Zon
 }
 
 /** What he sends, as the message it will be. */
-fun pendingMessage(chat: String, sentAtMs: Long, text: String = "", id: String = "pending") =
-    ChatMessage(id, chat, Instant.ofEpochMilli(sentAtMs), fromMe = true, text = text)
+fun pendingMessage(
+    chat: String, sentAtMs: Long, text: String = "", id: Int = 0, files: List<ChatMessage.File> = emptyList(), replyTo: ChatMessage.ReplyTo? = null,
+) = ChatMessage("pending-$id", chat, Instant.ofEpochMilli(sentAtMs), fromMe = true, text = text, files = files, replyTo = replyTo)
 
-/** What he sends to `chat`, placed after `before` as its messages will be, so nothing moves as they take its place. */
-fun pendingRows(words: List<String>, chat: String, sentAtMs: Long, before: ChatMessage?, zone: ZoneId): List<MessageRow> {
-    val sent = words.mapIndexed { i, text -> pendingMessage(chat, sentAtMs, text, "pending-$i") }
-    return messageRows(listOfNotNull(before) + sent, emptySet(), zone).takeLast(words.size)
-}
+/** What he sends, placed after `before` as its messages will be, so nothing moves as they take its place. */
+fun pendingRows(sent: List<ChatMessage>, before: ChatMessage?, zone: ZoneId): List<MessageRow> =
+    messageRows(listOfNotNull(before) + sent, emptySet(), zone).takeLast(sent.size)
+
+/** `message` as the one that answers it will quote it. */
+fun quoteOf(message: ChatMessage) = ChatMessage.ReplyTo(
+    id = message.id, senderName = if (message.fromMe) "You" else message.sender?.name, kind = message.kind, preview = message.text.ifBlank { null },
+)
+
+/** The file of a message he is sending; `picture`: its size, when this phone has its picture. */
+fun OwnerComposedMessage.File.asPending(picture: Pair<Int, Int>?) = ChatMessage.File(
+    kind = when (type.substringBefore('/')) {
+        "image" -> "photo"
+        "video" -> "video"
+        else -> "file"
+    },
+    name = name, token = upload, mime = type, size = size,
+    // Life tells no size for a HEIC: its message is a square.
+    width = picture?.first?.takeUnless { type.startsWith("image/hei") }, height = picture?.second?.takeUnless { type.startsWith("image/hei") },
+)
 
 private val RUN_ENDS_AFTER = Duration.ofMinutes(2)
 private val PAUSE_GAP = Duration.ofHours(1)
