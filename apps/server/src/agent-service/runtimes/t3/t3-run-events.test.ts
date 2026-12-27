@@ -331,7 +331,7 @@ test("a compaction in the run is told once; an earlier run's is not", () => {
 });
 
 test("compaction emits compacting active true while running and false on completion or failure", () => {
-  const events: Array<{ active?: boolean; kind: string }> = [];
+  const events: { active?: boolean; kind: string }[] = [];
   const follower = runFollowerOf("msg_test", {
     begun: () => undefined,
     ended: () => undefined,

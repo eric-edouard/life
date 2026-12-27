@@ -93,7 +93,7 @@ describe("a site sign-in's destination and browser guard", () => {
     writeFileSync(fakeEdge, "not-a-signed-binary");
     chmodSync(fakeEdge, 0o755);
 
-    const verified: Array<{ name: "Chrome" | "Edge"; path: string }> = [];
+    const verified: { name: "Chrome" | "Edge"; path: string }[] = [];
     await expect(
       signInOnSite({
         findBrowser: () => ({ name: "Edge", path: fakeEdge }),
