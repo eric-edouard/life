@@ -223,8 +223,13 @@ test("words match from their start: lease never finds please; Thai and Chinese m
 });
 
 test("another alphabet is found whatever its case", async () => {
-  write([event("m1", { chatName: "Trip", text: "Trip\nМосква в мае" })]);
-  for (const words of ["москва", "МОСКВА", "Москва", "trip-москва"]) {
+  write([
+    event("m1", {
+      chatName: "Trip",
+      text: `Trip\nМосква в мае, СберБанк, ${"Київ".normalize("NFD")}`,
+    }),
+  ]);
+  for (const words of ["москва", "МОСКВА", "trip-москва", "сбербанк", "київ"]) {
     expect(idsOf(await find(words))).toEqual(["msg:mail|m1"]);
   }
 });
@@ -241,6 +246,16 @@ test.each<[string, SourceEvent]>([
     event("x", { fromMe: true, sender: "me" }),
   ],
   ["someone in a photo", photo("x", MAYA)],
+  [
+    "someone in a photo whose address Life doesn't know",
+    {
+      ...photo("x"),
+      photo: {
+        pictured: [{ handle: "old@example.test", name: "Maya Lind" }],
+        scenes: [],
+      },
+    },
+  ],
   [
     "someone in a photo Photos knows only by name",
     {
@@ -322,10 +337,17 @@ test("cut words are in no part of a hit: not a mail's subject, not a photo's des
 });
 
 test("a mail that closed a hidden matter stays out, as the real marks and matter log say", async () => {
-  write([event("m1", {}), event("m2", {})]);
+  write([event("m1", {}), event("m2", {}), event("m3", {})]);
   seedMatterEvents([
     {
-      closed: { ending: "done", refs: [RAW] },
+      // As stored with its channel, and with the whole ref.
+      closed: {
+        ending: "done",
+        refs: [
+          { ...RAW, channel: "mail", ref: "m1" },
+          { ...RAW, ref: "msg:mail|m3" },
+        ],
+      },
       goal: "Plan the surprise",
       id: "matter_aaaaaaaaaaa7",
       primary: { at: RAW.at, ref: "msg:notes|other" },
@@ -408,7 +430,14 @@ test("by meaning: finds what shares no word, refuses who is hidden, and says so 
 test("matters show in any state but junked, open first and by title first; a hidden one never, by person or by source; a project needs no matter", async () => {
   seedMatterEvents([
     {
-      closed: { ending: "done", refs: [RAW] },
+      // As stored with its channel, and with the whole ref.
+      closed: {
+        ending: "done",
+        refs: [
+          { ...RAW, channel: "mail", ref: "m1" },
+          { ...RAW, ref: "msg:mail|m3" },
+        ],
+      },
       goal: "Pay the harbour deposit",
       id: "matter_aaaaaaaaaaa1",
       title: "Harbour deposit",

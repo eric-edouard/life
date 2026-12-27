@@ -13,6 +13,7 @@ import {
 import { ME } from "../../records/people-file";
 import type { MessagingReads } from "../../sources/shared/chat-contract";
 import { isMailAddress } from "../../sources/shared/normalize";
+import { sourceRefOf } from "../corrections/deletions";
 import {
   readMergedInto,
   readUnmergedMatters,
@@ -781,11 +782,11 @@ export async function readHiddenSubjectsNow(
     unmerged.flatMap((m) =>
       isMatterIdHidden(m.id)
         ? [
-            ...sourcesOfMatter(m).map((s) => s.ref),
-            ...m.steps.flatMap((step) => step.refs.map((r) => r.ref)),
-            ...(m.closingRefs ?? []).map((r) => r.ref),
-            ...(m.closed?.refs ?? []).map((r) => r.ref),
-          ]
+            ...sourcesOfMatter(m),
+            ...m.steps.flatMap((step) => step.refs),
+            ...(m.closingRefs ?? []),
+            ...(m.closed?.refs ?? []),
+          ].flatMap((r) => [r.ref, sourceRefOf(r.channel, r.ref)])
         : []
     )
   );

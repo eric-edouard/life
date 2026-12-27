@@ -463,19 +463,18 @@ const queryWordsOf = (words: string) => ({
   terms: normalize(words).split(" ").filter(Boolean),
 });
 
-/** The ways a word is cased in a text: SQLite folds the case of ASCII alone. */
-const casingsOf = (w: string): string[] => {
-  const lower = w.toLowerCase();
-  const [first = "", ...rest] = lower;
-  return [
-    ...new Set([
-      w,
-      lower,
-      w.toUpperCase(),
-      first.toUpperCase() + rest.join(""),
-    ]),
-  ];
-};
+/** `w` as GLOB patterns, each letter in either case, for a text stored composed or decomposed: SQLite folds the case of ASCII alone. */
+const globsOf = (w: string): string[] => [
+  ...new Set(
+    [w.normalize("NFC"), w.normalize("NFD")].map(
+      (form) =>
+        `*${Array.from(form, (c) => {
+          const cased = [c, c.toLowerCase(), c.toUpperCase()];
+          return `[${[...new Set(cased)].filter((x) => [...x].length === 1).join("")}]`;
+        }).join("")}*`
+    )
+  ),
+];
 
 /** Whether a text holds every one of `words`, as the passages' SQL looks for them; no word to look for holds nowhere. */
 const holdsEvery = (words: string) => {
@@ -510,7 +509,7 @@ export function readPassageCandidates(
   const db = openReadOnly(path);
   const f = readPassageFilter(range, mail, hiddenSourcesNow(), only);
   const { asWritten: otherScripts, terms } = queryWordsOf(words);
-  const asWritten = otherScripts.map(casingsOf);
+  const asWritten = otherScripts.map(globsOf);
   const ftsQuery =
     terms.length > 0 && hasPassageFts(db) ? passageFtsQueryOf(terms) : null;
   const shortTerms =
@@ -523,7 +522,7 @@ export function readPassageCandidates(
       : []),
     ...shortTerms.map(() => "instr(normalized, ?) > 0"),
     ...asWritten.map(
-      (casings) => `(${casings.map(() => "instr(text, ?) > 0").join(" or ")})`
+      (globs) => `(${globs.map(() => "text glob ?").join(" or ")})`
     ),
   ];
   const where = `${f.sql} and ${textChecks.length > 0 ? textChecks.join(" and ") : "0"}`;
