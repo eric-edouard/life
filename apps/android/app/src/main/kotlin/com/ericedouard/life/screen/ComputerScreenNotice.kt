@@ -52,7 +52,7 @@ internal object ComputerScreenNotice {
             ComputerScreen.Ending.Locked ->
                 Words("Your computer is locked", "Unlock it at the computer to see its screen.")
             ComputerScreen.Ending.NoDisplay ->
-                Words("Your computer has no display on", "Open its lid or connect a display.")
+                Words("Your computer has no display on", "Connect a display or wake your computer.")
             ComputerScreen.Ending.Off ->
                 Words("See my computer is off", "Turn it on to see its screen and use it from here.")
             ComputerScreen.Ending.Permission ->

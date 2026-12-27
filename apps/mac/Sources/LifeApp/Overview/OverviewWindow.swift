@@ -19,11 +19,14 @@ enum OverviewNotice: String, Equatable, Sendable {
 
 /// Pure URL & origin guard for the shared web overview hosted inside `OverviewWindow`.
 enum OverviewWebPolicy {
-    /// Builds the loopback overview URL (`http://127.0.0.1:<port>/overview[?end=...]#[key]`).
-    static func overviewURL(status: Status, end: OverviewNotice? = nil) -> URL? {
+    /// Builds the loopback overview URL (`http://127.0.0.1:<port>/overview[?end=...&panel=...]#[key]`).
+    static func overviewURL(status: Status, end: OverviewNotice? = nil, panel: String? = nil) -> URL? {
         guard var components = URLComponents(string: status.url) else { return nil }
         components.path = "/overview"
-        components.queryItems = end.map { [URLQueryItem(name: "end", value: $0.rawValue)] }
+        var items: [URLQueryItem] = []
+        if let end { items.append(URLQueryItem(name: "end", value: end.rawValue)) }
+        if let panel { items.append(URLQueryItem(name: "panel", value: panel)) }
+        components.queryItems = items.isEmpty ? nil : items
         components.fragment = status.key
         return components.url
     }
@@ -130,16 +133,18 @@ final class OverviewWebBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
         webView?.load(URLRequest(url: url))
     }
 
-    func waitForStatusAndLoad(supervisor: Supervisor, end: OverviewNotice?) {
+    func waitForStatusAndLoad(supervisor: Supervisor, end: OverviewNotice?, panel: String? = nil) {
         waitTask?.cancel()
-        if let status = supervisor.info?.status, let url = OverviewWebPolicy.overviewURL(status: status, end: end) {
+        if let status = supervisor.info?.status,
+            let url = OverviewWebPolicy.overviewURL(status: status, end: end, panel: panel)
+        {
             load(url: url)
             return
         }
         waitTask = Task { @MainActor [weak self, weak supervisor] in
             while !Task.isCancelled {
                 if let status = supervisor?.info?.status,
-                    let url = OverviewWebPolicy.overviewURL(status: status, end: end)
+                    let url = OverviewWebPolicy.overviewURL(status: status, end: end, panel: panel)
                 {
                     self?.load(url: url)
                     return
@@ -147,6 +152,13 @@ final class OverviewWebBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
                 do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
             }
         }
+    }
+
+    func openPanel(_ panel: String) {
+        let escaped = panel.replacingOccurrences(of: "'", with: "")
+        webView?.evaluateJavaScript(
+            "window.dispatchEvent(new CustomEvent('life:open-panel', { detail: '\(escaped)' }));",
+            completionHandler: nil)
     }
 
     func setSeen(_ isSeen: Bool) {
@@ -295,9 +307,12 @@ enum OverviewWindow {
         return true
     }
 
-    static func show(supervisor: Supervisor) {
-        guard !focus() else { return }
-        show(supervisor: supervisor, in: NSWindow.life(size, resizable: true), end: nil)
+    static func show(supervisor: Supervisor, openPanel: String? = nil) {
+        if focus() {
+            if let openPanel { bridge?.openPanel(openPanel) }
+            return
+        }
+        show(supervisor: supervisor, in: NSWindow.life(size, resizable: true), end: nil, panel: openPanel)
         window?.setFrameAutosaveName(frameName)
     }
 
@@ -313,7 +328,9 @@ enum OverviewWindow {
         setupWindow.setFrameAutosaveName(frameName)
     }
 
-    internal static func show(supervisor: Supervisor, in window: NSWindow, end: OverviewNotice?) {
+    internal static func show(
+        supervisor: Supervisor, in window: NSWindow, end: OverviewNotice?, panel: String? = nil
+    ) {
         let actions = actionsOf(supervisor)
         let bridge = OverviewWebBridge(actions: actions)
         let configuration = WKWebViewConfiguration()
@@ -351,7 +368,7 @@ enum OverviewWindow {
         ]
         focus()
         seen(true)
-        bridge.waitForStatusAndLoad(supervisor: supervisor, end: end)
+        bridge.waitForStatusAndLoad(supervisor: supervisor, end: end, panel: panel)
     }
 
     internal static func recordSurface(_ surface: String) {

@@ -35,6 +35,12 @@ struct LaptopPicture: View {
     var lock = LockFace()
     /// Nil reads the paired computer's shape from `SettingsView` (defaulting to `.laptop`).
     var shape: ComputerShape?
+    /// Laptop lid shut when asleep or offline (Pick #1); ignored for minis.
+    var isShutLid = false
+    /// Two calm bars on screen when paused (Pick #3).
+    var isPaused = false
+    /// Dimmed body when a mini is asleep or offline.
+    var isDimmed = false
     @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
 
     static let box = CGSize(width: 200, height: 132)
@@ -66,10 +72,19 @@ struct LaptopPicture: View {
             }
         }
         .aspectRatio(Self.box, contentMode: .fit)
+        .opacity(isDimmed ? 0.52 : 1)
         .overlay {
-            if let glassRect = Self.glass(for: current) {
+            if let glassRect = Self.glass(for: current), !(current == .laptop && isShutLid) {
                 GeometryReader { space in
-                    if screen == .life {
+                    if isPaused {
+                        HStack(spacing: space.size.width * 0.03) {
+                            RoundedRectangle(cornerRadius: 2).fill(Palette.muted)
+                                .frame(width: space.size.width * 0.032, height: space.size.height * 0.16)
+                            RoundedRectangle(cornerRadius: 2).fill(Palette.muted)
+                                .frame(width: space.size.width * 0.032, height: space.size.height * 0.16)
+                        }
+                        .position(x: space.size.width / 2, y: space.size.height * 0.425)
+                    } else if screen == .life {
                         Glyph(.life, size: space.size.width * 0.24).foregroundStyle(Palette.fg)
                             .position(x: space.size.width / 2, y: space.size.height * 0.425)
                     } else if screen == .locked || screen == .desktop {
@@ -98,9 +113,13 @@ struct LaptopPicture: View {
     }
 
     private func drawLaptop(in context: GraphicsContext) {
-        fill(context, CGRect(x: 18, y: 0, width: 164, height: 112), 11, Palette.frame)
-        fill(context, Self.glass, Self.glassRadius, screen == .dark ? .black : Palette.paper)
-        drawMemoryDots(in: context)
+        if isShutLid {
+            fill(context, CGRect(x: 18, y: 100, width: 164, height: 12), 5, Palette.frame)
+        } else {
+            fill(context, CGRect(x: 18, y: 0, width: 164, height: 112), 11, Palette.frame)
+            fill(context, Self.glass, Self.glassRadius, screen == .dark ? .black : Palette.paper)
+            drawMemoryDots(in: context)
+        }
         let base = UnevenRoundedRectangle(
             topLeadingRadius: 4, bottomLeadingRadius: 14, bottomTrailingRadius: 14, topTrailingRadius: 4)
         context.fill(base.path(in: CGRect(x: 0, y: 114, width: 200, height: 16)), with: .color(Palette.line))
