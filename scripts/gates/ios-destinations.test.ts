@@ -168,6 +168,17 @@ function checkDestinations(config: z.infer<typeof project>) {
       { path: "Life", includes: [mac], destinationFilters: ["macCatalyst"] },
     ]
   );
+  expect(app.sources.filter(({ path }) => path === "Shared")).toEqual([
+    {
+      path: "Shared",
+      excludes: ["Palette.swift", "Metrics.swift", "LifeActivity.swift"],
+    },
+    {
+      path: "Shared",
+      includes: ["LifeActivity.swift"],
+      destinationFilters: ["iOS"],
+    },
+  ]);
   const all = [...app.dependencies, ...config.targets.Life.dependencies];
   for (const name of [
     "LiveKitWakeWord",

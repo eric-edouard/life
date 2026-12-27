@@ -65,9 +65,12 @@ targetTemplates:
       - path: Life
         includes: ["**/Mac/**"]
         destinationFilters: [macCatalyst]
-      # Palette and Metrics are LifeUI's.
+      # Palette and Metrics are LifeUI's; LifeActivity uses ActivityKit (unavailable on Catalyst in Xcode 27.2).
       - path: Shared
-        excludes: [Palette.swift, Metrics.swift]
+        excludes: [Palette.swift, Metrics.swift, LifeActivity.swift]
+      - path: Shared
+        includes: [LifeActivity.swift]
+        destinationFilters: [iOS]
       # Life's type, one copy for every app (`assets/fonts`).
       - ../../assets/fonts/DMSans.ttf
       - ../../assets/fonts/DMSans-Italic.ttf
