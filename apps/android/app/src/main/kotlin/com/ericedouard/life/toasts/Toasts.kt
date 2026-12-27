@@ -15,6 +15,8 @@ data class Toast(
     val action: Action? = null,
     /** Something went through: its dot is `ok`; else it needs him or is wrong (`flag`), or neither. */
     val tone: Tone = Tone.Quiet,
+    /** Optional callback invoked ONLY on explicit user dismiss (swipe or accessibility Dismiss), never on `withdraw`. */
+    val onDismiss: (() -> Unit)? = null,
 ) {
     enum class Tone { Quiet, Done, Problem }
 

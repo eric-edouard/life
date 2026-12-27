@@ -187,3 +187,24 @@ func onlyAFlickUpOrSidewaysSendsAToastAway(predicted: CGSize, goes: Bool) {
     #expect(stack.transientCount == 0)
     #expect(ToastSwipe.exit(to: CGSize(width: 0, height: -160), isTransient: false) == nil)
 }
+
+/// Regression #13: dismissing `connection` never suppresses `updateFailure`, and withdrawing clears putAway for a second identical failure.
+@Test func dismissingConnectionNeverSuppressesUpdateFailureSubject() {
+    var stack = Stack()
+    stack.post("Your computer is updating", about: "connection", stay: .untilWithdrawn)
+    stack.dismiss("connection")
+    #expect(stack.shown.isEmpty)
+
+    stack.withdraw("connection")
+    stack.post("The update stopped", about: "updateFailure", stay: .untilWithdrawn)
+    #expect(says(stack) == ["The update stopped"])
+
+    // User dismisses first failure, then unseenFailureKey becomes nil -> withdraw clears putAway.
+    stack.dismiss("updateFailure")
+    #expect(stack.shown.isEmpty)
+    stack.withdraw("updateFailure")
+
+    // Second failure with identical wording appears cleanly.
+    stack.post("The update stopped", about: "updateFailure", stay: .untilWithdrawn)
+    #expect(says(stack) == ["The update stopped"])
+}

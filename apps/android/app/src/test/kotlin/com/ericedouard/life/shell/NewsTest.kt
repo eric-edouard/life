@@ -67,4 +67,66 @@ class NewsTest {
         toasts.tellConnection("10:30")
         assertEquals(listOf("Your computer isn’t answering"), toasts.titles())
     }
+
+    /** Regression #13: dismiss running -> failure -> dismiss failure -> offline -> reconnect -> second identical failure. */
+    @Test fun updateFailureUsesDedicatedSubjectAndReappearsForSecondIdenticalFailure() {
+        val toasts = Toasts()
+        var acknowledged: String? = null
+
+        // 1. Running toast is shown on CONNECTION; user dismisses it.
+        toasts.syncConnectionNews(since = null, isUpdating = true)
+        assertEquals(listOf("Your computer is updating"), toasts.titles())
+        toasts.dismiss(CONNECTION)
+        assertTrue(toasts.titles().isEmpty())
+
+        // 2. First failure arrives -> dedicated UPDATE_FAILURE toast still shows!
+        toasts.syncConnectionNews(
+            since = null,
+            unseenFailureKey = "attempt-1",
+            unseenFailureTitle = "The update stopped",
+            onAcknowledgeFailure = { acknowledged = it },
+        )
+        assertEquals(listOf("The update stopped"), toasts.titles())
+        val firstEntry = toasts.stack.shown.single()
+        assertEquals(UPDATE_FAILURE, firstEntry.subject)
+
+        // 3. Offline withdraws UPDATE_FAILURE programmatically WITHOUT acknowledging it!
+        toasts.syncConnectionNews(since = "09:12", isOffline = true, unseenFailureKey = "attempt-1", unseenFailureTitle = "The update stopped")
+        assertNull(acknowledged)
+        assertEquals(listOf("You’re offline"), toasts.titles())
+
+        // Reconnect: failure 1 reappears because it was never user-dismissed.
+        toasts.syncConnectionNews(
+            since = null,
+            unseenFailureKey = "attempt-1",
+            unseenFailureTitle = "The update stopped",
+            onAcknowledgeFailure = { acknowledged = it },
+        )
+        assertEquals(listOf("The update stopped"), toasts.titles())
+
+        // 4. User explicitly dismisses failure 1 -> acknowledges ONLY attempt-1.
+        val shown = toasts.stack.shown.single()
+        shown.content.onDismiss?.invoke()
+        toasts.dismiss(shown.subject)
+        assertEquals("attempt-1", acknowledged)
+
+        // With attempt-1 acknowledged, unseenFailureKey becomes null -> UPDATE_FAILURE is withdrawn.
+        toasts.syncConnectionNews(since = null, unseenFailureKey = null, unseenFailureTitle = null)
+        assertTrue(toasts.titles().isEmpty())
+
+        // Offline -> reconnect stays quiet for attempt-1.
+        toasts.syncConnectionNews(since = "09:15", isOffline = true)
+        toasts.syncConnectionNews(since = null)
+        assertEquals(listOf("Back online"), toasts.titles())
+
+        // 5. Second failure arrives with IDENTICAL wording -> re-posts on UPDATE_FAILURE and withdraws CONNECTION!
+        toasts.syncConnectionNews(
+            since = null,
+            unseenFailureKey = "attempt-2",
+            unseenFailureTitle = "The update stopped",
+            onAcknowledgeFailure = { acknowledged = it },
+        )
+        assertEquals(listOf("The update stopped"), toasts.titles())
+        assertEquals(UPDATE_FAILURE, toasts.stack.shown.single().subject)
+    }
 }

@@ -40,9 +40,26 @@ data class HostUpdate(
     val capabilities: List<String> = emptyList(),
     val lastCheckedAt: Long? = null,
     val satellite: Satellite? = null,
+    val lastFailure: LastFailure? = null,
     private val offerId: String? = null,
     private val recoveryOfferId: String? = null,
 ) {
+    @Serializable data class LastFailure(
+        val attemptId: String,
+        val phase: Phase,
+        val target: String? = null,
+        val reason: String? = null,
+        val dataState: String? = null,
+        val at: Long,
+    ) {
+        /** Stable failure identity: `attemptId` when non-empty, else `phase|target`. */
+        val failureIdentityKey: String?
+            get() {
+                if (phase !in setOf(Phase.Failed, Phase.RolledBack, Phase.Manual)) return null
+                val trimmed = attemptId.trim()
+                return if (trimmed.isNotEmpty()) trimmed else "${phase.wireName}|${target.orEmpty()}"
+            }
+    }
     @Serializable data class SatelliteHostComputer(
         val shape: String,
         val hasScreen: Boolean? = null,
@@ -62,19 +79,19 @@ data class HostUpdate(
         @SerialName("windows") Windows,
     }
 
-    @Serializable enum class Phase {
-        @SerialName("current") Current,
-        @SerialName("available") Available,
+    @Serializable enum class Phase(val wireName: String) {
+        @SerialName("current") Current("current"),
+        @SerialName("available") Available("available"),
         /** An update only the computer itself can accept. */
-        @SerialName("desktop") Desktop,
-        @SerialName("downloading") Downloading,
-        @SerialName("waiting") Waiting,
-        @SerialName("installing") Installing,
-        @SerialName("checking") Checking,
-        @SerialName("updated") Updated,
-        @SerialName("rolledBack") RolledBack,
-        @SerialName("failed") Failed,
-        @SerialName("manual") Manual,
+        @SerialName("desktop") Desktop("desktop"),
+        @SerialName("downloading") Downloading("downloading"),
+        @SerialName("waiting") Waiting("waiting"),
+        @SerialName("installing") Installing("installing"),
+        @SerialName("checking") Checking("checking"),
+        @SerialName("updated") Updated("updated"),
+        @SerialName("rolledBack") RolledBack("rolledBack"),
+        @SerialName("failed") Failed("failed"),
+        @SerialName("manual") Manual("manual"),
     }
 
     @Serializable data class Progress(val completed: Long, val total: Long? = null, val unit: Measure) {
@@ -96,6 +113,15 @@ data class HostUpdate(
 
     val isUnderWay get() = phase in setOf(Phase.Downloading, Phase.Waiting, Phase.Installing, Phase.Checking)
     val hasFailed get() = phase in setOf(Phase.RolledBack, Phase.Failed, Phase.Manual)
+
+    /** Stable failure identity for a terminal failure status: `attemptId` when non-empty, else `phase|target`.
+     * Never includes `recoveryOfferId` or `reason`. */
+    val failureIdentityKey: String?
+        get() {
+            if (!hasFailed) return null
+            val trimmed = attemptId?.trim().orEmpty()
+            return if (trimmed.isNotEmpty()) trimmed else "${phase.wireName}|${target.orEmpty()}"
+        }
 
     /** The version he may accept from here, by the id the computer gave it. */
     val offer: String? get() = offerId?.takeIf { phase == Phase.Available && !target.isNullOrEmpty() && target != current && ID.matches(it) }

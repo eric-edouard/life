@@ -175,7 +175,7 @@ private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts, reducedMot
     Column(
         Modifier
             .offset { IntOffset(offset.value.x.roundToInt(), offset.value.y.roundToInt()) }
-            .pointerInput(entry.subject, entry.isTransient) {
+            .pointerInput(entry.subject, entry.posting, entry.isTransient) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     isHeld = true
@@ -193,7 +193,10 @@ private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts, reducedMot
                     isHeld = false
                     when (ToastSwipe.exit(moved.x, moved.y, SWIPE.toPx(), entry.isTransient)) {
                         ToastSwipe.Exit.UP -> toasts.dismissAllTransient()
-                        ToastSwipe.Exit.SIDEWAYS -> toasts.dismiss(entry.subject)
+                        ToastSwipe.Exit.SIDEWAYS -> {
+                            toast.onDismiss?.invoke()
+                            toasts.dismiss(entry.subject)
+                        }
                         null -> scope.launch { offset.animateTo(Offset.Zero, Motion.finiteSpec(Motion.toastSpec<Offset>(), reducedMotion)) }
                     }
                 }
@@ -201,7 +204,11 @@ private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts, reducedMot
             .semantics {
                 liveRegion = LiveRegionMode.Polite
                 customActions = buildList {
-                    add(CustomAccessibilityAction("Dismiss") { toasts.dismiss(entry.subject); true })
+                    add(CustomAccessibilityAction("Dismiss") {
+                        toast.onDismiss?.invoke()
+                        toasts.dismiss(entry.subject)
+                        true
+                    })
                     if (entry.isTransient && toasts.stack.transientCount > 1) {
                         add(CustomAccessibilityAction("Dismiss all temporary") { toasts.dismissAllTransient(); true })
                     }

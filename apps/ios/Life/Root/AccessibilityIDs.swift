@@ -129,6 +129,7 @@ enum AID {
     // The notices at the top of the thread (`Notices`)
     static let setupLine = "thread.setupLine"
     static let noticeOutOfReach = "notice.outOfReach"
+    static let noticeUpdateFailure = "notice.updateFailure"
     static let noticeBack = "notice.back"
 
     // One ask of the thread (`ItemRow`), by its ref; the row's value says whether it is settled or waits to go

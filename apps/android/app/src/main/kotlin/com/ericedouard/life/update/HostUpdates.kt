@@ -34,12 +34,34 @@ class HostUpdates(
     /** One exchange with the computer of that pairing: a read, or his answer. */
     private val exchange: suspend (String, String?) -> HostUpdateReply,
 ) {
+    data class ActiveFailure(
+        val key: String,
+        val phase: Phase,
+        val platform: HostUpdate.Platform,
+        val current: String,
+        val target: String?,
+        val reason: String?,
+        val requiredBytes: Long?,
+        val dataState: String?,
+        val isLive: Boolean,
+    )
+
     @Serializable
     private data class Attempt(
         val version: String, val current: String, val began: Long, val attemptId: String? = null,
         /** The failure he answered with Try again, by the id the computer gave it: said once more, it is no new failure. */
         val recoveryOffer: String? = null,
+        /** Stable failure identity of the failure he answered with Try again (takes precedence over `recoveryOffer`). */
+        val answeredFailureId: String? = null,
+        /** Pre-existing `lastFailure.attemptId` already present when a fresh Update started, so it isn't mistaken for the new attempt failing. */
+        val priorLastFailureId: String? = null,
     )
+
+    @Serializable
+    private data class PersistedSilence(val pairing: String, val since: Long)
+
+    @Serializable
+    private data class PersistedAcknowledgement(val pairing: String, val failureKey: String)
 
     /** Which of the two is updated next. The computer goes first, unless it already needs a newer phone, or its own update
      * failed or was put off: the phone he holds is never cut off, and nothing but this app shows him its new file. */
@@ -98,17 +120,29 @@ class HostUpdates(
     var silentFor by mutableStateOf<Long?>(null)
         private set
     private var silentSince: Long? = null
+    private var acknowledgedFailureKey by mutableStateOf<String?>(null)
     /** The offer he just put off, or the failure he skipped, until the computer shows it knows. */
     private var putOff by mutableStateOf<Pair<String, Long>?>(null)
     private var readFrom: String? = null
     /** Moved on by each of his answers and each new pairing: a read begun before says nothing any more. */
     private var turn = 0
+    /** Monotonic read sequence so an older concurrent `refresh()` can never overwrite a newer one. */
+    private var readSeq = 0
+    private var appliedSeq = 0
 
     /** The pairing ended. What was on disk went with it (`PairingStore.OF_PAIRING`). */
     fun forget() {
         turn++
+        readSeq++
+        appliedSeq = readSeq
         status = null; fit = null; attempt = null; sending = null; isRefused = false; isLooking = false; isUnconfirmed = false; notice = null
-        silentFor = null; silentSince = null; putOff = null; readFrom = null; isNews = false; completedCapsuleVersion = null
+        silentFor = null; silentSince = null; acknowledgedFailureKey = null; putOff = null; readFrom = null; isNews = false; completedCapsuleVersion = null
+        synchronized(prefs) {
+            prefs.edit(commit = true) {
+                remove(SILENT_SINCE_KEY)
+                remove(ACK_FAILURE_KEY)
+            }
+        }
     }
 
     val version: String? get() = status?.current ?: attempt?.current
@@ -140,18 +174,75 @@ class HostUpdates(
         data object Settled : ThreadRowState
         data object Running : ThreadRowState
         data class Ready(val canStart: Boolean) : ThreadRowState
+        data class Failed(val canRetry: Boolean) : ThreadRowState
     }
 
     fun threadRowState(target: String): ThreadRowState {
-        if (status?.current == target) return ThreadRowState.Settled
-        if (isUnderWay && (expectedVersion == target || status?.target == target)) return ThreadRowState.Running
-        if (hasAnswered) {
-            val current = status
-            val isOffer = current?.target == target && !isPuttingOff && !current.isDeferred &&
-                (current.phase == Phase.Available || current.phase == Phase.Desktop)
-            return if (isOffer) ThreadRowState.Ready(canStart = canAccept) else ThreadRowState.Hidden
+        val current = status
+        if (hasFailed && current?.target == target) {
+            return ThreadRowState.Failed(canRetry = allows(Action.Retry, current))
         }
-        return ThreadRowState.Ready(canStart = canAccept && status?.target == target)
+        if (isUnderWay && (expectedVersion == target || current?.target == target)) return ThreadRowState.Running
+        if (current?.current == target && !isUnderWay && !hasFailed &&
+            current.phase !in setOf(Phase.Checking, Phase.Manual, Phase.Failed, Phase.RolledBack)
+        ) {
+            return ThreadRowState.Settled
+        }
+        if (hasAnswered && current?.target == target && !isPuttingOff && !current.isDeferred &&
+            (current.phase == Phase.Available || current.phase == Phase.Desktop)
+        ) {
+            return ThreadRowState.Ready(canStart = canAccept)
+        }
+        return ThreadRowState.Hidden
+    }
+
+    /** The failure to surface to the user: prefers live failed `status`, else non-nil `status.lastFailure` when not updating. */
+    val activeFailure: ActiveFailure?
+        get() {
+            val current = status ?: return null
+            if (hasFailed) {
+                val key = current.failureIdentityKey ?: return null
+                return ActiveFailure(
+                    key = key, phase = current.phase, platform = current.platform, current = current.current,
+                    target = current.target, reason = current.reason, requiredBytes = current.requiredBytes,
+                    dataState = current.dataState, isLive = true,
+                )
+            }
+            if (!isUnderWay && !isPuttingOff) {
+                val last = current.lastFailure ?: return null
+                val key = last.failureIdentityKey ?: return null
+                return ActiveFailure(
+                    key = key, phase = last.phase, platform = current.platform, current = current.current,
+                    target = last.target, reason = last.reason, requiredBytes = null,
+                    dataState = last.dataState, isLive = false,
+                )
+            }
+            return null
+        }
+
+    /** Stable identity key of the currently active failure if the user has not acknowledged it yet. */
+    val unseenFailureKey: String?
+        get() = activeFailure?.takeIf { it.key != acknowledgedFailureKey }?.key
+
+    /** Calm headline for the currently unseen failure, shared with `UpdatesPage` and `HostUpdateThreadRow`. */
+    val unseenFailureTitle: String?
+        get() = activeFailure?.takeIf { it.key != acknowledgedFailureKey }?.let(::failureWords)?.headline
+
+    /** Marks ONLY the exact `key` as seen (never acknowledging a newer failure that replaced it). */
+    fun markFailureSeen(key: String) {
+        val trimmed = key.trim()
+        if (trimmed.isEmpty()) return
+        val currentKey = activeFailure?.key
+        if (currentKey != null && currentKey != trimmed) return
+        acknowledgedFailureKey = trimmed
+        val activePairing = readFrom ?: pairing() ?: return
+        synchronized(prefs) {
+            if (pairing() == activePairing) {
+                prefs.edit(commit = true) {
+                    putString(ACK_FAILURE_KEY, Json.encodeToString(PersistedAcknowledgement(activePairing, trimmed)))
+                }
+            }
+        }
     }
 
     val expectedVersion: String? get() = attempt?.version
@@ -224,13 +315,17 @@ class HostUpdates(
         if (sending != null) return
         val pairing = pairing() ?: return
         if (pairing != readFrom) {
-            forget()
+            if (readFrom != null) forget()
             readFrom = pairing
             attempt = kept()
+            silentSince = keptSilentSince(pairing)
+            acknowledgedFailureKey = keptAcknowledgedFailure(pairing)
         }
         val began = turn
+        val seq = ++readSeq
         val reply = ask(pairing, null)
-        if (began != turn || this.pairing() != pairing) return
+        if (began != turn || this.pairing() != pairing || seq <= appliedSeq) return
+        appliedSeq = seq
         fit = when (reply) {
             is HostUpdateReply.Status -> {
                 onHostMovingStatus(pairing, reply.hostMovingSince)
@@ -285,11 +380,15 @@ class HostUpdates(
         silentSince = null
         silentFor = null
         notice = null
+        persistSilentSince(null)
     }
 
     private fun silent() {
         // From now on when this phone's clock was moved back.
-        val since = silentSince?.takeIf { it <= now() } ?: now().also { silentSince = it }
+        val since = silentSince?.takeIf { it <= now() } ?: now().also {
+            silentSince = it
+            persistSilentSince(it)
+        }
         silentFor = now() - since
         notice = null
     }
@@ -303,27 +402,57 @@ class HostUpdates(
         putOff?.let { (offer, until) ->
             if (fresh.isDeferred || fresh.answerable != offer || until - now() !in 1..PUT_OFF_MILLIS) putOff = null
         }
-        val asked = attempt ?: return
-        val isIt = fresh.target == asked.version || fresh.attemptId != null && fresh.attemptId == asked.attemptId
-        // The computer takes his Try again a moment later, and shows the failure he answered until then.
-        val isAnswered = asked.recoveryOffer != null && fresh.recoveryOffer == asked.recoveryOffer
-        val hasEnded = !isAnswered && when (fresh.phase) {
-            Phase.Updated -> fresh.current == asked.version && (fresh.target == null || isIt)
-            Phase.RolledBack -> isIt && fresh.current == asked.current
-            Phase.Failed, Phase.Manual -> isIt
-            else -> false
+        val asked = attempt
+        if (asked != null) {
+            val isIt = fresh.target == asked.version || fresh.attemptId != null && fresh.attemptId == asked.attemptId
+            val withinConfirmationWindow = now() - asked.began in 0 until 30_000L
+            // Retry confirmation uses exact attemptId when both sides know it, falling back to
+            // recoveryOffer only for legacy hosts without attemptId, and ONLY during the 30s window.
+            val freshAttemptId = fresh.attemptId?.trim()?.takeIf { it.isNotEmpty() }
+            val matchesAnsweredFailure = if (asked.answeredFailureId != null && freshAttemptId != null) {
+                freshAttemptId == asked.answeredFailureId
+            } else {
+                asked.recoveryOffer != null && fresh.recoveryOffer == asked.recoveryOffer
+            }
+            val isAnswered = matchesAnsweredFailure && withinConfirmationWindow
+            val lastFailureEndedAttempt = run {
+                if (fresh.isUnderWay) return@run false
+                val last = fresh.lastFailure ?: return@run false
+                val lastId = last.attemptId.trim()
+                if (asked.priorLastFailureId != null && lastId.isNotEmpty() && lastId == asked.priorLastFailureId) {
+                    return@run false
+                }
+                if (asked.answeredFailureId != null && lastId.isNotEmpty() && lastId == asked.answeredFailureId) {
+                    return@run !withinConfirmationWindow && last.target == asked.version
+                }
+                val trackedId = asked.attemptId?.trim()?.takeIf { it.isNotEmpty() }
+                if (trackedId != null) lastId == trackedId else last.target == asked.version
+            }
+            val hasEnded = lastFailureEndedAttempt || (!isAnswered && when (fresh.phase) {
+                Phase.Updated -> fresh.current == asked.version && (fresh.target == null || isIt)
+                Phase.RolledBack -> isIt && fresh.current == asked.current
+                Phase.Failed, Phase.Manual -> isIt
+                else -> false
+            })
+            // A receipt lost for good must not hide a later offer: he may answer that one.
+            if (hasEnded || !fresh.isUnderWay && asked.isLost) {
+                isNews = hasEnded && fresh.phase == Phase.Updated
+                if (isNews) completedCapsuleVersion = fresh.current
+                keep(null)
+            } else {
+                if (isIt && !isAnswered && fresh.attemptId != null && fresh.attemptId != asked.attemptId) {
+                    keep(asked.copy(attemptId = fresh.attemptId))
+                }
+                notice = when {
+                    isIt && fresh.isUnderWay -> null
+                    isIt && (isAnswered || fresh.phase == Phase.Available) && withinConfirmationWindow -> "Waiting for confirmation…"
+                    else -> UNCONFIRMED
+                }
+            }
         }
-        // A receipt lost for good must not hide a later offer: he may answer that one.
-        if (hasEnded || !fresh.isUnderWay && asked.isLost) {
-            isNews = hasEnded && fresh.phase == Phase.Updated
-            if (isNews) completedCapsuleVersion = fresh.current
-            return keep(null)
-        }
-        if (isIt && fresh.attemptId != null && fresh.attemptId != asked.attemptId) keep(asked.copy(attemptId = fresh.attemptId))
-        notice = when {
-            isIt && fresh.isUnderWay -> null
-            isIt && (isAnswered || fresh.phase == Phase.Available) && now() - asked.began < 30_000 -> "Waiting for confirmation…"
-            else -> UNCONFIRMED
+        if (unseenFailureKey != null) {
+            completedCapsuleVersion = null
+            isNews = false
         }
     }
 
@@ -343,11 +472,31 @@ class HostUpdates(
         if (this.pairing() != pairing || status != shown || !allows(action, shown) || answer == null) return
         sending = action
         val began = ++turn
-        if (action.starts) shown.target?.let { keep(Attempt(it, shown.current, now(), shown.attemptId, shown.recoveryOffer)) }
+        readSeq++
+        appliedSeq = readSeq
+        if (action.starts) {
+            shown.target?.let {
+                val answeredAttemptId = if (action == Action.Retry) shown.attemptId?.trim()?.takeIf { id -> id.isNotEmpty() } else null
+                val priorFailureId = if (action == Action.Update) shown.lastFailure?.attemptId?.trim()?.takeIf { id -> id.isNotEmpty() } else null
+                keep(
+                    Attempt(
+                        version = it,
+                        current = shown.current,
+                        began = now(),
+                        attemptId = if (action == Action.Retry) null else shown.attemptId,
+                        recoveryOffer = if (action == Action.Retry) shown.recoveryOffer else null,
+                        answeredFailureId = answeredAttemptId,
+                        priorLastFailureId = priorFailureId,
+                    ),
+                )
+            }
+        }
         val reply = ask(pairing, answer)
         if (began != turn) return
         sending = null
         turn++
+        readSeq++
+        appliedSeq = readSeq
         when (reply) {
             HostUpdateReply.Received -> {
                 if (action == Action.Cancel) {
@@ -406,6 +555,30 @@ class HostUpdates(
 
     private fun kept(): Attempt? = prefs.getString(NAME, null)?.let { runCatching { Json.decodeFromString<Attempt>(it) }.getOrNull() }
 
+    private fun keptSilentSince(forPairing: String): Long? =
+        prefs.getString(SILENT_SINCE_KEY, null)
+            ?.let { runCatching { Json.decodeFromString<PersistedSilence>(it) }.getOrNull() }
+            ?.takeIf { it.pairing == forPairing }
+            ?.since
+
+    private fun persistSilentSince(since: Long?) {
+        val activePairing = readFrom ?: return
+        synchronized(prefs) {
+            if (pairing() == activePairing) {
+                prefs.edit(commit = true) {
+                    if (since == null) remove(SILENT_SINCE_KEY)
+                    else putString(SILENT_SINCE_KEY, Json.encodeToString(PersistedSilence(activePairing, since)))
+                }
+            }
+        }
+    }
+
+    private fun keptAcknowledgedFailure(forPairing: String): String? =
+        prefs.getString(ACK_FAILURE_KEY, null)
+            ?.let { runCatching { Json.decodeFromString<PersistedAcknowledgement>(it) }.getOrNull() }
+            ?.takeIf { it.pairing == forPairing }
+            ?.failureKey
+
     /** Under the pairing's lock: what one computer does is never written as the next one's. */
     private fun keep(next: Attempt?) {
         if (next == attempt) return
@@ -417,6 +590,8 @@ class HostUpdates(
 
     companion object {
         const val NAME = "hostUpdate"
+        private const val SILENT_SINCE_KEY = "$NAME.silentSince"
+        private const val ACK_FAILURE_KEY = "$NAME.acknowledgedFailure"
         private const val UNCONFIRMED = "The update isn’t confirmed yet. Life keeps checking."
         private const val GIVEN_UP_MILLIS = 600_000L
         private const val PUT_OFF_MILLIS = 30_000L
