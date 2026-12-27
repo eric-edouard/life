@@ -1,4 +1,11 @@
-import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
+import {
+  afterEach,
+  describe,
+  expect,
+  it,
+  setSystemTime,
+  spyOn,
+} from "bun:test";
 
 import {
   MAIN_ASK,
@@ -18,9 +25,13 @@ import {
   setupWorker,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
-import { spendingStopInTurn } from "./spending-stop";
+import * as spendingStop from "./spending-stop";
+
+let restoreSpendingSpy: (() => void) | undefined;
 
 afterEach(() => {
+  restoreSpendingSpy?.();
+  restoreSpendingSpy = undefined;
   setSystemTime();
   setSettings({ budget: null, agentService: null });
 });
@@ -48,16 +59,20 @@ it("his own ask never stops nor counts toward the stop; the main session's backg
   turn(MAIN_ASK, at, 4);
   turn("main_question", at, 1);
   turn(MAIN_ASK);
-  expect(await spendingStopInTurn(agentService, agent, 3)).toBeNull();
+  expect(
+    await spendingStop.spendingStopInTurn(agentService, agent, 3)
+  ).toBeNull();
   seeding(agentService.db).run(
     "update turn set ended_at = ? where ended_at is null",
     [at]
   );
   turn("event");
-  expect(await spendingStopInTurn(agentService, agent, 1)).toBeNull();
-  expect(await spendingStopInTurn(agentService, agent, 2.5)).toContain(
-    "This work has used 2.50 dollars"
-  );
+  expect(
+    await spendingStop.spendingStopInTurn(agentService, agent, 1)
+  ).toBeNull();
+  expect(
+    await spendingStop.spendingStopInTurn(agentService, agent, 2.5)
+  ).toContain("This work has used 2.50 dollars");
 });
 
 const seedFailedTurn = (
@@ -72,9 +87,25 @@ const seedFailedTurn = (
   );
 };
 
-// Lands after wake()'s first dueOf() read and before canClaim() (blockOf -> wakeDue -> wake's awaits).
+// Runs `fn` as wake() finishes reading spendingGateOf(), after wake()'s first dueOf() read and before canClaim().
 const duringSpendingRead = (fn: () => void): void => {
-  queueMicrotask(() => queueMicrotask(() => queueMicrotask(fn)));
+  const original = spendingStop.spendingGateOf;
+  restoreSpendingSpy?.();
+  const spy = spyOn(spendingStop, "spendingGateOf").mockImplementationOnce(
+    (...args) => {
+      restore();
+      const gate = original(...args);
+      fn();
+      return gate;
+    }
+  );
+  const restore = () => {
+    spy.mockRestore();
+    if (restoreSpendingSpy === restore) {
+      restoreSpendingSpy = undefined;
+    }
+  };
+  restoreSpendingSpy = restore;
 };
 
 it("a spending cap set while the tick asks a runtime stops the wake it was about to launch (#1590)", async () => {
@@ -106,18 +137,9 @@ it("stop-loses-to-answer: his answer arriving while the spending stop is read ta
   seedFailedTurn(agentService, agent);
   setSettings({ budget: { monthlyUsd: 100 } });
   advance(10 * MIN);
-  const { fake } = agentService.runtimes;
-  if (fake) {
-    // Lands after the wake's first read, while the stop is read.
-    const originalBlock = fake.block;
-    fake.block = () => {
-      fake.block = originalBlock;
-      duringSpendingRead(() =>
-        queue(agent, "dec_1.answered", OWNER_REQUEST_ANSWERED)
-      );
-      return Promise.resolve(undefined);
-    };
-  }
+  duringSpendingRead(() =>
+    queue(agent, "dec_1.answered", OWNER_REQUEST_ANSWERED)
+  );
   await wakeDue(agentService);
   expect(openTurn(agentService.db, agent)).toBeNull();
   await wakeDue(agentService);
@@ -132,22 +154,13 @@ describe("spending at claim", () => {
       brief: "Test brief",
       runtime: "fake",
     });
-    const { fake } = agentService.runtimes;
-    if (!fake) {
-      throw new Error("missing fake runtime");
-    }
-    const originalBlock = fake.block;
-    fake.block = () => {
-      fake.block = originalBlock;
-      duringSpendingRead(() =>
-        repointAssignmentToMatter(
-          agentService.db,
-          on(agentService, agent).id,
-          "matter_000000000002"
-        )
-      );
-      return Promise.resolve(undefined);
-    };
+    duringSpendingRead(() =>
+      repointAssignmentToMatter(
+        agentService.db,
+        on(agentService, agent).id,
+        "matter_000000000002"
+      )
+    );
     await wakeDue(agentService);
     expect(openTurn(agentService.db, agent)).toBeNull();
     await wakeDue(agentService);
