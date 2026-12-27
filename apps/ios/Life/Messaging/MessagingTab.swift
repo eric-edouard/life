@@ -35,12 +35,12 @@ struct MessagingTab: View {
             // Always in place: the title and the pills rest at the same height on every visit. Omit the bar view
             // completely when no filter shows so a zero-height bar never cancels the native top `.soft` blur.
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
+                let lower = EdgeBlur.top(.chatList, phoneLayout).lower
                 if hasFilter {
-                    filterRow.appears(Motion.fade)
-                        .padding(.bottom, phoneLayout == .foldedDuo ? Metrics.Spacing.s : 0)
-                } else if phoneLayout == .foldedDuo {
+                    filterRow.appears(Motion.fade).padding(.bottom, lower)
+                } else if lower > 0 {
                     ScrollEdgePocket(edge: .top)
-                        .frame(height: Metrics.Spacing.s)
+                        .frame(height: lower)
                         .allowsHitTesting(false)
                 }
             }

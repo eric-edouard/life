@@ -332,6 +332,22 @@ const checks: Record<string, () => void> = {
       );
       expect(app(screen)).not.toContain("scrollEdgeEffectHidden");
     }
+    // What an edge blur does on each way of holding the phone is one table, `EdgeBlur`: no screen decides its own.
+    const edges = app("Root/EdgeBlur");
+    for (const value of ["top(", "bottom(", "isBehindWorkPill("]) {
+      expect(edges).toContain(`static func ${value}`);
+    }
+    for (const screen of [
+      "Root/RootView",
+      "Root/CompactTabsSlot",
+      "Messaging/MessagingTab",
+      "Messaging/ChatPage",
+    ]) {
+      expect(app(screen)).not.toMatch(
+        /[=!]= \.(?:phone|foldedDuo|openUpright|openSideways)\b/
+      );
+      expect(app(screen)).not.toContain("PureBackdropBlur");
+    }
     // ChatPage keeps soft edge at the bottom and hides the top edge effect so interactive zoom-dismiss never flashes
     // a top black gradient when cancelled (the owner, 25 Dec 2026).
     expect(app("Messaging/ChatPage")).toContain(
@@ -820,11 +836,13 @@ describe("composer", () => {
   // Regression for build 20261226.0209 scene-update watchdog (99E3AF35): UIKit layoutSubviews and nested
   // UIHostingController geometry updates must be idempotent so scene-update snapshots cannot loop layout.
   test("root layoutSubviews and TabPager geometry updates stay idempotent", () => {
-    const slot = app("Root/CompactTabsSlot");
-    expect(slot).toContain("if currentRadius != radius");
-    expect(slot).toContain("if filters.count != 1");
-    expect(slot).toContain("if subview.isHidden { subview.isHidden = false }");
-    expect(slot).toContain("if shapeElement.frame != bounds");
+    const blur = app("Root/EdgeBlur");
+    expect(blur).toContain("if currentRadius != radius");
+    expect(blur).toContain("if filters.count != 1");
+    expect(blur).toContain("if subview.isHidden { subview.isHidden = false }");
+    expect(app("Root/CompactTabsSlot")).toContain(
+      "if shapeElement.frame != bounds"
+    );
 
     const pager = app("Root/TabPager");
     expect(pager).toContain("child.view.autoresizingMask = []");

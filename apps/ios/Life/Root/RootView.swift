@@ -566,10 +566,11 @@ struct RootView: View {
                 Palette.bg.ignoresSafeArea()
                 OnboardingAmbientGlow()
             }
-            // The work pill reserves thread room but must not extend the native blur above
-            // the standard iPhone's composer. Duo keeps its existing combined bottom bar.
+            // Outside the bar, the work pill keeps its room without raising the bar's blur.
             .safeAreaInset(edge: .bottom, spacing: Metrics.Spacing.zero) {
-                if phoneLayout == .phone, !isTypingSecret { AgentWorkPillSlot(under: nil, isAsking: isAsking) }
+                if !EdgeBlur.isBehindWorkPill(phoneLayout), !isTypingSecret {
+                    AgentWorkPillSlot(under: nil, isAsking: isAsking)
+                }
             }
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }
             .navigationBarTitleDisplayMode(.inline)
@@ -735,7 +736,7 @@ struct RootView: View {
     private func bottomBar(under page: OutsideThreadDoor.Shown? = nil) -> some View {
         let hasComposer = !isTypingSecret && (page?.what.isFieldPage ?? true)
         return VStack(spacing: Metrics.Spacing.zero) {
-            if !isTypingSecret, page != nil || phoneLayout != .phone {
+            if !isTypingSecret, page != nil || EdgeBlur.isBehindWorkPill(phoneLayout) {
                 AgentWorkPillSlot(under: page?.what, isAsking: isAsking)
             }
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
@@ -1446,21 +1447,6 @@ struct RootView: View {
         }
     }
 
-}
-
-/// Use the whole window, never the width of a single pane. The rail also appears
-/// on an open Duo held sideways, so neither width nor rail alone identifies a fold.
-enum PhoneLayout {
-    case phone, foldedDuo, openUpright, openSideways
-
-    init(width: UserInterfaceSizeClass?, rail: HorizontalEdge?) {
-        switch (width == .regular, rail != nil) {
-        case (false, false): self = .phone
-        case (false, true): self = .foldedDuo
-        case (true, false): self = .openUpright
-        case (true, true): self = .openSideways
-        }
-    }
 }
 
 extension EnvironmentValues {
