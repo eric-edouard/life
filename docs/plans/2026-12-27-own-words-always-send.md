@@ -43,7 +43,8 @@ Accepted risk: a Life draft sent in its chat can go just after a message not rea
 - **D3, a blocked card shows what blocked it, and that is part of its version.** `sinceOf` already moves past the message
   that blocked. The card gains `blockedBy {at, by, text}`: the newest message that stopped a send of it, read from `notSent`,
   every voided answer and, for a remainder, the run it was left by; none once the words are the owner's. `cardVersionOf`
-  hashes the card's own `blockedBy`, so both places that compute a version agree and a version can't move without the
+  hashes that block with its message's read ids, never on the wire (two messages of one second can read the same), the last
+  one written rather than the latest by the message's time, so both places that compute a version agree and a version can't move without the
   warning being on the card. A stale Home, notification or Watch tap is refused `card_moved`; only a tap on the card that
   shows the message sends. The chat page's stamp (`cardsStampOf`) moves with it, so an open page never holds a dead version.
 - **D4, Home's bar.** Both phones draw `blockedBy`: who wrote and what, with Discard, Edit, **Update draft** (`revise`, only
@@ -58,7 +59,7 @@ Accepted risk: a Life draft sent in its chat can go just after a message not rea
 - **D7, a failed bubble.** "Try again" is drawn only when it can work. "Delete" is always there once a send has ended
   without going, and removes the phone's copy. Typed cards leave the shared projection of visible drafts
   (`cardsByRef`), remainders included, so a deleted one never comes back as a draft (iPhone already filters them out,
-  Android doesn't). The server's card lapses within the hour and never sends by itself. A send that may have gone keeps
+  Android doesn't). The server's card stays out of every list and never sends by itself. A send that may have gone keeps
   Check, never Try again. A `card_moved` refusal reads "This draft changed. Look at it again."
 - **D8, iPhone's retry of a stopped run becomes the remainder**, as on Android: the bubble's words, card, version and clock
   are the unsent ones before the retry goes, so a later failure or lapse never sends a bubble twice.

@@ -294,7 +294,8 @@ public final class ChatSends {
         return DraftActivity(isAnswering: isAnswering, isRedrafting: isRedrafting, isRevising: isRevising)
     }
 
-    private var isGoing: Bool { outgoing.contains { $0.phase == .going } }
+    /// Whether a Send is on its way: a failed one's Try again waits for it.
+    public var isGoing: Bool { outgoing.contains { $0.phase == .going } }
 
     /// Submit now or hold behind the active send.
     public func send(_ card: OwnerComposedMessage, id: UUID = UUID()) async {

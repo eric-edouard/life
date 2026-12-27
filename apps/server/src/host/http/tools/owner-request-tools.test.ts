@@ -14,6 +14,7 @@ import { OWNER_ASKER } from "../../../core/life-names";
 import { mayHaveGone } from "../../../core/refused";
 import type { MessageDraft } from "../../../memory/asks/draft";
 import { cursorAt } from "../../../memory/asks/draft";
+import { editDraftByHand } from "../../../memory/needs-owner/hand-edit";
 import { submitOwnerRequest } from "../../../memory/needs-owner/submit-owner-request";
 import { readSubmittedRequestVersion } from "../../../memory/needs-owner/submitted-request-version-reads";
 import * as draftAsk from "../../../memory/owner-requests/draft-ask";
@@ -584,6 +585,58 @@ test("multi-bubble-remainder-never-resends: a bubble run stopped after 1 of 3 an
   });
   expect(remainder?.draft?.bubbles).toEqual(["On my way", "5 min"]);
   expectWire("answer_request_for_owner_stopped", answer, true);
+});
+
+test("in-chat-send: only his phone's `fromChat` sends Life's draft unchecked; without it, and from another app on his token that claims it, the send is checked; his own edit of it goes unchecked from his phone alone", async () => {
+  using sent = spyOn(draftSend, "sendDraft").mockResolvedValue(["$ev1"]);
+  const checkedOf = async (
+    over: Record<string, unknown>,
+    fromChat?: true,
+    isEdited = false
+  ) => {
+    rmSync(OWNER_REQUESTS, { force: true });
+    sent.mockClear();
+    const { id } = await submitOwnerRequest(
+      "planner",
+      {
+        context: "A made-up reason to ask.",
+        deadline: new Date(Date.now() + DAY).toISOString(),
+        draft: { ...typedDraft, styleDigest: "none" },
+        options: [
+          { id: "send", label: "Send it", outgoing: true },
+          { id: "wait", label: "Wait" },
+        ],
+        question: "Tell Mai you are close?",
+        title: "Answer Mai",
+      },
+      undefined,
+      readChat
+    );
+    if (isEdited) {
+      await editDraftByHand(id, { bubbles: [{ i: 0, text: "Nearly there" }] });
+    }
+    const card = readAll().get(id);
+    if (!card) {
+      throw new Error("no card");
+    }
+    const r = await call(
+      "answer_request_for_owner",
+      {
+        cardVersion: await readSubmittedRequestVersion(card),
+        options: ["send"],
+        ref: id,
+        ...(fromChat === undefined ? {} : { fromChat }),
+      },
+      over
+    );
+    expect(r.isError, r.content[0]?.text).toBe(false);
+    return sent.mock.calls[0]?.[2]?.isChatChecked;
+  };
+  expect(await checkedOf(PHONE, true)).toBe(false);
+  expect(await checkedOf(PHONE)).toBe(true);
+  expect(await checkedOf(PLAIN, true)).toBe(true);
+  expect(await checkedOf(PHONE, undefined, true)).toBe(false);
+  expect(await checkedOf(PLAIN, true, true)).toBe(true);
 });
 
 /** Tool `name`'s short line and its tool page. */

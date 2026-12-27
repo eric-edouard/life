@@ -12,9 +12,9 @@ import {
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import {
   actEndsAtOf,
-  blockedByOf,
   isActiveReply,
   isSendingOf,
+  sendBlockOf,
 } from "../../memory/owner-requests/submitted-request-state";
 import type { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { chatRefOf } from "../../memory/refs/refs";
@@ -193,7 +193,7 @@ export const cardsStampOf = (fold: {
     visible.push([
       ref,
       list.map((c): string =>
-        [c.id, c.handEditedAt, blockedByOf(c)?.at].filter(Boolean).join("@")
+        JSON.stringify([c.id, c.handEditedAt, sendBlockOf(c)])
       ),
     ]);
   }

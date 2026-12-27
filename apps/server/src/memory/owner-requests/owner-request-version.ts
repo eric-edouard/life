@@ -6,6 +6,7 @@ import { isoDateTime } from "../../records/fields";
 import type { StoredDraft } from "../asks/draft";
 import type { StoredReviewFile } from "../asks/review-files";
 import type { RequestForOwner } from "./requests-for-owner";
+import type { SendFailed } from "./submitted-request-events";
 
 // The revision a card's answer names (`cardVersion`): the answer's schema, the version of a card's act-read fields, and
 // the one refusal when the card moved since it was read.
@@ -125,6 +126,8 @@ export interface RequestVersionClosure {
 export interface RequestVersionAction {
   /** Persisted return time shown for `Not yet` / `Later`, when set and valid. */
   askAgainAt?: string | null;
+  /** For `agent question`: the message that stopped its last send, read ids included (`sendBlockOf`). */
+  blockedBy?: SendFailed["wrote"];
   /** For `fix:budget/*`: the current monthly budget cap that `raise` doubles. */
   budgetMonthly?: number;
   /** Per-option closure effects (step refs, linked to-dos, matter id and outcome) bound before the tap. */
@@ -170,7 +173,6 @@ export function cardVersionOf(
     "about" | "draft" | "goal" | "group" | "options" | "ref" | "subject"
   > & {
     askAgainAt?: string | null;
-    blockedBy?: RequestForOwner["blockedBy"];
     reviewFiles?: readonly Pick<
       StoredReviewFile,
       | "changed"
@@ -197,7 +199,7 @@ export function cardVersionOf(
       ...(act.budgetMonthly === undefined
         ? {}
         : { budgetMonthly: act.budgetMonthly }),
-      ...(d.blockedBy ? { blockedBy: d.blockedBy } : {}),
+      ...(act.blockedBy ? { blockedBy: act.blockedBy } : {}),
       ...(act.closures === undefined
         ? {}
         : { closures: canonicalClosuresOf(act.closures) }),

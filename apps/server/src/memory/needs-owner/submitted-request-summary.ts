@@ -24,6 +24,7 @@ import {
 import {
   isPlainNoOf,
   blockedByOf,
+  sendBlockOf,
   isRevisingOf,
   notSentOf,
   readAll,
@@ -151,7 +152,6 @@ export const agentQuestionVersionOf = (
     {
       about: [],
       ...(askAgainAt === null ? {} : { askAgainAt }),
-      blockedBy: blockedByOf(d),
       draft: d.draft ?? null,
       goal: null,
       group: "agent question",
@@ -161,6 +161,7 @@ export const agentQuestionVersionOf = (
     },
     {
       ...(askAgainAt === null ? {} : { askAgainAt }),
+      blockedBy: sendBlockOf(d),
       ...(effectiveClosures === undefined
         ? {}
         : { closures: effectiveClosures }),

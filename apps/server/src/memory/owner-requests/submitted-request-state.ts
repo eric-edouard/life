@@ -837,31 +837,34 @@ export const sinceOf = (
   ]);
 
 /**
- * The newest message that stopped a send of card `d` ("someone wrote since"), which its next Send goes past (`sinceOf`):
- * its own sends', every voided one's, and, for a remainder, the run's that left it. None once the words are his own.
- * On the card and in its version (`cardVersionOf`), so his next Send is always one that showed it.
+ * The block of card `d`'s last stopped send ("someone wrote since"), which its next Send goes past (`sinceOf`): the last
+ * in the order they were written, never by the message's own time (two of one second look alike), of the run that left
+ * a remainder, the voided sends and its own. None once the words are his own. In the card's version with its read ids
+ * (`cardVersionOf`), so his next Send is always one that showed it.
  */
-export const blockedByOf = (
+export const sendBlockOf = (
   d: Pick<
     SubmittedRequestForOwner,
     "bubblesByOwner" | "notSent" | "remainderOf" | "voided"
   >
 ) => {
   if ((d.bubblesByOwner?.length ?? 0) > 0) {
-    return null;
+    return undefined;
   }
   const left =
     d.remainderOf === undefined
       ? undefined
       : readAll().get(d.remainderOf)?.send;
-  const wrote = [
+  return [
     left?.kind === "send-failed" ? left.wrote : undefined,
     ...(d.voided ?? []).map((v) => v.notSent?.wrote),
     d.notSent?.wrote,
-  ]
-    .filter((w) => w !== undefined)
-    .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
-    .at(-1);
+  ].findLast((w) => w !== undefined);
+};
+
+/** The message of `sendBlockOf`, as the card shows it: never its read ids. */
+export const blockedByOf = (d: Parameters<typeof sendBlockOf>[0]) => {
+  const wrote = sendBlockOf(d);
   return wrote ? { at: wrote.at, by: wrote.by, text: wrote.text } : null;
 };
 

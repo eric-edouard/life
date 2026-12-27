@@ -192,7 +192,7 @@ struct ChatPageSends: View {
                 } else {
                     NotSentBubble(
                         text: words[i], outcome: i == went ? .notSent(line: failure.reason) : .restOfRun, look: look,
-                        canRetry: failure.canTryAgain
+                        canRetry: failure.canTryAgain && !sends.isGoing
                             && messaging.canSend(in: target, through: one.card.draft.channel),
                         isFinal: !failure.canTryAgain,
                         delete: { Motion.animate { sends.delete(one.id) } }

@@ -331,6 +331,35 @@ test("blocked-card-shows-why: a block puts Mai's message on the card and moves i
   expect(now().blockedBy).toBeNull();
 });
 
+test("blocked-card-shows-why: Mai's second message of the same second with the same words blocks again and moves the version, though the card reads the same", async () => {
+  const { write } = useChat("line");
+  const card = await agentCard("line");
+  const version = () => {
+    const d = of(card.id);
+    if (!d) {
+      throw new Error("the card is gone");
+    }
+    return { blockedBy: blockedByOf(d), version: agentQuestionVersionOf(d) };
+  };
+  const second = Math.ceil((clock().getTime() - T0 + 2000) / 1000) * 1000;
+  write(second, "line:mai-1", { text: "Hello?" });
+  expect(await send(card.id, "phone")).toMatchObject({ kind: "send-failed" });
+  const first = version();
+  write(second, "line:mai-2", { text: "Hello?" });
+  expect(await send(card.id, "phone")).toMatchObject({ kind: "send-failed" });
+  const next = version();
+  expect(next.blockedBy).toEqual(first.blockedBy);
+  expect(next.version).not.toBe(first.version);
+  await expect(
+    answerSubmittedRequest(card.id, ["send"], undefined, {
+      sentFrom: "phone",
+      version: { named: first.version, shown: first.version },
+      via: "connector",
+    })
+  ).rejects.toThrow(STALE_WORDS);
+  expect(await send(card.id, "phone")).toMatchObject({ kind: "sent" });
+});
+
 test("a checked send blocked by Mai goes on the next Send; two messages of one second block once; one archived after the block but written before it blocks", async () => {
   const { write } = useChat("line");
   const card = await agentCard("line", new Date(T0));

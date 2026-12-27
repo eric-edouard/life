@@ -175,7 +175,7 @@ internal fun ChatPageSends(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Pill("Delete", primary = false) { sends.delete(one.id) }
-                                if (end.showRetry) {
+                                if (end.showRetry && !sends.isGoing) {
                                     Pill("Try again", primary = false) {
                                         app.store.reportUiFailure("chat_send", "retry")
                                         app.store.scope.launch { sends.tryAgain(one.id) }

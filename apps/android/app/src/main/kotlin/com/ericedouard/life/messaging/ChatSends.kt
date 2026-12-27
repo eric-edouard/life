@@ -255,7 +255,8 @@ class ChatSends(
         return true
     }
 
-    private val isGoing: Boolean get() = outgoing.any { it.phase == Phase.Going }
+    /** Whether a Send is on its way: a failed one's Try again waits for it. */
+    val isGoing: Boolean get() = outgoing.any { it.phase == Phase.Going }
 
     fun clearRefusal() { refusal = null }
 

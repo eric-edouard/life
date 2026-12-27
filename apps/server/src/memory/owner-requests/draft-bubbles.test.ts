@@ -8,7 +8,7 @@ import type { SourceEvent } from "../../records/source";
 import type { Outgoing } from "../../sources/shared/chat-contract";
 import { NO_MESSAGE_ACTS } from "../../sources/shared/chat-takes";
 import type { Descriptor } from "../../sources/shared/contract";
-import type { MessageDraft, StoredDraft } from "../asks/draft";
+import type { MessageDraft, SentFrom, StoredDraft } from "../asks/draft";
 import { cursorAt } from "../asks/draft";
 import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request";
 import { editDraftByHand } from "../needs-owner/hand-edit";
@@ -170,12 +170,13 @@ const flush = async () => {
 };
 
 /** His Send, its gaps between bubbles run on the fake clock (each step a freshen's longest wait), not real seconds. */
-const send = async (id: string, steps: unknown[] = []) => {
+const send = async (id: string, steps: unknown[] = [], sentFrom?: SentFrom) => {
   let isDone = false;
   const sending = answerSubmittedRequest(id, ["send"], undefined, {
     deliver: sendDraft,
     freshen,
     onStep: (step, detail) => steps.push({ step, ...detail }),
+    sentFrom,
     via: "connector",
   }).finally(() => {
     isDone = true;
@@ -299,6 +300,53 @@ test("own-words-always-send: Mai writing between his typed bubbles stops none of
   expect(sent).toMatchObject({ kind: "sent" });
   expect(texts().filter((t) => BUBBLES.includes(t))).toEqual(BUBBLES);
   expect(all().find((d) => d.remainderOf === card.id)).toBeUndefined();
+});
+
+test("in-chat-send: Mai writing between the bubbles of Life's draft sent from its chat's page stops none of them", async () => {
+  const card = await lifesBubbles();
+  afterSend = (n) => {
+    if (n === 1) {
+      maiWrites("Where are you?");
+    }
+  };
+  const [, sent] = await send(card.id, [], "chat");
+  expect(sent).toMatchObject({ kind: "sent" });
+  expect(texts().filter((t) => BUBBLES.includes(t))).toEqual(BUBBLES);
+});
+
+test("own-words-always-send: a remainder keeps which of its bubbles he wrote, and Life's words behind them; one left with only Life's is checked as Life's", async () => {
+  const stopAfterFirst = async (i: number) => {
+    const card = await lifesBubbles();
+    await editDraftByHand(card.id, { bubbles: [{ i, text: "His own" }] });
+    afterSend = () => {
+      failing = notSent("the bridge is down");
+    };
+    await send(card.id, [], "phone");
+    afterSend = () => undefined;
+    failing = undefined;
+    const left = all().find((d) => d.remainderOf === card.id);
+    if (!left) {
+      throw new Error("no remainder");
+    }
+    maiWrites("Where are you?");
+    return { card: all().find((d) => d.id === card.id), left };
+  };
+  const his = await stopAfterFirst(2);
+  expect(his.left).toMatchObject({
+    agentDraft: { bubbles: BUBBLES.slice(1) },
+    bubblesByOwner: [1],
+    draft: { bubbles: [BUBBLES[1], "His own"] },
+    handEditedAt: his.card?.handEditedAt,
+  });
+  expect((await send(his.left.id, [], "phone")).at(-1)).toMatchObject({
+    kind: "sent",
+  });
+  const lifes = await stopAfterFirst(0);
+  expect(lifes.left.bubblesByOwner).toBeUndefined();
+  expect(lifes.left.draft?.bubbles).toEqual(BUBBLES.slice(1));
+  expect((await send(lifes.left.id, [], "phone")).at(-1)).toMatchObject({
+    kind: "send-failed",
+  });
 });
 
 test("a typed run its network stopped leaves a typed remainder, out of the open requests, for an hour", async () => {
