@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { withMemoryStore } from "../index/memory-store";
-import { readRespelling, respelled } from "./respelling";
+import { readRespellings, respellingsOf, spelledAs } from "./respelling";
 
 const dir = mkdtempSync(join(tmpdir(), "respelling-"));
 afterAll(() => rmSync(dir, { force: true, recursive: true }));
@@ -24,24 +24,27 @@ withMemoryStore((db) => {
   add.run("obs_rare", "leese");
 }, path);
 
-test("a word his memory never holds is spelled as the closest one it does", () => {
-  expect(readRespelling("leese", path)).toBe("lease");
-  expect(readRespelling("Laese", path)).toBe("lease");
-  expect(readRespelling("lase", path)).toBe("lease");
-  expect(readRespelling("leasse", path)).toBe("lease");
-  expect(readRespelling("Chatau leese", path)).toBe("chateau lease");
+const readRespelling = (query: string, isShown = (_: string) => true) =>
+  spelledAs(readRespellings(query, path), (w) => Promise.resolve(isShown(w)));
+
+test("a word his memory never holds is spelled as the closest one it does", async () => {
+  expect(await readRespelling("leese")).toBe("lease");
+  expect(await readRespelling("Laese")).toBe("lease");
+  expect(await readRespelling("lase")).toBe("lease");
+  expect(await readRespelling("leasse")).toBe("lease");
+  expect(await readRespelling("Chatau leese")).toBe("chateau lease");
   // Two letters off a long word, and one still being typed.
-  expect(readRespelling("appartmant", path)).toBe("apartment");
-  expect(readRespelling("rennova", path)).toBe("renova");
+  expect(await readRespelling("appartmant")).toBe("apartment");
+  expect(await readRespelling("rennova")).toBe("renova");
 });
 
-test("a word it holds, or starts to, stays as typed: never its neighbours'", () => {
+test("a word it holds, or starts to, stays as typed: never its neighbours'", async () => {
   for (const words of ["lease", "leas", "march", "chât", "??", "", "北京市"]) {
-    expect(readRespelling(words, path)).toBeUndefined();
+    expect(await readRespelling(words)).toBeUndefined();
   }
   // Too short to guess, a number, or near nothing.
   for (const words of ["les", "2031", "zanzibar"]) {
-    expect(readRespelling(words, path)).toBeUndefined();
+    expect(await readRespelling(words)).toBeUndefined();
   }
 });
 
@@ -51,6 +54,13 @@ test("the closest wins, a whole word before the start of a longer one, then the 
     { term: "john", texts: 9 },
     { term: "joni", texts: 5 },
   ];
-  expect(respelled("jonh", held)).toBe("john");
-  expect(respelled("piano", held)).toBeUndefined();
+  expect(respellingsOf("jonh", held)[0]).toBe("john");
+  expect(respellingsOf("piano", held)).toEqual([]);
+});
+
+test("a spelling only what he hid or deleted holds is never used: the next one he may see is", async () => {
+  expect(await readRespelling("leese", () => false)).toBeUndefined();
+  const words = [{ closest: ["leesa", "lease"], word: "leese" }];
+  const isShown = (w: string) => Promise.resolve(w === "lease");
+  expect(await spelledAs(words, isShown)).toBe("lease");
 });

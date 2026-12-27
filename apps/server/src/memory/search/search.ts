@@ -713,7 +713,7 @@ export async function readSituations(
 
 export { clipFlat, excerptOf } from "./excerpt";
 export { CJK_OR_THAI } from "./screen-words-index";
-export { readRespelling } from "./respelling";
+export { readRespellings, spelledAs } from "./respelling";
 export { startsWords } from "./text-match";
 export {
   openScreenWords,

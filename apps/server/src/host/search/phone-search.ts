@@ -17,13 +17,16 @@ import type { PhoneMemoryKind } from "../../memory/reads/phone-memory-hits";
 import {
   clipFlat,
   excerptOf,
-  readRespelling,
   searchScreenWordsForPhone,
   shownVoiceHitsOf,
   startsWords,
 } from "../../memory/search/search";
 import { searchVoice } from "../../voice-server/voice-server-search";
-import { phoneMemoryInWorker, phoneNamesInWorker } from "./search-in-worker";
+import {
+  phoneMemoryInWorker,
+  phoneNamesInWorker,
+  phoneRespellingInWorker,
+} from "./search-in-worker";
 
 /**
  * What his phone asks for, all at once, each answering as soon as it can: `fast` names and his own words, `memory` mail,
@@ -87,7 +90,7 @@ export interface PhoneSearchDeps {
   memorySearch?: typeof phoneMemoryInWorker;
   nameSearch?: typeof phoneNamesInWorker;
   readThreadRows?: () => SearchableThreadRow[];
-  respell?: typeof readRespelling;
+  respell?: typeof phoneRespellingInWorker;
   screenSearch?: typeof searchScreenWordsForPhone;
   visibility?: PhoneSearchVisibility;
   voiceSearch?: typeof searchVoice;
@@ -191,15 +194,18 @@ async function searchTranscripts(
   limit: number,
   voiceSearch: typeof searchVoice,
   deletions: Deletions,
-  visibility: PhoneSearchVisibility
+  visibility: PhoneSearchVisibility,
+  isExact: boolean
 ): Promise<{ hits: PhoneSearchHit[]; notices?: string[] }> {
   if (isSourceHidden("voice")) {
     return { hits: [], notices: ["Voice transcripts are hidden in Privacy."] };
   }
   try {
     const raw = await voiceSearch(query, {}, limit);
+    const holds = isExact ? startsWords(query) : () => true;
     const visible = shownVoiceHitsOf(raw, deletions).filter(
       (h) =>
+        holds(h.text) &&
         !deletions.refs.has(h.conversationId) &&
         !isVoiceHitHidden(h, visibility)
     );
@@ -306,12 +312,12 @@ async function searchMemory(
 }
 
 /** None while the memory's index can't be read: his words are looked for as he typed them. */
-const respellingOf = (
+const respellingOf = async (
   query: string,
-  respell: typeof readRespelling
-): string | undefined => {
+  respell: typeof phoneRespellingInWorker
+): Promise<string | undefined> => {
   try {
-    return respell(query);
+    return await respell(query);
   } catch {
     return undefined;
   }
@@ -321,17 +327,17 @@ const respellingOf = (
 async function lookSpelled(
   look: (words: string) => Promise<Section>,
   query: string,
-  spelled: string | undefined
+  respelling: Promise<string | undefined>
 ): Promise<Section> {
-  const typed = await look(query);
+  const [typed, spelled] = await Promise.all([look(query), respelling]);
   if (spelled === undefined) {
     return typed;
   }
   const kinds = new Set(typed.hits.map((h) => h.kind));
   const meant = await look(spelled);
   return {
-    ...typed,
     hits: [...typed.hits, ...meant.hits.filter((h) => !kinds.has(h.kind))],
+    notices: [...(typed.notices ?? []), ...(meant.notices ?? [])],
   };
 }
 
@@ -349,20 +355,26 @@ export async function searchPhone(
   if (!query) {
     return { hits: [], tier };
   }
-  const spelled = respellingOf(query, deps?.respell ?? readRespelling);
-  const replyOf = (sections: Section[]): PhoneSearchReply => {
-    const notices = sections.flatMap((s) => s.notices ?? []);
+  const respelling = respellingOf(
+    query,
+    deps?.respell ?? phoneRespellingInWorker
+  );
+  const replyOf = async (sections: Section[]): Promise<PhoneSearchReply> => {
+    const spelled = await respelling;
+    const notices = [...new Set(sections.flatMap((s) => s.notices ?? []))];
     return {
-      hits: sections.flatMap((s) => s.hits),
+      hits: sections
+        .flatMap((x) => x.hits)
+        .filter((h, i, all) => all.findIndex(({ id }) => id === h.id) === i),
       ...(notices.length > 0 ? { notices } : {}),
       ...(spelled === undefined ? {} : { spelled }),
       tier,
     };
   };
   const memorySearch = deps?.memorySearch ?? phoneMemoryInWorker;
-  // By meaning, only the words he meant have one.
-  const meant = spelled ?? query;
   if (tier === "meaning") {
+    // By meaning, only the words he meant have one.
+    const meant = (await respelling) ?? query;
     return replyOf([await searchMemory(meant, limit, true, memorySearch)]);
   }
   if (tier === "memory") {
@@ -370,7 +382,7 @@ export async function searchPhone(
       await lookSpelled(
         (words) => searchMemory(words, limit, false, memorySearch),
         query,
-        spelled
+        respelling
       ),
     ]);
   }
@@ -394,18 +406,27 @@ export async function searchPhone(
       (words) => searchScreenHits(words, limit, deletions, false, screenSearch),
     ];
     return replyOf(
-      await Promise.all(looks.map((look) => lookSpelled(look, query, spelled)))
+      await Promise.all(
+        looks.map((look) => lookSpelled(look, query, respelling))
+      )
     );
   }
+  const meant = (await respelling) ?? query;
+  const voiceSearch = deps?.voiceSearch ?? searchVoice;
+  const transcripts = (words: string, isExact: boolean) =>
+    searchTranscripts(
+      words,
+      limit,
+      voiceSearch,
+      deletions,
+      visibility,
+      isExact
+    );
   return replyOf(
     await Promise.all([
-      searchTranscripts(
-        meant,
-        limit,
-        deps?.voiceSearch ?? searchVoice,
-        deletions,
-        visibility
-      ),
+      // What was said just as he typed it comes first: the voice server's own ranking mixes words and meaning.
+      ...(meant === query ? [] : [transcripts(query, true)]),
+      transcripts(meant, false),
       searchScreenHits(meant, limit, deletions, true, screenSearch),
     ])
   );

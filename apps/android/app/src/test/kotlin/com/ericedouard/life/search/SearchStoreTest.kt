@@ -167,6 +167,18 @@ class SearchStoreTest {
         }
     }
 
+    @Test fun whatHeMeantNeverStandsBeforeATurnThatSaysWhatHeTyped() {
+        val old = Find(Kind.AskedLife, "9", "The lease", entry = 9)
+        val waiting = SearchBoard().ask("leese", emptyList(), false)
+            .receive(Tier.MEANING, PhoneSearchReply(Tier.MEANING, spelled = "lease"), listOf(old))
+        // The computer may still hold a turn just as he typed it.
+        assertTrue(waiting.finds.isEmpty())
+        val typed = hit(Hit.LIFE_TURN, "thread:1", "Call Mr Leese").copy(turnId = 1)
+        assertEquals(listOf("Call Mr Leese"), waiting.answer(Tier.FAST, typed).finds.map { it.title })
+        assertEquals(listOf("The lease"), waiting.answer(Tier.FAST).finds.map { it.title })
+        assertEquals(listOf("The lease"), waiting.fail(Tier.FAST).finds.map { it.title })
+    }
+
     @Test fun reverseArrivalFreezesTheVisiblePrefixAndGroupsCopies() {
         var board = asked(person, setting)
         assertEquals(listOf(person), board.finds)

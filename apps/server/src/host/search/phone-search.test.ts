@@ -326,11 +326,25 @@ describe("searchPhone", () => {
           words: "When does it end?",
         },
       ],
-      respell: (query: string) => (query === "leese" ? "lease" : undefined),
+      respell: (query: string) =>
+        Promise.resolve(query === "leese" ? "lease" : undefined),
       screenSearch: () => Promise.resolve([]),
       voiceSearch: (query: string) => {
         asked.push(["voice", query]);
-        return Promise.resolve([]);
+        const said = (id: string, text: string) => ({
+          capturedFrom: "2031-01-02T08:00:00+07:00",
+          conversationId: id,
+          firstTurn: 1,
+          jobId: id,
+          lastTurn: 1,
+          speakers: ["Sam"],
+          text,
+        });
+        return Promise.resolve(
+          query === "leese"
+            ? [said("near", "Rent and such."), said("exact", "Call Mr Leese.")]
+            : [said("meant", "The lease."), said("exact", "Call Mr Leese.")]
+        );
       },
     };
     const fast = await searchPhone({ query: "leese", tier: "fast" }, deps);
@@ -344,13 +358,30 @@ describe("searchPhone", () => {
     expect(typed.spelled).toBeUndefined();
     await searchPhone({ query: "leese", tier: "memory" }, deps);
     await searchPhone({ query: "leese", tier: "meaning" }, deps);
-    await searchPhone({ query: "leese", tier: "deep" }, deps);
+    // Said just as he typed it comes first, then what he meant.
+    const deep = await searchPhone({ query: "leese", tier: "deep" }, deps);
+    expect(deep.hits.map((h) => h.conversationId)).toEqual(["exact", "meant"]);
     // By meaning, only the words he meant are asked for.
     expect(asked).toEqual([
       ["memory", "leese"],
       ["memory", "lease"],
       ["memory", "lease"],
+      ["voice", "leese"],
       ["voice", "lease"],
+    ]);
+    // Not looked through for what he meant: said, never "Nothing found".
+    const missed = await searchPhone(
+      { query: "leese", tier: "memory" },
+      {
+        ...deps,
+        memorySearch: ({ query }) =>
+          query === "leese"
+            ? Promise.resolve({ hits: [] })
+            : Promise.reject(new Error("worker stopped")),
+      }
+    );
+    expect(missed.notices).toEqual([
+      "Mail, notes and photos are temporarily unavailable.",
     ]);
   });
 

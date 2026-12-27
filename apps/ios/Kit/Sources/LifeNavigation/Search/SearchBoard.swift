@@ -137,6 +137,8 @@ public struct SearchBoard: Equatable, Sendable {
     private var held: [SearchFind] = []
     /// All this phone holds, for when the computer turns out to answer nothing.
     private var local: [SearchFind] = []
+    /// What this phone holds of the words as spelled.
+    private var meant: [SearchFind] = []
 
     public init() {}
 
@@ -169,6 +171,7 @@ public struct SearchBoard: Equatable, Sendable {
         }
         let up = Set(sections.map(\.kind)).union([.people])
         (self.words, self.tokens, self.spelled, sections) = (words, tokens, spelled, [])
+        meant = []
         isCarrying = !spelled.isEmpty
         (pending, failed, notices) = isOutOfReach ? ([], Self.tiers, []) : (Self.tiers, [], [])
         held = isOutOfReach ? [] : local.filter { !up.contains($0.kind) }
@@ -186,8 +189,8 @@ public struct SearchBoard: Equatable, Sendable {
         notices += answer.notices.filter { !notices.contains($0) }
         if isCarrying || !answer.spelled.isEmpty { spelled = answer.spelled }
         if isCarrying { dropCarried() }
-        let found = answer.finds + besideTyped(answer.local)
-        add(found, with: tier == .fast)
+        if !answer.local.isEmpty { meant = answer.local }
+        add(answer.finds + meantNow(beside: answer.finds), with: tier == .fast)
     }
 
     public mutating func fail(_ tier: PhoneSearchReply.Tier) {
@@ -198,7 +201,7 @@ public struct SearchBoard: Equatable, Sendable {
             (sections, held) = ([], [])
             add(local)
         } else if tier == .fast {
-            showHeld()
+            add(meantNow(beside: []), with: true)
         }
     }
 
@@ -213,6 +216,15 @@ public struct SearchBoard: Equatable, Sendable {
     private func besideTyped(_ finds: [SearchFind]) -> [SearchFind] {
         let typed = Set(local.map(\.kind))
         return finds.filter { !typed.contains($0.kind) }
+    }
+
+    /// People and settings are this phone's alone. Of Life's answers the computer knows more: those as spelled wait for its
+    /// first read, and show only when neither holds one as typed.
+    private func meantNow(beside found: [SearchFind]) -> [SearchFind] {
+        let up = Set(sections.map(\.kind) + found.map(\.kind))
+        return besideTyped(meant).filter {
+            $0.kind == .people || $0.kind == .settings || !pending.contains(.fast) && !up.contains($0.kind)
+        }
     }
 
     private mutating func dropCarried() {

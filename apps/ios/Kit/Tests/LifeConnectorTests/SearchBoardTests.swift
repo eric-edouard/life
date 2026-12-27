@@ -158,6 +158,28 @@ private func asked(_ words: String = "lease", local: [SearchFind] = []) -> Searc
     #expect(Set(store.board.finds.map(\.id)) == ["s2", "person:ana"])
 }
 
+@MainActor @Test func searchNeverPutsWhatHeMeantBeforeATurnThatSaysWhatHeTyped() async throws {
+    var waits = SearchStore.Waits()
+    waits.letter = .zero
+    for isTyped in [true, false] {
+        let store = SearchStore(waits: waits)
+        let old = SearchFind(id: "old", kind: .askedLife, title: "The lease", opens: .turn(entry: 9, local: nil))
+        let held: SearchStore.Held = { $0 == "lease" ? [old] : [] }
+        var fast: CheckedContinuation<PhoneSearchReply, any Error>?
+        store.search("leese", held: held, isOutOfReach: false) { _, tier in
+            guard tier == .fast else { return reply(tier, [], spelled: "lease") }
+            return try await withCheckedThrowingContinuation { fast = $0 }
+        }
+        try await until { fast != nil && store.board.pending == [.fast] }
+        // The computer may still hold a turn just as he typed it.
+        #expect(store.board.finds.isEmpty)
+        fast?.resume(
+            returning: reply(.fast, isTyped ? [hit(.lifeTurn, "t", "Call Mr Leese")] : [], spelled: "lease"))
+        try await until { store.board.isSettled }
+        #expect(store.board.finds.map(\.title) == [isTyped ? "Call Mr Leese" : "The lease"])
+    }
+}
+
 @Test func searchReadsAnUnknownKindAsNothing() {
     #expect(SearchFind(hit(.unknown, "x", "X"), tokens: []) == nil)
     #expect(SearchFind(hit(.project, "project:flat", "Flat"), tokens: [])?.opens == .project("flat"))

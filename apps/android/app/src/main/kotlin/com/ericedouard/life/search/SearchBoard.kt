@@ -64,6 +64,8 @@ internal data class SearchBoard(
     val spelled: List<String> = emptyList(),
     /** Rows up from the last letter that hold only the words as they were spelled then: the next answer says if they stay. */
     private val isCarrying: Boolean = false,
+    /** What this phone holds of the words as spelled. */
+    private val meant: List<Find> = emptyList(),
 ) {
     /** What a row draws in full ink. */
     val ink get() = tokens + spelled
@@ -93,8 +95,19 @@ internal data class SearchBoard(
         if (tier !in pending && tier !in failed) return this
         val said = GlobalSearch.tokens(reply.spelled.orEmpty())
         val next = copy(pending = pending - tier, failed = failed - tier, notices = (notices + reply.notices.orEmpty()).distinct(),
-            spelled = if (isCarrying || said.isNotEmpty()) said else spelled).dropCarried()
-        return next.add(reply.hits.mapNotNull { it.find(next.ink) } + next.besideTyped(meant), tier == Tier.FAST)
+            spelled = if (isCarrying || said.isNotEmpty()) said else spelled,
+            meant = meant.ifEmpty { this.meant }).dropCarried()
+        val found = reply.hits.mapNotNull { it.find(next.ink) }
+        return next.add(found + next.meantNow(found), tier == Tier.FAST)
+    }
+
+    /**
+     * People and settings are this phone's alone. Of Life's answers the computer knows more: those as spelled wait for its
+     * first read, and show only when neither holds one as typed.
+     */
+    private fun meantNow(found: List<Find> = emptyList()) = besideTyped(meant).filter { find ->
+        find.kind == Kind.People || find.kind == Kind.Settings ||
+            Tier.FAST !in pending && sections.none { it.kind == find.kind } && found.none { it.kind == find.kind }
     }
 
     private fun dropCarried(): SearchBoard {
@@ -111,12 +124,12 @@ internal data class SearchBoard(
         if (tier !in pending) return this
         val next = copy(pending = pending - tier, failed = failed + tier)
         if (next.isPhoneOnly) return next.copy(sections = emptyList(), held = emptyList()).add(local)
-        return if (tier == Tier.FAST) next.showHeld() else next
+        return if (tier == Tier.FAST) next.add(next.meantNow(), true) else next
     }
 
     /** A directory or settings read can finish after the computer. Append without moving earlier rows. */
     fun addLocal(finds: List<Find>, directory: Directory = this.directory, meant: List<Find> = emptyList()): SearchBoard =
-        copy(local = finds, directory = directory).run { add(finds + besideTyped(meant)) }
+        copy(local = finds, directory = directory, meant = meant.ifEmpty { this.meant }).run { add(finds + meantNow(finds)) }
 
     /** The directory gave no answer: that is said, never "Nothing found". */
     fun missDirectory() = if (directory == Directory.Awaited) copy(directory = Directory.Missing) else this

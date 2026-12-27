@@ -13,6 +13,8 @@ const SHORTEST = 4;
 const LONG = 8;
 /** A word in fewer observations and units than this may be a misspelling itself. */
 const HELD_IN = 3;
+/** The closest spellings offered for one word: the first he may see is the one meant. */
+const OFFERED = 3;
 const LAST = "\u{10FFFF}";
 const LETTERS = /^\p{L}+$/u;
 
@@ -21,6 +23,8 @@ interface HeldWord {
   /** How many observations and units hold it. */
   texts: number;
 }
+
+type Respellings = { closest: string[]; word: string }[];
 
 /**
  * How many letters off `word` is (one dropped, added, changed, or two swapped) from the start of `term` it is closest to,
@@ -55,10 +59,10 @@ function closestStart(word: string, term: string) {
 }
 
 /**
- * `word` as `held`, the words with its first letter, spells it: the closest, a whole word before the start of a longer
- * one, then the most used. Undefined when none is close.
+ * `word` as `held`, the words with its first letter, spells it: the closest first, a whole word before the start of a
+ * longer one, then the most used. None when nothing is close.
  */
-export function respelled(word: string, held: readonly HeldWord[]) {
+export function respellingsOf(word: string, held: readonly HeldWord[]) {
   const reach = word.length < LONG ? 1 : 2;
   const starts = new Map<string, { off: number; texts: number }>();
   for (const { term, texts } of held) {
@@ -80,7 +84,9 @@ export function respelled(word: string, held: readonly HeldWord[]) {
   }
   return [...starts]
     .filter(([, { texts }]) => texts >= HELD_IN)
-    .toSorted(([, a], [, b]) => a.off - b.off || b.texts - a.texts)[0]?.[0];
+    .toSorted(([, a], [, b]) => a.off - b.off || b.texts - a.texts)
+    .slice(0, OFFERED)
+    .map(([start]) => start);
 }
 
 const wordsHeldIn = (db: Database) => {
@@ -95,33 +101,45 @@ const wordsHeldIn = (db: Database) => {
     read.all(start, `${start}${LAST}`, start, `${start}${LAST}`);
 };
 
-/** `query` with each word his memory doesn't hold spelled as it does; undefined when there is nothing to respell. */
-export function readRespelling(
-  query: string,
-  path?: string
-): string | undefined {
+/**
+ * Each word of `query` and, when his memory doesn't hold it, how it may spell it, closest first. The index holds what he
+ * hid too: only `spelledAs` makes one of these something to show.
+ */
+export function readRespellings(query: string, path?: string): Respellings {
   const words = nameKey(query).split(" ").filter(Boolean);
   const isUnsure = (w: string) =>
     w.length >= SHORTEST && LETTERS.test(w) && !isUnspaced(w);
   if (!words.some(isUnsure)) {
-    return undefined;
+    return [];
   }
   return withMemoryStoreRead(
     (db) => {
       const held = wordsHeldIn(db);
-      const spelled = words.map((w) => {
-        if (
-          !isUnsure(w) ||
-          held(w).reduce((sum, { texts }) => sum + texts, 0) >= HELD_IN
-        ) {
-          return w;
-        }
-        return respelled(w, held(w.slice(0, 1))) ?? w;
-      });
-      return spelled.some((w, i) => w !== words[i])
-        ? spelled.join(" ")
-        : undefined;
+      return words.map((word) => ({
+        closest:
+          !isUnsure(word) ||
+          held(word).reduce((sum, { texts }) => sum + texts, 0) >= HELD_IN
+            ? []
+            : respellingsOf(word, held(word.slice(0, 1))),
+        word,
+      }));
     },
     { busyMs: 0, path }
   );
+}
+
+/** The query with each unheld word as the closest spelling that `isShown`, finds something he may see; undefined when none is. */
+export async function spelledAs(
+  words: Respellings,
+  isShown: (spelling: string) => Promise<boolean>
+): Promise<string | undefined> {
+  const spelled = await Promise.all(
+    words.map(async ({ closest, word }) => {
+      const shown = await Promise.all(closest.map(isShown));
+      return closest.find((_, i) => shown[i] === true) ?? word;
+    })
+  );
+  return spelled.some((w, i) => w !== words[i]?.word)
+    ? spelled.join(" ")
+    : undefined;
 }

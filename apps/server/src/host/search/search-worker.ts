@@ -14,8 +14,10 @@ import {
 } from "../../memory/reads/phone-memory-hits";
 import type { SearchPhases } from "../../memory/search/search";
 import {
+  readRespellings,
   screenWordsFoundWithMeaning,
   search,
+  spelledAs,
 } from "../../memory/search/search";
 import type { DayRange } from "../../memory/time/zone-time";
 import { situationReadingsNow } from "../../personal/personal-add-ons";
@@ -115,6 +117,22 @@ async function phoneNamesFor({
   return readPhoneNameHits(query, limit, people, visibility);
 }
 
+/** His words as his memory spells them (`phoneRespellingInWorker`); null when it holds them, or nothing he may see is close. */
+async function phoneRespellingFor(query: string) {
+  const words = readRespellings(query);
+  if (words.every(({ closest }) => closest.length === 0)) {
+    return null;
+  }
+  const spelled = await spelledAs(
+    words,
+    async (spelling) =>
+      (await phoneNamesFor({ limit: 1, query: spelling })).length > 0 ||
+      (await phoneMemoryFor({ byMeaning: false, limit: 1, query: spelling }))
+        .hits.length > 0
+  );
+  return spelled ?? null;
+}
+
 // Only search, his phone's own and the running matters are read here; no watcher, connector, or memory writer.
 const port = parentPort;
 if (port) {
@@ -129,6 +147,7 @@ if (port) {
         isRunningMatters?: true;
         phoneMemory?: Parameters<typeof phoneMemoryInWorker>[0];
         phoneNames?: Parameters<typeof phoneNamesFor>[0];
+        phoneRespelling?: string;
         traceId?: string;
       }
     ) => {
@@ -142,12 +161,16 @@ if (port) {
             ? JSON.stringify(await phoneMemoryFor(asked.phoneMemory))
             : asked.phoneNames
               ? JSON.stringify(await phoneNamesFor(asked.phoneNames))
-              : await searchFor({
-                  ...asked,
-                  onPhases: (measured) => {
-                    phases = measured;
-                  },
-                });
+              : asked.phoneRespelling !== undefined
+                ? JSON.stringify(
+                    await phoneRespellingFor(asked.phoneRespelling)
+                  )
+                : await searchFor({
+                    ...asked,
+                    onPhases: (measured) => {
+                      phases = measured;
+                    },
+                  });
         port.postMessage({
           id: asked.id,
           phases,
