@@ -451,12 +451,15 @@ public final class ChatSends {
         for message in messages {
             guard let ref = message.sentByCard else { continue }
             for file in message.files {
-                // Its bytes say which one it is. Else the first still waiting stands for it, never lending its picture.
-                let known = waiting[ref]?.firstIndex { $0.size != nil && $0.size == file.size }
-                guard let place = known ?? waiting[ref]?.indices.first, let mine = waiting[ref]?.remove(at: place)
+                // Its bytes say which one it is. Where they can't, the first still waiting stands for it, never lending
+                // its picture.
+                let same = waiting[ref]?.firstIndex { $0.size != nil && $0.size == file.size }
+                guard let place = same ?? waiting[ref]?.indices.first, let mine = waiting[ref]?.remove(at: place)
                 else { continue }
                 files[ref, default: []].append(mine.upload)
-                if known != nil { uploads[file.token] = mine.upload }
+                let sent = outgoing.first { $0.ref == ref }?.card.draft.files ?? []
+                let isSure = sent.allSatisfy { $0.upload == mine.upload || $0.size != mine.size }
+                if same != nil, isSure { uploads[file.token] = mine.upload }
             }
             if message.hasWords || (filesOnly.contains(ref) && !message.files.isEmpty) { counts[ref, default: 0] += 1 }
         }
@@ -472,11 +475,14 @@ public final class ChatSends {
         guard let ref = one.ref, !isRising(ref) else { return one.card.parts }
         var (words, files) = (landedByCard[ref] ?? 0, landedFiles[ref] ?? [])
         return one.card.parts.filter { part in
-            let place = part.file.flatMap { files.firstIndex(of: $0.upload) }
-            if let place { files.remove(at: place) }
-            guard !part.words.isEmpty else { return place == nil }
-            words -= 1
-            return words < 0
+            // A captioned file comes with its words: until then, what landed is another copy of it.
+            if !part.words.isEmpty {
+                words -= 1
+                if words < 0 { return true }
+            }
+            guard let place = part.file.flatMap({ files.firstIndex(of: $0.upload) }) else { return part.words.isEmpty }
+            files.remove(at: place)
+            return false
         }
     }
     /// The upload a file of his came from, by its token on the page.

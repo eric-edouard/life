@@ -282,8 +282,10 @@ class ChatSends(
         var words = landed(one.ref)
         val files = one.ref?.let { landedFiles[it] }.orEmpty().toMutableList()
         return one.card.parts.filter { part ->
+            // A captioned file comes with its words: until then, what landed is another copy of it.
+            if (part.words.isNotEmpty() && words-- <= 0) return@filter true
             val isFileThere = part.file != null && files.remove(part.file.upload)
-            if (part.words.isEmpty()) !isFileThere else words-- <= 0
+            part.words.isEmpty() && !isFileThere
         }
     }
 
@@ -457,12 +459,15 @@ class ChatSends(
             val ref = message.sentByCard ?: continue
             val open = waiting[ref] ?: mutableListOf()
             for (file in message.files) {
-                // Its bytes say which one it is. Else the first still waiting stands for it, never lending its picture.
-                val known = open.firstOrNull { it.size != null && it.size == file.size }
-                val mine = known ?: open.firstOrNull() ?: continue
+                // Its bytes say which one it is. Where they can't, the first still waiting stands for it, never lending
+                // its picture.
+                val same = open.firstOrNull { it.size != null && it.size == file.size }
+                val mine = same ?: open.firstOrNull() ?: continue
                 open.remove(mine)
                 files.getOrPut(ref) { mutableListOf() } += mine.upload
-                if (known != null) file.token?.let { landed[it] = known.upload }
+                val sent = outgoing.firstOrNull { it.ref == ref }?.card?.draft?.files.orEmpty()
+                val isSure = same != null && sent.all { it.upload == mine.upload || it.size != mine.size }
+                if (isSure) file.token?.let { landed[it] = mine.upload }
             }
             val hasWords = message.text.isNotBlank()
             if (hasWords || (ref in filesOnly && message.files.isNotEmpty())) {

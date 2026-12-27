@@ -314,6 +314,21 @@ private typealias Flag = Box<Bool>
     #expect(sends.upload(of: "t2") == "up_2")
 }
 
+/// Regression: the same photo attached twice, its copy without the words landing first: both bubbles stayed, beside it.
+@Test @MainActor func theSamePhotoTwiceLeavesOneBubbleAsEachLands() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let going = Task { await sends.send(card("Look", files: [photo, photo])) }
+    while entry.asked.isEmpty { await Task.yield() }
+    await entry.end(.answered(ref: "dec_1", try sent()))
+    await going.value
+    let one = try #require(sends.outgoing.first)
+    sends.shown(byCards: [:], files: ["dec_1": ["up_1"]])
+    #expect(sends.left(of: one).map(\.words) == ["Look"])
+    sends.shown(byCards: ["dec_1": 1], files: ["dec_1": ["up_1"]])
+    #expect(sends.left(of: one).map(\.words) == [""])
+}
+
 /// Regression: a failed Send left at the foot hid the date line of the one after it.
 @Test @MainActor func aFailedSendNeverComesBetweenTheChatAndTheNext() async throws {
     let entry = Entry()

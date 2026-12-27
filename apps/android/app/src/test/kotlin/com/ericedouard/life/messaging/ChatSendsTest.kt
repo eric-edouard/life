@@ -303,6 +303,21 @@ class ChatSendsTest {
         assertEquals(mapOf("t2" to "up_2"), sends.uploads)
     }
 
+    /** Regression: the same photo attached twice, its copy without the words landing first: both bubbles stayed. */
+    @Test fun theSamePhotoTwiceLeavesOneBubbleAsEachLands() = runBlocking {
+        val door = FakeDoor()
+        val (sends, _) = makeSends(door)
+        val going = async { sends.send(card("Look", files = listOf(photo, photo))) }
+        while (door.calls.isEmpty()) yield()
+        door.endNext(ChatAnswerEnd.Answered("dec_1", sent()))
+        going.await()
+        fun left() = sends.left(sends.outgoing.single()).map { it.words }
+        sends.shown(emptyMap(), mapOf("dec_1" to listOf(photo.id)))
+        assertEquals(listOf("Look"), left())
+        sends.shown(mapOf("dec_1" to 1), mapOf("dec_1" to listOf(photo.id)))
+        assertEquals(listOf(""), left())
+    }
+
     @Test fun tryAgainOnAStoppedRunAnswersItsRemainder() = runBlocking {
         val door = FakeDoor()
         val (sends, _) = makeSends(door)
