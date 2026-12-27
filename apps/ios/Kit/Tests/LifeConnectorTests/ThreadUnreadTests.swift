@@ -78,6 +78,39 @@ private func timeline(_ entries: [ThreadEntry], _ requests: [RequestThreadItem] 
     #expect(resumed.readThrough == nil)
 }
 
+@MainActor @Test func aWeekAwayIsReadWholeBeforeAnyOfItCountsAsRead() async throws {
+    func page(_ id: Int, daysAgo: Double, earlier: Double?) -> String {
+        let at = (noon - daysAgo * 86_400).formatted(.wire)
+        let before = earlier.map { "\"\((noon - $0 * 86_400).formatted(.wire))\"" } ?? "null"
+        return
+            #"{"items":[{"kind":"entry","id":\#(id),"at":"\#(at)","words":null,"answer":"Brief \#(id)"}],"earlier":\#(before)}"#
+    }
+    let life = FakeLife()
+    life.conversationPage = { before, _, _ in
+        let isSecond = before == (noon - 3 * 86_400).formatted(.wire)
+        return try await VersionedReadResponse.decoded(
+            isSecond ? page(2, daysAgo: 5, earlier: 6) : page(1, daysAgo: 8, earlier: 9), parse: ThreadRead.parsed)
+    }
+    let thread = LifeThread(api: life)
+    thread.hasRead(through: noon - 7 * 86_400)
+    let newest = try ThreadRead.parsed(page(3, daysAgo: 1, earlier: 3))
+    thread.seedHistoryCursor(from: newest)
+    thread.adopt(newest.entries)
+    for loaded in [1, 2] {
+        #expect(thread.entries.count == loaded)
+        #expect(!thread.holdsAllUnread)
+        thread.hasRead(through: noon)
+        #expect(thread.readThrough == noon - 7 * 86_400)
+        await thread.loadEarlier()
+    }
+    #expect(thread.holdsAllUnread)
+    let unread = timeline(thread.entries).unread(after: noon - 7 * 86_400)
+    #expect(unread?.count == 2)
+    #expect(unread?.since == noon - 5 * 86_400)
+    thread.hasRead(through: noon)
+    #expect(thread.readThrough == noon)
+}
+
 @Test func catchingUpReadsFromThereAndNoLongerHoldsTheBottom() {
     var state = ThreadScrollState()
     state.applyJump(.unread(UUID()))

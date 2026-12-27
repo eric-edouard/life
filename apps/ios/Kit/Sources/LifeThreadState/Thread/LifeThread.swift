@@ -825,9 +825,17 @@ public final class LifeThread {
         forgetDeleted()
     }
 
-    /// He has read Life's words up to `at`.
+    /// Whether everything Life said since he last read is here: after days away the newest page alone leaves a gap
+    /// above it, which `loadEarlier` fills.
+    public var holdsAllUnread: Bool {
+        guard let readThrough, let before = historyCursor?.before else { return true }
+        let from = (try? Date.ISO8601FormatStyle.wire.parse(before)) ?? (try? Date.ISO8601FormatStyle().parse(before))
+        return from.map { $0 <= readThrough } ?? false
+    }
+
+    /// He has read Life's words up to `at`: never past words this phone has not even loaded.
     public func hasRead(through at: Date) {
-        guard at > readThrough ?? .distantPast else { return }
+        guard at > readThrough ?? .distantPast, holdsAllUnread else { return }
         readThrough = at
         save()
     }

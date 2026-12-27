@@ -165,6 +165,8 @@ data class WireEntry(
     val canContinue: Boolean = false,
     val isBlocked: Boolean = false,
     val failureAction: String? = null,
+    /** Life posted it to be told without a sound, whichever way this phone learns of it. */
+    val isSoundless: Boolean = false,
     val handed: List<Handed> = emptyList(),
     val progress: Progress? = null,
     val spoken: Spoken? = null,

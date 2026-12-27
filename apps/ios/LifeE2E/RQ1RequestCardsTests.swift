@@ -24,7 +24,8 @@ import XCTest
             keep("Folded \(page), \(name)")
         }
         guard let row = rows.allElementsBoundByIndex.first(where: \.isHittable) else {
-            return XCTFail("no folded request on the screen")
+            XCTFail("no folded request on the screen")
+            return
         }
         let (id, title) = (row.identifier, row.label)
         row.tap()

@@ -24,6 +24,7 @@ import {
   remindersShown,
   undeletedReminders,
 } from "../../agent-service-reads/reminder-reads";
+import { readSoundlessEntries } from "../../agent-service-reads/soundless-entries";
 import type { ThreadEntryRow } from "../../agent-service-reads/thread-reads";
 import {
   deletedThreadEntriesOf,
@@ -292,6 +293,7 @@ function wireThreadEntryOf(
     ...(hostUpdate !== undefined ? { hostUpdate } : {}),
     id: e.id,
     ...(presented?.isBlocked === true ? { isBlocked: true } : {}),
+    ...(e.isSoundless ? { isSoundless: true } : {}),
     kind: "entry" as const,
     memoryReceipt: receiptOfStored(e.acts),
     ...(peerDirect !== undefined ? { peerDirect } : {}),
@@ -466,6 +468,7 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
     return until === undefined || Date.parse(until) > now.getTime();
   });
   const spoken = spokenAsksOf(rows);
+  const soundless = readSoundlessEntries(db);
   const choices = readAgentChoices();
   return rows.map((e) => {
     const source = e.askKey === null ? undefined : spoken.get(e.askKey);
@@ -492,6 +495,7 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
     return {
       ...e,
       error,
+      isSoundless: soundless.has(e.id),
       reminder: rings.get(e.id),
       reminders:
         rings.has(e.id) || e.answered_at === null
@@ -701,14 +705,10 @@ const peopleNow = readOnChange(readPeopleStamp, () => readPeople());
 const peopleLinkerOf =
   (
     people: Awaited<ReturnType<typeof readPeople>>,
-    visibility: HiddenVisibilityNow | undefined
+    visibility: HiddenVisibilityNow
   ) =>
   (answer: string) =>
-    withPeopleLinked(
-      answer,
-      people,
-      (ref) => visibility?.isRefHidden(ref) === true
-    );
+    withPeopleLinked(answer, people, (ref) => visibility.isRefHidden(ref));
 
 /** An open check with its matters' icons (`MatterLook`), for the row's face. Pure. */
 export const withMatterIcons = <
@@ -1024,8 +1024,8 @@ export async function readLifeConversation(
     o.isHisPhone === true && o.before === undefined
   );
   const { looks, people, pushLevels } = awaited;
-  const visibility =
-    o.includeHidden === true ? undefined : await readHiddenSubjectsNow(now);
+  const hiddenNow = await readHiddenSubjectsNow(now);
+  const visibility = o.includeHidden === true ? undefined : hiddenNow;
   const hiddenStamp =
     o.includeHidden === true ? "include-hidden" : (visibility?.stamp ?? "");
   const isHiddenCard = (c: RequestVisibilityTarget): boolean =>
@@ -1112,7 +1112,8 @@ export async function readLifeConversation(
     to,
     usageCtx: usageContextAt(now),
     visibleEntries,
-    withPeople: peopleLinkerOf(people, visibility),
+    // Showing what he hid for a while never links a person he hid.
+    withPeople: peopleLinkerOf(people, hiddenNow),
   });
   // An undated request is placed at `to`, the instant of the read: in the version, no two reads would ever match.
   const version = answerVersionOf(

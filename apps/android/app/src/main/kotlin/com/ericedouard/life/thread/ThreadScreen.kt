@@ -74,7 +74,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.isRedoing
@@ -287,15 +290,23 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
         }
     }
-    val isInFront = app.pages.isThreadInFront && !app.setup.isShowing
+    // The app's own state, not the tabs': leaving the app ends a reading at once.
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val isInFront = lifecycle.isAtLeast(Lifecycle.State.RESUMED) && app.pages.isThreadOnTop && !app.setup.isShowing
     val inFrontSince = remember(isInFront) { if (isInFront) Instant.now() else null }
-    LaunchedEffect(unread, lifeLastSpokeAt, inFrontSince) {
+    val holdsAllUnread = model.holdsAllUnread
+    // Days away: what he has not read goes further back than the newest page. A failed read is tried again on his next look,
+    // never by itself.
+    LaunchedEffect(isInFront && !holdsAllUnread, model.earliestRead) {
+        if (isInFront && !holdsAllUnread) model.loadEarlier()
+    }
+    LaunchedEffect(unread, lifeLastSpokeAt, inFrontSince, holdsAllUnread) {
         val newest = lifeLastSpokeAt ?: return@LaunchedEffect
         // The first thread this phone shows is no backlog, and what comes in while he follows along is read as it comes.
         val comesInLive = unread != null && inFrontSince != null && unread.since >= inFrontSince && !list.isFarUp
         if (readThrough == null || comesInLive) model.hasRead(newest)
     }
-    LaunchedEffect(unread?.first, unreadStart, isInFront) {
+    LaunchedEffect(unread?.first, unreadStart, isInFront, holdsAllUnread) {
         if (!isInFront || unreadStart != UnreadStart.OnScreen || lifeLastSpokeAt == null) return@LaunchedEffect
         // A scroll passing by, or a layout still settling, is no reading.
         delay(600)

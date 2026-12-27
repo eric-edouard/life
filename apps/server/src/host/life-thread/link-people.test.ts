@@ -50,6 +50,7 @@ test("a name that isn't surely one person he knows stays plain", () => {
     "Acme sent the invoice.", // an organization
     "Jean, your day is clear.", // himself
     "Zoé Laurent joined.", // another Zoé
+    "Zoé2, Zoé-2, Zoé_old and Zoé.com", // a piece of something longer
     "the zoé file, zoe@example.com, https://example.com/Zoé",
   ]) {
     expect(linked(text)).toBe(text);
@@ -63,9 +64,37 @@ test("links, code and blocks stay as written", () => {
     "`Zoé`",
     '```life:items\n["Zoé"]\n```',
     '```life:visual\n{"html":"Zoé',
+    "``a ` Zoé``",
+    "Run this:\n\n    Zoé --all",
+    "> Zoé is late.",
+    "- > Zoé is late.",
+    'Her words: "Zoé is late."',
+    "Ses mots : «\u{A0}Zoé arrive\u{A0}»",
+    "“Zoé is late.” is all it says",
   ]) {
     expect(linked(text)).toBe(text);
   }
+});
+
+test("a possessive, an elision and a nested point still link", () => {
+  expect(linked("It's Zoé's day, isn't it?")).toBe(
+    "It's [Zoé](life:person:zoe)'s day, isn't it?"
+  );
+  expect(linked("- Today\n  - Zoé at six.")).toBe(
+    "- Today\n  - [Zoé](life:person:zoe) at six."
+  );
+});
+
+test("a long answer with no spaces costs one pass", () => {
+  const time = (n: number) => {
+    const text = `${"a".repeat(n)} ${"[".repeat(n)} ${"<".repeat(n)}`;
+    const t0 = performance.now();
+    linked(text);
+    return performance.now() - t0;
+  };
+  time(1000);
+  // Read again at every letter, 100,000 of them take seconds.
+  expect(time(100_000)).toBeLessThan(500);
 });
 
 test("someone he hid stays plain", () => {

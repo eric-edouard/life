@@ -1,6 +1,10 @@
 import type { Database } from "bun:sqlite";
 
 import { readCursor } from "../../agent-service-reads/agent-service-read";
+import {
+  readSoundlessEntries,
+  SOUNDLESS_ENTRIES_CURSOR,
+} from "../../agent-service-reads/soundless-entries";
 import { DAY, MIN } from "../../core/clock";
 import { saveCursor } from "./agent-service-writes";
 
@@ -12,6 +16,8 @@ const OWED_REMOVALS_CURSOR = "thread-owed-removals";
 /** An outcome push still unsent this long after settling is no longer news: the thread still holds it. */
 export const UNSENT_THREAD_PUSH_FOR_MS: number = DAY;
 const THREAD_PUSH_RETRY_BASE_MS: number = MIN;
+/** Kept so long that no phone still waits to be told of an older one. */
+const SOUNDLESS_ENTRIES_KEPT = 200;
 const THREAD_PUSH_RETRY_CAP_MINUTES = 15;
 const THREAD_PUSH_RETRY_CAP_MS: number = THREAD_PUSH_RETRY_CAP_MINUTES * MIN;
 const BACKOFF_BASE = 2;
@@ -135,6 +141,16 @@ export const oweThreadPush = (
   }: Pick<UnsentThreadPush, "isSoundless" | "unsolicited"> = {}
 ): void => {
   const at = now.toISOString();
+  if (isSoundless === true) {
+    // A phone that finds the entry before its push keeps it soundless too.
+    saveCursor(
+      db,
+      SOUNDLESS_ENTRIES_CURSOR,
+      JSON.stringify(
+        [...readSoundlessEntries(db), entryId].slice(-SOUNDLESS_ENTRIES_KEPT)
+      )
+    );
+  }
   saveUnsentThreadPushes(db, [
     ...readUnsentThreadPushes(db).filter((item) => item.entryId !== entryId),
     {

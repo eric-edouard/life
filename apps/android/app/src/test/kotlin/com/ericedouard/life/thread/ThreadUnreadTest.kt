@@ -7,6 +7,8 @@ import com.ericedouard.life.thread.ThreadKit.Companion.at
 import com.ericedouard.life.thread.ThreadKit.Companion.pageOf
 import com.ericedouard.life.thread.ThreadKit.Companion.until
 import java.time.ZoneId
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -39,6 +41,30 @@ class ThreadUnreadTest {
         val settled = RequestThreadItem("dec_settled", at(31), RequestThreadItem.State.SETTLED)
         assertEquals(1, ThreadUnread.of(lines(cards = listOf(open, settled)), at(0))?.count)
         assertNull(ThreadUnread.of(lines(said(0, "I drafted [a reply](life:dec_open)."), cards = listOf(open)), at(0)))
+    }
+
+    @Test fun `a week away is read whole before any of it counts as read`() = ThreadKit().use { kit ->
+        fun day(n: Long) = at(n * 24 * 60)
+        kit.page = { read ->
+            when (read["before"]?.jsonPrimitive?.contentOrNull) {
+                null -> pageOf(asked(3, "Third", "c"), more = """"earlier":"${day(-3)}"""")
+                day(-3).toString() -> pageOf(asked(2, "Second", "b"), more = """"earlier":"${day(-6)}"""")
+                else -> pageOf(asked(1, "First", "a"), more = """"earlier":"${day(-9)}"""")
+            }
+        }
+        kit.run { model ->
+            model.refresh()
+            model.hasRead(day(-7))
+            repeat(2) {
+                assertEquals(false, model.holdsAllUnread)
+                model.hasRead(day(0))
+                assertEquals(day(-7), model.readThrough)
+                model.loadEarlier()
+            }
+            assertEquals(true, model.holdsAllUnread)
+            model.hasRead(day(0))
+            assertEquals(day(0), model.readThrough)
+        }
     }
 
     @Test fun `what he read is kept on the phone, and sending reads the rest`() = ThreadKit().use { kit ->

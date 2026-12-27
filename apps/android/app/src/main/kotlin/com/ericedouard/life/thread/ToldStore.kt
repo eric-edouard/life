@@ -98,7 +98,7 @@ class ToldStore(private val prefs: SharedPreferences, private val pairing: Pairi
     private fun post(before: Told?, page: ThreadPage, answers: List<Told.News>) {
         Told.answeredIn(page).forEach(::answered)
         val rings = before?.ringsOf(page, Instant.now()).orEmpty()
-        val loudest = rings.lastOrNull { news -> news.reminder?.let { before?.hasRung(it) } == false } ?: answers.lastOrNull()
+        val loudest = rings.lastOrNull { news -> news.reminder?.let { before?.hasRung(it) } == false } ?: answers.lastOrNull { !it.isSoundless }
         (answers + rings).forEach { notices.post(it, alerts = it == loudest) }
     }
 

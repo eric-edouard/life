@@ -5,12 +5,28 @@ import type { People } from "../../memory/people/read-people";
 // name he knows opens its page (the owner, 27 Dec 2026). Worked out when read, never stored: a later deletion, rename or
 // fold shows at once, in old answers too.
 
-/** What is never a name to link: code and blocks, links and images, tags, addresses and URLs. */
-const KEPT_AS_IS =
-  /```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`|!?\[(?:[^[\]]|\[[^\]]*\])*\](?:\([^)]*\)|\[[^\]]*\])?|<[^>\n]*>|\S*(?::\/\/|@)\S*/gu;
-/** A word that opens with a capital, as a name does. */
+/**
+ * What is never a name to link, whatever stands in it: only plain prose links. Each alternative fails within the text it
+ * already read, so a long answer costs one pass.
+ */
+const KEPT_AS_IS = new RegExp(
+  [
+    /```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)/u, // blocks
+    /(?<![^\n])(?: {4}| {0,3}\t)[^\n]*/u, // indented code
+    /(?<![^\n])[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?>[^\n]*/u, // someone's words, quoted as a block
+    /(?<!`)(?<ticks>`+)(?!`)(?:(?!\n\n)[\s\S])*?(?<!`)\k<ticks>(?!`)/u, // code
+    /!?\[(?:[^[\]]|\[[^[\]]*\])*\](?:\([^)\n]*\)|\[[^\]\n]*\])?/u, // links and images
+    /<[^<>\n]*>/u, // tags
+    /(?<!\S)\S*(?::\/\/|@)\S*/u, // URLs and addresses
+    /"[^"\n]*"|“[^“”\n]*”|„[^„“”\n]*[“”]|«[^«»\n]*»|‘[^‘’\n]*’|(?<![\p{L}\p{N}])'[^'\n]*'(?![\p{L}\p{N}])/u, // someone's words, quoted in a line
+  ]
+    .map((r) => r.source)
+    .join("|"),
+  "gu"
+);
+/** A whole word that opens with a capital, as a name does: never a piece of a longer word, a handle or a domain. */
 const NAME_WORD =
-  /(?<![\p{L}\p{N}\p{M}./#-])\p{Lu}[\p{L}\p{M}]*(?:-\p{L}[\p{L}\p{M}]*)*/gu;
+  /(?<![\p{L}\p{N}\p{M}./#@-])\p{Lu}[\p{L}\p{M}]*(?:-\p{L}[\p{L}\p{M}]*)*(?![\p{L}\p{N}\p{M}@]|[-./_]\p{L}|[-_]\p{N})/gu;
 /** What may stand between two words of one name. */
 const INSIDE_NAME = /^(?: |\u{A0}|\. )$/u;
 const NAME_WORDS_MAX = 4;

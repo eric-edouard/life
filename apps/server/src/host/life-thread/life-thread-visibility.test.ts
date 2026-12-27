@@ -5,6 +5,7 @@ import { dirname } from "node:path";
 
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
+import { SOUNDLESS_ENTRIES_CURSOR } from "../../agent-service-reads/soundless-entries";
 import { clock, DAY } from "../../core/clock";
 import {
   AGENT_SERVICE_PROMPT_SUGGESTION,
@@ -21,6 +22,7 @@ import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import * as peopleMod from "../../memory/people/read-people";
+import { CHAT_MARKS, changeLocalChatState } from "../messaging/chat-marks";
 import * as openRequestsMod from "../open-requests/open-requests";
 import { readLifeConversation } from "./life-thread";
 
@@ -202,6 +204,40 @@ it("answer-names-a-person: a name he knows opens its page on every client, whoev
         words: "Who wrote?",
       },
     ],
+  });
+});
+
+it("soundless-entry: one posted without a sound says so to a phone that reads it before its push", async () => {
+  const at = new Date(clock().getTime() - 60_000).toISOString();
+  for (const id of [1, 2]) {
+    db.run(
+      "insert into thread_entry (id, asked_at, words, answer, answered_at) values (?, ?, 'Morning?', 'All clear.', ?)",
+      [id, at, at]
+    );
+  }
+  db.run("insert into cursor (name, value) values (?, '[2]')", [
+    SOUNDLESS_ENTRIES_CURSOR,
+  ]);
+  const read = await readLifeConversation();
+  const items = "items" in read ? read.items : [];
+  expect(items.map((e) => "isSoundless" in e)).toStrictEqual([false, true]);
+});
+
+it("answer-names-a-hidden-person: someone he hid never links, even while he shows what he hid", async () => {
+  const at = new Date(clock().getTime() - 60_000).toISOString();
+  db.run(
+    "insert into thread_entry (id, asked_at, words, answer, answered_at) values (1, ?, 'Who wrote?', 'Test Ana asked about Friday.', ?)",
+    [at, at]
+  );
+  await changeLocalChatState(
+    { hiddenInLife: true, person: "person:test-ana" },
+    { clientId: "phone" },
+    undefined,
+    (r) => r
+  );
+  restorers.push(() => rmSync(CHAT_MARKS, { force: true }));
+  expect(await readLifeConversation({ includeHidden: true })).toMatchObject({
+    items: [{ answer: "Test Ana asked about Friday." }],
   });
 });
 

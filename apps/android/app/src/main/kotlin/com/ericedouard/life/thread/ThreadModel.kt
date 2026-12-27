@@ -169,10 +169,21 @@ class ThreadModel(
     /** Up to when he has read Life's words on this phone. */
     val readThrough: Instant? get() = phone?.readThrough
 
-    /** He has read Life's words up to `at`. */
+    /** Whether everything Life said since he last read is here: after days away the newest page alone leaves a gap above it,
+     * which `loadEarlier` fills. */
+    val holdsAllUnread: Boolean get() {
+        val read = readThrough ?: return true
+        val before = cursor?.before ?: return true
+        return runCatching { Instant.parse(before) }.getOrNull()?.let { it <= read } ?: false
+    }
+
+    /** Where the pages read so far end: a new one is a page more. */
+    val earliestRead: HistoryCursor? get() = cursor
+
+    /** He has read Life's words up to `through`: never past words this phone has not even loaded. */
     fun hasRead(through: Instant) {
         val side = phone ?: return
-        if (side.readThrough?.let { through <= it } == true) return
+        if (side.readThrough?.let { through <= it } == true || !holdsAllUnread) return
         change { it.copy(readThrough = through) }
         save()
     }

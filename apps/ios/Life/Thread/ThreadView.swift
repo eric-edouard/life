@@ -778,7 +778,15 @@ struct ThreadView: View {
             if let lifeLastSpokeAt { thread.hasRead(through: lifeLastSpokeAt) }
         }
         .onChange(of: isInFront, initial: true) { _, isInFront in inFrontSince = isInFront ? .now : nil }
-        .onChange(of: UnreadChange(unread: unread, lifeLastSpokeAt: lifeLastSpokeAt), initial: true) { _, _ in
+        // Days away: what he has not read goes further back than the newest page. A failed read is tried again on his
+        // next look, never by itself.
+        .task(id: UnreadGap(cursor: thread.historyCursor, isOpen: isInFront && !thread.holdsAllUnread)) {
+            if isInFront, !thread.holdsAllUnread { await thread.loadEarlier() }
+        }
+        .onChange(
+            of: UnreadChange(unread: unread, lifeLastSpokeAt: lifeLastSpokeAt, isWhole: thread.holdsAllUnread),
+            initial: true
+        ) { _, _ in
             // The first thread this phone shows is no backlog, and what comes in while he follows along is read as it comes.
             let comesInLive =
                 if let inFrontSince, let unread { unread.since >= inFrontSince && !thread.showsScrollToBottom } else {
@@ -789,7 +797,7 @@ struct ThreadView: View {
             }
             followUnread(unread, firstDrawn: first)
         }
-        .task(id: UnreadInView(line: unreadOnScreen, isInFront: isInFront)) {
+        .task(id: UnreadInView(line: unreadOnScreen, isInFront: isInFront, isWhole: thread.holdsAllUnread)) {
             guard isInFront, unreadOnScreen != nil, let lifeLastSpokeAt else { return }
             // A scroll passing by, or a layout still settling, is no reading.
             do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
@@ -871,11 +879,18 @@ struct ThreadView: View {
     private struct UnreadChange: Equatable {
         let unread: ThreadTimeline.Unread?
         let lifeLastSpokeAt: Date?
+        let isWhole: Bool
+    }
+
+    private struct UnreadGap: Equatable {
+        let cursor: LifeThread.HistoryCursor?
+        let isOpen: Bool
     }
 
     private struct UnreadInView: Equatable {
         let line: UUID?
         let isInFront: Bool
+        let isWhole: Bool
     }
 
     /// Whether the thread itself is what he sees.
