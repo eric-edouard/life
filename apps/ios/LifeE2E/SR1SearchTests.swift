@@ -45,14 +45,12 @@ import XCTest
         appears(text("Lease renewal, second draft"), "the mail")
         app.keyboards.buttons["search"].firstMatch.tap()
         vanishes(app.keyboards.firstMatch, "the keyboard, once he searches")
-        Thread.sleep(forTimeInterval: 1)
         shot("results")
         let mail = app.buttons["Mail"].firstMatch
         appears(mail, "mail's own chip")
         app.buttons["Projects"].firstMatch.swipeLeft()
         mail.tap()
         appears(text("Before the lease ends"), "the fourth mail, past the three rows")
-        Thread.sleep(forTimeInterval: 0.6)
         shot("mail alone")
         app.buttons["Notes"].firstMatch.swipeRight()
         app.buttons["All"].firstMatch.tap()
@@ -65,7 +63,6 @@ import XCTest
         text("The move").tap()
         appears(text("The shop opens in spring."), "the project's page")
         appears(text("Mend Gran's watch"), "its matters")
-        Thread.sleep(forTimeInterval: 0.6)
         shot("project")
     }
 
@@ -80,7 +77,6 @@ import XCTest
         app.buttons["Clear text"].firstMatch.tap()
         appears(text("Opened last"), "what he opened last")
         XCTAssertTrue(text("Searched last").exists)
-        Thread.sleep(forTimeInterval: 0.6)
         shot("before typing")
         app.buttons["Clear what you opened and searched last"].firstMatch.tap()
         vanishes(text("Opened last"), "his history, cleared")
@@ -91,7 +87,6 @@ import XCTest
         openSearch(typing: "zebra")
         appears(text("Nothing found"), "nothing found, said once all has answered")
         XCTAssertEqual(calls().filter { $0["tool"] as? String == "search_phone" }.count % 4, 0, "every read asked")
-        Thread.sleep(forTimeInterval: 0.6)
         shot("nothing")
         tap(AID.searchAskLife)
         appears(text("Dinner is on Friday at 8."), "Life's answer, in the thread")
@@ -109,11 +104,16 @@ import XCTest
         poll("his words, carried over") { chats.value as? String == "dinner" }
     }
 
-    /// A picture of the screen, kept with the results: what the visual review reads.
+    /// The screen in dark and light, kept with the results: what the visual review reads.
     private func shot(_ name: String) {
-        let kept = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        kept.name = "search, \(name)"
-        kept.lifetime = .keepAlways
-        add(kept)
+        for look in [XCUIDevice.Appearance.dark, .light] {
+            XCUIDevice.shared.appearance = look
+            Thread.sleep(forTimeInterval: 0.8)
+            let kept = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            kept.name = "search, \(name), \(look == .dark ? "dark" : "light")"
+            kept.lifetime = .keepAlways
+            add(kept)
+        }
+        XCUIDevice.shared.appearance = .dark
     }
 }

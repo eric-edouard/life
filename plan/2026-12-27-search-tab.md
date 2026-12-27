@@ -22,7 +22,7 @@ Asked by the owner (27 Dec 2026): third tab, reuse the search there is, no swipe
 
 ## Decisions
 
-1. **By kind, in the order kinds are found** (the owner's pick of C, and the builder's order for it): Matters, People (organizations too), Projects, Settings, Asked Life, On your screen, Mail, Notes, Photos, Said aloud. Three rows a kind, "All N" beside a heading that holds more, a chip per kind found. That order is what the reads usually give; a kind found late goes under the ones shown and stays there until he types again. Nothing waits for a slower read, and a row on screen never moves: a later read adds to its kind, without doubles. "Ask Life" and "Search your chats" come once everything has answered. "Nothing found" only when every read answered; when one failed, what could not be looked in is named instead.
+1. **By kind, in the order kinds are found** (the owner's pick of C, and the builder's order for it): People (organizations too), Matters, Projects, Settings, Asked Life, On your screen, Mail, Notes, Photos, Said aloud. Three rows a kind, "All N" beside a heading that holds more, a chip per kind found. That order is what the reads usually give; a kind found late goes under the ones shown and stays there until he types again. Nothing waits for a slower read, and a row on screen never moves: a later read adds to its kind, without doubles. "Ask Life" and "Search your chats" come once everything has answered. "Nothing found" only when every read answered; when one failed, what could not be looked in is named instead.
 2. **One row.** The mark says who or what, a small badge where it came from, the title names it, the line under it is the proof with his words in full ink. A result by meaning alone has none in ink, and no label.
 3. **People and settings are on the phone; matters and projects are named by the computer** in `fast`, which answers in milliseconds. A directory of them on the phone would be a second copy to keep fresh and to hide from. (Changed after the plan review: the reads the phone has leave out sleeping, closed and finished ones.) With the computer away, the phone finds people, settings and what it holds of Asked Life, and says so.
 4. **Chats stay in Messaging.** No chat or message shows here. The last row carries his words over to Messaging's own search.
@@ -32,6 +32,8 @@ Asked by the owner (27 Dec 2026): third tab, reuse the search there is, no swipe
 8. **Later, not now:** payments, calendar, places, files and to-dos have their own stores and pages. Ask Life covers them meanwhile.
 
 9. **Every result opens a page that exists:** a matter, a person and a setting their own; an answer its place in the Life chat; mail, notes, photos, screen and recordings the evidence page, by their ref (`fetch`), so one mail opens and never the rest of its thread. A project gets a small page from `read_matters(project:)`: its goal, where it stands, its matters.
+
+10. **Settled while building iOS:** what the phone holds of Settings and Asked Life waits for `fast` (at most 600 ms, not at all out of reach), so People, Matters and Projects stand first. "Opened last" keeps only named things: a person, a matter, a project, a setting. Both search fields (Search, Messaging) are one row always and Return searches (`AskComposer.isSearch`); the microphone and the clear key stay.
 
 ## Plan review
 
@@ -46,8 +48,8 @@ Its optional cut of S02 was not taken: it had not seen the measurements (82 of 1
 
 ## Milestones
 
-- [ ] Server: `search_phone` tiers `memory` (mail, notes and photos by words) and `meaning` (the same by meaning), apart so words never wait for the embedder; `fast` names matters and projects. · S01
-- [ ] Voice server: recordings by words answer while the embedder is busy: the question's vector gets 2.5 s of the caller's 5 s. Two characters are enough. · S02
+- [x] Server: `search_phone` tiers `memory` (mail, notes and photos by words) and `meaning` (the same by meaning), apart so words never wait for the embedder; `fast` names matters and projects. · S01
+- [x] Voice server: recordings by words answer while the embedder is busy: the question's vector gets 2.5 s of the caller's 5 s. Two characters are enough. · S02
 - [ ] iOS: `AppTab.search` with its own path. Remove `TabPager`, `swipesBetweenTabs`, `SearchPresentation.origin`, `closeSearch`, `CompactSearchZoomSource`, `compactSearchCenter`, the rail's Search button and the "chat over Life's search" exception. One `TabView` everywhere. · I01
 - [ ] iOS: the tab as picked, on the same composer glass; the project page. · I02
 - [ ] Android: the same tab and page, `HorizontalPager` gone. · A01
