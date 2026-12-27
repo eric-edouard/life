@@ -63,6 +63,7 @@ import {
   on,
   pastFirstRequest,
   seeding,
+  seedOwnerTurn,
   setup,
   toDo,
   withAgentTools,
@@ -81,7 +82,6 @@ const enable = (): void => {
 };
 
 type TestService = ReturnType<typeof setup>;
-const TURN = 74;
 const THIRD = 3;
 const BURST = 15;
 interface Fixture {
@@ -159,7 +159,7 @@ const ask = (
     t.agentService,
     agent,
     "Find an available hotel for my trip",
-    TURN,
+    seedOwnerTurn(t.agentService, "Find an available hotel for my trip"),
     to
   );
 const handOff = async (f: Fixture): Promise<string> => {

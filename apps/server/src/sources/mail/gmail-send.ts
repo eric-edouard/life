@@ -13,6 +13,7 @@ import { mayHaveGone, notSent } from "../../core/refused";
 import type { ChatTakes, Outgoing, SendPath } from "../shared/chat-contract";
 import { NO_MESSAGE_ACTS, takesProblemOf } from "../shared/chat-takes";
 import { isMailAddress, messageIdOfMail } from "../shared/normalize";
+import { readGmailIdOfSent } from "./gmail-archive";
 import { readOwnMailAddressesNow } from "./mail";
 
 // The one mail send: gog's Gmail does it, from an account gog holds (the only place Life names `gogCall("gmail"`,
@@ -187,6 +188,7 @@ export function gmailSend({
     holds: () => [],
     // Two lookups of up to gog's minute each (the refusal asked again, then the send's own), then the send.
     limitMs: (d) => 2 * MIN + sendMs(d),
+    messageIdOf: (_chat, id) => readGmailIdOfSent(id),
     refusal: async (d) => {
       const cannot = takesProblemOf(d, TAKES);
       if (cannot) {

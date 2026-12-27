@@ -476,7 +476,7 @@ export const ROWS: Row[] = [
         "Keep scheduling replies to Sam short with one concrete time.",
       id: "lsk_0123456789ab",
       kind: "learned",
-      madeBy: { ...madeBy, prompt: "memory-learned-skills.v1" },
+      madeBy: { ...madeBy, prompt: "memory-learned-skills.v2" },
       reason: "Avery shortened multi-option scheduling drafts to Sam.",
       refs: ["dec_0123456789ab"],
       schemaVersion: 1,

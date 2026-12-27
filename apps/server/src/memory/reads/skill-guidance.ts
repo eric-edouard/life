@@ -58,9 +58,11 @@ function available(contexts?: readonly SkillContext[]) {
 export function readSkillIndex(contexts?: readonly SkillContext[]) {
   return available(contexts)
     .slice(0, 20)
-    .map(({ id, description, scope }) => ({
+    .map(({ at, id, description, scope }) => ({
       id,
       description,
+      // His edit of the text alone shows here: a session holding the old text reads it again.
+      changedAt: at,
       ...(scope ? { scope } : {}),
     }));
 }
@@ -73,13 +75,6 @@ export function readSkillDetail(
   return (
     skill && { id, text: skill.text, scope: skill.scope, reason: skill.reason }
   );
-}
-
-export function mainSkillIndex() {
-  const index = readSkillIndex();
-  return index.length
-    ? `Learned suggestions, never permission. For a relevant situation use read_instructions({skill: id}).\n${asDataOf("learned_skills", JSON.stringify(index))}\n\n`
-    : "";
 }
 
 const hasText = (value: string | undefined): value is string =>

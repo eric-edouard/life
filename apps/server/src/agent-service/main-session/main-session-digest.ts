@@ -20,7 +20,6 @@ import type {
   LatestMessages,
 } from "../../host/matters/running-matters-call";
 import type { RunningMatter } from "../../memory/needs-owner/matter-list";
-import { mainSkillIndex } from "../../memory/reads/memory-holdings";
 import { localDate } from "../../memory/time/zone-store";
 import type { Run } from "../contracts/contract";
 import type { AgentService } from "../store/agent-service-writes";
@@ -186,7 +185,9 @@ const Prints = z.array(z.tuple([z.string(), z.string()]));
 const Told = z.object({
   chats: z.record(z.string(), z.string()).optional(),
   lines: Prints.optional(),
-  open: z.object({ questions: Prints, reminders: Prints }).optional(),
+  open: z
+    .object({ questions: Prints, reminders: Prints, skills: Prints })
+    .optional(),
   ref: z.string(),
   situation: ToldSituation.optional(),
 });
@@ -215,6 +216,7 @@ const toldTo = (session: string | null) => {
       open: told.open && {
         questions: new Map(told.open.questions),
         reminders: new Map(told.open.reminders),
+        skills: new Map(told.open.skills),
       },
     }
   );
@@ -327,7 +329,7 @@ export async function mainSessionDigest(
       }
     },
     forget,
-    /** A steer tells the running session both lists whole, taken or not: what it then holds is not known, so the next digest gives them whole. */
+    /** A steer tells the running session these lists whole, taken or not: what it then holds is not known, so the next digest gives them whole. */
     restateOpenItems: (ref: string) => {
       isSteered = true;
       const kept = readTold(ref);
@@ -335,6 +337,6 @@ export async function mainSessionDigest(
         keepTold({ ...kept, open: undefined });
       }
     },
-    text: `${page?.text ?? ""}${digest?.text ?? ""}${latestText}${open.text}${mainSkillIndex()}`,
+    text: `${page?.text ?? ""}${digest?.text ?? ""}${latestText}${open.text}`,
   };
 }
