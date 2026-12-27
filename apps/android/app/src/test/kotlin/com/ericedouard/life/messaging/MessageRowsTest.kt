@@ -60,7 +60,7 @@ class MessageRowsTest {
         val last = message("a", "2026-12-09T09:00:00Z")
         for (at in listOf("2026-12-09T09:59:00Z", "2026-12-09T10:00:00Z", "2026-12-09T23:00:00Z")) {
             val row = messageRows(listOf(last, message("b", at, from = null)), firstUnread = emptySet(), paris).last()
-            assertEquals(at, row.isPause || row.newDay != null, opensLine(last, Instant.parse(at), paris))
+            assertEquals(at, row.isPause || row.newDay != null, opensLine(last.at, Instant.parse(at), paris))
         }
         assertTrue(opensLine(null, last.at, paris))
     }

@@ -473,6 +473,13 @@ public final class ChatSends {
     public var standing: [Outgoing] {
         outgoing.filter { $0.phase != .going || landed($0.ref) < $0.card.words.count }
     }
+    /// When the Send standing before `id` went (nil: before what follows them all); one that failed never comes between.
+    public func sentBefore(_ id: UUID?) -> Date? {
+        standing.prefix { $0.id != id }.last { one in
+            guard case .ended(let failure) = one.phase else { return true }
+            return DraftDelivery(.failed(failure, steps: [])) == .mayHaveGone
+        }?.sentAt
+    }
     public func shown(texts: [MessageRef: String]) {
         shownTexts = texts
         dropShown()

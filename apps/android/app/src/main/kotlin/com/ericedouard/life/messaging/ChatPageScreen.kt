@@ -158,7 +158,8 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     val shown by rememberUpdatedState(rows)
     val hasAsked by rememberUpdatedState(hasOpened)
     val activeTarget = model.effectiveTarget
-    val sends = remember(activeTarget) { app.chats.sends(activeTarget) }
+    // With the rows, never an effect after them: a message and the bubble it replaces would both be drawn for a frame.
+    val sends = remember(activeTarget, model.messages) { app.chats.sends(activeTarget).also { it.shown(model.messages) } }
     val gone by app.discards.gone.collectAsState()
     val answerStates by app.store.answers.states.collectAsState()
     val unsureSends by app.store.answers.unsureSends.collectAsState()
@@ -211,7 +212,6 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     }
     // The pages between an older message and the newest are not news.
     LaunchedEffect(model) { snapshotFlow { model.hasLater }.drop(1).collect { if (!it && !isAtNewest) leftAt = shown.firstOrNull()?.message?.id } }
-    LaunchedEffect(model.messages) { sends.shown(model.messages) }
     LaunchedEffect(model.drafts, model.loadedAt != null) {
         if (model.loadedAt != null) {
             sends.reads(model.drafts)
@@ -382,7 +382,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                 if (typing.isNotEmpty()) item("typing") { TypingBubble(typing, line.padding(top = 10.dp)) }
                 if (model.isLaterMissing) item("later missing") { MissingPage("Newer messages couldn’t be read.", line) { scope.launch { model.readLater(isAsked = true) } } }
                 itemsIndexed(rows, key = { _, row -> row.message.id }, contentType = { _, _ -> "message" }) { _, row ->
-                    Column(line.animateItem()) {
+                    Column(if (sends.stoodIn(row.message)) line.animateItem(fadeInSpec = null) else line.animateItem()) {
                         row.newDay?.let { ChatLine(pauseLine(it, today, clock.time(row.message.at))) }
                         if (row.isPause) ChatLine(pauseLine(row.message.at.atZone(clock.zone).toLocalDate(), today, clock.time(row.message.at)))
                         if (row.isFirstUnread) UnreadDivider()

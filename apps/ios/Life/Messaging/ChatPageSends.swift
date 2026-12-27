@@ -27,18 +27,22 @@ struct ChatPageSends: View {
         VStack(spacing: Metrics.Spacing.zero) {
             // Its last message landed: it leaves at once, never fading over the message that replaced it.
             ForEach(sends.standing) { one in
-                let isFirst = one.id == sends.standing.first?.id
-                let joins: Bool = !isFirst || continuesRun(one.card.draft.channel)
-                if isFirst { dateLine(at: one.sentAt) }
+                let isDated = page.opensLine(at: one.sentAt, after: sends.sentBefore(one.id))
+                let joins: Bool =
+                    !isDated
+                    && (one.id != sends.standing.first?.id || continuesRun(one.card.draft.channel, at: one.sentAt))
+                if isDated { dateLine(at: one.sentAt) }
                 outgoing(one, joins: joins)
                     .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
                     .appears(Self.launchThenGone, reduced: Self.fadeThenGone)
             }
             ForEach(slots) { slot in
+                let sent = slot.id == firstSent ? slot.active : nil
+                let isDated = sent.map { page.opensLine(at: $0.sentAt, after: sends.sentBefore(nil)) } ?? false
                 let joins: Bool =
-                    slot.active != nil && slot.id == slots.first?.id && sends.standing.isEmpty
-                    && continuesRun(slot.active?.draft.draft?.channel)
-                if let sent = slot.active, slot.id == firstSent, sends.standing.isEmpty { dateLine(at: sent.sentAt) }
+                    !isDated && slot.id == slots.first?.id && sends.standing.isEmpty
+                    && sent.map { continuesRun($0.draft.draft?.channel, at: $0.sentAt) } ?? false
+                if isDated, let sent { dateLine(at: sent.sentAt) }
                 draftCard(slot, joins: joins, reply: reply)
                     .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
                     .appears(
@@ -53,14 +57,12 @@ struct ChatPageSends: View {
     }
 
     /// The line his message will have over it (a new day, or an hour of quiet), there from his tap.
-    @ViewBuilder private func dateLine(at date: Date) -> some View {
-        if page.opensLine(at: date) {
-            let calendar = Calendar.autoupdatingCurrent
-            DateSeparator(
-                day: chatDayOf(date, now: life.now(), calendar: calendar), time: chatTimeOf(date, calendar: calendar)
-            )
-            .appears(LineArrival.comes, reduced: .identity)
-        }
+    private func dateLine(at date: Date) -> some View {
+        let calendar = Calendar.autoupdatingCurrent
+        return DateSeparator(
+            day: chatDayOf(date, now: life.now(), calendar: calendar), time: chatTimeOf(date, calendar: calendar)
+        )
+        .appears(LineArrival.comes, reduced: .identity)
     }
 
     // MARK: Life's drafts
@@ -126,7 +128,9 @@ struct ChatPageSends: View {
     }
 
     /// Whether what he sends now joins his last message on the page.
-    private func continuesRun(_ channel: String?) -> Bool { page.continuesHisRun(through: channel, now: life.now()) }
+    private func continuesRun(_ channel: String?, at date: Date) -> Bool {
+        page.continuesHisRun(through: channel, now: date)
+    }
 
     /// The words the page shows on each message he is editing.
     private var editedTexts: [MessageRef: String] {

@@ -36,8 +36,8 @@ fun messageRows(messages: List<ChatMessage>, firstUnread: Set<String>, zone: Zon
 }
 
 /** Whether what he sends at `at`, after `last`, comes under a date line of its own: his bubble has it from his tap (the iPhone's `opensLine`). */
-fun opensLine(last: ChatMessage?, at: Instant, zone: ZoneId): Boolean =
-    last == null || last.at.atZone(zone).toLocalDate() != at.atZone(zone).toLocalDate() || Duration.between(last.at, at) >= PAUSE_GAP
+fun opensLine(last: Instant?, at: Instant, zone: ZoneId): Boolean =
+    last == null || last.atZone(zone).toLocalDate() != at.atZone(zone).toLocalDate() || Duration.between(last, at) >= PAUSE_GAP
 
 private val RUN_ENDS_AFTER = Duration.ofMinutes(2)
 private val PAUSE_GAP = Duration.ofHours(1)

@@ -117,11 +117,12 @@ internal fun ChatPageSends(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.End,
     ) {
-        // The line his first message sent from here will have over it, there from his tap.
-        val sentAt = (sends.outgoing.firstOrNull()?.sentAtMs ?: slots.firstNotNullOfOrNull { it.active }?.sentAtMs)?.let(Instant::ofEpochMilli)
-        if (sentAt != null && !model.hasLater && opensLine(model.messages.lastOrNull(), sentAt, clock.zone)) {
-            val day = sentAt.atZone(clock.zone).toLocalDate()
-            ChatLine(pauseLine(day, LocalDate.now(clock.zone), clock.time(sentAt)))
+        /** The line his message will have over it, there from his tap. */
+        @Composable fun DateLine(sentAtMs: Long, before: Long?) {
+            val sentAt = Instant.ofEpochMilli(sentAtMs)
+            if (before == null && model.hasLater) return
+            if (!opensLine(before?.let(Instant::ofEpochMilli) ?: model.messages.lastOrNull()?.at, sentAt, clock.zone)) return
+            ChatLine(pauseLine(sentAt.atZone(clock.zone).toLocalDate(), LocalDate.now(clock.zone), clock.time(sentAt)))
         }
 
         // Outgoing typed sends
@@ -132,6 +133,7 @@ internal fun ChatPageSends(
             val landed = sends.landed(one.ref).coerceAtMost(words.size)
             val remaining = words.drop(landed)
             if (remaining.isEmpty()) continue
+            DateLine(one.sentAtMs, sends.sentBefore(one.id))
             val isPending = one.phase == ChatSends.Phase.Held || one.phase == ChatSends.Phase.Going
             val appName = chat?.openFor(one.card.chat.description)?.label?.removePrefix("Open in ")
             val confirmed = outgoingConfirmedCount(one.phase, words.size)
@@ -198,8 +200,10 @@ internal fun ChatPageSends(
         }
 
         // Life's drafts and the writing bubble
+        val firstSent = slots.firstOrNull { it.active != null }
         for (slot in slots) {
             key(slot.id) {
+                if (slot === firstSent) slot.active?.let { DateLine(it.sentAtMs, sends.sentBefore(null)) }
                 if (slot.draft == null && slot.writing != null) {
                     WritingDraftBubble(slot.writing.step, onStopAsk)
                 } else if (slot.draft != null) {

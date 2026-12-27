@@ -145,6 +145,7 @@ class ChatSends(
     var giveBack: (List<ReturnedSend>) -> Unit = {}
 
     private var landedByCard: Map<String, Int> = emptyMap()
+    private val stood = mutableSetOf<String>()
 
     /** True while any send or draft answer is unfinished; pins the chat in memory. */
     val hasUnfinishedWork: Boolean get() = outgoing.any { it.phase != Phase.Sent } || answeringDrafts.isNotEmpty()
@@ -265,6 +266,14 @@ class ChatSends(
 
     /** How many of `ref`'s messages the page currently shows. */
     fun landed(ref: String?): Int = ref?.let { landedByCard[it] } ?: 0
+
+    /** When the Send standing before `id` went (null: before what follows them all); one that failed never comes between. */
+    fun sentBefore(id: String?): Long? = outgoing.takeWhile { it.id != id }.lastOrNull {
+        landed(it.ref) < it.card.words.size && (it.phase as? Phase.Ended)?.failure?.mayHaveHappened != false
+    }?.sentAtMs
+
+    /** Whether his bubble stood here for this message, its date line over it: the message takes their place at once. */
+    fun stoodIn(message: ChatMessage): Boolean = message.sentByCard in stood
 
     /** Submits now or holds behind the active send. */
     suspend fun send(card: OwnerComposedMessage, id: String = UUID.randomUUID().toString()) {
@@ -438,6 +447,7 @@ class ChatSends(
     }
 
     private fun dropShown() {
+        stood += outgoing.mapNotNull { it.ref } + activeDrafts.values.map { it.activeRef }
         outgoing = outgoing.filterNot { it.phase == Phase.Sent && landed(it.ref) >= it.card.words.size }
         activeDrafts = activeDrafts.filterValues { landed(it.activeRef) < it.words.size }
     }

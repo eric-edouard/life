@@ -158,8 +158,11 @@ public final class ChatPageStore {
     public private(set) var pauses: Set<MessageRef> = []
     private static let quiet: TimeInterval = 3600
     /// Whether what he sends at `date` comes under a date line of its own, as its message will: his bubble has it from
-    /// his tap, so nothing moves as the message takes its place.
-    public func opensLine(at date: Date) -> Bool {
+    /// his tap, so nothing moves as the message takes its place. `sent`: when what he sent just before it went.
+    public func opensLine(at date: Date, after sent: Date? = nil) -> Bool {
+        if let sent {
+            return calendar.dayOf(sent) != calendar.dayOf(date) || date.timeIntervalSince(sent) >= Self.quiet
+        }
         guard !hasLater else { return false }
         guard let last = shown.last?.message else { return true }
         return calendar.dayOf(last.at, zone: last.timeZone) != calendar.dayOf(date)

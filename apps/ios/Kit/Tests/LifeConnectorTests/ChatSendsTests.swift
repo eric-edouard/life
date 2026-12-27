@@ -257,6 +257,23 @@ private typealias Flag = Box<Bool>
     #expect(sends.outgoing.isEmpty)
 }
 
+/// Regression: a failed Send left at the foot hid the date line of the one after it.
+@Test @MainActor func aFailedSendNeverComesBetweenTheChatAndTheNext() async throws {
+    let entry = Entry()
+    let clock = Box(Date(timeIntervalSince1970: 0))
+    let sends = sends(entry, now: { clock.value })
+    let first = Task { await sends.send(card("One")) }
+    await entry.end(.answered(ref: "dec_1", notSent()))
+    await first.value
+    clock.value = Date(timeIntervalSince1970: 7200)
+    let second = Task { await sends.send(card("Two")) }
+    while entry.asked.count < 2 { await Task.yield() }
+    #expect(sends.sentBefore(sends.outgoing[1].id) == nil)
+    #expect(sends.sentBefore(nil) == clock.value)
+    await entry.end(.answered(ref: "dec_2", try sent()))
+    await second.value
+}
+
 /// Regression: a Send Life could not confirm whose message shows in the chat went: it is never drawn twice.
 @Test(arguments: [
     ActionFailure(reason: "It wasn’t confirmed", retry: .no, mayHaveHappened: true), .noAnswer,
