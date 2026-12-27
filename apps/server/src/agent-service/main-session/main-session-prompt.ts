@@ -336,6 +336,7 @@ const interruptedBefore = (
     .toSorted((a, b) => a.id - b.id)
     .map((e) => ({
       ...historyWordsOf(e, spoken),
+      at: localTime(e.askedAt),
       changed: confirmedChangesOf(e.acts),
       ended: presentThreadFailure(e.error, usageCtx)?.text ?? e.error,
       entry: e.id,
@@ -490,9 +491,14 @@ const timelineOf = (rows: readonly { at: string }[]) =>
  * ended, one timeline of what happened since his last ask (given its entry), Life's health, the files he attached (their
  * paths), the matter and screen he wrote from, the setup interview's or draft ask's line when it is on, the time, then his
  * words as he sent them (or spoke them: the recording around them). And the cards it tells (`told`), for its caller to
- * record with the entry (`recordTold`). His reminders and Life's open questions are the digest's (`main-session-digest.ts`).
+ * record with the entry (`recordTold`). `openName` is what the page open on his screen is called (`readOpenName`). His reminders and Life's open questions are the digest's (`main-session-digest.ts`).
  */
-export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
+export const messageOf = (
+  db: AgentService["db"],
+  ask: Ask,
+  entry?: number,
+  openName?: string
+) => {
   const health = mainSessionHealthAt(realTime());
   const setup = setupInterviewLineOf(ask.screen);
   const draftAsk = draftAskLineOf(ask.screen);
@@ -532,7 +538,7 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
     ...(ask.matter !== undefined && ask.matter !== ""
       ? [matterLineOf(ask.matter)]
       : []),
-    ...screenLinesOf(db, ask.screen, () => allCards ?? readAll()),
+    ...screenLinesOf(db, ask.screen, () => allCards ?? readAll(), openName),
     ...(setup === undefined ? [] : [setup]),
     ...(draftAsk === undefined ? [] : [draftAsk]),
     `Now ${localTime(clock().toISOString())}.`,
@@ -547,8 +553,13 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
  * posted since his ask before them comes too: a card that came while the turn ran may be what they are about. His
  * reminders and open questions come whole: one may have ended, or the session been compacted, since the turn's digest.
  */
-export const steeredOf = (db: AgentService["db"], ask: Ask, entry: number) => {
-  const { text, told } = messageOf(db, ask, entry);
+export const steeredOf = (
+  db: AgentService["db"],
+  ask: Ask,
+  entry: number,
+  openName?: string
+) => {
+  const { text, told } = messageOf(db, ask, entry, openName);
   return {
     text: `${briefText("main-session-steer.v3")}\nEntry: ${entry}\n${openItemsDigestOf(db, "restated").text}${text}`,
     told,

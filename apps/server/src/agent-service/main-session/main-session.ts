@@ -84,6 +84,7 @@ import { carriedOf, freshenSession } from "./main-session-fresh";
 import { hearAnswer, recordMainTurnSpan } from "./main-session-lines";
 import type { Ask } from "./main-session-prompt";
 import { messageOf, steeredOf } from "./main-session-prompt";
+import { readOpenName } from "./main-session-screen";
 import type { FollowUp, TurnState } from "./main-session-turn-state";
 import {
   askScopeOfAsk,
@@ -438,7 +439,12 @@ const steerOf =
       isUndecided: true,
     };
     state.followUps.set(nextEntry, followUp);
-    const steered = steeredOf(db, next, nextEntry);
+    const steered = steeredOf(
+      db,
+      next,
+      nextEntry,
+      await readOpenName(next.screen)
+    );
     recordTold(db, nextEntry, steered.told);
     // Before it goes, for it may arrive whatever it answers.
     restateOpenItems();
@@ -721,11 +727,14 @@ async function runMainAsk(
         const moved = movedLinesOf(agentService, move)
           .map((l) => `${l}\n\n`)
           .join("");
-        const digest = await mainSessionDigest(agentService, session);
+        const [digest, openName] = await Promise.all([
+          mainSessionDigest(agentService, session),
+          readOpenName(ask.screen),
+        ]);
         if (signal.aborted) {
           throw new PrePromptCancelled("cancelled");
         }
-        const message = messageOf(db, ask, entry);
+        const message = messageOf(db, ask, entry, openName);
         recordTold(db, entry, message.told);
         const agent = sessionAgentFor(db, a, {
           assignmentId: s.id,
