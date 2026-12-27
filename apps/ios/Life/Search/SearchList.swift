@@ -146,13 +146,13 @@ struct SearchList: View {
             }
             .frame(minHeight: Metrics.tapTarget)
             .accessibilityElement(children: .combine)
-        } else if board.isPhoneOnly {
+        } else if isPhoneAlone {
             SettingsAside(text: "Only results from this iPhone.")
             if !reachability.isOutOfReach { tryAgain.frame(maxWidth: .infinity) }
         } else {
             if !board.isWhole {
                 SettingsAside(text: missed)
-                tryAgain.frame(maxWidth: .infinity)
+                if !reachability.isOutOfReach { tryAgain.frame(maxWidth: .infinity) }
             }
             ends.padding(.top, Metrics.Spacing.l)
         }
@@ -190,13 +190,13 @@ struct SearchList: View {
                     .transition(Self.arrival)
             } else if board.isWhole {
                 nothing("Nothing found", "Not in your mail, notes, photos or recordings.")
-            } else if board.isPhoneOnly {
+            } else if isPhoneAlone {
                 VStack(spacing: Metrics.Spacing.xl) {
                     statement("Nothing on this iPhone", "Your computer gave no answer.")
                     if !reachability.isOutOfReach { tryAgain }
                 }
             } else {
-                nothing("Couldn’t look everywhere", missed, canRetry: true)
+                nothing("Couldn’t look everywhere", missed, canRetry: !reachability.isOutOfReach)
             }
         }
     }
@@ -225,6 +225,9 @@ struct SearchList: View {
     }
 
     private var tryAgain: some View { Button("Try again", action: retry).buttonStyle(.pill(.quiet)) }
+
+    /// The computer answered nothing, and this phone had all it holds to look in.
+    private var isPhoneAlone: Bool { board.isPhoneOnly && board.directory == .here }
 
     /// Where a read gave no answer, and what Life says it could not look in.
     private var missed: String {

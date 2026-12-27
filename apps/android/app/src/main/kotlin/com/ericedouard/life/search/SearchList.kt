@@ -168,7 +168,7 @@ internal fun SearchList(
                                 CircularProgressIndicator(Modifier.size(18.dp), color = brand.muted, strokeWidth = 2.dp)
                                 QuietNote(if (board.pending == setOf(Tier.DEEP) && board.directory != Directory.Awaited) "  Still looking in recordings" else "  Still looking")
                             }
-                            board.isPhoneOnly -> {
+                            board.isPhoneOnly && board.directory == Directory.Here -> {
                                 if (board.sections.isEmpty()) Statement("Nothing on this phone", "Your computer gave no answer.")
                                 else QuietNote("Only results from this phone.")
                                 if (!away) Pill("Try again", false) { tryAgain() }
@@ -176,7 +176,7 @@ internal fun SearchList(
                             !board.isWhole -> {
                                 if (board.sections.isEmpty()) Statement("Couldn’t look everywhere", board.missed())
                                 else QuietNote(board.missed())
-                                Pill("Try again", false) { tryAgain() }
+                                if (!away) Pill("Try again", false) { tryAgain() }
                             }
                             board.nothingFound -> Statement("Nothing found", "Not in your mail, notes, photos or recordings.")
                         }

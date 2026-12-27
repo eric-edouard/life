@@ -69,12 +69,13 @@ struct SearchTab: View {
             // A second tap on Search, already there.
             .onChange(of: door.searchFocusAsks) { isFocused = true }
             .onChange(of: words) { search() }
-            // The people read join what is found; dropped because he hid something, all is found again without him typing.
+            // The people read join what is found; dropped, all is found again without him typing.
             .onChange(of: people.value == nil) { _, isGone in
                 if isGone { search(isRetry: true) } else { life.search.directoryRead(held()) }
             }
+            // He hid something, here or on his computer: his words go with what they found.
             .onChange(of: life.search.board.words) { _, asked in
-                if asked.isEmpty, !words.isEmpty { search() }
+                if asked.isEmpty { query = "" }
             }
             .onChange(of: life.isOutOfReach) { _, isOutOfReach in
                 if !isOutOfReach, !life.search.board.failed.isEmpty { search(isRetry: true) }
@@ -161,6 +162,7 @@ struct SearchTab: View {
     /// Someone he names comes before someone whose line mentions the word.
     private func heldPeople(_ tokens: [String]) -> [SearchFind] {
         let everyone = (people.value?.people ?? []).map(\.party)
+            .filter { life.showsHiddenInLife || !life.isPersonHiddenInLife($0.ref) }
         let named = everyone.filter { GlobalSearch.matches($0.name, tokens: tokens) }
         let refs = Set(named.map(\.ref))
         let mentioned = everyone.filter {
