@@ -321,6 +321,7 @@ export async function learnSkills(opts?: {
       if (citedRefs.length === 0) {
         continue;
       }
+      // The cited refs alone past the limit: a retirement holds back a skill, and they reach the rest at read.
       const expanded = expandProvenanceOf(citedRefs, batch).refs;
       const validRefs =
         expanded.length <= MAX_SKILL_REFS ? expanded : citedRefs;

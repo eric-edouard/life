@@ -1085,7 +1085,7 @@ const sentLinesOf = (id: string, at: string) => [
   },
   {
     at,
-    eventId: `${id}-sent`,
+    eventId: `went-${id}`,
     id,
     kind: "sent",
     schemaVersion: OWNER_REQUESTS_VERSION,
@@ -1338,6 +1338,8 @@ test("earlier drafts come back beside a new one, and alone never write a skill",
     "dec_e10000000002",
     "dec_e20000000001",
     "dec_e20000000002",
+    "msg:whatsapp|went-dec_e10000000002",
+    "msg:whatsapp|went-dec_e20000000002",
   ]);
 
   // Other news brings no earlier draft back.
@@ -1353,6 +1355,27 @@ test("earlier drafts come back beside a new one, and alone never write a skill",
   const other = await learnOnce(new Date("2026-12-25T05:00:00.000Z"));
   expect(other.result.calls).toBe(1);
   expect(other.seen?.recentDrafts).toBeUndefined();
+
+  // Deleting what went takes the lesson, and its draft from any later reading.
+  appendJsonl(CORRECTIONS, Correction, [
+    {
+      at: "2026-12-25T06:00:00.000Z",
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: ["msg:whatsapp|went-dec_e20000000002"],
+      said: "0123456789abcdef",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ]);
+  expect(readLearnedSkills()).toEqual([]);
+  rmSync(LEARNED_SKILLS_STATE, { force: true });
+  const after = await learnOnce(new Date("2026-12-25T07:00:00.000Z"));
+  expect(after.seen?.feedback.map((f) => f.ref)).not.toContain(
+    "dec_e20000000002"
+  );
 });
 
 test("a lesson resting on more than twenty refs is kept whole", async () => {
@@ -1382,5 +1405,5 @@ test("a lesson resting on more than twenty refs is kept whole", async () => {
     update: [],
   });
   expect(result.learned).toBe(1);
-  expect(readLearnedSkills()[0]?.refs).toHaveLength(25);
+  expect(readLearnedSkills()[0]?.refs).toHaveLength(26);
 });

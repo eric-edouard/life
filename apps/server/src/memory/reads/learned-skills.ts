@@ -41,7 +41,10 @@ import {
 } from "../matters/matter-index-reads";
 import { readRequestClosureEvents } from "../owner-requests/owner-request-store";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
-import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
+import {
+  eventIdsOf,
+  OWNER_REQUESTS,
+} from "../owner-requests/submitted-request-events";
 import {
   CARD_FOLD,
   foldSubmittedRequestEvent,
@@ -220,6 +223,10 @@ export function cardDirectEvidenceOf(
   }
   draftEvidenceOf(card.draft, refs, sources);
   draftEvidenceOf(card.agentDraft, refs, sources);
+  // What went is his message now: deleting it there takes what was learned from its card.
+  for (const id of card.send ? eventIdsOf(card.send) : []) {
+    refs.add(canonicalSkillRefOf(id, card.draft?.channel));
+  }
   for (const ref of refs) {
     const channel = sourceChannelOfSkillRef(ref);
     if (channel !== undefined) {

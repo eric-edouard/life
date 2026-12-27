@@ -169,6 +169,17 @@ test("a learned suggestion is told once, then only once it changes or goes", () 
     add(learned("2026-12-25T05:00:00.000Z", "Keep it warm with Sam."));
     expect(tellNext()).toContain("Keep it warm with Sam.");
     expect(tellNext()).toBe("");
+    // Only its text changed, which the list never shows: told again all the same.
+    add({
+      at: "2026-12-25T09:00:00.000Z",
+      description: "Keep it warm with Sam.",
+      id,
+      kind: "edited",
+      schemaVersion: 1,
+      text: "One warm line.",
+    });
+    expect(tellNext()).toContain("2026-12-25T09:00:00.000Z");
+    expect(tellNext()).toBe("");
     add({
       at: "2026-12-26T05:00:00.000Z",
       id,

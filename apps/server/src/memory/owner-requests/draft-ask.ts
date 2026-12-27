@@ -235,12 +235,16 @@ async function resolveDraftChat(
   now: Date,
   people: People
 ) {
-  // The chat's own ref, as an ask from its page or a read names it, is its key.
-  const named = parseSourcedRef(draft.to);
-  const to = "chat" in named && named.source === s.name ? named.chat : draft.to;
+  // The chat's own ref, as an ask from its page or a read names it: that chat of this source or none, never a person's name.
+  const ref = parseSourcedRef(draft.to);
+  const named = "chat" in ref ? ref : undefined;
+  if (named && named.source !== s.name) {
+    throw notDone(`${draft.to} is no chat of ${s.name}.`);
+  }
+  const to = named?.chat ?? draft.to;
   const events = readRaw(s, new Date(now.getTime() - KNOWN_FOR));
   const byKey = events.filter((e) => e.chat === to);
-  const [person] = byKey.length ? [] : directOf([to], events, people);
+  const [person] = named || byKey.length ? [] : directOf([to], events, people);
   const chats = send.holds([
     ...new Set((person?.messages ?? byKey).map((e) => e.chat)),
   ]);

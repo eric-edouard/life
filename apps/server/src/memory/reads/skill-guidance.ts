@@ -58,9 +58,11 @@ function available(contexts?: readonly SkillContext[]) {
 export function readSkillIndex(contexts?: readonly SkillContext[]) {
   return available(contexts)
     .slice(0, 20)
-    .map(({ id, description, scope }) => ({
+    .map(({ at, id, description, scope }) => ({
       id,
       description,
+      // His edit of the text alone shows here: a session holding the old text reads it again.
+      changedAt: at,
       ...(scope ? { scope } : {}),
     }));
 }

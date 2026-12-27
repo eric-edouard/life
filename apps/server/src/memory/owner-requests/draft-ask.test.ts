@@ -71,8 +71,10 @@ test("a draft names one chat its bridge holds: a chat key, or a person with one 
     to: "Boat crew",
   });
   await expect(read("chat:whatsapp|!crew:life.local")).rejects.toThrow(
-    "no chat"
+    "no chat of sendnet"
   );
+  // A ref is that chat or none: never the person its key happens to name.
+  await expect(read("chat:sendnet|Test Ana")).rejects.toThrow("no chat");
   const toAna = await read("Test Ana");
   expect(toAna).toMatchObject({ chat: "!ana:life.local" });
   expect(toAna.people).toBeUndefined();
