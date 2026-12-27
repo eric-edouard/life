@@ -127,6 +127,7 @@ import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.shell.WaitingLink
 import com.ericedouard.life.signin.offerOn
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.DismissedThreadAppearances
 import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.FieldWords
