@@ -15,7 +15,7 @@ import { startsWords } from "../search/text-match";
 import { embedderNow, embedQuery, readNearestGroups } from "../search/vectors";
 import { readPassageCandidates, readPassages } from "../units/passages";
 import { enabledSources, kindOf } from "../units/sources";
-import { unitTitle } from "../units/units";
+import { contentHash, unitTitle } from "../units/units";
 import type { HiddenVisibilityNow } from "./hidden-visibility";
 
 // What Life's memory holds for his phone's Search beside chats (Messaging's own): the matters and projects he can name, his
@@ -152,7 +152,8 @@ function hitOf(
 ): PhoneMemoryHit {
   const at = {
     at: e.at,
-    group: sameOf(kind, e),
+    // A thread without an id is named by its subject, which he may have cut: its words never go out.
+    group: contentHash(sameOf(kind, e)),
     id: messageRefOf(e.source, e.id),
     kind,
   };

@@ -22,6 +22,7 @@ import { mailHits } from "../search/chat-hits";
 import { embedNew } from "../search/vectors";
 import { CORRECTIONS, PASSAGES, VECTORS } from "../store/memory-paths";
 import { readPassageCandidates } from "../units/passages";
+import { contentHash } from "../units/units";
 import {
   hiddenSubjectsOf,
   isPersonHidden,
@@ -173,7 +174,7 @@ test("a mail, a note and a photo each come as what they are, with who and the wo
   const hits = await find("lantern");
   expect(hits).toContainEqual({
     at: `${DAY}T12:00:00.000Z`,
-    group: "mail|thread-m1",
+    group: contentHash("mail|thread-m1"),
     id: "msg:mail|m1",
     kind: "mail",
     personRef: "person:sam",
@@ -411,6 +412,15 @@ test("a cut subject or description comes back in no search once its passages are
   expect(
     readPassageCandidates("", {}, true, undefined, true).hashes.map((h) => h.id)
   ).toEqual(["mail|m1"]);
+});
+
+test("a thread named by its subject doesn't give it back once he cut it", async () => {
+  const mail = event("m1", { chat: "INBOX#The lease" });
+  write([mail]);
+  erase([], [[mail, "The lease"]]);
+  const hits = await find("lantern");
+  expect(idsOf(hits)).toEqual(["msg:mail|m1"]);
+  expect(JSON.stringify(hits)).not.toContain("The lease");
 });
 
 test("a mail that closed a hidden matter stays out, as the real marks and matter log say", async () => {
