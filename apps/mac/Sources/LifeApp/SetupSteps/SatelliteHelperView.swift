@@ -126,9 +126,12 @@ struct SatelliteHelperView: View {
                     VStack(alignment: .leading, spacing: Brand.Spacing.m) {
                         HStack(spacing: Brand.Spacing.s) {
                             Image(systemName: "laptopcomputer")
+                                .accessibilityHidden(true)
                             Image(systemName: "arrow.right")
                                 .foregroundStyle(st.paused ? Brand.muted : Brand.ok)
+                                .accessibilityHidden(true)
                             Image(systemName: "macmini")
+                                .accessibilityHidden(true)
                             Text("This Mac → \(hostLabel)")
                                 .font(Brand.sans(Brand.TextSize.line))
                                 .foregroundStyle(Brand.muted)
