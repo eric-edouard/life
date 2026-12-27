@@ -30,35 +30,51 @@ Accepted risk: a Life draft sent in its chat can go just after a message not rea
 ## Decisions
 
 - **D1, one rule for the check.** `isChatCheckedOf` alone says whether a send checks "someone wrote since", and gates both
-  the first bubble (`readySend`) and every later one (`checkNextBubble`, which today ignores it). Checked only when it is
-  Life's own wording, a new message or a reaction, and not sent from its chat. Unchecked: edits of a sent message (they
-  check their target), typed cards, `handEditedAt` drafts, sends from the chat. Every other refusal stays: a chat
-  that can't be written to, changed files, a blocked recipient, one send per chat, once only, no retry on doubt.
-- **D2, `fromChat` on `answer_request_for_owner`.** The phone sets it when the draft is answered on its own chat page. The
-  server honours it only from the owner's paired phone over the connector (as `ownerVerified` is), never from an agent, a
-  session or another client. It lives in memory from the answer to the send: no stored shape changes, nothing to migrate.
-  If Life restarts before the send, the existing rule holds (an unfinished send is never replayed).
-- **D3, Send anyway is a plain second answer.** A block already moves the card's cursor past the message it names
-  (`sinceOf`), so the next Send goes unless something newer came, which is then shown. No override flag. The bar shows who
-  wrote and what (`failure.wrote`), then Discard, Edit, **Update draft** (`revise`, only where the card can be revised) and
-  **Send anyway**.
-- **D4, delete block-and-resend on both phones**: `blocked`, `movedBy`, `redrafting`, `redrafted`, the give-back into the
-  field, and `wroteSince` on the chat page (nothing reads it once Send stays). "Being changed" then only means the change the
-  owner asked for. `cardVersion` still refuses a draft replaced under the tap.
-- **D5, `seenUpTo` becomes optional** on a typed card and the phones stop needing it to enable Send. The field stays
+  the first bubble (`readySend`) and every later one (`checkNextBubble`, which today ignores it). Unchecked: edits of a
+  sent message (they check their target), typed cards (answered only from the owner's phone), and from the owner's paired phone alone
+  a draft with bubbles in the owner's own words (`bubblesByOwner` not empty, so an edit that changed nothing doesn't count)
+  or one sent from its chat. Checked: everything else, so any send by another client, a session or `sendNow`. Every other
+  refusal stays: a chat that can't be written to, changed files, a blocked recipient, one send per chat, once only.
+- **D2, `fromChat` on `answer_request_for_owner`.** The phone sets it at the tap on the chat page's own draft; Home also goes
+  through `ChatSends`, so it is never derived there. The server turns it, with `isHisPhone` over the connector, into one
+  in-memory `sentFrom` (`chat`, `phone` or none) handed down to `sendInTurn`, which reads the stored draft at its turn. No
+  stored shape changes, nothing to migrate, and it is no part of an answer's replay identity: a repeat gets the first
+  outcome. A restart never replays an unfinished send.
+- **D3, a block makes a new card version.** `sinceOf` already moves past the message that blocked. `cardVersion` now also
+  binds the newest blocking message (`notSent` and `voided`, so an edit that changes nothing doesn't bring the old version
+  back). A stale Home, notification or Watch tap is refused `card_moved`; only a tap on the card that shows the message
+  sends. The chat page's stamp (`cardsStampOf`) moves with it, so an open page never holds a dead version.
+- **D4, the warning is the card's own.** The wire already carries `notSent.wrote {at, by, text}` on the card and neither phone
+  reads it. Both decode it: the bar says who wrote and what, with Discard, Edit, **Update draft** (`revise`, only where the
+  card can be revised) and **Send anyway**. It survives a restart and shows on every surface. The Watch and a notification
+  don't offer Send on such a card: it opens on the phone. The phones' `wroteSince` on a card, which the server never sends,
+  goes.
+- **D5, delete block-and-resend on both phones**: `blocked`, `movedBy`, `redrafting`, `redrafted`, the give-back into the
+  field, and `wroteSince` on the chat page. "Being changed" then only means the change the owner asked for. The server keeps
+  its own `wroteSince` read, which routes arrivals.
+- **D6, `seenUpTo` becomes optional** on a typed card and the phones stop needing it to enable Send. The field stays
   accepted: phones still use it to pick the network, and the installed app sends it to a strict schema.
-- **D6, a failed bubble.** "Try again" is drawn only when it can work. "Delete" is always there once a send has ended
-  without going, and removes the phone's copy (the server's typed card lapses within the hour and never sends by itself).
-  A send that may have gone keeps Check, never Try again. A `card_moved` refusal reads "This draft changed. Look at it again."
+- **D7, a failed bubble.** "Try again" is drawn only when it can work. "Delete" is always there once a send has ended
+  without going, and removes the phone's copy. Typed cards leave the shared projection of visible drafts
+  (`cardsByRef`), remainders included, so a deleted one never comes back as a draft (iPhone already filters them out,
+  Android doesn't). The server's card lapses within the hour and never sends by itself. A send that may have gone keeps
+  Check, never Try again. A `card_moved` refusal reads "This draft changed. Look at it again."
+- **D8, iPhone's retry of a stopped run becomes the remainder**, as on Android: the bubble's words, card, version and clock
+  are the unsent ones before the retry goes, so a later failure or lapse never sends a bubble twice.
+
+Known and kept: a hand edit made through another client signed in as the owner counts as the owner's words once the
+owner then taps Send on the phone, on exactly those words.
 
 ## Checks
 
-- Server: after someone writes, typed, forwarded and hand-edited drafts send, one bubble and several, including a message that
-  arrives between bubbles; Life's draft with `fromChat` from the phone sends; without it, or with it from another client, it
-  is refused; a second Send then goes; a still newer message refuses again. Edit target, once-only and one-per-chat tests unchanged.
+- Server: after someone writes, typed, forwarded and hand-edited drafts send from the phone, one bubble and several,
+  including a message that arrives between bubbles; Life's draft with `fromChat` from the phone sends; without it, or with it
+  from another client, it is refused; a non-phone edit then a non-phone Send is refused; an edit that changed nothing is
+  refused. After a block the old version is refused, the new one sends, a still newer message refuses again; the same after
+  a restart. A redraft carries no hand edit over. Edit target, once-only and one-per-chat tests unchanged.
 - Phones, both: Send stays on while someone writes; a typed send never comes back into the field; `fromChat` is set on the
-  chat page only; Try again repeats with the card's version; Delete removes the bubble; Home shows the message, Update
-  draft and Send anyway.
+  chat page only; Try again repeats with the card's version; a run stopped partway, failed again, lapsed and retried never
+  resends a bubble; Delete survives a refresh and a reopen; Home shows the message, Update draft and Send anyway.
 - Screens: failed bubble and Home bar, light and dark. Live: the action log after landing.
 
 ## Milestones
