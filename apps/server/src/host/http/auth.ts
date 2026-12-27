@@ -33,7 +33,7 @@ export function ownerTokens({
   ownerSub,
   resource,
 }: {
-  isPaired: (clientId: string) => boolean;
+  isPaired: (clientId: string, claims: JWTPayload) => boolean;
   issuer: string;
   jwks: JWTVerifyGetKey;
   now?: () => number;
@@ -53,7 +53,7 @@ export function ownerTokens({
         const why = payload.sub === ownerSub ? `no ${SCOPE}` : "not the owner";
         return refused("forbidden", why);
       }
-      if (!isPaired(String(payload.client_id))) {
+      if (!isPaired(String(payload.client_id), payload)) {
         return refused("invalid", "this app was revoked");
       }
       if (hasConflictingClaims(payload)) {
@@ -78,7 +78,10 @@ function hasConflictingClaims(payload: JWTPayload): boolean {
   const hasAgent = typeof payload.agent === "string" && payload.agent !== "";
   const hasPhone = payload.phone === true;
   const hasSatellite = payload.satellite === true;
-  return hasSatellite && (hasPhone || hasAgent);
+  return (
+    [hasSatellite, hasPhone, hasAgent, payload.macApp === true].filter(Boolean)
+      .length > 1
+  );
 }
 
 /**
@@ -92,6 +95,7 @@ function extraOf(payload: JWTPayload) {
       ? payload.agent
       : undefined;
   return {
+    ...(payload.macApp === true ? { macApp: true } : {}),
     ...(agent === undefined ? {} : { agent }),
     ...(payload.phone === true && agent === undefined ? { phone: true } : {}),
     ...(payload.satellite === true &&

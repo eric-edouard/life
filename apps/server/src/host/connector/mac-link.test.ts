@@ -5,7 +5,7 @@ import { Duplex, PassThrough, Readable, Writable } from "node:stream";
 
 import type { RecvStream, SendStream } from "@number0/iroh";
 
-import { SECRETS } from "../../core/secret";
+import { SECRETS, writeSecret } from "../../core/secret";
 import { PUBLIC_PORT, WEB_PORT } from "./connector-http";
 import type { MacLinkConnection, PipeStream } from "./mac-link";
 import {
@@ -20,7 +20,12 @@ import {
   WEB_RELAY_ID,
 } from "./mac-link";
 import { pair } from "./oauth";
-import { isPairedPhone } from "./oauth-store";
+import {
+  isPairedPhone,
+  readOAuthState,
+  updateOAuthState,
+  revokePairedApp,
+} from "./oauth-store";
 
 /** A phone's stream, made up: `request` read in pieces, the answer kept as written, slowly (a phone on a slow link). */
 function streamOf(request: Uint8Array) {
@@ -648,4 +653,117 @@ test("each piped stream says whether its phone reaches the Mac directly now, and
     paths = [...now_];
     expect(now()).toBe(isDirect);
   }
+});
+
+test("Mac proofs use their own wire field and revoke closes an open stream before another can pass", async () => {
+  const id = phoneId("mac-app");
+  const proof = "m".repeat(43);
+  const code = pair(undefined, undefined, undefined, undefined, proof);
+  for (const prefix of ["", "macApp:"]) {
+    const attempt = connectionOf({
+      alpn: PAIR_ALPN,
+      frames: [`${code}\n${prefix}${proof}`],
+      id,
+    });
+    await handleConnection(attempt.connection, spy().pipeTo);
+    expect(Buffer.from(attempt.answer).toString()).toBe(
+      prefix === "" ? "refused" : "ok"
+    );
+  }
+  const client = "paired-desktop";
+  updateOAuthState((s) => ({
+    ...s,
+    clients: {
+      ...s.clients,
+      [client]: {
+        name: "Desktop",
+        redirects: [],
+        macApp: true,
+        macAppIds: [id],
+      },
+    },
+    pairing: undefined,
+  }));
+  const { connection, closed } = connectionOf({ id });
+  const { piped, pipeTo } = spy();
+  const active = handleConnection(connection, pipeTo);
+  await Promise.resolve();
+  revokePairedApp(client, "remove desktop", "tap");
+  expect(closed).toEqual([401n]);
+  await active;
+  expect(piped).toHaveLength(1);
+  const after = connectionOf({ id });
+  await handleConnection(after.connection, pipeTo);
+  expect(after.closed).toEqual([401n]);
+});
+
+// Write the synthetic file directly, as another process would, bypassing the gateway's change notifications.
+async function externalCut(mode: "idle" | "stream" | "expiry") {
+  const saved = readOAuthState();
+  const id = phoneId(mode);
+  const { connection, closed } = connectionOf({ id });
+  const { piped, pipeTo } = spy();
+  const resume = Promise.withResolvers<void>();
+  const idle = Promise.withResolvers<void>();
+  const accept = connection.acceptBi.bind(connection);
+  const close = connection.close.bind(connection);
+  connection.acceptBi = async () => {
+    if (piped.length > 0) {
+      idle.resolve();
+      await resume.promise;
+    }
+    return await accept();
+  };
+  connection.close = (code, reason) => {
+    close(code, reason);
+    resume.resolve();
+  };
+  const initial = { clients: {}, refresh: {} };
+  const proof = {
+    hash: "test",
+    phoneIds: [id],
+    prover: id,
+    expires: Date.now() + 60_000,
+    tries: 0,
+  };
+  const paired = {
+    ...initial,
+    phoneIds: [id],
+    clients: { phone: { name: "Phone", redirects: [], phoneIds: [id] } },
+  };
+  const write = (state: unknown) => writeSecret("oauth", JSON.stringify(state));
+  write(mode === "expiry" ? { ...initial, pairing: proof } : paired);
+  let timedOut = false;
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    resume.resolve();
+  }, 3000);
+  try {
+    const active = handleConnection(connection, pipeTo);
+    await Promise.race([idle.promise, active]);
+    expect(piped).toHaveLength(1);
+    write(
+      mode === "expiry"
+        ? { ...initial, pairing: { ...proof, expires: Date.now() - 1 } }
+        : initial
+    );
+    if (mode === "stream") resume.resolve();
+    await active;
+    expect(timedOut).toBe(false);
+    expect(piped).toHaveLength(1);
+    return closed;
+  } finally {
+    clearTimeout(timeout);
+    resume.resolve();
+    write(saved);
+  }
+}
+test("a revoke from another process closes an idle connection", async () => {
+  expect(await externalCut("idle")).toEqual([401n]);
+});
+test("a revoke on disk refuses the next stream before the timer runs", async () => {
+  expect(await externalCut("stream")).toEqual([401n]);
+});
+test("an unfinished proof expiring on disk closes its idle connection", async () => {
+  expect(await externalCut("expiry")).toEqual([401n]);
 });

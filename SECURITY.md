@@ -35,7 +35,7 @@ agents that act for him. This page says what it protects and what it does not.
   `move-handoff` restic snapshot (encrypted with `backup.key`, written in a temporary mode-700 directory removed in `finally`,
   never included in unencrypted exports or regular nightly snapshots) carrying only: (1) a 14-day Ed25519-signed web-relay
   transfer voucher (cryptographically invalidated by `transfer-cancel` if the parked host resumes), (2) authorized non-phone
-  OAuth clients and active refresh hashes (never the host's OAuth signing key, pairing codes, phone trust, or `phoneIds`),
+  OAuth clients and active refresh hashes (never the host's OAuth signing key, pairing codes, phone, satellite or Mac app clients, their refresh hashes or their endpoint ids),
   and (3) Life's dedicated `OPENROUTER_API_KEY`. On `restoreFromMove()`, the receiving host merges those non-phone OAuth
   records under its own signing key, restores `OPENROUTER_API_KEY` mode 600, and claims the relay address under its own fresh
   iroh key and ACME account. The sign-in keys are
@@ -288,14 +288,22 @@ The connector (`/mcp`) is served by the Mac, behind Life's own OAuth (pairing co
 PKCE). Its origin also forwards `/voice/…` to the voice server on loopback, as it came, behind the voice server's own tokens
 (never its map page). The one page Life serves to anyone is a web page he asked to publish (`GET /p/<token>`, below); the app's local port needs a local key and is never exposed. The connector is
 on unless set off (`connector.off: true`); without a tunnel its origin is this Mac's loopback. Exposure is through the Mac
-link (`host/http/mac-link.ts`: an iroh endpoint by the Mac's own key, `LIFE_STATE_DIR/mac-link.key`, made at the first
-pairing, which starts the link; no public discovery; the link takes only paired phones: the first connection proves the
-pairing code on `life/pair/1` and binds the phone's endpoint ids (one per app process role) for good, no sign-in moving
-them; every other id is closed before a byte reaches the connector's port, where the same tokens gate every stream as
-any caller; the pairing
+link (`host/connector/mac-link.ts`, an iroh endpoint by the host's own key, `LIFE_STATE_DIR/mac-link.key`, made at the first
+pairing, with no public discovery). On `life/pair/1` the code and link secret admit the endpoint ids until the code ends.
+Only signing in with that secret keeps them. A new pairing with the same ids replaces the previous client of that kind
+under the OAuth lock. Another kind cannot take the ids. Every stream checks admission and the connector still checks tokens.
+Revocation closes open links (another process's change is checked before each stream and every second while idle).
+Codes, refreshes and signed access tokens belong to one pairing. Issuance rechecks it under the lock after signing.
+An already stored refresh still needs its exact live hash. One retry within a minute survives a lost answer, never a revoke.
+
+The link proves possession, not the hardware. Anyone with the phone link during its five minutes can pair as a phone.
+The server also recognizes a separate Mac app proof (`macAppProof`, prefixed with `macApp:` on the proof stream).
+Its `macApp` token has ordinary app access only. Phone, Mac app, satellite and agent claims exclude one another.
+No command, route or tool issues a Mac app link. It contains no shared voice device token. A move excludes the Mac app
+and its refreshes in both directions. The phone pairing
 QR carries the Mac's id; the iPhone dials with one key per process role, derived from one secret kept in its Keychain
 group, and asks to use the local network so the path can go direct; the Android app dials with one key, from a secret
-sealed by a key of Android's Keystore), the web address (`host/http/web-address.ts`: the
+sealed by a key of Android's Keystore. Other ways in are the web address (`host/http/web-address.ts`: the
 web relay, by its pinned id alone, on `life/web/1` to the TLS port and `life/acme/1` for Let's Encrypt's token),
 optionally a tunnel he controls.
 

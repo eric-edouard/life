@@ -51,7 +51,7 @@ test("cross-process oauth.json updates serialize under the lock without losing p
       console.log("LOCKED");
       await Bun.sleep(80);
       const cur = JSON.parse(await Bun.file(SECRETS.oauth).text());
-      cur.phoneIds = [...(cur.phoneIds ?? []), ${JSON.stringify(phoneB)}];
+      cur.phoneIds = [...cur.pairing.phoneIds, ${JSON.stringify(phoneB)}];
       writeSecret("oauth", JSON.stringify(cur, null, 2) + "\\n");
       releasePath(SECRETS.oauth + ".lock", owner);
     `);

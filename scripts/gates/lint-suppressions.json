@@ -2341,12 +2341,9 @@
       "count": 1
     },
     "typescript/no-unnecessary-condition": {
-      "count": 3
+      "count": 2
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
       "count": 1
     },
     "typescript/strict-void-return": {
@@ -2394,7 +2391,7 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 9
+      "count": 3
     }
   },
   "apps/server/src/host/design/design-basics.ts": {

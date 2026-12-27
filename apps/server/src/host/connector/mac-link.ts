@@ -23,8 +23,10 @@ import { errorOf } from "../../core/log-line";
 import { SECRETS, secretIn } from "../../core/secret";
 import type { MacLinkAddress } from "./connector-http";
 import { PUBLIC_PORT, WEB_PORT } from "./connector-http";
+import { linkChecks, linkGrant } from "./link-admission";
 import { provePairing } from "./oauth";
-import { isPairedPhone } from "./oauth-store";
+import { readOAuthState } from "./oauth-store";
+import type { Stored } from "./oauth-store";
 import {
   handlePeerConnection,
   handlePeerPairConnection,
@@ -32,7 +34,7 @@ import {
   PEER_PAIR_ALPN,
 } from "./peer-link";
 
-// The Mac link: the iPhone app reaches this Mac by its key from anywhere, with nothing to set up. Only a phone Life
+// The Mac link: the iPhone app reaches this Mac by its key from anywhere, with nothing to set up. Only a phone or Mac app Life
 // paired gets through: its first connection proves the pairing code from the Mac's QR (`life/pair/1`) and binds its
 // endpoint ids, and any other id is closed before a byte reaches the connector's port on loopback. A stream is piped
 // only for an id Life paired, and the port's tokens gate every route as for any other caller: the link carries
@@ -43,7 +45,7 @@ import {
 // each stream a visitor's TLS piped unopened to the web address's TLS port, and `life/acme/1`, Let's Encrypt's HTTP-01
 // token answered from memory (`acmeAnswers`). Nothing else of the Mac is reachable from it.
 
-/** The protocol the iPhone app opens its streams with; paired phones only, checked before the first stream. */
+/** The protocol the iPhone app opens its streams with; paired clients only, checked before each stream. */
 const ALPN = [...Buffer.from("life/1")];
 /** The protocol a phone proves the pairing code on, before it is piped anything: one stream, the proof read whole. */
 export const PAIR_ALPN = [...Buffer.from("life/pair/1")];
@@ -462,14 +464,14 @@ export async function handleConnection(
     }
     return;
   }
-  let isPaired: boolean;
+  let grant: string | undefined;
   try {
-    isPaired = isPairedPhone(id);
+    grant = linkGrant(readOAuthState(), id);
   } catch (error) {
     connection.close(0n, []);
     throw error;
   }
-  if (!isPaired) {
+  if (grant === undefined) {
     connection.close(401n, [...Buffer.from("not paired")]);
     return;
   }
@@ -479,8 +481,41 @@ export async function handleConnection(
       connection.paths?.().filter((p) => p.isSelected) ?? [];
     return others.length === 0 && path?.isIp === true && path.isRelay === false;
   };
-  while (true) {
-    pipeTo(await connection.acceptBi(), PUBLIC_PORT, undefined, isDirect);
+  const status = { closed: false };
+  const close = (code: bigint) => {
+    status.closed = true;
+    try {
+      connection.close(code, []);
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "mac-link.close" });
+    }
+  };
+  const check = (s: Stored) => {
+    if (!status.closed && linkGrant(s, id) !== grant) {
+      close(401n);
+    }
+  };
+  linkChecks.add(check);
+  const recheck = () => {
+    try {
+      check(readOAuthState());
+    } catch {
+      close(0n);
+    }
+  };
+  // Another process may revoke an idle connection. Check again before handing over every stream.
+  const timer = setInterval(recheck, 1000);
+  timer.unref();
+  try {
+    for (;;) {
+      const stream = await connection.acceptBi();
+      recheck();
+      if (status.closed) return;
+      pipeTo(stream, PUBLIC_PORT, undefined, isDirect);
+    }
+  } finally {
+    clearInterval(timer);
+    linkChecks.delete(check);
   }
 }
 
@@ -494,11 +529,19 @@ async function pairConnection(connection: MacLinkConnection, id: string) {
     .toString("utf8")
     .trim()
     .split("\n");
-  const [code, phoneProof, ...siblings] = lines;
+  const [code, secret, ...siblings] = lines;
+  const mac = secret?.startsWith("macApp:") === true;
   const proved =
-    !!code &&
+    code !== undefined &&
+    code !== "" &&
     siblings.every((each) => PHONE_ID.test(each)) &&
-    provePairing(code, [id, ...siblings], undefined, phoneProof);
+    provePairing(
+      code,
+      [id, ...siblings],
+      undefined,
+      mac ? undefined : secret,
+      mac ? secret.slice(7) : undefined
+    );
   await proof.send.writeAll([...Buffer.from(proved ? "ok" : "refused")]);
   await proof.send.finish();
   await waitForPhoneGone(connection);
