@@ -36,6 +36,8 @@ data class ThreadEntry(
     val entry: Int? = null,
     val replyEntry: Int? = null,
     val answer: String? = null,
+    /** When Life answered; null on an ask with no answer yet. */
+    val answeredAt: WireInstant? = null,
     val why: String? = null,
     val code: String? = null,
     val action: String? = null,
@@ -105,7 +107,7 @@ data class ThreadEntry(
         fun of(w: WireEntry, id: String) = ThreadEntry(
             id = id, at = w.at, timeZone = w.timeZone, words = w.words.orEmpty(), files = w.files,
             phase = if (w.error != null) Phase.Failed else if (w.answer == null) Phase.Sending else Phase.Answered,
-            entry = w.id, replyEntry = w.replyEntry, answer = w.answer, why = w.error,
+            entry = w.id, replyEntry = w.replyEntry, answer = w.answer, answeredAt = w.answeredAt, why = w.error,
             code = if (w.canContinue) AskCode.INTERRUPTED else if (w.isBlocked) AskCode.BLOCKED else null,
             action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, isSpoken = w.spoken != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder, reminders = w.reminders,
             memoryReceipt = w.memoryReceipt, peerDirect = w.peerDirect, hostUpdate = w.hostUpdate, lifeReaction = w.lifeReaction, ownerReaction = w.ownerReaction,

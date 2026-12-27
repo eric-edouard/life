@@ -567,6 +567,16 @@ public final class ThreadRequests {
     }
 
     /// Refs among `asks` whose independent `From Life` appearance is currently dismissed.
+    /// The older requests that `asks` replaced and this phone still holds: an answer listing one draws its replacement.
+    public func replacedHere(by asks: [RequestThreadItem]) -> Set<String> {
+        Set(
+            asks.compactMap { ask in
+                (ask.requestForOwner?.replaces ?? ask.asked?.replaces).flatMap {
+                    latestRef(from: $0) == ask.ref ? $0 : nil
+                }
+            })
+    }
+
     public func dismissedIndependentRefs(among asks: [RequestThreadItem]) -> Set<String> {
         Set(asks.filter { dismissedAppearances.isDismissed($0) }.map(\.ref))
     }

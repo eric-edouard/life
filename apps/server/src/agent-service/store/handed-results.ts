@@ -179,7 +179,7 @@ export interface DeliveredTo {
 /**
  * Delivers `text` for every handed ask `assignment` still owes (of `asks` alone, when named), once to each place it is owed: to every assignment
  * one reports to while that one can take it, and for the rest as one reply following the first of them, with a
- * notification owed unless `isQuiet`. `openCards`, said by every caller: when they `stay`, the result one of them brings (`cardOfResult`) stays
+ * notification owed unless `isQuiet`, without a sound when `isSoundless`. `openCards`, said by every caller: when they `stay`, the result one of them brings (`cardOfResult`) stays
  * owed, with that card and the words kept, so exactly one of the two notifies him (`settleCardResults`).
  * Undefined when nothing was owed or written.
  */
@@ -190,6 +190,7 @@ export function deliverHandedWork(
     asks,
     isFailure,
     isQuiet = false,
+    isSoundless,
     openCards,
     refs,
     text,
@@ -197,6 +198,7 @@ export function deliverHandedWork(
     asks?: readonly string[] | undefined;
     isFailure: boolean;
     isQuiet?: boolean;
+    isSoundless?: true | undefined;
     openCards: OpenCards;
     refs: readonly string[];
     text: string;
@@ -271,7 +273,9 @@ export function deliverHandedWork(
         db,
         isFailure ? "thread.failed" : "thread.answered",
         reply,
-        clock()
+        clock(),
+        undefined,
+        { isSoundless }
       );
     }
   }
@@ -283,20 +287,20 @@ export function deliverHandedWork(
 
 /**
  * Posts a follow-up or recurring update to his thread on an owner-handed assignment whose initial ask was already
- * answered: requires a live (non-deleted) origin entry for the current subject, never reopens `deliveredAt`, and skips
- * `oweThreadPush` when `isQuiet`. Returns the new entry id, or `null` when no live origin entry exists.
+ * answered: requires a live (non-deleted) origin entry for the current subject, never reopens `deliveredAt`, and always
+ * notifies him, without a sound when `isSoundless`. Returns the new entry id, or `null` when no live origin entry exists.
  */
 export function postHandedThreadUpdate(
   db: Database,
   assignment: string,
   {
     asks,
-    isQuiet = false,
+    isSoundless,
     refs,
     text,
   }: {
     asks?: readonly string[] | undefined;
-    isQuiet?: boolean;
+    isSoundless?: true | undefined;
     refs: readonly string[];
     text: string;
   }
@@ -329,9 +333,10 @@ export function postHandedThreadUpdate(
       refs,
     });
     if (reply !== null) {
-      if (!isQuiet) {
-        oweThreadPush(db, "thread.answered", reply, clock(), undefined, true);
-      }
+      oweThreadPush(db, "thread.answered", reply, clock(), undefined, {
+        isSoundless,
+        unsolicited: true,
+      });
       return { reply };
     }
   }

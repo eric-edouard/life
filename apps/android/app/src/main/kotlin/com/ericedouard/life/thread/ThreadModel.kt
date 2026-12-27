@@ -17,6 +17,7 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.heylife.HeyLifeCueRouter
 import com.ericedouard.life.thread.ThreadEntry.Phase
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -165,6 +166,29 @@ class ThreadModel(
     var answeringQuestion by mutableStateOf<QuestionReplyTarget?>(null)
     /** Answered or settled questions he opened again, by entry number. */
     private var reopenedQuestions by mutableStateOf<Map<Int, Set<Int>>>(emptyMap())
+
+    /** Up to when he has read Life's words on this phone. */
+    val readThrough: Instant? get() = phone?.readThrough
+
+    /** Whether everything Life said since he last read is here: after days away the newest page alone leaves a gap above it,
+     * which `loadEarlier` fills. Pages end by when he asked, and he reads by when Life answered: a day more covers an ask
+     * still being answered when he last read. */
+    val holdsAllUnread: Boolean get() {
+        val read = readThrough ?: return true
+        val before = cursor?.before ?: return true
+        return runCatching { Instant.parse(before) }.getOrNull()?.let { it <= read.minus(Duration.ofDays(1)) } ?: false
+    }
+
+    /** Where the pages read so far end: a new one is a page more. */
+    val earliestRead: HistoryCursor? get() = cursor
+
+    /** He has read Life's words up to `through`: never past words this phone has not even loaded. */
+    fun hasRead(through: Instant) {
+        val side = phone ?: return
+        if (side.readThrough?.let { through <= it } == true || !holdsAllUnread) return
+        change { it.copy(readThrough = through) }
+        save()
+    }
 
     /** Where the thread is asked to go next, until it went. */
     var jump by mutableStateOf<Jump?>(null)
@@ -824,6 +848,8 @@ class ThreadModel(
     private fun keyAgain(entry: ThreadEntry) = AskKey.again(entry.key.ifEmpty { history.entries.firstOrNull { it.id == entry.entry }?.askKey })
 
     private fun send(api: LifeAPI, row: String) {
+        // He answered the thread as it stands: nothing in it is left to catch up on.
+        ThreadUnread.lifeLastSpokeAt(timeline.lines)?.let(::hasRead)
         // Words before it still wait for Life: it goes after them and keeps the active request pinned (row A258).
         val isBehind = asks.any { it.id != row && it.isUnsettled && it.id !in flying && streams[it.id]?.isTaken != true }
         val isAdding = isBehind || asks.any { it.id != row && it.phase == Phase.Sending && it.id in flying }
@@ -992,7 +1018,7 @@ class ThreadModel(
                 // Answered on its own it keeps its answer; with none, it shares the earlier ask's.
                 update(row) {
                     it.copy(
-                        phase = Phase.Answered, entry = result.entry, answer = result.text, mayHaveGone = false,
+                        phase = Phase.Answered, entry = result.entry, answer = result.text, answeredAt = now(), mayHaveGone = false,
                         replyEntry = if (result.text.isEmpty()) it.replyEntry else null,
                         memoryReceipt = receipt ?: it.memoryReceipt,
                         lifeReaction = result.reaction ?: it.lifeReaction,

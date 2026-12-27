@@ -1,0 +1,19 @@
+{
+  "name": "Requests in the thread stand on their cards",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/request_cards.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [
+    "dec_000000000041",
+    "dec_000000000042",
+    "dec_000000000043"
+  ]
+}

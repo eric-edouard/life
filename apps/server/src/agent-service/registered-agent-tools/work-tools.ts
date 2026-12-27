@@ -227,7 +227,7 @@ export function workToolsOf(
           admitAssignmentCall(agentService, id, REPORTS_RESULT, s.id)
         ),
       says: [
-        "Deliver the result of handed work (`ask.told`) to his Life thread (or the assignment it reports to). Pass `silent: true` for no push, and `update: true` for follow-up or recurring posts after the first reply.",
+        "Deliver the result of handed work (`ask.told`) to his Life thread (or the assignment it reports to). He is notified; `silent: true` makes that notification soundless. Pass `update: true` for follow-up or recurring posts after the first reply.",
         "Given several asks, one result answers all; name `asks` to answer some first. With `update: true` after the initial reply, posts another entry in the same thread without reopening the ask. Check it first; decisions only he can make go on a card (`submit_request_for_owner`).",
       ],
       turnRules: REPORTS_RESULT,

@@ -22,6 +22,7 @@ struct ThreadDraftRequestBody: View {
     var onDismiss: (() -> Void)?
 
     @Environment(LifeStore.self) private var life
+    @ScaledMetric(relativeTo: .body) private var faceSize: CGFloat = 15
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
@@ -97,9 +98,10 @@ struct ThreadDraftRequestBody: View {
         return Button {
             door?.open(.ask(.ref(ask.ref)), zoom: .from(source))
         } label: {
-            HStack(spacing: Metrics.Spacing.m) {
+            HStack(spacing: Metrics.Spacing.s) {
                 if !hidesTitle, let face = shownFace {
-                    ItemDisc(face: face)
+                    ItemDisc(face: face, bare: faceSize)
+                        .frame(width: faceSize + 2)
                 }
                 VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                     if !hidesTitle {
@@ -163,9 +165,7 @@ struct ThreadDraftRequestBody: View {
                     .foregroundStyle(Palette.fg)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(Metrics.Spacing.m)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .card(Palette.wash)
             }
             Button {
                 Motion.animate(Motion.standard) { rowState.expandFullContent() }

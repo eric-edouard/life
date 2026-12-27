@@ -14,7 +14,7 @@ import { blankDeletedThreadEntries } from "./thread-deletions";
 
 // A worker's result of work he asked for through Ask Life: given once to the conversation it came from, or to the
 // assignment responsible for the whole (`agent-service/store/handed-results.ts` keeps it across a restart). Ongoing
-// owner-handed work may also post follow-up or recurring updates (`update: true`), optionally without a push (`silent: true`).
+// owner-handed work may also post follow-up or recurring updates (`update: true`), optionally without a sound (`silent: true`): it always reaches his notifications.
 
 /**
  * `report_work_result`: `text` as the result of every ask handed to assignment `s` that still owes one, or of `asks`
@@ -51,7 +51,7 @@ export async function reportWorkResult(
       const posted = postHandedThreadUpdate(db, s.id, {
         ...checked,
         asks,
-        isQuiet: silent,
+        isSoundless: silent ? true : undefined,
       });
       if (posted !== null && "unknownAsk" in posted) {
         throw notDone(
@@ -76,7 +76,7 @@ export async function reportWorkResult(
       ...checked,
       asks,
       isFailure: false,
-      isQuiet: silent,
+      isSoundless: silent ? true : undefined,
       // The work says it in his conversation now: a card on that ask goes silent (`hisAskOf`).
       openCards: "ignored",
     });
@@ -96,7 +96,7 @@ export async function reportWorkResult(
         ? []
         : [
             silent
-              ? "silently in the conversation it was asked in"
+              ? "in the conversation it was asked in, with a notification that makes no sound"
               : "in the conversation it was asked in",
           ]),
     ].join(", and "),

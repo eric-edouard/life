@@ -28,6 +28,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var replyEntry: Int?
     /// Life's answer: Markdown, with its blocks fenced (`AnswerPart.parts`), every one checked by Life before it is sent.
     public var answer: String?
+    /// When Life answered; nil on an ask with no answer yet.
+    public var answeredAt: Date?
     /// Saved lines confirmed by this phone’s reply.
     public var memoryReceipt: MemoryReceipt?
     public var refs: [String] = []
@@ -174,6 +176,10 @@ public final class LifeThread {
     @ObservationIgnored public var isOnMainThread = false
     /// True when scrolled more than one viewport height above the bottom of the thread; drives the jump-to-bottom chip.
     public var showsScrollToBottom = false
+    /// Up to when he has read Life's words on this phone; nil until the thread first showed.
+    public private(set) var readThrough: Date?
+    /// Life's words he hasn't read, while they start above what he sees; drives the pill that takes him there.
+    public var unreadAbove: ThreadTimeline.Unread?
     fileprivate struct PendingWakeCancel: Codable, Sendable {
         var cancel: HeyLifeCancel
         var at: Date
@@ -193,6 +199,7 @@ public final class LifeThread {
         var deletedKeys: [String]?
         /// Wake cancellations waiting to reach the host so offline/reconnecting cancels survive app restart.
         var pendingWakeCancels: [PendingWakeCancel]?
+        var readThrough: Date?
     }
     /// Cursor for loading older pages of this conversation (`read_life_conversation`).
     public struct HistoryCursor: Equatable, Sendable {
@@ -813,8 +820,24 @@ public final class LifeThread {
         for item in saved.pendingWakeCancels ?? [] where pendingWakeCancels[item.cancel] == nil {
             pendingWakeCancels[item.cancel] = item.at
         }
+        if readThrough == nil { readThrough = saved.readThrough }
         restored = true
         forgetDeleted()
+    }
+
+    /// Whether everything Life said since he last read is here: after days away the newest page alone leaves a gap
+    /// above it, which `loadEarlier` fills. Pages end by when he asked, and he reads by when Life answered: a day more
+    /// covers an ask still being answered when he last read.
+    public var holdsAllUnread: Bool {
+        guard let readThrough, let before = historyCursor?.before else { return true }
+        return Date(wire: before).map { $0 <= readThrough - 86_400 } ?? false
+    }
+
+    /// He has read Life's words up to `at`: never past words this phone has not even loaded.
+    public func hasRead(through at: Date) {
+        guard at > readThrough ?? .distantPast, holdsAllUnread else { return }
+        readThrough = at
+        save()
     }
 
     /// Forget the previous pairing.
@@ -844,6 +867,7 @@ public final class LifeThread {
         historyCursorGeneration &+= 1
         (openQuestions, reopenedQuestions) = ([], [:])
         scroll = ThreadScroll()
+        (readThrough, unreadAbove) = (nil, nil)
         (replyTarget, changedReminder) = (nil, nil)
         cache?.clear()
     }
@@ -953,6 +977,7 @@ public final class LifeThread {
     @ObservationIgnored private var entriesCache: [ThreadEntry]?
     @ObservationIgnored var timelineCache: (Calendar, Set<UUID>, [RequestThreadItem], ThreadTimeline)?
     @ObservationIgnored private var timelineCacheDismissed: Set<String> = []
+    @ObservationIgnored private var timelineCacheReplaced: Set<String> = []
     @ObservationIgnored private var lateCache: [Int: [ThreadEntry]]?
     @ObservationIgnored private var answerParts: [UUID: (String, [AnswerPart])] = [:]
     @ObservationIgnored private var historyFileIDs: Set<String>?
@@ -961,18 +986,18 @@ public final class LifeThread {
     private func invalidateTimeline() {
         threadRevision &+= 1
         (entriesCache, timelineCache, lateCache) = (nil, nil, nil)
-        timelineCacheDismissed = []
+        (timelineCacheDismissed, timelineCacheReplaced) = ([], [])
         shownFilesCache = nil
     }
 
     public func timeline(
         calendar: Calendar, hiding hiddenIDs: Set<UUID> = [], requests: [RequestThreadItem] = [],
-        dismissedIndependent: Set<String> = []
+        dismissedIndependent: Set<String> = [], replacedHere: Set<String> = []
     ) -> ThreadTimeline {
         _ = threadRevision
         if let (heldCalendar, heldHiddenIDs, heldRequests, timeline) = timelineCache,
             heldCalendar == calendar, heldHiddenIDs == hiddenIDs, heldRequests == requests,
-            timelineCacheDismissed == dismissedIndependent
+            timelineCacheDismissed == dismissedIndependent, timelineCacheReplaced == replacedHere
         {
             return timeline
         }
@@ -980,9 +1005,9 @@ public final class LifeThread {
         let timeline = ThreadTimeline(
             entries: visibleEntries, lateReplies: lateReplies(to:), calendar: calendar,
             requests: requests, pendingSpokenWakeID: heyLifeBubble?.id,
-            dismissedIndependent: dismissedIndependent)
+            dismissedIndependent: dismissedIndependent, replacedHere: replacedHere)
         timelineCache = (calendar, hiddenIDs, requests, timeline)
-        timelineCacheDismissed = dismissedIndependent
+        (timelineCacheDismissed, timelineCacheReplaced) = (dismissedIndependent, replacedHere)
         return timeline
     }
 
@@ -1269,7 +1294,8 @@ public final class LifeThread {
             id: stableRowID(for: w.id), at: w.at,
             timeZone: w.timeZone, words: w.words ?? "", spoken: w.spoken, files: w.files, key: "",
             phase: phase,
-            entry: w.id, replyEntry: w.replyEntry, answer: w.answer, memoryReceipt: w.memoryReceipt, refs: w.refs,
+            entry: w.id, replyEntry: w.replyEntry, answer: w.answer, answeredAt: w.answeredAt,
+            memoryReceipt: w.memoryReceipt, refs: w.refs,
             lifeReaction: w.reactions.last { $0.by == "life" }?.with,
             ownerReaction: reacted[w.id] ?? Self.ownerReaction(w), input: rowInputs[w.id], why: w.error,
             code: w.canContinue == true ? .interrupted : w.isBlocked == true ? .blocked : nil,
@@ -2384,6 +2410,7 @@ public final class LifeThread {
                 (item.phase, item.entry, item.answer, item.refs, item.memoryReceipt) = (
                     .answered, number, text, refs, MemoryReceipt(acts: acts)
                 )
+                item.answeredAt = now()
                 item.lifeReaction = reaction ?? item.lifeReaction
                 item.mayHaveGone = nil
                 item.isStopping = nil
@@ -2649,7 +2676,8 @@ public final class LifeThread {
             deletedKeys: deletedKeys.sorted(),
             pendingWakeCancels: pendingWakeCancels.isEmpty
                 ? nil
-                : pendingWakeCancels.map { PendingWakeCancel(cancel: $0.key, at: $0.value) }
+                : pendingWakeCancels.map { PendingWakeCancel(cancel: $0.key, at: $0.value) },
+            readThrough: readThrough
         )
         // Encode and write off the main actor, one save after another so an older one never lands last;
         // the gate drops a save that `startOver()` cleared.
@@ -2698,5 +2726,6 @@ extension LifeThread.Kept {
         deletedKeys = try container.decodeIfPresent([String].self, forKey: .deletedKeys)
         pendingWakeCancels = try? container.decodeIfPresent(
             [LifeThread.PendingWakeCancel].self, forKey: .pendingWakeCancels)
+        readThrough = try container.decodeIfPresent(Date.self, forKey: .readThrough)
     }
 }

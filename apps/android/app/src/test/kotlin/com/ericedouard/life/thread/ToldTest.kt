@@ -83,6 +83,9 @@ class ToldTest {
         assertEquals("Reply to #4 · Ask: When is dinner? · Life: At eight.", context.title)
     }
 
+    @Test fun `a soundless reply is told as one`() =
+        assertEquals(listOf(false, true), Told().newsOf(page(entry(1, "Yes."), entry(2, "Your brief.", words = null, follows = 1).copy(isSoundless = true))).map { it.isSoundless })
+
     @Test fun `a late reply as Life sends it is told`() {
         val read = LifeAPI.parseThread(File("../../../fixtures/wire/life/read_life_conversation_late_reply.json").readText())
         assertEquals(true, "The plumber comes Thursday." in textsOf(Told(), read))
@@ -251,6 +254,25 @@ class ToldStoreTest {
         assertEquals(true, told.notifyPush("A", "thread.answered", toldNow))
         assertEquals(listOf("Your flight gate changed to B12."), shade.values.toList())
         assertEquals(1, posts)
+    }
+
+    @Test fun `a push that makes no sound still shows, quietly`() {
+        pair("A")
+        val brief = ThreadPage(entries = listOf(entry(78, answer = "Your day is clear.", words = null)), matchedEntryId = 78)
+        assertEquals(true, told.notifyPush("A", "thread.answered", brief, alerts = false))
+        assertEquals(listOf("Your day is clear."), shade.values.toList())
+        assertEquals(emptyList<String>(), heard)
+    }
+
+    @Test fun `a soundless reply the service finds first makes no sound, nor does its push after`() {
+        pair("A")
+        told.notify("A", page(entry(1, "Yes.")))
+        val brief = entry(78, answer = "Your day is clear.", words = null, follows = 1).copy(isSoundless = true)
+        told.notify("A", page(entry(1, "Yes."), brief))
+        assertEquals(true, told.notifyPush("A", "thread.answered", ThreadPage(entries = listOf(brief), matchedEntryId = 78), alerts = false))
+        assertEquals(listOf("Your day is clear."), shade.values.toList())
+        assertEquals(1, posts)
+        assertEquals(emptyList<String>(), heard)
     }
 
     @Test fun `failure sentence splits cleanly per #5494`() {

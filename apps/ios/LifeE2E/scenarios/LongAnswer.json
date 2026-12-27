@@ -11,7 +11,8 @@
     },
     {
       "reads": {
-        "read_life_conversation": "e2e/long_thread_answered.json"
+        "read_life_conversation": "e2e/long_thread_answered.json",
+        "read_life_conversation.2026-11-17T08:00:00.000Z": "e2e/thread_nothing_earlier.json"
       }
     },
     {

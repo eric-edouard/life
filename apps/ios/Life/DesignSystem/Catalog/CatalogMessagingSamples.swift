@@ -321,6 +321,7 @@ extension CatalogView {
                 HStack(spacing: Metrics.Spacing.m) {
                     NewMessagesPill(waiting: .messages(1)) {}
                     NewMessagesPill(waiting: .messages(3)) {}
+                    NewMessagesPill(waiting: .unreadAbove(2)) {}
                     NewMessagesPill(waiting: .reaction("❤️")) {}
                     NewMessagesPill(waiting: .draft) {}
                     NewMessagesPill(waiting: .nothing) { /* a sample */  }

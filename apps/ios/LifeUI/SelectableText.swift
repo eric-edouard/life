@@ -54,6 +54,11 @@ struct SelectableText: UIViewRepresentable {
         view.backgroundColor = .clear
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0
+        // The height given is CoreText's, a fraction of a point under TextKit's: a container that ends at the view's
+        // edge drops the last line whole (the owner's brief, 27 Dec 2026). Open-ended, every line draws.
+        view.textContainer.heightTracksTextView = false
+        view.textContainer.size.height = .greatestFiniteMagnitude
+        view.clipsToBounds = false
         view.dataDetectorTypes = []
         // Links keep the run's own colour and underline.
         view.linkTextAttributes = [:]

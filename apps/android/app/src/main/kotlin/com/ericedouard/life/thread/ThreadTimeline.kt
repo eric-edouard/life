@@ -6,6 +6,8 @@ import com.ericedouard.life.answers.RequestForOwnerGroup.VOICE
 import com.ericedouard.life.answers.RequestForOwnerGroup.YOUR_MOVE
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.isBrokenSetup
+import com.ericedouard.life.blocks.AnswerPart
+import com.ericedouard.life.blocks.LifeBlock
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
@@ -103,8 +105,18 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
                 turns[index] = turns[index].copy(isAnsweredAbove = isAnsweredAbove, isUnderItsQuestions = isUnderItsQuestions)
             }
             val lines = (turns.map { it.entry.at to it as Line } + cards.filter { it.isRow }.map { (it.at ?: Instant.EPOCH) to Line.Card(it, null) as Line }).sortedBy { it.first }
+            // A request the answer above already draws in an `items` block stands there alone, as on iOS. One replaced since
+            // is drawn as its replacement only while this phone holds it.
+            val held = cards.associateBy { it.ref }
+            var listed = emptySet<String>()
+            val shown = lines.filter { (_, line) ->
+                when (line) {
+                    is Line.Turn -> true.also { listed = line.listedRefs().map { RequestThreadItem.latestRef(it, held::get) }.toSet() }
+                    is Line.Card -> line.card.ref !in listed
+                }
+            }
             var last: LocalDate? = null
-            return ThreadTimeline(lines.map { (at, line) ->
+            return ThreadTimeline(shown.map { (at, line) ->
                 val day = at.atZone((line as? Line.Turn)?.entry?.timeZone.zoneOr(zone)).toLocalDate()
                 val mark = day.takeIf { it != last }
                 last = day
@@ -113,6 +125,11 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
                     is Line.Card -> line.copy(day = mark)
                 }
             })
+        }
+
+        private fun Line.Turn.listedRefs(): Set<String> {
+            val answer = response?.takeIf { it.phase == ThreadEntry.Phase.Answered }?.answer ?: return emptySet()
+            return AnswerPart.of(answer).flatMap { ((it as? AnswerPart.Block)?.block as? LifeBlock.Items)?.refs.orEmpty() }.toSet()
         }
 
         private fun String?.zoneOr(zone: ZoneId): ZoneId = try {

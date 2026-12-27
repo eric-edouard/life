@@ -47,6 +47,8 @@ struct GroupedThreadDraftRow: View {
         return isOnTheirMatter ? nil : .mark(.bubble)
     }
 
+    private var isOnCard: Bool { isInThread && !isOnTheirMatter }
+
     var body: some View {
         let activity = ThreadRequestRowActivity(
             ask: ask, liveAsk: ask, cards: cards, life: life, messaging: messaging)
@@ -58,7 +60,7 @@ struct GroupedThreadDraftRow: View {
         let requiresExpandGate = rowState.requiresExpandGate(
             plannedMode: plannedMode, defaultGate: info.needsExpansionBeforeApproval)
 
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+        VStack(alignment: .leading, spacing: isOnCard ? 0 : Metrics.Spacing.s) {
             if showsCompactHeader {
                 ThreadRequestCompactHeader(
                     ref: ask.ref,
@@ -71,6 +73,7 @@ struct GroupedThreadDraftRow: View {
                     isExpanded: isExpanded,
                     isToggleDisabled: isExpanded && activity.isBusy,
                     isOnTheirMatter: isOnTheirMatter,
+                    isOnCard: isOnCard,
                     onToggle: {
                         if isExpanded, !activity.isBusy, isEditing {
                             cards.setAsideDraftEdit(card.ref)
@@ -96,14 +99,16 @@ struct GroupedThreadDraftRow: View {
                     isEditing: isEditing,
                     rowState: $rowState,
                     isOnTheirMatter: isOnTheirMatter,
-                    hidesTitle: showsCompactHeader && isOnTheirMatter,
+                    hidesTitle: showsCompactHeader,
                     requestButtonID: showsCompactHeader ? nil : AID.askRow(ask.ref),
                     onDismiss: showsCompactHeader ? nil : onDismiss
                 )
-                .padding(.top, showsCompactHeader ? Metrics.Spacing.xs : Metrics.Spacing.zero)
+                .padding(.top, showsCompactHeader || !isOnCard ? 0 : Metrics.Spacing.m)
+                .padding(isOnCard ? [.horizontal, .bottom] : [], Metrics.Spacing.l)
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
         }
+        .threadRequestCard(isOnCard)
         .motion(Motion.standard, value: isExpanded)
         .onChange(of: plannedMode) { _, newMode in
             rowState.syncLocalPin(plannedMode: newMode, isBusy: activity.isBusy, hasLocalState: isEditing)
