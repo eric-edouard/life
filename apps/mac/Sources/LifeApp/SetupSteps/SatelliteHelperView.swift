@@ -1,32 +1,12 @@
 import AppKit
 import LifeAppCore
+import LifeAppWire
 import SwiftUI
 
 /// Parked-MacBook helper view (Version B "Two computers").
 /// Runs exclusively against isolated pre-init `bun life satellite ...` commands (never touching primary state or owner data).
 struct SatelliteHelperView: View {
     let setup: Setup
-
-    private struct SatelliteStatus: Decodable, Equatable {
-        struct Collectors: Decodable, Equatable {
-            let photos: Bool
-            let screenWords: Bool
-        }
-        let collectors: Collectors?
-        let name: String?
-        let origin: String?
-        let paired: Bool
-        let paused: Bool
-        let screenSpoolCount: Int
-        let syncedPhotosCount: Int
-        let tokenStatus: String?
-    }
-
-    private struct UnpairReply: Decodable {
-        let localPurged: Bool
-        let note: String
-        let remoteRevoked: Bool
-    }
 
     @State private var status: SatelliteStatus?
     @State private var pasteLink = ""
@@ -59,9 +39,7 @@ struct SatelliteHelperView: View {
         .task { await refreshStatus() }
         .alert("Disconnect this helper?", isPresented: $showDisconnectAlert) {
             Button("Cancel", role: .cancel) {}
-            Button("Disconnect", role: .destructive) {
-                Task { await disconnect() }
-            }
+            Button("Disconnect", role: .destructive, action: startDisconnect)
         } message: {
             Text("Its photos and screen stop sending. Queued captures on this Mac are deleted.")
         }
@@ -86,9 +64,10 @@ struct SatelliteHelperView: View {
                             .disabled(busy != nil)
                         if let host = parsedHost {
                             Sentence("Connect to \(host)?")
-                            CreamButton(words: busy ?? "Connect to \(host)") {
+                            Button(busy ?? "Connect to \(host)") {
                                 Task { await pairWithPastedLink() }
                             }
+                            .buttonStyle(CreamButton())
                             .disabled(busy != nil)
                         } else if !pasteLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             Text("Paste the full https:// link from your main computer.")
@@ -174,9 +153,10 @@ struct SatelliteHelperView: View {
             Part(at: 4) {
                 HStack(spacing: Brand.Spacing.s) {
                     if st.paused {
-                        CreamButton(words: busy ?? "Resume") {
+                        Button(busy ?? "Resume") {
                             Task { await setPaused(false) }
                         }
+                        .buttonStyle(CreamButton())
                         .disabled(busy != nil)
                     } else {
                         QuietChip(words: busy ?? "Pause") {
@@ -192,9 +172,10 @@ struct SatelliteHelperView: View {
             }
             if needsAgentInstallRetry {
                 Part(at: 5) {
-                    CreamButton(words: busy ?? "Retry background sync") {
+                    Button(busy ?? "Retry background sync") {
                         Task { await retryAgentInstall() }
                     }
+                    .buttonStyle(CreamButton())
                     .disabled(busy != nil)
                 }
             }
@@ -254,10 +235,9 @@ struct SatelliteHelperView: View {
 
     private func refreshStatus() async {
         let res = await Helper.runSatellite(["satellite", "status"])
-        guard res.code == 0, let data = res.out.data(using: .utf8),
-            let decoded = try? JSONDecoder().decode(SatelliteStatus.self, from: data)
-        else { return }
-        status = decoded
+        if case .success(let decoded) = HelperRead.parse(SatelliteStatus.self, code: res.code, out: res.out) {
+            status = decoded
+        }
     }
 
     private func pairWithPastedLink() async {
@@ -310,15 +290,17 @@ struct SatelliteHelperView: View {
         await refreshStatus()
     }
 
+    private func startDisconnect() {
+        Task { await disconnect() }
+    }
+
     private func disconnect() async {
         busy = "Disconnecting…"
         errorText = nil
         notice = nil
         defer { busy = nil }
         let res = await Helper.runSatellite(["satellite", "unpair"])
-        if let data = res.out.data(using: .utf8),
-            let reply = try? JSONDecoder().decode(UnpairReply.self, from: data)
-        {
+        if case .success(let reply) = HelperRead.parse(SatelliteUnpairReply.self, code: res.code, out: res.out) {
             notice = reply.note
         }
         await refreshStatus()
