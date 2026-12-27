@@ -623,6 +623,19 @@ class AskingTest {
         assertEquals(listOf(null, changes, changes, null), told)
     }
 
+    /** What the thread showed him goes with his words, a retry too, whatever it shows by then. */
+    @Test fun hisWordsNameWhatTheThreadShowedHimAsHeAsked() = kit.run { thread ->
+        thread.rowsInView = { listOf("entry:3", "dec_a") }
+        then({ drop() }, { reply(4, "Done.") })
+        thread.ask("Yes to this", AskedFrom(tab = THREAD_TAB))
+        thread.rowsInView = { listOf("entry:9") }
+        until("its answer") { thread.phases == listOf(Phase.Answered) }
+        assertEquals(
+            List(2) { listOf("entry:3", "dec_a") },
+            kit.asks.map { ask -> ask.arguments["screen"]!!.jsonObject.getValue("visible").jsonArray.map { it.jsonPrimitive.content } },
+        )
+    }
+
     @Test fun aReplyNamesTheAnswerAndGoesOnce() = kit.run { thread ->
         kit.page = { pageOf(asked(4, "When?", "x".repeat(300))) }
         thread.refresh()

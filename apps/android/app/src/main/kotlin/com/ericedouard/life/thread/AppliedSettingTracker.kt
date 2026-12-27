@@ -77,10 +77,10 @@ class AppliedSettingTracker(private val records: AnswerRecords) {
  * Builds screen context attached to an ask as refs/title only, never body text (`ThreadRequests`, row A052).
  * Caps `title` at 500 chars and returns null when nothing meaningful is open.
  */
-fun screenContextFor(open: String? = null, tab: String? = null, title: String? = null): AskedFrom? {
+fun screenContextFor(open: String? = null, tab: String? = null, title: String? = null, visible: List<String>? = null): AskedFrom? {
     val cleanOpen = open?.trim()?.ifEmpty { null }
     val cleanTab = tab?.trim()?.ifEmpty { null }
     val cleanTitle = title?.trim()?.ifEmpty { null }?.take(500)
     if (cleanOpen == null && cleanTab == null && cleanTitle == null) return null
-    return AskedFrom(open = cleanOpen, tab = cleanTab, title = cleanTitle)
+    return AskedFrom(open = cleanOpen, tab = cleanTab, title = cleanTitle, visible = visible?.takeLast(20)?.ifEmpty { null })
 }

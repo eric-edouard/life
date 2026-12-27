@@ -131,6 +131,7 @@ import com.ericedouard.life.signin.PhoneBiometry
 import com.ericedouard.life.signin.SavedLogins
 import com.ericedouard.life.signin.SignInWorker
 import com.ericedouard.life.signin.SiteSignIns
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.HeyLifeAskTransport
 import com.ericedouard.life.thread.LocalRing
 import com.ericedouard.life.thread.ReminderRinger
@@ -366,7 +367,9 @@ class Store(private val context: Context) {
     /** Work that outlives a screen: a turned one never loses his change. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private val heyLifeAskTransport by lazy { HeyLifeAskTransport(scope, ::api) }
+    /** What stands in front of him now (`App.screenInFront`); nothing with no window up. */
+    var readScreenInFront: (() -> AskedFrom?)? = null
+    private val heyLifeAskTransport by lazy { HeyLifeAskTransport(scope, ::api, { readScreenInFront?.invoke() }) }
 
     private val liveAudio: HeyLifeAudioController = HeyLifeAudioController(
         context = context,
@@ -388,6 +391,7 @@ class Store(private val context: Context) {
                 writer.finish()
             }.getOrNull()
         },
+        onAskHeard = { heyLifeAskTransport.heard(it) },
         sendVerified = { send, onProgress -> heyLifeAskTransport.sendVerified(send, onProgress) },
         cancelTurn = { wakeStartMs, wroteAtMs, cancelReason ->
             heyLifeAskTransport.cancelTurn(wakeStartMs, wroteAtMs, cancelReason)

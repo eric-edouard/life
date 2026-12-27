@@ -19,8 +19,14 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.connector.failingAsLifeError
 
-/** Where he asked from: the tab, and the thing open with its title, which Life reads as context, never his words. */
-@Serializable data class AskedFrom(val open: String? = null, val tab: String? = null, val title: String? = null)
+/** The tab an ask from Life's thread names, as on the iPhone. */
+const val THREAD_TAB = "thread"
+
+/** Where he asked from: the tab, the thing open with its title, which Life reads as context, never his words, and what the
+ * thread shows him, by ref, top to bottom (20 at most). */
+@Serializable data class AskedFrom(
+    val open: String? = null, val tab: String? = null, val title: String? = null, val visible: List<String>? = null,
+)
 
 /** What changed on his phone since his last ask, by the server's closed lists (`PHONE_CHANGE_KEYS`, `PHONE_CHANGE_VALUES`):
  * a permission's state or a page he opened. It goes with his next words, as data, never as his words. */

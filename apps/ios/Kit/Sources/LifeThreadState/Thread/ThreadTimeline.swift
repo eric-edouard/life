@@ -71,12 +71,15 @@ public struct ThreadTimeline {
         public var turnID: UUID {
             switch self {
             case .turn(let turn, _, _, _): turn.id
-            // The scroll knows its rows by UUID: one drawn from the ask's ref, the same at every read.
-            case .request(let ask, _, _, _):
-                SHA256.hash(data: Data(ask.ref.utf8)).withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+            case .request(let ask, _, _, _): ThreadTimeline.rowID(ofRequest: ask.ref)
             case .spokenWake(let id): id
             }
         }
+    }
+
+    /// The scroll knows its rows by UUID: a request's is drawn from its ref, the same at every read.
+    static func rowID(ofRequest ref: String) -> UUID {
+        SHA256.hash(data: Data(ref.utf8)).withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
     }
 
     public let lines: [Line]

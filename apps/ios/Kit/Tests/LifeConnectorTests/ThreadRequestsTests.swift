@@ -155,7 +155,7 @@ private func cache() -> ReadCache {
     cards.beginDraftEdit(.init(ref: "a", title: "Reply", matter: nil, kind: .byHand(original: ["Hi"])))
     cards.show("a", row: UUID(), isShown: true)
     cards.startOver()
-    #expect(cards.threadScreen(onTop: []).visible == nil)
+    #expect(cards.threadScreen().visible == nil)
     #expect(cards.read.value == nil && cards.queued.entries.isEmpty && cards.caughtUp == nil)
     #expect(cards.naming == nil && cards.namingWords.isEmpty && cards.draftEdit() == nil)
     #expect(cards.openRef(onTop: [page]) == nil)
@@ -319,22 +319,37 @@ private func cache() -> ReadCache {
     #expect(!cards.voiceAsks.contains { $0.ref == shown.ref })
 }
 
-/// His words from the thread carry the cards on screen (at most 20, the latest seen kept), so Life knows which card he
-/// means; a row that left is not sent, unless another row of the same ask is still on screen.
-@MainActor @Test func theThreadScreenNamesTheAsksOnScreen() {
+/// His words from the thread name what he sees, top to bottom, each turn above its cards (at most the lowest 20), so Life
+/// knows which one he means; a row that left is not sent, unless another row of the same ask is still on screen.
+@MainActor @Test func theThreadScreenNamesTheTurnsAndCardsOnScreenTopToBottom() {
+    func turn(_ entry: Int, refs: [String] = []) -> (id: UUID, turn: ThreadEntry?) {
+        var turn = ThreadEntry(id: UUID(), at: at, words: "Ask \(entry)", key: "\(entry)", phase: .answered)
+        (turn.entry, turn.refs) = (entry, refs)
+        return (turn.id, turn)
+    }
     let cards = ThreadRequests(cache: cache())
-    #expect(cards.threadScreen(onTop: []).visible == nil)
-    let rows = (0..<22).map { _ in UUID() }
-    for i in 0..<22 { cards.show("card/\(i)", row: rows[i], isShown: true) }
-    cards.show("card/21", row: rows[21], isShown: false)
-    cards.show("card/0", row: rows[0], isShown: true)
-    #expect(cards.threadScreen(onTop: []).visible == (2..<21).map { "card/\($0)" } + ["card/0"])
+    #expect(cards.threadScreen() == MainSessionScreen(tab: "thread"))
+    let alone = UUID()
+    // They came on screen from the bottom up.
+    cards.show("card/b", row: UUID(), isShown: true)
+    cards.show("card/alone", row: alone, isShown: true)
+    cards.show("card/a", row: UUID(), isShown: true)
+    cards.readRowsInView = {
+        [
+            turn(4, refs: ["card/a", "card/scrolled-away", "matter/x"]),
+            (ThreadTimeline.rowID(ofRequest: "card/alone"), nil), turn(5, refs: ["card/b"]),
+        ]
+    }
+    #expect(cards.threadScreen().visible == ["entry:4", "card/a", "card/alone", "entry:5", "card/b"])
     // The same ask shown twice: one row leaving keeps it while the other stays.
     let twice = UUID()
-    cards.show("card/0", row: twice, isShown: true)
-    cards.show("card/0", row: rows[0], isShown: false)
-    #expect(cards.threadScreen(onTop: []).visible?.last == "card/0")
-    #expect(cards.threadScreen(onTop: []).tab == "thread")
+    cards.show("card/alone", row: twice, isShown: true)
+    cards.show("card/alone", row: alone, isShown: false)
+    #expect(cards.threadScreen().visible?.contains("card/alone") == true)
+    cards.show("card/alone", row: twice, isShown: false)
+    #expect(cards.threadScreen().visible?.contains("card/alone") == false)
+    cards.readRowsInView = { (1...25).map { turn($0) } }
+    #expect(cards.threadScreen().visible?.count == 20)
 }
 
 /// Across a cold start, queued answers persisted under one client ID at a shared loopback origin are never replayed
@@ -721,7 +736,6 @@ private func cache() -> ReadCache {
     cards.registerOpenedAsk(id: below, isCard: false)
     cards.changeOpenedAsk(id: below, .open("obs_below"))
     #expect(cards.openRef(onTop: [below, above]) == "obs_above")
-    #expect(cards.threadScreen(onTop: [below, above]).open == "obs_above")
     #expect(cards.openRef(onTop: [below]) == "obs_below")
 }
 

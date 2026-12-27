@@ -3,7 +3,7 @@
 Created: 2026-12-27
 Updated: 2026-12-27
 Branch: t3/da97933b (server), t3/ask-situation (situation), t3/ask-screen (screen)
-PRs: none yet
+PRs: #6163 (server), #6164 (situation), the screen PR carries this line
 
 ## Goal
 
@@ -43,6 +43,8 @@ and the running matters 11 times.
      review: a loose fact cites the page and an episode's facts leave without it, so a line's cites cannot prove its
      evidence is still there. A rebuild after a lost fact is still written from nothing.
    - The model still decides the contents from the evidence first, so a wrong line is corrected by writing it afresh.
+   - Added in review: the page's and each episode's words are among what must read the same (`wordsReadRefsOf`), and a
+     correction during the call refuses the write (`refuseIfCorrectedSince`).
    - Prompt version: `memory-owner-situation.v2`. The owner approved "the writer keeps unchanged bullets by id" on
      27 Dec 2026.
    - Measured before landing on kept real inputs, sizes only: share of paragraphs unchanged, against today's 26%, and
@@ -55,7 +57,8 @@ and the running matters 11 times.
    or the start of an answer beside its ref, through the filters the timeline uses; a ref that may not be shown stays out.
 8. **Screen, phones** (no wire change: `visible` already takes any ref). Each phone sends what is in front and nothing under it:
    - The thread in front: `entry:<id>` and card refs in view, worked out when the owner asks, never while scrolling.
-   - A page, sheet or the Messaging tab in front: that page's ref and title when it has one, and no thread rows.
+   - A page, sheet or the Messaging tab in front: that page's ref when it has one, and no thread rows. Never its title: Life reads a title as
+     what the words are about, and a spoken ask may be about something else.
    - Hands-free "Hey Life": captured when the wake is heard and kept with that ask, so moving on during verification or an
      retry changes nothing. When only the wake survives a relaunch, no screen, never the page in front by then. App not
      active, locked, or a page with no ref: no screen, as today.
@@ -77,10 +80,10 @@ and the running matters 11 times.
 
 ## Milestones
 
-- [ ] Server · A01: order, timeline, digest lines, waits. Tests: words are last on every ask kind; a second ask repeats
+- [x] Server · A01: order, timeline, digest lines, waits. Tests: words are last on every ask kind; a second ask repeats
   nothing; a compaction brings all back; a steer shows a reminder dismissed during its turn.
-- [ ] Situation · A02: numbered wording, `keep`. Tests: a kept line is stored word for word with its own cites; an unknown
+- [x] Situation · A02: numbered wording, `keep`. Tests: a kept line is stored word for word with its own cites; an unknown
   number, or one whose cites or figures no longer hold, is dropped; new retention words offer nothing.
-- [ ] Screen · A03: named refs on the server; both phones. Tests: hidden and deleted cards stay out; a page over the
+- [x] Screen · A03: named refs on the server; both phones. Tests: hidden and deleted cards stay out; a page over the
   thread sends no rows; navigation during verification and a retry keep the captured screen; a relaunch and the background send none.
 - [ ] Live · A04: the same measure on the running host after landing.

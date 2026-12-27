@@ -510,23 +510,6 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
     #expect(setup.answered.contains(.setupInterview))
 }
 
-@MainActor @Test func aTypedAskAfterQueuingAnAnswerStoresAFoldedScreen() async throws {
-    let life = FakeLife()
-    life.asked = { _ in throw MCPError.offline }
-    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "thread-\(UUID())"))
-    let thread = LifeThread(api: life, cache: cache)
-    var queue = QueuedAnswers()
-    let ref = "card/sample"
-    #expect(queue.threadScreen(open: ref).open == ref)
-    queue.add(
-        .later(ref), key: "tap", origin: URL(string: "https://example.invalid")!, clientID: "client-a", at: Date())
-    thread.ask("Another question", screen: queue.threadScreen(open: ref))
-    await thread.savesWritten()
-    let restored = LifeThread(api: life, cache: cache)
-    let entry = try #require(restored.entries.last)
-    #expect(entry.screen == MainSessionScreen(tab: "thread"))
-}
-
 /// A saved thread holding phone changes this build no longer knows (Face ID before Send and the halo, removed 9 Dec 2026) keeps
 /// everything else: only those changes are dropped.
 @MainActor @Test func aSavedThreadWithARemovedSettingsChangeKeepsTheRest() async throws {

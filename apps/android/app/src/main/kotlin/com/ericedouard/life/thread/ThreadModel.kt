@@ -65,6 +65,8 @@ class ThreadModel(
     /** The newest page read: its entries and its cards. */
     var page by mutableStateOf<ThreadPage?>(null)
         private set
+    /** The refs of the thread's rows on screen, top to bottom, read when he asks; none while it is not drawn (`ThreadScreen`). */
+    var rowsInView: () -> List<String> = { emptyList() }
     var problem by mutableStateOf<String?>(null)
         private set
     /** How many pages Life has answered with: a page kept from before is none. */
@@ -590,7 +592,8 @@ class ThreadModel(
         current() ?: return null
         val said = words.trim()
         if (said.isEmpty() && files.isEmpty()) return null
-        val normalizedFrom = from?.let { screenContextFor(it.open, it.tab, it.title) }
+        val normalizedFrom = from?.let { screenContextFor(it.open, it.tab, it.title, it.visible) }
+            ?.let { if (it == AskedFrom(tab = THREAD_TAB)) it.copy(visible = rowsInView().takeLast(20).ifEmpty { null }) else it }
         val isPlainThreadAsk = normalizedFrom?.open == null && normalizedFrom?.title == null
         val reply = replyingTo?.takeIf { isPlainThreadAsk } ?: answeringQuestion?.entry?.takeIf { isPlainThreadAsk }
         val row = begin(
@@ -804,7 +807,7 @@ class ThreadModel(
         val entry = ThreadEntry(
             id = UUID.randomUUID().toString(), at = now().truncatedTo(ChronoUnit.MILLIS), phase = Phase.Sending, timeZone = ZoneId.systemDefault().id,
             words = words, files = files, key = key, matter = matter, continues = continues,
-            screen = screen?.let { screenContextFor(it.open, it.tab, it.title) },
+            screen = screen?.let { screenContextFor(it.open, it.tab, it.title, it.visible) },
             answersQuestionsOf = AskKey.parseQuestion(key)?.entry,
         )
         suggestion = null
@@ -936,7 +939,7 @@ class ThreadModel(
         val sent = phone?.changes.orEmpty()
         val request = AskRequest(
             words = ask.words.ifEmpty { null }, files = ask.files.map { it.copy(size = null) }.ifEmpty { null },
-            wroteAt = ask.at, screen = ask.screen?.let { screenContextFor(it.open, it.tab, it.title) },
+            wroteAt = ask.at, screen = ask.screen?.let { screenContextFor(it.open, it.tab, it.title, it.visible) },
             matter = ask.matter, continues = ask.continues, phoneChanges = sent.ifEmpty { null },
         )
         val outcome: Result<Pair<AskResult, Boolean>> = coroutineScope {

@@ -850,6 +850,7 @@ public final class LifeThread {
         pendingWakeCancels.removeAll()
         stopStates.removeAll()
         awaitedWake = nil
+        heyLifeScreen = nil
         (askedKey, toldAsked) = (nil, nil)
         onAskedChange?(nil)
         heyLife.startOver()
@@ -1047,6 +1048,11 @@ public final class LifeThread {
     }
 
     public func drawAgain() { invalidateTimeline() }
+
+    /// The turn `id` of the thread as drawn: his ask, or an agent's late reply.
+    public func entry(id: UUID) -> ThreadEntry? {
+        entries.first { $0.id == id } ?? entries.lazy.compactMap(\.entry).flatMap(lateReplies).first { $0.id == id }
+    }
 
     /// The late replies of an agent to his ask `entry` (Life's number), oldest first.
     public func lateReplies(to entry: Int) -> [ThreadEntry] {
@@ -1419,6 +1425,9 @@ public final class LifeThread {
 
     /// The newest wake this phone posted. Kept apart from its ask, whose bubble he may dismiss.
     private var awaitedWake: Date?
+    /// The screen in front of him at the first wake of the "Hey Life" ask shown now, kept for its words however late they
+    /// go. In memory alone: after a relaunch its words name no screen, never the one in front by then.
+    private var heyLifeScreen: (ask: UUID, screen: MainSessionScreen)?
 
     /// How often, in seconds, the open thread is read again for what Life says no other way; nil: no need. A wake the
     /// phone marked gets no push, so its entry is looked for until it lands, five minutes at most (a busy computer took
@@ -1437,10 +1446,12 @@ public final class LifeThread {
     }
 
     /// An on-device "Hey Life" wake this phone posted: listening at once, until Life's entry for it (by its `start`)
-    /// or an end. `start` and `end` as posted.
-    public func noteSpokenWake(start: Date, end: Date) {
+    /// or an end. `start` and `end` as posted. `screen`: what stood in front of him as he said it; none for a wake an
+    /// earlier run of the app heard.
+    public func noteSpokenWake(start: Date, end: Date, screen: MainSessionScreen = .init()) {
         awaitedWake = max(awaitedWake ?? start, start)
         heyLife.heard(.init(start: start, end: max(start, end)), joinGap: askJoinGap)
+        if let id = heyLife.shown?.id, heyLifeScreen?.ask != id { heyLifeScreen = (id, screen) }
         // A restored wake whose entry is already cached settles at once.
         heyLife.received(wire)
         heyLife.advance(to: now())
@@ -1683,17 +1694,21 @@ public final class LifeThread {
         return entry.id
     }
 
+    private func screen(ofSpokenAsk id: UUID) -> MainSessionScreen {
+        heyLifeScreen.flatMap { $0.ask == id ? $0.screen : nil } ?? .init()
+    }
+
     /// His tap on Send in the "Hey Life" bubble: the live words he sees, verbatim, go to Life as his ask now, keyed by
     /// the active wake and stamped with the actual submitted preview audio bounds (`speechStart = audioStart`, the wake
     /// at the latest: only a follow-up starts after its wake; `wroteAt = audioEnd`), so any speech after that snapshot remains uncovered and continues seamlessly.
-    @discardableResult public func sendHeyLifeWords(screen: MainSessionScreen) -> UUID? {
+    @discardableResult public func sendHeyLifeWords() -> UUID? {
         guard let shown = heyLife.shown, shown.canSend,
             let preview = heyLife.sendablePreviewBounds(for: shown.id)
         else { return nil }
         let key = UUID().uuidString
         guard let bounds = heyLife.sent(ask: shown.id, words: preview.words, localKey: key) else { return nil }
         return ask(
-            preview.words, screen: screen, wakeStart: bounds.wakeStart,
+            preview.words, screen: screen(ofSpokenAsk: shown.id), wakeStart: bounds.wakeStart,
             speechStart: min(bounds.start, bounds.wakeStart), closed: heyLife.isClosed(ask: shown.id),
             at: bounds.end,
             key: key)
@@ -1723,7 +1738,8 @@ public final class LifeThread {
             else { return nil }
             // A follow-up: the wake it follows and its own `[start, end]`, which Life matches it by, so it steers the
             // turn without passing for that wake's first send and the recording's later span of it opens nothing.
-            return ask(words, screen: MainSessionScreen(), wakeStart: wake, speechStart: start, at: end, key: key)
+            return ask(
+                words, screen: screen(ofSpokenAsk: id), wakeStart: wake, speechStart: start, at: end, key: key)
         }
         guard let wake = shown.activeWakeStart else { return nil }
         let start = audioStart ?? wake
@@ -1735,7 +1751,7 @@ public final class LifeThread {
                 localKey: key)
         else { return nil }
         return ask(
-            words, screen: MainSessionScreen(), wakeStart: wake, speechStart: min(start, wake),
+            words, screen: screen(ofSpokenAsk: id), wakeStart: wake, speechStart: min(start, wake),
             closed: heyLife.isClosed(ask: id), isPartlyUnconfirmed: isPartlyUnconfirmed, at: end, key: key)
     }
 
