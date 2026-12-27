@@ -8,6 +8,7 @@ import {
   openAssignmentsOf,
   openTurn,
   readCursor,
+  readHostUpdateWork,
   runtimeOf,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, realTime, SECOND } from "../../core/clock";
@@ -765,17 +766,17 @@ export function checkAndTriggerHostUpdated(agentService: AgentService): void {
     const { db } = agentService;
     // A crash can leave an orphan even without a pending event. Probe both
     // indexes together and load the full payload only when there is work.
-    const work = db
-      .query<{ agentId: string | null; pending: number }, [string]>(
-        `select (select id from agent where role = 'host_update' and status in ('active', 'stopped')) as agentId,
-              exists(select 1 from cursor where name = ? and value is not null) as pending`
-      )
-      .get(HOST_UPDATED_PENDING_CURSOR);
-    if (work?.agentId && !inFlight.has(db)) {
+    const work = readHostUpdateWork(db, HOST_UPDATED_PENDING_CURSOR);
+    if (
+      work !== null &&
+      work.agentId !== null &&
+      work.agentId !== "" &&
+      !inFlight.has(db)
+    ) {
       closeStaleHostUpdateAssignments(db, work.agentId);
     }
     const recorded = recordVerifiedHostUpdate(db);
-    if (recorded || work?.pending) {
+    if (recorded !== undefined || (work !== null && work.pending > 0)) {
       void runPendingHostUpdatedTurn(agentService).catch((error: unknown) => {
         log("agent-service.turn", {
           ...errorOf(error),

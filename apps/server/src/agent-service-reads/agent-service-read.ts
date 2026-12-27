@@ -397,6 +397,15 @@ export const readCursor = (db: Database, name: string): string | null =>
     )
     .get(name)?.value ?? null;
 
+/** Probe the standing update agent and pending event together on each poll. */
+export const readHostUpdateWork = (db: Database, pendingCursor: string) =>
+  db
+    .query<{ agentId: string | null; pending: number }, [string]>(
+      `select (select id from agent where role = 'host_update' and status in ('active', 'stopped')) as agentId,
+              exists(select 1 from cursor where name = ? and value is not null) as pending`
+    )
+    .get(pendingCursor);
+
 /** Assignment `assignmentId`'s standing recurring wait schedule, if any. */
 export const readWaitSchedule = (
   db: Database,
