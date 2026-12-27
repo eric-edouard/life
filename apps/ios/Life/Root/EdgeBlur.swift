@@ -17,8 +17,8 @@ enum PhoneLayout {
     }
 }
 
-/// What softens where content runs under a bar, by screen and by how the phone is held. A screen reads its value here and
-/// never asks for the layout itself.
+/// What softens where content runs under a bar, by screen and by how the phone is held. A screen reads its value here
+/// and never asks for the layout itself.
 ///
 /// | | `phone` | `foldedDuo` | `openUpright` | `openSideways` |
 /// |---|---|---|---|---|
@@ -28,15 +28,16 @@ enum PhoneLayout {
 /// | All three, bottom | both | blur and fade | both | blur and fade |
 /// | Work pill on Life | above the edge | in the edge | in the edge | in the edge |
 ///
-/// Every other screen has the system's blur and fade, whatever the layout. The computer's screen has a fade without blur
-/// (`ComputerScreenScrim`).
+/// Every other screen has the system's blur and fade, whatever the layout. The computer's screen has a fade without
+/// blur (`ComputerScreenScrim`).
 enum EdgeBlur {
     enum Screen { case life, chatList, chat }
 
-    /// iOS's soft scroll edge: blurs, and fades to the page's color (black in dark mode). As tall as the bar over it, plus
-    /// `lower`.
+    /// iOS's soft scroll edge: blurs, and fades to the page's color (black in dark mode). As tall as the bar over it,
+    /// plus `lower`.
     case systemBlurAndFade(lower: CGFloat = 0)
-    /// Life's `ProgressiveBlur`: no fade, so black stays black and a blue bubble keeps its blue. From the screen's edge.
+    /// Life's `ProgressiveBlur`: no fade, so black stays black and a blue bubble keeps its blue. Measured from the
+    /// screen's edge.
     case drawnBlurOnly(height: CGFloat)
     /// The drawn blur over the system's blur and fade.
     case both(drawnHeight: CGFloat)
