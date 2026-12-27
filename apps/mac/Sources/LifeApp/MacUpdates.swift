@@ -40,6 +40,11 @@ import SwiftUI
     var pollDelay: @MainActor () async throws -> Void = { try await Task.sleep(for: .seconds(5)) }
     var readActiveTransaction: @MainActor () -> LifeAppWire.Transaction? = { LifeAppWire.Transaction.active }
     var canRelaunchCheck: (LifeAppWire.Transaction) async -> Bool = { tx in await MacUpdates.canRelaunch(tx) }
+    var canDrainCheck: (@MainActor () -> Bool)?
+    var drainAction: (@MainActor () async -> Bool)?
+    var clearLifeCheck: () async -> Bool = { await MacUpdates.clearLife() }
+    var handOverAction: (@MainActor (LifeAppWire.Transaction) -> Bool)?
+    var isInstalledBundleCheck: () -> Bool = { Bundle.main.bundleURL.path == Files.app.path }
     var drained = false
     private var started = false
     @Published private(set) var canCheck = true
@@ -51,7 +56,10 @@ import SwiftUI
             session.disable()
             let cancel = cancelDownload
             cancelDownload = nil
+            let cancelWait = cancelWaiting
+            cancelWaiting = nil
             cancel?()
+            cancelWait?()
         }
         // Sparkle should never start a download on its own.
         updater.automaticallyDownloadsUpdates = false

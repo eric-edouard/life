@@ -976,3 +976,66 @@ test("Windows supervisor holds nightly while an accepted update is active and ru
   supervisor.setUpdateActive(false);
   expect(started).toEqual(["memory nightly"]);
 });
+
+test("Windows cancel during download ignores a concurrent download completion and never installs", async () => {
+  const published: PublishedStatus[] = [];
+  let cancelId: string | undefined;
+  let quitCalls = 0;
+  let resolveDownload!: (value: string) => void;
+  const loop = updateLoopOf(
+    {
+      isIdle: () => true,
+      quit: () => {
+        quitCalls += 1;
+      },
+    },
+    {
+      check: () => Promise.resolve(full),
+      download: () =>
+        new Promise<string>((resolve) => {
+          // Intentionally ignore AbortSignal to simulate a download that finished right as cancel arrived.
+          resolveDownload = resolve;
+        }),
+      handoffOf: () => () => undefined,
+      phone: {
+        arm: () => Promise.resolve(() => true),
+        eligible: () => true,
+        enabled: () => true,
+        publish: (fields) => {
+          published.push(fields);
+        },
+        refused: () => undefined,
+        result: () => undefined,
+        take: () => undefined,
+        takeCancel: (id) => {
+          if (id !== cancelId) {
+            return false;
+          }
+          cancelId = undefined;
+          return true;
+        },
+      },
+    }
+  );
+
+  await loop.look();
+  const acceptPromise = loop.accept(full.Version);
+  loop.heartbeat();
+  const downloading = published.at(-1);
+  expect(downloading?.phase).toBe("downloading");
+  expect(typeof downloading?.attemptId).toBe("string");
+
+  // Phone cancels while download is in flight.
+  cancelId = String(downloading?.attemptId);
+  loop.heartbeat();
+  expect(published.at(-1)?.phase).toBe("available");
+  expect(published.at(-1)?.deferred).toBe(true);
+  expect(loop.isActive()).toBe(false);
+
+  // Concurrent download resolves anyway: must NOT transition to waiting_idle or install!
+  resolveDownload("C:\\packages\\Life-1.2.0-full.nupkg");
+  await acceptPromise;
+  expect(quitCalls).toBe(0);
+  expect(loop.trayUpdate()?.state).toBe("available");
+  expect(loop.isActive()).toBe(false);
+});

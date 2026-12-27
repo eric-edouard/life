@@ -550,6 +550,118 @@ import Testing
         #expect(session.status.capabilities == ["check", "retry"])
     }
 
+    @Test("mac-updates-disable-while-waiting: turning automatic updates off invokes reply(.skip) without leaking")
+    func applyAutomaticFalseWhileWaitingInvokesReplySkip() async throws {
+        let root = try isolated()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = UpdateSession(root: root)
+        let driver = MacUpdates(session: session)
+        driver.automatic = true
+        var tx = Transaction(old: "1.0.0", target: "1.2.0", shape: "")
+        tx.phase = .installing
+        session.begin(tx)
+        driver.readActiveTransaction = { tx }
+        driver.canDrainCheck = { false }
+        driver.pollDelay = {
+            driver.apply(automatic: false)
+            throw CancellationError()
+        }
+        let choice: SPUUserUpdateChoice = await withCheckedContinuation { continuation in
+            driver.showReady { continuation.resume(returning: $0) }
+        }
+        #expect(choice == .skip)
+        #expect(session.remote == nil)
+        #expect(driver.cancelWaiting == nil)
+    }
+
+    @Test("mac-updates-cancel-tick-ignored: tick ignores user-cancelled .installing transaction and stays desktop")
+    func cancelWhileInstallingIgnoredByTickUntilRecoverySettles() throws {
+        let root = try isolated()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = UpdateSession(root: root)
+        let driver = MacUpdates(session: session)
+        driver.automatic = true
+        var tx = Transaction(old: "1.0.0", target: "1.2.0", shape: "")
+        tx.phase = .installing
+        let attemptFolder = root.appending(path: tx.id.uuidString)
+        try Files.prepare(attemptFolder)
+        session.begin(tx)
+        session.cancelRemote()
+        #expect(session.status.phase == "desktop")
+        #expect(UpdateSession.isUserCancelled(tx, root: root))
+        // Before LifeRecovery settles tx to .failed, tick() still sees tx.phase == .installing.
+        driver.readActiveTransaction = { tx }
+        driver.tick()
+        #expect(session.status.phase == "desktop")
+        #expect(session.status.attemptId == nil)
+        // Once LifeRecovery moves tx to .failed, tick() still ignores it cleanly.
+        tx.phase = .failed
+        driver.readActiveTransaction = { tx }
+        driver.tick()
+        #expect(session.status.phase == "desktop")
+    }
+
+    @Test("mac-updates-installing-before-drain: publishes phase=installing and reason=nil before drainForUpdate runs")
+    func installingPhasePublishedBeforeDrainForUpdate() async throws {
+        let root = try isolated()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = UpdateSession(root: root)
+        let driver = MacUpdates(session: session)
+        driver.automatic = true
+        var tx = Transaction(old: "1.0.0", target: "1.2.0", shape: "")
+        tx.phase = .installing
+        session.begin(tx)
+        driver.readActiveTransaction = { tx }
+        driver.canDrainCheck = { true }
+        driver.canRelaunchCheck = { _ in true }
+        driver.clearLifeCheck = { true }
+        driver.handOverAction = { _ in true }
+        var phaseDuringDrain: String?
+        var reasonDuringDrain: String?
+        driver.drainAction = {
+            let published = Files.read(HostUpdateStatus.self, root.appending(path: "status.json"))
+            phaseDuringDrain = published?.phase
+            reasonDuringDrain = published?.reason
+            return true
+        }
+        let choice: SPUUserUpdateChoice = await withCheckedContinuation { continuation in
+            driver.showReady { continuation.resume(returning: $0) }
+        }
+        #expect(choice == .install)
+        #expect(phaseDuringDrain == "installing")
+        #expect(reasonDuringDrain == nil)
+    }
+
+    @Test(
+        "mac-updates-pending-retry-bypasses-suppression: phone retry bypasses prior failed suppression in showUpdateFound"
+    )
+    func pendingRetryTargetBypassesPriorFailedSuppression() throws {
+        let root = try isolated()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = UpdateSession(root: root)
+        let driver = MacUpdates(session: session)
+        driver.automatic = true
+        var failedTx = Transaction(old: "1.0.0", target: "1.2.0", shape: "")
+        failedTx.phase = .failed
+        driver.readActiveTransaction = { failedTx }
+        // Without pendingRetryTarget, a background check is suppressed after a prior .failed transaction.
+        let beforeRetry = driver.updateFoundSuppression(for: "1.2.0", userInitiated: false)
+        #expect(beforeRetry.suppressed == true)
+        #expect(beforeRetry.isPendingRetry == false)
+        // With pendingRetryTarget set by phone recovery retry, suppression is bypassed and target consumed.
+        session.pendingRetryTarget = "1.2.0"
+        let duringRetry = driver.updateFoundSuppression(for: "1.2.0", userInitiated: false)
+        #expect(duringRetry.suppressed == false)
+        #expect(duringRetry.isPendingRetry == true)
+        #expect(session.pendingRetryTarget == nil)
+        // A rolledBack transaction stays suppressed (computer-only on Mac) even if pendingRetryTarget were set? No — recoveryChoice never sets retry on rolledBack, and a non-retry background check is suppressed.
+        var rolledBackTx = Transaction(old: "1.0.0", target: "1.2.0", shape: "")
+        rolledBackTx.phase = .rolledBack
+        driver.readActiveTransaction = { rolledBackTx }
+        let rolledBackCheck = driver.updateFoundSuppression(for: "1.2.0", userInitiated: false)
+        #expect(rolledBackCheck.suppressed == true)
+    }
+
     @Test(
         "mac-updates-local-progress: an install accepted on the Mac shows its bytes, waits for the click, never sticks")
     func localInstallIsFollowed() throws {

@@ -996,9 +996,10 @@ export function updateLoopOf(
       return Promise.resolve();
     }
     const acceptedAsset = offer.asset;
+    const acceptedAttemptId = crypto.randomUUID();
     offer = {
       ...offer,
-      attemptId: crypto.randomUUID(),
+      attemptId: acceptedAttemptId,
       deferred: false,
       error: undefined,
       offerId: undefined,
@@ -1021,7 +1022,12 @@ export function updateLoopOf(
           cancel.signal.throwIfAborted();
         }
         const file = await machine.download(acceptedAsset, cancel.signal);
-        if (currentOffer()?.asset !== acceptedAsset) {
+        if (
+          cancel.signal.aborted ||
+          currentOffer()?.asset !== acceptedAsset ||
+          currentOffer()?.state !== "downloading" ||
+          currentOffer()?.attemptId !== acceptedAttemptId
+        ) {
           return;
         }
         offer = {
