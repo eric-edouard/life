@@ -25,7 +25,7 @@ const MODEL_STAGES: readonly Stage[] = [
   {
     file: "memory/observer/learn-skills-writer.ts",
     key: "feedback cursor and digest of the bounded nightly input",
-    prompts: ["memory-learned-skills.v1"],
+    prompts: ["memory-learned-skills.v2"],
     rerun:
       "memory/observer/learn-skills-writer.test.ts::captures original vs hand-edited draft delta, deduplicates repeats",
     stage: "learned-skills",

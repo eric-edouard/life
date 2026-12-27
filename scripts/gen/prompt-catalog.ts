@@ -295,7 +295,7 @@ export const CATALOG: Record<string, Entry> = {
   },
   "memory-learned-skills": {
     input:
-      "Input: `feedback` (recent owner feedback since cursor), `existing` learned skills, active `instructions`, and `now`.",
+      "Input: `feedback` (new owner feedback since the cursor), `recentDrafts` (the drafts he changed or replaced in the two weeks before, only beside a new one), `existing` learned skills, active `instructions`, and `now`.",
     subgroup: "Night reading",
     when: "Night step `learned skills`, at most one bounded tool-free call when new owner feedback exists (`learnSkills`, `memory/observer/learn-skills-writer.ts`).",
   },

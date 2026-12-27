@@ -38,7 +38,6 @@ import {
   readLearnedSkillsCatalog,
 } from "./learned-skills";
 import {
-  mainSkillIndex,
   readSkillDetail,
   readSkillIndex,
   readSkillSelections,
@@ -57,7 +56,7 @@ const learned = (
   description: "Keep scheduling replies to Sam short with one concrete time.",
   id: SKILL_ID,
   kind: "learned",
-  madeBy: { ...madeBy, prompt: "memory-learned-skills.v1" },
+  madeBy: { ...madeBy, prompt: "memory-learned-skills.v2" },
   reason: "Avery shortened multi-option scheduling drafts to Sam.",
   refs: ["dec_111111111111"],
   schemaVersion: 1,
@@ -135,7 +134,7 @@ test("disabled, removed, and owner-edited lessons resist model regeneration and 
       at: AT_3,
       id: editedId,
       kind: "retired",
-      madeBy: { ...madeBy, prompt: "memory-learned-skills.v1" },
+      madeBy: { ...madeBy, prompt: "memory-learned-skills.v2" },
       reason: "Model retire attempt",
       refs: ["dec_222222222222"],
       schemaVersion: 1,
@@ -172,7 +171,7 @@ test("retired lessons are excluded until owner re-enables or newer evidence supe
       at: AT_2,
       id: SKILL_ID,
       kind: "retired",
-      madeBy: { ...madeBy, prompt: "memory-learned-skills.v1" },
+      madeBy: { ...madeBy, prompt: "memory-learned-skills.v2" },
       reason: "Reversed by explicit instruction.",
       refs: ["ins_999999999999"],
       schemaVersion: 1,
@@ -280,8 +279,8 @@ test("suggestions stay scoped to one context, load on demand and disappear at re
     }),
   ]);
   const match = { people: ["person:sam"], chat: "chat-A", channel: "whatsapp" };
-  expect(mainSkillIndex()).toContain(SKILL_ID);
-  expect(mainSkillIndex()).not.toContain("Suggest one time.");
+  expect(readSkillIndex()).toMatchObject([{ id: SKILL_ID }]);
+  expect(JSON.stringify(readSkillIndex())).not.toContain("Suggest one time.");
   expect(
     readSkillIndex([
       { ...match, people: [] },
@@ -300,7 +299,7 @@ test("suggestions stay scoped to one context, load on demand and disappear at re
     { at: AT_2, kind: "disabled", schemaVersion: 1, id: SKILL_ID },
   ]);
   expect(readSkillDetail(SKILL_ID, [match])).toBeUndefined();
-  expect(mainSkillIndex()).toBe("");
+  expect(readSkillIndex()).toEqual([]);
   expect(workerSkillLines([match], [SKILL_ID])).toEqual([]);
 });
 
@@ -371,7 +370,7 @@ test("corrupt skill catalog and selection cache fail safely without throwing", (
   expect(readSkillSelections()).toEqual({});
   expect(readSkillIndex()).toEqual([]);
   expect(readSkillDetail(SKILL_ID)).toBeUndefined();
-  expect(mainSkillIndex()).toBe("");
+  expect(readSkillIndex()).toEqual([]);
   expect(workerSkillLines([{ people: ["person:sam"] }], [SKILL_ID])).toEqual(
     []
   );

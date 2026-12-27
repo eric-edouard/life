@@ -283,6 +283,8 @@ named: its send goes only while that answer stands and the stored draft still ha
 - The owner step look (`lookAtOwnerSteps`) settles a step only after a usable answer and, for a matter it opens, a write that holds the step; a step tried without one keeps a mark with no digest, due again after the steps not tried yet; its digest holds the step's words, note, dates and his standing instructions, never today's date. A step whose line opens no more is judged on its kept quote, never one he deleted, one kept from before any deletion (the quote may run on into the deleted line), or one from a source he hid; an answer is dropped when he deleted anything since its lines were read.
 - A night reads only what is new: its window since its cursor or digest, and closed periods' summaries.
   Only an explicit backfill reads the whole history. A digest holds refs, never names.
+  One exception (27 Dec 2026): `learnSkills`, run only by new feedback, shows beside a new draft's outcome those of the two
+  weeks before (`recentDrafts`), so a preference can be seen to recur; they alone never write a skill.
 - `callCharsOf` bounds one call; it is not a budget. A summary growing with the years is built from closed periods'
   summaries or its last version plus what is new.
 - A `readAppended` fold reads only its own file: its cache keys on that file alone, so anything from another file (a

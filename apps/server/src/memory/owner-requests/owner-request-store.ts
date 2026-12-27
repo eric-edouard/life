@@ -434,6 +434,45 @@ export function readDeliveredLinesSince<T>(
   }, indexPath);
 }
 
+/**
+ * The agents' cards with a line of one of `kinds` at or after `from`, newest line first, his typed cards left out.
+ * Reads back from the end and stops an hour past `from`: appends are not strictly in time order.
+ */
+export function readAgentCardIdsTouchedSince<T>(
+  from: Date,
+  kinds: ReadonlySet<string>,
+  fold: SubmittedRequestFold<T>,
+  file = OWNER_REQUESTS,
+  indexPath = INDEX
+): string[] {
+  return withMemoryStore((db) => {
+    syncSubmittedRequestsInDb(db, fold, file);
+    const typed = db.query<{ id: string }, [string]>(
+      "select id from owner_request_lines where id = ? and kind = 'asked' and json_extract(raw_json, '$.origin') = 'typed'"
+    );
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    for (const row of db
+      .query<{ at: string; id: string; kind: string }, []>(
+        "select id, kind, json_extract(raw_json, '$.at') as at from owner_request_lines order by seq desc"
+      )
+      .iterate()) {
+      const at = Date.parse(row.at);
+      if (at < from.getTime() - HOUR) {
+        break;
+      }
+      if (at < from.getTime() || !kinds.has(row.kind) || seen.has(row.id)) {
+        continue;
+      }
+      seen.add(row.id);
+      if (typed.get(row.id) === null) {
+        ids.push(row.id);
+      }
+    }
+    return ids;
+  }, indexPath);
+}
+
 /** Reads `owner_request_lines` strictly past `afterSeq` (`seq > afterSeq`) for incremental in-process folds (1 append parses 1 row). */
 export function readSubmittedRequestEventsSinceSeq<T>(
   afterSeq: number,
