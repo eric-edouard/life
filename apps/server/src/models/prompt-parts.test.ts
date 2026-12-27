@@ -119,7 +119,7 @@ it("no prompt names the owner by a pronoun or as the owner: {{owner}} is his nam
 
 /** The readings written for his own screen (.claude/rules/models-and-prompts.md: they address him as "you"); every other stored line keeps his name. */
 const TO_HIM = [
-  "memory-owner-situation.v1",
+  "memory-owner-situation.v2",
   "memory-project-situation.v3",
   "memory-situation.v6",
 ];

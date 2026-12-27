@@ -53,6 +53,16 @@ test("a case's `oneOf` takes any listed value and refuses the rest", () => {
   expect(casePasses(either, { acts: acts.slice(0, 1) })).toBe(false);
 });
 
+test("`*` with `equals` compares the values themselves, never their text", () => {
+  const item = { checks: [{ equals: [1], path: "parts.*.keep" }], id: "keep" };
+  const passes = (...parts: object[]) => casePasses(item, { parts });
+  expect(passes({ keep: 1 }, { markdown: "New." })).toBe(true);
+  expect(passes({ keep: "1" })).toBe(false);
+  expect(passes({ keep: [1] })).toBe(false);
+  expect(passes({ keep: 1 }, { keep: 2 })).toBe(false);
+  expect(passes({ markdown: "New." })).toBe(false);
+});
+
 test("a case's `anyOf` takes one whole list of checks, never a mix", () => {
   const item = {
     checks: [
@@ -869,9 +879,11 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
               ? Object.fromEntries(Object.entries(firstItem))
               : {};
           into[arrKey] = [first];
-          first[field] = Object.hasOwn(check, "includes")
-            ? [first[field], check.includes].flat().filter(Boolean)
-            : (first[field] ?? []);
+          first[field] = Object.hasOwn(check, "equals")
+            ? [check.equals].flat()[0]
+            : Object.hasOwn(check, "includes")
+              ? [first[field], check.includes].flat().filter(Boolean)
+              : (first[field] ?? []);
           continue;
         }
         const key = parts.pop();

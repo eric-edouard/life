@@ -9,6 +9,7 @@ import type { Situation } from "../../records/situation";
 import {
   deletionsNow,
   readCorrections,
+  refuseIfCorrectedSince,
   refuseIfDeletedSince,
 } from "../corrections/corrections";
 import { isHiddenUntilRedone, shownKeyOf } from "../corrections/deletions";
@@ -51,6 +52,7 @@ import {
   readSituation,
   SITUATION_PROMPT,
   situationPartsOf,
+  withKeptParts,
 } from "./situation-parts";
 
 // `bun life memory situations`: the situation step (docs/architecture.md, "The pipeline"), through the day and at night.
@@ -62,7 +64,7 @@ import {
 // A situation is rebuilt whole, and only when what it was shown changed (`situationInputOf`): its episodes and facts, the
 // page, the persona and the prompt's variant, never the story (another summary) or today's date
 // (.claude/rules/memory.md, "A summary is redone only when…"). His own alone is shown its last version (`lastPartsOf`), to
-// keep the lines that still stand word for word; the others are written from nothing. One with nothing new costs no call,
+// keep by number the lines that still stand (`withKeptParts`), so the main session is told only what moved; the others are written from nothing. One with nothing new costs no call,
 // ever. Nothing is sent.
 
 /** Days of episodes a situation reads, ending at the newest; older ones live on in the page and the story. */
@@ -132,6 +134,33 @@ const episodeInput = (
     : {}),
 });
 
+/** The facts a call over `episodes` is shown: those of the last `FACT_DAYS`, and of one left without its own words, which has only its facts to say, however old. */
+const shownFactsOf = (episodes: Episode[], facts: FactsByEpisode) => {
+  const withFacts = new Set(
+    [
+      ...endingAtNewest(episodes, (m) => daysOf(m)[1], FACT_DAYS),
+      ...episodes.filter(isWithoutWords),
+    ].map((m) => m.id)
+  );
+  return new Map([...facts].filter(([id]) => withFacts.has(id)));
+};
+
+/** What backs `episodes` as a call is shown them: their units, and only the facts it sees, or a line kept from the last version could outlive its fact. */
+export const backingRefsOf = (episodes: Episode[], facts: FactsByEpisode) => {
+  const shown = shownFactsOf(episodes, facts);
+  return episodes.flatMap((m) => [
+    ...m.units,
+    ...(shown.get(m.id) ?? []).map((f) => f.id),
+  ]);
+};
+
+/** The words read under refs that outlive a rewording (the page's own, each episode's), by their digest: once one is told anew, no line of the last version is kept. */
+export const wordsReadRefsOf = (page: string, episodes: Episode[]) =>
+  [
+    page,
+    ...episodes.map((m) => JSON.stringify([m.id, m.place, m.title, m.what])),
+  ].map((words) => `read:${digest("sha256", words, 16)}`);
+
 /**
  * What a situation's digest holds: its episodes with their facts, the page's digest and, while the `personas` add-on is
  * on, the persona's readings (their text, not their backing, which moves with the clock); never the clock itself.
@@ -143,14 +172,7 @@ export const situationInputOf = (
   persona: PersonaReading[] = [],
   facts: FactsByEpisode = new Map()
 ) => {
-  // One left without its own words has only its facts to say, however old.
-  const withFacts = new Set(
-    [
-      ...endingAtNewest(episodes, (m) => daysOf(m)[1], FACT_DAYS),
-      ...episodes.filter(isWithoutWords),
-    ].map((m) => m.id)
-  );
-  const shown = new Map([...facts].filter(([id]) => withFacts.has(id)));
+  const shown = shownFactsOf(episodes, facts);
   return {
     episodes: episodes.map((m) => episodeInput(m, nameOf, shown)),
     page: digest("sha256", page, 16),
@@ -452,10 +474,8 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
       async () => {
         const persona = personaOf(t.ref, step.today);
         const theirs = looseFactsOf(t.ref, loose);
-        const text = pageWithLooseFacts(
-          await readPageText(t.ref, people),
-          theirs
-        );
+        const page = await readPageText(t.ref, people);
+        const text = pageWithLooseFacts(page, theirs);
         const digested = situationInputOf(
           t.episodes,
           people.nameOf,
@@ -484,12 +504,11 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
         refuseIfDeletedSince(step.now);
         const rests = [
           ...citable,
-          ...t.episodes.flatMap((m) => [
-            ...m.units,
-            ...(facts.get(m.id) ?? []).map((f) => f.id),
-          ]),
+          ...backingRefsOf(t.episodes, facts),
           ...theirs.flatMap((f) => [f.unit, f.id]),
-          ...(t.ref === OWNER ? [mayKeepRefOf(mayKeep)] : []),
+          ...(t.ref === OWNER
+            ? [mayKeepRefOf(mayKeep), ...wordsReadRefsOf(page, t.episodes)]
+            : []),
         ];
         // Prior wording is never evidence for a quote, number or citation.
         const last =
@@ -507,7 +526,10 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
             last.length > 0
               ? {
                   ...input,
-                  wording: last.map((part) => part.markdown),
+                  wording: last.map(({ markdown }, i) => ({
+                    n: i + 1,
+                    markdown,
+                  })),
                 }
               : input,
           prompt,
@@ -521,11 +543,14 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
           ]),
         });
         refuseIfDeletedSince(step.now);
+        if (last.length > 0) {
+          refuseIfCorrectedSince(step.now);
+        }
         const situation: Situation = {
           built: step.now.toISOString(),
           inputs,
           madeBy: step.madeBy(prompt),
-          parts: situationPartsOf(reply, citable, input),
+          parts: situationPartsOf(withKeptParts(reply, last), citable, input),
           schemaVersion: 2,
           shown: rests,
           subject: t.ref,

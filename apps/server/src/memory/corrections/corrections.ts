@@ -153,6 +153,13 @@ export const refuseIfDeletedSince = (since: Date) => {
   }
 };
 
+/** Refuses a write that keeps earlier wording when he corrected anything since `since`: the kept line could be what he corrected. */
+export const refuseIfCorrectedSince = (since: Date) => {
+  if (readCorrections().some((c) => Date.parse(c.at) >= since.getTime())) {
+    throw new Error("something was corrected during the call: read again");
+  }
+};
+
 /**
  * When the owner last said each unit was read wrong: a `reread` of it, or a `wrong` on an episode of `episodes` it stands
  * on (its day is read again, with his note, `earlierFor`). Episodes and extraction read it again if they read it before.

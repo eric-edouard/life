@@ -19,7 +19,7 @@ export type SituationPart = z.infer<typeof SituationPart>;
 /**
  * A situation: where things stand with a person or an organization (`person:<id>`, him included), a project underway
  * (its id) or a matter (its id), the page he sees when opening it. Read through the day from what its step was shown and
- * rewritten whole when its inputs change (`inputs`, their hash), with eligible same-day owner wording for phrasing only.
+ * rewritten whole when its inputs change (`inputs`, their hash), with eligible same-day lines of the owner's kept by number.
  */
 export const Situation = z
   .object({
