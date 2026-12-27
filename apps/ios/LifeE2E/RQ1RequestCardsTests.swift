@@ -14,23 +14,17 @@ import XCTest
     private func foldedThenOpen(in appearance: XCUIDevice.Appearance) {
         XCUIDevice.shared.appearance = appearance
         let name = appearance == .light ? "Light" : "Dark"
-        launch("A1", extraArguments: ["-appearance", name])
-        let rows = app.buttons.matching(
-            NSPredicate(format: "identifier BEGINSWITH 'ask.row.' AND value == 'Collapsed'"))
-        appears(rows.firstMatch, "a folded request")
+        launch("RQ1", extraArguments: ["-appearance", name])
+        let row = element(AID.askRow("dec_000000000043"))
+        appears(row, "the last request")
         keep("Folded, \(name)")
-        for page in 1...3 {
-            app.swipeDown()
-            keep("Folded \(page), \(name)")
-        }
-        guard let row = rows.allElementsBoundByIndex.first(where: \.isHittable) else {
-            XCTFail("no folded request on the screen")
-            return
-        }
-        let (id, title) = (row.identifier, row.label)
+        let next = text("I will look at the boiler")
+        XCTAssertGreaterThan(next.frame.minY - row.frame.maxY, 12, "room under the last one")
         row.tap()
-        let open = app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == 'Expanded'", id)).firstMatch
-        appears(open, "\(title), open")
+        appears(app.buttons["Friday"], "its answers, in place")
+        XCTAssertEqual(
+            app.staticTexts.matching(NSPredicate(format: "label == 'Choose the boiler visit'")).count, 1,
+            "its title once")
         keep("Open, \(name)")
     }
 

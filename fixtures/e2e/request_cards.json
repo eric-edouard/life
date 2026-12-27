@@ -1,0 +1,223 @@
+{
+  "earlier": null,
+  "version": "request-cards-1",
+  "askJoinGapMs": 15000,
+  "items": [
+    {
+      "answer": "Three things need you today. The rest can wait until tomorrow.\n\n```life:items\n[\"dec_000000000041\", \"dec_000000000042\", \"dec_000000000043\"]\n```\n\nI will look at the boiler again on Monday.",
+      "answeredAt": "2026-11-18T09:50:00.000Z",
+      "at": "2026-11-18T09:49:00.000Z",
+      "error": null,
+      "follows": null,
+      "handed": [],
+      "id": 201,
+      "kind": "entry",
+      "reactions": [],
+      "refs": ["dec_000000000041", "dec_000000000042", "dec_000000000043"],
+      "words": "What needs me today?"
+    },
+    {
+      "at": "2026-11-18T09:50:00.000Z",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T09:50:00.000Z",
+        "clips": [],
+        "context": "Lena asked for Sunday’s photos.",
+        "deadline": "2026-11-19T18:00:00.000Z",
+        "draft": {
+          "channel": "whatsapp",
+          "text": "Sure, sending them tonight!",
+          "to": "Lena",
+          "chat": "156@s.whatsapp.net",
+          "recent": [
+            {
+              "at": "2026-11-18T10:05:00.000Z",
+              "sender": {
+                "kind": "person",
+                "name": "Lena",
+                "ref": "person:lena"
+              },
+              "text": "Can you send me the photos from Sunday?"
+            }
+          ]
+        },
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [
+          {
+            "ref": "person:lena",
+            "name": "Lena",
+            "kind": "person",
+            "line": "A friend",
+            "picture": null
+          }
+        ],
+        "links": [],
+        "onMatters": [],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "send",
+            "label": "Send to Lena",
+            "outgoing": true,
+            "takes": null
+          },
+          {
+            "id": "wait",
+            "label": "Later",
+            "role": "put-off",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "send",
+        "replaces": null,
+        "pushId": "push-dec_000000000041",
+        "question": "Send Lena the message?",
+        "ref": "dec_000000000041",
+        "title": "Reply to Lena",
+        "networkIdentity": {
+          "chat": "156@s.whatsapp.net",
+          "handle": "+156",
+          "network": "WhatsApp",
+          "newest": null,
+          "openUrl": "https://wa.me/156",
+          "shownName": "Lena",
+          "party": {
+            "kind": "person",
+            "name": "Lena",
+            "ref": "person:lena"
+          }
+        },
+        "isWaitingOnOwner": true,
+        "cardVersion": "0000000000000000"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000041",
+      "state": "needs_you"
+    },
+    {
+      "at": "2026-11-18T09:50:00.000Z",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T09:50:00.000Z",
+        "clips": [],
+        "context": "Three venues are free on Saturday, and the park needs a deposit by noon.",
+        "deadline": "2026-11-19T18:00:00.000Z",
+        "draft": null,
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": null,
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "park",
+            "label": "Riverside park",
+            "takes": null
+          },
+          {
+            "id": "roof",
+            "label": "The rooftop bar",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "park",
+        "replaces": null,
+        "pushId": "push-dec_000000000042",
+        "question": "Which venue should I book for Saturday?",
+        "ref": "dec_000000000042",
+        "title": "Pick the venue",
+        "isWaitingOnOwner": true,
+        "multiSelect": false,
+        "cardVersion": "0000000000000000"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000042",
+      "state": "needs_you"
+    },
+    {
+      "at": "2026-11-18T09:50:00.000Z",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T09:50:00.000Z",
+        "clips": [],
+        "context": "The technician can come on Tuesday or Friday, between 9 and 11.",
+        "deadline": "2026-11-19T18:00:00.000Z",
+        "draft": null,
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": null,
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "tue",
+            "label": "Tuesday",
+            "takes": null
+          },
+          {
+            "id": "fri",
+            "label": "Friday",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "tue",
+        "replaces": null,
+        "pushId": "push-dec_000000000043",
+        "question": "Which morning suits you?",
+        "ref": "dec_000000000043",
+        "title": "Choose the boiler visit",
+        "isWaitingOnOwner": true,
+        "multiSelect": false,
+        "cardVersion": "0000000000000000"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000043",
+      "state": "needs_you"
+    }
+  ]
+}
