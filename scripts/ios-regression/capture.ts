@@ -2,9 +2,11 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   rmSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { exec, execOk } from "@life/server/src/core/proc";
@@ -27,7 +29,7 @@ import {
 } from "../e2e/simulator";
 
 // Captures screenshots and the built iPhone `.app` from two git revisions on the same simulator.
-// Every subprocess has an explicit timeout; simulators, worktrees and locks are always released via CleanupStack.
+// Every subprocess has an explicit timeout and AbortSignal; simulators, worktrees and locks are always released via CleanupStack.
 
 const GIT_TIMEOUT_MS = 120_000;
 const XCODEGEN_TIMEOUT_MS = 300_000;
@@ -38,26 +40,110 @@ const VISUAL_TEST_CLASS = "LifeE2E/VisualBaselineTests";
 
 export const REPO_ROOT = resolve(import.meta.dir, "../..");
 
+export const CATALOG_ROUTES = [
+  "values",
+  "blocks",
+  "items",
+  "thread",
+  "asks",
+  "messaging",
+  "settings",
+  "settings-pictures",
+] as const;
+
+export const CATALOG_SCREENS: readonly string[] = [
+  ...CATALOG_ROUTES.map((route) => `catalog-${route}-light`),
+  ...CATALOG_ROUTES.map((route) => `catalog-${route}-dark`),
+];
+
+export const FLOW_SCREENS: readonly string[] = [
+  "flow-thread",
+  "flow-request",
+  "flow-chat-list",
+  "flow-chat",
+  "flow-search-empty",
+  "flow-search-results",
+  "flow-settings-home",
+  "flow-settings-automation",
+  "flow-settings-computer",
+  "flow-settings-privacy",
+  "flow-onboarding-pairing",
+];
+
+export const duoScreensFor = (poses: readonly string[]): string[] =>
+  poses.flatMap((pose) => [
+    `duo-${pose}-thread`,
+    `duo-${pose}-chat-list`,
+    `duo-${pose}-settings-home`,
+  ]);
+
+/** Exact screen names expected for a capture mode so incomplete captures always fail. */
+export const expectedScreensFor = (params: {
+  duoPoses: readonly string[];
+  only?: "catalog" | "flows";
+}): string[] => {
+  const screens: string[] = [];
+  if (params.only === undefined || params.only === "catalog") {
+    screens.push(...CATALOG_SCREENS);
+  }
+  if (params.only === undefined || params.only === "flows") {
+    screens.push(...FLOW_SCREENS);
+  }
+  if (params.duoPoses.length > 0) {
+    screens.push(...duoScreensFor(params.duoPoses));
+  }
+  return screens.sort((a, b) => a.localeCompare(b));
+};
+
 export interface CleanupEntry {
   fn: () => Promise<void> | void;
   label: string;
 }
 
-/** LIFO cleanup stack: runs every registered disposer even when earlier work or another disposer fails. */
 const duoMetaSchema = z.object({
   hasHinge: z.boolean(),
   poses: z.array(z.string()),
 });
 
+/**
+ * Race-safe LIFO cleanup stack:
+ * - Aborts `signal` immediately when `runAll()` begins so active child processes terminate.
+ * - Any `add()` arriving after draining starts (from an in-flight acquisition) runs immediately instead of being dropped.
+ */
 export class CleanupStack {
+  private readonly controller = new AbortController();
   private readonly entries: CleanupEntry[] = [];
+  private readonly lateCleanups: Promise<void>[] = [];
+  private readonly lateErrors: string[] = [];
+  private draining = false;
   private running: Promise<string[]> | undefined;
 
+  public get signal(): AbortSignal {
+    return this.controller.signal;
+  }
+
+  public get isDraining(): boolean {
+    return this.draining;
+  }
+
   public add(label: string, fn: () => Promise<void> | void): void {
+    if (this.draining) {
+      const task = Promise.resolve()
+        .then(fn)
+        .catch((error: unknown) => {
+          this.lateErrors.push(
+            `${label}: ${error instanceof Error ? error.message : String(error)}`
+          );
+        });
+      this.lateCleanups.push(task);
+      return;
+    }
     this.entries.push({ fn, label });
   }
 
   public runAll(): Promise<string[]> {
+    this.draining = true;
+    this.controller.abort();
     this.running ??= this.drain();
     return this.running;
   }
@@ -77,6 +163,13 @@ export class CleanupStack {
         );
       }
     }
+    let settledCount = 0;
+    while (settledCount < this.lateCleanups.length) {
+      const batch = this.lateCleanups.slice(settledCount);
+      settledCount = this.lateCleanups.length;
+      await Promise.all(batch);
+    }
+    errors.push(...this.lateErrors);
     return errors;
   }
 }
@@ -103,6 +196,7 @@ export interface CaptureResult {
   duoCovered: boolean;
   duoNote: string;
   duoPoses: string[];
+  duoReduced: boolean;
   head: CapturedSide;
   phoneDeviceType: string;
 }
@@ -124,6 +218,7 @@ export const prepareCheckout = async (
     const sha = (
       await runOk(["git", "rev-parse", "--short", "HEAD"], {
         cwd: repoRoot,
+        signal: cleanup.signal,
         timeout: GIT_TIMEOUT_MS,
       })
     ).trim();
@@ -132,11 +227,13 @@ export const prepareCheckout = async (
   const sha = (
     await runOk(["git", "rev-parse", "--short", rev], {
       cwd: repoRoot,
+      signal: cleanup.signal,
       timeout: GIT_TIMEOUT_MS,
     })
   ).trim();
   await runOk(["git", "worktree", "add", "--detach", worktreeDir, rev], {
     cwd: repoRoot,
+    signal: cleanup.signal,
     timeout: GIT_TIMEOUT_MS,
   });
   cleanup.add(`worktree ${rev}`, async () => {
@@ -161,11 +258,13 @@ export const buildForCapture = async (
   checkoutDir: string,
   derivedData: string,
   simulatorUdid: string,
+  signal?: AbortSignal,
   sourcePackagesDir = join(REPO_ROOT, ".build/SourcePackages")
 ): Promise<string> => {
   const iosDir = join(checkoutDir, "apps/ios");
   await execOk(["xcodegen", "generate", "--quiet"], {
     cwd: iosDir,
+    signal,
     timeout: XCODEGEN_TIMEOUT_MS,
   });
   const packageFlags = existsSync(sourcePackagesDir)
@@ -198,7 +297,7 @@ export const buildForCapture = async (
       "ONLY_ACTIVE_ARCH=YES",
       "COMPILER_INDEX_STORE_ENABLE=NO",
     ],
-    { cwd: iosDir, timeout: BUILD_TIMEOUT_MS }
+    { cwd: iosDir, signal, timeout: BUILD_TIMEOUT_MS }
   );
   if (res.code !== 0) {
     const out = res.stdout + res.stderr;
@@ -228,6 +327,7 @@ export const runVisualTest = async (params: {
   only?: "catalog" | "flows";
   resultBundle: string;
   shotsDir: string;
+  signal?: AbortSignal;
   simulatorUdid: string;
 }): Promise<void> => {
   mkdirSync(params.shotsDir, { recursive: true });
@@ -266,7 +366,12 @@ export const runVisualTest = async (params: {
       "-only-testing",
       VISUAL_TEST_CLASS,
     ],
-    { cwd: join(params.checkoutDir, "apps/ios"), env, timeout: TEST_TIMEOUT_MS }
+    {
+      cwd: join(params.checkoutDir, "apps/ios"),
+      env,
+      signal: params.signal,
+      timeout: TEST_TIMEOUT_MS,
+    }
   );
   if (res.code !== 0) {
     let summaryText = "";
@@ -345,6 +450,9 @@ export const acquireSimulator = async (
     await deps.removeDemoSimulator(udid, ownsBoot);
     await deps.cleanTestingClones(name).catch(() => undefined);
   });
+  if (cleanup.isDraining) {
+    throw new Error(`Aborted before booting ${name}`);
+  }
   await deps.bootAsync(udid);
   ownsBoot = true;
   await deps.bootStatus(udid);
@@ -370,11 +478,19 @@ export const captureTwoCommits = async (
     options.skipDuo === true ? undefined : await findDeviceType("iPhone-Duo");
 
   const runId = `${process.pid}-${Date.now()}`;
-  const workRoot = join(options.outDir, "work");
-  mkdirSync(workRoot, { recursive: true });
+  // Always use a uniquely owned temp work directory in os.tmpdir() so we never delete anything pre-existing inside outDir.
+  const workRoot = mkdtempSync(join(tmpdir(), "life-ios-regression-work-"));
   cleanup.add("temp work root", () => {
     rmSync(workRoot, { force: true, recursive: true });
   });
+
+  const baseShots = join(options.outDir, "shots/base");
+  const headShots = join(options.outDir, "shots/head");
+  // Clear prior shots so reusing --out can never mix stale PNGs into this run.
+  rmSync(baseShots, { force: true, recursive: true });
+  rmSync(headShots, { force: true, recursive: true });
+  mkdirSync(baseShots, { recursive: true });
+  mkdirSync(headShots, { recursive: true });
 
   const baseCheckout = await prepareCheckout(
     options.baseRev,
@@ -392,14 +508,13 @@ export const captureTwoCommits = async (
 
   const baseDd = join(workRoot, "dd-base");
   const headDd = join(workRoot, "dd-head");
-  const baseShots = join(options.outDir, "shots/base");
-  const headShots = join(options.outDir, "shots/head");
 
   const tBaseBuild = performance.now();
   const baseApp = await buildForCapture(
     baseCheckout.checkoutDir,
     baseDd,
-    phoneUdid
+    phoneUdid,
+    cleanup.signal
   );
   const baseBuildMs = Math.round(performance.now() - tBaseBuild);
 
@@ -411,6 +526,7 @@ export const captureTwoCommits = async (
     only: options.only,
     resultBundle: join(workRoot, "base-phone.xcresult"),
     shotsDir: baseShots,
+    signal: cleanup.signal,
     simulatorUdid: phoneUdid,
   });
   const baseCaptureMs = Math.round(performance.now() - tBaseCap);
@@ -419,7 +535,8 @@ export const captureTwoCommits = async (
   const headApp = await buildForCapture(
     headCheckout.checkoutDir,
     headDd,
-    phoneUdid
+    phoneUdid,
+    cleanup.signal
   );
   const headBuildMs = Math.round(performance.now() - tHeadBuild);
 
@@ -431,6 +548,7 @@ export const captureTwoCommits = async (
     only: options.only,
     resultBundle: join(workRoot, "head-phone.xcresult"),
     shotsDir: headShots,
+    signal: cleanup.signal,
     simulatorUdid: phoneUdid,
   });
   const headCaptureMs = Math.round(performance.now() - tHeadCap);
@@ -440,6 +558,7 @@ export const captureTwoCommits = async (
   await removeDemoSimulator(phoneUdid, true);
 
   let duoCovered = false;
+  let duoReduced = true;
   let duoNote =
     options.skipDuo === true
       ? "Skipped (--skip-duo)."
@@ -459,6 +578,7 @@ export const captureTwoCommits = async (
       mode: "duo",
       resultBundle: join(workRoot, "base-duo.xcresult"),
       shotsDir: baseShots,
+      signal: cleanup.signal,
       simulatorUdid: duoUdid,
     });
     baseDuoMs = Math.round(performance.now() - tBaseDuo);
@@ -470,6 +590,7 @@ export const captureTwoCommits = async (
       mode: "duo",
       resultBundle: join(workRoot, "head-duo.xcresult"),
       shotsDir: headShots,
+      signal: cleanup.signal,
       simulatorUdid: duoUdid,
     });
     headDuoMs = Math.round(performance.now() - tHeadDuo);
@@ -479,22 +600,16 @@ export const captureTwoCommits = async (
       const meta = duoMetaSchema.parse(await Bun.file(metaPath).json());
       duoPoses = meta.poses;
       duoCovered = true;
+      duoReduced = !meta.hasHinge;
       duoNote = meta.hasHinge
         ? `Covered poses: ${meta.poses.join(", ")}.`
         : "Folded pose only (installed Xcode lacks XCUIHinge for open-sideways / open-upright).";
     } else {
+      duoPoses = ["folded"];
       duoCovered = true;
-      duoNote = "Covered iPhone Duo.";
+      duoReduced = true;
+      duoNote = "Covered iPhone Duo (pose metadata absent).";
     }
-  }
-
-  // Sanity check that shots were actually produced.
-  const basePngs = readdirSync(baseShots).filter((f) => f.endsWith(".png"));
-  const headPngs = readdirSync(headShots).filter((f) => f.endsWith(".png"));
-  if (basePngs.length === 0 || headPngs.length === 0) {
-    throw new Error(
-      `No screenshots captured (base=${basePngs.length}, head=${headPngs.length})`
-    );
   }
 
   return {
@@ -509,6 +624,7 @@ export const captureTwoCommits = async (
     duoCovered,
     duoNote,
     duoPoses,
+    duoReduced,
     head: {
       appPath: headApp,
       buildMs: headBuildMs,

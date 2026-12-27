@@ -50,4 +50,29 @@ describe("regression report", () => {
     expect(html).toContain("diffs/flow-thread.png");
     expect(html).toContain("UIDeviceFamily");
   });
+
+  it("labels skipped built-app inspection and reduced Duo coverage as partial in verdict and sections", () => {
+    using dir = testWorkspace();
+    const { htmlPath, mdPath } = writeRegressionReport({
+      appDiffs: [],
+      appDiffSkipped: true,
+      baseLabel: "origin/main (abc1234)",
+      duoNote: "Skipped (--skip-duo).",
+      duoReduced: true,
+      headLabel: "def5678 (worktree)",
+      notCovered: [],
+      outDir: dir.path,
+      phoneDeviceType: "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro",
+      screens: [],
+      timings: { Total: 1000 },
+    });
+
+    const md = readFileSync(mdPath, "utf8");
+    const html = readFileSync(htmlPath, "utf8");
+    expect(md).toContain(
+      "PASS (partial: built-app diff skipped, reduced Duo coverage)"
+    );
+    expect(md).toContain("SKIPPED (--skip-app-diff)");
+    expect(html).toContain("SKIPPED (--skip-app-diff)");
+  });
 });

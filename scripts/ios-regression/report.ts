@@ -16,7 +16,7 @@ export interface ScreenComparison {
   equal: boolean;
   masks: MaskRect[];
   maxChannelDelta: number;
-  missingOn?: "base" | "head";
+  missingOn?: "base" | "both" | "head";
   name: string;
   sizeChanged: boolean;
   totalPixels: number;
@@ -24,8 +24,10 @@ export interface ScreenComparison {
 
 export interface ReportInput {
   appDiffs: AppDiffEntry[];
+  appDiffSkipped?: boolean;
   baseLabel: string;
   duoNote: string;
+  duoReduced?: boolean;
   headLabel: string;
   notCovered: string[];
   outDir: string;
@@ -50,9 +52,23 @@ export const writeRegressionReport = (
   mkdirSync(input.outDir, { recursive: true });
   const differing = input.screens.filter((s) => !s.equal);
   const passed = differing.length === 0 && input.appDiffs.length === 0;
+  const caveats: string[] = [];
+  if (input.appDiffSkipped === true) {
+    caveats.push("built-app diff skipped");
+  }
+  if (input.duoReduced === true) {
+    caveats.push("reduced Duo coverage");
+  }
   const verdict = passed
-    ? "PASS (zero differences)"
+    ? caveats.length > 0
+      ? `PASS (partial: ${caveats.join(", ")})`
+      : "PASS (zero differences)"
     : "FAIL (differences found)";
+
+  const appSectionText =
+    input.appDiffSkipped === true
+      ? "SKIPPED (--skip-app-diff)"
+      : formatAppDiff(input.appDiffs);
 
   const mdLines: string[] = [
     `# iOS Regression Report: ${verdict}`,
@@ -62,7 +78,7 @@ export const writeRegressionReport = (
     `- **Phone simulator:** \`${input.phoneDeviceType}\``,
     `- **iPhone Duo:** ${input.duoNote}`,
     `- **Screens compared:** ${input.screens.length} (${differing.length} differing)`,
-    `- **Built-app differences:** ${input.appDiffs.length}`,
+    `- **Built-app comparison:** ${input.appDiffSkipped === true ? "SKIPPED" : `${input.appDiffs.length} differences`}`,
     "",
     "## Timings",
     ...Object.entries(input.timings).map(
@@ -70,7 +86,7 @@ export const writeRegressionReport = (
     ),
     "",
     "## Built iPhone App Comparison",
-    formatAppDiff(input.appDiffs),
+    appSectionText,
     "",
     "## Picture Comparison",
   ];
@@ -161,7 +177,7 @@ export const writeRegressionReport = (
   <p><strong>Base:</strong> ${escapeHtml(input.baseLabel)} &rarr; <strong>Head:</strong> ${escapeHtml(input.headLabel)}</p>
   <p><strong>Phone:</strong> ${escapeHtml(input.phoneDeviceType)} · <strong>Duo:</strong> ${escapeHtml(input.duoNote)}</p>
   <h2>Built iPhone App</h2>
-  <pre>${escapeHtml(formatAppDiff(input.appDiffs))}</pre>
+  <pre>${escapeHtml(appSectionText)}</pre>
   <h2>Differing Pictures (${differing.length} / ${input.screens.length})</h2>
   ${diffCards || "<p>None — every screen matched pixel-for-pixel.</p>"}
 </body>

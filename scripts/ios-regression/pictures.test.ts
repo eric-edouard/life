@@ -54,21 +54,46 @@ describe("pictures PNG diff", () => {
     expect(diffDecoded.rgba[idx + 2]).toBe(180);
   });
 
-  it("ignores pixels inside named mask rectangles", () => {
-    const baseData = new Uint8Array(6 * 6 * 4).fill(10);
-    const headData = new Uint8Array(baseData);
-    const idx = (2 * 6 + 3) * 4;
-    headData[idx] = 250;
-    const diff = diffPngs(
-      encodePng(6, 6, baseData),
-      encodePng(6, 6, headData),
-      [{ height: 2, reason: "animated spinner", width: 2, x: 2, y: 1 }]
+  it("ignores pixels inside named mask rectangles but catches adjacent content outside them", () => {
+    const baseData = new Uint8Array(10 * 10 * 4).fill(10);
+    const insideOnly = new Uint8Array(baseData);
+    const mask = {
+      height: 2,
+      reason: "animated spinner",
+      width: 2,
+      x: 2,
+      y: 1,
+    };
+    const insideIdx = (2 * 10 + 3) * 4;
+    insideOnly[insideIdx] = 250;
+    const maskedDiff = diffPngs(
+      encodePng(10, 10, baseData),
+      encodePng(10, 10, insideOnly),
+      [mask]
     );
-    expect(diff.equal).toBe(true);
-    expect(diff.diffPixels).toBe(0);
+    expect(maskedDiff.equal).toBe(true);
+    expect(maskedDiff.diffPixels).toBe(0);
+
+    // A pixel right next to the tight spinner mask (x=4, y=2) must still be caught.
+    const adjacent = new Uint8Array(insideOnly);
+    const outsideIdx = (2 * 10 + 4) * 4;
+    adjacent[outsideIdx] = 250;
+    const adjacentDiff = diffPngs(
+      encodePng(10, 10, baseData),
+      encodePng(10, 10, adjacent),
+      [mask]
+    );
+    expect(adjacentDiff.equal).toBe(false);
+    expect(adjacentDiff.diffPixels).toBe(1);
+    expect(adjacentDiff.diffBounds).toStrictEqual({
+      height: 1,
+      width: 1,
+      x: 4,
+      y: 2,
+    });
   });
 
-  it("flags dimension changes and missing screens across directories", () => {
+  it("flags dimension changes, missing expected screens on both sides, and clears stale diffs", () => {
     const sizeDiff = diffPngs(
       solidPng(4, 4, [0, 0, 0, 255]),
       solidPng(4, 5, [0, 0, 0, 255])
@@ -82,6 +107,8 @@ describe("pictures PNG diff", () => {
     const diffsDir = join(dir.path, "diffs");
     mkdirSync(baseDir, { recursive: true });
     mkdirSync(headDir, { recursive: true });
+    mkdirSync(diffsDir, { recursive: true });
+    writeFileSync(join(diffsDir, "stale.png"), solidPng(2, 2, [0, 0, 0, 255]));
     const a = solidPng(4, 4, [10, 10, 10, 255]);
     const b = solidPng(4, 4, [10, 10, 11, 255]);
     writeFileSync(join(baseDir, "same.png"), a);
@@ -91,16 +118,21 @@ describe("pictures PNG diff", () => {
     writeFileSync(join(baseDir, "removed.png"), a);
     writeFileSync(join(headDir, "added.png"), a);
 
-    const results = comparePictureDirs(baseDir, headDir, diffsDir, {});
+    const results = comparePictureDirs(baseDir, headDir, diffsDir, {}, 0, [
+      "same",
+      "missing-everywhere",
+    ]);
     expect(
       results.map((r) => [r.name, r.equal, r.missingOn ?? null])
     ).toStrictEqual([
       ["added", false, "base"],
       ["changed", false, null],
+      ["missing-everywhere", false, "both"],
       ["removed", false, "head"],
       ["same", true, null],
     ]);
     expect(existsSync(join(diffsDir, "changed.png"))).toBe(true);
     expect(existsSync(join(diffsDir, "same.png"))).toBe(false);
+    expect(existsSync(join(diffsDir, "stale.png"))).toBe(false);
   });
 });
