@@ -51,7 +51,10 @@ impl Words {
             }
         });
         let words = Self { child, said };
-        assert_eq!(words.next(10).expect("a first line")["state"], "watching");
+        // `words::run` runs its first `look()` before emitting `"watching"` and allows up to
+        // `LONGEST_TURN_SECONDS` (20s) before declaring `"stuck"`; wait past that so a slow
+        // cold-start browser under `THREAD_PRIORITY_BELOW_NORMAL` finishes or reports `"stuck"`.
+        assert_eq!(words.next(25).expect("a first line")["state"], "watching");
         words
     }
 
