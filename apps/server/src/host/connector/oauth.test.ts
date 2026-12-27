@@ -1278,12 +1278,10 @@ test("metadata installs keep independent grants until their shared client is rev
   expect(await verify(rotated.access_token)).toMatchObject({
     extra: { agent: "laptop" },
   });
-  const installations = readPairedApps().filter((a) => a.client === DOC);
-  expect(installations).toHaveLength(2);
-  expect(new Set(installations.map((a) => a.agent))).toEqual(
-    new Set(["laptop", "mini"])
-  );
-  expect(new Set(installations.map((a) => a.pairingId)).size).toBe(2);
+  const clients = readPairedApps().filter((a) => a.client === DOC);
+  expect(clients).toHaveLength(1);
+  expect(clients[0]?.agent).toBe("laptop, mini");
+  expect(readConnectedApps().some((a) => a.client === DOC)).toBe(false);
   revokePairedApp(DOC, "remove all installations", "tap");
   for (const tokens of [laptop, rotated, mini]) {
     expect(await verify(tokens.access_token)).toHaveProperty("refusal");
@@ -1295,7 +1293,14 @@ test("a metadata agent cannot hide ordinary access under the same URL", async ()
   isolateDocumentPairings();
   const agent = await signIn(DOC, pair("worker"));
   const app = await signIn(DOC, pair());
-  if (!("refresh_token" in app && "refresh_token" in agent))
+  const second = await signIn(DOC, pair());
+  if (
+    !(
+      "refresh_token" in app &&
+      "refresh_token" in agent &&
+      "refresh_token" in second
+    )
+  )
     throw new Error("missing grant");
   expect((await rotate(DOC, app.refresh_token)).status).toBe(200);
   const connected = () => readConnectedApps().filter((a) => a.client === DOC);
@@ -1304,11 +1309,12 @@ test("a metadata agent cannot hide ordinary access under the same URL", async ()
     readPairedApps()
       .filter((a) => a.client === DOC)
       .map((a) => a.agent)
-  ).toEqual(["worker", undefined]);
+  ).toEqual([undefined]);
   revokePairedApp(DOC, "disconnect shared URL", "tap");
   expect(connected()).toEqual([]);
   expect(await verify(agent.access_token)).toHaveProperty("refusal");
   expect(await verify(app.access_token)).toHaveProperty("refusal");
+  expect(await verify(second.access_token)).toHaveProperty("refusal");
 });
 
 test("revoking while signing a code or refresh cannot resurrect a metadata client, even after another pairing", async () => {

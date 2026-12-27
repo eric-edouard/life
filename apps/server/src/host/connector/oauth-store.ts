@@ -412,7 +412,7 @@ const isPairedIn = (s: Stored, client: string, now = clock().getTime()) =>
   ) ||
   Object.values(s.refresh).some((r) => r.client === client && r.expires >= now);
 
-// A metadata URL is the revocation scope. Its installations have separate identities and usage dates.
+// One row per revocable client, even when several installations share a metadata URL.
 function readPairings(now: number) {
   const s = readOAuthState();
   const ids = [
@@ -422,42 +422,33 @@ function readPairings(now: number) {
       ...Object.values(s.refresh).map((r) => r.client),
     ]),
   ].filter((id) => isPairedIn(s, id, now));
-  return ids.flatMap((client) => {
+  return ids.map((client) => {
     const live = Object.values(s.refresh).filter(
       (r) => r.client === client && r.expires >= now
     );
-    // A move or initial-generation refresh can lack a pairing id. Keep its agent distinct from ordinary access.
-    const groups = Map.groupBy(
-      live,
-      (r) => r.pairingId ?? `agent:${r.agent ?? ""}`
+    // Any ordinary installation keeps the shared disconnect control visible.
+    const agents = new Set(live.map((r) => r.agent));
+    const agent = agents.has(undefined) ? undefined : [...agents].join(", ");
+    // A used token is cut to its grace minute, so only the unused ones date a use.
+    const last = Math.max(
+      ...live
+        .filter((r) => (r.uses ?? 0) === 0)
+        .map((r) => r.expires - REFRESH_MS)
     );
-    const installations = live.length ? [...groups.values()] : [[]];
-    return installations.map((tokens) => {
-      const { agent, pairingId } = tokens[0] ?? {};
-      // A used token is cut to its grace minute, so only the unused ones date a use.
-      const last = Math.max(
-        ...tokens
-          .filter((r) => (r.uses ?? 0) === 0)
-          .map((r) => r.expires - REFRESH_MS)
-      );
-      return {
-        hasAccess: tokens.length > 0,
-        app: {
-          client,
-          name: appNameOf(s, client),
-          ...(pairingId && !s.clients[client] ? { pairingId } : {}),
-          ...(agent ? { agent } : {}),
-          isPhone: isPhoneClient(s, client),
-          ...(s.clients[client]?.macApp ? { isMacApp: true as const } : {}),
-          ...(isSatelliteClient(s, client)
-            ? { isSatellite: true as const }
-            : {}),
-          ...(Number.isFinite(last)
-            ? { lastUsedAt: new Date(last).toISOString() }
-            : {}),
-        },
-      };
-    });
+    return {
+      hasAccess: live.length > 0,
+      app: {
+        client,
+        name: appNameOf(s, client),
+        ...(agent ? { agent } : {}),
+        isPhone: isPhoneClient(s, client),
+        ...(s.clients[client]?.macApp ? { isMacApp: true as const } : {}),
+        ...(isSatelliteClient(s, client) ? { isSatellite: true as const } : {}),
+        ...(Number.isFinite(last)
+          ? { lastUsedAt: new Date(last).toISOString() }
+          : {}),
+      },
+    };
   });
 }
 

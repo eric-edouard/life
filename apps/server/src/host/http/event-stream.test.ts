@@ -296,6 +296,25 @@ test("an external revoke stops delivery mid-page or at the next idle heartbeat",
   }
 });
 
+test("external revocation before idle expiry suppresses completion before the first heartbeat", async () => {
+  jest.useFakeTimers();
+  const paired = spyOn(oauth, "isPairedToken").mockReturnValue(true);
+  try {
+    const idle = openStream(() => page("c1", []), {
+      auth: { clientId: "desk" },
+      endsAt: clock().getTime() + 1000,
+    });
+    await idle.sent(1);
+    await settle();
+    paired.mockReturnValue(false);
+    jest.advanceTimersByTime(1000);
+    expect(await idle.ended).toEqual({ count: 0, revoked: true });
+    expect(methodsOf(idle.frames)).toEqual(["active"]);
+  } finally {
+    paired.mockRestore();
+  }
+});
+
 test("events-push: a quiet stream beats every heartbeatMs with its cursor, a signal with nothing new sends nothing and never delays the beat, with no token end too", async () => {
   jest.useFakeTimers();
   const s = openStream(() => page("c1", []));

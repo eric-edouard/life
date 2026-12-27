@@ -191,5 +191,7 @@ export async function streamEvents(
     stop();
     openStreams -= 1;
   }
+  // Expiry can wake an idle stream before its next heartbeat sees an external revoke.
+  if (!signal.aborted) check();
   return { count, revoked: revoked.signal.aborted };
 }
