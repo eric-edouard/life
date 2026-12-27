@@ -1,4 +1,5 @@
 import { settings } from "../../core/settings";
+import { SOURCES } from "../../memory/units/sources";
 import { readPairedApps } from "../connector/oauth-store";
 import {
   revokeSatelliteClients,
@@ -34,10 +35,11 @@ export async function disconnectSatelliteOnPrimary({
       );
     }
     if (s.photos?.source === "satellite") {
-      if (s.sources.includes("photos")) {
+      const photosName = SOURCES.find((d) => d.photos !== undefined)?.name;
+      if (photosName !== undefined && s.sources.includes(photosName)) {
         changes.push({
           key: "sources",
-          value: s.sources.filter((src) => src !== "photos"),
+          value: s.sources.filter((src) => src !== photosName),
         });
       }
       changes.push({ key: "photos.source", value: "local" });

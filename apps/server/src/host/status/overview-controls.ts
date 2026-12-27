@@ -133,14 +133,15 @@ export function collectOnControlOf(
           id: "local",
           label: localLabel,
         };
+  const photosName = SOURCES.find((d) => d.photos !== undefined)?.name;
   const satelliteChoice: Choice = {
     act: isPhotos
       ? {
           saves: [
             { key: "photos.source", value: "satellite" },
-            ...(now.sources.includes("photos")
+            ...(photosName === undefined || now.sources.includes(photosName)
               ? []
-              : [{ key: "sources", value: withName("photos", true) }]),
+              : [{ key: "sources", value: withName(photosName, true) }]),
           ],
         }
       : {
