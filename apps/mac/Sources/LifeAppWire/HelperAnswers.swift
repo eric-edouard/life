@@ -102,3 +102,27 @@ public struct Computer: Decodable, Sendable {
     public let capable: Bool
     public let localLanguages: [String]?
 }
+
+/// JSON reply from `life satellite status` (pre-init isolated helper status on a parked Mac).
+public struct SatelliteStatus: Decodable, Equatable, Sendable {
+    public struct Collectors: Decodable, Equatable, Sendable {
+        public let photos: Bool
+        public let screenWords: Bool
+    }
+
+    public let collectors: Collectors?
+    public let name: String?
+    public let origin: String?
+    public let paired: Bool
+    public let paused: Bool
+    public let screenSpoolCount: Int
+    public let syncedPhotosCount: Int
+    public let tokenStatus: String?
+}
+
+/// JSON reply from `life satellite unpair`.
+public struct SatelliteUnpairReply: Decodable, Equatable, Sendable {
+    public let localPurged: Bool
+    public let note: String
+    public let remoteRevoked: Bool
+}
