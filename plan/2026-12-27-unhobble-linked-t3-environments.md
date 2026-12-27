@@ -56,7 +56,7 @@ Inside `t3RefusalOf(call, facts)` for `T3_OWN_TOOL` (applies equally to root age
   - On `delegate_task`: allow local or peer `target.environmentId` (object or valid JSON string); refuse unreadable/non-object `target` (e.g. malformed JSON string `"{not json"`).
 - **Verified peer-forwarded work tools (`T3_PEER_WORK_TOOL`):**
   - Exact allowlist of verified T3 `PeerForwarding` tools:
-    `t3_project_list`, `t3_thread_list`, `t3_thread_read`, `t3_thread_search`, `t3_thread_launch`, `t3_thread_send`, `t3_thread_wait`, `t3_thread_interrupt`, `t3_thread_update`, `t3_worktree_list`, `t3_worktree_status`.
+    `t3_project_list`, `t3_thread_list`, `t3_thread_read`, `t3_thread_search`, `t3_thread_launch`, `t3_thread_send`, `t3_thread_wait`, `t3_thread_interrupt`, `t3_thread_update`, `t3_worktree_list`.
   - Allowed **only** when:
     - `facts.t3EnvironmentId` is a non-empty trimmed string (fail closed if missing/empty), AND
     - `input.environmentId` is a non-empty trimmed string strictly different from `facts.t3EnvironmentId`.

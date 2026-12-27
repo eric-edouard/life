@@ -170,15 +170,6 @@ export const T3Subagent = z.object({
   /** `app_owned` for a task T3 runs (`delegate_task`), `provider_native` for a provider's own subagent. */
   origin: z.string().optional(),
   providerInstanceId: z.string().nullable().optional(),
-  /** Present on a task delegated to a linked peer environment (`childThreadId` is `null`). */
-  remoteChild: z
-    .object({
-      environmentId: z.string(),
-      stoppedThere: z.boolean().optional(),
-      threadId: z.string(),
-    })
-    .loose()
-    .nullish(),
   runId: z.string().nullable(),
   status: z.string(),
   threadId: z.string().optional(),

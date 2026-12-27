@@ -189,7 +189,7 @@ const T3_TASK_TOOL = /__(delegate_task|task_status|task_cancel)$/;
  * pairing, handoff and unknown tools stay refused even when `environmentId` is passed.
  */
 const T3_PEER_WORK_TOOL =
-  /__(t3_project_list|t3_thread_list|t3_thread_read|t3_thread_search|t3_thread_launch|t3_thread_send|t3_thread_wait|t3_thread_interrupt|t3_thread_update|t3_worktree_list|t3_worktree_status)$/;
+  /__(t3_project_list|t3_thread_list|t3_thread_read|t3_thread_search|t3_thread_launch|t3_thread_send|t3_thread_wait|t3_thread_interrupt|t3_thread_update|t3_worktree_list)$/;
 
 /** Field `key` of a tool's input, if it is an object. Pure. */
 const fieldOf = (input: unknown, key: string): unknown =>
@@ -245,14 +245,14 @@ function targetOf(input: unknown): unknown {
   }
 }
 
-/** Whether `delegate_task`'s `target` was given but is malformed (unparseable JSON or non-object). Pure. */
+/** Whether `delegate_task`'s `target` was given but is malformed (unparseable JSON, array, or non-object). Pure. */
 function hasMalformedTarget(input: unknown) {
   const raw = fieldOf(input, "target");
   if (raw === undefined || raw === null) {
     return false;
   }
   const parsed = targetOf(input);
-  return typeof parsed !== "object" || parsed === null;
+  return typeof parsed !== "object" || parsed === null || Array.isArray(parsed);
 }
 
 /** Context `delegationRefusalOf` reads for scope checks across local and peer T3 tools. */

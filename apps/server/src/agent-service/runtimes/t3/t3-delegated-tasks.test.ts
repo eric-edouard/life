@@ -105,14 +105,13 @@ test("remote app_owned delegated task stays owed through temporary disconnect un
   );
   expect(tasks.isOwed()).toBe(false);
 
-  // Terminal failure / cancellation after disconnect settles cleanly.
+  // Terminal failure after disconnect settles cleanly.
   emit(
     {
       childThreadId: null,
       completionDelivery: { state: "pending" },
       id: "task-remote-2",
       origin: "app_owned",
-      remoteChild: { environmentId: "env-peer", threadId: "peer-thr-2" },
       runId: "run-1",
       status: "running",
       threadId: "root-1",
@@ -126,12 +125,39 @@ test("remote app_owned delegated task stays owed through temporary disconnect un
       completionDelivery: { state: "delivered" },
       id: "task-remote-2",
       origin: "app_owned",
-      remoteChild: { environmentId: "env-peer", threadId: "peer-thr-2" },
       runId: "run-1",
       status: "failed",
       threadId: "root-1",
     },
     6
+  );
+  expect(tasks.isOwed()).toBe(false);
+
+  // Explicit cancellation settles cleanly once delivered.
+  emit(
+    {
+      childThreadId: null,
+      completionDelivery: { state: "pending" },
+      id: "task-remote-3",
+      origin: "app_owned",
+      runId: "run-1",
+      status: "running",
+      threadId: "root-1",
+    },
+    7
+  );
+  expect(tasks.isOwed()).toBe(true);
+  emit(
+    {
+      childThreadId: null,
+      completionDelivery: { state: "delivered" },
+      id: "task-remote-3",
+      origin: "app_owned",
+      runId: "run-1",
+      status: "cancelled",
+      threadId: "root-1",
+    },
+    8
   );
   expect(tasks.isOwed()).toBe(false);
 
@@ -146,7 +172,7 @@ test("remote app_owned delegated task stays owed through temporary disconnect un
       status: "pending",
       threadId: "root-1",
     },
-    7
+    9
   );
   expect(tasks.isOwed()).toBe(true);
   emit(
@@ -159,7 +185,7 @@ test("remote app_owned delegated task stays owed through temporary disconnect un
       status: "running",
       threadId: "root-1",
     },
-    8
+    10
   );
   expect(followed).toEqual(["child-thr-1"]);
   expect(linked).toEqual([
@@ -177,7 +203,7 @@ test("remote app_owned delegated task stays owed through temporary disconnect un
       status: "completed",
       threadId: "root-1",
     },
-    9
+    11
   );
   expect(tasks.isOwed()).toBe(false);
 

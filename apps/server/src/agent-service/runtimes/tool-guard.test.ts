@@ -203,16 +203,18 @@ test("t3-orchestration-tools-listed: local embedded T3 tools stay refused while 
       withSelf
     )
   ).toContain("Stay in the turn until the command is done");
-  // Malformed delegate_task target stays refused.
-  expect(
-    sendRefusalOf(
-      {
-        tool_input: { target: "{not json", task: "x" },
-        tool_name: "mcp__t3-code__delegate_task",
-      },
-      withSelf
-    )
-  ).toContain("T3's own tools");
+  // Malformed delegate_task targets (bad JSON or arrays) stay refused.
+  for (const target of ["{not json", "[]", []]) {
+    expect(
+      sendRefusalOf(
+        {
+          tool_input: { target, task: "x" },
+          tool_name: "mcp__t3-code__delegate_task",
+        },
+        withSelf
+      )
+    ).toContain("T3's own tools");
+  }
   // Verified peer-forwarding tools require a known self id and a strictly distinct non-empty environmentId.
   for (const tool of [
     "mcp__t3-code__t3_project_list",
@@ -225,7 +227,6 @@ test("t3-orchestration-tools-listed: local embedded T3 tools stay refused while 
     "mcp__t3-code__t3_thread_interrupt",
     "mcp__t3-code__t3_thread_update",
     "mcp__t3-code__t3_worktree_list",
-    "mcp__t3-code__t3_worktree_status",
   ]) {
     expect(
       sendRefusalOf(
@@ -264,6 +265,7 @@ test("t3-orchestration-tools-listed: local embedded T3 tools stay refused while 
     "mcp__t3-code__preview_open",
     "mcp__t3-code__device_list",
     "mcp__t3-code__t3_worktree_handoff",
+    "mcp__t3-code__t3_worktree_status",
     "mcp__t3-code__unknown_future_tool",
   ]) {
     for (const isHelper of [false, true]) {

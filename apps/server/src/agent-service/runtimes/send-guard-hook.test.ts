@@ -507,18 +507,23 @@ test("hook reads LIFE_T3_ENVIRONMENT_ID_FILE, enforces self/missing fail-closed,
       )
     ).code
   ).toBe(2);
-  expect(
-    (
-      await run(
-        {
-          input: { environmentId: "env-peer-999" },
-          threadId: "thread-unscoped",
-          toolName: "mcp__t3-code__t3_thread_list",
-        },
-        { ...env, [T3_ENVIRONMENT_ID_FILE_ENV]: join(dir, "missing-env-id") }
-      )
-    ).code
-  ).toBe(2);
+  const emptyIdFile = join(dir, "empty-env-id");
+  writeFileSync(emptyIdFile, "  \n");
+  for (const badFile of [join(dir, "missing-env-id"), emptyIdFile]) {
+    expect(
+      (
+        await run(
+          {
+            input: { environmentId: "env-peer-999" },
+            threadId: "thread-unscoped",
+            toolName: "mcp__t3-code__t3_thread_list",
+          },
+          { ...env, [T3_ENVIRONMENT_ID_FILE_ENV]: badFile }
+        )
+      ).code,
+      badFile
+    ).toBe(2);
+  }
 
   // Scoped turn: refuses peer work, remote delegation, peer discovery, and an earlier remote task on a reused thread.
   for (const call of [
