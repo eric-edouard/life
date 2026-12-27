@@ -1,5 +1,7 @@
 package com.ericedouard.life.search
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -56,9 +59,9 @@ internal fun SearchRoute(app: App) {
         store.search(words, GlobalSearch.local(words, people.values.toList(), settings, app.thread.entries), away, retry)
     }
     LaunchedEffect(Unit) { store.loadHistory() }
-    LaunchedEffect(directory == null) { if (directory == null) app.people.loadDirectory() }
+    LaunchedEffect(Unit) { app.people.loadDirectory() }
     var wasAway by rememberSaveable { mutableStateOf(away) }
-    LaunchedEffect(words, directory == null, settings == null, away) {
+    LaunchedEffect(words, people, settings == null, away) {
         search(wasAway != away)
         wasAway = away
     }
@@ -98,78 +101,86 @@ internal fun SearchRoute(app: App) {
                 return@Box
             }
             if (words != board.words) return@Box
-            key(words, one?.kind) {
-                val list = rememberLazyListState()
-                LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) focus.clearFocus() }
-                LazyColumn(
-                    Modifier.widthIn(max = READING_WIDTH).fillMaxSize(), state = list,
-                    contentPadding = PaddingValues(horizontal = gutter, vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = if (words.isNotEmpty() && board.sections.isEmpty()) Arrangement.Center else Arrangement.Top,
-                ) {
-                    if (words.isEmpty()) {
-                        if (recent.opened.isNotEmpty()) item { Heading("Opened last", "Clear", store::clearHistory) }
-                        items(recent.opened) { opened ->
-                            val find = Find(opened.kind, opened.ref, opened.title, personRef = opened.ref)
-                            SearchRow(find.title, emptyList(), { open(find) }, time = people[find.ref]?.line ?: if (find.kind == Kind.People) "Person" else find.kind.heading.removeSuffix("s")) {
-                                Mark(app, find, people[find.ref])
-                            }
-                        }
-                        if (recent.searched.isNotEmpty()) item {
-                            Heading("Searched last", "Clear".takeIf { recent.opened.isEmpty() }, store::clearHistory)
-                        }
-                        items(recent.searched) { query ->
-                            Line(query, R.drawable.ic_search, brand.ink) { store.field.setTextAndPlaceCursorAtEnd(query) }
-                        }
-                        return@LazyColumn
+            Column(Modifier.widthIn(max = READING_WIDTH).fillMaxSize()) {
+                if (board.sections.isNotEmpty()) {
+                    LazyRow(
+                        Modifier.fillMaxWidth().padding(top = 16.dp),
+                        contentPadding = PaddingValues(horizontal = gutter),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        item { Pill("All", one == null) { kept = null } }
+                        items(board.sections, key = { it.kind }) { Pill(it.kind.heading, one?.kind == it.kind) { kept = it.kind } }
                     }
-                    if (board.sections.isNotEmpty()) item("chips") {
-                        LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            item { Pill("All", one == null) { kept = null } }
-                            items(board.sections) { Pill(it.kind.heading, one?.kind == it.kind) { kept = it.kind } }
+                }
+                key(words, one?.kind) {
+                    val list = rememberLazyListState()
+                    LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) focus.clearFocus() }
+                    LazyColumn(
+                        Modifier.fillMaxSize(), state = list,
+                        contentPadding = PaddingValues(start = gutter, end = gutter, top = if (board.sections.isEmpty()) 16.dp else 0.dp, bottom = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = if (words.isNotEmpty() && board.sections.isEmpty()) Arrangement.Center else Arrangement.Top,
+                    ) {
+                        if (words.isEmpty()) {
+                            if (recent.opened.isNotEmpty()) item { Heading("Opened last", "Clear", store::clearHistory) }
+                            items(recent.opened) { opened ->
+                                val find = Find(opened.kind, opened.ref, opened.title, personRef = opened.ref)
+                                SearchRow(find.title, emptyList(), { open(find) }, time = people[find.ref]?.line ?: if (find.kind == Kind.People) "Person" else find.kind.heading.removeSuffix("s")) {
+                                    Mark(app, find, people[find.ref])
+                                }
+                            }
+                            if (recent.searched.isNotEmpty()) item {
+                                Heading("Searched last", "Clear".takeIf { recent.opened.isEmpty() }, store::clearHistory)
+                            }
+                            items(recent.searched) { query ->
+                                Line(query, R.drawable.ic_search, brand.ink) { store.field.setTextAndPlaceCursorAtEnd(query) }
+                            }
+                            return@LazyColumn
                         }
-                    }
-                    for (section in one?.let { listOf(it) } ?: board.sections) {
-                        item(section.kind.name) {
-                            val more = one == null && section.finds.size > section.shown
-                            Heading(section.kind.heading, if (more) "All ${section.finds.size}" else null) { kept = section.kind }
-                        }
-                        items(if (one == null) section.finds.take(section.shown) else section.finds, key = { "${it.kind}:${it.id}" }) { find ->
-                            SearchRow(find.title, board.tokens, { open(find) }, find.at?.let { clock.rowTime(it, now) }, find.detail) {
-                                Mark(app, find, people[find.personRef])
+                        for (section in one?.let { listOf(it) } ?: board.sections) {
+                            item(section.kind.name) {
+                                val more = one == null && section.finds.size > section.shown
+                                Heading(section.kind.heading, if (more) "All ${section.finds.size}" else null) { kept = section.kind }
+                            }
+                            items(if (one == null) section.finds.take(section.shown) else section.finds, key = { "${it.kind}:${it.id}" }) { find ->
+                                Box(Modifier.animateItem(placementSpec = null, fadeOutSpec = null)) {
+                                    SearchRow(find.title, board.tokens, { open(find) }, find.at?.let { clock.rowTime(it, now) }, find.detail) {
+                                        Mark(app, find, people[find.personRef])
+                                    }
+                                }
                             }
                         }
-                    }
-                    item("status") {
-                        when {
-                            !board.isSettled -> Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(Modifier.size(18.dp), color = brand.muted, strokeWidth = 2.dp)
-                                QuietNote(if (board.pending == setOf(Tier.DEEP)) "  Still looking in recordings" else "  Still looking")
+                        item("status") {
+                            when {
+                                !board.isSettled -> Row(Modifier.arrival().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(Modifier.size(18.dp), color = brand.muted, strokeWidth = 2.dp)
+                                    QuietNote(if (board.pending == setOf(Tier.DEEP)) "  Still looking in recordings" else "  Still looking")
+                                }
+                                board.isPhoneOnly -> {
+                                    QuietNote("$awayWords This is what this phone holds.")
+                                    Pill("Try again", false) { search(true) }
+                                }
+                                !board.isWhole -> {
+                                    if (board.sections.isEmpty()) Statement("Couldn’t look everywhere", board.missed())
+                                    else QuietNote(board.missed())
+                                    Pill("Try again", false) { search(true) }
+                                }
+                                board.sections.isEmpty() -> Statement("Nothing found", "Not in your mail, notes, photos or recordings.")
                             }
-                            board.isPhoneOnly -> {
-                                QuietNote("$awayWords This is what this phone holds.")
-                                Pill("Try again", false) { search(true) }
-                            }
-                            !board.isWhole -> {
-                                if (board.sections.isEmpty()) Statement("Couldn’t look everywhere", board.missed())
-                                else QuietNote(board.missed())
-                                Pill("Try again", false) { search(true) }
-                            }
-                            board.sections.isEmpty() -> Statement("Nothing found", "Not in your mail, notes, photos or recordings.")
                         }
-                    }
-                    if (board.isSettled && !board.isPhoneOnly) item("ends") {
-                        Line("Ask Life “$words”", R.drawable.ic_mark, brand.ai) {
-                            if (app.thread.outOfReachSince == null) {
+                        if (board.isSettled && !board.isPhoneOnly) item("ends") {
+                            Line("Ask Life “$words”", R.drawable.ic_mark, brand.ai) {
+                                if (app.thread.outOfReachSince == null) {
+                                    store.note()
+                                    app.pages.closeAll(Tab.Life)
+                                    app.thread.ask(words, AskedFrom(tab = "life"))
+                                }
+                            }
+                            Line("Search your chats for “$words”", R.drawable.ic_chat, brand.ink) {
                                 store.note()
-                                app.pages.closeAll(Tab.Life)
-                                app.thread.ask(words, AskedFrom(tab = "life"))
+                                store.chats.setTextAndPlaceCursorAtEnd(words)
+                                app.pages.closeAll(Tab.Messaging)
                             }
-                        }
-                        Line("Search your chats for “$words”", R.drawable.ic_chat, brand.ink) {
-                            store.note()
-                            store.chats.setTextAndPlaceCursorAtEnd(words)
-                            app.pages.closeAll(Tab.Messaging)
                         }
                     }
                 }
@@ -243,9 +254,17 @@ private fun Line(words: String, mark: Int, ink: Color, tap: () -> Unit) {
     }
 }
 
+// Only draw the incoming statement. No exit layer or tap handler can cover a new result.
+@Composable
+private fun Modifier.arrival(): Modifier {
+    val opacity = remember { Animatable(0f) }
+    LaunchedEffect(opacity) { opacity.animateTo(1f, tween(150)) }
+    return graphicsLayer { alpha = opacity.value }
+}
+
 @Composable
 private fun Statement(title: String, detail: String) {
-    Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.arrival().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionHeading(title)
         BasicText(detail, style = body(Brand.current.muted).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
     }
