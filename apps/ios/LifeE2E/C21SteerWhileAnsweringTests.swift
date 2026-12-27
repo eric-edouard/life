@@ -48,6 +48,32 @@ import XCTest
     /// Run on a simulator with the sample Photos library.
     func testOneAddAttachesTheSelectedPhoto() {
         launch("Steer")
+        attachAPhoto()
+        XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" })
+    }
+
+    /// Regression: iOS offers a bottom bar about half the room over the keyboard. Words longer than that covered the
+    /// photo and pushed the keys out of the field; they scroll in the room left between the two.
+    func testLongWordsUnderAPhotoStayBetweenItAndTheKeys() {
+        launch("Steer", extraArguments: ["-e2eKeepAnimations", "YES"])
+        attachAPhoto()
+        tapAtRest(field)
+        keyboardComesUp("the software keyboard")
+        app.typeText("One")
+        let (photo, send) = (app.buttons["Remove Photo.jpg"], app.buttons["Send"])
+        poll("send key") { send.isHittable }
+        comesToRest(send)
+        let keysY = send.frame.maxY
+        app.typeText(String(repeating: "\nmore", count: 7))
+        comesToRest(send)
+        XCTAssertEqual(send.frame.maxY, keysY, accuracy: 3, "the keys stay put")
+        XCTAssertLessThanOrEqual(field.frame.maxY, send.frame.minY + 1, "words over the keys")
+        // The remove key's touch area starts at the photo's top: a photo is 88 points tall.
+        XCTAssertGreaterThanOrEqual(field.frame.minY, photo.frame.minY + 88, "words under the photo")
+        XCTAssertLessThan(send.frame.maxY, app.keyboards.firstMatch.frame.minY)
+    }
+
+    private func attachAPhoto() {
         appears(field, "Life composer")
         tapAtRest(app.buttons["Add photos or files"])
         tapAtRest(app.buttons["Photos"].firstMatch)
@@ -65,7 +91,6 @@ import XCTest
         tapAtRest(add)
         vanishes(add, "the dismissed picker")
         appears(app.buttons["Remove Photo.jpg"], "the selected photo in the composer")
-        XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" })
     }
 
     func testPhotosCanBeCancelledAndReopenedWithFilesAvailable() {

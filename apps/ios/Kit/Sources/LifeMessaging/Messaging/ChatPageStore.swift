@@ -162,12 +162,14 @@ public final class ChatPageStore {
     private var positions: [MessageRef: Int] = [:]
 
     @ObservationIgnored var reconcileSends: ([ChatMessage]) -> Void = { _ in }
-    private func rebuildDisplay() {
+    /// His Send still rising from the field is this message (`ChatSends.standsIn(for:)`).
+    @ObservationIgnored var isRising: (ChatMessage) -> Bool = { _ in false }
+    func rebuildDisplay() {
         // Held pages are already in time order, which the run-detecting sort passes through in one scan.
         messages = pages.flatMap(\.messages).sorted { $0.at < $1.at }
         positions = Dictionary(messages.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         reconcileSends(messages)
-        shown = messages.compactMap { m in m.look(showsHidden: showsHidden).map { (m, $0) } }
+        shown = messages.compactMap { m in isRising(m) ? nil : m.look(showsHidden: showsHidden).map { (m, $0) } }
         shownIDs = Set(shown.map(\.message.id))
         let isGroup = read.value?.chat.isGroup == true
         groupSenderPictureIDs =
