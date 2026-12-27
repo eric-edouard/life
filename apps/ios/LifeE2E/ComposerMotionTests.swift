@@ -171,7 +171,9 @@ import XCTest
 
         let micStart = dictate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let micUp = dictate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -2.0))
-        micStart.press(forDuration: 0.6, thenDragTo: micUp)
+        // XCTest can deliver a 0.6 s drag press as just 0.49 s on the simulator, below the
+        // half-second recording minimum. Exercise a real hold before dragging away.
+        micStart.press(forDuration: 1, thenDragTo: micUp)
         poll("dragged hold lands words without sending") { self.field.value as? String == final }
         comesToRest(dictate)
         XCTAssertEqual(dictate.frame.midY, restingMicY, accuracy: 2)
