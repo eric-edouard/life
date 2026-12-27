@@ -20,6 +20,7 @@ import {
   savedLineRefOf,
 } from "../../../memory/units/units";
 import { LearnedSkillId } from "../../../records/learned-skill";
+import { isOwnersApp } from "../../connector/tool-call";
 import { hostObserverReaders } from "../../matters/observer-readers";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
@@ -52,7 +53,7 @@ export const READ_INSTRUCTIONS = connectorTool({
     if (skill === undefined) {
       const view = await readInstructionsView(q, undefined, caller.page);
       if (
-        caller.isHisPhone !== true ||
+        !isOwnersApp(caller) ||
         q.history !== true ||
         (q.query !== undefined && q.query !== "")
       ) {
@@ -149,7 +150,7 @@ export const APPLY_OWNER_INSTRUCTION = sharedWrite({
       "`effect`, only when it maps cleanly to one that code must enforce without a model, held to `about` (`all`, `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; defaults to `scope` when that is one): `quiet` (holds Life's own notifications, no other app's) or `interrupt` (pushes), `batch` (held to set moments: `times`, each HH:MM where he is, the ones his words name; none: one bundle at 9:00), `later` (what Later means: `times`, when his Later ends, and `home: true` when it waits until he is home), `budget`, `sensitive` (a subject never brought up), `alert` (with `alert`, an exact local alert),",
       '`offer` or `private` (whether a matter reaches the open requests and automatic assignment or stays quiet), `high-impact` or `low-impact` (its importance; low keeps it quiet), `direct` (his "answer their messages directly", or "get on it whenever they ask for something", in any wording or language: each new message of theirs is his request, its work starts at once, even while Only what I ask for is on; notifications still follow Life\'s judgment unless he also sets `interrupt`; sends still only as a card he answers) or `no-direct`, `drafts` or `no-drafts` (whether a card may carry a draft),',
       '`send-on-ask` ("Send when I ask": the main session may send what he asks it to send there without his Send) or `ask-before-send` ("Always ask before sending": every message there waits for his Send; on a person, it reaches their 1:1 chat, not groups containing them; with neither, the main session uses its judgment). Everything else (how far Life goes, what to track or drop, what to draft, how to talk) stays words, no `effect`.',
-      "`until`, when it ends (ISO, omitted to keep the current expiry, `never` to remove it, `now` to end it on Life's clock); `replaces`, the id of one it corrects. For history, `restore` the old ID with its saved wording, scope and effect, replacing its `restoreTarget`. Words telling Life to drop a topic close at once the open matters they cover. Messages already read are not read again under the new line: when what he wants would also be found in earlier ones (a person, topic or kind of message to follow), `search` them now and `create_matter` what still needs following; a line on how Life writes, shows or works needs no look back. The connector's verified phone only: `via` `tap`, made on his screen. Returns the line kept and the matters it closed: tell him both; his Undo reopens a matter (never closed by this line again) or replaces the line.",
+      "`until`, when it ends (ISO, omitted to keep the current expiry, `never` to remove it, `now` to end it on Life's clock); `replaces`, the id of one it corrects. For history, `restore` the old ID with its saved wording, scope and effect, replacing its `restoreTarget`. Words telling Life to drop a topic close at once the open matters they cover. Messages already read are not read again under the new line: when what he wants would also be found in earlier ones (a person, topic or kind of message to follow), `search` them now and `create_matter` what still needs following; a line on how Life writes, shows or works needs no look back. His paired phone or Mac app only: `via` `tap`, made on his screen. Returns the line kept and the matters it closed: tell him both; his Undo reopens a matter (never closed by this line again) or replaces the line.",
     ].join(" "),
   ],
 });

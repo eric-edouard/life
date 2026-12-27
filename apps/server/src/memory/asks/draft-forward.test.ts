@@ -313,7 +313,7 @@ test("forwards stay phone-only and edits reach target validation", async () => {
       (d, now) => resolveDraft(d, now, [chatSource("line", () => [room])])
     );
   await expect(ask({ forwards: forward(shown).forwards })).rejects.toThrow(
-    "Not asked: a typed card is asked only from his phone's Life app"
+    "Not asked: a typed card is asked only from his phone or Mac app"
   );
   await expect(
     ask({ replacesMessage: "ln-2", text: "Boat at 7" })

@@ -17,7 +17,7 @@ import { connector, connectorOrigin } from "../connector/connector-http";
 import type { Admitted } from "./auth";
 import { SCOPES } from "./auth";
 import type { LifeServer } from "./mcp-tool";
-import { isPhoneAuth, lifeServerOf, tool } from "./mcp-tool";
+import { appKindOf, lifeServerOf, tool } from "./mcp-tool";
 import { AGENT_TOOLS } from "./tools/agent-tools";
 import { AI_ACCOUNT_TOOLS } from "./tools/ai-account-tools";
 import { APPOINTMENT_TOOLS } from "./tools/appointment-tools";
@@ -79,7 +79,7 @@ const instructions = () => briefText("connector-instructions.v4");
 
 export interface BuildServerOptions {
   excludeTools?: readonly string[];
-  isPhone?: boolean;
+  appKind?: LifeServer["appKind"];
 }
 
 /**
@@ -121,8 +121,8 @@ export function buildServer(
     }
   );
   const server = lifeServerOf(mode, mcp);
-  if (options?.isPhone !== undefined) {
-    server.isPhone = options.isPhone;
+  if (options?.appKind !== undefined) {
+    server.appKind = options.appKind;
   }
   if (options?.excludeTools !== undefined && options.excludeTools.length > 0) {
     server.excludeTools = new Set(options.excludeTools);
@@ -456,14 +456,15 @@ export function createMcp(issuer: string) {
   const { resource } = connector();
   // The SDK's own rejections (a request it refuses before any handler) are logged by their class: its text can quote the request.
   const onerror = () => log("mcp.call", { error: true, refused: "rejected" });
-  const phoneHandler = createMcpHandler(
-    () => buildServer("connector", { isPhone: true }).mcp,
-    { onerror }
-  );
-  const appHandler = createMcpHandler(
-    () => buildServer("connector", { isPhone: false }).mcp,
-    { onerror }
-  );
+  const handlerFor = (appKind: LifeServer["appKind"]) =>
+    createMcpHandler(() => buildServer("connector", { appKind }).mcp, {
+      onerror,
+    });
+  const handlers = {
+    phone: handlerFor("phone"),
+    macApp: handlerFor("macApp"),
+    other: handlerFor("other"),
+  };
   const resourceMetadata = () =>
     Response.json({
       authorization_servers: [issuer],
@@ -477,7 +478,7 @@ export function createMcp(issuer: string) {
       const auth = c.get("auth");
       // A call may run for minutes (Ask Life's turn): Bun's longest idle wait, not its 10 s default.
       (c.env as Bun.Server<undefined> | undefined)?.timeout(req, 255);
-      const handler = isPhoneAuth(auth) ? phoneHandler : appHandler;
+      const handler = handlers[appKindOf(auth)];
       return await maybeGzipMcpResponse(
         req,
         await handler.fetch(req, { authInfo: auth })

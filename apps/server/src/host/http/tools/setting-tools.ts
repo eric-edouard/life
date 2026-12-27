@@ -7,6 +7,7 @@ import {
   SettingChange,
   settingDefinitionOf,
 } from "../../../wire/settings/setting-definitions";
+import { isOwnersApp } from "../../connector/tool-call";
 import { readChatMarks } from "../../messaging/chat-marks";
 import {
   hasAnyHidden,
@@ -34,13 +35,13 @@ export const READ_SETTINGS = connectorTool({
   run: async (q, caller) => {
     const view = await readSettingsView(q);
     // Its cards' titles are for his own screen alone.
-    if (q.section === "notifications" && caller.isHisPhone === true) {
+    if (q.section === "notifications" && isOwnersApp(caller)) {
       return { ...view, yesterday: await readYesterdayNotifications() };
     }
     // The names AI by project picks from, for his own screen alone; every other reader has his areas and projects already.
     const scopes = settings().agentService?.scopes ?? {};
     const names =
-      caller.isHisPhone === true &&
+      isOwnersApp(caller) &&
       q.key === undefined &&
       (q.section ?? "agents") === "agents"
         ? readAgentScopeNames(Object.keys(scopes))
@@ -107,7 +108,7 @@ export const READ_SETTINGS = connectorTool({
       "`unit` (a number's word, `word`, shown before it when `isBefore`), `default`, `value`, `isChanged` (it differs from its default), `isUnavailable` (the voice server did not answer; do not draw Off or Reset),",
       '`rules` (`typed`: never on spoken words; `confirm`: only after his "Are you sure?"; `disable`: confirmed when turning off; `leaves`: typed, and confirmed when it widens what leaves the Mac; `developer`) and `info` (`title`, `what`, `effect`, `default`, `note`: what to tell him about it; omitted on the reads surface unless `key` is given).',
       "`macStep` (`{id, status}`): the Mac step that sets it up. Also `macSteps` (each `{id, section, label, caption, status, canOpen}`, status `done`, `needed`, `waiting` or `broken`; opened on his Mac by `open_mac_setup_step`; completed setup-page steps stay reopenable when `canOpen`) with `macStepWords`, the words their rows share, `aiOverview` (with AI or Agents: timestamped summary of Memory, Ask Life's effective account, configured inheritance and any pending/failed switch, Agents, and backup, with no emails; `accounts`, on the reads surface only when `section` is given, is T3's plan usage of each signed-in account: `instanceId`, `label`, `checkedAt`, `windows` (`usedPercent`, absent when unknown; `resetsAt`), `savedResets`, `needsUsageAccess`; `memory.usage` is the memory's own login's, never one of them),",
-      "`profile` (with Profile: `{called, about, mayKeep, goals: [{number, text, projects}], languages}` from `truth/`; on the reads surface only when `section` is `profile`), and `pairedApps` (each `{client, name, agent, isPhone}`; `revoke_paired_app`), `automation` (with Agents: how much Life does unasked, `level` `wait`, `ask`, `small` or `custom`, and `levels`, each with the settings it sets in `parts`; `needsTodoApp`: auto-add counts for none), and `yesterday` (his phone's app alone, with `section` `notifications`: `day` and each notification's `at`, `title`, `result`, the instructions that decided and `atLevels`, its result at each interruption level, `isAbout` when not sure). The whole read, off the reads surface, also has `setupSteps`: what setting Life up still lacks, in order (each `{id, label, gain, by, state, isSkippable}`; `state` `needed`, `waiting` (open at the computer), `working`, `done` with `isTested`, `broken`, `skipped` with the `undo` change that asks for it again, or `unknown`; `reason`, and `macStep` for `open_mac_setup_step`); one he doesn't need is added to the setting `setupSkipped`. `section` or `key` narrows it. One changes through `change_setting`.",
+      "`profile` (with Profile: `{called, about, mayKeep, goals: [{number, text, projects}], languages}` from `truth/`; on the reads surface only when `section` is `profile`), and `pairedApps` (each `{client, name, agent, isPhone, isMacApp?}`; `revoke_paired_app`), `automation` (with Agents: how much Life does unasked, `level` `wait`, `ask`, `small` or `custom`, and `levels`, each with the settings it sets in `parts`; `needsTodoApp`: auto-add counts for none), and `yesterday` (his phone or Mac app, with `section` `notifications`: `day` and each notification's `at`, `title`, `result`, the instructions that decided and `atLevels`, its result at each interruption level, `isAbout` when not sure). The whole read, off the reads surface, also has `setupSteps`: what setting Life up still lacks, in order (each `{id, label, gain, by, state, isSkippable}`; `state` `needed`, `waiting` (open at the computer), `working`, `done` with `isTested`, `broken`, `skipped` with the `undo` change that asks for it again, or `unknown`; `reason`, and `macStep` for `open_mac_setup_step`); one he doesn't need is added to the setting `setupSkipped`. `section` or `key` narrows it. One changes through `change_setting`.",
     ].join(" "),
   ],
   surfaces: ["connector", "reads"],
@@ -135,14 +136,16 @@ export const CHANGE_SETTING = sharedWrite({
     confirmed: z
       .boolean()
       .optional()
-      .describe('Verified phone only: his tap on "Are you sure?" in his app'),
+      .describe(
+        'Verified phone or Mac app only: his tap on "Are you sure?" in his app'
+      ),
     said: z
       .string()
       .min(1)
       .max(2000)
       .optional()
       .describe(
-        "His words of this ask, verbatim; required except for a verified phone tap"
+        "His words of this ask, verbatim; required except for a verified phone or Mac app tap"
       ),
   }),
   isHisOnly: true,
@@ -199,7 +202,7 @@ export const OPEN_MAC_SETUP_STEP = sharedWrite({
       .max(2000)
       .optional()
       .describe(
-        "His words of this ask, verbatim; required except for a verified phone tap"
+        "His words of this ask, verbatim; required except for a verified phone or Mac app tap"
       ),
     step: z
       .string()

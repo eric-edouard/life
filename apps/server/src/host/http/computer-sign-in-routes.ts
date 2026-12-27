@@ -8,10 +8,10 @@ import { isOverMacLink } from "../connector/mac-link";
 import type { PhoneSignIn } from "../setup/phone-sign-in";
 import { createPhoneSignIn } from "../setup/phone-sign-in";
 import type { Admitted } from "./auth";
-import { isHisPhone, signInJsonOf, signInRefusalOf } from "./sign-in-routes";
+import { isOwnersApp, signInJsonOf, signInRefusalOf } from "./sign-in-routes";
 
 // The computer's own AI and Google sign-ins finished on his phone (his "Yes, to all" of 23 Dec 2026, power 5):
-// `GET /computer-sign-in`, `POST /computer-sign-in/start`, `/finish` and `/cancel`, his phone's app only and over the
+// `GET /computer-sign-in`, `POST /computer-sign-in/start`, `/finish` and `/cancel`, his phone or Mac app only and over the
 // Mac link only. Never a connector tool, never an agent. The page's address and where it ended are never logged, kept
 // or put in an error.
 
@@ -38,8 +38,8 @@ const FinishBody = z.strictObject({
 const CancelBody = z.strictObject({ flow: z.string().min(1).max(64) });
 
 const refusalOf = (c: Context<Admitted>): Response | undefined => {
-  if (!isHisPhone(c)) {
-    return text("his phone's app only", FORBIDDEN);
+  if (!isOwnersApp(c)) {
+    return text("his phone or Mac app only", FORBIDDEN);
   }
   return isOverMacLink(c.env, c.req.raw)
     ? undefined

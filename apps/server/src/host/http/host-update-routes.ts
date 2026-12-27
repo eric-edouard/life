@@ -9,11 +9,7 @@ import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { readParkedState } from "../backups/move-lease";
 import { HEADERS, text } from "../connector/connector-http";
-import {
-  isPhoneClient,
-  readOAuthState,
-  readPairedApps,
-} from "../connector/oauth-store";
+import { isPairedOwnersApp, readPairedApps } from "../connector/oauth-store";
 import {
   readSatelliteStatus,
   satelliteHostComputerOf,
@@ -31,7 +27,12 @@ import {
 } from "../updates/host-update-status";
 import { readMigrationProgress } from "../updates/recovery-handshake";
 import type { Admitted } from "./auth";
-import { isHisPhone, signInBodyLimit, signInJsonOf } from "./sign-in-routes";
+import {
+  isHisPhone,
+  isOwnersApp,
+  signInBodyLimit,
+  signInJsonOf,
+} from "./sign-in-routes";
 
 const DIR = join(LIFE_STATE_DIR, "host-update");
 const REFRESH = 10 * SECOND;
@@ -228,7 +229,7 @@ const local = {
   now: realTime,
   parked: () => readParkedState(),
   pilot: pilotBuild,
-  paired: (client: string) => isPhoneClient(readOAuthState(), client),
+  paired: isPairedOwnersApp,
   satellite: (now: number) => {
     const pairedSat = readPairedApps(now).find((a) => a.isSatellite);
     if (!pairedSat) {
@@ -264,8 +265,8 @@ export function hostUpdateRoutes(host: HostUpdateHost = local): Hono<Admitted> {
     path,
     signInBodyLimit(),
     async (c) => {
-      if (!isHisPhone(c)) {
-        return text("phone only", 403);
+      if (!isOwnersApp(c)) {
+        return text("phone or Mac app only", 403);
       }
       const post = c.req.method === "POST";
       const parsed = post
@@ -295,9 +296,11 @@ export function hostUpdateRoutes(host: HostUpdateHost = local): Hono<Admitted> {
         if (!parsed) {
           // Each phone's own newest version: GitHub is asked for no other's.
           const isAndroid = c.req.query("phone") === "android";
-          const newest = isAndroid
-            ? host.android(host.dir, now)
-            : host.pilot(host.dir, now);
+          const newest = !isHisPhone(c)
+            ? undefined
+            : isAndroid
+              ? host.android(host.dir, now)
+              : host.pilot(host.dir, now);
           if (newest !== undefined && newest !== "") {
             headers.set(
               isAndroid ? "Life-Android-Version" : "Life-Pilot-Build",

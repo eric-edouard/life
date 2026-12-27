@@ -55,14 +55,20 @@ export interface CallerCapabilities {
   writesQuietLine: boolean;
 }
 
-/** Who calls a tool and what the call carries: `agent`, its grant's agent claim (none for a plain app, or the agent tool server's agent); `can`, what it may do; `isBudgeted`, its reads are kept within `READ_BUDGET` (an agent's on the reads-only server), and `wordsBudget`, the characters its answer in words may take there; `isHisPhone`, his phone's own app (`phoneIn`); `server`, the server it called. */
+/** Who calls a tool and what the call carries: `agent`, its grant's agent claim (none for a plain app, or the agent tool server's agent); `can`, what it may do; `isBudgeted`, its reads are kept within `READ_BUDGET` (an agent's on the reads-only server), and `wordsBudget`, the characters its answer in words may take there; `isHisPhone`, his phone's own app (`appKindOf`); `server`, the server it called. */
 export interface Caller<S extends ToolServer = ToolServer> extends ToolCall {
   agent?: string;
   can: CallerCapabilities;
   isBudgeted?: boolean;
   wordsBudget?: number;
   isHisPhone?: boolean;
+  isMacApp?: boolean;
   /** Requested collection page; absent limit keeps owner reads whole. */
   page?: CollectionPage;
   server: S;
+}
+
+/** His paired Life apps may act on a tap. Device state always requires the phone itself. */
+export function isOwnersApp(call: Pick<Caller, "isHisPhone" | "isMacApp">) {
+  return call.isHisPhone === true || call.isMacApp === true;
 }

@@ -18,7 +18,7 @@ import {
 // LINE remembered-form PIN flow, cookie-network refusals, already-connected refusal, missing-bridge/app-keys refusals,
 // and server-produced wire fixtures that Kit decodes.
 
-const PHONE = { isHisPhone: true };
+const PHONE = { isOwnersApp: true };
 const WIDE_HOLD_MS = 60_000;
 const FAKE_BRIDGE_PORT = 29_999; // Never opened: `fetch` is the fake bridge.
 const NETWORKS_WITH_BRIDGE = [
@@ -825,7 +825,7 @@ describe("phone adds a network", () => {
     await expect(
       reconnectMessagingNetwork(
         { network: "line" },
-        { isHisPhone: false },
+        { isOwnersApp: false },
         noop,
         {
           ensureBridgeAdded: (n) => {

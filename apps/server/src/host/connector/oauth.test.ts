@@ -1,6 +1,13 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, onTestFinished, spyOn, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  mkdtempSync,
+} from "node:fs";
+import { join } from "node:path";
 
 import { Hono } from "hono";
 import type { Context, Next } from "hono";
@@ -8,19 +15,37 @@ import { SignJWT } from "jose";
 import { z } from "zod";
 
 import {
+  forgetRingingPhone,
   isPhoneRinging,
   recordRinging,
 } from "../../agent-service-reads/reminder-ringing";
 import { clock, DAY } from "../../core/clock";
 import { takeOwned, releasePath } from "../../core/lock";
+import { LOG_DIR } from "../../core/log";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { SECRETS, writeSecret } from "../../core/secret";
-import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
+import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../../core/settings";
+import * as voice from "../../phone-push/voice-server-push";
 import { rpc } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import { adminRunProblem } from "../acts/admin-readiness";
+import {
+  startBackup,
+  saidKeySaved,
+  isBackupKeyUnsaved,
+} from "../backups/backup";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import type { Admitted } from "../http/auth";
 import { admittedPort, ownerTokens } from "../http/auth";
 import { hostUpdateRoutes } from "../http/host-update-routes";
 import { createMcp } from "../http/mcp";
+import { requestOwnerFaceId } from "../owner-requests/face-id-check";
+import { isSetUp } from "../setup/init";
 import * as macSteps from "../setup/mac-steps";
 import {
   createIssuer,
@@ -1001,9 +1026,58 @@ test("Mac proof is distinct, never brings voice or a phone, replaces only its ow
   expect(provePairing(code, [endpoint])).toBe(true);
   const signed = await signIn(phone, code, CALLBACK, PHONE_PROOF);
   if (!("access_token" in signed)) throw new Error("phone pairing failed");
+  const settingsBefore = readSettings();
+  const folder = mkdtempSync(join(LIFE_STATE_DIR, "backup-test-"));
+  const register = spyOn(
+    voice,
+    "registerVoiceLiveActivityToken"
+  ).mockResolvedValue(false);
+  const clear = spyOn(voice, "clearVoiceLiveActivityTokens").mockResolvedValue(
+    false
+  );
+  onTestFinished(() => {
+    register.mockRestore();
+    clear.mockRestore();
+    forgetRingingPhone(phone);
+    saidKeySaved();
+    rmSync(SECRETS.backupKey, { force: true });
+    rmSync(folder, { recursive: true, force: true });
+    writeSettings(SETTINGS, settingsBefore);
+  });
+  setSettings({ backup: null });
+  startBackup(folder);
+  expect(isBackupKeyUnsaved()).toBe(true);
+  recordRinging(phone, { isAllowed: true, pushToken: "synthetic-phone-token" });
+  // Compare synthetic host state apart from the activity and change logs, including setup, settings, install proof, reminder tokens,
+  // backup delivery and agent-service files. OAuth also holds the changing Mac client, so isolate the phone below.
   const snapshot = () => {
+    const files = readdirSync(LIFE_STATE_DIR, {
+      recursive: true,
+      withFileTypes: true,
+    })
+      .filter((f) => f.isFile() && f.parentPath !== LOG_DIR)
+      .map((f) => join(f.parentPath, f.name))
+      .filter(
+        (path) =>
+          path !== OWNER_CHANGES &&
+          path !== SECRETS.oauth &&
+          path !== SECRETS.oauthPending
+      )
+      .sort();
+
     const s = readOAuthState();
     return [
+      Object.fromEntries(
+        files.map((path) => [
+          path,
+          createHash("sha256").update(readFileSync(path)).digest("hex"),
+        ])
+      ),
+      isSetUp(),
+      isBackupKeyUnsaved(),
+      isPhoneRinging(),
+      register.mock.calls.length,
+      clear.mock.calls.length,
       s.clients[phone],
       s.phoneIds,
       Object.entries(s.refresh).filter(([, r]) => r.client === phone),
@@ -1058,6 +1132,19 @@ test("Mac proof is distinct, never brings voice or a phone, replaces only its ow
   };
   const old = await connect();
   const mac = await connect();
+  expect(snapshot()).toEqual(before);
+  const action = await rpc(
+    mac.access_token,
+    "tools/call",
+    {
+      name: "mint_pairing_code",
+      arguments: {},
+    },
+    {},
+    admittedPort(createMcp(life.issuer), verify)
+  );
+  expect(action.json).toMatchObject({ result: { isError: false } });
+  expect(snapshot()).toEqual(before);
   expect((await rotate(old.client, old.refresh_token)).status).toBe(400);
   expect(await verify(old.access_token)).toHaveProperty("refusal");
   const next = pair(undefined, undefined, PHONE_PROOF);
@@ -1092,6 +1179,27 @@ test("Mac proof is distinct, never brings voice or a phone, replaces only its ow
     ),
   }));
   expect(hasPairedPhone()).toBe(false);
+  expect(
+    await adminRunProblem({
+      hasPhone: hasPairedPhone,
+      isOffered: true,
+      pamDir: folder,
+      groups: () => Promise.resolve("admin"),
+    })
+  ).toContain("no phone");
+  expect(
+    await requestOwnerFaceId(
+      { why: "Confirm" },
+      {
+        askedVia: { via: "connector", why: "test" },
+        can: { word: "his" },
+        ownsFaceIdRequest: () => true,
+        submitFaceIdRequest: () => {
+          throw new Error("Mac alone cannot start a check");
+        },
+      }
+    )
+  ).toMatchObject({ status: "unavailable" });
   expect(await verify(mac.access_token)).toMatchObject({
     extra: { macApp: true },
   });

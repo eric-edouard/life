@@ -36,7 +36,7 @@ export interface OwnerAnswer {
   note?: string;
   /** The option ids he picked: one for a guess of Life's; a request takes several, or none with `note`. */
   options: string[];
-  /** His phone app only: true after Face ID, a fingerprint or the phone's lock passed on a `verifiesOwner` option. */
+  /** True after his paired phone or Mac app checked his identity on a `verifiesOwner` option. */
   ownerVerified?: true;
   /** Who it is (`person:<id>`, or a name Life knows), for an option that names someone. */
   person?: string;

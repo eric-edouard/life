@@ -6,7 +6,7 @@ import {
   reconnectMessagingNetwork,
 } from "./network-sign-in";
 
-const NOT_PHONE = { isHisPhone: false };
+const NOT_PHONE = { isOwnersApp: false };
 
 describe("phone bridge reconnect schema and auth", () => {
   test("schema rejects app_keys and path traversal before any call", (): void => {

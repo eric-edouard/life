@@ -111,7 +111,7 @@ export const FACE_ID_CHECK: VerifiedCard = {
 /**
  * Current outcome of Face ID card `d` at `now`, or undefined while it is still open before its deadline
  * (including deferred via Later or reopened by Undo). Only a standing, wordless pick of the `verifiesOwner` option
- * is `verified`. Pure.
+ * is `verified`. Either paired owner app can attest it. The result identifies no device or authentication method.
  */
 export function faceIdOutcomeOf(
   d: SubmittedRequestForOwner,

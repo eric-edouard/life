@@ -857,6 +857,9 @@ export function webAddressRoutes() {
     "/web-address/proof",
     bodyLimit({ maxSize: 32 * 1024, onError: () => text("too large", 413) }),
     async (c) => {
+      if (c.get("auth").extra?.macApp === true) {
+        return text("a Mac app cannot prove a phone install", 403);
+      }
       const body = await c.req.text();
       let proof: Proof | undefined;
       if (body) {
