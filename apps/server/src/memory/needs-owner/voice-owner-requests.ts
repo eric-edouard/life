@@ -29,7 +29,6 @@ import { localDate } from "../time/zone-store";
 import { turnsWithDeletedTwin } from "../units/twin-deletions";
 import type { Quote } from "./owner-request-quotes";
 
-export type { VoiceDeletionScope } from "../index/voice-deletion-scope";
 export {
   isVoiceTurnDeleted,
   voiceDeletionScopeOf,
