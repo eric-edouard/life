@@ -1,5 +1,6 @@
 import LifeNavigation
 import LifeWire
+import LifeThreadState
 import LifeUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -253,6 +254,27 @@ extension OutsideThread: TabbedPage {
         guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .chatPage(let shown) = top.what
         else { return nil }
         return shown.target
+    }
+    /// What stands in front of him, sent with his words: the thread's rows only with nothing over them, a page by its ref
+    /// alone, and nothing at all from a locked phone or another app.
+    func screenInFront(cards: ThreadRequests) -> MainSessionScreen {
+        guard UIApplication.shared.applicationState == .active else { return .init() }
+        if isTopLayer(nil, in: .life) { return cards.threadScreen() }
+        let path = selectedTab == .life ? lifePath : messagingPath
+        guard let top = path.last, isTopLayer(top.id, in: selectedTab) else { return .init() }
+        switch top.what {
+        case .ask(let shown):
+            let ref = cards.openedAsk(for: shown.id)
+            return MainSessionScreen(open: ref, visible: ref.map { [$0] })
+        case .matter(let shown): return MainSessionScreen(open: shown.matterId)
+        case .profile(let shown): return MainSessionScreen(open: shown.ref)
+        case .chatPage(let shown):
+            return switch shown.target {
+            case .chat(let chat): MainSessionScreen(open: chat.description)
+            case .person(let person): MainSessionScreen(open: person)
+            }
+        default: return .init()
+        }
     }
     /// The Ask page in front of him, nothing over it.
     var askInFront: AskPresentation? {

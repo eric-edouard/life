@@ -634,7 +634,20 @@ class App(application: Application) : AndroidViewModel(application) {
         party.picture?.id?.let { chats.pictures[it]?.asAndroidBitmap() }
     }
 
+    /** What stands in front of him, for words he says rather than types here: the thread's rows only with nothing over them, a
+     * page by its ref alone, and nothing from under a sheet or menu, a locked phone or another app. */
+    private val screenInFront: () -> AskedFrom? = {
+        screenInFrontOf(
+            pages.top,
+            isInFront = pages.isInFront && hasWindowFocus && !setup.isShowing,
+            latestCard = { ref -> thread.page?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref },
+        ) { thread.rowsInView() }
+    }
+
+    /** Whether the app's own window has the focus: a sheet, a dialog or a menu is a window of its own and takes it. */
+    var hasWindowFocus = false
     init {
+        store.readScreenInFront = screenInFront
         store.showInFront = showInFront
         store.onForegroundPush = onForegroundPush
         store.showsHiddenInLife = { hidden.showsHiddenInLife }
@@ -804,6 +817,7 @@ class App(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         // Another one may have taken its place.
+        if (store.readScreenInFront === screenInFront) store.readScreenInFront = null
         if (store.showInFront === showInFront) store.showInFront = null
         if (store.onForegroundPush === onForegroundPush) store.onForegroundPush = null
         if (store.faceBitmap === faceBitmap) store.faceBitmap = null

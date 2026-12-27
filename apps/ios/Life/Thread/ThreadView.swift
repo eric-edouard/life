@@ -70,7 +70,7 @@ struct ThreadView: View, Equatable {
     /// A quick answer is sent as his words.
     private var actions: BlockActions {
         BlockActions(say: { words in
-            let screen = cards.threadScreen(onTop: door?.askPages ?? [])
+            let screen = cards.threadScreen()
             return thread.ask(words, screen: screen, key: LifeThread.tapKey()) != nil
         })
     }
@@ -92,7 +92,7 @@ struct ThreadView: View, Equatable {
                     hasReplyDirectlyBelow: hasReplyDirectlyBelow(questions: questions, turnAt: index, in: timeline),
                     answer: { question, words in
                         thread.answerQuestion(
-                            question, in: entry, with: words, screen: cards.threadScreen(onTop: door?.askPages ?? []))
+                            question, in: entry, with: words, screen: cards.threadScreen())
                     },
                     reopen: { thread.reopenQuestion($0, in: entry) },
                     writeOwn: { fillAsk?.answer(entry, $0) },
@@ -260,7 +260,7 @@ struct ThreadView: View, Equatable {
                     stopState: isAcceptedVoice ? thread.stopState(for: entry.id) : nil,
                     stop: isAcceptedVoice && thread.canStop(entryID: entry.id)
                         ? { Task { await thread.stop(entry.id) } } : nil
-                ) { thread.askAgain(entry.id, screen: cards.threadScreen(onTop: door?.askPages ?? [])) }
+                ) { thread.askAgain(entry.id, screen: cards.threadScreen()) }
                 .modifier(SentBubbleArrival(isNew: isNew))
             }
             if !turn.rings.isEmpty {
@@ -592,7 +592,7 @@ struct ThreadView: View, Equatable {
                     .onGeometryChange(for: CGRect.self) {
                         $0.frame(in: .named(Self.space))
                     } action: { frame in
-                        place.starts(item.turnID, at: frame.minY)
+                        place.placed(item.turnID, at: frame)
                         if item.turnID == unread?.first { followUnread(unread, firstDrawn: first) }
                         // Never a request's row: turns coming in above can land under it too.
                         guard case .turn = item else { return }
@@ -840,6 +840,7 @@ struct ThreadView: View, Equatable {
             resolveRefusedVoiceCandidates()
         }
         .onAppear {
+            cards.readRowsInView = { [place, thread] in place.inView.map { ($0, thread.entry(id: $0)) } }
             resolveRefusedVoiceCandidates()
         }
         .task(id: thread.nextRedraw(calendar: calendar)) {
@@ -1338,7 +1339,7 @@ private struct EntryView: View {
                                     Spacer(minLength: Metrics.Spacing.xs)
                                     QuietChip("Try again") {
                                         life.reportUiFailure("ask_life", action: "retry")
-                                        let screen = cards.threadScreen(onTop: door?.askPages ?? [])
+                                        let screen = cards.threadScreen()
                                         // A tap asked again stays a tap; a recording has no other way back.
                                         if entry.spoken == nil {
                                             thread.askAgain(entry.id, screen: screen)
@@ -1358,7 +1359,7 @@ private struct EntryView: View {
                     }
                     if isLatestAsk, entry.isInterrupted {
                         Button {
-                            thread.continueAsk(entry.id, screen: cards.threadScreen(onTop: door?.askPages ?? []))
+                            thread.continueAsk(entry.id, screen: cards.threadScreen())
                         } label: {
                             TintPill(title: "Continue")
                         }

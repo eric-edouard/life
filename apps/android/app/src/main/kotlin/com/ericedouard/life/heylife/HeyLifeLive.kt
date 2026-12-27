@@ -142,6 +142,8 @@ class HeyLifeLiveCoordinator(
     private val fetchWords: suspend (HeyLifeAudioWindow) -> HeyLifeWords? = { null },
     private val fetchRequestEnd: suspend (List<String>) -> HeyLifeRequestEndReading? = { null },
     private val fetchVerified: suspend (HeyLifeAudioWindow) -> HeyLifeVerified = { HeyLifeVerified() },
+    /** A new ask was heard, at its wake. */
+    private val onAskHeard: (askId: String) -> Unit = {},
     private val sendVerified: suspend (HeyLifeVerifiedSend, onProgress: (HeyLifeSendOutcome) -> Unit) -> HeyLifeSendOutcome = { _, _ -> HeyLifeSendOutcome.Accepted },
     private val cancelTurn: suspend (wakeStartMs: Long, wroteAtMs: Long, cancelReason: String?) -> Boolean = { _, _, _ -> true },
     private val loadPendingCancels: () -> List<PendingWakeCancel> = { emptyList() },
@@ -209,6 +211,7 @@ class HeyLifeLiveCoordinator(
             closedThroughMs = null
             continuationStartMs = null
             activeAskId = ask.id
+            onAskHeard(ask.id)
             _stopState.value = null
             startCapClock(ask.id, activePairing, ask.wakeStartMs)
             startLiveWordsLoop(ask.id, activePairing)

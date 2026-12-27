@@ -46,7 +46,6 @@ import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
-import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.toasts.toastSurface
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
@@ -84,7 +83,7 @@ fun ThreadRoute(app: App) {
             )
         } else {
             val focus = LocalFocusManager.current
-            AskField(app, AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else Tab.Life.name)) {
+            AskField(app, AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else THREAD_TAB)) {
                 focus.clearFocus()
                 app.setup.finishInterview()
             }

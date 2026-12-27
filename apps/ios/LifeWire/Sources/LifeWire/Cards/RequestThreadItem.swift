@@ -692,11 +692,6 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
     /// The queued entry waiting for `ref`, if any.
     public func entry(for ref: String) -> Entry? { entries.first { $0.request.ref == ref } }
 
-    /// A queued answer folds its card immediately, even before the row observes the change.
-    public func threadScreen(open: String?) -> MainSessionScreen {
-        MainSessionScreen(open: open.flatMap { holds($0) ? nil : $0 }, tab: "thread")
-    }
-
     /// One answer per ask: a later one replaces the earlier. Never an edit or a change of a draft.
     public mutating func add(_ request: AnswerRequest, key: String, origin: URL, clientID: String, at: Date) {
         guard !request.changesDraft else { return }

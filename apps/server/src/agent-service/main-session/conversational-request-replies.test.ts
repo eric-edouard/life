@@ -42,6 +42,7 @@ import {
   OWNER_REQUESTS_VERSION,
   SubmittedRequestDetails,
 } from "../../memory/owner-requests/submitted-request-events";
+import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
@@ -67,6 +68,7 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 import { messageOf } from "./main-session-prompt";
+import { screenLinesOf } from "./main-session-screen";
 import { turnsIn } from "./main-session-turn-state";
 import { openEntry } from "./thread-entries";
 
@@ -319,16 +321,59 @@ test("thread_posted omits typed composer cards, hidden sources, deletions, delet
     3
   ).text;
   expect(prompt).toContain(visible.id);
-  for (const hiddenId of [
+  const hiddenIds = [
     typed.id,
     sentBack.id,
     deletedCard.id,
     deletedOriginCard.id,
     stepDeletedCard.id,
     unsafePaymentId,
-  ]) {
+  ];
+  for (const hiddenId of hiddenIds) {
     expect(prompt).not.toContain(hiddenId);
   }
+  // The same cards in view on his phone: only the one his thread may show is named, with the turn above it.
+  const onScreen = () =>
+    screenLinesOf(
+      t.agentService.db,
+      {
+        tab: "thread",
+        visible: ["entry:1", "entry:2", "entry:99", visible.id, ...hiddenIds],
+      },
+      readAll
+    ).join("\n");
+  expect(onScreen()).toContain(
+    JSON.stringify({
+      tab: "thread",
+      inView: [
+        { answer: "Ok.", asked: "Earlier", entry: 1 },
+        { card: visible.id, title: "Dinner with Kit" },
+      ],
+    })
+  );
+  // A card open alone, gone since his phone named it, is not named either.
+  for (const open of hiddenIds) {
+    expect(
+      screenLinesOf(t.agentService.db, { open, visible: [open] }, readAll)
+    ).toEqual([]);
+  }
+  // Words added to a running turn show the answer that is stored on the turn's first entry.
+  const turnId = 77;
+  seeding(t.agentService.db).run(
+    "insert into thread_entry (id, asked_at, words, answer, answered_at, turn_id, reactions) values (101, ?1, 'Book it', 'Booked for eight.', ?1, ?2, '[]'), (102, ?1, 'For three', '', ?1, ?2, '[]')",
+    [clock().toISOString(), turnId]
+  );
+  expect(
+    screenLinesOf(t.agentService.db, { visible: ["entry:102"] }, readAll).join(
+      "\n"
+    )
+  ).toContain(
+    JSON.stringify({
+      inView: [{ answer: "Booked for eight.", asked: "For three", entry: 102 }],
+    })
+  );
+  // A wake with the phone in his pocket names nothing.
+  expect(screenLinesOf(t.agentService.db, {}, readAll)).toEqual([]);
   expect(prompt).not.toContain("444-5-66666-7");
 
   // Once closed, an unsafe payment card keeps its ref in `thread_posted` while redacting unverified account numbers from title/question.
@@ -343,11 +388,19 @@ test("thread_posted omits typed composer cards, hidden sources, deletions, delet
   expect(closedPrompt).toContain(unsafePaymentId);
   expect(closedPrompt).toContain("[payment details removed]");
   expect(closedPrompt).not.toContain("444-5-66666-7");
+  expect(onScreen()).toContain(unsafePaymentId);
+  expect(onScreen()).toContain("[payment details removed]");
+  expect(onScreen()).not.toContain("444-5-66666-7");
 
   setSettings({ memory: { hiddenSources: ["whatsapp"] } });
   expect(
     messageOf(t.agentService.db, { words: "What is open?" }, 3).text
   ).not.toContain(visible.id);
+  expect(onScreen()).not.toContain(visible.id);
+  // The thread alone in front says nothing.
+  expect(screenLinesOf(t.agentService.db, { tab: "thread" }, readAll)).toEqual(
+    []
+  );
 });
 
 test("main session has no owner-only answer_request_for_owner tool; send guard blocks MCP and CLI; bare 'yes' / tap and ambiguous redraft refuse", async () => {
