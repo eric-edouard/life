@@ -201,6 +201,23 @@
       ]
     },
     {
+      "id": "capture.second-mac",
+      "parent": "capture",
+      "label": "Second Mac",
+      "kind": "feature",
+      "summary": "Collects screen words and photo details on another Mac, and sends them to the computer that runs Life. It is off by default.",
+      "details": "Screenshots and photos never leave the second Mac. The owner can pause or disconnect it on either computer.",
+      "paths": [
+        "apps/server/src/host/watcher/satellite-*.ts",
+        "apps/server/src/host/http/satellite-routes.ts",
+        "apps/server/src/host/connector/satellite-status.ts",
+        "apps/server/src/host/settings/satellite-disconnect.ts",
+        "apps/server/src/host/commands/satellite-command.ts",
+        "apps/server/src/sources/photos/photos-satellite.ts",
+        "apps/mac/Sources/LifeApp/SetupSteps/SatelliteHelperView.swift"
+      ]
+    },
+    {
       "id": "capture.archive",
       "parent": "capture",
       "label": "Message archive",
@@ -593,7 +610,9 @@
       "paths": [
         "apps/server/src/host/acts/change-todo-item.ts",
         "apps/server/src/host/watcher/todo-list-*.ts",
-        "apps/server/src/todo-list/**"
+        "apps/server/src/todo-list/**",
+        "apps/mac/Sources/LifeReminderKit/**",
+        "apps/mac/Sources/LifeEventKit/Reminders.swift"
       ]
     },
     {
@@ -689,7 +708,8 @@
       "summary": "Lets agents search memory, read chats, change to-do items and submit requests.",
       "paths": [
         "apps/server/src/agent-service/registered-agent-tools/**"
-      ]
+      ],
+      "details": "Life includes its own tools for projects, browsers and desktop apps, so that an agent needs no other installation."
     },
     {
       "id": "agents.plugins",
@@ -1108,7 +1128,7 @@
         "apps/server/src/host/windows/setup*.ts",
         "apps/server/src/host/connector/oauth.ts"
       ],
-      "details": "After pairing on iPhone or Android, a short interview fills in the owner’s people and goals."
+      "details": "One screen on the Mac lists the permissions that the chosen features need. After pairing on iPhone or Android, a short interview fills in the owner’s people and goals."
     },
     {
       "id": "system.settings",
@@ -1145,7 +1165,7 @@
       "label": "Backup, restore and move",
       "kind": "feature",
       "summary": "Makes encrypted daily backups once the owner chooses a folder, and moves Life to another Mac or Windows computer from a backup.",
-      "details": "Restoring a backup requires the command line. Move Life offers macOS and Windows setup screens with iCloud Keychain key sync.",
+      "details": "Setup on the new computer restores a move, with the key from iCloud Keychain on a Mac. The phone shows that Life is moving, then connects to the new computer. Restoring an older backup requires the command line.",
       "paths": [
         "apps/server/src/host/backups/**",
         "apps/voice-server/src/backup/**",
@@ -1153,7 +1173,11 @@
         "apps/ios/Kit/Sources/Export/**",
         "apps/server/src/host/commands/import-command.ts",
         "apps/server/src/host/commands/backup-command.ts",
-        "apps/server/src/host/commands/move-command.ts"
+        "apps/server/src/host/commands/move-command.ts",
+        "apps/ios/Life/Connection/HostMoveBanner.swift",
+        "apps/ios/Kit/Sources/LifeReadState/HostMoveState.swift",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/connection/HostMove*.kt",
+        "apps/mac/Sources/LifeApp/SetupSteps/MoveStep.swift"
       ]
     },
     {
@@ -1172,13 +1196,14 @@
       "id": "system.updates",
       "label": "Updates",
       "kind": "feature",
-      "summary": "Installs a new version after the owner accepts it. On Windows, an update that fails before data changes is undone.",
+      "summary": "Installs a new version after the owner accepts it, on the phone or computer, then reports what is new.",
       "parent": "system",
-      "details": "Both iPhone and Android show release notes, progress and approval controls for computer updates, and offer new phone app versions.",
+      "details": "An update that fails before data changes is undone, except one accepted at a Mac. The phone shows release notes and progress, can cancel a waiting update, and offers new phone app versions.",
       "paths": [
         "apps/server/src/host/updates/**",
         "apps/mac/Sources/{LifeRecovery,MacRecovery}/**",
-        "apps/android/app/src/main/kotlin/com/ericedouard/life/update/**"
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/update/**",
+        "apps/server/src/agent-service/main-session/host-updated-turn.ts"
       ]
     }
   ],

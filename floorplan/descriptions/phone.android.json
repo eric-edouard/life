@@ -607,6 +607,14 @@
     "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatInfo.kt": {
       "name": "Android chat info",
       "description": "Draws who a chat is with and what Life alone keeps about it."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connection/HostMoveBanner.kt": {
+      "name": "Moving banner on Android",
+      "description": "Replaces the message field while Life moves, with a button that connects the new computer."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connection/HostMoveState.kt": {
+      "name": "Moving state on Android",
+      "description": "Remembers that Life is moving to another computer until the phone has connected to the new one."
     }
   }
 }

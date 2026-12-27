@@ -7,6 +7,14 @@
     "apps/mac/Sources/LifeApp/SetupSteps/ComputerScreenStep.swift": {
       "name": "Computer reach setup page",
       "description": "Asks for the three Mac permissions that show the screen on the phone and support calls."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/PermissionsStep.swift": {
+      "name": "Mac permissions screen",
+      "description": "Shows on one screen each macOS permission that Life needs, its state and the button that asks for it."
+    },
+    "apps/mac/Sources/LifeApp/SetupSteps/SatelliteHelperView.swift": {
+      "name": "Second Mac window",
+      "description": "Pairs a second Mac, shows what it collects, and lets the owner pause or disconnect it."
     }
   }
 }

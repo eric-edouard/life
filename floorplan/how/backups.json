@@ -2,7 +2,7 @@
   "id": "backups",
   "label": "Encrypted backups and restore",
   "summary": "Encrypts a daily copy of Life on the computer, stores it in a folder the owner chose, and restores it elsewhere.",
-  "details": "The backup is optional and off until the owner chooses a folder during setup. The folder usually belongs to a cloud drive, such as iCloud Drive. Life encrypts everything before writing it there, so the cloud company stores files it cannot read.\n\nThe key is made on the computer and shown to the owner during setup. Life keeps a copy on that computer, and does not put it in the backup. If the computer is lost and the owner did not save the key, nobody can open the backup.\n\nThe memory and the voice recordings are saved by two separate runs into the same encrypted backup. Sign-in keys are left out, so a restored computer must sign in and pair again. Restoring is done with commands today: the desktop app has no Restore button.",
+  "details": "The backup is optional and off until the owner chooses a folder during setup. The folder usually belongs to a cloud drive, such as iCloud Drive. Life encrypts everything before writing it there, so the cloud company stores files it cannot read.\n\nThe key is made on the computer and shown to the owner during setup. Life keeps a copy on that computer, and does not put it in the backup. If the computer is lost and the owner did not save the key, nobody can open the backup.\n\nThe memory and the voice recordings are saved by two separate runs into the same encrypted backup. The daily backup leaves out sign-in keys, so a restored computer must sign in and pair again.\n\nThe same backup moves Life to another computer. “Move to another computer…” in the Life menu makes a last backup and stops Life there, and setup on the new computer restores it. The two computers never need to be on at the same time. Going back to an older daily backup still needs commands.",
   "product": [
     "system.backup"
   ],
@@ -54,7 +54,7 @@
       "label": "Items left out",
       "runs": "computer",
       "summary": "Leaves out sign-in keys, the backup key and anything that can be built again. Lists what is missing.",
-      "details": "The sign-ins of messaging networks, AI providers and paired devices are not saved. Neither are search indexes, caches, the embedded agent server's folder or the copies made before an update.\n\nIn project folders, files named “.env”, the Git history and downloaded packages are left out. A secret written in any other project file is included.\n\nA project file that cannot be read is left out and named in the manifest. It does not stop the rest.",
+      "details": "The sign-ins of messaging networks, AI providers and paired devices are not saved. Neither are search indexes, caches, the embedded agent server's folder or the copies made before an update.\n\nThe records of what Life already read are included, so that a restored computer does not read or report the same things again.\n\nIn project folders, files named “.env”, the Git history and downloaded packages are left out. A secret written in any other project file is included.\n\nA project file that cannot be read is left out and named in the manifest. It does not stop the rest.",
       "code": [
         "apps/server/src/host/backups/export.ts",
         "SECURITY.md"
@@ -145,28 +145,43 @@
       ]
     },
     {
+      "id": "park",
+      "label": "Old computer stopped for a move",
+      "runs": "computer",
+      "summary": "Stops Life's programs, makes a last backup of memory and recordings, and keeps this computer inactive.",
+      "details": "The paired phone is told first, and shows that Life is moving. If the backup fails, the programs start again and nothing has changed.\n\nA separate encrypted snapshot, made only for a move, holds the right to take over the web address for 14 days, the access of paired assistants and the OpenRouter key. The daily backup never contains these.\n\nThe owner can resume on the old computer until another one has taken over. This also cancels the transfer of the web address.",
+      "code": [
+        "apps/server/src/host/backups/move.ts",
+        "apps/server/src/host/backups/move-handoff.ts",
+        "apps/server/src/host/backups/move-lease.ts",
+        "apps/server/src/host/backups/move-phone-notify.ts"
+      ]
+    },
+    {
       "id": "restore",
       "label": "Restore on a new computer",
       "runs": "computer",
       "summary": "Opens a complete snapshot with the key, checks every file, and fills an empty installation.",
-      "details": "The restore uses commands: restic first extracts the snapshot, then Life imports it. Life refuses an installation that already contains data.\n\nIt compares every digest and count with the manifest, and converts old formats on a copy. Only then does it move everything into place. If one check fails, nothing is imported. The voice recordings are imported afterwards with their own command.",
+      "details": "Setup finds the backup folder and asks for the key. On a Mac, it can take the key from iCloud Keychain. It shows the progress, then a list of what came over and what the owner must connect again. If another computer is still active, it must be stopped first, unless the owner says it is gone.\n\nLife compares every digest and count with the manifest, and converts old formats on a copy. Only then does it move everything into place. If one check fails, the computer returns to its earlier state. The voice recordings are restored in the same run.\n\nAn installation that is in use is refused. A computer that was stopped for a move can take Life back.",
       "code": [
+        "apps/server/src/host/backups/move-restore.ts",
         "apps/server/src/host/backups/restore.ts",
         "apps/server/src/host/backups/import-data.ts",
-        "docs/use/backup.md",
+        "apps/mac/Sources/LifeApp/SetupSteps/MoveStep.swift",
         "docs/use/move.md"
       ],
       "see": "updates"
     },
     {
       "id": "signin",
-      "label": "Sign in and pair again",
+      "label": "Connect accounts again",
       "runs": "owner",
       "summary": "Connects the AI provider, the messaging networks, the iPhone and other apps to the restored computer.",
-      "details": "These sign-ins were not in the backup, so the new computer has none. The web address used by connected apps is also new, and the backup must be set up with its key again.\n\nOnly one computer should run Life at a time. The old one must be stopped before the new one starts.",
+      "details": "The sign-ins of the AI provider and the messaging networks were not in the backup. The phone scans a code on the new computer and keeps its old pairing until the new one works.\n\nAfter a move, the web address and the access of paired assistants come over. After a restore from a daily backup, they do not.\n\nOnly one computer should run Life at a time. The old one must be stopped before the new one starts.",
       "code": [
         "docs/use/move.md",
-        "apps/server/src/host/backups/restore.ts"
+        "apps/server/src/host/backups/move-handoff.ts",
+        "apps/ios/Life/Connection/HostMoveBanner.swift"
       ],
       "see": "assistant-access"
     }
@@ -241,6 +256,11 @@
       "from": "restore",
       "to": "signin",
       "label": "data is in place"
+    },
+    {
+      "from": "park",
+      "to": "encrypt",
+      "label": "last copy before the move"
     }
   ],
   "walk": [

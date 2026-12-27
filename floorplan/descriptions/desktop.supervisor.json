@@ -3,6 +3,14 @@
     "apps/mac/Sources/LifeAppCore/SetupComputerScreen.swift": {
       "name": "Computer reach setup state",
       "description": "Decides which screen, microphone and control permissions setup still has to ask for, one at a time."
+    },
+    "apps/mac/Sources/LifeAppCore/SetupPermissions.swift": {
+      "name": "Mac permission rules",
+      "description": "Decides the state of each macOS permission, and which one setup asks for next."
+    },
+    "apps/mac/Sources/LifeAppWire/EventKitAccessWire.swift": {
+      "name": "Permission status format",
+      "description": "Decodes the permission states reported by the calendar and reminders helper."
     }
   }
 }

@@ -484,6 +484,22 @@
       ]
     },
     {
+      "id": "host.sources.second-mac",
+      "parent": "host.sources",
+      "label": "Second Mac",
+      "kind": "feature",
+      "summary": "Collects screen words and photo details on another Mac, and sends them to the computer that runs Life. It is off by default.",
+      "details": "Screenshots and photos never leave the second Mac. The owner can pause or disconnect it on either computer.",
+      "paths": [
+        "apps/server/src/host/watcher/satellite-*.ts",
+        "apps/server/src/host/http/satellite-routes.ts",
+        "apps/server/src/host/connector/satellite-status.ts",
+        "apps/server/src/host/settings/satellite-disconnect.ts",
+        "apps/server/src/host/commands/satellite-command.ts",
+        "apps/server/src/sources/photos/photos-satellite.ts"
+      ]
+    },
+    {
       "id": "host.sources.context",
       "parent": "host.sources",
       "label": "Calendars and contacts",
@@ -834,7 +850,7 @@
         "apps/server/src/agent-service/runtimes/**",
         "apps/server/src/agent-service/contracts/contract.ts"
       ],
-      "details": "T3 also holds the AI accounts and their sign-in. Life ships a fixed version of T3 with its own patches."
+      "details": "T3 also holds the AI accounts and their sign-in. Life ships a fixed version of T3 with its own patches. Agents also get Life’s own copies of tools for projects, browsers and desktop apps."
     },
     {
       "id": "host.agents.limits",
@@ -1059,11 +1075,12 @@
       "parent": "host.operations",
       "label": "Backup and restore",
       "kind": "infra",
-      "summary": "Makes encrypted snapshots, and restores one on a new installation.",
+      "summary": "Makes encrypted snapshots, restores one on a new installation, and moves Life to another computer.",
       "paths": [
         "apps/server/src/host/backups/**",
         "apps/server/src/host/commands/import-command.ts",
-        "apps/server/src/host/commands/backup-command.ts"
+        "apps/server/src/host/commands/backup-command.ts",
+        "apps/server/src/host/commands/move-command.ts"
       ]
     },
     {
@@ -1297,9 +1314,9 @@
       "parent": "desktop",
       "label": "Mac system helpers",
       "kind": "service",
-      "summary": "Give the host access to the screen, call sound, calendar and lock screen.",
+      "summary": "Give the host access to the screen, call sound, calendar, reminders and lock screen.",
       "paths": [
-        "apps/mac/Sources/{LifeListen,ListenRules,LifeEventKit,LifeScreen,ScreenRules}/**"
+        "apps/mac/Sources/{LifeListen,ListenRules,LifeEventKit,LifeReminderKit,LifeScreen,ScreenRules}/**"
       ]
     },
     {
@@ -1307,7 +1324,7 @@
       "parent": "desktop",
       "label": "Update recovery",
       "kind": "infra",
-      "summary": "Restores the previous version when an update fails to start. It is active on Windows only; on the Mac it is built but turned off.",
+      "summary": "Restores the previous Mac app when an update accepted on the phone fails to start, unless stored data has already changed.",
       "paths": [
         "apps/mac/Sources/{LifeRecovery,MacRecovery}/**"
       ]
@@ -2538,6 +2555,12 @@
       "to": "development.generators",
       "kind": "call",
       "label": "generated files to compare"
+    },
+    {
+      "from": "host.commitments.todos",
+      "to": "desktop.helpers",
+      "kind": "call",
+      "label": "changes in Reminders"
     }
   ],
   "flows": [

@@ -19,6 +19,10 @@
     "scripts/gates/ts-static.ts": {
       "name": "TypeScript static checks",
       "description": "Runs lint and dead code tools over the repository and blocks counts that change from the recorded ones."
+    },
+    "scripts/gates/mask-credentials.ts": {
+      "name": "Credential masker",
+      "description": "Replaces text that looks like a credential in the output of a script."
     }
   }
 }

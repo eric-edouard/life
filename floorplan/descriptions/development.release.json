@@ -11,6 +11,10 @@
     "scripts/packaging/upgrade-published-mac.ts": {
       "name": "Published version upgrade check",
       "description": "Updates each published Mac app to a new build and checks that data and pairing survive."
+    },
+    "scripts/packaging/bundle-release-notes.ts": {
+      "name": "Release notes packaging",
+      "description": "Copies the approved release notes into the Mac and Windows apps."
     }
   }
 }

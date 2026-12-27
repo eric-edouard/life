@@ -111,6 +111,10 @@
     "apps/ios/Shared/WidgetIntents.swift": {
       "name": "Recording control action",
       "description": "Performs the control widget's pause or resume recording."
+    },
+    "apps/ios/Life/DesignSystem/OpeningRoom.swift": {
+      "name": "Opening space animation",
+      "description": "Opens and closes space for a view at one edge without moving the content inside it."
     }
   }
 }

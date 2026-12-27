@@ -92,10 +92,6 @@
       "name": "Setup progress lines",
       "description": "Shows each line of a running setup sequence with cancel, browser links and the failure fix."
     },
-    "apps/mac/Sources/LifeApp/SetupSteps/FullDiskAccessStep.swift": {
-      "name": "Full Disk Access step",
-      "description": "Shows how to grant Full Disk Access before services and sign-ins start."
-    },
     "apps/mac/Sources/LifeApp/SetupSteps/KeyBlock.swift": {
       "name": "Recovery key display",
       "description": "Shows the backup recovery key in spaced monospaced type."

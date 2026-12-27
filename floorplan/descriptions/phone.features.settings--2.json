@@ -168,10 +168,6 @@
       "name": "Unlock setup sheet",
       "description": "Sets up unlocking the computer from the phone and waits for the computer to accept."
     },
-    "apps/ios/Life/Settings/Areas/UpdatesSheet.swift": {
-      "name": "Updates sheet",
-      "description": "Shows each device's version, the one update action and the two update switches."
-    },
     "apps/ios/Life/Settings/Areas/UsageAndDiagnosticsPage.swift": {
       "name": "Usage and diagnostics page",
       "description": "Sets the three switches for what Life's developer receives, showing an example of each."

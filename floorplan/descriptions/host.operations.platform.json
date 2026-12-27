@@ -119,6 +119,10 @@
     "apps/server/src/host/platform/microphone-windows.ts": {
       "name": "Windows microphone permission",
       "description": "Reads Windows' microphone privacy switches and opens their settings page without changing them."
+    },
+    "apps/server/src/host/platform/project-tools.ts": {
+      "name": "Agent tool check",
+      "description": "Checks that the tools included for agents are installed and start."
     }
   }
 }

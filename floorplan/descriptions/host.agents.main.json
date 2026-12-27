@@ -115,6 +115,10 @@
     "apps/server/src/host/watcher/marked-wake-ends.ts": {
       "name": "Unheard wake endings",
       "description": "Records a reason for a wake that the phone acknowledged but that produced no request, so the owner still gets a reply."
+    },
+    "apps/server/src/agent-service/main-session/host-updated-turn.ts": {
+      "name": "Message after an update",
+      "description": "Runs one read-only agent turn after a finished update, and writes what is new in the conversation."
     }
   }
 }
