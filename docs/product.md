@@ -567,6 +567,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   on) to draft a reply as a card shown on Home and in the chat; off, no drafts are made automatically. The agent can
   leave a conversation alone, use the current thread or check related conversations, memory and matters. Edit changes
   the shared draft, Later defers it, and only Send approves the displayed words for the named chat.
+  When the reply needs something only he can say (coming or not, how it went), the card shows no draft: it asks that, with
+  the two or three likeliest answers to tap, or his own words, and the draft follows from what he picked.
 - The chat list, conversation and chat info offer Reconnect for each signed-out network the phone can sign in to.
   The notices stay above scrolling messages, including for a merged chat’s other networks and WhatsApp’s linked account.
   Reconnect opens that network directly. Done returns to the chat or list. If a sign-in is waiting for a PIN, **Show PIN** opens its existing card from Chats or Settings.

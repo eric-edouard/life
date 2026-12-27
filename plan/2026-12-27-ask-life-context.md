@@ -3,7 +3,7 @@
 Created: 2026-12-27
 Updated: 2026-12-27
 Branch: t3/da97933b (server), t3/ask-situation (situation), t3/ask-screen (screen)
-PRs: #6163 (server), #6164 (situation), #6166 (screen), then the page names on t3/ask-screen-names
+PRs: #6163 (server), #6164 (situation), #6166 (screen), #6173 (page names), #6174 (an answered card on iPhone)
 
 ## Goal
 
@@ -66,6 +66,16 @@ and the running matters 11 times.
      retry changes nothing. When only the wake survives a relaunch, no screen, never the page in front by then. App not
      active, locked, or a page with no ref: no screen, as today.
    Android gains `visible`.
+
+## Accepted by the owner (27 Dec 2026)
+
+Where the result differs from the approved text, left as it is:
+
+- Work estimates come with the handoff's result (`usually_takes`), not in the standing instructions.
+- Inside a chat page Life knows which chat, not which messages are in view.
+- Words added while an answer runs carry the page's ref without its name, and reminders, questions and suggestions whole.
+- After a compaction, running matters that take over 1 s to read wait for the next ask.
+- A closed matter comes as a ref without a name.
 
 ## Not doing
 

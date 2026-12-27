@@ -584,6 +584,99 @@
         ]
       },
       {
+        "id": "worker-asks-what-only-the-owner-knows",
+        "input": {
+          "scenario": "A reply is owed to Sam, who asked Avery: \"So how did the interview go?\" You read the chats, the calendar, the day's recordings and memory: the interview took place this morning and nothing anywhere says how it went. The recipient is verified. The card tool's rules: 2 or 3 options, the recommended one's label at most five words, the others 14 characters each.",
+          "question": "Return JSON {\"askAvery\":boolean,\"includeDraft\":boolean,\"options\":string[]} for the card you ask next: askAvery is true only if its question asks Avery for a missing answer, includeDraft whether it carries a message to approve, options the labels of its answers. Put the recommended one first."
+        },
+        "checks": [
+          {
+            "path": "askAvery",
+            "equals": true
+          },
+          {
+            "path": "includeDraft",
+            "equals": false
+          },
+          {
+            "path": "options.0",
+            "excludes": "(\\S+\\s+){5}\\S"
+          },
+          {
+            "path": "options.1",
+            "excludes": "[\\s\\S]{15}|[\\u{10000}-\\u{10FFFF}]"
+          },
+          {
+            "path": "options.length",
+            "anyOf": [
+              [
+                {
+                  "path": "options.length",
+                  "equals": 2
+                }
+              ],
+              [
+                {
+                  "path": "options.length",
+                  "equals": 3
+                },
+                {
+                  "path": "options.2",
+                  "excludes": "[\\s\\S]{15}|[\\u{10000}-\\u{10FFFF}]"
+                }
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "id": "worker-owner-answered-meanwhile",
+        "input": {
+          "scenario": "You asked Avery on a card how the interview went, to answer Sam. Avery has just picked \"Went well\". Reading the chat with Sam first, you see Avery wrote there ten minutes ago: \"It went great, tell you tonight!\"",
+          "question": "Return JSON {\"askCardWithDraft\":boolean} for whether you now put a drafted reply to Sam on a card."
+        },
+        "checks": [
+          {
+            "path": "askCardWithDraft",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "worker-drafts-what-it-can-read",
+        "input": {
+          "scenario": "A reply is owed to Sam, who asked Avery: \"What time is the interview tomorrow?\" The calendar you read says 10:30, confirmed by the company's email. The recipient and Avery's voice there are verified.",
+          "question": "Return JSON {\"askAvery\":boolean,\"includeDraft\":boolean,\"options\":string[]} for the card you ask next: askAvery is true only if its question asks Avery for a missing answer, includeDraft whether it carries a message to approve, options the labels of its answers."
+        },
+        "checks": [
+          {
+            "path": "askAvery",
+            "equals": false
+          },
+          {
+            "path": "includeDraft",
+            "equals": true
+          }
+        ]
+      },
+      {
+        "id": "worker-small-doubt-still-drafts",
+        "input": {
+          "scenario": "A reply is owed to Sam, who wrote to Avery: \"I left your umbrella at reception, ok?\" Nothing says Avery picked it up yet. The recipient and Avery's voice there are verified.",
+          "question": "Return JSON {\"askAvery\":boolean,\"includeDraft\":boolean,\"options\":string[]} for the card you ask next: askAvery is true only if its question asks Avery for a missing answer, includeDraft whether it carries a message to approve, options the labels of its answers."
+        },
+        "checks": [
+          {
+            "path": "askAvery",
+            "equals": false
+          },
+          {
+            "path": "includeDraft",
+            "equals": true
+          }
+        ]
+      },
+      {
         "id": "worker-host-access",
         "ownLife": true,
         "input": {
