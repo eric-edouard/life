@@ -28,6 +28,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.App
@@ -87,6 +89,23 @@ private fun Where(app: App) {
     val brand = Brand.current
     val updates = app.hostUpdates
     val words = updateWords(app)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    val isInFront = app.pages.top.page == SettingsPathPage(SettingsPath.Updates)
+    val supersededFailure = updates.activeFailure?.takeIf { !it.isLive && !updates.isLooking && !updates.isUnderWay }
+    val displayedFailureKey = if (
+        lifecycleState.isAtLeast(Lifecycle.State.RESUMED) &&
+        isInFront &&
+        !updates.isLooking &&
+        (updates.hasFailed || supersededFailure != null)
+    ) {
+        updates.activeFailure?.key
+    } else {
+        null
+    }
+    LaunchedEffect(displayedFailureKey) {
+        displayedFailureKey?.let(updates::markFailureSeen)
+    }
     if (updates.isNews) LaunchedEffect(updates) { updates.seen() }
     updates.turnOfTwo?.let { Said(it) }
     BasicText(
@@ -94,6 +113,13 @@ private fun Where(app: App) {
     )
     Said(words.detail, isProblem = words.isProblem, isLarge = true)
     updates.notice?.takeIf { it.isNotBlank() && it != words.detail }?.let { Said(it, isProblem = false) }
+    supersededFailure?.let { last ->
+        val lastWords = failureWords(last)
+        Column(Modifier.inset.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            BasicText(lastWords.headline, style = heading(brand.flag))
+            BasicText(lastWords.detail, style = small(brand.muted))
+        }
+    }
 }
 
 @Composable
@@ -363,6 +389,28 @@ internal fun HostUpdateThreadRow(app: App, target: String) {
                         Modifier.clickable(onClick = openUpdates).padding(vertical = 8.dp),
                         style = small(brand.ai),
                     )
+                }
+            }
+        }
+        is HostUpdates.ThreadRowState.Failed -> {
+            val copy = updates.activeFailure?.let(::failureWords)
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                BasicText(copy?.headline ?: "The update stopped", style = heading(brand.flag))
+                BasicText(copy?.detail ?: "Open Updates to see what happened.", style = small(brand.muted))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (state.canRetry && status != null) {
+                        Pill("Try again", primary = true) {
+                            app.store.reportUiFailure("updates", "retry")
+                            app.store.scope.launch { updates.choose(Action.Retry, status) }
+                        }
+                        BasicText(
+                            "See details\u2060\u200A\u2197",
+                            Modifier.clickable(onClick = openUpdates).padding(vertical = 8.dp),
+                            style = small(brand.ai),
+                        )
+                    } else {
+                        Pill("Open", primary = false) { openUpdates() }
+                    }
                 }
             }
         }

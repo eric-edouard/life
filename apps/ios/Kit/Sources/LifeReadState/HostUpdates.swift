@@ -24,6 +24,116 @@ public final class HostUpdates {
         case unconfirmed
     }
 
+    public struct FailureCopy: Sendable, Equatable {
+        public let headline: String
+        public let detail: String
+        public let isProblem: Bool
+        public let isDataSafe: Bool
+    }
+
+    public struct ActiveFailure: Sendable, Equatable {
+        public let key: String
+        public let phase: HostUpdate.Phase
+        public let platform: HostUpdate.Platform
+        public let current: String
+        public let target: String?
+        public let reason: String?
+        public let requiredBytes: Int64?
+        public let dataState: String?
+        public let isLive: Bool
+
+        public var copy: FailureCopy {
+            Self.failureCopy(
+                phase: phase, platform: platform, current: current, reason: reason,
+                requiredBytes: requiredBytes, dataState: dataState)
+        }
+
+        public static func failureCopy(
+            phase: HostUpdate.Phase,
+            platform: HostUpdate.Platform,
+            current: String,
+            reason: String?,
+            requiredBytes: Int64?,
+            dataState: String?
+        ) -> FailureCopy {
+            let safe = ["restored", "untouched", "verified"].contains(dataState)
+            let isDataSafe = safe || dataState == "backupVerified"
+            let untouched = dataState == "untouched"
+            let isDiskSpace = reason == "disk_space" || reason == "diskSpace"
+
+            if !safe && !isDiskSpace && reason != "download" && reason != "permission" {
+                return FailureCopy(
+                    headline: "Open Life on your computer",
+                    detail: "The update stopped partway. Life needs you there to finish it.",
+                    isProblem: !isDataSafe,
+                    isDataSafe: isDataSafe)
+            }
+
+            let headline: String
+            switch phase {
+            case .rolledBack:
+                headline = "The update didn’t work"
+            case .manual:
+                headline = "Open Life on your computer"
+            case .failed:
+                if isDiskSpace {
+                    if let bytes = requiredBytes {
+                        let gb = max(1, Int(ceil(Double(bytes) / 1_000_000_000.0)))
+                        headline = "Your computer needs \(gb) GB more space"
+                    } else {
+                        headline = "Not enough space on your computer"
+                    }
+                } else if reason == "download" {
+                    headline = "The download stopped"
+                } else if reason == "permission" {
+                    headline = "Open Life on your computer"
+                } else if reason == "restartTimeout" {
+                    headline = "The update didn’t restart in time"
+                } else {
+                    headline = "The update stopped"
+                }
+            default:
+                headline = "The update stopped"
+            }
+
+            let detail: String
+            if isDiskSpace {
+                detail =
+                    untouched
+                    ? "Free some there, then try again. Nothing changed."
+                    : "Free some there, then open Life on your computer."
+            } else if reason == "download" {
+                detail =
+                    untouched
+                    ? "Your computer lost its connection. Nothing changed, and it still has Life \(current)."
+                    : "Your computer lost its connection. Open Life on your computer to check what happened."
+            } else if reason == "permission" {
+                detail =
+                    platform == .windows
+                    ? "Open Life from the Windows system tray and approve the update."
+                    : "Open Life from the menu bar on your computer and approve the update."
+            } else if phase == .rolledBack && safe {
+                detail = "Life put version \(current) back. Your data is safe."
+            } else if reason == "restartTimeout" {
+                detail =
+                    untouched
+                    ? "Nothing changed, and your computer still has Life \(current)."
+                    : "Open Life on your computer to finish updating."
+            } else if reason == "busy_timeout" {
+                detail =
+                    untouched
+                    ? "Your computer stayed busy too long. Nothing changed, and it still has Life \(current)."
+                    : "Your computer stayed busy too long. Open Life on your computer."
+            } else if safe {
+                detail = "It stopped before changing anything. Your computer still has Life \(current)."
+            } else {
+                detail = "The update stopped partway. Life needs you there to finish it."
+            }
+
+            return FailureCopy(headline: headline, detail: detail, isProblem: !isDataSafe, isDataSafe: isDataSafe)
+        }
+    }
+
     private struct Attempt: Codable {
         let origin: URL
         let client: String?
@@ -32,9 +142,22 @@ public final class HostUpdates {
         let began: Date
         var attemptId: String?
         var recoveryOfferId: String?
+        var answeredFailureId: String?
         var lastStage: String?
         var lastProgress: HostUpdate.Progress?
         var coordinatedTwoDevice: Bool?
+    }
+
+    private struct PersistedSilence: Codable {
+        let origin: URL
+        let client: String?
+        let since: Date
+    }
+
+    private struct PersistedAcknowledgement: Codable {
+        let origin: URL
+        let client: String?
+        let failureKey: String
     }
 
     private struct PhoneHandoff: Codable {
@@ -55,6 +178,8 @@ public final class HostUpdates {
     private let key = "life.hostUpdateAttempt"
     private let handoffKey = "life.hostUpdatePhoneHandoff"
     private let platformKey = "life.hostPlatform"
+    private let lostSinceKey = "life.hostUpdateLostSince"
+    private let acknowledgedFailureDefaultsKey = "life.hostUpdateAcknowledgedFailure"
     private var pairing: PairedLife?
     /// The paired computer's, as it last said; nil until it did once.
     public private(set) var platform: HostUpdate.Platform?
@@ -69,6 +194,7 @@ public final class HostUpdates {
     /// For how long the computer has not answered (seconds), updated on each silent refresh tick; nil while it answers.
     public private(set) var silentFor: TimeInterval?
     private var lostSince: Date?
+    private var acknowledgedFailureKey: String?
     private var later: (offer: String, until: Date)?
     public private(set) var lastContactAt: Date?
     public private(set) var phone: PhoneVersionFit?
@@ -79,6 +205,8 @@ public final class HostUpdates {
     public private(set) var lastCheckConfirmed = false
     public private(set) var manualCheckState: ManualCheckState = .idle
     public private(set) var revision = 0
+    private var readSeq = 0
+    private var appliedSeq = 0
     /// Notified whenever the paired computer responds to `GET /host-update` with its `Life-Host-Moving` header
     /// (non-nil while parked, nil when verified active). Never called on network outages.
     @ObservationIgnored public var onHostMovingStatus: (@MainActor (PairedLife, String?) -> Void)?
@@ -90,6 +218,8 @@ public final class HostUpdates {
 
     public func reset() {
         revision += 1
+        readSeq += 1
+        appliedSeq = readSeq
         showSuccess = false
         completedWasCoordinated = false
         completedCapsuleVersion = nil
@@ -98,7 +228,7 @@ public final class HostUpdates {
         phone = nil
         status = nil
         notice = nil
-        lostSince = nil
+        clearLostSince()
         silentFor = nil
         lastContactAt = nil
         later = nil
@@ -107,9 +237,39 @@ public final class HostUpdates {
         lastCheckConfirmed = false
         manualCheckState = .idle
         platform = nil
+        acknowledgedFailureKey = nil
         defaults.removeObject(forKey: platformKey)
+        defaults.removeObject(forKey: acknowledgedFailureDefaultsKey)
         clearAttempt()
         clearHandoff()
+    }
+
+    private func persistLostSince(_ since: Date) {
+        lostSince = since
+        guard let pairing else { return }
+        do {
+            let value = PersistedSilence(origin: pairing.origin, client: pairing.clientID, since: since)
+            defaults.set(try JSONEncoder().encode(value), forKey: lostSinceKey)
+        } catch {
+            defaults.removeObject(forKey: lostSinceKey)
+        }
+    }
+
+    private func clearLostSince() {
+        lostSince = nil
+        defaults.removeObject(forKey: lostSinceKey)
+    }
+
+    private func persistAcknowledgedFailure(_ failureKey: String) {
+        acknowledgedFailureKey = failureKey
+        guard let pairing else { return }
+        do {
+            let value = PersistedAcknowledgement(
+                origin: pairing.origin, client: pairing.clientID, failureKey: failureKey)
+            defaults.set(try JSONEncoder().encode(value), forKey: acknowledgedFailureDefaultsKey)
+        } catch {
+            defaults.removeObject(forKey: acknowledgedFailureDefaultsKey)
+        }
     }
 
     private func keepPlatform(_ fresh: HostUpdate.Platform, of life: PairedLife) {
@@ -224,11 +384,19 @@ public final class HostUpdates {
         case settled
         case running
         case ready(canStart: Bool)
+        case failed(canRetry: Bool)
     }
 
     public func threadRowState(for target: String) -> ThreadRowState {
-        if status?.current == target { return .settled }
+        if needsRecoveryAttention, status?.target == target {
+            return .failed(canRetry: canRecover && status?.supports("retry") == true)
+        }
         if isInProgress, expected == target || status?.target == target { return .running }
+        if status?.current == target, !isInProgress, !needsRecoveryAttention,
+            let phase = status?.phase, ![.checking, .manual, .failed, .rolledBack].contains(phase)
+        {
+            return .settled
+        }
         if hasLoaded, status != nil || lostSince == nil {
             guard status?.target == target, !isPuttingOff, status?.deferred != true,
                 status?.phase == .available || status?.phase == .desktop
@@ -236,6 +404,43 @@ public final class HostUpdates {
             return .ready(canStart: canChoose)
         }
         return .ready(canStart: canChoose && status?.target == target)
+    }
+
+    /// The failure to surface to the user: prefers live failed `status`, else non-nil `status.lastFailure` when not updating.
+    public var activeFailure: ActiveFailure? {
+        if needsRecoveryAttention, let status, let key = status.failureIdentityKey {
+            return ActiveFailure(
+                key: key, phase: status.phase, platform: status.platform, current: status.current,
+                target: status.target, reason: status.reason, requiredBytes: status.requiredBytes,
+                dataState: status.dataState, isLive: true)
+        }
+        if !isInProgress, !isPuttingOff, let status, let last = status.lastFailure, let key = last.failureIdentityKey {
+            return ActiveFailure(
+                key: key, phase: last.phase, platform: status.platform, current: status.current,
+                target: last.target, reason: last.reason, requiredBytes: nil,
+                dataState: last.dataState, isLive: false)
+        }
+        return nil
+    }
+
+    /// Stable identity key of the currently active failure if the user has not acknowledged it yet.
+    public var unseenFailureKey: String? {
+        guard let failure = activeFailure, failure.key != acknowledgedFailureKey else { return nil }
+        return failure.key
+    }
+
+    /// Calm headline for the currently unseen failure, shared with `UpdatesPage` and `HostUpdateThreadRow`.
+    public var unseenFailureTitle: String? {
+        guard let failure = activeFailure, failure.key != acknowledgedFailureKey else { return nil }
+        return failure.copy.headline
+    }
+
+    /// Marks ONLY the exact `key` as seen (never acknowledging a newer failure that replaced it).
+    public func markFailureSeen(_ key: String) {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let current = activeFailure?.key, current != trimmed { return }
+        persistAcknowledgedFailure(trimmed)
     }
 
     /// Clears the one-shot "Life is updated" capsule flag once shown.
@@ -316,7 +521,7 @@ public final class HostUpdates {
     }
 
     public var needsRecoveryAttention: Bool {
-        guard let status else { return false }
+        guard !isInProgress, !isPuttingOff, let status else { return false }
         return [.rolledBack, .failed, .manual].contains(status.phase)
     }
 
@@ -421,6 +626,33 @@ public final class HostUpdates {
                 clearHandoff()
             }
         }
+        if let data = defaults.data(forKey: lostSinceKey) {
+            do {
+                let saved: PersistedSilence = try JSONDecoder().decode(PersistedSilence.self, from: data)
+                if saved.origin == life.origin, saved.client == life.clientID {
+                    lostSince = saved.since
+                }
+            } catch {
+                clearLostSince()
+            }
+        }
+        if let data = defaults.data(forKey: acknowledgedFailureDefaultsKey) {
+            do {
+                let saved: PersistedAcknowledgement = try JSONDecoder().decode(
+                    PersistedAcknowledgement.self, from: data)
+                if saved.origin == life.origin, saved.client == life.clientID {
+                    acknowledgedFailureKey = saved.failureKey
+                }
+            } catch {
+                acknowledgedFailureKey = nil
+                defaults.removeObject(forKey: acknowledgedFailureDefaultsKey)
+            }
+        }
+    }
+
+    private func isAttemptExpired(_ attempt: Attempt, at now: Date) -> Bool {
+        let elapsed = now.timeIntervalSince(attempt.began)
+        return elapsed < 0 || elapsed >= 600
     }
 
     @discardableResult
@@ -432,8 +664,11 @@ public final class HostUpdates {
             loadPersisted(for: life)
         }
         let began = revision
+        readSeq += 1
+        let seq = readSeq
         let reply = await send(nil, to: life.target, via: exchange)
-        guard !Task.isCancelled, began == revision, pairing == life else { return 60 }
+        guard !Task.isCancelled, began == revision, pairing == life, seq > appliedSeq else { return 60 }
+        appliedSeq = seq
         switch reply {
         case .status(_, let check, let hostMovingSince), .inactive(let check, let hostMovingSince):
             phone = check
@@ -444,7 +679,7 @@ public final class HostUpdates {
         case .status(let fresh, _, _):
             hasLoaded = true
             lastContactAt = now
-            lostSince = nil
+            clearLostSince()
             silentFor = nil
             notice = nil
             showSuccess = fresh.phase == .updated && attempt?.version == fresh.current
@@ -458,9 +693,8 @@ public final class HostUpdates {
             let priorOffer = status?.offer
             status = fresh
             keepPlatform(fresh.platform, of: life)
-            if fresh.phase == .updated || fresh.deferred == true
-                || [.downloading, .waiting, .installing, .checking].contains(fresh.phase)
-            {
+            let freshIsRunning = [.downloading, .waiting, .installing, .checking].contains(fresh.phase)
+            if fresh.phase == .updated || fresh.deferred == true || freshIsRunning {
                 onOfferCleared?()
             }
             if manualCheckState == .unconfirmed,
@@ -476,52 +710,76 @@ public final class HostUpdates {
                 }
                 self.later = nil
             }
-            // A lost receipt must not permanently hide a later, fresh offer. A new explicit tap is required.
-            if let attempt, fresh.offer != nil, now.timeIntervalSince(attempt.began) >= 600 {
-                clearAttempt()
-            }
             if var currentAttempt = attempt {
                 let matches =
                     fresh.target == currentAttempt.version
                     || (fresh.attemptId != nil && fresh.attemptId == currentAttempt.attemptId)
-                // The Windows updater takes his Try again on its next heartbeat and keeps publishing the same failure until then.
-                let isAnsweredRecovery =
-                    currentAttempt.recoveryOfferId != nil && fresh.recoveryOffer == currentAttempt.recoveryOfferId
-                if matches {
-                    if fresh.attemptId != nil { currentAttempt.attemptId = fresh.attemptId }
-                    currentAttempt.lastStage = fresh.phase == .checking ? fresh.stage : nil
-                    currentAttempt.lastProgress = fresh.progress
-                    persistAttempt(currentAttempt)
+                // Retry confirmation uses exact attemptId when both sides know it, falling back to
+                // recoveryOfferId only for legacy hosts without attemptId.
+                let freshAttemptId = fresh.attemptId?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let isAnsweredRecovery: Bool
+                if let answered = currentAttempt.answeredFailureId, let freshAttemptId, !freshAttemptId.isEmpty {
+                    isAnsweredRecovery = (freshAttemptId == answered)
+                } else {
+                    isAnsweredRecovery =
+                        currentAttempt.recoveryOfferId != nil && fresh.recoveryOffer == currentAttempt.recoveryOfferId
                 }
-                switch fresh.phase {
-                case .updated where fresh.current == currentAttempt.version && (fresh.target == nil || matches):
+                let hasEnded: Bool =
+                    !isAnsweredRecovery
+                    && {
+                        switch fresh.phase {
+                        case .updated:
+                            return fresh.current == currentAttempt.version && (fresh.target == nil || matches)
+                        case .rolledBack:
+                            return matches && fresh.current == currentAttempt.current
+                        case .failed, .manual:
+                            return matches
+                        default:
+                            return false
+                        }
+                    }()
+                if hasEnded || (!freshIsRunning && isAttemptExpired(currentAttempt, at: now)) {
                     clearAttempt()
-                case .rolledBack where !isAnsweredRecovery && matches && fresh.current == currentAttempt.current,
-                    .failed where !isAnsweredRecovery && matches,
-                    .manual where !isAnsweredRecovery && matches:
-                    clearAttempt()
-                case .rolledBack where isAnsweredRecovery && now.timeIntervalSince(currentAttempt.began) < 30,
-                    .failed where isAnsweredRecovery && now.timeIntervalSince(currentAttempt.began) < 30,
-                    .manual where isAnsweredRecovery && now.timeIntervalSince(currentAttempt.began) < 30,
-                    .available where matches && now.timeIntervalSince(currentAttempt.began) < 30:
-                    notice = "Waiting for confirmation…"
-                case .downloading, .waiting, .installing, .checking:
-                    if !matches { notice = unconfirmed }
-                default:
-                    notice = unconfirmed
+                } else {
+                    if matches {
+                        if !isAnsweredRecovery, let freshAttemptId = fresh.attemptId {
+                            currentAttempt.attemptId = freshAttemptId
+                        }
+                        currentAttempt.lastStage = fresh.phase == .checking ? fresh.stage : nil
+                        currentAttempt.lastProgress = fresh.progress
+                        persistAttempt(currentAttempt)
+                    }
+                    if matches && freshIsRunning {
+                        notice = nil
+                    } else if matches && (isAnsweredRecovery || fresh.phase == .available)
+                        && now.timeIntervalSince(currentAttempt.began) < 30
+                    {
+                        notice = "Waiting for confirmation…"
+                    } else {
+                        notice = unconfirmed
+                    }
                 }
             }
-        case .unavailable where attempt == nil, .inactive where attempt == nil:
+            if unseenFailureKey != nil {
+                completedCapsuleVersion = nil
+            }
+        case .unavailable where attempt.map { isAttemptExpired($0, at: now) } ?? true,
+            .inactive where attempt.map { isAttemptExpired($0, at: now) } ?? true:
             hasLoaded = true
             lastContactAt = now
+            clearAttempt()
             status = nil
-            lostSince = nil
+            clearLostSince()
             silentFor = nil
             notice = nil
             if case .unavailable = reply { notice = "Check for updates in Life on your computer." }
         default:
             hasLoaded = true
-            if lostSince == nil { lostSince = now }
+            if let existing = lostSince {
+                if now < existing { persistLostSince(now) }
+            } else {
+                persistLostSince(now)
+            }
             let elapsed = max(0, now.timeIntervalSince(lostSince ?? now))
             silentFor = elapsed
             if elapsed < 15 {
@@ -623,11 +881,18 @@ public final class HostUpdates {
         }
         sending = true
         revision += 1
+        readSeq += 1
+        appliedSeq = readSeq
         let began = revision
         if (action == .update || action == .retry), let version = shown.target {
+            let trimmedAttemptId = shown.attemptId?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let answeredAttemptId =
+                (action == .retry && trimmedAttemptId?.isEmpty == false) ? trimmedAttemptId : nil
             let pending = Attempt(
                 origin: life.origin, client: life.clientID, version: version, current: shown.current, began: Date(),
-                attemptId: shown.attemptId, recoveryOfferId: action == .retry ? shown.recoveryOffer : nil,
+                attemptId: action == .retry ? nil : shown.attemptId,
+                recoveryOfferId: action == .retry ? shown.recoveryOffer : nil,
+                answeredFailureId: answeredAttemptId,
                 coordinatedTwoDevice: isTwoDevice)
             persistAttempt(pending)
         }
@@ -635,6 +900,8 @@ public final class HostUpdates {
         guard revision == began, pairing == life else { return }
         sending = false
         revision += 1
+        readSeq += 1
+        appliedSeq = readSeq
         switch reply {
         case .received:
             if action == .cancel {
@@ -653,7 +920,7 @@ public final class HostUpdates {
             status = nil
             notice = "This update is no longer available. Checking again…"
         default:
-            lostSince = Date()
+            persistLostSince(Date())
             silentFor = 0
             notice = "Waiting for Life to reconnect…"
         }

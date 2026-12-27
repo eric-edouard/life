@@ -14,8 +14,10 @@ import SwiftUI
 /// `ToastHost` draws it. A sheet covers it, so a sheet keeps its own inline mark (`MessagingOutOfReach`).
 private struct ConnectionToast: ViewModifier {
     private struct Posted: Equatable {
+        let subject: Toast.Subject
         let toast: Toast
         let stay: Toasts.Stack.Stay
+        let failureKey: String?
     }
 
     @Environment(LifeReachability.self) private var reachability
@@ -40,6 +42,7 @@ private struct ConnectionToast: ViewModifier {
             .onChange(of: cards.pairing) { _, pairing in
                 outOfReachPairing = reachability.isOutOfReach ? pairing : nil
                 toasts.withdraw(.connection)
+                toasts.withdraw(.updateFailure)
                 say(posted)
             }
             .onChange(of: posted, initial: true) { _, posted in say(posted) }
@@ -50,14 +53,20 @@ private struct ConnectionToast: ViewModifier {
                 cards.caughtUp = nil
                 hostUpdates?.consumeCompletedCapsule()
             }
-            .onDisappear { toasts.withdraw(.connection) }
+            .onDisappear {
+                toasts.withdraw(.connection)
+                toasts.withdraw(.updateFailure)
+            }
     }
 
     private func say(_ posted: Posted?) {
         if let posted {
-            toasts.post(posted.toast, about: .connection, stay: posted.stay)
+            let conflicting: Toast.Subject = posted.subject == .updateFailure ? .connection : .updateFailure
+            toasts.withdraw(conflicting)
+            toasts.post(posted.toast, about: posted.subject, stay: posted.stay)
         } else {
             toasts.withdraw(.connection)
+            toasts.withdraw(.updateFailure)
         }
     }
 
@@ -78,7 +87,7 @@ private struct ConnectionToast: ViewModifier {
             let toast = Toast(
                 mark: notice.mark, title: notice.title, detail: notice.since(reachability.outOfReachSince),
                 more: more(notice), action: nil, accessibilityID: AID.noticeOutOfReach)
-            return Posted(toast: toast, stay: .untilWithdrawn)
+            return Posted(subject: .connection, toast: toast, stay: .untilWithdrawn, failureKey: nil)
         }
         if let updates = hostUpdates, updates.isUpdatingComputer {
             guard !isViewingUpdatesPage else { return nil }
@@ -90,14 +99,14 @@ private struct ConnectionToast: ViewModifier {
                     mark: .mac, title: "Updating your computer, \(pct)%",
                     action: Toast.Action(label: "Open") { door?.openSettings(.updates, zoom: .system) },
                     accessibilityID: AID.noticeOutOfReach)
-                return Posted(toast: toast, stay: .untilWithdrawn)
+                return Posted(subject: .connection, toast: toast, stay: .untilWithdrawn, failureKey: nil)
             }
             if updates.isSilentThreeMinutes() {
                 let toast = Toast(
                     mark: .mac, title: "Still updating",
                     action: Toast.Action(label: "Open") { door?.openSettings(.updates, zoom: .system) },
                     accessibilityID: AID.noticeOutOfReach)
-                return Posted(toast: toast, stay: .untilWithdrawn)
+                return Posted(subject: .connection, toast: toast, stay: .untilWithdrawn, failureKey: nil)
             }
             let since = OutOfReachNotice.of(isOffline: false).since(
                 updates.updatingSince ?? reachability.outOfReachSince)
@@ -107,18 +116,18 @@ private struct ConnectionToast: ViewModifier {
                 more:
                     "Life restarts there and comes back by itself. What you ask Life waits, then goes. Messages to other people can go once it’s back.",
                 action: nil, accessibilityID: AID.noticeOutOfReach)
-            return Posted(toast: toast, stay: .untilWithdrawn)
+            return Posted(subject: .connection, toast: toast, stay: .untilWithdrawn, failureKey: nil)
         }
         if let updates = hostUpdates, updates.isSilentTenMinutes() {
             guard !isViewingUpdatesPage else { return nil }
             let toast = Toast(
-                mark: .mac, title: "Your computer hasn’t come back",
+                mark: .mac, isProblem: true, title: "Your computer hasn’t come back",
                 more: "Is your computer on and awake?\nIs it online?\nIs Life open there?",
                 action: Toast.Action(label: "I see a code") {
                     door?.open(.settings(.phone(.pair)), zoom: .system)
                 },
                 accessibilityID: AID.noticeOutOfReach)
-            return Posted(toast: toast, stay: .untilWithdrawn)
+            return Posted(subject: .connection, toast: toast, stay: .untilWithdrawn, failureKey: nil)
         }
         if reachability.isOutOfReach {
             guard toasts.outOfReachCards == 0 else { return nil }
@@ -134,7 +143,18 @@ private struct ConnectionToast: ViewModifier {
             let toast = Toast(
                 mark: notice.mark, title: notice.title, detail: notice.since(reachability.outOfReachSince),
                 more: more(notice), action: recoveryAction, accessibilityID: AID.noticeOutOfReach)
-            return Posted(toast: toast, stay: .untilWithdrawn)
+            return Posted(subject: .connection, toast: toast, stay: .untilWithdrawn, failureKey: nil)
+        }
+        if let updates = hostUpdates, let failureKey = updates.unseenFailureKey,
+            let failureTitle = updates.unseenFailureTitle
+        {
+            guard !isViewingUpdatesPage else { return nil }
+            var toast = Toast(
+                mark: .mac, isProblem: true, title: failureTitle,
+                action: Toast.Action(label: "Open") { door?.openSettings(.updates, zoom: .system) },
+                accessibilityID: AID.noticeUpdateFailure)
+            toast.onDismiss = Toast.Dismiss { updates.markFailureSeen(failureKey) }
+            return Posted(subject: .updateFailure, toast: toast, stay: .untilWithdrawn, failureKey: failureKey)
         }
         if isUpdateCompletedShown {
             let caughtUp = cards.caughtUp
@@ -142,9 +162,10 @@ private struct ConnectionToast: ViewModifier {
             let toast = Toast(
                 mark: .tick, isDone: true, title: "Life is updated", detail: detail,
                 accessibilityID: AID.noticeBack)
-            return Posted(toast: toast, stay: .seconds(4))
+            return Posted(subject: .connection, toast: toast, stay: .seconds(4), failureKey: nil)
         }
-        return isBackShown ? Posted(toast: back, stay: .seconds(4)) : nil
+        return isBackShown
+            ? Posted(subject: .connection, toast: back, stay: .seconds(4), failureKey: nil) : nil
     }
 
     /// Back in reach, said once his waiting answers have gone (their count, `caughtUp`, comes after the flush that

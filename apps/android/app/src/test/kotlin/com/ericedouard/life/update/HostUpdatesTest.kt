@@ -635,4 +635,142 @@ class HostUpdatesTest {
         assertEquals(HostUpdates.ThreadRowState.Hidden, updates.threadRowState("1.2.0"))
         assertEquals(HostUpdates.ThreadRowState.Ready(canStart = true), updates.threadRowState("1.3.0"))
     }
+
+    /** Regression #10: `current == target` never claims `Settled` during checking, manual, or failed states. */
+    @Test fun threadRowStateNeverClaimsFalseSuccessDuringValidationOrFailure() = runBlocking {
+        val checking = HostUpdate.of(
+            """{"platform":"mac","phase":"checking","current":"2.0.0","target":"2.0.0","stage":"migrating"}""",
+        )!!
+        updates.hear(checking)
+        assertEquals(HostUpdates.ThreadRowState.Running, updates.threadRowState("2.0.0"))
+
+        val manual = HostUpdate.of("""{"platform":"mac","phase":"manual","current":"2.0.0","target":"2.0.0"}""")!!
+        updates.hear(manual)
+        assertEquals(HostUpdates.ThreadRowState.Failed(canRetry = false), updates.threadRowState("2.0.0"))
+
+        val manualNoTarget = HostUpdate.of("""{"platform":"mac","phase":"manual","current":"2.0.0"}""")!!
+        updates.hear(manualNoTarget)
+        assertEquals(HostUpdates.ThreadRowState.Hidden, updates.threadRowState("2.0.0"))
+
+        val failedRetryable = HostUpdate.of(
+            """{"platform":"mac","phase":"failed","current":"2.0.0","target":"2.0.0","recoveryOfferId":"$offerId","capabilities":["retry","skip","check"]}""",
+        )!!
+        updates.hear(failedRetryable)
+        assertEquals(HostUpdates.ThreadRowState.Failed(canRetry = true), updates.threadRowState("2.0.0"))
+
+        val verified = HostUpdate.of("""{"platform":"mac","phase":"updated","current":"2.0.0","dataState":"verified"}""")!!
+        updates.hear(verified)
+        assertEquals(HostUpdates.ThreadRowState.Settled, updates.threadRowState("2.0.0"))
+    }
+
+    /** Regression #11: out-of-order concurrent reads discard older responses (`readSeq`). */
+    @Test fun outOfOrderConcurrentReadsNeverOverwriteNewerFailure() = runBlocking {
+        val attemptA = "11111111-2222-4333-8444-555555555555"
+        val waiting = HostUpdate.of(
+            """{"platform":"mac","phase":"waiting","current":"1.3.0","target":"1.4.0","attemptId":"$attemptA"}""",
+        )!!
+        val failed = HostUpdate.of(
+            """{"platform":"mac","phase":"failed","current":"1.3.0","target":"1.4.0","attemptId":"$attemptA","reason":"busy_timeout","dataState":"untouched"}""",
+        )!!
+
+        val holdFirst = CompletableDeferred<HostUpdateReply>()
+        read = { holdFirst.await() }
+        val first = launch { updates.refresh() }
+        yield()
+
+        updates.hear(failed)
+        assertEquals(Phase.Failed, updates.status?.phase)
+        assertEquals(attemptA, updates.unseenFailureKey)
+
+        holdFirst.complete(HostUpdateReply.Status(waiting))
+        first.join()
+
+        assertEquals(Phase.Failed, updates.status?.phase)
+        assertEquals(attemptA, updates.unseenFailureKey)
+    }
+
+    /** Regression #12: retry confirmation uses `answeredFailureId` precedence (never `OR`). */
+    @Test fun retryConfirmationUsesAttemptIdentityPrecedence() = runBlocking {
+        val attemptA = "11111111-2222-4333-8444-555555555555"
+        val attemptB = "22222222-2222-4333-8444-555555555555"
+        fun failed(attemptId: String, recoveryOffer: String) = HostUpdate.of(
+            """{"platform":"mac","phase":"failed","current":"1.3.0","target":"1.4.0","attemptId":"$attemptId","recoveryOfferId":"$recoveryOffer","capabilities":["retry","skip","check"],"dataState":"untouched"}""",
+        )!!
+
+        val f1 = failed(attemptA, offerId)
+        updates.hear(f1)
+        updates.choose(Action.Retry, f1)
+        assertTrue(updates.isUnderWay)
+        assertFalse(updates.hasFailed)
+        assertEquals(HostUpdates.ThreadRowState.Running, updates.threadRowState("1.4.0"))
+
+        // (a) Same attemptId + rotated recoveryOfferId keeps waiting.
+        updates.hear(failed(attemptA, again))
+        assertTrue(updates.isUnderWay)
+        assertFalse(updates.hasFailed)
+
+        // (b) Different attemptId + UNCHANGED recoveryOfferId immediately ends retry and surfaces new failure.
+        updates.hear(failed(attemptB, offerId))
+        assertFalse(updates.isUnderWay)
+        assertTrue(updates.hasFailed)
+        assertEquals(attemptB, updates.unseenFailureKey)
+        assertEquals(HostUpdates.ThreadRowState.Failed(canRetry = true), updates.threadRowState("1.4.0"))
+    }
+
+    /** Regression #14: cold re-entry preserves failure acknowledgement across rotated `recoveryOfferId` and silence clock. */
+    @Test fun coldReentryPreservesFailureAcknowledgementAndSilenceAcrossRelaunch() = runBlocking {
+        val attemptA = "11111111-2222-4333-8444-555555555555"
+        fun failed(recoveryOffer: String) = HostUpdate.of(
+            """{"platform":"mac","phase":"failed","current":"1.3.0","target":"1.4.0","attemptId":"$attemptA","recoveryOfferId":"$recoveryOffer","capabilities":["retry","check"],"dataState":"untouched"}""",
+        )!!
+
+        updates.hear(failed(offerId))
+        assertEquals(attemptA, updates.unseenFailureKey)
+        updates.markFailureSeen(attemptA)
+        assertNull(updates.unseenFailureKey)
+
+        val reopened = started()
+        reopened.hear(failed(again))
+        assertNull(reopened.unseenFailureKey)
+
+        // Silence timestamp persists across relaunch.
+        clock = 1_700_000_000_000L
+        reopened.hear(null)
+        val relaunchedOffline = started()
+        clock += 200_000L
+        relaunchedOffline.hear(null)
+        assertEquals(200_000L, relaunchedOffline.silentFor)
+    }
+
+    /** Regression #15 & #20: `lastFailure` surfaces without action authority, exact-key acknowledgement never hides
+     * a newer failure, and rollback wording is accurate with zero em-dashes. */
+    @Test fun supersededLastFailureExactKeyAcknowledgementAndRollbackWording() = runBlocking {
+        val attemptA = "11111111-2222-4333-8444-555555555555"
+        val attemptB = "22222222-2222-4333-8444-555555555555"
+        val withLastFailure = HostUpdate.of(
+            """{"platform":"mac","phase":"available","current":"1.3.0","target":"1.5.0","offerId":"$offerId",
+            "lastFailure":{"attemptId":"$attemptA","phase":"failed","target":"1.4.0","reason":"busy_timeout","dataState":"untouched","at":1700000000000}}""",
+        )!!
+        updates.hear(withLastFailure)
+        assertEquals(attemptA, updates.unseenFailureKey)
+        assertEquals(false, updates.activeFailure?.isLive)
+        assertNull(withLastFailure.answer(Action.Retry))
+        assertTrue(updates.canAccept)
+
+        val rolledBack = HostUpdate.of(
+            """{"platform":"mac","phase":"rolledBack","current":"1.3.0","target":"1.4.0","attemptId":"$attemptB","dataState":"restored"}""",
+        )!!
+        updates.hear(rolledBack)
+        val copy = failureWords(updates.activeFailure!!)
+        assertEquals("The update didn’t work", copy.headline)
+        assertEquals("Life put version 1.3.0 back. Your data is safe.", copy.detail)
+        assertFalse("Nothing changed" in copy.detail)
+        assertFalse("—" in copy.headline || "—" in copy.detail)
+        assertFalse("–" in copy.headline || "–" in copy.detail)
+
+        updates.markFailureSeen(attemptA)
+        assertEquals(attemptB, updates.unseenFailureKey)
+        updates.markFailureSeen(attemptB)
+        assertNull(updates.unseenFailureKey)
+    }
 }

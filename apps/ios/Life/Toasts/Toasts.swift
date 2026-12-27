@@ -9,6 +9,8 @@ struct Toast: Equatable {
     nonisolated enum Subject: Hashable, Sendable {
         /// Life out of reach, then back (`ConnectionToast`).
         case connection
+        /// A computer update failed or rolled back (`ConnectionToast`).
+        case updateFailure
         /// Pendant heard "Hey Life" while he is away from the Life thread (`SpokenListeningToast`).
         case spokenListening
         /// Signed in on a card with a typed password: Save or Update the login on this phone (`LifeStore+SignIn`).
@@ -35,11 +37,21 @@ struct Toast: Equatable {
         static func == (lhs: Self, rhs: Self) -> Bool { lhs.label == rhs.label }
     }
 
+    /// Optional callback run ONLY when the user explicitly dismisses the toast (swipe or accessibility Dismiss),
+    /// never on programmatic `withdraw`.
+    struct Dismiss: Equatable {
+        let run: @MainActor () -> Void
+
+        static func == (lhs: Self, rhs: Self) -> Bool { true }
+    }
+
     let mark: Glyph.Mark
     /// A "Hey Life" ask's: its mark (`HeyLifeMark`) in place of `mark`.
     var heyLife: HeyLifePresentation?
     /// The mark in `ok` green: something went through.
     var isDone = false
+    /// The mark in `flag` colour: something failed or needs attention.
+    var isProblem = false
     let title: String
     /// Beside the title, quieter: since when, how many.
     var detail: String?
@@ -47,6 +59,8 @@ struct Toast: Equatable {
     var more: String?
     /// Optional trailing inline action button (e.g. Undo).
     var action: Action?
+    /// Optional handler for explicit user dismissal (swipe or accessibility Dismiss).
+    var onDismiss: Dismiss?
     /// The action drawn as the thread's quiet pill, as the same action is there (a "Hey Life" ask's).
     var isActionPill = false
     var accessibilityID = ""

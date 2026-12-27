@@ -13,6 +13,8 @@ struct UpdatesPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(HostUpdates.self) private var updates
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expandedNotes = false
@@ -108,6 +110,19 @@ struct UpdatesPage: View {
                             .foregroundStyle(Palette.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+
+                    if let last = supersededFailure {
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                            Text(last.copy.headline)
+                                .font(.rowTitle)
+                                .foregroundStyle(Palette.flag)
+                            Text(last.copy.detail)
+                                .font(.line)
+                                .foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.top, Metrics.Spacing.xs)
+                    }
                 }
 
                 progressSection
@@ -128,6 +143,9 @@ struct UpdatesPage: View {
         .onAppear {
             updates.markCompletedVisited()
         }
+        .onChange(of: displayedFailureKey, initial: true) { _, key in
+            if let key { updates.markFailureSeen(key) }
+        }
         .task(id: life.pairedLife) { await followWhileOpen() }
         .task {
             distributionChannel = await DistributionChannel.read()
@@ -135,6 +153,25 @@ struct UpdatesPage: View {
         .onChange(of: headline) { _, next in
             UIAccessibility.post(notification: .announcement, argument: next)
         }
+    }
+
+    private var supersededFailure: HostUpdates.ActiveFailure? {
+        guard !updates.checkingNow, !updates.isInProgress, let failure = updates.activeFailure, !failure.isLive else {
+            return nil
+        }
+        return failure
+    }
+
+    /// Visibility-gated acknowledgement: acknowledges the displayed failure ONLY when the app is active,
+    /// UpdatesPage is visibly in front, and failure copy is actually rendered.
+    private var displayedFailureKey: String? {
+        guard scenePhase == .active,
+            door?.isHostUpdatesInFront == true,
+            !updates.checkingNow,
+            let failure = updates.activeFailure,
+            updates.needsRecoveryAttention || supersededFailure != nil
+        else { return nil }
+        return failure.key
     }
 
     private var stepEyebrow: String? {
@@ -179,32 +216,8 @@ struct UpdatesPage: View {
             return "Updating your computer"
         }
 
-        if updates.needsRecoveryAttention, let status = updates.status {
-            if !hasSafeDataProof(status) && status.reason != "disk_space" && status.reason != "diskSpace"
-                && status.reason != "download" && status.reason != "permission"
-            {
-                return "Open Life on your computer"
-            }
-            switch status.phase {
-            case .rolledBack:
-                return "The update didn’t work"
-            case .failed:
-                if status.reason == "disk_space" || status.reason == "diskSpace" {
-                    if let bytes = status.requiredBytes {
-                        let gb = max(1, Int(ceil(Double(bytes) / 1_000_000_000.0)))
-                        return "Your computer needs \(gb) GB more space"
-                    }
-                    return "Not enough space on your computer"
-                }
-                if status.reason == "download" { return "The download stopped" }
-                if status.reason == "permission" { return "Open Life on your computer" }
-                if status.reason == "restartTimeout" { return "The update didn’t restart in time" }
-                return "The update stopped"
-            case .manual:
-                return "Open Life on your computer"
-            default:
-                break
-            }
+        if updates.needsRecoveryAttention, let failure = updates.activeFailure {
+            return failure.copy.headline
         }
 
         if updates.phoneHandoffUnfinished(installedBuild: installedBuild) {
@@ -244,14 +257,9 @@ struct UpdatesPage: View {
         }
     }
 
-    private func hasSafeDataProof(_ status: HostUpdate) -> Bool {
-        ["restored", "untouched", "verified"].contains(status.dataState)
-    }
-
     /// Good news about his data is never drawn as an alarm; the headline already says what went wrong.
     private var isDataSafe: Bool {
-        guard let status = updates.status else { return false }
-        return hasSafeDataProof(status) || status.dataState == "backupVerified"
+        updates.activeFailure?.copy.isDataSafe == true
     }
 
     private var supportingCopy: String {
@@ -298,40 +306,8 @@ struct UpdatesPage: View {
             }
         }
 
-        if updates.needsRecoveryAttention, let status = updates.status {
-            let untouched = status.dataState == "untouched"
-            if status.reason == "disk_space" || status.reason == "diskSpace" {
-                return untouched
-                    ? "Free some there, then try again. Nothing changed."
-                    : "Free some there, then open Life on your computer."
-            }
-            if status.reason == "download" {
-                return untouched
-                    ? "Your computer lost its connection. Nothing changed, and it still has Life \(status.current)."
-                    : "Your computer lost its connection. Open Life on your computer to check what happened."
-            }
-            if status.reason == "permission" {
-                return status.platform == .windows
-                    ? "Open Life from the Windows system tray and approve the update."
-                    : "Open Life from the menu bar on your computer and approve the update."
-            }
-            if status.reason == "restartTimeout" {
-                return untouched
-                    ? "Nothing changed, and your computer still has Life \(status.current)."
-                    : "Open Life on your computer to finish updating."
-            }
-            if status.reason == "busy_timeout" {
-                return untouched
-                    ? "Your computer stayed busy too long. Nothing changed, and it still has Life \(status.current)."
-                    : "Your computer stayed busy too long. Open Life on your computer."
-            }
-            if status.phase == .rolledBack, hasSafeDataProof(status) {
-                return "Life put version \(status.current) back. Your data is safe."
-            }
-            if hasSafeDataProof(status) {
-                return "It stopped before changing anything. Your computer still has Life \(status.current)."
-            }
-            return "The update stopped partway. Life needs you there to finish it."
+        if updates.needsRecoveryAttention, let failure = updates.activeFailure {
+            return failure.copy.detail
         }
 
         if updates.phoneHandoffUnfinished(installedBuild: installedBuild) {
@@ -969,10 +945,49 @@ struct HostUpdateThreadRow: View {
                 }
             }
             .padding(.vertical, Metrics.Spacing.xs)
+        case .failed(let canRetry):
+            let copy = updates.activeFailure?.copy
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                Text(copy?.headline ?? "The update stopped")
+                    .font(.rowTitle)
+                    .foregroundStyle(Palette.flag)
+                Text(copy?.detail ?? "Open Updates to see what happened.")
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: Metrics.Spacing.m) {
+                    if canRetry, let status = updates.status, let paired = life.pairedLife,
+                        let exchange = life.hostExchange
+                    {
+                        ActionPill(title: "Try again") {
+                            retryUpdate(status: status, paired: paired, exchange: exchange)
+                        }
+                        .disabled(!life.hasPath)
+                        Button {
+                            door.openSettings(.updates, zoom: .system)
+                        } label: {
+                            Text("See details\u{2060}\u{200A}\u{2197}")
+                                .font(.line)
+                                .foregroundStyle(Palette.ai)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        ActionPill(title: "Open", isFilled: false) {
+                            door.openSettings(.updates, zoom: .system)
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, Metrics.Spacing.xs)
         }
     }
 
     private func startUpdate(status: HostUpdate, paired: PairedLife, exchange: @escaping HostUpdates.Exchange) {
         Task { await updates.choose(.update, status: status, for: paired, exchange: exchange) }
+    }
+
+    private func retryUpdate(status: HostUpdate, paired: PairedLife, exchange: @escaping HostUpdates.Exchange) {
+        life.reportUiFailure("updates", action: "retry")
+        Task { await updates.choose(.retry, status: status, for: paired, exchange: exchange) }
     }
 }

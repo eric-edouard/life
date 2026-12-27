@@ -198,36 +198,66 @@ private fun HostUpdates.underWay(nowMillis: Long): UpdateWords {
     }
 }
 
-private fun hasSafeDataProof(status: HostUpdate): Boolean =
-    status.dataState in setOf("restored", "untouched", "verified")
+private fun hasSafeDataProof(dataState: String?): Boolean =
+    dataState in setOf("restored", "untouched", "verified")
 
-private fun HostUpdates.failed(status: HostUpdate): UpdateWords {
-    val untouched = status.dataState == "untouched"
-    val safe = hasSafeDataProof(status)
-    val isDiskSpace = status.reason == "disk_space" || status.reason == "diskSpace"
-    val space = status.requiredBytes?.takeIf { isDiskSpace }?.let { ceil(it / 1e9).toLong().coerceAtLeast(1) }
+/** Shared calm failure headline and subtitle used across `UpdatesPage`, `HostUpdateThreadRow`, and failure toasts. */
+fun failureWords(failure: HostUpdates.ActiveFailure): UpdateWords = failureWords(
+    phase = failure.phase,
+    platform = failure.platform,
+    current = failure.current,
+    reason = failure.reason,
+    requiredBytes = failure.requiredBytes,
+    dataState = failure.dataState,
+)
 
-    if (!safe && !isDiskSpace && status.reason != "download" && status.reason != "permission") {
-        return UpdateWords("Open Life on your computer", "The update stopped partway. Life needs you there to finish it.", isProblem = true)
+private fun HostUpdates.failed(status: HostUpdate): UpdateWords = failureWords(
+    phase = status.phase,
+    platform = status.platform,
+    current = status.current,
+    reason = status.reason,
+    requiredBytes = status.requiredBytes,
+    dataState = status.dataState,
+)
+
+private fun failureWords(
+    phase: Phase,
+    platform: Platform,
+    current: String,
+    reason: String?,
+    requiredBytes: Long?,
+    dataState: String?,
+): UpdateWords {
+    val untouched = dataState == "untouched"
+    val safe = hasSafeDataProof(dataState)
+    val isDiskSpace = reason == "disk_space" || reason == "diskSpace"
+    val space = requiredBytes?.takeIf { isDiskSpace }?.let { ceil(it / 1e9).toLong().coerceAtLeast(1) }
+
+    if (!safe && !isDiskSpace && reason != "download" && reason != "permission") {
+        return UpdateWords(
+            "Open Life on your computer",
+            "The update stopped partway. Life needs you there to finish it.",
+            isProblem = !(safe || dataState == "backupVerified"),
+        )
     }
     val headline = when {
-        status.phase == Phase.RolledBack -> "The update didn’t work"
-        status.phase == Phase.Manual || status.reason == "permission" -> "Open Life on your computer"
+        phase == Phase.RolledBack -> "The update didn’t work"
+        phase == Phase.Manual || reason == "permission" -> "Open Life on your computer"
         isDiskSpace -> if (space != null) "Your computer needs $space GB more space" else "Not enough space on your computer"
-        status.reason == "download" -> "The download stopped"
-        status.reason == "restartTimeout" -> "The update didn’t restart in time"
+        reason == "download" -> "The download stopped"
+        reason == "restartTimeout" -> "The update didn’t restart in time"
         else -> "The update stopped"
     }
     val detail = when {
         isDiskSpace -> if (untouched) "Free some there, then try again. Nothing changed." else "Free some there, then open Life on your computer."
-        status.reason == "download" -> if (untouched) "Your computer lost its connection. Nothing changed, and it still has Life ${status.current}." else "Your computer lost its connection. Open Life on your computer to check what happened."
-        status.reason == "permission" && status.platform == Platform.Windows -> "Open Life from the Windows system tray and approve the update."
-        status.reason == "permission" -> "Open Life from the menu bar on your computer and approve the update."
-        status.reason == "restartTimeout" -> if (untouched) "Nothing changed, and your computer still has Life ${status.current}." else "Open Life on your computer to finish updating."
-        status.reason == "busy_timeout" -> if (untouched) "Your computer stayed busy too long. Nothing changed, and it still has Life ${status.current}." else "Your computer stayed busy too long. Open Life on your computer."
-        status.phase == Phase.RolledBack && safe -> "Life put version ${status.current} back. Your data is safe."
-        safe -> "It stopped before changing anything. Your computer still has Life ${status.current}."
+        reason == "download" -> if (untouched) "Your computer lost its connection. Nothing changed, and it still has Life $current." else "Your computer lost its connection. Open Life on your computer to check what happened."
+        reason == "permission" && platform == Platform.Windows -> "Open Life from the Windows system tray and approve the update."
+        reason == "permission" -> "Open Life from the menu bar on your computer and approve the update."
+        phase == Phase.RolledBack && safe -> "Life put version $current back. Your data is safe."
+        reason == "restartTimeout" -> if (untouched) "Nothing changed, and your computer still has Life $current." else "Open Life on your computer to finish updating."
+        reason == "busy_timeout" -> if (untouched) "Your computer stayed busy too long. Nothing changed, and it still has Life $current." else "Your computer stayed busy too long. Open Life on your computer."
+        safe -> "It stopped before changing anything. Your computer still has Life $current."
         else -> "The update stopped partway. Life needs you there to finish it."
     }
-    return UpdateWords(headline, detail, isProblem = !(safe || status.dataState == "backupVerified"))
+    return UpdateWords(headline, detail, isProblem = !(safe || dataState == "backupVerified"))
 }

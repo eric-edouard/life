@@ -56,80 +56,150 @@ private fun ConnectionNews(
     val isSilentThree = hostUpdates?.isSilentThreeMinutes == true
     val isSilentTen = hostUpdates?.isSilentTenMinutes == true
     val completedVersion = hostUpdates?.completedCapsuleVersion
+    val unseenFailureKey = hostUpdates?.unseenFailureKey
+    val unseenFailureTitle = hostUpdates?.unseenFailureTitle
     val downloadPct = hostUpdates?.status?.takeIf { it.phase == HostUpdate.Phase.Downloading }
         ?.progress?.takeIf { it.unit == HostUpdate.Progress.Measure.Bytes }?.fraction?.let { (it * 100).roundToInt() }
     val updatingSince = hostUpdates?.updatingSinceMillis ?: since
-    LaunchedEffect(since, isOffline, queued.size, caughtUp, isMoving, isUpdating, isSilentThree, isSilentTen, completedVersion, downloadPct, isViewingUpdates) {
-        if (isMoving) {
-            toasts.withdraw(CONNECTION)
-            return@LaunchedEffect
-        }
+    LaunchedEffect(
+        since, isOffline, queued.size, caughtUp, isMoving, isUpdating, isSilentThree, isSilentTen,
+        completedVersion, unseenFailureKey, unseenFailureTitle, downloadPct, isViewingUpdates,
+    ) {
         val formatAt: (Long) -> String = { ts ->
             DateUtils.formatDateTime(context, ts, if (DateUtils.isToday(ts)) DateUtils.FORMAT_SHOW_TIME else WEEKDAY)
         }
-        if (isOffline) {
-            val words = since?.let(formatAt)
-            toasts.tellConnection(words, isOffline = true, queued.size, caughtUp, isSending = !answers.isOutOfReach.value, openPairing = openPairing)
-            if (caughtUp != null) answers.saidCaughtUp()
-            return@LaunchedEffect
+        val consumedCompleted = toasts.syncConnectionNews(
+            since = since?.let(formatAt),
+            isOffline = isOffline,
+            waiting = queued.size,
+            caughtUp = caughtUp,
+            isSending = !answers.isOutOfReach.value,
+            isMoving = isMoving,
+            isUpdating = isUpdating,
+            isSilentThree = isSilentThree,
+            isSilentTen = isSilentTen,
+            downloadPct = downloadPct,
+            updatingSinceWords = updatingSince?.let(formatAt),
+            completedVersion = completedVersion,
+            unseenFailureKey = unseenFailureKey,
+            unseenFailureTitle = unseenFailureTitle,
+            isViewingUpdates = isViewingUpdates,
+            onAcknowledgeFailure = { key -> hostUpdates?.markFailureSeen(key) },
+            openUpdates = openUpdates,
+            openPairing = openPairing,
+        )
+        if (consumedCompleted) hostUpdates?.consumeCompletedCapsule()
+        if (caughtUp != null && (isOffline || !isUpdating && !isSilentTen && unseenFailureKey == null && !isMoving)) {
+            answers.saidCaughtUp()
         }
-        if (isUpdating) {
-            if (isViewingUpdates) {
-                toasts.withdraw(CONNECTION)
-                return@LaunchedEffect
-            }
-            val toast = when {
-                downloadPct != null -> Toast(
-                    "Updating your computer, $downloadPct%",
-                    action = Toast.Action("Open", openUpdates),
-                    tone = Toast.Tone.Quiet,
-                )
-                isSilentThree -> Toast(
-                    "Still updating",
-                    action = Toast.Action("Open", openUpdates),
-                    tone = Toast.Tone.Quiet,
-                )
-                else -> {
-                    val sinceWords = updatingSince?.let(formatAt)
-                    Toast(
-                        if (sinceWords != null) "Your computer is updating, since $sinceWords" else "Your computer is updating",
-                        more = "Life restarts there and comes back by itself. What you ask Life waits, then goes. Messages to other people can go once it’s back.",
-                        tone = Toast.Tone.Quiet,
-                    )
-                }
-            }
-            toasts.stand(toast, CONNECTION)
-            return@LaunchedEffect
-        }
-        if (isSilentTen) {
-            if (isViewingUpdates) {
-                toasts.withdraw(CONNECTION)
-                return@LaunchedEffect
-            }
-            toasts.stand(
-                Toast(
-                    "Your computer hasn’t come back",
-                    more = "Is your computer on and awake?\nIs it online?\nIs Life open there?",
-                    action = Toast.Action("I see a code", openPairing),
-                    tone = Toast.Tone.Problem,
-                ),
-                CONNECTION,
-            )
-            return@LaunchedEffect
-        }
-        if (since == null && completedVersion != null && !isViewingUpdates) {
-            val detail = caughtUp?.takeIf { it.sent > 0 }?.let { "${it.sent} sent" }
-            toasts.post(Toast("Life is updated", detail = detail, tone = Toast.Tone.Done), CONNECTION)
-            hostUpdates?.consumeCompletedCapsule()
-            if (caughtUp != null) answers.saidCaughtUp()
-            return@LaunchedEffect
-        }
-        // The hour today, the day before that.
-        val words = since?.let(formatAt)
-        toasts.tellConnection(words, isOffline, queued.size, caughtUp, isSending = !answers.isOutOfReach.value, openPairing = openPairing)
-        // Said, or of an earlier time back.
-        if (caughtUp != null) answers.saidCaughtUp()
     }
+}
+
+/** Single priority decision for `CONNECTION` and `UPDATE_FAILURE` toasts, explicitly withdrawing conflicting subjects.
+ * Returns true when a one-shot `completedVersion` capsule was posted and should be consumed. */
+internal fun Toasts.syncConnectionNews(
+    since: String?,
+    isOffline: Boolean = false,
+    waiting: Int = 0,
+    caughtUp: AnswerQueue.Catchup? = null,
+    isSending: Boolean = true,
+    isMoving: Boolean = false,
+    isUpdating: Boolean = false,
+    isSilentThree: Boolean = false,
+    isSilentTen: Boolean = false,
+    downloadPct: Int? = null,
+    updatingSinceWords: String? = null,
+    completedVersion: String? = null,
+    unseenFailureKey: String? = null,
+    unseenFailureTitle: String? = null,
+    isViewingUpdates: Boolean = false,
+    onAcknowledgeFailure: (String) -> Unit = {},
+    openUpdates: () -> Unit = {},
+    openPairing: (() -> Unit)? = null,
+): Boolean {
+    if (isMoving) {
+        withdraw(CONNECTION)
+        withdraw(UPDATE_FAILURE)
+        return false
+    }
+    if (isOffline) {
+        withdraw(UPDATE_FAILURE)
+        tellConnection(since, isOffline = true, waiting, caughtUp, isSending = isSending, openPairing = openPairing)
+        return false
+    }
+    if (isUpdating) {
+        withdraw(UPDATE_FAILURE)
+        if (isViewingUpdates) {
+            withdraw(CONNECTION)
+            return false
+        }
+        val toast = when {
+            downloadPct != null -> Toast(
+                "Updating your computer, $downloadPct%",
+                action = Toast.Action("Open", openUpdates),
+                tone = Toast.Tone.Quiet,
+            )
+            isSilentThree -> Toast(
+                "Still updating",
+                action = Toast.Action("Open", openUpdates),
+                tone = Toast.Tone.Quiet,
+            )
+            else -> Toast(
+                if (updatingSinceWords != null) "Your computer is updating, since $updatingSinceWords" else "Your computer is updating",
+                more = "Life restarts there and comes back by itself. What you ask Life waits, then goes. Messages to other people can go once it’s back.",
+                tone = Toast.Tone.Quiet,
+            )
+        }
+        stand(toast, CONNECTION)
+        return false
+    }
+    if (isSilentTen) {
+        withdraw(UPDATE_FAILURE)
+        if (isViewingUpdates) {
+            withdraw(CONNECTION)
+            return false
+        }
+        stand(
+            Toast(
+                "Your computer hasn’t come back",
+                more = "Is your computer on and awake?\nIs it online?\nIs Life open there?",
+                action = openPairing?.let { Toast.Action("I see a code", it) },
+                tone = Toast.Tone.Problem,
+            ),
+            CONNECTION,
+        )
+        return false
+    }
+    if (since != null) {
+        withdraw(UPDATE_FAILURE)
+        tellConnection(since, isOffline = false, waiting, caughtUp, isSending = isSending, openPairing = openPairing)
+        return false
+    }
+    if (unseenFailureKey != null && unseenFailureTitle != null) {
+        withdraw(CONNECTION)
+        if (isViewingUpdates) {
+            withdraw(UPDATE_FAILURE)
+            return false
+        }
+        stand(
+            Toast(
+                unseenFailureTitle,
+                action = Toast.Action("Open", openUpdates),
+                tone = Toast.Tone.Problem,
+                onDismiss = { onAcknowledgeFailure(unseenFailureKey) },
+            ),
+            UPDATE_FAILURE,
+        )
+        return false
+    }
+    withdraw(UPDATE_FAILURE)
+    if (completedVersion != null && !isViewingUpdates) {
+        val detail = caughtUp?.takeIf { it.sent > 0 }?.let { "${it.sent} sent" }
+        post(Toast("Life is updated", detail = detail, tone = Toast.Tone.Done), CONNECTION)
+        return true
+    }
+    tellConnection(null, isOffline = false, waiting, caughtUp, isSending = isSending, openPairing = openPairing)
+    return false
 }
 
 /** Life out of reach since `since`, and whether this phone is the one offline; or answering (null). `waiting`: his
@@ -197,5 +267,6 @@ internal fun OnMore(count: Int, then: () -> Unit) {
     }
 }
 
-private const val CONNECTION = "connection"
+internal const val CONNECTION = "connection"
+internal const val UPDATE_FAILURE = "update_failure"
 private const val ASK = "ask"
