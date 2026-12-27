@@ -43,6 +43,7 @@ import { computerSignInRoutes } from "./computer-sign-in-routes";
 import { watchHolds } from "./gateway-holds";
 import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
 import { liveActivityRoutes } from "./live-activity-routes";
+import { liveFlowRoute } from "./live-flow-route";
 import { createMcp } from "./mcp";
 import {
   ANY_BODY,
@@ -458,6 +459,7 @@ export function publicPortRoutes(
     .route("/", vaultConnectRoute())
     .route("/", phoneReportingRoute())
     .route("/", liveActivityRoutes())
+    .route("/", liveFlowRoute())
     .route("/", hostUpdateRoutes())
     .route("/", notificationsTestRoute())
     .route("/", backupRoutes())
