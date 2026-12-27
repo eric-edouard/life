@@ -37,6 +37,7 @@ export const swiftGateStepsOf = (
 
 export const SWIFT_PACKAGES = [
   ["apps/ios/LifeWire", "life-wire"],
+  ["apps/ios/LifeSettingsUI", "life-settings-ui"],
   ["apps/ios/Kit", "kit"],
   ["apps/mac", "life-mac"],
 ] as const;
