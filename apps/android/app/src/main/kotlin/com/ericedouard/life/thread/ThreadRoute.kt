@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -72,7 +73,7 @@ fun ThreadRoute(app: App) {
     }
     val isInterviewing = app.setup.isInterviewing(app.thread)
     val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
-    // One field for both, so it keeps its focus as the interview ends.
+    // The interview and the main thread share one field and dismiss it after a send.
     // While the paired computer is moving, replace AskField with a clear paused-move bar and direct scanner entry.
     val field = @Composable {
         if (app.hostMove.isMoving) {
@@ -82,7 +83,11 @@ fun ThreadRoute(app: App) {
                 onManualCode = { app.openHostMoveScanner(autoScan = false) },
             )
         } else {
-            AskField(app, AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else Tab.Life.name), sent = app.setup::finishInterview)
+            val focus = LocalFocusManager.current
+            AskField(app, AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else Tab.Life.name)) {
+                focus.clearFocus()
+                app.setup.finishInterview()
+            }
         }
     }
     var isModelExpanded by remember { mutableStateOf(false) }

@@ -243,7 +243,7 @@ struct AskField: View {
             )
             .composerGlassRow(hasLeadingKey: isAttaching)
         }
-        .motion(Motion.keyboard, value: chromeMotionState)
+        .motion(Motion.keyboardRoom, value: chromeMotionState)
         .task(id: isTakingShares) { await takeShares() }
         .onChange(of: draftEdit?.ref) { _, ref in focusDraftEdit(ref) }
         .onChange(of: owner) { old, new in

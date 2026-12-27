@@ -1,0 +1,30 @@
+{
+  "name": "A typed message leaves the keyboard ready for another",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/chat-quote.json",
+        "read_chat_list": "e2e/chat_short_list.json",
+        "read_messaging_chat_page": "e2e/chat_short_page.json"
+      }
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000080",
+      "options": [
+        "send"
+      ],
+      "then": "wire/life/answer_request_for_owner_sent.json"
+    }
+  ],
+  "items": [],
+  "submits": [
+    {
+      "ref": "dec_000000000080"
+    }
+  ]
+}

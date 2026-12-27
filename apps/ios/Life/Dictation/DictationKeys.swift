@@ -77,7 +77,7 @@ struct DictationKeys: View {
                 }
             }
             .motion(
-                Motion.keyboard,
+                Motion.keyboardRoom,
                 value: KeysMotionState(
                     showsTrailing: showsTrailing,
                     showsClear: showsClear,

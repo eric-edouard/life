@@ -190,7 +190,7 @@ struct RootView: View {
                     }
                 }
                 // The software keyboard hides them on its own notice, never on the field's focus a beat before it, so
-                // their room goes as the keyboard lifts the field (on its spring, `Motion.keyboard`) and the field only
+                // their room goes as the keyboard lifts the field (on its spring, `Motion.keyboardRoom`) and the field only
                 // ever moves up; it gives it back as soon as the keyboard starts down (a pan dismissal's release).
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) {
                     notice in
@@ -1239,8 +1239,6 @@ struct RootView: View {
             (thread.replyTarget, thread.changedReminder) = (nil, nil)
             text = ""
             isAsking = false
-            UIApplication.shared.sendAction(
-                #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             return
         }
         // Clear the shared composer state before popping overlays so the main thread's composer underneath never
@@ -1248,8 +1246,6 @@ struct RootView: View {
         (thread.replyTarget, thread.changedReminder) = (nil, nil)
         text = ""
         isAsking = false
-        UIApplication.shared.sendAction(
-            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         attachments = []
         let sent =
             if let about {

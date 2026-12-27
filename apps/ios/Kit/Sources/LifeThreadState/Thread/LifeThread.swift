@@ -750,6 +750,10 @@ public final class LifeThread {
     /// Retained history, reconciled by entry id.
     private var wire: [ThreadWireEntry] {
         didSet {
+            // History replacement, deletion and pairing reset release cached answers. A pending
+            // send leaves history alone, and parts(of:) also checks the exact answer before reuse.
+            answerParts.removeAll()
+            historyFileIDs = nil
             invalidateTimeline()
             traceUnmatchedSpokenEntries(new: wire, old: oldValue)
             heyLife.received(wire)
@@ -951,11 +955,12 @@ public final class LifeThread {
     @ObservationIgnored private var timelineCacheDismissed: Set<String> = []
     @ObservationIgnored private var lateCache: [Int: [ThreadEntry]]?
     @ObservationIgnored private var answerParts: [UUID: (String, [AnswerPart])] = [:]
+    @ObservationIgnored private var historyFileIDs: Set<String>?
     @ObservationIgnored private var shownFilesCache: Set<String>?
 
     private func invalidateTimeline() {
         threadRevision &+= 1
-        (entriesCache, timelineCache, lateCache, answerParts) = (nil, nil, nil, [:])
+        (entriesCache, timelineCache, lateCache) = (nil, nil, nil)
         timelineCacheDismissed = []
         shownFilesCache = nil
     }
@@ -1055,10 +1060,11 @@ public final class LifeThread {
     public var shownFileIDs: Set<String> {
         _ = threadRevision
         if let cached = shownFilesCache { return cached }
-        let files =
-            wire.flatMap { Self.files($0.files, answer: $0.answer) }
-            + pending.flatMap { Self.files($0.files, answer: $0.answer) }
-        let ids = Set(files.map(\.id))
+        // A send changes pending only. Avoid parsing every picture block in the loaded
+        // conversation again while the new bubble is appearing.
+        let history = historyFileIDs ?? Set(wire.flatMap { Self.files($0.files, answer: $0.answer) }.map(\.id))
+        historyFileIDs = history
+        let ids = history.union(pending.flatMap { Self.files($0.files, answer: $0.answer) }.map(\.id))
         shownFilesCache = ids
         return ids
     }

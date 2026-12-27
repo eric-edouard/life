@@ -20,9 +20,9 @@ struct TabPager<Life: View, Messaging: View>: View {
             life: life(),
             messaging: messaging()
         )
-        // Ignore only container edges (status bar / home indicator) so Apple's native `.keyboard` safe area flows
-        // directly into both child `UIHostingController`s with zero custom keyboard plumbing.
-        .ignoresSafeArea(.container)
+        // The child hosting controllers already follow the keyboard. Resizing the pager too makes the
+        // composer jump to the bottom behind the keyboard as soon as dismissal starts.
+        .ignoresSafeArea()
     }
 }
 
@@ -53,7 +53,16 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
     let messagingController: UIHostingController<Messaging>
     var onSelect: (AppTab) -> Void
 
-    private var displayed: AppTab
+    private var displayed: AppTab {
+        didSet { if oldValue != displayed { updateKeyboardAvoidance() } }
+    }
+
+    // Both tabs stay mounted. Only the visible thread needs to relayout for the keyboard.
+    private func updateKeyboardAvoidance() {
+        lifeController.safeAreaRegions = displayed == .life ? .all : .container
+        messagingController.safeAreaRegions = displayed == .messaging ? .all : .container
+    }
+
     private var isSwipeEnabled: Bool
     private var panRecognizer: UIPanGestureRecognizer?
     private var isDragging = false
@@ -87,6 +96,7 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
         super.viewDidLoad()
         view.backgroundColor = .clear
         view.clipsToBounds = true
+        updateKeyboardAvoidance()
 
         for child in [lifeController as UIViewController, messagingController as UIViewController] {
             addChild(child)
@@ -148,7 +158,7 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
         if self.isSwipeEnabled != isSwipeEnabled {
             self.isSwipeEnabled = isSwipeEnabled
             panRecognizer?.isEnabled = isSwipeEnabled
-            if !isSwipeEnabled {
+            if !isSwipeEnabled, isMoving {
                 transitionAnimator?.stopAnimation(true)
                 transitionAnimator = nil
                 isDragging = false
@@ -179,10 +189,12 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
         let lifeInteractive = clamped < 0.99
         if lifeController.view.isUserInteractionEnabled != lifeInteractive {
             lifeController.view.isUserInteractionEnabled = lifeInteractive
+            lifeController.view.accessibilityElementsHidden = !lifeInteractive
         }
         let messagingInteractive = clamped > 0.01
         if messagingController.view.isUserInteractionEnabled != messagingInteractive {
             messagingController.view.isUserInteractionEnabled = messagingInteractive
+            messagingController.view.accessibilityElementsHidden = !messagingInteractive
         }
     }
 
