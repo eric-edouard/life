@@ -15,6 +15,7 @@ import { join, win32 } from "node:path";
 import { memoryCodexHome } from "../../../core/codex-login";
 import { held, takeOwned } from "../../../core/lock";
 import { agentEnvOf } from "../send-guard-env";
+import { T3_ENVIRONMENT_ID_FILE_ENV } from "../tool-guard";
 import type { T3Launch, T3ServerDeps } from "./t3-server";
 import {
   bootstrapTokenOf,
@@ -147,6 +148,7 @@ describe("the launch", () => {
       "CLAUDE_CODE_ENABLE_TODO_TOOLS",
       "DO_NOT_TRACK",
       "HOME",
+      T3_ENVIRONMENT_ID_FILE_ENV,
       "MCP_CONNECTION_NONBLOCKING",
       "ORT_DISABLE_TELEMETRY",
       "PATH",
@@ -157,6 +159,9 @@ describe("the launch", () => {
     ]);
     expect(Object.keys(launch.env).filter((k) => !allowed.has(k))).toEqual([]);
     expect(launch.env.HOME).toBe("/state/t3/home");
+    expect(launch.env[T3_ENVIRONMENT_ID_FILE_ENV]).toBe(
+      "/state/t3/userdata/environment-id"
+    );
     expect(launch.env.DO_NOT_TRACK).toBe("1");
     expect(launch.env.ORT_DISABLE_TELEMETRY).toBe("1");
     expect(launch.env.PLAYWRITER_TELEMETRY).toBe("0");
@@ -208,6 +213,9 @@ describe("the launch", () => {
       win32.join(base, "home", "AppData", "Local")
     );
     expect(launch.env.TEMP).toBe(win32.join(base, "tmp"));
+    expect(launch.env[T3_ENVIRONMENT_ID_FILE_ENV]).toBe(
+      win32.join(base, "userdata", "environment-id")
+    );
     expect(launch.env.PATH?.split(";").slice(0, 2)).toEqual([
       win32.join(dir, "bin"),
       "C:\\Life app\\tools\\git\\cmd",
@@ -267,6 +275,9 @@ describe("the launch", () => {
     ]);
     expect(win.env.ORT_DISABLE_TELEMETRY).toBe("1");
     expect(win.env.PLAYWRITER_TELEMETRY).toBe("0");
+    expect(win.env[T3_ENVIRONMENT_ID_FILE_ENV]).toBe(
+      "C:\\Life data\\t3\\userdata\\environment-id"
+    );
     expect(win.env.USERPROFILE).toBe("C:\\Users\\someone");
   });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it, test } from "bun:test";
 
+import { UNLINKED } from "../../core/agent-acts";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { agentActOf, programsOf } from "./action-classifier";
 import type { GuardedCall } from "./tool-guard";
@@ -167,8 +168,11 @@ describe("send restrictions", () => {
   });
 });
 // Regression case: t3-orchestration-tools-listed. T3 gives every session its own server, whatever the runtime: no
-// agent launches, steers, waits on or reads a T3 thread, schedules, or changes T3's servers, under any form of the name.
-test("t3-orchestration-tools-listed: every T3 tool but a local task is refused on every runtime's name for it; Life's and other tools are not", () => {
+// agent launches, steers, waits on or reads Life's internal T3 threads, schedules, or changes T3's servers, under any
+// form of the name. Owner-linked peer environments stay reachable on unscoped full-power turns via discovery, task
+// tools, and verified peer-forwarding tools with a non-self environmentId.
+test("t3-orchestration-tools-listed: local embedded T3 tools stay refused while discovery, tasks and verified non-self peer tools run", () => {
+  const withSelf = { ...facts, t3EnvironmentId: "env-self" };
   for (const [tool, input] of [
     ["mcp__t3-code__t3_thread_launch", {}],
     ["mcp__t3-code__schedule_task", {}],
@@ -178,7 +182,7 @@ test("t3-orchestration-tools-listed: every T3 tool but a local task is refused o
   ] as const) {
     const refusal = sendRefusalOf(
       { tool_input: input, tool_name: tool },
-      facts
+      withSelf
     );
     expect(refusal).toContain("T3's own tools");
     expect(refusal).toContain("embedded runtime");
@@ -189,32 +193,92 @@ test("t3-orchestration-tools-listed: every T3 tool but a local task is refused o
   expect(
     sendRefusalOf(
       { tool_input: {}, tool_name: "mcp__t3-code__t3_thread_launch" },
-      { ...facts, owner: "Avery" }
+      { ...withSelf, owner: "Avery" }
     )
   ).toContain("Avery's personal T3");
   // A wait for a background command says what holds here: it dies with the turn (a promised render did, 23 Dec 2026).
   expect(
     sendRefusalOf(
       { tool_input: {}, tool_name: "mcp__t3-code__t3_background_wait" },
-      facts
+      withSelf
     )
   ).toContain("Stay in the turn until the command is done");
-  for (const [tool, input] of [
-    // A task in another environment leaves the Mac; a target the guard can't read might.
-    [
-      "mcp__t3-code__delegate_task",
-      { mode: "wait", target: { environmentId: "env_1" }, task: "x" },
-    ],
-    [
-      "mcp__t3-code__delegate_task",
-      { mode: "wait", target: '{"environmentId":"env_1"}', task: "x" },
-    ],
-    ["mcp__t3-code__delegate_task", { target: "{not json", task: "x" }],
-    ["mcp__t3-code__orchestrator_capabilities", { environmentId: "env_1" }],
-  ] as const) {
+  // Malformed delegate_task target stays refused.
+  expect(
+    sendRefusalOf(
+      {
+        tool_input: { target: "{not json", task: "x" },
+        tool_name: "mcp__t3-code__delegate_task",
+      },
+      withSelf
+    )
+  ).toContain("T3's own tools");
+  // Verified peer-forwarding tools require a known self id and a strictly distinct non-empty environmentId.
+  for (const tool of [
+    "mcp__t3-code__t3_project_list",
+    "mcp__t3-code__t3_thread_list",
+    "mcp__t3-code__t3_thread_read",
+    "mcp__t3-code__t3_thread_search",
+    "mcp__t3-code__t3_thread_launch",
+    "mcp__t3-code__t3_thread_send",
+    "mcp__t3-code__t3_thread_wait",
+    "mcp__t3-code__t3_thread_interrupt",
+    "mcp__t3-code__t3_thread_update",
+    "mcp__t3-code__t3_worktree_list",
+    "mcp__t3-code__t3_worktree_status",
+  ]) {
     expect(
-      sendRefusalOf({ tool_input: input, tool_name: tool }, facts)
-    ).toContain("T3's own tools");
+      sendRefusalOf(
+        { tool_input: { environmentId: "env-peer" }, tool_name: tool },
+        withSelf
+      ),
+      tool
+    ).toBeUndefined();
+    // Self-targeting bypass, empty/missing id, or unknown self id all fail closed.
+    for (const [label, input, f] of [
+      ["missing environmentId", {}, withSelf],
+      ["empty environmentId", { environmentId: "  " }, withSelf],
+      ["self environmentId", { environmentId: "env-self" }, withSelf],
+      ["unknown self id", { environmentId: "env-peer" }, facts],
+    ] as const) {
+      expect(
+        sendRefusalOf({ tool_input: input, tool_name: tool }, f),
+        `${tool} (${label})`
+      ).toContain("T3's own tools");
+    }
+  }
+  // Local-only, config, scheduling, preview, device, pairing, handoff and unknown tools stay refused even with a peer id (and from helpers).
+  for (const tool of [
+    "mcp__t3-code__create_threads",
+    "mcp__t3-code__schedule_task",
+    "mcp__t3-code__list_scheduled_tasks",
+    "mcp__t3-code__delete_scheduled_task",
+    "mcp__t3-code__run_scheduled_task_now",
+    "mcp__t3-code__t3_mcp_server_update",
+    "mcp__t3-code__t3_mcp_servers_read",
+    "mcp__t3-code__t3_environment_preferences_update",
+    "mcp__t3-code__t3_environment_link",
+    "mcp__t3-code__t3_environment_unlink",
+    "mcp__t3-code__t3_thread_handoff",
+    "mcp__t3-code__t3_background_wait",
+    "mcp__t3-code__preview_open",
+    "mcp__t3-code__device_list",
+    "mcp__t3-code__t3_worktree_handoff",
+    "mcp__t3-code__unknown_future_tool",
+  ]) {
+    for (const isHelper of [false, true]) {
+      expect(
+        sendRefusalOf(
+          {
+            isHelper,
+            tool_input: { environmentId: "env-peer" },
+            tool_name: tool,
+          },
+          withSelf
+        ),
+        `${tool} (isHelper=${String(isHelper)})`
+      ).toContain("T3's own tools");
+    }
   }
   // Full-power turns keep normal local access to the owner's personal T3 via the `t3` CLI; read-only turns still refuse Bash.
   for (const command of [
@@ -223,13 +287,33 @@ test("t3-orchestration-tools-listed: every T3 tool but a local task is refused o
     't3 thread start --project /tmp/demo "hello"',
     't3 thread send thr_123 "follow up"',
   ]) {
-    expect(sendRefusalOf(bash(command), facts)).toBeUndefined();
+    expect(sendRefusalOf(bash(command), withSelf)).toBeUndefined();
   }
   expect(readsRefusalOf(`${READS_THREAD}1`, "Bash")).toContain("read-only");
+  expect(
+    readsRefusalOf(`${READS_THREAD}1`, "mcp__t3-code__t3_environment_links")
+  ).toContain("read-only");
   for (const [tool, input] of [
+    ["mcp__t3-code__t3_environment_links", {}],
+    ["mcp__t3-code__t3_environment_read", {}],
+    ["mcp__t3-code__t3_environment_read", { environmentId: "env-peer" }],
+    ["mcp__t3-code__orchestrator_capabilities", {}],
+    ["mcp__t3-code__orchestrator_capabilities", { environmentId: "env-peer" }],
     [
       "mcp__t3-code__delegate_task",
       { mode: "wait", target: { providerInstanceId: "codex" }, task: "x" },
+    ],
+    [
+      "mcp__t3-code__delegate_task",
+      { mode: "wait", target: { environmentId: "env-peer" }, task: "x" },
+    ],
+    [
+      "mcp__t3-code__delegate_task",
+      {
+        mode: "wait",
+        target: JSON.stringify({ environmentId: "env-peer" }),
+        task: "x",
+      },
     ],
     // Async is the agent's choice: Life stops what the turn leaves. A brief may name the word.
     ["mcp__t3_code_direct__delegate_task", { mode: "async", task: "x" }],
@@ -240,12 +324,12 @@ test("t3-orchestration-tools-listed: every T3 tool but a local task is refused o
         target: JSON.stringify({ providerInstanceId: "codex" }),
       },
     ],
-    ["mcp__t3-code__orchestrator_capabilities", {}],
     ["mcp__t3_code__task_status", { taskId: "t1" }],
     ["mcp__t3-code-direct__task_cancel", { taskId: "t1" }],
   ] as const) {
     expect(
-      sendRefusalOf({ tool_input: input, tool_name: tool }, facts)
+      sendRefusalOf({ tool_input: input, tool_name: tool }, withSelf),
+      tool
     ).toBeUndefined();
   }
   for (const tool of [
@@ -255,7 +339,7 @@ test("t3-orchestration-tools-listed: every T3 tool but a local task is refused o
     "mcp__made_up_t3_code__read",
   ]) {
     expect(
-      sendRefusalOf({ tool_input: {}, tool_name: tool }, facts)
+      sendRefusalOf({ tool_input: {}, tool_name: tool }, withSelf)
     ).toBeUndefined();
   }
 });
@@ -422,31 +506,130 @@ test("Windows Claude checks PowerShell commands and logs only their actions", ()
   });
 });
 
-test("a task delegated under a scope that limits its recipients names one of them, else it is refused; no scope limits nothing", () => {
+test("a task delegated under a scope that limits its recipients names one of them, else it is refused; scoped and UNLINKED turns block outbound peer calls and unverified task_status/task_cancel", () => {
   const tool = "mcp__t3-code__delegate_task";
-  const to = (providerInstanceId?: string) => ({
+  const ctx = {
+    isLocalTask: (taskId: string) => taskId === "local-task-1",
+    t3EnvironmentId: "env-self",
+  };
+  const to = (providerInstanceId?: string, environmentId?: string) => ({
     target:
-      providerInstanceId !== undefined && providerInstanceId !== ""
-        ? { providerInstanceId }
+      providerInstanceId !== undefined || environmentId !== undefined
+        ? {
+            ...(environmentId !== undefined ? { environmentId } : {}),
+            ...(providerInstanceId !== undefined && providerInstanceId !== ""
+              ? { providerInstanceId }
+              : {}),
+          }
         : undefined,
     task: "x",
   });
-  expect(delegationRefusalOf(tool, to("codex"), undefined)).toBeUndefined();
-  expect(delegationRefusalOf(tool, to("codex"), ["codex"])).toBeUndefined();
+  expect(
+    delegationRefusalOf(tool, to("codex"), undefined, ctx)
+  ).toBeUndefined();
+  expect(
+    delegationRefusalOf(tool, to("codex", "env-peer"), undefined, ctx)
+  ).toBeUndefined();
+  expect(
+    delegationRefusalOf(tool, to("codex"), ["codex"], ctx)
+  ).toBeUndefined();
+  expect(
+    delegationRefusalOf(tool, to("codex", "env-self"), ["codex"], ctx)
+  ).toBeUndefined();
   expect(
     delegationRefusalOf(
       tool,
       { target: JSON.stringify({ providerInstanceId: "codex" }), task: "x" },
-      ["codex"]
+      ["codex"],
+      ctx
     )
   ).toBeUndefined();
-  expect(delegationRefusalOf(tool, to("pi"), ["codex"])).toContain(
+  expect(delegationRefusalOf(tool, to("pi"), ["codex"], ctx)).toContain(
     "lets only codex see it"
   );
-  // Naming none leaves T3 to pick: refused, since its pick is not known here.
-  expect(delegationRefusalOf(tool, to(), ["codex"])).toBeDefined();
+  // Same-named provider instance on another host is still refused while scoped.
   expect(
-    delegationRefusalOf("mcp__t3-code__task_status", {}, ["codex"])
-  ).toBeUndefined();
-  expect(delegationRefusalOf("Bash", to("pi"), ["codex"])).toBeUndefined();
+    delegationRefusalOf(tool, to("codex", "env-peer"), ["codex"], ctx)
+  ).toContain("on this Mac");
+  expect(
+    delegationRefusalOf(tool, to("codex", "env-self"), ["codex"], {})
+  ).toContain("on this Mac");
+  expect(
+    delegationRefusalOf(
+      tool,
+      { target: "{not json", task: "x" },
+      ["codex"],
+      ctx
+    )
+  ).toContain("readable local");
+  // Naming none leaves T3 to pick: refused, since its pick is not known here.
+  expect(delegationRefusalOf(tool, to(), ["codex"], ctx)).toBeDefined();
+  // Scoped turns refuse peer work tools and peer-targeted discovery (which forward caller/matter title).
+  for (const [peerTool, input] of [
+    ["mcp__t3-code__t3_thread_list", { environmentId: "env-peer" }],
+    ["mcp__t3-code__t3_thread_launch", { environmentId: "env-peer" }],
+    ["mcp__t3-code__t3_thread_send", { environmentId: "env-peer" }],
+    ["mcp__t3-code__t3_environment_read", { environmentId: "env-peer" }],
+    ["mcp__t3-code__orchestrator_capabilities", { environmentId: "env-peer" }],
+  ] as const) {
+    expect(
+      delegationRefusalOf(peerTool, input, ["codex"], ctx),
+      `scoped ${peerTool}`
+    ).toBeDefined();
+    expect(
+      delegationRefusalOf(peerTool, input, UNLINKED, ctx),
+      `unlinked ${peerTool}`
+    ).toBeDefined();
+  }
+  // Local discovery (no outbound peer call) stays allowed on scoped turns.
+  for (const [localTool, input] of [
+    ["mcp__t3-code__t3_environment_links", {}],
+    ["mcp__t3-code__t3_environment_read", {}],
+    ["mcp__t3-code__t3_environment_read", { environmentId: "env-self" }],
+    ["mcp__t3-code__orchestrator_capabilities", {}],
+    ["mcp__t3-code__orchestrator_capabilities", { environmentId: "env-self" }],
+  ] as const) {
+    expect(
+      delegationRefusalOf(localTool, input, ["codex"], ctx),
+      localTool
+    ).toBeUndefined();
+  }
+  // task_status / task_cancel: allowed on scoped turns ONLY for a verified local task of this turn; UNLINKED always refused.
+  for (const statusTool of [
+    "mcp__t3-code__task_status",
+    "mcp__t3-code__task_cancel",
+  ]) {
+    expect(
+      delegationRefusalOf(
+        statusTool,
+        { taskId: "local-task-1" },
+        ["codex"],
+        ctx
+      ),
+      `local ${statusTool}`
+    ).toBeUndefined();
+    expect(
+      delegationRefusalOf(
+        statusTool,
+        { taskId: "earlier-remote-task" },
+        ["codex"],
+        ctx
+      ),
+      `earlier remote ${statusTool}`
+    ).toContain("local delegated tasks");
+    expect(
+      delegationRefusalOf(statusTool, {}, ["codex"], ctx),
+      `missing taskId ${statusTool}`
+    ).toContain("local delegated tasks");
+    expect(
+      delegationRefusalOf(
+        statusTool,
+        { taskId: "local-task-1" },
+        UNLINKED,
+        ctx
+      ),
+      `unlinked ${statusTool}`
+    ).toBeDefined();
+  }
+  expect(delegationRefusalOf("Bash", to("pi"), ["codex"], ctx)).toBeUndefined();
 });

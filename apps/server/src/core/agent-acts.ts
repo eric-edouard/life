@@ -55,6 +55,19 @@ function writeSessionMap(file: string, sessions: Record<string, unknown>) {
 
 const rootSessionsIn = (file: string) => sessionMapIn(file, z.string());
 
+/** The key in `ROOT_SESSIONS` for a local delegated task id so scoped turns can verify local `task_status`/`task_cancel`. */
+export const localTaskSessionKey = (taskId: string) => `task:${taskId}`;
+
+/** Whether `taskId` is registered in `ROOT_SESSIONS` as a local delegated task of `root`. Never throws. */
+export const isLocalTaskOf = (
+  taskId: string,
+  root: string,
+  file = process.env[ROOT_SESSIONS_ENV]
+) =>
+  file !== undefined &&
+  file !== "" &&
+  rootSessionsIn(file)[localTaskSessionKey(taskId)] === root;
+
 /** The session an act in `session` counts under: its root turn's when it is a followed child's thread, else its own. Never throws. */
 export const rootSessionOf = (
   session: string,

@@ -1,3 +1,4 @@
+import { localTaskSessionKey } from "../../../core/agent-acts";
 import type { Usage } from "../../contracts/contract";
 import type { T3Client } from "./t3-client";
 import { helperActivityOf } from "./t3-helper-activity";
@@ -70,11 +71,31 @@ export function delegatedTasksOf(o: {
 }) {
   const tasks = new Map<
     string,
-    { row: T3Subagent; runs: Map<string, number>; unfollow: () => void }
+    {
+      id?: string;
+      row: T3Subagent;
+      runs: Map<string, number>;
+      unfollow: () => void;
+    }
   >();
+  /** `app_owned` tasks without a local `childThreadId` yet (or delegated to a linked peer), tracked by `task.id` for `isOwed()`. */
+  const pendingOrRemote = new Map<string, T3Subagent>();
   const activity =
     o.turnId === undefined ? undefined : helperActivityOf(o.turnId);
   let isClosed = false;
+  const trackPendingOrRemote = (
+    task: T3Subagent,
+    taskId: string | undefined,
+    isRun: (runId: string | null) => boolean
+  ) => {
+    if (task.origin !== "app_owned" || taskId === undefined) {
+      return;
+    }
+    if (pendingOrRemote.has(taskId) || (!isClosed && isRun(task.runId))) {
+      pendingOrRemote.set(taskId, task);
+      o.changed();
+    }
+  };
   const follow =
     (parent: string, isRun: (runId: string | null) => boolean) =>
     (item: T3StreamItem | { kind: "ended" }) => {
@@ -87,10 +108,22 @@ export function delegatedTasksOf(o: {
         );
       }
       for (const task of rows) {
-        if (task.childThreadId === null) continue;
+        const taskId =
+          task.id !== undefined && task.id !== "" ? task.id : undefined;
+        if (task.childThreadId === null) {
+          trackPendingOrRemote(task, taskId, isRun);
+          continue;
+        }
         const child = task.childThreadId;
+        if (taskId !== undefined) {
+          pendingOrRemote.delete(taskId);
+        }
         const known = tasks.get(child);
         if (known) {
+          if (known.id === undefined && taskId !== undefined) {
+            known.id = taskId;
+            o.linked(localTaskSessionKey(taskId), true);
+          }
           known.row = task;
           o.changed();
           continue;
@@ -101,9 +134,17 @@ export function delegatedTasksOf(o: {
         // Every run of the child counts (one per wake, a grandchild's result too): one follower each, summed.
         const runs = new Map<string, number>();
         const followers: ReturnType<typeof runFollowerOf>[] = [];
-        const entry = { row: task, runs, unfollow: (): void => undefined };
+        const entry = {
+          id: taskId,
+          row: task,
+          runs,
+          unfollow: (): void => undefined,
+        };
         tasks.set(child, entry);
         o.linked(child, true);
+        if (taskId !== undefined) {
+          o.linked(localTaskSessionKey(taskId), true);
+        }
         const followRun = (runId: string) => {
           runs.set(runId, 0);
           followers.push(
@@ -142,11 +183,16 @@ export function delegatedTasksOf(o: {
       }
     },
     follow,
-    isOwed: () => [...tasks.values()].some((t) => isOwing(t.row)),
+    isOwed: () =>
+      [...tasks.values()].some((t) => isOwing(t.row)) ||
+      [...pendingOrRemote.values()].some((row) => isOwing(row)),
     /** Its tasks' acts no longer count under the turn: once Life's Stop of them settled. */
     unlink() {
-      for (const child of tasks.keys()) {
+      for (const [child, entry] of tasks.entries()) {
         o.linked(child, false);
+        if (entry.id !== undefined) {
+          o.linked(localTaskSessionKey(entry.id), false);
+        }
       }
     },
     usd() {

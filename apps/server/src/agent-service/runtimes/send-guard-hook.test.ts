@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 import {
   AGENT_ACTS_ENV,
+  linkRootSession,
+  localTaskSessionKey,
   ROOT_SESSIONS_ENV,
   setTurnRecipients,
   TURN_RECIPIENTS_ENV,
@@ -13,7 +15,12 @@ import {
 } from "../../core/agent-acts";
 import { exec } from "../../core/proc";
 import { guardToolHooksOf } from "./send-guard-env";
-import { MAIN_THREAD, READS_THREAD, SEND_FACTS_ENV } from "./tool-guard";
+import {
+  MAIN_THREAD,
+  READS_THREAD,
+  SEND_FACTS_ENV,
+  T3_ENVIRONMENT_ID_FILE_ENV,
+} from "./tool-guard";
 import { DELEGATED_NOTICE, OUTSIDE_NOTICE } from "./tool-results";
 
 // The send guard's hook as T3's tool hooks run it (Life's T3 patch 0004): one neutral call on stdin, whatever the driver
@@ -453,4 +460,130 @@ test("guardToolHooksOf fails closed without send-guard-bunfig.toml and isolates 
   } finally {
     rmSync(hostile, { force: true, recursive: true });
   }
+});
+
+test("hook reads LIFE_T3_ENVIRONMENT_ID_FILE, enforces self/missing fail-closed, and scopes peer & remote task tools", async () => {
+  const idFile = join(dir, "environment-id");
+  const recipientsFile = join(dir, "turn-recipients-peer.json");
+  const rootsFile = join(dir, "root-sessions-peer.json");
+  writeFileSync(idFile, "env-self-123\n");
+  expect(setTurnRecipients(recipientsFile, "thread-scoped", ["codex"])).toBe(
+    true
+  );
+  expect(setTurnRecipients(recipientsFile, "thread-unscoped", null)).toBe(true);
+  linkRootSession(
+    rootsFile,
+    localTaskSessionKey("local-task-1"),
+    "thread-scoped"
+  );
+
+  const env = {
+    [ROOT_SESSIONS_ENV]: rootsFile,
+    [T3_ENVIRONMENT_ID_FILE_ENV]: idFile,
+    [TURN_RECIPIENTS_ENV]: recipientsFile,
+  };
+  // Unscoped turn: peer thread list allowed, self id refused, missing file fails closed.
+  expect(
+    (
+      await run(
+        {
+          input: { environmentId: "env-peer-999" },
+          threadId: "thread-unscoped",
+          toolName: "mcp__t3-code__t3_thread_list",
+        },
+        env
+      )
+    ).code
+  ).toBe(0);
+  expect(
+    (
+      await run(
+        {
+          input: { environmentId: "env-self-123" },
+          threadId: "thread-unscoped",
+          toolName: "mcp__t3-code__t3_thread_list",
+        },
+        env
+      )
+    ).code
+  ).toBe(2);
+  expect(
+    (
+      await run(
+        {
+          input: { environmentId: "env-peer-999" },
+          threadId: "thread-unscoped",
+          toolName: "mcp__t3-code__t3_thread_list",
+        },
+        { ...env, [T3_ENVIRONMENT_ID_FILE_ENV]: join(dir, "missing-env-id") }
+      )
+    ).code
+  ).toBe(2);
+
+  // Scoped turn: refuses peer work, remote delegation, peer discovery, and an earlier remote task on a reused thread.
+  for (const call of [
+    {
+      input: { environmentId: "env-peer-999", title: "x" },
+      toolName: "mcp__t3-code__t3_thread_launch",
+    },
+    {
+      input: {
+        target: { environmentId: "env-peer-999", providerInstanceId: "codex" },
+        task: "x",
+      },
+      toolName: "mcp__t3-code__delegate_task",
+    },
+    {
+      input: { environmentId: "env-peer-999" },
+      toolName: "mcp__t3-code__t3_environment_read",
+    },
+    {
+      input: { environmentId: "env-peer-999" },
+      toolName: "mcp__t3-code__orchestrator_capabilities",
+    },
+    {
+      input: { taskId: "earlier-remote-task" },
+      toolName: "mcp__t3-code__task_status",
+    },
+    {
+      input: { reason: "stop", taskId: "earlier-remote-task" },
+      toolName: "mcp__t3-code__task_cancel",
+    },
+  ]) {
+    expect(
+      (await run({ ...call, threadId: "thread-scoped" }, env)).code,
+      call.toolName
+    ).toBe(2);
+  }
+  // Scoped turn still allows local discovery and verified local task_status / task_cancel.
+  for (const call of [
+    { input: {}, toolName: "mcp__t3-code__t3_environment_links" },
+    { input: {}, toolName: "mcp__t3-code__t3_environment_read" },
+    {
+      input: { taskId: "local-task-1" },
+      toolName: "mcp__t3-code__task_status",
+    },
+    {
+      input: { taskId: "local-task-1" },
+      toolName: "mcp__t3-code__task_cancel",
+    },
+  ]) {
+    expect(
+      (await run({ ...call, threadId: "thread-scoped" }, env)).code,
+      call.toolName
+    ).toBe(0);
+  }
+  // UNLINKED thread refuses task_status/task_cancel unconditionally.
+  expect(
+    (
+      await run(
+        {
+          input: { taskId: "local-task-1" },
+          threadId: "unlinked-child",
+          toolName: "mcp__t3-code__task_status",
+        },
+        env
+      )
+    ).code
+  ).toBe(2);
 });
