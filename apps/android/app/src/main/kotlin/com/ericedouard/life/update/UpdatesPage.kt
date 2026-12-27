@@ -193,7 +193,16 @@ private fun Choices(app: App) {
             }
             choice("Skip this version", Action.Skip, isPrimary = false)
         }
-        updates.isPhonesTurn && status?.isDeferred != true -> {}
+        updates.isPhonesTurn && status?.isDeferred != true -> {
+            if (!app.hasNewVersion && !updates.isLooking) {
+                Pill("Check for updates", primary = false, Modifier.inset.padding(vertical = 4.dp).fillMaxWidth()) {
+                    app.viewModelScope.launch {
+                        updates.check()
+                        app.laterVersion.read()
+                    }
+                }
+            }
+        }
         updates.canAccept -> {
             choice(if (!updates.phoneNeedsUpdate) "Update" else "Update computer", Action.Update, isPrimary = !updates.isPhonesTurn)
             if (status?.isDeferred == false) choice("Later", Action.Later, isPrimary = false)
@@ -263,17 +272,22 @@ private fun Versions(updates: HostUpdates, hostComputer: SettingsView.HostComput
         Line("Computer", brand.muted, if (updates.isUnderWay) "Updating" else updates.version ?: "Unknown")
         Line("This phone", brand.muted, installed ?: "Development build")
         updates.status?.satellite?.let { sat ->
-            val satNeedsClick = sat.updateState == "needsClick"
+            val satNeedsClick = sat.state == "awake" && sat.updateState == "needsClick"
             val satAsleep = sat.state == "asleep" || sat.state == "offline" || sat.state == "never_seen"
             val satPaused = sat.state == "paused"
             val satComputer = sat.hostComputer?.let { SettingsView.HostComputer(it.shape, it.hasScreen) }
                 ?: sat.shape?.let { SettingsView.HostComputer(it, null) }
-            val satDetail = when {
-                satNeedsClick -> "Needs a click there"
-                sat.state == "updating" || sat.updateState == "updating" -> "Updating"
-                satPaused -> "Paused"
-                sat.version != null -> "Life ${sat.version} · Updates by itself"
-                else -> "Updates by itself"
+            val satDetail = when (sat.state) {
+                "never_seen" -> "Waiting for helper"
+                "offline" -> "Offline"
+                "asleep" -> "Asleep"
+                "paused" -> "Paused"
+                "updating" -> "Updating…"
+                else -> when {
+                    satNeedsClick -> "Needs a click there"
+                    sat.version != null -> "Life ${sat.version}"
+                    else -> "Connected"
+                }
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,

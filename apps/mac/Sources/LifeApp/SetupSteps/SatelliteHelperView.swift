@@ -211,7 +211,7 @@ struct SatelliteHelperView: View {
                     if let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
                         !ver.isEmpty
                     {
-                        Text("Life \(ver) · Updates by itself")
+                        Text("Life \(ver)")
                             .font(Brand.sans(Brand.TextSize.line))
                             .foregroundStyle(Brand.muted)
                     }

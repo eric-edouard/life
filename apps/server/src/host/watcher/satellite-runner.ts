@@ -1,11 +1,8 @@
-import { existsSync } from "node:fs";
 import { hostname } from "node:os";
-import { join } from "node:path";
 
 import { z } from "zod";
 
 import { clock, daysBefore, MIN, SECOND } from "../../core/clock";
-import { readJson } from "../../core/files";
 import { digest } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -796,15 +793,6 @@ async function detectSatelliteMissingPermissions(collectors: {
 }
 
 const SEMVER_RE = /^\d+\.\d+\.\d+$/u;
-const SatelliteUpdateFile = z
-  .object({
-    appVersion: z.string().regex(SEMVER_RE).max(32).optional(),
-    availableVersion: z.string().regex(SEMVER_RE).max(32).optional(),
-    updateState: z
-      .enum(["current", "available", "updating", "needsClick"])
-      .optional(),
-  })
-  .strict();
 
 let lastKnownSatelliteComputer:
   | Awaited<ReturnType<typeof hostPlatform.readHostComputer>>
@@ -820,37 +808,14 @@ async function detectSatelliteHostComputer() {
   }
 }
 
-function readSatelliteUpdateInfo(root: string): {
-  appVersion?: string;
-  availableVersion?: string;
-  updateState?: "available" | "current" | "needsClick" | "updating";
-} {
+function readSatelliteAppVersion(): string | undefined {
   const envVer = process.env.LIFE_VERSION?.trim();
-  const fallbackVer =
-    envVer !== undefined && SEMVER_RE.test(envVer) ? envVer : undefined;
-  const file = join(root, "update-status.json");
-  if (!existsSync(file)) {
-    return fallbackVer !== undefined ? { appVersion: fallbackVer } : {};
-  }
-  const parsed = SatelliteUpdateFile.safeParse(readJson(file));
-  if (!parsed.success) {
-    return fallbackVer !== undefined ? { appVersion: fallbackVer } : {};
-  }
-  const appVersion = parsed.data.appVersion ?? fallbackVer;
-  return {
-    ...(appVersion !== undefined && { appVersion }),
-    ...(parsed.data.availableVersion !== undefined && {
-      availableVersion: parsed.data.availableVersion,
-    }),
-    ...(parsed.data.updateState !== undefined && {
-      updateState: parsed.data.updateState,
-    }),
-  };
+  return envVer !== undefined && SEMVER_RE.test(envVer) ? envVer : undefined;
 }
 
 /**
  * Best-effort status heartbeat to the owner's primary Life host (`/satellite/heartbeat`).
- * Privacy: sends computer name, hardware identity (`shape`, `hasScreen`), app version/update state, collector switches,
+ * Privacy: sends computer name, hardware identity (`shape`, `hasScreen`), app version, collector switches,
  * paused/sleep state, and missing permission names every 5 min (and on pause/resume/sleep/wake); stops on Disconnect/Unpair.
  */
 export async function sendSatelliteHeartbeat(
@@ -875,9 +840,9 @@ export async function sendSatelliteHeartbeat(
     (await detectSatelliteMissingPermissions(cfg.collectors));
   const hostComputer =
     opts.hostComputer ?? (await detectSatelliteHostComputer());
-  const updateInfo = readSatelliteUpdateInfo(root);
+  const appVersion = readSatelliteAppVersion();
   const payload = {
-    ...updateInfo,
+    ...(appVersion !== undefined && { appVersion }),
     collectors: {
       photos: cfg.collectors.photos,
       screenWords: cfg.collectors.screenWords,

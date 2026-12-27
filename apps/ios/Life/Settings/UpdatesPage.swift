@@ -747,7 +747,9 @@ private struct UpdateDevicePair: View {
 private struct SatelliteUpdateRow: View {
     let satellite: HostUpdate.Satellite
 
-    private var needsClick: Bool { satellite.updateState == "needsClick" }
+    private var needsClick: Bool {
+        satellite.state == "awake" && satellite.updateState == "needsClick"
+    }
     private var isAsleepOrOffline: Bool {
         satellite.state == "asleep" || satellite.state == "offline" || satellite.state == "never_seen"
     }
@@ -761,11 +763,17 @@ private struct SatelliteUpdateRow: View {
     }
 
     private var detail: String {
-        if needsClick { return "Needs a click there" }
-        if satellite.state == "updating" || satellite.updateState == "updating" { return "Updating…" }
-        if isPaused { return "Paused" }
-        if let version = satellite.version { return "Life \(version) · Updates by itself" }
-        return "Updates by itself"
+        switch satellite.state {
+        case "never_seen": return "Waiting for helper"
+        case "offline": return "Offline"
+        case "asleep": return "Asleep"
+        case "paused": return "Paused"
+        case "updating": return "Updating…"
+        default:
+            if needsClick { return "Needs a click there" }
+            if let version = satellite.version { return "Life \(version)" }
+            return "Connected"
+        }
     }
 
     var body: some View {

@@ -57,7 +57,9 @@ const tellHost = (msg) => {
 };
 
 /** Optional first-run closing notice handed off from Mac setup (`?end=connected` or `?end=pairLater`). */
-const initialEnd = new URLSearchParams(location.search).get("end");
+const initialSearch = new URLSearchParams(location.search);
+const initialEnd = initialSearch.get("end");
+const initialPanel = initialSearch.get("panel");
 /** @type {"connected" | "pairLater" | undefined} */
 let endNoticeKind =
   initialEnd === "connected" || initialEnd === "pairLater"
@@ -990,7 +992,7 @@ window.addEventListener("life:open-panel", (event) => {
     draw();
   }
 });
-if (new URLSearchParams(location.search).get("panel") === "satellite") {
+if (initialPanel === "satellite") {
   selected = SATELLITE_ID;
 }
 window.addEventListener("life:sign-in-stage", (event) => {
