@@ -15,7 +15,8 @@ import XCTest
         guard let words else { return }
         searchField.tap()
         appears(app.keyboards.firstMatch, "the keyboard")
-        searchField.typeText(words)
+        // Letter by letter: a burst of 150 a second loses its last ones before a cold app ever gets them.
+        for letter in words { searchField.typeText(String(letter)) }
         poll("every letter he typed") { self.searchField.value as? String == words }
     }
 

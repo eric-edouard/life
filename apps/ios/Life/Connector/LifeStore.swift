@@ -383,6 +383,8 @@ final class LifeStore {
         // His settings may have changed on the Mac or by his words: the phone carries out its own.
         Task { await refreshSettings() }
         Task { await refreshNextEvent() }
+        // So Search knows them even when his computer is out of reach by the time he looks.
+        if peopleStore.value == nil { Task { await refreshPeople() } }
         // A read kept from the last launch is not one of this launch: Life may be gone since, and only a read says so.
         if hasReadSinceLaunch, let read = cards.readConfirmedAt,
             now().timeIntervalSince(read) < Self.foregroundReadsAfter

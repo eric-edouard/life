@@ -19,6 +19,7 @@ struct SearchTab: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
 
     @State private var query = ""
+    @State private var kept: SearchKind?
     @FocusState private var isFocused: Bool
 
     private var words: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -28,7 +29,7 @@ struct SearchTab: View {
         PageRouter(path: Bindable(door).searchPath) {
             ZStack(alignment: .bottom) {
                 SearchList(
-                    words: words,
+                    words: words, kept: $kept,
                     pick: { query = $0 },
                     retry: { search(isRetry: true) }
                 )
@@ -38,6 +39,12 @@ struct SearchTab: View {
                 BottomTabBlurOverlay(layer: AppTab.search.rawValue)
             }
             .toastsUnderHeader()
+            .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
+                let kinds = words.isEmpty ? [] : life.search.board.sections.map(\.kind)
+                if !kinds.isEmpty {
+                    SearchChips(kinds: kinds, kept: kept.flatMap { kinds.contains($0) ? $0 : nil }) { kept = $0 }
+                }
+            }
             .environment(\.isTopLayer, isRootTop)
             .navigationTitle(GlanceCopy.search)
             .navigationBarTitleDisplayMode(.inline)
@@ -52,7 +59,8 @@ struct SearchTab: View {
                 .padding(.top, Metrics.Spacing.l)
             }
             .preference(key: ChatInteraction.self, value: isFocused ? .typing : .idle)
-            .task { if people.value == nil { await life.refreshPeople() } }
+            // Someone new since the last time is found too (an unchanged directory answers in one line).
+            .task(id: isRootTop) { if isRootTop { await life.refreshPeople() } }
             .onChange(of: isRootTop) { _, top in
                 if !top { isFocused = false }
             }

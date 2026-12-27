@@ -10,6 +10,8 @@ import SwiftUI
 /// rows each. A late answer only adds: under its kind's rows, or as a kind under those shown.
 struct SearchList: View {
     let words: String
+    /// The one kind he keeps on screen; nil: all of them.
+    @Binding var kept: SearchKind?
     let pick: (String) -> Void
     let retry: () -> Void
 
@@ -23,8 +25,6 @@ struct SearchList: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
-    /// The one kind he keeps on screen; nil: all of them.
-    @State private var kept: SearchKind?
     @State private var zoomScope = UUID()
 
     private var board: SearchBoard { life.search.board }
@@ -113,7 +113,6 @@ struct SearchList: View {
     @ViewBuilder private func found(_ party: [String: Party]) -> some View {
         if !board.finds.isEmpty {
             let one = board.sections.first { $0.kind == kept }
-            SearchChips(kinds: board.sections.map(\.kind), kept: one?.kind) { kept = $0 }
             ForEach(one.map { [$0] } ?? board.sections) { section in
                 heading(section.kind.heading) {
                     if one == nil, section.hasMore {
@@ -341,12 +340,11 @@ struct SearchList: View {
     }
 }
 
-/// The kinds found, as Messaging's networks: one keeps that kind alone, All brings the rest back.
-private struct SearchChips: View {
+/// The kinds found, over the list where Messaging has its networks: one keeps that kind alone, All brings the rest back.
+struct SearchChips: View {
     let kinds: [SearchKind]
     let kept: SearchKind?
     let keep: (SearchKind?) -> Void
-    @Environment(\.systemRailEdge) private var sideBar
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -359,9 +357,9 @@ private struct SearchChips: View {
         }
         .contentMargins(.horizontal, Metrics.Spacing.l, for: .scrollContent)
         .scrollIndicators(.hidden)
-        // Their glass spills past the row, but never under the Duo's rail.
-        .scrollClipDisabled(sideBar == nil)
-        .padding(.horizontal, -Metrics.Spacing.l)
+        .scrollClipDisabled()
+        // A sideways scroll reaches past the safe area by itself: never under the Duo's clock and rail.
+        .mask { Rectangle().padding(.vertical, -Metrics.Spacing.xl) }
     }
 
     private func chip(_ title: String, _ kind: SearchKind?) -> some View {
