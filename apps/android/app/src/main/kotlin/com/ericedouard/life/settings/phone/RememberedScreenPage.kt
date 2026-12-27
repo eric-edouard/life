@@ -127,6 +127,7 @@ internal fun RememberedScreenRow(
 @Composable
 internal fun RememberedScreenContent(
     view: SettingsView, settings: SettingsModel, model: ScreenTodayModel, isWindows: Boolean, isOff: Boolean,
+    isUpdatingComputer: Boolean = false,
     excludeOther: () -> Unit, allow: @Composable () -> Unit,
 ) {
     val screen = RememberedScreen.of(view, model.today?.count, settings::shown)
@@ -152,7 +153,7 @@ internal fun RememberedScreenContent(
     if (today == null) {
         if (model.isAway || isOff) {
             Said(
-                if (app.hostUpdates.isUpdatingComputer) "Your computer is updating. This page fills in by itself when it’s back."
+                if (isUpdatingComputer) "Your computer is updating. This page fills in by itself when it’s back."
                 else "Your computer isn’t answering. This page fills in by itself when it’s back."
             )
         } else {
