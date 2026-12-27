@@ -407,6 +407,146 @@ class MacLinkTest {
         ask()
         assertEquals(3, computer.connections.size)
     }
+
+    /** A stale Mac link that closes before headers redials once for idempotent reads, polls, and plain GETs. */
+    @Test fun droppedConnectionRedialsOnceForIdempotentReads() = runBlocking {
+        val credentials = paired()
+        val mcp = MCPClient(FakeLife.Memory(credentials), phone::client)
+        assertEquals(1, computer.connections.size)
+
+        // read_chat_list: first stream's connection closes before headers -> redials once and succeeds.
+        run {
+            val dropped = AtomicInteger()
+            computer.answer = { stream ->
+                stream.request()
+                if (dropped.incrementAndGet() == 1) {
+                    computer.connections.last().close(0, byteArrayOf())
+                } else {
+                    val result = """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"ok-chat"}]}}"""
+                    stream.say("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: ${result.length}\r\n\r\n$result")
+                    stream.send().finish()
+                }
+            }
+            assertEquals("ok-chat", mcp.call(credentials.pairingId, "read_chat_list"))
+            assertEquals(2, dropped.get())
+            assertEquals(2, computer.connections.size)
+        }
+
+        // events/poll: redials once and succeeds.
+        run {
+            val dropped = AtomicInteger()
+            computer.answer = { stream ->
+                stream.request()
+                if (dropped.incrementAndGet() == 1) {
+                    computer.connections.last().close(0, byteArrayOf())
+                } else {
+                    val result = """{"jsonrpc":"2.0","id":1,"result":{"cursor":"k2","events":[]}}"""
+                    stream.say("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: ${result.length}\r\n\r\n$result")
+                    stream.send().finish()
+                }
+            }
+            assertTrue("k2" in mcp.poll(credentials.pairingId, "chat.changed", cursor = "k1", waitMillis = 5_000))
+            assertEquals(2, dropped.get())
+            assertEquals(3, computer.connections.size)
+        }
+
+        // GET /host-update (plain exchange): redials once and succeeds.
+        run {
+            val dropped = AtomicInteger()
+            computer.answer = { stream ->
+                stream.request()
+                if (dropped.incrementAndGet() == 1) {
+                    computer.connections.last().close(0, byteArrayOf())
+                } else {
+                    stream.say("HTTP/1.1 204 No Content\r\n\r\n")
+                    stream.send().finish()
+                }
+            }
+            assertEquals(204, mcp.exchange(credentials.pairingId, "/host-update").code)
+            assertEquals(2, dropped.get())
+            assertEquals(4, computer.connections.size)
+        }
+    }
+
+    /** Pre-header EOF on a connection closed as "not paired" reports UnknownPhone with zero retry. */
+    @Test fun preHeaderNotPairedEofNeverRetries() {
+        val credentials = paired()
+        val requests = AtomicInteger()
+        computer.answer = { stream ->
+            requests.incrementAndGet()
+            stream.request()
+            computer.connections.last().close(401, "not paired".toByteArray())
+            stream.send().finish()
+        }
+        val mcp = MCPClient(FakeLife.Memory(credentials), phone::client)
+        assertEquals(LifeError.UnknownPhone, failure { mcp.call(credentials.pairingId, "read_chat_list") })
+        assertEquals(1, requests.get())
+        assertEquals(1, computer.connections.size)
+    }
+
+    /** Mutations, unknown tools, inference tools, independent exclusions, and POST exchange never retry on drop. */
+    @Test fun droppedConnectionNeverRetriesWritesOrExcludedCalls() {
+        val credentials = paired()
+        val mcp = MCPClient(FakeLife.Memory(credentials), phone::client)
+        val nonRetryTools = listOf(
+            "answer_request_for_owner", "act_in_chat", "ask_life", "change_setting",
+            "read_hey_life_request_end", "read_custom_action", "search_custom_action",
+        )
+        for (tool in nonRetryTools) {
+            val requests = AtomicInteger()
+            computer.answer = { stream ->
+                requests.incrementAndGet()
+                stream.request()
+                computer.connections.last().close(0, byteArrayOf())
+            }
+            assertEquals(tool, LifeError.Unreachable, failure { mcp.call(credentials.pairingId, tool) })
+            assertEquals(tool, 1, requests.get())
+        }
+
+        // Independent exclusions on an allowlisted tool: isChange, answerKey, onProgress.
+        run {
+            val requests = AtomicInteger()
+            computer.answer = { stream ->
+                requests.incrementAndGet()
+                stream.request()
+                computer.connections.last().close(0, byteArrayOf())
+            }
+            assertEquals(LifeError.StreamDropped, failure { mcp.call(credentials.pairingId, "read_chat_list", isChange = true) })
+            assertEquals(1, requests.get())
+        }
+        run {
+            val requests = AtomicInteger()
+            computer.answer = { stream ->
+                requests.incrementAndGet()
+                stream.request()
+                computer.connections.last().close(0, byteArrayOf())
+            }
+            assertEquals(LifeError.StreamDropped, failure { mcp.call(credentials.pairingId, "read_chat_list", answerKey = "k1") })
+            assertEquals(1, requests.get())
+        }
+        run {
+            val requests = AtomicInteger()
+            computer.answer = { stream ->
+                requests.incrementAndGet()
+                stream.request()
+                computer.connections.last().close(0, byteArrayOf())
+            }
+            assertEquals(LifeError.Unreachable, failure { mcp.call(credentials.pairingId, "read_chat_list") {} })
+            assertEquals(1, requests.get())
+        }
+
+        // POST plain exchange never retries.
+        run {
+            val requests = AtomicInteger()
+            computer.answer = { stream ->
+                requests.incrementAndGet()
+                stream.request()
+                computer.connections.last().close(0, byteArrayOf())
+            }
+            assertEquals(LifeError.Unreachable, failure { mcp.exchange(credentials.pairingId, "/host-update", body = "{}") })
+            assertEquals(1, requests.get())
+        }
+    }
 }
 
 class MacLinkSecretTest {

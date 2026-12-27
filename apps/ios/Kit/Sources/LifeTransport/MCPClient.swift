@@ -5,10 +5,40 @@ import MacLink
 import Synchronization
 
 /// One call to Life's connector: a POST of JSON-RPC `tools/call` to `<origin>/mcp`, answered as JSON or as an event
-/// stream (progress, then the result). Nothing outside this file knows JSON-RPC or SSE. No retry inside, except one
-/// after a 401 with a fresh token.
+/// stream (progress, then the result). Nothing outside this file knows JSON-RPC or SSE. Retries at most once after a
+/// 401 with a fresh token, and at most once on a dropped connection for explicitly allowlisted idempotent reads.
 public struct MCPClient: Sendable {
     private struct Unauthorized: Error {}
+
+    /// Pure, zero-inference phone connector read tools safe to retry once if a stale connection drops before an answer.
+    /// Fails closed on all unknown tools and explicitly excludes `read_hey_life_request_end` (starts LLM inference).
+    static let idempotentReadTools: Set<String> = [
+        "fetch",
+        "read_agent_work",
+        "read_chat_list",
+        "read_connected_lives",
+        "read_design_catalog",
+        "read_hey_life_readiness",
+        "read_instructions",
+        "read_integrations",
+        "read_life_calendar_appointment",
+        "read_life_conversation",
+        "read_matter",
+        "read_message_versions",
+        "read_messaging_chat_page",
+        "read_model_spending",
+        "read_next_calendar_event",
+        "read_pending_owner_requests",
+        "read_people_and_organization_pictures",
+        "read_people_and_organizations",
+        "read_registered_agents",
+        "read_screen_words_today",
+        "read_settings",
+        "read_system_resource_samples",
+        "read_voice_note_transcript",
+        "search_chat_messages",
+        "search_phone",
+    ]
 
     /// A JSON-RPC request: `tools/call` of tool `name` with its arguments, or `events/poll` of event `name` past `cursor`.
     private struct Envelope<Arguments: Encodable>: Encodable {
@@ -92,7 +122,7 @@ public struct MCPClient: Sendable {
 
     let session: LifeSession
     let http: LifeHTTP
-    internal var readBody: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
+    internal var readBody: @Sendable (URLRequest, Bool) async throws -> (Data, HTTPURLResponse)
     private let fileHTTP: LifeHTTP
     let fileCache: URLCache
     /// Each chat file read under way, by token and form: a second ask (a row and the page's read ahead) waits for it.
@@ -107,7 +137,7 @@ public struct MCPClient: Sendable {
         self.session = session
         self.events = events
         http = LifeHTTP(session: urlSession ?? MacLinkURLProtocol.makeURLSession())
-        readBody = { [http] in try await http.data(for: $0) }
+        readBody = { [http] in try await http.data(for: $0, reportConnectionLost: $1) }
         let cache = URLCache(memoryCapacity: 64 * 1024 * 1024, diskCapacity: 0, directory: nil)
         fileCache = cache
         fileHTTP = LifeHTTP(session: urlSession ?? MacLinkURLProtocol.makeURLSession())
@@ -168,8 +198,14 @@ public struct MCPClient: Sendable {
             throw MCPError.failed(Self.macLinkRequiredReason)
         }
         let url = pairing.origin.appending(path: "mcp")
+        let canRetryDrop =
+            onProgress == nil && envelope.answerKey == nil
+            && (envelope.method == "events/poll"
+                || (envelope.method == "tools/call" && Self.idempotentReadTools.contains(envelope.name)))
         var bearer = try await session.bearer(of: pairing)
-        for attempt in 0...1 {
+        var retriedDrop = false
+        var refreshedBearer = false
+        while true {
             var request = URLRequest(url: url)
             request.macLink = pairing.macLink
             request.httpMethod = "POST"
@@ -185,13 +221,15 @@ public struct MCPClient: Sendable {
             do {
                 return try await send(
                     request, progressToken: envelope.progressToken, isToolCall: envelope.method == "tools/call",
-                    onProgress: onProgress)
+                    reportConnectionLost: canRetryDrop && !retriedDrop, onProgress: onProgress)
+            } catch is LifeHTTP.ConnectionLost where canRetryDrop && !retriedDrop {
+                retriedDrop = true
             } catch is Unauthorized {
-                guard attempt == 0 else { throw MCPError.notPaired }
+                guard !refreshedBearer else { throw MCPError.notPaired }
+                refreshedBearer = true
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
             }
         }
-        throw MCPError.notPaired
     }
 
     /// How long a file's upload or download may move nothing: it may last as long as its bytes keep going.
@@ -250,8 +288,9 @@ public struct MCPClient: Sendable {
             method: "GET", path: path, query: query, type: nil, timeout: Self.fileIdleSeconds,
             of: try await session.pairing(for: target),
             words: { _ in "" },
-            exchange: { [http] in
-                let (file, answer) = try await http.download(for: $0)
+            exchange: { [http] request, reportConnectionLost in
+                let (file, answer) = try await http.download(
+                    for: request, reportConnectionLost: reportConnectionLost)
                 // A refusal's body is no file of his.
                 if !(200..<300).contains(answer.statusCode) { try? FileManager.default.removeItem(at: file) }
                 return (file, answer)
@@ -449,8 +488,8 @@ public struct MCPClient: Sendable {
             method: method, path: path, query: query, type: type, timeout: timeout,
             of: try await session.pairing(for: target),
             words: Self.refusal,
-            exchange: { [fileCache, chatFileReads] in
-                var request = $0
+            exchange: { [fileCache, chatFileReads] request, reportConnectionLost in
+                var request = request
                 request.httpBody = body
                 let fileEpoch = isChatFile ? chatFileReads.state.withLock { $0.epoch } : 0
                 if isChatFile, let kept = fileCache.cachedResponse(for: request),
@@ -458,7 +497,8 @@ public struct MCPClient: Sendable {
                 {
                     return (kept.data, answer)
                 }
-                let (data, answer) = try await transport.data(for: request)
+                let (data, answer) = try await transport.data(
+                    for: request, reportConnectionLost: reportConnectionLost)
                 if isChatFile, (200..<300).contains(answer.statusCode), !Task.isCancelled {
                     chatFileReads.state.withLock { state in
                         guard state.epoch == fileEpoch else { return }
@@ -478,8 +518,22 @@ public struct MCPClient: Sendable {
         of pairing: LifeEndpoint, words: (Answer) -> String,
         exchange: (URLRequest) async throws -> (Answer, HTTPURLResponse)
     ) async throws -> Answer {
+        try await files(
+            method: method, path: path, query: query, type: type, timeout: timeout, of: pairing, words: words,
+            exchange: { request, _ in try await exchange(request) })
+    }
+
+    /// One exchange with Life's file door, sharing a single drop-retry budget (GET only) with the 401 refresh.
+    private func files<Answer>(
+        method: String, path: String, query: [URLQueryItem] = [], type: String?, timeout: TimeInterval,
+        of pairing: LifeEndpoint, words: (Answer) -> String,
+        exchange: (URLRequest, Bool) async throws -> (Answer, HTTPURLResponse)
+    ) async throws -> Answer {
+        let canRetryDrop = method == "GET"
         var bearer = try await session.bearer(of: pairing)
-        for attempt in 0...1 {
+        var retriedDrop = false
+        var refreshedBearer = false
+        while true {
             // Query items, never a `?` in the path (`appending(path:)` percent-encodes it); none, no bare `?` either.
             let url = pairing.origin.appending(path: path)
             var request = URLRequest(url: query.isEmpty ? url : url.appending(queryItems: query))
@@ -488,10 +542,17 @@ public struct MCPClient: Sendable {
             request.timeoutInterval = timeout
             request.setValue("Bearer \(bearer)", forHTTPHeaderField: "authorization")
             if let type { request.setValue(type, forHTTPHeaderField: "content-type") }
-            let (data, answer) = try await exchange(request)
+            let (data, answer): (Answer, HTTPURLResponse)
+            do {
+                (data, answer) = try await exchange(request, canRetryDrop && !retriedDrop)
+            } catch is LifeHTTP.ConnectionLost where canRetryDrop && !retriedDrop {
+                retriedDrop = true
+                continue
+            }
             switch answer.statusCode {
             case 401:
-                guard attempt == 0 else { throw MCPError.notPaired }
+                guard !refreshedBearer else { throw MCPError.notPaired }
+                refreshedBearer = true
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
             // His sign-in, admin and vault refusals are Life's own words (`sign-in-routes.ts`, `admin-routes.ts`,
             // `vault-routes.ts`, `backup-routes.ts`, `computer-sign-in-routes.ts`): never secrets.
@@ -516,7 +577,6 @@ public struct MCPClient: Sendable {
             default: throw MCPError.failed("Life answered \(answer.statusCode).")
             }
         }
-        throw MCPError.notPaired
     }
 
     private static func check(_ answer: HTTPURLResponse) throws {
@@ -528,11 +588,12 @@ public struct MCPClient: Sendable {
     }
 
     private func send(
-        _ request: URLRequest, progressToken: String?, isToolCall: Bool, onProgress: (@Sendable (Data) -> Void)?
+        _ request: URLRequest, progressToken: String?, isToolCall: Bool, reportConnectionLost: Bool,
+        onProgress: (@Sendable (Data) -> Void)?
     ) async throws -> String {
         // A call with no progress to give is one JSON body: read whole (`AsyncBytes` is slow byte by byte, and some reads are large).
         guard let onProgress else {
-            let (data, answer) = try await readBody(request)
+            let (data, answer) = try await readBody(request, reportConnectionLost)
             try Self.check(answer)
             guard let result = try Self.message(data, progressToken: nil, isToolCall: isToolCall, onProgress: nil)
             else {
@@ -641,7 +702,10 @@ extension MCPClient {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         try Task.checkCancellation()
-        let (data, response) = try await http.data(for: request, followingRedirects: false)
+        let (data, response) =
+            decision == nil
+            ? try await http.dataRetryingDropOnce(for: request, followingRedirects: false)
+            : try await http.data(for: request, followingRedirects: false)
         let phone = PhoneVersionFit(
             range: response.value(forHTTPHeaderField: "Life-Protocol"),
             pilot: response.value(forHTTPHeaderField: "Life-Pilot-Build"),
@@ -684,7 +748,7 @@ extension MCPClient {
             request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
             request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
             try Task.checkCancellation()
-            let (data, response) = try await http.data(for: request, followingRedirects: false)
+            let (data, response) = try await http.dataRetryingDropOnce(for: request, followingRedirects: false)
             guard response.statusCode == 200, data.count <= maxBytes else {
                 throw URLError(.badServerResponse)
             }

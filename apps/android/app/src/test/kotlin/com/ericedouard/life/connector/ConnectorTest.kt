@@ -20,8 +20,17 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.maclink.MacLinkDropped
+import com.ericedouard.life.maclink.MacLinkNotPaired
+import com.ericedouard.life.maclink.MacLinkUnreachable
+import okhttp3.Interceptor
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Request
+import java.io.EOFException
+import java.io.IOException
+import java.net.ProtocolException
+import java.net.SocketTimeoutException
+import javax.net.ssl.SSLException
 import kotlin.concurrent.thread
 import java.util.concurrent.atomic.AtomicInteger
 import java.net.ServerSocket
@@ -313,5 +322,191 @@ class ConnectorTest {
         val parser = SSEParser()
         val events = listOf(": comment", "data: a", "data:b", "event: x", "\r", "data: cut").mapNotNull(parser::feed)
         assertEquals(listOf("a\nb"), events)
+    }
+
+    @Test fun isRetryableDropAcceptsOnlyPreHeaderDrops() {
+        assertTrue(MCPClient.isRetryableDrop(MacLinkDropped()))
+        assertTrue(MCPClient.isRetryableDrop(EOFException()))
+        assertTrue(MCPClient.isRetryableDrop(IOException("unexpected end of stream", EOFException())))
+        assertFalse(MCPClient.isRetryableDrop(SSLException("closed", EOFException())))
+        assertFalse(MCPClient.isRetryableDrop(SocketTimeoutException("timeout")))
+        assertFalse(MCPClient.isRetryableDrop(ProtocolException("truncated")))
+        assertFalse(MCPClient.isRetryableDrop(MacLinkNotPaired()))
+        assertFalse(MCPClient.isRetryableDrop(MacLinkUnreachable()))
+    }
+
+    /** Real OkHttp keep-alive drop before headers (wrapped EOFException): allowlisted reads recover once; mutations,
+     * inference tools, and unknown tools never retry. */
+    @Test fun staleKeepAliveDropRetriesOnlyAllowlistedReads() = runBlocking {
+        val okBody = """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"ok\":true}"}]}}"""
+        fun runScenario(tool: String): Pair<Result<String>, Int> {
+            val attemptsOnSecondCall = AtomicInteger()
+            ServerSocket(0, 5, InetAddress.getLoopbackAddress()).use { server ->
+                val connections = AtomicInteger()
+                thread(isDaemon = true) {
+                    while (true) {
+                        val socket = runCatching { server.accept() }.getOrNull() ?: break
+                        val conn = connections.incrementAndGet()
+                        thread(isDaemon = true) {
+                            socket.use {
+                                val input = it.getInputStream()
+                                fun readRequest(): Boolean {
+                                    val headerBuf = StringBuilder()
+                                    var contentLength = 0
+                                    while (true) {
+                                        val b = input.read()
+                                        if (b == -1) return false
+                                        headerBuf.append(b.toChar())
+                                        if (headerBuf.endsWith("\r\n\r\n")) break
+                                    }
+                                    for (line in headerBuf.toString().split("\r\n")) {
+                                        if (line.lowercase().startsWith("content-length:")) {
+                                            contentLength = line.substringAfter(':').trim().toInt()
+                                        }
+                                    }
+                                    var remaining = contentLength
+                                    val buf = ByteArray(1024)
+                                    while (remaining > 0) {
+                                        val n = input.read(buf, 0, minOf(remaining, buf.size))
+                                        if (n == -1) return false
+                                        remaining -= n
+                                    }
+                                    return true
+                                }
+                                if (conn == 1) {
+                                    // First call succeeds and keeps socket open in OkHttp's pool.
+                                    if (!readRequest()) return@use
+                                    val resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${okBody.length}\r\n\r\n$okBody"
+                                    it.getOutputStream().write(resp.toByteArray())
+                                    it.getOutputStream().flush()
+                                    // Second call reuses the pooled socket, which closes before response headers!
+                                    if (!readRequest()) return@use
+                                    attemptsOnSecondCall.incrementAndGet()
+                                } else {
+                                    // Fresh socket after retry.
+                                    if (!readRequest()) return@use
+                                    attemptsOnSecondCall.incrementAndGet()
+                                    val resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${okBody.length}\r\n\r\n$okBody"
+                                    it.getOutputStream().write(resp.toByteArray())
+                                    it.getOutputStream().flush()
+                                }
+                            }
+                        }
+                    }
+                }
+                val origin = "http://127.0.0.1:${server.localPort}"
+                val creds = LifeCredentials(
+                    pairingId = "pair-1",
+                    endpoint = LifeEndpoint(origin, "client-1", "$origin/token", "$origin/mcp"),
+                    tokens = LifeTokens("access-1", "refresh-1", System.currentTimeMillis() + 3_600_000L),
+                )
+                val poolClient = LifeOAuth.defaultHttp.newBuilder().build()
+                val mcp = MCPClient(FakeLife.Memory(creds), http = { poolClient })
+                // Warm the keep-alive pool.
+                assertEquals("""{"ok":true}""", mcp.call(creds.pairingId, "read_life_conversation"))
+                val outcome = runCatching { mcp.call(creds.pairingId, tool) }
+                return outcome to attemptsOnSecondCall.get()
+            }
+        }
+
+        val (readOutcome, readAttempts) = runScenario("read_life_conversation")
+        assertEquals("""{"ok":true}""", readOutcome.getOrThrow())
+        assertEquals(2, readAttempts)
+
+        for (blocked in listOf("ask_life", "change_setting", "read_hey_life_request_end", "read_custom_action", "search_custom_action")) {
+            val (outcome, attempts) = runScenario(blocked)
+            assertEquals(blocked, LifeError.Unreachable, outcome.exceptionOrNull())
+            assertEquals(blocked, 1, attempts)
+        }
+    }
+
+    /** Single shared drop-retry budget across 401 refresh: drop -> 401 -> refresh -> drop stops at 3 resource requests. */
+    @Test fun dropRetryBudgetIsSharedAcross401Refresh() = runBlocking {
+        fun clientWithDrops(dropOnAttempts: Set<Int>, counter: AtomicInteger): Pair<LifeCredentials, MCPClient> {
+            val credentials = life.pair()
+            val dropping = LifeOAuth.defaultHttp.newBuilder()
+                .addInterceptor(Interceptor { chain ->
+                    val path = chain.request().url.encodedPath
+                    if (!path.endsWith("/token")) {
+                        val n = counter.incrementAndGet()
+                        if (n in dropOnAttempts) throw MacLinkDropped()
+                    }
+                    chain.proceed(chain.request())
+                })
+                .build()
+            return credentials to MCPClient(FakeLife.Memory(credentials), http = { dropping })
+        }
+
+        // drop -> 401 -> refresh -> drop = exactly 3 resource requests, fails Unreachable.
+        run {
+            life.accessToken = "access-2"
+            life.refreshes = 0
+            val attempts = AtomicInteger()
+            val (creds, mcp) = clientWithDrops(setOf(1, 3), attempts)
+            assertEquals(LifeError.Unreachable, failure { mcp.call(creds.pairingId, "read_life_conversation") })
+            assertEquals(3, attempts.get())
+            assertEquals(1, life.refreshes)
+        }
+
+        // drop -> 401 -> refresh -> ok = 3 resource requests, succeeds.
+        run {
+            life.accessToken = "access-2"
+            life.refreshes = 0
+            val attempts = AtomicInteger()
+            val (creds, mcp) = clientWithDrops(setOf(1), attempts)
+            assertEquals("""{"ok":true}""", mcp.call(creds.pairingId, "read_life_conversation"))
+            assertEquals(3, attempts.get())
+            assertEquals(1, life.refreshes)
+        }
+
+        // GET file exchange: drop -> 401 -> refresh -> drop = 3 resource requests, fails Unreachable.
+        run {
+            life.accessToken = "access-2"
+            life.refreshes = 0
+            val attempts = AtomicInteger()
+            val (creds, mcp) = clientWithDrops(setOf(1, 3), attempts)
+            assertEquals(
+                LifeError.Unreachable,
+                failure { mcp.exchange(creds.pairingId, "/files/f1", { get() }) { it.body.string() } },
+            )
+            assertEquals(3, attempts.get())
+            assertEquals(1, life.refreshes)
+        }
+
+        // POST file exchange: never retries on drop (1 request).
+        run {
+            life.accessToken = "access-1"
+            val attempts = AtomicInteger()
+            val (creds, mcp) = clientWithDrops(setOf(1), attempts)
+            assertEquals(
+                LifeError.Unreachable,
+                failure { mcp.exchange(creds.pairingId, "/files", { post("abc".toRequestBody()) }) { it.body.string() } },
+            )
+            assertEquals(1, attempts.get())
+        }
+
+        // watch: drop -> 401 -> refresh -> drop = 3 resource requests, fails Unreachable; mid-body IOException does not retry.
+        run {
+            life.accessToken = "access-2"
+            life.refreshes = 0
+            val attempts = AtomicInteger()
+            val (creds, mcp) = clientWithDrops(setOf(1, 3), attempts)
+            assertEquals(
+                LifeError.Unreachable,
+                failure { mcp.watch(creds.pairingId, "/files/f1", idleSeconds = 10, refusal = "link") { it.body.string() } },
+            )
+            assertEquals(3, attempts.get())
+            assertEquals(1, life.refreshes)
+        }
+        run {
+            life.accessToken = "access-1"
+            val attempts = AtomicInteger()
+            val (creds, mcp) = clientWithDrops(emptySet(), attempts)
+            assertEquals(
+                LifeError.Unreachable,
+                failure { mcp.watch(creds.pairingId, "/files/f1", idleSeconds = 10, refusal = "link") { throw MacLinkDropped() } },
+            )
+            assertEquals(1, attempts.get())
+        }
     }
 }

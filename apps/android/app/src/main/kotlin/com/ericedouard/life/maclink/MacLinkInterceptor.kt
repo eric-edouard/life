@@ -83,7 +83,7 @@ internal class MacLinkInterceptor(private val link: MacLink, private val address
             if (end >= 0) break
             if (read.size > MAX_HEAD) throw ProtocolException("Not an HTTP answer")
             val piece = exchange.read()
-            if (piece.isEmpty()) throw IOException("The connection dropped before an answer")
+            if (piece.isEmpty()) throw exchange.droppedBeforeAnswer()
             read.write(piece)
         }
         val lines = read.readUtf8(end).split("\r\n")
@@ -219,6 +219,17 @@ internal class MacLinkStream(
         link.end()
     }
 
+    fun droppedBeforeAnswer(): IOException {
+        val connection = opened?.connection
+        if (connection != null && MacLink.isNotPaired(connection, null)) {
+            link.log("not paired")
+            letGo()
+            return MacLinkNotPaired()
+        }
+        if (connection?.closeReason() != null) letGo()
+        return MacLinkDropped("The connection dropped before an answer")
+    }
+
     private fun stream() = opened!!.stream
 
     private fun writing(work: suspend () -> Unit) = blocking(writeLimit) {
@@ -252,7 +263,7 @@ internal class MacLinkStream(
             }
             // One stream the computer reset says nothing of the connection; a closed one is dialed again.
             if (connection?.closeReason() != null) letGo()
-            throw IOException("The connection dropped.", e)
+            throw MacLinkDropped("The connection dropped.", e)
         }
     }
 
