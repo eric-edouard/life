@@ -202,6 +202,7 @@ public final class MessagingStore {
             target: target, list: list, archived: archived, api: api, reads: reads, calendar: calendar, sleep: sleep
         ) { [weak self] in self?.front.isActive == true && self?.front.tab == .messaging }
         page.reconcileSends = { [weak self] in self?.chatSends[target]?.shown(messages: $0) }
+        page.isRising = { [weak self] in self?.chatSends[target]?.standsIn(for: $0) == true }
         pages[target] = page
         return page
     }
@@ -214,6 +215,7 @@ public final class MessagingStore {
         ) { [weak self] answer, channel, asked in
             await self?.answerSend(answer, in: target, channel: channel, asked: asked) ?? .outOfReach
         }
+        sends.rose = { [weak self] in self?.pages[target]?.rebuildDisplay() }
         chatSends[target] = sends
         return sends
     }

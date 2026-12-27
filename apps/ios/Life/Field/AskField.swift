@@ -293,6 +293,9 @@ struct AskField: View {
         Task { @MainActor in isFocused.wrappedValue = true }
     }
 
+    /// Asked once: iOS takes over 10 ms to answer, and the field redraws several times on each focus and send.
+    private static let hasCamera = UIImagePickerController.isSourceTypeAvailable(.camera)
+
     /// The plus before the words: a standalone UIKit `UIButton` menu anchor over the Liquid Glass `+` disc so iOS 26
     /// presents the contextual menu from the `+` button alone instead of morphing the entire enclosing `ComposerGlass`
     /// pill into the popup menu.
@@ -306,7 +309,7 @@ struct AskField: View {
             .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
             .overlay {
                 AttachMenuButton(
-                    hasCamera: UIImagePickerController.isSourceTypeAvailable(.camera),
+                    hasCamera: Self.hasCamera,
                     hasCurrentScreen: settings.value?.isComposerScreenCaptureOn == true,
                     onCamera: {
                         door.open(

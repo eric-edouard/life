@@ -80,10 +80,11 @@ private final class Box<T>: @unchecked Sendable {
 private typealias Flag = Box<Bool>
 
 @MainActor private func sends(
-    _ entry: Entry, now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 0) }
+    _ entry: Entry, now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 0) },
+    rise: @escaping @Sendable () async -> Void = {}
 ) -> ChatSends {
     let answer: ChatSends.AnswerSend = { answer, _, asked in await entry.answer(answer, asked) }
-    let sends = ChatSends(now: now, newest: { _ in msg(9) }, answerSend: answer)
+    let sends = ChatSends(now: now, newest: { _ in msg(9) }, rise: rise, answerSend: answer)
     sends.giveBack = { entry.returned.append($0) }
     return sends
 }
@@ -234,6 +235,29 @@ private typealias Flag = Box<Bool>
     while entry.asked.isEmpty { await Task.yield() }
     sends.shown(byCards: ["dec_1": 1])  // the bridge's echo, before `answer` returns
     #expect(sends.outgoing.count == 1)
+    await entry.end(.answered(ref: "dec_1", try sent()))
+    await first.value
+    #expect(sends.outgoing.isEmpty)
+}
+
+/// Regression: iMessage shows his message about 0.4 s after his tap, while its bubble still rises. The bubble goes on to
+/// its place, solid once it went, then the message takes it in one step.
+@Test @MainActor func aMessageThatComesWhileItsBubbleRisesWaitsForIt() async throws {
+    let entry = Entry()
+    let (lands, land) = AsyncStream<Void>.makeStream()
+    let sends = sends(entry, rise: { for await _ in lands { return } })
+    var rebuilds = 0
+    sends.rose = { rebuilds += 1 }
+    let first = Task { await sends.send(card("One")) }
+    while entry.asked.isEmpty || sends.outgoing.first?.ref == nil { await Task.yield() }
+    sends.shown(byCards: ["dec_1": 1])
+    #expect(sends.standing.count == 1)
+    #expect(sends.landed("dec_1") == 0 && sends.arrived("dec_1") == 1)
+    land.yield()
+    while rebuilds == 0 { await Task.yield() }
+    // Shown whole though Life still confirms it: nothing of it stays at the foot, and a later Send is still held.
+    #expect(sends.landed("dec_1") == 1 && sends.standing.isEmpty)
+    #expect(sends.outgoing.map(\.phase) == [.going])
     await entry.end(.answered(ref: "dec_1", try sent()))
     await first.value
     #expect(sends.outgoing.isEmpty)

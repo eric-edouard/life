@@ -24,15 +24,15 @@ struct ChatPageSends: View {
         let slots = self.slots(reply)
         VStack(spacing: Metrics.Spacing.zero) {
             // Its last message landed: it leaves at once, never fading over the message that replaced it.
-            ForEach(sends.outgoing) { one in
-                let joins: Bool = one.id != sends.outgoing.first?.id || continuesRun(one.card.draft.channel)
+            ForEach(sends.standing) { one in
+                let joins: Bool = one.id != sends.standing.first?.id || continuesRun(one.card.draft.channel)
                 outgoing(one, joins: joins)
                     .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
                     .appears(Self.launchThenGone, reduced: Self.fadeThenGone)
             }
             ForEach(slots) { slot in
                 let joins: Bool =
-                    slot.active != nil && slot.id == slots.first?.id && sends.outgoing.isEmpty
+                    slot.active != nil && slot.id == slots.first?.id && sends.standing.isEmpty
                     && continuesRun(slot.active?.draft.draft?.channel)
                 draftCard(slot, joins: joins, reply: reply)
                     .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
@@ -135,7 +135,7 @@ struct ChatPageSends: View {
                 ? words.count
                 : Self.confirmedCount(of: life.state(of: .answer(ref: one.ref ?? "")), total: words.count)
             bubbles(
-                words, look: look, pending: words.indices.map { $0 >= confirmed },
+                words, look: look, pending: words.indices.map { $0 >= max(confirmed, sends.arrived(one.ref)) },
                 landed: sends.landed(one.ref), joins: joins)
         case .ended(let failure):
             ended(one, words: words, look: look, failure: failure)

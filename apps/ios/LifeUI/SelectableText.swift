@@ -79,17 +79,14 @@ struct SelectableText: UIViewRepresentable {
         context.coordinator.assigned = text
     }
 
-    private final class HeightEntry: NSObject {
-        let width: CGFloat
-        let height: CGFloat
-        init(width: CGFloat, height: CGFloat) {
-            self.width = width
-            self.height = height
-        }
+    /// One text's height at each rounded width: a layout pass asks for several, so keeping only the last one measured
+    /// every text again on each pass.
+    private final class Heights {
+        var byWidth: [CGFloat: CGFloat] = [:]
     }
 
-    private static let heightCache: NSCache<NSAttributedString, HeightEntry> = {
-        let cache = NSCache<NSAttributedString, HeightEntry>()
+    private static let heightCache: NSCache<NSAttributedString, Heights> = {
+        let cache = NSCache<NSAttributedString, Heights>()
         cache.countLimit = 600
         return cache
     }()
@@ -99,9 +96,8 @@ struct SelectableText: UIViewRepresentable {
     private static func measureHeight(of text: NSAttributedString, width: CGFloat) -> CGFloat {
         guard text.length > 0, width > 0 else { return 0 }
         let roundedWidth = width.rounded(.toNearestOrAwayFromZero)
-        if let hit = heightCache.object(forKey: text), abs(hit.width - roundedWidth) < 0.5 {
-            return hit.height
-        }
+        let heights = heightCache.object(forKey: text) ?? Heights()
+        if let hit = heights.byWidth[roundedWidth] { return hit }
         let framesetter = CTFramesetterCreateWithAttributedString(text)
         let fit = CTFramesetterSuggestFrameSizeWithConstraints(
             framesetter,
@@ -111,7 +107,8 @@ struct SelectableText: UIViewRepresentable {
             nil
         )
         let height = ceil(fit.height)
-        heightCache.setObject(HeightEntry(width: roundedWidth, height: height), forKey: text)
+        heights.byWidth[roundedWidth] = height
+        heightCache.setObject(heights, forKey: text)
         return height
     }
 
