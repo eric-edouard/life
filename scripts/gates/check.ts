@@ -383,7 +383,7 @@ if (hasProof) {
   // all starved at once (load 188 with 0% idle at a landing, 21 Nov). On a diff-aware landing (not --full), run only the
   // Swift packages touched by the diff (wire/contract changes still run them all).
   const SERIAL = SWIFT_SERIAL.filter(
-    (name: "swift test" | "swift test life" | "xcodebuild"): boolean =>
+    (name: (typeof SWIFT_SERIAL)[number]): boolean =>
       fullFlag || !changed || files.some(targets[name])
   );
   for (const [name, cmd] of Object.entries(macSteps)) {

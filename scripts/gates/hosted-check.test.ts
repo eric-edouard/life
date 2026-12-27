@@ -135,6 +135,7 @@ describe("hosted check commands", () => {
     ]);
     expect(phases.builds.map((step) => step.name)).toStrictEqual([
       "swift test",
+      "swift test settings",
       "swift test life",
       "xcodebuild",
     ]);
@@ -607,6 +608,7 @@ describe("hosted PR scoping", () => {
       "darwin"
     );
     expect(macApple.map((step) => step.name)).toContain("swift test life");
+    expect(macApple.map((step) => step.name)).toContain("swift test settings");
     expect(macApple.map((step) => step.name)).not.toContain("xcodebuild");
     expect(macApple.map((step) => step.name)).not.toContain("swift test");
     const serverApp = await scopedHostedSteps(
@@ -628,6 +630,7 @@ describe("hosted PR scoping", () => {
       "darwin"
     );
     expect(macOnly.map((s) => s.name)).toContain("swift test life");
+    expect(macOnly.map((s) => s.name)).toContain("swift test settings");
     expect(macOnly.map((s) => s.name)).not.toContain("swift test");
     expect(macOnly.map((s) => s.name)).not.toContain("xcodebuild");
 
@@ -641,6 +644,7 @@ describe("hosted PR scoping", () => {
       "darwin"
     );
     expect(mixed.map((s) => s.name)).toContain("swift test");
+    expect(mixed.map((s) => s.name)).toContain("swift test settings");
     expect(mixed.map((s) => s.name)).toContain("swift test life");
     expect(mixed.map((s) => s.name)).toContain("xcodebuild");
 
@@ -651,6 +655,7 @@ describe("hosted PR scoping", () => {
       "darwin"
     );
     expect(nonSwift.map((s) => s.name)).not.toContain("swift test");
+    expect(nonSwift.map((s) => s.name)).not.toContain("swift test settings");
     expect(nonSwift.map((s) => s.name)).not.toContain("swift test life");
     expect(nonSwift.map((s) => s.name)).not.toContain("xcodebuild");
     expect(nonSwift.map((s) => s.name)).toContain("periphery");

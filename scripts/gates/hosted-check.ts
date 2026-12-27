@@ -45,6 +45,7 @@ const hostedGroups = {
     "swift ast",
     "swift ast fixtures",
     "swift test",
+    "swift test settings",
     "swift test life",
     "xcodebuild",
     "periphery",
