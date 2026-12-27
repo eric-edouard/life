@@ -180,7 +180,15 @@ private func asked(_ words: String = "lease", local: [SearchFind] = []) -> Searc
     try await Task.sleep(for: .milliseconds(20))
     #expect(store.board.words == "lease al" && store.board.finds == [setting])
     // He hid something while it looked: nothing it finds comes back.
+    store.query = "lease"
     store.search("lease", held: { _ in [ana] }, isOutOfReach: true, read: read)
+    // Everyone read for what he looked at before joins nothing after it, whatever he types next.
+    store.directoryRead { _ in [setting] }
+    store.startOver()
+    #expect(store.query.isEmpty)
+    store.search("ana", local: [ana], isOutOfReach: true, directory: .awaited, read: read)
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(store.board.finds == [ana])
     store.startOver()
     try await Task.sleep(for: .milliseconds(20))
     #expect(store.board == SearchBoard())

@@ -38,7 +38,6 @@ import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.*
 import java.time.Instant
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun SearchList(
@@ -56,13 +55,13 @@ internal fun SearchList(
     var hasNoDirectory by remember { mutableStateOf(false) }
     val directoryIs = if (directory != null) Directory.Here else if (hasNoDirectory || away) Directory.Missing else Directory.Awaited
     // What is up stays until this phone's own is looked through: his typing never waits for it.
-    suspend fun search(retry: Boolean) {
-        store.search(typed, GlobalSearch.held(typed, people.values, settings, thread.entries, store.turns), away, retry, directoryIs)
+    fun search(retry: Boolean) {
+        val entries = thread.entries.toList()
+        store.search(typed, away, retry, directoryIs) { GlobalSearch.held(typed, people.values, settings, entries, it) }
     }
-    val scope = rememberCoroutineScope()
     fun tryAgain() {
         if (directory == null) directoryReads += 1
-        scope.launch { search(true) }
+        search(true)
     }
     LaunchedEffect(Unit) {
         store.loadHistory()

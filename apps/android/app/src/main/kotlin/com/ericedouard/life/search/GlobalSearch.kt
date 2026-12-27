@@ -131,6 +131,9 @@ object GlobalSearch {
         local(words, people, view, entries) { entry ->
             ensureActive()
             turns[entry.id]?.takeIf { it.answer == entry.answer } ?: HeldTurn(entry).also { turns[entry.id] = it }
+        }.also {
+            // Nothing of an answer that is gone stays.
+            if (turns.size > entries.size) turns.keys.retainAll(entries.mapTo(HashSet()) { it.id })
         }
     }
 

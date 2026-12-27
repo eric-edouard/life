@@ -21,11 +21,15 @@ public final class SearchStore {
 
     private static let maxLength = 500
 
+    /// The words in the field, kept with what they found.
+    public var query = ""
     public private(set) var board = SearchBoard()
     /// Moves with each answer, never with his typing: what eases in.
     public private(set) var arrivals = 0
     private let waits: Waits
     private var asking = 0
+    /// How many times it started over: nothing looked up before the last one counts.
+    private var startOvers = 0
     private var tasks: [Task<Void, Never>] = []
     /// Looking through what this phone holds for his newest words. What is up stays until it is done.
     private var looking: Task<Void, Never>?
@@ -94,8 +98,9 @@ public final class SearchStore {
 
     /// Everyone in his life was read: `held` looks again.
     public func directoryRead(_ held: @escaping Held) {
-        Task { [looking] in
+        Task { [looking, startOvers] in
             await looking?.value
+            guard startOvers == self.startOvers else { return }
             let asked = asking
             let local = await held(board.words)
             change(asked) { $0.receiveDirectory(local) }
@@ -104,8 +109,9 @@ public final class SearchStore {
 
     /// The read of everyone in his life gave no answer.
     public func missDirectory() {
-        Task { [looking] in
+        Task { [looking, startOvers] in
             await looking?.value
+            guard startOvers == self.startOvers else { return }
             change(asking) { $0.missDirectory() }
         }
     }
@@ -116,12 +122,13 @@ public final class SearchStore {
         return reply.hits.compactMap { SearchFind($0, tokens: tokens) }
     }
 
-    /// Forgets everything found: he hid something, or it is another Life's.
+    /// Forgets his words and everything found: he hid something, or it is another Life's.
     public func startOver() {
         looking?.cancel()
         for task in tasks { task.cancel() }
-        (tasks, board) = ([], SearchBoard())
+        (tasks, board, query) = ([], SearchBoard(), "")
         asking += 1
+        startOvers += 1
     }
 
     private func change(_ asked: Int, _ apply: (inout SearchBoard) -> Void) {

@@ -17,13 +17,12 @@ struct SearchTab: View {
     @Environment(ReadStore<PeopleList>.self) private var people
     @Environment(ReadStore<SettingsView>.self) private var settings
 
-    @State private var query = ""
     @State private var kept: SearchKind?
     @State private var finds = HeldFinds()
     @State private var heldSettings: [HeldFinds.Setting] = []
     @FocusState private var isFocused: Bool
 
-    private var words: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var words: String { life.search.query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         let isRootTop = door.isTopLayer(nil, in: .search)
@@ -35,7 +34,7 @@ struct SearchTab: View {
                     searched: life.searchRecents.searched,
                     note: { life.noteSearch($0, opening: $1) }, clearHistory: life.forgetSearchHistory,
                     openTurn: { entry, at in Task { await life.openTurn(entry, askedAt: at) } },
-                    pick: { query = $0 },
+                    pick: { life.search.query = $0 },
                     retry: { search(isRetry: true) }
                 )
                 // Its top edge is all Life's (`EdgeBlur`).
@@ -71,17 +70,11 @@ struct SearchTab: View {
             }
             // A second tap on Search, already there.
             .onChange(of: door.searchFocusAsks) { isFocused = true }
-            // The Duo turned: the tabs are built again, his search as it was.
-            .onAppear { if query.isEmpty { query = life.search.board.words } }
             .onChange(of: words) { search() }
             .onChange(of: settings.value, initial: true) { readSettings() }
             // The people read join what is found; dropped, all is found again without him typing.
             .onChange(of: people.value == nil) { _, isGone in
                 if isGone { search(isRetry: true) } else { life.search.directoryRead(held()) }
-            }
-            // He hid something, here or on his computer: his words go with what they found.
-            .onChange(of: life.search.board.words) { _, asked in
-                if asked.isEmpty { query = "" }
             }
             .onChange(of: life.isOutOfReach) { _, isOutOfReach in
                 if !isOutOfReach, !life.search.board.failed.isEmpty { search(isRetry: true) }
@@ -104,14 +97,14 @@ struct SearchTab: View {
         ComposerGlass {
             AskComposer(
                 prompt: "Search your life",
-                text: $query,
+                text: Bindable(life.search).query,
                 focused: $isFocused,
                 keys: Composer.keys(
                     isWorking: false, isEditingDraft: false, text: "",
                     filesUp: [], takesFiles: false, canSend: false
                 ),
                 send: { said, _ in
-                    query = said
+                    life.search.query = said
                     life.noteSearch(said)
                     isFocused = false
                 },
@@ -139,7 +132,8 @@ struct SearchTab: View {
             }
         }
         life.search.search(
-            query, held: held(), isOutOfReach: life.isOutOfReach, directory: awaitsPeople ? .awaited : .here,
+            life.search.query, held: held(), isOutOfReach: life.isOutOfReach,
+            directory: awaitsPeople ? .awaited : .here,
             isRetry: isRetry
         ) { words, tier in
             try await api.searchPhone(query: words, tier: tier, limit: nil)

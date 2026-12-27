@@ -97,6 +97,32 @@ class SearchStoreTest {
         assertTrue(kept === turns.getValue("e1"))
         runBlocking { GlobalSearch.held("kyo", people, null, entries, turns) }
         assertFalse(kept === turns.getValue("e1"))
+        runBlocking { GlobalSearch.held("kyo", people, null, entries.map { it.copy(id = "e2") }.take(1), turns) }
+        assertEquals(setOf("e2"), turns.keys)
+    }
+
+    /** A look, a retry's too, gives way to his next letter and to what he hides: what it finds never comes back. */
+    @Test fun onlyTheNewestLookIsShown() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val store = SearchStore(scope, { _, _ -> null })
+            val hers = Find(Kind.People, "person:ana", "Ana")
+            val his = Find(Kind.People, "person:hugo", "Hugo")
+            val slow = CompletableDeferred<Unit>()
+            store.search("a", true, false, Directory.Here) { listOf(hers) }
+            store.search("a", true, true, Directory.Here) { withContext(NonCancellable) { slow.await() }; listOf(hers) }
+            store.search("h", true, false, Directory.Here) { listOf(his) }
+            slow.complete(Unit)
+            assertEquals("h", store.board.words)
+            assertEquals(listOf(his), store.board.finds)
+            val hidden = CompletableDeferred<Unit>()
+            store.search("h", true, true, Directory.Here) { withContext(NonCancellable) { hidden.await() }; listOf(his) }
+            store.forget()
+            hidden.complete(Unit)
+            assertEquals(SearchBoard(), store.board)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun wordsStartAtBoundariesExceptForUnspacedScripts() {

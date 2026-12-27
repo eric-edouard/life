@@ -41,8 +41,11 @@ internal class SearchStore(
     var board by mutableStateOf(SearchBoard())
         private set
     private var job: Job? = null
+    /** Looking through what this phone holds for his newest words. What is up stays until it is done. */
+    private var looking: Job? = null
+    private var retries = false
     /** Life's answers as [GlobalSearch.held] read them. */
-    val turns = ConcurrentHashMap<String, GlobalSearch.HeldTurn>()
+    private var turns = ConcurrentHashMap<String, GlobalSearch.HeldTurn>()
     var recents by mutableStateOf(Recents())
         private set
     private var loaded = false
@@ -81,7 +84,10 @@ internal class SearchStore(
 
     fun forget() {
         job?.cancel()
-        turns.clear()
+        looking?.cancel()
+        retries = false
+        // Another one: a look on its way out still writes to the last.
+        turns = ConcurrentHashMap()
         board = SearchBoard()
         field.clearText()
         chats.clearText()
@@ -90,6 +96,28 @@ internal class SearchStore(
         clearHistory()
         recents = Recents()
         loaded = false
+    }
+
+    /** Searches [raw] once [held] looked through what this phone holds. Only the newest look counts, a retry's too. */
+    fun search(
+        raw: String, away: Boolean, retry: Boolean, directory: Directory,
+        held: suspend (MutableMap<String, GlobalSearch.HeldTurn>) -> List<Find>,
+    ) {
+        looking?.cancel()
+        // A retry typed or read past before it began is still owed.
+        retries = retries || retry
+        fun start(local: List<Find>) {
+            val again = retries
+            retries = false
+            search(raw, local, away, again, directory)
+        }
+        if (GlobalSearch.tokens(raw).isEmpty()) return start(emptyList())
+        val kept = turns
+        looking = scope.launch {
+            val local = held(kept)
+            ensureActive()
+            start(local)
+        }
     }
 
     fun search(raw: String, local: List<Find>, away: Boolean, retry: Boolean = false, directory: Directory = Directory.Here) {

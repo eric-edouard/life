@@ -1,3 +1,4 @@
+import ContextMarkdown
 import Foundation
 import LifeNavigation
 import LifeThreadState
@@ -57,9 +58,7 @@ actor HeldFinds {
     }
 
     private func turns(_ entries: [ThreadEntry], _ tokens: [String]) -> [SearchFind] {
-        // Nothing of a thread that is gone stays.
-        if turns.count > entries.count { turns = turns.filter { kept in entries.contains { $0.id == kept.key } } }
-        return entries.reversed().compactMap { entry in
+        let found = entries.reversed().compactMap { entry -> SearchFind? in
             guard !Task.isCancelled else { return nil }
             let turn = read(entry)
             guard GlobalSearch.matches(folded: turn.folded, tokens: tokens) else { return nil }
@@ -68,13 +67,20 @@ actor HeldFinds {
                 detail: GlobalSearch.excerpt(of: turn.plain, tokens: tokens), at: entry.at,
                 opens: .turn(entry: entry.entry, local: entry.id))
         }
+        // Nothing of an answer that is gone stays.
+        if turns.count > entries.count, !Task.isCancelled {
+            let ids = Set(entries.map(\.id))
+            turns = turns.filter { ids.contains($0.key) }
+        }
+        return found
     }
 
     private func read(_ entry: ThreadEntry) -> Turn {
         if let kept = turns[entry.id], kept.answer == entry.answer { return kept }
         let plain = GlobalSearch.flat(
-            entry.answer.map { AnswerPart.plainText(of: AnswerPart.parts(of: $0), reading: ContextMarkdown.plainText) }
-                ?? "")
+            entry.answer.map { answer in
+                AnswerPart.plainText(of: AnswerPart.parts(of: answer)) { ContextMarkdown.plainText($0) }
+            } ?? "")
         let turn = Turn(answer: entry.answer, plain: plain, folded: GlobalSearch.folded("\(entry.words) \(plain)"))
         turns[entry.id] = turn
         return turn
