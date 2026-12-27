@@ -62,6 +62,7 @@ import {
 } from "../processes/remember-screen";
 import { disconnectSatelliteOnPrimary } from "../settings/satellite-disconnect";
 import {
+  countAcknowledgedPhotos,
   flushScreenSpoolOnce,
   keepSatelliteScreenLook,
   sendSatelliteHeartbeat,
@@ -72,6 +73,7 @@ import {
   appendScreenSpool,
   commitPhotoSyncBatch,
   ensureValidAccessToken,
+  markPendingPhotoBatch,
   purgeSatelliteAuthAndSpool,
   readNextScreenSeq,
   readPendingScreenBatch,
@@ -2766,7 +2768,7 @@ if (out !== "ok") throw new Error("expected ok");
     expect(collectorUploadAttempted).toBe(true);
     expect(readPendingScreenBatch(rPause)).toBeUndefined();
 
-    // 4. POST /satellite/collect updates paused state reflected in GET /satellite/config, and rejects invalid payloads.
+    // 4. POST /satellite/collect persists pause BEFORE first heartbeat and survives an in-flight heartbeat with paused:false.
     const badCollect = await satApp.request(
       "http://localhost/satellite/collect",
       {
@@ -2776,24 +2778,77 @@ if (out !== "ok") throw new Error("expected ok");
       }
     );
     expect(badCollect.status).toBe(400);
-    const pauseCollect = await satApp.request(
-      "http://localhost/satellite/collect",
-      {
-        body: JSON.stringify({ paused: true }),
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      }
-    );
-    expect(pauseCollect.status).toBe(200);
-    const cfgRes = await satApp.request("http://localhost/satellite/config");
+    const preHbStatusFile = join(r, "pre-hb-status.json");
+    const preHbApp = new Hono<Admitted>()
+      .use("*", async (c, next) => {
+        c.set("auth", {
+          clientId: "sat-pre-hb",
+          scopes: [],
+          token: "tok",
+        });
+        return await next();
+      })
+      .route(
+        "/",
+        satelliteRoutes({
+          now: () => new Date("2026-12-26T20:00:00.000Z"),
+          statusFile: preHbStatusFile,
+        })
+      );
+    expect(
+      (
+        await preHbApp.request("http://localhost/satellite/collect", {
+          body: JSON.stringify({ paused: true }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        })
+      ).status
+    ).toBe(200);
+    // In-flight heartbeat reporting paused:false must not undo the requested pause.
+    expect(
+      (
+        await preHbApp.request("http://localhost/satellite/heartbeat", {
+          body: JSON.stringify({
+            collectors: { photos: true, screenWords: true },
+            missingPermissions: [],
+            name: "MacBook Pro",
+            paused: false,
+            state: "awake",
+          }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        })
+      ).status
+    ).toBe(200);
+    const cfgRes = await preHbApp.request("http://localhost/satellite/config");
     expect(cfgRes.status).toBe(200);
     const cfgJson = z
       .object({ name: z.string(), paused: z.boolean() })
       .parse(await cfgRes.json());
     expect(cfgJson.name.length).toBeGreaterThan(0);
     expect(cfgJson.paused).toBe(true);
+    expect(readSatelliteStatus(preHbStatusFile)["sat-pre-hb"]?.paused).toBe(
+      true
+    );
 
-    // 5. disconnectSatelliteOnPrimary cleans up stored status safely.
+    // 5. countAcknowledgedPhotos excludes __pending__ rows and historical rows before sinceIso.
+    const rCount = mkdtempSync(join(tmpdir(), "sat-count-"));
+    commitPhotoSyncBatch(
+      [
+        { at: "2026-11-01T00:00:00.000Z", contentHash: "h-old", uuid: "OLD" },
+        { at: "2026-12-20T00:00:00.000Z", contentHash: "h-cur", uuid: "CUR" },
+      ],
+      [],
+      rCount
+    );
+    markPendingPhotoBatch(
+      [{ at: "2026-12-25T00:00:00.000Z", uuid: "PEND" }],
+      [],
+      rCount
+    );
+    expect(countAcknowledgedPhotos(rCount, "2026-12-01T00:00:00.000Z")).toBe(1);
+
+    // 6. disconnectSatelliteOnPrimary cleans up stored status safely.
     await disconnectSatelliteOnPrimary({
       clientId: "sat-client-hb",
       statusFile,

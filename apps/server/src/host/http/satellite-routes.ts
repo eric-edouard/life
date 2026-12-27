@@ -23,6 +23,7 @@ import {
 import { HEADERS } from "../connector/connector-http";
 import { detectFriendlyComputerName } from "../connector/satellite-pair-key";
 import {
+  readSatelliteDesiredPaused,
   readSatelliteStatus,
   SATELLITE_STATUS_FILE,
   SatelliteHeartbeat,
@@ -155,7 +156,9 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
     );
     const name = await detectFriendlyComputerName();
     const clientId = c.get("auth").clientId;
-    const paused = readSatelliteStatus(statusFile)[clientId]?.paused === true;
+    const paused =
+      readSatelliteDesiredPaused(clientId, statusFile) ??
+      readSatelliteStatus(statusFile)[clientId]?.paused === true;
     return c.json(
       {
         ...(hostComputer !== undefined && { hostComputer }),

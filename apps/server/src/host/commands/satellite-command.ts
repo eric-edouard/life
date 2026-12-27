@@ -15,19 +15,20 @@ import {
 } from "../connector/satellite-pair-key";
 import { hostPlatform } from "../platform/host-platform";
 import {
+  countAcknowledgedPhotos,
   detectSatelliteMissingPermissions,
   pushSatelliteCollect,
   runSatelliteLoop,
   sendSatelliteHeartbeat,
   sendSatelliteUnpair,
 } from "../watcher/satellite-runner";
+import type { PendingCollect } from "../watcher/satellite-store";
 import {
   purgeSatelliteAuthAndSpool,
   purgeScreenSpool,
   readSatelliteConfig,
   readSatelliteToken,
   readScreenSpool,
-  readSyncedPhotoHashes,
   SATELLITE_ROOT,
   satellitePaths,
   writeSatelliteConfig,
@@ -307,6 +308,37 @@ ${envBlock}  <key>RunAtLoad</key><true/>
   return 0;
 }
 
+function clearAcknowledgedCollect(
+  root: string,
+  expectedOrigin: string,
+  acked: PendingCollect
+): void {
+  const after = readSatelliteConfig(root);
+  if (!after || after.origin !== expectedOrigin || !after.pendingCollect) {
+    return;
+  }
+  const remaining: PendingCollect = { ...after.pendingCollect };
+  if (acked.paused !== undefined && remaining.paused === acked.paused) {
+    delete remaining.paused;
+  }
+  if (acked.photos !== undefined && remaining.photos === acked.photos) {
+    delete remaining.photos;
+  }
+  if (
+    acked.screenWords !== undefined &&
+    remaining.screenWords === acked.screenWords
+  ) {
+    delete remaining.screenWords;
+  }
+  const { pendingCollect: _pc, ...base } = after;
+  writeSatelliteConfig(
+    Object.keys(remaining).length > 0
+      ? { ...base, pendingCollect: remaining }
+      : base,
+    root
+  );
+}
+
 function uninstallLaunchAgent(): void {
   const plistPath = join(
     homedir(),
@@ -400,7 +432,10 @@ export async function runSatelliteCli(
             photosTotal: cfg?.photosTotal ?? null,
             root,
             screenSpoolCount: readScreenSpool(root).length,
-            syncedPhotosCount: readSyncedPhotoHashes(root).size,
+            syncedPhotosCount: countAcknowledgedPhotos(
+              root,
+              cfg?.photosSinceIso
+            ),
             tokenStatus: tok?.status ?? null,
           },
           null,
@@ -426,17 +461,7 @@ export async function runSatelliteCli(
         () => "transient" as const
       );
       if (pushed === "ok") {
-        const after = readSatelliteConfig(root);
-        if (after) {
-          const { paused: _p, ...remaining } = after.pendingCollect ?? {};
-          const { pendingCollect: _pc, ...base } = after;
-          writeSatelliteConfig(
-            Object.keys(remaining).length > 0
-              ? { ...base, pendingCollect: remaining }
-              : base,
-            root
-          );
-        }
+        clearAcknowledgedCollect(root, cfg.origin, { paused });
       }
       await sendSatelliteHeartbeat("awake", { root }).catch(
         (error: unknown) => {
@@ -477,18 +502,7 @@ export async function runSatelliteCli(
           { root }
         ).catch(() => "transient" as const);
         if (pushed === "ok") {
-          const after = readSatelliteConfig(root);
-          if (after) {
-            const { screenWords: _s, ...remaining } =
-              after.pendingCollect ?? {};
-            const { pendingCollect: _pc, ...base } = after;
-            writeSatelliteConfig(
-              Object.keys(remaining).length > 0
-                ? { ...base, pendingCollect: remaining }
-                : base,
-              root
-            );
-          }
+          clearAcknowledgedCollect(root, cfg.origin, { screenWords: on });
         }
         await sendSatelliteHeartbeat("awake", { root }).catch(
           (error: unknown) => {
@@ -515,17 +529,7 @@ export async function runSatelliteCli(
           { root }
         ).catch(() => "transient" as const);
         if (pushed === "ok") {
-          const after = readSatelliteConfig(root);
-          if (after) {
-            const { photos: _p, ...remaining } = after.pendingCollect ?? {};
-            const { pendingCollect: _pc, ...base } = after;
-            writeSatelliteConfig(
-              Object.keys(remaining).length > 0
-                ? { ...base, pendingCollect: remaining }
-                : base,
-              root
-            );
-          }
+          clearAcknowledgedCollect(root, cfg.origin, { photos: on });
         }
         await sendSatelliteHeartbeat("awake", { root }).catch(
           (error: unknown) => {

@@ -579,8 +579,15 @@ export async function syncPhotosPass(
     }
   }
   const latestCfg = readSatelliteConfig(root);
-  if (latestCfg && latestCfg.photosTotal !== eligibleTotal) {
-    writeSatelliteConfig({ ...latestCfg, photosTotal: eligibleTotal }, root);
+  if (
+    latestCfg &&
+    (latestCfg.photosTotal !== eligibleTotal ||
+      latestCfg.photosSinceIso !== sinceIso)
+  ) {
+    writeSatelliteConfig(
+      { ...latestCfg, photosSinceIso: sinceIso, photosTotal: eligibleTotal },
+      root
+    );
   }
   // Restrict removal detection for acknowledged photos to the authoritative scan range (`>= since`) so older synced
   // photos never age out as false removals, while always reconciling outstanding `__pending__` UUIDs.
@@ -837,6 +844,24 @@ function readSatelliteAppVersion(): string | undefined {
   return envVer !== undefined && SEMVER_RE.test(envVer) ? envVer : undefined;
 }
 
+/** Counts only acknowledged photos (excluding `__pending__`) within the current scan cutoff when known. */
+export function countAcknowledgedPhotos(
+  root = SATELLITE_ROOT,
+  sinceIso?: string
+): number {
+  let count = 0;
+  for (const entry of readSyncedPhotoHashes(root).values()) {
+    if (entry.contentHash === "__pending__") {
+      continue;
+    }
+    if (sinceIso !== undefined && entry.at < sinceIso) {
+      continue;
+    }
+    count += 1;
+  }
+  return count;
+}
+
 export async function sendSatelliteHeartbeat(
   state: "awake" | "sleeping",
   opts: {
@@ -860,7 +885,7 @@ export async function sendSatelliteHeartbeat(
   const hostComputer =
     opts.hostComputer ?? (await detectSatelliteHostComputer());
   const appVersion = readSatelliteAppVersion();
-  const photosSynced = readSyncedPhotoHashes(root).size;
+  const photosSynced = countAcknowledgedPhotos(root, cfg.photosSinceIso);
   const payload = {
     ...(appVersion !== undefined && { appVersion }),
     collectors: {
@@ -950,14 +975,6 @@ export async function runSatelliteLoop(
 ): Promise<void> {
   const root = opts.root ?? SATELLITE_ROOT;
   const nowOf = opts.now ?? clock;
-  const initialCfg = readSatelliteConfig(root);
-  let remoteScreenEnabled = initialCfg?.remoteScreenEnabled ?? false;
-  let lastPhotosEnabled = initialCfg?.collectors.photos ?? false;
-  let excludedApps: string[] = [];
-  let activePairing: { clientId: string; origin: string } | undefined;
-  let backoffMs = FLUSH_BASE_MS;
-  let nextPhotoAt = 0;
-
   const pairingNow = (): { clientId: string; origin: string } | undefined => {
     const c = readSatelliteConfig(root);
     const t = readSatelliteToken(root);
@@ -966,6 +983,16 @@ export async function runSatelliteLoop(
     }
     return { clientId: t.clientId, origin: c.origin };
   };
+  let activePairing: { clientId: string; origin: string } | undefined =
+    pairingNow();
+  const initialCfg = readSatelliteConfig(root);
+  let remoteScreenEnabled =
+    activePairing !== undefined && initialCfg?.remoteScreenEnabled === true;
+  let lastPhotosEnabled = initialCfg?.collectors.photos ?? false;
+  let excludedApps: string[] =
+    activePairing !== undefined ? (initialCfg?.remoteExcludedApps ?? []) : [];
+  let backoffMs = FLUSH_BASE_MS;
+  let nextPhotoAt = 0;
 
   const samePairing = (
     a: { clientId: string; origin: string } | undefined,
@@ -1022,7 +1049,9 @@ export async function runSatelliteLoop(
           current.collectors.screenWords !== nextScreen ||
           (current.paused === true) !== nextPaused ||
           current.hostName !== nextHostName ||
-          current.remoteScreenEnabled !== nextScreen
+          current.remoteScreenEnabled !== nextScreen ||
+          JSON.stringify(current.remoteExcludedApps ?? []) !==
+            JSON.stringify(res.config.screen.excludedApps)
         ) {
           writeSatelliteConfig(
             {
@@ -1033,6 +1062,7 @@ export async function runSatelliteLoop(
               },
               ...(nextHostName !== undefined && { hostName: nextHostName }),
               paused: nextPaused,
+              remoteExcludedApps: res.config.screen.excludedApps,
               remoteScreenEnabled: nextScreen,
             },
             root
@@ -1094,6 +1124,7 @@ export async function runSatelliteLoop(
     });
 
   let nextHeartbeatAt = 0;
+  let nextFlushAt = 0;
   let photoPassInFlight: Promise<void> | undefined;
   let nextConfigAt = nowOf().getTime() + CONFIG_EVERY_MS;
   const launchPhotoPass = () => {
@@ -1129,19 +1160,22 @@ export async function runSatelliteLoop(
           break;
         }
       }
-      const flush = await flushScreenSpoolOnce(opts);
-      if (flush === "revoked" || flush === "reauth_required") {
-        log("run.error", { error: flush, step: "satellite.stopped" });
-        controller.abort();
-        break;
-      }
-      if (flush === "disabled") {
-        remoteScreenEnabled = false;
-        backoffMs = FLUSH_BASE_MS;
-      } else if (flush === "transient") {
-        backoffMs = Math.min(backoffMs * 2, FLUSH_MAX_BACKOFF_MS);
-      } else {
-        backoffMs = FLUSH_BASE_MS;
+      if (t >= nextFlushAt) {
+        const flush = await flushScreenSpoolOnce(opts);
+        if (flush === "revoked" || flush === "reauth_required") {
+          log("run.error", { error: flush, step: "satellite.stopped" });
+          controller.abort();
+          break;
+        }
+        if (flush === "disabled") {
+          remoteScreenEnabled = false;
+          backoffMs = FLUSH_BASE_MS;
+        } else if (flush === "transient") {
+          backoffMs = Math.min(backoffMs * 2, FLUSH_MAX_BACKOFF_MS);
+        } else {
+          backoffMs = FLUSH_BASE_MS;
+        }
+        nextFlushAt = nowOf().getTime() + backoffMs;
       }
       if (t >= nextHeartbeatAt) {
         nextHeartbeatAt = t + HEARTBEAT_EVERY_MS;
@@ -1156,7 +1190,12 @@ export async function runSatelliteLoop(
         nextPhotoAt = t + PHOTOS_EVERY_MS;
         launchPhotoPass();
       }
-      await Bun.sleep(backoffMs);
+      const nextWakeAt = Math.min(nextConfigAt, nextFlushAt);
+      const sleepMs = Math.max(
+        250,
+        Math.min(CONFIG_EVERY_MS, nextWakeAt - nowOf().getTime())
+      );
+      await Bun.sleep(sleepMs);
     }
   } finally {
     controller.abort();

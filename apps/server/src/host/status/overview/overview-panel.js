@@ -704,7 +704,7 @@ export function satellitePanelOf({
       h(
         "p",
         {},
-        "It only sends photo descriptions and screen words. It can’t read your Life or change anything on this computer."
+        "It sends photo descriptions and screen words, and can switch Photos, Remember the screen, or Pause for this computer. It can’t read your Life."
       )
     ),
   ];

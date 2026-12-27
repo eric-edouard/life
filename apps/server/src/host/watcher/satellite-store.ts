@@ -48,7 +48,9 @@ export const SatelliteConfig = z
     paused: z.boolean().optional(),
     pendingCollect: PendingCollect.optional(),
     photosFrom: z.iso.date().optional(),
+    photosSinceIso: z.string().optional(),
     photosTotal: z.number().int().nonnegative().optional(),
+    remoteExcludedApps: z.array(z.string()).optional(),
     remoteScreenEnabled: z.boolean().optional(),
   })
   .strict();
