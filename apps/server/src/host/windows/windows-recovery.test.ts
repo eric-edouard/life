@@ -11,12 +11,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { readJson } from "../../core/files";
+import { markFailureCleared } from "../updates/host-update-status";
 import { clearParkedUpdate } from "../updates/parked-update";
 import type { FeedAsset } from "./feed-asset";
 import { supervisorOf } from "./supervisor-loop";
 import { updateLoopOf } from "./update";
 import {
   isRecoverableFullAsset,
+  markRefused,
   mayOffer,
   isRecoveryRunning,
   outcome,
@@ -615,17 +617,19 @@ test("the recovery script holds an update only while it runs: one that died leav
 test("Windows advertises only executable capabilities, omits unverified dataState on repairNeeded, and enforces bounded recovery retry and skip", async () => {
   const dir = mkdtempSync(join(tmpdir(), "test-win-recovery-cap-"));
   try {
-    // 1. repairNeeded journal NEVER claims backupVerified without evidence.
+    // 1. repairNeeded journal NEVER claims backupVerified without evidence and preserves attemptId.
+    const repairId = crypto.randomUUID();
     writeFileSync(
       join(dir, "transaction.json"),
       JSON.stringify({
-        id: crypto.randomUUID(),
+        id: repairId,
         old: "1.0.0",
         phase: "repairNeeded",
         target: "1.2.3",
       })
     );
     expect(outcome(dir)).toEqual({
+      attemptId: repairId,
       phase: "manual",
       stage: "recovering",
       target: "1.2.3",
@@ -1038,4 +1042,115 @@ test("Windows cancel during download ignores a concurrent download completion an
   expect(quitCalls).toBe(0);
   expect(loop.trayUpdate()?.state).toBe("available");
   expect(loop.isActive()).toBe(false);
+});
+
+test("pr1-case-16-windows-durable-failure: markRefused preserves original at and skip suppresses outcome resurrection", () => {
+  const dir = mkdtempSync(join(tmpdir(), "test-win-durable-fail-"));
+  try {
+    const attemptId = crypto.randomUUID();
+    const t0 = 1_700_000_000_000;
+    markRefused(full, attemptId, t0, dir);
+    // Repeated markRefused for same attemptId preserves original timestamp.
+    markRefused(full, attemptId, t0 + 99_000, dir);
+    expect(outcome(dir)).toEqual({
+      at: t0,
+      attemptId,
+      phase: "failed",
+      target: full.Version,
+    });
+    // Explicit skip clears last-failure.json -> outcome() must NOT resurrect the skipped attempt!
+    markFailureCleared(
+      { at: t0, attemptId, phase: "failed", target: full.Version },
+      dir
+    );
+    expect(outcome(dir)).toBeUndefined();
+
+    // Same guard for terminal transaction.json (rolledBack / failed / manual).
+    const txId = crypto.randomUUID();
+    writeFileSync(
+      join(dir, "transaction.json"),
+      JSON.stringify({
+        id: txId,
+        old: windowsVersion,
+        phase: "rolledBack",
+        since: t0,
+        target: full.Version,
+      })
+    );
+    rmSync(join(dir, "refused.json"), { force: true });
+    expect(outcome(dir)).toEqual({
+      at: t0,
+      attemptId: txId,
+      dataState: "restored",
+      phase: "rolledBack",
+      target: full.Version,
+    });
+    markFailureCleared(
+      {
+        at: t0,
+        attemptId: txId,
+        dataState: "restored",
+        phase: "rolledBack",
+        target: full.Version,
+      },
+      dir
+    );
+    expect(outcome(dir)).toBeUndefined();
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("pr1-case-17-windows-continuous-attemptId: one UUID from accept through installing, armRecovery, and markRefused", async () => {
+  const published: PublishedStatus[] = [];
+  const armedAttemptIds: (string | undefined)[] = [];
+  const refusedAttemptIds: (string | undefined)[] = [];
+  let idle = false;
+  let handoff: Promise<void> | undefined;
+  const loop = updateLoopOf(
+    {
+      isIdle: () => idle,
+      quit: (run) => {
+        handoff = run().catch(() => undefined);
+      },
+    },
+    {
+      check: () => Promise.resolve(full),
+      download: () => Promise.resolve("C:\\packages\\LifeApp-1.2.3-full.nupkg"),
+      handoffOf: () => () => Promise.resolve(),
+      phone: {
+        arm: (_asset, attemptId) => {
+          armedAttemptIds.push(attemptId);
+          return Promise.reject(new Error("arm failed"));
+        },
+        eligible: () => true,
+        enabled: () => true,
+        publish: (s: PublishedStatus) => {
+          published.push(s);
+        },
+        refused: (_asset, attemptId) => {
+          refusedAttemptIds.push(attemptId);
+        },
+        result: () => undefined,
+        take: () => undefined,
+      },
+    }
+  );
+  await loop.look();
+  const dlPromise = loop.accept(full.Version);
+  loop.heartbeat();
+  const dlId = published.at(-1)?.attemptId;
+  expect(typeof dlId).toBe("string");
+  await dlPromise;
+  loop.heartbeat();
+  const waitingId = published.at(-1)?.attemptId;
+  expect(waitingId).toBe(dlId);
+  idle = true;
+  loop.tick();
+  const installingStatus = published.at(-1);
+  expect(installingStatus?.phase).toBe("installing");
+  expect(installingStatus?.attemptId).toBe(dlId);
+  await handoff;
+  expect(armedAttemptIds).toEqual([dlId]);
+  expect(refusedAttemptIds).toEqual([dlId]);
 });

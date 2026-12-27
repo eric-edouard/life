@@ -876,3 +876,61 @@ test("updateLoopOf deduplicates overlapping look() calls while a check is in fli
   release();
   await third;
 });
+
+test("pr1-case-17-distinct-failed-download-attemptIds: two failed downloads of the same target keep distinct attemptIds", async () => {
+  const pkg = asset({ Version: "1.4.0" });
+  const published: { attemptId?: string; phase?: string; reason?: string }[] =
+    [];
+  const recorded: { attemptId: string; phase: string; target?: string }[] = [];
+  const loop = updateLoopOf(
+    {
+      isIdle: () => true,
+      onError: () => undefined,
+      quit: () => undefined,
+    },
+    {
+      check: () => Promise.resolve(pkg),
+      download: () => Promise.reject(new Error("network reset")),
+      handoffOf: () => undefined,
+      phone: {
+        arm: () => Promise.resolve(() => true),
+        eligible: () => true,
+        enabled: () => true,
+        publish: (s: {
+          attemptId?: string;
+          phase?: string;
+          reason?: string;
+        }) => {
+          published.push(s);
+        },
+        recordFailure: (r) => {
+          recorded.push({
+            attemptId: r.attemptId,
+            phase: r.phase,
+            target: r.target,
+          });
+        },
+        refused: () => undefined,
+        result: () => undefined,
+        take: () => undefined,
+      },
+    }
+  );
+  await loop.look();
+  await loop.accept(pkg.Version);
+  loop.heartbeat();
+  const firstFailed = published.at(-1);
+  expect(firstFailed?.phase).toBe("failed");
+  expect(typeof firstFailed?.attemptId).toBe("string");
+
+  await loop.accept(pkg.Version);
+  loop.heartbeat();
+  const secondFailed = published.at(-1);
+  expect(secondFailed?.phase).toBe("failed");
+  expect(typeof secondFailed?.attemptId).toBe("string");
+  expect(secondFailed?.attemptId).not.toBe(firstFailed?.attemptId);
+  expect(recorded.map((r) => r.attemptId)).toEqual([
+    firstFailed?.attemptId,
+    secondFailed?.attemptId,
+  ]);
+});

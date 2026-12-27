@@ -19,6 +19,7 @@ import {
 } from "../../core/windows-powershell";
 import { isProcessAlive } from "../platform/children";
 import { reportUnreadableUpdate } from "../updates/host-update-report";
+import { isClearedFailureAttempt } from "../updates/host-update-status";
 import { writeJsonRetried } from "../updates/parked-update";
 import type { FeedAsset } from "./feed-asset";
 import recovery from "./recover-update.ps1" with { type: "file" };
@@ -166,6 +167,7 @@ interface Transaction {
   target: string;
   old: string;
   id: string;
+  since?: number;
   watcher: number;
 }
 function transaction(folder = dir) {
@@ -180,8 +182,28 @@ function transaction(folder = dir) {
   return t;
 }
 // No installer started and the supervisor has drained. Relaunch only after its single-instance guard is released.
-export function markRefused(asset: FeedAsset) {
-  writeJsonRetried(join(dir, "refused.json"), {
+export function markRefused(
+  asset: FeedAsset,
+  attemptId?: string,
+  at = realTime(),
+  folder = dir
+) {
+  const file = join(folder, "refused.json");
+  const existing = readSmall<{
+    old?: string;
+    target?: string;
+    attemptId?: string;
+    at?: number;
+  }>(file);
+  const preservedAt =
+    attemptId !== undefined &&
+    existing?.attemptId === attemptId &&
+    typeof existing.at === "number"
+      ? existing.at
+      : at;
+  writeJsonRetried(file, {
+    ...(attemptId === undefined ? {} : { attemptId }),
+    at: preservedAt,
     old: windowsVersion,
     target: asset.Version,
   });
@@ -189,42 +211,76 @@ export function markRefused(asset: FeedAsset) {
 export function outcome(folder = dir) {
   const t = transaction(folder);
   if (!t || ["updated", "rolledBack", "failed"].includes(t.phase)) {
-    const failed = readSmall<{ old: string; target: string }>(
-      join(folder, "refused.json")
-    );
+    const failed = readSmall<{
+      old: string;
+      target: string;
+      attemptId?: string;
+      at?: number;
+    }>(join(folder, "refused.json"));
     if (failed?.old === windowsVersion && semver.test(failed.target)) {
-      return { phase: "failed", target: failed.target };
+      if (isClearedFailureAttempt(failed.attemptId, folder)) {
+        return undefined;
+      }
+      return {
+        ...(failed.attemptId === undefined
+          ? {}
+          : { attemptId: failed.attemptId }),
+        ...(typeof failed.at === "number" ? { at: failed.at } : {}),
+        phase: "failed",
+        target: failed.target,
+      };
     }
   }
   if (!t) {
     return undefined;
   }
   const target = "target" in t ? t.target : undefined;
+  const attemptId =
+    "id" in t && typeof t.id === "string" && t.id.length > 0 ? t.id : undefined;
+  const since =
+    "since" in t && typeof t.since === "number" ? t.since : undefined;
+  const meta = {
+    ...(attemptId === undefined ? {} : { attemptId }),
+    ...(since === undefined ? {} : { at: since }),
+  };
   switch (t.phase) {
     case "updated": {
       return windowsVersion === target
-        ? { dataState: "verified", phase: t.phase, target }
+        ? { ...meta, dataState: "verified", phase: t.phase, target }
         : undefined;
     }
     case "failed": {
+      if (isClearedFailureAttempt(attemptId, folder)) {
+        return undefined;
+      }
       return "old" in t && windowsVersion === t.old
-        ? { dataState: "untouched", phase: t.phase, target }
+        ? { ...meta, dataState: "untouched", phase: t.phase, target }
         : undefined;
     }
     case "rolledBack": {
+      if (isClearedFailureAttempt(attemptId, folder)) {
+        return undefined;
+      }
       return "old" in t && windowsVersion === t.old
-        ? { dataState: "restored", phase: t.phase, target }
+        ? { ...meta, dataState: "restored", phase: t.phase, target }
         : undefined;
     }
     case "repairNeeded": {
+      if (isClearedFailureAttempt(attemptId, folder)) {
+        return undefined;
+      }
       return {
+        ...meta,
         phase: "manual",
         stage: "recovering",
         target,
       };
     }
     case "manual": {
-      return { phase: "manual", target };
+      if (isClearedFailureAttempt(attemptId, folder)) {
+        return undefined;
+      }
+      return { ...meta, phase: "manual", target };
     }
     case "prepared":
     case "installing":
@@ -241,7 +297,7 @@ export function outcome(folder = dir) {
         validating: "verifying",
       };
       return {
-        attemptId: "id" in t ? t.id : undefined,
+        ...meta,
         phase: "checking",
         ...(stageMap[t.phase] === undefined
           ? {}
@@ -250,7 +306,7 @@ export function outcome(folder = dir) {
       };
     }
     default: {
-      return { phase: "manual", target };
+      return { ...meta, phase: "manual", target };
     }
   }
 }
@@ -452,7 +508,10 @@ export function resumeRecovery(): void {
   );
 }
 
-export async function armRecovery(asset: FeedAsset) {
+export async function armRecovery(
+  asset: FeedAsset,
+  attemptId = crypto.randomUUID()
+) {
   if (!mayOffer(asset)) {
     throw new Error("Windows recovery unavailable");
   }
@@ -462,7 +521,7 @@ export async function armRecovery(asset: FeedAsset) {
     throw new Error("Invalid Windows recovery script path");
   }
   writeWhole(script, readFileSync(recovery));
-  const id = crypto.randomUUID();
+  const id = attemptId;
   const installedShape = readFileSync(
     join(current, "resources", "rollback-shape.txt"),
     "utf-8"

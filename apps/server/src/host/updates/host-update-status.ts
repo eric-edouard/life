@@ -1,10 +1,10 @@
-import { lstatSync, statSync, unlinkSync } from "node:fs";
+import { lstatSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
 
-import { MIN, realTime } from "../../core/clock";
-import { readJson, writeJson } from "../../core/files";
+import { DAY, MIN, realTime } from "../../core/clock";
+import { readJson, whileBusy, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 
@@ -63,6 +63,97 @@ const Status = z.strictObject({
   target: VERSION.optional(),
 });
 export type HostUpdateStatus = Omit<z.infer<typeof Status>, "at">;
+
+const LAST_FAILURE_EXPIRY_MS = 7 * DAY;
+const LastFailureSchema = z.strictObject({
+  at: z.number().int().positive(),
+  attemptId: OFFER,
+  cleared: z.boolean().optional(),
+  dataState: z.string().max(64).optional(),
+  phase: z.enum(["failed", "rolledBack", "manual"]),
+  reason: z.string().max(64).optional(),
+  target: VERSION.optional(),
+});
+type LastFailureRecord = z.infer<typeof LastFailureSchema>;
+export type HostUpdateLastFailure = Omit<LastFailureRecord, "cleared">;
+
+function readLastFailureRecord(dir: string): LastFailureRecord | undefined {
+  const file = join(dir, "last-failure.json");
+  const stat = statSync(file, { throwIfNoEntry: false });
+  if (stat?.isFile() !== true || stat.size > MAX_STATUS_BYTES) {
+    return undefined;
+  }
+  const parsed = LastFailureSchema.safeParse(readJson(file));
+  return parsed.success ? parsed.data : undefined;
+}
+
+/** True when `attemptId` was explicitly skipped/cleared and must not resurrect as live or `lastFailure` state. */
+export function isClearedFailureAttempt(
+  attemptId: string | undefined,
+  dir = folder
+): boolean {
+  if (attemptId === undefined) {
+    return false;
+  }
+  const existing = readLastFailureRecord(dir);
+  return existing?.attemptId === attemptId && existing.cleared === true;
+}
+
+/** Reads the durable last-failure record if active (not cleared) and strictly within its 7-day window. */
+export function readLastFailure(
+  dir: string,
+  now: number
+): HostUpdateLastFailure | undefined {
+  const record = readLastFailureRecord(dir);
+  if (
+    !record ||
+    record.cleared === true ||
+    record.at > now ||
+    now - record.at >= LAST_FAILURE_EXPIRY_MS
+  ) {
+    return undefined;
+  }
+  const { cleared: _cleared, ...publicFailure } = record;
+  return publicFailure;
+}
+
+/** Idempotently persists a terminal failure using its original `at`; never refreshes `at` or resurrects a cleared attempt. */
+export function recordTerminalFailure(
+  record: HostUpdateLastFailure,
+  dir = folder
+): void {
+  const parsed = LastFailureSchema.safeParse(record);
+  if (!parsed.success) {
+    return;
+  }
+  const existing = readLastFailureRecord(dir);
+  if (existing?.attemptId === parsed.data.attemptId) {
+    return;
+  }
+  whileBusy(() => writeJson(join(dir, "last-failure.json"), parsed.data));
+}
+
+/** Clears `last-failure.json` once any update succeeds. */
+export function clearLastFailureOnSuccess(dir = folder): void {
+  rmSync(join(dir, "last-failure.json"), { force: true });
+}
+
+/** Marks an explicit user `skip` on a failure attempt, preserving `attemptId` so restarts cannot resurrect it. */
+export function markFailureCleared(
+  record: HostUpdateLastFailure,
+  dir = folder
+): void {
+  const parsed = LastFailureSchema.safeParse(record);
+  if (!parsed.success) {
+    return;
+  }
+  const existing = readLastFailureRecord(dir);
+  const next: LastFailureRecord =
+    existing?.attemptId === parsed.data.attemptId
+      ? { ...existing, cleared: true }
+      : { ...parsed.data, cleared: true };
+  whileBusy(() => writeJson(join(dir, "last-failure.json"), next));
+}
 /** Only a fresh publication by this machine's updater, never phone-supplied release metadata. */
 export function readHostUpdateStatus(dir: string, now: number) {
   const file = join(dir, "status.json");

@@ -16,11 +16,12 @@ private struct Watch {
             .filter { $0.bundleURL?.path == Files.app.path }
     }
 
-    mutating func transition(_ phase: Transaction.Phase, now: Int64 = Files.now) throws {
-        tx.phase = phase; tx.since = now; observation = Observation(); quietSince = nil
+    mutating func transition(_ phase: Transaction.Phase) throws {
+        let commitNow = Files.now
+        tx.phase = phase; tx.since = commitNow; observation = Observation(); quietSince = nil
         if phase == .migrating, tx.writeBoundaryAt == nil {
-            tx.writeBoundaryAt = now
-            tx.migrationHeartbeatAt = now
+            tx.writeBoundaryAt = commitNow
+            tx.migrationHeartbeatAt = commitNow
         }
         try Files.saveDurably(tx, Transaction.file)
         if phase == .migrating { try acknowledgeBoundary() }
@@ -98,24 +99,26 @@ private struct Watch {
     }
 
     mutating func tick() throws {
+        // Read all external signals BEFORE sampling `now` so concurrent writers never look ahead of `now`.
+        let cancelled = Files.read(UUID.self, tx.folder.appending(path: "cancel")) == tx.id
+        let begun = Files.read(UUID.self, tx.folder.appending(path: "begin")) == tx.id
+        let installingSince = Files.read(Int64.self, tx.installFile)
+        let downloadBeatAt = Files.read(Int64.self, tx.downloadBeatFile)
+        let migration = Files.read(MigrationProgress.self, tx.migrationFile)
         let now = Files.now
         guard now >= tx.since else { throw RecoveryError.unsafe }
-        let elapsed = tx.elapsed(now: now, installingSince: Files.read(Int64.self, tx.installFile))
-        let cancelled = Files.read(UUID.self, tx.folder.appending(path: "cancel")) == tx.id
         if tx.phase == .prepared {
-            if cancelled || elapsed >= 300000 {
-                try transition(.failed)
-            } else if Files.read(UUID.self, tx.folder.appending(path: "begin")) == tx.id {
-                try transition(.installing)
+            if let next = tx.preparedStep(now: now, cancelled: cancelled, begun: begun) {
+                try transition(next)
             }
             return
         }
+        let elapsed = tx.elapsed(now: now, installingSince: installingSince, downloadBeatAt: downloadBeatAt)
         if LifeProcesses.isInstalling { quietSince = nil } else if quietSince == nil { quietSince = now }
         let quiet = now - (quietSince ?? now) >= 10000
         let exists = FileManager.default.fileExists(atPath: Files.app.path)
         let version = quiet && exists ? try Files.version(Files.app) : nil
         let running = version == tx.old && !lives.isEmpty
-        let migration = Files.read(MigrationProgress.self, tx.migrationFile)
         if let migration, migration.attempt == tx.id, migration.version == tx.target,
             tx.phase == .migrating, migration.at > (tx.migrationHeartbeatAt ?? 0)
         {
@@ -139,13 +142,13 @@ private struct Watch {
                 let expected = version == tx.target ? tx.effectiveTargetShape : tx.shape
                 guard try identity(Files.app, expectedShape: expected) == version else { throw RecoveryError.unsafe }
             }
-            try transition(phase, now: now)
+            try transition(phase)
             if phase == .restarting || phase == .restored { launch() }
             return
         }
         guard quiet, tx.phase == .restoring else { return }
         // Defense in depth: never overwrite converted data once the write boundary was crossed.
-        guard !tx.hasCrossedWriteBoundary else { try transition(.repairNeeded, now: now); return }
+        guard !tx.hasCrossedWriteBoundary else { try transition(.repairNeeded); return }
         if exists {
             guard version == tx.target, try targetIdentity(Files.app) == tx.target else { throw RecoveryError.unsafe }
         }
@@ -161,7 +164,7 @@ private struct Watch {
         guard
             renamex_np(tx.swap.path, Files.app.path, UInt32(exists ? RENAME_SWAP : RENAME_EXCL)) == 0
         else { throw RecoveryError.unsafe }
-        try transition(.restored, now: now); launch()
+        try transition(.restored); launch()
     }
 }
 

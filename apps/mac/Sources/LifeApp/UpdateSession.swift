@@ -16,6 +16,8 @@ import Sparkle
     private var answer: ((SPUUserUpdateChoice) -> Void)?
     private(set) var generation = UUID()
     private(set) var remote: Transaction?
+    private(set) var activeSparkleAttemptId: UUID?
+    var isCancellingSparkleSession = false
     var candidate: Transaction?
     var pendingRetryTarget: String?
     var size: UInt64 = 0
@@ -82,18 +84,29 @@ import Sparkle
     }
 
     static func failureReason(for error: any Error) -> String {
-        let nsError = error as NSError
-        if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileWriteOutOfSpaceError
-            || nsError.domain == NSPOSIXErrorDomain && nsError.code == Int(ENOSPC)
-        {
+        var chain: [NSError] = []
+        var cursor: NSError? = error as NSError
+        while let current = cursor, chain.count < 16 {
+            chain.append(current)
+            cursor = current.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        if chain.contains(where: {
+            ($0.domain == NSCocoaErrorDomain && $0.code == NSFileWriteOutOfSpaceError)
+                || ($0.domain == NSPOSIXErrorDomain && $0.code == Int(ENOSPC))
+        }) {
             return "disk_space"
         }
-        if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileWriteNoPermissionError
-            || nsError.domain == NSPOSIXErrorDomain && (nsError.code == Int(EACCES) || nsError.code == Int(EPERM))
-        {
+        if chain.contains(where: {
+            ($0.domain == NSCocoaErrorDomain && $0.code == NSFileWriteNoPermissionError)
+                || ($0.domain == NSPOSIXErrorDomain && ($0.code == Int(EACCES) || $0.code == Int(EPERM)))
+                || ($0.domain == SUSparkleErrorDomain && ($0.code == 4001 || $0.code == 4008 || $0.code == 4012))
+        }) {
             return "permission"
         }
-        if nsError.domain == NSURLErrorDomain || nsError.domain == SUSparkleErrorDomain {
+        if chain.contains(where: {
+            $0.domain == NSURLErrorDomain
+                || ($0.domain == SUSparkleErrorDomain && ($0.code == 2001 || $0.code == 1002))
+        }) {
             return "download"
         }
         return "unknown"
@@ -101,6 +114,57 @@ import Sparkle
 
     static func isUserCancelled(_ tx: Transaction, root: URL = Files.root) -> Bool {
         Files.read(UUID.self, root.appending(path: tx.id.uuidString).appending(path: "user-cancel")) == tx.id
+    }
+
+    var lastFailureFile: URL { root.appending(path: "last-failure.json") }
+
+    func isClearedFailureAttempt(_ attemptId: String) -> Bool {
+        guard let existing = Files.read(LastFailure.self, lastFailureFile) else { return false }
+        return existing.attemptId == attemptId && existing.cleared == true
+    }
+
+    /// Idempotently records a terminal failure using its original timestamp; never refreshes `at` or resurrects a cleared attempt.
+    func recordTerminalFailure(
+        attemptId: String?,
+        phase: String,
+        target: String?,
+        reason: String?,
+        dataState: String?,
+        at: Int64
+    ) {
+        guard ["failed", "rolledBack", "manual"].contains(phase), let attemptId, !attemptId.isEmpty else { return }
+        if let existing = Files.read(LastFailure.self, lastFailureFile), existing.attemptId == attemptId {
+            return
+        }
+        let record = LastFailure(
+            attemptId: attemptId, phase: phase, target: target, reason: reason, dataState: dataState, at: at)
+        do { try Files.save(record, lastFailureFile) } catch { HelperRead.log(error) }
+    }
+
+    func clearLastFailureOnSuccess() {
+        Files.remove(lastFailureFile)
+    }
+
+    func markFailureCleared(
+        attemptId: String?,
+        phase: String,
+        target: String?,
+        reason: String?,
+        dataState: String?,
+        at: Int64
+    ) {
+        if var existing = Files.read(LastFailure.self, lastFailureFile),
+            attemptId == nil || existing.attemptId == attemptId
+        {
+            existing.cleared = true
+            do { try Files.save(existing, lastFailureFile) } catch { HelperRead.log(error) }
+            return
+        }
+        guard let attemptId, !attemptId.isEmpty else { return }
+        let record = LastFailure(
+            attemptId: attemptId, phase: phase, target: target, reason: reason, dataState: dataState, at: at,
+            cleared: true)
+        do { try Files.save(record, lastFailureFile) } catch { HelperRead.log(error) }
     }
 
     func takeCheck(enabled: Bool, now: Int64) -> Bool {
@@ -263,6 +327,8 @@ import Sparkle
 
     func begin(_ tx: Transaction) {
         remote = tx
+        activeSparkleAttemptId = tx.id
+        isCancellingSparkleSession = false
         downloadedBytes = 0
         expectedBytes = nil
         status.attemptId = tx.id.uuidString.lowercased()
@@ -291,8 +357,10 @@ import Sparkle
                 HelperRead.log(error)
             }
         }
+        isCancellingSparkleSession = true
         remote = nil
         ready = false
+        status.target = nil
         status.attemptId = nil
         status.startedAt = nil
         status.stage = nil
@@ -310,6 +378,15 @@ import Sparkle
     }
 
     func fail(reason: String = "unknown", requiredBytes: Int64? = nil, dataState: String? = "untouched") {
+        let activeTx = Files.read(Transaction.self, root.appending(path: "transaction.json"))
+        let matchingTx: Transaction? =
+            if let remote {
+                activeTx?.id == remote.id ? activeTx : remote
+            } else if let attemptId = status.attemptId, let activeTx, activeTx.id.uuidString.lowercased() == attemptId {
+                activeTx
+            } else {
+                nil
+            }
         if let remote {
             do {
                 try Files.save(remote.id, root.appending(path: remote.id.uuidString).appending(path: "cancel"))
@@ -317,8 +394,15 @@ import Sparkle
                 HelperRead.log(error)
             }
         }
+        let attemptId = status.attemptId ?? (remote?.id ?? UUID()).uuidString.lowercased()
+        let crossedBoundary =
+            matchingTx.map {
+                $0.hasCrossedWriteBoundary || [.migrating, .repairNeeded, .restoring].contains($0.phase)
+            } ?? false
+        let effectiveDataState = crossedBoundary ? nil : dataState
         remote = nil
         ready = false
+        status.attemptId = attemptId
         status.phase = "failed"
         status.stage = nil
         status.stageAt = nil
@@ -326,19 +410,29 @@ import Sparkle
         status.offerId = nil
         status.reason = reason
         status.requiredBytes = requiredBytes
-        status.dataState = dataState
-        if dataState == "untouched", status.target != nil {
+        status.dataState = effectiveDataState
+        if effectiveDataState == "untouched", status.target != nil {
             issueRecoveryOffer()
             status.capabilities = ["check", "retry"]
         } else {
             status.recoveryOfferId = nil
             status.capabilities = ["check"]
         }
+        recordTerminalFailure(
+            attemptId: attemptId, phase: "failed", target: status.target, reason: reason,
+            dataState: effectiveDataState, at: matchingTx?.since ?? Files.now)
         publish()
     }
 
     func reset() {
-        generation = UUID(); answer = nil; remote = nil; candidate = nil; ready = false; status.offerId = nil
+        generation = UUID()
+        answer = nil
+        remote = nil
+        activeSparkleAttemptId = nil
+        candidate = nil
+        pendingRetryTarget = nil
+        ready = false
+        status.offerId = nil
         syncActive()
     }
 }

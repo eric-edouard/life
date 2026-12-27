@@ -9,7 +9,12 @@ import { sha256Of } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
-import { takeHostUpdateCheck } from "../updates/host-update-status";
+import {
+  clearLastFailureOnSuccess,
+  markFailureCleared,
+  recordTerminalFailure,
+  takeHostUpdateCheck,
+} from "../updates/host-update-status";
 import type { FeedAsset } from "./feed-asset";
 import type { TrayUpdate } from "./tray";
 import {
@@ -420,6 +425,9 @@ export interface UpdateMachine {
     takeCancel?: typeof readHostUpdateCancel;
     arm: typeof armRecovery;
     refused: typeof markRefused;
+    recordFailure?: typeof recordTerminalFailure;
+    clearLastFailure?: typeof clearLastFailureOnSuccess;
+    markFailureCleared?: typeof markFailureCleared;
   };
   /**
    * Downloads and verifies `asset` into Velopack's `packages` folder; called only after acceptance for that version, and
@@ -485,6 +493,7 @@ interface ActiveOffer {
   attemptId?: string;
   deferred: boolean;
   error?: string;
+  failedAt?: number;
   notes?: string;
   prompt: number;
   readyFile?: string;
@@ -532,6 +541,9 @@ export function updateLoopOf(
       takeCancel: readHostUpdateCancel,
       arm: armRecovery,
       refused: markRefused,
+      recordFailure: recordTerminalFailure,
+      clearLastFailure: clearLastFailureOnSuccess,
+      markFailureCleared,
     },
     download: downloadAcceptedUpdate,
     handoffOf: handoffToVelopack,
@@ -546,7 +558,7 @@ export function updateLoopOf(
   let lastCheckedAt: number | undefined;
   const skippedVersions = new Set<string>();
   const { phone } = machine;
-  let installing: string | undefined;
+  let installing: { version: string; attemptId?: string } | undefined;
   let lastReportedActive = false;
   const enabled = () => !phone || phone.enabled();
   const isActive = (): boolean =>
@@ -618,7 +630,11 @@ export function updateLoopOf(
     return true;
   }
 
-  function takeRecoveryDecision(active: ActiveOffer, target: string): boolean {
+  function takeRecoveryDecision(
+    active: ActiveOffer,
+    target: string,
+    result?: UpdateResult
+  ): boolean {
     if (!phone) {
       return false;
     }
@@ -635,6 +651,31 @@ export function updateLoopOf(
     }
     active.recoveryOfferId = undefined;
     if (decision === "skip") {
+      const attemptId = active.attemptId ?? result?.attemptId;
+      const phase =
+        active.state === "error"
+          ? "failed"
+          : result?.phase === "rolledBack" || result?.phase === "manual"
+            ? result.phase
+            : "failed";
+      if (attemptId !== undefined) {
+        const resultDataState =
+          result && "dataState" in result ? result.dataState : undefined;
+        phone.markFailureCleared?.({
+          at: active.failedAt ?? result?.at ?? realTime(),
+          attemptId,
+          ...(active.state === "error"
+            ? { dataState: "untouched" }
+            : resultDataState === undefined
+              ? {}
+              : { dataState: resultDataState }),
+          phase,
+          ...(active.state === "error" && active.reason !== undefined
+            ? { reason: active.reason }
+            : {}),
+          target,
+        });
+      }
       skippedVersions.add(target);
       withdraw();
     }
@@ -728,12 +769,13 @@ export function updateLoopOf(
       }
       if (
         (result.phase === "failed" || result.phase === "rolledBack") &&
-        takeRecoveryDecision(active, target)
+        takeRecoveryDecision(active, target, result)
       ) {
         return;
       }
+      const { at: _resultAt, ...publicResult } = result;
       phone.publish({
-        ...result,
+        ...publicResult,
         ...(active.recoveryOfferId === undefined
           ? {}
           : { recoveryOfferId: active.recoveryOfferId }),
@@ -763,6 +805,27 @@ export function updateLoopOf(
     try {
       const requested = machine.takeCheck?.() === true;
       const rawResult = phone.result();
+      if (rawResult?.phase === "updated") {
+        phone.clearLastFailure?.();
+      } else if (
+        rawResult &&
+        (rawResult.phase === "failed" ||
+          rawResult.phase === "rolledBack" ||
+          rawResult.phase === "manual") &&
+        rawResult.attemptId !== undefined
+      ) {
+        const rawDataState =
+          "dataState" in rawResult ? rawResult.dataState : undefined;
+        phone.recordFailure?.({
+          at: rawResult.at ?? realTime(),
+          attemptId: rawResult.attemptId,
+          ...(rawDataState === undefined ? {} : { dataState: rawDataState }),
+          phase: rawResult.phase,
+          ...(rawResult.target === undefined
+            ? {}
+            : { target: rawResult.target }),
+        });
+      }
       const result =
         rawResult &&
         rawResult.target !== undefined &&
@@ -771,7 +834,13 @@ export function updateLoopOf(
           ? undefined
           : rawResult;
       if (installing !== undefined) {
-        phone.publish({ phase: "installing", target: installing });
+        phone.publish({
+          ...(installing.attemptId === undefined
+            ? {}
+            : { attemptId: installing.attemptId }),
+          phase: "installing",
+          target: installing.version,
+        });
         return;
       }
       const isParked = result?.phase === "manual";
@@ -783,7 +852,12 @@ export function updateLoopOf(
         if (enabled() && isParked && requested) {
           void look();
         }
-        phone.publish(result ?? { phase: "current" });
+        if (result) {
+          const { at: _resultAt, ...publicResult } = result;
+          phone.publish(publicResult);
+        } else {
+          phone.publish({ phase: "current" });
+        }
         return;
       }
       if (!offer) {
@@ -791,9 +865,12 @@ export function updateLoopOf(
           showOnLookup = true;
           void look();
         }
+        const publicResult = result
+          ? (({ at: _resultAt, ...rest }) => rest)(result)
+          : { phase: "current" };
         phone.publish({
           ...(lastCheckedAt === undefined ? {} : { lastCheckedAt }),
-          ...(result ?? { phase: "current" }),
+          ...publicResult,
         });
         return;
       }
@@ -839,13 +916,16 @@ export function updateLoopOf(
         withdraw();
         return false;
       }
-      installing = accepted.asset.Version;
+      installing = {
+        attemptId: accepted.attemptId,
+        version: accepted.asset.Version,
+      };
       heartbeat();
       quit(async () => {
         try {
           const heartbeatTimer = setInterval(heartbeat, 10 * SECOND);
           const armed = await phone
-            .arm(accepted.asset)
+            .arm(accepted.asset, accepted.attemptId)
             .finally(() => clearInterval(heartbeatTimer));
           if (!enabled() || !armed()) {
             throw new Error("Windows update cancelled");
@@ -853,7 +933,7 @@ export function updateLoopOf(
           await handoff();
         } catch (error) {
           if (phone.result()?.phase !== "checking") {
-            phone.refused(accepted.asset);
+            phone.refused(accepted.asset, accepted.attemptId);
           }
           throw error;
         }
@@ -1049,16 +1129,27 @@ export function updateLoopOf(
           return;
         }
         promptSeq += 1;
+        const failedAt = realTime();
+        const reason = updateFailureReasonOf(error);
         offer = {
           ...offer,
-          attemptId: undefined,
+          attemptId: acceptedAttemptId,
           deferred: false,
           error: updateErrorMessageOf(error),
+          failedAt,
           prompt: promptSeq,
-          reason: updateFailureReasonOf(error),
+          reason,
           stageAt: undefined,
           state: "error",
         };
+        phone?.recordFailure?.({
+          at: failedAt,
+          attemptId: acceptedAttemptId,
+          dataState: "untouched",
+          phase: "failed",
+          reason,
+          target: acceptedAsset.Version,
+        });
         syncActive();
         onChange?.();
       } finally {
