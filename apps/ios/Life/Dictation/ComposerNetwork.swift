@@ -40,6 +40,7 @@ extension View {
             }
             .padding(Metrics.Spacing.optical).background(Palette.bg, in: .circle)
             .offset(x: corner, y: corner)
+            .allowsHitTesting(false)
             // Send's own value says it.
             .accessibilityHidden(true)
         }
