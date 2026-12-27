@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -53,9 +54,10 @@ const HELPER_SILENCE_MS =
   );
 
 const HELPER = `
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 const [log, verb] = process.argv.slice(2);
 const say = (line) => appendFileSync(log, line + "\\n");
+const writeAtomic = (path, value) => { writeFileSync(path + ".tmp", value); renameSync(path + ".tmp", path); };
 const frame = (kind, content) => {
   const head = Buffer.alloc(5);
   head.writeUInt32BE(content.length + 1);
@@ -95,7 +97,7 @@ const silence = setInterval(() => {
     frame(5, Buffer.from('{"why":"closed"}'));
     clearInterval(silence);
   }
-  writeFileSync(log + ".seen", String(now));
+  writeAtomic(log + ".seen", String(now));
 }, 5);
 silence.unref();
 while (existsSync(log + ".late")) { await Bun.sleep(5); }
@@ -106,8 +108,8 @@ for await (const chunk of process.stdin) {
   const lines = rest.split("\\n");
   rest = lines.pop();
   for (const line of lines) {
-    say(line);
     heard = clock();
+    say(line);
     const { display } = JSON.parse(line);
     if (display === 66) { frame(5, Buffer.from('{"why":"stopped"}')); }
     if (display === 77) { process.exit(3); }
@@ -184,6 +186,7 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
     record: (what: string) => {
       recorded.push(what);
     },
+    streamLockPath: join(dir, "screen-stream.lock"),
     writeClipboard: async (_command, text, timeoutMs) => {
       clipWrites += 1;
       if (clipHang) {
@@ -354,7 +357,8 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
     /** The clock moves on, and the helper acts on it before the host does. */
     isNow: async (now: number) => {
       at.now = now;
-      writeFileSync(`${log}.now`, String(now));
+      writeFileSync(`${log}.now.tmp`, String(now));
+      renameSync(`${log}.now.tmp`, `${log}.now`);
       while (
         !existsSync(`${log}.seen`) ||
         readFileSync(`${log}.seen`, "utf8") !== String(now)
@@ -686,6 +690,12 @@ const hasStarted = async (r: ReturnType<typeof rig>) => {
   }
 };
 
+const hasLines = async (r: ReturnType<typeof rig>, count: number) => {
+  while (r.helper().length < count) {
+    await Bun.sleep(5);
+  }
+};
+
 test("computer-screen-slow-start: a computer slow to its first picture is waited for, then the phone has its ten seconds", async () => {
   const slow = rig();
   slow.isLate(true);
@@ -697,8 +707,11 @@ test("computer-screen-slow-start: a computer slow to its first picture is waited
   // The phone's ten seconds start with that picture, the helper's own limit notwithstanding.
   await slow.isNow(24_800);
   expect(await slow.post({ ack: 1, batch: 1, view: view.id })).toBe(200);
+  // Wait for the helper to read the ack and reset its own silence clock before advancing past 30 s.
+  await hasLines(slow, 2);
   await slow.isNow(34_801);
   expect(await view.why()).toBe("closed");
+  await helperGone(slow);
 });
 
 test("computer-screen-no-picture: a computer that gives no picture says it failed, never that he closed it", async () => {
