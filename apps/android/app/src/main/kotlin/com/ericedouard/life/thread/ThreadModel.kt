@@ -67,6 +67,8 @@ class ThreadModel(
         private set
     /** The refs of the thread's rows on screen, top to bottom, read when he asks; none while it is not drawn (`ThreadScreen`). */
     var rowsInView: () -> List<String> = { emptyList() }
+    /** The thread as it stands before him, sent with what he says or taps in it. */
+    private fun threadInView() = AskedFrom(tab = THREAD_TAB, visible = rowsInView().takeLast(20).ifEmpty { null })
     var problem by mutableStateOf<String?>(null)
         private set
     /** How many pages Life has answered with: a page kept from before is none. */
@@ -583,17 +585,16 @@ class ThreadModel(
     // Asking
 
     /** His words to Life, the files he sent up with them, or files alone. About a thing open on screen (`from.title`), they say so,
-     * as on the iPhone. Null: nothing to send. */
+     * as on the iPhone; from the thread itself, what it shows him now. Null: nothing to send. */
     fun ask(
-        words: String, from: AskedFrom? = null, matter: String? = null, continues: Int? = null, files: List<ThreadFile> = emptyList(),
+        words: String, from: AskedFrom = AskedFrom(tab = THREAD_TAB), matter: String? = null, continues: Int? = null, files: List<ThreadFile> = emptyList(),
         key: String = AskKey.written(),
     ): String? {
         // First: another pairing drops what he was replying to.
         current() ?: return null
         val said = words.trim()
         if (said.isEmpty() && files.isEmpty()) return null
-        val normalizedFrom = from?.let { screenContextFor(it.open, it.tab, it.title, it.visible) }
-            ?.let { if (it == AskedFrom(tab = THREAD_TAB)) it.copy(visible = rowsInView().takeLast(20).ifEmpty { null }) else it }
+        val normalizedFrom = if (from == AskedFrom(tab = THREAD_TAB)) threadInView() else screenContextFor(from.open, from.tab, from.title, from.visible)
         val isPlainThreadAsk = normalizedFrom?.open == null && normalizedFrom?.title == null
         val reply = replyingTo?.takeIf { isPlainThreadAsk } ?: answeringQuestion?.entry?.takeIf { isPlainThreadAsk }
         val row = begin(
@@ -761,7 +762,7 @@ class ThreadModel(
         change { it.copy(asks = it.asks.filterNot { ask -> ask.key == key && ask.phase == Phase.Stopped && ask.entry == null }) }
         return begin(
             AskKey.questionWords(mapOf(at to normalized), asked),
-            Composer.replying(AskedFrom(), number, entry.words, askedTail),
+            Composer.replying(threadInView(), number, entry.words, askedTail),
             key,
         )
     }
@@ -844,7 +845,7 @@ class ThreadModel(
     fun continueAsk(row: String) {
         val cut = entries.firstOrNull { it.id == row }?.takeIf { it.isInterrupted } ?: return
         if (asks.any { it.continues == cut.entry && it.isUnsettled }) return
-        ask("Continue", from = cut.screen?.copy(open = null, title = null), matter = cut.matter, continues = cut.entry, key = keyAgain(cut))
+        ask("Continue", matter = cut.matter, continues = cut.entry, key = keyAgain(cut))
     }
 
     /** `entry`'s words again as a new ask, or going on with them. Life's record knows whether another phone tapped them. */

@@ -351,6 +351,27 @@ test("thread_posted omits typed composer cards, hidden sources, deletions, delet
       ],
     })
   );
+  // A card open alone, gone since his phone named it, is not named either.
+  for (const open of hiddenIds) {
+    expect(
+      screenLinesOf(t.agentService.db, { open, visible: [open] }, readAll)
+    ).toEqual([]);
+  }
+  // Words added to a running turn show the answer that is stored on the turn's first entry.
+  const turnId = 77;
+  seeding(t.agentService.db).run(
+    "insert into thread_entry (id, asked_at, words, answer, answered_at, turn_id, reactions) values (101, ?1, 'Book it', 'Booked for eight.', ?1, ?2, '[]'), (102, ?1, 'For three', '', ?1, ?2, '[]')",
+    [clock().toISOString(), turnId]
+  );
+  expect(
+    screenLinesOf(t.agentService.db, { visible: ["entry:102"] }, readAll).join(
+      "\n"
+    )
+  ).toContain(
+    JSON.stringify({
+      inView: [{ answer: "Booked for eight.", asked: "For three", entry: 102 }],
+    })
+  );
   // A wake with the phone in his pocket names nothing.
   expect(screenLinesOf(t.agentService.db, {}, readAll)).toEqual([]);
   expect(prompt).not.toContain("444-5-66666-7");

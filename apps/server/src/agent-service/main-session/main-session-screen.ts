@@ -1,4 +1,4 @@
-import { threadEntriesByIdOf } from "../../agent-service-reads/thread-reads";
+import { threadEntriesShownOf } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { isGoneOf } from "../../host/life-thread/life-thread";
@@ -34,16 +34,19 @@ const turnsOf = (db: AgentService["db"], refs: readonly string[]) => {
     return [];
   }
   const gone = deletionsNow().refs;
-  return threadEntriesByIdOf(db, ids)
-    .filter((e) => !isGoneOf(gone, e))
+  return threadEntriesShownOf(db, ids)
+    .filter(({ entry }) => !isGoneOf(gone, entry))
     .map(
-      (e) =>
+      ({ entry, reply }) =>
         [
-          `entry:${e.id}`,
+          `entry:${entry.id}`,
           {
-            answer: startOf(e.answer),
-            asked: startOf(e.words),
-            entry: e.id,
+            answer:
+              reply === undefined || isGoneOf(gone, reply)
+                ? undefined
+                : startOf(reply.answer),
+            asked: startOf(entry.words),
+            entry: entry.id,
           },
         ] as const
     );
@@ -85,13 +88,23 @@ export const screenLinesOf = (
   if (!screen) {
     return [];
   }
-  const { visible = [], ...front } = screen;
+  const { visible = [] } = screen;
   const shown = new Map<string, object>(
     visible.length === 0
       ? []
       : [...turnsOf(db, visible), ...cardsOf(db, new Set(visible), readCards())]
   );
   const inView = [...new Set(visible)].flatMap((ref) => shown.get(ref) ?? []);
+  // An open card is in view too: when it may not be shown, neither says it.
+  const isOpenKept =
+    screen.open === undefined ||
+    !visible.includes(screen.open) ||
+    shown.has(screen.open);
+  const front = {
+    open: isOpenKept ? screen.open : undefined,
+    tab: screen.tab,
+    title: isOpenKept ? screen.title : undefined,
+  };
   if (
     inView.length === 0 &&
     front.open === undefined &&

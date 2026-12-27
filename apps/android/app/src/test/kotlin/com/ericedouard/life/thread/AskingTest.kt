@@ -306,12 +306,14 @@ class AskingTest {
         thread.askAgain(cut)
         assertEquals(1, thread.entries.size)
         kit.clock = at(1)
+        thread.rowsInView = { listOf("entry:4") }
         thread.continueAsk(cut)
         thread.continueAsk(cut)
         until("the answer") { thread.entries.last().phase == Phase.Answered }
         assertEquals(2, thread.entries.size)
         val next = kit.asks.last()
         assertEquals("Continue" to "4", next.words to next.arguments["continues"]!!.jsonPrimitive.content)
+        assertEquals("""{"tab":"thread","visible":["entry:4"]}""", next.arguments["screen"].toString())
     }
 
     /** A limit hides Continue until Life says it can go on, and the row stays the same one. */
