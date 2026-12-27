@@ -1,6 +1,7 @@
-import type { SQLQueryBindings } from "bun:sqlite";
+import type { Database, SQLQueryBindings } from "bun:sqlite";
 
 import { DAY, iso } from "../../core/clock";
+import { readFileStamp } from "../../core/file-stamp";
 import type { MatterNow } from "../../records/matter-event";
 import { ASK_WITHIN_DAYS } from "../asks/what-waits";
 import { deletionsNow } from "../corrections/corrections";
@@ -12,9 +13,11 @@ import { POLICY_LOOKBACK_DAYS } from "./matter-due";
 import type { AcceptedMatterEvent } from "./matter-events";
 import type { HiddenClosure } from "./matter-index";
 import {
+  areDeletionsApplied,
   DEFAULT_BUSY_MS,
   indexFileOf,
   MATTER_INDEX,
+  readLogStamp,
   syncAndRead,
 } from "./matter-index";
 import { MARKED_WHERE } from "./matter-index-schema";
@@ -116,32 +119,46 @@ export interface MatterName {
   title?: string;
 }
 
-/** Every matter's name, open or closed, without decoding any matter; one Life closed as junk has none worth finding. */
-export const readMatterNames = (
+/**
+ * Every matter's name, open or closed, without decoding any matter; one Life closed as junk has none worth finding. None
+ * where no log is; throws when it can't be read, or while the index can't show what he deleted since.
+ */
+export function readMatterNames(
   d: Deletions = deletionsNow(),
   file = MATTER_LOG
-): MatterName[] =>
-  (
-    syncAndRead(d, file, indexFileOf(file), (db) =>
-      rawRowsOf<
-        Omit<MatterName, "at" | "title"> & {
-          changedAt: number;
-          title: string | null;
-        }
-      >(
-        db,
-        `select json_object('id', id, 'status', status, 'changedAt', changed_at,
-           'goal', json_extract(matter_json, '$.goal'), 'title', json_extract(matter_json, '$.title')) as raw_json
-         from matters where status != 'merged' and json_valid(matter_json)
-         and json_extract(matter_json, '$.closed.why') is not 'junked'
-         order by changed_at desc`
-      )
-    ) ?? []
-  ).map(({ changedAt, title, ...m }) => ({
+): MatterName[] {
+  const read = (db: Database) => {
+    if (!areDeletionsApplied(db, d)) {
+      throw new Error("The matter index is behind what the owner deleted.");
+    }
+    return rawRowsOf<
+      Omit<MatterName, "at" | "title"> & {
+        changedAt: number;
+        title: string | null;
+      }
+    >(
+      db,
+      `select json_object('id', id, 'status', status, 'changedAt', changed_at,
+         'goal', json_extract(matter_json, '$.goal'), 'title', json_extract(matter_json, '$.title')) as raw_json
+       from matters where status != 'merged' and json_valid(matter_json)
+       and json_extract(matter_json, '$.closed.why') is not 'junked'
+       order by changed_at desc`
+    );
+  };
+  const rows = syncAndRead(d, file, indexFileOf(file), read);
+  if (
+    rows === null &&
+    !readLogStamp(file) &&
+    (readFileStamp(file)?.size ?? 0) > 0
+  ) {
+    throw new Error("The matter log can't be read.");
+  }
+  return (rows ?? []).map(({ changedAt, title, ...m }) => ({
     ...m,
     at: iso(changedAt),
     ...(title === null ? {} : { title }),
   }));
+}
 
 /** Indexed superset of due, owed, quiet and policy-changed candidates; precise gates remain shared pure rules. */
 export const readSweepMatters = (

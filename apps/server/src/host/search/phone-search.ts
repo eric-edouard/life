@@ -9,13 +9,11 @@ import { deletionsNow } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { isSourceHidden } from "../../memory/corrections/hidden-sources";
 import type { People } from "../../memory/people/read-people";
-import { readPeople } from "../../memory/people/read-people";
 import {
   hasAnyHidden,
   readHiddenSubjectsNow,
 } from "../../memory/reads/hidden-visibility";
 import type { HiddenVisibilityNow } from "../../memory/reads/hidden-visibility";
-import { readPhoneNameHits } from "../../memory/search/phone-memory-hits";
 import type {
   PhoneMemoryHit,
   PhoneMemoryKind,
@@ -27,7 +25,7 @@ import {
 } from "../../memory/search/search";
 import { startsWords } from "../../memory/search/text-match";
 import { searchVoice } from "../../voice-server/voice-server-search";
-import { phoneMemoryInWorker } from "./search-in-worker";
+import { phoneMemoryInWorker, phoneNamesInWorker } from "./search-in-worker";
 
 /**
  * What his phone asks for, all at once, each answering as soon as it can: `fast` names and his own words, `memory` mail,
@@ -85,7 +83,7 @@ export type PhoneSearchVisibility = Pick<
 export interface PhoneSearchDeps {
   deletions?: Deletions;
   memorySearch?: typeof phoneMemoryInWorker;
-  nameSearch?: (query: string, limit: number) => Promise<PhoneNameHit[]>;
+  nameSearch?: typeof phoneNamesInWorker;
   readThreadRows?: () => SearchableThreadRow[];
   screenSearch?: typeof searchScreenWordsForPhone;
   visibility?: PhoneSearchVisibility;
@@ -315,13 +313,10 @@ const memoryHitOf =
 async function searchNames(
   query: string,
   limit: number,
-  visibility: PhoneSearchVisibility,
-  nameSearch?: PhoneSearchDeps["nameSearch"]
+  nameSearch: typeof phoneNamesInWorker
 ): Promise<Section> {
   try {
-    const found = nameSearch
-      ? await nameSearch(query, limit)
-      : await readPhoneNameHits(query, limit, await readPeople(), visibility);
+    const found = await nameSearch(query, limit);
     return { hits: found.map(memoryHitOf(wordsOf(query))) };
   } catch {
     return {
@@ -390,7 +385,7 @@ export async function searchPhone(
       deps?.readThreadRows
     );
     const [names, screen] = await Promise.all([
-      searchNames(query, limit, visibility, deps?.nameSearch),
+      searchNames(query, limit, deps?.nameSearch ?? phoneNamesInWorker),
       searchScreenHits(query, limit, deletions, false, screenSearch),
     ]);
     const notices = [...(names.notices ?? []), ...(screen.notices ?? [])];

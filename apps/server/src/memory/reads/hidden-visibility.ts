@@ -777,6 +777,8 @@ export async function readHiddenSubjectsNow(
         ? [
             ...sourcesOfMatter(m).map((s) => s.ref),
             ...m.steps.flatMap((step) => step.refs.map((r) => r.ref)),
+            ...(m.closingRefs ?? []).map((r) => r.ref),
+            ...(m.closed?.refs ?? []).map((r) => r.ref),
           ]
         : []
     )

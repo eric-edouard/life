@@ -139,7 +139,8 @@ interface DeletionNeedle {
 }
 
 interface StalePassages {
-  changedNormalized: ReadonlyMap<string, string>;
+  /** The words still left of a passage he cut or deleted from. */
+  changedTexts: ReadonlyMap<string, string>;
   staleIds: ReadonlySet<string>;
 }
 
@@ -228,7 +229,7 @@ function recordStaleRow(
   row: PassageEventRow,
   d: Deletions,
   staleIds: Set<string>,
-  changedNormalized: Map<string, string>
+  changedTexts: Map<string, string>
 ) {
   const visible = visiblePassageOf(
     { ...row, events: JSON.parse(row.events) as SourceEvent[] },
@@ -238,7 +239,7 @@ function recordStaleRow(
     staleIds.add(row.id);
   } else if (visible.changed) {
     staleIds.add(row.id);
-    changedNormalized.set(row.id, normalize(visible.text));
+    changedTexts.set(row.id, visible.text);
   }
 }
 
@@ -260,14 +261,14 @@ function readStalePassages(
     return cached;
   }
   const staleIds = new Set<string>();
-  const changedNormalized = new Map<string, string>();
+  const changedTexts = new Map<string, string>();
   const seen = new Set<string>();
   const visit = (row: PassageEventRow) => {
     if (seen.has(row.id)) {
       return;
     }
     seen.add(row.id);
-    recordStaleRow(row, d, staleIds, changedNormalized);
+    recordStaleRow(row, d, staleIds, changedTexts);
   };
   if (needles === null) {
     const rows = db
@@ -315,9 +316,9 @@ function readStalePassages(
       );
     }
   }
-  const result: StalePassages = { changedNormalized, staleIds };
+  const result: StalePassages = { changedTexts, staleIds };
   let weight = 64 + staleIds.size * 64;
-  for (const [id, text] of changedNormalized) {
+  for (const [id, text] of changedTexts) {
     weight += id.length + text.length;
   }
   stalePassageCache.set(cacheKey, result, weight);
@@ -390,7 +391,7 @@ function filteredPassageCandidates(
   f: ReturnType<typeof readPassageFilter>,
   where: string,
   args: string[],
-  terms: string[],
+  holdsWords: (text: string) => boolean,
   mail: boolean,
   hasVector: boolean,
   d: Deletions
@@ -412,12 +413,8 @@ function filteredPassageCandidates(
       if (stale === null || !stale.staleIds.has(row.id)) {
         return true;
       }
-      const norm = stale.changedNormalized.get(row.id);
-      return (
-        norm !== undefined &&
-        terms.length > 0 &&
-        terms.every((t) => norm.includes(t))
-      );
+      const left = stale.changedTexts.get(row.id);
+      return left !== undefined && holdsWords(left);
     });
   const heldUnits = new Set<string>();
   const held: string[] = [];
@@ -452,6 +449,27 @@ const hasPassageFts = (db: Database): boolean =>
     )
     .get()?.n === 1;
 
+/** The words `normalized` can hold (Latin letters and digits), and those of another script, looked for in the text as written. */
+const queryWordsOf = (words: string) => ({
+  asWritten: words
+    .split(/\s+/)
+    .filter((w) => /\p{L}/u.test(w) && normalize(w) === ""),
+  terms: normalize(words).split(" ").filter(Boolean),
+});
+
+/** Whether a text holds every one of `words`, as the passages' SQL looks for them; no word to look for holds nowhere. */
+const holdsEvery = (words: string) => {
+  const { asWritten, terms } = queryWordsOf(words);
+  return (text: string) => {
+    const normalized = normalize(text);
+    return (
+      terms.length + asWritten.length > 0 &&
+      terms.every((t) => normalized.includes(t)) &&
+      asWritten.every((w) => text.includes(w))
+    );
+  };
+};
+
 /** Candidate ids/hashes only: texts and source events are loaded only after ranking. */
 export function readPassageCandidates(
   words: string,
@@ -470,15 +488,11 @@ export function readPassageCandidates(
   }
   const db = openReadOnly(path);
   const f = readPassageFilter(range, mail, hiddenSourcesNow(), only);
-  const terms = normalize(words).split(" ").filter(Boolean);
+  const { asWritten, terms } = queryWordsOf(words);
   const ftsQuery =
     terms.length > 0 && hasPassageFts(db) ? passageFtsQueryOf(terms) : null;
   const shortTerms =
     ftsQuery !== null ? terms.filter((t) => t.length < 3) : terms;
-  // `normalized` holds Latin letters and digits alone: a word of another script is looked for in the text itself.
-  const asWritten = words
-    .split(/\s+/)
-    .filter((w) => /\p{L}/u.test(w) && normalize(w) === "");
   const textChecks = [
     ...(ftsQuery !== null
       ? [
@@ -504,7 +518,7 @@ export function readPassageCandidates(
         f,
         where,
         args,
-        terms,
+        holdsEvery(words),
         mail,
         hasVector,
         d
@@ -585,12 +599,9 @@ export function boundedPassagesOf(
     return rows;
   }
   const nearSet = new Set(near);
-  const terms = normalize(words).split(" ").filter(Boolean);
-  return rows.filter((p) => {
-    if (nearSet.has(p.id)) {
-      return true;
-    }
-    const text = normalize(p.events.map((e) => e.text).join("\n"));
-    return terms.length > 0 && terms.every((t) => text.includes(t));
-  });
+  const holdsWords = holdsEvery(words);
+  return rows.filter(
+    (p) =>
+      nearSet.has(p.id) || holdsWords(p.events.map((e) => e.text).join("\n"))
+  );
 }

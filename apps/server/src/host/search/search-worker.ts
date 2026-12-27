@@ -8,7 +8,10 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { settings } from "../../core/settings";
 import { readPeople } from "../../memory/people/read-people";
 import { readHiddenSubjectsNow } from "../../memory/reads/hidden-visibility";
-import { readPhoneMemoryHits } from "../../memory/search/phone-memory-hits";
+import {
+  readPhoneMemoryHits,
+  readPhoneNameHits,
+} from "../../memory/search/phone-memory-hits";
 import type { SearchPhases } from "../../memory/search/search";
 import {
   screenWordsFoundWithMeaning,
@@ -97,6 +100,21 @@ async function phoneMemoryFor({
   return readPhoneMemoryHits(query, { byMeaning, limit, people, visibility });
 }
 
+/** The matters and projects his phone's Search names (`phoneNamesInWorker`). */
+async function phoneNamesFor({
+  limit,
+  query,
+}: {
+  limit: number;
+  query: string;
+}) {
+  const [people, visibility] = await Promise.all([
+    readPeople(),
+    readHiddenSubjectsNow(),
+  ]);
+  return readPhoneNameHits(query, limit, people, visibility);
+}
+
 // Only search, his phone's own and the running matters are read here; no watcher, connector, or memory writer.
 const port = parentPort;
 if (port) {
@@ -110,6 +128,7 @@ if (port) {
         id: number;
         isRunningMatters?: true;
         phoneMemory?: Parameters<typeof phoneMemoryInWorker>[0];
+        phoneNames?: Parameters<typeof phoneNamesFor>[0];
         traceId?: string;
       }
     ) => {
@@ -121,12 +140,14 @@ if (port) {
           ? JSON.stringify(await readMatterRowsNow())
           : asked.phoneMemory
             ? JSON.stringify(await phoneMemoryFor(asked.phoneMemory))
-            : await searchFor({
-                ...asked,
-                onPhases: (measured) => {
-                  phases = measured;
-                },
-              });
+            : asked.phoneNames
+              ? JSON.stringify(await phoneNamesFor(asked.phoneNames))
+              : await searchFor({
+                  ...asked,
+                  onPhases: (measured) => {
+                    phases = measured;
+                  },
+                });
         port.postMessage({
           id: asked.id,
           phases,

@@ -1,21 +1,27 @@
 import type { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { join } from "node:path";
 
 import { EMBEDDER_MODEL, textHashOf } from "../../core/embedder";
 import type { Embedder } from "../../core/embedder";
+import { writeJson } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
+import * as locks from "../../core/lock";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { Correction } from "../../records/correction";
 import type { SourceEvent } from "../../records/source";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { writePassages } from "../../test-data/write-passages";
 import { cutOf } from "../corrections/deletions";
+import { readMatterNames } from "../matters/matter-index-reads";
 import { readPeople } from "../people/read-people";
 import {
   hiddenSubjectsOf,
   isPersonHidden,
   isRefHidden,
+  readHiddenSubjectsNow,
 } from "../reads/hidden-visibility";
 import { CORRECTIONS, PASSAGES, VECTORS } from "../store/memory-paths";
 import type { PhoneMemoryVisibility } from "./phone-memory-hits";
@@ -23,6 +29,7 @@ import { readPhoneMemoryHits, readPhoneNameHits } from "./phone-memory-hits";
 import { embedNew } from "./vectors";
 
 const DAY = "2024-03-05";
+const CHAT_MARKS_PATH = join(LIFE_STATE_DIR, "chat-marks.json");
 const MAYA = "maya@example.test";
 const SAM = "sam@example.test";
 
@@ -110,6 +117,29 @@ const find = async (words: string, visibility = visibilityOf(null)) =>
       visibility,
     })
   ).hits;
+/** What he deleted: messages whole, or words cut from one. */
+const erase = (refs: string[], cuts: [SourceEvent, string][]) =>
+  appendJsonl(CORRECTIONS, Correction, [
+    {
+      at: "2024-03-06T00:00:00.000Z",
+      cuts: cuts.map(([e, words]) => {
+        const from = e.text.indexOf(words);
+        return cutOf(
+          `msg:${e.source}|${e.id}`,
+          e.text,
+          from,
+          from + words.length
+        );
+      }),
+      kind: "deleted",
+      oldHashes: [],
+      refs,
+      said: "0123456789abcdef",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ]);
 const idsOf = (hits: { id: string }[]) => hits.map((h) => h.id);
 
 let before: ReturnType<typeof settings>["sources"];
@@ -242,25 +272,63 @@ test("a source hidden from memory, a deleted message and cut words are never fou
     "msg:mail|m2",
     "msg:notes|n1",
   ]);
-  const text = event("m2", {}).text;
-  const from = text.indexOf("lantern");
-  appendJsonl(CORRECTIONS, Correction, [
-    {
-      at: "2024-03-06T00:00:00.000Z",
-      cuts: [cutOf("msg:mail|m2", text, from, from + "lantern".length)],
-      kind: "deleted",
-      oldHashes: [],
-      refs: ["msg:mail|m1"],
-      said: "0123456789abcdef",
-      schemaVersion: 1,
-      shown: [],
-      withSources: false,
-    },
-  ]);
+  erase(["msg:mail|m1"], [[event("m2", {}), "lantern"]]);
   expect(idsOf(await find("lantern"))).toEqual(["msg:notes|n1"]);
   const [left] = await find("lease");
   expect(left?.id).toBe("msg:mail|m2");
   expect(left?.text).not.toContain("lantern");
+});
+
+test("cut words are in no part of a hit: not a mail's subject, not a photo's description", async () => {
+  const mail = event("m1", {
+    chatName: "Surprise for Ona",
+    text: "Surprise for Ona\nSign the lantern lease by Friday",
+  });
+  write([mail, photo("p1"), note("n1", { chatName: "Gate" })]);
+  erase(
+    [],
+    [
+      [mail, "Surprise for Ona"],
+      [photo("p1"), "lantern"],
+    ]
+  );
+  const hits = [...(await find("lease")), ...(await find("table"))];
+  expect(hits).toHaveLength(2);
+  expect(JSON.stringify(hits)).not.toMatch(/Ona|lantern on/);
+  expect(hits.map((h) => h.title)).toEqual([
+    "Sign the lantern lease by Friday",
+    "Photo",
+  ]);
+  expect(await find("surprise")).toEqual([]);
+});
+
+test("a mail that closed a hidden matter stays out, as the real marks and matter log say", async () => {
+  write([event("m1", {}), event("m2", {})]);
+  seedMatterEvents([
+    {
+      closed: { ending: "done", refs: [RAW] },
+      goal: "Plan the surprise",
+      id: "matter_aaaaaaaaaaa7",
+      primary: { at: RAW.at, ref: "msg:notes|other" },
+      title: "Surprise",
+    },
+  ]);
+  writeJson(CHAT_MARKS_PATH, {
+    changed: [],
+    chats: {},
+    filters: [],
+    matters: { matter_aaaaaaaaaaa7: HIDDEN },
+    people: {},
+    seq: 0,
+    sources: {},
+  });
+  try {
+    expect(idsOf(await find("lantern", await readHiddenSubjectsNow()))).toEqual(
+      ["msg:mail|m2"]
+    );
+  } finally {
+    rmSync(CHAT_MARKS_PATH, { force: true });
+  }
 });
 
 const RAW = { at: `${DAY}T12:00:00.000Z`, ref: "msg:mail|m1" };
@@ -376,4 +444,20 @@ test("matters show in any state but junked, open first and by title first; a hid
     ["matter", "Birthday dinner", undefined],
     ["project", "Harbour flat", undefined],
   ]);
+});
+
+test("names wait for no stale index: behind a deletion while another process holds it, they are refused, never shown", () => {
+  seedMatterEvents([
+    { goal: "Paint the harbour", id: "matter_aaaaaaaaaaa8", primary: RAW },
+  ]);
+  expect(readMatterNames().length).toBeGreaterThan(0);
+  erase([RAW.ref], []);
+  const held = spyOn(locks, "withSyncLock").mockImplementation(() => {
+    throw new locks.SyncLockTimeout("held");
+  });
+  try {
+    expect(() => readMatterNames()).toThrow("behind what the owner deleted");
+  } finally {
+    held.mockRestore();
+  }
 });
