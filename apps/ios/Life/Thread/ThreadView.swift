@@ -800,9 +800,7 @@ struct ThreadView: View {
         }
         .task(id: UnreadInView(line: unreadOnScreen, isInFront: isInFront, isWhole: thread.holdsAllUnread)) {
             guard isInFront, unreadOnScreen != nil, let lifeLastSpokeAt else { return }
-            // A scroll passing by, or a layout still settling, is no reading.
-            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
-            thread.hasRead(through: lifeLastSpokeAt)
+            await readAfterPause(through: lifeLastSpokeAt)
         }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in
             guard let jump else { return }
@@ -904,6 +902,14 @@ struct ThreadView: View {
         if thread.unreadAbove != above { thread.unreadAbove = above }
         let seen = unread.flatMap { place.isOnScreen($0.first) ? $0.first : nil }
         if unreadOnScreen != seen { unreadOnScreen = seen }
+    }
+
+    /// A scroll passing by, or a layout still settling, is no reading.
+    private static let readingPause: Duration = .milliseconds(600)
+
+    private func readAfterPause(through at: Date) async {
+        do { try await Task.sleep(for: Self.readingPause) } catch { return }
+        thread.hasRead(through: at)
     }
 
     private func scrollToPinnedTurn(_ id: UUID, token: UUID) {

@@ -830,8 +830,7 @@ public final class LifeThread {
     /// covers an ask still being answered when he last read.
     public var holdsAllUnread: Bool {
         guard let readThrough, let before = historyCursor?.before else { return true }
-        let from = (try? Date.ISO8601FormatStyle.wire.parse(before)) ?? (try? Date.ISO8601FormatStyle().parse(before))
-        return from.map { $0 <= readThrough - 86_400 } ?? false
+        return Date(wire: before).map { $0 <= readThrough - 86_400 } ?? false
     }
 
     /// He has read Life's words up to `at`: never past words this phone has not even loaded.
