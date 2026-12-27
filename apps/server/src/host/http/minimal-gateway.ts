@@ -10,7 +10,7 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { PUBLIC_PORT, text } from "../connector/connector-http";
 import type { IssuerState } from "../connector/oauth";
 import { createIssuer } from "../connector/oauth";
-import { isPairedClient } from "../connector/oauth-store";
+import { isPairedClient, isPairedToken } from "../connector/oauth-store";
 import {
   isUpdateChecksAllowed,
   readConnectorOriginPolicy,
@@ -108,7 +108,7 @@ export function minimalGatewayRoutes(
   const resource = `${origin}/mcp`;
   const life = createIssuer(origin, resource, { state: options.issuerState });
   const verify = ownerTokens({
-    isPaired: options.isPaired ?? isPairedClient,
+    isPaired: options.isPaired ?? isPairedToken,
     issuer: life.issuer,
     jwks: life.jwks,
     ownerSub: life.owner,

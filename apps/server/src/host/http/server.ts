@@ -22,7 +22,7 @@ import { keyRefusal } from "../connector/local-key";
 import { startMacLinkOnceKeyed } from "../connector/mac-link";
 import type { IssuerState } from "../connector/oauth";
 import { createIssuer, createIssuerState } from "../connector/oauth";
-import { isPairedClient } from "../connector/oauth-store";
+import { isPairedToken } from "../connector/oauth-store";
 import { noteGatewayStart } from "../health/gateway-start";
 import {
   writeConnectorOriginPolicy,
@@ -434,7 +434,7 @@ export function publicPortRoutes(
     state: issuerState,
   });
   const verify = ownerTokens({
-    isPaired: isPairedClient,
+    isPaired: isPairedToken,
     issuer: life.issuer,
     jwks: life.jwks,
     ownerSub: life.owner,

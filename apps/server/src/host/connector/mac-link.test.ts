@@ -20,7 +20,11 @@ import {
   WEB_RELAY_ID,
 } from "./mac-link";
 import { pair } from "./oauth";
-import { isPairedPhone } from "./oauth-store";
+import {
+  isPairedPhone,
+  updateOAuthState,
+  revokePairedApp,
+} from "./oauth-store";
 
 /** A phone's stream, made up: `request` read in pieces, the answer kept as written, slowly (a phone on a slow link). */
 function streamOf(request: Uint8Array) {
@@ -648,4 +652,46 @@ test("each piped stream says whether its phone reaches the Mac directly now, and
     paths = [...now_];
     expect(now()).toBe(isDirect);
   }
+});
+
+test("Mac proofs use their own wire field and revoke closes an open stream before another can pass", async () => {
+  const id = phoneId("mac-app");
+  const proof = "m".repeat(43);
+  const code = pair(undefined, undefined, undefined, undefined, proof);
+  for (const prefix of ["", "macApp:"]) {
+    const attempt = connectionOf({
+      alpn: PAIR_ALPN,
+      frames: [`${code}\n${prefix}${proof}`],
+      id,
+    });
+    await handleConnection(attempt.connection, spy().pipeTo);
+    expect(Buffer.from(attempt.answer).toString()).toBe(
+      prefix === "" ? "refused" : "ok"
+    );
+  }
+  const client = "paired-desktop";
+  updateOAuthState((s) => ({
+    ...s,
+    clients: {
+      ...s.clients,
+      [client]: {
+        name: "Desktop",
+        redirects: [],
+        macApp: true,
+        macAppIds: [id],
+      },
+    },
+    pairing: undefined,
+  }));
+  const { connection, closed } = connectionOf({ id });
+  const { piped, pipeTo } = spy();
+  const active = handleConnection(connection, pipeTo);
+  await Promise.resolve();
+  revokePairedApp(client, "remove desktop", "tap");
+  expect(closed).toEqual([401n]);
+  await active;
+  expect(piped).toHaveLength(1);
+  const after = connectionOf({ id });
+  await handleConnection(after.connection, pipeTo);
+  expect(after.closed).toEqual([401n]);
 });
