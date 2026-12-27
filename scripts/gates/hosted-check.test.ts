@@ -147,6 +147,8 @@ describe("hosted check commands", () => {
   it("phoneBuildCommand caches xcodegen output and separates cloned SourcePackages", () => {
     const cmd = phoneBuildCommand().join(" ");
     expect(cmd).toContain("--use-cache");
+    expect(cmd).toContain("generic/platform=iOS Simulator");
+    expect(cmd).toContain("generic/platform=macOS,variant=Mac Catalyst");
     expect(cmd).toContain(".build/SourcePackages");
     expect(cmd).toContain("-skipPackageUpdates");
     expect(cmd).toMatch(/-onlyUsePackageVersionsFromResolvedFile\b/u);

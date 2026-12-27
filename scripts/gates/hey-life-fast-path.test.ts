@@ -57,7 +57,7 @@ describe("hey-life-fast-path regression gate", () => {
       "apps/ios/Life/LiveActivity/HeyLifeLiveActivity.swift"
     );
     expect(outside).toContain("host.start(");
-    expect(read("apps/ios/Life/LiveActivity/LifeActivityHost.swift")).toContain(
+    expect(read("apps/ios/Life/LiveActivity/Phone/LifeActivityHost.swift")).toContain(
       "Activity.request("
     );
     expect(outside).toContain(

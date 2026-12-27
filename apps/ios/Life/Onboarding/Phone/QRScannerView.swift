@@ -6,6 +6,7 @@ import VisionKit
 /// Compact embedded live QR scanner preview for inline placement inside the onboarding Pair screen.
 /// VisionKit's scanner runs while `isActive` and the view is on screen; a device without it shows a plain note.
 struct InlineQRPreview: UIViewControllerRepresentable {
+    static let isAvailable = true
     let isActive: Bool
     let onCode: (String) -> Void
 

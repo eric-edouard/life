@@ -31,7 +31,7 @@ import Upload
 @Observable
 final class SyncStore {
     /// The one in Info.plist (`$(PHONE_BUNDLE_ID).processing`, project.yml).
-    static let backgroundTaskID =
+    static let backgroundTaskID = !PhoneServices.usesBackgroundTasks ? "" :
         (Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])?.first ?? ""
 
     /// The phone's network path, shared with Life's store.
@@ -393,6 +393,7 @@ final class SyncStore {
     }
 
     static func scheduleBackgroundRun() async {
+        guard !backgroundTaskID.isEmpty else { return }
         try? BGTaskScheduler.shared.submit(BGProcessingTaskRequest(identifier: backgroundTaskID))
     }
 
@@ -759,7 +760,7 @@ final class SyncStore {
     private func requestPushTokenRefresh() {
         guard Date.now.timeIntervalSince(Self.lastPushTokenRequest) >= 60 else { return }
         Self.lastPushTokenRequest = .now
-        UIApplication.shared.registerForRemoteNotifications()
+        PhoneServices.registerForPush(.shared)
     }
 }
 

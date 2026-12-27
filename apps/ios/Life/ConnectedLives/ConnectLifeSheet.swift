@@ -312,7 +312,7 @@ private struct LifeInviteEntry: View {
             }
             SetupStage(
                 title: "Use their code", lead: "Ask them to open an invite in Life, then scan it or paste it here.",
-                failure: refusal, button: isScanning ? nil : "Scan the code", id: AID.lifeNext, act: scan,
+                failure: refusal, button: isScanning || !InlineQRPreview.isAvailable ? nil : "Scan the code", id: AID.lifeNext, act: scan,
                 picture: { if !isScanning { LifePicture(name: nil, line: .connecting(.apart)) } })
             PasteButton(payloadType: String.self) { pasted in
                 if let text = pasted.first { read(text) }

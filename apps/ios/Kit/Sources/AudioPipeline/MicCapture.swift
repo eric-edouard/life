@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreAudio
 
 /// This phone's microphone into a `DictationRecording`: the input node's taps are resampled to 16 kHz mono and handed
 /// over in order. The audio session is the caller's (`AudioSessionOwner`). The recording ends on its own, its error

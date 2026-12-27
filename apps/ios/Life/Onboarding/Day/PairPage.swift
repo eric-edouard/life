@@ -15,7 +15,7 @@ struct PairPage: View {
     @Environment(\.dayPresence) private var presence
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
-    @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
+    @State private var camera = InlineQRPreview.isAvailable ? AVCaptureDevice.authorizationStatus(for: .video) : .restricted
     @State private var scanError: String?
     @State private var zoomScope = UUID()
 
@@ -24,11 +24,18 @@ struct PairPage: View {
             switch (shown.part, shown.offer) {
             case (.confirm, let offer?): confirm(offer)
             case (.connect, let offer?): connect(offer)
-            default: scan
+            default:
+                if InlineQRPreview.isAvailable {
+                    scan
+                } else {
+                    DayPage(title: "Pairing isn’t available here yet", lead: "Open the pairing link on your iPhone.") {
+                        EmptyView()
+                    } foot: { EmptyView() }
+                }
             }
         }
         .onChange(of: scenePhase) {
-            if scenePhase == .active { camera = AVCaptureDevice.authorizationStatus(for: .video) }
+            if scenePhase == .active { camera = InlineQRPreview.isAvailable ? AVCaptureDevice.authorizationStatus(for: .video) : .restricted }
         }
     }
 

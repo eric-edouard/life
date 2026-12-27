@@ -19,7 +19,7 @@ struct PairLinkPaste: View {
                 onAccepted()
                 openURL(url)
             } else {
-                refusal = "That isn’t a pairing link."
+                refusal = PairOffer.pairingRefusal ?? "That isn’t a pairing link."
             }
         }
         .buttonBorderShape(.capsule)

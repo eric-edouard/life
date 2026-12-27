@@ -1,3 +1,4 @@
+import LifeOnboarding
 import Wire
 import CaptureTypes
 import LifeWire
@@ -150,11 +151,11 @@ final class CaptureStore {
     /// Previews pass `live: false`: no Bluetooth, and the wake log isn't read.
     init(live: Bool = true) {
         snapshots = SnapshotPublisher()
-        isLive = live
+        isLive = live && PhoneServices.permissions.contains(.bluetooth)
         let support = URL.applicationSupportDirectory.appending(path: "lifelog", directoryHint: .isDirectory)
         root = support
         wakeLogURL = support.appending(path: "background-wakes.json")
-        guard live else { return }
+        guard isLive else { return }
         do {
             let data = try Data(contentsOf: wakeLogURL)
             wakeLog = try JSONDecoder.json().decode(WakeLog.self, from: data)
@@ -178,6 +179,7 @@ final class CaptureStore {
     /// Starts capture. Call once at launch, in the foreground or a background relaunch. Health reports go to the server
     /// `client` gives when each is sent (`SyncStore.client`).
     func start(client: @escaping @Sendable () -> ServerClient?) {
+        guard isLive else { return }
         serverClient = client
         notifier.open = { [weak self] in self?.routeToOpen = $0 }
         notifier.cardArrived = { [weak self] in self?.cardPushes += 1 }
@@ -331,7 +333,7 @@ final class CaptureStore {
     func discoverPendant(
         kind: DeviceKind? = nil, skippingTried: Bool = false, retrying id: UUID? = nil, beforeScan: () -> Void = {}
     ) async {
-        guard !omiUpdate.holdsPairing else { return }
+        guard isLive, !omiUpdate.holdsPairing else { return }
         heyLifeLiveWords.reset()
         isPairing = true
         await askBluetooth()
@@ -391,6 +393,7 @@ final class CaptureStore {
 
     /// Forgets the pendant on this phone at once (Replace's "Replace now"): never its own pairing or its audio.
     func forgetPendant() async {
+        guard isLive else { return }
         heyLifeLiveWords.reset()
         // Forget first: a buffered `.ready(old)` must not save the old pendant again. The kind stays until a pendant of
         // another model actually pairs (its slot moves then, not now).
@@ -443,6 +446,7 @@ final class CaptureStore {
 
     /// The app came forward: catch up now instead of waiting for the next cycle.
     func becameActive() async {
+        guard isLive else { return }
         #if DEBUG
             let isSimulated = scenario != nil
         #else
@@ -677,6 +681,7 @@ final class CaptureStore {
 
     /// A heartbeat to the server when one is due: every 6 h at most, or a notable event (`HeartbeatSchedule`).
     private func reportHealth() {
+        guard isLive else { return }
         health.update(
             status, connectionSince: connectionSince, lastContact: status.lastContact ?? previousContact,
             phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog)

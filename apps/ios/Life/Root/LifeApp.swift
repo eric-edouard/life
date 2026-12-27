@@ -1,3 +1,4 @@
+import LifeOnboarding
 import LifeNavigation
 import LifeThreadState
 import LifeTransport
@@ -187,7 +188,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Before any store opens: a restored library the owner chose replaces the live one.
         BackupStore.applyScheduledSwitch()
         library = Self.libraryAtLaunch()
-        capture = CaptureStore()
+        capture = CaptureStore(live: PhoneServices.permissions.contains(.bluetooth))
         super.init()
         // Shortcuts and the Recording control may launch the app just to run an intent; it reaches capture here.
         let capture = capture
@@ -253,7 +254,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         AppDependencyManager.shared.add(dependency: sync)
         let life = life
         AppDependencyManager.shared.add(dependency: life)
-        life.watch = capture.watchRelay
+        if PhoneServices.usesWatch { life.watch = capture.watchRelay }
         capture.watchRelay.answerCard = { [weak self] answer in
             guard let self else {
                 return WatchActionReply(ok: false, outcome: "Not ready", detail: GlanceCopy.lifeIsnTReadyYet)
@@ -377,7 +378,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         heyLifeOutside.onComputerTranscribing = { [weak self] in self?.life.thread.computerTranscribingHeyLife(ask: $0)
         }
         followThreadCached()
-        capture.start(client: { [sync] in sync.client })
+        if PhoneServices.permissions.contains(.bluetooth) { capture.start(client: { [sync] in sync.client }) }
         appEvent("app.launch", launch)
         // Titles in Life's faces: a large title (over 24 pt) in DM Sans, every title in cream, never the system's white.
         let titles = UINavigationBar.appearance()
@@ -398,10 +399,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             let isEndToEnd = false
         #endif
         if !isEndToEnd {
-            startLocation()
+            if PhoneServices.permissions.contains(.location) { startLocation() }
             appleHealth.start { [sync] in sync.client }
         }
-        application.registerForRemoteNotifications()
+        PhoneServices.registerForPush(application)
         // The Mac drives the Live Activity by push: register tokens over OAuth so revocation invalidates them.
         activity.sendToken = { [life] hex, askId in await life.setLiveActivityToken(hex, askId: askId) }
         // Back online, the pendant's run goes at once; Life's reads are made again when the app comes forward.
@@ -605,7 +606,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     /// Holds Always location once a Pendant is paired: at launch and whenever the app comes forward.
     func claimLocation() {
-        if capture.hasKnownPendant { location.claim() }
+        if PhoneServices.permissions.contains(.location), capture.hasKnownPendant { location.claim() }
     }
 
     func applicationProtectedDataDidBecomeAvailable(_ application: UIApplication) {
@@ -633,7 +634,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             // The badge follows the same read: what closed no longer counts.
             await life.refreshItems(sparingResults: true)
             await syncRings()
-            if !sync.feed.pushTokenRegistered { application.registerForRemoteNotifications() }
+            if !sync.feed.pushTokenRegistered { PhoneServices.registerForPush(application) }
             return .newData
         }
         // An answer of Life's may have set or moved a reminder.

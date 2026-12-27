@@ -68,6 +68,7 @@ test("a change runs the order tests its files can break, folder pages always", (
   ]);
   expect(names(["apps/ios/Life/A.swift"])).toEqual([
     "folder-pages.test.ts",
+    "ios-destinations.test.ts",
     "ios-folders.test.ts",
     "ios-life-store.test.ts",
   ]);

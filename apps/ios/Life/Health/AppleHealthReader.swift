@@ -1,3 +1,4 @@
+import LifeOnboarding
 import HealthKit
 import Observation
 import ServerAPI
@@ -13,7 +14,7 @@ final class AppleHealthReader {
     }
 
     private static let sleepWatchKey = "apple-health.restoreSleepObserver"
-    private let store = HKHealthStore()
+    @ObservationIgnored private lazy var store = HKHealthStore()
     private var task: Task<Void, Never>?
     @ObservationIgnored private var clientProvider: (() -> ServerClient?)?
     @ObservationIgnored private var sleepObserver: HKObserverQuery?
@@ -42,7 +43,7 @@ final class AppleHealthReader {
     ]
 
     static var isAvailable: Bool {
-        HKHealthStore.isHealthDataAvailable()
+        PhoneServices.permissions.contains(.health) && HKHealthStore.isHealthDataAvailable()
     }
     private static var readTypes: Set<HKObjectType> { Set(types.map { $0.1 }) }
 

@@ -152,7 +152,7 @@ export const orderTestsFor = (changed: string[]): string[] => [
     ? orderTestsOf("surfaces platform-questions")
     : []),
   ...(changed.some((file) => file.endsWith(".swift"))
-    ? orderTestsOf("ios-folders ios-life-store")
+    ? orderTestsOf("ios-destinations ios-folders ios-life-store")
     : []),
   ...(changed.some((file) => file.endsWith(".kt"))
     ? orderTestsOf("android-layers")
