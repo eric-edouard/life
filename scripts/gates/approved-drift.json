@@ -3878,5 +3878,11 @@
     "before": ["20"],
     "key": "const:PENDING",
     "ruling": "26 Dec 2026 (PR #6061, owner-approved Move Life B2): PENDING = 20 in apps/server/src/host/connector/oauth.ts refactored to reference MAX_PENDING_CLIENTS (still 20) in oauth-store.ts; no behaviour change."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: no `seenUpTo`: a new message names the newest one his phone showed.",
+    "ruling": "27 Dec 2026, owner's go (docs/plans/2026-12-27-own-words-always-send.md): the owner's own words always send, so a typed card no longer has to name the newest message the phone showed."
   }
 ]

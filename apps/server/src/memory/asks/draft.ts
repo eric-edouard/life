@@ -194,14 +194,27 @@ export const isNewMessageDraft = (
   d: Pick<MessageDraft, "reaction" | "replacesMessage"> | undefined
 ) => !(d?.reaction || d?.replacesMessage);
 
+/** Where his paired phone sent an answer from: a draft on its own chat's page, or anywhere else in the app. */
+export type SentFrom = "chat" | "phone";
+
 /**
- * Whether a card's send checks "someone wrote since": edits check their target instead. His typed
- * reaction also skips it. Withdrawing the chat's other cards and holding it go by `isNewMessageDraft` alone.
+ * Whether a card's send checks "someone wrote since" (the owner's ruling, 27 Dec 2026): Life's own words, sent where the
+ * chat isn't on his screen. Never his own words (typed, or a draft whose bubbles he rewrote, sent from his phone), a
+ * draft sent from its chat's page, or an edit of a sent message, which checks its target instead.
  */
 export const isChatCheckedOf = (
-  d: Pick<MessageDraft, "reaction" | "replacesMessage"> | undefined,
-  isTyped: boolean | undefined
-) => d?.replacesMessage === undefined && (!isTyped || isNewMessageDraft(d));
+  d: {
+    bubblesByOwner?: readonly number[];
+    draft?: Pick<MessageDraft, "replacesMessage">;
+  },
+  { isTyped, sentFrom }: { isTyped: boolean; sentFrom: SentFrom | undefined }
+) =>
+  !(
+    d.draft?.replacesMessage !== undefined ||
+    isTyped ||
+    sentFrom === "chat" ||
+    (sentFrom === "phone" && (d.bubblesByOwner?.length ?? 0) > 0)
+  );
 
 /**
  * Where "someone wrote since" counts from (glossary "send cursor"): a second, and the messages seen stamped in it, `id`

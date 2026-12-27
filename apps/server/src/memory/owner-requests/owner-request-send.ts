@@ -8,8 +8,8 @@ import { appendJsonl } from "../../core/jsonl";
 import { oneAtATimePer } from "../../core/lock";
 import { cardMoved } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
-import type { Cursor, StoredDraft } from "../asks/draft";
-import { bubblesOf } from "../asks/draft";
+import type { Cursor, SentFrom, StoredDraft } from "../asks/draft";
+import { bubblesOf, isChatCheckedOf } from "../asks/draft";
 import { readBrokenReviewFile } from "../asks/review-files";
 import { chatKeyOf, handedIds, ownIdsOf } from "./draft-contest";
 import type { sendDraft } from "./draft-send";
@@ -73,6 +73,8 @@ interface SendOptions {
   onStep?: OnStep;
   /** Every card, his typed ones too, read when its turn comes: whose sends are his own (`ownIdsOf`). */
   readCards?: () => readonly SubmittedRequestForOwner[];
+  /** Where his paired phone sent it from; none for any other client (`isChatCheckedOf`). */
+  sentFrom?: SentFrom;
 }
 
 /** Appends card `d`'s send outcome line and, in the same append, its remainder card when its bubbles stopped after some went and the rest surely did not (`remainderLinesOf`). */
@@ -205,7 +207,14 @@ const notSentIfStanding = (d: AnsweredSend, why: string) =>
 async function sendInTurn(
   d: AnsweredSend,
   key: string,
-  { deliver, freshen, heldNow, onStep, readCards = () => [] }: SendOptions,
+  {
+    deliver,
+    freshen,
+    heldNow,
+    onStep,
+    readCards = () => [],
+    sentFrom,
+  }: SendOptions,
   onAllHanded: () => void
 ) {
   // Read before `send-started`: a throw here (a busy chat database, an unreadable secret) hands nothing off, so `not sent:`.
@@ -274,6 +283,10 @@ async function sendInTurn(
     const rev = answerRevisionOf(d);
     const outcome = await deliver(draft, rev > 0 ? `${d.id}.v${rev}` : d.id, {
       freshen,
+      isChatChecked: isChatCheckedOf(
+        { ...stored, draft },
+        { isTyped: isOwnerComposedMessage(d), sentFrom }
+      ),
       ...(isOwnerComposedMessage(d) ? { isTyped: true } : {}),
       onAllHanded: (ids) => {
         handedIds.set(d.id, ids);

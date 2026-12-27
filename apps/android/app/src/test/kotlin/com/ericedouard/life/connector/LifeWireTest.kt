@@ -119,7 +119,7 @@ class LifeWireTest {
         for (name in names) assertTrue(name, LifeAPI.json.decodeFromString<AnswerResult>(fixture(name)).ref.isNotEmpty())
         assertNull(failureOf(fixture("answer_request_for_owner_sent.json")))
         assertEquals(
-            "Not sent: someone wrote in Kit Moreau since this card was asked",
+            "Not sent: someone wrote in Kit Moreau since this draft was written",
             failureOf(fixture("answer_request_for_owner_not_sent.json")),
         )
     }

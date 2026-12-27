@@ -57,6 +57,8 @@ let limitMs = 30_000;
 let isIdReadFailing = false;
 /** A text whose send the network takes but never confirms until `end` is called (a large file's), with how it ends. */
 let unconfirmed: { end?: (error?: Error) => void; text: string } | undefined;
+/** Why Mai's chat takes no send now, when it doesn't. */
+let down: string | undefined;
 function maiChat() {
   const events: SourceEvent[] = [];
   maiEvents = events;
@@ -72,7 +74,7 @@ function maiChat() {
     name: "whatsapp",
     read: () => events,
     send: {
-      block: async () => undefined,
+      block: async () => down,
       holds: (chats: string[]) => chats,
       keysOf: (c: string) => (c === PHONE_JID ? [PHONE_JID, LID] : [c]),
       limitMs: () => limitMs,
@@ -210,6 +212,7 @@ beforeEach(() => {
   sources = spyOn(sourcesModule, "enabledSources").mockReturnValue([maiChat()]);
 });
 afterEach(() => {
+  down = undefined;
   limitMs = 30_000;
   isIdReadFailing = false;
   unconfirmed = undefined;
@@ -623,20 +626,12 @@ test("typed-preempts-at-answer: his typed Send makes the preempted agent card's 
   expect(readMatterById(agentOver)?.heldSince ?? null).toBeNull();
 });
 
-test("typed-preempts-at-answer: his typed Send that ends `not sent:` (Mai wrote) withdraws nothing and makes no matter his; Try again does both", async () => {
+test("typed-preempts-at-answer: his typed Send that ends `not sent:` (the bridge is down) withdraws nothing and makes no matter his; Try again does both", async () => {
   const matter = "matter_00000000b403";
   seedMatterEvents([matterOf(matter)]);
   const agent = await agentCard(new Date(), "planner", PHONE_JID, matter);
   const typed = await typedCard(new Date());
-  maiEvents.push({
-    at: new Date(Date.now() + 1000).toISOString(),
-    chat: PHONE_JID,
-    fromMe: false,
-    id: "whatsapp:mai-1",
-    sender: "Mai Tran",
-    source: "whatsapp",
-    text: "Where are you?",
-  });
+  down = "the bridge is down";
   expect((await answer(typed.id).done).at(-1)).toMatchObject({
     error: expect.stringMatching(/^not sent: /),
     kind: "send-failed",
@@ -644,6 +639,7 @@ test("typed-preempts-at-answer: his typed Send that ends `not sent:` (Mai wrote)
   expect(of(typed.id)?.state).toBe("open");
   expect(of(agent.id)?.state).toBe("open");
   expect(readMatterById(matter)?.heldSince ?? null).toBeNull();
+  down = undefined;
   await answer(typed.id).done;
   expect(of(typed.id)?.send).toMatchObject({ kind: "sent" });
   expect(of(agent.id)?.withdrawn).toMatchObject({ replacedBy: typed.id });

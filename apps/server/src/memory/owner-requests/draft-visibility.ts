@@ -26,7 +26,9 @@ export type DraftHiddenBy =
   /** He deleted it, or the step it rests on. */
   | { why: "deleted" }
   /** An agent's payment card whose cited evidence no longer holds. */
-  | { why: "unsafe" };
+  | { why: "unsafe" }
+  /** His own message from the composer: a bubble of his in its chat, sending or not sent, never a draft to answer there. */
+  | { why: "typed" };
 
 export interface DraftVisibility {
   /** Every reason it is not on his screens now, in the order above; empty when it shows. */
@@ -85,6 +87,9 @@ export function draftVisibilityOf(
   if (isUnsafe) {
     hiddenBy.push({ why: "unsafe" });
   }
+  if (isOwnerComposedMessage(d)) {
+    hiddenBy.push({ why: "typed" });
+  }
   return { hiddenBy, isAnswerable: d.state === "open" && !isDeleted };
 }
 
@@ -104,6 +109,7 @@ export const DRAFT_READERS = {
     "later",
     "deleted",
     "unsafe",
+    "typed",
   ],
   /** What Life may bring up first when he opens the app (`host/life-thread/first-message.ts`): only a card his screens show now, never one he put off. */
   firstMessage: [

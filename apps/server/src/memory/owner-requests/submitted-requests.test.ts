@@ -259,6 +259,7 @@ test("his answer to a draft's outgoing option alone sends its exact text once, i
         onAllHanded: expect.any(Function) as unknown,
         onStep: undefined,
         ownIds: new Set(),
+        isChatChecked: true,
         since: cursorAt(NOW),
       },
     ],

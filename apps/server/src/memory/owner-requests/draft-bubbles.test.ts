@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 
 import { clock, HOUR } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
+import { notSent } from "../../core/refused";
 import type { SourceEvent } from "../../records/source";
 import type { Outgoing } from "../../sources/shared/chat-contract";
 import { NO_MESSAGE_ACTS } from "../../sources/shared/chat-takes";
@@ -18,7 +19,7 @@ import { sendDraft } from "./draft-send";
 import { FRESHEN_MS, sendLimitMs } from "./draft-send-parts";
 import { typedRequestOf } from "./request-submission";
 import { OWNER_REQUESTS } from "./submitted-request-events";
-import { readAll } from "./submitted-request-state";
+import { blockedByOf, readAll } from "./submitted-request-state";
 import { agentQuestionsNow } from "./submitted-requests";
 
 // Draft bubbles (chats-tab spec §5.2): each bubble sent once, in order, with its own send id; a new message between
@@ -132,6 +133,35 @@ const typedBubbles = (bubbles = BUBBLES, now = new Date()) =>
     { seenUpTo: seenNow(now), typed: true }
   );
 
+/** An agent's card with the same bubbles, whose send is checked before each. */
+const lifesBubbles = (
+  bubbles = BUBBLES,
+  now = new Date(),
+  translations?: string[]
+) =>
+  submitOwnerRequest(
+    "planner",
+    {
+      context: "A made-up reason to ask.",
+      deadline: new Date(now.getTime() + 3 * HOUR).toISOString(),
+      draft: {
+        bubbles,
+        channel: "whatsapp",
+        styleDigest: "none",
+        to: CHAT,
+        ...(translations ? { translations } : {}),
+      },
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Tell Mai you are close?",
+      title: "Answer Mai",
+    },
+    now,
+    readChat
+  );
+
 /** Lets every pending promise step run. */
 const flush = async () => {
   for (let i = 0; i < 20; i += 1) {
@@ -180,11 +210,11 @@ afterEach(() => {
 });
 
 test("bubbles go in order, each with its own txn (`<id>.b<i>`, `<id>.v<n>.b<i>` after a voided answer), so a homeserver deduping txns still gets every one; progress names each part; the limit counts every bubble and gap", async () => {
-  const card = await typedBubbles();
+  const card = await lifesBubbles();
   expect(sendLimitMs(readAll().get(card.id)?.draft)).toBe(
     3 * LIMIT_MS + 2 * FRESHEN_MS
   );
-  // A first answer voided: Mai wrote after he started typing.
+  // A first answer voided: Mai wrote after the draft.
   maiWrites("Where are you?");
   await freshen();
   const [, blocked] = await send(card.id);
@@ -212,7 +242,7 @@ test("bubbles go in order, each with its own txn (`<id>.b<i>`, `<id>.v<n>.b<i>` 
 });
 
 test("multi-bubble-stops-on-new-message: Mai writing on the network between bubbles 2 and 3, seen only once the archive is freshened, stops bubble 3: one `may have gone: 2 of its 3 parts` line with both ids, the card answered, and one remainder card", async () => {
-  const card = await typedBubbles();
+  const card = await lifesBubbles();
   afterSend = (n) => {
     if (n === 2) {
       maiWrites("Already here", true);
@@ -234,15 +264,13 @@ test("multi-bubble-stops-on-new-message: Mai writing on the network between bubb
   const original = all().find((d) => d.id === card.id);
   expect(original?.state).toBe("answered");
   const remainder = all().find((d) => d.remainderOf === card.id);
-  const stop = Date.parse(original?.send?.at ?? "");
   const mai = archived.filter((e) => !e.fromMe);
   expect(remainder).toMatchObject({
-    asker: OWNER_ASKER,
+    asker: "planner",
     at: original?.send?.at,
-    deadline: new Date(stop + HOUR).toISOString(),
+    deadline: original?.deadline,
     draft: { chat: CHAT, text: "5 min", to: "Mai Tran" },
     options: original?.options,
-    origin: "typed",
     since: {
       at: mai[1]?.at,
       id: mai[1]?.id,
@@ -253,10 +281,48 @@ test("multi-bubble-stops-on-new-message: Mai writing on the network between bubb
   expect(remainder?.draft?.bubbles).toBeUndefined();
   expect(remainder?.seenUpTo).toBeUndefined();
   expect(remainder?.delivered).toMatchObject({ silent: true });
+  // It says what stopped the run: his Send of it goes after that message.
+  expect(remainder && blockedByOf(remainder)).toMatchObject({
+    by: "Mai Tran",
+    text: "and you?",
+  });
 });
 
-test("multi-bubble-remainder-never-resends: answering the remainder sends only the unsent bubble, unblocked by the message that stopped the loop and its same-second sibling; it is typed, out of the open requests, its deadline the stop + 1 h; a next bubble that may have gone makes none", async () => {
+test("own-words-always-send: Mai writing between his typed bubbles stops none of them", async () => {
   const card = await typedBubbles();
+  afterSend = (n) => {
+    if (n === 1) {
+      maiWrites("Where are you?");
+    }
+  };
+  const [, sent] = await send(card.id);
+  expect(sent).toMatchObject({ kind: "sent" });
+  expect(texts().filter((t) => BUBBLES.includes(t))).toEqual(BUBBLES);
+  expect(all().find((d) => d.remainderOf === card.id)).toBeUndefined();
+});
+
+test("a typed run its network stopped leaves a typed remainder, out of the open requests, for an hour", async () => {
+  const card = await typedBubbles(["One", "Two"]);
+  afterSend = () => {
+    failing = notSent("the bridge is down");
+  };
+  await send(card.id);
+  const original = all().find((d) => d.id === card.id);
+  const remainder = all().find((d) => d.remainderOf === card.id);
+  expect(remainder).toMatchObject({
+    deadline: new Date(
+      Date.parse(original?.send?.at ?? "") + HOUR
+    ).toISOString(),
+    draft: { text: "Two" },
+    origin: "typed",
+  });
+  expect(agentQuestionsNow(new Date()).map((d) => d.id)).not.toContain(
+    remainder?.id
+  );
+});
+
+test("multi-bubble-remainder-never-resends: answering the remainder sends only the unsent bubble, unblocked by the message that stopped the loop and its same-second sibling; a next bubble that may have gone makes none", async () => {
+  const card = await lifesBubbles();
   afterSend = (n) => {
     if (n === 2) {
       maiWrites("Already here", true);
@@ -265,16 +331,13 @@ test("multi-bubble-remainder-never-resends: answering the remainder sends only t
   await send(card.id);
   afterSend = () => undefined;
   const remainder = all().find((d) => d.remainderOf === card.id);
-  expect(agentQuestionsNow(new Date()).map((d) => d.id)).not.toContain(
-    remainder?.id
-  );
   const [, sent] = await send(remainder?.id ?? "");
   expect(sent).toMatchObject({ kind: "sent" });
   expect(texts().filter((t) => BUBBLES.includes(t))).toEqual(BUBBLES);
   expect(txns.at(-1)).toBe(remainder?.id);
 
   // The next bubble may have gone: no remainder, the card answered, nothing to retry.
-  const other = await typedBubbles(["One", "Two"]);
+  const other = await lifesBubbles(["One", "Two"]);
   afterSend = () => {
     failing = new Error("the network timed out");
   };
@@ -289,25 +352,12 @@ test("multi-bubble-remainder-never-resends: answering the remainder sends only t
 });
 
 test("hand-edit-one-call: three changed bubbles are one edit on the same card, each changed bubble's translation set; after a block on a second shared by two messages, neither refuses its send", async () => {
-  const card = await submitOwnerRequest(
-    OWNER_ASKER,
-    typedRequestOf(
-      {
-        draft: {
-          bubbles: ["สวัสดี", "ถึงแล้ว", "อีก 5 นาที", "ok"],
-          channel: "whatsapp",
-          to: CHAT,
-          translations: ["Hello", "Arrived", "5 more min", "ok"],
-        },
-        name: "Mai Tran",
-      },
-      new Date()
-    ),
+  const card = await lifesBubbles(
+    ["สวัสดี", "ถึงแล้ว", "อีก 5 นาที", "ok"],
     new Date(),
-    readChat,
-    { seenUpTo: seenNow(new Date()), typed: true }
+    ["Hello", "Arrived", "5 more min", "ok"]
   );
-  // Blocked: Mai wrote twice in one second after he started typing.
+  // Blocked: Mai wrote twice in one second after the draft.
   maiWrites("Where are you?", true);
   await freshen();
   await send(card.id);

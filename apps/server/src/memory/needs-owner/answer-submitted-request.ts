@@ -12,6 +12,7 @@ import {
   noLongerOpen,
   notDone,
 } from "../../core/refused";
+import type { SentFrom } from "../asks/draft";
 import { isNewMessageDraft } from "../asks/draft";
 import { adminNeedOf, signInNeedOf } from "../asks/needs";
 import type { StoredReviewFile } from "../asks/review-files";
@@ -482,6 +483,7 @@ export async function answerSubmittedRequest(
     onStep,
     isSignedIn,
     run,
+    sentFrom,
     version,
     via = "session",
   }: {
@@ -502,6 +504,8 @@ export async function answerSubmittedRequest(
     onStep?: OnStep;
     /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
     isSignedIn?: true;
+    /** Where his paired phone answered from (`isChatCheckedOf`). */
+    sentFrom?: SentFrom;
     /** The card's version his answer names (`named`), the version of the card as Life showed it (`shown`) and what its closing options would close as that version read it (`closures`): a moved card is refused before anything is written, and again in the turn that writes. */
     version?: {
       closures?: readonly RequestVersionClosure[];
@@ -627,7 +631,7 @@ export async function answerSubmittedRequest(
     ...(await actOnAnswer(
       { ...stored, answer: line },
       d.doneSeen,
-      { add, deliver, end, freshen, heldNow, look, onStep, run },
+      { add, deliver, end, freshen, heldNow, look, onStep, run, sentFrom },
       atNow
     )),
   ];
@@ -646,6 +650,7 @@ async function actOnAnswer(
     look,
     onStep,
     run,
+    sentFrom,
   }: {
     add?: AddEventByHisWord;
     deliver: typeof sendDraft;
@@ -655,6 +660,7 @@ async function actOnAnswer(
     look?: LookForDone;
     onStep?: OnStep;
     run?: RunAdminOnAnswer;
+    sentFrom?: SentFrom;
   },
   now: Date
 ) {
@@ -696,7 +702,7 @@ async function actOnAnswer(
     send: async () =>
       await sendDraftOnAnswer(
         stored,
-        { deliver, freshen, heldNow, onStep },
+        { deliver, freshen, heldNow, onStep, sentFrom },
         now
       ),
   };
@@ -711,11 +717,13 @@ async function sendDraftOnAnswer(
     freshen,
     heldNow,
     onStep,
+    sentFrom,
   }: {
     deliver: typeof sendDraft;
     freshen?: Freshen;
     heldNow?: HeldNow;
     onStep?: OnStep;
+    sentFrom?: SentFrom;
   },
   now: Date
 ) {
@@ -733,6 +741,7 @@ async function sendDraftOnAnswer(
       onStep,
       readCards: () =>
         agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),
+      sentFrom,
     }
   );
   // His message's outcome is his answer's whatever follows: a busy turn here leaves the other cards open, logged.

@@ -4,12 +4,8 @@ import {
   readSubmittedRequestVersionAndClosures,
   revisionShownOf,
 } from "../../memory/needs-owner/owner-request-model";
-import {
-  effectiveAskAgainAtOf,
-  sinceOf,
-} from "../../memory/owner-requests/defer-owner-request";
+import { effectiveAskAgainAtOf } from "../../memory/owner-requests/defer-owner-request";
 import { isDraftRecipientGuessOf } from "../../memory/owner-requests/requests-for-owner";
-import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import { isPlainNoOf } from "../../memory/owner-requests/submitted-request-state";
 import { annotationsForEntities } from "../../plugins/plugin-annotations";
 import {
@@ -18,12 +14,7 @@ import {
   optionRoleOf,
 } from "../../wire/answer-icon";
 import type { ChatDraftCard } from "./chat-draft-visibility";
-import type { ChatEntry, ChatFoldNow } from "./chat-fold";
-
-interface DraftMember {
-  entry: ChatEntry | undefined;
-  ref: string;
-}
+import type { ChatFoldNow } from "./chat-fold";
 
 /** A stored draft as a page shows it: its files by name, kind and size, in order (their bytes: `GET /files/<card>/<n>`), never their path on his Mac. */
 const shownDraftOf = (draft: NonNullable<ChatDraftCard["draft"]>) => {
@@ -37,46 +28,19 @@ const shownDraftOf = (draft: NonNullable<ChatDraftCard["draft"]>) => {
 };
 
 /**
- * The newest message someone else wrote into `member`'s chat after card `card`'s draft was made (`sinceOf`, where
- * "someone wrote since" counts from), or null: while it stands, the draft may be redone ("Updating reply…").
- */
-const wroteSinceOf = (
-  card: Omit<ChatDraftCard, "at"> & { at?: string },
-  member: DraftMember
-) => {
-  if (card.draft?.replacesMessage !== undefined) return null;
-  const last = member.entry?.summary.lastIncoming;
-  // A card with no instant to count from (none stored) names no message.
-  const anchor = card.since ?? card.seenUpTo ?? card.at;
-  if (!(last && anchor !== undefined && anchor !== "")) {
-    return null;
-  }
-  const since = sinceOf({ ...card, at: card.at ?? "" });
-  const lastMs = Date.parse(last.at);
-  const sinceMs = Date.parse(since.at);
-  const isSeen =
-    lastMs < sinceMs ||
-    (lastMs === sinceMs &&
-      (last.id === since.id || since.sameSecond.includes(last.id)));
-  return isSeen ? null : { at: last.at };
-};
-
-/**
  * Every draft the page shows, whole (plan 2026-12-18-unified-draft, decision 10): each visible open card of its chats
  * (`readVisibleCards`; on a person page every network's), newest chat first, each chat's oldest first, nothing blanked:
  * the stored draft, every option with its marks, the `cardVersion` an answer names, his hand edit (`handEditedAt`, the
- * bubbles in his own words), and whether someone wrote since it was made (`wroteSince`).
+ * bubbles in his own words).
  */
-export const pageDraftsOf = (fold: ChatFoldNow, members: DraftMember[]) => {
-  const entries = members.flatMap((x) =>
-    (fold.cards.get(x.ref) ?? []).map((card) => ({ card, x }))
-  );
+export const pageDraftsOf = (fold: ChatFoldNow, members: { ref: string }[]) => {
+  const cards = members.flatMap((x) => fold.cards.get(x.ref) ?? []);
   const annotationsByDraft = annotationsForEntities(
     "draft",
-    entries.map(({ card }) => card.id)
+    cards.map((card) => card.id)
   );
   return Promise.all(
-    entries.map(async ({ card, x }) => {
+    cards.map(async (card) => {
       const { cardVersion, closures } =
         await readSubmittedRequestVersionAndClosures(card);
       const annotations = annotationsByDraft.get(card.id) ?? [];
@@ -130,8 +94,6 @@ export const pageDraftsOf = (fold: ChatFoldNow, members: DraftMember[]) => {
         requestForOwner: card.id,
         revision: revisionShownOf(card),
         title: card.title,
-        typed: isOwnerComposedMessage(card),
-        wroteSince: wroteSinceOf(card, x),
       };
     })
   );

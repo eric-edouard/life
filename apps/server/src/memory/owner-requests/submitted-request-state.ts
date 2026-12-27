@@ -836,6 +836,35 @@ export const sinceOf = (
     ...(d.voided ?? []).flatMap((v) => blockedAtOf(v.notSent)),
   ]);
 
+/**
+ * The newest message that stopped a send of card `d` ("someone wrote since"), which its next Send goes past (`sinceOf`):
+ * its own sends', every voided one's, and, for a remainder, the run's that left it. None once the words are his own.
+ * On the card and in its version (`cardVersionOf`), so his next Send is always one that showed it.
+ */
+export const blockedByOf = (
+  d: Pick<
+    SubmittedRequestForOwner,
+    "bubblesByOwner" | "notSent" | "remainderOf" | "voided"
+  >
+) => {
+  if ((d.bubblesByOwner?.length ?? 0) > 0) {
+    return null;
+  }
+  const left =
+    d.remainderOf === undefined
+      ? undefined
+      : readAll().get(d.remainderOf)?.send;
+  const wrote = [
+    left?.kind === "send-failed" ? left.wrote : undefined,
+    ...(d.voided ?? []).map((v) => v.notSent?.wrote),
+    d.notSent?.wrote,
+  ]
+    .filter((w) => w !== undefined)
+    .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .at(-1);
+  return wrote ? { at: wrote.at, by: wrote.by, text: wrote.text } : null;
+};
+
 /** What his last answer's failed send left, for the app: when, why, and whether another tap could work (not when the card's deadline passed before it ended); null when nothing is left. */
 export const notSentOf = (
   d: Pick<SubmittedRequestForOwner, "deadline" | "notSent">,

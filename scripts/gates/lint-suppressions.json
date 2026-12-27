@@ -2858,13 +2858,13 @@
       "count": 6
     },
     "typescript/no-unsafe-assignment": {
-      "count": 36
+      "count": 34
     },
     "typescript/no-unsafe-call": {
       "count": 13
     },
     "typescript/no-unsafe-member-access": {
-      "count": 62
+      "count": 61
     },
     "typescript/no-unsafe-return": {
       "count": 1
@@ -4409,7 +4409,7 @@
       "count": 3
     },
     "typescript/strict-boolean-expressions": {
-      "count": 37
+      "count": 36
     }
   },
   "apps/server/src/memory/asks/needs.ts": {
@@ -5556,7 +5556,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 9
+      "count": 7
     }
   },
   "apps/server/src/memory/owner-requests/draft-unsend.ts": {
@@ -5736,9 +5736,6 @@
   "apps/server/src/memory/owner-requests/send-cursor.test.ts": {
     "require-await": {
       "count": 2
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 4

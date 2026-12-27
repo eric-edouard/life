@@ -142,6 +142,7 @@ const PHONE_KEYS: Record<string, string[]> = {
     "edit",
     "until",
     "revise",
+    "fromChat",
   ],
   ask_life: [
     "catalog",

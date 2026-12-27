@@ -23,6 +23,7 @@ import {
 } from "../owner-requests/submitted-request-events";
 import {
   isPlainNoOf,
+  blockedByOf,
   isRevisingOf,
   notSentOf,
   readAll,
@@ -150,6 +151,7 @@ export const agentQuestionVersionOf = (
     {
       about: [],
       ...(askAgainAt === null ? {} : { askAgainAt }),
+      blockedBy: blockedByOf(d),
       draft: d.draft ?? null,
       goal: null,
       group: "agent question",
@@ -186,6 +188,7 @@ export const agentQuestionCheckOf = (
     ...(askAgainAt === null ? {} : { askAgainAt }),
     asker: d.asker,
     at: d.at,
+    blockedBy: blockedByOf(d),
     cardVersion: agentQuestionVersionOf(d, closures),
     clips: [],
     context: d.context || null,

@@ -170,6 +170,7 @@ export function cardVersionOf(
     "about" | "draft" | "goal" | "group" | "options" | "ref" | "subject"
   > & {
     askAgainAt?: string | null;
+    blockedBy?: RequestForOwner["blockedBy"];
     reviewFiles?: readonly Pick<
       StoredReviewFile,
       | "changed"
@@ -196,6 +197,7 @@ export function cardVersionOf(
       ...(act.budgetMonthly === undefined
         ? {}
         : { budgetMonthly: act.budgetMonthly }),
+      ...(d.blockedBy ? { blockedBy: d.blockedBy } : {}),
       ...(act.closures === undefined
         ? {}
         : { closures: canonicalClosuresOf(act.closures) }),

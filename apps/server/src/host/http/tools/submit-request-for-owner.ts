@@ -44,7 +44,7 @@ export const TypedPart = z
     draft: ConnectorDraft,
     /** The read ids of the other messages the page showed stamped in `seenUpTo`'s second. */
     sameSecond: z.array(z.string().min(1).max(400)).max(100).optional(),
-    /** The newest message the page showed when he started typing (its `msg:` ref): "someone wrote since" counts from it. A new message needs it; a reaction or an edit doesn't. */
+    /** The newest message the page showed when he started typing (its `msg:` ref), when it knows it. */
     seenUpTo: z.string().min(1).max(500).optional(),
   })
   .strict()

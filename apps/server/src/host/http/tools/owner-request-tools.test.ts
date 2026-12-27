@@ -183,13 +183,13 @@ test("typed-send-after-thread-moved: his phone's `sameSecond` refs are stored as
   }
 });
 
-test("typed-card-only-from-his-app: a new message typed without `seenUpTo` is refused; a reaction needs none", async () => {
+test("typed-card-only-from-his-app: a new message or a reaction goes without `seenUpTo`", async () => {
   const bare = await call(
     "submit_request_for_owner",
     { typed: { draft: typedDraft } },
     PHONE
   );
-  expect(bare.content[0]?.text).toContain("no `seenUpTo`");
+  expect(bare.isError, bare.content[0]?.text).toBe(false);
   const reaction = await call(
     "submit_request_for_owner",
     {
@@ -559,7 +559,7 @@ test("multi-bubble-remainder-never-resends: a bubble run stopped after 1 of 3 an
   sends.mockRejectedValue(
     Object.assign(
       mayHaveGone(
-        "1 of its 3 parts were sent, the next was not sent (Mai Tran wrote since you started typing)"
+        "1 of its 3 parts were sent, the next was not sent (someone wrote in Mai Tran since this draft was written)"
       ),
       {
         sentIds: ["$ev1"],

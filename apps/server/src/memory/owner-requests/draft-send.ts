@@ -10,7 +10,6 @@ import type { SourceEvent } from "../../records/source";
 import type { Descriptor } from "../../sources/shared/contract";
 import type { Cursor, StoredDraft } from "../asks/draft";
 import {
-  isChatCheckedOf,
   isOneEmoji,
   isPastCursor,
   isSendable,
@@ -42,7 +41,9 @@ import { cloneToSend, newSendFolder, removeSendFolder } from "./send-files";
 interface SendSteps {
   /** Host's catch-up of the channel's archive before each bubble after the first (`Freshen`); none: the gap alone. */
   freshen?: Freshen;
-  /** His typed card's send: a refusal speaks to him ("since you started typing"), never of a card asked. */
+  /** Whether "someone wrote since" is checked, before every bubble (`isChatCheckedOf`). */
+  isChatChecked: boolean;
+  /** His typed card's send: its edit of a sent message was made on that message as he saw it. */
   isTyped?: boolean;
   /** Hears every id of the draft once its last message is taken (`sendBubbles`). */
   onAllHanded?: (ids: readonly string[]) => void;
@@ -129,7 +130,7 @@ function readOrLog(
 async function refuseIfWroteSince(
   draft: StoredDraft,
   s: Descriptor,
-  { isTyped, ownIds, since }: Omit<SendSteps, "onStep">
+  { ownIds, since }: Pick<SendSteps, "ownIds" | "since">
 ) {
   const [all] = wroteSince([{ draft, since }], [s]);
   // His sends' ids as the chat names them now, after the read: a large file's changes once its bridge records it.
@@ -143,17 +144,13 @@ async function refuseIfWroteSince(
   const to = shownRecipientOf(draft);
   if (!read) {
     throw notSent(
-      `${s.label} can't be read now to check no one wrote in ${to} since ${isTyped ? "you started typing" : "this card was asked"}`
+      `${s.label} can't be read now to check no one wrote in ${to} since this draft was written`
     );
   }
   const wrote = read.at(-1);
   if (wrote) {
     throw Object.assign(
-      notSent(
-        isTyped
-          ? `${wrote.fromMe ? "you" : to} wrote since you started typing`
-          : `someone wrote in ${to} since this card was asked`
-      ),
+      notSent(`someone wrote in ${to} since this draft was written`),
       {
         wrote: {
           at: wrote.at,
@@ -173,7 +170,7 @@ async function refuseIfWroteSince(
 /** Everything before the hand-off: the path and its source, and the files as he saw them, each cloned into `folder`, or why nothing goes (`sendDraft`). */
 async function readySend(
   draft: StoredDraft,
-  { freshen, isTyped, onStep, ownIds, since }: SendSteps,
+  { freshen, isChatChecked, isTyped, onStep, ownIds, since }: SendSteps,
   sources: Descriptor[],
   folder: string
 ) {
@@ -216,30 +213,31 @@ async function readySend(
     if (original !== draft.quoted?.text)
       throw notSent("the original message changed. Ask for a new edit.");
   }
-  // His typed reaction or edit after others wrote is the normal case: it skips the check.
-  if (isChat(s) && isChatCheckedOf(draft, isTyped)) {
-    await refuseIfWroteSince(draft, s, { isTyped, ownIds, since });
+  if (isChat(s) && isChatChecked) {
+    await refuseIfWroteSince(draft, s, { ownIds, since });
     onStep?.(STEP.chatChecked);
   }
   return { paths, s: { ...s, send: s.send } };
 }
 
-/** Before each bubble after the first: nobody wrote since, the bubbles `sent` so far his own. */
-const checkNextBubble = (
+/** Before each bubble after the first of a checked send: nobody wrote since, the bubbles `sent` so far his own. */
+const checkNextBubble = async (
   draft: StoredDraft,
   s: Descriptor,
-  { isTyped, ownIds, since }: SendSteps,
+  { isChatChecked, ownIds, since }: SendSteps,
   sent: readonly string[]
-) =>
-  refuseIfWroteSince(draft, s, {
-    isTyped,
-    ownIds: new Set([...(ownIds ?? []), ...sent]),
-    since,
-  });
+) => {
+  if (isChatChecked) {
+    await refuseIfWroteSince(draft, s, {
+      ownIds: new Set([...(ownIds ?? []), ...sent]),
+      since,
+    });
+  }
+};
 
 /**
  * Sends a stored draft once per `txn` (its request's id, `<id>.v<n>` once an answer of his was voided, `answerRevisionOf`), exactly as the card showed it: each file is cloned now and
- * the clone must hash to its stamp, and (`isChatCheckedOf`: all but edits and his typed reactions) a chat nobody wrote in past `since` (`sinceOf`; his own messages
+ * the clone must hash to its stamp, and (`isChatChecked`: Life's words, not sent from their chat) a chat nobody wrote in past `since` (`sinceOf`; his own messages
  * count, but not his sends `ownIds`) else nothing goes; draft bubbles one by one, checked again before each (`sendBubbles`).
  * `onStep` hears `chat_checked` (a chat only), `handed` and `confirmed`. Returns the sent messages' ids, in order (Life's own where the path knows them). Throws why not:
  * anything that fails before the hand-off is `not sent:` (nothing left), whatever it says; bubbles stopped after some went are `laterPartFailed`'s, with `stopped`.
@@ -269,7 +267,8 @@ export async function sendDraft(
     );
     const ids = await sendBubbles(draft, txn, {
       check: (sentSoFar) => checkNextBubble(draft, s, steps, sentSoFar),
-      freshen: steps.freshen,
+      // The catch-up is the check's alone.
+      freshen: steps.isChatChecked ? steps.freshen : undefined,
       onAllHanded: steps.onAllHanded,
       onStep: steps.onStep,
       path: s.send,
