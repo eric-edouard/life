@@ -219,7 +219,6 @@ test("mid-flight turn deletion, delayed transcript abort, and unavailable final 
   resetVoice();
   let delayTranscript = false;
   let deleteTurnMidFetch = false;
-  let failStore = false;
   const server = voiceServer({
     "/transcription-jobs/job-1/transcript": async () => {
       if (deleteTurnMidFetch) {
@@ -276,19 +275,19 @@ test("mid-flight turn deletion, delayed transcript abort, and unavailable final 
     delayTranscript = false;
 
     // 3. Transient catch-up failure on subsequent polls through timeout preserves last valid pending page.
+    let preservePollCount = 0;
     const open = () => {
-      if (failStore) {
-        throw new Error("transient store unavailable");
+      preservePollCount += 1;
+      if (preservePollCount === 1) {
+        return openStore();
       }
-      return openStore();
+      throw new Error("transient store unavailable");
     };
-    setTimeout(() => {
-      failStore = true;
-    }, 10);
     const preserved = await readFetch("conv-turn-del", 0, 10, open, {
-      pollMs: 15,
-      waitSeconds: 0.08,
+      pollMs: 10,
+      waitSeconds: 0.25,
     });
+    expect(preservePollCount).toBeGreaterThanOrEqual(2);
     expect(preserved).toContain("Turn one kept");
     expect(preserved).toContain("transcript still in progress");
 
