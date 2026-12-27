@@ -1,3 +1,4 @@
+import AVFoundation
 import LifeTransport
 import LifeWire
 import LifeUI
@@ -14,6 +15,8 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
     let type: UTType
     /// A picture's small copy for its tile; any other file shows its name and size.
     let thumbnail: UIImage?
+    /// A photo's or video's picture as its message will show it (`Thumbnails.maxPixels`), there before he sends it.
+    let picture: UIImage?
     /// Its file on the phone, never held in memory, and how its upload goes.
     let upload: Upload
 
@@ -29,8 +32,14 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
     var mime: String { type.preferredMIMEType ?? "application/octet-stream" }
     var size: String { ByteCountFormatter.string(fromByteCount: Int64(upload.byteCount), countStyle: .file) }
 
-    private init(name: String, type: UTType, file: URL, thumbnail: UIImage?) {
-        (self.name, self.type, self.upload, self.thumbnail) = (name, type, Upload(file: file), thumbnail)
+    private init(name: String, type: UTType, file: URL, thumbnail: UIImage?, picture: UIImage?) {
+        (self.name, self.type, self.upload) = (name, type, Upload(file: file))
+        (self.thumbnail, self.picture) = (thumbnail, picture)
+    }
+
+    /// A chat's message keeps its picture from his tap: its bubble has it, then the message that takes its place.
+    @MainActor func keepPicture() {
+        if let sent, let picture { Thumbnails.keep(picture, for: sent.id) }
     }
 
     /// A file of a Send given back to his composer (`ReturnedSend`): already on Life's Mac, its picture from the copy
@@ -43,6 +52,7 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
             sent: file,
             byteCount: (try? kept.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? file.size ?? 0)
         thumbnail = file.isImage ? ImageDecoding.imageNow(at: kept, maxPixels: Self.thumbPixels) : nil
+        picture = Thumbnails.image(file.id)
     }
 
     /// A photo goes as a JPEG at 0.8, its long edge at most 3072 px (never enlarged): about 1 MB, small text in a
@@ -62,7 +72,9 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
             try? FileManager.default.removeItem(at: file)
             throw error
         }
-        return Self(name: name, type: .jpeg, file: file, thumbnail: thumbnail(of: drawn))
+        return Self(
+            name: name, type: .jpeg, file: file, thumbnail: thumbnail(of: drawn),
+            picture: ImageDecoding.imageNow(at: file, maxPixels: Thumbnails.maxPixels))
     }
 
     static let longEdge: CGFloat = 3072
@@ -85,13 +97,13 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
     }
 
     /// Files from Files, each copied inside its security scope.
-    @concurrent static func files(at urls: [URL]) async -> Batch { await batch(urls) { try file(at: $0) } }
+    @concurrent static func files(at urls: [URL]) async -> Batch { await batch(urls) { try await file(at: $0) } }
 
     /// What he shared from another app: a picture shrunk from its file as a picked photo is, any other file as it is.
     @concurrent static func shared(at urls: [URL]) async -> Batch {
         await batch(urls) { url in
             guard UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true else {
-                return try file(at: url)
+                return try await file(at: url)
             }
             guard let image = await ImageDecoding.image(at: url, maxPixels: Int(longEdge)) else {
                 throw CocoaError(.fileReadCorruptFile)
@@ -100,7 +112,7 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
         }
     }
 
-    private static func file(at url: URL) throws -> Self {
+    @concurrent private static func file(at url: URL) async throws -> Self {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         // A folder is no file to send. A copy on the same disk is a clone: nothing is written, whatever its size.
@@ -113,9 +125,20 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
             throw error
         }
         let type = UTType(filenameExtension: url.pathExtension) ?? .data
+        let isPicture = type.conforms(to: .image)
         return Self(
             name: url.lastPathComponent, type: type, file: copy,
-            thumbnail: type.conforms(to: .image) ? ImageDecoding.imageNow(at: copy, maxPixels: thumbPixels) : nil)
+            thumbnail: isPicture ? ImageDecoding.imageNow(at: copy, maxPixels: thumbPixels) : nil,
+            picture: isPicture
+                ? ImageDecoding.imageNow(at: copy, maxPixels: Thumbnails.maxPixels)
+                : type.conforms(to: .movie) ? await firstFrame(of: url) : nil)
+    }
+
+    private static func firstFrame(of video: URL) async -> UIImage? {
+        let frames = AVAssetImageGenerator(asset: AVURLAsset(url: video))
+        frames.appliesPreferredTrackTransform = true
+        frames.maximumSize = CGSize(width: Thumbnails.maxPixels, height: Thumbnails.maxPixels)
+        return (try? await frames.image(at: .zero)).map { UIImage(cgImage: $0.image) }
     }
 
     /// The screen as he sees it now (the app's window; the keyboard is its own window and stays out), as a photo.

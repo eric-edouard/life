@@ -58,7 +58,7 @@ class MessageRowsTest {
     /** Regression: the date line and the room over a message came only with it, after his bubble had settled. */
     @Test fun whatHeSendsStandsAsItsMessagesWill() {
         fun pending(at: String, before: ChatMessage?, chat: String = "chat:whatsapp|a") =
-            pendingRows(listOf("b", "c"), chat, Instant.parse(at).toEpochMilli(), before, paris)
+            pendingRows(listOf("b", "c").map { pendingMessage(chat, Instant.parse(at).toEpochMilli(), it) }, before, paris)
         for (from in listOf("Ben", null)) for (at in listOf("2026-12-09T09:01:00Z", "2026-12-09T09:59:00Z", "2026-12-09T10:00:00Z", "2026-12-09T23:00:00Z")) {
             val last = message("a", "2026-12-09T09:00:00Z", from)
             val sent = messageRows(listOf(last, message("b", at, from = null), message("c", at, from = null)), firstUnread = emptySet(), paris).drop(1)
@@ -69,6 +69,16 @@ class MessageRowsTest {
         val standing = pendingMessage("chat:whatsapp|a", Instant.parse("2026-12-09T09:00:00Z").toEpochMilli())
         assertEquals(listOf("imessage", null), pending("2026-12-09T09:01:00Z", standing, "chat:imessage|a").map { it.newNetwork })
         assertEquals(listOf(false, false), pending("2026-12-09T09:01:00Z", standing).map { it.opensRun })
+    }
+
+    /** Regression: a photo or a quote came only with its message, and moved the chat. */
+    @Test fun aPendingFileAndQuoteHaveTheSizeAndWordsOfTheirMessages() {
+        val photo = OwnerComposedMessage.File("file_1", "Photo.jpg", "image/jpeg", 9)
+        assertEquals(ChatMessage.File("photo", "Photo.jpg", "file_1", "image/jpeg", 9, 780, 585), photo.asPending(780 to 585))
+        assertEquals("Life tells no size for a HEIC", null, photo.copy(type = "image/heic").asPending(780 to 585).width)
+        assertEquals("file", photo.copy(type = "application/pdf").asPending(null).kind)
+        assertEquals("Ben" to "a", quoteOf(message("a", "2026-12-09T09:00:00Z")).let { it.senderName to it.line })
+        assertEquals("You" to "Photo", quoteOf(message("a", "2026-12-09T09:00:00Z", from = null).copy(text = "", kind = "photo")).let { it.senderName to it.line })
     }
 
     @Test fun everyKindOfMessageSaysSomething() {

@@ -158,6 +158,10 @@ public final class ChatSends {
     private let now: @Sendable () -> Date
     private let newest: @MainActor (ChatRef) -> MessageRef?
     private var landedByCard: [String: Int] = [:]
+    /// The uploads of theirs the page shows: files can land in any order.
+    private var landedFiles: [String: [String]] = [:]
+    /// The upload each file of his came from, by its token on the page: its picture is already on the phone.
+    @ObservationIgnored private var uploads: [String: String] = [:]
     /// The cards whose bubbles stood at the foot here (`stoodIn(for:)`).
     @ObservationIgnored private var stood: Set<String> = []
     /// The Sends still rising from the field. Their message can come first: swapped in then, the bubble would jump.
@@ -441,18 +445,48 @@ public final class ChatSends {
     func shown(messages: [ChatMessage]) {
         guard !outgoing.isEmpty || !activeDrafts.isEmpty else { return }
         let filesOnly = Set(outgoing.compactMap { $0.card.words == [""] ? $0.ref : nil })
-        var counts: [String: Int] = [:]
+        var (counts, files): ([String: Int], [String: [String]]) = ([:], [:])
+        var waiting = Dictionary(
+            outgoing.compactMap { one in one.ref.map { ($0, one.card.draft.files ?? []) } }, uniquingKeysWith: { $1 })
         for message in messages {
             guard let ref = message.sentByCard else { continue }
+            for file in message.files {
+                // Its bytes say which one it is. Where they can't, the first still waiting stands for it, never lending
+                // its picture.
+                let same = waiting[ref]?.firstIndex { $0.size != nil && $0.size == file.size }
+                guard let place = same ?? waiting[ref]?.indices.first, let mine = waiting[ref]?.remove(at: place)
+                else { continue }
+                files[ref, default: []].append(mine.upload)
+                let sent = outgoing.first { $0.ref == ref }?.card.draft.files ?? []
+                let isSure = sent.allSatisfy { $0.upload == mine.upload || $0.size != mine.size }
+                if same != nil, isSure { uploads[file.token] = mine.upload }
+            }
             if message.hasWords || (filesOnly.contains(ref) && !message.files.isEmpty) { counts[ref, default: 0] += 1 }
         }
-        shown(byCards: counts)
+        shown(byCards: counts, files: files)
     }
 
-    func shown(byCards counts: [String: Int]) {
-        landedByCard = counts
+    func shown(byCards counts: [String: Int], files: [String: [String]] = [:]) {
+        (landedByCard, landedFiles) = (counts, files)
         dropShown()
     }
+    /// The messages of `one` the page does not show yet: they stand in at the foot.
+    public func left(of one: Outgoing) -> [OwnerComposedMessage.Part] {
+        guard let ref = one.ref, !isRising(ref) else { return one.card.parts }
+        var (words, files) = (landedByCard[ref] ?? 0, landedFiles[ref] ?? [])
+        return one.card.parts.filter { part in
+            // A captioned file comes with its words: until then, what landed is another copy of it.
+            if !part.words.isEmpty {
+                words -= 1
+                if words < 0 { return true }
+            }
+            guard let place = part.file.flatMap({ files.firstIndex(of: $0.upload) }) else { return part.words.isEmpty }
+            files.remove(at: place)
+            return false
+        }
+    }
+    /// The upload a file of his came from, by its token on the page.
+    public func upload(of token: String) -> String? { uploads[token] }
     /// How many of `ref`'s messages the page shows: its first ones, which no longer stand in at the foot.
     public func landed(_ ref: String?) -> Int { isRising(ref) ? 0 : arrived(ref) }
     /// How many of `ref`'s messages came, drawn or still held back by its rise: each one went.
@@ -471,7 +505,7 @@ public final class ChatSends {
     }
     /// The Sends drawn at the foot: not one whose every message shows while Life still confirms it.
     public var standing: [Outgoing] {
-        outgoing.filter { $0.phase != .going || landed($0.ref) < $0.card.words.count }
+        outgoing.filter { $0.phase != .going || !left(of: $0).isEmpty }
     }
     /// When the Send standing before `id` went (nil: before what follows them all); one that failed never comes between.
     public func sentBefore(_ id: UUID?) -> Date? {
@@ -495,7 +529,7 @@ public final class ChatSends {
                 case .ended(let failure): DraftDelivery(.failed(failure, steps: [])) == .mayHaveGone
                 case .held, .going: false
                 }
-            return !went || landed(one.ref) < one.card.words.count
+            return !went || !left(of: one).isEmpty
         }
         edits = edits.filter { !($0.value.isSent && shownTexts[$0.key] == $0.value.words) }
         activeDrafts = activeDrafts.filter { landed($0.value.activeRef) < $0.value.words.count }

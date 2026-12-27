@@ -155,6 +155,15 @@ class FileTrayTest {
         run { tray -> until("they went again") { life.uploads.size == 4 && tray.all.all { it.sent != null } } }
     }
 
+    @Test fun aChatsMessageLeavesNoCopyOnThisPhone() = run { tray ->
+        tray.put(listOf(item("a")), "")
+        until("it is there") { tray.all.all { it.sent != null } }
+        val sent = tray.of("").single().sent!!
+        tray.asked("", keepsCopy = false)
+        assertTrue(tray.all.isEmpty())
+        assertFalse(files.sent(home.pairingId, sent)!!.exists())
+    }
+
     @Test fun anAskTakesThemAndTheThreadKeepsACopy() = run { tray ->
         tray.put(listOf(item("a"), item("b")), "")
         until("all are there") { tray.all.all { it.sent != null } }

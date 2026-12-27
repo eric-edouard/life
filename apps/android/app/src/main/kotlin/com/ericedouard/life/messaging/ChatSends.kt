@@ -145,6 +145,13 @@ class ChatSends(
     var giveBack: (List<ReturnedSend>) -> Unit = {}
 
     private var landedByCard: Map<String, Int> = emptyMap()
+
+    /** The uploads of theirs the page shows: files can land in any order. */
+    private var landedFiles: Map<String, List<String>> = emptyMap()
+
+    /** The upload each file that just landed came from, by its token on the page: its picture is already on the phone. */
+    var uploads: Map<String, String> = emptyMap()
+        private set
     private val stood = mutableSetOf<String>()
 
     /** True while any send or draft answer is unfinished; pins the chat in memory. */
@@ -268,7 +275,19 @@ class ChatSends(
     fun landed(ref: String?): Int = ref?.let { landedByCard[it] } ?: 0
 
     /** The Sends drawn at the foot: some of their messages do not show yet. */
-    val standing: List<Outgoing> get() = outgoing.filter { landed(it.ref) < it.card.words.size }
+    val standing: List<Outgoing> get() = outgoing.filter { left(it).isNotEmpty() }
+
+    /** The messages of `one` the page does not show yet: they stand in at the foot. */
+    fun left(one: Outgoing): List<OwnerComposedMessage.Part> {
+        var words = landed(one.ref)
+        val files = one.ref?.let { landedFiles[it] }.orEmpty().toMutableList()
+        return one.card.parts.filter { part ->
+            // A captioned file comes with its words: until then, what landed is another copy of it.
+            if (part.words.isNotEmpty() && words-- <= 0) return@filter true
+            val isFileThere = part.file != null && files.remove(part.file.upload)
+            part.words.isEmpty() && !isFileThere
+        }
+    }
 
     /** The Send standing before `id`, as its message will be (null: before what follows them all); one that failed never comes between. */
     fun sentBefore(id: String?): ChatMessage? = standing.takeWhile { it.id != id }.lastOrNull {
@@ -433,25 +452,42 @@ class ChatSends(
         if (outgoing.isEmpty() && activeDrafts.isEmpty()) return
         val filesOnly = outgoing.filter { it.card.words == listOf("") }.mapNotNull { it.ref }.toSet()
         val counts = mutableMapOf<String, Int>()
+        val files = mutableMapOf<String, MutableList<String>>()
+        val waiting = outgoing.mapNotNull { one -> one.ref?.let { it to one.card.draft.files.orEmpty().toMutableList() } }.toMap()
+        val landed = mutableMapOf<String, String>()
         for (message in messages) {
             val ref = message.sentByCard ?: continue
+            val open = waiting[ref] ?: mutableListOf()
+            for (file in message.files) {
+                // Its bytes say which one it is. Where they can't, the first still waiting stands for it, never lending
+                // its picture.
+                val same = open.firstOrNull { it.size != null && it.size == file.size }
+                val mine = same ?: open.firstOrNull() ?: continue
+                open.remove(mine)
+                files.getOrPut(ref) { mutableListOf() } += mine.upload
+                val sent = outgoing.firstOrNull { it.ref == ref }?.card?.draft?.files.orEmpty()
+                val isSure = same != null && sent.all { it.upload == mine.upload || it.size != mine.size }
+                if (isSure) file.token?.let { landed[it] = mine.upload }
+            }
             val hasWords = message.text.isNotBlank()
             if (hasWords || (ref in filesOnly && message.files.isNotEmpty())) {
                 counts[ref] = (counts[ref] ?: 0) + 1
             }
         }
-        shown(counts)
+        uploads = landed
+        shown(counts, files)
     }
 
     /** Updates landed counts directly (tests / fast path). */
-    fun shown(byCards: Map<String, Int>) {
+    fun shown(byCards: Map<String, Int>, files: Map<String, List<String>> = emptyMap()) {
         landedByCard = byCards
+        landedFiles = files
         dropShown()
     }
 
     private fun dropShown() {
         stood += outgoing.mapNotNull { it.ref } + activeDrafts.values.map { it.activeRef }
-        outgoing = outgoing.filterNot { it.phase == Phase.Sent && landed(it.ref) >= it.card.words.size }
+        outgoing = outgoing.filterNot { it.phase == Phase.Sent && left(it).isEmpty() }
         activeDrafts = activeDrafts.filterValues { landed(it.activeRef) < it.words.size }
     }
 

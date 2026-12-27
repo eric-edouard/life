@@ -43,6 +43,11 @@ import {
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
 import { askLife } from "../main-session/main-session";
+import {
+  askScopeOfAsk,
+  turnsIn,
+} from "../main-session/main-session-turn-state";
+import { openEntry } from "../main-session/thread-entries";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
 import { ENDS_WORK } from "../registered-agent-tools/registered-agent-tool";
@@ -57,6 +62,31 @@ import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore, runWrite } from "../store/agent-service-writes";
 import { wakeDue } from "../wakes/wake-due";
 import { fakeRuntime } from "./fake-runtime";
+
+/** A live main turn for direct handoff tests. Retries reuse the same owner entry. */
+export function seedOwnerTurn({ db }: AgentService, words: string): number {
+  const turn = 74;
+  const turns = turnsIn(db);
+  if (!turns.has(turn)) {
+    const entry = openEntry(db, { words });
+    turns.set(turn, {
+      acts: [],
+      entry,
+      followUps: new Map(),
+      isTap: false,
+      say: () => undefined,
+      words: [
+        {
+          ask: askScopeOfAsk(undefined, entry),
+          isSpoken: false,
+          screen: "null",
+          text: words,
+        },
+      ],
+    });
+  }
+  return turn;
+}
 
 export type TestAgentService = ReturnType<typeof setup>;
 

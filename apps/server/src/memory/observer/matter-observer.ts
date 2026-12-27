@@ -139,6 +139,15 @@ const stepSummary = (m: MatterNow, onlyOpen: boolean): ShownStep[] =>
       text: s.text ?? m.goal,
     }));
 
+const matterSourcesOf = (m: MatterNow) =>
+  sourcesOfMatter(m).map((s) =>
+    s.ref === m.primary.ref &&
+    s.quote === undefined &&
+    m.primary.quote !== undefined
+      ? { ...s, quote: m.primary.quote }
+      : s
+  );
+
 const matterViewOf = (
   m: MatterNow,
   steps: readonly ShownStep[],
@@ -164,14 +173,18 @@ const matterViewOf = (
   matterKey: matterKeyOf(m),
   nextLook: m.nextLook ?? null,
   nextStep: m.nextStep ?? null,
+  ...(m.origin !== "inferred" &&
+    m.primary.quote !== undefined && { ownerRequest: m.primary.quote }),
   people: m.people,
   primary: m.primary.ref,
   projects: m.projects,
   snoozedUntil: m.snoozedUntil ?? null,
-  sources: sourcesOfMatter(m),
+  sources: matterSourcesOf(m),
   steps,
   title: titleOfMatter(m),
   unknowns: m.unknowns ?? [],
+  ...(m.waits !== undefined &&
+    Object.keys(m.waits).length > 1 && { waits: m.waits }),
   watch: m.watch ?? null,
 });
 

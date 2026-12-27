@@ -46,7 +46,7 @@ struct SendKey: View {
                 Menu {
                     ComposerNetworkPicker(network: network)
                 } label: {
-                    face.wearsNetwork(network.into.source).contentShape(.rect)
+                    face
                 } primaryAction: {
                     if isLit { press() }
                 }
@@ -61,6 +61,8 @@ struct SendKey: View {
                         Button("Use \(NetworkName.name(chat.source))") { network.pick(chat) }
                     }
                 }
+                // Over the menu, never in its label: the key's glass would cut the mark to its circle.
+                .wearsNetwork(network.into.source)
             } else if let onQueue {
                 Menu {
                     Button {

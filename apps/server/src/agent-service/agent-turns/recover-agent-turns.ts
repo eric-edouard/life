@@ -14,6 +14,7 @@ import {
   openTurn,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
+import { isClosedSubject } from "../../agent-service-reads/requested-work";
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { requestAnswerEventIdOf } from "../../events/events";
@@ -102,7 +103,7 @@ export async function stopAndSettleOpenTurn(
  * Closes assignment `id` as `finish_assignment` does, then cancels, stops, and settles its open turn (if any) via
  * `stopAndSettleOpenTurn` with `ok: true` (preserving `finished` / `notes` outcome and event consumption): the one way
  * the tick closes an assignment. Not while its active agent, its retries not spent, holds his words unread
- * (`isHoldingHisWords`): a later tick closes it, once a turn of its read them.
+ * (`isHoldingHisWords`), unless the subject is closed and another turn can never read them.
  */
 export async function closeAssignment(
   agentService: AgentService,
@@ -113,7 +114,9 @@ export async function closeAssignment(
   if (!s) {
     return;
   }
+  const closed = isClosedSubject(s);
   if (
+    !closed &&
     agentOf(agentService.db, s.agent_id)?.status === "active" &&
     failuresOf(lastTurns(agentService.db, s.id)) <= RETRIES.length &&
     isHoldingHisWords(agentService.db, s)
@@ -124,6 +127,7 @@ export async function closeAssignment(
   const open = openTurn(agentService.db, s.agent_id);
   await endAssignment(agentService, s, outcome, (db) =>
     deliverHandedWork(db, s.id, {
+      includeUnstarted: closed,
       isFailure: true,
       // Nothing failed and nothing is asked of him: the line stands in his thread, with no notification.
       isQuiet: true,

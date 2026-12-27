@@ -1,5 +1,5 @@
 {
-  "codeSha256": "c1e0aa417039b8e1ad263108b389a46e970b84dad92ca86316abe978d19839f4",
+  "codeSha256": "de4aecf193f4ca13b1e2153bdada4c1d97dc1a75baa111e4f5cbfb07c77147b0",
   "engine": "claude",
   "file": "setup-interview.v4.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/setup-interview.calls.json",
-  "outputsSha256": "dfde3e34d944afcfc88f6f24621e2f21d3838dec5f9f2d629578f3b52cb2b999",
+  "outputsSha256": "4397f3b2bbf0579a697fedf325bfddf8c3ddd21c408e70f9cee436a71c5760e2",
   "promptSha256": "d173f841b6e0b7c75a994a92334f3f33e71f77326733e59063bb88203b27b9b8",
   "realCalls": 2
 }

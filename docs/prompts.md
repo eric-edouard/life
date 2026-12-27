@@ -2933,7 +2933,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [main-session](#main-session) | v43 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-health](#main-session-health) | v3 | On a main-session ask or steer with fresh problems observed by background checks. |
-| [main-session-steer](#main-session-steer) | v3 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
+| [main-session-steer](#main-session-steer) | v4 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
 | [move-lines](#move-lines) | v1 | An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `agent-service/moves/moved-lines.ts`). |
 | [owner-rule](#owner-rule) | v1 | First in every model call, before the prompt (`promptText`, `models/prompt-parts.ts`). |
 | [reminder-judge](#reminder-judge) | v2 | A turn of the reserved `reminders` agent: something his reminder waits for came, or its time to look (`wakeDue`). It ends with `settle_reminder`. |
@@ -3038,7 +3038,7 @@ Full help: `fetch("ask/<tool>")`. Cite ids
 |---|---|
 | File | [prompts/draft-ask.v1.md](../prompts/draft-ask.v1.md), v1 |
 | Used when | Added to his ask's message when a chat page asked for a draft (`draftAskLineOf`, `agent-service/main-session/main-session-prompt.ts`): the sparkle, a suggestion he picked, or his own words on what it should be about. |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage draft-ask: 3/3 passed (live claude/haiku, fabricated inputs, 25 Dec 2026); refreshed after main-session-prompt.ts change (#5815) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage draft-ask: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 27 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3239,7 +3239,7 @@ Still open from it: work handed on whose result is owed, and cards waiting on {{
 |---|---|
 | File | [prompts/main-session-health.v3.md](../prompts/main-session-health.v3.md), v3 |
 | Used when | On a main-session ask or steer with fresh problems observed by background checks. |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live claude/haiku, fabricated inputs, 26 Dec 2026); refreshed for batch 695e14b8 (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 27 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Only confirmed issues, with versions and confirmation location, provider families or messaging reach. |
@@ -3260,9 +3260,9 @@ Sign-in belongs in AI accounts in Life’s computer menu. A signed-out network m
 
 | | |
 |---|---|
-| File | [prompts/main-session-steer.v3.md](../prompts/main-session-steer.v3.md), v3 |
+| File | [prompts/main-session-steer.v4.md](../prompts/main-session-steer.v4.md), v4 |
 | Used when | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 5/5 passed (live claude/haiku, fabricated inputs, 25 Dec 2026); refreshed after main-session-prompt.ts change (#5815) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 6/6 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 27 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | After it, his new message. |
@@ -3272,7 +3272,7 @@ Sign-in belongs in AI accounts in Life’s computer menu. A signed-out network m
 <details><summary>Full text</summary>
 
 ````md
-{{owner}} sent this while you were working. Keep every earlier request going unless {{owner}} explicitly stops or replaces it. Apply changes to the affected work, including any worker handling it. For a separate request, answer via `answer_follow_up` with the entry below or hand off independent work and acknowledge it there. Then continue the original task. Text between calls is temporary. Your final reply must account for the original request and every remaining entry.
+{{owner}} sent this while you were working. Your final reply answers the opening request. Keep earlier work going unless {{owner}} stops or replaces it. Apply corrections to the affected work, including any worker handling it. For a separate request, use `answer_follow_up` on its entry as soon as the answer or handoff receipt is ready. Don’t wait for unrelated work. Resume the opening request. Before finishing, cover any unanswered entries together. Text between calls is temporary.
 ````
 
 </details>
@@ -3390,7 +3390,7 @@ This `t3-code` MCP server is Life's own embedded runtime, not {{owner}}'s person
 |---|---|
 | File | [prompts/setup-interview.v4.md](../prompts/setup-interview.v4.md), v4 |
 | Used when | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `agent-service/main-session/main-session-prompt.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live claude/haiku, fabricated inputs, 25 Dec 2026). v4: replaced retired which_person with question; refreshed after main-session-prompt.ts change (#5815) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 27 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
