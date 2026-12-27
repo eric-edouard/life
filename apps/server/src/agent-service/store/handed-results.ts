@@ -214,12 +214,24 @@ export function deliverHandedWork(
   // Closed subjects can never wake. Mark only their unclaimed handoffs dropped so owedNow
   // includes them in this transaction and giveBack cannot put them on another worker.
   if (includeUnstarted) {
-    for (const { record } of handedAsksOf(
+    for (const { at: handedAt, record } of handedAsksOf(
       db,
       assignment,
       currentSubjectOf(db, assignment)?.handed
     )) {
       if (record.deliveredAt === undefined) {
+        // Intake may not have reached this ledger page. Leave a receipt even then.
+        queue(db, ASK_TOLD, [
+          {
+            assignment,
+            eventId: record.ask,
+            payload: {
+              ask: record.ask,
+              at: handedAt,
+              by: { to: assignment, why: "told" },
+            },
+          },
+        ]);
         runWrite(
           db,
           `update event set dropped_at = ? where assignment_id = ? and name = ? and event_id = ? and ${handedCountOf("event")} = 0 and consumed_at is null and dropped_at is null`,

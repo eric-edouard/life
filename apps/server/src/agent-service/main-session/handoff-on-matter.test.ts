@@ -959,117 +959,199 @@ test("handed-context-outlives-a-deletion: anything he deletes after asking hides
   }
 });
 
-test("unstarted handoff on a Matter that model-closes before pickup closes cleanly without deadlock or replay", async () => {
-  const { t, worker } = opened();
-  const { db } = t.agentService;
-  // Requests-only 12 days earlier, worker with multiple existing assignments, newly opened Matter.
-  advance(12 * 24 * 60 * MIN);
-  openAssignment(t.agentService, worker, { matter: TAP, openedBy: "owner" });
-  openAssignment(t.agentService, worker, { matter: BIKE, openedBy: "owner" });
-  const freshMatter = "matter_00000000c0f1";
-  const now = clock().toISOString();
-  seedMatterEvents([
-    {
-      at: now,
-      goal: "Check the garden hose fitting",
-      id: freshMatter,
-      title: "Garden hose",
-    },
-  ]);
-  const said = "Check which garden hose fitting fits the spigot";
-  const receipt = await asked(
-    t,
-    said,
-    handOn(t, { agent: worker, matter: freshMatter, said })
-  );
-  const asgId = /"assignment":"(asg_[a-z0-9]+)"/.exec(receipt)?.[1] ?? "";
-  expect(asgId).toBeTruthy();
-
-  // Intake queues ask.told; no turn has started yet.
-  await receiveSpokenAndForwardedOwnerAsks(t.agentService);
-  expect(assignmentRecordOf(t.agentService, asgId)).toMatchObject({
-    lastTurn: null,
-    pickup: "pending",
-    unreadOwnerAsk: true,
-  });
-
-  // Matter is model-closed before any turn runs on asgId.
-  advance(MIN);
-  const closedAt = clock().toISOString();
-  const closedEvent = appendMatterEvent(
-    {
-      at: closedAt,
-      by: "model",
-      ending: "done",
-      kind: "closed",
-      matterId: freshMatter,
-      refs: [{ at: closedAt, ref: "msg:whatsapp|hose-closed" }],
-    },
-    {
-      evidence: new Map([
-        ["msg:whatsapp|hose-closed", { at: closedAt, record: "raw" }],
-      ]),
-    }
-  );
-  expect(closedEvent).not.toHaveProperty("refused");
-  expect(assignmentRecordOf(t.agentService, asgId)).toMatchObject({
-    blocked: "its matter is closed",
-    lastTurn: null,
-    pickup: "blocked",
-    unreadOwnerAsk: true,
-  });
-
-  // Simulate h.ask differing from the stored record.ask / event_id to ensure terminal delivery still drops the actual ask.told row.
-  const handedRow = db
-    .query<{ ask: string; entry_id: number }, [string]>(
-      "select ask, entry_id from handed_work where assignment_id = ?"
-    )
-    .get(asgId);
-  if (handedRow) {
-    const aliasAsk = `${handedRow.ask}-alias`;
-    seeding(db).run(
-      "update handed_work set ask = ? where assignment_id = ? and entry_id = ? and ask = ?",
-      [aliasAsk, asgId, handedRow.entry_id, handedRow.ask]
-    );
-    seeding(db).run("update cursor set name = ? where name = ?", [
-      `work:${handedRow.entry_id}:${aliasAsk}`,
-      `work:${handedRow.entry_id}:${handedRow.ask}`,
+test.each([true, false])(
+  "Matter closes before pickup without deadlock or replay (intake ran: %s)",
+  async (intakeRan) => {
+    const { t, worker } = opened();
+    const { db } = t.agentService;
+    // Requests-only 12 days earlier, worker with multiple existing assignments, newly opened Matter.
+    advance(12 * 24 * 60 * MIN);
+    openAssignment(t.agentService, worker, { matter: TAP, openedBy: "owner" });
+    openAssignment(t.agentService, worker, { matter: BIKE, openedBy: "owner" });
+    const freshMatter = "matter_00000000c0f1";
+    const now = clock().toISOString();
+    seedMatterEvents([
+      {
+        at: now,
+        goal: "Check the garden hose fitting",
+        id: freshMatter,
+        origin: "ask",
+        title: "Garden hose",
+      },
     ]);
+    const said = "Check which garden hose fitting fits the spigot";
+    const receipt = await asked(
+      t,
+      said,
+      handOn(t, { agent: worker, matter: freshMatter, said })
+    );
+    const asgId = /"assignment":"(asg_[a-z0-9]+)"/.exec(receipt)?.[1] ?? "";
+    expect(asgId).toBeTruthy();
+
+    // Intake queues ask.told; no turn has started yet.
+    if (intakeRan) {
+      await receiveSpokenAndForwardedOwnerAsks(t.agentService);
+    }
+    expect(
+      db
+        .query(
+          "select 1 from event where assignment_id = ? and name = 'ask.told'"
+        )
+        .get(asgId) !== null
+    ).toBe(intakeRan);
+    expect(assignmentRecordOf(t.agentService, asgId)).toMatchObject({
+      lastTurn: null,
+      pickup: "pending",
+      unreadOwnerAsk: true,
+    });
+
+    // Matter is model-closed before any turn runs on asgId.
+    advance(MIN);
+    const closedAt = clock().toISOString();
+    const closedEvent = appendMatterEvent(
+      {
+        at: closedAt,
+        by: "model",
+        ending: "done",
+        kind: "closed",
+        matterId: freshMatter,
+        refs: [{ at: closedAt, ref: "msg:whatsapp|hose-closed" }],
+      },
+      {
+        evidence: new Map([
+          ["msg:whatsapp|hose-closed", { at: closedAt, record: "raw" }],
+        ]),
+      }
+    );
+    expect(closedEvent).not.toHaveProperty("refused");
+    expect(assignmentRecordOf(t.agentService, asgId)).toMatchObject({
+      blocked: "its matter is closed",
+      lastTurn: null,
+      pickup: "blocked",
+      unreadOwnerAsk: true,
+    });
+
+    // Simulate h.ask differing from the stored record.ask / event_id to ensure terminal delivery still drops the actual ask.told row.
+    const handedRow = db
+      .query<{ ask: string; entry_id: number }, [string]>(
+        "select ask, entry_id from handed_work where assignment_id = ?"
+      )
+      .get(asgId);
+    if (intakeRan && handedRow) {
+      const aliasAsk = `${handedRow.ask}-alias`;
+      seeding(db).run(
+        "update handed_work set ask = ? where assignment_id = ? and entry_id = ? and ask = ?",
+        [aliasAsk, asgId, handedRow.entry_id, handedRow.ask]
+      );
+      seeding(db).run("update cursor set name = ? where name = ?", [
+        `work:${handedRow.entry_id}:${aliasAsk}`,
+        `work:${handedRow.entry_id}:${handedRow.ask}`,
+      ]);
+    }
+
+    // Closure must not deadlock on isHoldingHisWords, must deliver terminal line once, and must not resurrect ask.told.
+    await endAgentsOnOverMatters(t.agentService);
+    expect(assignmentOf(db, asgId)).toMatchObject({
+      outcome: MATTER_DONE_OUTCOME,
+    });
+    expect(assignmentOf(db, asgId)?.closed_at).not.toBeNull();
+    expect(assignmentRecordOf(t.agentService, asgId)).toMatchObject({
+      pickup: "closed",
+      unreadOwnerAsk: false,
+    });
+    expect(undeliveredWork(db)).toEqual([]);
+    const entries = threadEntriesAskedIn(db, "", "9999");
+    const asking = entries.find((e) => e.words === said)?.id;
+    expect(
+      entries.filter((e) => e.follows === asking).map((e) => e.answer)
+    ).toEqual(["This was closed, so Life stopped working on it."]);
+    // ask.told is kept as a dropped receipt and NOT returned to spoken-asks waiting for replay.
+    expect(readSpokenAndForwardedOwnerAsksCursor(db).waiting).toEqual([]);
+    const eventRow = db
+      .query<{ dropped_at: string | null }, [string]>(
+        "select dropped_at from event where assignment_id = ? and name = 'ask.told'"
+      )
+      .get(asgId);
+    expect(eventRow?.dropped_at).toBeString();
+
+    // Subsequent intake + wakeDue must not spawn a replacement worker or replay the ask.
+    const assignmentsBefore = db
+      .query<{ n: number }, []>("select count(*) as n from assignment")
+      .get()?.n;
+    await tick(t);
+    expect(
+      db.query<{ n: number }, []>("select count(*) as n from assignment").get()
+        ?.n
+    ).toBe(assignmentsBefore);
   }
+);
 
-  // Closure must not deadlock on isHoldingHisWords, must deliver terminal line once, and must not resurrect ask.told.
-  await endAgentsOnOverMatters(t.agentService);
-  expect(assignmentOf(db, asgId)).toMatchObject({
-    outcome: MATTER_DONE_OUTCOME,
+test("Stop during the runtime probe prevents a late handoff", async () => {
+  const { t } = opened();
+  const gate = Promise.withResolvers<undefined>();
+  const checking = Promise.withResolvers<void>();
+  t.agentService.runtimes.codex = {
+    ...t.fake.runtime,
+    refusal: () => {
+      checking.resolve();
+      return gate.promise;
+    },
+  };
+  const worker = register(t.agentService, {
+    brief: "Worker",
+    runtime: "codex",
   });
-  expect(assignmentOf(db, asgId)?.closed_at).not.toBeNull();
-  expect(assignmentRecordOf(t.agentService, asgId)).toMatchObject({
-    pickup: "closed",
-    unreadOwnerAsk: false,
-  });
-  expect(undeliveredWork(db)).toEqual([]);
-  const entries = threadEntriesAskedIn(db, "", "9999");
-  const asking = entries.find((e) => e.words === said)?.id;
+  const end = askLife(
+    t.agentService,
+    { key: "probe", words: TAP_ASK },
+    () => undefined
+  );
+  await flush();
+  const receipt = handOn(t, { agent: worker, matter: TAP, said: TAP_ASK })(
+    mainOf(t)
+  );
+  await checking.promise;
+  await stopMainSession(t.agentService, "probe");
+  gate.resolve(undefined);
+  expect(await receipt).toContain("Not done:");
+  await end;
+  expect(undeliveredWork(t.agentService.db)).toEqual([]);
   expect(
-    entries.filter((e) => e.follows === asking).map((e) => e.answer)
-  ).toEqual(["This was closed, so Life stopped working on it."]);
-  // ask.told is kept as a dropped receipt and NOT returned to spoken-asks waiting for replay.
-  expect(readSpokenAndForwardedOwnerAsksCursor(db).waiting).toEqual([]);
-  const eventRow = db
-    .query<{ dropped_at: string | null }, [string]>(
-      "select dropped_at from event where assignment_id = ? and name = 'ask.told'"
-    )
-    .get(asgId);
-  expect(eventRow?.dropped_at).not.toBeNull();
+    t.agentService.db
+      .query("select id from assignment where matter_id = ?")
+      .get(TAP)
+  ).toBeNull();
+});
 
-  // Subsequent intake + wakeDue must not spawn a replacement worker or replay the ask.
-  const assignmentsBefore = db
-    .query<{ n: number }, []>("select count(*) as n from assignment")
-    .get()?.n;
+test("a failed availability probe does not stop another runtime's wake", async () => {
+  const { t, worker } = opened();
+  t.agentService.runtimes.codex = {
+    ...t.fake.runtime,
+    refusal: () => Promise.resolve(undefined),
+  };
+  const blocked = register(t.agentService, {
+    brief: "Other",
+    runtime: "codex",
+  });
+  await asked(
+    t,
+    TAP_ASK,
+    handOn(t, { agent: blocked, matter: TAP, said: TAP_ASK })
+  );
+  advance(MIN);
+  await asked(
+    t,
+    BIKE_ASK,
+    handOn(t, { agent: worker, matter: BIKE, said: BIKE_ASK })
+  );
+  t.agentService.runtimes.codex.refusal = () =>
+    Promise.reject(new Error("private diagnostic"));
   await tick(t);
+  expect(runningOn(t, blocked)).toBe("");
+  expect(runningOn(t, worker)).toBeTruthy();
   expect(
-    db.query<{ n: number }, []>("select count(*) as n from assignment").get()?.n
-  ).toBe(assignmentsBefore);
+    JSON.stringify(threadEntriesAskedIn(t.agentService.db, "", "9999"))
+  ).not.toContain("private diagnostic");
 });
 
 test("blocked runtime is refused at handoff, reported once if blocked at dispatch, and delivers exactly once after recovery", async () => {

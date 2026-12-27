@@ -75,6 +75,7 @@ import {
   entryOfTurn,
   eyesOn,
   hisWordsEntryOf,
+  turnsIn,
 } from "./main-session-turn-state";
 
 // A receipt binds a retry to the original handoff, even after a restart.
@@ -216,7 +217,15 @@ export async function forwardOwnerAskToAgent(
   }
   const initialRuntime = agentOf(db, agent)?.runtime ?? "";
   const blocked = await runtimeRefusalOf(agentService, initialRuntime);
-  // Final synchronous validation runs after the single async probe so agent status, scope, matter ownership and reportsTo cannot go stale before opening or handing work.
+  // The runtime probe can outlive the ask. Recheck both ends before opening any work.
+  const ownerTurn = turn === undefined ? undefined : turnsIn(db).get(turn);
+  if (
+    !ownerTurn ||
+    ownerTurn.isStopped === true ||
+    ownerTurn.isSettling === true
+  ) {
+    return { error: "Not done: the asking turn has ended." };
+  }
   const activeRefusal = notActiveOf(agentService, agent);
   if (activeRefusal) {
     return activeRefusal;

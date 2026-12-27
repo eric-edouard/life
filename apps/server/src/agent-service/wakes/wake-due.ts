@@ -536,7 +536,12 @@ export async function wakeDue(agentService: AgentService) {
     Promise<Awaited<ReturnType<typeof runtimeRefusalOf>>>
   >();
   const refusalOnce = (runtime: string) => {
-    const r = refusals.get(runtime) ?? runtimeRefusalOf(agentService, runtime);
+    const r =
+      refusals.get(runtime) ??
+      runtimeRefusalOf(agentService, runtime).catch(() => ({
+        detail: "Runtime availability check failed",
+        refusal: { reason: "check_unavailable" as const },
+      }));
     refusals.set(runtime, r);
     return r;
   };
