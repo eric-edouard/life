@@ -160,6 +160,37 @@ private func asked(_ words: String = "lease", local: [SearchFind] = []) -> Searc
     for call in open[8...] where call.tier != .fast { call.answer.resume(throwing: CancellationError()) }
 }
 
+/// What this phone holds is looked through away from the main thread: what is up stays meanwhile, and only his newest
+/// words are ever asked.
+@MainActor @Test func searchKeepsWhatIsUpWhileItLooksAndDropsWordsHeTypedPast() async throws {
+    let store = SearchStore()
+    let read: SearchStore.Read = { _, tier in reply(tier, []) }
+    store.search("lease", held: { _ in [ana] }, isOutOfReach: true, read: read)
+    try await until { store.board.finds == [ana] }
+    let (gate, open) = AsyncStream.makeStream(of: Void.self)
+    let slow: SearchStore.Held = { _ in
+        for await _ in gate { break }
+        return [setting]
+    }
+    store.search("lease a", held: slow, isOutOfReach: true, read: read)
+    #expect(store.board.words == "lease" && store.board.finds == [ana])
+    store.search("lease al", held: { _ in [setting] }, isOutOfReach: true, read: read)
+    try await until { store.board.words == "lease al" }
+    open.finish()
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(store.board.words == "lease al" && store.board.finds == [setting])
+    // He hid something while it looked: nothing it finds comes back.
+    store.search("lease", held: { _ in [ana] }, isOutOfReach: true, read: read)
+    store.startOver()
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(store.board == SearchBoard())
+    // No words: at once.
+    store.search("lease", held: { _ in [ana] }, isOutOfReach: true, read: read)
+    try await until { !store.board.finds.isEmpty }
+    store.search("", held: { _ in [ana] }, isOutOfReach: true, read: read)
+    #expect(store.board.words.isEmpty && store.board.finds.isEmpty)
+}
+
 @Test func searchRemembersNamesAndWordsNeverAMail() throws {
     var recents = SearchRecents()
     recents.note(ana, words: "an")

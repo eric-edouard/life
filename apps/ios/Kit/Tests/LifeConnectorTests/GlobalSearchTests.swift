@@ -37,6 +37,8 @@ import Testing
     #expect(excerpt.hasPrefix("…") && excerpt.hasSuffix("before Kyoto came up."))
     #expect(excerpt.count < long.count)
     #expect(GlobalSearch.excerpt(of: "Kyoto\nis next", tokens: ["kyoto"]) == "Kyoto is next")
+    // A whole answer is never laid out for a row's two lines.
+    #expect(GlobalSearch.excerpt(of: String(repeating: "Kyoto ", count: 900), tokens: ["kyoto"]).count == 240)
 }
 
 @Test func phoneSearchDecodesServerFixtureAndUnknownValues() throws {

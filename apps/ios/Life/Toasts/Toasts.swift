@@ -79,6 +79,11 @@ struct Toast: Equatable {
     /// Another page or another header: the toasts glide under it.
     func settle(under foot: CGFloat) {
         guard foot != headerFoot else { return }
+        // With none on screen nothing glides, and no page change pays for an animation.
+        guard !stack.shown.isEmpty else {
+            headerFoot = foot
+            return
+        }
         Motion.animate(Motion.toast) { headerFoot = foot }
     }
 

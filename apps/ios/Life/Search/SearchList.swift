@@ -10,6 +10,8 @@ import SwiftUI
 /// rows each. A late answer only adds: under its kind's rows, or as a kind under those shown.
 struct SearchList: View {
     let words: String
+    /// Words are in the field: what stands before a search is for an empty one.
+    let isTyping: Bool
     /// The one kind he keeps on screen; nil: all of them.
     @Binding var kept: SearchKind?
     let search: SearchStore
@@ -33,20 +35,22 @@ struct SearchList: View {
     @Environment(OutsideThreadDoor.self) private var door
 
     @State private var zoomScope = UUID()
+    /// Everyone in his life by ref, laid out once a read, never once a redraw.
+    @State private var party: [String: Party] = [:]
 
     private var board: SearchBoard { search.board }
 
     var body: some View {
-        let party = Dictionary(
-            (people.value?.people ?? []).map { ($0.party.ref, $0.party) }, uniquingKeysWith: { first, _ in first })
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 if words.isEmpty {
-                    before(party)
+                    if !isTyping { before }
                 } else {
-                    found(party)
+                    found
                 }
             }
+            // The rows alone: the room the chips take over them is there at once, so no row slides as it fades in.
+            .motion(Motion.standard, value: search.arrivals)
             .padding(.horizontal, Metrics.Spacing.l)
             // The one toast that stays, his computer out of reach, never covers the first heading.
             .padding(.top, toasts.stack.holds(.connection) ? Metrics.tapTarget : Metrics.Spacing.zero)
@@ -54,19 +58,26 @@ struct SearchList: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .overlay { middle }
-        .motion(Motion.standard, value: search.arrivals)
         .onChange(of: words) { kept = nil }
-        .task(id: pictures(party)) { await parties.pictures.want(pictures(party)) }
+        .onChange(of: people.value, initial: true) {
+            party = Dictionary(
+                (people.value?.people ?? []).map { ($0.party.ref, $0.party) }, uniquingKeysWith: { first, _ in first })
+        }
+        .task(id: Faces(words: words, arrivals: search.arrivals, people: party.count, opened: opened.count)) {
+            let refs = words.isEmpty ? opened.map(\.opens.personRef) : board.finds.map(\.personRef)
+            await parties.pictures.want(refs.compactMap { $0.flatMap { party[$0]?.picture?.id } })
+        }
     }
 
-    private func pictures(_ party: [String: Party]) -> [String] {
-        let refs = words.isEmpty ? opened.map(\.opens.personRef) : board.finds.map(\.personRef)
-        return refs.compactMap { $0.flatMap { party[$0]?.picture?.id } }
+    /// What changes the faces its rows show.
+    private struct Faces: Equatable {
+        let words: String
+        let arrivals, people, opened: Int
     }
 
     // MARK: Before he types
 
-    @ViewBuilder private func before(_ party: [String: Party]) -> some View {
+    @ViewBuilder private var before: some View {
         if !opened.isEmpty {
             heading("Opened last") { clear }
             ForEach(opened) { item in
@@ -77,7 +88,7 @@ struct SearchList: View {
                 ) {
                     open(item.opens, title: item.title, zoom: source)
                 } leading: {
-                    mark(of: item.kind, personRef: item.opens.personRef, who: item.title, party)
+                    mark(of: item.kind, personRef: item.opens.personRef, who: item.title)
                         .accessibilityHidden(true)
                 }
             }
@@ -97,7 +108,7 @@ struct SearchList: View {
 
     // MARK: Found
 
-    @ViewBuilder private func found(_ party: [String: Party]) -> some View {
+    @ViewBuilder private var found: some View {
         if !board.finds.isEmpty {
             let one = board.sections.first { $0.kind == kept }
             ForEach(one.map { [$0] } ?? board.sections) { section in
@@ -107,14 +118,14 @@ struct SearchList: View {
                     }
                 }
                 ForEach(one == nil ? section.rows : section.finds[...]) { find in
-                    row(find, party).transition(Self.arrival)
+                    row(find).transition(Self.joins)
                 }
             }
             foot
         }
     }
 
-    private func row(_ find: SearchFind, _ party: [String: Party]) -> some View {
+    private func row(_ find: SearchFind) -> some View {
         let source = zoomID(zoomScope, "\(find.kind) \(find.id)")
         let detail = [find.kind == .mail ? find.who : nil, find.detail.isEmpty ? nil : find.detail]
             .compactMap(\.self).joined(separator: ": ")
@@ -128,7 +139,7 @@ struct SearchList: View {
             open(find.opens, title: find.title, at: find.at, zoom: source)
         } leading: {
             // The row already says who.
-            mark(of: find.kind, personRef: find.personRef, who: find.who, party)
+            mark(of: find.kind, personRef: find.personRef, who: find.who)
                 .accessibilityHidden(true)
         }
     }
@@ -178,7 +189,9 @@ struct SearchList: View {
     // MARK: With no row to show
 
     @ViewBuilder private var middle: some View {
-        if words.isEmpty ? opened.isEmpty && searched.isEmpty : board.tokens.isEmpty {
+        if words.isEmpty, isTyping {
+            EmptyView()
+        } else if words.isEmpty ? opened.isEmpty && searched.isEmpty : board.tokens.isEmpty {
             statement(
                 "Search your life",
                 "People, projects, matters, mail, notes, photos and what was said out loud.")
@@ -277,10 +290,12 @@ struct SearchList: View {
 
     /// What arrives fades in; what gives way goes at once, never ghosting over what takes its place.
     private static let arrival = AnyTransition.asymmetric(insertion: Motion.fade, removal: .identity)
+    /// A row eases in with a late answer alone (`search.arrivals`): one his typing brings is there at once, never blinking.
+    private static let joins = AnyTransition.asymmetric(insertion: .opacity, removal: .identity)
     private static let mark = Metrics.tapTarget
 
     @ViewBuilder private func mark(
-        of kind: SearchKind, personRef: String?, who: String?, _ party: [String: Party]
+        of kind: SearchKind, personRef: String?, who: String?
     ) -> some View {
         let known = personRef.flatMap { party[$0] }
         if kind == .people || (kind == .mail && who != nil) {

@@ -140,9 +140,13 @@ struct SettingsFind: Identifiable {
     ) -> [SettingsFind] {
         let tokens = GlobalSearch.tokens(of: words)
         return all(in: view, includesDeveloper: true, pendantState: pendantState).filter { item in
-            var names = [item.title] + item.also
-            if case .setting(let key) = item.target { names += view?.setting(key)?.searchedNames ?? [] }
-            return names.contains { GlobalSearch.matches($0, tokens: tokens) }
+            item.names(in: view).contains { GlobalSearch.matches($0, tokens: tokens) }
         }
+    }
+
+    /// Every name it is found by.
+    func names(in view: SettingsView?) -> [String] {
+        guard case .setting(let key) = target else { return [title] + also }
+        return [title] + also + (view?.setting(key)?.searchedNames ?? [])
     }
 }

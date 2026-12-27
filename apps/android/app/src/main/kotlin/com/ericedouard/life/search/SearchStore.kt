@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.ReadCache
 import com.ericedouard.life.search.PhoneSearchReply.Tier
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -40,6 +41,8 @@ internal class SearchStore(
     var board by mutableStateOf(SearchBoard())
         private set
     private var job: Job? = null
+    /** Life's answers as [GlobalSearch.held] read them. */
+    val turns = ConcurrentHashMap<String, GlobalSearch.HeldTurn>()
     var recents by mutableStateOf(Recents())
         private set
     private var loaded = false
@@ -78,6 +81,7 @@ internal class SearchStore(
 
     fun forget() {
         job?.cancel()
+        turns.clear()
         board = SearchBoard()
         field.clearText()
         chats.clearText()

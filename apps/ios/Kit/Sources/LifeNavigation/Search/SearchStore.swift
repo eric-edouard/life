@@ -6,6 +6,8 @@ import Observation
 /// past, or to an earlier asking of the same words, changes nothing.
 @preconcurrency @MainActor @Observable
 public final class SearchStore {
+    /// What this phone holds that matches the words.
+    public typealias Held = @Sendable (_ words: String) async -> [SearchFind]
     public typealias Read = @MainActor (_ words: String, _ tier: PhoneSearchReply.Tier) async throws -> PhoneSearchReply
 
     /// How long it waits for his next letter, for the first read before showing what this phone kept back, and for a read
@@ -25,8 +27,30 @@ public final class SearchStore {
     private let waits: Waits
     private var asking = 0
     private var tasks: [Task<Void, Never>] = []
+    /// Looking through what this phone holds for his newest words. What is up stays until it is done.
+    private var looking: Task<Void, Never>?
 
     public init(waits: Waits = Waits()) { self.waits = waits }
+
+    /// Searches `raw` once `held` looked through what this phone holds, away from the main thread.
+    public func search(
+        _ raw: String, held: @escaping Held, isOutOfReach: Bool, directory: SearchBoard.Directory = .here,
+        isRetry: Bool = false, read: @escaping Read
+    ) {
+        looking?.cancel()
+        let start = { [weak self] (local: [SearchFind]) in
+            self?.search(
+                raw, local: local, isOutOfReach: isOutOfReach, directory: directory, isRetry: isRetry, read: read)
+        }
+        guard !GlobalSearch.tokens(of: raw).isEmpty else {
+            start([])
+            return
+        }
+        looking = Task {
+            let local = await held(raw)
+            if !Task.isCancelled { start(local) }
+        }
+    }
 
     /// Searches `raw`; the same words again only when `isRetry`.
     public func search(
@@ -47,7 +71,8 @@ public final class SearchStore {
                     do { try await Task.sleep(for: waits.letter) } catch { return }
                     do {
                         let reply = try await read(words, tier)
-                        self?.change(asked) { $0.receive(reply, for: tier) }
+                        let found = await Self.finds(in: reply, words: words)
+                        self?.change(asked) { $0.receive(found, notices: reply.notices ?? [], for: tier) }
                     } catch {
                         self?.change(asked) { $0.fail(tier) }
                     }
@@ -67,13 +92,33 @@ public final class SearchStore {
             ]
     }
 
-    /// Everyone in his life was read, `local` what this phone holds now; nil: the read gave no answer.
-    public func directoryRead(_ local: [SearchFind]?) {
-        change(asking) { if let local { $0.receiveDirectory(local) } else { $0.missDirectory() } }
+    /// Everyone in his life was read: `held` looks again.
+    public func directoryRead(_ held: @escaping Held) {
+        Task { [looking] in
+            await looking?.value
+            let asked = asking
+            let local = await held(board.words)
+            change(asked) { $0.receiveDirectory(local) }
+        }
+    }
+
+    /// The read of everyone in his life gave no answer.
+    public func missDirectory() {
+        Task { [looking] in
+            await looking?.value
+            change(asking) { $0.missDirectory() }
+        }
+    }
+
+    /// Each hit's row, its words cut to the match, made away from the main thread.
+    @concurrent nonisolated private static func finds(in reply: PhoneSearchReply, words: String) async -> [SearchFind] {
+        let tokens = GlobalSearch.tokens(of: words)
+        return reply.hits.compactMap { SearchFind($0, tokens: tokens) }
     }
 
     /// Forgets everything found: he hid something, or it is another Life's.
     public func startOver() {
+        looking?.cancel()
         for task in tasks { task.cancel() }
         (tasks, board) = ([], SearchBoard())
         asking += 1

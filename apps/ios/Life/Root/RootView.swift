@@ -116,6 +116,16 @@ struct RootView: View {
         }
     }
 
+    @ViewBuilder private func tab(for tab: AppTab) -> some View {
+        switch tab {
+        case .life: lifeTab
+        case .messaging: MessagingTab(settingsCenterY: $settingsCenterY)
+        case .search:
+            // Another Life: nothing he typed for the last one stays.
+            SearchTab(settingsCenterY: $settingsCenterY).id(parties.generation.current)
+        }
+    }
+
     private static func surface(of page: OutsideThread) -> String {
         switch page {
         case .settings, .settingsPage, .settingInfo, .settingDetail, .settingsWaiting, .setupStep, .reachComputer,
@@ -145,42 +155,45 @@ struct RootView: View {
                 OnboardingFlowView()
                     .transition(.opacity)
             } else {
-                // One system tab view on every pose. Its bar shows on the Duo's vertical rail alone; elsewhere Life's own
-                // stands in for it (`CompactTabs`).
-                TabView(selection: tabSelection) {
-                    // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter in the
-                    // bar's secondary tint when not chosen; the others are outlined until chosen, so the choice never
-                    // rests on the lens alone.
-                    Tab(value: AppTab.life) {
-                        lifeTab
-                            .toolbarVisibility(systemTabBar, for: .tabBar)
-                    } label: {
-                        Label(GlanceCopy.life, image: "tab.life")
+                Group {
+                    if isTabBarAtBottom {
+                        TabStack(selection: door.selectedTab) { tab(for: $0) }
+                    } else {
+                        // The system's own bar, on the Duo's vertical rail.
+                        TabView(selection: tabSelection) {
+                            // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter
+                            // in the bar's secondary tint when not chosen; the others are outlined until chosen, so the
+                            // choice never rests on the lens alone.
+                            Tab(value: AppTab.life) {
+                                tab(for: .life)
+                                    .toolbarVisibility(systemTabBar, for: .tabBar)
+                            } label: {
+                                Label(GlanceCopy.life, image: "tab.life")
+                            }
+                            .accessibilityIdentifier(AID.lifeTab)
+                            Tab(value: AppTab.messaging) {
+                                tab(for: .messaging)
+                                    .toolbarVisibility(systemTabBar, for: .tabBar)
+                            } label: {
+                                let isOn: Bool = door.selectedTab == .messaging
+                                Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
+                            }
+                            .badge(messaging.list.unreadChats ?? 0)
+                            .accessibilityIdentifier(AID.messagingTab)
+                            // Never the system's search role: it sets the tab apart, at the other end of the bar.
+                            Tab(value: AppTab.search) {
+                                tab(for: .search)
+                                    .toolbarVisibility(systemTabBar, for: .tabBar)
+                            } label: {
+                                let isOn: Bool = door.selectedTab == .search
+                                Label(GlanceCopy.search, image: isOn ? "tab.search" : "tab.search.outline")
+                            }
+                            .accessibilityIdentifier(AID.searchTab)
+                        }
+                        // The chosen tab in cream (`fg`), never the system's white or blue.
+                        .tint(Palette.fg)
                     }
-                    .accessibilityIdentifier(AID.lifeTab)
-                    Tab(value: AppTab.messaging) {
-                        MessagingTab(settingsCenterY: $settingsCenterY)
-                            .toolbarVisibility(systemTabBar, for: .tabBar)
-                    } label: {
-                        let isOn: Bool = door.selectedTab == .messaging
-                        Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
-                    }
-                    .badge(messaging.list.unreadChats ?? 0)
-                    .accessibilityIdentifier(AID.messagingTab)
-                    // Never the system's search role: it sets the tab apart, at the other end of the bar.
-                    Tab(value: AppTab.search) {
-                        // Another Life: nothing he typed for the last one stays.
-                        SearchTab(settingsCenterY: $settingsCenterY)
-                            .id(parties.generation.current)
-                            .toolbarVisibility(systemTabBar, for: .tabBar)
-                    } label: {
-                        let isOn: Bool = door.selectedTab == .search
-                        Label(GlanceCopy.search, image: isOn ? "tab.search" : "tab.search.outline")
-                    }
-                    .accessibilityIdentifier(AID.searchTab)
                 }
-                // The chosen tab in cream (`fg`), never the system's white or blue.
-                .tint(Palette.fg)
                 // Drawn once over every tab in the room each page's own bottom `safeAreaBar` (`CompactTabsSlot`)
                 // reserves, so every vertical scroll view owns its native `.soft` bottom scroll-edge blur directly.
                 // Stay pinned at the screen bottom while fading out behind a rising keyboard.

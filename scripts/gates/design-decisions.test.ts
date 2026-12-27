@@ -9,9 +9,9 @@ const COMPLETE_PICK =
 const CHAT_HEIGHT =
   /\.defaultScrollAnchor\(\.bottom\)\s*(?:\.scrollEdgeEffectStyle\(\.soft, for: \.vertical\)\s*)?\}\s*\.frame\(maxHeight: (?!\.infinity)/;
 const SCENE_LINK = /^\[.+\](?:\(.+\)|\[.+\])$/;
-/** No tab bar during onboarding or while unpaired: the tab view is drawn only past them. */
+/** No tab bar during onboarding or while unpaired: the tabs are drawn only past them. */
 const TABS_ONCE_SET_UP =
-  /if showsDedicatedOnboarding \{[\s\S]+\} else \{\s*(?:\/\/.*\s*)*TabView/;
+  /if showsDedicatedOnboarding \{[\s\S]+\} else \{\s*Group \{\s*if isTabBarAtBottom \{\s*TabStack\([\s\S]+TabView\(/;
 /** A bar drawing its own frosted glass instead of the `Glass.bar` token (`soft-glass-composer`). */
 const FROSTED_GLASS = /glassEffect\(\.regular/u;
 /** The system's own search field and glass button, frosted (`clear-nav-glass`). */
@@ -304,6 +304,7 @@ const checks: Record<string, () => void> = {
   },
   "swipe-between-tabs": () => {
     expect(app("Root/RootView")).toContain("TabView(selection: tabSelection)");
+    expect(app("Root/TabStack")).not.toContain("GestureRecognizer");
     expect(app("Messaging/ChatRowCell")).not.toContain("edge: .leading");
   },
   "sent-under-pill": () => {

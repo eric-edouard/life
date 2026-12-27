@@ -87,6 +87,16 @@ class SearchStoreTest {
         val found = GlobalSearch.local("kyoto", people, null, entries)
         assertEquals(listOf("person:kyoto", "person:sam", "turn 2", "turn 1"), found.map { it.id })
         assertTrue(GlobalSearch.local("updates", emptyList(), null, emptyList()).any { it.kind == Kind.Settings })
+        // A whole answer is never laid out for a row's two lines, and is read again only when it changed.
+        val long = entries.first().copy(answer = "Kyoto ".repeat(900))
+        val turns = mutableMapOf<String, GlobalSearch.HeldTurn>()
+        val held = runBlocking { GlobalSearch.held("kyoto", people, null, listOf(long), turns) }
+        assertEquals(240, held.last().detail.length)
+        val kept = turns.getValue("e1")
+        runBlocking { GlobalSearch.held("kyo", people, null, listOf(long), turns) }
+        assertTrue(kept === turns.getValue("e1"))
+        runBlocking { GlobalSearch.held("kyo", people, null, entries, turns) }
+        assertFalse(kept === turns.getValue("e1"))
     }
 
     @Test fun wordsStartAtBoundariesExceptForUnspacedScripts() {

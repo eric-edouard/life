@@ -38,13 +38,14 @@ import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.*
 import java.time.Instant
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun SearchList(
     store: SearchStore, thread: ThreadModel, contacts: People, hidden: HiddenInLife?, settings: SettingsView?, pictures: ChatPictures,
     toasts: Toasts, padding: PaddingValues, open: (Find) -> Unit, ask: (String) -> Unit, searchChats: (String) -> Unit,
 ) {
-    val words = store.field.text.toString().trim().take(500)
+    val typed = store.field.text.toString().trim().take(500)
     val away = thread.outOfReachSince != null
     val directory = contacts.directory
     val people = remember(directory, hidden) {
@@ -54,12 +55,14 @@ internal fun SearchList(
     var directoryReads by remember { mutableIntStateOf(0) }
     var hasNoDirectory by remember { mutableStateOf(false) }
     val directoryIs = if (directory != null) Directory.Here else if (hasNoDirectory || away) Directory.Missing else Directory.Awaited
-    fun search(retry: Boolean) {
-        store.search(words, GlobalSearch.local(words, people.values.toList(), settings, thread.entries), away, retry, directoryIs)
+    // What is up stays until this phone's own is looked through: his typing never waits for it.
+    suspend fun search(retry: Boolean) {
+        store.search(typed, GlobalSearch.held(typed, people.values, settings, thread.entries, store.turns), away, retry, directoryIs)
     }
+    val scope = rememberCoroutineScope()
     fun tryAgain() {
         if (directory == null) directoryReads += 1
-        search(true)
+        scope.launch { search(true) }
     }
     LaunchedEffect(Unit) {
         store.loadHistory()
@@ -73,12 +76,13 @@ internal fun SearchList(
         hasNoDirectory = contacts.directory == null
     }
     var wasAway by rememberSaveable { mutableStateOf(away) }
-    LaunchedEffect(words, people, settings == null, away, directoryIs) {
+    LaunchedEffect(typed, people, settings == null, away, directoryIs) {
         search(wasAway != away)
         wasAway = away
     }
 
     val board = store.board
+    val words = board.words
     val history = store.recents
     val recent = remember(history, hidden, settings) {
         history.copy(opened = history.opened.filter {
@@ -106,7 +110,8 @@ internal fun SearchList(
         open(find)
     }
     Box(Modifier.fillMaxSize().padding(padding).padding(top = toastRoom), contentAlignment = Alignment.Center) {
-        if (words != board.words) return@Box
+        // Words are in the field and nothing is up yet: what stands before a search is for an empty field.
+        if (words.isEmpty() && typed.isNotEmpty()) return@Box
         val before = if (words.isEmpty()) recent.opened.isEmpty() && recent.searched.isEmpty() else board.tokens.isEmpty()
         if (before) {
             Statement("Search your life", "People, projects, matters, mail, notes, photos and what was said out loud.")

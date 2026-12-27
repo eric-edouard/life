@@ -151,9 +151,13 @@ public struct SearchBoard: Equatable, Sendable {
 
     /// `tier` answered, late or again: its results join, and what this phone kept back with the first.
     public mutating func receive(_ reply: PhoneSearchReply, for tier: PhoneSearchReply.Tier) {
+        receive(reply.hits.compactMap { SearchFind($0, tokens: tokens) }, notices: reply.notices ?? [], for: tier)
+    }
+
+    mutating func receive(_ found: [SearchFind], notices said: [String], for tier: PhoneSearchReply.Tier) {
         guard pending.remove(tier) != nil || failed.remove(tier) != nil else { return }
-        notices += (reply.notices ?? []).filter { !notices.contains($0) }
-        add(reply.hits.compactMap { SearchFind($0, tokens: tokens) }, with: tier == .fast)
+        notices += said.filter { !notices.contains($0) }
+        add(found, with: tier == .fast)
     }
 
     public mutating func fail(_ tier: PhoneSearchReply.Tier) {

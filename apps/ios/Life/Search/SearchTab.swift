@@ -19,6 +19,8 @@ struct SearchTab: View {
 
     @State private var query = ""
     @State private var kept: SearchKind?
+    @State private var finds = HeldFinds()
+    @State private var heldSettings: [HeldFinds.Setting] = []
     @FocusState private var isFocused: Bool
 
     private var words: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -28,7 +30,8 @@ struct SearchTab: View {
         PageRouter(path: Bindable(door).searchPath) {
             ZStack(alignment: .bottom) {
                 SearchList(
-                    words: words, kept: $kept, search: life.search, opened: opened,
+                    words: life.search.board.words, isTyping: !words.isEmpty, kept: $kept, search: life.search,
+                    opened: opened,
                     searched: life.searchRecents.searched,
                     note: { life.noteSearch($0, opening: $1) }, clearHistory: life.forgetSearchHistory,
                     openTurn: { entry, at in Task { await life.openTurn(entry, askedAt: at) } },
@@ -42,7 +45,7 @@ struct SearchTab: View {
             }
             .toastsUnderHeader()
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
-                let kinds = words.isEmpty ? [] : life.search.board.sections.map(\.kind)
+                let kinds = life.search.board.sections.map(\.kind)
                 if !kinds.isEmpty {
                     SearchChips(kinds: kinds, kept: kept.flatMap { kinds.contains($0) ? $0 : nil }) { kept = $0 }
                 }
@@ -68,7 +71,10 @@ struct SearchTab: View {
             }
             // A second tap on Search, already there.
             .onChange(of: door.searchFocusAsks) { isFocused = true }
+            // The Duo turned: the tabs are built again, his search as it was.
+            .onAppear { if query.isEmpty { query = life.search.board.words } }
             .onChange(of: words) { search() }
+            .onChange(of: settings.value, initial: true) { readSettings() }
             // The people read join what is found; dropped, all is found again without him typing.
             .onChange(of: people.value == nil) { _, isGone in
                 if isGone { search(isRetry: true) } else { life.search.directoryRead(held()) }
@@ -129,11 +135,11 @@ struct SearchTab: View {
         if awaitsPeople, !life.isOutOfReach {
             Task {
                 await life.refreshPeople()
-                if people.value == nil { life.search.directoryRead(nil) }
+                if people.value == nil { life.search.missDirectory() }
             }
         }
         life.search.search(
-            query, local: held(), isOutOfReach: life.isOutOfReach, directory: awaitsPeople ? .awaited : .here,
+            query, held: held(), isOutOfReach: life.isOutOfReach, directory: awaitsPeople ? .awaited : .here,
             isRetry: isRetry
         ) { words, tier in
             try await api.searchPhone(query: words, tier: tier, limit: nil)
@@ -153,46 +159,23 @@ struct SearchTab: View {
 
     // MARK: What this phone holds
 
-    private func held() -> [SearchFind] {
-        let tokens = GlobalSearch.tokens(of: words)
-        guard !tokens.isEmpty else { return [] }
-        return heldPeople(tokens) + heldSettings(tokens) + heldTurns(tokens)
-    }
-
-    /// Someone he names comes before someone whose line mentions the word.
-    private func heldPeople(_ tokens: [String]) -> [SearchFind] {
+    /// Everything to look through as it is now, for `HeldFinds` to go through away from the main thread.
+    private func held() -> SearchStore.Held {
         let everyone = (people.value?.people ?? []).map(\.party)
-            .filter { life.showsHiddenInLife || !life.isPersonHiddenInLife($0.ref) }
-        let named = everyone.filter { GlobalSearch.matches($0.name, tokens: tokens) }
-        let refs = Set(named.map(\.ref))
-        let mentioned = everyone.filter {
-            !refs.contains($0.ref) && GlobalSearch.matches("\($0.name) \($0.line ?? "")", tokens: tokens)
-        }
-        return (named + mentioned).map {
-            SearchFind(
-                id: $0.ref, kind: .people, title: $0.name, detail: $0.line ?? "", opens: .person($0.ref),
-                personRef: $0.ref)
-        }
+        let hidden = life.showsHiddenInLife ? [] : life.hiddenInLife.personRefs
+        let shelf = HeldFinds.Shelf(
+            people: hidden.isEmpty ? everyone : everyone.filter { !hidden.contains($0.ref) },
+            settings: heldSettings, entries: thread.entries)
+        return { [finds] words in await finds.find(words, in: shelf) }
     }
 
-    private func heldSettings(_ tokens: [String]) -> [SearchFind] {
-        let found = SettingsFind.matches(words, in: settings.value)
-        let isNamed = { (item: SettingsFind) in GlobalSearch.matches(item.title, tokens: tokens) }
-        return (found.filter(isNamed) + found.filter { !isNamed($0) }).map { item in
-            SearchFind(
-                id: item.searchID, kind: .settings, title: item.title,
-                detail: item.detail.flatMap { $0 == item.title ? nil : $0 } ?? "", opens: .setting(item.searchID))
-        }
-    }
-
-    private func heldTurns(_ tokens: [String]) -> [SearchFind] {
-        thread.entries.reversed().compactMap { entry in
-            let answer = AnswerPart.plainText(of: thread.parts(of: entry))
-            guard GlobalSearch.matches("\(entry.words) \(answer)", tokens: tokens) else { return nil }
-            return SearchFind(
-                id: entry.entry.map(SearchFind.turnID) ?? entry.id.uuidString, kind: .askedLife, title: entry.words,
-                detail: GlobalSearch.excerpt(of: answer, tokens: tokens), at: entry.at,
-                opens: .turn(entry: entry.entry, local: entry.id))
+    private func readSettings() {
+        heldSettings = SettingsFind.all(in: settings.value, includesDeveloper: true).map { item in
+            HeldFinds.Setting(
+                find: SearchFind(
+                    id: item.searchID, kind: .settings, title: item.title,
+                    detail: item.detail.flatMap { $0 == item.title ? nil : $0 } ?? "", opens: .setting(item.searchID)),
+                names: item.names(in: settings.value))
         }
     }
 }

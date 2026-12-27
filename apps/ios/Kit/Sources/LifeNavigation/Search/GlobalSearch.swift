@@ -25,22 +25,23 @@ public enum GlobalSearch {
 
     /// Whether every token starts a word of `haystack`: "lea" finds "lease", "lease" never finds "please".
     public static func matches(_ haystack: String, tokens queryTokens: [String]) -> Bool {
-        guard !queryTokens.isEmpty else { return false }
-        let folded = " " + tokens(of: haystack).joined(separator: " ")
-        return queryTokens.allSatisfy { folded.contains(isUnspaced($0) ? $0 : " \($0)") }
+        matches(folded: folded(haystack), tokens: queryTokens)
+    }
+
+    /// A text as `matches(folded:)` compares it: folded once, looked through for every letter he types.
+    public static func folded(_ haystack: String) -> String { " " + tokens(of: haystack).joined(separator: " ") }
+
+    public static func matches(folded: String, tokens queryTokens: [String]) -> Bool {
+        !queryTokens.isEmpty && queryTokens.allSatisfy { folded.contains(isUnspaced($0) ? $0 : " \($0)") }
     }
 
     /// Where the tokens stand in `text`, in order and never overlapping: what a result draws in full ink.
     public static func matchRanges(in text: String, tokens queryTokens: [String]) -> [Range<String.Index>] {
         var found: [Range<String.Index>] = []
         for token in queryTokens {
-            let isAnywhere = isUnspaced(token)
             var from = text.startIndex
-            while let range = text.range(
-                of: token, options: [.caseInsensitive, .diacriticInsensitive], range: from..<text.endIndex)
-            {
-                let before = range.lowerBound > text.startIndex ? text[text.index(before: range.lowerBound)] : " "
-                if isAnywhere || !(before.isLetter || before.isNumber) { found.append(range) }
+            while let range = firstRange(of: token, in: text, from: from) {
+                found.append(range)
                 from = range.upperBound
             }
         }
@@ -51,17 +52,41 @@ public enum GlobalSearch {
         }
     }
 
+    private static func firstRange(of token: String, in text: String, from start: String.Index) -> Range<String.Index>?
+    {
+        let isAnywhere = isUnspaced(token)
+        var from = start
+        while let range = text.range(
+            of: token, options: [.caseInsensitive, .diacriticInsensitive], range: from..<text.endIndex)
+        {
+            let before = range.lowerBound > text.startIndex ? text[text.index(before: range.lowerBound)] : " "
+            if isAnywhere || !(before.isLetter || before.isNumber) { return range }
+            from = range.upperBound
+        }
+        return nil
+    }
+
+    /// `text` on one line.
+    public static func flat(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// More than a row's two lines ever show: a whole answer laid out for them costs a frame.
+    private static let excerptLength = 240
+
     /// `text` on one line, from a few words before its first match when that match stands too deep for a row to show.
     public static func excerpt(of text: String, tokens queryTokens: [String], lead: Int = 24) -> String {
-        let flat = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        guard let first = matchRanges(in: flat, tokens: queryTokens).first,
+        let flat = flat(text)
+        let clip = { (part: Substring) in String(part.prefix(excerptLength)) }
+        let firsts = queryTokens.compactMap { firstRange(of: $0, in: flat, from: flat.startIndex) }
+        guard let first = firsts.min(by: { $0.lowerBound < $1.lowerBound }),
             flat.distance(from: flat.startIndex, to: first.lowerBound) > lead * 2
-        else { return flat }
+        else { return clip(flat[...]) }
         let start = flat.index(first.lowerBound, offsetBy: -lead)
         guard let space = flat[start..<first.lowerBound].firstIndex(of: " ") else {
-            return "…" + flat[first.lowerBound...]
+            return "…" + clip(flat[first.lowerBound...])
         }
-        return "…" + flat[flat.index(after: space)...]
+        return "…" + clip(flat[flat.index(after: space)...])
     }
 
     /// Strips `chat-search.sqlite`'s `\u{0002}` / `\u{0003}` snippet highlight markers for plain display.
