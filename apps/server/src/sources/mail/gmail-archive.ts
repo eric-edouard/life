@@ -449,7 +449,7 @@ export function readGmail(
   );
 }
 
-/** The id `readGmail` gives the message whose send returned `gmail:<API id>` (its `sendId`); `id` as it is when the copy doesn't hold it. */
+/** The id `readGmail` gives the message whose send returned `gmail:<API id>` (its `sendId`); `id` as it is when the copy doesn't hold it. Of a message two accounts hold, its first row, as `rowsSql` reads it. */
 export function readGmailIdOfSent(id: string, archive = ARCHIVE): string {
   const eventId = id.slice("gmail:".length);
   if (!(id.startsWith("gmail:") && existsSync(archiveDb("gmail", archive)))) {
@@ -459,7 +459,8 @@ export function readGmailIdOfSent(id: string, archive = ARCHIVE): string {
   try {
     const row = db
       .query<{ chat: string; id: string }, [string, string]>(
-        "select chat, id from messages where eventId in (?, ?) limit 1"
+        `select chat, id from messages
+          where id = (select id from messages where eventId in (?, ?) limit 1) order by rowid limit 1`
       )
       .get(eventId, `export:${eventId}`);
     return row ? `gmail:${row.chat}/${row.id}` : id;

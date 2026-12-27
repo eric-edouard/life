@@ -13,6 +13,7 @@ import {
 } from "../../records/learned-skill";
 import type { MatterNow, RawRef } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
+import { messageIdOfMail } from "../../sources/shared/normalize";
 import { parseTurnRef } from "../../voice-server/voice-turns";
 import type { StoredDraft } from "../asks/draft";
 import { deletionsNow } from "../corrections/corrections";
@@ -532,6 +533,16 @@ const expandUnitsInStates = (
   }
 };
 
+/** Whether he deleted or cut `ref`, or, of a Gmail message, the Apple Mail copy it was read as before Gmail's came in. */
+const isTaken = (ref: string, d: Deletions): boolean => {
+  const mail = ref.startsWith("msg:gmail|")
+    ? messageIdOfMail(ref.slice("msg:gmail|".length))
+    : undefined;
+  return [ref, ...(mail === undefined ? [] : [`msg:mail|mail:${mail}`])].some(
+    (r) => isGone(r, d) || isCut(r, d)
+  );
+};
+
 /**
  * Resolves underlying provenance (`dec_` -> `matter_` -> `ep_` / `obs_` -> `unit_` / source refs + channels) in batched
  * read-only store lookups, returning whether any item rests on deleted/cut/oldHash evidence or a hidden source.
@@ -573,8 +584,7 @@ export function resolveSkillEvidenceBatch(
     }
     const sources = [...state.sources];
     const deleted =
-      state.deleted ||
-      refs.some((ref) => isGone(ref, deletions) || isCut(ref, deletions));
+      state.deleted || refs.some((ref) => isTaken(ref, deletions));
     const hidden = sources.some((source) =>
       isSourceHidden(source, hiddenSources)
     );

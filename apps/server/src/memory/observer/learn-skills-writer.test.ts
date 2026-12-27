@@ -1438,11 +1438,23 @@ test.each(["gmail", "mail"] as const)(
     expect((await learnOnce(NOW)).seen).toBeUndefined();
 
     const db = openGmail();
-    db.run(
-      `insert into messages (id, eventId, chat, account, fromMe, at, type, text, deleted, seenAt)
-       values (?1, ?2, 'thread-1', 'me@example.com', 1, ?3, 'mail', 'Lunch?', 0, ?3)`,
-      [`${channel}@example.com`, `api-${channel}`, "2026-12-23T10:02:01.000Z"]
-    );
+    // Two of his accounts hold it: memory reads the first row, not the one the receipt names.
+    for (const [eventId, chat, account] of [
+      [`other-${channel}`, "thread-1", "sam@example.com"],
+      [`api-${channel}`, "thread-2", "me@example.com"],
+    ] as const) {
+      db.run(
+        `insert into messages (id, eventId, chat, account, fromMe, at, type, text, deleted, seenAt)
+         values (?1, ?2, ?3, ?4, 1, ?5, 'mail', 'Lunch?', 0, ?5)`,
+        [
+          `${channel}@example.com`,
+          eventId,
+          chat,
+          account,
+          "2026-12-23T10:02:01.000Z",
+        ]
+      );
+    }
     db.close();
     rmSync(LEARNED_SKILLS_STATE, { force: true });
     const { result } = await learnOnce(NOW, {
@@ -1466,7 +1478,10 @@ test.each(["gmail", "mail"] as const)(
         cuts: [],
         kind: "deleted",
         oldHashes: [],
-        refs: [message],
+        // Apple Mail's copy may be what he deleted, before Gmail's came in.
+        refs: [
+          channel === "gmail" ? message : "msg:mail|mail:mail@example.com",
+        ],
         said: "0123456789abcdef",
         schemaVersion: 1,
         shown: [],
