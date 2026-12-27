@@ -960,7 +960,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     // 3. Unreadable spool (not a directory / read failure): logs failure, preserves path, never blocks startup.
     const logged: { data: Record<string, unknown>; kind: string }[] = [];
     const logSpy = spyOn(logModule, "log").mockImplementation((kind, data) => {
-      logged.push({ data, kind });
+      logged.push({ data: data ?? {}, kind });
     });
     try {
       using unreadableDir = testWorkspace();

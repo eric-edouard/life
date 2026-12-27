@@ -63,7 +63,7 @@ Nothing new is stored, nothing new leaves the computer, no new permission.
 | A source switched off while a network finishes linking | both kept | against `changeBridgeSource` |
 | Photos switched on | its start day is set, as today | yes |
 | The second key of a pair is refused | neither is saved | yes |
-| Remember calls alone, and the screen alone, with the phone's view on and off | only that key moves | yes |
+| Remember the screen alone, with the phone's view on and off | only that key moves | yes |
 | Sleep with agents off, on, never set up | saved; `agentService` untouched when off | yes |
 | Agent AI with no catalog, an account gone, the account in use | refused, refused, unchanged | yes |
 | Disconnect a phone, an agent, an unknown or already gone app | refused | yes |

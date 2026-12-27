@@ -113,7 +113,7 @@
     },
     {
       "label": "Let your computer reach you",
-      "caption": "Your screen on your phone, and your calls remembered",
+      "caption": "Your screen on your phone, and words on your screen remembered",
       "id": "computer_screen",
       "section": "host",
       "canOpen": true,
