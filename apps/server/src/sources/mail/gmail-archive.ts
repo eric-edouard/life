@@ -25,6 +25,7 @@ import {
 } from "../archive/archived";
 import type { Newest, SentMail } from "../shared/contract";
 import {
+  gmailIdOf,
   idPartsOf,
   isSentToAny,
   normalizeMessageId,
@@ -451,8 +452,8 @@ export function readGmail(
 
 /** The id `readGmail` gives the message whose send returned `gmail:<API id>` (its `sendId`); `id` as it is when the copy doesn't hold it. Of a message two accounts hold, its first row, as `rowsSql` reads it. */
 export function readGmailIdOfSent(id: string, archive = ARCHIVE): string {
-  const eventId = id.slice("gmail:".length);
-  if (!(id.startsWith("gmail:") && existsSync(archiveDb("gmail", archive)))) {
+  const eventId = gmailIdOf(id);
+  if (eventId === undefined || !existsSync(archiveDb("gmail", archive))) {
     return id;
   }
   const db = openArchiveReadOnly("gmail", archive);
