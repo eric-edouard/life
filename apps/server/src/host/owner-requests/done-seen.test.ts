@@ -172,6 +172,7 @@ afterEach(() => {
   reads.mockRestore();
   listed.mockRestore();
   setSettings({ payments: null });
+  unregisterPaymentsBackend("money");
 });
 afterAll(async () => {
   rmSync(OWNER_REQUESTS, { force: true });
