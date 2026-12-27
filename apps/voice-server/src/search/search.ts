@@ -34,6 +34,9 @@ const SEARCH = {
   passageChars: 1500,
   passageMaxSeconds: 60,
   passageMinSeconds: 30,
+  // How long a query waits for its vector before its words rank alone. Life gives a whole search 5 s
+  // (`voice-server-search.ts`), so this ends well inside it: with both at 5 s, a busy embedder left no answer at all.
+  queryEmbedMs: 2500,
 } as const;
 
 // ---- Passages -----------------------------------------------------------------
@@ -285,14 +288,14 @@ function rank(
 export interface Search {
   // Starts a sweep, or asks the running one to go again; never rejects.
   index: () => Promise<void>;
-  // By words alone while the embedder is down.
+  // By words alone while the embedder is down or slower than `queryEmbedMs`.
   query: (q: Query) => Promise<Hit[]>;
 }
 
 // At the embedder voice runs (`EMBEDDER_URL`, Life's core/embedder.ts).
 export function searchFor(
   db: Db,
-  embedder: Embedder = embedderAt(EMBEDDER_URL)
+  embedder: Embedder = embedderAt(EMBEDDER_URL, SEARCH.queryEmbedMs)
 ): Search {
   // The change log read through; null until the first sweep.
   let cursor: number | null = null;

@@ -36,6 +36,9 @@ class MacLinkNotPaired : IOException("Your computer does not know this phone any
 /** The computer did not answer the dial: nothing left this phone. */
 class MacLinkUnreachable(cause: Throwable? = null) : IOException("Your computer cannot be reached.", cause)
 
+/** The Mac link dropped before an answer arrived: an idempotent read may redial once. */
+class MacLinkDropped(message: String = "The connection dropped.", cause: Throwable? = null) : IOException(message, cause)
+
 /** The phone's Keystore does not open its key: no dial, never one as another phone. */
 class MacLinkKeyUnusable : IOException("This phone cannot use its key for your computer. Try again, or pair again.")
 

@@ -174,9 +174,9 @@ func aProxyGatewayStatusIsUnreachable(status: Int) async throws {
     var mcp = client(host: newHost()) { _ in reply }
     let reads = Mutex(0)
     let readBody = mcp.readBody
-    mcp.readBody = { request in
+    mcp.readBody = { request, reportConnectionLost in
         reads.withLock { $0 += 1 }
-        return try await readBody(request)
+        return try await readBody(request, reportConnectionLost)
     }
     #expect(try await mcp.call("read_pending_owner_requests") == text)
     #expect(reads.withLock { $0 } == 1)
@@ -654,4 +654,284 @@ private func header(_ seen: Seen, _ name: String) -> String? {
         _ = try await api.reconnectMessagingNetwork(.start("instagram"))
     }
     #expect(calls.withLock { $0 } == 0)
+}
+
+@Test(arguments: ["read_life_conversation", "search_phone", "fetch"])
+func allowlistedReadsRetryOnceOnDroppedConnectionWithoutRecordingFailure(tool: String) async throws {
+    let attempts = Mutex(0)
+    let recorded = Mutex<[String]>([])
+    let mcp = client(
+        host: newHost(),
+        events: { name, _ in recorded.withLock { $0.append(name) } }
+    ) { _ in
+        let attempt = attempts.withLock {
+            $0 += 1
+            return $0
+        }
+        return attempt == 1 ? Reply(failure: .networkConnectionLost) : .json(resultMessage(#"{"ok":true}"#))
+    }
+    #expect(try await mcp.call(tool) == #"{"ok":true}"#)
+    #expect(attempts.withLock { $0 } == 2)
+    #expect(recorded.withLock { $0 }.isEmpty)
+}
+
+@Test func pollAndGetRoutesRetryOnceOnDroppedConnection() async throws {
+    let host = newHost()
+    let target = PairingTarget(origin: testURL("https://\(host)"), clientID: "client-1")
+    let counts = Mutex<[String: Int]>([:])
+    let ref = try #require(ArtifactRef(parsing: "artifact:art_0123456789abcdef/rev_fedcba9876543210"))
+    let wrapper = "<!doctype html><html><body>ok</body></html>"
+    let wrapperDigest = sha256Hex(Data(wrapper.utf8))
+    let manifestDigest = sha256Hex(Data("manifest".utf8))
+    let manifestJSON = """
+        {"manifest":{"artifactId":"\(ref.artifactId)","revisionId":"\(ref.revisionId)","title":"Guide","format":"markdown","digest":"\(manifestDigest)","wrapperDigest":"\(wrapperDigest)","documentDigest":"\(wrapperDigest)","bytes":\(wrapper.utf8.count),"warnings":[]}}
+        """
+
+    let mcp = client(host: host) { request in
+        let key = "\(request.method) \(request.url.path)"
+        let count = counts.withLock {
+            $0[key, default: 0] += 1
+            return $0[key]!
+        }
+        if count == 1 { return Reply(failure: .networkConnectionLost) }
+        switch request.url.path {
+        case "/mcp":
+            return .json(#"{"jsonrpc":"2.0","id":1,"result":{"cursor":"c2","events":[]}}"#)
+        case "/files/file_a":
+            return Reply(chunks: [Data("abc".utf8)])
+        case "/chat-files/cf_1":
+            return Reply(chunks: [Data("jpg".utf8)])
+        case "/host-update":
+            return Reply(status: 204)
+        case "/artifacts/\(ref.artifactId)/revisions/\(ref.revisionId)/manifest":
+            return .json(manifestJSON)
+        case "/artifacts/\(ref.artifactId)/revisions/\(ref.revisionId)/preview":
+            return Reply(
+                status: 200,
+                headers: ["Content-Type": "application/octet-stream", "X-Life-Artifact-Digest": manifestDigest],
+                chunks: [Data(wrapper.utf8)])
+        default:
+            return Reply(status: 404)
+        }
+    }
+
+    #expect(try await mcp.poll("chat.changed", cursor: "c1", wait: .seconds(5)).contains("c2"))
+    let downloaded = try await mcp.readFile("file_a", for: target)
+    defer { try? FileManager.default.removeItem(at: downloaded) }
+    #expect(try Data(contentsOf: downloaded) == Data("abc".utf8))
+    #expect(try await mcp.readChatFile("cf_1", form: .thumb) == Data("jpg".utf8))
+    guard case .inactive = try await mcp.hostUpdate(for: target, decision: nil) else {
+        Issue.record("expected inactive host update")
+        return
+    }
+    let preview = try await mcp.readArtifactPreview(ref, for: target)
+    #expect(preview.wrapperHTML == wrapper)
+
+    let seen = counts.withLock { $0 }
+    #expect(seen["POST /mcp"] == 2)
+    #expect(seen["GET /files/file_a"] == 2)
+    #expect(seen["GET /chat-files/cf_1"] == 2)
+    #expect(seen["GET /host-update"] == 2)
+    #expect(seen["GET /artifacts/\(ref.artifactId)/revisions/\(ref.revisionId)/manifest"] == 2)
+    #expect(seen["GET /artifacts/\(ref.artifactId)/revisions/\(ref.revisionId)/preview"] == 2)
+}
+
+@Test func secondConsecutiveDropFailsUnreachable() async throws {
+    let attempts = Mutex(0)
+    let mcp = client(host: newHost()) { _ in
+        attempts.withLock { $0 += 1 }
+        return Reply(failure: .networkConnectionLost)
+    }
+    await #expect(throws: MCPError.unreachable) { try await mcp.call("read_life_conversation") }
+    #expect(attempts.withLock { $0 } == 2)
+}
+
+@Test func dropRetryBudgetIsSharedAcross401BearerRefresh() async throws {
+    // drop -> 401 -> refresh -> ok (3 resource requests)
+    do {
+        let requests = Mutex(0)
+        let mcp = client(host: newHost()) { request in
+            if request.url.path.hasSuffix("/token") { return tokenReply(access: "access-2") }
+            let n = requests.withLock {
+                $0 += 1
+                return $0
+            }
+            switch n {
+            case 1: return Reply(failure: .networkConnectionLost)
+            case 2: return Reply(status: 401)
+            default: return .json(resultMessage("ok"))
+            }
+        }
+        #expect(try await mcp.call("read_life_conversation") == "ok")
+        #expect(requests.withLock { $0 } == 3)
+    }
+
+    // drop -> 401 -> refresh -> drop (exactly 3 resource requests, fails unreachable)
+    do {
+        let requests = Mutex(0)
+        let mcp = client(host: newHost()) { request in
+            if request.url.path.hasSuffix("/token") { return tokenReply(access: "access-2") }
+            let n = requests.withLock {
+                $0 += 1
+                return $0
+            }
+            return n == 2 ? Reply(status: 401) : Reply(failure: .networkConnectionLost)
+        }
+        await #expect(throws: MCPError.unreachable) { try await mcp.call("read_life_conversation") }
+        #expect(requests.withLock { $0 } == 3)
+    }
+
+    // 401 -> refresh -> drop -> ok (3 resource requests)
+    do {
+        let requests = Mutex(0)
+        let mcp = client(host: newHost()) { request in
+            if request.url.path.hasSuffix("/token") { return tokenReply(access: "access-2") }
+            let n = requests.withLock {
+                $0 += 1
+                return $0
+            }
+            switch n {
+            case 1: return Reply(status: 401)
+            case 2: return Reply(failure: .networkConnectionLost)
+            default: return .json(resultMessage("ok"))
+            }
+        }
+        #expect(try await mcp.call("read_life_conversation") == "ok")
+        #expect(requests.withLock { $0 } == 3)
+    }
+
+    // files GET: drop -> 401 -> refresh -> drop (exactly 3 resource requests, fails unreachable)
+    do {
+        let host = newHost()
+        let requests = Mutex(0)
+        let mcp = client(host: host) { request in
+            if request.url.path.hasSuffix("/token") { return tokenReply(access: "access-2") }
+            let n = requests.withLock {
+                $0 += 1
+                return $0
+            }
+            return n == 2 ? Reply(status: 401) : Reply(failure: .networkConnectionLost)
+        }
+        await #expect(throws: MCPError.unreachable) {
+            _ = try await mcp.readChatFile("cf_budget", form: .full)
+        }
+        #expect(requests.withLock { $0 } == 3)
+    }
+}
+
+@Test(arguments: [
+    "read_hey_life_request_end", "read_custom_action", "search_custom_action",
+    "ask_life", "answer_request_for_owner", "act_in_chat", "change_setting",
+])
+func nonAllowlistedAndInferenceToolsNeverRetryOnDrop(tool: String) async throws {
+    let attempts = Mutex(0)
+    let mcp = client(host: newHost()) { _ in
+        attempts.withLock { $0 += 1 }
+        return Reply(failure: .networkConnectionLost)
+    }
+    await #expect(throws: MCPError.unreachable) { try await mcp.call(tool) }
+    #expect(attempts.withLock { $0 } == 1)
+}
+
+@Test func independentExclusionsAndMutationsNeverRetryOnDrop() async throws {
+    // Allowed tool with answerKey != nil
+    do {
+        let attempts = Mutex(0)
+        let mcp = client(host: newHost()) { _ in
+            attempts.withLock { $0 += 1 }
+            return Reply(failure: .networkConnectionLost)
+        }
+        await #expect(throws: MCPError.unreachable) {
+            try await mcp.call("read_life_conversation", answerKey: "tap-1")
+        }
+        #expect(attempts.withLock { $0 } == 1)
+    }
+
+    // Allowed tool with onProgress != nil
+    do {
+        let attempts = Mutex(0)
+        let mcp = client(host: newHost()) { _ in
+            attempts.withLock { $0 += 1 }
+            return Reply(failure: .networkConnectionLost)
+        }
+        await #expect(throws: MCPError.unreachable) {
+            try await mcp.call("read_life_conversation") { _ in }
+        }
+        #expect(attempts.withLock { $0 } == 1)
+    }
+
+    // POST /host-update (decision != nil)
+    do {
+        let host = newHost()
+        let target = PairingTarget(origin: testURL("https://\(host)"), clientID: "client-1")
+        let attempts = Mutex(0)
+        let mcp = client(host: host) { _ in
+            attempts.withLock { $0 += 1 }
+            return Reply(failure: .networkConnectionLost)
+        }
+        let status = try JSONDecoder().decode(
+            HostUpdate.self,
+            from: Data(
+                """
+                {"platform":"mac","current":"1.0.0","target":"2.0.0","phase":"available","offerId":"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"}
+                """.utf8))
+        let decision = try #require(HostUpdate.Decision(status: status, action: .update))
+        await #expect(throws: MCPError.unreachable) {
+            _ = try await mcp.hostUpdate(for: target, decision: decision)
+        }
+        #expect(attempts.withLock { $0 } == 1)
+    }
+
+    // POST /files (uploadFile)
+    do {
+        let host = newHost()
+        let target = PairingTarget(origin: testURL("https://\(host)"), clientID: "client-1")
+        let attempts = Mutex(0)
+        let mcp = client(host: host) { _ in
+            attempts.withLock { $0 += 1 }
+            return Reply(failure: .networkConnectionLost)
+        }
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try Data("abc".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        await #expect(throws: MCPError.unreachable) {
+            _ = try await mcp.uploadFile(file, type: "image/jpeg", chat: nil, for: target, sent: { _ in })
+        }
+        #expect(attempts.withLock { $0 } == 1)
+    }
+
+    // PUT /live-activity-token
+    do {
+        let attempts = Mutex(0)
+        let mcp = client(host: newHost()) { _ in
+            attempts.withLock { $0 += 1 }
+            return Reply(failure: .networkConnectionLost)
+        }
+        await #expect(throws: MCPError.unreachable) {
+            try await mcp.setLiveActivityToken(String(repeating: "ab", count: 32), askId: nil)
+        }
+        #expect(attempts.withLock { $0 } == 1)
+    }
+}
+
+@Test func nonDropErrorsNeverRetryEvenOnAllowlistedRead() async throws {
+    let urlErrors: [URLError.Code] = [
+        .timedOut, .cannotConnectToHost, .notConnectedToInternet, .userAuthenticationRequired,
+    ]
+    for code in urlErrors {
+        let attempts = Mutex(0)
+        let mcp = client(host: newHost()) { _ in
+            attempts.withLock { $0 += 1 }
+            return Reply(failure: code)
+        }
+        await #expect(throws: MCPError.self) { try await mcp.call("read_pending_owner_requests") }
+        #expect(attempts.withLock { $0 } == 1)
+    }
+    let gatewayAttempts = Mutex(0)
+    let gateway = client(host: newHost()) { _ in
+        gatewayAttempts.withLock { $0 += 1 }
+        return Reply(status: 502)
+    }
+    await #expect(throws: MCPError.unreachable) { try await gateway.call("read_pending_owner_requests") }
+    #expect(gatewayAttempts.withLock { $0 } == 1)
 }
