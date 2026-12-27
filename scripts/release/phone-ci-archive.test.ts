@@ -71,36 +71,39 @@ describe("phone archive", () => {
   });
 
   // Regression case: phone-build-local-unsigned (d976eb646: local fallback failed without iOS App Development profiles)
-  it("github and the Mac archive with the same unsigned command, never requiring iOS Development profiles", () => {
-    const cmd = phoneArchiveCommand(archive);
-    expect(cmd).toContain("CODE_SIGNING_ALLOWED=NO");
-    expect(cmd).not.toContain("-allowProvisioningUpdates");
-  });
-
-  it("local archiving builds unsigned and applies the declared ad hoc signature before export", async () => {
-    const events: string[] = [];
-    const declared = new Map([["com.example.life", "<plist/>"]]);
-    await archiveLocalPhone(archive, declared, {
-      archivePhone: (spec) => {
-        events.push(`archive:${spec.archivePath}`);
-        return Promise.resolve();
-      },
-      onStep: (step) => {
-        events.push(`step:${step}`);
-        return Promise.resolve();
-      },
-      signAdHoc: (app, map) => {
-        events.push(`signAdHoc:${app}:${map.size}`);
-        return Promise.resolve();
-      },
-    });
-    expect(events).toStrictEqual([
-      "step:mac",
-      "archive:/out/Life.xcarchive",
-      "step:sign",
-      "signAdHoc:/out/Life.xcarchive/Products/Applications/Life.app:1",
-    ]);
-  });
+  it.each(["Release", "Debug"] as const)(
+    "local %s archiving builds unsigned via phoneArchiveCommand and applies the declared ad hoc signature before export",
+    async (configuration) => {
+      const events: string[] = [];
+      const declared = new Map([["com.example.life", "<plist/>"]]);
+      await archiveLocalPhone({ ...archive, configuration }, declared, {
+        archivePhone: (spec) => {
+          const cmd = phoneArchiveCommand(spec);
+          expect(cmd).toContain("CODE_SIGNING_ALLOWED=NO");
+          expect(cmd).not.toContain("-allowProvisioningUpdates");
+          expect(cmd.includes("DEBUG_INFORMATION_FORMAT=dwarf")).toBe(
+            configuration === "Debug"
+          );
+          events.push(`archive:${spec.configuration}:${spec.archivePath}`);
+          return Promise.resolve();
+        },
+        onStep: (step) => {
+          events.push(`step:${step}`);
+          return Promise.resolve();
+        },
+        signAdHoc: (app, map) => {
+          events.push(`signAdHoc:${app}:${map.size}`);
+          return Promise.resolve();
+        },
+      });
+      expect(events).toStrictEqual([
+        "step:mac",
+        `archive:${configuration}:/out/Life.xcarchive`,
+        "step:sign",
+        "signAdHoc:/out/Life.xcarchive/Products/Applications/Life.app:1",
+      ]);
+    }
+  );
 
   it("every bundle has the entitlements its target declares, with no Xcode variable left", async () => {
     const targets = otaTargetsOf("com.example.life");
