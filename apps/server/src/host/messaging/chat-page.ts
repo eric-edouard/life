@@ -983,7 +983,7 @@ function chatAround(fold: ChatFoldNow, around: string) {
 /**
  * A chat page (`read_messaging_chat_page`), over the fold `readFold` keeps and each source in `callSources` with calls: one chat
  * (`chat`) or one person's 1:1 chats merged (`person`), before, after or around a message, at most 60. `around` alone
- * reads the chat holding that message. `isHisPhone`: his own app reads it, so the translations it lacks are asked for (`pageTranslator`).
+ * reads the chat holding that message. `isOwnersApp`: his own app reads it, so the translations it lacks are asked for (`pageTranslator`).
  */
 export function chatPageReader(
   readFold: () => Promise<ChatFoldNow>,
@@ -991,7 +991,7 @@ export function chatPageReader(
     enabledSources().filter((d) => d.callsWith),
   readTranslations = pageTranslator()
 ) {
-  return async (asked: ChatPageRequest, isHisPhone = false) => {
+  return async (asked: ChatPageRequest, isOwnersApp = false) => {
     const named = [asked.chat, asked.person].filter(Boolean).length;
     const isByMessage = named === 0 && Boolean(asked.around);
     if (!isByMessage && named !== 1) {
@@ -1055,7 +1055,7 @@ export function chatPageReader(
               .map((r) => r.m),
             source: x.source.name,
           })),
-          isHisPhone
+          isOwnersApp
         ),
         hidden
       ),

@@ -9,28 +9,28 @@ import {
 } from "../artifacts/artifact-render";
 import { readArtifactRevision } from "../artifacts/artifact-store";
 import { HEADERS, text } from "../connector/connector-http";
-import { isPhoneClient, readOAuthState } from "../connector/oauth-store";
+import { isPairedOwnersApp } from "../connector/oauth-store";
 import type { Admitted } from "./auth";
-import { isHisPhone } from "./sign-in-routes";
+import { isOwnersApp } from "./sign-in-routes";
 
 // `GET /p/:token`: the one page Life serves to anyone, an artifact he asked to publish, sandboxed by its headers
 // (`publicPageHeadersOf`). A token that shows nothing answers the port's plain 404, whatever the reason.
 //
-// Paired-phone-only private artifact preview routes (`/artifacts/*`, behind `PUBLIC_PORT_ROUTES["his-app"]` and
-// `isHisPhone`). Delivers the verified manifest and exact immutable snapshot bytes as a binary download attachment
+// Paired owner app private artifact preview routes (`/artifacts/*`, behind `PUBLIC_PORT_ROUTES["his-app"]` and
+// `isOwnersApp`). Delivers the verified manifest and exact immutable snapshot bytes as a binary download attachment
 // (`application/octet-stream`, never a served HTML page) over the existing authenticated paired channel.
 
 export interface ArtifactRouteDeps {
   baseDir: string;
-  isPairedPhone: (clientId: string) => boolean;
+  isPairedOwnersApp: (clientId: string) => boolean;
 }
 
 const defaultDeps: ArtifactRouteDeps = {
   baseDir: ARTIFACTS_DIR,
-  isPairedPhone: (clientId) => isPhoneClient(readOAuthState(), clientId),
+  isPairedOwnersApp,
 };
 
-/** Non-executable binary attachment headers for paired-phone preview delivery. */
+/** Non-executable binary attachment headers for paired app preview delivery. */
 const previewAttachmentHeadersOf = (manifestDigest: string) => ({
   "cache-control": "no-store",
   "content-disposition": 'attachment; filename="artifact-preview.bin"',
@@ -42,12 +42,12 @@ const previewAttachmentHeadersOf = (manifestDigest: string) => ({
   "x-robots-tag": "noindex, nofollow, noarchive",
 });
 
-/** Published artifact pages for anyone with the link, and private previews for the paired phone app alone. */
+/** Published artifact pages for anyone with the link, and private previews for the paired phone or Mac app. */
 export function artifactRoutes(
   deps: ArtifactRouteDeps = defaultDeps
 ): Hono<Admitted> {
-  const admitPhone = (c: Context<Admitted>) =>
-    isHisPhone(c) && deps.isPairedPhone(c.get("auth").clientId);
+  const admitOwner = (c: Context<Admitted>) =>
+    isOwnersApp(c) && deps.isPairedOwnersApp(c.get("auth").clientId);
 
   return new Hono<Admitted>()
     .get("/p/:token", (c) => {
@@ -60,8 +60,8 @@ export function artifactRoutes(
         : c.notFound();
     })
     .get("/artifacts/:artifactId/revisions/:revisionId/manifest", (c) => {
-      if (!admitPhone(c)) {
-        return text("phone only", 403);
+      if (!admitOwner(c)) {
+        return text("phone or Mac app only", 403);
       }
       const artifactId = c.req.param("artifactId");
       const revisionId = c.req.param("revisionId");
@@ -85,8 +85,8 @@ export function artifactRoutes(
       );
     })
     .get("/artifacts/:artifactId/revisions/:revisionId/preview", (c) => {
-      if (!admitPhone(c)) {
-        return text("phone only", 403);
+      if (!admitOwner(c)) {
+        return text("phone or Mac app only", 403);
       }
       const artifactId = c.req.param("artifactId");
       const revisionId = c.req.param("revisionId");

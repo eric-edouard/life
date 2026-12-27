@@ -1,7 +1,6 @@
-// submit_request_for_owner's card flow at the connector: an asker's card, and his phone's typed card.
-// Called through `connectorCallerOf` (`shared-write.ts`); `owner-request-tools.ts` declares the tool.
-
 import { isDeepStrictEqual } from "node:util";
+// submit_request_for_owner's card flow at the connector: an asker's card, and his own typed card.
+// Called through `connectorCallerOf` (`shared-write.ts`); `owner-request-tools.ts` declares the tool.
 
 import { z } from "zod";
 
@@ -32,13 +31,14 @@ import { askDeepLinkOf, parseRef } from "../../../memory/refs/refs";
 import { findMessageIn } from "../../../memory/units/message-by-id";
 import { enabledSources } from "../../../memory/units/sources";
 import { notifyPluginEvent } from "../../../plugins/loader";
+import { isOwnersApp } from "../../connector/tool-call";
 import type { Caller } from "../../connector/tool-call";
 import {
   ConnectorDraft,
   withDraftFilesOf,
 } from "../../owner-requests/draft-files";
 
-/** His typed card as his phone's composer sends it (`submit_request_for_owner`'s connector-only `typed` part): its draft alone; Life fills the rest (`typedRequestOf`). */
+/** His typed card as his app’s composer sends it (`submit_request_for_owner`'s connector-only `typed` part): its draft alone; Life fills the rest (`typedRequestOf`). */
 export const TypedPart = z
   .object({
     draft: ConnectorDraft,
@@ -49,10 +49,10 @@ export const TypedPart = z
   })
   .strict()
   .describe(
-    "His phone's Life app only: his own message from its composer, as `{draft, seenUpTo, sameSecond}`, alone. Life fills the card and asks it silently."
+    "His phone or Mac app only: his own message from its composer, as `{draft, seenUpTo, sameSecond}`, alone. Life fills the card and asks it silently."
   );
 
-/** A card as `submit_request_for_owner` takes it: an asker's, or his phone's typed card (`typed`, the connector's alone). */
+/** A card as `submit_request_for_owner` takes it: an asker's, or his own typed card (`typed`, the connector's alone). */
 export type OwnerRequestCard = z.infer<typeof OwnerRequestSubmission> & {
   typed?: z.infer<typeof TypedPart>;
 };
@@ -70,7 +70,7 @@ export interface AskCardHooks {
     isRecentMailAcknowledged: boolean | undefined,
     settled: boolean
   ) => Promise<Record<string, unknown>>;
-  /** His phone's typed card, for the one caller that may ask it (his phone's token); else refused. */
+  /** His typed card, for his paired phone or Mac app; else refused. */
   typed?: (
     typed: z.infer<typeof TypedPart>,
     rest: Record<string, unknown>
@@ -108,14 +108,15 @@ export const requestSubmitterOf =
 /**
  * A card asked from the connector: his token's as his own (`owner`) or a paired agent's as its, submitted directly with
  * a `cursor` for its answer (with a targeted warning if the owner recently emailed the draft's recipients); his phone's
- * typed card (`typed`, alone) filled by `typedRequestOf` at one `now` and asked silently, from his phone's token alone
- * (`isHisPhone`). Its draft's uploads are copied to draft files first (`withDraftFilesOf`).
+ * typed card (`typed`, alone) filled by `typedRequestOf` at one `now` and asked silently, from his phone or Mac app
+ * (`isOwnersApp`). Its draft's uploads are copied to draft files first (`withDraftFilesOf`).
  */
 export function submitRequestAtConnector(
-  { agent, isHisPhone }: Caller,
+  caller: Caller,
   card: OwnerRequestCard,
   isRecentMailAcknowledged: boolean | undefined
 ): Promise<Record<string, unknown>> {
+  const { agent } = caller;
   // Taken before the ask, so its answer is past the cursor.
   const cursor =
     agent === undefined ? undefined : ownerRequestCursorOf(clock());
@@ -156,7 +157,7 @@ export function submitRequestAtConnector(
       }
       return asked;
     },
-    ...(isHisPhone ? { typed: submitOwnerComposedMessage } : {}),
+    ...(isOwnersApp(caller) ? { typed: submitOwnerComposedMessage } : {}),
   })(card, isRecentMailAcknowledged);
 }
 
@@ -175,7 +176,7 @@ export const withdrawOrKeepOf = ({
 /** What a card's fields read as when none is given (the defaults `OwnerRequestSubmission` fills in). */
 const UNGIVEN: Record<string, unknown> = OwnerRequestSubmission.parse({});
 
-/** His typed card (`submitRequestAtConnector`), his phone's alone: refused beside any other part of a card; answers its `ref` and the draft as stored (`shown`). */
+/** His typed card (`submitRequestAtConnector`), owner apps only: refused beside any other part of a card; answers its `ref` and the draft as stored (`shown`). */
 async function submitOwnerComposedMessage(
   typed: z.infer<typeof TypedPart>,
   rest: Record<string, unknown>

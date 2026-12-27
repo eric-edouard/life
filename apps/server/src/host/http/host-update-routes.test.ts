@@ -26,7 +26,9 @@ const verify: Verify = (token) =>
               ? { agent: "worker" }
               : token === "generic"
                 ? {}
-                : { phone: true },
+                : token === "desktop"
+                  ? { macApp: true }
+                  : { phone: true },
         }
       : { refusal: "invalid", why: "no token" }
   );
@@ -39,7 +41,7 @@ const fixture = () => {
     now: () => at,
     android: (): string | undefined => "1.3.0",
     pilot: (): string | undefined => "20261218.1422",
-    paired: (id: string) => id === "phone",
+    paired: (id: string) => id === "phone" || id === "desktop",
   };
   const app = admittedPort(hostUpdateRoutes(host), verify);
   const status = {
@@ -303,7 +305,7 @@ test("live migration.json stage and step progress override coarse publisher stag
         now: () => at,
         android: () => undefined,
         pilot: () => undefined,
-        paired: (id) => id === "phone",
+        paired: (id) => id === "phone" || id === "desktop",
       }),
       verify
     );
@@ -400,7 +402,7 @@ test("exposes Life-Host-Moving header while parked even with updateChecks off, a
         dir,
         enabled: () => false,
         now: () => realTime(),
-        paired: (id) => id === "phone",
+        paired: (id) => id === "phone" || id === "desktop",
         parked: () =>
           parkedAt === undefined
             ? undefined
@@ -557,7 +559,7 @@ test("omits satellite for 1-Mac users and exposes quiet satellite summary when p
         dir,
         enabled: () => true,
         now: () => now,
-        paired: (id) => id === "phone",
+        paired: (id) => id === "phone" || id === "desktop",
         parked: () => undefined,
         pilot: () => undefined,
         satellite: () => sat,
@@ -699,7 +701,7 @@ test("pr1-case-18: stale, terminal, or mismatched migration.json is rejected in 
         dir,
         enabled: () => true,
         now: () => at,
-        paired: (id) => id === "phone",
+        paired: (id) => id === "phone" || id === "desktop",
         pilot: () => undefined,
       }),
       verify
@@ -919,4 +921,21 @@ test("pr1-chronological-and-mac-recovery-skip: older outcomes never erase newer 
     at: f.status.at,
     recoveryOfferId,
   });
+});
+
+test("a Mac can accept a host offer without checking either phone build", async () => {
+  using f = fixture();
+  f.host.pilot = () => {
+    throw new Error("unexpected phone lookup");
+  };
+  f.host.android = f.host.pilot;
+  for (const query of ["", "?phone=android"]) {
+    const reply = await f.app.request(`/host-update${query}`, {
+      headers: { authorization: "Bearer desktop" },
+    });
+    expect(reply.status).toBe(200);
+    expect(reply.headers.has("Life-Pilot-Build")).toBe(false);
+    expect(reply.headers.has("Life-Android-Version")).toBe(false);
+  }
+  expect((await f.request("desktop", f.decision)).status).toBe(202);
 });

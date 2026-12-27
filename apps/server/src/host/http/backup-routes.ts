@@ -15,12 +15,13 @@ import { isOverMacLink } from "../connector/mac-link";
 import type { Admitted } from "./auth";
 import {
   isHisPhone,
+  isOwnersApp,
   signInBodyLimit,
   signInJsonOf,
   signInRefusalOf,
 } from "./sign-in-routes";
 
-// Backup from the phone (his "Yes, to all" of 23 Dec 2026; plan/2026-12-23-phone-onboarding.md, power 3): `GET /backup`,
+// Backup from the phone (his "Yes, to all" of 23 Dec 2026; plan/2026-12-23-phone-onboarding.md, power 3): `GET /backup` for both owner apps,
 // `POST /backup/start` and `POST /backup/key-saved`, his phone's app only and over the Mac link only. Never a connector
 // tool, never an agent: the start's answer is the backup's key, which is never logged and is told until the phone says it
 // has it.
@@ -31,7 +32,7 @@ const FORBIDDEN = 403;
 const StartBody = z.object({ folder: z.string().min(1).max(4096) }).strict();
 
 const refusalOf = (c: Context<Admitted>): Response | undefined => {
-  if (!isHisPhone(c)) {
+  if (!(c.req.method === "GET" ? isOwnersApp(c) : isHisPhone(c))) {
     return text("his phone's app only", FORBIDDEN);
   }
   return isOverMacLink(c.env, c.req.raw)

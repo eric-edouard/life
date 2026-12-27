@@ -1058,6 +1058,18 @@ test("Mac proof is distinct, never brings voice or a phone, replaces only its ow
   };
   const old = await connect();
   const mac = await connect();
+  const action = await rpc(
+    mac.access_token,
+    "tools/call",
+    {
+      name: "mint_pairing_code",
+      arguments: {},
+    },
+    {},
+    admittedPort(createMcp(life.issuer), verify)
+  );
+  expect(action.json).toMatchObject({ result: { isError: false } });
+  expect(snapshot()).toEqual(before);
   expect((await rotate(old.client, old.refresh_token)).status).toBe(400);
   expect(await verify(old.access_token)).toHaveProperty("refusal");
   const next = pair(undefined, undefined, PHONE_PROOF);

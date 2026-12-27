@@ -158,8 +158,8 @@ doc named.
   named**, once, never retried, through its own bridges, Messages.app, or Gmail via gog; a typed card is his own card,
   answered by his Send; the main session's own card asked on his explicit ask in that turn (`sendNow`) is answered at
   once for him unless his `ask-before-send` holds there or Life can't tell exactly who it goes to (his ruling of 21 Dec
-  2026; never on Life's or an agent's own initiative); his chat acts (unreact, unsend, receipts, typing) only on his tap through `actInChatByHisWord`;
-  iMessage automation's test only on his tap. `acts-and-sends.md`.
+  2026; never on Life's or an agent's own initiative); his chat acts (unreact, unsend, receipts, typing) only on his tap in his paired phone or Mac app through `actInChatByHisWord`;
+  iMessage automation's test only on his tap in either app. Only his phone can approve Unlock, run as administrator or control the screen and clipboard. `acts-and-sends.md`.
 - **Nothing leaves the Mac but what `SECURITY.md` lists** ("What leaves the Mac"). Add nothing without him.
 - **The audit test: a fresh agent asked "will any of my data leak?" must answer "safe"** (packaging spec, `docs/plans/2026-11-28-packaging/spec.md` §5). Every third party Life talks
   to is named in `SECURITY.md` "What leaves the Mac" and at its code (a privacy line: what leaves, to whom, how to turn

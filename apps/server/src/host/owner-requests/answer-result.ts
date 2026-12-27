@@ -62,6 +62,7 @@ import {
   changeRegisteredAgent,
   WAIT_MS,
 } from "../agents/change-registered-agent";
+import { isOwnersApp } from "../connector/tool-call";
 import type { Caller, ProgressStep, ToolCall } from "../connector/tool-call";
 import {
   closedStepOf,
@@ -91,15 +92,14 @@ import {
 import { lookForDone } from "./done-seen";
 import { addEventByHisWord } from "./owner-request-event-calendar";
 
-/** An answer's call: `isHisPhone`, his phone's own app, alone runs what only his tap may (the Messages check). */
-/** An answer with what only his phone's app says beside it (`answer_request_for_owner`). */
+/** An answer with what only his paired Life app says beside it (`answer_request_for_owner`). */
 type PhoneAnswer = OwnerAnswer & {
   /** The sent message whose edit he approved, as his phone showed it. */
   approvedEdit?: string;
 };
 
 type AnswerCall = ToolCall &
-  Pick<Caller, "isHisPhone"> & {
+  Pick<Caller, "isHisPhone" | "isMacApp"> & {
     /** Read again as the send's turn comes: why it waits for his own Send after all (`sendCardOnHisAsk`). */
     heldNow?: HeldNow;
   };
@@ -523,11 +523,11 @@ async function answer(
       (o) => o.outgoing === true && a.options.includes(o.id)
     ) &&
     (via !== "connector" ||
-      call.isHisPhone !== true ||
+      !isOwnersApp(call) ||
       a.approvedEdit !== proposed.draft.replacesMessage)
   ) {
     throw notDone(
-      "Review the original and approve this edit in Life on your phone."
+      "Review the original and approve this edit in Life on your phone or Mac."
     );
   }
   const repeated = repeatOf(known, ref, a, answerKey);
@@ -616,10 +616,10 @@ async function answer(
     changeSetting: (changes, allowedBy) =>
       changeSetting(changes, allowedBy, "card", { by: "card" }),
     // His tap alone runs the live test (`run-check`) or places a step in Life's desktop surface: never a model on his token.
-    checkMessagesAutomation: call.isHisPhone
+    checkMessagesAutomation: isOwnersApp(call)
       ? checkMessagesAutomation
       : undefined,
-    showMessagesAutomationOnComputer: call.isHisPhone
+    showMessagesAutomationOnComputer: isOwnersApp(call)
       ? showMessagesAutomationOnComputer
       : undefined,
     end,
@@ -628,9 +628,7 @@ async function answer(
     freshen: freshenChannel,
     heldNow: call.heldNow,
     isOwnerVerified:
-      via === "connector" &&
-      call.isHisPhone === true &&
-      a.ownerVerified === true
+      via === "connector" && isOwnersApp(call) && a.ownerVerified === true
         ? true
         : undefined,
     look: lookForDone,

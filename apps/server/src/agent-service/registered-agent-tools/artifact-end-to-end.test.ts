@@ -275,7 +275,7 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
     const app = admittedPort(
       artifactRoutes({
         baseDir: ARTIFACTS_DIR,
-        isPairedPhone: (clientId) => clientId === "phone",
+        isPairedOwnersApp: (clientId) => clientId === "phone",
       }),
       verify
     );

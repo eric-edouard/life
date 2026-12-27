@@ -233,13 +233,13 @@ export function draftPartsRefusalOf(
     : undefined;
 }
 
-/** Why a typed card (or a part only it carries) is refused to anyone but his phone's Life app. */
+/** Why a typed card (or a part only it carries) is refused to anyone but his phone or Mac app. */
 export const TYPED_ONLY_REFUSAL =
-  "Not asked: a typed card is asked only from his phone's Life app.";
+  "Not asked: a typed card is asked only from his phone or Mac app.";
 
-/** Why his typed card is not answered but from his phone's Life app (the connector's other clients, the CLI). */
+/** Why his typed card is answered only from his phone or Mac app (the connector's other clients, the CLI). */
 export const TYPED_ANSWER_REFUSAL =
-  "Not answered: a card typed on his phone is answered only there.";
+  "Not answered: a typed card is answered only from his phone or Mac app.";
 
 /** Why `verifiesOwner` or `unlocksHost` is refused on `submit_request_for_owner` (both doors): only `request_owner_face_id` and `ask_owner_to_unlock_host` ask them. */
 export const VERIFIES_OWNER_ONLY_REFUSAL =

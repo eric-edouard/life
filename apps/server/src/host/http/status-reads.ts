@@ -12,9 +12,19 @@ import {
   secretOf,
 } from "../../voice-server/voice-server-call";
 import { NetworkSignIn, signInToNetwork } from "../bridges/network-sign-in";
-import { HEADERS, LOCAL_PORT, text } from "../connector/connector-http";
+import {
+  connector,
+  HEADERS,
+  LOCAL_PORT,
+  text,
+} from "../connector/connector-http";
 import { localAdmission } from "../connector/local-key";
-import { ensureMacLinkStarted, RELAY } from "../connector/mac-link";
+import {
+  ensureMacLinkStarted,
+  macLinkAddress,
+  RELAY,
+} from "../connector/mac-link";
+import { mintMacAppLink } from "../connector/oauth";
 import { isPairedPhoneClient } from "../connector/oauth-store";
 import { dialPeerPair, PeerFrame, sendPeerFrame } from "../connector/peer-link";
 import { PEER_ENDPOINT_ID } from "../connector/peer-store";
@@ -256,6 +266,13 @@ export function createStatusReads(
       c.req.path !== "/status/migration" && isBeforeBoundary()
         ? text("an update is starting, try again in a minute", 503)
         : await next()
+    )
+    // Native host only, under localAdmission. Never put the link in a URL, a log or a notification.
+    .post("/mac-app/pair-link", async () =>
+      Response.json(
+        { link: mintMacAppLink(connector().origin, await macLinkAddress()) },
+        { headers: HEADERS }
+      )
     )
     .get("/status/integrations", async () => {
       const rows = await readIntegrations();

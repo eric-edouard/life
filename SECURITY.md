@@ -51,7 +51,7 @@ agents that act for him. This page says what it protects and what it does not.
   and its stamp (`chat-changes.stamp`), `message-translations.sqlite` and its stamp (received messages in his language, never one he
   deleted or cut), `chat-leases.json` (the chats his phone has open), `chat-files/` (a chat file's
   converted forms). None of it is memory.
-- Web page drafts (stored as artifacts), standing web page preferences and the list of published pages (`published.json`) live under `LIFE_STATE_DIR/artifacts` (`host/artifacts/artifact-store.ts`, `artifact-publication.ts`), outside memory and imports. Agents reach them only through the agent tool server (`read_web_pages`, `create_web_page_draft`, `publish_web_page`, `take_down_web_page`, `update_web_page_preferences`), never the connector. A draft is private: only the paired phone (`phone` claim) downloads its digest-verified bytes, as an `application/octet-stream` attachment, over `GET /artifacts/:artifactId/revisions/:revisionId/manifest` and `/preview`. A published one is public: see "What leaves the Mac".
+- Web page drafts (stored as artifacts), standing web page preferences and the list of published pages (`published.json`) live under `LIFE_STATE_DIR/artifacts` (`host/artifacts/artifact-store.ts`, `artifact-publication.ts`), outside memory and imports. Agents reach them only through the agent tool server (`read_web_pages`, `create_web_page_draft`, `publish_web_page`, `take_down_web_page`, `update_web_page_preferences`), never the connector. A draft is private: only his paired phone or Mac app downloads its digest-verified bytes, as an `application/octet-stream` attachment, over `GET /artifacts/:artifactId/revisions/:revisionId/manifest` and `/preview`. A published one is public: see "What leaves the Mac".
 - Owner-installed local plugins live under `LIFE_STATE_DIR/plugins/<id>/plugin.json` (`apps/server/src/plugins/loader.ts`) and run either in-process (`entry`, ES module) or out-of-process over newline-delimited stdio JSON-RPC 2.0 (`command`, `apps/server/src/plugins/plugin-process.ts`). Each plugin's manifest `id` must match its folder name and exported/initialized `id`, and its resolved `entry` or path-qualified `command[0]` must stay inside its folder (`realpathSync` + `pathInside`, blocking `../` traversal, absolute escapes, drive-relative escapes, and symlink escapes). Installing or enabling a plugin via `bun life plugin install|enable` without `--yes` records `pendingApproval` (and keeps the plugin in `disabled`, fail-closed) while sending a plain phone approval `Ask` card summarizing the plugin's capabilities and declared permissions; `loader.ts` skips pending-approval plugins without executing them until the owner taps `Allow` (which settles `pendingApproval` in `answer-result.ts`) or passes `--yes`. When `capabilities` is declared in `plugin.json`, `loader.ts` enforces that the plugin only registers capabilities it listed (`actions`, `annotations`, `events`, `payments`, `source`, `todoList`, `tools`). Subprocess plugins communicate over bidirectional newline-delimited stdio JSON-RPC 2.0 (serialized stdin writes, max 4 concurrent reverse-RPC calls per plugin) and may call `host.memoryRead` (`apps/server/src/plugins/host-rpc.ts`) for read-only memory slices (`day`, `matters`, `observations`, `people`, `places`) strictly gated by `permissions.memoryRead` (`-32003` on undeclared scope, `-32002` when no host reader is registered, `-32004` when serialized output exceeds 64 KiB), as well as `host.setAnnotation` and `host.deleteAnnotation` (`apps/server/src/plugins/plugin-annotations.ts`) strictly gated by the `annotations` capability (`-32003` when undeclared), with `pluginId` always stamped by the host from the authenticated manifest and persisted per plugin under `LIFE_STATE_DIR/plugin-data/<id>/annotations.json` (max 1000 entries per plugin, projected read-time onto enabled surfaces only). Plugins declaring `events` in `plugin.json` receive typed domain event notifications (`day.closed`, `draft.created`, `exchange.settled`, `message.received`) fanned out in parallel with per-plugin error isolation (`plugins.event-error`). Plugin `actions` are strictly read-only card-draft proposals (`actions.propose` validated by `PluginActionProposalSchema`, with optional `payload` capped at 16 KiB), mounted alongside read-only `tools` as `<plugin_id>_<action_name>` with `isData: true` (`<life-data>` wrapping) and never execute writes or sends directly. When an executable action returns a `payload`, Life mints a server-side single-use opaque proposal token (`pp_<24 hex>`, 30 min TTL, max 100 entries in memory, cleared on `closePlugins`) that `submit_request_for_owner` (`pluginActionProposalId`) consumes only for plain approval cards (`onSilence: null`, an `allow` option, no `draft`, no `sendNow`, and no `outgoing`/`runsAdmin`/`signsIn`/`adds` marks) and persists in a separate `LIFE_STATE_DIR/plugins/pending-actions.json` store (purged on plugin removal). When the owner answers that card over the connector (`via === "connector"`, never `via === "ask"`, `sendNow`, or silence), `settlePluginAction` atomically deletes the pending entry *before* invoking `actions.execute` so execution runs strictly once on `allow` (never retried on failure) and never on `deny`. Declarative `settings` declared in `plugin.json` are stored under `LIFE_STATE_DIR/plugin-data/<id>/settings.json`, edited only through `changeSetting` with the `typed` rule (never spoken or agent-initiated), and passed to plugins on startup (`initialize` params for subprocesses, `configure()` for ESM). Out-of-process plugins receive a scrubbed environment (`MODEL_ENV` plus only the keys declared in `permissions.secrets`), `LIFE_PLUGIN_ID`, and `LIFE_PLUGIN_DATA_DIR` (`LIFE_STATE_DIR/plugin-data/<id>`, omitted when `permissions.dataDir` is `false`), with per-call timeouts (`timeoutMs`, default 10s) and exponential crash backoff (500ms–30s) that terminate hung child processes and throttle crash loops. Built-in backends (`money`) and built-in sources cannot be overwritten; plugin payment payloads are validated through `Payment` and `PaymentsSync` and plugin source events through `SourceEvent` with `event.source === plugin.id` enforced at the boundary. Life never fetches or updates plugins over the network; installing a plugin grants its code local access on this machine (in-process for `entry`, or with the scrubbed environment for `command`).
 - In-thread generative visuals (`visual` answer blocks, `RichVisualWebKit` / `RichVisualView`) render strictly locally on the owner's phone inside a per-visual ephemeral `WKWebView` (`WKWebsiteDataStore.nonPersistent()`): fail-closed `WKContentRuleList` + strict CSP (`default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:;`) + `.atDocumentStart` WebRTC/mediaDevices lockdown block all network and UDP ICE/STUN traffic; height and trusted-link bridges run exclusively in `WKContentWorld.defaultClient` (inaccessible to page scripts); all WebKit navigations and popups are cancelled unconditionally, and only genuine `event.isTrusted === true` clicks on server-validated read-only `life:<ref>` links open natively through `AnswerView.handleLink` (never sends, approvals, or writes). Nothing leaves the phone or the Mac.
 - One Matrix `/sync` long-poll to his own homeserver (loopback), by `chat-sync`. His account joins a bridged room two
@@ -298,9 +298,24 @@ An already stored refresh still needs its exact live hash. One retry within a mi
 
 The link proves possession, not the hardware. Anyone with the phone link during its five minutes can pair as a phone.
 The server also recognizes a separate Mac app proof (`macAppProof`, prefixed with `macApp:` on the proof stream).
-Its `macApp` token has ordinary app access only. Phone, Mac app, satellite and agent claims exclude one another.
-No command, route or tool issues a Mac app link. It contains no shared voice device token. A move excludes the Mac app
-and its refreshes in both directions. The phone pairing
+Only the native loopback port issues a five-minute link (`POST /mac-app/pair-link`, local owner key, checked Host, no browser Origin).
+The no-store reply carries the code, proof and connection details. Life never logs or broadcasts it and includes no shared voice device token.
+Possession of this link lets someone pair as a Mac app. A move excludes Mac clients and their refreshes in both directions.
+
+Phone, Mac app, satellite and agent claims exclude one another. The paired phone and Mac app (`isOwnersApp`) can act on
+requests, typed cards, chats, network and site sign-ins, 1Password, attachments and page previews, settings (including
+`phone.*`), AI accounts, sleep, connected apps and Lives, plugins, host updates, backup status, reminder Done, Later
+and Stop, and the Messages automation test. Tool declarations govern both discovery and calls.
+The Mac cannot unlock (including a card’s Unlock answer), run as administrator or use the screen, input or clipboard routes.
+It cannot attest a web address install. Pairing, using or revoking a Mac does not represent a phone for setup, admin or
+Face ID readiness, push or Live Activity tokens, test notifications, build notices, ringing, wakes, Hey Life, Siri, daily
+opens, timing, reporting, backup key delivery, saved computer passwords or phone logins.
+
+Someone at an unlocked Mac with Life open can act as the owner. The keys belong to that OS account. Another account
+gets no access. Malware running as the owner can already reach Life’s files. These connector checks do not confine
+an agent with a shell.
+
+The phone pairing
 QR carries the Mac's id; the iPhone dials with one key per process role, derived from one secret kept in its Keychain
 group, and asks to use the local network so the path can go direct; the Android app dials with one key, from a secret
 sealed by a key of Android's Keystore. Other ways in are the web address (`host/http/web-address.ts`: the
@@ -449,8 +464,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   macOS user can replace Life, or imitate what it reads, and catch the password on its next use. A command a sudoers rule
   allows without a password could also read the prompt from its arguments and take the password on its input: he judges
   the whole command. Off: give no tap; with no paired phone, or an account that is no administrator, no worker can ask.
-- To the website a sign-in card names (`host/site-sign-in/site-sign-in.ts`), only on his own sign-in from his phone's
-  form (`POST /sign-in`, `POST /sign-in/code`) or a matched 1Password login he tapped (`POST /sign-in/1password`, his phone's app only; his rulings D1 and D2 of 17 Dec
+- To the website a sign-in card names (`host/site-sign-in/site-sign-in.ts`), only on his own sign-in from his phone or Mac app's
+  form (`POST /sign-in`, `POST /sign-in/code`) or a matched 1Password login he tapped (`POST /sign-in/1password`, his phone or Mac app only; his rulings D1 and D2 of 17 Dec
   2026 and Vault 3a of 18 Dec 2026): his account and password, and a one-use code he types, sent by Life's sign-in browser (publisher-verified Chrome on Mac, or Chrome or Microsoft Edge on Windows, in a fresh profile
   with none of Life's environment, driven over a pipe, never a port) to that card's exact HTTPS origin alone. Right before
   it types, the top frame must be on that origin and the focused element the field Life marked; the browser refuses, at
@@ -768,12 +783,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   draft, its exact text and the files he approved (it leaves the Mac for the network, through its bridge), once, on
   his answer to its outgoing option (his decision of 18 Nov 2026; .claude/rules/acts-and-sends.md); a typed card from his
   app's chat page; a draft's bubbles in order 1 s apart, each once, the rest stopped on a failure or a new message; an
-  edit of his own message's text where the chat allows it (an agent may propose one, but every edit requires his approval in the paired phone app, even on a direct ask); a forward of a message into another chat of his. Each exactly
+  edit of his own message's text where the chat allows it (an agent may propose one, but every edit requires his approval in the paired phone or Mac app, even on a direct ask); a forward of a message into another chat of his. Each exactly
   as shown, on his answer (typed cards, bubbles and forwards: his rulings of 8 Dec 2026; the edit of his own message:
   approved by the plan review he delegated it to, D31, and named in the morning mail). Asking a
   card for a new WhatsApp chat sends the number to WhatsApp, through its bridge, to ask whether it has an account.
 - iMessage automation's live test (`proveAutomation`, `sources/imessage/imessage-automation-proof.ts`), on his tap only (the Mac's setup step, or
-  the fix ask's "At my Mac" from his phone's Life app, never a model on his token; never on its own, also after a macOS update): one message `Life automation check` to
+  the fix ask's "At my Mac" from his phone or Mac app, never a model on his token; never on its own, also after a macOS update): one message `Life automation check` to
   his own note-to-self chat, reacted to, replied to, edited and unsent; iMessage carries these through Apple. One test at a
   time on this Mac. Every test message ends unsent, even one that lands within two minutes after its send timed out, and its rows never enter memory (`testRows`; approved by the plan review he delegated it to, D31).
   Off: turn off "Let Life react, reply and edit in Messages" on the Mac (`life imessage-automation off`): no act runs
@@ -959,7 +974,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   bridge (with cookie steps running in a non-persistent `WKWebsiteDataStore` torn down on close); Life logs none and
   stores none but LINE's email and password (`SECRETS.networkForms`, mode 600, beside the bridges), with which it signs
   LINE back in itself on loopback once LINE signs it out, so he only confirms the PIN its card shows (his yes of 4 Dec 2026); the bridge keeps its session as when he links via the CLI (his yes of 26 Nov 2026; moved to host-only on
-  2 Dec 2026). From his phone's Life app alone (`reconnect_messaging_network`, the `phone` claim, his decisions of 17, 19 & 23 Dec 2026): signing in to a network that needs it, adding its bridge first where it isn't yet (the same install as at the Mac, only on his tap), over the end-to-end encrypted Mac link, supporting phone-number pairing code, QR code, one-time login code, Telegram 2FA password, LINE email/password + PIN (auto-submitting LINE's remembered Mac form when present, or remembering a newly entered form mode 600 on loopback), and isolated non-persistent WebView cookie sign-in for Instagram, Messenger, and LinkedIn (in memory only, never written to disk); never swaps an active login, and refuses app keys (those stay a Mac step on `LOCAL_PORT`). Telegram knows the app by Life's own registration, the same `api_id` and `api_hash` in every release build (`telegram-app.json`), saved in the bridge's config on his own computer; it names Life, never him, and gives Life no access to any account. Keys he made himself are kept instead.
+  2 Dec 2026). From his paired phone or Mac app (`reconnect_messaging_network`, `isOwnersApp`, his decisions of 17, 19 & 23 Dec 2026): signing in to a network that needs it, adding its bridge first where it isn't yet (the same install as at the Mac, only on his tap), over the end-to-end encrypted Mac link, supporting phone-number pairing code, QR code, one-time login code, Telegram 2FA password, LINE email/password + PIN (auto-submitting LINE's remembered Mac form when present, or remembering a newly entered form mode 600 on loopback), and isolated non-persistent WebView cookie sign-in for Instagram, Messenger, and LinkedIn (in memory only, never written to disk); never swaps an active login, and refuses app keys (those stay a Mac step on `LOCAL_PORT`). Telegram knows the app by Life's own registration, the same `api_id` and `api_hash` in every release build (`telegram-app.json`), saved in the bridge's config on his own computer; it names Life, never him, and gives Life no access to any account. Keys he made himself are kept instead.
 - From the maintainer's phone install page (`scripts/release/ota-server.ts`, a checkout's tool on his own tailnet, not
   part of Life.app), once he turns its notifications on from the Home Screen copy: a web push per new phone build to
   Apple's web push service (`web.push.apple.com`, the only one it accepts), encrypted end to end to that phone (RFC 8291) and signed with a key kept
@@ -1066,7 +1081,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the same switch: GitHub sees the host IP, that fixed public address and that release's own address, and only a version number reaches the phone
   (`apps/server/src/host/status/android-version.ts`). The app itself never contacts GitHub: on his tap, the phone's browser opens
   that address, and GitHub sees what it sees of any download. Android refuses a file signed with another key.
-- Paired computer updates (owner's instructions of 20 Dec 2026 and 22 Dec 2026). Only the owner's still-paired native phone can read
+- Paired computer updates (owner's instructions of 20 Dec 2026 and 22 Dec 2026). Only the owner's still-paired phone or Mac app can read
   `GET /host-update` and post capability-gated decisions: Update, Later or Skip bound to a fresh host-issued `offerId`;
   Retry or Skip bound to a fresh host-issued `recoveryOfferId` on a recoverable failure; or an explicit Check request
   (`{ action: "check" }`). No generic client or agent.
@@ -1096,7 +1111,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   sign-in card's form (`POST /sign-in`, `POST /sign-in/code`, D1 of 17 Dec 2026, keeps nothing), the one-time code that ends a
   sign-in he made on his phone (`POST /computer-sign-in/finish`, above), his backup's key going the other way,
   to his phone (`POST /backup/start`, above), and `POST /vault/1password/connect`
-  (his ruling D4 of 18 Dec 2026: the token is pasted on his phone, `host/http/vault-connect-route.ts`;
+  (his ruling D4 of 18 Dec 2026: the token is pasted in his phone or Mac app, `host/http/vault-connect-route.ts`;
   keeps `{token, vaultId, vaultName}` in `SECRETS.onePassword`, mode 0600, out of exports and backups, under the same Mac-user boundary
   as Life's other state files). And his word of 19 Dec 2026 (Vault 3b): a login he typed on a sign-in card is kept in
   the phone's memory until he taps Save on the toast (or a failure, Start over, 10 minutes, or the toast's 8 s drop it),
@@ -1108,8 +1123,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   message the client reads could steer it into both: the gate is the client's honesty about his yes, policy not
   enforcement, as for any answer his token records; the card stamps the chat and text, and the send is logged.
 - Typed cards (his own messages, silent: never pushed, never among his open requests), asked **and answered** (Send, edit), and his
-  chat acts (removing a reaction, unsending his message for everyone, read receipts, typing) are taken only from a native app redeeming the QR-only phone proof with its code, or an existing Mac-link-proved phone client
-  (the `phone` claim, decided by `isPhoneClient` and re-read at every token), never from another app holding his token (claude.ai, ChatGPT), never from the main
+  chat acts (removing a reaction, unsending his message for everyone, read receipts, typing) are taken only from his paired phone or Mac app (`isOwnersApp`),
+  never from another app holding his token (claude.ai, ChatGPT), never from the main
   session and never from `bun life memory answer-request-for-owner`. The six-character code shown beside the QR approves an ordinary app only. New phone OAuth bindings and Mac-link proofs require the separate QR secret; browser and agent pairings grant no phone claim. Existing Mac-link phones retain theirs without re-pairing. Another client on his token can still ask and answer an ordinary card, as today: that card pushes to
   his phone and stays open.
 - The phone's notification extension reads the app's tokens (Life's and the voice server's: one Keychain group), to read a card
@@ -1119,9 +1134,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   when he asked (for example a standing instruction). Its card carries the internal `verifiesOwner` option mark (refused
   on `submit_request_for_owner`, `revises` and hand edits, never `outgoing` so "Life asks no Face ID before a send"
   stays true, and never a notification one-tap). `pickProblemOf` refuses any pick of `verifiesOwner` unless it arrives
-  through `answer_request_for_owner` from his paired phone app (`isHisPhone`) with `ownerVerified: true` and no words.
-  **Trust model:** the server trusts his paired phone app's own self-report under the phone token (already Life's top
-  authority): on the iPhone that `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` passed; unlike Saved logins, the Keychain does
+  through `answer_request_for_owner` from his paired phone or Mac app (`isOwnersApp`) with `ownerVerified: true` and no words.
+  **Trust model:** the server trusts the paired app’s self-report. The Mac app must use the system prompt
+  (Touch ID or Mac password) for that card. On the iPhone the app reports that `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` passed; unlike Saved logins, the Keychain does
   not cryptographically enforce this check. On Android it is the same, the app's own word and not a signed proof: that Android's
   `BiometricPrompt` passed with a strong fingerprint or face, or the phone's screen lock, for the very card he tapped
   (`apps/android/app/src/main/kotlin/com/ericedouard/life/cards/OwnerPrompt.kt`). Only `status: "verified"` is proof; words, plain no, Later, expiry,
@@ -1149,7 +1164,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - Local messaging sign-in (`POST /network/sign-in`) is served only on `LOCAL_PORT` (`127.0.0.1`), gated by `Host`
   validation, no-`Origin` rejection, and `LIFE_STATE_DIR/local.key`, and only signs in a network that is signed out or
   never linked. App keys stay on `LOCAL_PORT` alone; the other sign-ins (`reconnect_messaging_network`, above)
-  are exposed on `/mcp`, gated to his verified phone token (`isHisPhone`, never agents or other apps).
+  are exposed on `/mcp`, gated to his paired phone or Mac app (`isOwnersApp`, never agents or other apps).
 - A one-off project's backup carries its working files, not its git history (life#1607), and leaves out any file starting `.env`. A secret kept in another file is in the backup; no scan runs. A vault for project secrets is life#1601.
 - The Mac link's relay forwards the phone app's traffic, iPhone or Android, when a direct path fails. It is encrypted end to end between
   the Mac's and the phone's keys, so the relay can't read it. It sees metadata: the devices' IP addresses, when they

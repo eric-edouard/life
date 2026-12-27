@@ -8,13 +8,13 @@ import { defaultOpRunner } from "../site-sign-in/one-password-op";
 import { connectOnePasswordByHisWord } from "../site-sign-in/sign-in-by-his-word";
 import type { Admitted } from "./auth";
 import {
-  isHisPhone,
+  isOwnersApp,
   signInBodyLimit,
   signInJsonOf,
   signInRefusalOf,
 } from "./sign-in-routes";
 
-// The Connect route (`POST /vault/1password/connect`): phone-only, his ruling D4 of 18 Dec 2026: the token is pasted on his phone.
+// The Connect route (`POST /vault/1password/connect`): owner-app, his ruling D4 of 18 Dec 2026: the token is pasted in his app.
 // The token is verified with `op vault list`, written only to `SECRETS.onePassword` (0600) on success, and scrubbed
 // from every error.
 
@@ -28,15 +28,15 @@ const ConnectBody = z
   })
   .strict();
 
-/** `POST /vault/1password/connect`, his phone's app only (his ruling D4). */
+/** `POST /vault/1password/connect`, his phone or Mac app only (his ruling D4). */
 const vaultConnectRoute = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
   const limit = signInBodyLimit();
   return new Hono<Admitted>().post(
     "/vault/1password/connect",
     limit,
     async (c: Context<Admitted>) => {
-      if (!isHisPhone(c)) {
-        return text("his phone's app only", FORBIDDEN);
+      if (!isOwnersApp(c)) {
+        return text("his phone or Mac app only", FORBIDDEN);
       }
       const body = ConnectBody.safeParse(await signInJsonOf(c));
       if (!body.success) {

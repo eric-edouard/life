@@ -433,6 +433,7 @@ export function readPairedApps(now = clock().getTime()) {
       name: appNameOf(s, client),
       ...(agent ? { agent } : {}),
       isPhone: isPhoneClient(s, client),
+      ...(s.clients[client]?.macApp ? { isMacApp: true as const } : {}),
       ...(isSatelliteClient(s, client) ? { isSatellite: true as const } : {}),
       ...(Number.isFinite(last)
         ? { lastUsedAt: new Date(last).toISOString() }
@@ -450,7 +451,7 @@ export function readConnectedApps(now = clock().getTime()) {
     (r) => r.expires >= now
   );
   return readPairedApps(now).flatMap(
-    ({ agent, client, isPhone, isSatellite, name }) => {
+    ({ agent, client, isPhone, isMacApp, isSatellite, name }) => {
       const mine = live.filter((r) => r.client === client);
       // One already used only lives out its minute: its end says nothing of when it was made.
       const made = mine
@@ -462,6 +463,7 @@ export function readConnectedApps(now = clock().getTime()) {
             {
               client,
               name,
+              ...(isMacApp ? { isMacApp } : {}),
               usedAt: new Date(made.length > 0 ? Math.max(...made) : now),
             },
           ];
@@ -494,6 +496,14 @@ export function readPairingCodeEnds(now = clock().getTime()): {
 
 export const isPairedClient = (client: string, now = clock().getTime()) =>
   isPairedIn(readOAuthState(), client, now);
+
+export function isPairedOwnersApp(client: string) {
+  const s = readOAuthState();
+  return (
+    isPairedIn(s, client, clock().getTime()) &&
+    (isPhoneClient(s, client) || s.clients[client]?.macApp === true)
+  );
+}
 
 /** Whether `client` is a currently paired phone OAuth client (not revoked, not an ordinary app). */
 export function isPairedPhoneClient(

@@ -2949,7 +2949,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 7
+      "count": 5
     }
   },
   "apps/server/src/host/http/tools/siri-tell-tools.test.ts": {
@@ -2965,7 +2965,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 6
+      "count": 5
     }
   },
   "apps/server/src/host/http/tools/todo-list-tools.ts": {
@@ -3601,7 +3601,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 11
+      "count": 9
     }
   },
   "apps/server/src/host/owner-requests/answer-undo.test.ts": {

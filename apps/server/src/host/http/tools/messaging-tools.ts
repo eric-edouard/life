@@ -27,6 +27,7 @@ import {
   PhoneNetworkReconnect,
   reconnectMessagingNetwork,
 } from "../../bridges/network-sign-in";
+import { isOwnersApp } from "../../connector/tool-call";
 import { actInChatByHisWord, ChatAct } from "../../messaging/chat-acts";
 import type { ChatReadDeps } from "../../messaging/chat-fold";
 import { chatFoldReader, chatReadDepsNow } from "../../messaging/chat-fold";
@@ -201,7 +202,7 @@ export function messagingToolsOf(
       }),
       isHisOnly: true,
       name: "read_chat_list",
-      run: (a, { isHisPhone }) => readList(a, isHisPhone === true),
+      run: (a, caller) => readList(a, isOwnersApp(caller)),
       says: [
         "His chats on every app but mail, as Messaging lists them.",
         "His chats on every messaging app but mail, newest first (pinned first), as the Messaging tab lists them: each row's last message, unread, marks and open draft, and `reaction`, the newest someone put on a message of his since; `networkReach` per app; `filters`, what he wants kept out of the list in his own words, with how many each keeps out (`caught`) and has still to read (`toRead`); `filter`, an id, lists those, each with `why`. `merged`: one row per person. Paged by `earlier`. With no messaging source on: no chats.",
@@ -225,9 +226,9 @@ export function messagingToolsOf(
       isHisOnly: true,
       isOffered,
       name: "read_messaging_chat_page",
-      run: async ({ watch, ...a }, { isHisPhone }) => {
-        const page = await readPage(a, isHisPhone === true);
-        // The page is open on his phone: its lease drives what only an open chat gets (iMessage typing).
+      run: async ({ watch, ...a }, caller) => {
+        const page = await readPage(a, isOwnersApp(caller));
+        // The page is open in his app: its lease drives what only an open chat gets (iMessage typing).
         if (watch && a.chat) {
           takeChatLease(a.chat);
         }
@@ -445,29 +446,29 @@ export function messagingToolsOf(
       isHisOnly: true,
       isOffered,
       name: "act_in_chat",
-      phoneOnly: true,
+      ownerAppOnly: "phoneOrMac",
       run: (a, caller) =>
         actInChatByHisWord(a, {
           clientId: caller.reader.kind === "app" ? caller.reader.clientId : "",
-          isHisPhone: caller.isHisPhone === true,
+          isOwnersApp: isOwnersApp(caller),
         }),
       says: [
-        "His own chat acts from his phone's Life app, on his tap: unreact, unsend, mark read, typing. Never a send.",
-        "His phone's Life app only, on his tap; no words leave. `act`: `unreact` (`message`, `key`: his own reaction removed), `unsend` (`message`, `confirmed: true`: his own message deleted for everyone, within the chat's window), `read` (`message`: read in Life through it at once, then his read receipt when he turned receipts on for that network), `typing` (`typing` true or false, when he turned typing on). Answers `{done: true}`, `{done: false, skipped}`, `{done: false, unsure}` or `{refused}`.",
+        "His own chat acts from his phone or Mac app, on his tap: unreact, unsend, mark read, typing. Never a send.",
+        "His phone or Mac app only, on his tap; no words leave. `act`: `unreact` (`message`, `key`: his own reaction removed), `unsend` (`message`, `confirmed: true`: his own message deleted for everyone, within the chat's window), `read` (`message`: read in Life through it at once, then his read receipt when he turned receipts on for that network), `typing` (`typing` true or false, when he turned typing on). Answers `{done: true}`, `{done: false, skipped}`, `{done: false, unsure}` or `{refused}`.",
       ],
       surfaces: ["connector"],
     }),
-    // His phone's Life app only, on his tap: a network's sign-in, one step at a time, its bridge added first where it
+    // His phone or Mac app only, on his tap: a network's sign-in, one step at a time, its bridge added first where it
     // isn't yet. Never takes app keys (`PhoneNetworkReconnect`).
     connectorTool({
       access: "write",
       input: PhoneNetworkReconnect,
       isHisOnly: true,
       name: "reconnect_messaging_network",
-      phoneOnly: true,
+      ownerAppOnly: "phoneOrMac",
       run: (a, caller) =>
-        reconnect(a, { isHisPhone: caller.isHisPhone === true }, caller.report),
-      says: "Connects a messaging app from his phone.",
+        reconnect(a, { isOwnersApp: isOwnersApp(caller) }, caller.report),
+      says: "Connects a messaging app from his phone or Mac app.",
       surfaces: ["connector"],
     }),
   ];

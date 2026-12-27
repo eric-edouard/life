@@ -6,6 +6,7 @@ import { submitOwnerRequest } from "../../../memory/needs-owner/submit-owner-req
 import type { SubmittedRequestForOwner } from "../../../memory/owner-requests/submitted-request-events";
 import { askDeepLinkOf } from "../../../memory/refs/refs";
 import type { MainSessionAct } from "../../../wire/main-session-wire";
+import { isOwnersApp } from "../../connector/tool-call";
 import type { Caller } from "../../connector/tool-call";
 import type { ChatMarksBy } from "../../messaging/chat-marks";
 import type { FaceIdCaller } from "../../owner-requests/face-id-check";
@@ -69,16 +70,16 @@ const authorizationFromOf = (
   return caller.isSpoken(words) ? "spoken" : "typed";
 };
 
-/** Only a phone token proves a UI tap. Other callers must carry his words and cannot manufacture a confirmation. */
+/** Only a phone or Mac app token proves a UI tap. Other callers must carry his words and cannot manufacture a confirmation. */
 export function writeAuthorizationOf(
   caller: WriteCaller,
   said?: string,
   confirmed?: boolean
 ) {
   if (said === undefined) {
-    if (!caller.isHisPhone) {
+    if (!isOwnersApp(caller)) {
       throw notDone(
-        "only his phone may claim a tap; provide his words in `said`."
+        "only his phone or Mac app may claim a tap; provide his words in `said`."
       );
     }
     return {
@@ -87,8 +88,8 @@ export function writeAuthorizationOf(
       words: "his tap in his app",
     };
   }
-  if (confirmed && !caller.isHisPhone) {
-    throw notDone("only his phone may claim a confirmation.");
+  if (confirmed && !isOwnersApp(caller)) {
+    throw notDone("only his phone or Mac app may claim a confirmation.");
   }
   const words = caller.hisWords(said).trim();
   if (!words) {

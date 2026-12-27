@@ -18,7 +18,7 @@ import type { Descriptor } from "../../sources/shared/contract";
 import { recordOwnerChange } from "../health/owner-changes";
 import { changeLocalChatState, chatOf, readIdOf } from "./chat-marks";
 
-// His chat acts (docs/glossary.md "chat act"): content-free acts of his in a chat, on his tap, from his phone alone
+// His chat acts (docs/glossary.md "chat act"): content-free acts of his in a chat, on his tap, from his phone or Mac app
 // (`act_in_chat`): remove his chat reaction, unsend his own message for everyone, send a read receipt, show his typing.
 // No words leave. The one caller of a send path's `unreact`, `markRead` and `typing`, and of `unsend` beside his Undo
 // (`scripts/gates/imports.test.ts`).
@@ -47,7 +47,7 @@ export type ChatActAnswer =
   | { refused: string };
 
 export const CHAT_ACT_REFUSAL =
-  "Not done: a chat act comes only from his phone's Life app.";
+  "Not done: a chat act comes only from his phone or Mac app.";
 
 /** A send path's thrown refusal as his answer: `not done:`/`not deleted:` refused, `may have happened:` unsure. */
 function answerOf(e: Error): ChatActAnswer {
@@ -173,16 +173,16 @@ function actLineOf(a: ChatAct) {
 }
 
 /**
- * His chat act (`act_in_chat`), the one writer: from his phone's Life app alone (`isHisPhone`), refused to any other
+ * His chat act (`act_in_chat`), the one writer: from his phone or Mac app alone (`isOwnersApp`), refused to any other
  * caller. Each act is logged (`chat.act`) and, done or maybe done, kept in his action log, typing only when it turns on
  * or off. A send path's `not done:`/`not deleted:` answers `refused`, `may have happened:` answers `unsure`.
  */
 export async function actInChatByHisWord(
   a: ChatAct,
-  by: { clientId: string; isHisPhone: boolean },
+  by: { clientId: string; isOwnersApp: boolean },
   sources = enabledSources()
 ): Promise<ChatActAnswer> {
-  if (!by.isHisPhone) {
+  if (!by.isOwnersApp) {
     throw new Error(CHAT_ACT_REFUSAL);
   }
   refuseOutwardInCopy("a chat act");
@@ -217,7 +217,7 @@ export async function actInChatByHisWord(
   if (line) {
     recordOwnerChange({
       act: "chat-act",
-      allowedBy: "his tap in his phone's Life app",
+      allowedBy: "his tap in his phone or Mac app",
       ref: a.chat,
       what: outcome === "unsure" ? `${line} (may not have worked)` : line,
     });

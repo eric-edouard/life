@@ -102,7 +102,7 @@ export const PhoneNetworkReconnect = z
 export type PhoneNetworkReconnect = z.infer<typeof PhoneNetworkReconnect>;
 
 export const PHONE_RECONNECT_REFUSAL =
-  "Not done: reconnecting a messaging network comes only from his phone's Life app.";
+  "Not done: reconnecting a messaging network comes only from his phone or Mac app.";
 
 /** Wire shape of a `cookies` step for Mac and iPhone WebView sign-in. */
 interface CookieStepWire {
@@ -874,17 +874,17 @@ const advancePhoneReconnect = async (
 
 /**
  * Phone-only messaging sign-in (`reconnect_messaging_network`, his decisions of 17, 19 & 23 Dec 2026): signs in to a
- * network that needs it, adding its bridge first where it isn't yet, from his phone's Life app alone (`isHisPhone`).
+ * network that needs it, adding its bridge first where it isn't yet, from his phone or Mac app alone (`isOwnersApp`).
  * Never accepts app keys or swaps a working login; answers live only in memory on loopback (except LINE's
  * remembered form, kept mode 600 like local sign-in).
  */
 export const reconnectMessagingNetwork = async (
   a: PhoneNetworkReconnect,
-  by: { isHisPhone: boolean },
+  by: { isOwnersApp: boolean },
   report: (step: { step: "waiting" }) => void = noop,
   deps: PhoneReconnectDeps = {}
 ): Promise<PhoneReconnectAnswer> => {
-  if (!by.isHisPhone) {
+  if (!by.isOwnersApp) {
     throw new Refused("not_done", PHONE_RECONNECT_REFUSAL);
   }
   refuseOutwardInCopy("reconnecting a messaging network");

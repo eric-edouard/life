@@ -10,6 +10,7 @@ import {
   isPairedPhoneClient,
   revokePairedApp,
 } from "../../connector/oauth-store";
+import { isOwnersApp } from "../../connector/tool-call";
 import type { Caller } from "../../connector/tool-call";
 import { recordOwnerChange } from "../../health/owner-changes";
 import type { ConnectorTool, LifeServer } from "../mcp-tool";
@@ -17,11 +18,11 @@ import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
 // Pairing writes: revoking a paired app (`revokePairedApp`, his token or the main session on his typed words; his yes
-// of 9 Dec 2026) and minting a fresh ordinary-app pairing code from his phone alone (`mintPairingCode`, his yes of
+// of 9 Dec 2026) and minting a fresh ordinary-app pairing code from his phone or Mac app (`mintPairingCode`, his yes of
 // 17 Dec 2026).
 
 /**
- * His tap on his phone's Life app, never an agent's or another paired app's: mints a fresh one-use code, good for 5
+ * His tap on his phone or Mac app, never an agent's or another paired app's: mints a fresh one-use code, good for 5
  * minutes, that approves an ordinary app; it replaces any live code and never grants phone authority.
  */
 export const MINT_PAIRING_CODE = connectorTool({
@@ -29,13 +30,13 @@ export const MINT_PAIRING_CODE = connectorTool({
   input: z.object({}),
   isHisOnly: true,
   name: "mint_pairing_code",
-  phoneOnly: true,
+  ownerAppOnly: "phoneOrMac",
   run: (
     _args: Record<string, never>,
     caller: Caller<LifeServer>
   ): Promise<{ code: string; expiresAt: string }> => {
-    if (caller.isHisPhone !== true) {
-      throw notDone("only his phone's Life app may mint a pairing code.");
+    if (!isOwnersApp(caller)) {
+      throw notDone("only his phone or Mac app may mint a pairing code.");
     }
     const minted = mintPairingCode();
     recordOwnerChange({
@@ -47,7 +48,7 @@ export const MINT_PAIRING_CODE = connectorTool({
     });
     return Promise.resolve(minted);
   },
-  says: "Mints a pairing code on his phone.",
+  says: "Mints a pairing code on his phone or Mac app.",
   surfaces: ["connector"],
 });
 
@@ -70,14 +71,16 @@ export const REVOKE_PAIRED_APP = sharedWrite({
     confirmed: z
       .boolean()
       .optional()
-      .describe('Verified phone only: his tap on "Are you sure?" in his app'),
+      .describe(
+        'Verified phone or Mac app only: his tap on "Are you sure?" in his app'
+      ),
     said: z
       .string()
       .min(1)
       .max(2000)
       .optional()
       .describe(
-        "His words of this ask, verbatim; required except for a verified phone tap"
+        "His words of this ask, verbatim; required except for a verified phone or Mac app tap"
       ),
   }),
   isHisOnly: true,
