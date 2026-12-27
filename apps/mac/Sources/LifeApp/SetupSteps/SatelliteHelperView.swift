@@ -247,13 +247,15 @@ struct SatelliteHelperView: View {
                 }
             }
             Toggle(
-                title,
+                "",
                 isOn: Binding(
                     get: { isOn },
                     set: { next in Task { await toggleCollector(target, enabled: next) } }
                 )
             )
             .labelsHidden()
+            .fixedSize()
+            .accessibilityLabel(title)
             .toggleStyle(LifeSwitchStyle())
             .disabled(busy != nil)
         }
