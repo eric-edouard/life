@@ -117,7 +117,8 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     }
     val gutter = LocalDesign.current[DesignBasic.Gutter].dp
     val chat = model.chat
-    if (chat == null || model.messages.isEmpty()) {
+    // His first message in an empty chat stands at the foot from his tap, as in any other.
+    if (chat == null || model.messages.isEmpty() && app.chats.sends(model.effectiveTarget).outgoing.isEmpty()) {
         val refresh: () -> Unit = { scope.launch { model.refresh() } }
         return NothingRead(app, model, row, refresh, Modifier.padding(padding).padding(horizontal = gutter))
     }
@@ -231,7 +232,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         sends.endAsk()
     }
     // What comes at the foot pushes nothing by itself: the list holds the row it had.
-    LaunchedEffect(rows.first().message.id, typing.isEmpty(), sends.launched, showsFoot) { if (isAtNewest && jumpTo == null) state.scrollToItem(0) }
+    LaunchedEffect(rows.firstOrNull()?.message?.id, typing.isEmpty(), sends.launched, showsFoot) { if (isAtNewest && jumpTo == null) state.scrollToItem(0) }
     LaunchedEffect(hasWaitingDraft, state.layoutInfo.totalItemsCount > 0) {
         if (hasWaitingDraft && draftReveal.isPending && jumpTo == null && !isAtNewest && state.layoutInfo.totalItemsCount > 0 && !state.isScrollInProgress) {
             draftReveal = draftReveal.notePillJump()
@@ -281,7 +282,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
             jumpTo = null
             return@LaunchedEffect
         }
-        if (isAtNewest) leftAt = shown.first().message.id
+        if (isAtNewest) leftAt = shown.firstOrNull()?.message?.id
         isAtNewest = false
         // Near the middle.
         if (reducedMotion) {
@@ -427,7 +428,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                 item("top") {
                     if (model.isEarlierMissing) MissingPage("Older messages couldn’t be read.", line) { scope.launch { model.readEarlier(isAsked = true) } }
                     else if (model.hasEarlier) Box(Modifier.padding(16.dp).size(24.dp)) { if (model.isReadingEarlier) CircularProgressIndicator(color = Brand.current.muted) }
-                    else if (model.isStart) ChatLine(chat.startLine(rows.last().message.at, clock), line.padding(vertical = 12.dp))
+                    else if (model.isStart) rows.lastOrNull()?.let { ChatLine(chat.startLine(it.message.at, clock), line.padding(vertical = 12.dp)) }
                 }
             }
             val newCount = remember(isAtNewest, model.hasLater, rows, leftAt) {

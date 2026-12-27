@@ -337,6 +337,7 @@ internal fun ChatPageSends(
                                 editingBubble = activeEdit?.bubble,
                                 editedWords = overlayWords,
                                 onTapBubble = if (canEdit) ::beginHandEdit else null,
+                                landed = sends.landed(slot.active?.activeRef),
                             )
                             if (draft.annotations.isNotEmpty() && onTapAnnotation != null) {
                                 PluginAnnotationPills(
