@@ -22,6 +22,21 @@ import XCTest
         keyboardComesUp("the chat keyboard")
     }
 
+    /// The field text starts on the same baseline even when the folded Duo puts tabs on a rail.
+    /// Chat can omit + or add sparkle, so the editable horizontal range differs.
+    func testRestingComposersLineUp() {
+        launch("MSFocus")
+        appears(field, "Life composer")
+        comesToRest(field)
+        let life = field.frame
+        tap(AID.messagingTab)
+        tap(AID.chatRow)
+        appears(message, "chat composer")
+        comesToRest(message)
+        XCTAssertEqual(message.frame.midY, life.midY, accuracy: 2)
+        XCTAssertEqual(message.frame.height, life.height, accuracy: 2)
+    }
+
     func testMessagingDictationKeepsUnseenWordsForReview() {
         let final = "Meet me there"
         app.launchEnvironment["E2E_COMPOSER_WORDS"] = final
@@ -174,9 +189,9 @@ import XCTest
 
         let micStart = dictate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let micUp = dictate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -2.0))
-        // XCTest can deliver a 0.6 s drag press as just 0.49 s on the simulator, below the
-        // half-second recording minimum. Exercise a real hold before dragging away.
-        micStart.press(forDuration: 1, thenDragTo: micUp)
+        // Hold through the mic-to-meter transition. Replacing the gesture's view
+        // cancels the recording before the finger lifts.
+        micStart.press(forDuration: 0.6, thenDragTo: micUp)
         poll("dragged hold lands words without sending") { self.field.value as? String == final }
         comesToRest(dictate)
         XCTAssertEqual(dictate.frame.midY, restingMicY, accuracy: 2)

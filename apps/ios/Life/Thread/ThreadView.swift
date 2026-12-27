@@ -9,7 +9,13 @@ import SwiftUI
 /// The Life tab's conversation: one continuous, bottom-anchored chat of the turns `ThreadTimeline` works out, older
 /// history read as he scrolls up (`LifeThread.loadEarlier`). An agent's question or draft is a row at
 /// its own time until he answers it; everything else that is open is on its own page.
-struct ThreadView: View {
+struct ThreadView: View, Equatable {
+    // The interview binding is an output to the same root for this pairing. Its value
+    // doesn't draw the thread. Its observed model and environment still update directly.
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.thread === rhs.thread && lhs.topRoom == rhs.topRoom
+    }
+
     let thread: LifeThread
     @Binding var isInterviewShown: Bool
     /// Kept clear under the session pill: a sent bubble pinned at the top rests this far below it.

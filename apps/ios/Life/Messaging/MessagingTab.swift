@@ -14,6 +14,7 @@ struct MessagingTab: View {
     var settingsCenterY: Binding<CGFloat?>? = nil
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.areCompactTabsShown) private var showsTabs
+    @Environment(\.phoneLayout) private var phoneLayout
     @Environment(\.systemRailEdge) private var sideBar
     @Environment(LifeStore.self) private var life
     @Environment(MessagingStore.self) private var messaging
@@ -36,6 +37,11 @@ struct MessagingTab: View {
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
                 if hasFilter {
                     filterRow.appears(Motion.fade)
+                        .padding(.bottom, phoneLayout == .foldedDuo ? Metrics.Spacing.s : 0)
+                } else if phoneLayout == .foldedDuo {
+                    ScrollEdgePocket(edge: .top)
+                        .frame(height: Metrics.Spacing.s)
+                        .allowsHitTesting(false)
                 }
             }
             .navigationTitle(GlanceCopy.messaging)

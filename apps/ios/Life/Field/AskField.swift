@@ -9,7 +9,28 @@ import UIKit
 extension EnvironmentValues {
     /// Puts words in the persistent `AskField` and focuses it: his question to edit and send again, or the words he
     /// selected to ask about; or opens the field's reply bar on an answer (set by `RootView`).
-    @Entry var fillAsk: FillAsk?
+    @Entry var fillAsk: FillAskActions?
+}
+
+/// Keep the action identity stable for every answer in the thread. Only the callbacks
+/// change when the root updates for focus, keyboard insets or the next send.
+@MainActor final class FillAskActions {
+    fileprivate var actions: FillAsk?
+    func callAsFunction(_ words: String) { actions?.fill(words) }
+    func answer(_ entry: ThreadEntry, _ question: Int) { actions?.answer(entry, question) }
+    func reply(_ entry: ThreadEntry, _ picture: (@MainActor () async throws -> AskAttachment)?) async {
+        await actions?.reply(entry, picture)
+    }
+}
+
+struct ProvideFillAsk: ViewModifier {
+    let actions: FillAsk
+    @State private var relay = FillAskActions()
+
+    func body(content: Content) -> some View {
+        relay.actions = actions
+        return content.environment(\.fillAsk, relay)
+    }
 }
 
 struct FillAsk {
@@ -19,7 +40,6 @@ struct FillAsk {
     let reply: @MainActor (ThreadEntry, (@MainActor () async throws -> AskAttachment)?) async -> Void
     /// His next words answer that question of the answer.
     let answer: @MainActor (ThreadEntry, Int) -> Void
-    @MainActor func callAsFunction(_ words: String) { fill(words) }
 }
 
 extension ComposerOwner {
@@ -87,7 +107,7 @@ struct AskField: View {
     /// The main chat's field, in front of everything: it takes what he shared from another app.
     var canTakeShares = false
     /// Set once to start listening with no tap; the composer takes it back as it starts.
-    var startsTalking: Binding<Bool> = .constant(false)
+    var startsTalking: Binding<Bool>?
     let isWorking: Bool
     var isFocused: FocusState<Bool>.Binding
     /// Context-aware placeholder when an Ask, Matter, or Profile overlay is open.
@@ -103,7 +123,7 @@ struct AskField: View {
     /// Active hand-edit of a draft in the same persistent field.
     var draftEdit: DraftEdit?
     /// Messages of his that did not go, before the field's own words: one row each above it.
-    var givenBack: Binding<[String]> = .constant([])
+    var givenBack: Binding<[String]>?
     let send: (String, MainSessionRequest.Input) -> Void
     /// Optional long-press Queue handler while the main session is working.
     var onQueue: ((String, MainSessionRequest.Input) -> Void)? = nil
@@ -176,7 +196,7 @@ struct AskField: View {
         ChromeMotionState(
             hasDraftEdit: draftEdit != nil,
             messageTarget: messageTarget,
-            givenBackCount: givenBack.wrappedValue.count,
+            givenBackCount: givenBack?.wrappedValue.count ?? 0,
             pendantNoticeID: pendantNotice?.id,
             attachmentIDs: isAttaching ? attachments.map(\.id) : []
         )
@@ -200,7 +220,7 @@ struct AskField: View {
                 FieldBar(kind: messageTarget, cancel: cancelMessageTarget)
                     .transition(.opacity)
             }
-            if !givenBack.wrappedValue.isEmpty {
+            if let givenBack, !givenBack.wrappedValue.isEmpty {
                 GivenBackRows(rows: givenBack)
                     .padding(.horizontal, Metrics.Spacing.xs)
                     .padding(.bottom, Metrics.Spacing.s)

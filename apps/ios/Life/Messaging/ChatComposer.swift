@@ -21,6 +21,9 @@ struct ChatComposer: View {
     @Environment(ComposerStore<AskAttachment>.self) private var composers
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.phoneLayout) private var phoneLayout
+    @Environment(\.systemRailEdge) private var rail
+    @Environment(\.softwareKeyboardUp) private var isKeyboardUp
     @FocusState private var isFocused: Bool
     /// His typing in the chat, made once the page shows.
     @State private var typing: ComposerTyping?
@@ -103,8 +106,7 @@ struct ChatComposer: View {
     var body: some View {
         field
             .preference(key: ChatInteraction.self, value: isFocused ? .typing : .idle)
-            .padding(.horizontal, Metrics.Spacing.l)
-            .padding(.vertical, Metrics.Spacing.s)
+            .composerBarInsets(sideBar: phoneLayout == .foldedDuo ? rail : nil, isKeyboardUp: isKeyboardUp)
             .onChange(of: [handEdit?.ref ?? "", goesTranslated ? "translated" : ""], initial: true) {
                 cards.setDraftEditTranslated(goesTranslated, in: target)
             }

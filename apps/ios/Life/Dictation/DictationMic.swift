@@ -19,7 +19,9 @@ struct DictationMic: View {
     private var showsCardDisc: Bool { isRunning || isWritingStop || press.isHolding }
 
     var body: some View {
-        glyph
+        // The recognizer needs one view for the whole press, even as the mic
+        // changes to the meter and SwiftUI removes the outgoing glyph.
+        ZStack { glyph }
             .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
             .glassEffect(glass, in: .circle)
             .scaleEffect(press.isHolding ? Metrics.Dictation.holdScale : 1)
