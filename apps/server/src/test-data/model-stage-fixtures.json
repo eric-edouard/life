@@ -7870,8 +7870,14 @@
             }
           ],
           "wording": [
-            "- You still sleep at Dana's flat in Lyon.",
-            "**Coming up**\n- Your train to Paris leaves Lyon on 8 Nov at 14:36, booking LARK."
+            {
+              "n": 1,
+              "markdown": "**Coming up**\n- Your train to Paris leaves Lyon on 8 Nov at 14:36, booking LARK."
+            },
+            {
+              "n": 2,
+              "markdown": "- You still sleep at Dana's flat in Lyon."
+            }
           ]
         },
         "checks": [
@@ -7880,12 +7886,12 @@
             "includes": "Mimosa"
           },
           {
-            "path": "parts.*.markdown",
-            "includes": "LARK"
+            "path": "parts.*.keep",
+            "includes": "1"
           },
           {
-            "path": "parts.*.markdown",
-            "includes": "14:36"
+            "path": "parts.*.keep",
+            "excludes": "2"
           },
           {
             "path": "parts.*.markdown",
@@ -7909,7 +7915,12 @@
             "text": ""
           },
           "today": "2026-11-06",
-          "wording": ["**Money**\n- You still owe Pat EUR 720 for the repair."],
+          "wording": [
+            {
+              "n": 1,
+              "markdown": "**Money**\n- You still owe Pat EUR 720 for the repair."
+            }
+          ],
           "episodes": [
             {
               "id": "ep_cccccccccccc",
@@ -7929,6 +7940,10 @@
           {
             "path": "parts.*.markdown",
             "excludes": "still owe"
+          },
+          {
+            "path": "parts.*.keep",
+            "excludes": "1"
           },
           {
             "path": "parts.*.markdown",

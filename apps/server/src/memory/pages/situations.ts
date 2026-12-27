@@ -51,6 +51,7 @@ import {
   readSituation,
   SITUATION_PROMPT,
   situationPartsOf,
+  withKeptParts,
 } from "./situation-parts";
 
 // `bun life memory situations`: the situation step (docs/architecture.md, "The pipeline"), through the day and at night.
@@ -62,7 +63,7 @@ import {
 // A situation is rebuilt whole, and only when what it was shown changed (`situationInputOf`): its episodes and facts, the
 // page, the persona and the prompt's variant, never the story (another summary) or today's date
 // (.claude/rules/memory.md, "A summary is redone only when…"). His own alone is shown its last version (`lastPartsOf`), to
-// keep the lines that still stand word for word; the others are written from nothing. One with nothing new costs no call,
+// keep by number the lines that still stand (`withKeptParts`), so the main session is told only what moved; the others are written from nothing. One with nothing new costs no call,
 // ever. Nothing is sent.
 
 /** Days of episodes a situation reads, ending at the newest; older ones live on in the page and the story. */
@@ -507,7 +508,10 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
             last.length > 0
               ? {
                   ...input,
-                  wording: last.map((part) => part.markdown),
+                  wording: last.map(({ markdown }, i) => ({
+                    n: i + 1,
+                    markdown,
+                  })),
                 }
               : input,
           prompt,
@@ -525,7 +529,11 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
           built: step.now.toISOString(),
           inputs,
           madeBy: step.madeBy(prompt),
-          parts: situationPartsOf(reply, citable, input),
+          parts: situationPartsOf(
+            withKeptParts(reply, last),
+            citable,
+            input
+          ),
           schemaVersion: 2,
           shown: rests,
           subject: t.ref,
