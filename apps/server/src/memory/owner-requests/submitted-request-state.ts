@@ -839,18 +839,12 @@ export const sinceOf = (
 /**
  * The block of card `d`'s last stopped send ("someone wrote since"), which its next Send goes past (`sinceOf`): the last
  * in the order they were written, never by the message's own time (two of one second look alike), of the run that left
- * a remainder, the voided sends and its own. None once the words are his own. In the card's version with its read ids
- * (`cardVersionOf`), so his next Send is always one that showed it.
+ * a remainder, the voided sends and its own. In the card's version with its read ids (`cardVersionOf`), his own words'
+ * too, whose Send another client's tap still has checked: a tap from before a block never goes past it.
  */
 export const sendBlockOf = (
-  d: Pick<
-    SubmittedRequestForOwner,
-    "bubblesByOwner" | "notSent" | "remainderOf" | "voided"
-  >
+  d: Pick<SubmittedRequestForOwner, "notSent" | "remainderOf" | "voided">
 ) => {
-  if ((d.bubblesByOwner?.length ?? 0) > 0) {
-    return undefined;
-  }
   const left =
     d.remainderOf === undefined
       ? undefined
@@ -862,9 +856,13 @@ export const sendBlockOf = (
   ].findLast((w) => w !== undefined);
 };
 
-/** The message of `sendBlockOf`, as the card shows it: never its read ids. */
-export const blockedByOf = (d: Parameters<typeof sendBlockOf>[0]) => {
-  const wrote = sendBlockOf(d);
+/** The message of `sendBlockOf`, as the card shows it, never its read ids: none once the words are his own. */
+export const blockedByOf = (
+  d: Parameters<typeof sendBlockOf>[0] &
+    Pick<SubmittedRequestForOwner, "bubblesByOwner">
+) => {
+  const wrote =
+    (d.bubblesByOwner?.length ?? 0) > 0 ? undefined : sendBlockOf(d);
   return wrote ? { at: wrote.at, by: wrote.by, text: wrote.text } : null;
 };
 

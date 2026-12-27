@@ -360,6 +360,32 @@ test("blocked-card-shows-why: Mai's second message of the same second with the s
   expect(await send(card.id, "phone")).toMatchObject({ kind: "sent" });
 });
 
+test("blocked-card-shows-why: a block moves the version of a draft he rewrote too, so another client's tap from before it is refused; his phone shows no warning on his own words", async () => {
+  const { write } = useChat("line");
+  const card = await agentCard("line");
+  await editDraftByHand(card.id, {
+    bubbles: [{ i: 0, text: "Late, sorry" }],
+  });
+  const now = () => {
+    const d = of(card.id);
+    if (!d) {
+      throw new Error("the card is gone");
+    }
+    return { blockedBy: blockedByOf(d), version: agentQuestionVersionOf(d) };
+  };
+  const before = now().version;
+  const tap = () =>
+    answerSubmittedRequest(card.id, ["send"], undefined, {
+      version: { named: before, shown: before },
+      via: "connector",
+    });
+  write(clock().getTime() - T0 + 2000, "line:mai-1");
+  expect((await tap()).at(-1)).toMatchObject({ kind: "send-failed" });
+  await expect(tap()).rejects.toThrow(STALE_WORDS);
+  expect(now().blockedBy).toBeNull();
+  expect(await send(card.id, "phone")).toMatchObject({ kind: "sent" });
+});
+
 test("a checked send blocked by Mai goes on the next Send; two messages of one second block once; one archived after the block but written before it blocks", async () => {
   const { write } = useChat("line");
   const card = await agentCard("line", new Date(T0));

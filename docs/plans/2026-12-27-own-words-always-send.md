@@ -44,7 +44,8 @@ Accepted risk: a Life draft sent in its chat can go just after a message not rea
   that blocked. The card gains `blockedBy {at, by, text}`: the newest message that stopped a send of it, read from `notSent`,
   every voided answer and, for a remainder, the run it was left by; none once the words are the owner's. `cardVersionOf`
   hashes that block with its message's read ids, never on the wire (two messages of one second can read the same), the last
-  one written rather than the latest by the message's time, so both places that compute a version agree and a version can't move without the
+  one written rather than the latest by the message's time, and the owner's own words' too, which another client's Send
+  still has checked: so both places that compute a version agree and a version can't move without the
   warning being on the card. A stale Home, notification or Watch tap is refused `card_moved`; only a tap on the card that
   shows the message sends. The chat page's stamp (`cardsStampOf`) moves with it, so an open page never holds a dead version.
 - **D4, Home's bar.** Both phones draw `blockedBy`: who wrote and what, with Discard, Edit, **Update draft** (`revise`, only
