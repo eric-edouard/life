@@ -78,7 +78,6 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.dashedOutline
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.launch
-import java.time.Instant
 import java.time.LocalDate
 
 /**
@@ -114,17 +113,15 @@ internal fun ChatPageSends(
 
     // Only what goes last tells how far it is, as only his newest message will.
     val lastSent = slots.lastOrNull { it.isOnItsWay(answerStates, unsureSends) }
-    val lastGoing = if (lastSent == null) sends.standing.lastOrNull { it.phase !is ChatSends.Phase.Ended } else null
+    val lastStanding = if (lastSent == null) sends.standing.lastOrNull() else null
 
     // What stands here brings its own room over it, as a message does.
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         /** The words the page does not show yet, exactly as their messages will stand; `label`: what TalkBack says of each. */
         @Composable fun Pending(
-            words: List<String>, landed: Int, chat: String, sentAtMs: Long, before: Long?, isPending: (Int) -> Boolean, label: (Int) -> String,
+            words: List<String>, landed: Int, chat: String, sentAtMs: Long, before: ChatMessage?, isPending: (Int) -> Boolean, label: (Int) -> String,
         ) {
-            val rows = pendingRows(
-                words.drop(landed), chat, Instant.ofEpochMilli(sentAtMs), before?.let(Instant::ofEpochMilli), model.messages.lastOrNull(), clock.zone,
-            )
+            val rows = pendingRows(words.drop(landed), chat, sentAtMs, before ?: model.messages.lastOrNull(), clock.zone)
             // No line is told while newer messages are still to read.
             if (before != null || !model.hasLater) rows.firstOrNull()?.let { lineOver(it, LocalDate.now(clock.zone), clock) }?.let { ChatLine(it) }
             rows.forEachIndexed { offset, row ->
@@ -151,12 +148,12 @@ internal fun ChatPageSends(
                 label = { outgoingBubbleDescription(words[it], it, one.phase, one.card.draft.channel, appName) },
             )
             when (val phase = one.phase) {
-                ChatSends.Phase.Held, ChatSends.Phase.Going -> if (one === lastGoing) MessageCaption("Sending…")
+                ChatSends.Phase.Held, ChatSends.Phase.Going -> if (one === lastStanding) MessageCaption("Sending…")
                 ChatSends.Phase.Sent -> {
                     androidx.compose.runtime.LaunchedEffect(one.id) {
                         app.store.uiFailures.clear("chat_send")
                     }
-                    if (one === lastGoing) MessageCaption("Sent")
+                    if (one === lastStanding) MessageCaption("Sent")
                 }
                 is ChatSends.Phase.Ended -> {
                     val channelNetworks = app.chats.networksForReach(activeTarget, one.card.draft.channel).orEmpty()
@@ -197,7 +194,7 @@ internal fun ChatPageSends(
                         sent.words, sends.landed(sent.activeRef), sent.draft.draft?.channel.orEmpty(), sent.sentAtMs, before, delivery::isDrafted,
                         label = { "${if (delivery.isDrafted(it)) "Sending" else delivery.spoken(it)}: ${sent.words[it]}" },
                     )
-                    before = sent.sentAtMs
+                    before = pendingMessage(sent.draft.draft?.channel.orEmpty(), sent.sentAtMs)
                     if (slot === lastSent) MessageCaption(if (delivery == DraftDelivery.Sent) "Sent" else "Sending…")
                 } else if (slot.draft == null && slot.writing != null) {
                     WritingDraftBubble(slot.writing.step, onStopAsk)

@@ -35,14 +35,14 @@ fun messageRows(messages: List<ChatMessage>, firstUnread: Set<String>, zone: Zon
     return rows.mapIndexed { index, row -> row.copy(closesRun = rows.getOrNull(index + 1)?.opensRun != false) }
 }
 
-/**
- * What he sends to `chat` at `at`, placed as its messages will be, so nothing moves as they take its place. `before`: when what he sent just
- * before it went; null: it follows `last`, the chat's newest message.
- */
-fun pendingRows(words: List<String>, chat: String, at: Instant, before: Instant?, last: ChatMessage?, zone: ZoneId): List<MessageRow> {
-    fun mine(id: String, at: Instant, text: String) = ChatMessage(id, chat, at, fromMe = true, text = text)
-    val previous = before?.let { mine("before", it, "") } ?: last
-    return messageRows(listOfNotNull(previous) + words.mapIndexed { i, it -> mine("pending-$i", at, it) }, emptySet(), zone).takeLast(words.size)
+/** What he sends, as the message it will be. */
+fun pendingMessage(chat: String, sentAtMs: Long, text: String = "", id: String = "pending") =
+    ChatMessage(id, chat, Instant.ofEpochMilli(sentAtMs), fromMe = true, text = text)
+
+/** What he sends to `chat`, placed after `before` as its messages will be, so nothing moves as they take its place. */
+fun pendingRows(words: List<String>, chat: String, sentAtMs: Long, before: ChatMessage?, zone: ZoneId): List<MessageRow> {
+    val sent = words.mapIndexed { i, text -> pendingMessage(chat, sentAtMs, text, "pending-$i") }
+    return messageRows(listOfNotNull(before) + sent, emptySet(), zone).takeLast(words.size)
 }
 
 private val RUN_ENDS_AFTER = Duration.ofMinutes(2)
