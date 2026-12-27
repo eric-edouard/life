@@ -188,11 +188,12 @@ test("the views holding the thread layer only its fixed frame", () => {
       .map((line) => `${file}: ${line.trim()}`)
   );
   // The compact tabs (drawn once, in each tab's kept room), the toasts (the owner's exception, 17 Dec 2026),
-  // and the ask field (on each pushed page, then on the thread).
+  // the standard iPhone's work pill slot outside the native bottom blur (#6138), and the ask field (on each pushed page, then on the thread).
   // ConnectionToast wraps the tabs to post its toast and draws none of its own.
   expect(layered).toEqual([
     "Root/RootView.swift: .overlay(alignment: .bottom) { CompactTabs() }",
     "Root/RootView.swift: .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine) }",
+    "Root/RootView.swift: .safeAreaInset(edge: .bottom, spacing: Metrics.Spacing.zero) {",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page) }",
   ]);
