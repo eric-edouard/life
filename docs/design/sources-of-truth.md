@@ -13,4 +13,5 @@ Start with the [current brief](../../.claude/skills/life-ui-ux-design/SKILL.md).
 
 App v4 is a [picked scenario](2026-11-23-chat-first/2026-11-25-app-v4.html), superseded within scopes of later picks.
 Its [component audit](2026-11-23-chat-first/2026-11-26-original-components.md) and [design-system audit](2026-11-23-chat-first/2026-11-25-app-v4-design-system.md) are history.
+Host updates follow the [26 Dec 2026 Variant B pick](2026-12-26-host-update-ux/README.md) (one unified Updates page on iPhone and Android, in-chat 1-tap Update row, app-wide updating capsule, and existing notification wording kept verbatim), superseding the 23 Dec iPhone Updates sheet.
 Open proposals are not approved; a picked scene not yet in code is a gap, not a new design decision.

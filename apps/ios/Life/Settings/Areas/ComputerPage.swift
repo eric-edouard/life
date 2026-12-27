@@ -38,6 +38,7 @@ struct ComputerPage: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.isTopLayer) private var isTopLayer
     @Environment(LifeStore.self) private var life
+    @Environment(HostUpdates.self) private var hostUpdates
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(LifeThread.self) private var thread
     @Environment(OutsideThreadDoor.self) private var door
@@ -49,13 +50,15 @@ struct ComputerPage: View {
         switch key {
         case "backup": .computerBackup
         case SettingsMap.unlockFromPhone: .computerUnlock
-        case "updateChecks", "agentService.autoUpdateProviders": .computerUpdates
         default: nil
         }
     }
 
     var body: some View {
-        PicturePage(title: SettingsArea.computer.title, subtitle: isLost ? "Not connected" : state.words) {
+        PicturePage(
+            title: SettingsArea.computer.title,
+            subtitle: isLost ? (hostUpdates.isUpdatingComputer ? "Updating" : "Not connected") : state.words
+        ) {
             // Asleep by his own tap, nothing is wrong.
             if !isAsleep { OwnAlertCard(thing: .computer, except: .leftTyped) }
         } picture: {
@@ -322,7 +325,7 @@ struct ComputerRows: View {
         SettingsRowButton(
             title: "Updates", detail: hostUpdates.trailingSettingsSummary,
             isFlagged: hostUpdates.needsRecoveryAttention, id: AID.settingsRow("updateChecks"),
-            zooming: { door.open(.computerUpdates, zoom: .from($0)) }
+            zooming: { door.openSettings(.updates, zoom: .from($0)) }
         )
         if let remembers = view?.setting(SettingsMap.remembersScreen) {
             RememberedScreenRow(setting: remembers, screen: RememberedScreen(view, windows: screenWindows))

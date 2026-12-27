@@ -67,12 +67,13 @@ public struct HostUpdate: Decodable, Sendable, Equatable {
         capabilities?.contains(capability) == true
     }
 
-    public enum Action: String, Encodable, Sendable { case update, later, skip, retry, check }
+    public enum Action: String, Encodable, Sendable { case update, later, skip, retry, check, cancel }
 
     public struct Decision: Encodable, Sendable {
         let action: Action
         let offerId: String?
         let recoveryOfferId: String?
+        let attemptId: String?
 
         public init?(status: HostUpdate, action: Action) {
             switch action {
@@ -81,16 +82,19 @@ public struct HostUpdate: Decodable, Sendable, Equatable {
                 self.action = action
                 self.offerId = offer
                 self.recoveryOfferId = nil
+                self.attemptId = nil
             case .skip:
                 guard status.supports("skip") else { return nil }
                 if let offer = status.offer {
                     self.action = .skip
                     self.offerId = offer
                     self.recoveryOfferId = nil
+                    self.attemptId = nil
                 } else if let recovery = status.recoveryOffer {
                     self.action = .skip
                     self.offerId = nil
                     self.recoveryOfferId = recovery
+                    self.attemptId = nil
                 } else {
                     return nil
                 }
@@ -99,11 +103,21 @@ public struct HostUpdate: Decodable, Sendable, Equatable {
                 self.action = .retry
                 self.offerId = nil
                 self.recoveryOfferId = recovery
+                self.attemptId = nil
             case .check:
                 guard status.supports("check") else { return nil }
                 self.action = .check
                 self.offerId = nil
                 self.recoveryOfferId = nil
+                self.attemptId = nil
+            case .cancel:
+                guard status.supports("cancel"), [.waiting, .downloading].contains(status.phase),
+                    let attemptId = HostUpdate.validUUID(status.attemptId)
+                else { return nil }
+                self.action = .cancel
+                self.offerId = nil
+                self.recoveryOfferId = nil
+                self.attemptId = attemptId
             }
         }
     }

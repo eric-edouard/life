@@ -226,6 +226,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             guard let self, let paired = self.life.pairedLife else { return }
             self.life.hostMove.markMoving(for: paired.target)
         }
+        capture.notifier.isUpdatingComputer = { [weak self] in
+            self?.life.hostUpdates.isUpdatingComputer == true
+        }
+        life.hostUpdates.onOfferCleared = { [weak self] in
+            self?.capture.notifier.withdrawHostUpdateNotifications()
+        }
         capture.notifier.ringShown = { [weak self] id, rungAt in
             await self?.life.showOwnRing(of: id, rungAt: rungAt) == true
         }

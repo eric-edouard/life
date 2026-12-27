@@ -116,7 +116,7 @@ class ForegroundNotificationRouter(private val dedupeWindow: Duration = Duration
             Route.HostUpdate -> {
                 val dedupeKey = "hostUpdate:${event.title}"
                 if (!markIfNew(dedupeKey, now)) return Decision.DUPLICATE
-                val toast = if (context.isHostUpdatesVisible) null else makeToast(event, "hostUpdate", ToastKind.HostUpdate)
+                val toast = if (context.isHostUpdatesVisible || context.isOnMainThread) null else makeToast(event, "hostUpdate", ToastKind.HostUpdate)
                 Decision(shouldPlaySystemSound = false, toast = toast)
             }
             Route.HostMove -> {

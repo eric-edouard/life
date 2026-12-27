@@ -165,7 +165,7 @@ class HostUpdatesTest {
         updates.hear(status("rolledBack"))
         assertTrue(updates.hasFailed)
         assertNull(updates.status!!.offer)
-        assertEquals("Life is back on the previous version", updates.says().headline)
+        assertEquals("Open Life on your computer", updates.says().headline)
     }
 
     private val again = "bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee"
@@ -274,7 +274,7 @@ class HostUpdatesTest {
         reply = { HostUpdateReply.Stale }
         updates.choose(Action.Update, offer)
         assertFalse(updates.isUnderWay || updates.canAccept)
-        assertEquals("This update is no longer available. Checking again…", updates.says().detail)
+        assertEquals("This update is no longer available. Checking again…", updates.notice)
 
         // The pairing ends while the computer answers.
         read = { updates.forget(); HostUpdateReply.Status(offer) }
@@ -308,12 +308,12 @@ class HostUpdatesTest {
         offered = "0.19.0"
         updates.hear(status("available"))
         assertEquals(Next.ComputerFirst, updates.next)
-        assertEquals("Step 1 of 2" to "First, update your PC", updates.turnOfTwo to updates.says().headline)
+        assertEquals("Step 1 of 2" to "Life 2.0.0 is ready", updates.turnOfTwo to updates.says().headline)
         updates.hear(status("available"), VersionFit.PhoneTooOld)
         assertEquals(Next.PhoneFirst, updates.next)
-        assertEquals("Update this phone to reconnect Life", updates.says().headline)
+        assertEquals("Update this phone first", updates.says().headline)
         updates.hear(status("updated", "2.0.0"))
-        assertEquals("Step 2 of 2" to "Your PC is updated", updates.turnOfTwo to updates.says().headline)
+        assertEquals("Step 2 of 2" to "Your computer is done", updates.turnOfTwo to updates.says().headline)
 
         offered = null
         updates.hear(HostUpdateReply.Inactive(VersionFit.PhoneTooOld))
@@ -329,7 +329,7 @@ class HostUpdatesTest {
         assertFalse(updates.hasRow)
         updates.hear(status("available"))
         assertTrue(updates.hasRow)
-        assertEquals("On your PC", updates.rowDetail(updates.says().headline))
+        assertEquals("On your computer", updates.rowDetail(updates.says().headline))
         offered = "0.19.0"
         assertFalse("the computer goes first", updates.isPhonesTurn)
         assertEquals("Step 1 of 2", updates.rowDetail(updates.says().headline))
@@ -354,7 +354,7 @@ class HostUpdatesTest {
             updates.hear(status(phase), fit)
             assertTrue("$phase $fit", updates.isPhonesTurn)
             assertTrue("the failure keeps its row", updates.hasRow && updates.hasFailed)
-            assertEquals("On your PC", updates.rowDetail("The update stopped"))
+            assertEquals("On your computer", updates.rowDetail("The update stopped"))
         }
     }
 
@@ -423,12 +423,12 @@ class HostUpdatesTest {
         )!!
         updates.hear(failed)
         assertTrue(listOf(Action.Retry, Action.Skip, Action.Check).all { updates.allows(it, failed) })
-        assertEquals(UpdateWords("Life is back on the previous version", "Your data is safe. Your computer runs Life 0.14.0. You can try again."), updates.says())
+        assertEquals(UpdateWords("The update didn’t work", "Life put version 0.14.0 back. Your data is safe."), updates.says())
         updates.choose(Action.Retry, failed)
         for ((seconds, silence, headline) in listOf(
-            Triple(0, Silence.Restarting, "Restarting Life…"), Triple(5, Silence.Restarting, "Restarting Life…"),
-            Triple(40, Silence.Reconnecting, "Waiting for Life to reconnect…"), Triple(120, Silence.Long, "This is taking longer than usual"),
-            Triple(700, Silence.Endless, "Your computer isn’t answering"),
+            Triple(0, Silence.Restarting, "Updating your computer"), Triple(5, Silence.Restarting, "Updating your computer"),
+            Triple(40, Silence.Reconnecting, "Updating your computer"), Triple(120, Silence.Long, "Updating your computer"),
+            Triple(200, Silence.Long, "Still updating"), Triple(700, Silence.Endless, "Your computer hasn’t come back"),
         )) {
             clock = seconds * 1_000L
             updates.hear(null)
@@ -494,7 +494,7 @@ class HostUpdatesTest {
     @Test fun aBarNeedsItsOwnStepAndAKnownTotal() {
         fun measure(phase: String, progress: String) = status(phase, more = """"progress":{$progress}""").measure
         assertEquals(0.25f to "25% downloaded", measure("downloading", """"completed":1,"total":4,"unit":"bytes""""))
-        assertEquals(0.4f to "2 of 5 data updates done", measure("checking", """"completed":2,"total":5,"unit":"steps""""))
+        assertNull("step counters stay hidden", measure("checking", """"completed":2,"total":5,"unit":"steps""""))
         assertEquals(1f, measure("downloading", """"completed":9,"total":4,"unit":"bytes"""")!!.first)
         assertNull(measure("downloading", """"completed":5,"unit":"bytes""""))
         assertNull("the download is over", measure("installing", """"completed":4,"total":4,"unit":"bytes""""))
@@ -502,11 +502,11 @@ class HostUpdatesTest {
 
     @Test fun aFailureSaysWhyAndWhetherHisDataIsSafe() = runBlocking {
         updates.hear(status("failed", more = """"reason":"diskSpace","requiredBytes":2100000000"""))
-        assertEquals(UpdateWords("Not enough space on your PC", "Your PC needs 3 GB more space. Free up some space, then try again.", isProblem = true), updates.says())
+        assertEquals(UpdateWords("Your computer needs 3 GB more space", "Free some there, then open Life on your computer.", isProblem = true), updates.says())
         updates.hear(status("failed", more = """"reason":"permission""""))
         assertEquals("Open Life from the Windows system tray and approve the update.", updates.says().detail)
         updates.hear(status("manual"))
-        assertEquals(UpdateWords("The update stopped", "Open Life on your PC to check what happened and continue.", isProblem = true), updates.says())
+        assertEquals(UpdateWords("Open Life on your computer", "The update stopped partway. Life needs you there to finish it.", isProblem = true), updates.says())
     }
 
     @Test fun everyShippedAndLaterShapeIsRead() {
@@ -547,5 +547,92 @@ class HostUpdatesTest {
         assertEquals(HostUpdateReply.Stale, ask("{}", 409))
         assertNull("sent once, whatever comes back", ask("{}", 500))
         assertEquals(listOf<String?>("{}", "{}", "{}"), asked)
+    }
+
+    @Test fun updatingComputerCancelAndOfferCleared() = runBlocking {
+        var cleared = 0
+        val updates = HostUpdates(
+            prefs, { pairing }, { offered }, { clock }, pause = {}, onOfferCleared = { cleared++ },
+        ) { _, answer ->
+            (if (answer == null) read() else { sent += answer; reply() }) ?: throw LifeError.Unreachable
+        }
+        val attemptId = "11111111-2222-4333-8444-555555555555"
+        val waiting = HostUpdate.of(
+            """{"platform":"windows","phase":"waiting","current":"1.1.0","target":"1.2.0","attemptId":"$attemptId",
+            "reason":"nightly","stageAt":1700000000000,"startedAt":1699999900000,"capabilities":["check","cancel"]}""",
+        )!!
+        clock = 1_700_000_000_000L
+        updates.hear(waiting)
+        assertTrue(updates.isUpdatingComputer)
+        assertTrue(updates.canCancel)
+        assertTrue(cleared >= 1)
+
+        sent.clear()
+        updates.choose(Action.Cancel, waiting)
+        assertEquals(listOf("""{"action":"cancel","attemptId":"$attemptId"}"""), sent)
+
+        // Silence thresholds: 3 min -> isSilentThreeMinutes, 10 min -> clears isUpdatingComputer & sets isSilentTenMinutes.
+        updates.hear(null)
+        assertTrue(updates.isUpdatingComputer)
+        assertFalse(updates.isSilentThreeMinutes)
+        assertFalse(updates.isSilentTenMinutes)
+
+        clock += 200_000L
+        updates.hear(null)
+        assertTrue(updates.isUpdatingComputer)
+        assertTrue(updates.isSilentThreeMinutes)
+        assertFalse(updates.isSilentTenMinutes)
+
+        clock += 405_000L
+        updates.hear(null)
+        assertFalse(updates.isUpdatingComputer)
+        assertFalse(updates.isSilentThreeMinutes)
+        assertTrue(updates.isSilentTenMinutes)
+    }
+
+    @Test fun threadRowStateHandlesReadyRunningSettledHistoricalSkippedAndSuperseded() = runBlocking {
+        // Before first answer: fallback ready without action button.
+        assertEquals(HostUpdates.ThreadRowState.Ready(canStart = false), updates.threadRowState("1.2.0"))
+
+        val offer12 = HostUpdate.of(
+            """{"platform":"mac","phase":"available","current":"1.1.0","target":"1.2.0","offerId":"$offerId"}""",
+        )!!
+        updates.hear(offer12)
+        assertEquals(HostUpdates.ThreadRowState.Ready(canStart = true), updates.threadRowState("1.2.0"))
+        assertEquals(HostUpdates.ThreadRowState.Hidden, updates.threadRowState("1.0.0"))
+
+        // Deferred / Later hides the row.
+        val deferred12 = HostUpdate.of(
+            """{"platform":"mac","phase":"available","current":"1.1.0","target":"1.2.0","offerId":"$offerId","deferred":true}""",
+        )!!
+        updates.hear(deferred12)
+        assertEquals(HostUpdates.ThreadRowState.Hidden, updates.threadRowState("1.2.0"))
+
+        // Running for 1.2.0 shows running only for 1.2.0, hidden for historical 1.1.5.
+        val downloading12 = HostUpdate.of(
+            """{"platform":"mac","phase":"downloading","current":"1.1.0","target":"1.2.0"}""",
+        )!!
+        updates.hear(downloading12)
+        assertEquals(HostUpdates.ThreadRowState.Running, updates.threadRowState("1.2.0"))
+        assertEquals(HostUpdates.ThreadRowState.Hidden, updates.threadRowState("1.1.5"))
+
+        // Updated to 1.3.0: settles 1.3.0 only; historical 1.2.0 is hidden (never falsely settled).
+        val updated13 = HostUpdate.of("""{"platform":"mac","phase":"updated","current":"1.3.0"}""")!!
+        updates.hear(updated13)
+        assertEquals(HostUpdates.ThreadRowState.Settled, updates.threadRowState("1.3.0"))
+        assertEquals(HostUpdates.ThreadRowState.Hidden, updates.threadRowState("1.2.0"))
+
+        // Skipped (host back to current 1.1.0 without offer): 1.2.0 is hidden.
+        val current11 = HostUpdate.of("""{"platform":"mac","phase":"current","current":"1.1.0"}""")!!
+        updates.hear(current11)
+        assertEquals(HostUpdates.ThreadRowState.Hidden, updates.threadRowState("1.2.0"))
+
+        // Superseded by 1.3.0 offer: 1.2.0 is hidden, 1.3.0 is ready.
+        val offer13 = HostUpdate.of(
+            """{"platform":"mac","phase":"available","current":"1.1.0","target":"1.3.0","offerId":"$offerId"}""",
+        )!!
+        updates.hear(offer13)
+        assertEquals(HostUpdates.ThreadRowState.Hidden, updates.threadRowState("1.2.0"))
+        assertEquals(HostUpdates.ThreadRowState.Ready(canStart = true), updates.threadRowState("1.3.0"))
     }
 }

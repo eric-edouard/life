@@ -223,6 +223,15 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         public let at: Date?
     }
 
+    /// Structured metadata for a computer update announcement row (`host_update:<target>`).
+    public struct HostUpdateNotice: Codable, Sendable, Equatable {
+        public let target: String
+
+        public init(target: String) {
+            self.target = target
+        }
+    }
+
     /// Structured metadata for an answer Life gave a peer's Life directly (`peer-tools.ts`).
     public struct PeerDirect: Codable, Sendable, Equatable {
         public let peerId: String
@@ -483,6 +492,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public var reminders: [Reminder]?
     /// Structured metadata for a direct peer answer (`peer_direct`).
     public var peerDirect: PeerDirect?
+    /// Structured metadata for a computer update announcement (`host_update:<target>`).
+    public var hostUpdate: HostUpdateNotice?
 }
 
 /// Main session snapshot carried on the first page of `read_life_conversation` (`main-session-status.ts`).

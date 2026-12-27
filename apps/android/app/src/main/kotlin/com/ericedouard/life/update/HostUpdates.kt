@@ -29,6 +29,8 @@ class HostUpdates(
     private val pause: suspend (Long) -> Unit = { delay(it) },
     /** Notified whenever the paired computer responds with its `Life-Host-Moving` header (non-null while parked, null when active). */
     private val onHostMovingStatus: (String, String?) -> Unit = { _, _ -> },
+    /** Notified when an offered update starts, finishes, or is dismissed so local `hostUpdate.available` notifications can be cancelled. */
+    private val onOfferCleared: () -> Unit = {},
     /** One exchange with the computer of that pairing: a read, or his answer. */
     private val exchange: suspend (String, String?) -> HostUpdateReply,
 ) {
@@ -51,6 +53,13 @@ class HostUpdates(
     /** An update he started ended well, and he has not opened its page since. */
     var isNews by mutableStateOf(false)
         private set
+
+    /** Version just finished updating to, held briefly for the "Life is updated" capsule. */
+    var completedCapsuleVersion by mutableStateOf<String?>(null)
+        private set
+
+    /** Clears the one-shot "Life is updated" capsule flag once shown. */
+    fun consumeCompletedCapsule() { completedCapsuleVersion = null }
 
     /** He sees how it ended. */
     fun seen() { isNews = false }
@@ -99,13 +108,53 @@ class HostUpdates(
     fun forget() {
         turn++
         status = null; fit = null; attempt = null; sending = null; isRefused = false; isLooking = false; isUnconfirmed = false; notice = null
-        silentFor = null; silentSince = null; putOff = null; readFrom = null; isNews = false
+        silentFor = null; silentSince = null; putOff = null; readFrom = null; isNews = false; completedCapsuleVersion = null
     }
 
     val version: String? get() = status?.current ?: attempt?.current
-    val device: String get() = if (status?.platform == HostUpdate.Platform.Windows) "PC" else "computer"
+    val device: String get() = "computer"
 
     val isUnderWay: Boolean get() = attempt != null || sending?.starts == true || status?.isUnderWay == true
+
+    /** Shared app-wide signal: true while a computer update is actively running and has not crossed the 10-minute silence timeout. */
+    val isUpdatingComputer: Boolean get() = isUnderWay && (silentFor == null || silentFor!! < GIVEN_UP_MILLIS)
+
+    /** When the running update began (or when contact dropped), for the "since HH:MM" capsule. */
+    val updatingSinceMillis: Long? get() = silentSince ?: status?.startedAt?.takeIf { it > 0L } ?: attempt?.began
+
+    /** When the current waiting stage began (`stageAt`), for the 5-minute `Not now` cancel pill. */
+    val waitingSinceMillis: Long? get() = status?.takeIf { it.phase == Phase.Waiting }?.stageAt?.takeIf { it > 0L }
+
+    /** True when the host supports canceling the active wait/download (`Not now`). */
+    val canCancel: Boolean get() = sending == null && status?.answer(Action.Cancel) != null
+
+    /** Silent for at least 3 minutes (180s) but under 10 minutes (600s) during an active update. */
+    val isSilentThreeMinutes: Boolean get() = isUnderWay && silentFor?.let { it in 180_000L until GIVEN_UP_MILLIS } == true
+
+    /** Silent for 10+ minutes (600s) during an active update. */
+    val isSilentTenMinutes: Boolean get() = isUnderWay && silentFor?.let { it >= GIVEN_UP_MILLIS } == true
+
+    /** Render state for an in-chat `host_update:<target>` row, kept identical to iPhone's `HostUpdates.ThreadRowState`. */
+    sealed interface ThreadRowState {
+        data object Hidden : ThreadRowState
+        data object Settled : ThreadRowState
+        data object Running : ThreadRowState
+        data class Ready(val canStart: Boolean) : ThreadRowState
+    }
+
+    fun threadRowState(target: String): ThreadRowState {
+        if (status?.current == target) return ThreadRowState.Settled
+        if (isUnderWay && (expectedVersion == target || status?.target == target)) return ThreadRowState.Running
+        if (hasAnswered) {
+            val current = status
+            val isOffer = current?.target == target && !isPuttingOff && !current.isDeferred &&
+                (current.phase == Phase.Available || current.phase == Phase.Desktop)
+            return if (isOffer) ThreadRowState.Ready(canStart = canAccept) else ThreadRowState.Hidden
+        }
+        return ThreadRowState.Ready(canStart = canAccept && status?.target == target)
+    }
+
+    val expectedVersion: String? get() = attempt?.version
     val hasFailed: Boolean get() = !isUnderWay && !isPuttingOff && status?.hasFailed == true
 
     val phoneNeedsUpdate: Boolean get() = fit == VersionFit.PhoneTooOld || phoneOffer() != null
@@ -249,6 +298,7 @@ class HostUpdates(
         answered()
         val before = status
         status = fresh
+        if (fresh.phase == Phase.Updated || fresh.isDeferred || fresh.isUnderWay) onOfferCleared()
         if (fresh.lastCheckedAt != null && fresh.lastCheckedAt != before?.lastCheckedAt || fresh.offer != before?.offer) isUnconfirmed = false
         putOff?.let { (offer, until) ->
             if (fresh.isDeferred || fresh.answerable != offer || until - now() !in 1..PUT_OFF_MILLIS) putOff = null
@@ -266,6 +316,7 @@ class HostUpdates(
         // A receipt lost for good must not hide a later offer: he may answer that one.
         if (hasEnded || !fresh.isUnderWay && asked.isLost) {
             isNews = hasEnded && fresh.phase == Phase.Updated
+            if (isNews) completedCapsuleVersion = fresh.current
             return keep(null)
         }
         if (isIt && fresh.attemptId != null && fresh.attemptId != asked.attemptId) keep(asked.copy(attemptId = fresh.attemptId))
@@ -280,8 +331,10 @@ class HostUpdates(
     private val HostUpdate.answerable get() = offer ?: recoveryOffer
 
     /** Whether he may answer `shown`, on screen now, so. */
-    fun allows(action: Action, shown: HostUpdate): Boolean =
-        !isUnderWay && sending == null && silentFor == null && shown.answer(action) != null && !isPuttingOff
+    fun allows(action: Action, shown: HostUpdate): Boolean = when (action) {
+        Action.Cancel -> sending == null && shown.answer(action) != null
+        else -> !isUnderWay && sending == null && silentFor == null && shown.answer(action) != null && !isPuttingOff
+    }
 
     /** His answer to the update he sees: sent once. Until the computer says what came of it, nothing is claimed. */
     suspend fun choose(action: Action, shown: HostUpdate) {
@@ -296,7 +349,15 @@ class HostUpdates(
         sending = null
         turn++
         when (reply) {
-            HostUpdateReply.Received -> if (!action.starts) shown.answerable?.let { putOff = it to now() + PUT_OFF_MILLIS }
+            HostUpdateReply.Received -> {
+                if (action == Action.Cancel) {
+                    keep(null)
+                    notice = "Stopping the update…"
+                } else {
+                    onOfferCleared()
+                    if (!action.starts) shown.answerable?.let { putOff = it to now() + PUT_OFF_MILLIS }
+                }
+            }
             // Nothing left this phone, so nothing started: he may tap again.
             is HostUpdateReply.NotSent -> {
                 keep(null)

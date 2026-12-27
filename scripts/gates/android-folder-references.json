@@ -237,7 +237,8 @@
     "settings",
     "thread",
     "toasts",
-    "ui"
+    "ui",
+    "update"
   ],
   "signin": ["answers", "connector", "settings", "shell", "toasts", "ui"],
   "thread": [
@@ -258,6 +259,7 @@
     "shell",
     "toasts",
     "ui",
+    "update",
     "voice"
   ],
   "toasts": ["ui"],

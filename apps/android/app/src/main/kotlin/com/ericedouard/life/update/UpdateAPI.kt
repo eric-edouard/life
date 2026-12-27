@@ -31,6 +31,8 @@ data class HostUpdate(
     @SerialName("deferred") val isDeferred: Boolean = false,
     val attemptId: String? = null,
     val stage: String? = null,
+    val startedAt: Long? = null,
+    val stageAt: Long? = null,
     val progress: Progress? = null,
     val reason: String? = null,
     val requiredBytes: Long? = null,
@@ -70,7 +72,8 @@ data class HostUpdate(
         val fraction: Float? get() = total?.takeIf { it > 0 }?.let { (completed.toFloat() / it).coerceIn(0f, 1f) }
     }
 
-    enum class Action(val word: String) { Update("update"), Later("later"), Skip("skip"), Retry("retry"), Check("check");
+    enum class Action(val word: String) {
+        Update("update"), Later("later"), Skip("skip"), Retry("retry"), Check("check"), Cancel("cancel");
 
         /** Starts an update, rather than putting one off. */
         val starts get() = this == Update || this == Retry
@@ -97,6 +100,10 @@ data class HostUpdate(
             }
             Action.Retry -> if (supports(action)) "recoveryOfferId" to (recoveryOffer ?: return null) else return null
             Action.Check -> return if (supports(action)) buildJsonObject { put("action", action.word) }.toString() else null
+            Action.Cancel -> {
+                val id = attemptId?.takeIf { supports(action) && phase in setOf(Phase.Waiting, Phase.Downloading) && ID.matches(it) } ?: return null
+                "attemptId" to id
+            }
         }
         return buildJsonObject { put("action", action.word); put(name, id) }.toString()
     }

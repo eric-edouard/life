@@ -7,12 +7,12 @@ import StoreKit
 import SwiftUI
 import UIKit
 
-/// Single phone-first update stage (`SettingsPath.updates`).
-/// Reuses existing navigation stack (zero modals/banners), remains reachable even when MCP reads fail,
-/// and guides single-device, two-device, live progress, restart/disconnect, and truthful recovery states.
+/// Single unified phone-first Updates page (`SettingsPath.updates`, Variant B pick of 26 Dec 2026).
+/// Holds the live status, 3-step progress, clean release notes, computer/phone visuals, and update switches in one place.
 struct UpdatesPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(HostUpdates.self) private var updates
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expandedNotes = false
@@ -34,14 +34,11 @@ struct UpdatesPage: View {
         }
     }
 
-    private var device: String { updates.deviceLabel }
     private var isPhoneOffline: Bool { !life.hasPath }
     private var installedBuild: String? {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
     }
 
-    /// Distribution channel verified exclusively from StoreKit 2 `AppTransaction.shared` `.verified`.
-    /// Unverified transactions and unknown channels never guess a store or redirect to an unverified URL.
     private var phoneStoreTitle: String? {
         distributionChannel == .testFlight ? "Open TestFlight" : nil
     }
@@ -61,6 +58,16 @@ struct UpdatesPage: View {
         }
     }
 
+    private var isWaitingOverFiveMinutes: Bool {
+        guard updates.status?.phase == .waiting, let since = updates.waitingSince else { return false }
+        return Date().timeIntervalSince(since) >= 300
+    }
+
+    private var isWaitingNeedsPerson: Bool {
+        guard updates.status?.phase == .waiting else { return false }
+        return updates.status?.reason == "ownerStep" || updates.status?.reason == "recoveryKey"
+    }
+
     var body: some View {
         SettingsScroll(spacing: Metrics.Spacing.xl) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -74,7 +81,9 @@ struct UpdatesPage: View {
                     HStack(spacing: Metrics.Spacing.s) {
                         if showCompleteCheckmark {
                             Glyph(.tick, size: 22).foregroundStyle(Palette.ok)
-                        } else if (updates.isInProgress && updates.currentStep == nil) || updates.checkingNow {
+                        } else if (!updates.hasLoaded && !isPhoneOffline) || updates.checkingNow
+                            || (updates.isInProgress && updates.currentStep == nil && !updates.isSilentTenMinutes())
+                        {
                             Spinner(size: .small)
                         }
                         Text(headline)
@@ -87,14 +96,25 @@ struct UpdatesPage: View {
                     }
                     Text(supportingCopy)
                         .font(.threadBody)
-                        .foregroundStyle(updates.needsRecoveryAttention && !isDataSafe ? Palette.flag : Palette.muted)
+                        .foregroundStyle(
+                            (updates.needsRecoveryAttention && !isDataSafe) || isWaitingNeedsPerson
+                                ? Palette.flag : Palette.muted
+                        )
                         .fixedSize(horizontal: false, vertical: true)
+
+                    if let notice = updates.notice, !notice.isEmpty, notice != supportingCopy {
+                        Text(notice)
+                            .font(.line)
+                            .foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
 
                 progressSection
+                tenMinuteChecksSection
                 computerStepsSection
                 releaseNotesSection
-                versionMetadataSection
+                devicesAndSwitchesSection
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -117,14 +137,6 @@ struct UpdatesPage: View {
         }
     }
 
-    private func isProgressRelevant(_ progress: HostUpdate.Progress) -> Bool {
-        guard let phase = updates.status?.phase else { return true }
-        switch progress.unit {
-        case .bytes: return phase == .downloading
-        case .steps: return phase == .checking
-        }
-    }
-
     private var stepEyebrow: String? {
         if updates.isTwoDeviceStepTwo { return "Step 2 of 2" }
         switch updates.coordination {
@@ -136,62 +148,59 @@ struct UpdatesPage: View {
     }
 
     private var showCompleteCheckmark: Bool {
-        if updates.isInProgress || updates.checkingNow || updates.needsRecoveryAttention { return false }
+        if !updates.hasLoaded || updates.isInProgress || updates.checkingNow || updates.needsRecoveryAttention {
+            return false
+        }
         if updates.status?.phase == .updated && !updates.needsPhoneUpdate { return true }
         return updates.isConfirmedUpToDate
     }
 
-    private var headline: String {
-        if updates.checkingNow { return "Checking for updates…" }
-        if updates.sending { return "Starting the update…" }
+    /// Three calm steps: Download, Install and restart, Check your data.
+    private var threeStepIndex: Int? {
+        guard let step = updates.currentStep else { return nil }
+        switch step {
+        case .download: return 0
+        case .install: return 1
+        case .data, .check: return 2
+        }
+    }
 
-        let disconnect = updates.disconnectStage(isPhoneOffline: isPhoneOffline)
+    private var headline: String {
+        if updates.checkingNow || (!updates.hasLoaded && !isPhoneOffline) { return "Checking for updates" }
+        if updates.sending { return "Updating your computer" }
+
+        if isPhoneOffline && updates.isInProgress { return "Your iPhone is offline" }
         if updates.isInProgress {
-            switch disconnect {
-            case .phoneOffline:
-                return "Your iPhone is offline"
-            case .expectedRestart:
-                return "Restarting Life…"
-            case .waiting:
-                return "Waiting for Life to reconnect…"
-            case .takingLonger:
-                return "This is taking longer than usual"
-            case .prolongedSilence:
-                return "Your \(device) isn’t answering"
-            case .connected:
-                break
-            }
-            // Prioritize concrete phase for downloading/waiting/installing; consult stage only inside checking or fallback.
-            switch updates.status?.phase {
-            case .downloading: return "Downloading Life…"
-            case .waiting:
-                if updates.isWaitingForClickOnMac { return "Finish on your computer" }
-                return updates.status?.stage == "preparing" ? "Preparing the update…" : "Waiting to restart…"
-            case .installing: return "Installing Life…"
-            case .checking:
-                switch updates.lastKnownStage {
-                case "preparing": return "Preparing the update…"
-                case "backingUp": return "Backing up your data…"
-                case "restarting": return "Restarting Life…"
-                case "migrating": return "Updating your data…"
-                case "verifying": return "Checking the update…"
-                default: return "Checking the update…"
-                }
-            default:
-                return "Updating Life…"
-            }
+            if updates.isSilentTenMinutes() { return "Your computer hasn’t come back" }
+            if updates.isSilentThreeMinutes() { return "Still updating" }
+            if updates.isWaitingForClickOnMac { return "One click left on your computer" }
+            if isWaitingNeedsPerson { return "Your computer needs you" }
+            if isWaitingOverFiveMinutes { return "Still waiting for Life" }
+            return "Updating your computer"
         }
 
         if updates.needsRecoveryAttention, let status = updates.status {
+            if !hasSafeDataProof(status) && status.reason != "disk_space" && status.reason != "diskSpace"
+                && status.reason != "download" && status.reason != "permission"
+            {
+                return "Open Life on your computer"
+            }
             switch status.phase {
             case .rolledBack:
-                return "Life is back on the previous version"
+                return "The update didn’t work"
             case .failed:
-                if status.reason == "diskSpace" { return "Not enough space on your \(device)" }
+                if status.reason == "disk_space" || status.reason == "diskSpace" {
+                    if let bytes = status.requiredBytes {
+                        let gb = max(1, Int(ceil(Double(bytes) / 1_000_000_000.0)))
+                        return "Your computer needs \(gb) GB more space"
+                    }
+                    return "Not enough space on your computer"
+                }
                 if status.reason == "download" { return "The download stopped" }
-                return "The update couldn’t finish"
-            case .manual:
+                if status.reason == "permission" { return "Open Life on your computer" }
                 return "The update stopped"
+            case .manual:
+                return "Open Life on your computer"
             default:
                 break
             }
@@ -202,104 +211,121 @@ struct UpdatesPage: View {
         }
 
         if updates.status?.phase == .updated {
-            if updates.needsPhoneUpdate { return "Your \(device) is updated" }
-            if updates.phone?.advice == .updateComputer { return "Update your \(device) to reconnect Life" }
+            if updates.needsPhoneUpdate { return "Your computer is done" }
+            if updates.phone?.advice == .updateComputer { return "Update your computer to reconnect Life" }
             return "Life is updated"
         }
 
         switch updates.coordination {
         case .phoneFirst:
-            return "Update this iPhone to reconnect Life"
+            return "Update this iPhone first"
         case .phoneOnly:
             return updates.phone?.advice == .updatePhone
                 ? "Update this iPhone to reconnect Life"
                 : "Update Life on this iPhone"
         case .computerFirst:
-            return updates.phone?.advice == .updateComputer
-                ? "Update your \(device) to reconnect Life"
-                : "First, update your \(device)"
+            if let target = updates.status?.target { return "Life \(target) is ready" }
+            return "Update your computer first"
         case .computerOnly:
             if updates.phone?.advice == .updateComputer {
-                return "Update your \(device) to reconnect Life"
+                return "Update your computer to reconnect Life"
+            }
+            if updates.isAcceptedOnComputerOnly, let target = updates.status?.target {
+                return "Life \(target) is ready at your computer"
             }
             if let target = updates.status?.target { return "Life \(target) is ready" }
-            return "Update Life on your \(device)?"
+            return "Update Life on your computer"
         case .checking:
-            return "Checking which update you need…"
+            return "Checking for updates"
         case .upToDate:
             if updates.manualCheckState == .unconfirmed { return "Couldn’t check for updates" }
-            return updates.isConfirmedUpToDate ? "Life is up to date" : "Updates on your \(device)"
+            return updates.isConfirmedUpToDate ? "Life is up to date" : "Checking for updates"
         }
+    }
+
+    private func hasSafeDataProof(_ status: HostUpdate) -> Bool {
+        ["restored", "untouched", "verified"].contains(status.dataState)
     }
 
     /// Good news about his data is never drawn as an alarm; the headline already says what went wrong.
     private var isDataSafe: Bool {
-        guard let status = updates.status, status.reason == nil else { return false }
-        return ["restored", "untouched", "verified", "backupVerified"].contains(status.dataState)
+        guard let status = updates.status else { return false }
+        return hasSafeDataProof(status) || status.dataState == "backupVerified"
     }
 
     private var supportingCopy: String {
-        if updates.checkingNow { return "Checking this iPhone and your \(device)." }
-        if updates.sending { return "Waiting for your \(device) to confirm." }
+        if updates.checkingNow || (!updates.hasLoaded && !isPhoneOffline) { return "This takes a few seconds." }
+        if updates.sending { return "Waiting for your computer to confirm." }
 
-        let disconnect = updates.disconnectStage(isPhoneOffline: isPhoneOffline)
         if updates.isInProgress {
-            switch disconnect {
-            case .phoneOffline:
-                return "Life will check again when your iPhone is back online."
-            case .expectedRestart:
-                return "Your iPhone will lose contact with your \(device) for a moment."
-            case .waiting(let seconds):
-                return "Your \(device) is restarting (\(seconds)s)."
-            case .takingLonger:
-                return "The update may still be running on your \(device)."
-            case .prolongedSilence:
-                return "The update may still be running. Check that your \(device) is on and online."
-            case .connected:
-                break
+            if isPhoneOffline {
+                return "Life checks again once your iPhone is back online."
+            }
+            if updates.isSilentTenMinutes() {
+                return "The update may still be running."
+            }
+            if updates.isSilentThreeMinutes() {
+                return "This is taking longer than usual. Leave your computer on."
+            }
+            let disconnect = updates.disconnectStage(isPhoneOffline: isPhoneOffline)
+            if disconnect != .connected {
+                return "Life is restarting there. This phone reconnects by itself."
             }
             switch updates.status?.phase {
-            case .downloading: return "You can leave this screen. Life will keep updating on your \(device)."
+            case .downloading:
+                return "You can leave this page. Life keeps going."
             case .waiting:
                 if updates.isWaitingForClickOnMac {
-                    return "Life is downloaded. Choose Install and Relaunch to continue."
+                    return "Choose Install and Relaunch there."
                 }
-                return "Life is finishing its current work before restarting."
-            case .installing: return "Your \(device) will reconnect when Life restarts."
+                if updates.status?.stage == "preparing" {
+                    return "Getting ready."
+                }
+                return waitingCopy(for: updates.status?.reason, since: updates.waitingSince)
+            case .installing:
+                return "Life is restarting there. This phone reconnects by itself."
             case .checking:
                 switch updates.lastKnownStage {
-                case "preparing": return "Checking that your \(device) has everything it needs."
-                case "backingUp": return "Your data is copied first, in case the update fails."
-                case "restarting": return "Your iPhone will lose contact with your \(device) for a moment."
-                case "migrating": return "Your data is backed up. This step can take longer."
-                case "verifying": return "Life has restarted and is checking that it works."
-                default: return "Life has restarted and is checking that it works."
+                case "preparing": return "Getting ready."
+                case "backingUp": return "Copying your data first, to be safe."
+                case "restarting": return "Life is restarting there. This phone reconnects by itself."
+                case "migrating": return "Updating your data. Keep your computer on."
+                default: return "Making sure everything works."
                 }
             default:
-                return "You can leave this screen. Life will keep updating on your \(device)."
+                return "You can leave this page. Life keeps going."
             }
         }
 
         if updates.needsRecoveryAttention, let status = updates.status {
-            if status.reason == "diskSpace", let bytes = status.requiredBytes {
-                let gb = max(1, Int(ceil(Double(bytes) / 1_000_000_000.0)))
-                return "Your \(device) needs \(gb) GB more space. Free up some space, then try again."
+            let untouched = status.dataState == "untouched"
+            if status.reason == "disk_space" || status.reason == "diskSpace" {
+                return untouched
+                    ? "Free some there, then try again. Nothing changed."
+                    : "Free some there, then open Life on your computer."
+            }
+            if status.reason == "download" {
+                return untouched
+                    ? "Your computer lost its connection. Nothing changed, and it still has Life \(status.current)."
+                    : "Your computer lost its connection. Open Life on your computer to check what happened."
             }
             if status.reason == "permission" {
                 return status.platform == .windows
                     ? "Open Life from the Windows system tray and approve the update."
                     : "Open Life from the menu bar on your computer and approve the update."
             }
-            switch status.dataState {
-            case "restored", "untouched", "verified":
-                let canRetryHere = status.supports("retry") && status.recoveryOffer != nil
-                return "Your data is safe. Your \(device) is running Life \(status.current). "
-                    + (canRetryHere ? "You can try again." : "You can try again on your \(device).")
-            case "backupVerified":
-                return "Your data is backed up."
-            default:
-                return "Open Life on your \(device) to check what happened and continue."
+            if status.reason == "busy_timeout" {
+                return untouched
+                    ? "Your computer stayed busy too long. Nothing changed, and it still has Life \(status.current)."
+                    : "Your computer stayed busy too long. Open Life on your computer."
             }
+            if status.phase == .rolledBack, hasSafeDataProof(status) {
+                return "Life put version \(status.current) back. Your data is safe."
+            }
+            if hasSafeDataProof(status) {
+                return "Life doesn’t know why. Nothing changed, and your computer still has Life \(status.current)."
+            }
+            return "The update stopped partway. Life needs you there to finish it."
         }
 
         if updates.phoneHandoffUnfinished(installedBuild: installedBuild) {
@@ -311,49 +337,102 @@ struct UpdatesPage: View {
                 return "Now update Life on this iPhone. \(phoneStoreInstruction)"
             }
             if updates.phone?.advice == .updateComputer {
-                return "Open Life on your \(device) to finish updating."
+                return "Open Life on your computer to finish updating."
             }
             if let version = updates.status?.current {
-                return "Your \(device) is running Life \(version)."
+                let verified = updates.status?.dataState == "verified"
+                return verified
+                    ? "Your computer has Life \(version), and your data was checked."
+                    : "Your computer has Life \(version)."
             }
             return "Life is up to date on both devices."
         }
 
         switch updates.coordination {
-        case .phoneFirst, .phoneOnly:
+        case .phoneFirst:
+            return "Then your computer. \(phoneStoreInstruction)"
+        case .phoneOnly:
             return phoneStoreInstruction
         case .computerFirst:
-            return "Life will restart on your \(device). Then you update this iPhone."
+            return "First your computer, then this iPhone."
         case .computerOnly:
             if updates.isAcceptedOnComputerOnly {
-                return "Install this one from your \(device). You can follow it here."
+                return "This one has to be installed there."
             }
-            return "Life will restart briefly. You can leave this screen."
+            return "Life stops for a few minutes while your computer updates."
         case .checking:
-            return "Checking this iPhone and your \(device)."
+            return "This takes a few seconds."
         case .upToDate:
             if updates.manualCheckState == .unconfirmed {
-                return "Life on your \(device) didn’t finish checking yet. Try again in a moment."
+                return "Life on your computer didn’t finish checking yet. Try again in a moment."
             }
             if updates.isConfirmedUpToDate {
-                return "Your iPhone and \(device) have versions that work together."
+                let version =
+                    updates.lastVersion.map { "Your computer has Life \($0)." } ?? "Your computer is up to date."
+                if let checked = lastCheckedCopy {
+                    return "\(version) \(checked)"
+                }
+                return version
             }
-            return "Check for updates in Life on your \(device)."
+            return "This takes a few seconds."
         }
     }
 
-    /// Where the update is: every step in order, and a bar only when the computer said how much there is to do.
+    private func waitingCopy(for reason: String?, since: Date?) -> String {
+        switch reason {
+        case "ownerStep":
+            return "Your computer has a step waiting for you."
+        case "recoveryKey":
+            return "Save your recovery key on your computer first."
+        default:
+            break
+        }
+        if let since, Date().timeIntervalSince(since) >= 300 {
+            let mins = max(5, Int(Date().timeIntervalSince(since) / 60))
+            let activity: String =
+                switch reason {
+                case "nightly": "updating your memory"
+                case "import": "bringing in your older messages"
+                case "voice": "finishing with a recording"
+                default: "finishing its current work"
+                }
+            return
+                "It is \(activity), and started \(mins) minutes ago. The update is downloaded and goes in right after."
+        }
+        let first: String =
+            switch reason {
+            case "nightly": "Life is updating your memory first"
+            case "import": "Life is bringing in your older messages first"
+            case "voice": "Life is finishing with a recording first"
+            default: "Life is finishing its current work first"
+            }
+        return "Downloaded. \(first), then it restarts by itself."
+    }
+
+    private var lastCheckedCopy: String? {
+        guard let ms = updates.status?.lastCheckedAt, ms > 0 else { return nil }
+        let date = Date(timeIntervalSince1970: Double(ms) / 1000.0)
+        let cal = Calendar.autoupdatingCurrent
+        let time = date.formatted(date: .omitted, time: .shortened)
+        if cal.isDateInToday(date) {
+            return "Checked today at \(time)."
+        }
+        let day = date.formatted(.dateTime.weekday(.abbreviated))
+        return "Checked \(day) at \(time)."
+    }
+
+    /// Three calm steps, plus an honest byte progress bar ONLY while downloading bytes.
     @ViewBuilder private var progressSection: some View {
-        if let current = updates.currentStep {
+        if let stepIndex = threeStepIndex, !updates.isSilentTenMinutes() {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                if let progress = updates.lastKnownProgress, isProgressRelevant(progress),
-                    let fraction = progress.fraction
+                if updates.status?.phase == .downloading, let progress = updates.lastKnownProgress,
+                    progress.unit == .bytes, let fraction = progress.fraction
                 {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                         ProgressView(value: fraction)
                             .tint(Palette.fg)
                             .animation(reduceMotion ? nil : .linear(duration: 0.4), value: fraction)
-                        Text(progressWords(progress, fraction: fraction))
+                        Text("\(Int((fraction * 100).rounded()))% downloaded")
                             .font(.line)
                             .monospacedDigit()
                             .foregroundStyle(Palette.muted)
@@ -362,25 +441,26 @@ struct UpdatesPage: View {
                 }
                 CheckLines(
                     lines: CheckLine.lines(
-                        "update", HostUpdates.Step.allCases.map(stepWords), passed: current.rawValue, failedAt: nil,
-                        isRunning: !updates.isWaitingForClickOnMac))
+                        "update", ["Download", "Install and restart", "Check your data"],
+                        passed: stepIndex, failedAt: nil,
+                        isRunning: !updates.isWaitingForClickOnMac && !isWaitingNeedsPerson))
             }
         }
     }
 
-    private func progressWords(_ progress: HostUpdate.Progress, fraction: Double) -> String {
-        switch progress.unit {
-        case .bytes: "\(Int((fraction * 100).rounded()))% downloaded"
-        case .steps: "\(progress.completed) of \(progress.total ?? progress.completed) data updates done"
-        }
-    }
-
-    private func stepWords(_ step: HostUpdates.Step) -> String {
-        switch step {
-        case .download: "Download"
-        case .install: "Install and restart"
-        case .data: "Backup and data update"
-        case .check: "Final check"
+    /// Three calm checks once silent for 10 minutes.
+    @ViewBuilder private var tenMinuteChecksSection: some View {
+        if updates.isInProgress && updates.isSilentTenMinutes() {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                ForEach(
+                    ["Is your computer on and awake?", "Is it online?", "Is Life open there?"], id: \.self
+                ) { line in
+                    Text(line)
+                        .font(.body15)
+                        .foregroundStyle(Palette.fg)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 
@@ -408,59 +488,115 @@ struct UpdatesPage: View {
     private var computerSteps: [String] {
         updates.status?.platform == .windows
             ? [
-                "Click Life in the Windows system tray.", "Choose the update and approve it.",
-                "Leave your PC on while Life restarts.",
+                "Click Life’s L by the clock.", "Choose the update.",
+                "Leave your computer on while Life restarts.",
             ]
             : [
-                "Click Life’s L in the menu bar.", "Choose Update available… or Check for Updates…",
-                "Install the update, then choose Install and Relaunch.",
+                "Click Life’s L in the menu bar.", "Choose Update available…",
+                "Choose Install and Relaunch.",
             ]
     }
 
+    /// Clean plain-language release notes (3 lines + "Show N more" + "All changes"), zero raw Markdown noise.
     @ViewBuilder private var releaseNotesSection: some View {
         if let status = updates.status, let notes = status.notes, !notes.isEmpty,
             status.target != nil, !updates.isInProgress, !updates.needsRecoveryAttention
         {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                Text("What’s new")
-                    .font(.rowTitle)
-                    .foregroundStyle(Palette.fg)
-                let summary = notes.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-                let preview = summary.count > 160 ? String(summary.prefix(160)) + "…" : summary
-                Text(verbatim: expandedNotes ? String(notes.prefix(2000)) : preview)
-                    .font(.line)
-                    .foregroundStyle(Palette.muted)
-                    .textSelection(.enabled)
-                if summary.count > 160 {
-                    ActionPill(title: expandedNotes ? "Show less" : "Show more", isFilled: false) {
-                        expandedNotes.toggle()
+            let lines = Self.cleanNoteLines(notes)
+            if !lines.isEmpty {
+                let shown = expandedNotes ? lines : Array(lines.prefix(3))
+                let extraCount = max(0, lines.count - 3)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    Text("What’s new")
+                        .font(.rowTitle)
+                        .foregroundStyle(Palette.fg)
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                        ForEach(Array(shown.enumerated()), id: \.offset) { _, line in
+                            Text(verbatim: line)
+                                .font(.line)
+                                .foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    HStack(spacing: Metrics.Spacing.m) {
+                        if extraCount > 0 {
+                            ActionPill(
+                                title: expandedNotes ? "Show less" : "Show \(extraCount) more", isFilled: false
+                            ) {
+                                expandedNotes.toggle()
+                            }
+                        }
+                        if let releasesURL = URL(string: "https://github.com/eric-edouard/life/releases") {
+                            Button {
+                                openURL(releasesURL)
+                            } label: {
+                                Text("All changes\u{2060}\u{200A}\u{2197}")
+                                    .font(.line)
+                                    .foregroundStyle(Palette.ai)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
             }
         }
     }
 
-    private var versionMetadataSection: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            // Mid-update the version is about to change; the steps say where it is.
-            if !updates.isInProgress, let version = updates.lastVersion {
-                Text("\(updates.status?.platform == .windows ? "PC" : "Computer") version \(version)")
-                    .font(.line)
-                    .foregroundStyle(Palette.muted)
+    /// Strips raw Markdown headings, list bullets, bold markers, and inline code backticks into calm plain lines.
+    static func cleanNoteLines(_ raw: String) -> [String] {
+        raw.prefix(2000)
+            .split(whereSeparator: \.isNewline)
+            .map { line -> String in
+                var s = line.trimmingCharacters(in: .whitespaces)
+                while s.hasPrefix("#") { s.removeFirst() }
+                s = s.trimmingCharacters(in: .whitespaces)
+                if s.hasPrefix("- ") || s.hasPrefix("* ") || s.hasPrefix("• ") {
+                    s = String(s.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+                }
+                s = s.replacingOccurrences(of: "**", with: "")
+                s = s.replacingOccurrences(of: "__", with: "")
+                s = s.replacingOccurrences(of: "`", with: "")
+                return s
+            }
+            .filter { !$0.isEmpty }
+    }
+
+    /// Unified device versions and update switches (moved here from the removed UpdatesSheet).
+    @ViewBuilder private var devicesAndSwitchesSection: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            if !updates.isInProgress {
+                UpdateDevicePair(
+                    computerVersion: updates.lastVersion,
+                    computerState: updates.isConfirmedUpToDate
+                        ? "Up to date" : updates.status?.target.map { "\($0) ready" },
+                    phoneVersion: installedBuild,
+                    phoneState: updates.needsPhoneUpdate
+                        ? (updates.phone?.pilotBuild.map { "\($0) ready" } ?? "Update available")
+                        : (updates.isConfirmedUpToDate ? "Up to date" : nil))
+            }
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                if let checks = settings.value?.setting("updateChecks") {
+                    SettingsLiveSwitch(setting: checks, title: "Check for Life updates")
+                }
+                if let programs = settings.value?.setting("agentService.autoUpdateProviders") {
+                    SettingsLiveSwitch(setting: programs, title: "Update agent programs")
+                }
             }
         }
-        .padding(.top, Metrics.Spacing.l)
+        .padding(.top, Metrics.Spacing.m)
     }
 
     @ViewBuilder private var actionBar: some View {
         if let paired = life.pairedLife, let exchange = life.hostExchange {
             VStack(spacing: Metrics.Spacing.s) {
                 if updates.isInProgress {
-                    let stage = updates.disconnectStage(isPhoneOffline: isPhoneOffline)
-                    if case .takingLonger = stage {
-                        ActionPill(title: "Check again", isFilled: false) { passiveRefresh() }
-                            .disabled(isPhoneOffline)
-                    } else if case .prolongedSilence = stage {
+                    if isWaitingOverFiveMinutes, updates.canCancel, let status = updates.status {
+                        ActionPill(title: "Not now", isFilled: false) {
+                            Task { await updates.choose(.cancel, status: status, for: paired, exchange: exchange) }
+                        }
+                        .disabled(isPhoneOffline)
+                    } else if updates.isSilentTenMinutes() {
                         ActionPill(title: "Check again", isFilled: false) { passiveRefresh() }
                             .disabled(isPhoneOffline)
                     }
@@ -497,9 +633,7 @@ struct UpdatesPage: View {
                         .disabled(isPhoneOffline)
                 } else if updates.canChoose, let status = updates.status {
                     let buttonTitle =
-                        updates.coordination == .computerOnly
-                        ? "Update"
-                        : (updates.status?.platform == .windows ? "Update PC" : "Update your computer")
+                        updates.coordination == .computerOnly ? "Update" : "Update computer"
                     ActionPill(title: buttonTitle) {
                         Task { await updates.choose(.update, status: status, for: paired, exchange: exchange) }
                     }
@@ -510,16 +644,20 @@ struct UpdatesPage: View {
                         }
                         .disabled(isPhoneOffline)
                     }
-                } else {
-                    ActionPill(title: "Check for updates", isFilled: false) { explicitCheck() }
-                        .disabled(updates.checkingNow || isPhoneOffline)
+                }
+                // Check for updates is always available when idle and not mid-run.
+                if !updates.isInProgress {
+                    ActionPill(
+                        title: "Check for updates",
+                        isFilled: false
+                    ) { explicitCheck() }
+                    .disabled(updates.checkingNow || isPhoneOffline)
                 }
             }
             .frame(maxWidth: .infinity)
         }
     }
 
-    /// While he looks at this page it follows the computer closely: an install accepted there starts without the phone.
     private func followWhileOpen() async {
         guard let paired = life.pairedLife, let exchange = life.hostExchange else { return }
         while !Task.isCancelled {
@@ -536,5 +674,226 @@ struct UpdatesPage: View {
     private func explicitCheck() {
         guard let paired = life.pairedLife, let exchange = life.hostExchange else { return }
         Task { await updates.checkNow(for: paired, exchange: exchange) }
+    }
+}
+
+/// Computer and phone side by side on the unified Updates page.
+private struct UpdateDevicePair: View {
+    let computerVersion: String?
+    let computerState: String?
+    let phoneVersion: String?
+    let phoneState: String?
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        let layout =
+            size.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Metrics.Spacing.l))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: Metrics.Spacing.row))
+        layout {
+            deviceCell(name: "Computer", version: computerVersion, state: computerState) {
+                LaptopPicture().frame(width: Metrics.Settings.updateLaptop)
+            }
+            deviceCell(name: "Phone", version: phoneVersion, state: phoneState) {
+                HandsetPicture().frame(height: Metrics.Settings.updateHandset)
+            }
+        }
+        .padding(.vertical, Metrics.Spacing.s)
+    }
+
+    private func deviceCell<Picture: View>(
+        name: String, version: String?, state: String?, @ViewBuilder picture: () -> Picture
+    ) -> some View {
+        VStack(spacing: Metrics.Spacing.s) {
+            picture().frame(height: Metrics.Settings.updatePicture, alignment: .bottom)
+                .accessibilityHidden(true)
+            VStack(spacing: Metrics.Spacing.xs) {
+                Text(version ?? "Unknown").font(.settingsFigure).foregroundStyle(Palette.fg)
+                    .accessibleLineLimit().minimumScaleFactor(0.5)
+                if let state {
+                    Text(state).font(.line).foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(name)
+            .accessibilityValue([version.map { "Version \($0)" }, state].compactMap(\.self).joined(separator: ". "))
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// Top-of-Settings Update card on iPhone (matching Android's UpdateRow).
+struct SettingsUpdateCard: View {
+    let updates: HostUpdates
+    let life: LifeStore
+    let openUpdates: () -> Void
+
+    private var title: String {
+        if updates.isInProgress { return "Updating your computer" }
+        if updates.needsRecoveryAttention { return "Update needs attention" }
+        if let target = updates.status?.target, updates.hasComputerUpdateAvailable {
+            return "Life \(target) is ready"
+        }
+        if updates.needsPhoneUpdate { return "Update Life on this iPhone" }
+        return "Update available"
+    }
+
+    private var detail: String {
+        if updates.isInProgress { return "Life restarts there and comes back by itself." }
+        if updates.needsRecoveryAttention { return "Open Updates to see what happened." }
+        if updates.canChoose { return "On your computer. Life restarts for a few minutes." }
+        if updates.needsPhoneUpdate { return "On this iPhone." }
+        return "On your computer."
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            Button(action: openUpdates) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Text(title)
+                        .font(.rowTitle)
+                        .foregroundStyle(updates.needsRecoveryAttention ? Palette.flag : Palette.fg)
+                    Text(detail)
+                        .font(.line)
+                        .foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+
+            if updates.canChoose, let status = updates.status, let paired = life.pairedLife,
+                let exchange = life.hostExchange
+            {
+                HStack(spacing: Metrics.Spacing.s) {
+                    ActionPill(title: "Update") {
+                        choose(.update, status: status, paired: paired, exchange: exchange)
+                    }
+                    if status.deferred != true {
+                        ActionPill(title: UICopy.later, isFilled: false) {
+                            choose(.later, status: status, paired: paired, exchange: exchange)
+                        }
+                    }
+                }
+            } else {
+                ActionPill(title: updates.needsRecoveryAttention ? "Review" : "Open", isFilled: false) {
+                    openUpdates()
+                }
+            }
+        }
+        .padding(Metrics.Spacing.l)
+        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Settings.tileRadius))
+    }
+
+    private func choose(
+        _ action: HostUpdate.Action, status: HostUpdate, paired: PairedLife, exchange: @escaping HostUpdates.Exchange
+    ) {
+        Task { await updates.choose(action, status: status, for: paired, exchange: exchange) }
+    }
+}
+
+/// Variant B in-chat update row bound to live `HostUpdates` state (26 Dec 2026 pick).
+struct HostUpdateThreadRow: View {
+    let target: String
+    @Environment(HostUpdates.self) private var updates
+    @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door
+
+    private var rowState: HostUpdates.ThreadRowState {
+        updates.threadRowState(for: target)
+    }
+
+    private var runningLine: String {
+        if updates.isSilentTenMinutes() { return "Your computer hasn’t come back" }
+        if updates.isSilentThreeMinutes() { return "Still updating…" }
+        switch updates.status?.phase {
+        case .downloading:
+            if let p = updates.status?.progress, p.unit == .bytes, let f = p.fraction {
+                return "Downloading \(Int((f * 100).rounded()))%"
+            }
+            return "Downloading…"
+        case .waiting:
+            switch updates.status?.reason {
+            case "nightly": return "Waiting, updating your memory first…"
+            case "import": return "Waiting, bringing in older messages…"
+            case "voice": return "Waiting, finishing a recording…"
+            case "ownerStep", "recoveryKey": return "Needs you on your computer"
+            default: return "Waiting to restart…"
+            }
+        case .installing: return "Restarting your computer…"
+        case .checking: return "Checking your data…"
+        default: return "Updating your computer…"
+        }
+    }
+
+    var body: some View {
+        switch rowState {
+        case .hidden:
+            EmptyView()
+        case .settled:
+            HStack(spacing: Metrics.Spacing.s) {
+                Glyph(.tick, size: 16).foregroundStyle(Palette.ok)
+                Text("Updated to Life \(target)")
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+            }
+            .padding(.vertical, Metrics.Spacing.xs)
+        case .running:
+            Button {
+                door.openSettings(.updates, zoom: .system)
+            } label: {
+                HStack(spacing: Metrics.Spacing.s) {
+                    Spinner(size: .small)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Updating to Life \(target)")
+                            .font(.rowTitle)
+                            .foregroundStyle(Palette.fg)
+                        Text(runningLine)
+                            .font(.line)
+                            .foregroundStyle(Palette.muted)
+                    }
+                    Spacer(minLength: Metrics.Spacing.s)
+                }
+                .padding(.vertical, Metrics.Spacing.xs)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        case .ready(let canStart):
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                Text("Life \(target) is ready")
+                    .font(.rowTitle)
+                    .foregroundStyle(Palette.fg)
+                Text("Life restarts for a few minutes while your computer updates.")
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: Metrics.Spacing.m) {
+                    if canStart, let status = updates.status, let paired = life.pairedLife,
+                        let exchange = life.hostExchange
+                    {
+                        ActionPill(title: "Update") {
+                            startUpdate(status: status, paired: paired, exchange: exchange)
+                        }
+                        .disabled(!life.hasPath)
+                    }
+                    Button {
+                        door.openSettings(.updates, zoom: .system)
+                    } label: {
+                        Text("See what’s new\u{2060}\u{200A}\u{2197}")
+                            .font(.line)
+                            .foregroundStyle(Palette.ai)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, Metrics.Spacing.xs)
+        }
+    }
+
+    private func startUpdate(status: HostUpdate, paired: PairedLife, exchange: @escaping HostUpdates.Exchange) {
+        Task { await updates.choose(.update, status: status, for: paired, exchange: exchange) }
     }
 }

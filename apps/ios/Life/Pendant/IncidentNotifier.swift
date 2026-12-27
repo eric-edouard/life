@@ -182,9 +182,31 @@ final class IncidentNotifier: NSObject {
         Task { await perform(effects + changeEffects) }
     }
 
+    /// True while a computer update is running and within its 10-minute quiet window: suppresses the 120s local
+    /// "Your computer isn't answering" alarm until the 10-minute window elapses.
+    var isUpdatingComputer: (() -> Bool)?
+
+    /// Withdraws delivered `hostUpdate.available` notifications locally on the phone once the update starts,
+    /// completes, or is dismissed.
+    func withdrawHostUpdateNotifications() {
+        let center = self.center
+        Task {
+            let delivered = await center.deliveredNotifications()
+            let ids = delivered.compactMap { note -> String? in
+                let info = note.request.content.userInfo
+                if (info["kind"] as? String) == "hostUpdate.available" { return note.request.identifier }
+                if case .hostUpdate = NotificationRoute(userInfo: info) { return note.request.identifier }
+                return nil
+            }
+            guard !ids.isEmpty else { return }
+            center.removeDeliveredNotifications(withIdentifiers: ids)
+        }
+    }
+
     /// A request to his paired Mac ended at `at`, with `error` or not: tells him once when it stops answering and once
     /// when it is back (`MacReach`), the second notification replacing the first, kept as told only once posted.
     func heard(_ error: (any Error)?, hasPath: Bool, at: Date) {
+        if error != nil, isUpdatingComputer?() == true { return }
         let before = macReach
         let change = macReach.heard(error, hasPath: hasPath, at: at)
         if macReach != before { saveMacReach() }

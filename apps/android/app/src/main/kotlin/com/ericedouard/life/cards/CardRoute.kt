@@ -209,7 +209,10 @@ class CardPage(
                     }
                     CardLoadPhase.OutOfReach -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         androidx.compose.runtime.LaunchedEffect(Unit) { app.store.reportUiFailure("card_action", "shown") }
-                        QuietNote("Your computer isn’t answering right now.")
+                        QuietNote(
+                            if (app.hostUpdates.isUpdatingComputer) "Your computer is updating right now."
+                            else "Your computer isn’t answering right now."
+                        )
                         Pill("Try again", primary = false) {
                             app.store.reportUiFailure("card_action", "retry")
                             app.refresh()

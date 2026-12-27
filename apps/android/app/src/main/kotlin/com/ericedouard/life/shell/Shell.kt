@@ -145,6 +145,9 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
             app.pages,
             app.toasts,
             isMoving = app.hostMove.isMoving,
+            hostUpdates = app.hostUpdates,
+            isViewingUpdates = app.pages.top.page == com.ericedouard.life.settings.SettingsPathPage(com.ericedouard.life.settings.SettingsPath.Updates),
+            openUpdates = { app.pages.open(com.ericedouard.life.settings.SettingsPathPage(com.ericedouard.life.settings.SettingsPath.Updates)) },
             openPairing = { app.openHostMoveScanner(autoScan = false) },
         )
         SettingsQuestion(app)

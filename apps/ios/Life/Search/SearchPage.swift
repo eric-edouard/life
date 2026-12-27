@@ -15,6 +15,7 @@ struct SearchPage: View {
     let presentation: SearchPresentation
 
     @Environment(LifeStore.self) private var life
+    @Environment(HostUpdates.self) private var hostUpdates
     @Environment(MessagingStore.self) private var messaging
     @Environment(LifeThread.self) private var thread
     @Environment(PartyBook.self) private var parties
@@ -401,7 +402,14 @@ struct SearchPage: View {
                 .accessibilityLabel("Searching")
                 .transition(Motion.fade)
         }
-        let notes = store.hasFailed ? ["Your computer isn’t answering. This is what your iPhone holds."] : store.notices
+        let notes =
+            store.hasFailed
+            ? [
+                hostUpdates.isUpdatingComputer
+                    ? "Your computer is updating. This is what your iPhone holds."
+                    : "Your computer isn’t answering. This is what your iPhone holds."
+            ]
+            : store.notices
         ForEach(notes, id: \.self) { SettingsAside(text: $0).transition(Motion.fade) }
     }
 

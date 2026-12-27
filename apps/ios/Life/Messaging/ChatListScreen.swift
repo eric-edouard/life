@@ -18,6 +18,7 @@ struct ChatListScreen: View {
     @Environment(OutsideThreadDoor.self) private var door
     @State private var zoomScope = UUID()
     @Environment(LifeStore.self) private var life
+    @Environment(HostUpdates.self) private var hostUpdates
     @Environment(PartyBook.self) private var parties
     /// Scrolled past its top: a filter picked down there starts its chats from their first. Held outside SwiftUI state
     /// so crossing the threshold while scrolling never invalidates the list body.
@@ -217,8 +218,12 @@ struct ChatListScreen: View {
                 .transition(Motion.fade)
         }
         if messageSearch?.hasFailed == true {
-            SettingsAside(text: "Your computer isn’t answering. Showing chats on your iPhone.")
-                .transition(Motion.fade)
+            SettingsAside(
+                text: hostUpdates.isUpdatingComputer
+                    ? "Your computer is updating. Showing chats on your iPhone."
+                    : "Your computer isn’t answering. Showing chats on your iPhone."
+            )
+            .transition(Motion.fade)
         }
     }
 

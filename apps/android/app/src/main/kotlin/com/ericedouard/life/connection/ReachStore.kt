@@ -18,11 +18,13 @@ interface ComputerNotice {
 class ReachStore(
     private val prefs: SharedPreferences, private val pairing: PairingStore, private val notice: ComputerNotice,
     private val isSyncOn: () -> Boolean,
+    private val isUpdatingComputer: () -> Boolean = { false },
     private val onReachChange: (ComputerReach.Change, Long?) -> Unit = { _, _ -> },
 ) {
     /** The service's read under `pairingId` ended with `error`, or none. True on a first silence: worth another look in
      * `ComputerReach.DOWN_AFTER_MILLIS`, not at the next turn. */
     fun heard(pairingId: String, error: Throwable?, hasNetwork: Boolean, at: Long): Boolean {
+        if (error != null && isUpdatingComputer()) return false
         var reportedChange: ComputerReach.Change? = null
         var reportedDownMs: Long? = null
         val firstSilence = synchronized(prefs) {

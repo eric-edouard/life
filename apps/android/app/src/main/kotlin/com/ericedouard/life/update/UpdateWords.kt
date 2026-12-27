@@ -4,52 +4,81 @@ import com.ericedouard.life.update.HostUpdate.Phase
 import com.ericedouard.life.update.HostUpdate.Platform
 import com.ericedouard.life.update.HostUpdate.Progress
 import com.ericedouard.life.update.HostUpdates.Next
-import com.ericedouard.life.update.HostUpdates.Silence
+import java.text.DateFormat
+import java.util.Calendar
+import java.util.Date
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** What the Updates page says first: where the update is, then what it means for him (the iPhone's `UpdatesPage`). */
+/** What the Updates page says first: where the update is, then what it means for him (mirrors iPhone's `UpdatesPage`). */
 data class UpdateWords(val headline: String, val detail: String, val isProblem: Boolean = false)
 
 /** `areChecksOn`: his switch, null when it isn't known. `offered`: this app's own later version. */
-fun HostUpdates.words(hasNetwork: Boolean, areChecksOn: Boolean?, offered: String?): UpdateWords {
+fun HostUpdates.words(
+    hasNetwork: Boolean,
+    areChecksOn: Boolean?,
+    offered: String?,
+    nowMillis: Long = System.currentTimeMillis(),
+): UpdateWords {
     val status = status
     return when {
-        isLooking -> UpdateWords("Checking for updates…", "Asking your $device.")
+        isLooking || (!hasAnswered && hasNetwork && !isUnderWay) ->
+            UpdateWords("Checking for updates", "This takes a few seconds.")
         sending != null ->
-            UpdateWords(if (sending!!.starts) "Starting the update…" else "Saving your choice…", "Waiting for your $device to confirm.")
-        !hasNetwork -> UpdateWords("Your phone is offline", "Life looks again once it’s back online.")
-        isUnderWay -> underWay()
-        silentFor != null && (status == null || silence != Silence.Restarting) ->
-            UpdateWords("Your $device isn’t answering", "Check that it’s on and online. Life keeps trying.")
+            UpdateWords("Updating your computer", "Waiting for your computer to confirm.")
+        !hasNetwork -> UpdateWords("Your phone is offline", "Life checks again once it’s back online.")
+        isUnderWay -> underWay(nowMillis)
+        silentFor != null && status == null ->
+            UpdateWords("Your computer isn’t answering", "Check that it’s on and online. Life keeps trying.")
         hasFailed && status != null -> failed(status)
-        isRefused -> UpdateWords("Updates don’t show on this phone", "To follow them here, pair it again by scanning the code on your $device.")
-        !hasAnswered -> UpdateWords("Checking which update you need…", notice ?: "Asking your $device.")
-        status?.phase == Phase.Updated && next == Next.Phone -> UpdateWords("Your $device is updated", phoneWords(offered))
+        isRefused -> UpdateWords("Updates don’t show on this phone", "To follow them here, pair it again by scanning the code on your computer.")
+        status?.phase == Phase.Updated && next == Next.Phone -> UpdateWords("Your computer is done", phoneWords(offered))
         next == Next.Phone || next == Next.PhoneFirst ->
-            UpdateWords(if (isPhoneTooOld) "Update this phone to reconnect Life" else "Update Life on this phone", phoneWords(offered))
+            UpdateWords(if (next == Next.PhoneFirst) "Update this phone first" else "Update Life on this phone", phoneWords(offered))
         next == Next.ComputerFirst -> UpdateWords(
-            "First, update your $device", if (isAcceptedThere) THERE.format(device) else "Life restarts on your $device. Then you update this phone.",
+            status?.target?.let { "Life $it is ready" } ?: "Update your computer first",
+            if (isAcceptedThere) "This one has to be installed there." else "First your computer, then this phone.",
         )
         next == Next.Computer || isAcceptedThere -> UpdateWords(
             when {
-                isComputerTooOld -> "Update your $device to reconnect Life"
-                isAcceptedThere || status?.offer != null -> "Life ${status?.target} is ready"
-                else -> "Update Life on your $device"
+                isComputerTooOld -> "Update your computer to reconnect Life"
+                isAcceptedThere && status?.target != null -> "Life ${status.target} is ready at your computer"
+                status?.target != null -> "Life ${status.target} is ready"
+                else -> "Update Life on your computer"
             },
             when {
-                isAcceptedThere -> THERE.format(device)
-                canAccept -> "Life restarts for a moment. You can leave this page."
-                else -> "Open Life on your $device to update it."
+                isAcceptedThere -> "This one has to be installed there."
+                canAccept -> "Life stops for a few minutes while your computer updates."
+                else -> "Open Life on your computer to update it."
             },
         )
         isPuttingOff -> UpdateWords("Your choice is saved", "Life keeps the version it has.")
-        isUnconfirmed -> UpdateWords("Couldn’t check for updates", "Your $device didn’t finish checking yet. Try again in a moment.")
-        status?.phase == Phase.Updated -> UpdateWords("Life is updated", "Your $device runs Life $version.")
-        areChecksOn == false -> UpdateWords("Checks for updates are off", "Turn them on below, or update Life on your $device.")
-        isUpToDate -> UpdateWords("Life is up to date", "Your $device runs Life $version.")
-        else -> UpdateWords("Updates on your $device", "Check for updates in Life on your $device.")
+        isUnconfirmed -> UpdateWords("Couldn’t check for updates", "Your computer didn’t finish checking yet. Try again in a moment.")
+        status?.phase == Phase.Updated -> UpdateWords(
+            "Life is updated",
+            if (status.dataState == "verified") "Your computer has Life $version, and your data was checked."
+            else "Your computer has Life $version.",
+        )
+        areChecksOn == false -> UpdateWords("Checks for updates are off", "Turn them on below, or update Life on your computer.")
+        isUpToDate -> {
+            val base = version?.let { "Your computer has Life $it." } ?: "Your computer is up to date."
+            val checked = lastCheckedCopy(status?.lastCheckedAt, nowMillis)
+            UpdateWords("Life is up to date", if (checked != null) "$base $checked" else base)
+        }
+        else -> UpdateWords("Checking for updates", "This takes a few seconds.")
     }
+}
+
+internal fun lastCheckedCopy(checkedAtMillis: Long?, nowMillis: Long = System.currentTimeMillis()): String? {
+    if (checkedAtMillis == null || checkedAtMillis <= 0L) return null
+    val checked = Calendar.getInstance().apply { timeInMillis = checkedAtMillis }
+    val today = Calendar.getInstance().apply { timeInMillis = nowMillis }
+    val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(checkedAtMillis))
+    val isToday = checked.get(Calendar.YEAR) == today.get(Calendar.YEAR) &&
+        checked.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR)
+    if (isToday) return "Checked today at $time."
+    val day = DateFormat.getDateInstance(DateFormat.SHORT).format(Date(checkedAtMillis))
+    return "Checked $day at $time."
 }
 
 /** The state in two or three words, for the row that opens the page; null when it isn't known. */
@@ -73,90 +102,130 @@ val HostUpdates.turnOfTwo: String?
 
 /** Under the headline of its row in Settings: whose update it is. */
 fun HostUpdates.rowDetail(headline: String): String? =
-    turnOfTwo ?: if (isPhonesTurn && !hasFailed) "On this phone" else "On your $device".takeIf { device !in headline }
+    turnOfTwo ?: if (isPhonesTurn && !hasFailed) "On this phone" else "On your computer".takeIf { "computer" !in headline.lowercase() }
 
 /** The clicks at the computer, for an update only it can accept. */
 fun clicksOn(platform: Platform): List<String> = when (platform) {
     Platform.Windows ->
-        listOf("Click Life in the Windows system tray.", "Choose the update and approve it.", "Leave your PC on while Life restarts.")
+        listOf("Click Life’s L by the clock.", "Choose the update.", "Leave your computer on while Life restarts.")
     Platform.Mac -> listOf(
-        "Click Life’s L in the menu bar.", "Choose Update available… or Check for Updates…", "Install the update, then choose Install and Relaunch.",
+        "Click Life’s L in the menu bar.", "Choose Update available…", "Choose Install and Relaunch.",
     )
 }
 
-/** The measure of the step under way, only when it is that step's and out of a known total. */
+/** Honest byte progress ONLY while downloading bytes (never raw step counters). */
 val HostUpdate.measure: Pair<Float, String>?
     get() {
         val progress = progress ?: return null
         val fraction = progress.fraction ?: return null
-        return when (progress.unit) {
-            Progress.Measure.Bytes -> if (phase == Phase.Downloading) fraction to "${(fraction * 100).roundToInt()}% downloaded" else null
-            Progress.Measure.Steps -> if (phase == Phase.Checking) fraction to "${progress.completed} of ${progress.total} data updates done" else null
+        return if (phase == Phase.Downloading && progress.unit == Progress.Measure.Bytes) {
+            fraction to "${(fraction * 100).roundToInt()}% downloaded"
+        } else {
+            null
         }
     }
 
-private const val THERE = "Install this one on your %s. You can follow it here."
-private const val LEAVE = "You can leave this page. Life keeps updating on your %s."
-private const val AWAY = "This phone loses contact with your %s for a moment."
+/** Strips raw Markdown headings, list bullets, bold markers, and backticks into calm plain lines. */
+internal fun cleanNoteLines(raw: String): List<String> =
+    raw.take(2000).lineSequence().map { line ->
+        var s = line.trim().trimStart('#').trim()
+        if (s.startsWith("- ") || s.startsWith("* ") || s.startsWith("• ")) {
+            s = s.drop(2).trim()
+        }
+        s.replace("**", "").replace("__", "").replace("`", "")
+    }.filter { it.isNotEmpty() }.toList()
 
-/** An app with a new file is told so by its panel, right below. */
 private fun HostUpdates.phoneWords(offered: String?) =
     if (offered != null) "Get Life $offered below, then open Life again."
-    else "This version of Life is too old for your $device, and your $device doesn’t know of a newer one for this phone yet."
+    else "This version of Life is too old for your computer, and your computer doesn’t know of a newer one for this phone yet."
 
-private fun HostUpdates.underWay(): UpdateWords {
+private fun HostUpdates.underWay(nowMillis: Long): UpdateWords {
     val phase = status?.phase
     val stage = status?.stage
-    // A read missed while it downloads is only that: nothing restarts yet.
-    val silence = silence.takeUnless { it == Silence.Restarting && phase == Phase.Downloading }
-    if (silence != null) return when (silence) {
-        Silence.Restarting -> UpdateWords("Restarting Life…", AWAY.format(device))
-        Silence.Reconnecting -> UpdateWords("Waiting for Life to reconnect…", "Your $device is restarting Life.")
-        Silence.Long -> UpdateWords("This is taking longer than usual", "The update may still be running on your $device.")
-        Silence.Endless -> UpdateWords("Your $device isn’t answering", "The update may still be running. Check that your $device is on and online.")
+    val reason = status?.reason
+    if (isSilentTenMinutes) {
+        return UpdateWords("Your computer hasn’t come back", "The update may still be running.", isProblem = true)
+    }
+    if (isSilentThreeMinutes) {
+        return UpdateWords("Still updating", "This is taking longer than usual. Leave your computer on.")
+    }
+    if (silentFor != null) {
+        return UpdateWords("Updating your computer", "Life is restarting there. This phone reconnects by itself.")
+    }
+    if (phase == Phase.Waiting && (reason == "ownerStep" || reason == "recoveryKey")) {
+        val line = if (reason == "ownerStep") "Your computer has a step waiting for you."
+        else "Save your recovery key on your computer first."
+        return UpdateWords("Your computer needs you", line, isProblem = true)
+    }
+    if (phase == Phase.Waiting && waitsForClick) {
+        return UpdateWords("One click left on your computer", "Choose Install and Relaunch there.")
+    }
+    if (phase == Phase.Waiting) {
+        val waitedMs = waitingSinceMillis?.let { (nowMillis - it).coerceAtLeast(0L) } ?: 0L
+        if (waitedMs >= 300_000L) {
+            val mins = (waitedMs / 60_000L).coerceAtLeast(5L)
+            val activity = when (reason) {
+                "nightly" -> "updating your memory"
+                "import" -> "bringing in your older messages"
+                "voice" -> "finishing with a recording"
+                else -> "finishing its current work"
+            }
+            return UpdateWords(
+                "Still waiting for Life",
+                "It is $activity, and started $mins minutes ago. The update is downloaded and goes in right after.",
+            )
+        }
+        if (stage == "preparing") return UpdateWords("Updating your computer", "Getting ready.")
+        val first = when (reason) {
+            "nightly" -> "Life is updating your memory first"
+            "import" -> "Life is bringing in your older messages first"
+            "voice" -> "Life is finishing with a recording first"
+            else -> "Life is finishing its current work first"
+        }
+        return UpdateWords("Updating your computer", "Downloaded. $first, then it restarts by itself.")
     }
     return when (phase) {
-        Phase.Downloading -> UpdateWords("Downloading Life…", LEAVE.format(device))
-        Phase.Waiting -> when {
-            waitsForClick -> UpdateWords("Finish on your $device", "Life is downloaded. Choose Install and Relaunch to continue.")
-            stage == "preparing" -> UpdateWords("Preparing the update…", LEAVE.format(device))
-            else -> UpdateWords("Waiting to restart…", "Life finishes its current work before it restarts.")
-        }
-        Phase.Installing -> UpdateWords("Installing Life…", "Your $device reconnects when Life restarts.")
+        Phase.Downloading -> UpdateWords("Updating your computer", "You can leave this page. Life keeps going.")
+        Phase.Installing -> UpdateWords("Updating your computer", "Life is restarting there. This phone reconnects by itself.")
         Phase.Checking -> when (stage) {
-            "preparing" -> UpdateWords("Preparing the update…", "Checking that your $device has everything it needs.")
-            "backingUp" -> UpdateWords("Backing up your data…", "Your data is copied first, in case the update fails.")
-            "restarting" -> UpdateWords("Restarting Life…", AWAY.format(device))
-            "migrating" -> UpdateWords("Updating your data…", "Your data is backed up. This step can take longer.")
-            else -> UpdateWords("Checking the update…", "Life has restarted and checks that it works.")
+            "preparing" -> UpdateWords("Updating your computer", "Getting ready.")
+            "backingUp" -> UpdateWords("Updating your computer", "Copying your data first, to be safe.")
+            "restarting" -> UpdateWords("Updating your computer", "Life is restarting there. This phone reconnects by itself.")
+            "migrating" -> UpdateWords("Updating your computer", "Updating your data. Keep your computer on.")
+            else -> UpdateWords("Updating your computer", "Making sure everything works.")
         }
-        else -> UpdateWords("Updating Life…", notice ?: LEAVE.format(device))
+        else -> UpdateWords("Updating your computer", notice ?: "You can leave this page. Life keeps going.")
     }
 }
 
+private fun hasSafeDataProof(status: HostUpdate): Boolean =
+    status.dataState in setOf("restored", "untouched", "verified")
+
 private fun HostUpdates.failed(status: HostUpdate): UpdateWords {
-    val headline = when {
-        status.phase == Phase.RolledBack -> "Life is back on the previous version"
-        status.phase == Phase.Manual -> "The update stopped"
-        status.reason == "diskSpace" -> "Not enough space on your $device"
-        status.reason == "download" -> "The download stopped"
-        else -> "The update couldn’t finish"
+    val untouched = status.dataState == "untouched"
+    val safe = hasSafeDataProof(status)
+    val isDiskSpace = status.reason == "disk_space" || status.reason == "diskSpace"
+    val space = status.requiredBytes?.takeIf { isDiskSpace }?.let { ceil(it / 1e9).toLong().coerceAtLeast(1) }
+
+    if (!safe && !isDiskSpace && status.reason != "download" && status.reason != "permission") {
+        return UpdateWords("Open Life on your computer", "The update stopped partway. Life needs you there to finish it.", isProblem = true)
     }
-    val canRetry = status.answer(HostUpdate.Action.Retry) != null
-    val space = status.requiredBytes?.takeIf { status.reason == "diskSpace" }?.let { ceil(it / 1e9).toLong().coerceAtLeast(1) }
-    // Good news about his data is no alarm: the headline already says what went wrong.
-    val isSafe = status.reason == null && status.dataState in setOf("restored", "untouched", "verified", "backupVerified")
-    return UpdateWords(
-        headline,
-        when {
-            space != null -> "Your $device needs $space GB more space. Free up some space, then try again."
-            status.reason == "permission" && status.platform == Platform.Windows -> "Open Life from the Windows system tray and approve the update."
-            status.reason == "permission" -> "Open Life from the menu bar on your computer and approve the update."
-            status.dataState in setOf("restored", "untouched", "verified") ->
-                "Your data is safe. Your $device runs Life ${status.current}. " + if (canRetry) "You can try again." else "You can try again on your $device."
-            status.dataState == "backupVerified" -> "Your data is backed up."
-            else -> "Open Life on your $device to check what happened and continue."
-        },
-        isProblem = !isSafe,
-    )
+    val headline = when {
+        status.phase == Phase.RolledBack -> "The update didn’t work"
+        status.phase == Phase.Manual || status.reason == "permission" -> "Open Life on your computer"
+        isDiskSpace -> if (space != null) "Your computer needs $space GB more space" else "Not enough space on your computer"
+        status.reason == "download" -> "The download stopped"
+        else -> "The update stopped"
+    }
+    val detail = when {
+        isDiskSpace -> if (untouched) "Free some there, then try again. Nothing changed." else "Free some there, then open Life on your computer."
+        status.reason == "download" -> if (untouched) "Your computer lost its connection. Nothing changed, and it still has Life ${status.current}." else "Your computer lost its connection. Open Life on your computer to check what happened."
+        status.reason == "permission" && status.platform == Platform.Windows -> "Open Life from the Windows system tray and approve the update."
+        status.reason == "permission" -> "Open Life from the menu bar on your computer and approve the update."
+        status.reason == "busy_timeout" -> if (untouched) "Your computer stayed busy too long. Nothing changed, and it still has Life ${status.current}." else "Your computer stayed busy too long. Open Life on your computer."
+        status.phase == Phase.RolledBack && safe -> "Life put version ${status.current} back. Your data is safe."
+        safe -> "Life doesn’t know why. Nothing changed, and your computer still has Life ${status.current}."
+        else -> "The update stopped partway. Life needs you there to finish it."
+    }
+    return UpdateWords(headline, detail, isProblem = !(safe || status.dataState == "backupVerified"))
 }

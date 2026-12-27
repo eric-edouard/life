@@ -13,6 +13,7 @@ struct NetworkSignIn: View {
     /// A sheet's own Close; nil on a page.
     var close: (() -> Void)?
     @Environment(LifeStore.self) private var life
+    @Environment(HostUpdates.self) private var hostUpdates
     @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -161,7 +162,12 @@ struct NetworkSignIn: View {
     private func lookForMessages() async {
         look = .looking
         await life.refreshNetworks()
-        look = .looked(life.isOutOfReach ? "Your computer isn’t answering right now. Try again." : nil)
+        look = .looked(
+            life.isOutOfReach
+                ? (hostUpdates.isUpdatingComputer
+                    ? "Your computer is updating right now. Try again once it’s back."
+                    : "Your computer isn’t answering right now. Try again.")
+                : nil)
     }
 }
 

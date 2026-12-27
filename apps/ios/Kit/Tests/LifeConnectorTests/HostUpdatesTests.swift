@@ -489,3 +489,131 @@ func anUpdatesStepFollowsWhatTheComputerSaid(phase: String, stage: String?, step
     #expect(updates.isPuttingOff)
     #expect(!updates.canRecover)
 }
+
+@MainActor @Test func updatingComputerStateCancelAndOfferCleared() async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "phone-1", generation: 1)
+    let updates = HostUpdates(defaults: defaults)
+    var cleared = 0
+    updates.onOfferCleared = { cleared += 1 }
+
+    // Before first load, coordination resolves to checking (never flashes up-to-date).
+    #expect(UpdateCoordination.resolve(phone: nil, hostStatus: nil, hasComputerUpdate: false) == .checking)
+    #expect(!updates.hasLoaded)
+
+    let attemptId = UUID().uuidString.lowercased()
+    let waiting = try JSONDecoder().decode(
+        HostUpdate.self,
+        from: Data(
+            """
+            {"platform":"windows","phase":"waiting","current":"1.1.0","target":"1.2.0","attemptId":"\(attemptId)","reason":"nightly","stageAt":1700000000000,"startedAt":1699999900000,"capabilities":["check","cancel"]}
+            """.utf8))
+    let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+    _ = await updates.refresh(paired, at: t0) { _, _ in .status(waiting) }
+    #expect(updates.hasLoaded)
+    #expect(updates.deviceLabel == "computer")
+    #expect(updates.isUpdatingComputer(at: t0))
+    #expect(updates.canCancel)
+    #expect(cleared >= 1)
+
+    // Cancel sends { action: "cancel", attemptId } and clears attempt.
+    var sentCancel = false
+    await updates.choose(.cancel, status: waiting, for: paired) { _, decision in
+        if decision != nil { sentCancel = true }
+        return .received
+    }
+    #expect(sentCancel)
+
+    // 10-minute silence clears isUpdatingComputer so the fallback alarm/help can appear.
+    _ = await updates.refresh(paired, at: t0) { _, _ in throw URLError(.cannotConnectToHost) }
+    #expect(updates.silentFor == 0)
+    #expect(updates.isUpdatingComputer)
+    #expect(!updates.isSilentThreeMinutes())
+    #expect(!updates.isSilentTenMinutes())
+
+    _ = await updates.refresh(paired, at: t0.addingTimeInterval(200)) { _, _ in throw URLError(.cannotConnectToHost) }
+    #expect(updates.silentFor == 200)
+    #expect(updates.isUpdatingComputer)
+    #expect(updates.isSilentThreeMinutes())
+    #expect(!updates.isSilentTenMinutes())
+
+    _ = await updates.refresh(paired, at: t0.addingTimeInterval(605)) { _, _ in throw URLError(.cannotConnectToHost) }
+    #expect(updates.silentFor == 605)
+    #expect(!updates.isUpdatingComputer)
+    #expect(!updates.isSilentThreeMinutes())
+    #expect(updates.isSilentTenMinutes())
+
+    // Reply clears silentFor.
+    _ = await updates.refresh(paired, at: t0.addingTimeInterval(610)) { _, _ in .status(waiting) }
+    #expect(updates.silentFor == nil)
+}
+
+@MainActor @Test func threadRowStateHandlesReadyRunningSettledHistoricalSkippedAndSuperseded() async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "phone-1", generation: 1)
+    let updates = HostUpdates(defaults: defaults)
+
+    // Before first load: fallback ready without action button.
+    #expect(updates.threadRowState(for: "1.2.0") == .ready(canStart: false))
+
+    func decode(_ json: String) throws -> HostUpdate {
+        try JSONDecoder().decode(HostUpdate.self, from: Data(json.utf8))
+    }
+    let offerId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+
+    // Available offer for 1.2.0.
+    let offer12 = try decode(
+        """
+        {"platform":"mac","phase":"available","current":"1.1.0","target":"1.2.0","offerId":"\(offerId)"}
+        """)
+    _ = await updates.refresh(paired) { _, _ in .status(offer12) }
+    #expect(updates.threadRowState(for: "1.2.0") == .ready(canStart: true))
+    #expect(updates.threadRowState(for: "1.0.0") == .hidden)
+
+    // Deferred / Later hides the row.
+    let deferred12 = try decode(
+        """
+        {"platform":"mac","phase":"available","current":"1.1.0","target":"1.2.0","offerId":"\(offerId)","deferred":true}
+        """)
+    _ = await updates.refresh(paired) { _, _ in .status(deferred12) }
+    #expect(updates.threadRowState(for: "1.2.0") == .hidden)
+
+    // Running for 1.2.0 shows running only for 1.2.0, hidden for historical 1.1.5.
+    let downloading12 = try decode(
+        """
+        {"platform":"mac","phase":"downloading","current":"1.1.0","target":"1.2.0"}
+        """)
+    _ = await updates.refresh(paired) { _, _ in .status(downloading12) }
+    #expect(updates.threadRowState(for: "1.2.0") == .running)
+    #expect(updates.threadRowState(for: "1.1.5") == .hidden)
+
+    // Updated to 1.3.0: settles 1.3.0 only; historical 1.2.0 is hidden (never falsely settled).
+    let updated13 = try decode(
+        """
+        {"platform":"mac","phase":"updated","current":"1.3.0"}
+        """)
+    _ = await updates.refresh(paired) { _, _ in .status(updated13) }
+    #expect(updates.threadRowState(for: "1.3.0") == .settled)
+    #expect(updates.threadRowState(for: "1.2.0") == .hidden)
+
+    // Skipped (host back to current 1.1.0 without offer): 1.2.0 is hidden.
+    let current11 = try decode(
+        """
+        {"platform":"mac","phase":"current","current":"1.1.0"}
+        """)
+    _ = await updates.refresh(paired) { _, _ in .status(current11) }
+    #expect(updates.threadRowState(for: "1.2.0") == .hidden)
+
+    // Superseded by 1.3.0 offer: 1.2.0 is hidden, 1.3.0 is ready.
+    let offer13 = try decode(
+        """
+        {"platform":"mac","phase":"available","current":"1.1.0","target":"1.3.0","offerId":"\(offerId)"}
+        """)
+    _ = await updates.refresh(paired) { _, _ in .status(offer13) }
+    #expect(updates.threadRowState(for: "1.2.0") == .hidden)
+    #expect(updates.threadRowState(for: "1.3.0") == .ready(canStart: true))
+}

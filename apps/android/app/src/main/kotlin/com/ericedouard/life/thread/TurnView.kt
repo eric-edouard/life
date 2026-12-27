@@ -381,6 +381,7 @@ private fun SettledWords(
 ) {
     val direct = remember(entry.peerDirect) { DirectAnswer.of(entry.peerDirect) }
     if (direct != null) return DirectAnswerRow(livesScene(app), direct, entry.at)
+    entry.hostUpdate?.let { return com.ericedouard.life.update.HostUpdateThreadRow(app, it.target) }
     val context = LocalContext.current
     val parts = remember(entry.answer) { AnswerPart.of(entry.answer.orEmpty()) }
     val words = remember(parts) { AnswerPart.plainText(parts) }

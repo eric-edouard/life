@@ -177,6 +177,8 @@ data class WireEntry(
     val memoryReceipt: MemoryReceipt? = null,
     /** Structured metadata for a direct peer answer (`peer_direct`). */
     val peerDirect: PeerDirect? = null,
+    /** Structured metadata for a computer update announcement (`host_update:<target>`). */
+    val hostUpdate: HostUpdateNotice? = null,
     /** Both sides' reactions on this exchange (`by`: `"owner"` or `"life"`, rows A078 & A079). */
     val reactions: List<Reaction> = emptyList(),
 ) {
@@ -189,6 +191,8 @@ data class WireEntry(
     val ownerReaction: String? get() = reactions.lastOrNull { it.by == "owner" }?.with?.takeIf { it.isNotEmpty() }
 
     @Serializable data class Reaction(val by: String, val with: String, val at: WireInstant? = null)
+
+    @Serializable data class HostUpdateNotice(val target: String)
 
     /** The last step Life took on an ask still running. */
     @Serializable data class Progress(val verb: String, val what: String, val at: WireInstant? = null)

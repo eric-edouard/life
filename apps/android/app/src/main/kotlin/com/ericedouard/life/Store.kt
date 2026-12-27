@@ -82,6 +82,7 @@ import com.ericedouard.life.push.NewsWorker
 import com.ericedouard.life.push.PrefsLiveDismissedStore
 import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.push.Push
+import com.ericedouard.life.push.PushKind
 import com.ericedouard.life.push.PushToken
 import com.ericedouard.life.push.PushTokenWorker
 import com.ericedouard.life.push.PushWake
@@ -315,8 +316,12 @@ class Store(private val context: Context) {
             ),
         )
     }
+    /** Wired by `App` once `hostUpdates` is constructed so the 120s local alarm stays quiet during a computer update. */
+    var isUpdatingComputerCheck: () -> Boolean = { false }
+
     val reach = ReachStore(
         prefs, pairing, computerNotice, pendant::isSyncOn,
+        isUpdatingComputer = { isUpdatingComputerCheck() },
         onReachChange = { change, downDurationMs ->
             val state = if (change == ComputerReach.Change.Down) "host_unreachable" else "online"
             val durationSeconds = downDurationMs?.let { it / 1000.0 }
@@ -675,6 +680,7 @@ class Store(private val context: Context) {
             { pairing.load()?.pairingId },
             phoneOffer,
             onHostMovingStatus = { pairingId, movingSince -> hostMove.applyHostHeader(movingSince, pairingId) },
+            onOfferCleared = { standIns.take { it.kind == PushKind.COMPUTER_UPDATE } },
         ) { pairingId, answer -> LifeAPI(client, pairingId).hostUpdate(answer) }
 
     /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */

@@ -81,7 +81,7 @@ public enum UpdateCoordination: Sendable, Equatable {
 
         if hasComputerUpdate { return .computerOnly }
         if hasPhoneUpdate { return .phoneOnly }
-        if phone?.isKnown == false && hostStatus == nil { return .checking }
+        if (phone == nil || phone?.isKnown == false) && hostStatus == nil { return .checking }
         return .upToDate
     }
 }

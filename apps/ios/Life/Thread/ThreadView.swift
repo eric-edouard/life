@@ -1115,6 +1115,8 @@ private struct EntryView: View {
             }
             if let direct {
                 DirectAnswerRow(answer: direct, at: entry.at)
+            } else if live == nil, let hostUpdate = entry.hostUpdate {
+                HostUpdateThreadRow(target: hostUpdate.target)
             } else if !items.isEmpty {
                 // Separate trailing interactive blocks (questions / yes-no buttons / item cards / settings) so Copy,
                 // Reply, and Share always sit directly under the prose answer, with breathing room above dynamic UI.

@@ -16,6 +16,9 @@ import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
+import com.ericedouard.life.update.HostUpdate
+import com.ericedouard.life.update.HostUpdates
+import kotlin.math.roundToInt
 
 /** What the app says over any page: Life out of reach and back, and how his ask goes while he looks elsewhere. */
 @Composable
@@ -24,27 +27,105 @@ fun News(
     pages: TabbedPages,
     toasts: Toasts,
     isMoving: Boolean = false,
+    hostUpdates: HostUpdates? = null,
+    isViewingUpdates: Boolean = false,
+    openUpdates: () -> Unit = {},
     openPairing: () -> Unit = {},
 ) {
-    ConnectionNews(thread, toasts, isMoving, openPairing)
+    ConnectionNews(thread, toasts, isMoving, hostUpdates, isViewingUpdates, openUpdates, openPairing)
     AskNews(thread, pages, toasts)
 }
 
 @Composable
-private fun ConnectionNews(thread: ThreadModel, toasts: Toasts, isMoving: Boolean, openPairing: () -> Unit) {
+private fun ConnectionNews(
+    thread: ThreadModel,
+    toasts: Toasts,
+    isMoving: Boolean,
+    hostUpdates: HostUpdates?,
+    isViewingUpdates: Boolean,
+    openUpdates: () -> Unit,
+    openPairing: () -> Unit,
+) {
     val context = LocalContext.current
     val answers = thread.answers
     val since = thread.outOfReachSince
     val isOffline = thread.isOffline
     val queued by answers.queued.collectAsStateWithLifecycle()
     val caughtUp by answers.caughtUp.collectAsStateWithLifecycle()
-    LaunchedEffect(since, isOffline, queued.size, caughtUp, isMoving) {
+    val isUpdating = hostUpdates?.isUpdatingComputer == true
+    val isSilentThree = hostUpdates?.isSilentThreeMinutes == true
+    val isSilentTen = hostUpdates?.isSilentTenMinutes == true
+    val completedVersion = hostUpdates?.completedCapsuleVersion
+    val downloadPct = hostUpdates?.status?.takeIf { it.phase == HostUpdate.Phase.Downloading }
+        ?.progress?.takeIf { it.unit == HostUpdate.Progress.Measure.Bytes }?.fraction?.let { (it * 100).roundToInt() }
+    val updatingSince = hostUpdates?.updatingSinceMillis ?: since
+    LaunchedEffect(since, isOffline, queued.size, caughtUp, isMoving, isUpdating, isSilentThree, isSilentTen, completedVersion, downloadPct, isViewingUpdates) {
         if (isMoving) {
             toasts.withdraw(CONNECTION)
             return@LaunchedEffect
         }
+        val formatAt: (Long) -> String = { ts ->
+            DateUtils.formatDateTime(context, ts, if (DateUtils.isToday(ts)) DateUtils.FORMAT_SHOW_TIME else WEEKDAY)
+        }
+        if (isOffline) {
+            val words = since?.let(formatAt)
+            toasts.tellConnection(words, isOffline = true, queued.size, caughtUp, isSending = !answers.isOutOfReach.value, openPairing = openPairing)
+            if (caughtUp != null) answers.saidCaughtUp()
+            return@LaunchedEffect
+        }
+        if (isUpdating) {
+            if (isViewingUpdates) {
+                toasts.withdraw(CONNECTION)
+                return@LaunchedEffect
+            }
+            val toast = when {
+                downloadPct != null -> Toast(
+                    "Updating your computer, $downloadPct%",
+                    action = Toast.Action("Open", openUpdates),
+                    tone = Toast.Tone.Quiet,
+                )
+                isSilentThree -> Toast(
+                    "Still updating",
+                    action = Toast.Action("Open", openUpdates),
+                    tone = Toast.Tone.Quiet,
+                )
+                else -> {
+                    val sinceWords = updatingSince?.let(formatAt)
+                    Toast(
+                        if (sinceWords != null) "Your computer is updating, since $sinceWords" else "Your computer is updating",
+                        more = "Life restarts there and comes back by itself. What you ask Life waits, then goes. Messages to other people can go once it’s back.",
+                        tone = Toast.Tone.Quiet,
+                    )
+                }
+            }
+            toasts.stand(toast, CONNECTION)
+            return@LaunchedEffect
+        }
+        if (isSilentTen) {
+            if (isViewingUpdates) {
+                toasts.withdraw(CONNECTION)
+                return@LaunchedEffect
+            }
+            toasts.stand(
+                Toast(
+                    "Your computer hasn’t come back",
+                    more = "Is your computer on and awake?\nIs it online?\nIs Life open there?",
+                    action = Toast.Action("I see a code", openPairing),
+                    tone = Toast.Tone.Problem,
+                ),
+                CONNECTION,
+            )
+            return@LaunchedEffect
+        }
+        if (since == null && completedVersion != null && !isViewingUpdates) {
+            val detail = caughtUp?.takeIf { it.sent > 0 }?.let { "${it.sent} sent" }
+            toasts.post(Toast("Life is updated", detail = detail, tone = Toast.Tone.Done), CONNECTION)
+            hostUpdates?.consumeCompletedCapsule()
+            if (caughtUp != null) answers.saidCaughtUp()
+            return@LaunchedEffect
+        }
         // The hour today, the day before that.
-        val words = since?.let { DateUtils.formatDateTime(context, it, if (DateUtils.isToday(it)) DateUtils.FORMAT_SHOW_TIME else WEEKDAY) }
+        val words = since?.let(formatAt)
         toasts.tellConnection(words, isOffline, queued.size, caughtUp, isSending = !answers.isOutOfReach.value, openPairing = openPairing)
         // Said, or of an earlier time back.
         if (caughtUp != null) answers.saidCaughtUp()
