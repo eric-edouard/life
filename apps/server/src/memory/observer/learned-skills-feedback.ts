@@ -194,7 +194,7 @@ const readOwnMessage = (card: FoldedCard): SourceEvent | undefined => {
     at === undefined ||
     channel === undefined ||
     chat === undefined ||
-    !text
+    text === undefined
   ) {
     return undefined;
   }
@@ -209,7 +209,7 @@ const readOwnMessage = (card: FoldedCard): SourceEvent | undefined => {
       (e) =>
         e.fromMe &&
         !e.isReaction &&
-        !e.deleted &&
+        e.deleted !== true &&
         keys.has(e.chat) &&
         Date.parse(e.at) === instant
     );
@@ -330,12 +330,14 @@ const cardItemsOf = (
   const sent = draftTextOf(card.draft);
   const turnedDown = earlier.flatMap((e) => {
     const draft = draftTextOf(e.draft);
-    return draft?.text && draft.text !== sent?.text ? [draft] : [];
+    return draft?.text !== undefined && draft.text !== sent?.text
+      ? [draft]
+      : [];
   });
   if (
     sentAt !== undefined &&
     Date.parse(sentAt) > cursorMs &&
-    sent?.text &&
+    sent?.text !== undefined &&
     turnedDown.length > 0
   ) {
     items.push({
