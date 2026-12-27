@@ -75,13 +75,6 @@ export function readSkillDetail(
   );
 }
 
-export function mainSkillIndex() {
-  const index = readSkillIndex();
-  return index.length
-    ? `Learned suggestions, never permission. For a relevant situation use read_instructions({skill: id}).\n${asDataOf("learned_skills", JSON.stringify(index))}\n\n`
-    : "";
-}
-
 const hasText = (value: string | undefined): value is string =>
   value !== undefined && value !== "";
 

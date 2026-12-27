@@ -1,4 +1,4 @@
-# Learn from the drafts the owner changed or replaced [REVIEWING]
+# Learn from the drafts the owner changed or replaced [IMPLEMENTING]
 
 Created: 2026-12-27
 Updated: 2026-12-27
@@ -20,23 +20,27 @@ drafts over two weeks becomes one learned skill, an unrelated message of his nev
 
 ## Decisions
 
-1. **Two more kinds of feedback** (`learned-skills-feedback.ts`), each with `originalDraft`:
-   - `card-draft-replaced`: withdrawn with `replacedBy`, for one of the three reasons that are the owner's act (a change
-     asked, a message asked of Life instead, a newer draft sent). With `ownerDraft`, the replacing card's draft now, and `why`.
-   - `card-own-words`: withdrawn with `answeredInChatAt`. With `ownWords`, the owner's messages there from that instant until
-     someone else writes, read at night through the deletion-aware chat read. Nothing new is stored: the card holds the
-     chat and the instant. Unreadable or none left: no item. The refs of those messages join the item's provenance, so
-     deleting one hides what was learned from it.
-2. **Recurrence can be seen.** The step still runs only on new feedback, and then shows the last 14 days, each item
-   marked `isNew`. Caps stay, raised to 60 cards and 60 items (a call costs under a tenth of a cent).
-3. **Prompt v2** says what the two kinds are, that the owner's words may be about something else and then teach nothing,
-   and that a fact, a decision or a date is not a preference. The owner approved this bump on 27 Dec 2026.
-4. **Provenance limits must not drop a recurring lesson.** A skill resting on several cards can pass 20 refs, and the writer
-   then drops it silently. Measure on real cards; raise the stored limit as needed, never trim.
+Reshaped after the plan review of a2b76fdf33, whose findings are folded in below.
 
-No stored record changes shape, except a higher limit in decision 4 (no such record exists on any instance yet).
-Nothing new leaves the computer: the same provider already reads these chats. No new authority: a skill stays a
-suggestion that grants nothing.
+1. **Two more kinds of feedback** (`learned-skills-feedback.ts`):
+   - `card-draft-sent-after-change`: only once the owner sent the final card. Its `earlierDrafts` (each `revises` followed back)
+     and the `sentDraft`. A version an agent replaced on its own and the owner never sent is no word of theirs.
+   - `card-own-words`: withdrawn with `answeredInChatAt`. The one message of theirs at that exact instant in that chat, read again
+     through the deletion-aware reader; none for mail, a draft with no text, or an unclear instant. Its ref joins the item's
+     provenance, so deleting it hides what was learned from it. Nothing new is stored.
+2. **Recurrence can be seen.** The step still runs only on new feedback. Beside a new draft item it shows the draft items of the
+   14 days before (`recentDrafts`), and every skill must cite something new: old evidence alone never writes one or brings one
+   back. The one exception to "a night reads only what is new", written in `.claude/rules/memory.md`.
+3. **Prompt v2** says what the kinds are, that own words may be about something else and then teach nothing, and that a
+   changed fact is no preference. The owner approved this bump on 27 Dec 2026.
+4. **A lesson keeps all its evidence**: the stored limit goes from 20 to 200 refs. One real item alone holds up to 45, so the old
+   limit silently dropped nearly every lesson. Past the new one it is counted on the run.
+5. **The cursor is the time alone.** The request sequence and epoch it also kept added nothing: the same time-bounded read
+   serves new and recent. The old state file no longer parses, so the first night starts fresh, seven days back, once.
+6. **The main session is told its learned suggestions once**, then only what changed, like its reminders and questions.
+
+No stored record changes shape beyond the higher limit (no such record exists on any instance yet). Nothing new leaves the
+computer: the same provider already reads these chats. A skill stays a suggestion that grants nothing.
 
 ## Not here
 
@@ -44,15 +48,16 @@ suggestion that grants nothing.
 
 ## Checks
 
-- Collector and writer tests: each kind, the owner's message after someone else's reply left out, a deleted message and a hidden
-  source left out, a recurring pattern across nights, no call without new feedback, a skill hidden once its message goes.
-- Live prompt cases on made-up people: the four existing ones, a repeated change becomes a skill, an unrelated message
-  does not, a corrected fact does not.
-- One read-only run on the owner's real feedback before landing, nothing written; then the first real night after release.
+- Collector and writer tests, one per rule above.
+- Live prompt cases on made-up people, on the production model: 7 of 7 (the four existing ones, a change that recurs becomes a
+  skill, an unrelated message does not, corrected facts do not).
+- One run on a throwaway copy of the owner's real feedback, deleted after: two lessons, both about two recurring chats
+  and matching what the pairs show, where the old step had learned none in three nights. Under a cent.
+- The first real night after release.
 
 ## Milestones
 
-- [ ] Plan reviewed · L01
-- [ ] Feedback, window and prompt v2 · L02
+- [x] Plan reviewed · L01
+- [x] Feedback, window and prompt v2 · L02
 - [ ] Landed with real-data proof · L03
 - [ ] First live night checked · L04

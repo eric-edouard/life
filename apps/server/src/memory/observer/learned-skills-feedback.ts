@@ -1,15 +1,18 @@
-import { DAY } from "../../core/clock";
+import { DAY, SECOND } from "../../core/clock";
 import { digest } from "../../core/hash";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { SourceName } from "../../core/source-name";
 import type { Correction } from "../../records/correction";
 import { RETIRED_MATTER_CORRECTION_KINDS } from "../../records/correction";
 import type { LearnedSkillScope } from "../../records/learned-skill";
 import type { MatterNow } from "../../records/matter-event";
 import { titleOfMatter } from "../../records/matter-event";
+import type { SourceEvent } from "../../records/source";
 import type { StoredDraft } from "../asks/draft";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
-import { deletionsOf } from "../corrections/deletions";
+import { deletionsOf, messageRefOf } from "../corrections/deletions";
 import { hiddenSourcesNow } from "../corrections/hidden-sources";
 import { instructionsNow } from "../matters/instructions";
 import type { AcceptedMatterEvent } from "../matters/matter-events";
@@ -18,13 +21,13 @@ import {
   readMatterWithEvents,
 } from "../matters/matter-index-reads";
 import {
+  readAgentCardIdsTouchedSince,
   readRequestClosureEvents,
-  readSubmittedRequestEventsSinceSeq,
 } from "../owner-requests/owner-request-store";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
-import { isOwnerComposedMessage } from "../owner-requests/submitted-request-events";
 import {
   CARD_FOLD,
+  cardActsOf,
   draftReplyOutcomeOf,
   foldSubmittedRequestEvent,
   isDroppedOf,
@@ -34,6 +37,7 @@ import {
   canonicalSkillRefOf,
   resolveSkillEvidenceBatch,
 } from "../reads/learned-skills";
+import { readySources, tables } from "../units/sources";
 
 // Read-only bounded feedback collector for nightly situational skill learning.
 // No writes, no backfill: reads only new owner feedback since the last successful cursor (or bounded nightly window).
@@ -41,8 +45,6 @@ import {
 export interface LearnedSkillsCursor {
   lastFeedbackAt?: string;
   lastInputDigest?: string;
-  lastRequestEpoch?: string;
-  lastRequestSeq?: number;
   lastRunAt?: string;
 }
 
@@ -50,7 +52,9 @@ export interface FeedbackItem {
   at: string;
   kind:
     | "card-answer"
+    | "card-draft-sent-after-change"
     | "card-hand-edit"
+    | "card-own-words"
     | "card-rating"
     | "card-revision"
     | "card-withdrawn"
@@ -79,8 +83,8 @@ export interface CollectedFeedbackBatch {
     text: string;
   }[];
   newestFeedbackAt?: string;
-  nextRequestEpoch: string;
-  nextRequestSeq: number;
+  /** Earlier draft feedback of the last two weeks, shown so a preference can be seen to recur: context, never new. */
+  recentDrafts: FeedbackItem[];
   refProvenance: Map<string, FeedbackProvenance>;
   refSources: Map<string, string[]>;
 }
@@ -94,8 +98,10 @@ interface CollectedEntry {
 const MAX_INITIAL_LOOKBACK_MS = 7 * DAY;
 /** Upper bound on feedback items sent in one nightly call. */
 const MAX_FEEDBACK_ITEMS = 40;
-/** Upper bound on cards expanded from the request store per nightly call. */
-const MAX_CARDS = 30;
+/** Upper bound on cards folded from the request store per read: local work, only their items reach the model. */
+const MAX_CARDS = 300;
+/** How far back earlier draft feedback is shown beside new draft feedback. */
+const RECENT_DRAFTS_MS = 14 * DAY;
 /** Upper bound on recently changed matters inspected per nightly call. */
 const MAX_MATTERS = 60;
 /** Upper bound on active explicit instructions shown as read-only context. */
@@ -107,8 +113,19 @@ const FEEDBACK_EVENT_KINDS = new Set([
   "draft-edited",
   "rated",
   "revision-asked",
+  "sent",
   "withdrawn",
 ]);
+
+/** The feedback that shows how he words a message, against what Life drafted. */
+const DRAFT_KINDS = new Set<FeedbackItem["kind"]>([
+  "card-draft-sent-after-change",
+  "card-hand-edit",
+  "card-own-words",
+  "card-revision",
+]);
+
+type FoldedCard = Omit<SubmittedRequestForOwner, "state">;
 
 const draftTextOf = (draft?: StoredDraft) => {
   if (!draft) {
@@ -125,9 +142,13 @@ const draftTextOf = (draft?: StoredDraft) => {
   };
 };
 
-const cardScopeOf = (
-  card: Omit<SubmittedRequestForOwner, "state">
-): LearnedSkillScope | undefined => {
+interface CardEvidence {
+  card: FoldedCard;
+  earlier: FoldedCard[];
+  own?: SourceEvent;
+}
+
+const cardScopeOf = (card: FoldedCard): LearnedSkillScope | undefined => {
   const scope: LearnedSkillScope = {};
   if (card.draft?.channel !== undefined && card.draft.channel !== "") {
     scope.channel = card.draft.channel;
@@ -141,8 +162,68 @@ const cardScopeOf = (
   return Object.keys(scope).length > 0 ? scope : undefined;
 };
 
+/** The drafts `card`'s own took the place of, oldest first: each `revises` followed back. */
+const earlierCardsOf = (
+  card: FoldedCard,
+  folded: ReadonlyMap<string, FoldedCard>
+): FoldedCard[] => {
+  const earlier: FoldedCard[] = [];
+  const seen = new Set([card.id]);
+  let previous = card.revises;
+  while (previous !== undefined && !seen.has(previous)) {
+    seen.add(previous);
+    const found = folded.get(previous);
+    if (!found) {
+      break;
+    }
+    earlier.unshift(found);
+    previous = found.revises;
+  }
+  return earlier;
+};
+
+/**
+ * The one message of his that withdrew `card` (`answeredInChatAt`), read again from its source with what he deleted
+ * left out. None for mail, a source that can't be read, or an instant holding no message of his or several.
+ */
+const readOwnMessage = (card: FoldedCard): SourceEvent | undefined => {
+  const at = card.withdrawn?.answeredInChatAt;
+  const { channel, chat, text } = card.draft ?? {};
+  // A file or a reaction alone has no wording to set beside his.
+  if (
+    at === undefined ||
+    channel === undefined ||
+    chat === undefined ||
+    !text
+  ) {
+    return undefined;
+  }
+  const instant = Date.parse(at);
+  try {
+    const source = readySources().find((s) => s.name === channel);
+    const read = tables().CHATS[channel];
+    const keys = new Set(source?.send?.keysOf?.(chat) ?? [chat]);
+    const his = (
+      read?.(new Date(instant), new Date(instant + SECOND)) ?? []
+    ).filter(
+      (e) =>
+        e.fromMe &&
+        !e.isReaction &&
+        !e.deleted &&
+        keys.has(e.chat) &&
+        Date.parse(e.at) === instant
+    );
+    // One message can be filed under two of its chat's keys.
+    const isOne = new Set(his.map((e) => e.id)).size === 1;
+    return isOne && his[0]?.text.trim() !== "" ? his[0] : undefined;
+  } catch (error) {
+    log("source.read", { ...errorOf(error), ok: false, source: channel });
+    return undefined;
+  }
+};
+
 const cardItemsOf = (
-  card: Omit<SubmittedRequestForOwner, "state">,
+  { card, earlier, own }: CardEvidence,
   cursorMs: number,
   source: string | undefined
 ): FeedbackItem[] => {
@@ -244,86 +325,129 @@ const cardItemsOf = (
       },
     });
   }
+  // 6. A draft he sent once it had been changed: what he turned down, and what went.
+  const sentAt = cardActsOf(card).find((a) => a.act === "sent")?.at;
+  const sent = draftTextOf(card.draft);
+  const turnedDown = earlier.flatMap((e) => {
+    const draft = draftTextOf(e.draft);
+    return draft?.text && draft.text !== sent?.text ? [draft] : [];
+  });
+  if (
+    sentAt !== undefined &&
+    Date.parse(sentAt) > cursorMs &&
+    sent?.text &&
+    turnedDown.length > 0
+  ) {
+    items.push({
+      ...meta,
+      at: sentAt,
+      kind: "card-draft-sent-after-change",
+      summary: {
+        earlierDrafts: turnedDown,
+        question: card.question,
+        sentDraft: sent,
+        title: card.title,
+      },
+    });
+  }
+  // 7. He wrote in the chat himself while the draft waited
+  if (own && card.withdrawn && Date.parse(card.withdrawn.at) > cursorMs) {
+    items.push({
+      ...meta,
+      at: card.withdrawn.at,
+      kind: "card-own-words",
+      summary: {
+        draftedAt: card.at,
+        originalDraft: draftTextOf(card.draft),
+        ownWords: own.text,
+        question: card.question,
+        title: card.title,
+        wroteAt: own.at,
+      },
+    });
+  }
   return items;
 };
 
-/** Collects feedback items from submitted-request events touched strictly after `cursorMs`. */
+/** The cards `ids` with every draft they took the place of. */
+const readCardsWithEarlier = (ids: readonly string[]) => {
+  const folded = new Map<string, FoldedCard>();
+  const asked = new Set<string>();
+  let missing = [...ids];
+  while (missing.length > 0) {
+    // A card's closure can bring back one folded by an earlier round: its lines are folded once.
+    const known = new Set(folded.keys());
+    for (const row of readRequestClosureEvents(missing, CARD_FOLD).rows) {
+      if (!known.has(row.id)) {
+        foldSubmittedRequestEvent(folded, row);
+      }
+    }
+    for (const id of missing) {
+      asked.add(id);
+    }
+    missing = [...folded.values()].flatMap((c) =>
+      c.revises !== undefined && !folded.has(c.revises) && !asked.has(c.revises)
+        ? [c.revises]
+        : []
+    );
+  }
+  return folded;
+};
+
+/** What he did with agents' cards strictly after `cursorMs`, each item with the evidence it rests on. */
 function collectCardFeedback(
-  cursor: LearnedSkillsCursor,
   cursorMs: number,
   deletions: Deletions,
   hiddenSources: readonly string[]
-): {
-  entries: CollectedEntry[];
-  nextEpoch: string;
-  nextSeq: number;
-} {
-  const since = readSubmittedRequestEventsSinceSeq(
-    cursor.lastRequestSeq ?? 0,
-    cursor.lastRequestEpoch ?? "",
+): CollectedEntry[] {
+  const cardIds = readAgentCardIdsTouchedSince(
+    new Date(cursorMs),
+    FEEDBACK_EVENT_KINDS,
     CARD_FOLD
-  );
-  const touched = new Map<string, string>();
-  for (const row of since.rows) {
-    if (!FEEDBACK_EVENT_KINDS.has(row.kind)) {
-      continue;
-    }
-    const atMs = Date.parse(row.at);
-    if (Number.isNaN(atMs) || atMs <= cursorMs) {
-      continue;
-    }
-    const prev = touched.get(row.id);
-    if (prev === undefined || atMs > Date.parse(prev)) {
-      touched.set(row.id, row.at);
-    }
-  }
-  const cardIds = [...touched.entries()]
-    .toSorted((a, b) => Date.parse(b[1]) - Date.parse(a[1]))
-    .slice(0, MAX_CARDS)
-    .map(([id]) => id);
+  ).slice(0, MAX_CARDS);
   if (cardIds.length === 0) {
-    return {
-      entries: [],
-      nextEpoch: since.epoch,
-      nextSeq: since.lastSeq,
-    };
+    return [];
   }
-  const { rows } = readRequestClosureEvents(cardIds, CARD_FOLD);
-  const folded = new Map<string, Omit<SubmittedRequestForOwner, "state">>();
-  for (const row of rows) {
-    foldSubmittedRequestEvent(folded, row);
-  }
-  const candidates = cardIds.flatMap((id) => {
+  const folded = readCardsWithEarlier(cardIds);
+  const candidates = cardIds.flatMap((id): CardEvidence[] => {
     const card = folded.get(id);
-    return card && !isOwnerComposedMessage(card) ? [card] : [];
+    return card
+      ? [
+          {
+            card,
+            earlier: earlierCardsOf(card, folded),
+            own: readOwnMessage(card),
+          },
+        ]
+      : [];
   });
   const resolved = resolveSkillEvidenceBatch(
-    candidates.map((card) => ({ refs: [card.id] })),
+    candidates.map(({ card, earlier, own }) => ({
+      refs: [
+        card.id,
+        ...earlier.map((e) => e.id),
+        ...(own ? [messageRefOf(own.source, own.id)] : []),
+      ],
+    })),
     deletions,
     hiddenSources,
     { cards: folded }
   );
-  const entries: CollectedEntry[] = [];
-  for (let i = 0; i < candidates.length; i += 1) {
-    const card = candidates[i];
+  return candidates.flatMap((candidate, i): CollectedEntry[] => {
     const evidence = resolved[i];
-    if (!card || !evidence || evidence.deleted || evidence.hidden) {
-      continue;
+    if (!evidence || evidence.deleted || evidence.hidden) {
+      return [];
     }
-    const source = card.draft?.channel ?? evidence.sources[0];
+    const source = candidate.card.draft?.channel ?? evidence.sources[0];
     const provenance: FeedbackProvenance = {
       refs: evidence.refs,
       sources: evidence.sources,
     };
-    for (const item of cardItemsOf(card, cursorMs, source)) {
-      entries.push({ item, provenance });
-    }
-  }
-  return {
-    entries,
-    nextEpoch: since.epoch,
-    nextSeq: since.lastSeq,
-  };
+    return cardItemsOf(candidate, cursorMs, source).map((item) => ({
+      item,
+      provenance,
+    }));
+  });
 }
 
 const matterFeedbackEventIdsOf = (
@@ -633,12 +757,7 @@ export function collectLearnedSkillFeedback(opts: {
       ? Date.parse(opts.cursor.lastFeedbackAt)
       : fallbackMs;
 
-  const cards = collectCardFeedback(
-    opts.cursor,
-    cursorMs,
-    deletions,
-    hiddenSources
-  );
+  const cards = collectCardFeedback(cursorMs, deletions, hiddenSources);
   const matters = collectMatterFeedback(cursorMs, deletions, hiddenSources);
   const corrections = collectCorrectionFeedback(
     cursorMs,
@@ -646,10 +765,24 @@ export function collectLearnedSkillFeedback(opts: {
     hiddenSources
   );
 
-  const selectedEntries = [...cards.entries, ...matters, ...corrections]
+  const selectedEntries = [...cards, ...matters, ...corrections]
     .toSorted((a, b) => Date.parse(a.item.at) - Date.parse(b.item.at))
     .slice(-MAX_FEEDBACK_ITEMS);
   const feedback = selectedEntries.map((e) => e.item);
+  // New draft feedback alone brings the earlier ones back: with nothing new, there is nothing to weigh them against.
+  const recentEntries = feedback.some((f) => DRAFT_KINDS.has(f.kind))
+    ? collectCardFeedback(
+        Math.min(cursorMs, opts.now.getTime() - RECENT_DRAFTS_MS),
+        deletions,
+        hiddenSources
+      )
+        .filter(
+          ({ item }) =>
+            DRAFT_KINDS.has(item.kind) && Date.parse(item.at) <= cursorMs
+        )
+        .toSorted((a, b) => Date.parse(a.item.at) - Date.parse(b.item.at))
+        .slice(-MAX_FEEDBACK_ITEMS)
+    : [];
 
   const activeInstructions = instructionsNow(opts.now)
     .slice(-MAX_INSTRUCTIONS)
@@ -671,7 +804,7 @@ export function collectLearnedSkillFeedback(opts: {
   ]);
   const refProvenance = new Map<string, FeedbackProvenance>();
   const refSources = new Map<string, string[]>();
-  for (const { item, provenance } of selectedEntries) {
+  for (const { item, provenance } of [...selectedEntries, ...recentEntries]) {
     const prev = refProvenance.get(item.ref);
     const refs = [
       ...new Set([item.ref, ...(prev?.refs ?? []), ...provenance.refs]),
@@ -726,8 +859,7 @@ export function collectLearnedSkillFeedback(opts: {
     inputDigest,
     instructions: activeInstructions,
     newestFeedbackAt,
-    nextRequestEpoch: cards.nextEpoch,
-    nextRequestSeq: cards.nextSeq,
+    recentDrafts: recentEntries.map((e) => e.item),
     refProvenance,
     refSources,
   };

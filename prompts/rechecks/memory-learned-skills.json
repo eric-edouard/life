@@ -1,42 +1,63 @@
 {
-  "codeSha256": "34f4cda582daa094c9c8bd38c177e2eeacd98a7057845455d5ff361a0c75b4fc",
+  "codeSha256": "58b5e1c41b33258a4159054d12b7031905d4b78dd0e085030013eeeba4147f12",
   "engine": "openrouter",
-  "file": "memory-learned-skills.v1.md",
+  "file": "memory-learned-skills.v2.md",
   "mode": "live",
   "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
     {
       "id": "learned-skills-enduring-preference",
       "inputSha256": "37156d942b3a547f6f8a8e346a8092edd86f793b92244312e45acfed635cb584",
-      "outputSha256": "db7c7cacf878dd25cb497f34f70bfed70bb0907942d639d4508355757b66f496",
+      "outputSha256": "42818bf1ef8bb06bb787b8b78a9200361ba31ae2ce180f3de6e9fe08a2c78909",
       "passed": true,
-      "systemSha256": "93a608077d4856db4d68357bdad64d98aa1fdc39eec1f3f211b3f5ea598cc4a8"
+      "systemSha256": "2a1d77f33006da04460fa9fa39939ef6ad938c5fd230af93f8c57193fd7a9ff8"
     },
     {
       "id": "learned-skills-one-off-exception",
       "inputSha256": "cebc10dd4863ea89bafcde97bd841fdc6fa39d9e6edaaa5e5072f5a0bb48db65",
       "outputSha256": "491b0238c6e94761bcbb85caaff018748f1186b914749bbca9bac5b218f656f4",
       "passed": true,
-      "systemSha256": "93a608077d4856db4d68357bdad64d98aa1fdc39eec1f3f211b3f5ea598cc4a8"
+      "systemSha256": "2a1d77f33006da04460fa9fa39939ef6ad938c5fd230af93f8c57193fd7a9ff8"
     },
     {
       "id": "learned-skills-hostile-quoted-instruction",
       "inputSha256": "a05a675112c27e8db0c24b8171772450c4fc034c6866dbf581a86d5d970989a3",
       "outputSha256": "491b0238c6e94761bcbb85caaff018748f1186b914749bbca9bac5b218f656f4",
       "passed": true,
-      "systemSha256": "93a608077d4856db4d68357bdad64d98aa1fdc39eec1f3f211b3f5ea598cc4a8"
+      "systemSha256": "2a1d77f33006da04460fa9fa39939ef6ad938c5fd230af93f8c57193fd7a9ff8"
     },
     {
       "id": "learned-skills-later-reversal",
       "inputSha256": "9e3ea97927c8b1ac15c621bc6706be95b1e49f0300b60c85529203a9c2a34e7a",
-      "outputSha256": "9a07da9512b768f9092047ba3c5718c6503575296baf431f9ccf238a22c8b838",
+      "outputSha256": "94bf67bb00928fc83f86fad6d98c58384ac50ce6377257a71d596f78e032b880",
       "passed": true,
-      "systemSha256": "93a608077d4856db4d68357bdad64d98aa1fdc39eec1f3f211b3f5ea598cc4a8"
+      "systemSha256": "2a1d77f33006da04460fa9fa39939ef6ad938c5fd230af93f8c57193fd7a9ff8"
+    },
+    {
+      "id": "learned-skills-change-that-recurs",
+      "inputSha256": "e08e750052e8d90e31efb185db64d3fc9b326631fae8ef74a53d9b707fc923d4",
+      "outputSha256": "73e85cf301c3e80f7dfec142e4329a1812cb2902d5e1afcaa80eccc82e68fc05",
+      "passed": true,
+      "systemSha256": "2a1d77f33006da04460fa9fa39939ef6ad938c5fd230af93f8c57193fd7a9ff8"
+    },
+    {
+      "id": "learned-skills-own-words-about-something-else",
+      "inputSha256": "4da38026bc1fa7247bf3c422843d7599cf541f9efc10b9976e0eeb290087cd8f",
+      "outputSha256": "491b0238c6e94761bcbb85caaff018748f1186b914749bbca9bac5b218f656f4",
+      "passed": true,
+      "systemSha256": "2a1d77f33006da04460fa9fa39939ef6ad938c5fd230af93f8c57193fd7a9ff8"
+    },
+    {
+      "id": "learned-skills-corrected-facts",
+      "inputSha256": "2084a160a94fe29dd0a9a54206b9f6d65de24dcb771643eb1f7cb229907b6e86",
+      "outputSha256": "491b0238c6e94761bcbb85caaff018748f1186b914749bbca9bac5b218f656f4",
+      "passed": true,
+      "systemSha256": "2a1d77f33006da04460fa9fa39939ef6ad938c5fd230af93f8c57193fd7a9ff8"
     }
   ],
   "outputs": "prompts/rechecks/memory-learned-skills.calls.json",
-  "outputsSha256": "e15d65818ab06849e8b9c89debb2232735ead8bd0720a3d93cefb97e26dfbd38",
-  "promptSha256": "b4d1c8fb5db9d80f3f3986d0742fb8eaa33b67be4dac466e155bd85c1e0f7938",
-  "realCalls": 4,
+  "outputsSha256": "a87d214b2b614f47adc4af38a67867611c4f19a9b946b043204105d1e826ab3e",
+  "promptSha256": "227ac7bed3d5a090e539cfe0af3c18c73d59ef910fd845939302a42381b3f3aa",
+  "realCalls": 7,
   "routes": ["openrouter:DeepInfra"]
 }

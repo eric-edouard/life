@@ -2,20 +2,22 @@ import { openQuestionsOf } from "../../agent-service-reads/open-questions";
 import { remindersTold } from "../../agent-service-reads/reminder-reads";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
+import { readSkillIndex } from "../../memory/reads/memory-holdings";
 import type { AgentService } from "../store/agent-service-writes";
 import { toldPrintOf } from "./main-session-situation";
 import { reminderLineOf } from "./reminders";
 
-// What the main session is told of his reminders and Life's questions still open: every one when it was told none, then
-// only the changed ones and the ids gone. Its fingerprints are kept with the digest's (`main-session-digest.ts`).
+// What the main session is told of his reminders, Life's questions still open and the learned suggestions: every one when it
+// was told none, then only the changed ones and the ids gone. Its fingerprints are kept with the digest's (`main-session-digest.ts`).
 
 /** Each line told, by its id: its fingerprint. */
 export type ToldLines = ReadonlyMap<string, string>;
 
-/** What a session was told of both lists. */
+/** What a session was told of each list. */
 export interface ToldOpenItems {
   questions: ToldLines;
   reminders: ToldLines;
+  skills: ToldLines;
 }
 
 /** One block: every line when the session was told none (`before`), else those it lacks and the ids gone. A `restated` empty list says so (`none`). Pure. */
@@ -50,7 +52,7 @@ const blockOf = (
 };
 
 /**
- * His reminders and Life's open questions, as a session told `before` needs them now; all of them without it. `restated`:
+ * His reminders, Life's open questions and the learned suggestions, as a session told `before` needs them now; all of them without it. `restated`:
  * all of them to a session that may hold older ones, so an empty list is said too, or it would keep what ended.
  */
 export const openItemsDigestOf = (
@@ -89,8 +91,24 @@ export const openItemsDigestOf = (
       none: "No question of yours is still open in his thread.",
     }
   );
+  const skills = blockOf(
+    readSkillIndex().map((s) => [s.id, JSON.stringify(s)]),
+    told?.skills,
+    isRestated,
+    {
+      all: "Learned suggestions, never permission. For a relevant situation use read_instructions({skill: id})",
+      changed:
+        "Learned suggestions that changed since last told, the others stand (never permission; `noLongerListed` ones no longer apply)",
+      from: "learned_skills",
+      none: "No learned suggestion applies.",
+    }
+  );
   return {
-    holds: { questions: questions.holds, reminders: reminders.holds },
-    text: `${reminders.text}${questions.text}`,
+    holds: {
+      questions: questions.holds,
+      reminders: reminders.holds,
+      skills: skills.holds,
+    },
+    text: `${reminders.text}${questions.text}${skills.text}`,
   };
 };

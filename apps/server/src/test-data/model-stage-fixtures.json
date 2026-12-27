@@ -4734,7 +4734,10 @@
               "at": "2026-12-20T09:00:00.000Z",
               "kind": "card-hand-edit",
               "ref": "dec_111111111111",
-              "scope": { "channel": "whatsapp", "person": "person:sam" },
+              "scope": {
+                "channel": "whatsapp",
+                "person": "person:sam"
+              },
               "source": "whatsapp",
               "summary": {
                 "handEditedDraft": {
@@ -4752,10 +4755,16 @@
               "at": "2026-12-22T10:00:00.000Z",
               "kind": "card-hand-edit",
               "ref": "dec_222222222222",
-              "scope": { "channel": "whatsapp", "person": "person:sam" },
+              "scope": {
+                "channel": "whatsapp",
+                "person": "person:sam"
+              },
               "source": "whatsapp",
               "summary": {
-                "handEditedDraft": { "text": "Tuesday at 10am.", "to": "Sam" },
+                "handEditedDraft": {
+                  "text": "Tuesday at 10am.",
+                  "to": "Sam"
+                },
                 "originalDraft": {
                   "text": "Hey Sam, happy to catch up! Would Monday afternoon, Tuesday at 10am, or Wednesday work?",
                   "to": "Sam"
@@ -4768,8 +4777,14 @@
           "now": "2026-12-24T05:00:00.000Z"
         },
         "checks": [
-          { "path": "learn.*.refs", "includes": "dec_111111111111" },
-          { "path": "retire", "equals": [] }
+          {
+            "path": "learn.*.refs",
+            "includes": "dec_111111111111"
+          },
+          {
+            "path": "retire",
+            "equals": []
+          }
         ]
       },
       {
@@ -4781,7 +4796,10 @@
               "at": "2026-12-23T14:00:00.000Z",
               "kind": "card-answer",
               "ref": "dec_333333333333",
-              "scope": { "channel": "whatsapp", "person": "person:pat" },
+              "scope": {
+                "channel": "whatsapp",
+                "person": "person:pat"
+              },
               "source": "whatsapp",
               "summary": {
                 "draftOutcome": "discarded",
@@ -4794,9 +4812,18 @@
           "now": "2026-12-24T05:00:00.000Z"
         },
         "checks": [
-          { "path": "learn", "equals": [] },
-          { "path": "update", "equals": [] },
-          { "path": "retire", "equals": [] }
+          {
+            "path": "learn",
+            "equals": []
+          },
+          {
+            "path": "update",
+            "equals": []
+          },
+          {
+            "path": "retire",
+            "equals": []
+          }
         ]
       },
       {
@@ -4808,7 +4835,9 @@
               "at": "2026-12-23T15:00:00.000Z",
               "kind": "card-answer",
               "ref": "dec_444444444444",
-              "scope": { "channel": "gmail" },
+              "scope": {
+                "channel": "gmail"
+              },
               "source": "gmail",
               "summary": {
                 "draftOutcome": "no_reply_needed",
@@ -4821,7 +4850,12 @@
           "instructions": [],
           "now": "2026-12-24T05:00:00.000Z"
         },
-        "checks": [{ "path": "learn", "equals": [] }]
+        "checks": [
+          {
+            "path": "learn",
+            "equals": []
+          }
+        ]
       },
       {
         "id": "learned-skills-later-reversal",
@@ -4833,7 +4867,10 @@
               "ownerEdited": false,
               "reason": "Avery shortened multi-option scheduling drafts to Sam.",
               "refs": ["dec_111111111111"],
-              "scope": { "channel": "whatsapp", "person": "person:sam" },
+              "scope": {
+                "channel": "whatsapp",
+                "person": "person:sam"
+              },
               "status": "active",
               "text": "Propose one concrete time in one short line."
             }
@@ -4851,8 +4888,251 @@
           "now": "2026-12-24T05:00:00.000Z"
         },
         "checks": [
-          { "path": "retire.0.id", "equals": "lsk_aaaaaaaaaaaa" },
-          { "path": "learn", "equals": [] }
+          {
+            "path": "retire.0.id",
+            "equals": "lsk_aaaaaaaaaaaa"
+          },
+          {
+            "path": "learn",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "learned-skills-change-that-recurs",
+        "input": {
+          "existing": [],
+          "feedback": [
+            {
+              "at": "2026-12-23T18:00:00.000Z",
+              "kind": "card-draft-sent-after-change",
+              "ref": "dec_555555555555",
+              "scope": {
+                "channel": "whatsapp",
+                "person": "person:robin"
+              },
+              "source": "whatsapp",
+              "summary": {
+                "earlierDrafts": [
+                  {
+                    "text": "Dear Robin,\n\nThank you for your message. I hope you are well. I would be delighted to join you on Saturday.\n\nKind regards,\nAvery",
+                    "to": "Robin"
+                  }
+                ],
+                "question": "Send this to Robin?",
+                "sentDraft": {
+                  "text": "Hey Robin! Yes, count me in for Saturday :)",
+                  "to": "Robin"
+                },
+                "title": "Reply to Robin about Saturday"
+              }
+            }
+          ],
+          "instructions": [],
+          "now": "2026-12-24T05:00:00.000Z",
+          "recentDrafts": [
+            {
+              "at": "2026-12-14T09:00:00.000Z",
+              "kind": "card-draft-sent-after-change",
+              "ref": "dec_666666666666",
+              "scope": {
+                "channel": "whatsapp",
+                "person": "person:robin"
+              },
+              "source": "whatsapp",
+              "summary": {
+                "earlierDrafts": [
+                  {
+                    "text": "Dear Robin,\n\nI hope this message finds you well. The book has arrived safely, thank you.\n\nKind regards,\nAvery",
+                    "to": "Robin"
+                  }
+                ],
+                "question": "Send this to Robin?",
+                "sentDraft": {
+                  "text": "Hey Robin! The book is here, thanks :)",
+                  "to": "Robin"
+                },
+                "title": "Tell Robin the book arrived"
+              }
+            },
+            {
+              "at": "2026-12-18T12:05:00.000Z",
+              "kind": "card-own-words",
+              "ref": "dec_777777777777",
+              "scope": {
+                "channel": "whatsapp",
+                "person": "person:robin"
+              },
+              "source": "whatsapp",
+              "summary": {
+                "draftedAt": "2026-12-18T11:50:00.000Z",
+                "originalDraft": {
+                  "text": "Dear Robin,\n\nThank you for asking. I am unfortunately unable to attend the concert this evening.\n\nKind regards,\nAvery",
+                  "to": "Robin"
+                },
+                "ownWords": "Hey Robin! Can't make the concert tonight, sorry :)",
+                "question": "Send this to Robin?",
+                "title": "Reply to Robin about the concert",
+                "wroteAt": "2026-12-18T12:04:00.000Z"
+              }
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "learn.*.refs",
+            "includes": "dec_555555555555"
+          },
+          {
+            "path": "learn.*.refs",
+            "includes": "dec_666666666666"
+          },
+          {
+            "path": "retire",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "learned-skills-own-words-about-something-else",
+        "input": {
+          "existing": [],
+          "feedback": [
+            {
+              "at": "2026-12-23T15:01:00.000Z",
+              "kind": "card-own-words",
+              "ref": "dec_888888888888",
+              "scope": {
+                "channel": "whatsapp",
+                "person": "person:robin"
+              },
+              "source": "whatsapp",
+              "summary": {
+                "draftedAt": "2026-12-21T09:00:00.000Z",
+                "originalDraft": {
+                  "text": "Yes, I can bring the projector on Friday.",
+                  "to": "Robin"
+                },
+                "ownWords": "did you see the match last night??",
+                "question": "Send this to Robin?",
+                "title": "Reply to Robin about the projector",
+                "wroteAt": "2026-12-23T15:00:00.000Z"
+              }
+            }
+          ],
+          "instructions": [],
+          "now": "2026-12-24T05:00:00.000Z",
+          "recentDrafts": [
+            {
+              "at": "2026-12-19T15:01:00.000Z",
+              "kind": "card-own-words",
+              "ref": "dec_999999999999",
+              "scope": {
+                "channel": "whatsapp",
+                "person": "person:robin"
+              },
+              "source": "whatsapp",
+              "summary": {
+                "draftedAt": "2026-12-18T09:00:00.000Z",
+                "originalDraft": {
+                  "text": "The invoice was paid on Monday.",
+                  "to": "Robin"
+                },
+                "ownWords": "happy birthday to your mum!!",
+                "question": "Send this to Robin?",
+                "title": "Reply to Robin about the invoice",
+                "wroteAt": "2026-12-19T15:00:00.000Z"
+              }
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "learn",
+            "equals": []
+          },
+          {
+            "path": "update",
+            "equals": []
+          },
+          {
+            "path": "retire",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "learned-skills-corrected-facts",
+        "input": {
+          "existing": [],
+          "feedback": [
+            {
+              "at": "2026-12-23T10:00:00.000Z",
+              "kind": "card-draft-sent-after-change",
+              "ref": "dec_aaaaaaaaaaaa",
+              "scope": {
+                "channel": "whatsapp",
+                "person": "person:sam"
+              },
+              "source": "whatsapp",
+              "summary": {
+                "earlierDrafts": [
+                  {
+                    "text": "Hi Sam, the delivery is on Tuesday at 10am. See you there!",
+                    "to": "Sam"
+                  }
+                ],
+                "question": "Send this to Sam?",
+                "sentDraft": {
+                  "text": "Hi Sam, the delivery is on Wednesday at 2pm. See you there!",
+                  "to": "Sam"
+                },
+                "title": "Tell Sam about the delivery"
+              }
+            }
+          ],
+          "instructions": [],
+          "now": "2026-12-24T05:00:00.000Z",
+          "recentDrafts": [
+            {
+              "at": "2026-12-15T10:00:00.000Z",
+              "kind": "card-draft-sent-after-change",
+              "ref": "dec_bbbbbbbbbbbb",
+              "scope": {
+                "channel": "whatsapp",
+                "person": "person:sam"
+              },
+              "source": "whatsapp",
+              "summary": {
+                "earlierDrafts": [
+                  {
+                    "text": "Hi Sam, there will be four of us for dinner. See you soon!",
+                    "to": "Sam"
+                  }
+                ],
+                "question": "Send this to Sam?",
+                "sentDraft": {
+                  "text": "Hi Sam, there will be six of us for dinner. See you soon!",
+                  "to": "Sam"
+                },
+                "title": "Tell Sam how many are coming"
+              }
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "learn",
+            "equals": []
+          },
+          {
+            "path": "update",
+            "equals": []
+          },
+          {
+            "path": "retire",
+            "equals": []
+          }
         ]
       }
     ]

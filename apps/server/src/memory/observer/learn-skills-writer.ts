@@ -11,6 +11,8 @@ import {
   LearnedSkillId,
   learnedSkillIdOf,
   LearnedSkillScope,
+  MAX_SKILL_REFS,
+  MAX_SKILL_SOURCES,
   mergeNonWeakeningSkillScope,
   normalizeSkillScope,
 } from "../../records/learned-skill";
@@ -32,7 +34,7 @@ import { collectLearnedSkillFeedback } from "./learned-skills-feedback";
 // Only runs on new owner feedback, respects host provider & quota, keeps private provenance, never writes
 // owner instructions or permissions, and advances its cursor only after a successful pass.
 
-export const LEARNED_SKILLS_PROMPT = "memory-learned-skills.v1";
+export const LEARNED_SKILLS_PROMPT = "memory-learned-skills.v2";
 
 const MAX_WRITES_PER_RUN = 10;
 
@@ -40,8 +42,6 @@ const CursorSchema = z
   .object({
     lastFeedbackAt: z.string().optional(),
     lastInputDigest: z.string().optional(),
-    lastRequestEpoch: z.string().optional(),
-    lastRequestSeq: z.number().int().nonnegative().optional(),
     lastRunAt: z.string().optional(),
   })
   .strict();
@@ -94,8 +94,9 @@ const normalizedKeyOf = (
     scope?.chat ?? "",
   ]);
 
-const MAX_PROVENANCE_REFS = 20;
-const MAX_PROVENANCE_SOURCES = 12;
+/** Whether a skill's evidence fits its stored record: never trimmed to fit, or a deletion could not reach it. */
+const isProvenanceStorable = (p: { refs: string[]; sources: string[] }) =>
+  p.refs.length <= MAX_SKILL_REFS && p.sources.length <= MAX_SKILL_SOURCES;
 
 const expandProvenanceOf = (
   cited: readonly string[],
@@ -175,6 +176,8 @@ export async function learnSkills(opts?: {
   let updated = 0;
   let retired = 0;
   let failed = 0;
+  /** Skills left out since their evidence is too much to store: counted on the run, so it is seen. */
+  let tooMuchEvidence = 0;
 
   try {
     const reply = await step.ask({
@@ -191,6 +194,9 @@ export async function learnSkills(opts?: {
           text: s.text,
         })),
         feedback: batch.feedback,
+        ...(batch.recentDrafts.length > 0
+          ? { recentDrafts: batch.recentDrafts }
+          : {}),
         instructions: batch.instructions,
         now: now.toISOString(),
       },
@@ -214,13 +220,19 @@ export async function learnSkills(opts?: {
 
     // Explicit instructions can retire a suggestion, but cannot seed or rewrite one.
     const feedbackRefs = new Set(batch.feedback.map((f) => f.ref));
+    const recentRefs = new Set(batch.recentDrafts.map((f) => f.ref));
+    /** The refs an entry cites that it was shown; none unless one of them is new: earlier drafts alone decide nothing again. */
+    const citedOf = (refs: readonly string[], fresh: ReadonlySet<string>) => {
+      const shown = [...new Set(refs)].filter(
+        (r) => fresh.has(r) || recentRefs.has(r)
+      );
+      return shown.some((r) => fresh.has(r)) ? shown : [];
+    };
     for (const item of parsed.learn) {
       if (events.length >= MAX_WRITES_PER_RUN) {
         break;
       }
-      const citedRefs = [...new Set(item.refs)].filter((r) =>
-        feedbackRefs.has(r)
-      );
+      const citedRefs = citedOf(item.refs, feedbackRefs);
       if (citedRefs.length === 0) {
         continue;
       }
@@ -231,11 +243,8 @@ export async function learnSkills(opts?: {
       }
       const expanded = expandProvenanceOf(citedRefs, batch, scope);
       // Never trim provenance to make a suggestion fit the stored record.
-      if (
-        expanded.refs.length === 0 ||
-        expanded.refs.length > MAX_PROVENANCE_REFS ||
-        expanded.sources.length > MAX_PROVENANCE_SOURCES
-      ) {
+      if (!isProvenanceStorable(expanded)) {
+        tooMuchEvidence += 1;
         continue;
       }
       seenKeys.add(key);
@@ -270,9 +279,7 @@ export async function learnSkills(opts?: {
       if (!mergedScope.ok) {
         continue;
       }
-      const support = [...new Set(item.refs)].filter((r) =>
-        feedbackRefs.has(r)
-      );
+      const support = citedOf(item.refs, feedbackRefs);
       if (support.length === 0) {
         continue;
       }
@@ -282,10 +289,8 @@ export async function learnSkills(opts?: {
         ...new Set([...current.sources, ...expanded.sources]),
       ];
       // Never trim provenance to make a revised suggestion fit the stored record.
-      if (
-        validRefs.length > MAX_PROVENANCE_REFS ||
-        mergedSources.length > MAX_PROVENANCE_SOURCES
-      ) {
+      if (!isProvenanceStorable({ refs: validRefs, sources: mergedSources })) {
+        tooMuchEvidence += 1;
         continue;
       }
       events.push({
@@ -312,15 +317,13 @@ export async function learnSkills(opts?: {
       if (!current || current.status !== "active" || current.ownerEdited) {
         continue;
       }
-      const citedRefs = [...new Set(item.refs)].filter((r) =>
-        batch.allowedRefs.has(r)
-      );
+      const citedRefs = citedOf(item.refs, batch.allowedRefs);
       if (citedRefs.length === 0) {
         continue;
       }
       const expanded = expandProvenanceOf(citedRefs, batch).refs;
       const validRefs =
-        expanded.length <= MAX_PROVENANCE_REFS ? expanded : citedRefs;
+        expanded.length <= MAX_SKILL_REFS ? expanded : citedRefs;
       events.push({
         at,
         id: item.id,
@@ -344,12 +347,15 @@ export async function learnSkills(opts?: {
       lastFeedbackAt:
         batch.newestFeedbackAt ?? cursor.lastFeedbackAt ?? now.toISOString(),
       lastInputDigest: batch.inputDigest,
-      lastRequestEpoch: batch.nextRequestEpoch,
-      lastRequestSeq: batch.nextRequestSeq,
       lastRunAt: now.toISOString(),
     } satisfies LearnedSkillsCursor);
 
-    step.end({ learned, retired, updated });
+    step.end({
+      learned,
+      retired,
+      updated,
+      ...(tooMuchEvidence > 0 ? { tooMuchEvidence } : {}),
+    });
     return { calls: 1, failed: 0, learned, retired, updated };
   } catch (error) {
     failed = 1;

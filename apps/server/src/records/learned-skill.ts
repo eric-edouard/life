@@ -77,6 +77,10 @@ export function mergeNonWeakeningSkillScope(
   return { ok: true, scope: normalizeSkillScope({ ...next, ...base }) };
 }
 
+/** How much evidence one skill may rest on: a lesson several cards show keeps every ref, or a deletion could not reach it. */
+export const MAX_SKILL_REFS = 200;
+export const MAX_SKILL_SOURCES = 40;
+
 const LearnedSkillAddedOrUpdated = z
   .object({
     at: isoDateTime,
@@ -85,10 +89,10 @@ const LearnedSkillAddedOrUpdated = z
     kind: z.literal("learned"),
     madeBy: MadeBy,
     reason: z.string().trim().min(1).max(400),
-    refs: z.array(z.string().min(1)).min(1).max(20),
+    refs: z.array(z.string().min(1)).min(1).max(MAX_SKILL_REFS),
     schemaVersion: z.literal(1),
     scope: LearnedSkillScope.optional(),
-    sources: z.array(z.string().min(1)).max(12).optional(),
+    sources: z.array(z.string().min(1)).max(MAX_SKILL_SOURCES).optional(),
     text: z.string().trim().min(1).max(2000),
   })
   .strict();
@@ -100,7 +104,7 @@ const LearnedSkillRetired = z
     kind: z.literal("retired"),
     madeBy: MadeBy,
     reason: z.string().trim().min(1).max(400),
-    refs: z.array(z.string().min(1)).min(1).max(20),
+    refs: z.array(z.string().min(1)).min(1).max(MAX_SKILL_REFS),
     schemaVersion: z.literal(1),
   })
   .strict();

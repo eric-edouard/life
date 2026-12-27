@@ -361,7 +361,7 @@ test("later explicit instruction triggers retirement of contradicted learned ski
       description: "Propose one slot to Sam.",
       id: activeId,
       kind: "learned",
-      madeBy: { ...madeBy, prompt: "memory-learned-skills.v1" },
+      madeBy: { ...madeBy, prompt: "memory-learned-skills.v2" },
       reason: "Earlier pattern.",
       refs: ["dec_111111111111"],
       schemaVersion: 1,
@@ -372,7 +372,7 @@ test("later explicit instruction triggers retirement of contradicted learned ski
       description: "Owner skill.",
       id: ownerEditedId,
       kind: "learned",
-      madeBy: { ...madeBy, prompt: "memory-learned-skills.v1" },
+      madeBy: { ...madeBy, prompt: "memory-learned-skills.v2" },
       reason: "Earlier pattern.",
       refs: ["dec_111111111111"],
       schemaVersion: 1,
@@ -461,7 +461,7 @@ test("learned updates never weaken scope or drop provenance, reject scope retarg
       description: "Short WhatsApp replies to Sam.",
       id: scopedId,
       kind: "learned",
-      madeBy: { ...madeBy, prompt: "memory-learned-skills.v1" },
+      madeBy: { ...madeBy, prompt: "memory-learned-skills.v2" },
       reason: "Earlier edit.",
       refs: ["dec_111111111111"],
       schemaVersion: 1,
@@ -474,7 +474,7 @@ test("learned updates never weaken scope or drop provenance, reject scope retarg
       description: "Sam calendar note.",
       id: retargetId,
       kind: "learned",
-      madeBy: { ...madeBy, prompt: "memory-learned-skills.v1" },
+      madeBy: { ...madeBy, prompt: "memory-learned-skills.v2" },
       reason: "Earlier edit.",
       refs: ["dec_111111111111"],
       schemaVersion: 1,
@@ -709,7 +709,12 @@ const withMockedWhatsappSource = async <T>(
   if (!(waSource && "read" in waSource)) {
     throw new Error("missing whatsapp descriptor");
   }
-  const saved = { messageAt: waSource.messageAt, read: waSource.read };
+  const saved = {
+    messageAt: waSource.messageAt,
+    missing: waSource.missing,
+    read: waSource.read,
+  };
+  waSource.missing = () => undefined;
   waSource.messageAt = (id) => {
     const at = events.find((e) => e.id === id)?.at;
     return at !== undefined && at !== "" ? { first: at, last: at } : undefined;
@@ -725,6 +730,7 @@ const withMockedWhatsappSource = async <T>(
   } finally {
     embed.mockRestore();
     waSource.messageAt = saved.messageAt;
+    waSource.missing = saved.missing;
     waSource.read = saved.read;
     setSettings({ sources: prevSources });
   }
@@ -1023,4 +1029,358 @@ test("refuseIfDeletedSince discards in-flight model results and does not advance
   } finally {
     ask.mockRestore();
   }
+});
+
+const DRAFT_ASK = {
+  asker: "assistant",
+  context: "",
+  deadline: "2026-12-25T12:00:00.000Z",
+  kind: "asked",
+  links: [],
+  onSilence: null,
+  options: [
+    { id: "send", label: "Send", outgoing: true },
+    { id: "no", label: "Drop" },
+  ],
+  question: "Send this reply to Sam?",
+  recommended: "send",
+  schemaVersion: OWNER_REQUESTS_VERSION,
+  title: "Reply to Sam",
+} as const;
+
+const draftAskOf = (
+  id: string,
+  at: string,
+  text: string,
+  more: { origin?: "typed"; revises?: string } = {}
+) => ({
+  ...DRAFT_ASK,
+  ...more,
+  at,
+  draft: { channel: "whatsapp", chat: "sam@s.whatsapp.net", text, to: "Sam" },
+  id,
+});
+
+const withdrawalOf = (
+  id: string,
+  at: string,
+  more: { answeredInChatAt?: string; replacedBy?: string }
+) => ({
+  ...more,
+  at,
+  id,
+  kind: "withdrawn",
+  schemaVersion: OWNER_REQUESTS_VERSION,
+  why: "test",
+});
+
+const sentLinesOf = (id: string, at: string) => [
+  {
+    at,
+    id,
+    kind: "answered",
+    options: ["send"],
+    schemaVersion: OWNER_REQUESTS_VERSION,
+    via: "connector",
+  },
+  {
+    at,
+    eventId: `${id}-sent`,
+    id,
+    kind: "sent",
+    schemaVersion: OWNER_REQUESTS_VERSION,
+  },
+];
+
+const appendCardLines = (lines: readonly unknown[]) =>
+  appendJsonl(
+    OWNER_REQUESTS,
+    SubmittedRequestEvent,
+    lines.map((l) => SubmittedRequestEvent.parse(l))
+  );
+
+/** A draft changed once and sent: `first` was turned down, `second` went. */
+const appendChangedAndSent = (
+  ids: { first: string; second: string },
+  day: string,
+  texts: { first: string; second: string }
+) =>
+  appendCardLines([
+    draftAskOf(ids.first, `${day}T10:00:00.000Z`, texts.first),
+    draftAskOf(ids.second, `${day}T10:01:00.000Z`, texts.second, {
+      revises: ids.first,
+    }),
+    withdrawalOf(ids.first, `${day}T10:01:00.000Z`, { replacedBy: ids.second }),
+    ...sentLinesOf(ids.second, `${day}T10:02:00.000Z`),
+  ]);
+
+const ownWordsOf = (id: string, at: string, text: string): SourceEvent => ({
+  at,
+  chat: "sam@s.whatsapp.net",
+  chatName: "Sam",
+  fromMe: true,
+  id,
+  sender: "me",
+  source: "whatsapp",
+  text,
+});
+
+const SeenInput = z.object({
+  feedback: z.array(
+    z.object({
+      kind: z.string(),
+      ref: z.string(),
+      summary: z.record(z.string(), z.unknown()),
+    })
+  ),
+  recentDrafts: z.array(z.object({ ref: z.string() })).optional(),
+});
+
+const NOTHING = { learn: [], retire: [], update: [] };
+
+/** One night's run on `reply`, and what its call was shown. */
+const learnOnce = async (now: Date, reply: unknown = NOTHING) => {
+  const ask = spyOn(models, "askOnce").mockResolvedValue(reply);
+  try {
+    const result = await learnSkills({ now });
+    const call = ask.mock.calls[0]?.[0];
+    return {
+      result,
+      seen:
+        call !== undefined && "input" in call
+          ? SeenInput.parse(call.input)
+          : undefined,
+    };
+  } finally {
+    ask.mockRestore();
+  }
+};
+
+test("a draft sent after changes shows every version turned down; one replaced but never sent shows nothing", async () => {
+  appendCardLines([
+    draftAskOf("dec_c10000000001", "2026-12-23T10:00:00.000Z", "First"),
+    draftAskOf("dec_c10000000002", "2026-12-23T10:01:00.000Z", "Second", {
+      revises: "dec_c10000000001",
+    }),
+    draftAskOf("dec_c10000000003", "2026-12-23T10:02:00.000Z", "Third", {
+      revises: "dec_c10000000002",
+    }),
+    ...sentLinesOf("dec_c10000000003", "2026-12-23T10:03:00.000Z"),
+    // Changed by its own asker and still waiting: no word of his.
+    draftAskOf("dec_c20000000001", "2026-12-23T11:00:00.000Z", "Alpha"),
+    draftAskOf("dec_c20000000002", "2026-12-23T11:01:00.000Z", "Beta", {
+      revises: "dec_c20000000001",
+    }),
+    withdrawalOf("dec_c20000000001", "2026-12-23T11:01:00.000Z", {
+      replacedBy: "dec_c20000000002",
+    }),
+    // Sent as first drafted, one of them naming a card that is gone, and one he typed himself.
+    draftAskOf("dec_c30000000001", "2026-12-23T12:00:00.000Z", "As is"),
+    ...sentLinesOf("dec_c30000000001", "2026-12-23T12:01:00.000Z"),
+    draftAskOf("dec_c40000000001", "2026-12-23T12:05:00.000Z", "Alone", {
+      revises: "dec_c4ffffffffff",
+    }),
+    ...sentLinesOf("dec_c40000000001", "2026-12-23T12:06:00.000Z"),
+    draftAskOf("dec_c50000000001", "2026-12-23T12:10:00.000Z", "Typed", {
+      origin: "typed",
+      revises: "dec_c10000000001",
+    }),
+    ...sentLinesOf("dec_c50000000001", "2026-12-23T12:11:00.000Z"),
+  ]);
+  const { seen } = await learnOnce(NOW);
+  expect(seen?.feedback).toEqual([
+    {
+      kind: "card-draft-sent-after-change",
+      ref: "dec_c10000000003",
+      summary: {
+        earlierDrafts: [
+          { text: "First", to: "Sam" },
+          { text: "Second", to: "Sam" },
+        ],
+        question: DRAFT_ASK.question,
+        sentDraft: { text: "Third", to: "Sam" },
+        title: DRAFT_ASK.title,
+      },
+    },
+  ]);
+});
+
+test("his own message over a draft is shown alone, and never one he deleted, a hidden chat's or an unclear one", async () => {
+  const wrote = "2026-12-23T10:30:00.000Z";
+  const card = "dec_d10000000001";
+  appendCardLines([
+    draftAskOf(card, "2026-12-23T10:00:00.000Z", "Dear Sam, it is fine."),
+    withdrawalOf(card, "2026-12-23T10:30:20.000Z", { answeredInChatAt: wrote }),
+  ]);
+  const mine = ownWordsOf("own-1", wrote, "all good!");
+  appendCardLines([
+    {
+      ...draftAskOf("dec_d20000000001", "2026-12-23T10:05:00.000Z", ""),
+      draft: {
+        channel: "whatsapp",
+        chat: "sam@s.whatsapp.net",
+        onMessage: "m-1",
+        reaction: "👍",
+        to: "Sam",
+      },
+    },
+    withdrawalOf("dec_d20000000001", "2026-12-23T10:30:20.000Z", {
+      answeredInChatAt: wrote,
+    }),
+  ]);
+  const others: SourceEvent[] = [
+    ownWordsOf("own-2", "2026-12-23T10:31:00.000Z", "and another thing"),
+    { ...ownWordsOf("own-3", wrote, "elsewhere"), chat: "pat@s.whatsapp.net" },
+    { ...ownWordsOf("theirs", wrote, "ok?"), fromMe: false, sender: "Sam" },
+  ];
+  const skill = {
+    learn: [
+      {
+        description: "Keep it short with Sam.",
+        reason: "Avery wrote one short line instead.",
+        refs: [card],
+        text: "One short line.",
+      },
+    ],
+    retire: [],
+    update: [],
+  };
+  // The source gives his one message twice, as when it is filed under two of the chat's keys.
+  await withMockedWhatsappSource([mine, mine, ...others], async () => {
+    const { seen } = await learnOnce(NOW, skill);
+    expect(seen?.feedback).toMatchObject([
+      {
+        kind: "card-own-words",
+        summary: {
+          originalDraft: { text: "Dear Sam, it is fine." },
+          ownWords: "all good!",
+          wroteAt: wrote,
+        },
+      },
+    ]);
+    expect(readLearnedSkills()[0]?.refs).toContain("msg:whatsapp|own-1");
+
+    setSettings({ memory: { hiddenSources: ["whatsapp"] } });
+    rmSync(LEARNED_SKILLS_STATE, { force: true });
+    expect((await learnOnce(NOW)).result.calls).toBe(0);
+    setSettings({ memory: { hiddenSources: [] } });
+
+    // What he deletes goes from the next reading, and what was learned from it with it.
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-12-23T13:00:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: ["msg:whatsapp|own-1"],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    expect(readLearnedSkills()).toEqual([]);
+    expect((await learnOnce(NOW)).result.calls).toBe(0);
+  });
+  rmSync(CORRECTIONS, { force: true });
+  await withMockedWhatsappSource(
+    [mine, ownWordsOf("own-4", wrote, "same instant")],
+    async () => {
+      expect((await learnOnce(NOW)).result.calls).toBe(0);
+    }
+  );
+});
+
+test("earlier drafts come back beside a new one, and alone never write a skill", async () => {
+  appendChangedAndSent(
+    { first: "dec_e10000000001", second: "dec_e10000000002" },
+    "2026-12-20",
+    { first: "Dear Sam, thank you.", second: "Thanks Sam!" }
+  );
+  const first = await learnOnce(new Date("2026-12-21T05:00:00.000Z"));
+  expect(first.seen?.feedback.map((f) => f.ref)).toEqual(["dec_e10000000002"]);
+  expect(first.seen?.recentDrafts).toBeUndefined();
+
+  // Nothing new: no call, however recent the earlier ones are.
+  const quiet = await learnOnce(new Date("2026-12-22T05:00:00.000Z"));
+  expect(quiet.result.calls).toBe(0);
+
+  appendChangedAndSent(
+    { first: "dec_e20000000001", second: "dec_e20000000002" },
+    "2026-12-23",
+    { first: "Dear Sam, see you.", second: "See you Sam!" }
+  );
+  const lessonOf = (description: string, refs: string[]) => ({
+    description,
+    reason: "Avery had it made shorter.",
+    refs,
+    text: "One short line.",
+  });
+  const second = await learnOnce(NOW, {
+    learn: [
+      lessonOf("From earlier drafts alone.", ["dec_e10000000002"]),
+      lessonOf("Keep it short with Sam.", [
+        "dec_e10000000002",
+        "dec_e20000000002",
+      ]),
+    ],
+    retire: [],
+    update: [],
+  });
+  expect(second.seen?.feedback.map((f) => f.ref)).toEqual(["dec_e20000000002"]);
+  expect(second.seen?.recentDrafts?.map((f) => f.ref)).toEqual([
+    "dec_e10000000002",
+  ]);
+  const skills = readLearnedSkills();
+  expect(skills.map((s) => s.description)).toEqual(["Keep it short with Sam."]);
+  expect(skills[0]?.refs.toSorted()).toEqual([
+    "dec_e10000000001",
+    "dec_e10000000002",
+    "dec_e20000000001",
+    "dec_e20000000002",
+  ]);
+
+  // Other news brings no earlier draft back.
+  appendJsonl(CORRECTIONS, Correction, [
+    {
+      at: "2026-12-24T09:00:00.000Z",
+      kind: "wrong",
+      note: "That was Pat.",
+      observations: ["obs_111111111111"],
+      schemaVersion: 1,
+    },
+  ]);
+  const other = await learnOnce(new Date("2026-12-25T05:00:00.000Z"));
+  expect(other.result.calls).toBe(1);
+  expect(other.seen?.recentDrafts).toBeUndefined();
+});
+
+test("a lesson resting on more than twenty refs is kept whole", async () => {
+  const revised = Array.from({ length: 25 }, (_, i) =>
+    draftAskOf(
+      `dec_f${String(i).padStart(11, "0")}`,
+      `2026-12-23T10:${String(i).padStart(2, "0")}:00.000Z`,
+      `Version ${i}`,
+      i > 0 ? { revises: `dec_f${String(i - 1).padStart(11, "0")}` } : {}
+    )
+  );
+  const last = "dec_f00000000024";
+  appendCardLines([
+    ...revised,
+    ...sentLinesOf(last, "2026-12-23T11:00:00.000Z"),
+  ]);
+  const { result } = await learnOnce(NOW, {
+    learn: [
+      {
+        description: "Many versions.",
+        reason: "Many.",
+        refs: [last],
+        text: "Ask first.",
+      },
+    ],
+    retire: [],
+    update: [],
+  });
+  expect(result.learned).toBe(1);
+  expect(readLearnedSkills()[0]?.refs).toHaveLength(25);
 });
