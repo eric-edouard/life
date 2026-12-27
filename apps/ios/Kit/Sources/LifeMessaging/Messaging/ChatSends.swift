@@ -177,7 +177,9 @@ public final class ChatSends {
     init(
         now: @escaping @Sendable () -> Date, newest: @escaping @MainActor (ChatRef) -> MessageRef?,
         taps: DraftTaps = .shared,
-        rise: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: riseTime) },
+        rise: @escaping @Sendable () async -> Void = {
+            do { try await Task.sleep(for: riseTime) } catch { return }
+        },
         answerSend: @escaping AnswerSend
     ) {
         self.rise = rise
