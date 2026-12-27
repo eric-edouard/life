@@ -1,8 +1,12 @@
 import { threadEntriesShownOf } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { isGoneOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
+import { isSourceHidden } from "../../memory/corrections/hidden-sources";
+import { findChat } from "../../memory/lookups/find-refs";
 import {
   readPaymentEvidenceProblem,
   withoutUnsafePaymentDetails,
@@ -10,6 +14,13 @@ import {
 import { deliveredAtOf } from "../../memory/owner-requests/owner-request-delivery";
 import type { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { settleStoredRequests } from "../../memory/owner-requests/submitted-requests";
+import { readPeople } from "../../memory/people/read-people";
+import {
+  cachedMessagingOf,
+  personOfChatKey,
+} from "../../memory/reads/hidden-visibility";
+import { parseRef } from "../../memory/refs/refs";
+import { SubjectRef } from "../../records/fields";
 import type { MainSessionScreen } from "../../wire/main-session-wire";
 import { showableDraftsOf } from "../assignments/chat-context";
 import { visibleCardsOf } from "../assignments/packet-records";
@@ -79,11 +90,59 @@ const cardsOf = (
   );
 };
 
-/** The line of his screen `screen`; none when it says no more than that his thread was open. A ref that may not be shown stays out. */
+/** How long an ask waits for the name of the page open: a cold read of people or a chat must not hold it. */
+const NAME_WAIT_MS = 250;
+
+const readNameOf = async (open: string): Promise<string | undefined> => {
+  if (SubjectRef.safeParse(open).success) {
+    return (await readPeople()).partyOf(open).name;
+  }
+  const ref = parseRef(open);
+  if ("error" in ref) {
+    return undefined;
+  }
+  if (ref.kind !== "chat" || isSourceHidden(ref.source)) {
+    return undefined;
+  }
+  const people = await readPeople();
+  const person = personOfChatKey(
+    ref.source,
+    ref.chat,
+    people,
+    cachedMessagingOf(),
+    clock()
+  );
+  if (person !== null) {
+    return people.partyOf(person).name;
+  }
+  const chat = findChat(ref);
+  return chat.found ? chat.name : undefined;
+};
+
+/** What the person or chat open on his screen is called; none for another ref (a matter's title is the digest's, `matterNameOf`), a source he hid, or when it can't be read in time: never thrown. */
+export const readOpenName = (
+  screen: MainSessionScreen | undefined
+): Promise<string | undefined> =>
+  screen?.open === undefined || screen.title !== undefined
+    ? Promise.resolve(undefined)
+    : Promise.race([
+        readNameOf(screen.open).catch((error: unknown) => {
+          log("agent-service.turn", {
+            ok: false,
+            what: "main.screen-name",
+            ...errorOf(error),
+          });
+          return undefined;
+        }),
+        Bun.sleep(NAME_WAIT_MS).then(() => undefined),
+      ]);
+
+/** The line of his screen `screen`, the page open called `name` (`readOpenName`); none when it says no more than that his thread was open. A ref that may not be shown stays out. */
 export const screenLinesOf = (
   db: AgentService["db"],
   screen: MainSessionScreen | undefined,
-  readCards: () => ReturnType<typeof readAll>
+  readCards: () => ReturnType<typeof readAll>,
+  name?: string
 ): string[] => {
   if (!screen) {
     return [];
@@ -101,6 +160,7 @@ export const screenLinesOf = (
     !visible.includes(screen.open) ||
     shown.has(screen.open);
   const front = {
+    name: isOpenKept ? name : undefined,
     open: isOpenKept ? screen.open : undefined,
     tab: screen.tab,
     title: isOpenKept ? screen.title : undefined,

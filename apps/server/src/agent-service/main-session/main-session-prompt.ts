@@ -336,6 +336,7 @@ const interruptedBefore = (
     .toSorted((a, b) => a.id - b.id)
     .map((e) => ({
       ...historyWordsOf(e, spoken),
+      at: localTime(e.askedAt),
       changed: confirmedChangesOf(e.acts),
       ended: presentThreadFailure(e.error, usageCtx)?.text ?? e.error,
       entry: e.id,
@@ -490,9 +491,14 @@ const timelineOf = (rows: readonly { at: string }[]) =>
  * ended, one timeline of what happened since his last ask (given its entry), Life's health, the files he attached (their
  * paths), the matter and screen he wrote from, the setup interview's or draft ask's line when it is on, the time, then his
  * words as he sent them (or spoke them: the recording around them). And the cards it tells (`told`), for its caller to
- * record with the entry (`recordTold`). His reminders and Life's open questions are the digest's (`main-session-digest.ts`).
+ * record with the entry (`recordTold`). `openName` is what the page open on his screen is called (`readOpenName`). His reminders and Life's open questions are the digest's (`main-session-digest.ts`).
  */
-export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
+export const messageOf = (
+  db: AgentService["db"],
+  ask: Ask,
+  entry?: number,
+  openName?: string
+) => {
   const health = mainSessionHealthAt(realTime());
   const setup = setupInterviewLineOf(ask.screen);
   const draftAsk = draftAskLineOf(ask.screen);
@@ -532,7 +538,7 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
     ...(ask.matter !== undefined && ask.matter !== ""
       ? [matterLineOf(ask.matter)]
       : []),
-    ...screenLinesOf(db, ask.screen, () => allCards ?? readAll()),
+    ...screenLinesOf(db, ask.screen, () => allCards ?? readAll(), openName),
     ...(setup === undefined ? [] : [setup]),
     ...(draftAsk === undefined ? [] : [draftAsk]),
     `Now ${localTime(clock().toISOString())}.`,
@@ -552,6 +558,7 @@ export interface SteeredTurnEntry {
  * His words that came while a turn of his ran, given to it mid-run (`Runtime.steer`), with Nod's wrapper sentence
  * (3 Dec 2026): it carries on with them, or answers them apart at once on their own entry (`answer_follow_up`). What Life
  * posted since his ask before them comes too: a card that came while the turn ran may be what they are about. His
+ * screen comes by ref alone: nothing is awaited here, so his words keep their order and their turn. His
  * reminders and open questions come whole: one may have ended, or the session been compacted, since the turn's digest.
  * Still-open entries of this turn (the original ask and any confirmed unanswered follow-ups) are included as untrusted
  * data so a steer does not displace earlier requests.

@@ -203,6 +203,7 @@ test("a write that landed keeps its receipt when the turn then fails", async () 
   );
   const message = t.fake.said.at(-1)?.message;
   expect(message).toContain("interrupted_asks");
+  expect(message).toMatch(/"at":"\d{4}-\d\d-\d\d \d\d:\d\d"/u);
   expect(message).toContain(JSON.stringify(['Added area "Errands"']));
   expect(resumed.answer).toMatchObject({ kind: "reply", acts: [] });
   expect(actsOf(entry)).toHaveLength(1);

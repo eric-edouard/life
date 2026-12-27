@@ -342,6 +342,7 @@ export const firstMessagesSince = (
 
 /** An ask and how it ended, when it ended without an answer. */
 export interface EndedAsk {
+  askedAt: string;
   askKey: string | null;
   acts: string;
   refs: string;
@@ -358,7 +359,7 @@ export const endedAsksBefore = (
 ): EndedAsk[] =>
   db
     .query<EndedAsk, [number, number]>(
-      "select id, ask_key as askKey, words, error, acts, refs from thread_entry where id < ? and follows is null and deleted_at is null and (words is not null or answer is null) order by id desc limit ?"
+      "select id, ask_key as askKey, asked_at as askedAt, words, error, acts, refs from thread_entry where id < ? and follows is null and deleted_at is null and (words is not null or answer is null) order by id desc limit ?"
     )
     .all(entry, limit);
 
@@ -366,7 +367,7 @@ export const endedAsksBefore = (
 export const endedAskOf = (db: Database, entry: number): EndedAsk | undefined =>
   db
     .query<EndedAsk, [number]>(
-      "select id, ask_key as askKey, words, error, acts, refs from thread_entry where id = ? and deleted_at is null"
+      "select id, ask_key as askKey, asked_at as askedAt, words, error, acts, refs from thread_entry where id = ? and deleted_at is null"
     )
     .get(entry) ?? undefined;
 

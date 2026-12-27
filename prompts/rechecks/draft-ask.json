@@ -1,14 +1,14 @@
 {
-  "codeSha256": "3d18dbf5d739854f8464e66388981197dd549f01f95c5d7b7567cc60a132b1aa",
-  "engine": "openrouter",
+  "codeSha256": "8cc8762f99fe5a38ed15d41cfba42d6dcd4bd0ba290af36b7c0e71931b7ade02",
+  "engine": "claude",
   "file": "draft-ask.v1.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "draft-ask-nothing-owed-offers-messages",
       "inputSha256": "19d7dc505f1f69957eb7a239f2833fb88f8d10f24b75dc0636bcec39e58f08e9",
-      "outputSha256": "a3a4acb30dcabb41a32dfa09bff8e44a70eddf3f43245f24f6bad4fb563c3a8c",
+      "outputSha256": "fddc219893f18bf0dc8e2a02dcd14c8b34706f71300939313119b3aa4488605f",
       "passed": true,
       "systemSha256": "71295a923a34f6bb1785a79c61e98967acd97ee1ebfb4a490181340bb63c36d9"
     },
@@ -22,14 +22,13 @@
     {
       "id": "draft-ask-little-known-still-offers",
       "inputSha256": "661e3a9b8239484ecaa023e24656b9e91562f1d46c11ae7805409221546cb439",
-      "outputSha256": "7dfb56020d0daa7435b346cf3b5eb30142ebfa4c34592d4f784394139bfb49e3",
+      "outputSha256": "9840db5be63ffdabc64cfc327191091f2a3d2144ada81861c3d39b0e48c14687",
       "passed": true,
       "systemSha256": "71295a923a34f6bb1785a79c61e98967acd97ee1ebfb4a490181340bb63c36d9"
     }
   ],
   "outputs": "prompts/rechecks/draft-ask.calls.json",
-  "outputsSha256": "7143b87d62c4a8cac9ff253ab7644aa440f686ca3d360ba7e6125e73ae717fb8",
+  "outputsSha256": "3f1d494afde1e6f50021728b794eb73f6240882e75005f08a3b74a46b67c7c4b",
   "promptSha256": "af43851a027063fbae6e3aef3aa437161b92611ee3dfb0acc4106022452c6b3a",
-  "realCalls": 3,
-  "routes": ["openrouter:DeepInfra"]
+  "realCalls": 3
 }

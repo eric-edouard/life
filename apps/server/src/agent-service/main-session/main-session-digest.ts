@@ -329,6 +329,9 @@ export async function mainSessionDigest(
       }
     },
     forget,
+    /** Running matter `id`'s name, from the rows this digest read: current, his hidden sources and deletions out; none for another ref. */
+    matterNameOf: (id: string | undefined) =>
+      rows?.matters.find((m) => m.id === id)?.name,
     /** A steer tells the running session these lists whole, taken or not: what it then holds is not known, so the next digest gives them whole. */
     restateOpenItems: (ref: string) => {
       isSteered = true;

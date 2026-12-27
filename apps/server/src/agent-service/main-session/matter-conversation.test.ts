@@ -192,12 +192,20 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
     agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
   });
 
+  agentService.runningMatters = () =>
+    Promise.resolve({
+      matters: [
+        { id: MATTER, name: "Deposit", needsYou: false, status: "running" },
+      ],
+    });
+
   // The first draft, to the landlord.
   const first = await ask("Ana", "Hi Ana, when will the deposit come back?");
   advance(MIN);
   const asked = await runQuestionDuringDraft(agentService, fake, first.id);
   expect(asked.message).toContain("What is the status of the deposit?");
   expect(asked.message).toContain("lease.pdf");
+  expect(asked.message).toContain(`{"name":"Deposit","open":"${MATTER}"}`);
   expect(asked.message).toContain(`matter \`${MATTER}\``);
   expect(asked.message).not.toContain("must change it");
   expect(asked.reply).toMatchObject({

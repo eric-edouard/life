@@ -3,7 +3,7 @@
 Created: 2026-12-27
 Updated: 2026-12-27
 Branch: t3/da97933b (server), t3/ask-situation (situation), t3/ask-screen (screen)
-PRs: #6163 (server), #6164 (situation), the screen PR carries this line
+PRs: #6163 (server), #6164 (situation), #6166 (screen), then the page names on t3/ask-screen-names
 
 ## Goal
 
@@ -22,7 +22,7 @@ and the running matters 11 times.
    data tag. `hisWordsIn` reads the turn state, never the prompt, so order moves no authority.
 2. **One timeline**, "Since his last ask", oldest first, one JSON object a line with `at`: cards and replies posted, what
    Life said first, cards settled, reactions, phone changes. The rules of what is in it (deletions, hidden sources, unsafe
-   payments, the `POSTED` cap each, `told`) do not move. Interrupted asks stay their own block: they carry handling rules.
+   payments, the `POSTED` cap each, `told`) do not move. Interrupted asks stay their own block, each with its time: they carry handling rules.
 3. **Reminders and open questions join the digest** (`main-session-digest.ts`): a line each, whole on a fresh session and
    after a compaction, then only changed lines and the ids gone, exactly as running matters do through one shared function.
    Their fingerprints live in `main-told.json`, so `follow` and `forget` already cover restart, compaction, backup and a
@@ -55,6 +55,9 @@ and the running matters 11 times.
    the wait goes by what each read has told, not by whether any was. The 1 s itself stays until cold reads are measured.
 7. **Screen, server side**: refs get names. `On his screen: the Life thread. In view, top to bottom: …` with a card's title
    or the start of an answer beside its ref, through the filters the timeline uses; a ref that may not be shown stays out.
+   A matter, person or chat page gets its name there too, found missing by the intent check after landing: the phones send
+   refs alone. A matter's comes from the running matters the digest read, a person's or chat's from `readOpenName`. A steer
+   gets the ref alone: waiting for a name there could reorder the owner's words or hand them to the next turn. The messages in view inside a chat page are not sent; its ref opens them.
 8. **Screen, phones** (no wire change: `visible` already takes any ref). Each phone sends what is in front and nothing under it:
    - The thread in front: `entry:<id>` and card refs in view, worked out when the owner asks, never while scrolling.
    - A page, sheet or the Messaging tab in front: that page's ref when it has one, and no thread rows. Never its title: Life reads a title as
