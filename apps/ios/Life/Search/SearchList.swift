@@ -138,8 +138,11 @@ struct SearchList: View {
         if !board.isSettled {
             HStack(spacing: Metrics.Spacing.m) {
                 Spinner(size: .small).foregroundStyle(Palette.muted).frame(width: Self.mark)
-                Text(board.pending == [.deep] ? "Still looking in recordings" : "Still looking")
-                    .font(.body15).foregroundStyle(Palette.muted)
+                Text(
+                    board.pending == [.deep] && board.directory != .awaited
+                        ? "Still looking in recordings" : "Still looking"
+                )
+                .font(.body15).foregroundStyle(Palette.muted)
             }
             .frame(minHeight: Metrics.tapTarget)
             .accessibilityElement(children: .combine)
@@ -226,6 +229,7 @@ struct SearchList: View {
     /// Where a read gave no answer, and what Life says it could not look in.
     private var missed: String {
         var places: [String] = []
+        if board.directory == .missing { places.append("people") }
         if board.failed.contains(.fast) { places += ["matters", "projects", "your screen"] }
         if !board.failed.isDisjoint(with: [.memory, .meaning]) { places += ["mail", "notes", "photos"] }
         if board.failed.contains(.deep) { places.append("recordings") }

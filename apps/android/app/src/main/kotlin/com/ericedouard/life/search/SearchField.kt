@@ -80,7 +80,8 @@ internal fun SearchField(search: SearchStore, host: DictationHost, pages: Tabbed
             if (field.text.isNotEmpty()) IconButton({ field.clearText() }) {
                 Icon(painterResource(R.drawable.ic_close), "Clear search", tint = brand.muted)
             }
-            DictationMicKey(host.dictation)
+            // A page beside it on a wide screen holds the microphone's words: none starts here for that field.
+            if (active) DictationMicKey(host.dictation) else Spacer(Modifier.size(48.dp))
         }
     }
 }

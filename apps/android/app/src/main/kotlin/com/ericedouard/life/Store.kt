@@ -449,7 +449,10 @@ class Store(private val context: Context) {
             follow = { view ->
                 settings.follow(view)
                 view.setting(SettingsMap.HIDDEN_SOURCES)?.let { sources ->
-                    if (sources.isKnown(sources.value)) search.followHiddenSources(sources.value.items.mapNotNull { it.text }.toSet())
+                    if (sources.isKnown(sources.value)) search.followHidden(
+                        sources.value.items.mapNotNull { it.text }.toSet() +
+                            view.hiddenInLife?.let { it.personRefs + it.allHiddenMatterIDs }.orEmpty()
+                    )
                 }
                 val diagnosticsOn = view.setting("reporting.diagnostics")?.value?.isOn == true
                 val analyticsOn = view.setting("reporting.analytics")?.value?.isOn == true

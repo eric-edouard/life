@@ -107,6 +107,27 @@ private func asked(_ words: String = "lease", local: [SearchFind] = []) -> Searc
     #expect(partly.notices.count == 1)
 }
 
+@Test func searchWaitsForEveryoneInHisLifeAndSaysWhenTheyCouldNotBeRead() {
+    var board = SearchBoard()
+    board.ask("lease", local: [], isOutOfReach: false, directory: .awaited)
+    for tier in SearchBoard.tiers { board.receive(reply(tier, []), for: tier) }
+    #expect(!board.isSettled && !board.isWhole)
+    var read = board
+    read.receiveDirectory([ana])
+    #expect(read.isWhole && read.finds == [ana])
+    board.missDirectory()
+    #expect(board.isSettled && !board.isWhole)
+}
+
+@Test func searchKeepsOnlyThisPhonesOwnWhenTheComputerAnswersNothing() {
+    var board = asked("lea", local: [ana])
+    board.receive(reply(.memory, [hit(.mail, "m1", "Lease")]), for: .memory)
+    board.ask("lease", local: [ana], isOutOfReach: false)
+    #expect(board.finds.count == 2)
+    for tier in SearchBoard.tiers { board.fail(tier) }
+    #expect(board.isPhoneOnly && board.finds == [ana])
+}
+
 @Test func searchReadsAnUnknownKindAsNothing() {
     #expect(SearchFind(hit(.unknown, "x", "X"), tokens: []) == nil)
     #expect(SearchFind(hit(.project, "project:flat", "Flat"), tokens: [])?.opens == .project("flat"))

@@ -69,8 +69,10 @@ struct SearchTab: View {
             // A second tap on Search, already there.
             .onChange(of: door.searchFocusAsks) { isFocused = true }
             .onChange(of: words) { search() }
-            // The people read, and results dropped because he hid something: found again without him typing.
-            .onChange(of: people.value == nil) { if !words.isEmpty { search(isRetry: true) } }
+            // The people read join what is found; dropped because he hid something, all is found again without him typing.
+            .onChange(of: people.value == nil) { _, isGone in
+                if isGone { search(isRetry: true) } else { life.search.directoryRead(held()) }
+            }
             .onChange(of: life.search.board.words) { _, asked in
                 if asked.isEmpty, !words.isEmpty { search() }
             }
@@ -122,8 +124,16 @@ struct SearchTab: View {
 
     private func search(isRetry: Bool = false) {
         let api = life.api
+        let awaitsPeople = people.value == nil && !words.isEmpty
+        if awaitsPeople, !life.isOutOfReach {
+            Task {
+                await life.refreshPeople()
+                if people.value == nil { life.search.directoryRead(nil) }
+            }
+        }
         life.search.search(
-            query, local: held(), isOutOfReach: life.isOutOfReach, isRetry: isRetry
+            query, local: held(), isOutOfReach: life.isOutOfReach, directory: awaitsPeople ? .awaited : .here,
+            isRetry: isRetry
         ) { words, tier in
             try await api.searchPhone(query: words, tier: tier, limit: nil)
         }

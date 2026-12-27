@@ -30,7 +30,8 @@ public final class SearchStore {
 
     /// Searches `raw`; the same words again only when `isRetry`.
     public func search(
-        _ raw: String, local: [SearchFind], isOutOfReach: Bool, isRetry: Bool = false, read: @escaping Read
+        _ raw: String, local: [SearchFind], isOutOfReach: Bool, directory: SearchBoard.Directory = .here,
+        isRetry: Bool = false, read: @escaping Read
     ) {
         let words = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxLength))
         guard words != board.words || isRetry else { return }
@@ -38,7 +39,7 @@ public final class SearchStore {
         tasks = []
         asking += 1
         let asked = asking
-        board.ask(words, local: local, isOutOfReach: isOutOfReach)
+        board.ask(words, local: local, isOutOfReach: isOutOfReach, directory: directory)
         guard !board.isSettled else { return }
         tasks =
             board.pending.map { tier in
@@ -58,9 +59,17 @@ public final class SearchStore {
                         self?.change(asked) { $0.showHeld() }
                         try await Task.sleep(for: waits.answer)
                     } catch { return }
-                    self?.change(asked) { board in for tier in board.pending { board.fail(tier) } }
+                    self?.change(asked) { board in
+                        for tier in board.pending { board.fail(tier) }
+                        board.missDirectory()
+                    }
                 }
             ]
+    }
+
+    /// Everyone in his life was read, `local` what this phone holds now; nil: the read gave no answer.
+    public func directoryRead(_ local: [SearchFind]?) {
+        change(asking) { if let local { $0.receiveDirectory(local) } else { $0.missDirectory() } }
     }
 
     /// Forgets everything found: he hid something, or it is another Life's.

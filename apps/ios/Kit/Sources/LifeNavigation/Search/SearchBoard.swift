@@ -86,6 +86,9 @@ public struct SearchBoard: Equatable, Sendable {
     public static let rowsShown = 3
     public static let tiers: Set<PhoneSearchReply.Tier> = [.fast, .memory, .meaning, .deep]
 
+    /// This phone's own read of everyone in his life: here, still being read, or without an answer.
+    public enum Directory: Sendable { case here, awaited, missing }
+
     public struct Section: Identifiable, Equatable, Sendable {
         public let kind: SearchKind
         public fileprivate(set) var finds: [SearchFind]
@@ -108,21 +111,26 @@ public struct SearchBoard: Equatable, Sendable {
     public private(set) var failed: Set<PhoneSearchReply.Tier> = []
     /// What Life says it could not look in.
     public private(set) var notices: [String] = []
+    public private(set) var directory = Directory.here
     /// What this phone holds, kept back until the first read answers, so it lands in its place and moves nothing.
     private var held: [SearchFind] = []
+    /// All this phone holds, for when the computer turns out to answer nothing.
+    private var local: [SearchFind] = []
 
     public init() {}
 
-    public var isSettled: Bool { pending.isEmpty }
+    public var isSettled: Bool { pending.isEmpty && directory != .awaited }
     /// The computer answered nothing at all: what shows is this phone's alone.
     public var isPhoneOnly: Bool { failed == Self.tiers }
     /// Everything was looked in.
-    public var isWhole: Bool { isSettled && failed.isEmpty && notices.isEmpty }
+    public var isWhole: Bool { isSettled && failed.isEmpty && notices.isEmpty && directory == .here }
     public var finds: [SearchFind] { sections.flatMap(\.finds) }
 
     /// New words: what still matches stays up, laid out afresh, with what this phone holds (`local`, whole). People and a
     /// kind already up show at once, the rest with the first answer.
-    public mutating func ask(_ words: String, local: [SearchFind], isOutOfReach: Bool) {
+    public mutating func ask(
+        _ words: String, local: [SearchFind], isOutOfReach: Bool, directory: Directory = .here
+    ) {
         let tokens = GlobalSearch.tokens(of: words)
         guard !tokens.isEmpty else {
             self = Self()
@@ -137,6 +145,7 @@ public struct SearchBoard: Equatable, Sendable {
         (self.words, self.tokens, sections) = (words, tokens, [])
         (pending, failed, notices) = isOutOfReach ? ([], Self.tiers, []) : (Self.tiers, [], [])
         held = isOutOfReach ? [] : local.filter { !up.contains($0.kind) }
+        (self.local, self.directory) = (local, directory == .awaited && isOutOfReach ? .missing : directory)
         add(local.filter { isOutOfReach || up.contains($0.kind) } + (isOutOfReach ? [] : kept))
     }
 
@@ -150,8 +159,24 @@ public struct SearchBoard: Equatable, Sendable {
     public mutating func fail(_ tier: PhoneSearchReply.Tier) {
         guard pending.remove(tier) != nil else { return }
         failed.insert(tier)
-        if tier == .fast { showHeld() }
+        if isPhoneOnly {
+            // What stayed up from his last words was the computer's: none of it is this phone's to show.
+            (sections, held) = ([], [])
+            add(local)
+        } else if tier == .fast {
+            showHeld()
+        }
     }
+
+    /// Everyone in his life was read: `local` is what this phone holds now.
+    public mutating func receiveDirectory(_ local: [SearchFind]) {
+        guard !tokens.isEmpty else { return }
+        (self.local, directory) = (local, .here)
+        add(local.filter { $0.kind == .people })
+    }
+
+    /// The directory gave no answer: that is said, never "Nothing found".
+    public mutating func missDirectory() { if directory == .awaited { directory = .missing } }
 
     /// What this phone kept back shows now: the first read is late.
     public mutating func showHeld() { add([], with: true) }

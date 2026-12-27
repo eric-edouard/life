@@ -13,7 +13,7 @@ import kotlinx.serialization.json.Json
 
 @Serializable internal data class Opened(val kind: Kind, val ref: String, val title: String)
 
-@Serializable internal data class Recents(val opened: List<Opened> = emptyList(), val searched: List<String> = emptyList(), val hiddenSources: Set<String> = emptySet()) {
+@Serializable internal data class Recents(val opened: List<Opened> = emptyList(), val searched: List<String> = emptyList(), val hidden: Set<String> = emptySet()) {
     fun note(raw: String, find: Find? = null): Recents {
         val words = raw.trim()
         if (GlobalSearch.tokens(words).isEmpty()) return this
@@ -62,16 +62,17 @@ internal class SearchStore(
         pairing()?.let { cache?.write(it, HISTORY, Json.encodeToString(value)) }
     }
 
-    fun followHiddenSources(hidden: Set<String>) {
+    /** The sources, people and matters he hid, here or on his computer: one more, and nothing found before stays. */
+    fun followHidden(hidden: Set<String>) {
         loadHistory()
-        if (hidden == recents.hiddenSources) return
-        if (!recents.hiddenSources.containsAll(hidden)) forget()
-        keep(recents.copy(hiddenSources = hidden))
+        if (hidden == recents.hidden) return
+        if (!recents.hidden.containsAll(hidden)) forget()
+        keep(recents.copy(hidden = hidden))
         loaded = true
     }
 
     fun clearHistory() {
-        recents = Recents(hiddenSources = recents.hiddenSources)
+        recents = Recents(hidden = recents.hidden)
         cache?.clearPrefix(HISTORY)
     }
 
@@ -87,15 +88,15 @@ internal class SearchStore(
         loaded = false
     }
 
-    fun search(raw: String, local: List<Find>, away: Boolean, retry: Boolean = false) {
+    fun search(raw: String, local: List<Find>, away: Boolean, retry: Boolean = false, directory: Directory = Directory.Here) {
         val words = raw.trim().take(500)
         if (!retry && words == board.words) {
-            if (words.isNotEmpty()) board = board.addLocal(local)
+            if (words.isNotEmpty()) board = board.addLocal(local, directory)
             return
         }
         job?.cancel()
         if (words != board.words) selectedKind = null
-        board = board.ask(words, local, away)
+        board = board.ask(words, local, away, directory)
         if (board.isSettled) return
         job = scope.launch {
             pause(180)
@@ -117,6 +118,7 @@ internal class SearchStore(
             pause(20_000)
             ensureActive()
             for (tier in board.pending) board = board.fail(tier)
+            board = board.missDirectory()
         }
     }
 

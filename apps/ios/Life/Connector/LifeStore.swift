@@ -740,8 +740,8 @@ final class LifeStore {
                 },
                 received: { self.unlock.read($0, from: token) }
             ) { [api] in try await api.readSettings(ifNot: $0) } == .succeeded
-        // A source hidden from memory, here or on his computer: what was found in it goes.
-        if let known, known.hiddenSources != settings.value?.hiddenSources { forgetSearch() }
+        // A source, someone or a matter hidden, here or on his computer: what was found and searched goes.
+        if let known, let read = settings.value, read.hidesMore(than: known) { forgetSearch() }
         return answered
     }
 

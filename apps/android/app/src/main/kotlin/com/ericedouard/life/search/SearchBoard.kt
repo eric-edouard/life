@@ -45,6 +45,9 @@ private fun PhoneSearchHit.find(tokens: List<String>): Find? {
 
 internal data class Section(val kind: Kind, val finds: List<Find>, val shown: Int = minOf(3, finds.size))
 
+/** The phone's own read of everyone in his life: here, still being read, or without an answer. */
+internal enum class Directory { Here, Awaited, Missing }
+
 internal data class SearchBoard(
     val words: String = "",
     val tokens: List<String> = emptyList(),
@@ -54,14 +57,15 @@ internal data class SearchBoard(
     val notices: List<String> = emptyList(),
     private val held: List<Find> = emptyList(),
     private val local: List<Find> = emptyList(),
+    val directory: Directory = Directory.Here,
 ) {
-    val isSettled get() = pending.isEmpty()
-    val isWhole get() = isSettled && failed.isEmpty() && notices.isEmpty()
+    val isSettled get() = pending.isEmpty() && directory != Directory.Awaited
+    val isWhole get() = isSettled && failed.isEmpty() && notices.isEmpty() && directory == Directory.Here
     val isPhoneOnly get() = failed == tiers
     val nothingFound get() = tokens.isNotEmpty() && isWhole && sections.isEmpty()
     val finds get() = sections.flatMap { it.finds }
 
-    fun ask(words: String, local: List<Find>, away: Boolean): SearchBoard {
+    fun ask(words: String, local: List<Find>, away: Boolean, directory: Directory = Directory.Here): SearchBoard {
         val tokens = GlobalSearch.tokens(words)
         if (tokens.isEmpty()) return SearchBoard(words)
         val up = sections.map { it.kind } + Kind.People
@@ -70,7 +74,7 @@ internal data class SearchBoard(
             it.kind != Kind.People && it.kind != Kind.Settings && GlobalSearch.matches("${it.title} ${it.detail}", tokens)
         }
         return SearchBoard(words, tokens, pending = if (away) emptySet() else tiers,
-            failed = if (away) tiers else emptySet(), held = later, local = local).add(now + kept)
+            failed = if (away) tiers else emptySet(), held = later, local = local, directory = directory).add(now + kept)
     }
 
     fun receive(tier: Tier, reply: PhoneSearchReply): SearchBoard {
@@ -87,7 +91,11 @@ internal data class SearchBoard(
     }
 
     /** A directory or settings read can finish after the computer. Append without moving earlier rows. */
-    fun addLocal(finds: List<Find>): SearchBoard = copy(local = finds).add(finds)
+    fun addLocal(finds: List<Find>, directory: Directory = this.directory): SearchBoard =
+        copy(local = finds, directory = directory).add(finds)
+
+    /** The directory gave no answer: that is said, never "Nothing found". */
+    fun missDirectory() = if (directory == Directory.Awaited) copy(directory = Directory.Missing) else this
 
     fun showHeld() = add(emptyList(), true)
 

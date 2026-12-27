@@ -55,11 +55,14 @@ extension LifeStore {
     }
 
     private func sendSetting(_ key: String, _ value: SettingValue, confirmed: Bool) async -> String? {
-        await write({
+        let refusal = await write({
             try await $0.changeSetting(SettingChangeRequest(key: key, value: value, confirmed: confirmed))
         }) {
             await self.refreshSettings()
         }
+        // Whether or not the settings could be read again after it.
+        if refusal == nil, key == HiddenSources.key { forgetSearch() }
+        return refusal
     }
 
     /// One setup step he doesn't need, or needs again.

@@ -237,16 +237,29 @@ class SearchStoreTest {
             store.search("lease", listOf(person), true)
             store.note(person)
             store.selectedKind = Kind.People
-            store.followHiddenSources(emptySet())
+            store.followHidden(emptySet())
             assertEquals(listOf(person), store.board.finds)
-            store.followHiddenSources(setOf("mail"))
+            store.followHidden(setOf("mail"))
             assertTrue(store.board.finds.isEmpty() && store.field.text.isEmpty())
             assertTrue(store.recents.opened.isEmpty() && store.recents.searched.isEmpty())
             assertEquals(null, store.selectedKind)
             store.field.setTextAndPlaceCursorAtEnd("next")
-            store.followHiddenSources(setOf("mail"))
+            store.followHidden(setOf("mail"))
             assertEquals("next", store.field.text.toString())
         } finally { scope.cancel() }
+    }
+
+    @Test fun nothingFoundWaitsForEveryoneInHisLifeAndSaysWhenTheyCouldNotBeRead() {
+        fun answered(directory: Directory) = SearchBoard.tiers.fold(SearchBoard().ask("lea", emptyList(), false, directory)) { board, tier ->
+            board.answer(tier)
+        }
+        val waiting = answered(Directory.Awaited)
+        assertFalse(waiting.isSettled || waiting.nothingFound)
+        assertEquals(listOf(person), waiting.addLocal(listOf(person), Directory.Here).finds)
+        assertTrue(waiting.addLocal(emptyList(), Directory.Here).nothingFound)
+        val missed = waiting.missDirectory()
+        assertTrue(missed.isSettled)
+        assertFalse(missed.nothingFound)
     }
 
     @Test fun emptyVerdictRequiresSearchableWordsAndFourAnswers() {

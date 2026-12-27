@@ -51,13 +51,29 @@ internal fun SearchList(
         val excluded = hidden?.personRefs.orEmpty()
         directory.orEmpty().filterNot { it.ref in excluded }.associateBy { it.ref }
     }
+    var directoryReads by remember { mutableIntStateOf(0) }
+    var hasNoDirectory by remember { mutableStateOf(false) }
+    val directoryIs = if (directory != null) Directory.Here else if (hasNoDirectory || away) Directory.Missing else Directory.Awaited
     fun search(retry: Boolean) {
-        store.search(words, GlobalSearch.local(words, people.values.toList(), settings, thread.entries), away, retry)
+        store.search(words, GlobalSearch.local(words, people.values.toList(), settings, thread.entries), away, retry, directoryIs)
     }
-    LaunchedEffect(Unit) { store.loadHistory() }
-    LaunchedEffect(Unit) { contacts.loadDirectory() }
+    fun tryAgain() {
+        if (directory == null) directoryReads += 1
+        search(true)
+    }
+    LaunchedEffect(Unit) {
+        store.loadHistory()
+        // Someone new since the last time is found too.
+        if (contacts.directory != null) contacts.loadDirectory()
+    }
+    LaunchedEffect(directory == null, away, directoryReads) {
+        hasNoDirectory = false
+        if (directory != null || away) return@LaunchedEffect
+        contacts.loadDirectory()
+        hasNoDirectory = contacts.directory == null
+    }
     var wasAway by rememberSaveable { mutableStateOf(away) }
-    LaunchedEffect(words, people, settings == null, away) {
+    LaunchedEffect(words, people, settings == null, away, directoryIs) {
         search(wasAway != away)
         wasAway = away
     }
@@ -150,17 +166,17 @@ internal fun SearchList(
                         when {
                             !board.isSettled -> Row(Modifier.arrival().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(Modifier.size(18.dp), color = brand.muted, strokeWidth = 2.dp)
-                                QuietNote(if (board.pending == setOf(Tier.DEEP)) "  Still looking in recordings" else "  Still looking")
+                                QuietNote(if (board.pending == setOf(Tier.DEEP) && board.directory != Directory.Awaited) "  Still looking in recordings" else "  Still looking")
                             }
                             board.isPhoneOnly -> {
                                 if (board.sections.isEmpty()) Statement("Nothing on this phone", "Your computer gave no answer.")
                                 else QuietNote("Only results from this phone.")
-                                if (!away) Pill("Try again", false) { search(true) }
+                                if (!away) Pill("Try again", false) { tryAgain() }
                             }
                             !board.isWhole -> {
                                 if (board.sections.isEmpty()) Statement("Couldn’t look everywhere", board.missed())
                                 else QuietNote(board.missed())
-                                Pill("Try again", false) { search(true) }
+                                Pill("Try again", false) { tryAgain() }
                             }
                             board.nothingFound -> Statement("Nothing found", "Not in your mail, notes, photos or recordings.")
                         }
@@ -185,6 +201,7 @@ internal fun SearchList(
 
 private fun SearchBoard.missed(): String {
     val places = buildList {
+        if (directory == Directory.Missing) add("people")
         if (Tier.FAST in failed) addAll(listOf("matters", "projects", "your screen"))
         if (Tier.MEMORY in failed || Tier.MEANING in failed) addAll(listOf("mail", "notes", "photos"))
         if (Tier.DEEP in failed) add("recordings")
