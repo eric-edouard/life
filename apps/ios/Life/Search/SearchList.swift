@@ -12,10 +12,17 @@ struct SearchList: View {
     let words: String
     /// The one kind he keeps on screen; nil: all of them.
     @Binding var kept: SearchKind?
+    let search: SearchStore
+    /// What he opened and searched last, without what he hid since.
+    let opened: [SearchRecents.Opened]
+    let searched: [String]
+    let note: (String, SearchFind?) -> Void
+    let clearHistory: () -> Void
+    let openTurn: (Int, Date?) -> Void
     let pick: (String) -> Void
     let retry: () -> Void
 
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(Toasts.self) private var toasts
     @Environment(MessagingStore.self) private var messaging
     @Environment(LifeThread.self) private var thread
@@ -27,7 +34,7 @@ struct SearchList: View {
 
     @State private var zoomScope = UUID()
 
-    private var board: SearchBoard { life.search.board }
+    private var board: SearchBoard { search.board }
 
     var body: some View {
         let party = Dictionary(
@@ -47,7 +54,7 @@ struct SearchList: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .overlay { middle }
-        .motion(Motion.standard, value: life.search.arrivals)
+        .motion(Motion.standard, value: search.arrivals)
         .onChange(of: words) { kept = nil }
         .task(id: pictures(party)) { await parties.pictures.want(pictures(party)) }
     }
@@ -59,21 +66,9 @@ struct SearchList: View {
 
     // MARK: Before he types
 
-    /// What he hid since is never named again.
-    private var opened: [SearchRecents.Opened] {
-        life.searchRecents.opened.filter {
-            switch $0.opens {
-            case .person(let ref): !life.isPersonHiddenInLife(ref)
-            case .matter(let id): !life.isMatterHiddenInLife(id)
-            default: true
-            }
-        }
-    }
-
     @ViewBuilder private func before(_ party: [String: Party]) -> some View {
-        let searched = life.searchRecents.searched
         if !opened.isEmpty {
-            heading("Opened last") { clearHistory }
+            heading("Opened last") { clear }
             ForEach(opened) { item in
                 let source = zoomID(zoomScope, "last \(item.id)")
                 SearchRow(
@@ -88,15 +83,15 @@ struct SearchList: View {
             }
         }
         if !searched.isEmpty {
-            heading("Searched last") { if opened.isEmpty { clearHistory } }
+            heading("Searched last") { if opened.isEmpty { clear } }
             ForEach(searched, id: \.self) { said in
                 line(said, mark: .search, ink: Palette.fg) { pick(said) }
             }
         }
     }
 
-    private var clearHistory: some View {
-        headingButton("Clear") { Motion.animate { life.forgetSearchHistory() } }
+    private var clear: some View {
+        headingButton("Clear") { Motion.animate { clearHistory() } }
             .accessibilityLabel("Clear what you opened and searched last")
     }
 
@@ -129,7 +124,7 @@ struct SearchList: View {
             detail: detail.isEmpty && find.isClosed ? "Closed" : detail,
             tokens: board.tokens, zoom: source, mark: Self.mark
         ) {
-            life.noteSearch(words, opening: find)
+            note(words, find)
             open(find.opens, title: find.title, at: find.at, zoom: source)
         } leading: {
             // The row already says who.
@@ -150,7 +145,7 @@ struct SearchList: View {
             .accessibilityElement(children: .combine)
         } else if board.isPhoneOnly {
             SettingsAside(text: "Only results from this iPhone.")
-            if !life.isOutOfReach { tryAgain.frame(maxWidth: .infinity) }
+            if !reachability.isOutOfReach { tryAgain.frame(maxWidth: .infinity) }
         } else {
             if !board.isWhole {
                 SettingsAside(text: missed)
@@ -164,14 +159,14 @@ struct SearchList: View {
     @ViewBuilder private var ends: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             line("Ask Life “\(words)”", mark: .life, ink: Palette.ai) {
-                life.noteSearch(words)
+                note(words, nil)
                 door.closeAll(in: .life, animated: false)
                 thread.ask(words, screen: MainSessionScreen(tab: "life"), input: .typed)
             }
-            .disabled(life.isOutOfReach)
+            .disabled(reachability.isOutOfReach)
             .accessibilityIdentifier(AID.searchAskLife)
             line("Search your chats for “\(words)”", mark: .chat, ink: Palette.fg) {
-                life.noteSearch(words)
+                note(words, nil)
                 door.searchChats(for: words)
             }
         }
@@ -180,7 +175,7 @@ struct SearchList: View {
     // MARK: With no row to show
 
     @ViewBuilder private var middle: some View {
-        if words.isEmpty ? opened.isEmpty && life.searchRecents.searched.isEmpty : board.tokens.isEmpty {
+        if words.isEmpty ? opened.isEmpty && searched.isEmpty : board.tokens.isEmpty {
             statement(
                 "Search your life",
                 "People, projects, matters, mail, notes, photos and what was said out loud.")
@@ -195,7 +190,7 @@ struct SearchList: View {
             } else if board.isPhoneOnly {
                 VStack(spacing: Metrics.Spacing.xl) {
                     statement("Nothing on this iPhone", "Your computer gave no answer.")
-                    if !life.isOutOfReach { tryAgain }
+                    if !reachability.isOutOfReach { tryAgain }
                 }
             } else {
                 nothing("Couldn’t look everywhere", missed, canRetry: true)
@@ -246,8 +241,8 @@ struct SearchList: View {
             door.open(
                 .matter(
                     MatterPresentation(
-                        matterId: id, title: title, origin: life.pairedOrigin?.absoluteString,
-                        client: life.pairedClientID, pairing: cards.pairing)),
+                        matterId: id, title: title, origin: reachability.pairedOrigin?.absoluteString,
+                        client: reachability.pairedClientID, pairing: cards.pairing)),
                 zoom: .from(source))
         case .person(let ref):
             door.open(.profile(ProfilePresentation(ref: ref, name: title)), zoom: .from(source))
@@ -262,7 +257,7 @@ struct SearchList: View {
         case .turn(let entry, let local):
             door.closeAll(in: .life, animated: false)
             if let entry {
-                Task { await life.openTurn(entry, askedAt: at) }
+                openTurn(entry, at)
             } else if let local {
                 thread.scroll.go(.entry(local))
             }

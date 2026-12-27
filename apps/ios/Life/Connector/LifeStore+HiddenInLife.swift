@@ -192,6 +192,7 @@ extension LifeStore {
         personReachStore.startOver()
         personCache?.clear()
         mattersStore.startOver()
+        projectsStore.startOver()
         linksStore.startOver()
         cards.trimMatterChecks(to: [])
         parties.clearMemory(removingPictureIDs: hiddenInLife.pictureIDs)
@@ -214,6 +215,7 @@ extension LifeStore {
         if clearDetailPages {
             personStore.startOver()
             mattersStore.startOver()
+            projectsStore.startOver()
             linksStore.startOver()
             parties.clearMemory(removingPictureIDs: hiddenInLife.pictureIDs)
             ClipAudio.clear()

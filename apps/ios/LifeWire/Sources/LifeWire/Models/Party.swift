@@ -111,6 +111,10 @@ extension MatterRow: NamesParties {
     }
 }
 
+extension ProjectInFull: NamesParties {
+    public var parties: [Party] { matters.flatMap(\.parties) }
+}
+
 extension Matter: NamesParties {
     public var parties: [Party] {
         row.parties + steps.compactMap(\.with) + requestsForOwner.flatMap(\.parties) + agents.flatMap(\.parties)

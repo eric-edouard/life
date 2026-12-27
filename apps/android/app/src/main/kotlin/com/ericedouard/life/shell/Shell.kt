@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.key
-import com.ericedouard.life.search.SearchRoute
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import com.ericedouard.life.search.SearchField
+import com.ericedouard.life.search.SearchList
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -67,6 +69,7 @@ import com.ericedouard.life.messaging.MessagingRoute
 import com.ericedouard.life.onboarding.SetupScreen
 import com.ericedouard.life.settings.phone.FollowAppearance
 import com.ericedouard.life.settings.SettingsQuestion
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.PhoneNotes
 import com.ericedouard.life.thread.SetupLineNotice
@@ -245,6 +248,25 @@ private fun Root(app: App, tab: Tab) = when (tab) {
     Tab.Life -> ThreadRoute(app)
     Tab.Messaging -> MessagingRoute(app)
     Tab.Search -> SearchRoute(app)
+}
+
+@Composable
+private fun SearchRoute(app: App) {
+    val search = app.store.search
+    PageFrame(app, "Search", isRoot = true, field = { SearchField(search, app.dictationHost, app.pages, Tab.Search) }) { padding ->
+        SearchList(
+            search, app.thread, app.people, app.hiddenInLife, app.store.settingsModel.view, app.chats.pictures, app.toasts, padding,
+            open = app::openFind,
+            ask = { words ->
+                app.pages.closeAll(Tab.Life)
+                app.thread.ask(words, AskedFrom(tab = "life"))
+            },
+            searchChats = { words ->
+                search.chats.setTextAndPlaceCursorAtEnd(words)
+                app.pages.closeAll(Tab.Messaging)
+            },
+        )
+    }
 }
 
 /** Life's own links open in the app; a web page, a mail or a call in the phone's app for it. */

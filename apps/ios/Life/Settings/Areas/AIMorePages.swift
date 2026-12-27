@@ -35,12 +35,11 @@ private struct AIPlaceTiles: View {
     private static let byMeaning = "search.semanticModel"
 
     let view: SettingsView
-    @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         let overview = view.aiOverview
-        let backup = overview.map { BackupAI($0, choices: life.agentChoices) }
+        let backup = overview.map { BackupAI($0, choices: view.setting(SettingsMap.agentAI)?.choices ?? []) }
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             PlaceTileGrid {
                 PlaceTile(

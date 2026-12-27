@@ -1,7 +1,7 @@
 # apps/android
 
-The Android app: Life's phone, chat first. Two tabs once paired: Life (his thread: read, ask, open a card, with
-one line at the top while something Life needs is broken) and Messaging (his chats: read, send, mark, and read receipts where he allowed them), with the pendant and Settings one tap
+The Android app: Life's phone, chat first. Three tabs once paired: Life (his thread: read, ask, open a card, with
+one line at the top while something Life needs is broken), Messaging (his chats: read, send, mark, and read receipts where he allowed them) and Search (anything but his chats, `search/`; no swipe changes tab), with the pendant and Settings one tap
 from each. Under it, it drains an Omi over Bluetooth, keeps each record on disk and
 sends it raw to the voice server, which decides what is speech and what gets transcribed (`docs/voice/sync.md`, "Raw pages
 from a thin phone"). Kotlin, Jetpack Compose, Android 13 (API 33) and later.

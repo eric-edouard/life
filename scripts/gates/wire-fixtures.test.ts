@@ -100,6 +100,7 @@ const APPLE_CLIENT_TOOLS = [
   "read_life_calendar_appointment",
   "read_life_conversation",
   "read_matter",
+  "read_matters",
   "read_message_versions",
   "read_messaging_chat_page",
   "read_model_spending",

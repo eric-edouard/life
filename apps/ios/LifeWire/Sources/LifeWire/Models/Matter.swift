@@ -431,7 +431,7 @@ public struct Matter: Decodable, Sendable, Equatable {
 }
 
 /// `read_matters` of one project: what it is for, where it stands, and its matters.
-public struct ProjectInFull: Decodable, Sendable, Equatable {
+public struct ProjectInFull: Decodable, Sendable, Equatable, ParsedRead {
     public struct Project: Decodable, Sendable, Equatable {
         public let id: String
         public let name: String

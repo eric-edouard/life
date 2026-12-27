@@ -22,11 +22,11 @@ import kotlinx.serialization.json.JsonPrimitive
 /** The Messaging tab: his chats from every network, and which of them show. */
 @Composable
 fun MessagingRoute(app: App) = PageFrame(app, "Messaging", isRoot = true, field = {
-    SearchField(app, app.store.search.chats, Tab.Messaging)
+    SearchField(app.store.search, app.dictationHost, app.pages, Tab.Messaging)
 }) { padding ->
     val words = app.store.search.chats.text.toString().trim()
     if (words.isNotEmpty()) {
-        ChatSearch(app, words, padding)
+        ChatSearch(app.store::api, app.chats, app.pages, words, padding)
         return@PageFrame
     }
     val chats = app.chats

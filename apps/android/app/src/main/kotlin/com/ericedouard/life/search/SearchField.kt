@@ -7,7 +7,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -25,26 +24,25 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.dictation.*
 import com.ericedouard.life.shell.Tab
+import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.thread.composerInsets
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 
 @Composable
-internal fun SearchField(app: App, field: TextFieldState, tab: Tab) {
-    val search = app.store.search
+internal fun SearchField(search: SearchStore, host: DictationHost, pages: TabbedPages, tab: Tab) {
+    val field = if (tab == Tab.Search) search.field else search.chats
     val isLife = tab == Tab.Search
     val prompt = if (isLife) "Search your life" else "Search your chats"
     val focus = remember { FocusRequester() }
     val manager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val host = app.dictationHost
     val target = if (isLife) "composer:search" else "composer:chats"
     val owner = remember(target) { ComposerOwner.Naming(target) }
-    val active = app.pages.top.tab == tab && app.pages.top.page == null
+    val active = pages.top.tab == tab && pages.top.page == null
     DisposableEffect(active, owner) {
         if (active) host.focus(owner, target, target)
         onDispose { if (active) host.leave(owner) }

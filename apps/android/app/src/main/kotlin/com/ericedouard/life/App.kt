@@ -61,6 +61,7 @@ import com.ericedouard.life.matters.MatterHistoryPage
 import com.ericedouard.life.matters.MatterInstructionsPage
 import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.matters.Matters
+import com.ericedouard.life.matters.ProjectPage
 import com.ericedouard.life.messaging.CHAT_FILES_DIR
 import com.ericedouard.life.messaging.ArchivedChatsPage
 import com.ericedouard.life.messaging.ChatPage
@@ -81,6 +82,8 @@ import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.pendant.ReplacePendantPage
 import com.ericedouard.life.people.People
 import com.ericedouard.life.people.PersonPage
+import com.ericedouard.life.search.Find
+import com.ericedouard.life.search.Kind
 import com.ericedouard.life.push.ForegroundNotificationRouter
 import com.ericedouard.life.push.LiveNotificationSnapshot
 import com.ericedouard.life.push.Push
@@ -108,6 +111,7 @@ import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.phone.PhoneSettings
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsArea
+import com.ericedouard.life.settings.SettingsFind
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPage
@@ -1144,6 +1148,27 @@ class App(application: Application) : AndroidViewModel(application) {
         // The pairing page would be behind setup: said where he is.
         if (!isOffered && isInSetup(store.pairing.status.value)) toasts.say(pairing.problem.orEmpty()) else open(PairPage)
         return isOffered
+    }
+
+    /** A search result opens what it found: a page, or its place in the Life chat. */
+    internal fun openFind(find: Find) {
+        when (find.kind) {
+            Kind.People -> pages.open(PersonPage(find.ref, find.title))
+            Kind.Matters -> pages.open(MatterPage(find.ref, find.title))
+            Kind.Projects -> pages.open(ProjectPage(find.ref, find.title))
+            Kind.Settings -> {
+                val view = store.settingsModel.view
+                SettingsFind.all(view, true).firstOrNull { it.searchID == find.ref && it.isBuilt }?.openingIn(view)?.let { openSettings(it) }
+            }
+            Kind.AskedLife -> {
+                pages.closeAll(Tab.Life)
+                if (find.entry != null) {
+                    entryToShow = EntryToShow(find.entry, thread.pagesRead)
+                    refresh()
+                } else thread.go(Jump.Target.Row(find.ref))
+            }
+            else -> pages.open(EvidencePage(find.ref))
+        }
     }
 
     /** A link in Life's words. False: it is no link of Life's. A pairing link there is only words: he scans, opens or pastes one. */

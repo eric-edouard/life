@@ -8,12 +8,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.App
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.wireInstant
 import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.search.*
 import com.ericedouard.life.shell.READING_WIDTH
+import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.ui.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -21,7 +22,7 @@ import java.time.Instant
 
 /** Messaging owns both chat names and individual messages, including words carried over from Search. */
 @Composable
-internal fun ChatSearch(app: App, words: String, padding: PaddingValues) = key(words) {
+internal fun ChatSearch(api: () -> LifeAPI?, chatList: Chats, pages: TabbedPages, words: String, padding: PaddingValues) = key(words) {
     var reply by remember { mutableStateOf<ChatMessageSearchReply?>(null) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -29,7 +30,7 @@ internal fun ChatSearch(app: App, words: String, padding: PaddingValues) = key(w
         failed = false
         delay(180)
         try {
-            reply = app.store.api()?.searchChatMessages(words)
+            reply = api()?.searchChatMessages(words)
             failed = reply == null
         } catch (e: CancellationException) {
             throw e
@@ -38,12 +39,12 @@ internal fun ChatSearch(app: App, words: String, padding: PaddingValues) = key(w
         }
     }
     val tokens = GlobalSearch.tokens(words)
-    val local = app.chats.list.rows.filter { it.target != null && GlobalSearch.matches(it.name, tokens) }
+    val local = chatList.list.rows.filter { it.target != null && GlobalSearch.matches(it.name, tokens) }
     val chats = reply?.chats.orEmpty().filter { chat -> ChatRef.parse(chat.ref) != null && local.none { it.ref == chat.ref } }
     val hits = reply?.hits.orEmpty().filter { ChatRef.parse(it.chat.ref) != null }
     val clock = hisClock()
     val now = remember { Instant.now() }
-    val pictures = app.chats.pictures
+    val pictures = chatList.pictures
     LaunchedEffect(reply) {
         val ids = (chats + hits.map { it.chat }).mapNotNull { it.picture?.id }.distinct()
         if (ids.isNotEmpty()) pictures.want(ids)
@@ -53,12 +54,12 @@ internal fun ChatSearch(app: App, words: String, padding: PaddingValues) = key(w
             horizontalAlignment = Alignment.CenterHorizontally) {
             if (local.isNotEmpty() || chats.isNotEmpty()) item { SectionHeading("Chats") }
             items(local) { row ->
-                SearchRow(row.name, tokens, { row.target?.let { app.pages.open(ChatPage(it, row.name)) } }, detail = row.previewLine) {
+                SearchRow(row.name, tokens, { row.target?.let { pages.open(ChatPage(it, row.name)) } }, detail = row.previewLine) {
                     SearchChatFace(row.name, row.partyKind == "organization", row.picture?.oneID?.let(pictures::get), row.networks)
                 }
             }
             items(chats) { chat ->
-                SearchRow(chat.name, tokens, { app.pages.open(ChatPage(ChatTarget(chat = chat.ref), chat.name)) }) {
+                SearchRow(chat.name, tokens, { pages.open(ChatPage(ChatTarget(chat = chat.ref), chat.name)) }) {
                     SearchChatFace(chat.name, chat.partyKind == Party.Kind.ORGANIZATION, chat.picture?.id?.let(pictures::get), listOf(chat.source))
                 }
             }
@@ -67,7 +68,7 @@ internal fun ChatSearch(app: App, words: String, padding: PaddingValues) = key(w
                 val who = if (message.fromMe) "You" else message.senderName?.takeUnless { it == chat.name }
                 val snippet = GlobalSearch.excerpt(GlobalSearch.plainSnippet(message.snippet), tokens)
                 SearchRow(chat.name, tokens, {
-                    app.pages.open(ChatPage(ChatTarget(chat = chat.ref), chat.name, around = message.id))
+                    pages.open(ChatPage(ChatTarget(chat = chat.ref), chat.name, around = message.id))
                 }, wireInstant(message.at)?.let { clock.rowTime(it, now) }, who?.let { "$it: $snippet" } ?: snippet) {
                     SearchChatFace(chat.name, chat.partyKind == Party.Kind.ORGANIZATION, chat.picture?.id?.let(pictures::get), listOf(chat.source))
                 }

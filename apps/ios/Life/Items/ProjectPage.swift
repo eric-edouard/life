@@ -14,10 +14,14 @@ struct ProjectPresentation: Identifiable {
 /// A project he found in Search: its name, what it is for, where it stands and its matters, each opening its own page.
 struct ProjectPage: View {
     let presentation: ProjectPresentation
-    @Environment(LifeStore.self) private var life
-    @State private var read = ReadState<ProjectInFull>()
+    /// Whether he hid this matter, since the project was read too.
+    let isHidden: (String) -> Bool
+    let refresh: () async -> Void
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(ReadStore<ProjectInFull>.self) private var projects
 
-    private var isLoading: Bool { read.isAwaitingFirstValue && !life.isOutOfReach }
+    private var read: ReadState<ProjectInFull> { projects[presentation.projectID] }
+    private var isLoading: Bool { read.isAwaitingFirstValue && !reachability.isOutOfReach }
 
     var body: some View {
         PageShell(isLoading: isLoading) {
@@ -25,10 +29,7 @@ struct ProjectPage: View {
                 heading
                 if let project = read.value {
                     SituationView(parts: project.project.situation ?? []).arrivesAfterLoading(1)
-                    // One he hid since this was read goes at once, whether or not Life answers again.
-                    let shown = project.matters.filter {
-                        life.showsHiddenInLife || !life.hiddenInLife.hides(matterID: $0.id)
-                    }
+                    let shown = project.matters.filter { !isHidden($0.id) }
                     if !shown.isEmpty { matters(shown).arrivesAfterLoading(2) }
                 } else if case .failed(let message) = read.phase {
                     PageLoadNotice.failed(message, retry: reload)
@@ -38,8 +39,8 @@ struct ProjectPage: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task { await load() }
-        .onChange(of: life.isOutOfReach) { _, isOutOfReach in
+        .task { await refresh() }
+        .onChange(of: reachability.isOutOfReach) { _, isOutOfReach in
             if !isOutOfReach, read.value == nil { reload() }
         }
     }
@@ -66,17 +67,7 @@ struct ProjectPage: View {
         }
     }
 
-    private func reload() { Task { await load() } }
-
-    private func load() async {
-        let asked = Date.now
-        read.apply(.started)
-        do {
-            read.apply(.succeeded(try await life.api.readProject(presentation.projectID), asked))
-        } catch {
-            read.apply(.failed(MCPError.of(error)))
-        }
-    }
+    private func reload() { Task { await refresh() } }
 }
 
 extension ProjectStatus {

@@ -50,6 +50,8 @@ final class LifeStore {
     /// A matter's page, by id: what its full-screen view shows (cached across opens so deep links render immediately).
     let mattersStore: ReadStore<Matter>
     var matters: [String: ReadState<Matter>] { mattersStore.pages }
+    /// A project's page, by id (`ProjectPage`).
+    let projectsStore: ReadStore<ProjectInFull>
     /// A `life:` link's fetched page, by ref: cached across opens so evidence deep links render immediately.
     let linksStore: ReadStore<LifeLinkRead>
     var links: [String: ReadState<LifeLinkRead>] { linksStore.pages }
@@ -231,6 +233,7 @@ final class LifeStore {
         personReachStore = ReadStore(generation: parties.generation, capacity: Self.pagesKept)
         personCache = Self.personPageCache(tokens)
         mattersStore = ReadStore(generation: parties.generation, capacity: Self.pagesKept)
+        projectsStore = ReadStore(generation: parties.generation, capacity: Self.pagesKept)
         linksStore = ReadStore(generation: parties.generation, capacity: Self.pagesKept)
         designReadStore = ReadStore(generation: parties.generation)
         peopleStore = ReadStore(generation: parties.generation)
@@ -685,6 +688,13 @@ final class LifeStore {
         cards.trimMatterChecks(to: matters.keys)
     }
 
+    /// A project's page (`read_matters` of it), kept as a matter's is.
+    func refreshProject(_ id: String) async {
+        guard let target = pairedTarget else { return }
+        if showsHiddenInLife { hiddenContent.noteHiddenRead() }
+        await read(projectsStore, key: id, target: target) { [api] _ in try await api.readProject(id, for: target) }
+    }
+
     /// His directory, read when the person picker opens.
     func refreshPeople() async {
         let includeHidden = showsHiddenInLife
@@ -1016,6 +1026,7 @@ final class LifeStore {
         personCache?.clear()
         personCache = Self.personPageCache(tokens)
         mattersStore.startOver()
+        projectsStore.startOver()
         linksStore.startOver()
         peopleStore.startOver()
         integrationsStore.startOver()

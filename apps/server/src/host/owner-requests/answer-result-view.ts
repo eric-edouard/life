@@ -18,7 +18,10 @@ import type { StoredDraft } from "../../memory/asks/draft";
 import { shownRecipientOf } from "../../memory/asks/draft";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import type { OwnerAnswer } from "../../memory/needs-owner/answer-owner-request";
-import { LATER } from "../../memory/needs-owner/answer-owner-request";
+import {
+  atOrganizationPairOf,
+  LATER,
+} from "../../memory/needs-owner/answer-owner-request";
 import { readSubmittedRequestVersion } from "../../memory/needs-owner/owner-request-model";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type {
@@ -41,7 +44,6 @@ import {
   notSentOf,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
-import { atOrganizationPairOf } from "../../memory/people/at-organization";
 import { samePersonPairOf } from "../../memory/people/read-people";
 import { START_STAGES } from "../agents/change-registered-agent";
 import type { ProgressStep } from "../connector/tool-call";

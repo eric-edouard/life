@@ -28,7 +28,10 @@ struct SearchTab: View {
         PageRouter(path: Bindable(door).searchPath) {
             ZStack(alignment: .bottom) {
                 SearchList(
-                    words: words, kept: $kept,
+                    words: words, kept: $kept, search: life.search, opened: opened,
+                    searched: life.searchRecents.searched,
+                    note: { life.noteSearch($0, opening: $1) }, clearHistory: life.forgetSearchHistory,
+                    openTurn: { entry, at in Task { await life.openTurn(entry, askedAt: at) } },
                     pick: { query = $0 },
                     retry: { search(isRetry: true) }
                 )
@@ -123,6 +126,17 @@ struct SearchTab: View {
             query, local: held(), isOutOfReach: life.isOutOfReach, isRetry: isRetry
         ) { words, tier in
             try await api.searchPhone(query: words, tier: tier, limit: nil)
+        }
+    }
+
+    /// What he hid since is never named again.
+    private var opened: [SearchRecents.Opened] {
+        life.searchRecents.opened.filter {
+            switch $0.opens {
+            case .person(let ref): !life.isPersonHiddenInLife(ref)
+            case .matter(let id): !life.isMatterHiddenInLife(id)
+            default: true
+            }
         }
     }
 

@@ -804,3 +804,5 @@ export {
   recordDeliveredIfPending,
   recordDoneSeenIfOpen,
 } from "./checked-background-writes";
+
+export { atOrganizationPairOf } from "../people/at-organization";

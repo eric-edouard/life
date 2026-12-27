@@ -52,8 +52,8 @@ Its optional cut of S02 was not taken: it had not seen the measurements (82 of 1
 - [x] Voice server: recordings by words answer while the embedder is busy: the question's vector gets 2.5 s of the caller's 5 s. Two characters are enough. · S02
 - [x] iOS: `AppTab.search` with its own path. Remove `TabPager`, `swipesBetweenTabs`, `SearchPresentation.origin`, `closeSearch`, `CompactSearchZoomSource`, `compactSearchCenter`, the rail's Search button and the "chat over Life's search" exception. One `TabView` everywhere. · I01
 - [x] iOS: the tab as picked, on the same composer glass; the project page. · I02
-- [ ] Android: the same tab and page, `HorizontalPager` gone. · A01
-- [ ] Docs, gates and picks: supersede the 25 Dec sideways swipe, `global-search` and "two tabs"; the `design-decisions`, `thread-covers` and `SR1SearchTests` cases. · D01
+- [x] Android: the same tab and page, `HorizontalPager` gone. · A01
+- [x] Docs, gates and picks: supersede the 25 Dec sideways swipe, `global-search` and "two tabs"; the `design-decisions`, `thread-covers` and `SR1SearchTests` cases. · D01
 
 S01 and S02 land alone. I01, I02 and A01 land together.
 

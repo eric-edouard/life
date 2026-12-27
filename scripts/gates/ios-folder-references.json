@@ -95,7 +95,16 @@
     "Settings",
     "Thread"
   ],
-  "Search": ["Connector", "Field", "Messaging", "Profile", "Root", "Settings"],
+  "Search": [
+    "Connector",
+    "Field",
+    "Items",
+    "Messaging",
+    "Profile",
+    "Root",
+    "Settings",
+    "Toasts"
+  ],
   "Root": [
     "AgentWork",
     "ComputerScreen",

@@ -416,6 +416,8 @@ struct PageTransition: ViewModifier {
 struct OverlayPage: View {
     let door: OutsideThreadDoor
     let page: OutsideThreadDoor.Shown
+    @Environment(LifeStore.self) private var life
+
     var body: some View {
         content.modifier(PageTransition(source: page.zoomFrom))
     }
@@ -434,7 +436,11 @@ struct OverlayPage: View {
             case .chatInfo(let target): ChatInfoSheet(target: target)
             case .draftLanding(let presentation): DraftLandingPage(presentation: presentation)
             case .agentWork: AgentWorkPage()
-            case .project(let presentation): ProjectPage(presentation: presentation)
+            case .project(let presentation):
+                ProjectPage(
+                    presentation: presentation,
+                    isHidden: { !life.showsHiddenInLife && life.hiddenInLife.hides(matterID: $0) },
+                    refresh: { await life.refreshProject(presentation.projectID) })
             case .pendant: PendantView()
             case .settings(let initial): SettingsScreen(initial: initial, isPushed: true)
             case .settingsPage(let page): SettingsPageView(page: page)
@@ -576,7 +582,9 @@ private struct ModalLevel: ViewModifier {
         case .aiSheet(let sheet): AISheetView(sheet: sheet) { door.closeModal(from: level) }
         case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
         case .savedWords(let words, let ref):
-            SavedWordsSheet(words: words, ref: ref, api: life.api, removed: life.forgetSearch) { door.closeModal(from: level) }
+            SavedWordsSheet(words: words, ref: ref, api: life.api, removed: life.forgetSearch) {
+                door.closeModal(from: level)
+            }
         case .privacySheet(let sheet): PrivacySheetView(sheet: sheet) { door.closeModal(from: level) }
         case .phoneSheet(let sheet): PhoneSheetView(sheet: sheet) { door.closeModal(from: level) }
         case .pendantSheet(let sheet): PendantSheetView(sheet: sheet) { door.closeModal(from: level) }
