@@ -18,6 +18,7 @@ import {
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
+import { sha256Hex } from "../../core/hash";
 import { setSettings, settings } from "../../core/settings";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
@@ -51,14 +52,15 @@ import { wakeDue } from "../wakes/wake-due";
 import {
   buildHostUpdatedPrompt,
   checkAndTriggerHostUpdated,
-  HOST_UPDATE_RULES,
   hostUpdatedKeyOf,
   isHostUpdatedHandled,
   plainHostUpdatedFallback,
+  readHostUpdateRules,
   readPendingHostUpdatedEvent,
   recordVerifiedHostUpdate,
   runPendingHostUpdatedTurn,
 } from "./host-updated-turn";
+import { answerNow } from "./main-session";
 
 const NOW = 1_800_000_000_000;
 
@@ -359,6 +361,18 @@ describe("host_updated security boundary (power: reads, life-reads- thread, turn
     if (!call) {
       throw new Error("expected one talk call");
     }
+    // The settled turn's session cannot prompt the runtime again.
+    expect(() =>
+      answerNow(
+        service.db,
+        runtime,
+        call.agent,
+        null,
+        call.message,
+        () => undefined
+      )
+    ).toThrow(PrePromptCancelled);
+    expect(calls).toHaveLength(1);
     expect(call.agent.power).toBe("reads");
     expect(call.agent.isMainSession).toBeUndefined();
     expect(call.threadId.startsWith(READS_THREAD)).toBe(true);
@@ -807,7 +821,7 @@ describe("standing instructions, visual blocks, suppression, fallback & push beh
     expect(Date.parse(afterFirst?.nextAt ?? "")).toBe(NOW + 30_000);
 
     // Immediate next tick (5s later) must respect backoff and stay idle (no infinite 5s spin).
-    setSystemTime(new Date(NOW + 5_000));
+    setSystemTime(new Date(NOW + 5000));
     const duringBackoff = await runPendingHostUpdatedTurn(brokenSvc, {
       isAgentsOn: () => true,
       maxAttempts: 2,
@@ -827,8 +841,15 @@ describe("standing instructions, visual blocks, suppression, fallback & push beh
     expect(readPendingHostUpdatedEvent(svc.db)).toBeUndefined();
   });
 
+  test("the host update brief preserves the original rules and fills the owner name", () => {
+    expect(sha256Hex(readHostUpdateRules("the owner"))).toBe(
+      "b60099705bfb17cff00d5dec4fdfc370706b24044439fe77bcac551e76406b68"
+    );
+    expect(readHostUpdateRules("Avery")).toContain("tell Avery what is new");
+  });
+
   test("pre-tool words are cleared on tool start so they never leak into final reply or break verified suppression", async () => {
-    expect(HOST_UPDATE_RULES).toContain('fetch("ask/answer_blocks")');
+    expect(readHostUpdateRules()).toContain('fetch("ask/answer_blocks")');
 
     // Case 1: Pre-tool narration before a tool call is discarded from the posted reply.
     const { runtime: rt1 } = makeFakeRuntime((_call, onUpdate) => {
