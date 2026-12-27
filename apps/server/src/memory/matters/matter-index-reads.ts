@@ -106,6 +106,43 @@ export const readUnmergedMatters = (
   index = indexFileOf(file)
 ): MatterNow[] => readMattersWhere("status != 'merged'", d, file, [], index);
 
+/** What names a matter, and nothing it rests on. */
+export interface MatterName {
+  /** Its newest event's instant. */
+  at: string;
+  goal: string;
+  id: string;
+  status: "closed" | "closing" | "open";
+  title?: string;
+}
+
+/** Every matter's name, open or closed, without decoding any matter; one Life closed as junk has none worth finding. */
+export const readMatterNames = (
+  d: Deletions = deletionsNow(),
+  file = MATTER_LOG
+): MatterName[] =>
+  (
+    syncAndRead(d, file, indexFileOf(file), (db) =>
+      rawRowsOf<
+        Omit<MatterName, "at" | "title"> & {
+          changedAt: number;
+          title: string | null;
+        }
+      >(
+        db,
+        `select json_object('id', id, 'status', status, 'changedAt', changed_at,
+           'goal', json_extract(matter_json, '$.goal'), 'title', json_extract(matter_json, '$.title')) as raw_json
+         from matters where status != 'merged' and json_valid(matter_json)
+         and json_extract(matter_json, '$.closed.why') is not 'junked'
+         order by changed_at desc`
+      )
+    ) ?? []
+  ).map(({ changedAt, title, ...m }) => ({
+    ...m,
+    at: iso(changedAt),
+    ...(title === null ? {} : { title }),
+  }));
+
 /** Indexed superset of due, owed, quiet and policy-changed candidates; precise gates remain shared pure rules. */
 export const readSweepMatters = (
   now: Date,

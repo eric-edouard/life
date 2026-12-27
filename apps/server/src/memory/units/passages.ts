@@ -78,11 +78,13 @@ export interface Passage {
 type Stored = Omit<Passage, "events"> & { events: string };
 
 /** The passages of `range` (`mail`: mail's alone, or none of it) from the enabled sources but `hidden`: memory's reads
- * pass the sources he hid (`hiddenSourcesNow`); the writer's read is raw. */
+ * pass the sources he hid (`hiddenSourcesNow`); the writer's read is raw. `only`: these sources instead of `mail`'s side,
+ * so no other's better matches fill a ranking first. */
 export function readPassageFilter(
   range: DayRange,
   mail?: boolean,
-  hidden: readonly string[] = []
+  hidden: readonly string[] = [],
+  only?: readonly string[]
 ) {
   const ranges = dayRanges(range.from, range.to);
   const bounded =
@@ -95,7 +97,11 @@ export function readPassageFilter(
        ))`
     : "";
   const sources = enabledSources()
-    .filter((s) => mail === undefined || (s.kind === "mail") === mail)
+    .filter((s) =>
+      only
+        ? only.includes(s.name)
+        : mail === undefined || (s.kind === "mail") === mail
+    )
     .map((s) => s.name)
     .filter((s) => !hidden.includes(s));
   return {
@@ -452,7 +458,8 @@ export function readPassageCandidates(
   range: DayRange,
   mail = false,
   path = PASSAGES,
-  hasVector = false
+  hasVector = false,
+  only?: readonly string[]
 ) {
   if (!existsSync(path)) {
     return {
@@ -462,12 +469,16 @@ export function readPassageCandidates(
     };
   }
   const db = openReadOnly(path);
-  const f = readPassageFilter(range, mail, hiddenSourcesNow());
+  const f = readPassageFilter(range, mail, hiddenSourcesNow(), only);
   const terms = normalize(words).split(" ").filter(Boolean);
   const ftsQuery =
     terms.length > 0 && hasPassageFts(db) ? passageFtsQueryOf(terms) : null;
   const shortTerms =
     ftsQuery !== null ? terms.filter((t) => t.length < 3) : terms;
+  // `normalized` holds Latin letters and digits alone: a word of another script is looked for in the text itself.
+  const asWritten = words
+    .split(/\s+/)
+    .filter((w) => /\p{L}/u.test(w) && normalize(w) === "");
   const textChecks = [
     ...(ftsQuery !== null
       ? [
@@ -475,12 +486,14 @@ export function readPassageCandidates(
         ]
       : []),
     ...shortTerms.map(() => "instr(normalized, ?) > 0"),
+    ...asWritten.map(() => "instr(text, ?) > 0"),
   ];
   const where = `${f.sql} and ${textChecks.length > 0 ? textChecks.join(" and ") : "0"}`;
   const args = [
     ...f.args,
     ...(ftsQuery !== null ? [ftsQuery] : []),
     ...shortTerms,
+    ...asWritten,
   ];
   const d = deletionsNow();
   try {
@@ -522,13 +535,14 @@ export function readPassages(
   range: DayRange = {},
   mail = false,
   path = PASSAGES,
-  ids?: string[]
+  ids?: string[],
+  only?: readonly string[]
 ): Passage[] {
   if (!existsSync(path)) {
     return [];
   }
   const db = openReadOnly(path);
-  const f = readPassageFilter(range, mail, hiddenSourcesNow());
+  const f = readPassageFilter(range, mail, hiddenSourcesNow(), only);
   const d = deletionsNow();
   const hasDeletions = d.refs.size > 0 || d.cuts.size > 0;
   let rows: Passage[];
