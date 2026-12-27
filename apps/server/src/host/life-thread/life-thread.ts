@@ -108,6 +108,8 @@ import {
   stoppedOutcomeOf,
 } from "../../wire/main-session-wire";
 import { clippedLineOf, driverOfAssignment } from "../agents/agent-work";
+import type { Caller } from "../connector/tool-call";
+import { isOwnersApp } from "../connector/tool-call";
 import { turnedOffSetupOf } from "../integrations/integrations";
 import type {
   HiddenVisibilityNow,
@@ -259,14 +261,17 @@ function parseHostUpdateKey(
   return target.length > 0 ? { target } : undefined;
 }
 
+type ThreadCaller = Pick<Caller, "isHisPhone" | "isMacApp">;
+
 function wireThreadEntryOf(
   e: ThreadRow,
   looks: ReadonlyMap<string, { status?: string }>,
-  isHisPhone: boolean | undefined,
+  caller: ThreadCaller,
   usageCtx: UsageStatusContext,
   withPeople: (answer: string) => string,
   matchedEntryId?: number
 ) {
+  const { isHisPhone } = caller;
   const presented = presentThreadFailure(e.error, usageCtx);
   const wakeStart = isHisPhone === true ? e.rootWakeStart : e.wakeStart;
   const peerDirect = parsePeerDirect(e.peerDirect);
@@ -275,7 +280,7 @@ function wireThreadEntryOf(
     answer: e.answer === null ? null : withPeople(e.answer),
     answeredAt: e.answered_at,
     askKey:
-      isHisPhone === true &&
+      isOwnersApp(caller) &&
       e.askKey !== null &&
       (ASK_UUID.test(e.askKey) ||
         (matchedEntryId === e.id && SPOKEN_KEY.test(e.askKey)))
@@ -298,7 +303,7 @@ function wireThreadEntryOf(
     memoryReceipt: receiptOfStored(e.acts),
     ...(peerDirect !== undefined ? { peerDirect } : {}),
     progress: e.progress ?? undefined,
-    replyEntry: isHisPhone === true ? (e.replyEntry ?? undefined) : undefined,
+    replyEntry: isOwnersApp(caller) ? (e.replyEntry ?? undefined) : undefined,
     reactions: JSON.parse(e.reactions) as unknown[],
     refs: storedRefsOf(e).filter((r) => !isReminderRef(r)),
     ...(e.reminder ? { reminder: e.reminder } : {}),
@@ -747,7 +752,7 @@ function isThreadEntryTouchingHidden(
 
 async function readPushIdConversation(
   pushId: string,
-  isHisPhone: boolean | undefined,
+  caller: ThreadCaller,
   now: Date
 ) {
   // The one wait: what he deleted and the exchange are read after it, together.
@@ -784,7 +789,7 @@ async function readPushIdConversation(
       return wireThreadEntryOf(
         redacted,
         looks,
-        isHisPhone,
+        caller,
         usageCtx,
         withPeople,
         found?.matchedEntryId
@@ -810,7 +815,7 @@ function readThreadStorePage(
   to: string,
   now: Date,
   gone: ReadonlySet<string>,
-  o: { before?: string; beforeId?: number; isHisPhone?: boolean }
+  o: ThreadCaller & { before?: string; beforeId?: number }
 ) {
   const empty = {
     entries: [] as ThreadRow[],
@@ -831,7 +836,7 @@ function readThreadStorePage(
           ? deletedThreadEntriesOf(db, gone).map(({ id, key }) => ({
               id,
               askKey:
-                o.isHisPhone === true && key !== null && ASK_UUID.test(key)
+                isOwnersApp(o) && key !== null && ASK_UUID.test(key)
                   ? key
                   : undefined,
             }))
@@ -876,7 +881,7 @@ function buildConversationItems({
   closed,
   closedReads,
   ended,
-  isHisPhone,
+  caller,
   laterUntil,
   looks,
   open,
@@ -892,7 +897,7 @@ function buildConversationItems({
   closed: readonly SubmittedRequestForOwner[];
   closedReads: ClosedCardReads | null;
   ended: ReturnType<typeof endedMoveItemsOf>;
-  isHisPhone: boolean | undefined;
+  caller: ThreadCaller;
   laterUntil: ReturnType<typeof readLaterUntil>;
   looks: ReadonlyMap<string, MatterLook>;
   open: ReadonlyMap<string, RequestForOwner>;
@@ -927,7 +932,7 @@ function buildConversationItems({
   };
   return [
     ...visibleEntries.map((e) =>
-      wireThreadEntryOf(e, looks, isHisPhone, usageCtx, withPeople)
+      wireThreadEntryOf(e, looks, caller, usageCtx, withPeople)
     ),
     ...cards.flatMap((d) => {
       const ownerRequest = open.get(d.id);
@@ -1002,18 +1007,17 @@ async function readAwaitedParts(now: Date, isLeveled: boolean) {
  * `earlier`: pass it as `before` for the page before, null when there is none. With `ifNot` its version, only `unchangedOf` it.
  */
 export async function readLifeConversation(
-  o: {
+  o: ThreadCaller & {
     beforeId?: number;
     before?: string;
     ifNot?: string;
     includeHidden?: boolean;
-    isHisPhone?: boolean;
     pushId?: string;
   } = {}
 ) {
   const now = clock();
   if (o.pushId) {
-    return readPushIdConversation(o.pushId, o.isHisPhone, now);
+    return readPushIdConversation(o.pushId, o, now);
   }
   const to = o.before ?? now.toISOString();
   const from = new Date(Date.parse(to) - PAGE_DAYS * DAY).toISOString();
@@ -1103,7 +1107,7 @@ export async function readLifeConversation(
     closed,
     closedReads,
     ended: o.before ? [] : endedMoveItemsOf(readCorrections(), now, gone),
-    isHisPhone: o.isHisPhone,
+    caller: o,
     laterUntil,
     looks,
     open,

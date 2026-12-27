@@ -95,6 +95,9 @@ function extraOf(payload: JWTPayload) {
       ? payload.agent
       : undefined;
   return {
+    ...(typeof payload.pairingId === "string"
+      ? { pairingId: payload.pairingId }
+      : {}),
     ...(payload.macApp === true ? { macApp: true } : {}),
     ...(agent === undefined ? {} : { agent }),
     ...(payload.phone === true && agent === undefined ? { phone: true } : {}),

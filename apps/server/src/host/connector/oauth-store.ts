@@ -31,9 +31,16 @@ export const Stored = z.object({
       satellite: z.literal(true).optional(),
     })
   ),
-  // The initial generation has no id. A new pairing always has one, including document clients with no registration.
+  // Registered clients key grants by client id. Document clients share a URL, so key their codes by pairing id.
   grants: z
-    .record(z.string(), z.object({ id: z.string(), codeExpires: z.number() }))
+    .record(
+      z.string(),
+      z.object({
+        client: z.string().optional(),
+        id: z.string(),
+        codeExpires: z.number(),
+      })
+    )
     .optional(),
   key: z.record(z.string(), z.unknown()).optional(),
   pairing: z
@@ -400,7 +407,9 @@ const appNameOf = (s: Stored, id: string) =>
 /** Whether `client` is still paired: Life keeps it, or holds an unexpired refresh token for it. Its tokens are refused once not (`ownerTokens`). */
 const isPairedIn = (s: Stored, client: string, now = clock().getTime()) =>
   Object.hasOwn(s.clients, client) ||
-  (s.grants?.[client]?.codeExpires ?? 0) >= now ||
+  Object.entries(s.grants ?? {}).some(
+    ([id, g]) => (g.client ?? id) === client && g.codeExpires >= now
+  ) ||
   Object.values(s.refresh).some((r) => r.client === client && r.expires >= now);
 
 /**
@@ -413,7 +422,7 @@ export function readPairedApps(now = clock().getTime()) {
   const ids = [
     ...new Set([
       ...Object.keys(s.clients),
-      ...Object.keys(s.grants ?? {}),
+      ...Object.entries(s.grants ?? {}).map(([id, g]) => g.client ?? id),
       ...Object.values(s.refresh).map((r) => r.client),
     ]),
   ].filter((id) => isPairedIn(s, id, now));
@@ -580,7 +589,11 @@ export function withoutClients(s: Stored, ids: Set<string>): Stored {
     Object.entries(s.clients).filter(([id]) => !ids.has(id))
   );
   const grants = Object.fromEntries(
-    Object.entries(s.grants ?? {}).filter(([id]) => !ids.has(id))
+    Object.entries(s.grants ?? {}).filter(
+      ([id, g]) =>
+        !ids.has(g.client ?? id) &&
+        (g.client === undefined || g.codeExpires >= clock().getTime())
+    )
   );
   const removed = new Set<string>();
   for (const id of ids) {
@@ -605,29 +618,46 @@ export function matchesGrant(
   claims: Record<string, unknown>,
   now: number
 ) {
+  const pending =
+    typeof claims.pairingId === "string"
+      ? s.grants?.[claims.pairingId]
+      : undefined;
   return (
     [claims.agent, claims.phone, claims.macApp, claims.satellite].filter(
       Boolean
     ).length <= 1 &&
-    isPairedIn(s, client, now) &&
-    claims.pairingId === s.grants?.[client]?.id &&
+    (Object.hasOwn(s.clients, client)
+      ? claims.pairingId === s.grants?.[client]?.id
+      : (pending?.client === client && pending.codeExpires >= now) ||
+        hasRefresh(s, client, claims, now)) &&
     (claims.phone === true) === isPhoneClient(s, client) &&
     (claims.macApp === true) === (s.clients[client]?.macApp === true) &&
     (claims.satellite === true) === (s.clients[client]?.satellite === true)
   );
 }
 
-export function isPairedToken(client: string, claims: Record<string, unknown>) {
-  const s = readOAuthState();
+function hasRefresh(
+  s: Stored,
+  client: string,
+  claims: Record<string, unknown>,
+  now: number
+) {
+  return Object.values(s.refresh).some(
+    (r) =>
+      r.client === client &&
+      r.expires >= now &&
+      r.agent === claims.agent &&
+      r.pairingId === claims.pairingId
+  );
+}
+
+export function isPairedToken(
+  client: string,
+  claims: Record<string, unknown>,
+  s = readOAuthState()
+) {
   const now = clock().getTime();
   return (
-    matchesGrant(s, client, claims, now) &&
-    Object.values(s.refresh).some(
-      (r) =>
-        r.client === client &&
-        r.expires >= now &&
-        r.agent === claims.agent &&
-        r.pairingId === claims.pairingId
-    )
+    matchesGrant(s, client, claims, now) && hasRefresh(s, client, claims, now)
   );
 }

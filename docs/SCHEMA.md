@@ -976,10 +976,17 @@ gateway its one writer): `{<chat ref>: <until ms>}`, the chats his phone has ope
 
 ## The connector's sign-ins (not in memory/)
 
-`LIFE_STATE_DIR/oauth/state.json` (a secret, written whole by `host/http/oauth.ts`): `clients` (`{<client id>: {name,
-redirects, phone?}}`; `phone: true` when a pairing a Mac-link phone proved signed it in (`spendPairing`), cleared only
-by the client's removal, carried as the `phone` claim on its tokens), the signing `key`, the live `pairing`, `refresh` (each refresh token's `{agent?, client, expires, uses?}`), and
-`phoneIds` (the endpoint ids of the phones that proved a pairing code).
+`LIFE_STATE_DIR/oauth/state.json` is a secret written whole by `host/connector/oauth-store.ts`. It holds the signing
+`key`, the pending `pairing` with its proofs and endpoint ids, and the following records.
+
+- `clients` maps a registered client id to `{name, redirects, phone?, phoneIds?, macApp?, macAppIds?, satellite?}`.
+  A proved pairing grants its own token claim. The top-level `phoneIds` lists committed phone endpoints only.
+  Mac app endpoints stay on their client in `macAppIds`.
+- `grants` holds `{id, codeExpires, client?}`. A registered client's key is its client id. For a metadata document
+  each pending code has its own pairing id as key and the shared URL as `client`. After code expiry its refresh
+  record proves the pairing. Revoking the URL removes all its grants and refresh records.
+- `refresh` maps each token hash to `{agent?, client, pairingId?, expires, uses?}`. New tokens carry the grant's
+  `id` as `pairingId`. The initial generation can lack an id.
 
 `LIFE_STATE_DIR/1password.json` (`SECRETS.onePassword`, mode 0600, out of every export and backup; written by
 `connectOnePassword` in `host/site-sign-in/one-password-vault.ts` and deleted on Disconnect): `{token, vaultId,

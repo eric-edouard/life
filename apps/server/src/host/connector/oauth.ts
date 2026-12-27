@@ -218,7 +218,7 @@ function spendPairing(
       return { result: undefined };
     const ids = (phone ? p.phoneIds : macApp ? p.macAppIds : undefined) ?? [];
     if (conflicts(s, ids, macApp)) return { result: undefined };
-    const replaced = endpointOwners(s, id, ids);
+    const replaced = client ? endpointOwners(s, id, ids) : new Set<string>();
     if (satellite) {
       for (const [key, c] of Object.entries(s.clients)) {
         if (c.satellite) replaced.add(key);
@@ -228,7 +228,11 @@ function spendPairing(
     const pairingId = p.id ?? randomBytes(24).toString("base64url");
     state.grants = {
       ...state.grants,
-      [id]: { id: pairingId, codeExpires: at + CODE_MS },
+      [client ? id : pairingId]: {
+        ...(!client ? { client: id } : {}),
+        id: pairingId,
+        codeExpires: at + CODE_MS,
+      },
     };
     if (client)
       state.clients[id] = {

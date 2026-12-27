@@ -4,6 +4,7 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 
 import { clock } from "../../core/clock";
 import * as events from "../../events/events";
+import * as oauth from "../connector/oauth-store";
 import * as poll from "./event-poll";
 import { StreamParams, streamEvents } from "./event-stream";
 import { buildServer } from "./mcp";
@@ -44,7 +45,11 @@ async function settle() {
  */
 function openStream(
   next: () => unknown,
-  { endsAt, heartbeatMs }: { endsAt?: number; heartbeatMs?: number } = {}
+  {
+    endsAt,
+    heartbeatMs,
+    auth,
+  }: { endsAt?: number; heartbeatMs?: number; auth?: { clientId: string } } = {}
 ) {
   const read = spyOn(events, "pollMessagesReceived").mockImplementation(
     () => Promise.resolve().then(next) as never
@@ -74,7 +79,8 @@ function openStream(
       frames.push({ method, params });
       heard();
       return Promise.resolve();
-    }
+    },
+    auth
   ).finally(() => {
     read.mockRestore();
     watch.mockRestore();
@@ -266,6 +272,27 @@ test("events-push: over the connector, a stream opens with `active` tagged with 
   } finally {
     read.mockRestore();
     watch.mockRestore();
+  }
+});
+
+test("an external revoke stops delivery mid-page or at the next idle heartbeat", async () => {
+  jest.useFakeTimers();
+  const paired = spyOn(oauth, "isPairedToken").mockReturnValue(false);
+  try {
+    const auth = { clientId: "desk" };
+    paired.mockReturnValueOnce(true).mockReturnValueOnce(true);
+    const busy = openStream(() => page("c1", ["first", "second"]), { auth });
+    expect(await busy.ended).toBe(1);
+    expect(methodsOf(busy.frames)).toEqual(["active", "event"]);
+    paired.mockReturnValueOnce(true);
+    const idle = openStream(() => page("c2", []), { auth });
+    await idle.sent(1);
+    await settle();
+    jest.advanceTimersByTime(30_000);
+    expect(await idle.ended).toBe(0);
+    expect(methodsOf(idle.frames)).toEqual(["active"]);
+  } finally {
+    paired.mockRestore();
   }
 });
 

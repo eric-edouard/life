@@ -6,6 +6,9 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { MAX_POLL_WAIT_MS, PollParams } from "../../events/events";
 import type { Reader } from "../../memory/corrections/corrections";
+import { linkChecks } from "../connector/link-admission";
+import type { Stored } from "../connector/oauth-store";
+import { isPairedToken } from "../connector/oauth-store";
 import type { Poll } from "./event-poll";
 import { pollEvents, watchEventSignal } from "./event-poll";
 
@@ -48,7 +51,8 @@ export async function streamEvents(
   reader: Reader,
   abort: AbortSignal,
   endsAt: number | undefined,
-  send: Send
+  send: Send,
+  auth?: { clientId: string; extra?: Record<string, unknown> }
 ) {
   if (openStreams >= MAX_EVENT_STREAMS) {
     throw new ProtocolError(RESOURCE_EXHAUSTED, "Too many open event streams", {
@@ -61,8 +65,15 @@ export async function streamEvents(
     MAX_POLL_WAIT_MS
   );
   const now = () => clock().getTime();
+  // A local revocation wakes an idle stream. Re-read before every frame for changes from another process.
+  const revoked = new AbortController();
+  const check = (state?: Stored) => {
+    if (auth && !isPairedToken(auth.clientId, auth.extra ?? {}, state))
+      revoked.abort();
+  };
+  const signal = AbortSignal.any([abort, revoked.signal]);
   const isEnded = () =>
-    abort.aborted || (endsAt !== undefined && now() >= endsAt);
+    signal.aborted || (endsAt !== undefined && now() >= endsAt);
   const read = (from: string | null) =>
     pollEvents({ ...p, cursor: from }, agent, reader);
   /** A signal heard and not yet read; `wake` ends the pause under way. */
@@ -82,7 +93,10 @@ export async function streamEvents(
   let sentAt = now();
   let count = 0;
   const frame = async (method: string, params: Record<string, unknown>) => {
+    check();
+    if (isEnded()) return;
     await send(method, params);
+    if (method === "notifications/events/event") count += 1;
     sentAt = now();
   };
   /** Sends a page: a gap first (a fresh `active`), then each event with a cursor safe to keep (the page's own on its last). */
@@ -97,12 +111,12 @@ export async function streamEvents(
     }
     gapAnnounced ||= r.truncated;
     for (const [i, e] of r.events.entries()) {
+      if (isEnded()) break;
       await frame("notifications/events/event", {
         ...e,
         cursor: i === r.events.length - 1 ? r.cursor : cursor,
       });
     }
-    count += r.events.length;
     cursor = r.cursor ?? cursor;
     if (!r.hasMore) {
       gapAnnounced = false;
@@ -123,7 +137,7 @@ export async function streamEvents(
       const done = (why: "beat" | "end" | "signal") => {
         clearTimeout(beat);
         clearTimeout(expiry);
-        abort.removeEventListener("abort", atEnd);
+        signal.removeEventListener("abort", atEnd);
         wake = undefined;
         if (why === "signal") {
           isSignalled = false;
@@ -134,7 +148,7 @@ export async function streamEvents(
       const beat = setTimeout(() => done("beat"), ms);
       const expiry =
         endsAt === undefined ? undefined : setTimeout(atEnd, endsAt - now());
-      abort.addEventListener("abort", atEnd);
+      signal.addEventListener("abort", atEnd);
       if (!isDeaf) {
         wake = done;
       }
@@ -143,6 +157,7 @@ export async function streamEvents(
   const beatLeft = () => Math.max(0, heartbeatMs - (now() - sentAt));
   // Counted before the first await, so streams opened together never pass the cap together.
   openStreams += 1;
+  if (auth) linkChecks.add(check);
   try {
     const first = await read(p.cursor);
     await deliver(first, true);
@@ -172,6 +187,7 @@ export async function streamEvents(
       woke = r.hasMore ? "signal" : await pause(beatLeft());
     }
   } finally {
+    linkChecks.delete(check);
     stop();
     openStreams -= 1;
   }

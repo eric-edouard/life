@@ -89,7 +89,8 @@ export function registerEvents(server: LifeServer) {
         ctx.mcpReq.signal,
         auth?.expiresAt === undefined ? undefined : auth.expiresAt * 1000,
         (method, p) =>
-          ctx.mcpReq.notify({ method, params: { ...p, _meta: meta } })
+          ctx.mcpReq.notify({ method, params: { ...p, _meta: meta } }),
+        auth
       );
       // The final frame when Life ends the stream (its token's end); a client that went hears nothing.
       return {

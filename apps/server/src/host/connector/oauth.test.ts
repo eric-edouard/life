@@ -1247,6 +1247,37 @@ test("re-pairing the same phone ends its previous client, even for an unmarked r
   expect(await phoneOf(second.access_token)).toBe(true);
 });
 
+test("metadata installs keep independent grants until their shared client is revoked", async () => {
+  const laptop = await signIn(DOC, pair("laptop"));
+  const mini = await signIn(DOC, pair("mini"));
+  if (!("refresh_token" in laptop && "refresh_token" in mini))
+    throw new Error("missing grant");
+  expect(await verify(laptop.access_token)).toMatchObject({
+    extra: { agent: "laptop" },
+  });
+  expect(await verify(mini.access_token)).toMatchObject({
+    extra: { agent: "mini" },
+  });
+  // After both code windows close, only each installation's own refresh can prove it.
+  updateOAuthState((s) => {
+    for (const grant of Object.values(s.grants ?? {}))
+      if (grant.client === DOC) grant.codeExpires = 0;
+    return s;
+  });
+  const rotated = z
+    .object({ access_token: z.string(), refresh_token: z.string() })
+    .parse(await (await rotate(DOC, laptop.refresh_token)).json());
+  expect(await verify(rotated.access_token)).toMatchObject({
+    extra: { agent: "laptop" },
+  });
+  expect(readPairedApps().filter((a) => a.client === DOC)).toHaveLength(1);
+  revokePairedApp(DOC, "remove all installations", "tap");
+  for (const tokens of [laptop, rotated, mini]) {
+    expect(await verify(tokens.access_token)).toHaveProperty("refusal");
+    expect((await rotate(DOC, tokens.refresh_token)).status).toBe(400);
+  }
+});
+
 test("revoking while signing a code or refresh cannot resurrect a metadata client, even after another pairing", async () => {
   for (const refresh of [true, false]) {
     const initial = await signIn(DOC, pair());

@@ -269,7 +269,7 @@ permission. Each tool's description says what it is for, within 600 characters (
   `read_voice_note_transcript` (a voice note's timed words from the voice server) and
   `change_local_chat_state` (Life-only chat marks through `changeLocalChatState`, `host/messaging/chat-marks.ts`; a reversible write, each
   mark one action-log line naming the app; also Ask Life's on his words, and `bun life chat-marks '<change>' --said '…'`
-  in his own sessions). His phone's app alone (the `phone` claim, `isHisPhone`): `act_in_chat`
+  in his own sessions). Either paired owner app (`phone` or `macApp`, `isOwnersApp`) can use `act_in_chat`
   (his chat acts, `actInChatByHisWord`, `host/messaging/chat-acts.ts`: unreact, unsend, read, typing), `reconnect_messaging_network`
   (signing in to a network that needs it via `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`, its bridge added first
   where it isn't yet; never takes app keys, never swaps a working login), `mint_pairing_code` (`mintPairingCode`,

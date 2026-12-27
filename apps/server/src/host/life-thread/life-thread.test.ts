@@ -119,7 +119,7 @@ const entry = (words: string, refs: string[]) =>
   );
 
 describe("recovering a disconnected ask", () => {
-  it("only the paired phone reading the exact push gets its spoken answer key", async () => {
+  it("only an owner app reading the exact push gets its spoken answer key", async () => {
     const key = "entry_0123456789ab";
     entry("Check the plants", []);
     db.run("update thread_entry set ask_key = ?", [key]);
@@ -135,7 +135,32 @@ describe("recovering a disconnected ask", () => {
     ).toContain(key);
   });
 
-  it("only the phone receives the ask UUID to reconcile its pending row", async () => {
+  it("only owner apps can reconcile steered asks through read_life_conversation", async () => {
+    entry("Start", []);
+    entry("Follow up", []);
+    const key = crypto.randomUUID();
+    db.run("update thread_entry set turn_id = 42");
+    db.run("update thread_entry set ask_key = ?, answer = '' where id = 2", [
+      key,
+    ]);
+    for (const [claims, allowed] of [
+      [{ agent: undefined, macApp: true }, true],
+      [{ agent: undefined, phone: true }, true],
+      [{ agent: undefined }, false],
+      [{ agent: "Orbit" }, false],
+    ] as const) {
+      const result = await rpc(await token(claims), "tools/call", {
+        arguments: {},
+        name: "read_life_conversation",
+      });
+      const wire = result.wire.join("");
+      expect(wire).toContain(claims.agent ? "paired as an agent" : "Follow up");
+      expect(wire.includes(key)).toBe(allowed);
+      expect(/"replyEntry":\s*1/.test(wire)).toBe(allowed);
+    }
+  });
+
+  it("the phone receives the ask UUID to reconcile its pending row", async () => {
     const askKey = crypto.randomUUID();
     entry("Hello", []);
     db.run("update thread_entry set ask_key = ?", [askKey]);

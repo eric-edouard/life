@@ -309,6 +309,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         ifNot,
         includeHidden,
         isHisPhone: call.isHisPhone,
+        isMacApp: call.isMacApp,
         pushId,
       });
       // One pushed exchange is read whole: cut, it could lose the entry it names.
