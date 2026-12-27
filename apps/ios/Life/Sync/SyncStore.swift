@@ -284,7 +284,12 @@ final class SyncStore {
         }
     }
 
-    /// Runs while asked; then, while the app is in front, follows the feed with one long poll after another, so a
+    private var isOnScreen: Bool {
+        let state = UIApplication.shared.applicationState
+        return LiveReadVisibility(isActive: state == .active, isInactive: state == .inactive).isOnScreen
+    }
+
+    /// Runs while asked; then, while the app is on screen, follows the feed with one long poll after another, so a
     /// word landing on the server shows in seconds.
     private func loop() async {
         while !Task.isCancelled {
@@ -304,9 +309,7 @@ final class SyncStore {
                 await runOnce()
                 continue
             }
-            let state = UIApplication.shared.applicationState
-            let visibility = LiveReadVisibility(isActive: state == .active, isInactive: state == .inactive)
-            guard visibility.isOnScreen, setUp() != nil, isPaired else { return }
+            guard isOnScreen, setUp() != nil, isPaired else { return }
             endAwake()
             let poll = Task {
                 do {
@@ -332,7 +335,8 @@ final class SyncStore {
     /// Starts a run (or joins the one going on); in the background, returns once it ends, so iOS keeps the app running.
     private func runAwake() async {
         run()
-        if UIApplication.shared.applicationState != .active { await current?.value }
+        // On screen the same task keeps polling indefinitely.
+        if !isOnScreen { await current?.value }
     }
 
     /// Shortcuts' "Sync Life", which may have just launched the app: the same run as a Bluetooth sync, waited for as

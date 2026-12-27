@@ -9,4 +9,9 @@ public enum LiveReadVisibility: Sendable, Equatable {
     }
 
     public var isOnScreen: Bool { self != .offScreen }
+
+    /// A visible but unfocused thread must not suppress a notification.
+    public func isOnMainThread(isTopLayer: @autoclosure () -> Bool) -> Bool {
+        self == .active && isTopLayer()
+    }
 }

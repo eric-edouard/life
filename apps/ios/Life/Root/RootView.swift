@@ -445,7 +445,8 @@ struct RootView: View {
             }
         }
         // Suppress thread/Hey Life notification banners & post-send continuations while on the main Life thread.
-        .onChange(of: scenePhase == .active && door.isTopLayer(nil, in: .life), initial: true) { _, onThread in
+        .onChange(of: visibility.isOnMainThread(isTopLayer: door.isTopLayer(nil, in: .life)), initial: true) {
+            _, onThread in
             capture.notifier.isOnMainThread = onThread
             thread.isOnMainThread = onThread
         }

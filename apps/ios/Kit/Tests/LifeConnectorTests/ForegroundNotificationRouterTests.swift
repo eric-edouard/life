@@ -237,3 +237,16 @@ private let baseTime = Date(timeIntervalSince1970: 1_760_000_000)
     #expect(decision.toast?.title == "Draft ready")
     #expect(decision.toast?.detail == nil)
 }
+
+@Test(arguments: [false, true], [false, true])
+func onlyAnActiveUncoveredThreadSuppressesItsAnswer(isMac: Bool, isTopLayer: Bool) {
+    let answer = ForegroundNotificationRouter.Event(
+        identifier: "answer", title: "Answered", route: .thread(pushId: "answer"), kind: "thread.answered")
+    for (phase, active, inactive) in [("active", true, false), ("inactive", false, true), ("background", false, false)] {
+        let visibility = LiveReadVisibility(isActive: active, isInactive: inactive, isMac: isMac)
+        let onThread = visibility.isOnMainThread(isTopLayer: isTopLayer)
+        var router = ForegroundNotificationRouter()
+        let decision = router.decide(answer, context: .init(isOnMainThread: onThread), now: baseTime)
+        #expect((decision.toast == nil) == (active && isTopLayer), "phase: \(phase)")
+    }
+}
