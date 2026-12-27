@@ -3884,5 +3884,15 @@
     "before": ["1"],
     "key": "refusal:Not asked: no `seenUpTo`: a new message names the newest one his phone showed.",
     "ruling": "27 Dec 2026, owner's go (docs/plans/2026-12-27-own-words-always-send.md): the owner's own words always send, so a typed card no longer has to name the newest message the phone showed."
+  },
+  {
+    "after": [
+      "{\"passageChars\":1500,\"passageMaxSeconds\":60,\"passageMinSeconds\":30,\"queryEmbedMs\":2500}"
+    ],
+    "before": [
+      "{\"passageChars\":1500,\"passageMaxSeconds\":60,\"passageMinSeconds\":30}"
+    ],
+    "key": "const:SEARCH",
+    "ruling": "27 Dec 2026, owner's Search tab request (plan/2026-12-27-search-tab.md S02, PR #6153): caps the query embedder wait at 2500 ms inside Life's 5 s search budget so word matches still answer while the embedder is busy; existing passage bounds are unchanged."
   }
 ]
