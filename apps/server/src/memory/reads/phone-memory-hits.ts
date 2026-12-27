@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import type { Embedder } from "../../core/embedder";
 import { redact } from "../../core/redact";
 import type { SourceEvent } from "../../records/source";
@@ -6,43 +8,54 @@ import { messageRefOf } from "../corrections/deletions";
 import { readMatterNames } from "../matters/matter-index-reads";
 import { readMatterTitles } from "../matters/matter-titles";
 import type { People } from "../people/read-people";
-import type { HiddenVisibilityNow } from "../reads/hidden-visibility";
 import { chatRefOf } from "../refs/refs";
+import { namedSenderOf } from "../search/chat-hits";
+import { clipFlat, excerptOf } from "../search/excerpt";
+import { startsWords } from "../search/text-match";
+import { embedderNow, embedQuery, readNearestGroups } from "../search/vectors";
 import { readPassageCandidates, readPassages } from "../units/passages";
 import { enabledSources, kindOf } from "../units/sources";
 import { unitTitle } from "../units/units";
-import { namedSenderOf } from "./chat-hits";
-import { clipFlat, excerptOf } from "./excerpt";
-import { startsWords } from "./text-match";
-import { embedderNow, embedQuery, readNearestGroups } from "./vectors";
+import type { HiddenVisibilityNow } from "./hidden-visibility";
 
 // What Life's memory holds for his phone's Search beside chats (Messaging's own): the matters and projects he can name, his
 // mail, notes and photos. The one place their hits leave memory for a screen, so what he hid in Life is refused here,
 // before any is counted or cut to a limit.
 
-export type PhoneMemoryKind = "mail" | "note" | "photo";
+const PhoneMemoryKind = z.enum(["mail", "note", "photo"]);
+export type PhoneMemoryKind = z.infer<typeof PhoneMemoryKind>;
 
-export interface PhoneMemoryHit {
-  at: string;
+const PhoneMemoryHit = z.object({
+  at: z.string(),
+  /** What it is one of (a mail's thread, a note's versions): two hits of one group are one result. */
+  group: z.string(),
   /** The message's ref, which opens it. */
-  id: string;
-  kind: PhoneMemoryKind;
+  id: z.string(),
+  kind: PhoneMemoryKind,
   /** Who a mail is from, or to when he wrote it, when Life knows them. */
-  personRef?: string;
+  personRef: z.string().optional(),
   /** What a row shows: the whole text never leaves the worker that read it. */
-  snippet: string;
-  title: string;
-  who?: string;
-}
+  snippet: z.string(),
+  title: z.string(),
+  who: z.string().optional(),
+});
+type PhoneMemoryHit = z.infer<typeof PhoneMemoryHit>;
 
-export interface PhoneNameHit {
-  at: string;
-  id: string;
-  isClosed?: true;
-  kind: "matter" | "project";
-  snippet: string;
-  title: string;
-}
+/** `isMeaningDown`: the embedder gave no answer, so nothing was looked for. */
+export const PhoneMemoryHits = z.object({
+  hits: z.array(PhoneMemoryHit),
+  isMeaningDown: z.literal(true).optional(),
+});
+
+export const PhoneNameHit = z.object({
+  at: z.string(),
+  id: z.string(),
+  isClosed: z.literal(true).optional(),
+  kind: z.enum(["matter", "project"]),
+  snippet: z.string(),
+  title: z.string(),
+});
+export type PhoneNameHit = z.infer<typeof PhoneNameHit>;
 
 export type PhoneMemoryVisibility = Pick<
   HiddenVisibilityNow,
@@ -127,13 +140,22 @@ function partyOf(e: SourceEvent, people: Names) {
   };
 }
 
+/** One result a mail thread, a note (its versions are passages of their own) or a photo: the first its ranking gives. */
+const sameOf = (kind: PhoneMemoryKind, e: SourceEvent) =>
+  kind === "photo" ? `${e.source}|${e.id}` : `${e.source}|${e.chat}`;
+
 function hitOf(
   kind: PhoneMemoryKind,
   e: SourceEvent,
   people: Names,
   words: string
 ): PhoneMemoryHit {
-  const at = { at: e.at, id: messageRefOf(e.source, e.id), kind };
+  const at = {
+    at: e.at,
+    group: sameOf(kind, e),
+    id: messageRefOf(e.source, e.id),
+    kind,
+  };
   if (kind === "photo") {
     const { caption, description, place } = e.photo ?? {};
     return {
@@ -157,10 +179,6 @@ function hitOf(
     ...(kind === "mail" ? partyOf(e, people) : {}),
   };
 }
-
-/** One result a mail thread, a note (its versions are passages of their own) or a photo: the first its ranking gives. */
-const sameOf = (kind: PhoneMemoryKind, e: SourceEvent) =>
-  kind === "photo" ? e.id : `${e.source}|${e.chat}`;
 
 /** The best of `ids` he may see, read in their order until `limit` of them show. */
 function shownOf(
@@ -189,7 +207,7 @@ function shownOf(
 
 /**
  * His mail, notes and photos for `words`, `limit` of each at most: those holding every word, newest first, or with
- * `byMeaning` those nearest in meaning. `isMeaningDown`: the embedder gave no answer, so nothing was looked for.
+ * `byMeaning` those nearest in meaning.
  */
 export async function readPhoneMemoryHits(
   words: string,
@@ -206,7 +224,7 @@ export async function readPhoneMemoryHits(
     people: Names;
     visibility: PhoneMemoryVisibility;
   }
-): Promise<{ hits: PhoneMemoryHit[]; isMeaningDown?: true }> {
+): Promise<z.infer<typeof PhoneMemoryHits>> {
   if (byMeaning && !embedder) {
     return { hits: [] };
   }

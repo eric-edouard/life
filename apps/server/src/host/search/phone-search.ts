@@ -13,8 +13,8 @@ import {
   readHiddenSubjectsNow,
 } from "../../memory/reads/hidden-visibility";
 import type { HiddenVisibilityNow } from "../../memory/reads/hidden-visibility";
+import type { PhoneMemoryKind } from "../../memory/reads/phone-memory-hits";
 import { clipFlat, excerptOf } from "../../memory/search/excerpt";
-import type { PhoneMemoryKind } from "../../memory/search/phone-memory-hits";
 import {
   searchScreenWordsForPhone,
   shownVoiceHitsOf,
@@ -41,6 +41,8 @@ export interface PhoneSearchHit {
   at: string;
   conversationId?: string;
   firstTurn?: number;
+  /** What a mail or a note is one of (its thread, its versions): two hits of one group are one result. */
+  group?: string;
   id: string;
   isClosed?: true;
   kind: PhoneSearchKind;
@@ -54,11 +56,11 @@ export interface PhoneSearchHit {
   who?: string;
 }
 
-export interface PhoneSearchReply {
+export type PhoneSearchReply = {
   hits: PhoneSearchHit[];
   notices?: string[];
   tier: PhoneSearchTier;
-}
+};
 
 export interface PhoneSearchOptions {
   limit?: number;

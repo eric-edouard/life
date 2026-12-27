@@ -1,13 +1,15 @@
 import { Worker } from "node:worker_threads";
 
+import { z } from "zod";
+
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { newTraceId, recordSpan } from "../../core/trace";
-import type {
+import {
+  PhoneMemoryHits,
   PhoneNameHit,
-  readPhoneMemoryHits,
-} from "../../memory/search/phone-memory-hits";
+} from "../../memory/reads/phone-memory-hits";
 import type { SearchPhases } from "../../memory/search/search";
 import type { DayRange } from "../../memory/time/zone-time";
 
@@ -141,23 +143,23 @@ export const phoneMemoryInWorker = async (asked: {
   byMeaning: boolean;
   limit: number;
   query: string;
-}) =>
-  JSON.parse(
-    await readInWorker(
-      asked.byMeaning
-        ? "phone-meaning.worker.roundtrip"
-        : "phone-memory.worker.roundtrip",
-      { phoneMemory: asked }
-    )
-  ) as Awaited<ReturnType<typeof readPhoneMemoryHits>>;
+}) => {
+  const read = await readInWorker(
+    asked.byMeaning
+      ? "phone-meaning.worker.roundtrip"
+      : "phone-memory.worker.roundtrip",
+    { phoneMemory: asked }
+  );
+  return PhoneMemoryHits.parse(JSON.parse(read));
+};
 
 /** The matters and projects his phone's Search names (`readPhoneNameHits`): every matter's name is read, off the event loop. */
-export const phoneNamesInWorker = async (query: string, limit: number) =>
-  JSON.parse(
-    await readInWorker("phone-names.worker.roundtrip", {
-      phoneNames: { limit, query },
-    })
-  ) as PhoneNameHit[];
+export const phoneNamesInWorker = async (query: string, limit: number) => {
+  const read = await readInWorker("phone-names.worker.roundtrip", {
+    phoneNames: { limit, query },
+  });
+  return z.array(PhoneNameHit).parse(JSON.parse(read));
+};
 
 /** The running matters' read under way: his ask joins the one his tap began, never a second cold read. */
 let matters: Promise<string> | undefined;
