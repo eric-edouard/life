@@ -1,8 +1,9 @@
-# Search as the third tab [DRAFTING]
+# Search as the third tab [IMPLEMENTING]
 
 Created: 2026-12-27
 Updated: 2026-12-27
 Branch: t3/search-tab-build
+PRs: #6153 (S02), #6155 (S01)
 Design: [docs/design/2026-12-27-search-tab](../docs/design/2026-12-27-search-tab/index.html) (picked 27 Dec 2026: C, by kind)
 
 ## Goal
@@ -21,22 +22,35 @@ Asked by the owner (27 Dec 2026): third tab, reuse the search there is, no swipe
 
 ## Decisions
 
-1. **By kind, in the order kinds are found** (the owner's pick of C, and the builder's order for it): Matters, People (organizations too), Projects, Settings from the phone; Asked Life, On your screen (`fast`); Mail, Notes, Photos (`memory`); Said aloud (`deep`). Three rows a kind, "All N" beside a heading that holds more, a chip per kind found. A late kind lands under what is shown, never above. "Ask Life" and "Search your chats" come once everything has answered. If a tier answers before an earlier one, it waits for it, 1.5 s at most; an earlier tier later than that joins at the end.
+1. **By kind, in the order kinds are found** (the owner's pick of C, and the builder's order for it): Matters, People (organizations too), Projects, Settings, Asked Life, On your screen, Mail, Notes, Photos, Said aloud. Three rows a kind, "All N" beside a heading that holds more, a chip per kind found. That order is what the reads usually give; a kind found late goes under the ones shown and stays there until he types again. Nothing waits for a slower read, and a row on screen never moves: a later read adds to its kind, without doubles. "Ask Life" and "Search your chats" come once everything has answered. "Nothing found" only when every read answered; when one failed, what could not be looked in is named instead.
 2. **One row.** The mark says who or what, a small badge where it came from, the title names it, the line under it is the proof with his words in full ink. A result by meaning alone has none in ink, and no label.
-3. **Names are on the phone.** The tab reads matters and projects once as it opens, versioned, as people already are, so they match at 0 ms and with the computer away.
+3. **People and settings are on the phone; matters and projects are named by the computer** in `fast`, which answers in milliseconds. A directory of them on the phone would be a second copy to keep fresh and to hide from. (Changed after the plan review: the reads the phone has leave out sleeping, closed and finished ones.) With the computer away, the phone finds people, settings and what it holds of Asked Life, and says so.
 4. **Chats stay in Messaging.** No chat or message shows here. The last row carries his words over to Messaging's own search.
 5. **A tap on Search shows the tab, keyboard down,** so the field doesn't move as he changes tab. A second tap, or a tap on the field, brings the keyboard. His words and results stay until he clears them.
 6. **Matching starts at a word's beginning,** accents and case aside, on the server and both phones. Thai and Chinese keep matching anywhere.
-7. **Opened last and Searched last** are kept on the phone only, cleared by Clear, and go with the pairing.
+7. **Opened last and Searched last** are kept on the phone only, cleared by Clear, and go with the pairing, and when he hides or deletes anything in Life.
 8. **Later, not now:** payments, calendar, places, files and to-dos have their own stores and pages. Ask Life covers them meanwhile.
 
-## Build
+9. **Every result opens a page that exists:** a matter, a person and a setting their own; an answer its place in the Life chat; mail, notes, photos, screen and recordings the evidence page, by their ref (`fetch`), so one mail opens and never the rest of its thread. A project gets a small page from `read_matters(project:)`: its goal, where it stands, its matters.
 
-- [ ] Server: `search_phone` returns mail, notes and photos as structured hits (`kind`, `ref`, `at`, who, title, snippet) from the rankings `search` uses, never by parsing its prose. New tier `memory` between `fast` and `deep`. Same hidden and deleted filters as `search`, each kind with a refusal test. Runs in the search worker. · S01
-- [ ] Voice server: recordings by words answer without waiting for the embedder. Measured on the same 199 searches: 0.4 s at the median when the question's vector took under 0.3 s (43 searches), 4.7 s when it took longer (156), and 82 ran past 4.9 s of the 5 s limit. The wait is the busy embedder, shared with indexing, not the recordings. It gives the embedder 5 s (`QUERY_TIMEOUT_MS`) before falling back to words, and `searchVoice` gives up after the same 5 s, so the fallback never arrives. The embedder's share must end well inside the caller's, proven with an embedder that never answers. Its `/search` also refuses under 3 characters, which the phone shows as "unavailable". · S02
+## Plan review
+
+Independent (gpt-6.3-astra, 27 Dec 2026), at `620574382`: reshape, four blockers, all taken.
+
+1. Agent search keeps hidden people on purpose, so its filter is not enough. What he hid is refused where hits leave memory for the phone, one refusal test each.
+2. The ranking without mail holds chats. Sources are picked before ranking.
+3. A directory on the phone would miss sleeping, closed and finished ones. Decision 3.
+4. The 1.5 s hold and "never above" contradicted each other. Decision 1.
+
+Its optional cut of S02 was not taken: it had not seen the measurements (82 of 199 searches ran into the 5 s limit).
+
+## Milestones
+
+- [ ] Server: `search_phone` tiers `memory` (mail, notes and photos by words) and `meaning` (the same by meaning), apart so words never wait for the embedder; `fast` names matters and projects. · S01
+- [ ] Voice server: recordings by words answer while the embedder is busy: the question's vector gets 2.5 s of the caller's 5 s. Two characters are enough. · S02
 - [ ] iOS: `AppTab.search` with its own path. Remove `TabPager`, `swipesBetweenTabs`, `SearchPresentation.origin`, `closeSearch`, `CompactSearchZoomSource`, `compactSearchCenter`, the rail's Search button and the "chat over Life's search" exception. One `TabView` everywhere. · I01
-- [ ] iOS: the tab as picked, on the same composer glass. · I02
-- [ ] Android: the same tab, `HorizontalPager` gone. · A01
+- [ ] iOS: the tab as picked, on the same composer glass; the project page. · I02
+- [ ] Android: the same tab and page, `HorizontalPager` gone. · A01
 - [ ] Docs, gates and picks: supersede the 25 Dec sideways swipe, `global-search` and "two tabs"; the `design-decisions`, `thread-covers` and `SR1SearchTests` cases. · D01
 
 S01 and S02 land alone. I01, I02 and A01 land together.
@@ -45,6 +59,6 @@ S01 and S02 land alone. I01, I02 and A01 land together.
 
 - The native `TabView` ran until #5941 brought `TabPager` back for the swipe alone; the pager then collected keyboard fixes (#5996, #6123). Removing it is proven on the thread's numbered grid (`docs/design/thread-scroll-acceptance.md`) before anything is built on it: if the system `TabView` brings a jump back, keep the plain container without its gesture and slide.
 - "Smooth Chat and Composer Interactions" is changing the same bars. Read its state and take its merged work before I01.
-- To verify: which page a project opens. No phone has one; the first try is the page a note opens in, fed by `read_area_page_by_area_or_project`.
+- Settling is tested with reads answering in reverse, a late double, words typed A, B, A, a cancelled read, a read that fails and one that never ends.
 - Would expose a wrong result: a hidden person's mail in the results; a row that moves while reading; "Nothing found" before recordings answered; the field at another height on one tab.
 - `search_phone` is on a strict path: independent plan review before the build, independent code review before landing.
