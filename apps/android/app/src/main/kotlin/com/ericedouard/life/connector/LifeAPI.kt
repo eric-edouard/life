@@ -11,7 +11,7 @@ import okhttp3.Response
  * so `connector/` stays free of feature imports. The wire's shapes are read only as far as the screens draw them;
  * anything else in Life's answer is skipped, and an item of a kind this phone does not draw is left out, never an error.
  */
-class LifeAPI(private val client: MCPClient, val pairingId: String) {
+class LifeAPI(private val client: MCPClient, val pairingId: String, internal val onMemoryDeleted: () -> Unit = {}) {
     /** One tool call under this pairing (`MCPClient.call`). */
     internal suspend fun call(
         tool: String,

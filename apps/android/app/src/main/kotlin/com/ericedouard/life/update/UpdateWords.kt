@@ -22,7 +22,7 @@ fun HostUpdates.words(
 ): UpdateWords {
     val status = status
     return when {
-        isLooking || (!hasAnswered && hasNetwork && !isUnderWay) ->
+        isLooking || (!hasAnswered && hasNetwork && !isUnderWay && silentFor == null) ->
             UpdateWords("Checking for updates", "This takes a few seconds.")
         sending != null ->
             UpdateWords("Updating your computer", "Waiting for your computer to confirm.")

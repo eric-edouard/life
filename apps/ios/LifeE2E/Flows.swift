@@ -35,7 +35,7 @@ import XCTest
     }
 }
 
-/// MS1: the two tabs (spec §10.1, risk R5): no tab bar in onboarding; once paired, Life's thread first, Messaging a tap away.
+/// MS1: the tabs (spec §10.1, risk R5): no tab bar in onboarding; once paired, Life's thread first, Messaging a tap away.
 @MainActor final class MS1TabsOncePairedTests: FlowTest {
     func testNoTabBarUntilPaired() {
         launch("S1", paired: nil, open: Self.link("a", code: "ABC234"))

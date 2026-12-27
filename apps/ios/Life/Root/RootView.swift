@@ -11,11 +11,11 @@ import Sharing
 import SwiftUI
 import UIKit
 
-/// The whole app: once paired and past onboarding, two tabs (Life's bare tabs under the field, `CompactTabs`, unless
+/// The whole app: once paired and past onboarding, three tabs (Life's bare tabs under the field, `CompactTabs`, unless
 /// the system has a vertical bar on the right edge, the Duo open on its side or folded and held sideways: there the
 /// system's own tabs; never a sidebar, owner 18 Dec 2026): Life, a pure chat with a bottom input bar and a top-right
 /// Pendant dot, Asks, Matters, and Profiles pushed natively over it (`OutsideThread`); and
-/// Messaging, his chats (`MessagingTab`). Before that, onboarding alone, no tab bar.
+/// Messaging, his chats (`MessagingTab`); and Search, anything but his chats (`SearchTab`). Before that, onboarding alone, no tab bar.
 struct RootView: View {
     private struct UpdateWatch: Equatable {
         let pairing: PairedLife?
@@ -108,9 +108,22 @@ struct RootView: View {
         if let modal = door.modals.last?.what {
             return Self.surface(of: modal)
         }
-        let top = door.selectedTab == .life ? door.lifePath.last?.what : door.messagingPath.last?.what
-        if let top { return Self.surface(of: top) }
-        return door.selectedTab == .life ? "ask_life" : "chat_list"
+        if let top = door.path(of: door.selectedTab).last?.what { return Self.surface(of: top) }
+        switch door.selectedTab {
+        case .life: return "ask_life"
+        case .messaging: return "chat_list"
+        case .search: return "other"
+        }
+    }
+
+    @ViewBuilder private func tab(for tab: AppTab) -> some View {
+        switch tab {
+        case .life: lifeTab
+        case .messaging: MessagingTab(settingsCenterY: $settingsCenterY)
+        case .search:
+            // Another Life: nothing he typed for the last one stays.
+            SearchTab(settingsCenterY: $settingsCenterY).id(parties.generation.current)
+        }
     }
 
     private static func surface(of page: OutsideThread) -> String {
@@ -144,25 +157,22 @@ struct RootView: View {
             } else {
                 Group {
                     if isTabBarAtBottom {
-                        TabPager(isSwipeEnabled: swipesBetweenTabs, selection: tabSelection) {
-                            lifeTab
-                        } messaging: {
-                            MessagingTab(settingsCenterY: $settingsCenterY)
-                        }
+                        TabStack(selection: door.selectedTab) { tab(for: $0) }
                     } else {
+                        // The system's own bar, on the Duo's vertical rail.
                         TabView(selection: tabSelection) {
-                            // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter in the
-                            // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
-                            // rests on the lens alone.
+                            // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter
+                            // in the bar's secondary tint when not chosen; the others are outlined until chosen, so the
+                            // choice never rests on the lens alone.
                             Tab(value: AppTab.life) {
-                                lifeTab
+                                tab(for: .life)
                                     .toolbarVisibility(systemTabBar, for: .tabBar)
                             } label: {
                                 Label(GlanceCopy.life, image: "tab.life")
                             }
                             .accessibilityIdentifier(AID.lifeTab)
                             Tab(value: AppTab.messaging) {
-                                MessagingTab(settingsCenterY: $settingsCenterY)
+                                tab(for: .messaging)
                                     .toolbarVisibility(systemTabBar, for: .tabBar)
                             } label: {
                                 let isOn: Bool = door.selectedTab == .messaging
@@ -170,12 +180,21 @@ struct RootView: View {
                             }
                             .badge(messaging.list.unreadChats ?? 0)
                             .accessibilityIdentifier(AID.messagingTab)
+                            // Never the system's search role: it sets the tab apart, at the other end of the bar.
+                            Tab(value: AppTab.search) {
+                                tab(for: .search)
+                                    .toolbarVisibility(systemTabBar, for: .tabBar)
+                            } label: {
+                                let isOn: Bool = door.selectedTab == .search
+                                Label(GlanceCopy.search, image: isOn ? "tab.search" : "tab.search.outline")
+                            }
+                            .accessibilityIdentifier(AID.searchTab)
                         }
                         // The chosen tab in cream (`fg`), never the system's white or blue.
                         .tint(Palette.fg)
                     }
                 }
-                // Drawn once over both tabs in the room each page's own bottom `safeAreaBar` (`CompactTabsSlot`)
+                // Drawn once over every tab in the room each page's own bottom `safeAreaBar` (`CompactTabsSlot`)
                 // reserves, so every vertical scroll view owns its native `.soft` bottom scroll-edge blur directly.
                 // Stay pinned at the screen bottom while fading out behind a rising keyboard.
                 .overlay(alignment: .bottom) { CompactTabs() }
@@ -209,7 +228,7 @@ struct RootView: View {
                 }
                 // The field focused and no software keyboard came (a hardware keyboard, dictation): hidden all the same.
                 .task(id: isComposerFocused) { await observeHardwareKeyboard() }
-                // Every toast, over both tabs and every page pushed on them, floating at the top over whatever is there
+                // Every toast, over every tab and every page pushed on them, floating at the top over whatever is there
                 // (the owner's rulings, 17 Dec 2026). Life out of reach is the first to post one.
                 .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine) }
                 .environment(\.isToastHostCovered, !door.modals.isEmpty)
@@ -223,7 +242,7 @@ struct RootView: View {
         .motion(Motion.onboardingStep, value: showsDedicatedOnboarding)
         .onPreferenceChange(ChatInteraction.self) { chatInteraction = $0 }
         .onPreferenceChange(SecretFieldFocused.self) { typing in Motion.animate { isTypingSecret = typing } }
-        // Never keep the keyboard open when presenting or popping a sheet or pushed page (e.g. Search, ChatPage).
+        // Never keep the keyboard open when presenting or popping a sheet or pushed page (e.g. ChatPage).
         .onChange(of: door.shown.count) { old, new in
             if new != old {
                 dismissKeyboard()
@@ -330,8 +349,7 @@ struct RootView: View {
         .onChange(
             of: MessagingFront(
                 isActive: scenePhase == .active && life.isPaired,
-                // A chat over Life's search is as live as on its own tab.
-                tab: door.chatInFront == nil ? door.selectedTab : .messaging), initial: true
+                tab: door.selectedTab), initial: true
         ) {
             _, front in messaging.follow(isActive: front.isActive, tab: front.tab)
         }
@@ -580,7 +598,6 @@ struct RootView: View {
             .modifier(
                 PhoneControls(scope: Self.lifeScope, isRailOnly: isSessionPillExpanded, centerY: $settingsCenterY)
             )
-            .compactSearchZoomSource(scope: Self.lifeScope)
             .toolbar {
                 if sideBar != nil {
                     // On Duo's vertical rail all buttons move to the side; a principal item keeps the top navigation
@@ -595,11 +612,8 @@ struct RootView: View {
             }
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
-                // A chat found from search has its own composer over the tabs' room; field pages keep AskField
-                // (without bottom tabs when `hidesTabs` is true).
-                if case .chatPage = page.what {
-                    OverlayPage(door: door, page: page)
-                } else if page.what.isFieldPage {
+                // Field pages keep AskField (without bottom tabs when `hidesTabs` is true).
+                if page.what.isFieldPage {
                     OverlayPage(door: door, page: page)
                         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page) }
                 } else {
@@ -1288,10 +1302,6 @@ struct RootView: View {
     /// No vertical bar on the side: Life's compact tabs under the field, on every width (owner, 18 Dec 2026).
     private var isTabBarAtBottom: Bool { sideBar == nil }
     private var phoneLayout: PhoneLayout { PhoneLayout(width: sizeClass, rail: sideBar) }
-    private var swipesBetweenTabs: Bool {
-        areCompactTabsShown && door.lifePath.isEmpty && door.messagingPath.isEmpty && door.modals.isEmpty
-            && !isKeyboardUp && !isAsking
-    }
     private var areCompactTabsShown: Bool {
         chatInteraction != .reviewing
             && door.tabsShown(

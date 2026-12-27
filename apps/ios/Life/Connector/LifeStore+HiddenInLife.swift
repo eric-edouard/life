@@ -192,6 +192,7 @@ extension LifeStore {
         personReachStore.startOver()
         personCache?.clear()
         mattersStore.startOver()
+        projectsStore.startOver()
         linksStore.startOver()
         cards.trimMatterChecks(to: [])
         parties.clearMemory(removingPictureIDs: hiddenInLife.pictureIDs)
@@ -202,6 +203,7 @@ extension LifeStore {
     /// on disk, and fences all in-flight reads so stale responses can never repopulate memory or disk.
     func purgeHiddenMemoryAndDisk(clearDetailPages: Bool) {
         hiddenResetEpoch &+= 1
+        forgetSearch()
         messaging.purgeHiddenCaches(closeOpenPages: false, includeLists: true)
         peopleStore.startOver()
         personReachStore.startOver()
@@ -213,6 +215,7 @@ extension LifeStore {
         if clearDetailPages {
             personStore.startOver()
             mattersStore.startOver()
+            projectsStore.startOver()
             linksStore.startOver()
             parties.clearMemory(removingPictureIDs: hiddenInLife.pictureIDs)
             ClipAudio.clear()
@@ -266,7 +269,8 @@ extension LifeStore {
         case .forward(let presentation):
             return isChatTargetHiddenInLife(.chat(presentation.message.chat), canonical: canonical)
                 || wasTemporaryReveal
-        case .messageVersions:
+        // A project read while hidden things show lists its hidden matters too.
+        case .messageVersions, .project:
             return wasTemporaryReveal
         default:
             return false

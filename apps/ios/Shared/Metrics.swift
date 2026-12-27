@@ -135,6 +135,14 @@ public enum Metrics {
         public static let facesShown = 3
     }
 
+    /// The Search tab: a chip's height, and the glyph of a line that is no result.
+    public enum Search {
+        public static let chip: CGFloat = 36
+        public static let lineGlyph: CGFloat = 20
+        /// How wide a sentence stands in the middle of an empty page.
+        public static let sentence: CGFloat = 280
+    }
+
     /// The Pendant sheet's indicator size.
     public enum Tile {
         public static let light: CGFloat = 84

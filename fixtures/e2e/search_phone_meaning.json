@@ -1,0 +1,23 @@
+{
+  "tier": "meaning",
+  "hits": [
+    {
+      "id": "msg:mail|m1",
+      "kind": "mail",
+      "group": "gm1",
+      "title": "Lease renewal, second draft",
+      "snippet": "The lease runs for three years from 1 April, at the same rent.",
+      "at": "2026-11-14T08:30:00.000Z",
+      "who": "Hugo Marchetti",
+      "personRef": "person:hugo"
+    },
+    {
+      "id": "msg:photos|p1",
+      "kind": "photo",
+      "group": "gp1",
+      "title": "Three signed pages on a table",
+      "snippet": "A contract on the kitchen table, signed at the bottom",
+      "at": "2026-04-02T08:30:00.000Z"
+    }
+  ]
+}

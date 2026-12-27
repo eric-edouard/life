@@ -124,11 +124,14 @@ extension AnswerPart {
 
     /// An answer's words as he reads them; a visual gives its text. Cached per markdown passage to avoid repeated
     /// synchronous parsing on the main thread.
-    static func plainText(of parts: [AnswerPart]) -> String {
+    static func plainText(of parts: [AnswerPart]) -> String { plainText(of: parts, reading: cachedPlainText) }
+
+    /// The same, off the main thread, for a reader with a cache of its own.
+    nonisolated static func plainText(of parts: [AnswerPart], reading: (String) -> String) -> String {
         parts.compactMap { part -> String? in
             switch part {
-            case .markdown(let text): cachedPlainText(text)
-            case .block(.visual(let visual)): cachedPlainText(visual.fallback)
+            case .markdown(let text): reading(text)
+            case .block(.visual(let visual)): reading(visual.fallback)
             case .block: nil
             }
         }.filter { !$0.isEmpty }.joined(separator: "\n\n")

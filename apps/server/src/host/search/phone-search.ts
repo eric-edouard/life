@@ -14,12 +14,13 @@ import {
 } from "../../memory/reads/hidden-visibility";
 import type { HiddenVisibilityNow } from "../../memory/reads/hidden-visibility";
 import type { PhoneMemoryKind } from "../../memory/reads/phone-memory-hits";
-import { clipFlat, excerptOf } from "../../memory/search/excerpt";
 import {
+  clipFlat,
+  excerptOf,
   searchScreenWordsForPhone,
   shownVoiceHitsOf,
+  startsWords,
 } from "../../memory/search/search";
-import { startsWords } from "../../memory/search/text-match";
 import { searchVoice } from "../../voice-server/voice-server-search";
 import { phoneMemoryInWorker, phoneNamesInWorker } from "./search-in-worker";
 

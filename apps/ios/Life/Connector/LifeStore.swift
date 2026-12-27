@@ -50,6 +50,8 @@ final class LifeStore {
     /// A matter's page, by id: what its full-screen view shows (cached across opens so deep links render immediately).
     let mattersStore: ReadStore<Matter>
     var matters: [String: ReadState<Matter>] { mattersStore.pages }
+    /// A project's page, by id (`ProjectPage`).
+    let projectsStore: ReadStore<ProjectInFull>
     /// A `life:` link's fetched page, by ref: cached across opens so evidence deep links render immediately.
     let linksStore: ReadStore<LifeLinkRead>
     var links: [String: ReadState<LifeLinkRead>] { linksStore.pages }
@@ -119,6 +121,10 @@ final class LifeStore {
     }
     /// Bumped whenever hidden state is purged or reset so stale in-flight reads never repopulate memory or disk.
     @ObservationIgnored var hiddenResetEpoch = 0
+    /// The Search tab's results: his words are the tab's own.
+    @ObservationIgnored let search = SearchStore()
+    /// What he opened and searched last, on this phone alone (`LifeStore+Search`).
+    var searchRecents = SearchRecents()
     /// What the Home Screen widget draws.
     @ObservationIgnored let homeGlance = HomeGlancePublisher()
     /// What the Apple Watch shows and answers; wired by `AppDelegate`.
@@ -174,7 +180,7 @@ final class LifeStore {
     private let tokens: any TokenStore
     private let approve: Approve
     let api: any LifeAPI
-    private let cache: ReadCache
+    let cache: ReadCache
     let runner: LifeActions
     /// His one conversation with Life's main session.
     let thread: LifeThread
@@ -227,6 +233,7 @@ final class LifeStore {
         personReachStore = ReadStore(generation: parties.generation, capacity: Self.pagesKept)
         personCache = Self.personPageCache(tokens)
         mattersStore = ReadStore(generation: parties.generation, capacity: Self.pagesKept)
+        projectsStore = ReadStore(generation: parties.generation, capacity: Self.pagesKept)
         linksStore = ReadStore(generation: parties.generation, capacity: Self.pagesKept)
         designReadStore = ReadStore(generation: parties.generation)
         peopleStore = ReadStore(generation: parties.generation)
@@ -292,6 +299,7 @@ final class LifeStore {
         {
             designRead.apply(.succeeded(value, kept.at))
         }
+        loadSearchHistory()
         if let kept = cache.load(Self.settingsKey), let value = try? SettingsView.parsed(kept.text) {
             settings.apply(.succeeded(value, kept.at))
         }
@@ -378,6 +386,8 @@ final class LifeStore {
         // His settings may have changed on the Mac or by his words: the phone carries out its own.
         Task { await refreshSettings() }
         Task { await refreshNextEvent() }
+        // So Search knows them even when his computer is out of reach by the time he looks.
+        if peopleStore.value == nil { Task { await refreshPeople() } }
         // A read kept from the last launch is not one of this launch: Life may be gone since, and only a read says so.
         if hasReadSinceLaunch, let read = cards.readConfirmedAt,
             now().timeIntervalSince(read) < Self.foregroundReadsAfter
@@ -681,6 +691,13 @@ final class LifeStore {
         cards.trimMatterChecks(to: matters.keys)
     }
 
+    /// A project's page (`read_matters` of it), kept as a matter's is.
+    func refreshProject(_ id: String) async {
+        guard let target = pairedTarget else { return }
+        if showsHiddenInLife { hiddenContent.noteHiddenRead() }
+        await read(projectsStore, key: id, target: target) { [api] _ in try await api.readProject(id, for: target) }
+    }
+
     /// His directory, read when the person picker opens.
     func refreshPeople() async {
         let includeHidden = showsHiddenInLife
@@ -716,14 +733,19 @@ final class LifeStore {
     /// The settings read again; false when Life didn't answer, so what is held may be old.
     func rereadSettings() async -> Bool {
         let token = unlock.beginRead()
-        return await read(
-            settingsStore,
-            keep: {
-                let gate = self.cache.writeGate()
-                await gate.store($0, key: Self.settingsKey, asked: $1)
-            },
-            received: { self.unlock.read($0, from: token) }
-        ) { [api] in try await api.readSettings(ifNot: $0) } == .succeeded
+        let known = settings.value
+        let answered =
+            await read(
+                settingsStore,
+                keep: {
+                    let gate = self.cache.writeGate()
+                    await gate.store($0, key: Self.settingsKey, asked: $1)
+                },
+                received: { self.unlock.read($0, from: token) }
+            ) { [api] in try await api.readSettings(ifNot: $0) } == .succeeded
+        // A source, someone or a matter hidden, here or on his computer: what was found and searched goes.
+        if let known, let read = settings.value, read.hidesMore(than: known) { forgetSearch() }
+        return answered
     }
 
     func refreshInstructions() async { _ = await rereadInstructions() }
@@ -994,6 +1016,7 @@ final class LifeStore {
         homeGlance.clear()
         watch?.clear(now: now())
         cache.clear()
+        forgetSearch()
         ThreadNotificationCache.clearExchanges(in: AppGroup.defaults)
         ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
         thread.startOver()
@@ -1006,6 +1029,7 @@ final class LifeStore {
         personCache?.clear()
         personCache = Self.personPageCache(tokens)
         mattersStore.startOver()
+        projectsStore.startOver()
         linksStore.startOver()
         peopleStore.startOver()
         integrationsStore.startOver()

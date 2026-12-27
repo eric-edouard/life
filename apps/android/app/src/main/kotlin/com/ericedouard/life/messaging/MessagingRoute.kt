@@ -8,6 +8,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.search.SearchField
 import com.ericedouard.life.settings.phone.PhoneSettings
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.shell.Page
@@ -20,7 +21,14 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** The Messaging tab: his chats from every network, and which of them show. */
 @Composable
-fun MessagingRoute(app: App) = PageFrame(app, "Messaging", isRoot = true) { padding ->
+fun MessagingRoute(app: App) = PageFrame(app, "Messaging", isRoot = true, field = {
+    SearchField(app.store.search, app.dictationHost, app.pages, Tab.Messaging)
+}) { padding ->
+    val words = app.store.search.chats.text.toString().trim()
+    if (words.isNotEmpty()) {
+        ChatSearch(app.store::api, app.chats, app.pages, words, padding)
+        return@PageFrame
+    }
     val chats = app.chats
     ChatListScreen(app, chats.list, padding, openArchived = { app.pages.open(ArchivedChatsPage) }) {
         val networks = chats.list.newest?.networks.orEmpty()

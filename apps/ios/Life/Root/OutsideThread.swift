@@ -101,8 +101,8 @@ enum OutsideThread {
     case gallery
     /// "Working on": what his agents are doing now, zoomed out of the agents' pill (`AgentWorkPage`).
     case agentWork
-    /// Global search, what is his on the tab it is opened from first (`SearchPage`).
-    case search(SearchPresentation)
+    /// A project he found: its goal, where it stands and its matters (`ProjectPage`).
+    case project(ProjectPresentation)
 
     struct SetupStepOpening {
         /// `MacStep.id`.
@@ -148,7 +148,7 @@ extension OutsideThread: TabbedPage {
     var isPushed: Bool {
         switch self {
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
-            .draftLanding, .agentWork, .pendant, .settings(nil), .settingsPage, .search:
+            .draftLanding, .agentWork, .pendant, .settings(nil), .settingsPage, .project:
             true
         default: false
         }
@@ -160,7 +160,7 @@ extension OutsideThread: TabbedPage {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
             .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUnlock,
-            .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet, .search,
+            .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet,
             .voiceNamePicker, .chatPage, .chatInfo, .matterHistory, .pluginAnnotation:
             false
         default: true
@@ -170,7 +170,7 @@ extension OutsideThread: TabbedPage {
     /// An Ask page's id: `ThreadRequests` reads the top one's ask from them (`openRef(onTop:)`).
     var askID: UUID? { if case .ask(let page) = self { page.id } else { nil } }
 
-    /// Only the two root tabs (`Life`, `Messaging`) and `ChatPage` show bottom `CompactTabs` (all three share a bottom
+    /// Only the tabs' roots and `ChatPage` show bottom `CompactTabs` (all share a bottom
     /// composer + `BottomTabBlurOverlay`). Every other pushed detail page hides bottom tabs cleanly (owner, 26 Dec 2026).
     var hidesTabs: Bool {
         if case .chatPage = self { return false }
@@ -188,9 +188,10 @@ extension OutsideThread: TabbedPage {
     /// How many times he asked for setup's questions from Settings: the thread asks them after his last words
     /// (`ThreadView`). Zero once he said "Later".
     var interviewAsks = 0
-    /// Screen-space center of the detached bottom-right Search button in `CompactTabs`, read by
-    /// `CompactSearchZoomSource` inside each `NavigationStack` layer so native `.zoom` survives tab hiding.
-    var compactSearchCenter: CGPoint?
+    /// How many times he tapped Search while already there: its field then takes the keyboard (`SearchTab`).
+    private(set) var searchFocusAsks = 0
+    /// His words carried from Search to Messaging's own field; it takes them and leaves nil.
+    var chatSearchWords: String?
     var settingsPath: [SettingsStep] {
         get { pages.settingsPath }
         set { pages.settingsPath = newValue }
@@ -225,6 +226,13 @@ extension OutsideThread: TabbedPage {
         get { pages.messagingPath }
         set { pages.messagingPath = newValue }
     }
+    /// Search's `NavigationStack` path (`SearchTab`).
+    var searchPath: [Shown] {
+        get { pages.searchPath }
+        set { pages.searchPath = newValue }
+    }
+    /// `tab`'s pushed pages (oldest -> newest).
+    func path(of tab: AppTab) -> [Shown] { pages.pages(in: tab) }
     /// The Ask/Matter/Profile pages `AskField` speaks to on Life's tab.
     var fieldPages: [Shown] { pages.fieldPages }
     var askPages: [UUID] { pages.askPages }
@@ -240,29 +248,18 @@ extension OutsideThread: TabbedPage {
     /// Whether `layer` (a tab's root by its name, a page by its id) is on top of its own tab, in front or beside it: its
     /// room for the tabs is live (`CompactTabsSlot`).
     func isFrontLayer(_ layer: String) -> Bool {
-        layer == lifePath.last?.id.uuidString ?? AppTab.life.rawValue
-            || layer == messagingPath.last?.id.uuidString ?? AppTab.messaging.rawValue
+        AppTab.allCases.contains { layer == path(of: $0).last?.id.uuidString ?? $0.rawValue }
     }
-    /// The zoom-source scope of whichever root or pushed page is currently on top of the active tab.
-    var frontScope: String {
-        let path = selectedTab == .life ? lifePath : messagingPath
-        return path.last?.id.uuidString ?? selectedTab.rawValue
-    }
+    /// The page in front of him, nothing over it.
+    private var pageInFront: OutsideThread? { modals.isEmpty ? path(of: selectedTab).last?.what : nil }
     /// The chat in front of him, nothing over it.
-    var chatInFront: ChatPageTarget? {
-        let path = selectedTab == .life ? lifePath : messagingPath
-        guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .chatPage(let shown) = top.what
-        else { return nil }
-        return shown.target
-    }
+    var chatInFront: ChatPageTarget? { if case .chatPage(let shown) = pageInFront { shown.target } else { nil } }
     /// What stands in front of him, sent with his words: the thread's rows only with nothing over them, a page by its ref
     /// alone, and nothing at all from a locked phone or another app.
     func screenInFront(cards: ThreadRequests) -> MainSessionScreen {
         guard UIApplication.shared.applicationState == .active else { return .init() }
         if isTopLayer(nil, in: .life) { return cards.threadScreen() }
-        let path = selectedTab == .life ? lifePath : messagingPath
-        guard let top = path.last, isTopLayer(top.id, in: selectedTab) else { return .init() }
-        switch top.what {
+        switch pageInFront {
         case .ask(let shown):
             let ref = cards.shownAsk(for: shown.id)
             return MainSessionScreen(open: ref, visible: ref.map { [$0] })
@@ -277,35 +274,16 @@ extension OutsideThread: TabbedPage {
         }
     }
     /// The Ask page in front of him, nothing over it.
-    var askInFront: AskPresentation? {
-        let path = selectedTab == .life ? lifePath : messagingPath
-        guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .ask(let shown) = top.what else {
-            return nil
-        }
-        return shown
-    }
+    var askInFront: AskPresentation? { if case .ask(let shown) = pageInFront { shown } else { nil } }
     /// Whether the Pendant screen is currently the top layer.
-    var isPendantInFront: Bool {
-        let path = selectedTab == .life ? lifePath : messagingPath
-        guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .pendant = top.what else { return false }
-        return true
-    }
-    /// Whether Search is the top pushed page on the active tab.
-    var isSearchInFront: Bool {
-        let path = selectedTab == .life ? lifePath : messagingPath
-        guard let top = path.last, case .search = top.what else { return false }
-        return true
-    }
+    var isPendantInFront: Bool { if case .pendant = pageInFront { true } else { false } }
     /// Whether the Settings Updates page is currently uncovered in front.
     var isHostUpdatesInFront: Bool {
         if let top = modals.last {
             return top.what.modalNavigation == .settings && settingsPath.last?.page == .updates
         }
-        let path = selectedTab == .life ? lifePath : messagingPath
-        guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .settingsPage(.updates) = top.what else {
-            return false
-        }
-        return true
+        if case .settingsPage(.updates) = pageInFront { return true }
+        return false
     }
     /// Which tabs show (`TabbedPages.tabsShown`).
     func tabsShown(isTabBarAtBottom: Bool, isKeyboardUp: Bool, isFieldFocused: Bool) -> TabsShown {
@@ -314,33 +292,19 @@ extension OutsideThread: TabbedPage {
 
     /// Opens `what` over whatever is open. Pass `animated: false` for instant notification launches.
     func open(
-        _ what: OutsideThread, on tab: AppTab? = nil, animated: Bool = true, zoom: ZoomOrigin,
+        _ what: OutsideThread, animated: Bool = true, zoom: ZoomOrigin,
         closed: (() -> Void)? = nil
     ) {
         if what.isPushed {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
-        animate(animated) { pages.open(what, on: tab, zoomFrom: zoom.sourceID, closed: closed) }
+        animate(animated) { pages.open(what, zoomFrom: zoom.sourceID, closed: closed) }
     }
 
     /// Leave Settings or chat info for a request's page, keeping the current tab and its conversation underneath.
     func openAsk(_ ask: AskPresentation, zoom: ZoomOrigin) {
         pages.closeModal(from: 0)
         open(.ask(ask), zoom: zoom)
-    }
-
-    /// Opens Search with the same native zoom transition as Settings and Pendant.
-    func openSearch(zoom: ZoomOrigin = .system) {
-        self.open(.search(SearchPresentation(origin: selectedTab)), zoom: zoom)
-    }
-
-    /// Leaves a search that is on top for the page it was asked from.
-    func closeSearch() {
-        let path = selectedTab == .life ? lifePath : messagingPath
-        guard case .search = path.last?.what else { return }
-        animate(false) {
-            if selectedTab == .life { lifePath.removeLast() } else { messagingPath.removeLast() }
-        }
     }
 
     /// Opens a hidden person's profile from Settings → Privacy → Hidden as its neutral private route.
@@ -385,6 +349,7 @@ extension OutsideThread: TabbedPage {
     func selectOrReselect(_ tab: AppTab, animated: Bool = true) -> TabReselectAction {
         var action: TabReselectAction = .noChange
         animate(animated) { action = pages.selectOrReselect(tab) }
+        if action == .focusField { searchFocusAsks += 1 }
         return action
     }
 
@@ -393,12 +358,18 @@ extension OutsideThread: TabbedPage {
         animate(animated) { pages.closeAll(in: tab) }
     }
 
-    /// Closes everything on both tabs: only for another pairing.
+    /// Leaves Search for Messaging's own search, with the words he typed.
+    func searchChats(for words: String) {
+        chatSearchWords = words
+        closeAll(in: .messaging, animated: false)
+    }
+
+    /// Closes everything on every tab: only for another pairing.
     func closeAll(animated: Bool = true) {
         animate(animated) { pages.closeAll() }
     }
 
-    /// Every chat target currently mounted on either tab's stack.
+    /// Every chat target currently mounted on a tab's stack.
     var openChatTargets: Set<ChatPageTarget> {
         Set(shown.compactMap { if case .chatPage(let page) = $0.what { page.target } else { nil } })
     }
@@ -465,6 +436,8 @@ struct PageTransition: ViewModifier {
 struct OverlayPage: View {
     let door: OutsideThreadDoor
     let page: OutsideThreadDoor.Shown
+    @Environment(LifeStore.self) private var life
+
     var body: some View {
         content.modifier(PageTransition(source: page.zoomFrom))
     }
@@ -483,7 +456,11 @@ struct OverlayPage: View {
             case .chatInfo(let target): ChatInfoSheet(target: target)
             case .draftLanding(let presentation): DraftLandingPage(presentation: presentation)
             case .agentWork: AgentWorkPage()
-            case .search(let presentation): SearchPage(presentation: presentation)
+            case .project(let presentation):
+                ProjectPage(
+                    presentation: presentation,
+                    isHidden: { !life.showsHiddenInLife && life.hiddenInLife.hides(matterID: $0) },
+                    refresh: { await life.refreshProject(presentation.projectID) })
             case .pendant: PendantView()
             case .settings(let initial): SettingsScreen(initial: initial, isPushed: true)
             case .settingsPage(let page): SettingsPageView(page: page)
@@ -500,7 +477,6 @@ struct OverlayPage: View {
         .environment(\.pageID, page.id)
         // Not over their own pages, nor a file's or web page's, whose bar is its own.
         .phoneControls(keepsPhoneControls ? page.id : nil)
-        .compactSearchZoomSource(scope: page.id.uuidString)
     }
 
     private var keepsPhoneControls: Bool {
@@ -626,7 +602,9 @@ private struct ModalLevel: ViewModifier {
         case .aiSheet(let sheet): AISheetView(sheet: sheet) { door.closeModal(from: level) }
         case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
         case .savedWords(let words, let ref):
-            SavedWordsSheet(words: words, ref: ref, api: life.api) { door.closeModal(from: level) }
+            SavedWordsSheet(words: words, ref: ref, api: life.api, removed: life.forgetSearch) {
+                door.closeModal(from: level)
+            }
         case .privacySheet(let sheet): PrivacySheetView(sheet: sheet) { door.closeModal(from: level) }
         case .phoneSheet(let sheet): PhoneSheetView(sheet: sheet) { door.closeModal(from: level) }
         case .pendantSheet(let sheet): PendantSheetView(sheet: sheet) { door.closeModal(from: level) }
@@ -673,7 +651,7 @@ private struct ModalLevel: ViewModifier {
         case .voiceNamePicker(let presentation):
             VoiceNamePickerSheet(presentation: presentation) { door.closeModal(from: level) }
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
-            .draftLanding, .agentWork, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .search:
+            .draftLanding, .agentWork, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }
         }

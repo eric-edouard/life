@@ -39,6 +39,7 @@ Work is ordered into **3 parallelizable waves** of isolated worktree PRs (max 4 
 ## Wave 2 — Core User-Facing Parity (4 parallel worktrees; W2-D split into Strict auth vs. tray UI)
 
 5. **W2-A · Android Global Search** (`apps/android/`)
+   - Superseded by [Search as the third tab](2026-12-27-search-tab.md) (27 Dec 2026), which ships on both phones.
    - Port `apps/ios/Life/Search/{SearchPage,SearchStore,SearchRow}.swift`: instant local people/chats/settings/thread search + remote computer search (messages, answers, spoken transcripts) + `"Ask Life"` fallback.
 6. **W2-B · Android Messaging & Card UX polish** (`apps/android/`)
    - Swipe-to-reply (`messaging/MessageView.kt` matching `SwipeToReply.swift`), `EarlierDraftRow` (`cards/RequestCard.kt` / `DraftBlock.kt`), Home Widget person avatars & next-event action (`home/HomeWidget.kt`).

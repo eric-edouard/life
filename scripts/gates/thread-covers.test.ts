@@ -217,6 +217,7 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
     "Messaging/ChatPage.swift",
     "Messaging/MessagingTab.swift",
     "Root/RootView.swift",
+    "Search/SearchTab.swift",
   ]);
   expect(
     code("Messaging/MessagingTab.swift")

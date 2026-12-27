@@ -433,10 +433,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   my computer" is always under it, and takes over by itself where the page can't end on a phone (a code to paste or
   type). A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
   AI still signs in at the computer.
-- Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
-  Duo open upright they are two small icons centred under the field, the chosen one on a flat quiet pill that turns
-  to clear glass only while it moves, Messaging's with its count; they hide while he types and on a chat page. At their roots a swipe left on Life brings
-  Messaging in under the finger and a swipe right brings Life back. On the Duo open
+- Once paired, the phone has three tabs, Life, Messaging and Search (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
+  Duo open upright they are three small icons centred under the field, the chosen one on a flat quiet pill that turns
+  to clear glass only while it moves, Messaging's with its count; they hide while he types and on a chat page. A tap changes tab, never a swipe, and the field, the tabs and the
+  blur under them stand at the same place on all three (the owner, 27 Dec 2026). On the Duo open
   on its side, or folded and held sideways, they are the system's own tabs in the vertical bar on the right edge, with
   the Pendant and Settings above them; anywhere else Settings is at the top left of each tab and the Pendant at the top
   right. With no pendant paired there is no Pendant button: pairing is in Settings. It opens on Life after a
@@ -447,6 +447,16 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   leaves it, and a late answer does nothing. Where that page can't show it (deleted or hidden, a chat Messaging no
   longer lists, no answer), its evidence takes the spinner's place. Mail, calls and a computer out of reach open
   evidence at once, as before. A search hit or alert whose message is gone shows evidence too, never other messages.
+- Search finds anything in his life but his chats (his pick C, 27 Dec 2026): people and organizations, matters, projects, settings, what he
+  asked Life, what was on his screen, mail, notes, photos and what was said out loud, by his words and by meaning. A tap on the tab
+  shows it with the keyboard down; a second tap, or one on the field, brings it. Results stand by kind, three rows each, with "All N"
+  beside a kind that holds more and a chip per kind under the title. What the phone holds shows as he types, then each of his computer's
+  answers as it lands: a later one only adds, and no row on screen moves. "Still looking" stays at the foot until every read has answered;
+  "Nothing found" is said only then, and a read that failed is named with "Try again". The last two rows ask Life the same
+  words, or carry them to Messaging's own search. Before he types it lists what he opened and searched last: kept on the phone
+  alone, gone with Clear, a new pairing, or as he hides (a source of his memory too) or deletes something. With the computer out of reach the phone finds people,
+  settings and the part of Asked Life it holds, and says so. Every result opens its own page; a project's shows its goal, where it stands
+  and its matters.
 - Messaging lists his chats from every network Life reads on his Mac: a network filter, pinned chats first, then the
   rest, and "Archived (N)" last; search finds chats and messages (newest first). A network's
   filter keeps everyone with a chat there. The filter row is one line: a
@@ -592,12 +602,12 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   `bun life settings set phone.haptics false --said "<his words>"`) turns off every haptic Life's app makes;
   notifications, the iPhone's own controls and the Watch keep theirs.
 - Toasts are small capsules of the bars' clear glass floating at the top, right under the header of the page in front, however
-  tall it is (a chat's name, a tab's title and filters), over both tabs and every page pushed on them; on another page they glide to its header, and the screen never moves for one. A long step is cut on one line, so the capsule keeps its shape as the steps change. Its glass forms as it settles into place, with a light tap of the haptics (the success tap
+  tall it is (a chat's name, a tab's title and filters), over every tab and every page pushed on them; on another page they glide to its header, and the screen never moves for one. A long step is cut on one line, so the capsule keeps its shape as the steps change. Its glass forms as it settles into place, with a light tap of the haptics (the success tap
   for good news), and dissolves as it lifts off. Several stack, newest on top, three at most (older ones wait for room). A new one
   about the same thing changes the words in place. A swipe up or sideways puts one away; one about something still true
   then stays quiet until that ends. News goes by itself, its time stopped while a finger holds it or its second line is open.
 - Out of reach, one toast says so for the whole app,
-  over both tabs and every page pushed on them, the thread included ("You're offline" when the phone
+  over every tab and every page pushed on them, the thread included ("You're offline" when the phone
   has no network, "Your computer isn't answering" when it has one but Life doesn't answer, with "since 5:00 PM"). A tap
   shows what that means where he is: on the Life tab that Life can't send messages while his computer is offline
   ("Life can't send messages while your computer is offline. You'll still choose what to send."), how many of his

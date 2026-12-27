@@ -8,11 +8,11 @@ import androidx.compose.runtime.setValue
 import com.ericedouard.life.App
 import java.util.UUID
 
-/** The app's two tabs: his thread with Life, and his chats. */
-enum class Tab { Life, Messaging }
+/** The app's tabs: his thread with Life, his chats and Search. */
+enum class Tab { Life, Messaging, Search }
 
 /** Result of tapping a tab bar item (`TabbedPages.selectOrReselect`, #5366). */
-enum class TabReselectAction { None, PoppedOverlays, ScrollToLatest }
+enum class TabReselectAction { None, PoppedOverlays, ScrollToLatest, FocusSearch }
 
 /** A page opened over a tab's root. A feature adds one by writing its class, drawn by `Content`, in its own file. */
 interface Page {
@@ -126,7 +126,11 @@ class TabbedPages(
             closeAll(tab)
             return TabReselectAction.PoppedOverlays
         }
-        return if (tab == Tab.Life) TabReselectAction.ScrollToLatest else TabReselectAction.None
+        return when (tab) {
+            Tab.Life -> TabReselectAction.ScrollToLatest
+            Tab.Messaging -> TabReselectAction.None
+            Tab.Search -> TabReselectAction.FocusSearch
+        }
     }
 
     /** Back: the page on top, then the Life tab; from Life's root the system leaves the app. */
@@ -157,6 +161,7 @@ class TabbedPages(
 
 private fun defaultSurfaceOf(shown: TabbedPages.Shown): String = when {
     shown.page != null -> "other"
+    shown.tab == Tab.Search -> "search"
     shown.tab == Tab.Messaging -> "chat_list"
     else -> "ask_life"
 }

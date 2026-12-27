@@ -3,16 +3,13 @@ import LifeNavigation
 import LifeWire
 import Testing
 
-@Test func globalSearchSectionOrderFollowsOriginTab() {
-    let fromLife = GlobalSearch.sectionOrder(for: .life)
-    #expect(fromLife.first == .people)
-    #expect(fromLife.contains(.screen))
-    #expect(fromLife.contains(.settings))
-
-    let fromMessaging = GlobalSearch.sectionOrder(for: .messaging)
-    #expect(fromMessaging.prefix(2) == [.chats, .messages])
-    #expect(fromMessaging.contains(.screen))
-    #expect(!fromMessaging.contains(.settings))
+@Test func globalSearchMatchesFromAWordsBeginning() {
+    #expect(GlobalSearch.matches("The lease, signed", tokens: GlobalSearch.tokens(of: "lea")))
+    #expect(!GlobalSearch.matches("please", tokens: ["lease"]))
+    #expect(GlobalSearch.matches("我们明天去北京", tokens: GlobalSearch.tokens(of: "北京")))
+    #expect(GlobalSearch.matches("ไปกรุงเทพพรุ่งนี้", tokens: GlobalSearch.tokens(of: "กรุงเทพ")))
+    let text = "Please sign the lease"
+    #expect(GlobalSearch.matchRanges(in: text, tokens: ["lease"]).map { String(text[$0]) } == ["lease"])
 }
 
 @Test func globalSearchMatchingFoldsCaseAndDiacritics() {
@@ -40,6 +37,8 @@ import Testing
     #expect(excerpt.hasPrefix("…") && excerpt.hasSuffix("before Kyoto came up."))
     #expect(excerpt.count < long.count)
     #expect(GlobalSearch.excerpt(of: "Kyoto\nis next", tokens: ["kyoto"]) == "Kyoto is next")
+    // A whole answer is never laid out for a row's two lines.
+    #expect(GlobalSearch.excerpt(of: String(repeating: "Kyoto ", count: 900), tokens: ["kyoto"]).count == 240)
 }
 
 @Test func phoneSearchDecodesServerFixtureAndUnknownValues() throws {
@@ -85,34 +84,4 @@ import Testing
     )
     #expect(reply.chats.first?.picture == .stack(["a", "b"], more: 4))
     #expect(reply.chats.first?.picture?.ids == ["a", "b"])
-}
-
-@Test func globalSearchMergesScreenHitsDeduplicatingNearbyStints() {
-    let fast = [
-        PhoneSearchHit(
-            id: "screen-words:10", kind: .screen, title: "Energy Journal", snippet: "Cathode",
-            at: "2026-12-10T10:02:00.000Z", appName: "Arc", screenRef: "screen-words:10")
-    ]
-    let deep = [
-        // Exact id duplicate
-        PhoneSearchHit(
-            id: "screen-words:10", kind: .screen, title: "Energy Journal", snippet: "dup id",
-            at: "2026-12-10T10:02:00.000Z", appName: "Arc", screenRef: "screen-words:10"),
-        // Different span ref & timestamp within 10 min for same (appName, title) -> deduped
-        PhoneSearchHit(
-            id: "screen-words:2026-12-10T10:00:00Z/2026-12-10T10:05:00Z/com.example.arc",
-            kind: .screen, title: "Energy Journal", snippet: "nearby stint",
-            at: "2026-12-10T10:05:00Z", appName: "Arc",
-            screenRef: "screen-words:2026-12-10T10:00:00Z/2026-12-10T10:05:00Z/com.example.arc"),
-        // Same (appName, title) two hours later -> distinct stint, kept
-        PhoneSearchHit(
-            id: "screen-words:40", kind: .screen, title: "Energy Journal", snippet: "later stint",
-            at: "2026-12-10T12:05:00Z", appName: "Arc", screenRef: "screen-words:40"),
-        // Different app at same time -> kept
-        PhoneSearchHit(
-            id: "screen-words:41", kind: .screen, title: "Energy Journal", snippet: "safari",
-            at: "2026-12-10T10:03:00Z", appName: "Safari", screenRef: "screen-words:41"),
-    ]
-    let merged = GlobalSearch.mergeScreenHits(fast: fast, deep: deep)
-    #expect(merged.map(\.id) == ["screen-words:10", "screen-words:40", "screen-words:41"])
 }

@@ -1,0 +1,36 @@
+{
+  "tier": "fast",
+  "hits": [
+    {
+      "id": "matter_bbbbbbbbbbbb",
+      "kind": "matter",
+      "title": "Renew the flat’s lease",
+      "snippet": "Waiting for Hugo’s signature",
+      "at": "2026-11-16T09:00:00.000Z"
+    },
+    {
+      "id": "project:shop-fit-out",
+      "kind": "project",
+      "title": "The move",
+      "snippet": "Lease, boxes, new address",
+      "at": ""
+    },
+    {
+      "id": "thread:12",
+      "kind": "life_turn",
+      "turnId": 12,
+      "title": "When does my lease end?",
+      "snippet": "On 31 March. You have to give two months’ notice, so by 31 January.",
+      "at": "2026-11-10T11:00:00.000Z"
+    },
+    {
+      "id": "screen:1",
+      "kind": "screen",
+      "screenRef": "screen:1",
+      "appName": "Safari",
+      "title": "Three-year lease, explained",
+      "snippet": "What a landlord can and can’t change when a lease renews",
+      "at": "2026-11-09T15:00:00.000Z"
+    }
+  ]
+}

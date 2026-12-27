@@ -114,6 +114,18 @@ import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.rowDayOf
 
+internal data class ProjectPage(val id: String, val name: String) : Page {
+    @Composable override fun Content(app: App) {
+        var title by remember(id) { mutableStateOf(name) }
+        PageFrame(app, title) { padding ->
+            ScrollingColumn(padding) {
+                ProjectContent(id, app.store::api, app.thread.outOfReachSince != null, app.hiddenInLife?.allHiddenMatterIDs.orEmpty(),
+                    app.hidden.showsHiddenInLife, app.pages) { title = it }
+            }
+        }
+    }
+}
+
 /**
  * A matter's page, one level above a request: quiet stored name, large DM Sans headline, quiet line when needed,
  * optional drawing, "Needs you" grouped requests, "Also open"/"Still open" pieces, and "History".

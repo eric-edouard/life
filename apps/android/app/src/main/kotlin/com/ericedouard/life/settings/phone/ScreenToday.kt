@@ -114,6 +114,7 @@ suspend fun LifeAPI.forgetScreen(from: Instant, to: Instant, said: String) {
         val preview = call("delete_from_memory", deletion, silenceSeconds = 60)
         val confirm = failingAsLifeError { requireNotNull(LifeAPI.json.parseToJsonElement(preview).jsonObject["confirm"]?.text) { "no preview" } }
         call("delete_from_memory", JsonObject(deletion + ("confirm" to JsonPrimitive(confirm))), isChange = true, silenceSeconds = 60)
+        onMemoryDeleted()
     } catch (e: LifeError) {
         if ("no screen words" !in e.reason) throw e
     }

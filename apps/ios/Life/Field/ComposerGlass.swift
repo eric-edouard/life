@@ -32,7 +32,7 @@ extension View {
             .padding(.trailing, Metrics.Spacing.s)
     }
 
-    /// Standard outer bar insets for every bottom `ComposerGlass` (`RootView.askField`, `SearchPage`),
+    /// Standard outer bar insets for every bottom `ComposerGlass` (`RootView.askField`, `SearchTab`),
     /// so transitioning between Ask Life and Search keeps the glass pill in the exact same frame on iPhone and Duo.
     func composerBarInsets(sideBar: HorizontalEdge?, isKeyboardUp: Bool) -> some View {
         frame(maxWidth: .infinity)

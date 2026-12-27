@@ -27,11 +27,12 @@ struct Toast: Equatable {
 
     /// Optional inline button shown beside the toast title (e.g. Undo on a voice-named toast).
     struct Action: Equatable {
-        let id = UUID()
         let label: String
         let run: @MainActor () -> Void
 
-        static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id && lhs.label == rhs.label }
+        /// By what he reads: `ConnectionToast` makes its action again each time it draws, and one never equal to the last
+        /// had it post, draw and post without end, his computer out of reach.
+        static func == (lhs: Self, rhs: Self) -> Bool { lhs.label == rhs.label }
     }
 
     let mark: Glyph.Mark
@@ -78,6 +79,11 @@ struct Toast: Equatable {
     /// Another page or another header: the toasts glide under it.
     func settle(under foot: CGFloat) {
         guard foot != headerFoot else { return }
+        // With none on screen nothing glides, and no page change pays for an animation.
+        guard !stack.shown.isEmpty else {
+            headerFoot = foot
+            return
+        }
         Motion.animate(Motion.toast) { headerFoot = foot }
     }
 

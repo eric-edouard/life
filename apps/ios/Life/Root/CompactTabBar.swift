@@ -3,17 +3,17 @@ import LifeUI
 import SwiftUI
 
 /// Life's compact tabs (owner, 9, 18, 21 and 23 Dec 2026): wherever the system has no vertical bar on the side (a
-/// standard iPhone, or the Duo open upright), the two tabs (Life, Messaging) sit bare under the field, as in
+/// standard iPhone, or the Duo open upright), the tabs (Life, Messaging, Search) sit bare under the field, as in
 /// ChatGPT's app: no capsule around them, the chosen one on a flat quiet pill that turns to clear Liquid Glass only
 /// while it is pressed, dragged or travelling (`LensTabBar`). Tapping the chosen tab again closes its overlays, as the
 /// system's bar does.
 struct CompactTabBar: View {
     @Binding var selection: AppTab
     let unreadChats: Int
-    /// The chosen tab tapped again: its pages close.
+    /// The chosen tab tapped again: its pages close, and Search's field takes the keyboard.
     var reselected: () -> Void = {}
 
-    fileprivate static let tabs: [AppTab] = [.life, .messaging]
+    fileprivate static let tabs: [AppTab] = [.life, .messaging, .search]
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.zero) {
@@ -22,6 +22,7 @@ struct CompactTabBar: View {
                 .messaging, title: GlanceCopy.messaging, image: "tab.messaging",
                 accessibilityValue: unreadChats > 0 ? "\(unreadChats) unread" : "",
                 accessibilityID: AID.messagingTab)
+            item(.search, title: GlanceCopy.search, image: "tab.search", accessibilityID: AID.searchTab)
         }
         // The icons, the pill and every touch are the system bar's; the items above it only count and speak.
         .background(alignment: .top) {
@@ -161,12 +162,15 @@ private struct LensTabs: UIViewRepresentable {
 
     /// Outlined and muted, filled and in full ink under the lens. Life's L has no outline: its one mark, twice.
     private static func items(in scheme: ColorScheme) -> [UITabBarItem] {
-        [("tab.life", "tab.life"), ("tab.messaging.outline", "tab.messaging")]
-            .map { outline, filled in
-                UITabBarItem(
-                    title: nil, image: icon(outline, in: Palette.muted, scheme),
-                    selectedImage: icon(filled, in: Palette.fg, scheme))
-            }
+        [
+            ("tab.life", "tab.life"), ("tab.messaging.outline", "tab.messaging"),
+            ("tab.search.outline", "tab.search"),
+        ]
+        .map { outline, filled in
+            UITabBarItem(
+                title: nil, image: icon(outline, in: Palette.muted, scheme),
+                selectedImage: icon(filled, in: Palette.fg, scheme))
+        }
     }
 
     /// In its own colour: the bar's tints are made for its platter's glass.

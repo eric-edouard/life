@@ -21,6 +21,8 @@ struct DictationKeys: View {
     var onQueue: (() -> Void)?
     /// Optional clear/trash action shown when text is non-empty and not dictating.
     var clear: (() -> Void)?
+    /// A search is cleared, not thrown away: ✕ in place of the trash.
+    var clearMark = Glyph.Mark.trash
     /// True when attachments are attached (including while uploading) so Send appears immediately and stays put.
     var hasAttachments = false
 
@@ -48,7 +50,7 @@ struct DictationKeys: View {
             // button's native Liquid Glass circle rock-solid without ghosting/disappearing when composer height changes.
             HStack(spacing: gap) {
                 if showsClear, let clear {
-                    ClearKey(clear: clear)
+                    ClearKey(clear: clear, mark: clearMark)
                         .frame(width: slot, height: Metrics.tapTarget)
                         .transition(.scale(scale: 0.78).combined(with: .opacity))
                 }
@@ -124,10 +126,11 @@ extension View {
 /// Clears the composer's current text in one tap, matching Mic and Send's Liquid Glass circle and spacing.
 private struct ClearKey: View {
     let clear: () -> Void
+    let mark: Glyph.Mark
 
     var body: some View {
         Button(action: clear) {
-            Glyph(.trash, size: 17)
+            Glyph(mark, size: 17)
                 .foregroundStyle(Palette.muted)
                 .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
                 .glassEffect(Glass.bar.interactive(), in: .circle)

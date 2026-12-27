@@ -181,16 +181,23 @@ enum FakePage: TabbedPage {
     #expect(pages.topField?.askID == linked)
 }
 
-/// A chat found from Life's search stays on Life, over that search, so Back comes back to the results.
-@MainActor @Test func aChatOpenedOnATabStaysOverWhatOpenedIt() {
+/// Search keeps its own pages; a chat opened from one of them is Messaging's, and Search is as he left it. Tapped again at
+/// its root, its field takes the keyboard.
+@MainActor @Test func searchHoldsItsOwnPagesAndTakesTheKeyboardOnASecondTap() {
     let pages = TabbedPages<FakePage> { _ in }
-    pages.open(.file)
-    pages.open(.chat, on: .life)
-    #expect(pages.selectedTab == .life && pages.lifePath.count == 2 && pages.messagingPath.isEmpty)
-    pages.lifePath.removeLast()
-    #expect(pages.selectedTab == .life && pages.lifePath.count == 1)
+    #expect(pages.selectOrReselect(.search) == .noChange)
+    #expect(pages.selectOrReselect(.search) == .focusField)
+    #expect(!pages.hasLifeComposer)
+    pages.open(.matter)
+    #expect(pages.searchPath.count == 1 && pages.lifePath.isEmpty)
+    #expect(pages.topField == nil)
     pages.open(.chat)
-    #expect(pages.selectedTab == .messaging && pages.lifePath.count == 1)
+    #expect(pages.selectedTab == .messaging && pages.searchPath.count == 1)
+    pages.selectedTab = .search
+    #expect(pages.selectOrReselect(.search) == .poppedOverlays)
+    pages.open(.matter)
+    #expect(pages.dismissPages(where: { _ in true }))
+    #expect(pages.searchPath.isEmpty)
 }
 
 /// The field's pages change only on a push or a dismiss, never on a tab switch, so a draft edit outlives one.

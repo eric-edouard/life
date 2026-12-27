@@ -14,9 +14,10 @@ struct SavedWordsSheet: View {
     /// Nil: a reply from before saves named their line, read only.
     @State private var removal: SavedLineRemoval?
     @State private var isShown = true
+    private let removed: () -> Void
 
-    init(words: String, ref: String?, api: any LifeAPI, close: @escaping () -> Void) {
-        (self.words, self.close) = (words, close)
+    init(words: String, ref: String?, api: any LifeAPI, removed: @escaping () -> Void = {}, close: @escaping () -> Void) {
+        (self.words, self.removed, self.close) = (words, removed, close)
         _removal = State(
             initialValue: ref.map { ref in
                 SavedLineRemoval { try await api.removeSavedLine(ref, said: "Remove", confirm: $0) }
@@ -66,6 +67,7 @@ struct SavedWordsSheet: View {
     private func remove(_ shown: SavedLinePreview, by removal: SavedLineRemoval) {
         Task {
             let hasChanged = await removal.remove(shown)
+            if removal.phase == .removed { removed() }
             guard isShown else { return }
             if removal.phase == .removed { close() } else if hasChanged { ask(removal) }
         }

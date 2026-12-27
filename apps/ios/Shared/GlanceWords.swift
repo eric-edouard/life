@@ -58,6 +58,7 @@ nonisolated public enum GlanceCopy {
     public static let quiet = "Quiet"
     public static let read = "Read"
     public static let recording = "Recording"
+    public static let search = "Search"
     public static let recordingLabel = "Recording."
     public static let remove = "Remove"
     public static let reset = "Reset"

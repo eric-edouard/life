@@ -55,11 +55,14 @@ extension LifeStore {
     }
 
     private func sendSetting(_ key: String, _ value: SettingValue, confirmed: Bool) async -> String? {
-        await write({
+        let refusal = await write({
             try await $0.changeSetting(SettingChangeRequest(key: key, value: value, confirmed: confirmed))
         }) {
             await self.refreshSettings()
         }
+        // Whether or not the settings could be read again after it.
+        if refusal == nil, key == HiddenSources.key { forgetSearch() }
+        return refusal
     }
 
     /// One setup step he doesn't need, or needs again.
@@ -189,7 +192,10 @@ extension LifeStore {
 
     /// His Delete of an instruction, `said` the line's own words. Nil when done, else why not.
     func deleteInstruction(_ id: String, said: String) async -> String? {
-        await write({ try await $0.deleteInstruction(id, said: said) }) { await self.refreshInstructions() }
+        await write({ try await $0.deleteInstruction(id, said: said) }) {
+            self.forgetSearch()
+            await self.refreshInstructions()
+        }
     }
 
     /// Today's screen on his computer, for its page in Settings.
@@ -224,6 +230,7 @@ extension LifeStore {
         guard whyOutOfReach == nil else { return false }
         do {
             try await api.forgetScreen(from: from, to: to, said: said)
+            forgetSearch()
             return true
         } catch {
             return false

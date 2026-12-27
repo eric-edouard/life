@@ -1,155 +1,161 @@
 package com.ericedouard.life.search
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.ericedouard.life.ReadCache
+import com.ericedouard.life.search.PhoneSearchReply.Tier
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
-/**
- * What his computer finds, in two steps (ported from iOS `SearchStore.swift`): his messages and Life's answers
- * (`search_chat_messages`, `search_phone` `fast`), then what was said aloud (`search_phone` `deep`).
- * While he types, what an earlier read found stays up as long as it still matches, so nothing blinks; a read he typed
- * past applies nothing.
- */
-class SearchStore(
+@Serializable internal data class Opened(val kind: Kind, val ref: String, val title: String)
+
+@Serializable internal data class Recents(val opened: List<Opened> = emptyList(), val searched: List<String> = emptyList(), val hidden: Set<String> = emptySet()) {
+    fun note(raw: String, find: Find? = null): Recents {
+        val words = raw.trim()
+        if (GlobalSearch.tokens(words).isEmpty()) return this
+        val searches = (listOf(words) + searched.filterNot { words.startsWith(it, ignoreCase = true) }).take(4)
+        val names = if (find != null && find.kind in listOf(Kind.People, Kind.Matters, Kind.Projects, Kind.Settings)) {
+            (listOf(Opened(find.kind, find.ref, find.title)) + opened.filterNot { it.kind == find.kind && it.ref == find.ref }).take(5)
+        } else opened
+        return copy(opened = names, searched = searches)
+    }
+}
+
+internal class SearchStore(
     private val scope: CoroutineScope,
-    private val searchMessages: suspend (query: String, limit: Int) -> ChatMessageSearchReply?,
-    private val searchPhone: suspend (query: String, tier: PhoneSearchReply.Tier, limit: Int) -> PhoneSearchReply?,
+    private val read: suspend (String, Tier) -> PhoneSearchReply?,
+    private val cache: ReadCache? = null,
+    private val pairing: () -> String? = { null },
+    private val revealing: () -> Boolean = { false },
     private val pause: suspend (Long) -> Unit = { delay(it) },
-    private val onAskLife: (String) -> Unit = {},
 ) {
-    var messages by mutableStateOf<List<ChatMessageSearchReply.Hit>>(emptyList())
+    val field = TextFieldState()
+    val chats = TextFieldState()
+    var selectedKind by mutableStateOf<Kind?>(null)
+    var wantsFocus by mutableStateOf(false)
+    var board by mutableStateOf(SearchBoard())
         private set
-    var turns by mutableStateOf<List<PhoneSearchHit>>(emptyList())
-        private set
-    var screen by mutableStateOf<List<PhoneSearchHit>>(emptyList())
-        private set
-    var transcripts by mutableStateOf<List<PhoneSearchHit>>(emptyList())
-        private set
-    var notices by mutableStateOf<List<String>>(emptyList())
-        private set
-    var isSearching by mutableStateOf(false)
-        private set
-
-    /** His computer gave no answer: what shows is this phone's alone. */
-    var hasFailed by mutableStateOf(false)
-        private set
-
-    private var activeQuery = ""
     private var job: Job? = null
+    /** Looking through what this phone holds for his newest words. What is up stays until it is done. */
+    private var looking: Job? = null
+    private var retries = false
+    /** Life's answers as [GlobalSearch.held] read them. */
+    private var turns = HashMap<String, GlobalSearch.HeldTurn>()
+    /** One look at a time in [turns]: a cancelled one is out before the next begins. */
+    private val reading = Mutex()
+    var recents by mutableStateOf(Recents())
+        private set
+    private var loaded = false
 
-    /** Searches `raw`; `isRetry` searches the same words again. */
-    fun update(raw: String, isOutOfReach: Boolean, isRetry: Boolean = false) {
-        val query = raw.trim().take(MAX_QUERY_LENGTH)
-        if (query == activeQuery && !isRetry) return
-        activeQuery = query
+    fun loadHistory() {
+        if (loaded) return
+        val id = pairing() ?: return
+        recents = cache?.read(id, HISTORY)?.let { runCatching { Json.decodeFromString<Recents>(it) }.getOrNull() } ?: Recents()
+        loaded = true
+    }
+
+    fun note(find: Find? = null) {
+        if (revealing()) return
+        loadHistory()
+        keep(recents.note(field.text.toString().take(500), find))
+    }
+
+    private fun keep(value: Recents) {
+        recents = value
+        pairing()?.let { cache?.write(it, HISTORY, Json.encodeToString(value)) }
+    }
+
+    /** The sources, people and matters he hid, here or on his computer: one more, and nothing found before stays. */
+    fun followHidden(hidden: Set<String>) {
+        loadHistory()
+        if (hidden == recents.hidden) return
+        if (!recents.hidden.containsAll(hidden)) forget()
+        keep(recents.copy(hidden = hidden))
+        loaded = true
+    }
+
+    fun clearHistory() {
+        recents = Recents(hidden = recents.hidden)
+        cache?.clearPrefix(HISTORY)
+    }
+
+    fun forget() {
         job?.cancel()
-        job = null
-        notices = emptyList()
-        hasFailed = query.isNotEmpty() && isOutOfReach
-        isSearching = query.isNotEmpty() && !isOutOfReach
-        if (hasFailed) {
-            forgetComputersHits()
-        } else {
-            keepWhatStillMatches(GlobalSearch.tokens(query))
+        looking?.cancel()
+        retries = false
+        // Another one: a look on its way out still writes to the last.
+        turns = HashMap()
+        board = SearchBoard()
+        field.clearText()
+        chats.clearText()
+        wantsFocus = false
+        selectedKind = null
+        clearHistory()
+        recents = Recents()
+        loaded = false
+    }
+
+    /** Searches [raw] once [held] looked through what this phone holds. Only the newest look counts, a retry's too. */
+    fun search(
+        raw: String, away: Boolean, retry: Boolean, directory: Directory,
+        held: suspend (MutableMap<String, GlobalSearch.HeldTurn>) -> List<Find>,
+    ) {
+        looking?.cancel()
+        // A retry typed or read past before it began is still owed.
+        retries = retries || retry
+        fun start(local: List<Find>) {
+            val again = retries
+            retries = false
+            search(raw, local, away, again, directory)
         }
-        if (!isSearching) return
-        job = scope.launch {
-            pause(DEBOUNCE_MILLIS)
-            if (activeQuery != query) return@launch
-            search(query)
+        if (GlobalSearch.tokens(raw).isEmpty()) return start(emptyList())
+        val kept = turns
+        looking = scope.launch {
+            val local = reading.withLock { held(kept) }
+            ensureActive()
+            start(local)
         }
     }
 
-    /** Hands `raw` to Life directly when reachable and non-empty. Returns true when handed off. */
-    fun askLife(raw: String, isOutOfReach: Boolean): Boolean {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty() || isOutOfReach) return false
-        onAskLife(trimmed)
-        return true
-    }
-
-    /** Drops all remote state and cancels any in-flight search. */
-    fun reset() {
-        activeQuery = ""
-        job?.cancel()
-        job = null
-        forgetComputersHits()
-        notices = emptyList()
-        isSearching = false
-        hasFailed = false
-    }
-
-    private fun forgetComputersHits() {
-        messages = emptyList()
-        turns = emptyList()
-        screen = emptyList()
-        transcripts = emptyList()
-    }
-
-    private fun keepWhatStillMatches(tokens: List<String>) {
-        messages = messages.filter { GlobalSearch.matches(GlobalSearch.plainSnippet(it.message.snippet), tokens) }
-        turns = turns.filter { GlobalSearch.matches("${it.title} ${it.snippet}", tokens) }
-        screen = screen.filter { GlobalSearch.matches("${it.title} ${it.snippet}", tokens) }
-        transcripts = transcripts.filter { GlobalSearch.matches("${it.title} ${it.snippet}", tokens) }
-    }
-
-    private suspend fun search(query: String) {
-        val (foundMessages, foundTurns) = coroutineScope {
-            val messagesRead = async { safeCall { searchMessages(query, FAST_LIMIT) } }
-            val turnsRead = async { safeCall { searchPhone(query, PhoneSearchReply.Tier.FAST, FAST_LIMIT) } }
-            messagesRead.await() to turnsRead.await()
-        }
-        if (activeQuery != query) return
-        if (foundMessages == null && foundTurns == null) {
-            hasFailed = true
-            isSearching = false
-            forgetComputersHits()
+    fun search(raw: String, local: List<Find>, away: Boolean, retry: Boolean = false, directory: Directory = Directory.Here) {
+        val words = raw.trim().take(500)
+        if (!retry && words == board.words) {
+            if (words.isNotEmpty()) board = board.addLocal(local, directory)
             return
         }
-        messages = foundMessages?.hits.orEmpty()
-        if (foundTurns != null) {
-            turns = foundTurns.hits.filter { it.kind == PhoneSearchHit.Kind.LIFE_TURN }
-            screen = foundTurns.hits.filter { it.kind == PhoneSearchHit.Kind.SCREEN }
-        } else {
-            turns = emptyList()
-            screen = emptyList()
+        job?.cancel()
+        if (words != board.words) selectedKind = null
+        board = board.ask(words, local, away, directory)
+        if (board.isSettled) return
+        job = scope.launch {
+            pause(180)
+            for (tier in SearchBoard.tiers) launch {
+                val reply = try {
+                    read(words, tier)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                // A cancelled read can still return, even after he has typed the same words again.
+                ensureActive()
+                board = if (reply == null) board.fail(tier) else board.receive(tier, reply)
+            }
+            pause(600)
+            ensureActive()
+            board = board.showHeld()
+            pause(20_000)
+            ensureActive()
+            for (tier in board.pending) board = board.fail(tier)
+            board = board.missDirectory()
         }
-
-        val foundDeep = safeCall { searchPhone(query, PhoneSearchReply.Tier.DEEP, DEEP_LIMIT) }
-        if (activeQuery != query) return
-        if (foundDeep != null) {
-            transcripts = foundDeep.hits.filter { it.kind == PhoneSearchHit.Kind.TRANSCRIPT }
-            screen = GlobalSearch.mergeScreenHits(
-                fast = screen,
-                deep = foundDeep.hits.filter { it.kind == PhoneSearchHit.Kind.SCREEN },
-            )
-            notices = foundDeep.notices.orEmpty()
-        } else {
-            transcripts = emptyList()
-            notices = emptyList()
-        }
-        isSearching = false
     }
 
-    private suspend inline fun <T> safeCall(block: () -> T?): T? = try {
-        block()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Throwable) {
-        null
-    }
-
-    companion object {
-        const val DEBOUNCE_MILLIS = 180L
-        const val FAST_LIMIT = 12
-        const val DEEP_LIMIT = 8
-        const val MAX_QUERY_LENGTH = 500
-    }
+    private companion object { const val HISTORY = "search_history" }
 }

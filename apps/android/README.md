@@ -2,7 +2,7 @@
 
 Reference: Life's Android app (Kotlin, Jetpack Compose, Android 13 / API 33+).
 
-Two tabs once paired — **Life** (Ask Life thread + owner-request cards) and **Messaging** (chats, sends, marks, read receipts) — plus background Omi pendant capture over Bluetooth to the voice server. First-class phone twin of `apps/ios/`.
+Three tabs once paired — **Life** (Ask Life thread + owner-request cards), **Messaging** (chats, sends, marks, read receipts) and **Search** (anything but his chats) — plus background Omi pendant capture over Bluetooth to the voice server. First-class phone twin of `apps/ios/`.
 
 | Path | What it holds |
 | --- | --- |

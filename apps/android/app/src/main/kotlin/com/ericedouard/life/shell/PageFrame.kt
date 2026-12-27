@@ -137,13 +137,10 @@ fun PageFrame(
     }
 }
 
-/** Search, the pendant once one is paired, and Settings, one tap from every tab. */
+/** The pendant once one is paired, and Settings, one tap from every tab. */
 @Composable
 private fun PhoneActions(app: App) {
     val brand = Brand.current
-    IconButton({ app.openSearch() }) {
-        Icon(painterResource(R.drawable.ic_search), contentDescription = "Search", tint = brand.ink)
-    }
     if (pendantState(app) == PendantState.Paired) {
         val pendant = pendantInShort(app)
         val tone = if (pendant.needsHim) brand.flag else if (pendant.isOn) brand.ok else brand.muted

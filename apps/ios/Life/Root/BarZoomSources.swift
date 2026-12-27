@@ -1,8 +1,8 @@
 import LifeUI
 import SwiftUI
 
-/// Where each button of a page's bar stands on the screen, by its zoom's id. Read by `BarZoomSources` alone: a swipe
-/// between the tabs moves them every frame, and never draws the bar again.
+/// Where each button of a page's bar stands on the screen, by its zoom's id. Read by `BarZoomSources` alone, so a
+/// button that moves never draws the bar again.
 @MainActor @Observable final class BarButtonPlaces {
     fileprivate var centers: [String: CGPoint] = [:]
 }
@@ -47,40 +47,6 @@ extension View {
             let prev = places.centers[id]
             if prev.map({ abs($0.x - center.x) > 0.5 || abs($0.y - center.y) > 0.5 }) ?? true {
                 places.centers[id] = center
-            }
-        }
-    }
-
-    /// Permanently mounted zoom anchor inside a `NavigationStack` layer for the detached bottom-right Search button in
-    /// `CompactTabs`, so the native `.zoom` transition never loses its source when `CompactTabs` fades out on push.
-    func compactSearchZoomSource(scope: String) -> some View {
-        modifier(CompactSearchZoomSource(scope: scope))
-    }
-}
-
-struct CompactSearchZoomSource: ViewModifier {
-    private static let faint = 0.02
-
-    let scope: String
-    @Environment(OutsideThreadDoor.self) private var door
-    @Environment(\.pageZoom) private var zoom
-    @Environment(\.systemRailEdge) private var rail
-
-    static func zoomID(_ scope: String) -> String { "search.compact.\(scope)" }
-
-    func body(content: Content) -> some View {
-        content.overlay {
-            if rail == nil, let zoom, let center = door.compactSearchCenter {
-                GeometryReader { room in
-                    let page = room.frame(in: .global)
-                    Circle().fill(Palette.fg.opacity(Self.faint))
-                        .frame(width: Metrics.disc, height: Metrics.disc)
-                        .matchedTransitionSource(id: Self.zoomID(scope), in: zoom)
-                        .position(x: center.x - page.minX, y: center.y - page.minY)
-                }
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
             }
         }
     }

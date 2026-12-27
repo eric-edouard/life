@@ -15,6 +15,22 @@ class TabbedPagesTest {
     private val pages = TabbedPages()
     private fun open(tab: Tab) = pages.stack(tab).mapNotNull { (it.page as Fake?)?.name }
 
+    @Test fun searchFocusIsOnlyAReselectionAtRoot() {
+        assertEquals(listOf(Tab.Life, Tab.Messaging, Tab.Search), Tab.entries.toList())
+        pages.open(chat)
+        assertEquals(TabReselectAction.None, pages.tap(Tab.Search))
+        assertEquals(TabReselectAction.FocusSearch, pages.tap(Tab.Search))
+        pages.open(Fake("project"))
+        pages.tap(Tab.Messaging)
+        assertEquals(listOf("project"), open(Tab.Search))
+        assertEquals(chat, pages.top.page)
+        pages.tap(Tab.Search)
+        assertEquals(TabReselectAction.PoppedOverlays, pages.tap(Tab.Search))
+        pages.back()
+        assertEquals(Tab.Life, pages.selected)
+        assertEquals(listOf("chat"), open(Tab.Messaging))
+    }
+
     @Test fun eachTabKeepsItsOwnPagesAndEveryClosePathDropsWhatItNames() {
         pages.open(Fake("card"))
         pages.open(chat)

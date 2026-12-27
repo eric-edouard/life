@@ -11,13 +11,15 @@ struct SearchRow<Leading: View>: View {
     var detail: String?
     let tokens: [String]
     let zoom: String
+    /// How wide its mark stands: a chat's face in Messaging.
+    var mark = Metrics.Chat.rowFace
     let open: () -> Void
     @ViewBuilder let leading: Leading
 
     var body: some View {
         Button(action: open) {
             HStack(spacing: Metrics.Spacing.m) {
-                leading.frame(width: Metrics.Chat.rowFace, height: Metrics.Chat.rowFace)
+                leading.frame(width: mark, height: mark)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                     HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
                         Text(title).font(.titleLight).foregroundStyle(Palette.fg).accessibleLineLimit()
@@ -56,10 +58,11 @@ struct SearchRow<Leading: View>: View {
 /// The mark of a result that is no one's: Life's answer, what was said aloud, a setting.
 struct SearchMark: View {
     let mark: Glyph.Mark
+    var size = Metrics.Chat.rowFace
 
     var body: some View {
-        Glyph(mark, size: Metrics.Chat.rowFace * 0.42).foregroundStyle(Palette.fg)
-            .frame(width: Metrics.Chat.rowFace, height: Metrics.Chat.rowFace)
+        Glyph(mark, size: size * 0.42).foregroundStyle(Palette.fg)
+            .frame(width: size, height: size)
             .background(Palette.tint, in: .circle)
             .accessibilityHidden(true)
     }

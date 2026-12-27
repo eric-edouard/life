@@ -1,0 +1,52 @@
+{
+  "tier": "memory",
+  "hits": [
+    {
+      "id": "msg:mail|m1",
+      "kind": "mail",
+      "group": "gm1",
+      "title": "Lease renewal, second draft",
+      "snippet": "The lease runs for three years from 1 April, at the same rent. Tell me if anything is missing.",
+      "at": "2026-11-14T08:30:00.000Z",
+      "who": "Hugo Marchetti",
+      "personRef": "person:hugo"
+    },
+    {
+      "id": "msg:mail|m2",
+      "kind": "mail",
+      "group": "gm2",
+      "title": "Your lease, signed copy",
+      "snippet": "Here is the lease with both signatures.",
+      "at": "2026-10-02T08:30:00.000Z",
+      "who": "Marchetti Immobilier",
+      "personRef": "person:agency"
+    },
+    {
+      "id": "msg:mail|m3",
+      "kind": "mail",
+      "group": "gm3",
+      "title": "Lease insurance",
+      "snippet": "The lease asks for home insurance from the first day.",
+      "at": "2026-09-20T08:30:00.000Z",
+      "who": "Orla Finch"
+    },
+    {
+      "id": "msg:mail|m4",
+      "kind": "mail",
+      "group": "gm4",
+      "title": "Before the lease ends",
+      "snippet": "A visit of the flat, one month before the lease ends.",
+      "at": "2026-09-01T08:30:00.000Z",
+      "who": "To Hugo Marchetti",
+      "personRef": "person:hugo"
+    },
+    {
+      "id": "msg:notes|n1",
+      "kind": "note",
+      "group": "gn1",
+      "title": "Flat",
+      "snippet": "Before signing the lease: boiler, damp in the hall, second set of keys",
+      "at": "2026-11-10T08:30:00.000Z"
+    }
+  ]
+}

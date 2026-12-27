@@ -27,7 +27,7 @@ struct ChatRowCell: View {
     var body: some View {
         Button {
             let chat = ChatPagePresentation(target: row.target, name: row.name)
-            door.open(.chatPage(chat), on: door.selectedTab, zoom: .from(zoomID))
+            door.open(.chatPage(chat), zoom: .from(zoomID))
         } label: {
             label
         }

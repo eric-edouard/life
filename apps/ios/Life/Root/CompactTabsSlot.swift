@@ -2,7 +2,7 @@ import LifeUI
 import SwiftUI
 import UIKit
 
-/// The room one layer (a tab's root or a pushed page) keeps for the compact tabs, which are drawn over both tabs
+/// The room one layer (a tab's root or a pushed page) keeps for the compact tabs, which are drawn over every tab
 /// (`CompactTabs`). Under another layer it keeps what it had, so nothing behind a page moves as the page zooms out of it
 /// and back.
 struct CompactTabsSlot: View {

@@ -55,13 +55,6 @@ struct PhoneControls: ViewModifier {
                         }
                 }
                 .prefersVerticalRail()
-                if rail != nil {
-                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                    ToolbarItem(placement: .topBarTrailing) {
-                        measured(RailSearchButton(scope: scope), RailSearchButton.zoomID(scope))
-                    }
-                    .prefersVerticalRail()
-                }
             }
         }
     }
@@ -122,24 +115,5 @@ struct SettingsButton: View {
         }
         .accessibilityLabel(GlanceCopy.settings)
         .accessibilityIdentifier("thread.settings")
-    }
-}
-
-/// iPhone Duo vertical rail Search control (sits below Settings, never merged with Pendant or Settings).
-private struct RailSearchButton: View {
-    let scope: String
-    static func zoomID(_ scope: String) -> String { "toolbar.search.\(scope)" }
-
-    @Environment(OutsideThreadDoor.self) private var door
-
-    var body: some View {
-        Button {
-            Haptics.play(.selection)
-            door.openSearch(zoom: .from(Self.zoomID(scope)))
-        } label: {
-            Glyph(.search, size: 22).foregroundStyle(Palette.fg).contentShape(.circle)
-        }
-        .accessibilityLabel("Search Life")
-        .accessibilityIdentifier("thread.search")
     }
 }

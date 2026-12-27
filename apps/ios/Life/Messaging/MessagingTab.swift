@@ -45,7 +45,6 @@ struct MessagingTab: View {
             .toolbarTitleDisplayMode(.inline)
             .stationaryNavigationBar()
             .modifier(PhoneControls(scope: "messaging", centerY: settingsCenterY))
-            .compactSearchZoomSource(scope: "messaging")
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
                 VStack(spacing: Metrics.Spacing.zero) {
                     ChatListSearchBar(query: $searchQuery, focused: $isSearchFocused, sideBar: sideBar)
@@ -57,6 +56,12 @@ struct MessagingTab: View {
             .onChange(of: isRootTop) { _, top in
                 if !top { isSearchFocused = false }
             }
+            // "Search your chats" on the Search tab.
+            .onChange(of: door.chatSearchWords, initial: true) { _, words in
+                guard let words else { return }
+                door.chatSearchWords = nil
+                searchQuery = words
+            }
             .onChange(of: searchQuery) { _, next in
                 messageSearch.update(query: next, api: life.api, isOutOfReach: life.isOutOfReach)
             }
@@ -67,7 +72,7 @@ struct MessagingTab: View {
             }
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 let destination = OverlayPage(door: door, page: page)
-                // A chat already reserves the tabs below its composer; full-screen pages (Search, files) hide tabs.
+                // A chat already reserves the tabs below its composer; full-screen pages (files) hide tabs.
                 if case .chatPage = page.what {
                     destination
                 } else if page.what.hidesTabs {
@@ -145,6 +150,7 @@ private struct ChatListSearchBar: View {
                     .foregroundStyle(Palette.muted)
                     .frame(width: Metrics.tapTarget, height: Metrics.tapTarget),
                 act: .save,
+                isSearch: true,
                 recoveryTarget: "composer:messaging-search",
                 textFieldID: "messaging-search-composer"
             )

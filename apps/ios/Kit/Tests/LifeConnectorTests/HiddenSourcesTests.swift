@@ -14,3 +14,15 @@ import Testing
     let held = SettingValue.null.with(part: "a", .string("one")).with(part: "b", .string("two"))
     #expect(held.with(part: "a", nil) == .record(["b": .string("two")]))
 }
+
+@Test func whatHeHidesElsewhereIsSeenInTheNextSettingsRead() throws {
+    func view(_ people: String = "", _ matters: String = "") throws -> SettingsView {
+        try .parsed(
+            #"{"sections":[],"settings":[],"hiddenInLife":{"people":[\#(people)],"affectedMatters":[\#(matters)]}}"#)
+    }
+    let ana = #"{"ref":"person:ana","name":"Ana","waitingCount":0}"#
+    #expect(try view(ana).hidesMore(than: view()))
+    #expect(try view("", #""matter_1""#).hidesMore(than: view()))
+    #expect(try !view().hidesMore(than: view(ana)), "shown again hides nothing more")
+    #expect(try !view(ana).hidesMore(than: view(ana)))
+}

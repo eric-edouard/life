@@ -184,3 +184,16 @@ private suspend fun LifeAPI.correctMatter(id: String, vararg correction: Pair<St
         }
     }
 }
+
+@Serializable internal data class ProjectInFull(val project: Project, val matters: List<Row>) {
+    @Serializable data class Project(
+        val name: String, val status: String, val goal: String? = null, val situation: List<Part>? = null,
+    )
+    @Serializable data class Part(val markdown: String)
+    @Serializable data class Row(val id: String, val name: String)
+}
+
+internal suspend fun LifeAPI.readProject(id: String): ProjectInFull {
+    val text = call("read_matters", buildJsonObject { put("project", id) })
+    return failingAsLifeError { LifeAPI.json.decodeFromString<ProjectInFull>(text) }
+}

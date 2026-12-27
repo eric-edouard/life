@@ -140,6 +140,13 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     #expect(list.matters[3].project?.status == .unknown)
 }
 
+@Test func aProjectReadsWithItsMatters() throws {
+    let read = try ProjectInFull.parsed(wireText("life/read_matters_project.json"))
+    #expect(read.project.goal == "The shop opens in spring.")
+    #expect(read.project.situation?.count == 1)
+    #expect(read.matters.map(\.name) == ["Mend Gran's watch"])
+}
+
 @Test func aRowCarriesLifesWordThatItNeedsHim() throws {
     let list = try decoded(MatterRows.self, wireText("life/read_matters.json"))
     #expect(list.matters.map(\.needsYou) == [true, false, true])

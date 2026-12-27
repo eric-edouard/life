@@ -29,6 +29,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ericedouard.life.R
 import com.ericedouard.life.messaging.NetworkMark
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Face
@@ -133,10 +134,9 @@ internal fun SearchChatFace(
         if (networks.isNotEmpty()) {
             Row(Modifier.align(Alignment.BottomEnd).offset(3.dp, 2.dp)) {
                 networks.forEach { network ->
-                    NetworkMark(
-                        network,
-                        Modifier.background(brand.page, CircleShape).padding(2.dp).size(NETWORK_BADGE),
-                    )
+                    val badge = Modifier.background(brand.page, CircleShape).padding(2.dp).size(NETWORK_BADGE)
+                    if (network == "mail") Icon(painterResource(R.drawable.ic_mail), null, badge, tint = brand.ink)
+                    else NetworkMark(network, badge)
                 }
             }
         }

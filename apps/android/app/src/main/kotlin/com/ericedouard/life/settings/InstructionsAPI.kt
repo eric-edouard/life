@@ -58,6 +58,7 @@ suspend fun LifeAPI.deleteInstruction(id: String, said: String) {
     val preview = call("delete_from_memory", deletion)
     val confirm = failingAsLifeError { requireNotNull(LifeAPI.json.parseToJsonElement(preview).jsonObject["confirm"]?.text) { "no preview" } }
     call("delete_from_memory", JsonObject(deletion + ("confirm" to JsonPrimitive(confirm))), isChange = true)
+    onMemoryDeleted()
 }
 
 /** What Life asked or told him yesterday (`read_settings`, its notifications alone); null when it has no such day. */

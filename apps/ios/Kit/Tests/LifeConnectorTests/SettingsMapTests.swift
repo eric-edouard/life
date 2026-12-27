@@ -205,8 +205,13 @@ private struct LinkNames: Decodable {
     let view = try view([("autoAdd", "todosAndCalendar", "false")])
     let setting = try #require(view.setting("autoAdd"))
     #expect(setting.label == "New to-dos")
-    #expect(setting.matches("to-dos i mention"))
-    #expect(setting.matches("autoadd"))
+    let isFound = { (words: String) in
+        setting.searchedNames.contains { GlobalSearch.matches($0, tokens: GlobalSearch.tokens(of: words)) }
+    }
+    #expect(isFound("to-dos i mention"))
+    #expect(isFound("autoadd"))
+    // From a word's beginning only, as every search.
+    #expect(!isFound("entio"))
 }
 
 private func overview(memory: String, agents: String) throws -> AIAccountsOverview {

@@ -2,6 +2,8 @@ package com.ericedouard.life
 
 import android.app.KeyguardManager
 import android.app.NotificationManager
+import com.ericedouard.life.search.SearchStore
+import com.ericedouard.life.search.searchPhone
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
@@ -105,6 +107,8 @@ import com.ericedouard.life.settings.ai.AiAccountActs
 import com.ericedouard.life.settings.networks.NetworksModel
 import com.ericedouard.life.settings.SettingSwitch
 import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.items
+import com.ericedouard.life.settings.text
 import com.ericedouard.life.settings.privacy.ProfileChanges
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.isOn
@@ -448,6 +452,12 @@ class Store(private val context: Context) {
             scope = scope,
             follow = { view ->
                 settings.follow(view)
+                view.setting(SettingsMap.HIDDEN_SOURCES)?.let { sources ->
+                    if (sources.isKnown(sources.value)) search.followHidden(
+                        sources.value.items.mapNotNull { it.text }.toSet() +
+                            view.hiddenInLife?.let { it.personRefs + it.allHiddenMatterIDs }.orEmpty()
+                    )
+                }
                 val diagnosticsOn = view.setting("reporting.diagnostics")?.value?.isOn == true
                 val analyticsOn = view.setting("reporting.analytics")?.value?.isOn == true
                 diagnosticConsent.update(isDiagnosticsOn = diagnosticsOn, isAnalyticsOn = analyticsOn)
@@ -673,7 +683,16 @@ class Store(private val context: Context) {
     fun pairedMacLink(): String? = pairing.load()?.endpoint?.macLink?.mac
 
     /** Life's connector under the pairing held now; null when not paired. */
-    fun api(): LifeAPI? = pairing.load()?.let { LifeAPI(client, it.pairingId) }
+    fun api(): LifeAPI? = pairing.load()?.let { credentials ->
+        LifeAPI(client, credentials.pairingId) {
+            scope.launch { if (pairing.load()?.pairingId == credentials.pairingId) search.forget() }
+        }
+    }
+
+    internal val search = SearchStore(
+        scope, { words, tier -> api()?.searchPhone(words, tier) }, reads,
+        pairing = { pairing.load()?.pairingId }, revealing = { showsHiddenInLife() },
+    ).resetWith { forget() }
 
     /** Persisted moving state while his computer moves to a new computer (`HostMoveState`). */
     val hostMove by lazy { HostMoveState(prefs, { pairing.load()?.pairingId }) }
