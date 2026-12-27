@@ -95,6 +95,7 @@ fun SearchScreen(
     settingsView: SettingsView?,
     threadEntries: List<ThreadEntry>,
     isOutOfReach: Boolean,
+    isUpdatingComputer: Boolean = false,
     clock: HisClock,
     padding: PaddingValues,
     onLoadPeopleIfNeeded: suspend () -> Unit,
@@ -353,7 +354,7 @@ fun SearchScreen(
 
         val notes = if (store.hasFailed) {
             listOf(
-                if (app.hostUpdates.isUpdatingComputer) "Your computer is updating. This is what this phone holds."
+                if (isUpdatingComputer) "Your computer is updating. This is what this phone holds."
                 else "Your computer isn’t answering. This is what this phone holds."
             )
         } else {

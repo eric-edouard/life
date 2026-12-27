@@ -1353,6 +1353,7 @@ data class SearchPage(val origin: Tab) : Page {
                 settingsView = app.store.settingsModel.view,
                 threadEntries = app.thread.entries,
                 isOutOfReach = isOutOfReach,
+                isUpdatingComputer = app.hostUpdates.isUpdatingComputer,
                 clock = hisClock(),
                 padding = padding,
                 onLoadPeopleIfNeeded = { if (app.people.directory == null) app.people.loadDirectory() },
