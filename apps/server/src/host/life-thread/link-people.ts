@@ -19,8 +19,9 @@ const KEPT_AS_IS = new RegExp(
     /<[^<>\n]*>/u, // tags
     /(?<!\S)\S*(?::\/\/|@)\S*/u, // URLs and addresses
     /“[^“”]*”|„[^„“”]*[“”]|«[^«»]*»|"(?:[^"\n]|\n(?!\s*\n))*"/u, // someone's words, quoted over as many lines as they take
-    // The same in single quotes. An apostrophe closes like one ("the kids' teacher"), so all that may be quoted stays plain.
-    /‘[^‘]*’|(?<![\p{L}\p{M}\p{N}])'(?:[^\n]|\n(?!\s*\n))*/u,
+    // An apostrophe reads like a closing single quote ("the kids' teacher"): once one opens, where the quoted words end
+    // can't be told, so the rest stays plain.
+    /(?:‘|(?<![\p{L}\p{M}\p{N}])')[\s\S]*/u,
   ]
     .map((r) => r.source)
     .join("|"),

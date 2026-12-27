@@ -75,6 +75,8 @@ test("links, code and blocks stay as written", () => {
     '"It starts here.\nZoé is late."',
     "'It isn't here.\nZoé is late.'",
     "‘It isn’t Zoé.’",
+    "‘OK’ was the reply. She added, “I’m with Zoé.”",
+    "'OK' was the reply. She added, “It starts here.\n\nI'm with Zoé.”",
     "‘The kids’ teacher called.\nZoé will pick them up.’",
     "'The kids' teacher called.\nZoé will pick them up.'",
   ]) {
@@ -87,6 +89,9 @@ test("a possessive, an elision and a nested point still link", () => {
     "It's [Zoé](life:person:zoe)'s day, isn't it?"
   );
   expect(linked("_Zoé_ at 5'")).toBe("_[Zoé](life:person:zoe)_ at 5'");
+  expect(linked("Zoé said ‘yes’, `it's 'on'`.")).toBe(
+    "[Zoé](life:person:zoe) said ‘yes’, `it's 'on'`."
+  );
   expect(linked("- Today\n  - Zoé at six.")).toBe(
     "- Today\n  - [Zoé](life:person:zoe) at six."
   );
