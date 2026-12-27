@@ -5,7 +5,7 @@ import { clock, DAY, readEndOf } from "../../core/clock";
 import { sha256Of } from "../../core/hash";
 import { redact } from "../../core/redact";
 import { notAsked, notDone } from "../../core/refused";
-import { SourceName } from "../../core/source-name";
+import { parseSourcedRef, SourceName } from "../../core/source-name";
 import { ME } from "../../records/people-file";
 import type { SourceEvent, SourceFile } from "../../records/source";
 import { isPhoneNumber, shownChatNameOf } from "../../sources/archive/archived";
@@ -235,27 +235,30 @@ async function resolveDraftChat(
   now: Date,
   people: People
 ) {
+  // The chat's own ref, as an ask from its page or a read names it, is its key.
+  const named = parseSourcedRef(draft.to);
+  const to = "chat" in named && named.source === s.name ? named.chat : draft.to;
   const events = readRaw(s, new Date(now.getTime() - KNOWN_FOR));
-  const byKey = events.filter((e) => e.chat === draft.to);
-  const [person] = byKey.length ? [] : directOf([draft.to], events, people);
+  const byKey = events.filter((e) => e.chat === to);
+  const [person] = byKey.length ? [] : directOf([to], events, people);
   const chats = send.holds([
     ...new Set((person?.messages ?? byKey).map((e) => e.chat)),
   ]);
   let chat = chats[0] ?? "";
-  let name = resolvedChatNameOf(chat, s, events, send, people, draft.to);
+  let name = resolvedChatNameOf(chat, s, events, send, people, to);
   const opened = chats.length
     ? undefined
-    : await send.opens?.(draft.to).catch((error: unknown) => {
+    : await send.opens?.(to).catch((error: unknown) => {
         throw notDone(
-          `${s.name} couldn't say whether ${draft.to} exists: ${error instanceof Error ? error.message : String(error)}.`
+          `${s.name} couldn't say whether ${to} exists: ${error instanceof Error ? error.message : String(error)}.`
         );
       });
   if (opened) {
     // The name its owner gave himself, never the account's id: the draft's `chat` keeps the id.
-    chat = draft.to;
+    chat = to;
     name = shownChatNameOf(opened) ?? opened;
   } else if (chats.length !== 1) {
-    throw ambiguousChatErrorOf(draft.to, s.name, chats, send.opensHint);
+    throw ambiguousChatErrorOf(to, s.name, chats, send.opensHint);
   }
   return { chat, events, name };
 }
