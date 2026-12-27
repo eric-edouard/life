@@ -774,8 +774,10 @@ describe("current service restore", (): void => {
 const serviceExport = async (statement: string): Promise<string> => {
   await mkdir(dirname(AGENT_SERVICE_STORE), { recursive: true });
   try {
-    using db = new Database(AGENT_SERVICE_STORE, { create: true });
-    db.run(`${SCHEMA};pragma user_version=${STORE_VERSION};${statement}`);
+    {
+      using db = new Database(AGENT_SERVICE_STORE, { create: true });
+      db.run(`${SCHEMA};pragma user_version=${STORE_VERSION};${statement}`);
+    }
     return await exported();
   } finally {
     await rm(dirname(AGENT_SERVICE_STORE), { recursive: true, force: true });
@@ -997,7 +999,7 @@ test(
 );
 
 test(
-  "restore rehomes managed project agent folders (POSIX and Windows) while preserving custom and relative paths and rejecting traversal",
+  "restore rehomes managed project agent folders (POSIX and Windows) while preserving custom and relative paths",
   async () => {
     const dir = await serviceExport(String.raw`
 insert into agent (id,name,brief,runtime,role,status,folder,created_at) values
@@ -1034,7 +1036,13 @@ insert into agent (id,name,brief,runtime,role,status,folder,created_at) values
         { folder: "projects/relative-dir", id: "agt_relative" },
       ]);
     }
+  },
+  SERVICE_RESTORE_TIMEOUT
+);
 
+test(
+  "restore rejects traversal in managed project agent folders",
+  async () => {
     const badDir = await serviceExport(
       "insert into agent (id,name,brief,runtime,role,status,folder,created_at) values ('agt_bad','Bad','Bad','pi',null,'active','/old/state/projects/../escape','2026-12-01T00:00:00Z')"
     );
