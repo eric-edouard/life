@@ -439,7 +439,10 @@ struct DraftCard: View {
 
     /// Life takes the message that stopped his Send into account: one tap, no field.
     private func updateDraft() {
-        guard let sends else { return beginChange() }
+        guard let sends else {
+            beginChange()
+            return
+        }
         let (ref, version) = (card.ref, card.cardVersion)
         taps.forget(ref)
         Task {

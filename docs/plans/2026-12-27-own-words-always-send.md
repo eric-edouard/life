@@ -80,8 +80,8 @@ owner then taps Send on the phone, on exactly those words.
 
 ## Milestones
 
-- [ ] Send rule and `fromChat` on the server · O01
-- [ ] iPhone · O02
-- [ ] Android · O03
-- [ ] Rules, glossary, product and security docs · O04
+- [x] Send rule and `fromChat` on the server · O01
+- [x] iPhone · O02
+- [x] Android · O03
+- [x] Rules, glossary, product and security docs · O04
 - [ ] Review, landing, live check · O05

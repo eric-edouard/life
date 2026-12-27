@@ -345,7 +345,7 @@ outside the lock, schemaVersion 3, by `kind`:
   in its chat came, just before it goes; its limit counts from it. An answered send without one waits its turn behind
   the send ahead in its chat; past that one's end with none, nothing of it went (`not sent:`, worked out when read).
 - `seenUpTo` and `since` on an `asked` line (since 9 Dec 2026): a send cursor, `{at, id, sameSecond}`: his typed card's
-  newest message his page showed, and a remainder's (or, before 18 Dec 2026, a hand-edit copy's) carried cursor (a remainder's: the second that
+  newest message his page showed (optional since 27 Dec 2026, and it stops nothing), and a remainder's (or, before 18 Dec 2026, a hand-edit copy's) carried cursor (a remainder's: the second that
   stopped its original). A remainder card's `asked` line has `remainderOf`, the card whose bubbles stopped, and a silent
   `delivered` line in the same append. "Someone wrote since" counts a
   message in a later second, or in that second and not seen (`sinceOf`, `isPastCursor`).
