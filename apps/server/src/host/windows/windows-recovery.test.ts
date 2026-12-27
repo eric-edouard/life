@@ -996,7 +996,7 @@ test("Windows cancel during download ignores a concurrent download completion an
           // Intentionally ignore AbortSignal to simulate a download that finished right as cancel arrived.
           resolveDownload = resolve;
         }),
-      handoffOf: () => () => undefined,
+      handoffOf: () => () => Promise.resolve(),
       phone: {
         arm: () => Promise.resolve(() => true),
         eligible: () => true,
