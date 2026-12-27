@@ -627,7 +627,7 @@ struct ChatPage: View {
             Task { await land(on: message) }
         } else if let there = page.target.pageAround(in: chat) {
             door.open(
-                .chatPage(ChatPagePresentation(target: there, around: message)), on: door.selectedTab,
+                .chatPage(ChatPagePresentation(target: there, around: message)),
                 zoom: .system)
         } else {
             Task {
