@@ -37,20 +37,28 @@ export const swiftGateStepsOf = (
 
 export const SWIFT_PACKAGES = [
   ["apps/ios/LifeWire", "life-wire"],
+  ["apps/ios/LifeSettingsUI", "life-settings-ui"],
   ["apps/ios/Kit", "kit"],
   ["apps/mac", "life-mac"],
 ] as const;
 
-/** The phone's one build: the check's `xcodebuild` step, and the index Periphery reads (the E2E target too). */
+/** One apple step. Keep the phone's index for Periphery and build Catalyst against the same locked packages. */
 export const phoneBuildCommand = (): string[] => {
   const xcodegenCache = resolve(".build/xcodegen-cache");
   const sourcePackages = resolve(".build/SourcePackages");
   // Pin XcodeDefault so Xcode 27's per-VM random MetalToolchain cryptex mount path does not invalidate Ld/AppIntents
   // across warm CI caches (apps/ios has no .metal shaders).
+  const project = `cd '${resolve("apps/ios")}' && ([ -f Life.xcodeproj/project.pbxproj ] || rm -f '${xcodegenCache}') && xcodegen generate --quiet --use-cache --cache-path '${xcodegenCache}'`;
+  const build = (destination: string, action: string, index: string) =>
+    `xcodebuild -project Life.xcodeproj -scheme Life -destination 'generic/platform=${destination}' -derivedDataPath '${resolve(".build/DerivedData")}' -clonedSourcePackagesDirPath '${sourcePackages}' -jobs 8 -skipPackagePluginValidation -skipPackageUpdates -onlyUsePackageVersionsFromResolvedFile -quiet ${action} CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=${index} TOOLCHAINS=com.apple.dt.toolchain.XcodeDefault`;
   return [
     "sh",
     "-c",
-    `cd '${resolve("apps/ios")}' && ([ -f Life.xcodeproj/project.pbxproj ] || rm -f '${xcodegenCache}') && xcodegen generate --quiet --use-cache --cache-path '${xcodegenCache}' && xcodebuild -project Life.xcodeproj -scheme Life -destination 'generic/platform=iOS Simulator' -derivedDataPath '${resolve(".build/DerivedData")}' -clonedSourcePackagesDirPath '${sourcePackages}' -jobs 8 -skipPackagePluginValidation -skipPackageUpdates -onlyUsePackageVersionsFromResolvedFile -quiet build-for-testing CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=YES TOOLCHAINS=com.apple.dt.toolchain.XcodeDefault`,
+    [
+      project,
+      build("iOS Simulator", "build-for-testing", "YES"),
+      build("macOS,variant=Mac Catalyst", "build", "NO"),
+    ].join(" && "),
   ];
 };
 

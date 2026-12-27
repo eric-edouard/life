@@ -26,17 +26,38 @@ public struct Observation {
 extension Transaction {
     /// Bounded stall window (ms) for an active migration heartbeat before parking safely in `.repairNeeded`.
     public static let migrationStallLimitMs: Int64 = 120_000
+    /// Tolerates minor forward clock/read skew between `migration.json` writes and watcher sampling.
+    public static let migrationClockSkewLimitMs: Int64 = 5_000
 
     /// How long the current phase has lasted, by its own limits. Installing counts from when Life hands over to the
-    /// installer (`installFile`): the download before it depends on the connection, so it gets an hour.
-    public func elapsed(now: Int64, installingSince: Int64?) -> Int64 {
-        guard phase == .installing, now >= since else { return now - since }
-        guard let installingSince, installingSince >= since else { return max(0, now - since - 3_000_000) }
-        return now - installingSince
+    /// installer (`installFile`): while downloading, active progress heartbeats renew the idle window up to a 4h cap.
+    public func elapsed(now: Int64, installingSince: Int64?, downloadBeatAt: Int64? = nil) -> Int64 {
+        guard now >= since else { return now - since }
+        guard phase == .installing else { return now - since }
+        if let installingSince {
+            guard installingSince >= since else { return installingSince - since }
+            guard now >= installingSince else { return now - installingSince }
+            return now - installingSince
+        }
+        let lastActivity = max(since, min(now, downloadBeatAt ?? since))
+        return max(0, max(now - lastActivity - 3_000_000, now - since - 13_800_000))
     }
 
-    /// Life hands over only while the watcher is sure to still be there: a little before that hour ends.
-    public func canHandOver(now: Int64) -> Bool { phase == .installing && now - since < 3_480_000 }
+    /// Life hands over only while the watcher is sure to still be there: a little before idle or absolute limits end.
+    public func canHandOver(now: Int64, downloadBeatAt: Int64? = nil) -> Bool {
+        guard phase == .installing, now >= since else { return false }
+        let lastActivity = max(since, min(now, downloadBeatAt ?? since))
+        return now - lastActivity < 3_480_000 && now - since < 14_280_000
+    }
+
+    /// Production `.prepared` watcher step: returns `.failed` on cancel or 5m expiry, `.installing` on `begin`, or `nil`.
+    public func preparedStep(now: Int64, cancelled: Bool, begun: Bool) -> Phase? {
+        guard phase == .prepared else { return nil }
+        let phaseElapsed = elapsed(now: now, installingSince: nil)
+        if cancelled || phaseElapsed >= 300_000 { return .failed }
+        if begun { return .installing }
+        return nil
+    }
 
     /// Why a release isn't offered again: it failed here after it was installed, or it failed before that and he
     /// didn't ask himself. A failed update installed nothing, so his own check may offer it again.
@@ -92,7 +113,9 @@ extension Transaction {
             if matchingMigration?.stage == "verifying" { return .validating }
             let clockNow = now ?? (since + elapsed)
             let lastBeat = matchingMigration?.at ?? migrationHeartbeatAt ?? since
-            if clockNow < lastBeat || clockNow - lastBeat >= Self.migrationStallLimitMs {
+            if clockNow + Self.migrationClockSkewLimitMs < lastBeat
+                || clockNow - lastBeat >= Self.migrationStallLimitMs
+            {
                 return .repairNeeded
             }
             return .migrating

@@ -50,7 +50,14 @@ final class OnboardingStore {
 
     /// Phone accesses applicable to this device.
     static var activeAccesses: [PhoneAccess] {
-        PhoneAccess.allCases.filter { $0 != .health || AppleHealthReader.isAvailable }
+        PhoneAccess.allCases.filter { access in
+            switch access {
+            case .location: PhoneServices.permissions.contains(.location)
+            case .pendant: PhoneServices.permissions.contains(.bluetooth)
+            case .health: AppleHealthReader.isAvailable
+            case .notifications, .microphone: true
+            }
+        }
     }
 
     /// Where each phone access stands, read from what the phone really has.

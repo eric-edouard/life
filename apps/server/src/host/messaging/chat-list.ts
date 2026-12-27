@@ -787,9 +787,9 @@ function listedReachesOf(
 const listVersionOf = (parts: readonly unknown[]): string =>
   `v_${digest("sha256", JSON.stringify(parts), 12)}`;
 
-const ownerMetaOf = (isHisPhone: boolean) => ({
+const ownerMetaOf = (isOwnersApp: boolean) => ({
   languages: readOwnerLanguages() ?? null,
-  sendsFromHere: isHisPhone,
+  sendsFromHere: isOwnersApp,
   translateInto: readTranslateInto(),
 });
 
@@ -870,11 +870,11 @@ export function chatListReader(readFold: () => Promise<ChatFoldNow>) {
   let kept: { version: string; answer: ChatListAnswer } | undefined;
   return async (
     request: ChatListRequest,
-    isHisPhone: boolean
+    isOwnersApp: boolean
   ): Promise<ChatListAnswer> => {
     const fold = await readFold();
     const { ifNot: _, ...asked } = request;
-    const owner = ownerMetaOf(isHisPhone);
+    const owner = ownerMetaOf(isOwnersApp);
     // His switches are in the version: turning receipts on changes every row of that network without a chat moving.
     // ponytail: a chat's `takes` is not, so a room joined since shows its receipts at the list's next change.
     const signals = Object.fromEntries(

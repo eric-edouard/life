@@ -15,8 +15,7 @@ import {
 import type { Admitted } from "./auth";
 
 // His card's sign-in routes (his rulings D1 of 17 Dec 2026 and Vault 3a of 18 Dec 2026): `POST /sign-in`,
-// `POST /sign-in/code`, `POST /sign-in/matches`, and `POST /sign-in/1password`, his phone's app only (the `phone`
-// claim), over the Mac link. Passwords and codes go to `signInByHisWord` and nowhere else: never logged, never echoed,
+// `POST /sign-in/code`, `POST /sign-in/matches`, and `POST /sign-in/1password`, his phone or Mac app only. Passwords and codes go to `signInByHisWord` and nowhere else: never logged, never echoed,
 // never part of an error.
 
 const BODY_BYTES = 8192;
@@ -62,6 +61,11 @@ const isHisPhone = (c: Context<Admitted>): boolean => {
   return extra?.phone === true && extra.agent === undefined;
 };
 
+const isOwnersApp = (c: Context<Admitted>): boolean => {
+  const { extra } = c.get("auth");
+  return isHisPhone(c) || (extra?.macApp === true && extra.agent === undefined);
+};
+
 /** The body as JSON, or undefined when it is not. */
 const signInJsonOf = async (c: Context<Admitted>): Promise<unknown> => {
   const raw = await c.req.text();
@@ -82,20 +86,20 @@ const signInRefusalOf = (
     CONFLICT
   );
 
-/** Shared 8 KiB body limit for phone-only sign-in and vault routes. */
+/** Shared 8 KiB body limit for owner-app sign-in and vault routes. */
 const signInBodyLimit = () =>
   bodyLimit({
     maxSize: BODY_BYTES,
     onError: (): Response => text("too large", TOO_LARGE),
   });
 
-/** `POST /sign-in`, `/sign-in/code`, `/sign-in/matches` and `/sign-in/1password`, his phone's app only. */
+/** `POST /sign-in`, `/sign-in/code`, `/sign-in/matches` and `/sign-in/1password`, his phone or Mac app only. */
 const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
   const limit = signInBodyLimit();
   return new Hono<Admitted>()
     .post("/sign-in", limit, async (c: Context<Admitted>) => {
-      if (!isHisPhone(c)) {
-        return text("his phone's app only", FORBIDDEN);
+      if (!isOwnersApp(c)) {
+        return text("his phone or Mac app only", FORBIDDEN);
       }
       const body = SignInBody.safeParse(await signInJsonOf(c));
       if (!body.success) {
@@ -110,8 +114,8 @@ const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
       }
     })
     .post("/sign-in/code", limit, async (c: Context<Admitted>) => {
-      if (!isHisPhone(c)) {
-        return text("his phone's app only", FORBIDDEN);
+      if (!isOwnersApp(c)) {
+        return text("his phone or Mac app only", FORBIDDEN);
       }
       const body = CodeBody.safeParse(await signInJsonOf(c));
       if (!body.success) {
@@ -126,8 +130,8 @@ const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
       }
     })
     .post("/sign-in/matches", limit, async (c: Context<Admitted>) => {
-      if (!isHisPhone(c)) {
-        return text("his phone's app only", FORBIDDEN);
+      if (!isOwnersApp(c)) {
+        return text("his phone or Mac app only", FORBIDDEN);
       }
       const body = MatchesBody.safeParse(await signInJsonOf(c));
       if (!body.success) {
@@ -142,8 +146,8 @@ const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
       }
     })
     .post("/sign-in/1password", limit, async (c: Context<Admitted>) => {
-      if (!isHisPhone(c)) {
-        return text("his phone's app only", FORBIDDEN);
+      if (!isOwnersApp(c)) {
+        return text("his phone or Mac app only", FORBIDDEN);
       }
       const body = OnePasswordSignInBody.safeParse(await signInJsonOf(c));
       if (!body.success) {
@@ -162,6 +166,7 @@ const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
 
 export {
   isHisPhone,
+  isOwnersApp,
   signInBodyLimit,
   signInJsonOf,
   signInRefusalOf,

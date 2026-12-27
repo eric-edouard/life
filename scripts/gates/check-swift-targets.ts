@@ -7,6 +7,7 @@ const SERVER_PREFIX = /^(?:apps\/)?server\/src\//u;
 
 export const SWIFT_SERIAL = [
   "swift test",
+  "swift test settings",
   "swift test life",
   "xcodebuild",
 ] as const;
@@ -36,13 +37,12 @@ export const readSwiftTestReads = (cwd = ".", rev?: string): string[] => {
 
 export const swiftTargetsOf = (): {
   isSwiftRead: (f: string) => boolean;
-  targets: Record<
-    "swift test" | "swift test life" | "xcodebuild",
-    (file: string) => boolean
-  >;
+  targets: Record<(typeof SWIFT_SERIAL)[number], (file: string) => boolean>;
 } => {
   const isSharedSwift = (f: string): boolean =>
-    isSwiftWire(f) || f.startsWith("apps/ios/LifeWire/");
+    isSwiftWire(f) ||
+    f.startsWith("apps/ios/LifeWire/") ||
+    f.startsWith("apps/ios/LifeSettingsUI/");
   const isIos = (f: string): boolean => isSharedSwift(f) || isPhoneFile(f);
   const isLife = (f: string): boolean =>
     isSharedSwift(f) || f.startsWith("apps/mac/");
@@ -52,6 +52,7 @@ export const swiftTargetsOf = (): {
   > = {
     "swift test": isIos,
     "swift test life": isLife,
+    "swift test settings": (f: string): boolean => isIos(f) || isLife(f),
     xcodebuild: isIos,
   };
   return {

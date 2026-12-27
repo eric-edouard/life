@@ -7,7 +7,7 @@ import SwiftUI
 import os
 
 /// Life.app: starts Life when it launches (at login too), shows what needs him in its menu (`MenuBar`), and opens its window
-/// (`OverviewWindow`, or setup's while it is unfinished) when he launches it himself or clicks it in the Dock.
+/// or the embedded app when he launches it himself or clicks it in the Dock.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var workspaceObservers: [any NSObjectProtocol] = []
@@ -16,7 +16,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let unlockDaemonPlist = "com.ericedouard.life.unlock.plist"
     private static let supersededUnlockDaemonPlist = "com.ericedouard.life.unlock.daemon.plist"
     let supervisor: Supervisor
-    let updates: MacUpdates? = AppDelegate.isSatelliteHelperOnly ? nil : MacUpdates.release()
+    let updates = MacUpdates.release()
+    private let launcher = AppLauncher()
+    private var healing: Task<Void, Never>?
+    private var role: MacRole { MacRole.at(Helper.support) }
     /// The window opened before the helper said whether setup is finished: the first answer corrects it.
     private var isGuessing = false
     /// This is the one Life that runs (`OneLife`). Until then nothing opens, and links wait.
@@ -72,28 +75,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func run(_ origin: LaunchOrigin) {
         isRunning = true
         NSApp.disableRelaunchOnLogin()
-        if Self.isSatelliteHelperOnly {
-            RunningLife.listen(isQuitting: { [quitting] in quitting.isQuitting }) { [weak self] ask in
-                if ask.showsLife { self?.showLife() }
-            }
-            if origin == .person { showLife() }
-            let center = NSWorkspace.shared.notificationCenter
-            workspaceObservers = [
-                center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
-                    Task { _ = await Helper.runSatellite(["satellite", "heartbeat", "sleeping"]) }
-                },
-                center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
-                    Task { _ = await Helper.runSatellite(["satellite", "heartbeat", "awake"]) }
-                },
-            ]
-            return
+        RunningLife.listen(isQuitting: { [quitting] in quitting.isQuitting }) { [weak self] ask in
+            if ask.showsLife { self?.showLife() }
         }
+        SetupWindow.openAfterSetup = { [weak self] in await self?.openOrFocusApp() == true }
+        role.start(
+            host: { runHost(origin) },
+            manualUpdates: {
+                updates?.apply(automatic: false, hostHeartbeat: false)
+                if origin == .person && links.isEmpty { showLife() }
+                let center = NSWorkspace.shared.notificationCenter
+                workspaceObservers = [
+                    center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+                        Task { _ = await Helper.runSatellite(["satellite", "heartbeat", "sleeping"]) }
+                    },
+                    center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+                        Task { _ = await Helper.runSatellite(["satellite", "heartbeat", "awake"]) }
+                    },
+                ]
+            })
+        open(links)
+        links = []
+    }
+
+    private func runHost(_ origin: LaunchOrigin) {
         UsageReporter.shared.configure { args in _ = await Helper.run(args) }
         if NSApp.isActive { UsageReporter.shared.beginSession(startKind: "cold") }
-        RunningLife.listen(isQuitting: { [quitting] in quitting.isQuitting }) { [weak self] ask in
-            if !ask.links.isEmpty { self?.open(ask.links) } else if ask.showsLife { self?.showLife() }
-        }
         // Apply launch settings after the first successful read, including a retry.
+        if Bundle.main.bundleURL.path == Files.app.path {
+            healing = Task { await Self.healUpdate() }
+        }
         updates?.supervisor = supervisor
         supervisor.onOpenAtLogin = { [weak self] on in self?.applyLoginSetting(on) }
         supervisor.onUnlockFromPhone = { [weak self] on in self?.applyUnlockDaemonSetting(on) }
@@ -109,15 +120,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         supervisor.onFailureRetry = { _ in
             UiFailureReporter.shared.record("host_start", action: "retry") { _ = await Helper.run($0) }
         }
-        if origin == .person {
+        if origin == .person && links.isEmpty {
             if isReturning {
                 SetupWindow.show(supervisor: supervisor, step: UserDefaults.standard.string(forKey: Setup.keptStep))
             } else {
                 showLife()
             }
         }
-        open(links)
-        links = []
         let center = NSWorkspace.shared.notificationCenter
         workspaceObservers = [
             center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
@@ -132,33 +141,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
         ]
         Task {
-            if Bundle.main.bundleURL.path == Files.app.path { await Self.healUpdate() }
+            await healing?.value
             await supervisor.start()
         }
     }
 
-    /// True on a parked Mac (`APP_MACHINE_DIR/move-parked.json`), so cold launch stays isolated from primary state & Supervisor.
-    private static var isSatelliteHelperOnly: Bool {
-        let fm = FileManager.default
-        let parkedMarker = Helper.support.appending(path: "move-parked.json").path
-        let satConfig = Helper.support.appending(path: "satellite/config.json").path
-        return fm.fileExists(atPath: parkedMarker) || fm.fileExists(atPath: satConfig)
+    private func openOrFocusApp(links: [URL] = []) async -> Bool {
+        await healing?.value
+        guard !quitting.isQuitting else { return true }
+        let session = updates?.session ?? UpdateSession()
+        return await launcher.openOrFocusApp(links: links, role: role, updates: session)
     }
 
-    /// Life's window: setup's while it is open or holds a recovery key he has not saved, else the map's while it is open,
-    /// else setup while it is unfinished, else the map.
+    private func openClientOrWindow(links: [URL] = []) {
+        Task {
+            if !(await openOrFocusApp(links: links)) { showNativeWindow() }
+        }
+    }
+
     func showLife() {
-        if SetupWindow.focus() || SetupWindow.showUnsavedKey(supervisor: supervisor) || OverviewWindow.focus() {
-            return
-        }
-        if Self.isSatelliteHelperOnly {
+        if SetupWindow.focus() || SetupWindow.showUnsavedKey(supervisor: supervisor) { return }
+        isGuessing = role == .host && supervisor.info == nil
+        if role == .host, needsSetup { showSetup() } else { openClientOrWindow() }
+    }
+
+    private var needsSetup: Bool {
+        supervisor.info.map { Setup.needsSetup($0) } ?? !UserDefaults.standard.bool(forKey: Setup.reachedEnd)
+    }
+
+    private func showNativeWindow() {
+        if role != .host {
             SetupWindow.show(supervisor: supervisor, step: SetupStep.move.rawValue, moveMode: .helper)
-            return
+        } else if needsSetup {
+            showSetup()
+        } else {
+            OverviewWindow.show(supervisor: supervisor)
         }
-        isGuessing = supervisor.info == nil
-        let needsSetup =
-            supervisor.info.map { Setup.needsSetup($0) } ?? !UserDefaults.standard.bool(forKey: Setup.reachedEnd)
-        if needsSetup { showSetup() } else { OverviewWindow.show(supervisor: supervisor) }
     }
 
     /// Unfinished setup, at Move when parked, or the recovery key an earlier run left unsaved.
@@ -178,12 +196,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard isGuessing else { return }
         isGuessing = false
         let isKeyBehind = SetupWindow.open != nil && Setup.unsavedKeyPage(info) != nil
-        if needsSetup, OverviewWindow.window != nil || isKeyBehind {
+        if needsSetup, OverviewWindow.window != nil || isKeyBehind || launcher.isRunning {
             OverviewWindow.close()
             showSetup()
         } else if !needsSetup, SetupWindow.open != nil {
             SetupWindow.close()
-            OverviewWindow.show(supervisor: supervisor)
+            openClientOrWindow()
         }
     }
 
@@ -305,6 +323,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UsageReporter.shared.endSession()
         for observer in workspaceObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         workspaceObservers = []
+        if isRunning {
+            launcher.quit(NSWorkspace.shared.runningApplications, location: \.bundleURL) { _ = $0.terminate() }
+        }
         supervisor.stop()
     }
 
@@ -315,7 +336,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func open(_ urls: [URL]) {
-        for url in urls where url.scheme == "life-setup" {
+        let appLinks = AppLauncher.appLinks(urls)
+        if !appLinks.isEmpty { openClientOrWindow(links: appLinks) }
+        for url in urls where url.scheme?.lowercased() == "life-setup" {
+            guard role == .host else { showNativeWindow(); continue }
             let row = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first { $0.name == "row" }?.value
             SetupWindow.show(supervisor: supervisor, step: url.host, permissionRow: row)

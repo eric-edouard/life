@@ -41,6 +41,7 @@ import { createIssuer, pair } from "../connector/oauth";
 import {
   exportMoveOAuthHandoff,
   isSatelliteClient,
+  isPairedToken,
   mergeMoveOAuthHandoff,
   readOAuthState,
   revokePairedApp,
@@ -204,7 +205,7 @@ describe("satellite auth, admission, move handoff & refresh classification", () 
     const prevOAuth = readOAuthState();
     const issuer = createIssuer(ORIGIN, RESOURCE);
     const verify = ownerTokens({
-      isPaired: (id) => id in readOAuthState().clients,
+      isPaired: isPairedToken,
       issuer: issuer.issuer,
       jwks: issuer.jwks,
       ownerSub: issuer.owner,
@@ -362,11 +363,15 @@ describe("satellite auth, admission, move handoff & refresh classification", () 
       expect(revoked.state).toBe("revoked");
       expect(readScreenSpool(satRoot).length).toBe(0);
     } finally {
-      updateOAuthState(() => prevOAuth);
+      // The issuer caches its signing key across test files. Keep the synthetic public/private pair together.
+      updateOAuthState(({ key }) => ({
+        ...prevOAuth,
+        key: prevOAuth.key ?? key,
+      }));
     }
   });
 
-  test("ownerTokens rejects conflicting satellite + phone or satellite + agent claims", async () => {
+  test("ownerTokens rejects every pair of conflicting client kinds", async () => {
     const { privateKey, publicKey } = await generateKeyPair("EdDSA");
     const verify = ownerTokens({
       isPaired: () => true,
@@ -375,20 +380,28 @@ describe("satellite auth, admission, move handoff & refresh classification", () 
       ownerSub: "owner",
       resource: RESOURCE,
     });
-    const bad = await new SignJWT({
-      client_id: "c1",
-      phone: true,
-      satellite: true,
-      scope: "life:read",
-    })
-      .setProtectedHeader({ alg: "EdDSA" })
-      .setIssuer(ORIGIN)
-      .setAudience(RESOURCE)
-      .setSubject("owner")
-      .setExpirationTime("1h")
-      .sign(privateKey);
-    const res = await verify(bad);
-    expect("refusal" in res && res.refusal).toBe("forbidden");
+    for (const claims of [
+      { phone: true, satellite: true },
+      { macApp: true, phone: true },
+      { macApp: true, satellite: true },
+      { macApp: true, agent: "worker" },
+      { phone: true, agent: "worker" },
+      { satellite: true, agent: "worker" },
+    ]) {
+      const bad = await new SignJWT({
+        client_id: "c1",
+        ...claims,
+        scope: "life:read",
+      })
+        .setProtectedHeader({ alg: "EdDSA" })
+        .setIssuer(ORIGIN)
+        .setAudience(RESOURCE)
+        .setSubject("owner")
+        .setExpirationTime("1h")
+        .sign(privateKey);
+      const res = await verify(bad);
+      expect("refusal" in res && res.refusal).toBe("forbidden");
+    }
   });
 });
 

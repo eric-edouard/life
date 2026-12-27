@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { sha256Hasher } from "@life/server/src/core/hash";
 import { exec, execOk } from "@life/server/src/core/proc";
+import { z } from "zod";
 
 import project from "../../apps/ios/project.yml";
 import { startScriptProcess } from "../shared/script-cli";
@@ -245,6 +246,10 @@ export const bootStatus = (udid: string) =>
 export const install = (udid: string, app: string) =>
   execOk(["xcrun", "simctl", "install", udid, app]);
 
+/** Uninstalls `bundleId` (ignoring if absent) so a second commit starts from a clean app container on the same simulator. */
+export const uninstall = (udid: string, bundleId = APP_ID) =>
+  exec(["xcrun", "simctl", "uninstall", udid, bundleId]);
+
 /** Starts `bundleId` (default: Life) afresh with `args`. */
 export const launch = (udid: string, args: string[], bundleId = APP_ID) =>
   execOk([
@@ -326,3 +331,64 @@ export const screenshot = (udid: string, display: string, path: string) =>
 
 export const shutdown = (udid: string) =>
   exec(["xcrun", "simctl", "shutdown", udid]);
+
+const runtimesSchema = z.object({
+  runtimes: z.array(
+    z.object({
+      identifier: z.string(),
+      platform: z.string(),
+      supportedDeviceTypes: z.array(
+        z.object({
+          identifier: z.string(),
+          productFamily: z.string(),
+        })
+      ),
+    })
+  ),
+});
+
+/** Returns the newest iOS runtime's device type identifier matching `pattern` (e.g. `iPhone-18-Pro`, `iPhone-Duo`). */
+export async function findDeviceType(
+  pattern: string,
+  run = execOk
+): Promise<string | undefined> {
+  const { runtimes } = runtimesSchema.parse(
+    JSON.parse(await run(["xcrun", "simctl", "list", "runtimes", "-j"]))
+  );
+  const newest = runtimes.findLast((r) => r.platform === "iOS");
+  return newest?.supportedDeviceTypes.find((d) =>
+    d.identifier.includes(pattern)
+  )?.identifier;
+}
+
+/** Pins the status bar clock, signal bars and battery so repeated screenshots match pixel for pixel. */
+export const overrideStatusBar = (udid: string, run = execOk) =>
+  run([
+    "xcrun",
+    "simctl",
+    "status_bar",
+    udid,
+    "override",
+    "--time",
+    "9:41",
+    "--dataNetwork",
+    "wifi",
+    "--wifiMode",
+    "active",
+    "--wifiBars",
+    "3",
+    "--cellularMode",
+    "active",
+    "--cellularBars",
+    "4",
+    "--operatorName",
+    "",
+    "--batteryState",
+    "charged",
+    "--batteryLevel",
+    "100",
+  ]);
+
+/** Clears status bar overrides set by `overrideStatusBar`. */
+export const clearStatusBar = (udid: string, run = exec) =>
+  run(["xcrun", "simctl", "status_bar", udid, "clear"]);

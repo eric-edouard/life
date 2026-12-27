@@ -65,6 +65,39 @@ public struct HostUpdate: Decodable, Sendable, Equatable {
         }
     }
 
+    public struct LastFailure: Decodable, Sendable, Equatable {
+        public let attemptId: String
+        public let phase: Phase
+        public let target: String?
+        public let reason: String?
+        public let dataState: String?
+        public let at: Int64
+
+        public init(
+            attemptId: String,
+            phase: Phase,
+            target: String? = nil,
+            reason: String? = nil,
+            dataState: String? = nil,
+            at: Int64
+        ) {
+            self.attemptId = attemptId
+            self.phase = phase
+            self.target = target
+            self.reason = reason
+            self.dataState = dataState
+            self.at = at
+        }
+
+        /// Stable failure identity: `attemptId` when non-empty, falling back to `phase|target` only when absent.
+        public var failureIdentityKey: String? {
+            guard [.failed, .rolledBack, .manual].contains(phase) else { return nil }
+            let trimmed = attemptId.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+            return "\(phase.rawValue)|\(target ?? "")"
+        }
+    }
+
     public let platform: Platform
     public let current: String
     public let phase: Phase
@@ -82,8 +115,20 @@ public struct HostUpdate: Decodable, Sendable, Equatable {
     public let capabilities: [String]?
     public let lastCheckedAt: Int64?
     public let satellite: Satellite?
+    public let lastFailure: LastFailure?
     private let offerId: String?
     private let recoveryOfferId: String?
+
+    /// Stable failure identity for a terminal failure status: `attemptId` when non-empty, else `phase|target`.
+    /// Never includes `recoveryOfferId` or `reason`.
+    public var failureIdentityKey: String? {
+        guard [.failed, .rolledBack, .manual].contains(phase) else { return nil }
+        if let attemptId {
+            let trimmed = attemptId.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        return "\(phase.rawValue)|\(target ?? "")"
+    }
 
     private static func validUUID(_ raw: String?) -> String? {
         guard let raw,

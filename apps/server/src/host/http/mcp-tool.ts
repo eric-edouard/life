@@ -100,14 +100,14 @@ export interface ToolDefinition<S extends z.ZodObject> {
 
 /** One of the connector's tools (`host/http/tools/`), whatever its input: `surfaces`, the servers it is on (`reads`: a read alone). */
 export interface ConnectorTool extends ToolDefinition<z.ZodObject> {
-  /** Registered only on phone-authenticated connector sessions (`isPhone !== false`). */
-  phoneOnly?: true;
+  /** Restrict both discovery and invocation to the declared Life apps. */
+  ownerAppOnly?: "phone" | "phoneOrMac";
   surfaces: readonly ("connector" | "reads")[];
 }
 
 /** `def` as its family lists it, its `run` typed by its own `input`. */
 export const connectorTool = <S extends z.ZodObject>(
-  def: ToolDefinition<S> & Pick<ConnectorTool, "phoneOnly" | "surfaces">
+  def: ToolDefinition<S> & Pick<ConnectorTool, "ownerAppOnly" | "surfaces">
 ): ConnectorTool => def;
 
 const respond = (body: string, isError: boolean, refusal?: RefusalKind) => ({
@@ -423,12 +423,13 @@ export const callerOf = (auth?: AuthInfo, reader = readerOf(auth)) => ({
 });
 export const agentIn = (auth?: AuthInfo) =>
   typeof auth?.extra?.agent === "string" ? auth.extra.agent : undefined;
-/** Whether `auth` proves his phone's Life app (`phone` claim and no agent claim). Nothing else sets it. */
-export const isPhoneAuth = (auth?: AuthInfo) =>
-  auth?.extra?.phone === true && agentIn(auth) === undefined;
-/** Whether a call is his phone's Life app: the `phone` claim (`auth.ts`, a native QR-only proof or existing Mac-link proof) and no agent, on the connector. Nothing else sets it. */
-export const phoneIn = (server: LifeServer, auth?: AuthInfo) =>
-  server.mode === "connector" && isPhoneAuth(auth);
+/** One authenticated audience for discovery and execution. Only the connector accepts owner device claims. */
+export function appKindOf(auth?: AuthInfo) {
+  if (agentIn(auth) !== undefined || auth?.extra?.satellite === true)
+    return "other";
+  if (auth?.extra?.phone === true) return "phone";
+  return auth?.extra?.macApp === true ? "macApp" : "other";
+}
 /**
  * Who a call's answer is handed to: the agent its grant claims or the agent tool server authenticated (a registered agent call’s `extra.agent`,
  * a reads call’s `extra.readsFor`, which no guard reads), else the OAuth client's app. None is `owner` until pairing
@@ -534,8 +535,8 @@ export interface LifeServer {
   excludeTools?: ReadonlySet<string>;
   /** Serves the main session, whose own conversation his Ask Life thread is. */
   isMainSession?: true;
-  /** False on non-phone connector sessions so `phoneOnly` tools stay off `tools/list`. */
-  isPhone?: boolean;
+  /** Authenticated connector audience. Omitted on the offline tool catalog. */
+  appKind?: ReturnType<typeof appKindOf>;
   spokenEvidence?: FetchOptions["spokenEvidence"];
   mcp: McpServer;
   mode: "connector" | "registered-agent-tools" | "reads";
@@ -601,7 +602,7 @@ const pageArgsOf = (
 export function tool<S extends z.ZodObject>(
   server: LifeServer,
   def: ToolDefinition<S> &
-    Partial<Pick<ConnectorTool, "phoneOnly" | "surfaces">>
+    Partial<Pick<ConnectorTool, "ownerAppOnly" | "surfaces">>
 ) {
   const {
     access,
@@ -609,7 +610,7 @@ export function tool<S extends z.ZodObject>(
     isHisOnly,
     isOffered,
     name,
-    phoneOnly,
+    ownerAppOnly,
     says: description,
     surfaces,
   } = def;
@@ -620,7 +621,8 @@ export function tool<S extends z.ZodObject>(
   if (
     !on.includes(server.mode) ||
     isOffered?.() === false ||
-    (phoneOnly === true && server.isPhone === false) ||
+    (server.appKind !== undefined &&
+      !permitsApp(ownerAppOnly, server.appKind)) ||
     server.excludeTools?.has(name) === true
   ) {
     return;
@@ -684,11 +686,14 @@ export function tool<S extends z.ZodObject>(
       const { parsed, paging, version } = parsedOf(args, isReplayed);
       const can = capabilitiesAtConnector(server, agent);
       const isDataCall = isData ?? (access === "read" && !can.isHisRead);
+      const appKind =
+        server.mode === "connector" ? appKindOf(ctx.http?.authInfo) : "other";
       const caller: Caller<LifeServer> = {
         agent,
         can,
         isBudgeted,
-        isHisPhone: phoneIn(server, ctx.http?.authInfo),
+        isHisPhone: appKind === "phone",
+        isMacApp: appKind === "macApp",
         page: pageArgsOf(paging.data, isBudgeted),
         server,
         ...(typeof key === "string" ? { answerKey: key } : {}),
@@ -718,6 +723,9 @@ export function tool<S extends z.ZodObject>(
         .run(() =>
           answer(
             () => {
+              if (!permitsApp(ownerAppOnly, appKind)) {
+                throw notHis();
+              }
               // A replayed copy keeps every write as an intent, as sent (what an agent tried is the replay's score); only a
               // agent tool server's runs, inside the copy, whose outward exits all refuse (`refuseOutwardInCopy`).
               if (isReplayed && !annotations.readOnlyHint) {
@@ -839,3 +847,14 @@ export const IfNot = z
 
 /** A day an argument names. */
 export const Day = z.iso.date().describe("YYYY-MM-DD");
+
+function permitsApp(
+  required: ConnectorTool["ownerAppOnly"],
+  kind: LifeServer["appKind"]
+) {
+  return (
+    required === undefined ||
+    kind === "phone" ||
+    (kind === "macApp" && required === "phoneOrMac")
+  );
+}

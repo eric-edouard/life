@@ -47,7 +47,10 @@ struct ToastView: View {
             .accessibilityValue(toast.more ?? "")
             .accessibilityIdentifier(toast.accessibilityID)
             .accessibilityAction { toggle() }
-            .accessibilityAction(named: "Dismiss") { toasts.dismiss(entry.subject) }
+            .accessibilityAction(named: "Dismiss") {
+                toast.onDismiss?.run()
+                toasts.dismiss(entry.subject)
+            }
             .modifier(
                 DismissAllTransientAction(isShown: entry.isTransient && toasts.stack.transientCount > 1) {
                     toasts.dismissAllTransient()
@@ -89,7 +92,8 @@ struct ToastView: View {
         if let heyLife = toast.heyLife {
             HeyLifeMark(heyLife, size: markSize)
         } else {
-            Glyph(toast.mark, size: markSize).foregroundStyle(toast.isDone ? Palette.ok : Palette.muted)
+            Glyph(toast.mark, size: markSize)
+                .foregroundStyle(toast.isDone ? Palette.ok : (toast.isProblem ? Palette.flag : Palette.muted))
         }
     }
 
@@ -146,6 +150,7 @@ struct ToastView: View {
             if entry.isTransient, ToastSwipe.isUp(end) {
                 toasts.dismissAllTransient()
             } else {
+                toast.onDismiss?.run()
                 toasts.dismiss(entry.subject)
             }
         }

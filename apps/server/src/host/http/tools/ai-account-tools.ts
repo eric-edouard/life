@@ -5,6 +5,7 @@ import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { notDone } from "../../../core/refused";
 import { callProviderSetup } from "../../connector/provider-setup-call";
+import { isOwnersApp } from "../../connector/tool-call";
 import type { Caller } from "../../connector/tool-call";
 import { recordOwnerChange } from "../../health/owner-changes";
 import type { ConnectorTool, LifeServer } from "../mcp-tool";
@@ -93,19 +94,19 @@ const setupAskOf = ({ act, creditId, instanceId, savedCount }: Ask) => {
   );
 };
 
-/** His tap on his phone: one act on the one account named, asked once. */
+/** His tap in his app: one act on the one account named, asked once. */
 export const CHANGE_AI_ACCOUNT = connectorTool({
   access: "write",
   input: Ask,
   isHisOnly: true,
   name: "change_ai_account",
-  phoneOnly: true,
+  ownerAppOnly: "phoneOrMac",
   run: async (
     ask: Ask,
     caller: Caller<LifeServer>
   ): Promise<AIAccountChanged> => {
-    if (caller.isHisPhone !== true) {
-      throw notDone("only his phone's Life app may change an AI account.");
+    if (!isOwnersApp(caller)) {
+      throw notDone("only his phone or Mac app may change an AI account.");
     }
     if (ask.act === "use_saved_reset" && ask.savedCount === undefined) {
       throw notDone("look at your saved resets again, then choose one.");
@@ -148,7 +149,7 @@ export const CHANGE_AI_ACCOUNT = connectorTool({
       ? { result: "done", usage }
       : { result: "done" };
   },
-  says: "Uses one AI account's saved limit reset, allows reading its usage, or turns on OpenRouter, from his phone.",
+  says: "Uses one AI account's saved limit reset, allows reading its usage, or turns on OpenRouter, from his phone or Mac app.",
   surfaces: ["connector"],
 });
 

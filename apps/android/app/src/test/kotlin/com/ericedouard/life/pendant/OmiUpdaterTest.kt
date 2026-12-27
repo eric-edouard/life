@@ -22,7 +22,7 @@ class OmiUpdaterTest {
     private val store = PendantStore(FakePreferences()).apply { recorder = OMI }
     private var clock = 5_000_000L
     private val updater = OmiUpdater(store, { clock }, letsGoMillis = 0)
-    private val image = File("../../ios/Life/Pendant/OmiFirmware/omi-cv1-3.0.26.bin").readBytes()
+    private val image = File("../../ios/Life/Pendant/Phone/OmiFirmware/omi-cv1-3.0.26.bin").readBytes()
 
     private class Device(var revision: String? = "3.0.24", var kind: String? = "Omi CV 1", var charge: OmiBattery? = OmiBattery(80, false)) :
         OmiDevice, OmiRing by FakeOmi() {

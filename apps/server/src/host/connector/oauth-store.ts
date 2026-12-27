@@ -10,6 +10,7 @@ import { notDone } from "../../core/refused";
 import { SECRETS, writePrivate, writeSecret } from "../../core/secret";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { recordOwnerChange } from "../health/owner-changes";
+import { linkChecks, liveProof, PAIRING_TRIES } from "./link-admission";
 
 // File-backed OAuth state (`SECRETS.oauth`): paired apps, refresh grants, signing key and Mac-link phone ids.
 // Shared by the HTTP OAuth issuer (`host/http/oauth.ts`) and non-HTTP host callers without crossing up into `host/http/`.
@@ -18,6 +19,8 @@ export const Stored = z.object({
   clients: z.record(
     z.string(),
     z.object({
+      macApp: z.literal(true).optional(),
+      macAppIds: z.array(z.string()).optional(),
       name: z.string(),
       /** Native-phone authorization from the QR-only proof, never the displayed code. */
       phone: z.literal(true).optional(),
@@ -28,12 +31,26 @@ export const Stored = z.object({
       satellite: z.literal(true).optional(),
     })
   ),
+  // Registered clients key grants by client id. Document clients share a URL, so key their codes by pairing id.
+  grants: z
+    .record(
+      z.string(),
+      z.object({
+        client: z.string().optional(),
+        id: z.string(),
+        codeExpires: z.number(),
+      })
+    )
+    .optional(),
   key: z.record(z.string(), z.unknown()).optional(),
   pairing: z
     .object({
       agent: z.string().optional(),
       expires: z.number(),
       hash: z.string(),
+      id: z.string().optional(),
+      macAppProofHash: z.string().optional(),
+      macAppIds: z.array(z.string()).optional(),
       // The endpoint ids this code's proof bound: the app that spends it keeps them (`spendPairing`).
       phoneIds: z.array(z.string()).optional(),
       phoneProofHash: z.string().optional(),
@@ -43,13 +60,14 @@ export const Stored = z.object({
       tries: z.number(),
     })
     .optional(),
-  // The endpoint ids of every phone that proved a pairing code: alone the ones the Mac link pipes a byte.
+  // Committed phone endpoints only. Mac endpoints live on their own clients.
   phoneIds: z.array(z.string()).optional(),
   refresh: z.record(
     z.string(),
     z.object({
       agent: z.string().optional(),
       client: z.string(),
+      pairingId: z.string().optional(),
       expires: z.number(),
       uses: z.number().optional(),
     })
@@ -62,7 +80,7 @@ export type Stored = z.infer<typeof Stored>;
 /** How long a refresh token lives unused: each use makes a new one, so an app stays paired while it is used. */
 export const REFRESH_MS = 90 * DAY;
 /** How many wrong codes end the one waiting. */
-export const PAIRING_TRIES = 5;
+export { PAIRING_TRIES } from "./link-admission";
 /** Max unauthenticated `/oauth2/register` pending entries persisted across gateway restarts. */
 export const MAX_PENDING_CLIENTS = 20;
 /** Short TTL for persisted pending `/oauth2/register` entries (DoS-bounded). */
@@ -74,6 +92,7 @@ export const MoveOAuthHandoff = z.object({
   clients: z.record(
     z.string(),
     z.object({
+      macApp: z.boolean().optional(),
       name: z.string(),
       redirects: z.array(z.string()),
     })
@@ -81,6 +100,7 @@ export const MoveOAuthHandoff = z.object({
   refresh: z.record(
     z.string(),
     z.object({
+      macApp: z.boolean().optional(),
       agent: z.string().optional(),
       client: z.string(),
       expires: z.number(),
@@ -112,7 +132,7 @@ function withOAuthStateAt<T>(
   change: (s: Stored) => { next?: Stored; result: T }
 ): T {
   mkdirSync(dirname(oauthPath), { mode: 0o700, recursive: true });
-  return withSyncLock(`${oauthPath}.lock`, () => {
+  const committed = withSyncLock(`${oauthPath}.lock`, () => {
     const { next, result } = change(readOAuthStateAt(oauthPath));
     if (next) {
       const text = `${JSON.stringify(next, null, 2)}\n`;
@@ -122,8 +142,12 @@ function withOAuthStateAt<T>(
         writePrivate(oauthPath, text);
       }
     }
-    return result;
+    return { result, next };
   });
+  if (committed.next && oauthPath === SECRETS.oauth) {
+    for (const check of linkChecks) check(committed.next);
+  }
+  return committed.result;
 }
 
 /**
@@ -154,6 +178,7 @@ export function exportMoveOAuthHandoff(
   for (const [id, c] of Object.entries(s.clients)) {
     if (
       isPhoneClient(s, id) ||
+      s.clients[id]?.macApp ||
       isSatelliteClient(s, id) ||
       isProbeClient(id, c)
     ) {
@@ -168,6 +193,7 @@ export function exportMoveOAuthHandoff(
     }
     if (
       isPhoneClient(s, r.client) ||
+      s.clients[r.client]?.macApp ||
       isSatelliteClient(s, r.client) ||
       isProbeClient(r.client, s.clients[r.client])
     ) {
@@ -197,7 +223,9 @@ export function mergeMoveOAuthHandoff(
     let clientsMerged = 0;
     for (const [id, c] of Object.entries(handoff.clients)) {
       if (
+        c.macApp === true ||
         isPhoneClient(s, id) ||
+        s.clients[id]?.macApp ||
         isSatelliteClient(s, id) ||
         isProbeClient(id, c)
       ) {
@@ -215,7 +243,11 @@ export function mergeMoveOAuthHandoff(
         continue;
       }
       if (
+        s.grants?.[r.client] ||
+        r.macApp === true ||
+        handoff.clients[r.client]?.macApp === true ||
         isPhoneClient(s, r.client) ||
+        s.clients[r.client]?.macApp ||
         isSatelliteClient(s, r.client) ||
         isProbeClient(
           r.client,
@@ -334,7 +366,11 @@ export const clientNameOf = (clientId: string) =>
 
 /** Whether `id` is a phone that proved a pairing code: no other endpoint id is piped a byte (mac-link.ts). */
 export function isPairedPhone(id: string) {
-  return readOAuthState().phoneIds?.includes(id) === true;
+  const s = readOAuthState();
+  return (
+    s.phoneIds?.includes(id) === true ||
+    liveProof(s)?.phoneIds?.includes(id) === true
+  );
 }
 
 /** A phone client is authorized by a native --link code or its existing proved Mac-link endpoints. */
@@ -370,19 +406,19 @@ const appNameOf = (s: Stored, id: string) =>
 
 /** Whether `client` is still paired: Life keeps it, or holds an unexpired refresh token for it. Its tokens are refused once not (`ownerTokens`). */
 const isPairedIn = (s: Stored, client: string, now = clock().getTime()) =>
-  client in s.clients ||
+  Object.hasOwn(s.clients, client) ||
+  Object.entries(s.grants ?? {}).some(
+    ([id, g]) => (g.client ?? id) === client && g.codeExpires >= now
+  ) ||
   Object.values(s.refresh).some((r) => r.client === client && r.expires >= now);
 
-/**
- * His paired apps: each client Life keeps or holds a live refresh token for, with its name, the agent it was paired as
- * (none for a plain app), whether it has native-phone or existing Mac-link phone authorization, and when it last asked
- * for its tokens (about hourly while in use; none for one that holds no live refresh token).
- */
-export function readPairedApps(now = clock().getTime()) {
+// One row per revocable client, even when several installations share a metadata URL.
+function readPairings(now: number) {
   const s = readOAuthState();
   const ids = [
     ...new Set([
       ...Object.keys(s.clients),
+      ...Object.entries(s.grants ?? {}).map(([id, g]) => g.client ?? id),
       ...Object.values(s.refresh).map((r) => r.client),
     ]),
   ].filter((id) => isPairedIn(s, id, now));
@@ -390,7 +426,9 @@ export function readPairedApps(now = clock().getTime()) {
     const live = Object.values(s.refresh).filter(
       (r) => r.client === client && r.expires >= now
     );
-    const agent = live.find((r) => r.agent)?.agent;
+    // Any ordinary installation keeps the shared disconnect control visible.
+    const agents = new Set(live.map((r) => r.agent));
+    const agent = agents.has(undefined) ? undefined : [...agents].join(", ");
     // A used token is cut to its grace minute, so only the unused ones date a use.
     const last = Math.max(
       ...live
@@ -398,44 +436,42 @@ export function readPairedApps(now = clock().getTime()) {
         .map((r) => r.expires - REFRESH_MS)
     );
     return {
-      client,
-      name: appNameOf(s, client),
-      ...(agent ? { agent } : {}),
-      isPhone: isPhoneClient(s, client),
-      ...(isSatelliteClient(s, client) ? { isSatellite: true as const } : {}),
-      ...(Number.isFinite(last)
-        ? { lastUsedAt: new Date(last).toISOString() }
-        : {}),
+      hasAccess: live.length > 0,
+      app: {
+        client,
+        name: appNameOf(s, client),
+        ...(agent ? { agent } : {}),
+        isPhone: isPhoneClient(s, client),
+        ...(s.clients[client]?.macApp ? { isMacApp: true as const } : {}),
+        ...(isSatelliteClient(s, client) ? { isSatellite: true as const } : {}),
+        ...(Number.isFinite(last)
+          ? { lastUsedAt: new Date(last).toISOString() }
+          : {}),
+      },
     };
   });
 }
 
-/**
- * The apps he connected that can still read, neither his phone nor an agent, each with when it last came back for a new
- * token. One whose tokens all ran out is left out: it can't read, and whether it was an agent is no longer known.
- */
+export function readPairedApps(now = clock().getTime()) {
+  return readPairings(now).map(({ app }) => app);
+}
+
+/** Connected apps excludes agents, phones, satellites and clients without a live refresh. */
 export function readConnectedApps(now = clock().getTime()) {
-  const live = Object.values(readOAuthState().refresh).filter(
-    (r) => r.expires >= now
-  );
-  return readPairedApps(now).flatMap(
-    ({ agent, client, isPhone, isSatellite, name }) => {
-      const mine = live.filter((r) => r.client === client);
-      // One already used only lives out its minute: its end says nothing of when it was made.
-      const made = mine
-        .filter((r) => (r.uses ?? 0) === 0)
-        .map((r) => r.expires - REFRESH_MS);
-      return isPhone || isSatellite || agent !== undefined || mine.length === 0
-        ? []
-        : [
-            {
-              client,
-              name,
-              usedAt: new Date(made.length > 0 ? Math.max(...made) : now),
-            },
-          ];
-    }
-  );
+  return readPairings(now).flatMap(({ hasAccess, app }) => {
+    const { agent, client, isPhone, isMacApp, isSatellite, name, lastUsedAt } =
+      app;
+    return !hasAccess || isPhone || isSatellite || agent !== undefined
+      ? []
+      : [
+          {
+            client,
+            name,
+            ...(isMacApp ? { isMacApp } : {}),
+            usedAt: new Date(lastUsedAt ?? now),
+          },
+        ];
+  });
 }
 
 /**
@@ -464,6 +500,14 @@ export function readPairingCodeEnds(now = clock().getTime()): {
 export const isPairedClient = (client: string, now = clock().getTime()) =>
   isPairedIn(readOAuthState(), client, now);
 
+export function isPairedOwnersApp(client: string) {
+  const s = readOAuthState();
+  return (
+    isPairedIn(s, client, clock().getTime()) &&
+    (isPhoneClient(s, client) || s.clients[client]?.macApp === true)
+  );
+}
+
 /** Whether `client` is a currently paired phone OAuth client (not revoked, not an ordinary app). */
 export function isPairedPhoneClient(
   client: string,
@@ -475,40 +519,35 @@ export function isPairedPhoneClient(
 
 /**
  * His revoke of one paired app, the one writer of it: the app, its refresh tokens and the Mac-link ids its pairing
- * bound go at once, so its access tokens are refused from the next call (`isPairedClient`) and its phone's link from
- * the next connection; one owner change. Refused for an app not paired.
+ * bound go at once. Open links close and the next call fails (`isPairedToken`). One owner change. Refused for an app not paired.
  */
 export function revokePairedApp(
   client: string,
   allowedBy: string,
   from: OwnerChangeFrom
 ) {
-  const name = withOAuthState((s) => {
+  const { name, removed } = withOAuthState((s) => {
     if (!isPairedIn(s, client)) {
       const apps = readPairedApps().map((a) => `${a.client} (${a.name})`);
       throw notDone(
         `no paired app \`${client}\`. Paired apps: ${apps.join(", ") || "none"}.`
       );
     }
-    const { [client]: gone, ...clients } = s.clients;
-    // Its ids, but those another app's pairing also bound.
-    const kept = new Set(
-      Object.values(clients).flatMap((c) => c.phoneIds ?? [])
-    );
-    const bound = new Set(gone?.phoneIds?.filter((id) => !kept.has(id)));
-    return {
-      next: {
-        ...s,
-        clients,
-        phoneIds: s.phoneIds?.filter((id) => !bound.has(id)),
-        refresh: Object.fromEntries(
-          Object.entries(s.refresh).filter(([, r]) => r.client !== client)
-        ),
-      },
-      result: appNameOf(s, client),
-    };
+    const removed = endpointOwners(s, client);
+    const next = withoutClients(s, removed);
+    const pending = endpointsOf(s.pairing);
+    if (
+      [...removed].some((id) =>
+        endpointsOf(s.clients[id]).some((endpoint) =>
+          pending.includes(endpoint)
+        )
+      )
+    ) {
+      next.pairing = undefined;
+    }
+    return { next, result: { name: appNameOf(s, client), removed } };
   });
-  forgetRingingPhone(client);
+  for (const id of removed) forgetRingingPhone(id);
   recordOwnerChange({
     act: "paired-app",
     allowedBy,
@@ -517,4 +556,102 @@ export function revokePairedApp(
     what: `revoked ${name}`,
   });
   return { client, name, revoked: true };
+}
+
+const endpointsOf = (
+  c: Pick<Stored["clients"][string], "phoneIds" | "macAppIds"> | undefined
+) => [...(c?.phoneIds ?? []), ...(c?.macAppIds ?? [])];
+
+// Older installations may have several registrations for one endpoint. Cut all its owners in the same write.
+export function endpointOwners(
+  s: Stored,
+  client: string,
+  proved: string[] = []
+) {
+  const endpoints = new Set([...endpointsOf(s.clients[client]), ...proved]);
+  const owners = new Set([client]);
+  if (endpoints.size === 0) return owners;
+  for (const [id, c] of Object.entries(s.clients)) {
+    if (endpointsOf(c).some((endpoint) => endpoints.has(endpoint)))
+      owners.add(id);
+  }
+  return owners;
+}
+
+export function withoutClients(s: Stored, ids: Set<string>): Stored {
+  const clients = Object.fromEntries(
+    Object.entries(s.clients).filter(([id]) => !ids.has(id))
+  );
+  const grants = Object.fromEntries(
+    Object.entries(s.grants ?? {}).filter(
+      ([id, g]) =>
+        !ids.has(g.client ?? id) &&
+        (g.client === undefined || g.codeExpires >= clock().getTime())
+    )
+  );
+  const removed = new Set<string>();
+  for (const id of ids) {
+    for (const endpoint of s.clients[id]?.phoneIds ?? []) removed.add(endpoint);
+  }
+  for (const c of Object.values(clients))
+    for (const endpoint of c.phoneIds ?? []) removed.delete(endpoint);
+  return {
+    ...s,
+    clients,
+    grants,
+    phoneIds: s.phoneIds?.filter((id) => !removed.has(id)),
+    refresh: Object.fromEntries(
+      Object.entries(s.refresh).filter(([, r]) => !ids.has(r.client))
+    ),
+  };
+}
+
+export function matchesGrant(
+  s: Stored,
+  client: string,
+  claims: Record<string, unknown>,
+  now: number
+) {
+  const pending =
+    typeof claims.pairingId === "string"
+      ? s.grants?.[claims.pairingId]
+      : undefined;
+  return (
+    [claims.agent, claims.phone, claims.macApp, claims.satellite].filter(
+      Boolean
+    ).length <= 1 &&
+    (Object.hasOwn(s.clients, client)
+      ? claims.pairingId === s.grants?.[client]?.id
+      : (pending?.client === client && pending.codeExpires >= now) ||
+        hasRefresh(s, client, claims, now)) &&
+    (claims.phone === true) === isPhoneClient(s, client) &&
+    (claims.macApp === true) === (s.clients[client]?.macApp === true) &&
+    (claims.satellite === true) === (s.clients[client]?.satellite === true)
+  );
+}
+
+function hasRefresh(
+  s: Stored,
+  client: string,
+  claims: Record<string, unknown>,
+  now: number
+) {
+  return Object.values(s.refresh).some(
+    (r) =>
+      r.client === client &&
+      r.expires >= now &&
+      r.agent === claims.agent &&
+      r.pairingId === claims.pairingId
+  );
+}
+
+export function isPairedToken(
+  client: string,
+  claims: Record<string, unknown>,
+  s = readOAuthState()
+) {
+  const now = clock().getTime();
+  return (
+    matchesGrant(s, client, claims, now) && hasRefresh(s, client, claims, now)
+  );
 }

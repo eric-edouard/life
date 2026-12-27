@@ -35,17 +35,19 @@ import SwiftUI
     }
     var automatic = false
     var heartbeat: Task<Void, Never>?
-    var cancelDownload: (() -> Void)?
-    var cancelWaiting: (() -> Void)?
+    var cancelDownload: (id: UUID, run: () -> Void)?
+    var cancelWaiting: (id: UUID, run: () -> Void)?
     var pollDelay: @MainActor () async throws -> Void = { try await Task.sleep(for: .seconds(5)) }
     var readActiveTransaction: @MainActor () -> LifeAppWire.Transaction? = { LifeAppWire.Transaction.active }
+    var armAction: ((LifeAppWire.Transaction, UInt64) async throws -> Void)?
     var canRelaunchCheck: (LifeAppWire.Transaction) async -> Bool = { tx in await MacUpdates.canRelaunch(tx) }
     var canDrainCheck: (@MainActor () -> Bool)?
     var drainAction: (@MainActor () async -> Bool)?
     var clearLifeCheck: () async -> Bool = { await MacUpdates.clearLife() }
     var handOverAction: (@MainActor (LifeAppWire.Transaction) -> Bool)?
     var isInstalledBundleCheck: () -> Bool = { Bundle.main.bundleURL.path == Files.app.path }
-    var drained = false
+    var drainedAttemptId: UUID?
+    var lastDownloadBeatAt: Int64 = 0
     private var started = false
     @Published private(set) var canCheck = true
     @Published private(set) var hasUpdate = false
@@ -57,11 +59,11 @@ import SwiftUI
         cancelDownload = nil
         let cancelWait = cancelWaiting
         cancelWaiting = nil
-        cancel?()
-        cancelWait?()
+        cancel?.run()
+        cancelWait?.run()
     }
 
-    func apply(automatic: Bool) {
+    func apply(automatic: Bool, hostHeartbeat: Bool = true) {
         self.automatic = automatic
         if !automatic {
             disableAutomaticUpdates()
@@ -72,13 +74,14 @@ import SwiftUI
         guard !started else { return }
         started = true
         do { try updater.start() } catch { canCheck = false; return }
+        updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheck)
+        guard hostHeartbeat else { return }
         heartbeat = Task { [weak self] in
             while self != nil, !Task.isCancelled {
                 self?.tick()
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
             }
         }
-        updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheck)
     }
 
     func check() {
@@ -90,10 +93,12 @@ import SwiftUI
     }
 
     /// Background check for phone-triggered check and retry: never activates Life or pops a Mac window.
-    func checkSilently() {
+    @discardableResult
+    func checkSilently() -> Bool {
         if !started { apply(automatic: false) }
-        guard updater.canCheckForUpdates else { return }
+        guard updater.canCheckForUpdates else { return false }
         updater.checkForUpdatesInBackground()
+        return true
     }
 
     func noteUpdateAvailable() {

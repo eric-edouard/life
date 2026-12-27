@@ -97,6 +97,11 @@ const macSteps: Record<
     "-c",
     `swift test --jobs 8 --package-path ${ios}/LifeWire --scratch-path .build/life-wire --cache-path '${spmCache}' ${cacheFlags} --quiet && swift test --jobs 8 --package-path ${ios}/Kit --scratch-path .build/kit --cache-path '${spmCache}' ${cacheFlags} --quiet`,
   ],
+  "swift test settings": [
+    "sh",
+    "-c",
+    `swift test --jobs 8 --package-path ${ios}/LifeSettingsUI --scratch-path .build/life-settings-ui --cache-path '${spmCache}' ${cacheFlags} --quiet`,
+  ],
   // Every test target of Life.app: what it decodes (`LifeAppWire`, against the fixtures the server's tests write) and its
   // rules (`LifeAppCore`); after the build, so Sparkle is there.
   // A quiet build that fails says only "Build failed": it runs once more aloud, for the compiler's errors.

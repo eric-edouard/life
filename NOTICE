@@ -11,7 +11,7 @@ License 2.0 (licenses/Apache-2.0.txt), and changed for Life:
 Each adapted file names its origin in a comment.
 
 The iPhone and Android apps carry Omi's firmware image to update an Omi pendant
-(apps/ios/Life/Pendant/OmiFirmware/omi-cv1-3.0.26.bin), unchanged: omi.signed.bin
+(apps/ios/Life/Pendant/Phone/OmiFirmware/omi-cv1-3.0.26.bin), unchanged: omi.signed.bin
 from the release Omi_CV1_v3.0.26 (asset Omi_CV1_OTA_v3.0.26.zip, SHA-256
 57428891849009c1340d9059de713214340ede3c7cfa0c5eed425ac2204d64c7; the image's
 SHA-256 69ce6c482ee27216e8cd3ed153c0873af1747362d61aea8dd8e7611c3a6ffcfa), of

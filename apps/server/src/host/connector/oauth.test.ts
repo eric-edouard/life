@@ -1,40 +1,75 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, onTestFinished, spyOn, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  mkdtempSync,
+} from "node:fs";
+import { join } from "node:path";
 
-import { type Context, Hono, type Next } from "hono";
+import { Hono } from "hono";
+import type { Context, Next } from "hono";
+import { SignJWT } from "jose";
 import { z } from "zod";
 
 import {
+  forgetRingingPhone,
   isPhoneRinging,
   recordRinging,
 } from "../../agent-service-reads/reminder-ringing";
 import { clock, DAY } from "../../core/clock";
+import { takeOwned, releasePath } from "../../core/lock";
+import { LOG_DIR } from "../../core/log";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { SECRETS, writeSecret } from "../../core/secret";
-import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
+import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../../core/settings";
+import * as voice from "../../phone-push/voice-server-push";
 import { rpc } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import { adminRunProblem } from "../acts/admin-readiness";
+import {
+  startBackup,
+  saidKeySaved,
+  isBackupKeyUnsaved,
+} from "../backups/backup";
+import { OWNER_CHANGES } from "../health/owner-changes";
 import type { Admitted } from "../http/auth";
 import { admittedPort, ownerTokens } from "../http/auth";
 import { hostUpdateRoutes } from "../http/host-update-routes";
 import { createMcp } from "../http/mcp";
+import { requestOwnerFaceId } from "../owner-requests/face-id-check";
+import { isSetUp } from "../setup/init";
 import * as macSteps from "../setup/mac-steps";
 import {
   createIssuer,
+  mintMacAppLink,
   pair,
   provePairing as provePairingWithProof,
 } from "./oauth";
 import {
   hasPairedPhone,
+  exportMoveOAuthHandoff,
+  mergeMoveOAuthHandoff,
   isPairedClient,
+  isPairedToken,
   isPairedPhone,
   readPairedApps,
+  readConnectedApps,
+  readOAuthState,
   readPairingCodeEnds,
   revokePairedApp,
+  updateOAuthState,
 } from "./oauth-store";
 
 const PHONE_PROOF = "p".repeat(43);
-const provePairing = (code: string, ids: string[], now?: number) =>
+const provePairing = (code: string, ids: string[], now?: () => number) =>
   provePairingWithProof(code, ids, now, PHONE_PROOF);
 
 const ORIGIN = "https://life.example.test";
@@ -76,7 +111,7 @@ const form = (fields: Record<string, string>) => ({
   method: "POST",
 });
 const verify = ownerTokens({
-  isPaired: isPairedClient,
+  isPaired: isPairedToken,
   issuer: life.issuer,
   jwks: life.jwks,
   ownerSub: life.owner,
@@ -88,10 +123,12 @@ async function authorize(
   client: string,
   pairing: string,
   redirect = CALLBACK,
-  phoneProof?: string
+  phoneProof?: string,
+  macAppProof?: string
 ) {
   const verifier = randomBytes(32).toString("base64url");
   const ask = {
+    ...(macAppProof !== undefined ? { macAppProof } : {}),
     ...(phoneProof ? { phoneProof } : {}),
     client_id: client,
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
@@ -110,13 +147,15 @@ async function signIn(
   client: string,
   pairing: string,
   redirect = CALLBACK,
-  phoneProof?: string
+  phoneProof?: string,
+  macAppProof?: string
 ) {
   const { back, verifier } = await authorize(
     client,
     pairing,
     redirect,
-    phoneProof
+    phoneProof,
+    macAppProof
   );
   if (back.status !== 302) {
     return { page: await back.text() };
@@ -350,7 +389,7 @@ const stateNow = () =>
     phoneIds?: string[];
   };
 /** The endpoint ids bound so far: every test reads them around its own proof. */
-const bound = () => stateNow().phoneIds ?? [];
+const bound = () => readOAuthState().pairing?.phoneIds ?? [];
 
 /** An endpoint id, as a phone names it: the sign-in keeps it as it came. */
 const phoneId = (name: string) =>
@@ -369,18 +408,16 @@ test("a right proof binds the phone and its siblings, and leaves the code for th
   expect(stateNow().pairing?.tries).toBe(0);
   // The code is still the sign-in's: the very same code approves the app.
   expect(await signIn(DOC, code)).toHaveProperty("access_token");
-  // Signing in binds nothing and frees nothing: the proof bound them for good.
-  expect(bound()).toEqual([...before, app, notifications]);
-  expect(isPairedPhone(app)).toBe(true);
+  // A typed code gives the metadata app no endpoint.
+  expect(isPairedPhone(app)).toBe(false);
 });
 
 test("a phone that names its own id among its siblings is bound once", () => {
   const own = phoneId("own-id");
   const sibling = phoneId("own-id-sibling");
-  const before = bound();
   const code = pair(undefined, undefined, PHONE_PROOF);
   expect(provePairing(code, [own, own, sibling])).toBe(true);
-  expect(bound()).toEqual([...before, own, sibling]);
+  expect(bound()).toEqual([own, sibling]);
 });
 
 test("a wrong proof spends one of the pairing's tries and binds nothing", () => {
@@ -423,7 +460,7 @@ test("a proof naming more than four distinct ids, or none, is refused", () => {
   expect(stateNow().pairing?.prover).toBeUndefined();
   expect(stateNow().pairing?.tries).toBe(0);
   expect(provePairing(code, ids.slice(0, 4))).toBe(true);
-  expect(bound()).toEqual([...before, ...ids.slice(0, 4)]);
+  expect(bound()).toEqual(ids.slice(0, 4));
 });
 
 test("a pairing made for an agent binds no phone", () => {
@@ -436,7 +473,7 @@ test("a pairing made for an agent binds no phone", () => {
   expect(isPairedPhone(agent)).toBe(false);
 });
 
-test("a new pairing code keeps the phones bound before it", () => {
+test("a new pairing code drops unfinished proofs", () => {
   const first = phoneId("kept");
   const second = phoneId("new");
   expect(provePairing(pair(undefined, undefined, PHONE_PROOF), [first])).toBe(
@@ -445,7 +482,7 @@ test("a new pairing code keeps the phones bound before it", () => {
   expect(provePairing(pair(undefined, undefined, PHONE_PROOF), [second])).toBe(
     true
   );
-  expect(isPairedPhone(first)).toBe(true);
+  expect(isPairedPhone(first)).toBe(false);
   expect(isPairedPhone(second)).toBe(true);
 });
 
@@ -467,8 +504,8 @@ test("signing in leaves the phone's ids bound, kept on the stored app that spent
       client === DOC ? undefined : PHONE_PROOF
     );
     expect(stateNow().pairing).toBeUndefined();
-    expect(isPairedPhone(ids[0] ?? "")).toBe(true);
-    expect(isPairedPhone(ids[1] ?? "")).toBe(true);
+    expect(isPairedPhone(ids[0] ?? "")).toBe(client !== DOC);
+    expect(isPairedPhone(ids[1] ?? "")).toBe(client !== DOC);
   };
   await signInBoth(DOC);
   await signInBoth(client_id);
@@ -638,16 +675,20 @@ test("revoke-paired-app-ends-its-tokens: his revoke ends an app's tokens and its
   );
 });
 
-test("an expired pairing's id stays paired, and a late proof is refused", () => {
+test("an expired pairing's id loses admission, and a late proof is refused", () => {
   const at = Date.now();
   const id = phoneId("late");
   const code = pair(undefined, at, PHONE_PROOF);
-  expect(provePairing(code, [id], at + 6 * 60_000)).toBe(false);
+  expect(provePairing(code, [id], () => at + 6 * 60_000)).toBe(false);
   expect(isPairedPhone(id)).toBe(false);
   // Within its five minutes it still binds.
-  expect(provePairing(code, [id], at + 60_000)).toBe(true);
-  // And the phone stays bound once the pairing passed.
+  expect(provePairing(code, [id], () => at + 60_000)).toBe(true);
   expect(isPairedPhone(id)).toBe(true);
+  updateOAuthState((s) => ({
+    ...s,
+    pairing: s.pairing ? { ...s.pairing, expires: at - 1 } : undefined,
+  }));
+  expect(isPairedPhone(id)).toBe(false);
 });
 
 test("refresh_token with the wrong client_id returns invalid_grant without mutating or consuming the valid client's token", async () => {
@@ -971,4 +1012,449 @@ test("onPhonePaired fires immediately after phone token exchange (with hasPaired
   );
   expect(pairTriggers).toBe(1);
   expect(sawPairedPhone).toBe(true);
+});
+
+const rotate = (client_id: string, refresh_token: string) =>
+  call(
+    "/auth/oauth2/token",
+    form({ client_id, refresh_token, grant_type: "refresh_token" })
+  );
+
+test("Mac proof is distinct, never brings voice or a phone, replaces only its own client and stays out of moves", async () => {
+  const phone = await registered("Phone");
+  const endpoint = phoneId("phone-endpoint");
+  const code = pair(undefined, undefined, PHONE_PROOF);
+  expect(provePairing(code, [endpoint])).toBe(true);
+  const signed = await signIn(phone, code, CALLBACK, PHONE_PROOF);
+  if (!("access_token" in signed)) throw new Error("phone pairing failed");
+  const settingsBefore = readSettings();
+  const folder = mkdtempSync(join(LIFE_STATE_DIR, "backup-test-"));
+  const register = spyOn(
+    voice,
+    "registerVoiceLiveActivityToken"
+  ).mockResolvedValue(false);
+  const clear = spyOn(voice, "clearVoiceLiveActivityTokens").mockResolvedValue(
+    false
+  );
+  onTestFinished(() => {
+    register.mockRestore();
+    clear.mockRestore();
+    forgetRingingPhone(phone);
+    saidKeySaved();
+    rmSync(SECRETS.backupKey, { force: true });
+    rmSync(folder, { recursive: true, force: true });
+    writeSettings(SETTINGS, settingsBefore);
+  });
+  setSettings({ backup: null });
+  startBackup(folder);
+  expect(isBackupKeyUnsaved()).toBe(true);
+  recordRinging(phone, { isAllowed: true, pushToken: "synthetic-phone-token" });
+  // Compare synthetic host state apart from the activity and change logs, including setup, settings, install proof, reminder tokens,
+  // backup delivery and agent-service files. OAuth also holds the changing Mac client, so isolate the phone below.
+  const snapshot = () => {
+    const files = readdirSync(LIFE_STATE_DIR, {
+      recursive: true,
+      withFileTypes: true,
+    })
+      .filter((f) => f.isFile() && f.parentPath !== LOG_DIR)
+      .map((f) => join(f.parentPath, f.name))
+      .filter(
+        (path) =>
+          path !== OWNER_CHANGES &&
+          path !== SECRETS.oauth &&
+          path !== SECRETS.oauthPending
+      )
+      .sort();
+
+    const s = readOAuthState();
+    return [
+      Object.fromEntries(
+        files.map((path) => [
+          path,
+          createHash("sha256").update(readFileSync(path)).digest("hex"),
+        ])
+      ),
+      isSetUp(),
+      isBackupKeyUnsaved(),
+      isPhoneRinging(),
+      register.mock.calls.length,
+      clear.mock.calls.length,
+      s.clients[phone],
+      s.phoneIds,
+      Object.entries(s.refresh).filter(([, r]) => r.client === phone),
+      s.grants?.[phone],
+      hasPairedPhone(),
+    ];
+  };
+  const before = snapshot();
+  const id = phoneId("mac-endpoint");
+  const connect = async () => {
+    const client = await registered("Desktop");
+    const link = new URL(
+      mintMacAppLink(ORIGIN, { mac: phoneId("host"), relay: ORIGIN })
+    );
+    expect([...link.searchParams.keys()].sort()).toEqual([
+      "code",
+      "life",
+      "mac",
+      "macAppProof",
+      "relay",
+    ]);
+    const proof = link.searchParams.get("macAppProof") ?? "";
+    const pairing = link.searchParams.get("code") ?? "";
+    expect(() =>
+      pair("worker", undefined, undefined, undefined, proof)
+    ).toThrow();
+    expect(
+      provePairingWithProof(pairing, [endpoint], undefined, undefined, proof)
+    ).toBe(false);
+    expect(provePairingWithProof(pairing, [id], undefined, proof)).toBe(false);
+    expect(
+      provePairingWithProof(pairing, [id], undefined, undefined, proof)
+    ).toBe(true);
+    expect(isPairedPhone(id)).toBe(false);
+    for (const [a, b] of [
+      [proof, undefined],
+      [undefined, undefined],
+      [PHONE_PROOF, proof],
+      [undefined, PHONE_PROOF],
+    ]) {
+      expect(
+        (await authorize(client, pairing, CALLBACK, a, b)).back.status
+      ).toBe(200);
+    }
+    const result = await signIn(client, pairing, CALLBACK, undefined, proof);
+    if (!("access_token" in result)) throw new Error("Mac pairing failed");
+    expect(await verify(result.access_token)).toMatchObject({
+      clientId: client,
+      extra: { macApp: true },
+    });
+    return { client, ...result };
+  };
+  const old = await connect();
+  const mac = await connect();
+  expect(snapshot()).toEqual(before);
+  const action = await rpc(
+    mac.access_token,
+    "tools/call",
+    {
+      name: "mint_pairing_code",
+      arguments: {},
+    },
+    {},
+    admittedPort(createMcp(life.issuer), verify)
+  );
+  expect(action.json).toMatchObject({ result: { isError: false } });
+  expect(snapshot()).toEqual(before);
+  expect((await rotate(old.client, old.refresh_token)).status).toBe(400);
+  expect(await verify(old.access_token)).toHaveProperty("refusal");
+  const next = pair(undefined, undefined, PHONE_PROOF);
+  expect(provePairing(next, [id])).toBe(false);
+  expect(
+    (await authorize(mac.client, next, CALLBACK, PHONE_PROOF)).back.status
+  ).toBe(200);
+  expect(
+    (await authorize(phone, next, CALLBACK, undefined, PHONE_PROOF)).back.status
+  ).toBe(200);
+  const move = exportMoveOAuthHandoff();
+  expect(move.clients[mac.client]).toBeUndefined();
+  expect(Object.values(move.refresh).some((r) => r.client === mac.client)).toBe(
+    false
+  );
+  expect(
+    mergeMoveOAuthHandoff({
+      clients: { foreign: { name: "Other", redirects: [], macApp: true } },
+      refresh: {
+        a: { client: "foreign", expires: Date.now() + DAY },
+        b: { client: mac.client, expires: Date.now() + DAY },
+        c: { client: "other", macApp: true, expires: Date.now() + DAY },
+      },
+    })
+  ).toEqual({ clientsMerged: 0, refreshMerged: 0 });
+  expect((await rotate(mac.client, mac.refresh_token)).status).toBe(200);
+  const original = readOAuthState();
+  updateOAuthState((s) => ({
+    ...s,
+    refresh: Object.fromEntries(
+      Object.entries(s.refresh).filter(([, r]) => r.client === mac.client)
+    ),
+  }));
+  expect(hasPairedPhone()).toBe(false);
+  expect(
+    await adminRunProblem({
+      hasPhone: hasPairedPhone,
+      isOffered: true,
+      pamDir: folder,
+      groups: () => Promise.resolve("admin"),
+    })
+  ).toContain("no phone");
+  expect(
+    await requestOwnerFaceId(
+      { why: "Confirm" },
+      {
+        askedVia: { via: "connector", why: "test" },
+        can: { word: "his" },
+        ownsFaceIdRequest: () => true,
+        submitFaceIdRequest: () => {
+          throw new Error("Mac alone cannot start a check");
+        },
+      }
+    )
+  ).toMatchObject({ status: "unavailable" });
+  expect(await verify(mac.access_token)).toMatchObject({
+    extra: { macApp: true },
+  });
+  updateOAuthState((s) => ({
+    ...s,
+    clients: { ...s.clients, [mac.client]: { name: "Other", redirects: [] } },
+  }));
+  expect(await verify(mac.access_token)).toHaveProperty("refusal");
+  updateOAuthState(() => original);
+  revokePairedApp(mac.client, "remove desktop", "tap");
+  expect(await verify(mac.access_token)).toHaveProperty("refusal");
+  expect((await rotate(mac.client, mac.refresh_token)).status).toBe(400);
+  expect(snapshot()).toEqual(before);
+  expect(await verify(signed.access_token)).toMatchObject({
+    extra: { phone: true },
+  });
+});
+
+test("re-pairing the same phone ends its previous client, even for an unmarked refresh", async () => {
+  const id = phoneId("same-phone");
+  const connect = async () => {
+    const client = await registered("Phone");
+    const code = pair(undefined, undefined, PHONE_PROOF);
+    expect(provePairing(code, [id])).toBe(true);
+    const result = await signIn(client, code, CALLBACK, PHONE_PROOF);
+    if (!("refresh_token" in result)) throw new Error("phone pairing failed");
+    return { client, ...result };
+  };
+  const first = await connect();
+  updateOAuthState((s) => {
+    delete s.grants?.[first.client];
+    for (const r of Object.values(s.refresh))
+      if (r.client === first.client) delete r.pairingId;
+    return s;
+  });
+  const response = await rotate(first.client, first.refresh_token);
+  expect(response.status).toBe(200);
+  const live = z
+    .object({ access_token: z.string(), refresh_token: z.string() })
+    .parse(await response.json());
+  expect(await phoneOf(live.access_token)).toBe(true);
+  const second = await connect();
+  expect(await verify(live.access_token)).toHaveProperty("refusal");
+  expect((await rotate(first.client, live.refresh_token)).status).toBe(400);
+  expect(await phoneOf(second.access_token)).toBe(true);
+});
+
+function isolateDocumentPairings() {
+  const saved = readOAuthState();
+  onTestFinished(() => updateOAuthState(() => saved));
+  if (isPairedClient(DOC)) revokePairedApp(DOC, "reset test fixture", "tap");
+}
+
+test("metadata installs keep independent grants until their shared client is revoked", async () => {
+  isolateDocumentPairings();
+  const laptop = await signIn(DOC, pair("laptop"));
+  const mini = await signIn(DOC, pair("mini"));
+  if (!("refresh_token" in laptop && "refresh_token" in mini))
+    throw new Error("missing grant");
+  expect(await verify(laptop.access_token)).toMatchObject({
+    extra: { agent: "laptop" },
+  });
+  expect(await verify(mini.access_token)).toMatchObject({
+    extra: { agent: "mini" },
+  });
+  // After both code windows close, only each installation's own refresh can prove it.
+  updateOAuthState((s) => {
+    for (const grant of Object.values(s.grants ?? {}))
+      if (grant.client === DOC) grant.codeExpires = 0;
+    return s;
+  });
+  const rotated = z
+    .object({ access_token: z.string(), refresh_token: z.string() })
+    .parse(await (await rotate(DOC, laptop.refresh_token)).json());
+  expect(await verify(rotated.access_token)).toMatchObject({
+    extra: { agent: "laptop" },
+  });
+  const clients = readPairedApps().filter((a) => a.client === DOC);
+  expect(clients).toHaveLength(1);
+  expect(clients[0]?.agent).toBe("laptop, mini");
+  expect(readConnectedApps().some((a) => a.client === DOC)).toBe(false);
+  revokePairedApp(DOC, "remove all installations", "tap");
+  for (const tokens of [laptop, rotated, mini]) {
+    expect(await verify(tokens.access_token)).toHaveProperty("refusal");
+    expect((await rotate(DOC, tokens.refresh_token)).status).toBe(400);
+  }
+});
+
+test("a metadata agent cannot hide ordinary access under the same URL", async () => {
+  isolateDocumentPairings();
+  const agent = await signIn(DOC, pair("worker"));
+  const app = await signIn(DOC, pair());
+  const second = await signIn(DOC, pair());
+  if (
+    !(
+      "refresh_token" in app &&
+      "refresh_token" in agent &&
+      "refresh_token" in second
+    )
+  )
+    throw new Error("missing grant");
+  expect((await rotate(DOC, app.refresh_token)).status).toBe(200);
+  const connected = () => readConnectedApps().filter((a) => a.client === DOC);
+  expect(connected()).toHaveLength(1);
+  expect(
+    readPairedApps()
+      .filter((a) => a.client === DOC)
+      .map((a) => a.agent)
+  ).toEqual([undefined]);
+  revokePairedApp(DOC, "disconnect shared URL", "tap");
+  expect(connected()).toEqual([]);
+  expect(await verify(agent.access_token)).toHaveProperty("refusal");
+  expect(await verify(app.access_token)).toHaveProperty("refusal");
+  expect(await verify(second.access_token)).toHaveProperty("refusal");
+});
+
+test("revoking while signing a code or refresh cannot resurrect a metadata client, even after another pairing", async () => {
+  for (const refresh of [true, false]) {
+    const initial = await signIn(DOC, pair());
+    if (!("refresh_token" in initial)) throw new Error("missing grant");
+    let interrupted = false;
+    const spy = spyOn(SignJWT.prototype, "sign").mockImplementationOnce(
+      async function interrupt(
+        this: SignJWT,
+        ...args: Parameters<SignJWT["sign"]>
+      ) {
+        spy.mockRestore();
+        interrupted = true;
+        revokePairedApp(DOC, "remove app", "tap");
+        await authorize(DOC, pair());
+        return await this.sign(...args);
+      }
+    );
+    try {
+      const result: unknown = refresh
+        ? await (await rotate(DOC, initial.refresh_token)).json()
+        : await signIn(DOC, pair());
+      expect(result).toMatchObject({ error: "invalid_grant" });
+      expect(interrupted).toBe(true);
+      expect(await verify(initial.access_token)).toHaveProperty("refusal");
+      expect(
+        Object.values(readOAuthState().refresh).some((r) => r.client === DOC)
+      ).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  }
+});
+
+test("upgraded duplicate phone registrations lose both grants on revoke or re-pair, leaving another phone alone", async () => {
+  const shared = phoneId("duplicate");
+  const separate = phoneId("independent");
+  const saved = readOAuthState();
+  const device = (endpoint: string) => ({
+    name: "Phone",
+    redirects: [CALLBACK],
+    phoneIds: [endpoint],
+  });
+  const grant = (client: string) => ({ client, expires: Date.now() + DAY });
+  const fixture = {
+    ...saved,
+    clients: {
+      first: device(shared),
+      second: device(shared),
+      other: device(separate),
+    },
+    phoneIds: [shared, separate],
+    refresh: {
+      first: grant("first"),
+      second: grant("second"),
+      other: grant("other"),
+    },
+    grants: undefined,
+    pairing: undefined,
+  };
+  const check = () => {
+    const state = readOAuthState();
+    expect(state.clients.first).toBeUndefined();
+    expect(state.clients.second).toBeUndefined();
+    expect(state.refresh.first).toBeUndefined();
+    expect(state.refresh.second).toBeUndefined();
+    expect(state.clients.other).toEqual(fixture.clients.other);
+    expect(state.refresh.other).toEqual(fixture.refresh.other);
+    expect(isPairedPhone(separate)).toBe(true);
+  };
+  try {
+    updateOAuthState(() => fixture);
+    const pending = pair(undefined, undefined, PHONE_PROOF);
+    expect(provePairing(pending, [shared])).toBe(true);
+    revokePairedApp("second", "remove duplicate", "tap");
+    check();
+    expect(isPairedPhone(shared)).toBe(false);
+    expect(readOAuthState().pairing).toBeUndefined();
+    updateOAuthState(() => fixture);
+    const client = await registered("New phone");
+    const code = pair(undefined, undefined, PHONE_PROOF);
+    expect(provePairing(code, [shared])).toBe(true);
+    expect(await signIn(client, code, CALLBACK, PHONE_PROOF)).toHaveProperty(
+      "access_token"
+    );
+    check();
+    expect(readOAuthState().clients[client]?.phoneIds).toEqual([shared]);
+    expect(isPairedPhone(shared)).toBe(true);
+  } finally {
+    updateOAuthState(() => saved);
+  }
+});
+
+test("expiry during OAuth lock contention refuses both endpoint proof and authorization", async () => {
+  let at = Date.now();
+  const now = () => at;
+  const issuer = createIssuer(ORIGIN, RESOURCE, {
+    now,
+    fetchDoc: oauthFetchDoc,
+  });
+  const code = pair(undefined, at, PHONE_PROOF);
+  const lock = `${SECRETS.oauth}.lock`;
+  // Advance the issuer clock and release the real lock only when its contender starts waiting.
+  const contend = async (run: () => Promise<boolean> | boolean) => {
+    const owner = takeOwned(lock);
+    if (owner === null) throw new Error("could not hold test lock");
+    const start = at;
+    const wait = spyOn(Atomics, "wait").mockImplementationOnce(() => {
+      at += 6 * 60_000;
+      releasePath(lock, owner);
+      return "timed-out" as const;
+    });
+    try {
+      const accepted = await run();
+      expect(wait).toHaveBeenCalled();
+      expect(accepted).toBe(false);
+    } finally {
+      wait.mockRestore();
+      releasePath(lock, owner);
+      at = start;
+    }
+  };
+  await contend(() => provePairing(code, [phoneId("late-proof")], now));
+  await contend(
+    async () =>
+      (
+        await issuer.app.request(
+          "/auth/oauth2/authorize",
+          form({
+            client_id: DOC,
+            code_challenge: "v".repeat(43),
+            code_challenge_method: "S256",
+            redirect_uri: CALLBACK,
+            resource: RESOURCE,
+            response_type: "code",
+            pairing: code,
+          })
+        )
+      ).status === 302
+  );
+  expect(readOAuthState().pairing?.prover).toBeUndefined();
 });

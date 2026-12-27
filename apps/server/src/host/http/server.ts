@@ -22,7 +22,7 @@ import { keyRefusal } from "../connector/local-key";
 import { startMacLinkOnceKeyed } from "../connector/mac-link";
 import type { IssuerState } from "../connector/oauth";
 import { createIssuer, createIssuerState } from "../connector/oauth";
-import { isPairedClient } from "../connector/oauth-store";
+import { isPairedToken } from "../connector/oauth-store";
 import { noteGatewayStart } from "../health/gateway-start";
 import {
   writeConnectorOriginPolicy,
@@ -43,6 +43,7 @@ import { computerSignInRoutes } from "./computer-sign-in-routes";
 import { watchHolds } from "./gateway-holds";
 import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
 import { liveActivityRoutes } from "./live-activity-routes";
+import { liveFlowRoute } from "./live-flow-route";
 import { createMcp } from "./mcp";
 import {
   ANY_BODY,
@@ -415,7 +416,7 @@ export const voiceAddressOf = ({
 
 /**
  * The connector's parts: its issuer, /mcp (behind Life's own tokens) and Life's brand, bodies up to 256 KiB; Ask Life's
- * files (`/files`, his token, any size); a chat message's files (`/chat-files`, his token); the phone's web address proof (`/web-address/proof`, his token); his card's sign-in form (`/sign-in`, `/sign-in/code`, his phone's app only); his phone's onboarding steps (`/reporting/phone`, his phone's app only); the AI and Google sign-ins he finishes on his phone (`/computer-sign-in`, his phone's app only); and the voice server's routes under `/voice` (`voiceAddressOf`).
+ * files (`/files`, his token, any size); a chat message's files (`/chat-files`, his token); the phone's web address proof (`/web-address/proof`, his token); his card's sign-in form (`/sign-in`, `/sign-in/code`, owner apps only); his phone's onboarding steps (`/reporting/phone`, his phone's app only); the AI and Google sign-ins he finishes in an owner app (`/computer-sign-in`); and the voice server's routes under `/voice` (`voiceAddressOf`).
  */
 export function publicPortRoutes(
   voice = voiceAddressOf({ own: isOwnLife(), set: settings().voice?.url }),
@@ -434,7 +435,7 @@ export function publicPortRoutes(
     state: issuerState,
   });
   const verify = ownerTokens({
-    isPaired: isPairedClient,
+    isPaired: isPairedToken,
     issuer: life.issuer,
     jwks: life.jwks,
     ownerSub: life.owner,
@@ -458,6 +459,7 @@ export function publicPortRoutes(
     .route("/", vaultConnectRoute())
     .route("/", phoneReportingRoute())
     .route("/", liveActivityRoutes())
+    .route("/", liveFlowRoute())
     .route("/", hostUpdateRoutes())
     .route("/", notificationsTestRoute())
     .route("/", backupRoutes())

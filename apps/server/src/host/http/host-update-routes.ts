@@ -9,11 +9,7 @@ import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { readParkedState } from "../backups/move-lease";
 import { HEADERS, text } from "../connector/connector-http";
-import {
-  isPhoneClient,
-  readOAuthState,
-  readPairedApps,
-} from "../connector/oauth-store";
+import { isPairedOwnersApp, readPairedApps } from "../connector/oauth-store";
 import {
   readSatelliteStatus,
   satelliteHostComputerOf,
@@ -24,10 +20,19 @@ import { hostPlatform } from "../platform/host-platform";
 import { androidVersion } from "../status/android-version";
 import { pilotBuild } from "../status/pilot-build";
 import type { HostUpdateStatus } from "../updates/host-update-status";
-import { OFFER, readHostUpdateStatus } from "../updates/host-update-status";
+import {
+  OFFER,
+  readHostUpdateStatus,
+  readLastFailure,
+} from "../updates/host-update-status";
 import { readMigrationProgress } from "../updates/recovery-handshake";
 import type { Admitted } from "./auth";
-import { isHisPhone, signInBodyLimit, signInJsonOf } from "./sign-in-routes";
+import {
+  isHisPhone,
+  isOwnersApp,
+  signInBodyLimit,
+  signInJsonOf,
+} from "./sign-in-routes";
 
 const DIR = join(LIFE_STATE_DIR, "host-update");
 const REFRESH = 10 * SECOND;
@@ -98,22 +103,60 @@ const mapMigrationStage = (
       ? "recovering"
       : stage;
 
+const TERMINAL_MIGRATION_PHASES = new Set(["updated", "failed", "rolledBack"]);
+const NON_TERMINAL_LAST_FAILURE_PHASES = new Set<HostUpdateStatus["phase"]>([
+  "current",
+  "available",
+  "desktop",
+]);
+
+/** Validates active recovery transaction + migration progress identity and freshness for both overlay and fallback paths. */
+function validMigrationProgress(
+  dir: string,
+  now: number,
+  expectedAttemptId?: string
+) {
+  const { active, progress } = readMigrationProgress(dirname(dir));
+  if (!active || TERMINAL_MIGRATION_PHASES.has(active.phase)) {
+    return undefined;
+  }
+  const activeAttemptId = active.id.toLowerCase();
+  if (
+    expectedAttemptId !== undefined &&
+    activeAttemptId !== expectedAttemptId.toLowerCase()
+  ) {
+    return { active, activeAttemptId, progress: undefined };
+  }
+  const validProgress =
+    progress !== undefined &&
+    progress.attempt.toLowerCase() === activeAttemptId &&
+    progress.version === active.target &&
+    progress.at <= now &&
+    now - progress.at < 2 * MIN
+      ? progress
+      : undefined;
+  return { active, activeAttemptId, progress: validProgress };
+}
+
 /** Projects live `migration.json` stage/progress into `GET /host-update` without adding a second `status.json` writer. */
 function withMigrationOverlay(
   dir: string,
-  status: HostUpdateStatus
+  status: HostUpdateStatus,
+  now: number
 ): HostUpdateStatus {
   if (status.phase !== "checking") {
     return status;
   }
-  const { active, progress } = readMigrationProgress(dirname(dir));
-  if (!active || !progress) {
+  const valid = validMigrationProgress(dir, now, status.attemptId);
+  if (!valid?.progress) {
     return status;
   }
+  const { activeAttemptId, progress } = valid;
   return {
     ...status,
-    ...(status.attemptId === undefined && OFFER.safeParse(active.id).success
-      ? { attemptId: active.id }
+    ...(status.attemptId === undefined &&
+    OFFER.safeParse(activeAttemptId).success
+      ? { attemptId: activeAttemptId }
       : {}),
     ...(progress.step !== undefined
       ? {
@@ -134,12 +177,15 @@ function fallbackMigrationStatus(
   dir: string,
   now: number
 ): HostUpdateStatus | undefined {
-  const { active, progress } = readMigrationProgress(dirname(dir));
-  if (!active) {
+  const valid = validMigrationProgress(dir, now);
+  if (!valid) {
     return undefined;
   }
+  const { active, activeAttemptId, progress } = valid;
   const platform = hostPlatform.windows ? "windows" : "mac";
-  const attemptId = OFFER.safeParse(active.id).success ? active.id : undefined;
+  const attemptId = OFFER.safeParse(activeAttemptId).success
+    ? activeAttemptId
+    : undefined;
   if (active.phase === "repairNeeded" || active.phase === "manual") {
     return {
       ...(attemptId === undefined ? {} : { attemptId }),
@@ -152,12 +198,7 @@ function fallbackMigrationStatus(
       target: active.target,
     };
   }
-  if (
-    active.recoveryProtocol < 2 ||
-    !progress ||
-    progress.at > now ||
-    now - progress.at >= 2 * MIN
-  ) {
+  if (active.recoveryProtocol < 2 || !progress) {
     return undefined;
   }
   return {
@@ -188,7 +229,7 @@ const local = {
   now: realTime,
   parked: () => readParkedState(),
   pilot: pilotBuild,
-  paired: (client: string) => isPhoneClient(readOAuthState(), client),
+  paired: isPairedOwnersApp,
   satellite: (now: number) => {
     const pairedSat = readPairedApps(now).find((a) => a.isSatellite);
     if (!pairedSat) {
@@ -224,8 +265,8 @@ export function hostUpdateRoutes(host: HostUpdateHost = local): Hono<Admitted> {
     path,
     signInBodyLimit(),
     async (c) => {
-      if (!isHisPhone(c)) {
-        return text("phone only", 403);
+      if (!isOwnersApp(c)) {
+        return text("phone or Mac app only", 403);
       }
       const post = c.req.method === "POST";
       const parsed = post
@@ -255,9 +296,11 @@ export function hostUpdateRoutes(host: HostUpdateHost = local): Hono<Admitted> {
         if (!parsed) {
           // Each phone's own newest version: GitHub is asked for no other's.
           const isAndroid = c.req.query("phone") === "android";
-          const newest = isAndroid
-            ? host.android(host.dir, now)
-            : host.pilot(host.dir, now);
+          const newest = !isHisPhone(c)
+            ? undefined
+            : isAndroid
+              ? host.android(host.dir, now)
+              : host.pilot(host.dir, now);
           if (newest !== undefined && newest !== "") {
             headers.set(
               isAndroid ? "Life-Android-Version" : "Life-Pilot-Build",
@@ -265,14 +308,21 @@ export function hostUpdateRoutes(host: HostUpdateHost = local): Hono<Admitted> {
             );
           }
           const status = rawStatus
-            ? withMigrationOverlay(host.dir, rawStatus)
+            ? withMigrationOverlay(host.dir, rawStatus, now)
             : fallbackMigrationStatus(host.dir, now);
           if (!status) {
             return new Response(null, { status: 204, headers });
           }
+          const lastFailure = NON_TERMINAL_LAST_FAILURE_PHASES.has(status.phase)
+            ? readLastFailure(host.dir, now)
+            : undefined;
           const sat = (host.satellite ?? local.satellite)(now);
           return Response.json(
-            sat === undefined ? status : { ...status, satellite: sat },
+            {
+              ...status,
+              ...(lastFailure === undefined ? {} : { lastFailure }),
+              ...(sat === undefined ? {} : { satellite: sat }),
+            },
             { headers }
           );
         }

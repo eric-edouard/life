@@ -20,7 +20,11 @@ import Testing
         let driver = MacUpdates(session: session)
         let file = root.appending(path: "check.json")
         var count = 0
-        let tick = { driver.tick { count += 1 } }
+        let tick = {
+            driver.tick {
+                count += 1; return true
+            }
+        }
         try Files.save(Files.now, file)
         tick()
         driver.automatic = true
@@ -200,8 +204,8 @@ import Testing
         tx.phase = .installing
         #expect(elapsed(50) == 0 && elapsed(60) == 10 * minute)
         #expect(elapsed(55, install: 54) == minute)
-        // Left over from before this phase: not this hand-over.
-        #expect(elapsed(20, install: -1) == 0)
+        // Left over or clock regression before phase start: negative elapsed.
+        #expect(elapsed(20, install: -1) < 0)
         #expect(tx.elapsed(now: tx.since - 1, installingSince: nil) < 0)
         #expect(tx.canHandOver(now: tx.since + 57 * minute) && !tx.canHandOver(now: tx.since + 58 * minute))
         tx.phase = .preflight
@@ -463,7 +467,7 @@ import Testing
         #expect(session.status.stage == nil)
         #expect(session.status.progress == nil)
         #expect(session.status.recoveryOfferId != nil)
-        #expect(session.status.capabilities == ["check", "retry"])
+        #expect(session.status.capabilities == ["check", "retry", "skip"])
     }
 
     @Test("mac-updates-recovery-retry: failed untouched session issues recoveryOfferId and queues silent retry")
@@ -476,12 +480,14 @@ import Testing
         session.status.target = "1.2.0"
         session.fail(reason: "download")
         let recoveryId = try #require(session.status.recoveryOfferId)
-        #expect(session.status.capabilities == ["check", "retry"])
+        #expect(session.status.capabilities == ["check", "retry", "skip"])
         try Files.save(
             Decision(recoveryOfferId: recoveryId, action: .retry, at: Files.now),
             root.appending(path: "decision-\(recoveryId).json"))
         var checks = 0
-        driver.tick { checks += 1 }
+        driver.tick {
+            checks += 1; return true
+        }
         #expect(checks == 1)
         #expect(session.pendingRetryTarget == "1.2.0")
         #expect(session.status.recoveryOfferId == nil)
@@ -547,7 +553,7 @@ import Testing
         #expect(session.status.reason == "busy_timeout")
         #expect(session.status.dataState == "untouched")
         #expect(session.status.recoveryOfferId != nil)
-        #expect(session.status.capabilities == ["check", "retry"])
+        #expect(session.status.capabilities == ["check", "retry", "skip"])
     }
 
     @Test("mac-updates-disable-while-waiting: turning automatic updates off invokes reply(.skip) without leaking")
@@ -700,6 +706,532 @@ import Testing
         #expect(session.status.phase == "installing" && chosen == .install)
         driver.dismissUpdateInstallation()
         #expect(session.status.phase == "installing")
+    }
+
+    @Test("pr1-case-1-slow-arm: fresh arm timestamp after 9m wait + 6m copy/verify and partial-arm cleanup")
+    func slowArmStampsFreshSinceAndCleansPartialArmFailure() throws {
+        let root = try isolated()
+        defer { Files.remove(root) }
+        let t0: Int64 = 1_700_000_000_000
+        let tx = Transaction(
+            id: UUID(), old: "1.3.0", target: "1.4.0", shape: String(repeating: "a", count: 64),
+            targetShape: String(repeating: "a", count: 64), recoveryProtocol: 2, started: t0,
+            phase: .prepared, since: t0)
+        let folder = root.appending(path: tx.id.uuidString)
+        try Files.prepare(folder)
+        let txFile = root.appending(path: "transaction.json")
+        let cancelFile = folder.appending(path: "cancel")
+        let armFinishedAt = t0 + 15 * 60_000  // 9m initial wait + 6m backup/signature verification
+        var removedJob = 0
+        let armed = try tx.finalizeArm(
+            file: txFile,
+            cancelFile: cancelFile,
+            writeJob: {},
+            launch: {},
+            removeJob: { removedJob += 1 },
+            now: { armFinishedAt })
+        #expect(armed.started == t0)
+        #expect(armed.since == armFinishedAt)
+        #expect(armed.phase == .prepared)
+        #expect(removedJob == 0)
+        let persisted = try #require(Files.read(Transaction.self, txFile))
+        #expect(persisted.started == t0)
+        #expect(persisted.since == armFinishedAt)
+        // First watcher tick 1s after arming must NOT expire!
+        #expect(persisted.preparedStep(now: armFinishedAt + 1_000, cancelled: false, begun: false) == nil)
+
+        // Partial-arm failure: launch throws after saveDurably -> writes cancel, removes job, marks .failed.
+        #expect(throws: RecoveryError.self) {
+            _ = try tx.finalizeArm(
+                file: txFile,
+                cancelFile: cancelFile,
+                writeJob: {},
+                launch: { throw RecoveryError.unsafe },
+                removeJob: { removedJob += 1 },
+                now: { armFinishedAt + 5_000 })
+        }
+        #expect(removedJob == 1)
+        #expect(Files.read(UUID.self, cancelFile) == tx.id)
+        #expect(Files.read(Transaction.self, txFile)?.phase == .failed)
+    }
+
+    @Test("pr1-case-2-watcher-prepared-step: production preparedStep stays prepared, begins, or expires at 5m")
+    func watcherPreparedStep() {
+        let t0: Int64 = 1_700_000_000_000
+        let armedAt = t0 + 556_000
+        let tx = Transaction(
+            id: UUID(), old: "1.3.0", target: "1.4.0", shape: "", started: t0, phase: .prepared, since: armedAt)
+        #expect(tx.preparedStep(now: armedAt + 1_000, cancelled: false, begun: false) == nil)
+        #expect(tx.preparedStep(now: armedAt + 1_000, cancelled: false, begun: true) == .installing)
+        #expect(tx.preparedStep(now: armedAt + 1_000, cancelled: true, begun: false) == .failed)
+        #expect(tx.preparedStep(now: armedAt + 299_999, cancelled: false, begun: false) == nil)
+        #expect(tx.preparedStep(now: armedAt + 300_000, cancelled: false, begun: false) == .failed)
+    }
+
+    @Test("pr1-case-3-no-second-prepared-idle-gate: busy again during arm still writes begin and starts download")
+    func busyDuringArmStillStartsDownloadImmediately() async throws {
+        let root = try isolated()
+        defer { Files.remove(root) }
+        let session = UpdateSession(root: root)
+        let driver = MacUpdates(session: session)
+        driver.automatic = true
+        driver.pollDelay = { try await Task.sleep(for: .milliseconds(5)) }
+
+        var isIdle = true
+        driver.canDrainCheck = { isIdle }
+
+        var tx = Transaction(old: "1.3.0", target: "1.4.0", shape: "")
+        let folder = root.appending(path: tx.id.uuidString)
+        try Files.prepare(folder)
+        var currentTx: Transaction?
+
+        driver.armAction = { armedTx, _ in
+            // Host becomes busy again while arming (and stays busy).
+            isIdle = false
+            tx.phase = .prepared
+            currentTx = armedTx
+        }
+        driver.readActiveTransaction = {
+            if let cur = currentTx, cur.phase == .prepared,
+                Files.read(UUID.self, folder.appending(path: "begin")) == cur.id
+            {
+                var installing = cur
+                installing.phase = .installing
+                currentTx = installing
+                return installing
+            }
+            return currentTx
+        }
+
+        let choice: SPUUserUpdateChoice = await withCheckedContinuation { continuation in
+            driver.beginRemote(tx: tx, size: 1024) { continuation.resume(returning: $0) }
+        }
+        #expect(choice == .install)
+        #expect(session.status.phase == "downloading")
+        #expect(Files.read(UUID.self, folder.appending(path: "begin")) == tx.id)
+    }
+
+    @Test("pr1-case-4-migration-skew: tolerates 1ms..5s forward skew on migration.at, rejects >5s skew or 120s stall")
+    func migrationClockSkewTolerance() {
+        let shapeA = String(repeating: "a", count: 64)
+        let shapeB = String(repeating: "b", count: 64)
+        let t0: Int64 = 1_700_000_000_000
+        let tx = Transaction(
+            id: UUID(), old: "1.3.0", target: "1.4.0", shape: shapeA, targetShape: shapeB,
+            recoveryProtocol: 2, started: t0, phase: .migrating, since: t0, writeBoundaryAt: t0,
+            migrationHeartbeatAt: t0)
+        let now = t0 + 10_000
+        let skew1ms = MigrationProgress(
+            attempt: tx.id, version: "1.4.0", stage: "migrating", requestWriteBoundary: true, at: now + 1)
+        #expect(
+            tx.nextPhase(
+                elapsed: 10_000, quiet: true, installed: "1.4.0", cancelled: false, running: false, stable: false,
+                migration: skew1ms, now: now) == .migrating)
+        let skew5s = MigrationProgress(
+            attempt: tx.id, version: "1.4.0", stage: "migrating", requestWriteBoundary: true, at: now + 5_000)
+        #expect(
+            tx.nextPhase(
+                elapsed: 10_000, quiet: true, installed: "1.4.0", cancelled: false, running: false, stable: false,
+                migration: skew5s, now: now) == .migrating)
+        let skewTooLarge = MigrationProgress(
+            attempt: tx.id, version: "1.4.0", stage: "migrating", requestWriteBoundary: true, at: now + 5_001)
+        #expect(
+            tx.nextPhase(
+                elapsed: 10_000, quiet: true, installed: "1.4.0", cancelled: false, running: false, stable: false,
+                migration: skewTooLarge, now: now) == .repairNeeded)
+        let stalled = MigrationProgress(
+            attempt: tx.id, version: "1.4.0", stage: "migrating", requestWriteBoundary: true, at: now - 120_000)
+        #expect(
+            tx.nextPhase(
+                elapsed: 10_000, quiet: true, installed: "1.4.0", cancelled: false, running: false, stable: false,
+                migration: stalled, now: now) == .repairNeeded)
+    }
+
+    @Test("pr1-case-5-download-clock: tick 1 non-negative, 58m active download survives, 60m idle & 4h cap expire")
+    func downloadProgressClockThroughNextPhase() {
+        let minute: Int64 = 60_000
+        let t0: Int64 = 1_700_000_000_000
+        let tx = Transaction(
+            id: UUID(), old: "1.3.0", target: "1.4.0", shape: "", started: t0, phase: .installing, since: t0)
+        // Tick 1 (now == since, no beat): elapsed is 0 (never negative) -> stays .installing.
+        let e0 = tx.elapsed(now: t0, installingSince: nil, downloadBeatAt: nil)
+        #expect(e0 == 0)
+        #expect(
+            tx.nextPhase(elapsed: e0, quiet: true, installed: "1.3.0", cancelled: false, running: true, stable: false)
+                == .installing)
+        // 58m continuous download (beat 15s ago): elapsed == 0, canHandOver == true, stays .installing.
+        let t58 = t0 + 58 * minute
+        let e58 = tx.elapsed(now: t58, installingSince: nil, downloadBeatAt: t58 - 15_000)
+        #expect(e58 == 0)
+        #expect(tx.canHandOver(now: t58, downloadBeatAt: t58 - 15_000))
+        #expect(
+            tx.nextPhase(elapsed: e58, quiet: true, installed: "1.3.0", cancelled: false, running: true, stable: false)
+                == .installing)
+        // 60m idle without progress: elapsed == 600_000 (expired), canHandOver == false.
+        let t60 = t0 + 60 * minute
+        let e60 = tx.elapsed(now: t60, installingSince: nil, downloadBeatAt: nil)
+        #expect(e60 == 600_000)
+        #expect(!tx.canHandOver(now: t60, downloadBeatAt: nil))
+        #expect(
+            tx.nextPhase(elapsed: e60, quiet: true, installed: "1.3.0", cancelled: false, running: true, stable: false)
+                == .failed)
+        // 4h absolute cap even with fresh download beat: elapsed == 600_000 (expired), canHandOver == false.
+        let t240 = t0 + 240 * minute
+        let e240 = tx.elapsed(now: t240, installingSince: nil, downloadBeatAt: t240)
+        #expect(e240 == 600_000)
+        #expect(!tx.canHandOver(now: t240, downloadBeatAt: t240))
+        #expect(
+            tx.nextPhase(elapsed: e240, quiet: true, installed: "1.3.0", cancelled: false, running: true, stable: false)
+                == .failed)
+        // Genuine backward clock regression: elapsed < 0 -> .manual.
+        let eBack = tx.elapsed(now: t0 - 1, installingSince: nil, downloadBeatAt: nil)
+        #expect(eBack < 0)
+        #expect(
+            tx.nextPhase(
+                elapsed: eBack, quiet: true, installed: "1.3.0", cancelled: false, running: true, stable: false)
+                == .manual)
+        // Backward clock after handover (now < installingSince): elapsed < 0 -> .manual.
+        let eInstallBack = tx.elapsed(now: t0 + 5_000, installingSince: t0 + 10_000, downloadBeatAt: nil)
+        #expect(eInstallBack < 0)
+        #expect(
+            tx.nextPhase(
+                elapsed: eInstallBack, quiet: true, installed: "1.3.0", cancelled: false, running: true, stable: false)
+                == .manual)
+    }
+
+    @Test(
+        "pr1-case-6-retry-unavailable: canCheckForUpdates==false clears pendingRetryTarget and reissues recoveryOfferId"
+    )
+    func retryUnavailablePreservesActionableRecoveryOffer() throws {
+        let root = try isolated()
+        defer { Files.remove(root) }
+        let session = UpdateSession(root: root)
+        let driver = MacUpdates(session: session)
+        driver.automatic = true
+        session.status.target = "1.4.0"
+        session.fail(reason: "download")
+        let firstRecoveryId = try #require(session.status.recoveryOfferId)
+        try Files.save(
+            Decision(recoveryOfferId: firstRecoveryId, action: .retry, at: Files.now),
+            root.appending(path: "decision-\(firstRecoveryId).json"))
+        driver.tick { false }
+        #expect(session.pendingRetryTarget == nil)
+        #expect(session.status.phase == "failed")
+        #expect(session.status.recoveryOfferId != nil)
+        #expect(session.status.recoveryOfferId != firstRecoveryId)
+        #expect(session.status.capabilities == ["check", "retry", "skip"])
+    }
+
+    @Test("pr1-case-7-old-callback-interference: releasing cancelled A's suspended task never touches attempt B")
+    func oldTaskReleaseDoesNotInterfereWithNewAttempt() async throws {
+        let root = try isolated()
+        defer { Files.remove(root) }
+        let session = UpdateSession(root: root)
+        let driver = MacUpdates(session: session)
+        driver.automatic = true
+        driver.canDrainCheck = { false }
+
+        var txA = Transaction(old: "1.3.0", target: "1.4.0", shape: "")
+        txA.phase = .installing
+        try Files.prepare(root.appending(path: txA.id.uuidString))
+        var txB = Transaction(old: "1.3.0", target: "1.4.0", shape: "")
+        txB.phase = .installing
+        try Files.prepare(root.appending(path: txB.id.uuidString))
+
+        var activeTx: Transaction? = txA
+        driver.readActiveTransaction = { activeTx }
+
+        var releaseA: CheckedContinuation<Void, Never>?
+        var enteredPollA: CheckedContinuation<Void, Never>?
+        var pollCount = 0
+        driver.pollDelay = {
+            pollCount += 1
+            if pollCount == 1 {
+                enteredPollA?.resume()
+                enteredPollA = nil
+                await withCheckedContinuation { releaseA = $0 }
+            } else {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+        }
+
+        session.begin(txA)
+        var choiceA: SPUUserUpdateChoice?
+        await withCheckedContinuation { (entered: CheckedContinuation<Void, Never>) in
+            enteredPollA = entered
+            driver.showReady { choiceA = $0 }
+        }
+        // Cancel A and finish Sparkle's dismissal so attempt B can start.
+        let idA = try #require(session.status.attemptId)
+        try Files.save(
+            Decision(attemptId: idA, action: .cancel, at: Files.now),
+            root.appending(path: "decision-cancel-\(idA).json"))
+        driver.tick()
+        #expect(choiceA == .skip)
+        #expect(session.isCancellingSparkleSession)
+        driver.dismissUpdateInstallation()
+        #expect(!session.isCancellingSparkleSession)
+
+        // Start attempt B while A's suspended Task is still waiting on releaseA.
+        activeTx = txB
+        session.begin(txB)
+        #expect(session.remote?.id == txB.id)
+        #expect(session.status.phase == "waiting")
+
+        // Now release A's suspended Task and let it unwind.
+        releaseA?.resume()
+        releaseA = nil
+        try await Task.sleep(for: .milliseconds(30))
+
+        // Attempt B must remain completely intact!
+        #expect(session.remote?.id == txB.id)
+        #expect(session.status.attemptId == txB.id.uuidString.lowercased())
+        #expect(session.status.phase == "waiting")
+    }
+
+    @Test("pr1-case-8-extraction-cancel: cancelling after cancelDownload cleared makes showReady reply .skip")
+    func extractionCancellationRepliesSkipWithoutLocalUI() async throws {
+        let root = try isolated()
+        defer { Files.remove(root) }
+        let session = UpdateSession(root: root)
+        let driver = MacUpdates(session: session)
+        let window = SparkleWindow()
+        driver.standard = window
+        driver.automatic = true
+
+        var tx = Transaction(old: "1.3.0", target: "1.4.0", shape: "")
+        tx.phase = .installing
+        try Files.prepare(root.appending(path: tx.id.uuidString))
+        session.begin(tx)
+        driver.showDownloadInitiated {}
+        driver.showDownloadDidStartExtractingUpdate()
+        #expect(driver.cancelDownload == nil)
+
+        // User cancels during extraction.
+        let id = try #require(session.status.attemptId)
+        try Files.save(
+            Decision(attemptId: id, action: .cancel, at: Files.now),
+            root.appending(path: "decision-cancel-\(id).json"))
+        driver.tick()
+        #expect(session.isCancellingSparkleSession)
+        #expect(session.status.phase == "desktop")
+        #expect(session.status.target == nil)
+
+        // Sparkle finishes extraction and invokes showReady: must reply .skip immediately, never touching standard UI.
+        var readyChoice: SPUUserUpdateChoice?
+        driver.showReady { readyChoice = $0 }
+        #expect(readyChoice == .skip)
+        #expect(window.click == nil)
+    }
+
+    @Test("pr1-case-9-serialized-cancel: barrier blocks new offers & late callbacks until dismissUpdateInstallation")
+    func serializedSparkleCancellationBarrier() throws {
+        let root = try isolated()
+        defer { Files.remove(root) }
+        let session = UpdateSession(root: root)
+        let driver = MacUpdates(session: session)
+        let window = SparkleWindow()
+        driver.standard = window
+        driver.automatic = true
+
+        var txA = Transaction(old: "1.3.0", target: "1.4.0", shape: "")
+        txA.phase = .installing
+        try Files.prepare(root.appending(path: txA.id.uuidString))
+        session.begin(txA)
+        let idA = try #require(session.status.attemptId)
+        try Files.save(
+            Decision(attemptId: idA, action: .cancel, at: Files.now),
+            root.appending(path: "decision-cancel-\(idA).json"))
+        driver.tick()
+        #expect(session.isCancellingSparkleSession)
+        #expect(session.status.phase == "desktop")
+        #expect(session.status.target == nil)
+
+        // Late Sparkle callbacks for cancelling session A are ignored / acknowledged cleanly without failing.
+        driver.showDownloadDidReceiveExpectedContentLength(1000)
+        driver.showDownloadDidReceiveData(ofLength: 500)
+        driver.showDownloadDidStartExtractingUpdate()
+        #expect(session.status.phase == "desktop")
+        #expect(session.status.progress == nil)
+
+        var readyChoice: SPUUserUpdateChoice?
+        driver.showReady { readyChoice = $0 }
+        #expect(readyChoice == .skip)
+
+        var errAck = 0
+        driver.showUpdaterError(RecoveryError.unsafe) { errAck += 1 }
+        driver.showUpdateNotFoundWithError(RecoveryError.unsafe) { errAck += 1 }
+        #expect(errAck == 2)
+        #expect(session.status.phase == "desktop")
+
+        // New check/offer is NOT processed by tick() while barrier holds.
+        var checks = 0
+        try Files.save(Files.now, root.appending(path: "check.json"))
+        driver.tick {
+            checks += 1; return true
+        }
+        #expect(checks == 0)
+
+        // Dismissal lifts the barrier; attempt B can now run cleanly.
+        driver.dismissUpdateInstallation()
+        #expect(!session.isCancellingSparkleSession)
+        let txB = Transaction(old: "1.3.0", target: "1.4.0", shape: "")
+        session.begin(txB)
+        #expect(session.remote?.id == txB.id)
+        #expect(session.status.phase == "waiting")
+    }
+
+    @Test("pr1-case-16-mac-durable-failure-no-resurrection: idempotent at & skip suppresses restart resurrection")
+    func macDurableFailureIdempotencyAndNoLiveResurrection() throws {
+        let root = try isolated()
+        defer { Files.remove(root) }
+        let originalAt: Int64 = 1_700_000_000_000
+        let tx = Transaction(
+            id: UUID(), old: "1.3.0", target: "1.4.0", shape: "", started: originalAt - 5_000,
+            phase: .failed, since: originalAt)
+        let session = UpdateSession(root: root)
+        session.status.current = "1.3.0"
+        let driver = MacUpdates(session: session)
+        driver.automatic = true
+        driver.readActiveTransaction = { tx }
+
+        driver.tick()
+        #expect(session.status.phase == "failed")
+        #expect(session.status.capabilities == ["check", "retry", "skip"])
+        #expect(session.status.attemptId == tx.id.uuidString.lowercased())
+        let firstRecord = try #require(Files.read(LastFailure.self, session.lastFailureFile))
+        #expect(firstRecord.attemptId == tx.id.uuidString.lowercased())
+        #expect(firstRecord.at == originalAt)
+        #expect(firstRecord.cleared == nil)
+
+        // Repeated ticks never refresh `at`.
+        driver.tick()
+        let secondRecord = try #require(Files.read(LastFailure.self, session.lastFailureFile))
+        #expect(secondRecord.at == originalAt)
+
+        // Explicit skip clears last-failure.json (keeping attemptId) and moves live status to current.
+        let recoveryId = try #require(session.status.recoveryOfferId)
+        try Files.save(
+            Decision(recoveryOfferId: recoveryId, action: .skip, at: Files.now),
+            root.appending(path: "decision-\(recoveryId).json"))
+        driver.tick()
+        #expect(session.status.phase == "current")
+        let clearedRecord = try #require(Files.read(LastFailure.self, session.lastFailureFile))
+        #expect(clearedRecord.attemptId == tx.id.uuidString.lowercased())
+        #expect(clearedRecord.cleared == true)
+
+        // Simulated host restart with the same failed transaction.json must NOT resurrect the failure!
+        let restartedSession = UpdateSession(root: root)
+        restartedSession.status.current = "1.3.0"
+        let restartedDriver = MacUpdates(session: restartedSession)
+        restartedDriver.automatic = true
+        restartedDriver.readActiveTransaction = { tx }
+        restartedDriver.tick()
+        #expect(restartedSession.status.phase == "current")
+    }
+
+    @Test(
+        "pr1-mac-chronological-and-failure-time: older tx preserves newer failure; new failures stamp occurrence time")
+    func macChronologicalReconciliationAndFailureOccurrenceTime() throws {
+        let root = try isolated()
+        defer { Files.remove(root) }
+        let oldAt = Files.now - 3_480_000  // 58m earlier
+
+        // 1. Newly detected delayed pre-arm busy timeout records occurrence time (Files.now), NOT tx.since (58m ago).
+        let session = UpdateSession(root: root)
+        session.status.current = "1.3.0"
+        session.status.target = "1.4.0"
+        let preArmTx = Transaction(
+            id: UUID(), old: "1.3.0", target: "1.4.0", shape: "", started: oldAt, phase: .prepared, since: oldAt)
+        session.begin(preArmTx)
+        let beforeFail = Files.now
+        session.fail(reason: "busy_timeout")
+        #expect(session.status.capabilities == ["check", "retry", "skip"])
+        let preArmFail = try #require(Files.read(LastFailure.self, session.lastFailureFile))
+        #expect(preArmFail.attemptId == preArmTx.id.uuidString.lowercased())
+        #expect(preArmFail.at >= beforeFail)
+        #expect(preArmFail.at > oldAt + 3_000_000)
+
+        // 2. Newly detected delayed download failure on an .installing tx also records occurrence time, NOT tx.since.
+        let downloadTx = Transaction(
+            id: UUID(), old: "1.3.0", target: "1.4.0", shape: "", started: oldAt, phase: .installing, since: oldAt)
+        try Files.saveDurably(downloadTx, root.appending(path: "transaction.json"))
+        session.begin(downloadTx)
+        let beforeDlFail = Files.now
+        session.fail(reason: "download")
+        let dlFail = try #require(Files.read(LastFailure.self, session.lastFailureFile))
+        #expect(dlFail.attemptId == downloadTx.id.uuidString.lowercased())
+        #expect(dlFail.at >= beforeDlFail)
+        #expect(dlFail.at > oldAt + 3_000_000)
+
+        // 3. Older .updated transaction on disk does NOT clear newer failure B or resurrect .updated across tick/restart.
+        let olderUpdatedTx = Transaction(
+            id: UUID(), old: "1.2.0", target: "1.3.0", shape: "", started: oldAt - 60_000, phase: .updated,
+            since: oldAt)
+        let driver = MacUpdates(session: session)
+        driver.automatic = true
+        driver.readActiveTransaction = { olderUpdatedTx }
+        driver.tick()
+        #expect(Files.read(LastFailure.self, session.lastFailureFile)?.attemptId == dlFail.attemptId)
+
+        let restartedAfterUpdated = UpdateSession(root: root)
+        restartedAfterUpdated.status.current = "1.3.0"
+        let restartedDriver1 = MacUpdates(session: restartedAfterUpdated)
+        restartedDriver1.automatic = true
+        restartedDriver1.readActiveTransaction = { olderUpdatedTx }
+        restartedDriver1.tick()
+        #expect(restartedAfterUpdated.status.phase == "current")
+        #expect(Files.read(LastFailure.self, restartedAfterUpdated.lastFailureFile)?.attemptId == dlFail.attemptId)
+
+        // 4. Older .failed transaction on disk does NOT overwrite newer failure B or resurrect across tick/restart.
+        let olderFailedTx = Transaction(
+            id: UUID(), old: "1.3.0", target: "1.3.1", shape: "", started: oldAt - 60_000, phase: .failed,
+            since: oldAt)
+        let restartedAfterFailed = UpdateSession(root: root)
+        restartedAfterFailed.status.current = "1.3.0"
+        let restartedDriver2 = MacUpdates(session: restartedAfterFailed)
+        restartedDriver2.automatic = true
+        restartedDriver2.readActiveTransaction = { olderFailedTx }
+        restartedDriver2.tick()
+        #expect(restartedAfterFailed.status.phase == "current")
+        #expect(Files.read(LastFailure.self, restartedAfterFailed.lastFailureFile)?.attemptId == dlFail.attemptId)
+    }
+
+    @Test("pr1-case-19-honest-failure-attribution: crossed boundary never claims untouched; narrowed Sparkle codes")
+    func honestFailureAttribution() throws {
+        let root = try isolated()
+        defer { Files.remove(root) }
+        let session = UpdateSession(root: root)
+        var tx = Transaction(old: "1.3.0", target: "1.4.0", shape: "")
+        tx.phase = .migrating
+        tx.writeBoundaryAt = Files.now
+        try Files.saveDurably(tx, root.appending(path: "transaction.json"))
+        session.status.target = "1.4.0"
+        session.begin(tx)
+        session.fail(reason: "unknown")
+        #expect(session.status.phase == "failed")
+        #expect(session.status.dataState == nil)
+        #expect(session.status.recoveryOfferId == nil)
+        #expect(session.status.capabilities == ["check"])
+        #expect(session.status.attemptId == tx.id.uuidString.lowercased())
+
+        // Narrowed Sparkle error codes + NSUnderlyingErrorKey walk.
+        let sigErr = NSError(domain: SUSparkleErrorDomain, code: 3001)
+        let unarchiveErr = NSError(domain: SUSparkleErrorDomain, code: 3000)
+        let downloadErr = NSError(domain: SUSparkleErrorDomain, code: 2001)
+        let appcastErr = NSError(domain: SUSparkleErrorDomain, code: 1002)
+        let authErr = NSError(domain: SUSparkleErrorDomain, code: 4001)
+        let writePermErr = NSError(domain: SUSparkleErrorDomain, code: 4012)
+        let wrappedNoSpace = NSError(
+            domain: SUSparkleErrorDomain, code: 2001,
+            userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))])
+        #expect(UpdateSession.failureReason(for: sigErr) == "unknown")
+        #expect(UpdateSession.failureReason(for: unarchiveErr) == "unknown")
+        #expect(UpdateSession.failureReason(for: downloadErr) == "download")
+        #expect(UpdateSession.failureReason(for: appcastErr) == "download")
+        #expect(UpdateSession.failureReason(for: authErr) == "permission")
+        #expect(UpdateSession.failureReason(for: writePermErr) == "permission")
+        #expect(UpdateSession.failureReason(for: wrappedNoSpace) == "disk_space")
     }
 }
 

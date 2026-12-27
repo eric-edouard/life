@@ -6,6 +6,7 @@ import Foundation
 import Glance
 import Health
 import Library
+import LifeNavigation
 import MacLink
 import Network
 import Observation
@@ -20,7 +21,7 @@ import Upload
 /// The phone's one run owner (docs/sync.md): it starts the Kit driver's run (`Driver`, whose steps are listed there)
 /// after each Bluetooth sync that saved audio, on the server's silent push, on an edit, in a `BGProcessingTask`, when
 /// the app comes forward. One task does it, one run at a time: a trigger
-/// during a run makes one more. While the app is in front and nothing else is asked, that same task follows the feed
+/// during a run makes one more. While the app is on screen and nothing else is asked, that same task follows the feed
 /// with a long poll, which a trigger cuts short. A cancelled run loses nothing: the next resumes. The raw backup goes in
 /// a second task beside it (`backUp`), so new speech never waits behind an item that takes minutes.
 ///
@@ -30,7 +31,7 @@ import Upload
 @Observable
 final class SyncStore {
     /// The one in Info.plist (`$(PHONE_BUNDLE_ID).processing`, project.yml).
-    static let backgroundTaskID =
+    static let backgroundTaskID = !PhoneServices.usesBackgroundTasks ? "" :
         (Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])?.first ?? ""
 
     /// The phone's network path, shared with Life's store.
@@ -283,7 +284,12 @@ final class SyncStore {
         }
     }
 
-    /// Runs while asked; then, while the app is in front, follows the feed with one long poll after another, so a
+    private var isOnScreen: Bool {
+        let state = UIApplication.shared.applicationState
+        return LiveReadVisibility(isActive: state == .active, isInactive: state == .inactive).isOnScreen
+    }
+
+    /// Runs while asked; then, while the app is on screen, follows the feed with one long poll after another, so a
     /// word landing on the server shows in seconds.
     private func loop() async {
         while !Task.isCancelled {
@@ -303,7 +309,7 @@ final class SyncStore {
                 await runOnce()
                 continue
             }
-            guard UIApplication.shared.applicationState == .active, setUp() != nil, isPaired else { return }
+            guard isOnScreen, setUp() != nil, isPaired else { return }
             endAwake()
             let poll = Task {
                 do {
@@ -329,7 +335,8 @@ final class SyncStore {
     /// Starts a run (or joins the one going on); in the background, returns once it ends, so iOS keeps the app running.
     private func runAwake() async {
         run()
-        if UIApplication.shared.applicationState != .active { await current?.value }
+        // On screen the same task keeps polling indefinitely.
+        if !isOnScreen { await current?.value }
     }
 
     /// Shortcuts' "Sync Life", which may have just launched the app: the same run as a Bluetooth sync, waited for as
@@ -386,6 +393,7 @@ final class SyncStore {
     }
 
     static func scheduleBackgroundRun() async {
+        guard !backgroundTaskID.isEmpty else { return }
         try? BGTaskScheduler.shared.submit(BGProcessingTaskRequest(identifier: backgroundTaskID))
     }
 
@@ -752,7 +760,7 @@ final class SyncStore {
     private func requestPushTokenRefresh() {
         guard Date.now.timeIntervalSince(Self.lastPushTokenRequest) >= 60 else { return }
         Self.lastPushTokenRequest = .now
-        UIApplication.shared.registerForRemoteNotifications()
+        PhoneServices.registerForPush(.shared)
     }
 }
 

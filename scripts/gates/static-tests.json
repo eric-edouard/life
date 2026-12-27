@@ -50,6 +50,7 @@
   "./scripts/gates/baselines.test.ts",
   "./scripts/e2e/demo.test.ts",
   "./scripts/gates/thread-covers.test.ts",
+  "./scripts/gates/ios-destinations.test.ts",
   "./scripts/gates/ios-folders.test.ts",
   "./scripts/gates/ios-life-store.test.ts",
   "./scripts/gates/android-layers.test.ts",

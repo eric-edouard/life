@@ -37,7 +37,7 @@ const CHAT = chatRefOf("whatsapp", BEN);
 const id = (n: string) => `whatsapp:${BEN}/${n}`;
 const msg = (n: string) => `msg:whatsapp|${id(n)}`;
 const NOW = new Date("2026-12-09T12:00:00.000Z");
-const PHONE = { clientId: "phone-client", isHisPhone: true };
+const PHONE = { clientId: "phone-client", isOwnersApp: true };
 
 let calls: unknown[][];
 let markReadError: Error | undefined;
@@ -145,7 +145,7 @@ test("chat-signals-off-by-default: a read moves read in Life through at once and
   await expect(
     act(
       { act: "read", chat: CHAT, message: msg("2") },
-      { clientId: "claude-client", isHisPhone: false }
+      { clientId: "claude-client", isOwnersApp: false }
     )
   ).rejects.toThrow(CHAT_ACT_REFUSAL);
 });

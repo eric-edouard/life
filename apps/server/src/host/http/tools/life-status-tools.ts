@@ -136,7 +136,7 @@ export const LIFE_STATUS_TOOLS = [
     }),
     isHisOnly: true,
     name: "read_hey_life_request_end",
-    phoneOnly: true,
+    ownerAppOnly: "phone",
     run: async ({ lines }, caller) => {
       if (caller.isHisPhone !== true) {
         throw notDone(

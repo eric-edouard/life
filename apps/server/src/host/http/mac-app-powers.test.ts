@@ -1,0 +1,527 @@
+import { expect, spyOn, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { importJWK, SignJWT } from "jose";
+import { z } from "zod";
+
+import {
+  forgetRingingPhone,
+  isPhoneRinging,
+  recordRinging,
+} from "../../agent-service-reads/reminder-ringing";
+import { clock, DAY } from "../../core/clock";
+import { OWNER_ASKER } from "../../core/life-names";
+import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
+import * as voice from "../../phone-push/voice-server-push";
+import {
+  rpc,
+  RESOURCE,
+  ISSUER,
+} from "../../test-data/connector/mcp-test-harness";
+import { Overview, OverviewNode, OverviewSatellite } from "../../wire/overview";
+import { keyRefusal } from "../connector/local-key";
+import * as macLink from "../connector/mac-link";
+import {
+  hasPairedPhone,
+  readConnectedApps,
+  readOAuthState,
+  readPairedApps,
+  updateOAuthState,
+} from "../connector/oauth-store";
+import type { Stored } from "../connector/oauth-store";
+import { readOpenRequestForOwner } from "../open-requests/open-requests";
+import {
+  faceIdOutcomeOf,
+  faceIdRequestOf,
+} from "../owner-requests/face-id-check";
+import { unlockRequestOf } from "../owner-requests/unlock-host-ask";
+import { hostPlatform } from "../platform/host-platform";
+import { appControlsOf } from "../status/overview-controls";
+import * as overviewReads from "../status/read-overview";
+import { CONNECTOR_TOOLS } from "./mcp";
+import { publicPortRoutes } from "./server";
+import { createStatusReads } from "./status-reads";
+
+const clients: Stored["clients"] = {
+  ios: { name: "iPhone", redirects: [], phone: true },
+  android: { name: "Android", redirects: [], phone: true },
+  endpoint: { name: "Endpoint", redirects: [], phoneIds: ["endpoint"] },
+  desktop: { name: "Desk", redirects: [], macApp: true, macAppIds: ["desk"] },
+  ordinary: { name: "Desk", redirects: [] },
+  worker: { name: "Worker", redirects: [] },
+  collector: { name: "Collector", redirects: [], satellite: true },
+};
+const cases = [
+  ["ios", { phone: true }, true, 200],
+  ["android", { phone: true }, true, 200],
+  ["endpoint", { phone: true }, true, 200],
+  ["desktop", { macApp: true }, true, 200],
+  ["ordinary", {}, false, 200],
+  ["worker", { agent: "Orbit" }, false, 200],
+  ["collector", { satellite: true }, false, 403],
+  ["revoked", { macApp: true }, false, 401],
+  ["ordinary", { macApp: true }, false, 401],
+  ["desktop", { phone: true }, false, 401],
+] as const;
+
+const calls = [
+  ["mint_pairing_code", {}, "expiresAt"],
+  ["sleep_host", { confirmed: true }, "sleeping"],
+  [
+    "change_ai_account",
+    { act: "turn_on", instanceId: "absent", confirmed: true },
+    "turn that account on",
+  ],
+  ["manage_connected_life", { action: "pause" }, "needs a connected Life"],
+  ["act_in_chat", { act: "read", chat: "chat:absent:missing" }, "refused"],
+  [
+    "reconnect_messaging_network",
+    { network: "whatsapp", answers: {} },
+    "a step needs",
+  ],
+] as const;
+const closed = [
+  ["POST", "/unlock/start"],
+  ["POST", "/unlock/finish"],
+  ["POST", "/admin/run"],
+  ["GET", "/computer-screen"],
+  ["GET", "/computer-screen/still"],
+  ["POST", "/computer-screen/input"],
+  ["GET", "/computer-screen/clipboard"],
+  ["POST", "/computer-screen/clipboard"],
+  ["POST", "/web-address/proof"],
+  ["PUT", "/live-activity-token"],
+  ["POST", "/notifications-test"],
+  ["POST", "/reporting/phone"],
+  ["POST", "/backup/start"],
+  ["POST", "/backup/key-saved"],
+] as const;
+
+test("signed callers on the public port: both tool doors, device powers, revoke and contradictory grants", async () => {
+  const previous = readOAuthState();
+  const register = spyOn(
+    voice,
+    "registerVoiceLiveActivityToken"
+  ).mockResolvedValue(true);
+  const clear = spyOn(voice, "clearVoiceLiveActivityTokens").mockResolvedValue(
+    true
+  );
+  const overview = Overview.parse(
+    JSON.parse(
+      readFileSync(
+        join(
+          import.meta.dir,
+          "../../../../../fixtures/overview/everything.json"
+        ),
+        "utf8"
+      )
+    )
+  );
+  overview.satellite = overviewReads.satelliteOverviewOf({
+    now: clock(),
+    pairedSatellite: { client: "collector", name: "Helper" },
+    saved: readSettings(),
+    statusByClient: {},
+  });
+  const photos = overview.sources.find((node) => node.id === "photos");
+  if (!photos) throw new Error("Missing Photos fixture");
+  photos.collectedOn = "primary";
+  const readFlow = spyOn(overviewReads, "createOverview").mockReturnValue(() =>
+    Promise.resolve(overview)
+  );
+  const app = publicPortRoutes();
+  readFlow.mockRestore();
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: app.fetch,
+  });
+  const http = {
+    request: (r: Request) =>
+      fetch(new Request(new URL(new URL(r.url).pathname, server.url), r)),
+  };
+  const link = spyOn(macLink, "isOverMacLink").mockReturnValue(true);
+  const sleep = spyOn(hostPlatform.power, "sleepNow").mockResolvedValue(
+    undefined
+  );
+  const power = spyOn(hostPlatform.power, "read").mockResolvedValue({
+    battery: 90,
+    idleSeconds: 1,
+    isGranted: true,
+    isHeld: false,
+    isHot: false,
+    isOnBattery: false,
+  });
+  try {
+    await (await fetch(new URL("/auth/jwks", server.url))).text();
+    const jwk = z
+      .looseObject({ kid: z.string(), kty: z.string() })
+      .parse(readOAuthState().key);
+    const key = await importJWK(jwk, "EdDSA");
+    const bearer = (client: string, claims: object) =>
+      new SignJWT({
+        client_id: client,
+        ...(client === "desktop" ? { pairingId: "desk-pair" } : {}),
+        scope: "life:read",
+        ...claims,
+      })
+        .setProtectedHeader({ alg: "EdDSA", kid: jwk.kid })
+        .setIssuer(ISSUER)
+        .setAudience(RESOURCE)
+        .setSubject("owner")
+        .setExpirationTime("5m")
+        .sign(key);
+    updateOAuthState((s) => ({
+      ...s,
+      clients,
+      grants: { desktop: { id: "desk-pair", codeExpires: 0 } },
+      phoneIds: ["endpoint"],
+      refresh: Object.fromEntries(
+        Object.keys(clients).map((client) => [
+          client,
+          {
+            client,
+            expires: clock().getTime() + DAY,
+            ...(client === "desktop" ? { pairingId: "desk-pair" } : {}),
+            ...(client === "worker" ? { agent: "Orbit" } : {}),
+          },
+        ])
+      ),
+    }));
+    recordRinging("ios", { isAllowed: true, pushToken: "synthetic" });
+    const putToken = (token: string) =>
+      fetch(new URL("/live-activity-token", server.url), {
+        method: "PUT",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ token: "ab".repeat(32) }),
+      });
+    expect((await putToken(await bearer("ios", { phone: true }))).status).toBe(
+      200
+    );
+    expect(register).toHaveBeenCalledTimes(1);
+    const phoneState = () => [
+      register.mock.calls.length,
+      clear.mock.calls.length,
+      hasPairedPhone(),
+      isPhoneRinging(),
+      readOAuthState().phoneIds,
+      readPairedApps().filter((a) => a.isPhone),
+    ];
+    const before = phoneState();
+    expect(readPairedApps().find((a) => a.client === "desktop")).toMatchObject({
+      name: "Desk",
+      isPhone: false,
+      isMacApp: true,
+    });
+    const controls = appControlsOf({ apps: readConnectedApps() }).filter(
+      (row) => row.label === "Desk"
+    );
+    expect(controls).toHaveLength(2);
+    expect(
+      controls.find((row) => row.detail?.startsWith("Mac") === true)?.choices[0]
+        ?.act
+    ).toEqual({ revokes: ["desktop"] });
+    const request = (token: string, method: string, path: string) =>
+      fetch(new URL(path, server.url), {
+        method,
+        headers: { authorization: `Bearer ${token}` },
+      });
+    expect(
+      CONNECTOR_TOOLS.filter((t) => t.ownerAppOnly === "phoneOrMac")
+        .map((t) => t.name)
+        .sort()
+    ).toEqual(calls.map(([name]) => name).sort());
+    const flowNode = OverviewNode.pick({
+      arrived: true,
+      collectedOn: true,
+      group: true,
+      health: true,
+      name: true,
+    })
+      .extend({ hostOnly: z.boolean() })
+      .strict();
+    const flowSchema = z.strictObject({
+      computer: flowNode,
+      life: z.array(flowNode),
+      satellite: OverviewSatellite.pick({ name: true, health: true })
+        .strict()
+        .nullable(),
+      sources: z.array(flowNode),
+    });
+    expect((await fetch(new URL("/live-flow", server.url))).status).toBe(401);
+    const conflict = await bearer("desktop", { macApp: true, phone: true });
+    expect((await request(conflict, "GET", "/live-flow")).status).toBe(401);
+    for (const [client, claims, allowed, status] of cases) {
+      const token = await bearer(client, claims);
+      const flow = await request(token, "GET", "/live-flow");
+      expect(flow.status, client).toBe(
+        allowed ? 200 : status === 401 ? 401 : 403
+      );
+      expect((await request(token, "POST", "/sign-in")).status, client).toBe(
+        allowed ? 400 : status === 401 ? 401 : 403
+      );
+      expect(
+        (await request(token, "POST", "/reporting/phone")).status,
+        client
+      ).toBe(status === 401 ? 401 : "phone" in claims ? 400 : 403);
+      const list = await rpc(token, "tools/list", {}, {}, http);
+      expect(list.res.status, client).toBe(status);
+      const names =
+        z
+          .object({
+            result: z.object({
+              tools: z.array(z.object({ name: z.string() })),
+            }),
+          })
+          .nullable()
+          .parse(list.json)
+          ?.result.tools.map((t) => t.name) ?? [];
+      expect(names.includes("read_hey_life_request_end")).toBe(
+        status === 200 && "phone" in claims
+      );
+      for (const [name, args, proof] of calls) {
+        expect(names.includes(name), `${client} ${name}`).toBe(allowed);
+        const result = await rpc(
+          token,
+          "tools/call",
+          { name, arguments: args },
+          {},
+          http
+        );
+        expect(result.res.status).toBe(status);
+        const refused =
+          z
+            .object({ error: z.object({ message: z.string() }) })
+            .safeParse(result.json).success || status !== 200;
+        expect(refused, `${client} ${name}`).toBe(!allowed);
+        expect(result.wire.join(" ").includes(proof), `${client} ${name}`).toBe(
+          allowed
+        );
+      }
+    }
+    expect(sleep).toHaveBeenCalledTimes(4);
+    const mac = await bearer("desktop", { macApp: true });
+    const flow = await request(mac, "GET", "/live-flow");
+    expect(flow.headers.get("cache-control")).toBe("no-store");
+    const map = flowSchema.parse(await flow.json());
+    expect(map.satellite?.name).toBe("Helper");
+    expect(map.sources.find((node) => node.name === photos.name)).toEqual({
+      arrived: photos.arrived,
+      collectedOn: "primary",
+      group: photos.group,
+      health: photos.health,
+      hostOnly: false,
+      name: photos.name,
+    });
+    expect(map.computer.hostOnly).toBe(true);
+    expect(map.life).toHaveLength(overview.life.length);
+    expect(map.sources).toHaveLength(overview.sources.length);
+    expect((await putToken(mac)).status).toBe(403);
+    for (const [method, path] of closed)
+      expect((await request(mac, method, path)).status, path).toBe(403);
+    for (const path of [
+      "/sign-in/code",
+      "/sign-in/matches",
+      "/sign-in/1password",
+      "/computer-sign-in/start",
+      "/vault/1password/connect",
+      "/plugins/propose-action",
+      "/host-update",
+    ])
+      expect((await request(mac, "POST", path)).status, path).toBe(400);
+    expect(
+      (await request(mac, "GET", "/artifacts/a/revisions/b/preview")).status
+    ).toBe(404);
+    expect((await request(mac, "GET", "/backup")).status).toBe(200);
+    const read = await request(mac, "GET", "/host-update");
+    expect([200, 204]).toContain(read.status);
+    expect(read.headers.has("Life-Pilot-Build")).toBe(false);
+    expect(read.headers.has("Life-Android-Version")).toBe(false);
+    const call = (token: string, name: string, args: object) =>
+      rpc(token, "tools/call", { name, arguments: args }, {}, http);
+    for (const args of [
+      { opened: true },
+      { siri: true, words: "Hello" },
+      { ringing: { isAllowed: true } },
+      { wakeStart: clock().toISOString(), words: "Hello" },
+      { wroteAt: clock().toISOString(), words: "Hello" },
+      { phoneChanges: [], words: "Hello" },
+    ]) {
+      expect((await call(mac, "ask_life", args)).wire.join(" ")).toContain(
+        "only his phone"
+      );
+    }
+    const settings = readSettings();
+    try {
+      const change = { changes: [{ key: "phone.androidSyncOn", value: true }] };
+      expect(
+        (await call(await bearer("ordinary", {}), "change_setting", change))
+          .json
+      ).toMatchObject({ result: { isError: true } });
+      expect((await call(mac, "change_setting", change)).json).toMatchObject({
+        result: { isError: false },
+      });
+      expect(readSettings().phone?.androidSyncOn).toBe(true);
+    } finally {
+      writeSettings(SETTINGS, settings);
+    }
+    const confirmation = await submitOwnerRequest(
+      OWNER_ASKER,
+      faceIdRequestOf("Finish", "Your agent", clock()),
+      undefined,
+      undefined,
+      { verifiesOwner: true }
+    );
+    const confirm = {
+      ref: confirmation.id,
+      cardVersion: (await readOpenRequestForOwner(confirmation.id)).cardVersion,
+      options: ["confirm"],
+    };
+    expect(
+      (await call(mac, "answer_request_for_owner", confirm)).json
+    ).toMatchObject({ result: { isError: true } });
+    expect(
+      (
+        await call(mac, "answer_request_for_owner", {
+          ...confirm,
+          ownerVerified: true,
+        })
+      ).json
+    ).toMatchObject({ result: { isError: false } });
+    const settled = readSubmittedRequestById(confirmation.id, clock());
+    if (!settled) throw new Error("Missing confirmation");
+    expect(faceIdOutcomeOf(settled, clock())).toMatchObject({
+      status: "verified",
+      ref: confirmation.id,
+    });
+    const { id } = await submitOwnerRequest(
+      OWNER_ASKER,
+      unlockRequestOf("Finish", "Your agent", clock()),
+      undefined,
+      undefined,
+      { verifiesOwner: true }
+    );
+    const answer = {
+      ref: id,
+      cardVersion: (await readOpenRequestForOwner(id)).cardVersion,
+      ownerVerified: true,
+      options: ["unlock"],
+    };
+    const recorded = readFileSync(OWNER_REQUESTS, "utf8");
+    expect(
+      (await call(mac, "answer_request_for_owner", answer)).wire.join(" ")
+    ).toContain("Only his phone");
+    expect(readFileSync(OWNER_REQUESTS, "utf8")).toBe(recorded);
+    expect((await readOpenRequestForOwner(id)).cardVersion).toBe(
+      answer.cardVersion
+    );
+    expect(
+      (
+        await call(
+          await bearer("ios", { phone: true }),
+          "answer_request_for_owner",
+          answer
+        )
+      ).json
+    ).toMatchObject({ result: { isError: false } });
+    const stream = await fetch(new URL("/mcp", server.url), {
+      method: "POST",
+      signal: AbortSignal.timeout(4000),
+      headers: {
+        authorization: `Bearer ${mac}`,
+        accept: "application/json, text/event-stream",
+        "content-type": "application/json",
+        "mcp-method": "events/stream",
+        "mcp-name": "message.received",
+        "mcp-protocol-version": "2026-07-28",
+      },
+      body: JSON.stringify({
+        id: 7,
+        jsonrpc: "2.0",
+        method: "events/stream",
+        params: {
+          _meta: {
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              name: "Desk",
+              version: "1",
+            },
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          },
+          arguments: {},
+          cursor: null,
+          name: "message.received",
+        },
+      }),
+    });
+    expect(stream.status).toBe(200);
+    const reader = stream.body
+      ?.pipeThrough(new TextDecoderStream())
+      .getReader();
+    if (!reader) throw new Error("missing stream");
+    let active = "";
+    while (
+      !active.includes("notifications/events/active") ||
+      !active.endsWith("\n\n")
+    ) {
+      const chunk = await reader.read();
+      if (chunk.done) throw new Error(active);
+      active += chunk.value;
+    }
+    expect(
+      (
+        await call(mac, "revoke_paired_app", {
+          client: "desktop",
+          confirmed: true,
+        })
+      ).json
+    ).toMatchObject({ result: { isError: false } });
+    expect(await reader.read()).toEqual({ done: true, value: undefined });
+    expect((await request(mac, "GET", "/live-flow")).status).toBe(401);
+    expect((await request(mac, "POST", "/sign-in")).status).toBe(401);
+    expect(phoneState()).toEqual(before);
+  } finally {
+    register.mockRestore();
+    clear.mockRestore();
+    forgetRingingPhone("ios");
+    await server.stop(true);
+    link.mockRestore();
+    sleep.mockRestore();
+    power.mockRestore();
+    updateOAuthState(() => previous);
+  }
+}, 20_000);
+
+test("only the native local port mints a no-store Mac link without a voice secret", async () => {
+  const local = createStatusReads(keyRefusal("synthetic"), 12_345);
+  const path = "http://127.0.0.1:12345/mac-app/pair-link";
+  const issue = (headers: Record<string, string>) =>
+    local.request(path, { method: "POST", headers });
+  const auth = { authorization: "Bearer synthetic" };
+  expect((await issue({})).status).toBe(401);
+  expect(
+    (await issue({ ...auth, origin: "http://127.0.0.1:12345" })).status
+  ).toBe(403);
+  expect((await issue({ ...auth, host: "other.invalid" })).status).toBe(403);
+  expect(
+    (await publicPortRoutes().request(path, { method: "POST", headers: auth }))
+      .status
+  ).toBe(404);
+  const response = await issue(auth);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  const { link } = z.object({ link: z.string() }).parse(await response.json());
+  expect([...new URL(link).searchParams.keys()].sort()).toEqual([
+    "code",
+    "life",
+    "mac",
+    "macAppProof",
+    "relay",
+  ]);
+});

@@ -72,7 +72,7 @@ class OmiUpdateTest {
     }
 
     @Test fun onlyTheReleasedImageIsSent() {
-        val bytes = File("../../ios/Life/Pendant/OmiFirmware/omi-cv1-3.0.26.bin").readBytes()
+        val bytes = File("../../ios/Life/Pendant/Phone/OmiFirmware/omi-cv1-3.0.26.bin").readBytes()
         assertTrue(OmiImage.of(bytes)!!.bytes.contentEquals(bytes))
         assertNull("cut short", OmiImage.of(bytes.copyOf(bytes.size - 1)))
         assertNull("one bit off", OmiImage.of(bytes.copyOf().also { it[bytes.size / 2] = (it[bytes.size / 2].toInt() xor 1).toByte() }))

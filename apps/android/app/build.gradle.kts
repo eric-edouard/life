@@ -62,7 +62,7 @@ android {
     sourceSets.getByName("main").resources.directories += "../../ios/LifeWire/Sources/LifeWire/Resources"
 
     // The Omi's firmware image, the one copy both phone apps carry.
-    sourceSets.getByName("main").assets.directories += "../../ios/Life/Pendant/OmiFirmware"
+    sourceSets.getByName("main").assets.directories += "../../ios/Life/Pendant/Phone/OmiFirmware"
 
     // Compressed in the file, as people download it by hand.
     packaging.jniLibs.useLegacyPackaging = true
@@ -131,7 +131,7 @@ tasks.withType<Test>().configureEach {
         rootDir.resolve("../ios/Kit/Tests/PendantProtocolTests/Fixtures/omi").listFiles(),
         rootDir.resolve("../../fixtures/migrations/v0.14/host-update.json"),
         rootDir.resolve("../server/src/wire/settings/setting-rows.json"),
-        rootDir.resolve("../ios/Life/Pendant/OmiFirmware/omi-cv1-3.0.26.bin"),
+        rootDir.resolve("../ios/Life/Pendant/Phone/OmiFirmware/omi-cv1-3.0.26.bin"),
         rootDir.resolve("../ios/Kit/Sources/LifeNavigation/Navigation/RichVisualWebKit.swift"),
         rootDir.resolve("../voice-server/assets/lk_ship_std.onnx"),
         file("src/main/AndroidManifest.xml"),

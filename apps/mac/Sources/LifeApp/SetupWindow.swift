@@ -131,11 +131,26 @@ enum SetupWindow {
         return window
     }
 
+    @MainActor static var openAfterSetup: (@MainActor () async -> Bool)?
+
     /// Setup reached its end: the first time, its window becomes the map's, on setup's last page; a page opened later just
     /// closes, back to the map.
     @MainActor
     private static func ended(_ closingState: Setup.ClosingState, supervisor: Supervisor) {
         guard let window = open else { return }
+        guard let openAfterSetup else {
+            finishNatively(closingState, supervisor: supervisor, window: window)
+            return
+        }
+        Task {
+            let opened = await openAfterSetup()
+            guard open === window else { return }
+            if opened { window.close() } else { finishNatively(closingState, supervisor: supervisor, window: window) }
+        }
+    }
+
+    @MainActor
+    private static func finishNatively(_ closingState: Setup.ClosingState, supervisor: Supervisor, window: NSWindow) {
         guard isFirstRun, OverviewWindow.window == nil else {
             window.close()
             OverviewWindow.show(supervisor: supervisor)

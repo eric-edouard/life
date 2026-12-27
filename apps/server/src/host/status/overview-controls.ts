@@ -677,13 +677,18 @@ export const backupControlsOf = ({
       ];
 
 /**
- * The apps he connected (`readConnectedApps`): his phone and his agents each end where they are managed. One row a name,
- * since each sign-in pairs anew: disconnecting it ends every connection under that name.
+ * The apps he connected (`readConnectedApps`): his phone and his agents each end where they are managed. One row per Mac install, otherwise per name,
+ * since each ordinary sign-in pairs anew. An ordinary app cannot join a Mac row by copying its name.
  */
 export const appControlsOf = ({
   apps = [],
 }: Pick<ControlsRead, "apps">): Control[] =>
-  [...Map.groupBy(apps, (app) => app.name)].map(([name, paired]) => {
+  [
+    ...Map.groupBy(apps, (app) =>
+      app.isMacApp ? `mac-app:${app.client}` : `app:${app.name}`
+    ),
+  ].map(([id, paired]) => {
+    const name = paired[0]?.name ?? "";
     const latest = new Date(Math.max(...paired.map((a) => a.usedAt.getTime())));
     const at = momentOf(latest.toISOString(), clock());
     const used = `Last used ${at.replace(/^(?:To|Yester)day/u, (day) => day.toLowerCase())}.`;
@@ -705,12 +710,16 @@ export const appControlsOf = ({
             label: "Disconnect",
           },
         ],
-        id: `app:${name}`,
+        id,
         label: name,
         look: "button",
         now: null,
       }),
-      detail: many === undefined ? used : `${many}. ${used}`,
+      detail: paired[0]?.isMacApp
+        ? `Mac · ${used}`
+        : many === undefined
+          ? used
+          : `${many}. ${used}`,
     };
   });
 
@@ -786,6 +795,7 @@ async function readControl(id: string): Promise<Control | undefined> {
   }
   const all = {
     app: () => appControlsOf({ apps: readConnectedApps() }),
+    "mac-app": () => appControlsOf({ apps: readConnectedApps() }),
     "agent-ai": () => aiControlsOf({ ...r, ...catalogNow() }),
     backup: () => backupControlsOf(r),
     limit: () => aiControlsOf(r),

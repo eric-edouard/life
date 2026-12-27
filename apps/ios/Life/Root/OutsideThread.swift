@@ -443,40 +443,17 @@ struct OverlayPage: View {
     }
 
     private var content: some View {
-        Group {
-            switch page.what {
-            case .ask(let presentation): CardFullScreenView(presentation: presentation)
-            case .matter(let presentation): MatterFullScreenView(presentation: presentation)
-            case .matterHistory(let presentation): MatterHistoryView(presentation: presentation)
-            case .profile(let presentation): ProfileFullScreenView(presentation: presentation)
-            case .file(let presentation): FilePage(presentation: presentation)
-            case .artifact(let presentation): ArtifactPreviewPage(presentation: presentation)
-            case .archivedChats: ArchivedChats()
-            case .chatPage(let presentation): ChatPage(presentation: presentation)
-            case .chatInfo(let target): ChatInfoSheet(target: target)
-            case .draftLanding(let presentation): DraftLandingPage(presentation: presentation)
-            case .agentWork: AgentWorkPage()
-            case .project(let presentation):
-                ProjectPage(
-                    presentation: presentation,
-                    isHidden: { !life.showsHiddenInLife && life.hiddenInLife.hides(matterID: $0) },
-                    refresh: { await life.refreshProject(presentation.projectID) })
-            case .pendant: PendantView()
-            case .settings(let initial): SettingsScreen(initial: initial, isPushed: true)
-            case .settingsPage(let page): SettingsPageView(page: page)
-            default: EmptyView()
-            }
-        }
-        // A link puts a page in another's place: under the old one's identity it would never read.
-        .id(page.id)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.bg.ignoresSafeArea())
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .toastsUnderHeader()
-        .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
-        .environment(\.pageID, page.id)
-        // Not over their own pages, nor a file's or web page's, whose bar is its own.
-        .phoneControls(keepsPhoneControls ? page.id : nil)
+        RoutePageContent.view(for: page.what, life: life)
+            // A link puts a page in another's place: under the old one's identity it would never read.
+            .id(page.id)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Palette.bg.ignoresSafeArea())
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
+            .toastsUnderHeader()
+            .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
+            .environment(\.pageID, page.id)
+            // Not over their own pages, nor a file's or web page's, whose bar is its own.
+            .phoneControls(keepsPhoneControls ? page.id : nil)
     }
 
     private var keepsPhoneControls: Bool {

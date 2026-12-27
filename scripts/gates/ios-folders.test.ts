@@ -90,6 +90,15 @@ test("ios-folder-references: which feature folder names which is declared", () =
   expect(foldersNamedOf(references)).toEqual(declared);
 });
 
+test("shared route content does not name the shell that places it", () => {
+  const content = swiftCodeOf(
+    readFileSync(`${LIFE_CODE_DIR}/${APP}Root/RoutePageContent.swift`, "utf8")
+  );
+  expect(content).not.toMatch(
+    /\b(?:RootView|OverlayPage|OutsideThreadDoor|PageTransition|PhoneControls|TabStack|TabView|NavigationStack|WindowGroup)\b/u
+  );
+});
+
 test("a made-up wrong reference is caught, and only a real one", () => {
   const found = referencesOf({
     "DesignSystem/Badge.swift":

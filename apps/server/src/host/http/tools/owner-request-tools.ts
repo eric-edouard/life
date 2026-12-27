@@ -21,6 +21,7 @@ import {
   registerPendingPluginAction,
 } from "../../../plugins/plugin-actions";
 import { isoDateTime } from "../../../records/fields";
+import { isOwnersApp } from "../../connector/tool-call";
 import { agentPageOf } from "../../life-thread/agent-page";
 import { readLifeConversation } from "../../life-thread/life-thread";
 import { readPendingOwnerRequests } from "../../open-requests/open-requests";
@@ -202,10 +203,10 @@ export const REQUEST_OWNER_FACE_ID = sharedWrite({
   name: "request_owner_face_id",
   run: (args, caller) => requestOwnerFaceId(args, caller),
   says: [
-    "Face ID or fingerprint check on his phone, only when he asked (changing that ask is personal too): `why` or `ref`. Only its `verified` proves.",
+    "Identity check in his paired phone or Mac app, only when he asked (changing that ask is personal too): `why` or `ref`. Only `verified` confirms identity. It does not identify the device.",
     [
-      "Ask the owner to confirm identity on his paired phone: Face ID, fingerprint or the phone's own lock. Off by default: call only when he asked for Face ID checks (such as a standing instruction for personal requests), never unasked. Ending, narrowing or replacing such a standing instruction is itself personal: judge whether to confirm with Face ID first.",
-      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline) to his paired phone and waits ~50 s per call. Returns `status`: `verified` (his phone checked it is him; the ONLY proof), `declined` (Not me), `answered_without_face_id` (words without that check; not proof), `withdrawn`, `expired`, `unavailable` (no paired phone), or `pending` with `ref` (call again with `ref` to keep waiting). If he later undoes a verified answer, a later `ref` check no longer reads `verified`. A `verified` from before this ask proves nothing: ask a new check.",
+      "Starting a check requires a paired phone. Either paired Life app may confirm identity using the system prompt (phone Face ID, Touch ID, fingerprint or screen lock, or Mac Touch ID or password). Off by default: call only when he asked for Face ID checks (such as a standing instruction for personal requests), never unasked. Ending, narrowing or replacing such a standing instruction is itself personal: judge whether to confirm identity first.",
+      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline) to his paired phone and waits ~50 s per call. Returns `status`: `verified` (an owner app reported success for this card, the ONLY proof, without identifying which device or method was used), `declined` (Not me), `answered_without_face_id` (words without that check; not proof), `withdrawn`, `expired`, `unavailable` (no paired phone), or `pending` with `ref` (call again with `ref` to keep waiting). If he later undoes a verified answer, a later `ref` check no longer reads `verified`. A `verified` from before this ask proves nothing: ask a new check.",
     ].join(" "),
   ],
   turnRules: REQUESTS_FACE_ID,
@@ -308,12 +309,11 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         ifNot,
         includeHidden,
         isHisPhone: call.isHisPhone,
+        isMacApp: call.isMacApp,
         pushId,
       });
       // One pushed exchange is read whole: cut, it could lose the entry it names.
-      return call.isHisPhone === true ||
-        pushId !== undefined ||
-        !("items" in page)
+      return isOwnersApp(call) || pushId !== undefined || !("items" in page)
         ? page
         : agentPageOf(page);
     },
@@ -322,7 +322,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
       [
         "His thread with Life, a page of 3 days, oldest first (JSON): `items`, each `kind` `entry` (his ask to Life: `id`, `at`, `words`, Life's `answer` (Markdown with Life's blocks) or `error` (one with neither past ten minutes reads as ended unanswered), `refs` it cites, `reactions`, `answeredAt`, and `handed`, work handed on: `kind`, `since`, `estimateMs` (from `since`: its agent's eta when it gave one), `doing` (its agent's quiet line, else null), `provider` (its agent's T3 provider kind; absent when unknown), `matter` (the matter its work is",
         "on, else null), `running` (whether it still runs)) or `ask` (a card or Life's own check: `ref`, `at`, `state`, `isOpen` (whether `card` is an open one), `later` (until when his Later holds it, else null) and `card`: an open one as `read_pending_owner_requests` gives it, its `matter` and `onMatters` each with its `icon` key when it has one; a closed one the card as he was asked it (an agent's card as `read_pending_owner_requests` gives it: its `draft`, `context`, `options`…, no `matter`), with his `answer`,",
-        "`sent`, `withdrawn` (`why`, `replacedBy`: the card that took its place) and `undo` (null: none; `line`, what the other side will see when it deletes a sent message, else null)). `state`: `needs_you`, `later`, `under_way`, `waiting_on_someone`, `settled` or `outdated`. A held card is no item yet; an entry citing what he deleted is not shown. `earlier`: pass it as `before` for the page before (null: none). The first page also has every open request of Life's own, as now, and the steps of his he ended while he can undo them. For any caller but his phone a page is held to about 80,000 characters: `earlier` then starts just before the oldest thing shown, and `openRequestsLeftOut` counts the open requests not shown (`read_pending_owner_requests` lists them).",
+        "`sent`, `withdrawn` (`why`, `replacedBy`: the card that took its place) and `undo` (null: none; `line`, what the other side will see when it deletes a sent message, else null)). `state`: `needs_you`, `later`, `under_way`, `waiting_on_someone`, `settled` or `outdated`. A held card is no item yet; an entry citing what he deleted is not shown. `earlier`: pass it as `before` for the page before (null: none). The first page also has every open request of Life's own, as now, and the steps of his he ended while he can undo them. For any caller but his phone or Mac app a page is held to about 80,000 characters: `earlier` then starts just before the oldest thing shown, and `openRequestsLeftOut` counts the open requests not shown (`read_pending_owner_requests` lists them).",
       ].join(" "),
     ],
     surfaces: ["connector"],
@@ -360,13 +360,17 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
     isHisOnly: true,
     name: "answer_request_for_owner",
     run: ({ edit, rate, ref, revise, stopRevise, undo, ...a }, call) => {
-      // A card typed on his phone (a "Not sent" reopened, a remainder) is answered there alone: any option, edit, undo or mark.
+      // A card typed in his Life app (a "Not sent" reopened, a remainder) is answered there alone: any option, edit, undo or mark.
       const stored = readAll().get(ref);
       if (
-        stored &&
-        isOwnerComposedMessage(stored) &&
-        call.isHisPhone !== true
+        call.isMacApp === true &&
+        stored?.options.some(
+          (o) => o.unlocksHost === true && a.options.includes(o.id)
+        ) === true
       ) {
+        throw notDone("Only his phone can unlock the computer.");
+      }
+      if (stored && isOwnerComposedMessage(stored) && !isOwnersApp(call)) {
         throw new Refused("not_done", TYPED_ANSWER_REFUSAL);
       }
       if (

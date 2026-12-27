@@ -371,7 +371,12 @@ describe("mint_pairing_code authorization", () => {
       what: "minted a pairing code",
     });
     expect(
-      provePairing(body.code, ["endpoint-1"], before, "A".repeat(PKCE_LEN))
+      provePairing(
+        body.code,
+        ["endpoint-1"],
+        () => before,
+        "A".repeat(PKCE_LEN)
+      )
     ).toBe(false);
     expect(readOAuthState().pairing?.phoneProofHash).toBeUndefined();
   });

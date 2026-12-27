@@ -33,7 +33,7 @@ test("in a replayed copy every connector write is kept as an intent, as sent, an
     phone: true,
   });
   const phoneOnly = new Set(
-    CONNECTOR_TOOLS.filter((t) => t.phoneOnly).map((t) => t.name)
+    CONNECTOR_TOOLS.filter((t) => t.ownerAppOnly).map((t) => t.name)
   );
   for (const name of CONNECTOR_WRITES) {
     const { json } = await rpc(

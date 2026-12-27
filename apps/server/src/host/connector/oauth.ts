@@ -18,6 +18,9 @@ import { HEADERS, TOKENS, text } from "./connector-http";
 import type { Stored } from "./oauth-store";
 import {
   deletePendingOAuthClient,
+  endpointOwners,
+  matchesGrant,
+  withoutClients,
   isPhoneClient,
   isSatelliteClient,
   MAX_PENDING_CLIENTS,
@@ -64,30 +67,20 @@ const REDIRECTS = [
 const DOCUMENT_HOSTS = new Set(["chatgpt.com", "claude.ai", "claude.com"]);
 
 const hash = (s: string) => digest("sha256", s, 64);
-/** Only the QR capability, never the displayed code, grants new phone authority. */
-function hasPhoneProof(pairing: Stored["pairing"], proof?: string): boolean {
-  return (
-    !!pairing?.phoneProofHash &&
-    !pairing.satelliteProofHash &&
-    !pairing.agent &&
-    !!proof &&
-    same(hash(proof), pairing.phoneProofHash)
-  );
-}
-
-/** Only the single-use satellite capability, never the displayed code, grants satellite authority. */
-function hasSatelliteProof(
-  pairing: Stored["pairing"],
+function hasProof(
+  p: NonNullable<Stored["pairing"]>,
+  kind: "phoneProofHash" | "macAppProofHash" | "satelliteProofHash",
   proof?: string
-): boolean {
+) {
+  const expected = p[kind];
   return (
-    pairing?.satelliteProofHash !== undefined &&
-    pairing.satelliteProofHash !== "" &&
-    pairing.phoneProofHash === undefined &&
-    pairing.agent === undefined &&
+    expected !== undefined &&
     proof !== undefined &&
     proof !== "" &&
-    same(hash(proof), pairing.satelliteProofHash)
+    [p.agent, p.phoneProofHash, p.macAppProofHash, p.satelliteProofHash].filter(
+      Boolean
+    ).length === 1 &&
+    same(hash(proof), expected)
   );
 }
 const allowed = (uri: string) => REDIRECTS.some((r) => r.test(uri));
@@ -109,16 +102,13 @@ export function pair(
   agent?: string,
   now = clock().getTime(),
   phoneProof?: string,
-  satelliteProof?: string
+  satelliteProof?: string,
+  macAppProof?: string
 ) {
   if (
-    satelliteProof !== undefined &&
-    satelliteProof !== "" &&
-    ((agent !== undefined && agent !== "") ||
-      (phoneProof !== undefined && phoneProof !== ""))
-  ) {
-    throw new Error("satellite pairing cannot be combined with phone or agent");
-  }
+    [agent, phoneProof, satelliteProof, macAppProof].filter(Boolean).length > 1
+  )
+    throw new Error("pairing kinds cannot be combined");
   const code = Array.from(
     { length: 6 },
     () => ALPHABET[randomInt(ALPHABET.length)]
@@ -129,21 +119,40 @@ export function pair(
       agent,
       expires: now + PAIRING_MS,
       hash: hash(code),
-      ...(phoneProof !== undefined &&
-      phoneProof !== "" &&
-      (agent === undefined || agent === "")
-        ? { phoneProofHash: hash(phoneProof) }
-        : {}),
-      ...(satelliteProof !== undefined &&
-      satelliteProof !== "" &&
-      (agent === undefined || agent === "") &&
-      (phoneProof === undefined || phoneProof === "")
-        ? { satelliteProofHash: hash(satelliteProof) }
-        : {}),
+      id: randomBytes(24).toString("base64url"),
+      phoneProofHash: phoneProof !== undefined ? hash(phoneProof) : undefined,
+      satelliteProofHash:
+        satelliteProof !== undefined ? hash(satelliteProof) : undefined,
+      macAppProofHash:
+        macAppProof !== undefined ? hash(macAppProof) : undefined,
       tries: 0,
     },
   }));
   return code;
+}
+
+/** Internal only. The shared voice device token cannot be revoked with this app. */
+export function mintMacAppLink(
+  life: string,
+  { mac, relay }: import("./connector-http").MacLinkAddress
+) {
+  const macAppProof = randomBytes(32).toString("base64url");
+  const code = pair(undefined, undefined, undefined, undefined, macAppProof);
+  return `life://pair?${new URLSearchParams({
+    code,
+    life,
+    mac,
+    relay,
+    macAppProof,
+  })}`;
+}
+
+function conflicts(s: Stored, ids: string[], mac: boolean) {
+  return ids.some((id) =>
+    mac
+      ? s.phoneIds?.includes(id) === true
+      : Object.values(s.clients).some((c) => c.macAppIds?.includes(id) === true)
+  );
 }
 
 /**
@@ -180,91 +189,66 @@ function checkPairing(s: Stored, code: string, now: number) {
  */
 function spendPairing(
   code: string,
-  now: number,
+  now: () => number,
   id: string,
   registered?: Client,
   phoneProof?: string,
-  satelliteProof?: string
+  satelliteProof?: string,
+  macAppProof?: string
 ) {
   return withState((s) => {
-    const { next, pairing: p } = checkPairing(s, code, now);
-    if (!p) {
-      return { next, result: undefined };
-    }
-    // Reject mixed proofs or conflicting existing roles.
-    const hasPhoneInput = phoneProof !== undefined && phoneProof !== "";
-    const hasSatInput = satelliteProof !== undefined && satelliteProof !== "";
-    if (hasPhoneInput && hasSatInput) {
-      return { next, result: undefined };
-    }
-    const native = hasPhoneProof(p, phoneProof);
-    const satellite = hasSatelliteProof(p, satelliteProof);
-    const hasSatPairing =
-      p.satelliteProofHash !== undefined && p.satelliteProofHash !== "";
-    if (
-      (hasPhoneInput && !native) ||
-      (hasSatInput && !satellite) ||
-      (hasSatPairing && !satellite) ||
-      (!native && isPhoneClient(s, id)) ||
-      (!satellite && isSatelliteClient(s, id)) ||
-      (satellite && (isPhoneClient(s, id) || Boolean(p.agent))) ||
-      (native && isSatelliteClient(s, id))
-    ) {
-      return { next, result: undefined };
-    }
+    const at = now();
+    const { next, pairing: p } = checkPairing(s, code, at);
+    if (!p) return { next, result: undefined };
+    const phone = hasProof(p, "phoneProofHash", phoneProof);
+    const satellite = hasProof(p, "satelliteProofHash", satelliteProof);
+    const macApp = hasProof(p, "macAppProofHash", macAppProof);
     const client = registered ?? s.clients[id];
-    const phoneIds = [
-      ...new Set([
-        ...(client?.phoneIds ?? []),
-        ...(native ? (p.phoneIds ?? []) : []),
-      ]),
-    ];
-    const priorSatelliteIds = satellite
-      ? new Set(
-          Object.keys(s.clients).filter(
-            (cid) => cid !== id && isSatelliteClient(s, cid)
-          )
-        )
-      : new Set<string>();
-    const nextClients =
-      priorSatelliteIds.size > 0
-        ? Object.fromEntries(
-            Object.entries(s.clients).filter(
-              ([cid]) => !priorSatelliteIds.has(cid)
-            )
-          )
-        : s.clients;
-    const nextRefresh =
-      priorSatelliteIds.size > 0
-        ? Object.fromEntries(
-            Object.entries(s.refresh).filter(
-              ([, r]) => !priorSatelliteIds.has(r.client)
-            )
-          )
-        : s.refresh;
-    return {
-      next: {
-        ...s,
-        ...(client
-          ? {
-              clients: {
-                ...nextClients,
-                [id]: {
-                  ...client,
-                  ...(native ? { phone: true as const } : {}),
-                  ...(satellite ? { satellite: true as const } : {}),
-                  ...(phoneIds.length > 0 && { phoneIds }),
-                },
-              },
-            }
-          : priorSatelliteIds.size > 0
-            ? { clients: nextClients }
-            : {}),
-        ...(priorSatelliteIds.size > 0 ? { refresh: nextRefresh } : {}),
-        pairing: undefined,
-        usedPairingExpires: p.expires,
+    if (
+      (phoneProof !== undefined && !phone) ||
+      ((satelliteProof !== undefined || p.satelliteProofHash !== undefined) &&
+        !satellite) ||
+      ((macAppProof !== undefined || p.macAppProofHash !== undefined) &&
+        !macApp) ||
+      (!phone && isPhoneClient(s, id)) ||
+      (!satellite && s.clients[id]?.satellite) ||
+      (!macApp && s.clients[id]?.macApp) ||
+      (!client && (phone || satellite || macApp || !URL.canParse(id)))
+    )
+      return { result: undefined };
+    const ids = (phone ? p.phoneIds : macApp ? p.macAppIds : undefined) ?? [];
+    if (conflicts(s, ids, macApp)) return { result: undefined };
+    const replaced = client ? endpointOwners(s, id, ids) : new Set<string>();
+    if (satellite) {
+      for (const [key, c] of Object.entries(s.clients)) {
+        if (c.satellite) replaced.add(key);
+      }
+    }
+    const state = withoutClients(s, replaced);
+    const pairingId = p.id ?? randomBytes(24).toString("base64url");
+    state.grants = {
+      ...state.grants,
+      [client ? id : pairingId]: {
+        ...(!client ? { client: id } : {}),
+        id: pairingId,
+        codeExpires: at + CODE_MS,
       },
-      result: { agent: p.agent, satellite },
+    };
+    if (client)
+      state.clients[id] = {
+        name: client.name,
+        redirects: client.redirects,
+        ...(phone
+          ? { phone: true, ...(ids.length ? { phoneIds: ids } : {}) }
+          : {}),
+        ...(macApp ? { macApp: true, macAppIds: ids } : {}),
+        ...(satellite ? { satellite: true } : {}),
+      };
+    if (phone && ids.length)
+      state.phoneIds = [...new Set([...(state.phoneIds ?? []), ...ids])];
+    return {
+      next: { ...state, pairing: undefined, usedPairingExpires: p.expires },
+      result: { agent: p.agent, pairingId },
     };
   });
 }
@@ -272,7 +256,7 @@ function spendPairing(
 /**
  * The phone's code and QR-only secret proof (`life/pair/1`, host/http/mac-link.ts): the live pairing's rules, and the first
  * right proof binds the endpoint ids it names — `ids[0]` is the proving connection's, the rest its sibling processes
- * (the app and the notifications, each with its own key). They stay bound: no sign-in touches them. The code itself
+ * (the app and the notifications, each with its own key). Only a sign-in with the matching secret keeps them. The code itself
  * stays for the sign-in: the same proving id again is ok, any other phone is refused, a wrong code spends a try, and a
  * pairing made for an agent binds nothing (a phone reaches Life with its own tokens instead). At most
  * `BOUND_PHONE_IDS` distinct ids: more is refused. Never spends the code.
@@ -280,32 +264,38 @@ function spendPairing(
 export function provePairing(
   code: string,
   ids: string[],
-  now = clock().getTime(),
-  phoneProof?: string
+  now = () => clock().getTime(),
+  phoneProof?: string,
+  macAppProof?: string
 ) {
   return withState((s) => {
-    // The code is checked first, so a wrong one spends a try however many ids the proof names.
-    const { next, pairing: p } = checkPairing(s, code, now);
+    const { next, pairing: p } = checkPairing(s, code, now());
     const [prover] = ids;
     if (
-      !(p && prover && hasPhoneProof(p, phoneProof)) ||
+      !p ||
+      prover === undefined ||
+      prover === "" ||
       new Set(ids).size > BOUND_PHONE_IDS
-    ) {
+    )
       return { next, result: false };
-    }
-    if (p.prover) {
-      return { result: prover === p.prover };
-    }
-    const kept = s.phoneIds ?? [];
-    // A phone names its own id among its siblings: each one is bound once.
-    const fresh = ids.filter(
-      (id, at) => ids.indexOf(id) === at && !kept.includes(id)
-    );
+    const mac = hasProof(p, "macAppProofHash", macAppProof);
+    if (
+      (mac
+        ? phoneProof !== undefined
+        : macAppProof !== undefined ||
+          !hasProof(p, "phoneProofHash", phoneProof)) ||
+      conflicts(s, ids, mac)
+    )
+      return { result: false };
+    if (p.prover !== undefined) return { result: p.prover === prover };
     return {
       next: {
         ...s,
-        pairing: { ...p, phoneIds: [...new Set(ids)], prover },
-        phoneIds: [...kept, ...fresh],
+        pairing: {
+          ...p,
+          prover,
+          [mac ? "macAppIds" : "phoneIds"]: [...new Set(ids)],
+        },
       },
       result: true,
     };
@@ -402,6 +392,10 @@ const Authorize = z.object({
   client_id: z.string(),
   code_challenge: z.string().min(43),
   code_challenge_method: z.literal("S256"),
+  macAppProof: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{43}$/)
+    .optional(),
   phoneProof: z
     .string()
     .regex(/^[A-Za-z0-9_-]{43}$/)
@@ -456,7 +450,7 @@ interface AuthCode {
   client: string;
   expires: number;
   redirect: string;
-  satellite: boolean;
+  pairingId: string;
 }
 
 /** In-memory dynamic registrations and unspent authorization codes, shared across minimal-to-full gateway promotion. */
@@ -504,7 +498,8 @@ export function createIssuer(
   async function tokens(
     client: string,
     agent: string | undefined,
-    expectedSatellite?: boolean
+    pairingId: string | undefined,
+    refreshKey?: string
   ) {
     const { key, pub } = await signingKey();
     const at = Math.floor(now() / 1000);
@@ -513,19 +508,15 @@ export function createIssuer(
     const isPhone = !hasAgent && isPhoneClient(currentBefore, client);
     const isSatellite =
       !hasAgent && !isPhone && isSatelliteClient(currentBefore, client);
-    if (
-      (expectedSatellite === true && !isSatellite) ||
-      (expectedSatellite === false && isSatellite)
-    ) {
-      return Response.json(
-        { error: "invalid_grant", error_description: "client_revoked" },
-        { status: 400 }
-      );
-    }
-    const access = await new SignJWT({
+    const claims = {
+      pairingId,
       ...(hasAgent ? { agent } : {}),
       ...(isPhone ? { phone: true } : {}),
       ...(isSatellite ? { satellite: true } : {}),
+      ...(currentBefore.clients[client]?.macApp ? { macApp: true } : {}),
+    };
+    const access = await new SignJWT({
+      ...claims,
       client_id: client,
       scope: `${SCOPE} offline_access`,
     })
@@ -537,17 +528,20 @@ export function createIssuer(
       .setExpirationTime(at + ACCESS_S)
       .sign(key);
     const refresh = randomBytes(32).toString("base64url");
-    // Atomically re-verify satellite/client role before persisting refresh grant (prevents revocation race).
+    // Signing yields. Under the lock require the same pairing and, on rotation, the exact source hash.
     const committed = withState((s) => {
+      const source =
+        refreshKey !== undefined ? s.refresh[refreshKey] : undefined;
       if (
-        (expectedSatellite === true || isSatellite) &&
-        !isSatelliteClient(s, client)
-      ) {
+        !matchesGrant(s, client, claims, now()) ||
+        (refreshKey !== undefined &&
+          (!source ||
+            source.client !== client ||
+            source.pairingId !== pairingId ||
+            source.agent !== agent ||
+            source.expires < now()))
+      )
         return { result: false };
-      }
-      if (expectedSatellite === false && isSatelliteClient(s, client)) {
-        return { result: false };
-      }
       return {
         next: {
           ...s,
@@ -556,7 +550,12 @@ export function createIssuer(
             ...Object.fromEntries(
               Object.entries(s.refresh).filter(([, r]) => r.expires >= now())
             ),
-            [hash(refresh)]: { agent, client, expires: now() + REFRESH_MS },
+            [hash(refresh)]: {
+              agent,
+              client,
+              pairingId,
+              expires: now() + REFRESH_MS,
+            },
           },
         },
         result: true,
@@ -622,11 +621,12 @@ export function createIssuer(
       req.method === "POST"
         ? spendPairing(
             typed,
-            at,
+            now,
             a.data.client_id,
             registered,
             a.data.phoneProof,
-            a.data.satelliteProof
+            a.data.satelliteProof,
+            a.data.macAppProof
           )
         : undefined;
     if (!pairing) {
@@ -645,7 +645,7 @@ export function createIssuer(
       client: a.data.client_id,
       expires: now() + CODE_MS,
       redirect: a.data.redirect_uri,
-      satellite: pairing.satellite,
+      pairingId: pairing.pairingId,
     });
     const back = new URL(a.data.redirect_uri);
     // Answer `http://localhost` on `127.0.0.1` (RFC 8252 §8.3): HSTS cached for `localhost` applies across ports and
@@ -684,19 +684,19 @@ export function createIssuer(
       ) {
         return Response.json({ error: "invalid_grant" }, { status: 400 });
       }
-      return await tokens(c.client, c.agent, c.satellite);
+      return await tokens(c.client, c.agent, c.pairingId);
     }
     if (f.grant_type === "refresh_token") {
       const key = hash(f.refresh_token ?? "");
-      const at = now();
       type RefreshOutcome =
         | { kind: "client_revoked" | "invalid" | "reauth_required" }
         | {
             kind: "ok";
             record: { agent?: string; client: string };
-            satellite: boolean;
+            pairingId?: string;
           };
       const outcome = withState<RefreshOutcome>((s) => {
+        const at = now();
         const r = s.refresh[key];
         if (!r) {
           if (
@@ -736,7 +736,7 @@ export function createIssuer(
           result: {
             kind: "ok" as const,
             record: r,
-            satellite: isSatelliteClient(s, r.client),
+            pairingId: r.pairingId,
           },
         };
       });
@@ -758,7 +758,8 @@ export function createIssuer(
       return await tokens(
         outcome.record.client,
         outcome.record.agent,
-        outcome.satellite
+        outcome.pairingId,
+        key
       );
     }
     return Response.json({ error: "unsupported_grant_type" }, { status: 400 });

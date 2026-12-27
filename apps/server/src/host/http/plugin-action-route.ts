@@ -10,9 +10,9 @@ import { registeredPluginActions } from "../../plugins/loader";
 import { listInstalledPlugins } from "../../plugins/plugin-state";
 import { HEADERS, text } from "../connector/connector-http";
 import type { Admitted } from "./auth";
-import { isHisPhone } from "./sign-in-routes";
+import { isOwnersApp } from "./sign-in-routes";
 
-// `POST /plugins/propose-action`, his phone's app only: turns a 1-tap plugin annotation action into an approval card
+// `POST /plugins/propose-action`, his phone or Mac app only: turns a 1-tap plugin annotation action into an approval card
 // via the plugin's read-only `propose(params)` and `PluginCardSubmitter`. Never executes directly.
 
 const BAD_REQUEST = 400;
@@ -61,15 +61,15 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-/** Phone-only route that proposes a plugin action and submits an owner approval card. */
+/** Owner-app route that proposes a plugin action and submits an owner approval card. */
 export const pluginActionRoutes = (
   deps: PluginActionRouteDeps = {}
 ): Hono<Admitted> =>
   new Hono<Admitted>().post(
     "/plugins/propose-action",
     async (c: Context<Admitted>) => {
-      if (!isHisPhone(c)) {
-        return text("his phone's app only", FORBIDDEN);
+      if (!isOwnersApp(c)) {
+        return text("his phone or Mac app only", FORBIDDEN);
       }
       let rawBody: unknown;
       try {

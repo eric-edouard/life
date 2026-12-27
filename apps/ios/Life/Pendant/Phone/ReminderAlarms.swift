@@ -170,3 +170,13 @@ struct ReminderAlarmIntent: LiveActivityIntent {
         return .result()
     }
 }
+
+extension PermissionsStore {
+    var alarmStatus: Status {
+        switch AlarmManager.shared.authorizationState {
+        case .authorized: .allowed
+        case .denied: .off
+        default: .notAsked
+        }
+    }
+}

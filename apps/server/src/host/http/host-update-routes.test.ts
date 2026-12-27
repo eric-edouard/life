@@ -3,8 +3,14 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { MIN, realTime } from "../../core/clock";
+import { DAY, MIN, realTime } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
+import {
+  clearLastFailureOnSuccess,
+  markFailureCleared,
+  readLastFailure,
+  recordTerminalFailure,
+} from "../updates/host-update-status";
 import { admittedPort } from "./auth";
 import type { Verify } from "./auth";
 import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
@@ -20,7 +26,9 @@ const verify: Verify = (token) =>
               ? { agent: "worker" }
               : token === "generic"
                 ? {}
-                : { phone: true },
+                : token === "desktop"
+                  ? { macApp: true }
+                  : { phone: true },
         }
       : { refusal: "invalid", why: "no token" }
   );
@@ -33,7 +41,7 @@ const fixture = () => {
     now: () => at,
     android: (): string | undefined => "1.3.0",
     pilot: (): string | undefined => "20261218.1422",
-    paired: (id: string) => id === "phone",
+    paired: (id: string) => id === "phone" || id === "desktop",
   };
   const app = admittedPort(hostUpdateRoutes(host), verify);
   const status = {
@@ -297,7 +305,7 @@ test("live migration.json stage and step progress override coarse publisher stag
         now: () => at,
         android: () => undefined,
         pilot: () => undefined,
-        paired: (id) => id === "phone",
+        paired: (id) => id === "phone" || id === "desktop",
       }),
       verify
     );
@@ -394,7 +402,7 @@ test("exposes Life-Host-Moving header while parked even with updateChecks off, a
         dir,
         enabled: () => false,
         now: () => realTime(),
-        paired: (id) => id === "phone",
+        paired: (id) => id === "phone" || id === "desktop",
         parked: () =>
           parkedAt === undefined
             ? undefined
@@ -551,7 +559,7 @@ test("omits satellite for 1-Mac users and exposes quiet satellite summary when p
         dir,
         enabled: () => true,
         now: () => now,
-        paired: (id) => id === "phone",
+        paired: (id) => id === "phone" || id === "desktop",
         parked: () => undefined,
         pilot: () => undefined,
         satellite: () => sat,
@@ -591,4 +599,343 @@ test("omits satellite for 1-Mac users and exposes quiet satellite summary when p
   } finally {
     rmSync(root, { force: true, recursive: true });
   }
+});
+
+test("pr1-case-15-and-16: durable lastFailure surfaces on non-terminal status, is idempotent, expires at 7d, and never resurrects after skip", async () => {
+  using f = fixture();
+  const attemptId = crypto.randomUUID();
+  const t0 = f.status.at - 10_000;
+  recordTerminalFailure(
+    {
+      at: t0,
+      attemptId,
+      dataState: "untouched",
+      phase: "failed",
+      reason: "download",
+      target: "1.3.0",
+    },
+    f.dir
+  );
+  // Idempotent write: same attemptId never refreshes `at`.
+  recordTerminalFailure(
+    {
+      at: t0 + 5_000,
+      attemptId,
+      dataState: "untouched",
+      phase: "failed",
+      reason: "download",
+      target: "1.3.0",
+    },
+    f.dir
+  );
+  expect(readLastFailure(f.dir, f.status.at)?.at).toBe(t0);
+
+  // Non-terminal live phase ("available") attaches additive lastFailure with zero action capabilities.
+  const availRes = await f.request("phone");
+  expect(availRes.status).toBe(200);
+  const availBody: unknown = await availRes.json();
+  expect(availBody).toMatchObject({
+    lastFailure: {
+      at: t0,
+      attemptId,
+      dataState: "untouched",
+      phase: "failed",
+      reason: "download",
+      target: "1.3.0",
+    },
+  });
+  expect(availBody).not.toHaveProperty("lastFailure.capabilities");
+
+  // Terminal live phase ("failed") omits duplicate lastFailure.
+  f.publish({
+    attemptId,
+    offerId: undefined,
+    phase: "failed",
+    reason: "download",
+  });
+  const failedRes = await f.request("phone");
+  expect(failedRes.status).toBe(200);
+  expect(await failedRes.json()).not.toHaveProperty("lastFailure");
+
+  // Strict 7-day expiry from original `at`.
+  expect(readLastFailure(f.dir, t0 + 7 * DAY - 1)).toBeDefined();
+  expect(readLastFailure(f.dir, t0 + 7 * DAY)).toBeUndefined();
+
+  // Explicit skip marks cleared: true and recordTerminalFailure for same attemptId cannot resurrect it.
+  markFailureCleared(
+    { at: t0, attemptId, phase: "failed", target: "1.3.0" },
+    f.dir
+  );
+  recordTerminalFailure(
+    { at: t0 + 60_000, attemptId, phase: "failed", target: "1.3.0" },
+    f.dir
+  );
+  expect(readLastFailure(f.dir, f.status.at)).toBeUndefined();
+
+  // A new attemptId replaces the cleared record cleanly, and updated deletes it.
+  const attempt2 = crypto.randomUUID();
+  recordTerminalFailure(
+    {
+      at: f.status.at,
+      attemptId: attempt2,
+      phase: "rolledBack",
+      target: "1.3.1",
+    },
+    f.dir
+  );
+  expect(readLastFailure(f.dir, f.status.at)?.attemptId).toBe(attempt2);
+  clearLastFailureOnSuccess(f.dir);
+  expect(readLastFailure(f.dir, f.status.at)).toBeUndefined();
+});
+
+test("pr1-case-18: stale, terminal, or mismatched migration.json is rejected in both overlay and fallback", async () => {
+  const root = mkdtempSync(join(tmpdir(), "test-host-update-mig-guard-"));
+  const dir = join(root, "host-update");
+  try {
+    const at = realTime();
+    const attemptA = crypto.randomUUID();
+    const attemptB = crypto.randomUUID();
+    const app = admittedPort(
+      hostUpdateRoutes({
+        android: () => undefined,
+        dir,
+        enabled: () => true,
+        now: () => at,
+        paired: (id) => id === "phone" || id === "desktop",
+        pilot: () => undefined,
+      }),
+      verify
+    );
+    const get = () =>
+      app.request("/host-update", {
+        headers: { authorization: "Bearer phone" },
+      });
+
+    // 1. Live status.json for attemptA must NOT overlay migration.json belonging to attemptB.
+    writeJson(join(dir, "status.json"), {
+      at,
+      attemptId: attemptA,
+      current: "1.2.3",
+      phase: "checking",
+      platform: "mac",
+      stage: "preparing",
+      stageAt: at - 1000,
+      target: "1.3.0",
+    });
+    writeJson(join(dir, "transaction.json"), {
+      id: attemptB,
+      phase: "migrating",
+      recoveryProtocol: 2,
+      target: "1.3.0",
+    });
+    writeJson(join(dir, attemptB, "migration.json"), {
+      at: at - 500,
+      attempt: attemptB,
+      requestWriteBoundary: true,
+      stage: "migrating",
+      step: 3,
+      total: 4,
+      version: "1.3.0",
+    });
+    const mismatched: unknown = await (await get()).json();
+    expect(mismatched).toMatchObject({ stage: "preparing" });
+    expect(mismatched).not.toHaveProperty("progress");
+
+    // 2. Stale migration.json (>= 2m) is rejected in overlay AND fallback.
+    writeJson(join(dir, "transaction.json"), {
+      id: attemptA,
+      old: "1.2.3",
+      phase: "migrating",
+      recoveryProtocol: 2,
+      target: "1.3.0",
+    });
+    writeJson(join(dir, attemptA, "migration.json"), {
+      at: at - 2 * MIN,
+      attempt: attemptA,
+      requestWriteBoundary: true,
+      stage: "migrating",
+      step: 2,
+      total: 4,
+      version: "1.3.0",
+    });
+    const staleOverlay: unknown = await (await get()).json();
+    expect(staleOverlay).toMatchObject({ stage: "preparing" });
+    rmSync(join(dir, "status.json"));
+    expect((await get()).status).toBe(204);
+
+    // 3. Settled terminal transaction (updated/failed/rolledBack) is rejected in fallback even with fresh migration.json.
+    for (const terminalPhase of ["updated", "failed", "rolledBack"]) {
+      writeJson(join(dir, "transaction.json"), {
+        id: attemptA,
+        old: "1.2.3",
+        phase: terminalPhase,
+        recoveryProtocol: 2,
+        target: "1.3.0",
+      });
+      writeJson(join(dir, attemptA, "migration.json"), {
+        at: at - 1000,
+        attempt: attemptA,
+        requestWriteBoundary: true,
+        stage: "migrating",
+        step: 2,
+        total: 4,
+        version: "1.3.0",
+      });
+      expect((await get()).status).toBe(204);
+    }
+
+    // 4. Version mismatch inside migration.json is rejected in fallback.
+    writeJson(join(dir, "transaction.json"), {
+      id: attemptA,
+      old: "1.2.3",
+      phase: "migrating",
+      recoveryProtocol: 2,
+      target: "1.3.0",
+    });
+    writeJson(join(dir, attemptA, "migration.json"), {
+      at: at - 1000,
+      attempt: attemptA,
+      requestWriteBoundary: true,
+      stage: "migrating",
+      step: 2,
+      total: 4,
+      version: "9.9.9",
+    });
+    expect((await get()).status).toBe(204);
+
+    // 5. Realistic Swift UPPERCASE UUID in transaction.json, folder, and migration.json matches lowercase status.attemptId in BOTH overlay and fallback!
+    const swiftUpperId = "DBDADA93-3223-408E-935F-1A9285DEDB4C";
+    const lowerId = swiftUpperId.toLowerCase();
+    writeJson(join(dir, "status.json"), {
+      at,
+      attemptId: lowerId,
+      current: "1.3.0",
+      phase: "checking",
+      platform: "mac",
+      stage: "preparing",
+      stageAt: at - 1000,
+      target: "1.4.0",
+    });
+    writeJson(join(dir, "transaction.json"), {
+      id: swiftUpperId,
+      old: "1.3.0",
+      phase: "migrating",
+      recoveryProtocol: 2,
+      target: "1.4.0",
+    });
+    writeJson(join(dir, swiftUpperId, "migration.json"), {
+      at: at - 500,
+      attempt: swiftUpperId,
+      requestWriteBoundary: true,
+      stage: "migrating",
+      step: 2,
+      total: 5,
+      version: "1.4.0",
+    });
+    const upperOverlay: unknown = await (await get()).json();
+    expect(upperOverlay).toMatchObject({
+      attemptId: lowerId,
+      phase: "checking",
+      progress: { completed: 2, total: 5, unit: "steps" },
+      stage: "migrating",
+      stageAt: at - 500,
+    });
+    // Fallback without status.json also projects canonical lowercase attemptId while reading UPPERCASE folder.
+    rmSync(join(dir, "status.json"));
+    const upperFallbackRes = await get();
+    expect(upperFallbackRes.status).toBe(200);
+    expect(await upperFallbackRes.json()).toMatchObject({
+      attemptId: lowerId,
+      phase: "checking",
+      progress: { completed: 2, total: 5, unit: "steps" },
+      stage: "migrating",
+      stageAt: at - 500,
+      target: "1.4.0",
+    });
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+test("pr1-chronological-and-mac-recovery-skip: older outcomes never erase newer failures, and authorized Mac recovery skip writes decision", async () => {
+  using f = fixture();
+  const olderAt = f.status.at - 60_000;
+  const newerAt = f.status.at - 5_000;
+  const olderId = crypto.randomUUID();
+  const newerId = crypto.randomUUID();
+
+  // Newer pre-arm failure B is recorded.
+  recordTerminalFailure(
+    {
+      at: newerAt,
+      attemptId: newerId,
+      dataState: "untouched",
+      phase: "failed",
+      reason: "busy_timeout",
+      target: "1.4.0",
+    },
+    f.dir
+  );
+  // Older `.updated` transaction A (at < newerAt) must NOT clear newer failure B.
+  clearLastFailureOnSuccess(f.dir, olderAt);
+  expect(readLastFailure(f.dir, f.status.at)?.attemptId).toBe(newerId);
+
+  // Older `.failed` transaction A (at < newerAt) must NOT replace newer failure B.
+  recordTerminalFailure(
+    {
+      at: olderAt,
+      attemptId: olderId,
+      dataState: "untouched",
+      phase: "failed",
+      reason: "download",
+      target: "1.3.0",
+    },
+    f.dir
+  );
+  expect(readLastFailure(f.dir, f.status.at)?.attemptId).toBe(newerId);
+
+  // Newer `.updated` transaction (at >= newerAt) clears B cleanly.
+  clearLastFailureOnSuccess(f.dir, newerAt + 1_000);
+  expect(readLastFailure(f.dir, f.status.at)).toBeUndefined();
+
+  // Authorized POST /host-update recovery skip succeeds for Mac failed status advertising ["check", "retry", "skip"].
+  const recoveryOfferId = crypto.randomUUID();
+  f.publish({
+    attemptId: newerId,
+    capabilities: ["check", "retry", "skip"],
+    dataState: "untouched",
+    offerId: undefined,
+    phase: "failed",
+    platform: "mac",
+    reason: "busy_timeout",
+    recoveryOfferId,
+    target: "1.4.0",
+  });
+  const res = await f.request("phone", {
+    action: "skip",
+    recoveryOfferId,
+  });
+  expect(res.status).toBe(202);
+  expect(readJson(join(f.dir, `decision-${recoveryOfferId}.json`))).toEqual({
+    action: "skip",
+    at: f.status.at,
+    recoveryOfferId,
+  });
+});
+
+test("a Mac can accept a host offer without checking either phone build", async () => {
+  using f = fixture();
+  f.host.pilot = () => {
+    throw new Error("unexpected phone lookup");
+  };
+  f.host.android = f.host.pilot;
+  for (const query of ["", "?phone=android"]) {
+    const reply = await f.app.request(`/host-update${query}`, {
+      headers: { authorization: "Bearer desktop" },
+    });
+    expect(reply.status).toBe(200);
+    expect(reply.headers.has("Life-Pilot-Build")).toBe(false);
+    expect(reply.headers.has("Life-Android-Version")).toBe(false);
+  }
+  expect((await f.request("desktop", f.decision)).status).toBe(202);
 });

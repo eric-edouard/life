@@ -269,11 +269,11 @@ permission. Each tool's description says what it is for, within 600 characters (
   `read_voice_note_transcript` (a voice note's timed words from the voice server) and
   `change_local_chat_state` (Life-only chat marks through `changeLocalChatState`, `host/messaging/chat-marks.ts`; a reversible write, each
   mark one action-log line naming the app; also Ask Life's on his words, and `bun life chat-marks '<change>' --said '…'`
-  in his own sessions). His phone's app alone (the `phone` claim, `isHisPhone`): `act_in_chat`
+  in his own sessions). Either paired owner app (`phone` or `macApp`, `isOwnersApp`) can use `act_in_chat`
   (his chat acts, `actInChatByHisWord`, `host/messaging/chat-acts.ts`: unreact, unsend, read, typing), `reconnect_messaging_network`
   (signing in to a network that needs it via `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`, its bridge added first
   where it isn't yet; never takes app keys, never swaps a working login), `mint_pairing_code` (`mintPairingCode`,
-  `host/http/oauth.ts`: mints a fresh 5-minute one-use ordinary-app pairing code, never phone authority, annotated destructive),
+  `host/connector/oauth.ts`: mints a fresh 5-minute one-use ordinary-app pairing code, never phone authority, annotated destructive),
   `sleep_host` (`sleepHostNow`, `host/platform/never-sleep.ts`: with his "Are you sure?", never sleep lifted and his computer put to
   sleep; his yes of 21 Dec 2026), `change_ai_account` (`host/http/tools/ai-account-tools.ts`: with his "Are you sure?", one
   saved limit reset used or usage access allowed on one AI account, his yes of 22 Dec 2026, or T3's OpenRouter runtime
@@ -282,7 +282,7 @@ permission. Each tool's description says what it is for, within 600 characters (
   link in Life's words) opens the chat as agents read it (`read_chat_history`), never a Messaging read.
 - Settings' writes outside the gate, owner's token only (or the main session at its agent tool server on his words): `open_mac_setup_step`
   (`host/setup/mac-steps.ts`'s `openMacSetupStep`: a Mac step's pane on his Mac, a notification, `waiting` until its status
-  changes; nothing changed itself), `revoke_paired_app` (`revokePairedApp`, `host/http/oauth.ts`: his tap's
+  changes; nothing changed itself), `revoke_paired_app` (`revokePairedApp`, `host/connector/oauth-store.ts`: his tap's
   `confirmed`, or his typed words at the door; the app's tokens refused from its next call, its phone's Mac link gone;
   annotated destructive) and `change_design` (a thread design basic). `read_settings` lists the Mac steps with their
   statuses and his paired apps. Keys and sign-ins are never connector arguments: Mac steps only.
@@ -312,7 +312,7 @@ permission. Each tool's description says what it is for, within 600 characters (
   draft's chat himself or mailed its recipients: the watcher reads each open draft card's chat, and his sent mail, every 30 s, `withdrawDraftsAnsweredInChat`), all in one page (`settledBetween`). A card with a draft into a chat another asker's open card holds waits on it (`waits` in the result: `on`, `until`, `why`; state `waiting`, not among his open requests): the holder hears `draft.contested` (a registered agent, at once, facts only), reads it (`read_contested_request` at its agent tool server) and yields (withdraws its own), merges (`merges`: one card for both) or keeps (`keep` with `why`; the waiting card's agent hears `draft.kept`); silent 10 minutes, it is asked with `replaces` (the card shows "replaces an older draft"), and his Send of a card withdraws the other cards into its chat (`replacedBy`, heard as `requestForOwner.withdrawn`; of two messages of his, asked for or shaped, neither, `isReplacedBySendOf`); a send that runs holds the chat. The main session's card, asked on his words, waits on none: every other asker's card there is withdrawn for it at once (not one he edited or had changed), and while it is open an agent's new card there waits until it settles or passes its deadline (`until`). The same asker's second card into its own card's chat, or a card into a chat where one waits, is refused. A paired agent or his own app's session is not woken: it reads the result's `waits`. A source has events when its descriptor has `incoming`. `read_events_since_cursor` is the same poll as a
   tool, for a client that can't send `events/poll` (a Claude app's mod, ChatGPT).
 - **Auth:** every request needs a JWT for this resource with `life:read`, from Life's own issuer, the only one
-  (`apps/server/src/host/http/oauth.ts`, at `<origin>/auth`: an app is approved with a pairing code
+  (`apps/server/src/host/connector/oauth.ts`, at `<origin>/auth`: an app is approved with a pairing code
   from Life's menu, "Pair an app", or minted for an ordinary app on his phone via `mint_pairing_code`; PKCE, one-use codes, refresh tokens replaced on use and kept 90 days (a used one serves one more time within a minute, for an answer that never arrived), its key in
   `LIFE_STATE_DIR/oauth`), checked by `ownerTokens` (`apps/server/src/host/http/auth.ts`).
 - **Logging:** a refused token (not a missing one, never its body), the SDK's own rejections (`onerror`) and invalid
