@@ -345,7 +345,10 @@ test("approval rechecks the full original after refresh, ignoring unrelated mess
   );
   expect(draft.quoted?.text).toBe(original);
   const { sendDraft } = await import("../owner-requests/draft-send");
-  const steps = { since: { at: NOW.toISOString(), id: null, sameSecond: [] } };
+  const steps = {
+    isChatChecked: false,
+    since: { at: NOW.toISOString(), id: null, sameSecond: [] },
+  };
   await expect(
     sendDraft(
       draft,

@@ -135,8 +135,9 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     val handEditedAt: String? = null,
     val bubblesByOwner: List<Int> = emptyList(),
     val laterUntil: WireInstant? = null,
-    /** Someone wrote in the chat since: Life redrafts it, and Send waits. */
-    val wroteSince: WroteSince? = null,
+    /** The newest message that stopped a send of its draft: this version's Send goes after it. Null when none did, or once
+     * the words are his own. */
+    val blockedBy: BlockedBy? = null,
     val desktopSurface: DesktopSurface? = null,
     val computerHandoff: ComputerHandoff? = null,
     /** Optional bespoke visual shown in place of dense prose; malformed/oversized payloads decode as null. */
@@ -397,7 +398,7 @@ enum class AnswerIcon(override val wire: String) : WireWord {
 
     @Serializable data class Revised(val at: String, val words: String)
 
-    @Serializable data class WroteSince(val at: String)
+    @Serializable data class BlockedBy(val at: String, val by: String, val text: String)
 
     /** What changed on a card that replaces another (`CHANGES`, `memory/owner-requests/request-submission.ts`). */
     @Serializable(with = Change.Reader::class)

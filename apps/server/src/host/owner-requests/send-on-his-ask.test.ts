@@ -105,6 +105,15 @@ test("no instruction, a settled 1:1 recipient: answered at once via `ask`, sent 
   });
 });
 
+test("send-now-is-checked: a send on his ask checks that no one wrote since, his phone's call too", async () => {
+  await sendCardOnHisAsk(
+    await ownerCard(),
+    { ...call, isHisPhone: true },
+    peopleOf()
+  );
+  expect(sends.mock.calls[0]?.[2]).toMatchObject({ isChatChecked: true });
+});
+
 test("his Always ask before sending on the person, read through the resolved chat: nothing sent, the card stays open", async () => {
   instruct("ask-before-send", KIT);
   const asked = await ownerCard();

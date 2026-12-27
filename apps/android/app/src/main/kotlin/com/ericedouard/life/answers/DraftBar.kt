@@ -57,7 +57,8 @@ sealed interface DraftBarState {
                 is ActionState.Failed -> when {
                     isSend && delivery == DraftDelivery.Sent -> Done
                     isSend && delivery == DraftDelivery.MayHaveGone -> MayHaveGone
-                    action.failure.wrote != null && action.failure.stopped == null && isRedrafting -> Redrafting
+                    // Someone wrote first: the card says who (`blockedBy`), with every answer.
+                    isSend && action.failure.wrote != null && action.failure.stopped == null -> Open()
                     else -> if (isSend) NotSent(action.failure.reason) else Open(action.failure.reason)
                 }
             }
@@ -108,13 +109,10 @@ class DraftAnswers(options: List<Option>, private val askAgainAt: Instant? = nul
     val notSent: String? = null,
     val options: List<Option> = emptyList(),
     val remainderOf: String? = null,
-    /** His own typed card, never Life's draft. */
-    val typed: Boolean = false,
     val handEditedAt: String? = null,
     val bubblesByOwner: List<Int> = emptyList(),
     val laterUntil: WireInstant? = null,
     val askAgainAt: WireInstant? = null,
-    val wroteSince: RequestForOwner.WroteSince? = null,
     /** The draft as stored; null when this app cannot read it: then nothing here sends it. */
     @Serializable(with = DraftReader::class) val draft: Draft? = null,
     val edits: List<String> = emptyList(),
@@ -125,8 +123,6 @@ class DraftAnswers(options: List<Option>, private val askAgainAt: Instant? = nul
     val isPayment: Boolean = false,
 ) {
     val canRevise: Boolean get() = isRevisable && draft != null && revision?.state != RequestForOwner.Revision.State.REDOING
-    /** Send waits while Life redrafts it: someone wrote since, and it is not his own typed card. */
-    val isRedrafting: Boolean get() = wroteSince != null && !typed
 
     /** His newest change first: `sent`, his words still on their way, then Life's `revision`. */
     fun change(sent: String?): DraftChange? = sent?.let { DraftChange(it, DraftChange.State.REDOING) } ?: revision?.change

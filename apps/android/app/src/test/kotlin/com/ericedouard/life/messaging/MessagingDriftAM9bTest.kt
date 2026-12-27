@@ -124,7 +124,7 @@ class MessagingDriftAM9bTest {
 
     // #5489 ChatSends.draftActivity
 
-    @Test fun draftActivityTracksWroteSinceRevisionStopAndIgnoresHandEditedAndTyped() {
+    @Test fun draftActivityTracksHisChangeAndItsStop() {
         val door = object : ChatSendDoor {
             override suspend fun askAndSend(
                 card: OwnerComposedMessage,
@@ -146,38 +146,22 @@ class MessagingDriftAM9bTest {
         )
         assertFalse(sends.draftActivity(base).isBusy)
 
-        val wroteSince = base.copy(wroteSince = RequestForOwner.WroteSince("2026-12-25T10:00:00Z"))
-        assertTrue(sends.draftActivity(wroteSince).isRedrafting)
-        assertTrue(sends.draftActivity(wroteSince).isBusy)
-
-        // Hand-edited and typed drafts must never deadlock as redrafting when wroteSince is set.
-        val handEdited = wroteSince.copy(handEditedAt = "2026-12-25T10:01:00Z")
-        assertFalse(sends.draftActivity(handEdited).isRedrafting)
-        assertFalse(sends.draftActivity(handEdited).isBusy)
-        val typed = wroteSince.copy(typed = true)
-        assertFalse(sends.draftActivity(typed).isRedrafting)
-        assertFalse(sends.draftActivity(typed).isBusy)
-
-        // Stop suppresses redrafting for that exact cardVersion.
-        sends.stopChange(wroteSince.requestForOwner, wroteSince.cardVersion)
-        assertFalse(sends.draftActivity(wroteSince).isRedrafting)
-        assertFalse(sends.draftActivity(wroteSince).isBusy)
-        // New cardVersion is not suppressed by the old version's Stop.
-        assertTrue(sends.draftActivity(wroteSince.copy(cardVersion = "v2")).isRedrafting)
-
-        // Unstopped card version exercises fallbackSentChange, NOT_CHANGED, and REDOING without v1's Stop.
-        val v2 = base.copy(cardVersion = "v2")
-        assertTrue(sends.draftActivity(v2, fallbackSentChange = "Make it shorter").isRedrafting)
+        assertTrue(sends.draftActivity(base, fallbackSentChange = "Make it shorter").isRedrafting)
 
         // NOT_CHANGED revision is not busy; REDOING is redrafting.
-        val notChanged = v2.copy(
+        val notChanged = base.copy(
             revision = RequestForOwner.Revision("2026-12-25T10:00:00Z", "shorter", RequestForOwner.Revision.State.NOT_CHANGED),
         )
         assertFalse(sends.draftActivity(notChanged).isBusy)
-        val redoing = v2.copy(
+        val redoing = base.copy(
             revision = RequestForOwner.Revision("2026-12-25T10:01:00Z", "shorter", RequestForOwner.Revision.State.REDOING),
         )
         assertTrue(sends.draftActivity(redoing).isRedrafting)
+
+        // Stop suppresses that exact cardVersion, never the next one.
+        sends.stopChange(redoing.requestForOwner, redoing.cardVersion)
+        assertFalse(sends.draftActivity(redoing).isBusy)
+        assertTrue(sends.draftActivity(redoing.copy(cardVersion = "v2")).isRedrafting)
     }
 
     // #5409 Paged chat attachments

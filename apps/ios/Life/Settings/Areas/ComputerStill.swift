@@ -128,12 +128,19 @@ struct ComputerStillLook: View {
             if let tap { act(tap) }
         } label: {
             VStack(spacing: Metrics.Spacing.m) {
-                LaptopPicture(screen: screen, lock: lock, shape: shape).overlay { onGlass }
-                    .anchorPreference(key: UnlockFlightAnchors.self, value: .bounds) {
-                        UnlockFlightAnchors.Value(laptop: $0)
-                    }
-                    .padding(.horizontal, isBesideKeys ? Metrics.Spacing.zero : Metrics.Settings.computerSide)
-                    .frame(maxWidth: Metrics.Settings.computer)
+                LaptopPicture(
+                    screen: screen,
+                    lock: lock,
+                    shape: shape,
+                    isShutLid: shape == .laptop && shown == .asleep,
+                    isDimmed: shape != .laptop && shown == .asleep
+                )
+                .overlay { onGlass }
+                .anchorPreference(key: UnlockFlightAnchors.self, value: .bounds) {
+                    UnlockFlightAnchors.Value(laptop: $0)
+                }
+                .padding(.horizontal, isBesideKeys ? Metrics.Spacing.zero : Metrics.Settings.computerSide)
+                .frame(maxWidth: Metrics.Settings.computer)
                 if let caption {
                     SettingsNoteLine(text: caption)
                 }
@@ -179,7 +186,8 @@ struct ComputerStillLook: View {
             "Last seen at \(lastSeen.formatted(date: .omitted, time: .shortened)). Trying again."
         case .lost: isOutOfReach ? "This phone can’t reach your computer." : "Can’t get its screen. Trying again."
         case .asleep: "Wake it at the computer."
-        case .displayOff: "Its display is off"
+        case .displayOff:
+            shape == .mini(hasScreen: false) ? "No screen connected" : "Its display is off"
         case .off: "Tap to see it, and tap and type from here"
         case .notAllowed: isWaiting ? "Waiting for your computer" : "Your computer hasn’t allowed it yet"
         case .locked, .unknown: nil

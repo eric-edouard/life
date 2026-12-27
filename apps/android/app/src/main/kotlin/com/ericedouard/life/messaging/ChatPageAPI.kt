@@ -112,12 +112,10 @@ data class ChatPageDraft(
     val notSent: String? = null,
     val options: List<RequestForOwner.Option> = emptyList(),
     val remainderOf: String? = null,
-    val typed: Boolean = false,
     val handEditedAt: String? = null,
     val bubblesByOwner: List<Int> = emptyList(),
     val laterUntil: WireInstant? = null,
     val askAgainAt: WireInstant? = null,
-    val wroteSince: RequestForOwner.WroteSince? = null,
     val edits: List<String> = emptyList(),
     val revision: RequestForOwner.Revision? = null,
     val isRevisable: Boolean = false,
@@ -129,12 +127,6 @@ data class ChatPageDraft(
 ) {
     /** Whether the owner can ask Life to redo this draft (`revise`): revisable agent draft, not while redoing. */
     val canRevise: Boolean get() = isRevisable && draft != null && revision?.state != RequestForOwner.Revision.State.REDOING
-
-    /** Whether Life is redrafting after someone wrote since (never for the owner's own typed card). */
-    val isRedrafting: Boolean get() = wroteSince != null && !typed
-
-    /** Whether the owner has edited these words himself: never auto-redrafted. */
-    val isHandEdited: Boolean get() = handEditedAt != null || bubblesByOwner.isNotEmpty()
 
     companion object {
         internal fun decode(element: JsonElement): ChatPageDraft {
@@ -158,12 +150,10 @@ data class ChatPageDraft(
                 notSent = obj["notSent"]?.let { tolerant { wireJson.decodeFromJsonElement<String>(it) } },
                 options = obj["options"]?.let { tolerant { wireJson.decodeFromJsonElement<List<RequestForOwner.Option>>(it) } }.orEmpty(),
                 remainderOf = obj["remainderOf"]?.let { tolerant { wireJson.decodeFromJsonElement<String>(it) } },
-                typed = obj["typed"]?.let { tolerant { wireJson.decodeFromJsonElement<Boolean>(it) } } ?: false,
                 handEditedAt = obj["handEditedAt"]?.let { tolerant { wireJson.decodeFromJsonElement<String>(it) } },
                 bubblesByOwner = obj["bubblesByOwner"]?.let { tolerant { wireJson.decodeFromJsonElement<List<Int>>(it) } }.orEmpty(),
                 laterUntil = obj["laterUntil"]?.let { tolerant { wireJson.decodeFromJsonElement(InstantReader, it) } },
                 askAgainAt = obj["askAgainAt"]?.let { tolerant { wireJson.decodeFromJsonElement(InstantReader, it) } },
-                wroteSince = obj["wroteSince"]?.let { tolerant { wireJson.decodeFromJsonElement<RequestForOwner.WroteSince>(it) } },
                 edits = (obj["edits"] as? JsonArray)?.let { tolerant { wireJson.decodeFromJsonElement<List<String>>(it) } }.orEmpty(),
                 revision = obj["revision"]?.let { tolerant { wireJson.decodeFromJsonElement<RequestForOwner.Revision>(it) } },
                 isRevisable = obj["isRevisable"]?.let { tolerant { wireJson.decodeFromJsonElement<Boolean>(it) } } ?: false,

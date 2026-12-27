@@ -318,9 +318,22 @@ fun RequestForOwner.quickEdits(
     if (!canRevise || isOutOfReach || state?.isRunning == true || isSentInPart(state, given) || isUnsure(state, given, unsureSends)) emptyList()
     else edits.take(3)
 
-/** The word on the button of `option`: a send whose last try surely sent nothing is tried again. */
+/** Who wrote before his Send could go, and what: he sends anyway, or Life updates the draft. */
+data class SendBlock(val by: String, val text: String, /** Life's read shows it on the card: that version's Send goes. */ val canSend: Boolean)
+
+/** The message that stopped his Send, off the card (`blockedBy`), else off Life's answer until its next read brings that card. */
+fun RequestForOwner.sendBlock(state: ActionState?, given: AnswerRequest?): SendBlock? {
+    blockedBy?.let { return SendBlock(it.by, it.text, canSend = true) }
+    val failure = (state as? ActionState.Failed)?.failure?.takeIf { it.stopped == null } ?: return null
+    if (given == null || given.cardVersion != cardVersion || !isSend(given)) return null
+    return failure.wrote?.let { SendBlock(it.by ?: draft?.to ?: "Someone", it.text.orEmpty(), canSend = false) }
+}
+
+/** The word on the button of `option`: a send that someone's message stopped goes anyway, one whose last try surely sent
+ * nothing is tried again. */
 fun RequestForOwner.buttonLabel(option: Option, state: ActionState?, given: AnswerRequest?): String = when {
     !option.outgoing -> option.label
+    sendBlock(state, given) != null -> "Send anyway"
     state is ActionState.Failed && given != null && given.cardVersion == cardVersion && isSend(given) && DraftDelivery.of(state) == DraftDelivery.NotSent -> "Try again"
     draft?.replacesMessage != null -> "Approve edit"
     else -> option.label

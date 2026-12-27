@@ -12,7 +12,7 @@ import { isOnlyWhatHeAsks } from "../../core/settings";
 import type { AdminUse } from "../asks/admin-command";
 import { readAdminUses } from "../asks/admin-command";
 import type { Cursor, StoredDraft } from "../asks/draft";
-import { isNewMessageDraft, latestCursorOf } from "../asks/draft";
+import { latestCursorOf } from "../asks/draft";
 import { adminNeedOf, signInNeedOf } from "../asks/needs";
 import type { ReviewFileInput, StoredReviewFile } from "../asks/review-files";
 import {
@@ -299,7 +299,7 @@ interface Held {
   ) => Promise<StoredReviewFile[]>;
   /** The cards as its asker first read them, before any await (`cardsSeenNow`): a card it withdraws or replaces that changed since is refused in its write's turn. Taken at the submit's start when not given. */
   seen: CardsSeen;
-  /** His typed card's `seenUpTo` (`Cursor`), its chat's newest message his phone showed: a new message needs it. */
+  /** His typed card's `seenUpTo` (`Cursor`), its chat's newest message his phone showed. */
   seenUpTo: Cursor;
   /** His typed card (`typedRequestOf`), from his phone's token alone (the connector checks the caller): `origin: "typed"` on its asked line, delivered silently in the same append. */
   typed: true;
@@ -337,21 +337,6 @@ async function resolveAskDraft(
   return draft;
 }
 
-/** Why a card's draft is refused for its parts (`draftPartsRefusalOf`), or, his typed new message, for lacking `seenUpTo`: "someone wrote since" counts from it. */
-const askedDraftRefusalOf = (
-  draft: z.infer<typeof Ask>["draft"],
-  typed: true | undefined,
-  seenUpTo: Cursor | undefined
-) => {
-  const parts = draftPartsRefusalOf(draft, typed);
-  if (parts !== undefined && parts !== "") {
-    return parts;
-  }
-  return typed && draft && isNewMessageDraft(draft) && !seenUpTo
-    ? "Not asked: no `seenUpTo`: a new message names the newest one his phone showed."
-    : undefined;
-};
-
 /**
  * A card's ask, checked whole: every problem found goes back in one refusal (its shape's, the rules beyond it, a blank
  * `context`, `alsoRefuses`'), so the asker fixes them all in one more call, never one per call.
@@ -373,14 +358,13 @@ function parseAsk(
   now: Date,
   {
     typed,
-    seenUpTo,
     alsoRefuses,
     verifiesOwner,
-  }: Pick<Partial<Held>, "typed" | "seenUpTo" | "alsoRefuses" | "verifiesOwner">
+  }: Pick<Partial<Held>, "typed" | "alsoRefuses" | "verifiesOwner">
 ): z.infer<typeof Ask> {
   const parsed = Ask.safeParse(request);
   if (parsed.success) {
-    const refusal = askedDraftRefusalOf(parsed.data.draft, typed, seenUpTo);
+    const refusal = draftPartsRefusalOf(parsed.data.draft, typed);
     if (refusal !== undefined && refusal !== "") {
       throw new Error(refusal);
     }
@@ -526,7 +510,6 @@ async function submitRequestForOwner(
 ) {
   const ask = parseAsk(request, now, {
     alsoRefuses,
-    seenUpTo,
     typed,
     verifiesOwner,
   });

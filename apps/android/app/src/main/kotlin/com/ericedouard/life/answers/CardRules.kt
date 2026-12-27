@@ -101,7 +101,7 @@ fun RequestForOwner.canSend(
     failedReviewFileIDs: Set<String> = emptySet(),
     loadedReviewFileIDs: Set<String>? = null,
 ): Boolean =
-    !isRecipientGuessed && !isRedoing && wroteSince == null &&
+    !isRecipientGuessed && !isRedoing &&
         options.none { it.outgoing && isProofBlocked(it, failedReviewFileIDs, loadedReviewFileIDs) } &&
         draft?.isShownWhole(drawn) != false
 
@@ -114,7 +114,6 @@ fun RequestForOwner.whyNotSend(
     if (canSend(drawn, failedReviewFileIDs, loadedReviewFileIDs)) return null
     if (draft?.sendBlocked != null) return null
     if (isRedoing) return "Life is changing it. Send waits for the new words."
-    if (wroteSince != null) return "They wrote since. Life is redrafting it, and Send waits."
     if (isRecipientGuessed) return "Life isn’t sure who this goes to. Say who on your computer, then send."
     options.firstOrNull { it.outgoing && requiresProofReview(it) }?.let { sendOption ->
         unavailableProofReason(sendOption.id, failedReviewFileIDs)?.let { return it }

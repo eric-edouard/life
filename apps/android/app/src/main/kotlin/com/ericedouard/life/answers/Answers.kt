@@ -281,9 +281,6 @@ class Answers(
         val target = pairing()
         val submit = submitTyped
         if (submit == null || target == null || outOfReach.value || !isReachable()) return ChatAnswerEnd.OutOfReach
-        if (card.requiresSeenUpTo && card.seenUpTo == null) {
-            return ChatAnswerEnd.NotAsked("Message has no seenUpTo cursor.")
-        }
         val extra = card.sameSecond ?: sameSecond().takeIf { it.isNotEmpty() }
         val prepared = if (card.seenUpTo != null && extra != null) card.copy(sameSecond = extra) else card
         val submission = try {
@@ -304,7 +301,7 @@ class Answers(
 
     /**
      * Door entry 2 for typed chat sends: answers an already-asked typed card by `(ref, cardVersion)` under the
-     * captured pairing and caller's reach check ("wrote since" retry and stopped-run remainder). Never queues.
+     * captured pairing and caller's reach check (a retry, or a stopped run's remainder). Never queues.
      */
     suspend fun answerTypedCard(
         ref: String,

@@ -3,6 +3,7 @@ package com.ericedouard.life.answers
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Transient
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
@@ -41,6 +42,9 @@ enum class RatingMark(override val wire: String) : WireWord {
     val approvedEdit: String? = null,
     /** Voice keys from `clips[].voiceKey` (`<jobId> <speakerLabel>`) taken out as a different voice on a mixed voice card. */
     val excludeVoices: List<String>? = null,
+    /** His Send on a chat page's own draft: the chat is on screen, so Life doesn't check who wrote since.
+     * No argument: it travels beside the tap's key (`life/fromChat`), and an answer kept for later loses it. */
+    @Transient val isFromChat: Boolean = false,
 ) {
     /** His hand edit: every bubble he changed, by its index (a one-text draft's is 0). */
     @Serializable data class Edit(val bubbles: List<Bubble>) {

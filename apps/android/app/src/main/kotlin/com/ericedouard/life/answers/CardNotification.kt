@@ -177,10 +177,11 @@ object CardNotification {
             (!option.looks || card.doneSeenBy == DoneSeenBy.ACCESS) &&
             !card.isHandOver(option) && !card.createsOrganizationBySheet(option)
 
-    /** Sends the draft `body` shows, on the tap alone: one that needs a check of him, or shows less than it sends, waits for the card. */
+    /** Sends the draft `body` shows, on the tap alone: one that needs a check of him, or shows less than it sends, waits for the card,
+     * as does one that someone's message stopped (`blockedBy`, shown in the app alone). */
     private fun sendOption(card: RequestForOwner): Option? = card.options.firstOrNull {
         it.outgoing && it.takes == null && !card.isForTheCard && !card.isBrokenSetup && !it.showsComputer &&
-            !card.multiSelect && card.draft != null && card.draft.replacesMessage == null &&
+            !card.multiSelect && card.blockedBy == null && card.draft != null && card.draft.replacesMessage == null &&
             !card.requiresProofReview(it) && card.canSend(DRAWN)
     }
 

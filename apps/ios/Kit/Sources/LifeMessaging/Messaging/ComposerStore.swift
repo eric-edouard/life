@@ -84,8 +84,8 @@ public final class ComposerStore<Attachment: Equatable> {
         /// Each carries its own upload's state (going, sent, failed).
         public var attachments: [Attachment] = []
         public var target: Target?
-        /// The newest message on the page when the words entered the field (his first keystroke), so a send after the
-        /// thread moved is stopped (D16). Nil: the newest at Send.
+        /// The newest message on the page when the words entered the field (his first keystroke): which
+        /// network the words go on. Nil: the newest at Send.
         public var seenUpTo: MessageRef?
         /// While he edits one of his messages, what he had here before (at most one): back once the edit goes or he
         /// leaves it (§10.5 "his words stay in the field").
@@ -161,8 +161,7 @@ public final class ComposerStore<Attachment: Equatable> {
 
         /// Sends given back, in order, before what he has here: their bubbles as he composed them (translations kept),
         /// their files (`file` makes each a tray attachment again) and, when he replies to nothing, the first one's
-        /// reply; never their `seenUpTo` (Send asks them anew, seen up to the newest then, unless the card a "wrote
-        /// since" stopped goes again unchanged).
+        /// reply; never their `seenUpTo` (Send asks them anew, seen up to the newest then).
         public mutating func giveBack(_ sends: [ReturnedSend], file: (ThreadFile) -> Attachment) {
             bubbles = sends.flatMap(\.bubbles) + bubbles.filter { !$0.words.isEmpty }
             attachments = sends.flatMap(\.files).map(file) + attachments

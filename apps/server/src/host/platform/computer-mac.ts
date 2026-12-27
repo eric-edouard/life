@@ -58,6 +58,8 @@ export const readComputerOnMac = async () => {
   return macComputerOf(facts, isCapableHere(), freeSpaceOf(bavail * bsize));
 };
 
+let lastKnownHostComputer: ReturnType<typeof hostComputerOf> | undefined;
+
 export const readHostComputerOnMac = async () => {
   const out = await exec([
     "/usr/sbin/system_profiler",
@@ -67,14 +69,16 @@ export const readHostComputerOnMac = async () => {
   ]);
   try {
     const parsed = HardwareSchema.safeParse(JSON.parse(out.stdout));
-    if (parsed.success) {
-      return hostComputerOf(
-        parsed.data.SPHardwareDataType?.[0] ?? {},
+    if (parsed.success && parsed.data.SPHardwareDataType?.[0]) {
+      const detected = hostComputerOf(
+        parsed.data.SPHardwareDataType[0],
         parsed.data.SPDisplaysDataType
       );
+      lastKnownHostComputer = detected;
+      return detected;
     }
   } catch {
-    // Fall back to laptop when system_profiler cannot be read.
+    // Keep last-known hardware identity on transient probe failure.
   }
-  return { shape: "laptop" as const };
+  return lastKnownHostComputer ?? { shape: "laptop" as const };
 };

@@ -2,7 +2,7 @@ import Foundation
 import Wire
 
 /// His own message from a chat page's composer (`submit_request_for_owner`'s `typed` part, §4.6): the draft and the
-/// newest message the page showed when the words entered the field (`seenUpTo`).
+/// newest message the page showed when the words entered the field (`seenUpTo`), nil when it showed none.
 /// Life fills the card (title, options, a 1 h deadline) and asks it silently; his Send answers it.
 public struct OwnerComposedMessage: Encodable, Sendable, Equatable {
     public struct Draft: Encodable, Sendable, Equatable {
@@ -110,6 +110,20 @@ public struct OwnerComposedMessage: Encodable, Sendable, Equatable {
 
     /// The words it sends, one per bubble; files alone, one empty bubble (the one his page draws them going with).
     public var words: [String] { draft.bubbles ?? draft.text.map { [$0] } ?? (draft.files == nil ? [] : [""]) }
+
+    /// What is left of it once its first `sent` bubbles went: their words alone (the reply and the files went with the
+    /// first).
+    public func remainder(after sent: Int) -> Self {
+        guard sent > 0 else { return self }
+        let (words, translations) = (Array(words.dropFirst(sent)), draft.translations.map { Array($0.dropFirst(sent)) })
+        let isMany = words.count > 1
+        return Self(
+            act: Draft(
+                channel: draft.channel, to: draft.to, text: isMany ? nil : words.first,
+                translation: isMany ? nil : translations?.first, bubbles: isMany ? words : nil,
+                translations: isMany ? translations : nil, onMessage: nil, files: nil),
+            seenUpTo: seenUpTo, composed: Array(composed.dropFirst(sent)))
+    }
 
     /// A card's most bubbles.
     public static let mostBubbles = 6

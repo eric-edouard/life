@@ -156,8 +156,9 @@ function windowsPowerStatusKernel(): PowerStatusKernel {
 }
 
 let cachedPowerStatusKernel: PowerStatusKernel | null | undefined;
+let lastKnownWindowsHostComputer: HostComputer | undefined;
 
-/** Detects Windows desktop vs laptop from battery presence via `GetSystemPowerStatus`; falls back to `laptop` when unknown or off Windows. */
+/** Detects Windows desktop vs laptop from battery presence via `GetSystemPowerStatus`; keeps last-known on error. */
 export function readHostComputerOnWindows(
   loadKernel?: () => PowerStatusKernel
 ): Promise<HostComputer> {
@@ -171,10 +172,17 @@ export function readHostComputerOnWindows(
       }
       kernel = cachedPowerStatusKernel;
     }
-    return Promise.resolve(windowsHostComputerOf(kernel?.getBatteryFlag()));
+    const detected = windowsHostComputerOf(kernel?.getBatteryFlag());
+    if (loadKernel === undefined) {
+      lastKnownWindowsHostComputer = detected;
+    }
+    return Promise.resolve(detected);
   } catch {
     if (loadKernel === undefined) {
       cachedPowerStatusKernel = null;
+      return Promise.resolve(
+        lastKnownWindowsHostComputer ?? { shape: "laptop" }
+      );
     }
     return Promise.resolve({ shape: "laptop" });
   }

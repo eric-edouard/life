@@ -1,4 +1,7 @@
 import { LOCAL_SPEECH_LANGUAGES } from "../../core/local-speech-languages";
+import type { ComputerShape, HostComputer } from "../../wire/host-computer";
+
+export type { ComputerShape, HostComputer } from "../../wire/host-computer";
 
 const GB = 1e9;
 const GB_PER_TB = 1000;
@@ -58,16 +61,11 @@ export const speechModeOf = (of: {
   return isCloud && of.recognizes && of.speakers ? "recognition" : undefined;
 };
 
-export type ComputerShape = "laptop" | "mini";
-
-export interface HostComputer {
-  hasScreen?: boolean;
-  shape: ComputerShape;
-}
-
-/** Whether a Mac's `machine_name` names a Mac mini (pure). */
+/** Whether a Mac's `machine_name` names a desktop Mac (Mac mini, iMac, Mac Studio, Mac Pro) vs a laptop (pure). */
 export const computerShapeOf = (machineName?: string): ComputerShape =>
-  /\bmac\s*mini\b/i.test(machineName ?? "") ? "mini" : "laptop";
+  /\b(mac\s*mini|imac|mac\s*studio|mac\s*pro)\b/i.test(machineName ?? "")
+    ? "mini"
+    : "laptop";
 
 /** What the phone draws for this computer: Mac mini (with or without a screen) or a laptop (pure). */
 export const hostComputerOf = (

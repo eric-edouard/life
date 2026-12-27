@@ -155,7 +155,7 @@ data class DismissedThreadAppearances(
             feed("context", card.context?.trim())
             feed("deadline", card.deadline?.toEpochMilli()?.toString())
             feed("onSilence", card.onSilence)
-            feed("wroteSince", card.wroteSince?.at)
+            feed("blockedBy", card.blockedBy?.at)
             feed("handEditedAt", card.handEditedAt)
 
             feedSaid("said", card.said)

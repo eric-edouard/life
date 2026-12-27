@@ -8,8 +8,8 @@ import { appendJsonl } from "../../core/jsonl";
 import { oneAtATimePer } from "../../core/lock";
 import { cardMoved } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
-import type { Cursor, StoredDraft } from "../asks/draft";
-import { bubblesOf } from "../asks/draft";
+import type { Cursor, SentFrom, StoredDraft } from "../asks/draft";
+import { bubblesOf, isChatCheckedOf } from "../asks/draft";
 import { readBrokenReviewFile } from "../asks/review-files";
 import { chatKeyOf, handedIds, ownIdsOf } from "./draft-contest";
 import type { sendDraft } from "./draft-send";
@@ -73,6 +73,8 @@ interface SendOptions {
   onStep?: OnStep;
   /** Every card, his typed ones too, read when its turn comes: whose sends are his own (`ownIdsOf`). */
   readCards?: () => readonly SubmittedRequestForOwner[];
+  /** Where his paired phone sent it from; none for any other client (`isChatCheckedOf`). */
+  sentFrom?: SentFrom;
 }
 
 /** Appends card `d`'s send outcome line and, in the same append, its remainder card when its bubbles stopped after some went and the rest surely did not (`remainderLinesOf`). */
@@ -95,22 +97,8 @@ function appendOutcome(
   return sent;
 }
 
-/**
- * The remainder card of `d`, whose bubbles stopped (`line.stopped`) when the next surely did not go (its sent ids kept
- * on `line`): a copy of `d` holding only the unsent bubbles (`text` when one is left; files, reply and mentions went
- * with bubble 0), its asker, options and `origin`, `remainderOf` `d`, asked at the stop and counted from its stopping
- * second (`sinceOf` with `line`), its deadline an hour past the stop at least (a typed card's exactly), delivered
- * silent (his own answer stopped it). None otherwise.
- */
-function remainderLinesOf(
-  d: Omit<SubmittedRequestForOwner, "state">,
-  line: Send
-) {
-  const { draft } = d;
-  if (!(line.kind === "send-failed" && line.stopped && line.eventId && draft)) {
-    return [];
-  }
-  const { sent } = line.stopped;
+/** `draft` with its bubbles past the first `sent` alone: files, reply and mentions went with bubble 0. */
+function unsentOf(draft: StoredDraft, sent: number): StoredDraft {
   const rest = bubblesOf(draft).slice(sent);
   const translations = draft.translations?.slice(sent);
   const {
@@ -124,6 +112,38 @@ function remainderLinesOf(
     translations: _trs,
     ...kept
   } = draft;
+  return rest.length > 1
+    ? { ...kept, bubbles: rest, ...(translations ? { translations } : {}) }
+    : {
+        ...kept,
+        text: rest[0],
+        ...(translations ? { translation: translations[0] } : {}),
+      };
+}
+
+/**
+ * The remainder card of `d`, whose bubbles stopped (`line.stopped`) when the next surely did not go (its sent ids kept
+ * on `line`): a copy of `d` holding only the unsent bubbles (`text` when one is left; files, reply and mentions went
+ * with bubble 0), its asker, options and `origin`, `remainderOf` `d`, asked at the stop and counted from its stopping
+ * second (`sinceOf` with `line`), its deadline an hour past the stop at least (a typed card's exactly), delivered
+ * silent (his own answer stopped it). Bubbles he wrote stay his: its draft is Life's words, then his edit of it, at the
+ * time he made it. None otherwise.
+ */
+function remainderLinesOf(
+  d: Omit<SubmittedRequestForOwner, "state">,
+  line: Send
+) {
+  const { agentDraft, bubblesByOwner, draft, handEditedAt } = d;
+  if (!(line.kind === "send-failed" && line.stopped && line.eventId && draft)) {
+    return [];
+  }
+  const { sent } = line.stopped;
+  const rest = unsentOf(draft, sent);
+  const his = (bubblesByOwner ?? []).flatMap((i) =>
+    i < sent ? [] : [i - sent]
+  );
+  const isHis =
+    his.length > 0 && agentDraft !== undefined && handEditedAt !== undefined;
   const id = newId("dec");
   const earliest = Date.parse(line.at) + TYPED_DEADLINE_MS;
   const deadline = isOwnerComposedMessage(d)
@@ -134,25 +154,26 @@ function remainderLinesOf(
       ...askedCopyOf(d),
       at: line.at,
       deadline: new Date(deadline).toISOString(),
-      draft:
-        rest.length > 1
-          ? {
-              ...kept,
-              bubbles: rest,
-              ...(translations ? { translations } : {}),
-            }
-          : {
-              ...kept,
-              text: rest[0],
-              ...(translations ? { translation: translations[0] } : {}),
-            },
+      draft: isHis ? unsentOf(agentDraft, sent) : rest,
       id,
       kind: "asked",
       remainderOf: d.id,
       schemaVersion: OWNER_REQUESTS_VERSION,
       since: sinceOf({ ...d, notSent: line }),
     }),
-    {
+    ...(isHis
+      ? [
+          SubmittedRequestEvent.parse({
+            at: handEditedAt,
+            bubblesByOwner: his,
+            draft: rest,
+            id,
+            kind: "draft-edited",
+            schemaVersion: OWNER_REQUESTS_VERSION,
+          }),
+        ]
+      : []),
+    SubmittedRequestEvent.parse({
       at: line.at,
       id,
       kind: "delivered",
@@ -160,7 +181,7 @@ function remainderLinesOf(
       schemaVersion: OWNER_REQUESTS_VERSION,
       silent: true,
       verdict: "deliver",
-    } as const,
+    }),
   ];
 }
 
@@ -205,7 +226,14 @@ const notSentIfStanding = (d: AnsweredSend, why: string) =>
 async function sendInTurn(
   d: AnsweredSend,
   key: string,
-  { deliver, freshen, heldNow, onStep, readCards = () => [] }: SendOptions,
+  {
+    deliver,
+    freshen,
+    heldNow,
+    onStep,
+    readCards = () => [],
+    sentFrom,
+  }: SendOptions,
   onAllHanded: () => void
 ) {
   // Read before `send-started`: a throw here (a busy chat database, an unreadable secret) hands nothing off, so `not sent:`.
@@ -274,6 +302,10 @@ async function sendInTurn(
     const rev = answerRevisionOf(d);
     const outcome = await deliver(draft, rev > 0 ? `${d.id}.v${rev}` : d.id, {
       freshen,
+      isChatChecked: isChatCheckedOf(
+        { ...stored, draft },
+        { isTyped: isOwnerComposedMessage(d), sentFrom }
+      ),
       ...(isOwnerComposedMessage(d) ? { isTyped: true } : {}),
       onAllHanded: (ids) => {
         handedIds.set(d.id, ids);

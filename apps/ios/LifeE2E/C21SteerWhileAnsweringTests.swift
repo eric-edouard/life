@@ -55,7 +55,7 @@ import XCTest
     /// Regression: iOS offers a bottom bar about half the room over the keyboard. Words longer than that covered the
     /// photo and pushed the keys out of the field; they scroll in the room left between the two.
     func testLongWordsUnderAPhotoStayBetweenItAndTheKeys() {
-        launch("Steer")
+        launch("Steer", extraArguments: ["-e2eKeepAnimations", "YES"])
         attachAPhoto()
         tapAtRest(field)
         keyboardComesUp("the software keyboard")

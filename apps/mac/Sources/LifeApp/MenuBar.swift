@@ -327,6 +327,13 @@ struct MenuBar: View {
             }
             setupButton("AI accounts…", step: .agents)
             setupButton("Set up Life…", step: Setup.startPage(supervisor.info))
+            if supervisor.info?.started == true {
+                Button("Add a computer…") {
+                    OverviewWindow.show(supervisor: supervisor, openPanel: "satellite")
+                }
+                .buttonStyle(.plain)
+                .menuRow()
+            }
             if supervisor.info?.started == true || supervisor.info?.moveParked == true {
                 setupButton(
                     supervisor.info?.moveParked == true ? "Life is ready to move…" : "Move to another computer…",

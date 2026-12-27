@@ -247,8 +247,11 @@ extension CatalogView {
                     text: "On my way", outcome: .notSent(line: "Not sent: WhatsApp is signed out"),
                     look: whatsapp)
                 NotSentBubble(
-                    text: "Running late", outcome: .notSent(line: "Not sent: Lena wrote since you started typing"),
+                    text: "Running late", outcome: .notSent(line: "Not sent: WhatsApp did not answer"),
                     look: whatsapp, isRetrying: true)
+                NotSentBubble(
+                    text: "See this one", outcome: .notSent(line: "Not sent: that message was deleted"),
+                    look: whatsapp, isFinal: true)
                 NotSentBubble(text: "Save me a seat", outcome: .restOfRun, look: whatsapp)
                 NotSentBubble(
                     text: "Booked for Sunday", outcome: .mayHaveGone(app: "Telegram", open: Self.telegram.url),
@@ -266,7 +269,7 @@ extension CatalogView {
                 ForwardPreview(
                     chatName: "Lena Moreau", network: "whatsapp", lastLine: "Lena: running late",
                     words: "The climbing gym opens at 9 on Sunday", look: whatsapp,
-                    refusal: "Lena wrote since you opened this. Check and send again"
+                    refusal: "That message changed since you previewed it"
                 ) {}
             },
             Sample("FieldBar", route: ("messaging", 23)) {

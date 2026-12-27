@@ -4,6 +4,7 @@ import { readMonthlyUsd } from "../../core/settings";
 import { isMatterCardRef } from "../../records/correction";
 import { PersonRef } from "../../records/fields";
 import type { ComputerHandoffSummary } from "../asks/computer-handoff";
+import type { SentFrom } from "../asks/draft";
 import { recordCorrection } from "../corrections/record-corrections";
 import { nextLookOfMatter } from "../matters/matter-attention";
 import { recordMatterControl, reopenMatter } from "../matters/matter-controls";
@@ -615,6 +616,8 @@ type AgentQuestionOptions = {
   look?: LookForDone;
   onStep?: OnStep;
   run?: RunAdminOnAnswer;
+  /** Only from his paired phone app: a draft answered on its chat's page, or elsewhere in the app. */
+  sentFrom?: SentFrom;
 };
 
 async function answerAgentQuestion(
@@ -634,6 +637,7 @@ async function answerAgentQuestion(
     look,
     onStep,
     run,
+    sentFrom,
   }: AgentQuestionOptions
 ) {
   const { ref } = check;
@@ -652,6 +656,7 @@ async function answerAgentQuestion(
       ...(isSignedIn === true ? { isSignedIn } : {}),
       look,
       onStep,
+      sentFrom,
       ...(isActing
         ? {
             version: {
@@ -691,6 +696,7 @@ export async function answerRequestForOwner(
     look,
     onStep,
     run,
+    sentFrom,
     showMessagesAutomationOnComputer,
     startAgent,
   }: Omit<WriterExtras, "voice"> & AgentQuestionOptions = {}
@@ -737,6 +743,7 @@ export async function answerRequestForOwner(
       look,
       onStep,
       run,
+      sentFrom,
     });
   }
   const writers: Partial<Record<string, Writer>> = WRITERS[check.group];

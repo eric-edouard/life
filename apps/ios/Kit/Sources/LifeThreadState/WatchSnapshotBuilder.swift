@@ -15,7 +15,7 @@ public enum WatchSnapshotBuilder {
 
     /// True only when the Watch shows 100% of a plain chat draft untruncated and Life allows one-tap send.
     public static func canSendOnWatch(_ card: RequestForOwner) -> Bool {
-        guard !isSensitiveCard(card), !card.isRedoing, card.wroteSince == nil,
+        guard !isSensitiveCard(card), !card.isRedoing,
             let draft = card.draft, draft.sendBlocked == nil,
             (draft.mentions ?? []).isEmpty,
             (card.reviewFiles ?? []).isEmpty,
@@ -47,7 +47,7 @@ public enum WatchSnapshotBuilder {
     /// Converts one `RequestForOwner` into a sanitized `WatchCard`.
     public static func watchCard(for card: RequestForOwner) -> WatchCard {
         let sensitive = isSensitiveCard(card)
-        let draft = (sensitive || card.isRedoing || card.wroteSince != nil) ? nil : card.draft
+        let draft = (sensitive || card.isRedoing) ? nil : card.draft
         let draftText = draft?.bubbleWords.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         let recipient = draft.map { draft in
             let name = DraftDestination.shownName(draft.to, isGuessed: card.isRecipientGuessed)

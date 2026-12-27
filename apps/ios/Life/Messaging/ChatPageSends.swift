@@ -166,8 +166,8 @@ struct ChatPageSends: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
-    /// A Send that did not go: the bubbles that went solid, the first that did not with its reason and Try again (the
-    /// rest of a run marked "Not sent"), or May have gone with no retry.
+    /// A Send that did not go: the bubbles that went solid, the first that did not with its reason, Try again and
+    /// Delete (the rest of a run marked "Not sent"), or May have gone with neither.
     @ViewBuilder private func ended(
         _ one: ChatSends.Outgoing, words: [String], look: ChatLook, failure: ActionFailure
     ) -> some View {
@@ -194,8 +194,10 @@ struct ChatPageSends: View {
                 } else {
                     NotSentBubble(
                         text: words[i], outcome: i == went ? .notSent(line: failure.reason) : .restOfRun, look: look,
-                        canRetry: failure.canTryAgain
-                            && messaging.canSend(in: target, through: one.card.draft.channel)
+                        canRetry: failure.canTryAgain && !sends.isGoing
+                            && messaging.canSend(in: target, through: one.card.draft.channel),
+                        isFinal: !failure.canTryAgain,
+                        delete: { Motion.animate { sends.delete(one.id) } }
                     ) { Task { await sends.tryAgain(one.id) } }
                 }
             }

@@ -27,6 +27,44 @@ public struct HostUpdate: Decodable, Sendable, Equatable {
         }
     }
 
+    public struct SatelliteHostComputer: Decodable, Sendable, Equatable {
+        public let shape: String
+        public let hasScreen: Bool?
+
+        public init(shape: String, hasScreen: Bool? = nil) {
+            self.shape = shape
+            self.hasScreen = hasScreen
+        }
+    }
+
+    public struct Satellite: Decodable, Sendable, Equatable {
+        public let name: String
+        public let hostComputer: SatelliteHostComputer?
+        public let shape: String?
+        public let state: String?
+        public let version: String?
+        public let updateState: String?
+        public let availableVersion: String?
+
+        public init(
+            name: String,
+            hostComputer: SatelliteHostComputer? = nil,
+            shape: String? = nil,
+            state: String? = nil,
+            version: String? = nil,
+            updateState: String? = nil,
+            availableVersion: String? = nil
+        ) {
+            self.name = name
+            self.hostComputer = hostComputer
+            self.shape = shape
+            self.state = state
+            self.version = version
+            self.updateState = updateState
+            self.availableVersion = availableVersion
+        }
+    }
+
     public let platform: Platform
     public let current: String
     public let phase: Phase
@@ -43,6 +81,7 @@ public struct HostUpdate: Decodable, Sendable, Equatable {
     public let dataState: String?
     public let capabilities: [String]?
     public let lastCheckedAt: Int64?
+    public let satellite: Satellite?
     private let offerId: String?
     private let recoveryOfferId: String?
 

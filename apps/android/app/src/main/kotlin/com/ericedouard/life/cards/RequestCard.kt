@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.answers.ActionState
@@ -61,6 +62,7 @@ import com.ericedouard.life.answers.RequestForOwner.Option
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.SendTap
 import com.ericedouard.life.answers.answer
+import com.ericedouard.life.answers.canRevise
 import com.ericedouard.life.answers.canSend
 import com.ericedouard.life.answers.cardWords
 import com.ericedouard.life.answers.change
@@ -377,7 +379,9 @@ fun RequestCard(
         val isSaidOnButton = isHeld && state?.isRunning == true &&
             ((card.multiSelect && tappedId == MULTI_SELECT_DONE_ID) || mainOptions.any { it.id == tappedId })
         val isSaidInField = isHeld && state?.isRunning == true && tappedId == null && given?.note != null && showOwnWordsField && card.takesOwnWords
-        openLine(state, given, card, unsure, clock)?.takeUnless { isSaidOnButton || isSaidInField || isSavingEdit || (changing != null && state?.isRunning == true) }?.let { Line(it) }
+        val block = card.sendBlock(state, given)?.takeIf { state?.isRunning != true && !card.isUnsure(state, given, unsure) }
+        val isSaidByBlock = block != null && (state as? ActionState.Failed)?.failure?.wrote != null
+        openLine(state, given, card, unsure, clock)?.takeUnless { isSaidByBlock || isSaidOnButton || isSaidInField || isSavingEdit || (changing != null && state?.isRunning == true) }?.let { Line(it) }
         if (state?.isRunning != true && card.isUnsure(state, given, unsure)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("Check", primary = false, onClick = check)
@@ -390,6 +394,17 @@ fun RequestCard(
             return@Column
         }
         if (card.change(null)?.state == DraftChange.State.NOT_CHANGED) Line(CardLine("Not changed"))
+        block?.let { wrote ->
+            Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Line(CardLine("${wrote.by} wrote in the meantime", isProblem = true))
+                if (wrote.text.isNotEmpty()) BasicText(wrote.text, style = small(brand.ink), maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
+            if (card.canRevise && !isOutOfReach) Pill("Update draft", primary = false) {
+                if (draftEdits?.isEditing(ask.ref) == true) draftEdits.cancel()
+                answers.answer(AnswerRequest.revising(ask.ref, UPDATE_WORDS, card.cardVersion), card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs)
+            }
+        }
+        val isSendWaiting = isHoldingSend || block?.canSend == false
         val oneTap = card.oneTapOptions(failedReviewFileIDs, activeLoadedReviewIDs)
         val signIn = card.signInHere
         val admin = card.adminHere.takeIf { adminRuns != null }
@@ -409,7 +424,7 @@ fun RequestCard(
         }
         if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first, admin?.first, showComputer)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
         val tap = { option: Option ->
-            if (!(isHoldingSend && option.outgoing) && !card.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)) {
+            if (!(isSendWaiting && option.outgoing) && !card.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)) {
                 tappedId = option.id
                 when {
                     option.takes == Option.Takes.PERSON_OR_NAME -> isPickingPerson = true
@@ -459,7 +474,7 @@ fun RequestCard(
         if (phoneSignIn != null && onSignInNetwork != null && !isOutOfReach) {
             Pill("Sign in here", primary = true, Modifier.fillMaxWidth()) { onSignInNetwork(phoneSignIn) }
         }
-        fun optionAlpha(option: Option): Float = if (isHoldingSend && option.outgoing) 0.45f else 1f
+        fun optionAlpha(option: Option): Float = if (isSendWaiting && option.outgoing) 0.45f else 1f
         signIn?.let { (option, need) ->
             SignInPart(card, option, need, flows[ask.ref], signIns, isOutOfReach, isPick = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs) == null, refresh)
         }
@@ -693,4 +708,6 @@ private fun Line(line: CardLine) {
     BasicText(line.words, style = small(if (line.isProblem) brand.flag else brand.muted))
 }
 
+/** What Life is asked when his Send was stopped by someone's message. */
+private const val UPDATE_WORDS = "Update it for their new message"
 private const val AUTO_RETURN_MILLIS = 1_200L

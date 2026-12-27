@@ -545,7 +545,9 @@ test("a mail draft has no chat: its addresses as given, and a reply quotes the m
   await expect(
     resolveDraft({ ...draft, onMessage: "mail:none@x" }, NOW, [mail])
   ).rejects.toThrow("give the id `search` cites for that mail, after `msg:");
-  expect(await sendDraft(reply, "t", { since: SINCE }, [mail])).toEqual(["g1"]);
+  expect(
+    await sendDraft(reply, "t", { isChatChecked: true, since: SINCE }, [mail])
+  ).toEqual(["g1"]);
 });
 
 test("recent-file-uuid-name: a chat attachment with an opaque UUID path or source ref stamps a readable kind label, keeping real filenames", async () => {

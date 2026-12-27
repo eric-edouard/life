@@ -138,7 +138,7 @@ class AnswersChatSendTest {
         assertEquals(1, submits)
     }
 
-    @Test fun newMessageWithoutSeenUpToDoesNotGo() = runBlocking {
+    @Test fun newMessageWithoutSeenUpToGoes() = runBlocking {
         var submits = 0
         val answers = makeAnswers(
             pairing = { "pair-1" },
@@ -146,15 +146,13 @@ class AnswersChatSendTest {
             submitTyped = { _, _ -> submits++; OwnerMessageSubmission("dec_1", "v1") },
         )
         val end = answers.askAndSendTyped(typedCard(seenUpTo = null), isReachable = { true })
-        assertTrue(end is ChatAnswerEnd.NotAsked)
-        assertEquals(0, submits)
+        assertTrue(end is ChatAnswerEnd.Answered)
 
-        // Edits and reactions require no seenUpTo.
         val edit = OwnerComposedMessage.edit(seen, ben, "Edited", null, listOf(ComposerBubble("Edited")))
         assertTrue(answers.askAndSendTyped(edit, isReachable = { true }) is ChatAnswerEnd.Answered)
         val reaction = OwnerComposedMessage.reaction("👍", ben, seen)
         assertTrue(answers.askAndSendTyped(reaction, isReachable = { true }) is ChatAnswerEnd.Answered)
-        assertEquals(2, submits)
+        assertEquals(3, submits)
     }
 
     @Test fun rePairBetweenAskAndAnswerNeverSendsToNewPairing() = runBlocking {

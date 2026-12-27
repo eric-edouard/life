@@ -515,6 +515,11 @@ struct CatalogView: View {
                 ForEach(Array(Self.barStates.enumerated()), id: \.offset) { _, state in
                     Self.answerBars(state)
                 }
+                ForEach([DraftView.Context.card, .matter], id: \.self) { context in
+                    Self.answerBar(
+                        .open(failure: nil), context: context,
+                        blockedBy: .init(by: "Lena", text: "Actually, can we say 11?", canSend: true))
+                }
             },
             Sample("EditChips", route: ("asks", 4)) {
                 section(#"A draft's quick edits: a tap ("edit:tap"), or his words ("edit:words")"#) {
@@ -724,7 +729,7 @@ struct CatalogView: View {
     ]
 
     private static let barStates: [DraftBarState] = [
-        .writing, .suggesting, .open(failure: nil), .open(failure: "Lena wrote since."), .redrafting,
+        .writing, .suggesting, .open(failure: nil), .open(failure: "WhatsApp is down"), .redrafting,
         .busy(option: "no-reply"),
         .sending, .notSent("WhatsApp is down"), .mayHaveGone, .later(until: Date(timeIntervalSinceNow: 3600 * 20)),
     ]
@@ -736,13 +741,16 @@ struct CatalogView: View {
         }
     }
 
-    private static func answerBar(_ state: DraftBarState, context: DraftView.Context) -> DraftAnswerBar {
+    private static func answerBar(
+        _ state: DraftBarState, context: DraftView.Context, blockedBy: DraftAnswerBar.BlockedBy? = nil
+    ) -> DraftAnswerBar {
         let tap: () -> Void = { sampleTap() }
         return DraftAnswerBar(
             ref: "dec_catalog", context: context,
             answers: DraftAnswers(options: draftOptions, askAgainAt: Date(timeIntervalSinceNow: 3600 * 20)),
             destination: DraftDestination(name: "Lena", network: "WhatsApp"), look: .of("whatsapp"), state: state,
-            namesRecipient: context == .matter, whyNotSend: nil, now: Date(), pick: { _ in tap() }, later: tap,
+            namesRecipient: context == .matter, whyNotSend: nil, blockedBy: blockedBy, now: Date(),
+            pick: { _ in tap() }, later: tap,
             edit: tap, change: tap, stop: tap, check: tap)
     }
 

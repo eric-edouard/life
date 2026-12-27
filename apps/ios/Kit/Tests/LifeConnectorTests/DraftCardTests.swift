@@ -17,23 +17,17 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     let card = try #require(page.drafts.first)
     #expect(card.requestForOwner == "dec_000000000001" && !card.cardVersion.isEmpty)
     #expect(card.draft?.bubbleWords == ["Perfect, see you there"])
-    #expect(card.handEditedAt == nil && card.wroteSince == nil && card.bubblesByOwner.isEmpty && !card.isRedrafting)
+    #expect(card.handEditedAt == nil && card.bubblesByOwner.isEmpty)
 }
 
-@Test func aDraftCardCarriesItsEditLaterAndRedraft() throws {
+@Test func aDraftCardCarriesItsEditAndLater() throws {
     let json = #"""
-        {"requestForOwner":"dec_9","cardVersion":"v2","typed":false,"multiSelect":false,"options":[],
+        {"requestForOwner":"dec_9","cardVersion":"v2","multiSelect":false,"options":[],
          "draft":{"to":"Ben","channel":"whatsapp","bubbles":["Hi","15h30"]},
-         "handEditedAt":"2026-12-18T10:00:00Z","bubblesByOwner":[1],"laterUntil":"2026-12-19T08:00:00Z",
-         "wroteSince":{"at":"2026-12-18T10:05:00Z"}}
+         "handEditedAt":"2026-12-18T10:00:00Z","bubblesByOwner":[1],"laterUntil":"2026-12-19T08:00:00Z"}
         """#
     let card = try JSONDecoder.wire.decode(ChatPage.DraftCard.self, from: Data(json.utf8))
-    #expect(card.handEditedAt != nil && card.bubblesByOwner == [1] && card.laterUntil != nil && card.isRedrafting)
-    // His own typed card is never redrafted by Life.
-    let typed = ChatPage.DraftCard(
-        requestForOwner: "dec_1", cardVersion: "v", draft: card.draft, options: [],
-        wroteSince: .init(at: "2026-12-18T10:05:00Z"), typed: true)
-    #expect(!typed.isRedrafting)
+    #expect(card.handEditedAt != nil && card.bubblesByOwner == [1] && card.laterUntil != nil)
     // A draft shape this build doesn't know is no draft, never a failed page.
     let odd = #"{"requestForOwner":"dec_2","cardVersion":"v","draft":{"bubbles":3}}"#
     #expect(try JSONDecoder.wire.decode(ChatPage.DraftCard.self, from: Data(odd.utf8)).draft == nil)
@@ -174,7 +168,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
 
 @Test func theAnswerBarStateMachine() throws {
     let failed = ActionFailure(reason: "Ben wrote since", retry: .allowed, mayHaveHappened: false)
-    // Open, then redrafting while they wrote again (Send waits), then under his Later.
+    // Open, then while Life changes it (Send waits), then under his Later.
     #expect(DraftBarState.of(action: .idle, tapped: nil, send: "send", isRedrafting: false) == .open(failure: nil))
     #expect(DraftBarState.of(action: .idle, tapped: nil, send: "send", isRedrafting: true) == .redrafting)
     let until = Date(timeIntervalSince1970: 1000)
@@ -195,12 +189,13 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(
         DraftBarState.of(action: .failed(unsure, steps: []), tapped: "send", send: "send", isRedrafting: false)
             == .mayHaveGone)
-    // Someone wrote while he sent and Life redrafts: "Updating reply…", never Send again on the old words.
-    var wrote = ActionFailure(reason: "Ben wrote since", retry: .allowed, mayHaveHappened: false)
+    // Someone wrote before it went: every answer is there, the card saying who (`blockedBy`); a discard Life refused
+    // still says why.
+    var wrote = failed
     wrote.wrote = try JSONDecoder.wire.decode(ActionFailure.Wrote.self, from: Data(#"{"by":"Ben"}"#.utf8))
     #expect(
-        DraftBarState.of(action: .failed(wrote, steps: []), tapped: "send", send: "send", isRedrafting: true)
-            == .redrafting)
+        DraftBarState.of(action: .failed(wrote, steps: []), tapped: "send", send: "send", isRedrafting: false)
+            == .open(failure: nil))
     // An answer that sends nothing spins its own pill.
     #expect(
         DraftBarState.of(action: .running(steps: [], limit: nil), tapped: "mine", send: "send", isRedrafting: false)
@@ -362,4 +357,10 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     let bar = DraftBarState.of(action: state, tapped: "send", send: "send", isRedrafting: false)
     #expect(bar == .partlySent(failure.reason))
     #expect(bar.controls.isEmpty)
+}
+
+/// Life's refusal of a tap on an older version names no card: it is his draft that changed.
+@Test func aStaleTapIsSaidInHisWords() {
+    let failure = ActionFailure(MCPError.refused("Not done: this card changed since you saw it; read it again."))
+    #expect(failure.reason == "This draft changed. Look at it again." && !failure.canTryAgain)
 }

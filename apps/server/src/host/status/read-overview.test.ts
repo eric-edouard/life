@@ -989,6 +989,8 @@ test("PR 2B: satelliteOverviewOf derives awake, sleeping, offline, paused, and u
     },
   });
   expect(offline?.health).toBe("away");
+  expect(offline?.isSleeping).toBe(true);
+  expect(offline?.state).toBe("offline");
   expect(offline?.line).toContain("Last seen");
 
   const paused = satelliteOverviewOf({

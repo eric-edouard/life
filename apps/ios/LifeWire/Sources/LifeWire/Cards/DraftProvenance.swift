@@ -1,7 +1,7 @@
 import Foundation
 
 /// Whose words a draft is, said once wherever it shows (plan 2026-12-18-unified-draft, decision 8): Life's, his own once
-/// he edited it by hand, or Life's being redone because someone wrote since. Never two of them stacked.
+/// he edited it by hand, or Life's being changed on his ask. Never two of them stacked.
 public enum DraftProvenance: Sendable, Equatable {
     case lifeDrafted, ownWords, redrafting
 

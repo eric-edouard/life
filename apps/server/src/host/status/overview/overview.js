@@ -57,7 +57,9 @@ const tellHost = (msg) => {
 };
 
 /** Optional first-run closing notice handed off from Mac setup (`?end=connected` or `?end=pairLater`). */
-const initialEnd = new URLSearchParams(location.search).get("end");
+const initialSearch = new URLSearchParams(location.search);
+const initialEnd = initialSearch.get("end");
+const initialPanel = initialSearch.get("panel");
 /** @type {"connected" | "pairLater" | undefined} */
 let endNoticeKind =
   initialEnd === "connected" || initialEnd === "pairLater"
@@ -401,7 +403,25 @@ function drawPanel() {
               );
             },
           })
-        : detailOf({ ...given, close, node, openScreen, work })
+        : detailOf({
+            ...given,
+            close,
+            node,
+            ...(node.id === "computer" &&
+              overview &&
+              (overview.satellite ?? null) === null && {
+                onAddComputer: () => {
+                  selected = SATELLITE_ID;
+                  panelSeen = "";
+                  draw();
+                },
+              }),
+            openScreen,
+            primaryHostComputer: overview?.computer.hostComputer,
+            satelliteHostComputer: overview?.satellite?.hostComputer,
+            satelliteState: overview?.satellite?.state,
+            work,
+          })
     ).filter((x) => x !== false && x !== null)
   );
   panel.scrollTop = scroll;
@@ -964,6 +984,17 @@ window.addEventListener("life:seen", (event) => {
 window.addEventListener("life:refresh", () => {
   void read();
 });
+window.addEventListener("life:open-panel", (event) => {
+  const id = /** @type {CustomEvent<string>} */ (event).detail;
+  if (id === "satellite") {
+    selected = SATELLITE_ID;
+    panelSeen = "";
+    draw();
+  }
+});
+if (initialPanel === "satellite") {
+  selected = SATELLITE_ID;
+}
 window.addEventListener("life:sign-in-stage", (event) => {
   const detail =
     /** @type {CustomEvent<{ label?: string, network?: string } | null>} */ (

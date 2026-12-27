@@ -172,7 +172,7 @@ private func decodeCard(
         #expect(!builtGuessed.canSend)
         #expect(builtGuessed.recipient == "~ Jonas on WhatsApp")
 
-        // Mail, mentions, and sendBlocked drafts cannot be sent from Watch.
+        // Mail, mentions, sendBlocked drafts and ones someone's message stopped cannot be sent from Watch.
         let mail = try decodeCard(
             pushId: "0013", title: "Send email",
             optionsJSON: Self.sendOptions,
@@ -188,7 +188,13 @@ private func decodeCard(
             optionsJSON: Self.sendOptions,
             extra: #","draft":{"to":"Nora","channel":"whatsapp","text":"Hi","sendBlocked":"Copy only"}"#
         )
-        for raw in [mail, withMention, blocked] {
+        let wroteSince = try decodeCard(
+            pushId: "0016", title: "Reply to Nora",
+            optionsJSON: Self.sendOptions,
+            extra: #","draft":{"to":"Nora","channel":"whatsapp","text":"Hi"}"#
+                + #","blockedBy":{"at":"2026-12-27T10:05:00Z","by":"Nora","text":"Actually 8pm"}"#
+        )
+        for raw in [mail, withMention, blocked, wroteSince] {
             #expect(!WatchSnapshotBuilder.canSendOnWatch(raw))
             #expect(!WatchSnapshotBuilder.watchCard(for: raw).canSend)
         }

@@ -143,7 +143,7 @@ import SwiftUI
         sends.asked(life.thread.ask(DraftReplyAsk.words, screen: DraftReplyAsk.screen(for: chat)))
     }
 
-    /// Lets go of the ask: its draft landed, they wrote since, or he read why it failed.
+    /// Lets go of the ask: its draft landed, a newer message came, or he read why it failed.
     func forget() { sends.endAsk() }
 
     /// His Stop: the bubble goes at once and Life stops. A draft that lands all the same is not shown as new.
