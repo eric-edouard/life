@@ -32,8 +32,13 @@ import SwiftUI
     var server: Pairing? { link.server }
     var life: LifePairing? { link.life }
 
+    static var pairingRefusal: String? {
+        guard !PhoneServices.pairingDestination.acceptsPhoneLinks else { return nil }
+        return "Open this pairing link on your iPhone. Mac pairing isn’t available yet."
+    }
+
     init?(link: URL) {
-        guard let link = PairLink(link: link) else { return nil }
+        guard let link = PairLink(link: link, destination: PhoneServices.pairingDestination) else { return nil }
         self.link = link
     }
 
@@ -387,7 +392,7 @@ struct PairingPage: View {
             refusal = nil
             openURL(url)
         } else {
-            refusal = "That isn’t a pairing link."
+            refusal = PairOffer.pairingRefusal ?? "That isn’t a pairing link."
         }
     }
 

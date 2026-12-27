@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { z } from "zod";
 
+import projectImport from "../../apps/ios/project.yml";
 import { swiftCodeOf } from "./gate-source.test";
 
 const root = "apps/ios/";
@@ -121,4 +123,103 @@ test("the desktop never owns the pendant, even if a caller requests live capture
   expect(read("Root/LifeApp")).toContain(
     "if PhoneServices.permissions.contains(.bluetooth) { capture.start("
   );
+});
+
+const filters = z.array(z.string()).optional();
+const dependencies = z.array(
+  z.object({
+    package: z.string().optional(),
+    target: z.string().optional(),
+    destinationFilters: filters,
+  })
+);
+const project = z.object({
+  targetTemplates: z.object({
+    LifeApp: z.object({
+      sources: z.array(
+        z.union([
+          z.string().transform((path) => ({ path })),
+          z.object({
+            path: z.string(),
+            includes: z.array(z.string()).optional(),
+            excludes: z.array(z.string()).optional(),
+            destinationFilters: filters,
+          }),
+        ])
+      ),
+      dependencies,
+    }),
+  }),
+  targets: z.object({ Life: z.object({ dependencies }) }),
+});
+
+function checkDestinations(config: z.infer<typeof project>) {
+  const app = config.targetTemplates.LifeApp;
+  const phone = "**/Phone/**";
+  const mac = "**/Mac/**";
+  // Nested firmware belongs to the Phone glob. No extra unfiltered Life source can re-add it.
+  expect(app.sources.filter(({ path }) => /^Life(?:\/|$)/u.test(path))).toEqual(
+    [
+      {
+        path: "Life",
+        excludes: ["Info.plist", "Life.entitlements", "README.md", phone, mac],
+      },
+      { path: "Life", includes: [phone], destinationFilters: ["iOS"] },
+      { path: "Life", includes: [mac], destinationFilters: ["macCatalyst"] },
+    ]
+  );
+  const all = [...app.dependencies, ...config.targets.Life.dependencies];
+  for (const name of [
+    "LiveKitWakeWord",
+    "McuManager",
+    "LifeWidgets",
+    "LifeWatch",
+    "LifeNotificationService",
+    "LifeNotificationContent",
+    "LifeShare",
+  ]) {
+    expect(
+      all
+        .filter((dep) => (dep.package ?? dep.target) === name)
+        .map((dep) => dep.destinationFilters)
+    ).toEqual([["iOS"]]);
+  }
+}
+
+test("XcodeGen isolates platform sources, firmware, packages and embedded targets", () => {
+  checkDestinations(project.parse(projectImport));
+  const firmware = repoFiles(LIFE_CODE_DIR, [`${root}Life/`], [".bin"]).filter(
+    (file) => file.includes("/OmiFirmware/")
+  );
+  expect(firmware.length).toBeGreaterThan(0);
+  for (const file of firmware) expect(file).toContain("/Phone/OmiFirmware/");
+  for (const side of ["Phone", "Mac"]) {
+    const source = readFileSync(
+      `${LIFE_CODE_DIR}/${root}Life/Pendant/${side}/PhoneServices.swift`,
+      "utf8"
+    );
+    expect(swiftCodeOf(source)).toContain(
+      `pairingDestination = PairLink.Destination.${side.toLowerCase()}`
+    );
+  }
+});
+
+test("a missing or incorrect destination cannot silently expose a phone resource", () => {
+  const config = project.parse(projectImport);
+  const app = config.targetTemplates.LifeApp;
+  for (const entry of [
+    ...app.sources,
+    ...app.dependencies,
+    ...config.targets.Life.dependencies,
+  ]) {
+    if (!("destinationFilters" in entry) || !entry.destinationFilters) continue;
+    const original = entry.destinationFilters;
+    delete entry.destinationFilters;
+    expect(() => checkDestinations(config)).toThrow();
+    entry.destinationFilters = original.includes("iOS")
+      ? ["macCatalyst"]
+      : ["iOS"];
+    expect(() => checkDestinations(config)).toThrow();
+    entry.destinationFilters = original;
+  }
 });

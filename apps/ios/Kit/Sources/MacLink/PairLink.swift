@@ -12,7 +12,15 @@ public struct PairLink: Equatable, Sendable {
 
     private static let loopback: Set<String?> = ["127.0.0.1", "localhost"]
 
-    public init?(link: URL) {
+    /// These links can confer phone authority. Reject the entire link before parsing either credential.
+    public enum Destination: Sendable {
+        case phone, mac
+
+        public var acceptsPhoneLinks: Bool { self == .phone }
+    }
+
+    public init?(link: URL, destination: Destination) {
+        guard destination.acceptsPhoneLinks else { return nil }
         guard link.scheme == "life", link.host() == "pair",
             let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems
         else { return nil }

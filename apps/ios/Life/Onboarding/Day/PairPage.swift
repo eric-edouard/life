@@ -28,11 +28,9 @@ struct PairPage: View {
                 if InlineQRPreview.isAvailable {
                     scan
                 } else {
-                    DayPage(title: "Connect to Life", lead: "Paste a pairing link from your computer.") {
-                        PairLinkPaste(refusal: $scanError, isLarge: true)
-                    } foot: {
-                        if let scanError { Text(scanError) }
-                    }
+                    DayPage(title: "Mac pairing isn’t available yet", lead: "Open the pairing link on your iPhone.") {
+                        EmptyView()
+                    } foot: { EmptyView() }
                 }
             }
         }

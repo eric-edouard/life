@@ -5,6 +5,11 @@ Reference: the folders of the iPhone app, and where to start.
 The app has three tabs, Life, Messaging and Search, one field to ask with, and a pendant to look after. These folders draw it.
 Within each feature, shared files build for both destinations. XcodeGen selects nested `Phone/` folders for iOS
 and `Mac/` folders for Mac Catalyst. Keep the same interface on both sides. Only the phone runs pendant capture.
+
+- `Pendant/Phone/` and `Pendant/Mac/` select device services, alarms, wake detection and firmware.
+- `LiveActivity/Phone/` and `LiveActivity/Mac/` select the activity host and debug gallery.
+- `Onboarding/Phone/` and `Onboarding/Mac/` select the QR scanner.
+
 The logic without a screen is next door, in `../Kit` and `../LifeWire`.
 
 | Folder            | What it holds                                                               |

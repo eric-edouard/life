@@ -6,6 +6,19 @@ import Testing
 
 @testable import MacLink
 
+@Test func phonePairingLinksCannotGrantDesktopAuthority() throws {
+    let proof = String(repeating: "a", count: 43)
+    let life = "life=https://life.example&code=ABC123&phoneProof=\(proof)"
+    let voice = "url=https://voice.example&token=abcdefghijklmnop"
+    for query in [life, voice, "\(life)&\(voice)", "life=https://life.example&code=ABC123"] {
+        let url = try #require(URL(string: "life://pair?\(query)"))
+        #expect(PairLink(link: url, destination: .mac) == nil)
+        let accepted = try #require(PairLink(link: url, destination: .phone))
+        if query.contains("phoneProof") { #expect(accepted.life?.phoneProof == proof) }
+        if query.contains("token=") { #expect(accepted.server != nil) }
+    }
+}
+
 // Keychain attribute dictionaries hold Security types and are not Sendable; the mutex serializes every mutation.
 struct FakeItemsState: @unchecked Sendable {
     var added: [[String: Any]] = []
@@ -88,7 +101,7 @@ private let fixtures = URL(filePath: #filePath).deletingLastPathComponent().dele
         [Case].self, from: Data(contentsOf: fixtures.appending(path: "wire/pairing-links.json")))
     #expect(cases.filter { $0.macLink != nil }.count == 3)
     for c in cases {
-        let link = PairLink(link: try #require(URL(string: c.link), "\(c.case)"))
+        let link = PairLink(link: try #require(URL(string: c.link), "\(c.case)"), destination: .phone)
         #expect(link?.server?.server.absoluteString == c.pairing?.server, "\(c.case)")
         #expect(link?.server?.token == c.pairing?.token, "\(c.case)")
         #expect(link?.life?.origin.absoluteString == c.life?.origin, "\(c.case)")
@@ -439,7 +452,7 @@ private actor FirstDialsFail {
             string:
                 "life://pair?life=http://127.0.0.1:46200&code=ABCDEF&url=http://127.0.0.1:46201&token=0123456789abcdef&mac=\(mac)&relay=https://relay.example./"
         ))
-    let link = try #require(PairLink(link: url))
+    let link = try #require(PairLink(link: url, destination: .phone))
     let halves = PairAttemptState.halves(of: link)
     #expect(halves == [.life, .server])
 
