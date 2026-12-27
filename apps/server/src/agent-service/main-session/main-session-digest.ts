@@ -192,7 +192,6 @@ const Told = z.object({
 });
 
 type Told = z.infer<typeof Told>;
-type OpenHolds = NonNullable<Told["open"]>;
 
 /** The record of session `session`, or undefined when nothing readable says what it was told. */
 const readTold = (session: string | null) => {
@@ -247,17 +246,6 @@ const keepTold = (told: Told) => {
   }
 };
 
-/**
- * A steer told session `session` his reminders and Life's questions as `open`; undefined when it may not have reached it:
- * the next digest then gives them whole. A record already gone (a compaction) stays gone. Never throws.
- */
-export const openItemsTold = (session: string, open?: OpenHolds) => {
-  const told = readTold(session);
-  if (told) {
-    keepTold({ ...told, open });
-  }
-};
-
 /** Reads the running matters ahead of his ask, so it finds them ready. */
 export const warmRunningMatters = (agentService: AgentService): void => {
   void readRows(agentService);
@@ -275,6 +263,7 @@ export async function mainSessionDigest(
   const { db } = agentService;
   const before = toldTo(session);
   let isForgotten = false;
+  let isSteered = false;
   const forget = () => {
     isForgotten = true;
     forgetTold();
@@ -293,7 +282,11 @@ export async function mainSessionDigest(
       before?.chats !== undefined
     ),
   ]);
-  const open = openItemsDigestOf(db, before?.open);
+  // A resumed session whose lists are not known may hold older ones: an empty list is said too.
+  const open = openItemsDigestOf(
+    db,
+    before?.open ?? (session === null ? undefined : "restated")
+  );
   const page = situation && situationDigestOf(situation, before?.situation);
   const agentByMatter = rows
     ? new Map(
@@ -323,7 +316,7 @@ export async function mainSessionDigest(
         keepTold({
           chats: latest?.seen ?? before?.chats,
           lines: lines && [...lines],
-          open: open.holds,
+          open: isSteered ? undefined : open.holds,
           ref: run.ref,
           situation: page ? page.holds : before?.situation,
         });
@@ -334,6 +327,14 @@ export async function mainSessionDigest(
       }
     },
     forget,
+    /** A steer tells the running session both lists whole, taken or not: what it then holds is not known, so the next digest gives them whole. */
+    restateOpenItems: (ref: string) => {
+      isSteered = true;
+      const kept = readTold(ref);
+      if (kept) {
+        keepTold({ ...kept, open: undefined });
+      }
+    },
     text: `${page?.text ?? ""}${digest?.text ?? ""}${latestText}${open.text}${mainSkillIndex()}`,
   };
 }

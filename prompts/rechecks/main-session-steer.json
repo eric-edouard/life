@@ -1,5 +1,5 @@
 {
-  "codeSha256": "8ebe68f6722e93bd583e4175f2c54c099e6efe6dccfd9c9748febbbcdae00f56",
+  "codeSha256": "144d3645711aaaae9f317d5b50e086f24bfa4c4ca2f1be6029da9d9dcc25fc00",
   "engine": "claude",
   "file": "main-session-steer.v3.md",
   "mode": "live",
@@ -42,7 +42,7 @@
     }
   ],
   "outputs": "prompts/rechecks/main-session-steer.calls.json",
-  "outputsSha256": "c307f0ca5d23938b699e6a67be3057bf73296c0edb4c425e2610afc64e45cb7c",
+  "outputsSha256": "028e3ae1b3ba41f6ed003787c3b93fac05ff9cf166d5582a0f5cda3a3ccaf4b1",
   "promptSha256": "91618a46752dbb1b340489c5e75e8263ffccf3475bdfcd48eb2f4ebe00ab6232",
   "realCalls": 5
 }

@@ -79,11 +79,7 @@ import {
   unlinkThreadEntryTurn,
 } from "../store/thread-writes";
 import { postLiveActivities, trackLiveActivity } from "./live-activities";
-import {
-  mainSessionDigest,
-  openItemsTold,
-  warmRunningMatters,
-} from "./main-session-digest";
+import { mainSessionDigest, warmRunningMatters } from "./main-session-digest";
 import { carriedOf, freshenSession } from "./main-session-fresh";
 import { hearAnswer, recordMainTurnSpan } from "./main-session-lines";
 import type { Ask } from "./main-session-prompt";
@@ -428,7 +424,8 @@ const steerOf =
     runtime: Runtime,
     ref: string,
     state: TurnState,
-    turn: number
+    turn: number,
+    restateOpenItems: () => void
   ) =>
   async (next: Ask, nextEntry: number) => {
     linkThreadEntryTurn(db, nextEntry, turn);
@@ -443,6 +440,8 @@ const steerOf =
     state.followUps.set(nextEntry, followUp);
     const steered = steeredOf(db, next, nextEntry);
     recordTold(db, nextEntry, steered.told);
+    // Before it goes, for it may arrive whatever it answers.
+    restateOpenItems();
     // A steer that threw may have reached the model: kept as taken, never given twice. It ends with the turn.
     const isTaken = await runtime.steer(ref, steered.text).catch(() => {
       followUp.isUnsure = true;
@@ -455,7 +454,6 @@ const steerOf =
       state.followUps.delete(nextEntry);
       return;
     }
-    openItemsTold(ref, followUp.isUnsure ? undefined : steered.open);
     followUp.isUndecided = false;
     const { settled } = state;
     if (settled) {
@@ -805,7 +803,9 @@ async function runMainAsk(
         handle.phase = "running";
         handle.moved ??= Promise.withResolvers<void>();
         handle.cancelRun = cancelRun;
-        handle.steer = steerOf(db, runtime, run.ref, state, turn);
+        handle.steer = steerOf(db, runtime, run.ref, state, turn, () =>
+          digest.restateOpenItems(run.ref)
+        );
         handle.launched?.resolve();
         if (signal.aborted) {
           await cancelRun();

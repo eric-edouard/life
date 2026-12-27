@@ -27,7 +27,6 @@ import {
   digestLineOf,
   digestOf,
   mainSessionDigest,
-  openItemsTold,
 } from "./main-session-digest";
 
 // What the main session is told of his situation and the running matters, and when it counts as told. Made-up matters.
@@ -92,6 +91,7 @@ const told = async (
     latest = EMPTY_LATEST,
     page = "",
     ref = session ?? "s1",
+    steered,
   }: {
     built?: string;
     end?: RunEnd;
@@ -100,6 +100,7 @@ const told = async (
     latest?: LatestMessages;
     page?: string;
     ref?: string;
+    steered?: "after" | "before";
   } = {}
 ) => {
   const digest = await mainSessionDigest(
@@ -111,6 +112,9 @@ const told = async (
     },
     session
   );
+  if (steered === "before") {
+    digest.restateOpenItems(ref);
+  }
   void digest.follow({
     begun: hasBegun ? Promise.resolve() : Promise.reject(new Error("died")),
     ended: Promise.resolve(end),
@@ -120,6 +124,9 @@ const told = async (
     digest.forget();
   }
   await Bun.sleep(0);
+  if (steered === "after") {
+    digest.restateOpenItems(ref);
+  }
   return digest.text;
 };
 
@@ -242,19 +249,23 @@ it("tells his reminders and open questions once, then what changed and what is g
   expect(whole).not.toContain("Train or car?");
 });
 
-it("a steer's lists count as told; one that may not have arrived is told whole again, and a compaction's record stays gone", async () => {
+it("after a steer both lists come whole, an empty one said, whether the steer went before the run's record or after it; a compaction's record stays gone", async () => {
   const { db } = t.agentService;
   seeding(db).run(
     `insert into thread_entry (asked_at, words, answer) values ('2026-12-24T08:00:00.000Z', 'Plan Saturday', 'Train or car?\n\n\`\`\`life:question\n{"answers":["Train","Car"]}\n\`\`\`\n')`
   );
   expect(await told(null, [])).toContain("Train or car?");
-  openItemsTold("s1", { questions: [], reminders: [] });
+  expect(await told("s1", [])).toBe("");
+  expect(await told("s1", [], { steered: "before" })).toBe("");
   expect(await told("s1", [])).toContain("Train or car?");
   expect(await told("s1", [])).toBe("");
-  openItemsTold("s1", undefined);
-  expect(await told("s1", [])).toContain("Your questions still open");
-  await told("s1", [], { isCompacted: true });
-  openItemsTold("s1", { questions: [], reminders: [] });
+  await told("s1", [], { steered: "after" });
+  seeding(db).run("delete from thread_entry");
+  expect(await told("s1", [])).toContain(
+    "No question of yours is still open in his thread."
+  );
+  expect(await told("s1", [])).toBe("");
+  await told("s1", [], { isCompacted: true, steered: "after" });
   expect(existsSync(AGENT_SERVICE_MAIN_TOLD)).toBe(false);
 });
 
@@ -377,10 +388,10 @@ it("restores full wording after compaction, backup or a new session and contains
   expect(first.match(/<\/life-data>/g)).toHaveLength(1);
   expect(first).toContain("‹/life-data>");
   await told("s1", [], { isCompacted: true, page });
-  expect(await told("s1", [], { page })).toBe(first);
+  expect(await told("s1", [], { page })).toContain(first);
   await told("s1", [], { end: { ok: true, usedBackup: true }, page });
-  expect(await told("s1", [], { page })).toBe(first);
-  expect(await told("s2", [], { page })).toBe(first);
+  expect(await told("s1", [], { page })).toContain(first);
+  expect(await told("s2", [], { page })).toContain(first);
   expect(await told("s2", [], { page: "New." })).toContain(
     "replaces the entire"
   );
