@@ -450,7 +450,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - Search finds anything in his life but his chats (his pick C, 27 Dec 2026): people and organizations, matters, projects, settings, what he
   asked Life, what was on his screen, mail, notes, photos and what was said out loud, by his words and by meaning. A tap on the tab
   shows it with the keyboard down; a second tap, or one on the field, brings it. Results stand by kind, three rows each, with "All N"
-  beside a kind that holds more and a chip per kind. What the phone holds shows as he types, then each of his computer's
+  beside a kind that holds more and a chip per kind under the title. What the phone holds shows as he types, then each of his computer's
   answers as it lands: a later one only adds, and no row on screen moves. "Still looking" stays at the foot until every read has answered;
   "Nothing found" is said only then, and a read that failed is named with "Try again". The last two rows ask Life the same
   words, or carry them to Messaging's own search. Before he types it lists what he opened and searched last: kept on the phone
