@@ -114,7 +114,7 @@ public final class SearchStore {
     }
 
     /// Reads everyone in his life: `directoryRead` follows when `read` finds them, else the search says who it missed.
-    public func readDirectory(_ read: @escaping @MainActor () async -> Bool) {
+    @preconcurrency public func readDirectory(_ read: @escaping @MainActor () async -> Bool) {
         Task { [startOvers] in
             guard await !read() else { return }
             await looking?.value
