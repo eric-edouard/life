@@ -192,6 +192,26 @@ class CardStandingTest {
         assertEquals("✓ Done", doneTickLabel(normalDone, normalReq, normalCard))
     }
 
+    /** From his tap to its settled row the card keeps its room; whatever the card then has to say lets it go. */
+    @Test fun aCardHoldsStillOnlyWhileHisAnswerRunsOrLanded() {
+        val card = page(
+            cardJson(
+                "s1",
+                options = """[{"id":"send","label":"Send","outgoing":true}]""",
+                extra = ""","draft":{"to":"Ben","channel":"whatsapp","text":"Hi"}""",
+            ),
+        ).card("s1")!!.card!!
+        val send = AnswerRequest("s1", listOf("send"), card.cardVersion)
+        fun landed(state: AnswerResult.SendState) =
+            ActionState.Succeeded(ActionProof.Answered(AnswerResult("s1", "answer", send = AnswerResult.Send(state))))
+        assertFalse(holdsStill(null, null, card))
+        assertTrue(holdsStill(ActionState.Running(), send, card))
+        assertTrue(holdsStill(landed(AnswerResult.SendState.SENT), send, card))
+        assertFalse(holdsStill(landed(AnswerResult.SendState.MAY_HAVE_GONE), send, card))
+        assertFalse(holdsStill(ActionState.Running(), AnswerRequest.revising("s1", "Shorter", card.cardVersion), card))
+        assertFalse(holdsStill(ActionState.Running(), send, card.copy(cardVersion = "v2")))
+    }
+
     @Test fun aboutWhoShowsSkipWithQuoteAndDraftOverflowMovesNoReplyToMenu() {
         val whoCard = page(
             cardJson(

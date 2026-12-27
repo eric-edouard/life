@@ -282,7 +282,7 @@ test("requestShownOf mirrors phone hiding of put-off options, recommended orderi
   expect(withDraft).toContain("Translation (shown to him, never sent): Hello");
   // Said where they are: told they were on the card, the main session sent him to a button he could not see.
   expect(withDraft).toContain(
-    'Quick edits, not buttons on the card (iPhone: a tap on the sparkle under the draft shows them; Android: under "Ask Life to change it"): [Shorter] [Warmer]'
+    'Quick edits (iPhone: not on the card until a tap on the sparkle under the draft; Android: on the card, under "Ask Life to change it"): [Shorter] [Warmer]'
   );
 
   // File-only draft uses file name in push and prints no blank quote line.

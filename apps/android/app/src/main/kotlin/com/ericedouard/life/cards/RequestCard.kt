@@ -99,6 +99,7 @@ import com.ericedouard.life.ui.PICK_ONE_OR_MORE
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.holdsHeight
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.springPress
@@ -184,8 +185,9 @@ fun RequestCard(
     } else {
         Modifier.fillMaxWidth()
     }
+    val isHeld = holdsStill(state, given, card)
     Column(
-        containerModifier,
+        Modifier.holdsHeight(isHeld).then(containerModifier),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (showHeader) BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
@@ -362,7 +364,11 @@ fun RequestCard(
             return@Column
         }
         val changing = card.changeUnderWay(state, given)
-        openLine(state, given, card, unsure, clock)?.takeUnless { isSavingEdit || (changing != null && state?.isRunning == true) }?.let { Line(it) }
+        val draft = card.draft?.let { DraftAnswers(card.options, card.askAgainAt, card.isPayment) }
+        // The button he tapped says it where it stands: a line above would push it down.
+        val isSaidOnButton = isHeld && state?.isRunning == true &&
+            (tappedId == MULTI_SELECT_DONE_ID || card.splitButtons(card.options, draft).main.any { it.id == tappedId })
+        openLine(state, given, card, unsure, clock)?.takeUnless { isSaidOnButton || isSavingEdit || (changing != null && state?.isRunning == true) }?.let { Line(it) }
         if (state?.isRunning != true && card.isUnsure(state, given, unsure)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("Check", primary = false, onClick = check)
@@ -379,7 +385,6 @@ fun RequestCard(
         val signIn = card.signInHere
         val admin = card.adminHere.takeIf { adminRuns != null }
         val showComputer = card.showsComputerOption.takeIf { onOpenComputerScreen != null }
-        val draft = card.draft?.let { DraftAnswers(card.options, card.askAgainAt, card.isPayment) }
         val offered = card.offered(state, given, unsure, isOutOfReach, failedReviewFileIDs, activeLoadedReviewIDs)
             .let { all -> draft?.inOrder?.filter { it in all } ?: all }
         val buttons = card.splitButtons(offered, draft)
@@ -667,7 +672,7 @@ private fun OptionButton(
     if (!isBusy) {
         Pill(label, primary = isPrimary, modifier = modifier, onClick = onClick)
     } else {
-        Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Row(modifier.heightIn(min = MIN_TOUCH_TARGET_DP.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Brand.current.muted)
             BasicText(label, style = small(Brand.current.ink))
         }

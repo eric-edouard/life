@@ -138,6 +138,12 @@ fun doneTickLabel(state: ActionState?, given: AnswerRequest?, card: RequestForOw
     return if (card != null && given != null && card.isSend(given)) "✓ Sent" else "✓ Done"
 }
 
+/** Whether the card keeps its room, from his tap until its settled row takes its place: his answer runs or landed. A
+ * failure, a doubt or an answer that leaves the card open lets go, for what the card then has to say. */
+fun holdsStill(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?): Boolean =
+    if (state?.isRunning == true) card != null && given != null && !given.leavesOpen && given.cardVersion == card.cardVersion
+    else shouldAutoReturn(state, given, card)
+
 /** Page-level completion tick: survives thread refresh settling the card mid-delay, covers own-words, never fires on doubt. */
 fun pageAutoReturnTick(
     submittedLocally: Boolean,

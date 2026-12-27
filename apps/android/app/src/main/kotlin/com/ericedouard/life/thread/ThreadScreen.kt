@@ -1,6 +1,5 @@
 package com.ericedouard.life.thread
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -101,10 +100,8 @@ import com.ericedouard.life.thread.ThreadTimeline.Line
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
-import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
-import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.settings.AgentWorkPage
 import com.ericedouard.life.settings.AgentWorkPill
@@ -472,14 +469,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                                 ThreadRequestGroupHeader(planned.header)
                             }
                             val later = rowLongPressLaterEffect(card, isQueued = card.ref in queuedRefs, now = nowInstant, clock = clock)
-                            // The card fades out, then its settled row fades in where it stood, the room following in one glide.
-                            val reducedMotion = isReducedMotion
-                            AnimatedContent(
-                                targetState = card to planned,
-                                contentKey = { (shown, plan) -> shown.isDrawnInline(plan) },
-                                transitionSpec = { Motion.replaces(reducedMotion) },
-                                label = "requestSettles",
-                            ) { (shown, plan) ->
+                            RequestSettles(card to planned, { (shown, plan) -> shown.isDrawnInline(plan) }) { (shown, plan) ->
                                 if (plan != null && shown.isDrawnInline(plan)) {
                                     GroupedThreadRequestRow(
                                         app = app,
@@ -714,10 +704,6 @@ private fun NothingYet(app: App, padding: PaddingValues, isLoadingEntry: Boolean
         }
     }
 }
-
-/** Drawn as its open card in the thread, not as one row. */
-private fun RequestThreadItem.isDrawnInline(planned: ThreadRequestVolume.Entry?): Boolean =
-    planned != null && planned.presentation != ThreadRequestPresentation.Row && card != null
 
 @Composable
 private fun Spinner(says: String, modifier: Modifier = Modifier) =

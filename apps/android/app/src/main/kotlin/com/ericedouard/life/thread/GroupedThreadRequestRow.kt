@@ -1,5 +1,6 @@
 package com.ericedouard.life.thread
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -37,6 +38,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.AnswerRequest
@@ -49,6 +51,7 @@ import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.cards.CardRowMenu
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
+import com.ericedouard.life.cards.holdsStill
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.copyCardTitle
@@ -63,6 +66,7 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.holdsHeight
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 
@@ -105,6 +109,23 @@ internal fun ThreadRequestVerbPill(
             maxLines = 1,
         )
     }
+}
+
+/** Drawn as its open card, not as one row. */
+internal fun RequestThreadItem.isDrawnInline(planned: ThreadRequestVolume.Entry?): Boolean =
+    planned != null && planned.presentation != ThreadRequestPresentation.Row && card != null
+
+/** A request's open card and the row it settles to, wherever requests are listed: the card fades out, then its row fades
+ * in where it stood, the room following in one glide. */
+@Composable
+internal fun <T> RequestSettles(shown: T, isInline: (T) -> Boolean, content: @Composable (T) -> Unit) {
+    val reducedMotion = isReducedMotion
+    AnimatedContent(
+        targetState = shown,
+        contentKey = isInline,
+        transitionSpec = { Motion.replaces(reducedMotion) },
+        label = "requestSettles",
+    ) { content(it) }
 }
 
 /**
@@ -167,6 +188,8 @@ internal fun GroupedThreadRequestRow(
     }
 
     val verb = ThreadRequestPresentation.verb(ask, presentation)
+    val states by app.store.answers.states.collectAsStateWithLifecycle()
+    val isHeld = holdsStill(states[ask.ref], app.store.answers.answerGiven(ask.ref), card)
     val reducedMotion = isReducedMotion
     val expandProgress by animateFloatAsState(
         targetValue = if (isExpanded) 1f else 0f,
@@ -247,7 +270,8 @@ internal fun GroupedThreadRequestRow(
                 shrinkVertically(Motion.finiteSpec(Motion.standardSpec(), reducedMotion)),
         ) {
             val inCard = if (showsCompactHeader) Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp) else Modifier
-            Column(inCard.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Hide leaves while his answer runs, its room does not.
+            Column(inCard.fillMaxWidth().holdsHeight(isHeld), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (requiresExpandGate) {
                 Column(
                     if (showsCompactHeader) Modifier.fillMaxWidth()

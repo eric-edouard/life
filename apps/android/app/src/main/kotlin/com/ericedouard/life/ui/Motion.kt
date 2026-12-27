@@ -22,6 +22,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -31,7 +32,9 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.constrainHeight
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -115,6 +118,19 @@ object Motion {
         val profile = HEY_LIFE_PROFILE[index.coerceIn(0, HEY_LIFE_PROFILE.lastIndex)]
         val wave = if (reducedMotion) 1f else 0.55f + 0.45f * sin(phaseRadians + index * 0.95f)
         return (0.20f + 0.72f * 0.65f * wave * profile).coerceIn(0.15f, 1f)
+    }
+}
+
+/** Never shorter than it last stood while `isHeld`: what leaves inside it moves nothing under it. */
+@Composable
+fun Modifier.holdsHeight(isHeld: Boolean): Modifier {
+    val resting = remember { intArrayOf(0) }
+    return layout { measurable, constraints ->
+        val placeable = measurable.measure(
+            if (isHeld) constraints.copy(minHeight = constraints.constrainHeight(resting[0])) else constraints,
+        )
+        if (!isHeld) resting[0] = placeable.height
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
 }
 
