@@ -56,7 +56,7 @@ struct AskComposer<Plus: View>: View {
 
     var beganComposing: (() -> Void)?
     /// Set once to start listening with no tap, as soon as the app is in front; taken back here.
-    var startsTalking: Binding<Bool> = .constant(false)
+    var startsTalking: Binding<Bool>?
     /// Shared dictation owner (e.g. Life's root + pushed Matter pages); nil keeps a private per-field run (chats).
     var heldRun: FieldDictationRun?
     /// True while attachments are present in the tray (even while uploading) so Send stays mounted in place.
@@ -185,9 +185,9 @@ struct AskComposer<Plus: View>: View {
                 }
                 .padding(.vertical, Metrics.Spacing.xs)
                 .frame(minHeight: Metrics.ratingMark, alignment: .center)
-                // Stacked, the words sit on a calm top inset with no jump when typing starts; unfocused, they breathe off +.
-                .padding(.top, isStacked ? Metrics.Spacing.m : Metrics.Spacing.s)
-                .padding(.bottom, isStacked ? Metrics.Spacing.zero : Metrics.Spacing.s)
+                // Keep the text centered until the layout actually lifts it. Switching to
+                // top-only padding at focus used to drop the words before the first frame.
+                .padding(.vertical, isStacked ? Metrics.Spacing.m / 2 : Metrics.Spacing.s)
                 .padding(
                     .leading,
                     isStacked
@@ -292,9 +292,9 @@ struct AskComposer<Plus: View>: View {
                 recoveryTarget: recoveryTarget, target: .composer, send: submit,
                 isSharedRun: heldRun != nil)
         )
-        .onChange(of: startsTalking.wrappedValue && scenePhase == .active, initial: true) { _, isAsked in
+        .onChange(of: startsTalking?.wrappedValue == true && scenePhase == .active, initial: true) { _, isAsked in
             guard isAsked else { return }
-            startsTalking.wrappedValue = false
+            startsTalking?.wrappedValue = false
             if dictation.phase == .rest { startDictation() }
         }
         .onChange(
@@ -495,7 +495,9 @@ private struct ComposerLayout: Layout, Animatable {
         let liftT = 1 - (1 - t) * (1 - t)
         let slideT = t * t
         let wordsX = bounds.minX + lead.width * (1 - slideT)
-        let wordsY = bounds.midY * (1 - liftT) + (bounds.minY + wordsSize.height / 2) * liftT
+        // Shift the symmetric padding to the top on the same curve as the lift.
+        let stackedY = bounds.minY + (wordsSize.height + Metrics.Spacing.m) / 2
+        let wordsY = bounds.midY * (1 - liftT) + stackedY * liftT
         subviews[1].place(at: CGPoint(x: wordsX, y: wordsY), anchor: .leading, proposal: wordsProposal)
     }
 
