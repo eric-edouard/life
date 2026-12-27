@@ -9,6 +9,7 @@ import com.ericedouard.life.cards.deliveryOf
 import com.ericedouard.life.cards.isUnsure
 import com.ericedouard.life.cards.offered
 import com.ericedouard.life.cards.openLine
+import com.ericedouard.life.connector.MCPClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -16,6 +17,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -483,10 +486,15 @@ class AnswersTest {
         assertNull(card.sendBlock(null, null))
     }
 
-    @Test fun aSendFromTheChatSaysSoOnlyThere() {
-        val fromChat = AnswerRequest("dec_1", listOf("send"), "v1", fromChat = true)
-        assertEquals("true", fromChat.arguments["fromChat"].toString())
-        assertNull(fromChat.copy(fromChat = null).arguments["fromChat"])
+    @Test fun aSendFromTheChatSaysSoBesideTheTapsKeyNeverAsAnArgument() {
+        val fromChat = AnswerRequest("dec_1", listOf("send"), "v1", isFromChat = true)
+        // An older Life refuses an argument it doesn't know.
+        assertEquals(setOf("ref", "options", "cardVersion"), fromChat.arguments.keys)
+        fun meta(isFromChat: Boolean) = Json.parseToJsonElement(
+            MCPClient.envelope("answer_request_for_owner", fromChat.arguments, null, "tap", isFromChat),
+        ).jsonObject["params"]!!.jsonObject["_meta"]!!.jsonObject
+        assertEquals("true", meta(true)["life/fromChat"].toString())
+        assertNull(meta(false)["life/fromChat"])
     }
 
     @Test fun aMovedCardSaysTheDraftChanged() {

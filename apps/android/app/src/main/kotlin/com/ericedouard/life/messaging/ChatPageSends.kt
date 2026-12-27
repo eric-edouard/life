@@ -399,7 +399,7 @@ internal fun ChatPageSends(
                                             shownCard.unavailableProofReason(option.id, failedReviewFileIDs) != null ||
                                             shownCard.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)
                                         ) return@DraftControlRow
-                                        val base = AnswerRequest(ref, listOf(option.id), draft.cardVersion, fromChat = true)
+                                        val base = AnswerRequest(ref, listOf(option.id), draft.cardVersion, isFromChat = true)
                                         val request = if (isRetry) base.retriedAfter(action) else base
                                         tappedByRef[ref] = option.id
                                         revisingRef = null

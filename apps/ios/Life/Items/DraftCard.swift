@@ -338,7 +338,7 @@ struct DraftCard: View {
         if option.outgoing == true {
             var approval = request
             approval.approvedEdit = card.draft?.replacesMessage
-            approval.fromChat = context == .chat ? true : nil
+            approval.isFromChat = context == .chat
             send(approval)
             return
         }

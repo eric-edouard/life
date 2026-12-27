@@ -35,7 +35,8 @@ Accepted risk: a Life draft sent in its chat can go just after a message not rea
   a draft with bubbles in the owner's own words (`bubblesByOwner` not empty, so an edit that changed nothing doesn't count)
   or one sent from its chat. Checked: everything else, so any send by another client, a session or `sendNow`. Every other
   refusal stays: a chat that can't be written to, changed files, a blocked recipient, one send per chat, once only.
-- **D2, `fromChat` on `answer_request_for_owner`.** The phone sets it at the tap on the chat page's own draft; Home also goes
+- **D2, `fromChat` beside the answer's tap key (`_meta` `life/fromChat`), never an argument:** a Life that doesn't know it
+  ignores it and checks, where an unknown argument is refused. The phone sets it at the tap on the chat page's own draft; Home also goes
   through `ChatSends`, so it is never derived there. The server turns it, with `isHisPhone` over the connector, into one
   in-memory `sentFrom` (`chat`, `phone` or none) handed down to `sendInTurn`, which reads the stored draft at its turn. No
   stored shape changes, nothing to migrate, and it is no part of an answer's replay identity: a repeat gets the first

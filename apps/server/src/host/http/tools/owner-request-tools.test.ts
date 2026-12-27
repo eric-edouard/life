@@ -65,10 +65,16 @@ const AGENT = {};
 const call = async (
   name: string,
   args: object,
-  over: Record<string, unknown>
+  over: Record<string, unknown>,
+  meta: Record<string, unknown> = {}
 ) =>
-  (await rpc(await token(over), "tools/call", { arguments: args, name })).json
-    .result as { content: { text: string }[]; isError: boolean };
+  (
+    await rpc(await token(over), "tools/call", {
+      _meta: meta,
+      arguments: args,
+      name,
+    })
+  ).json.result as { content: { text: string }[]; isError: boolean };
 const askTyped = (over: Record<string, unknown>, extra: object = {}) =>
   call(
     "submit_request_for_owner",
@@ -587,7 +593,7 @@ test("multi-bubble-remainder-never-resends: a bubble run stopped after 1 of 3 an
   expectWire("answer_request_for_owner_stopped", answer, true);
 });
 
-test("in-chat-send: only his phone's `fromChat` sends Life's draft unchecked; without it, and from another app on his token that claims it, the send is checked; his own edit of it goes unchecked from his phone alone", async () => {
+test("in-chat-send: only his phone's `life/fromChat` sends Life's draft unchecked; without it, and from another app on his token that claims it, the send is checked; his own edit of it goes unchecked from his phone alone", async () => {
   using sent = spyOn(draftSend, "sendDraft").mockResolvedValue(["$ev1"]);
   const checkedOf = async (
     over: Record<string, unknown>,
@@ -625,9 +631,9 @@ test("in-chat-send: only his phone's `fromChat` sends Life's draft unchecked; wi
         cardVersion: await readSubmittedRequestVersion(card),
         options: ["send"],
         ref: id,
-        ...(fromChat === undefined ? {} : { fromChat }),
       },
-      over
+      over,
+      fromChat === undefined ? {} : { "life/fromChat": fromChat }
     );
     expect(r.isError, r.content[0]?.text).toBe(false);
     return sent.mock.calls[0]?.[2]?.isChatChecked;

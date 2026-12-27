@@ -670,7 +670,11 @@ export function tool<S extends z.ZodObject>(
     },
     async (args, ctx) => {
       const started = performance.now();
-      const { progressToken, "life/answerKey": key } = ctx.mcpReq._meta ?? {};
+      const {
+        progressToken,
+        "life/answerKey": key,
+        "life/fromChat": fromChat,
+      } = ctx.mcpReq._meta ?? {};
       const { flush, notify } = createNotifier(ctx, progressToken);
       const steps: { count?: number; ms: number; step: unknown }[] = [];
       const agent = agentIn(ctx.http?.authInfo);
@@ -688,6 +692,7 @@ export function tool<S extends z.ZodObject>(
         page: pageArgsOf(paging.data, isBudgeted),
         server,
         ...(typeof key === "string" ? { answerKey: key } : {}),
+        ...(fromChat === true ? { isFromChat: true } : {}),
         ...(traceId ? { traceId } : {}),
         ...(isBudgeted
           ? {
