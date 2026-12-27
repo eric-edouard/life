@@ -1,7 +1,8 @@
 {
   "name": "Search: this phone first, then each read of the computer, by kind, and back to the same results",
   "origins": {
-    "a": "ABC234"
+    "a": "ABC234",
+    "b": "XYZ789"
   },
   "steps": [
     {

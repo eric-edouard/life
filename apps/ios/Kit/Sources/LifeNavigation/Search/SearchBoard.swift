@@ -69,10 +69,8 @@ public struct SearchFind: Identifiable, Equatable, Sendable {
     /// Two stretches of one window within ten minutes are one look at it.
     private static let sameLook: TimeInterval = 10 * 60
 
-    func isSame(as other: Self) -> Bool {
-        guard kind == other.kind else { return false }
-        if id == other.id { return true }
-        guard kind == .screen, title == other.title, let at, let other = other.at else { return false }
+    func isSameLook(as other: Self) -> Bool {
+        guard title == other.title, let at, let other = other.at else { return false }
         return abs(at.timeIntervalSince(other)) <= Self.sameLook
     }
 }
@@ -165,8 +163,14 @@ public struct SearchBoard: Equatable, Sendable {
         for kind in SearchKind.allCases {
             var new: [SearchFind] = []
             let index = sections.firstIndex { $0.kind == kind }
-            let known = index.map { sections[$0].finds } ?? []
-            for find in found where find.kind == kind && !(known + new).contains(where: find.isSame) { new.append(find) }
+            var known = index.map { sections[$0].finds } ?? []
+            var ids = Set(known.map(\.id))
+            for find in found where find.kind == kind && ids.insert(find.id).inserted {
+                // Only looks at one window need comparing with each other.
+                if kind == .screen, known.contains(where: find.isSameLook) { continue }
+                known.append(find)
+                new.append(find)
+            }
             guard !new.isEmpty else { continue }
             if let index {
                 sections[index].finds += new

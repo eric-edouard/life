@@ -233,6 +233,7 @@ struct AskComposer<Plus: View>: View {
                                         text = ""
                                         run.clearDictated()
                                     } : nil,
+                                clearMark: isSearch ? .close : .trash,
                                 hasAttachments: hasAttachments
                             )
                         }

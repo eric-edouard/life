@@ -16,7 +16,7 @@ struct SearchList: View {
     let retry: () -> Void
 
     @Environment(LifeStore.self) private var life
-    @Environment(HostUpdates.self) private var hostUpdates
+    @Environment(Toasts.self) private var toasts
     @Environment(MessagingStore.self) private var messaging
     @Environment(LifeThread.self) private var thread
     @Environment(PartyBook.self) private var parties
@@ -41,6 +41,8 @@ struct SearchList: View {
                 }
             }
             .padding(.horizontal, Metrics.Spacing.l)
+            // The one toast that stays, his computer out of reach, never covers the first heading.
+            .padding(.top, toasts.stack.holds(.connection) ? Metrics.tapTarget : Metrics.Spacing.zero)
             .padding(.bottom, Metrics.Spacing.xl)
         }
         .scrollDismissesKeyboard(.immediately)
@@ -74,25 +76,15 @@ struct SearchList: View {
             heading("Opened last") { clearHistory }
             ForEach(opened) { item in
                 let source = zoomID(zoomScope, "last \(item.id)")
-                Button {
+                SearchRow(
+                    title: item.title, detail: item.opens.personRef.flatMap { party[$0]?.line } ?? item.kind.one,
+                    tokens: [], zoom: source, mark: Self.mark
+                ) {
                     open(item.opens, title: item.title, zoom: source)
-                } label: {
-                    HStack(spacing: Metrics.Spacing.m) {
-                        mark(
-                            of: item.kind, personRef: item.opens.personRef, who: item.title, party, size: Self.smallMark
-                        )
-                        .frame(width: Self.mark)
+                } leading: {
+                    mark(of: item.kind, personRef: item.opens.personRef, who: item.title, party)
                         .accessibilityHidden(true)
-                        Text(item.title).font(.titleLight).foregroundStyle(Palette.fg).lineLimit(1).layoutPriority(1)
-                        Text(item.opens.personRef.flatMap { party[$0]?.line } ?? item.kind.one)
-                            .font(.body15).foregroundStyle(Palette.muted).lineLimit(1)
-                        Spacer(minLength: Metrics.Spacing.zero)
-                    }
-                    .frame(minHeight: Metrics.tapTarget)
-                    .contentShape(.rect)
                 }
-                .buttonStyle(SpringPressStyle(pressedScale: 0.98))
-                .pageZoomSource(source)
             }
         }
         if !searched.isEmpty {
@@ -141,7 +133,7 @@ struct SearchList: View {
             open(find.opens, title: find.title, at: find.at, zoom: source)
         } leading: {
             // The row already says who.
-            mark(of: find.kind, personRef: find.personRef, who: find.who, party, size: Self.mark)
+            mark(of: find.kind, personRef: find.personRef, who: find.who, party)
                 .accessibilityHidden(true)
         }
     }
@@ -157,7 +149,8 @@ struct SearchList: View {
             .frame(minHeight: Metrics.tapTarget)
             .accessibilityElement(children: .combine)
         } else if board.isPhoneOnly {
-            SettingsAside(text: "\(awayWords) This is what your iPhone holds.")
+            SettingsAside(text: "Only results from this iPhone.")
+            if !life.isOutOfReach { tryAgain.frame(maxWidth: .infinity) }
         } else {
             if !board.isWhole {
                 SettingsAside(text: missed)
@@ -187,12 +180,12 @@ struct SearchList: View {
     // MARK: With no row to show
 
     @ViewBuilder private var middle: some View {
-        if words.isEmpty {
-            if opened.isEmpty, life.searchRecents.searched.isEmpty {
-                statement(
-                    "Search your life",
-                    "People, projects, matters, mail, notes, photos and what was said out loud.")
-            }
+        if words.isEmpty ? opened.isEmpty && life.searchRecents.searched.isEmpty : board.tokens.isEmpty {
+            statement(
+                "Search your life",
+                "People, projects, matters, mail, notes, photos and what was said out loud.")
+        } else if words.isEmpty {
+            EmptyView()
         } else if board.finds.isEmpty {
             if !board.isSettled {
                 Spinner(size: .regular).foregroundStyle(Palette.muted).accessibilityLabel("Searching")
@@ -200,7 +193,10 @@ struct SearchList: View {
             } else if board.isWhole {
                 nothing("Nothing found", "Not in your mail, notes, photos or recordings.")
             } else if board.isPhoneOnly {
-                statement("Nothing found", "\(awayWords) Only what your iPhone holds was searched.")
+                VStack(spacing: Metrics.Spacing.xl) {
+                    statement("Nothing on this iPhone", "Your computer gave no answer.")
+                    if !life.isOutOfReach { tryAgain }
+                }
             } else {
                 nothing("Couldn’t look everywhere", missed, canRetry: true)
             }
@@ -231,10 +227,6 @@ struct SearchList: View {
     }
 
     private var tryAgain: some View { Button("Try again", action: retry).buttonStyle(.pill(.quiet)) }
-
-    private var awayWords: String {
-        hostUpdates.isUpdatingComputer ? "Your computer is updating." : "Your computer isn’t answering."
-    }
 
     /// Where a read gave no answer, and what Life says it could not look in.
     private var missed: String {
@@ -284,16 +276,15 @@ struct SearchList: View {
     /// What arrives fades in; what gives way goes at once, never ghosting over what takes its place.
     private static let arrival = AnyTransition.asymmetric(insertion: Motion.fade, removal: .identity)
     private static let mark = Metrics.tapTarget
-    private static let smallMark = Metrics.Search.smallMark
 
     @ViewBuilder private func mark(
-        of kind: SearchKind, personRef: String?, who: String?, _ party: [String: Party], size: CGFloat
+        of kind: SearchKind, personRef: String?, who: String?, _ party: [String: Party]
     ) -> some View {
         let known = personRef.flatMap { party[$0] }
         if kind == .people || (kind == .mail && who != nil) {
             let name = known?.name ?? who.map { String($0.trimmingPrefix("To ")) } ?? ""
             let face = known.map { ChatFace($0) } ?? ChatFace(name: name, kind: .person)
-            face.drawn(size: size)
+            face.drawn(size: Self.mark)
                 .overlay(alignment: .bottomTrailing) {
                     if kind == .mail {
                         NetworkMark(network: "mail", size: Metrics.Chat.badge)
@@ -301,7 +292,7 @@ struct SearchList: View {
                     }
                 }
         } else {
-            SearchMark(mark: kind.mark, size: size)
+            SearchMark(mark: kind.mark, size: Self.mark)
         }
     }
 
@@ -396,7 +387,7 @@ extension SearchKind {
         }
     }
 
-    /// One of them, beside its name in "Opened last".
+    /// One of them, under its name in "Opened last".
     fileprivate var one: String {
         switch self {
         case .people: "Person"

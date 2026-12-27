@@ -1,5 +1,10 @@
 import Wire
 
+extension SettingsView {
+    /// The sources he hid from memory, by name.
+    public var hiddenSources: [String] { HiddenSources.of(setting(HiddenSources.key)?.value) }
+}
+
 /// The sources he hid from memory (`memory.hiddenSources`, Your data's Hide from memory): Life keeps reading and
 /// archiving them, and memory's reads leave them out. The one setting key Your data names, since its rows are sources,
 /// not settings.

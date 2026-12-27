@@ -14,7 +14,6 @@ struct SearchTab: View {
     @Environment(\.systemRailEdge) private var sideBar
     @Environment(LifeStore.self) private var life
     @Environment(LifeThread.self) private var thread
-    @Environment(PartyBook.self) private var parties
     @Environment(ReadStore<PeopleList>.self) private var people
     @Environment(ReadStore<SettingsView>.self) private var settings
 
@@ -86,8 +85,6 @@ struct SearchTab: View {
                 }
             }
         }
-        // Another Life: nothing he typed for the last one stays.
-        .id(parties.generation.current)
     }
 
     /// The same field in the same place as Ask Life's and Messaging's.

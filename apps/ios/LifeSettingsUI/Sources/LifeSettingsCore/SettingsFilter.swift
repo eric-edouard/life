@@ -57,10 +57,12 @@ public enum SettingsFilter {
         visibleSettings(in: view, scope: scope).filter { $0.rules.contains(.developer) }
     }
 
-    /// Visible settings matching `query` via `Setting.matches(_:)`.
+    /// Visible settings whose names, caption or "i" hold `query`.
     public static func search(_ query: String, in view: SettingsView, scope: SettingsScope) -> [Setting] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
-        return visibleSettings(in: view, scope: scope).filter { $0.matches(trimmed) }
+        return visibleSettings(in: view, scope: scope).filter {
+            $0.searchedNames.contains { $0.localizedCaseInsensitiveContains(trimmed) }
+        }
     }
 }

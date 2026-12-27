@@ -1012,7 +1012,10 @@ import SwiftUI
                         "text": arguments["text"] as? String ?? "",
                     ])
                 } else {
-                    log(["tool": tool, "bytes": text.utf8.count])
+                    log([
+                        "tool": tool, "bytes": text.utf8.count, "query": arguments["query"] as? String ?? "",
+                        "tier": arguments["tier"] as? String ?? "",
+                    ])
                 }
                 let tier: String = (arguments["tier"] as? String).map { "\(tool):\($0)" } ?? tool
                 return ended(text, pace: held.scenario.slow?[tier] ?? held.scenario.slow?[tool])

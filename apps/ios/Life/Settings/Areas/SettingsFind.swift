@@ -138,9 +138,11 @@ struct SettingsFind: Identifiable {
     static func matches(
         _ words: String, in view: SettingsView?, pendantState: PendantState? = nil
     ) -> [SettingsFind] {
-        all(in: view, includesDeveloper: true, pendantState: pendantState).filter { item in
-            if case .setting(let key) = item.target, view?.setting(key)?.matches(words) == true { return true }
-            return ([item.title] + item.also).contains { $0.localizedCaseInsensitiveContains(words) }
+        let tokens = GlobalSearch.tokens(of: words)
+        return all(in: view, includesDeveloper: true, pendantState: pendantState).filter { item in
+            var names = [item.title] + item.also
+            if case .setting(let key) = item.target { names += view?.setting(key)?.searchedNames ?? [] }
+            return names.contains { GlobalSearch.matches($0, tokens: tokens) }
         }
     }
 }

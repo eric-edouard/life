@@ -720,14 +720,19 @@ final class LifeStore {
     /// The settings read again; false when Life didn't answer, so what is held may be old.
     func rereadSettings() async -> Bool {
         let token = unlock.beginRead()
-        return await read(
-            settingsStore,
-            keep: {
-                let gate = self.cache.writeGate()
-                await gate.store($0, key: Self.settingsKey, asked: $1)
-            },
-            received: { self.unlock.read($0, from: token) }
-        ) { [api] in try await api.readSettings(ifNot: $0) } == .succeeded
+        let known = settings.value
+        let answered =
+            await read(
+                settingsStore,
+                keep: {
+                    let gate = self.cache.writeGate()
+                    await gate.store($0, key: Self.settingsKey, asked: $1)
+                },
+                received: { self.unlock.read($0, from: token) }
+            ) { [api] in try await api.readSettings(ifNot: $0) } == .succeeded
+        // A source hidden from memory, here or on his computer: what was found in it goes.
+        if let known, known.hiddenSources != settings.value?.hiddenSources { forgetSearch() }
+        return answered
     }
 
     func refreshInstructions() async { _ = await rereadInstructions() }

@@ -169,7 +169,9 @@ struct RootView: View {
                     .accessibilityIdentifier(AID.messagingTab)
                     // Never the system's search role: it sets the tab apart, at the other end of the bar.
                     Tab(value: AppTab.search) {
+                        // Another Life: nothing he typed for the last one stays.
                         SearchTab(settingsCenterY: $settingsCenterY)
+                            .id(parties.generation.current)
                             .toolbarVisibility(systemTabBar, for: .tabBar)
                     } label: {
                         let isOn: Bool = door.selectedTab == .search

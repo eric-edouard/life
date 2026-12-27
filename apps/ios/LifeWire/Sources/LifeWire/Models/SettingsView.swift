@@ -381,10 +381,8 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         }
     }
 
-    /// Whether it matches what he searched: its names, old ones too, its caption or "i".
-    public func matches(_ search: String) -> Bool {
-        (otherNames + [label, caption ?? "", info?.what ?? ""]).contains { $0.localizedCaseInsensitiveContains(search) }
-    }
+    /// What a search finds it by: its names, old ones too, its caption and its "i".
+    public var searchedNames: [String] { otherNames + [label, caption ?? "", info?.what ?? ""] }
 }
 
 /// Timestamped, sanitized AI accounts overview shared by `read_settings` (phone) and `life app` (Mac/Windows).

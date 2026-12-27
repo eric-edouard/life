@@ -454,7 +454,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   answers as it lands: a later one only adds, and no row on screen moves. "Still looking" stays at the foot until every read has answered;
   "Nothing found" is said only then, and a read that failed is named with "Try again". The last two rows ask Life the same
   words, or carry them to Messaging's own search. Before he types it lists what he opened and searched last: kept on the phone
-  alone, gone with Clear, a new pairing, or as he hides or deletes something. With the computer out of reach the phone finds people,
+  alone, gone with Clear, a new pairing, or as he hides (a source of his memory too) or deletes something. With the computer out of reach the phone finds people,
   settings and the part of Asked Life it holds, and says so. Every result opens its own page; a project's shows its goal, where it stands
   and its matters.
 - Messaging lists his chats from every network Life reads on his Mac: a network filter, pinned chats first, then the

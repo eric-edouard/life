@@ -25,7 +25,11 @@ struct ProjectPage: View {
                 heading
                 if let project = read.value {
                     SituationView(parts: project.project.situation ?? []).arrivesAfterLoading(1)
-                    if !project.matters.isEmpty { matters(project.matters).arrivesAfterLoading(2) }
+                    // One he hid since this was read goes at once, whether or not Life answers again.
+                    let shown = project.matters.filter {
+                        life.showsHiddenInLife || !life.hiddenInLife.hides(matterID: $0.id)
+                    }
+                    if !shown.isEmpty { matters(shown).arrivesAfterLoading(2) }
                 } else if case .failed(let message) = read.phase {
                     PageLoadNotice.failed(message, retry: reload)
                 } else if !isLoading {

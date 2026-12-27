@@ -36,6 +36,11 @@ import XCTest
         shot("first time")
         tab.tap()
         appears(app.keyboards.firstMatch, "the keyboard, on the second tap")
+        // The field stands on the keyboard: nothing floats over the rows (the double inset of 25 Dec 2026).
+        poll("the field, on the keyboard") {
+            let gap = self.app.keyboards.firstMatch.frame.minY - self.searchField.frame.maxY
+            return gap >= 0 && gap < 80
+        }
     }
 
     internal func testResultsComeByKindAndBackKeepsThem() {
@@ -92,7 +97,7 @@ import XCTest
         appears(element(AID.noticeOutOfReach), "his computer, out of reach", within: 60)
         openSearch(typing: "hugo")
         appears(text("Hugo Marchetti"), "someone this phone knows")
-        appears(text("This is what your iPhone holds."), "that only the phone was searched")
+        appears(text("Only results from this iPhone."), "that only the phone was searched")
         shot("out of reach")
     }
 
@@ -100,7 +105,10 @@ import XCTest
         launch("SR2")
         openSearch(typing: "zebra")
         appears(text("Nothing found"), "nothing found, said once all has answered")
-        XCTAssertEqual(calls().filter { $0["tool"] as? String == "search_phone" }.count % 4, 0, "every read asked")
+        let asked = calls().filter { $0["tool"] as? String == "search_phone" && $0["query"] as? String == "zebra" }
+        XCTAssertEqual(
+            asked.compactMap { $0["tier"] as? String }.sorted(), ["deep", "fast", "meaning", "memory"],
+            "every read asked, once")
         shot("nothing")
         tap(AID.searchAskLife)
         appears(text("Dinner is on Friday at 8."), "Life's answer, in the thread")
@@ -116,6 +124,30 @@ import XCTest
         let chats = app.textFields["Search chats or messages"].firstMatch
         appears(chats, "Messaging's field")
         poll("his words, carried over") { chats.value as? String == "dinner" }
+    }
+
+    /// Paired with another computer, nothing he searched on the last one is left, nor asked of the new one.
+    internal func testAnotherPairingStartsSearchAfresh() throws {
+        launch("SR1")
+        openSearch(typing: "lease")
+        appears(text("Renew the flat’s lease"), "the matter")
+        app.open(try XCTUnwrap(URL(string: Self.link("b", code: "XYZ789"))))
+        tap(AID.pairConfirm)
+        poll("the other computer read") {
+            self.calls().contains {
+                $0["origin"] as? String == "b" && $0["tool"] as? String == "read_life_conversation"
+            }
+        }
+        // The link opened Pair inside Settings: out of it, to the tabs, in the same run of the app.
+        let close = app.buttons["Close"].firstMatch
+        for _ in 0..<3 where !tab.isHittable {
+            if close.waitForExistence(timeout: 3) { close.tap() } else { backToSearch.tap() }
+        }
+        openSearch()
+        XCTAssertNotEqual(searchField.value as? String, "lease", "his words for the last one")
+        XCTAssertFalse(
+            calls().contains { $0["origin"] as? String == "b" && $0["tool"] as? String == "search_phone" },
+            "his old words, asked of the new one")
     }
 
     /// The screen in dark and light, kept with the results: what the visual review reads.
