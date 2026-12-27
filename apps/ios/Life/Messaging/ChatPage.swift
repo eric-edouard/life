@@ -218,10 +218,16 @@ struct ChatPage: View {
         let calendar = Calendar.autoupdatingCurrent
         let today = calendar.startOfDay(for: now)
         // What he is sending stands under it and says its own.
+        let sends = messaging.sends(presentation.target)
         let last = page.shown.last?.message.id
-        let newest = messaging.sends(presentation.target).standing.isEmpty ? last : nil
-        // The newest message under a date line of its own, his too: the line opens its room, never all at once.
-        let dated = last.flatMap { pauses.contains($0) || days.last?.items.first?.id == $0 ? $0 : nil }
+        let newest = sends.standing.isEmpty ? last : nil
+        // The newest message under a date line of its own: the line opens its room, never all at once. Sent from here,
+        // his bubble already had it.
+        let dated = page.shown.last.flatMap { newest in
+            let id = newest.message.id
+            let hasLine = pauses.contains(id) || days.last?.items.first?.id == id
+            return hasLine && !sends.stoodIn(for: newest.message) ? id : nil
+        }
         return ScrollView {
             // The side room is each row's own: around them all, a scroll to the foot lines the rows up with the screen's
             // edge.
@@ -365,7 +371,8 @@ struct ChatPage: View {
         now: Date, today: Date, calendar: Calendar
     ) -> some View {
         let arrives = page.arrivals.contains(item.id)
-        let line: AnyTransition = arrives || item.id == last ? Self.lineArrival : .identity
+        let comesDated = item.id == last && !messaging.sends(presentation.target).stoodIn(for: item.message)
+        let line: AnyTransition = arrives || comesDated ? LineArrival.comes : .identity
         if item.id == day.items.first?.id || pauses.contains(item.id) {
             DateSeparator(
                 day: chatDayOf(day.day, now: now, calendar: calendar),
@@ -420,9 +427,6 @@ struct ChatPage: View {
     /// Another's message landing at the foot (the owner, 23 Dec 2026).
     private static let arrival = AnyTransition.asymmetric(
         insertion: AnyTransition(MessageArrival()).animation(Motion.turn), removal: .identity)
-
-    private static let lineArrival = AnyTransition.asymmetric(
-        insertion: AnyTransition(LineArrival()).animation(Motion.turn), removal: .identity)
 
     /// The room kept at an edge with more to read, the same while it is read: a spinner never moves the messages.
     private func reading(_ isReading: Bool) -> some View {

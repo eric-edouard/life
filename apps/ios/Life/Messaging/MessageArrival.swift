@@ -19,6 +19,9 @@ struct MessageArrival: Transition {
 /// A date line or "New messages" that comes with a newest message: its room opens as the bubble's does, so the chat glides
 /// up as one.
 struct LineArrival: Transition {
+    static let comes = AnyTransition.asymmetric(
+        insertion: AnyTransition(LineArrival()).animation(Motion.turn), removal: .identity)
+
     func body(content: Content, phase: TransitionPhase) -> some View {
         let isThere = phase.isIdentity
         OpeningRoom(share: isThere ? 1 : 0) { content.opacity(isThere ? 1 : 0) }

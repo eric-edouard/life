@@ -156,6 +156,18 @@ public final class ChatPageStore {
     /// The messages that follow an hour or more of quiet the same day: a line over each says when (the owner, 23 Dec 2026:
     /// no time in the bubbles; as Instagram does). Precomputed in `rebuildDisplay` so scrolling never rescans `days`.
     public private(set) var pauses: Set<MessageRef> = []
+    private static let quiet: TimeInterval = 3600
+    /// Whether what he sends at `date` comes under a date line of its own, as its message will: his bubble has it from
+    /// his tap, so nothing moves as the message takes its place. `sent`: when what he sent just before it went.
+    public func opensLine(at date: Date, after sent: Date? = nil) -> Bool {
+        if let sent {
+            return calendar.dayOf(sent) != calendar.dayOf(date) || date.timeIntervalSince(sent) >= Self.quiet
+        }
+        guard !hasLater else { return false }
+        guard let last = shown.last?.message else { return true }
+        return calendar.dayOf(last.at, zone: last.timeZone) != calendar.dayOf(date)
+            || date.timeIntervalSince(last.at) >= Self.quiet
+    }
     public private(set) var language: String?
     /// Each held message's place in `messages`: a row's ticks compare places without scanning the page. Observed, so
     /// a row redraws its ticks when a message its receipt names arrives after the receipt.
@@ -190,7 +202,7 @@ public final class ChatPageStore {
         var builtPauses: Set<MessageRef> = []
         for day in grouped {
             for (prev, next) in zip(day.items, day.items.dropFirst())
-            where next.message.at.timeIntervalSince(prev.message.at) >= 3600 {
+            where next.message.at.timeIntervalSince(prev.message.at) >= Self.quiet {
                 builtPauses.insert(next.id)
             }
         }

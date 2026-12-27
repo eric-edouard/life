@@ -10,7 +10,8 @@ import SwiftUI
 /// that did not go stays in place, Not sent with its reason and Try again, or May have gone with its app. Each of Life's
 /// drafts is one bubble from his tap on the sparkle to its message (`ChatSends.slot`): it launches from the field while
 /// Life writes, holds the draft, and turns solid where it stands, whatever the page's next read says
-/// (`ChatSends.activeDrafts`). It draws with the page's own gaps, so a message that takes its place moves nothing.
+/// (`ChatSends.activeDrafts`). It draws with the page's own gaps and date line, so a message that takes its place moves
+/// nothing.
 struct ChatPageSends: View {
     let target: ChatPageTarget
     let chat: ChatPageChat
@@ -22,18 +23,26 @@ struct ChatPageSends: View {
     var body: some View {
         let reply = DraftReply(life: life, target: target)
         let slots = self.slots(reply)
+        let firstSent = slots.first { $0.active != nil }?.id
         VStack(spacing: Metrics.Spacing.zero) {
             // Its last message landed: it leaves at once, never fading over the message that replaced it.
             ForEach(sends.standing) { one in
-                let joins: Bool = one.id != sends.standing.first?.id || continuesRun(one.card.draft.channel)
+                let isDated = page.opensLine(at: one.sentAt, after: sends.sentBefore(one.id))
+                let joins: Bool =
+                    !isDated
+                    && (one.id != sends.standing.first?.id || continuesRun(one.card.draft.channel, at: one.sentAt))
+                if isDated { dateLine(at: one.sentAt) }
                 outgoing(one, joins: joins)
                     .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
                     .appears(Self.launchThenGone, reduced: Self.fadeThenGone)
             }
             ForEach(slots) { slot in
+                let sent = slot.id == firstSent ? slot.active : nil
+                let isDated = sent.map { page.opensLine(at: $0.sentAt, after: sends.sentBefore(nil)) } ?? false
                 let joins: Bool =
-                    slot.active != nil && slot.id == slots.first?.id && sends.standing.isEmpty
-                    && continuesRun(slot.active?.draft.draft?.channel)
+                    !isDated && slot.id == slots.first?.id && sends.standing.isEmpty
+                    && sent.map { continuesRun($0.draft.draft?.channel, at: $0.sentAt) } ?? false
+                if isDated, let sent { dateLine(at: sent.sentAt) }
                 draftCard(slot, joins: joins, reply: reply)
                     .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
                     .appears(
@@ -45,6 +54,15 @@ struct ChatPageSends: View {
         .motion(Motion.turn, value: sends.launched)
         // An edited message's words landed: his edit stands in for them no more.
         .onChange(of: editedTexts, initial: true) { _, texts in sends.shown(texts: texts) }
+    }
+
+    /// The line his message will have over it (a new day, or an hour of quiet), there from his tap.
+    private func dateLine(at date: Date) -> some View {
+        let calendar = Calendar.autoupdatingCurrent
+        return DateSeparator(
+            day: chatDayOf(date, now: life.now(), calendar: calendar), time: chatTimeOf(date, calendar: calendar)
+        )
+        .appears(LineArrival.comes, reduced: .identity)
     }
 
     // MARK: Life's drafts
@@ -110,7 +128,9 @@ struct ChatPageSends: View {
     }
 
     /// Whether what he sends now joins his last message on the page.
-    private func continuesRun(_ channel: String?) -> Bool { page.continuesHisRun(through: channel, now: life.now()) }
+    private func continuesRun(_ channel: String?, at date: Date) -> Bool {
+        page.continuesHisRun(through: channel, now: date)
+    }
 
     /// The words the page shows on each message he is editing.
     private var editedTexts: [MessageRef: String] {

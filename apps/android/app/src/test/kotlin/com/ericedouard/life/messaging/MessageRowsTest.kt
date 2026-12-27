@@ -55,6 +55,16 @@ class MessageRowsTest {
         assertEquals(listOf(false, false, false, true), rows.map { it.isFirstUnread })
     }
 
+    /** Regression: the date line came only with the message, after his bubble had settled. */
+    @Test fun aSendOpensTheLineItsMessageWill() {
+        val last = message("a", "2026-12-09T09:00:00Z")
+        for (at in listOf("2026-12-09T09:59:00Z", "2026-12-09T10:00:00Z", "2026-12-09T23:00:00Z")) {
+            val row = messageRows(listOf(last, message("b", at, from = null)), firstUnread = emptySet(), paris).last()
+            assertEquals(at, row.isPause || row.newDay != null, opensLine(last.at, Instant.parse(at), paris))
+        }
+        assertTrue(opensLine(null, last.at, paris))
+    }
+
     @Test fun everyKindOfMessageSaysSomething() {
         val messages = asking("read_messaging_chat_page_kinds") { it.readChatPage(ChatTarget(chat = "chat:whatsapp|a")) }.messages
         fun one(number: Int) = messages.single { it.id.endsWith("/$number") }
