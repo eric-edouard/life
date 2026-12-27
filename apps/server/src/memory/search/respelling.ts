@@ -96,12 +96,15 @@ const wordsHeldIn = (db: Database) => {
 };
 
 /** `query` with each word his memory doesn't hold spelled as it does; undefined when there is nothing to respell. */
-export function readRespelling(query: string, path?: string) {
+export function readRespelling(
+  query: string,
+  path?: string
+): string | undefined {
   const words = nameKey(query).split(" ").filter(Boolean);
   const isUnsure = (w: string) =>
     w.length >= SHORTEST && LETTERS.test(w) && !isUnspaced(w);
   if (!words.some(isUnsure)) {
-    return;
+    return undefined;
   }
   return withMemoryStoreRead(
     (db) => {

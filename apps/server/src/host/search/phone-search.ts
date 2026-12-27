@@ -306,11 +306,14 @@ async function searchMemory(
 }
 
 /** None while the memory's index can't be read: his words are looked for as he typed them. */
-const respellingOf = (query: string, respell: typeof readRespelling) => {
+const respellingOf = (
+  query: string,
+  respell: typeof readRespelling
+): string | undefined => {
   try {
     return respell(query);
   } catch {
-    return;
+    return undefined;
   }
 };
 
