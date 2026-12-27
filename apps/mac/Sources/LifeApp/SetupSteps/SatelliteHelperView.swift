@@ -21,9 +21,9 @@ struct SatelliteHelperView: View {
         var size = 0
         sysctlbyname("hw.model", nil, &size, nil, 0)
         guard size > 1 else { return "laptopcomputer" }
-        var buf = [CChar](repeating: 0, count: size)
+        var buf = [UInt8](repeating: 0, count: size)
         guard sysctlbyname("hw.model", &buf, &size, nil, 0) == 0 else { return "laptopcomputer" }
-        let model = String(cString: buf).lowercased()
+        let model = String(decoding: buf.prefix { $0 != 0 }, as: UTF8.self).lowercased()
         if model.contains("macmini") || model.contains("macstudio") || model.contains("macpro") {
             return "macmini"
         }
