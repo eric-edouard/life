@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { testWorkspace } from "../shared/test-workspace";
-import { copyReleaseNotes, fullReleaseNotesOf } from "./release-notes";
+import { copyReleaseNotes, fullReleaseNotesOf } from "./bundle-release-notes";
 
 test("fullReleaseNotesOf strips verified tag header and keeps full untruncated notes past 8000 chars", () => {
   const longBody = Array.from(
