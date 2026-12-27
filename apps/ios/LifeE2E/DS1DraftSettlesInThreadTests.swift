@@ -13,9 +13,10 @@ import XCTest
         Thread.sleep(forTimeInterval: 1)
         let resting: CGFloat = last.frame.minY
         send.tap()
-        appears(app.staticTexts["Sending…"], "that it is going, where Send was")
+        appears(saying("Sending…"), "that it is going, where Send was")
         XCTAssertFalse(send.exists, "nothing left to tap while it goes")
         XCTAssertEqual(last.frame.minY, resting, accuracy: 1, "the draft stays put while it goes")
+        step(1)  // Life has sent it.
         rowSays(Self.settled)
         vanishes(last, "the draft, once its row says it went")
         XCTAssertTrue(text("Sent to Lena").exists)

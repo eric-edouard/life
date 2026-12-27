@@ -25,9 +25,8 @@
         "Checking the chat",
         "Sending"
       ],
-      "pace": 1.5,
-      "then": "wire/life/answer_request_for_owner_sent.json",
-      "advance": true
+      "pace": 2,
+      "then": "wire/life/answer_request_for_owner_sent.json"
     }
   ],
   "items": [
