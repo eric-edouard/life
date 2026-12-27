@@ -55,8 +55,9 @@ and the running matters 11 times.
    the wait goes by what each read has told, not by whether any was. The 1 s itself stays until cold reads are measured.
 7. **Screen, server side**: refs get names. `On his screen: the Life thread. In view, top to bottom: …` with a card's title
    or the start of an answer beside its ref, through the filters the timeline uses; a ref that may not be shown stays out.
-   A matter, person or chat page gets its name there too (`readOpenName`, 250 ms at most), found missing by the intent check
-   after landing: the phones send refs alone. The messages in view inside a chat page are not sent; its ref opens them.
+   A matter, person or chat page gets its name there too, found missing by the intent check after landing: the phones send
+   refs alone. A matter's comes from the running matters the digest read, a person's or chat's from `readOpenName`. A steer
+   gets the ref alone: waiting for a name there could reorder the owner's words or hand them to the next turn. The messages in view inside a chat page are not sent; its ref opens them.
 8. **Screen, phones** (no wire change: `visible` already takes any ref). Each phone sends what is in front and nothing under it:
    - The thread in front: `entry:<id>` and card refs in view, worked out when the owner asks, never while scrolling.
    - A page, sheet or the Messaging tab in front: that page's ref when it has one, and no thread rows. Never its title: Life reads a title as

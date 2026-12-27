@@ -439,12 +439,7 @@ const steerOf =
       isUndecided: true,
     };
     state.followUps.set(nextEntry, followUp);
-    const steered = steeredOf(
-      db,
-      next,
-      nextEntry,
-      await readOpenName(next.screen)
-    );
+    const steered = steeredOf(db, next, nextEntry);
     recordTold(db, nextEntry, steered.told);
     // Before it goes, for it may arrive whatever it answers.
     restateOpenItems();
@@ -734,7 +729,12 @@ async function runMainAsk(
         if (signal.aborted) {
           throw new PrePromptCancelled("cancelled");
         }
-        const message = messageOf(db, ask, entry, openName);
+        const message = messageOf(
+          db,
+          ask,
+          entry,
+          openName ?? digest.matterNameOf(ask.screen?.open)
+        );
         recordTold(db, entry, message.told);
         const agent = sessionAgentFor(db, a, {
           assignmentId: s.id,

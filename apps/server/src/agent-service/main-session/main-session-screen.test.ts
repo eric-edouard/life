@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { setSettings } from "../../core/settings";
 import * as readPeopleModule from "../../memory/people/read-people";
 import * as sourcesModule from "../../memory/units/sources";
 import {
@@ -10,7 +11,6 @@ import {
   fakeMessaging,
   fakePeople,
 } from "../../test-data/messaging-fake";
-import { seedMatterEvents } from "../../test-data/test-matters";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { readOpenName, screenLinesOf } from "./main-session-screen";
 
@@ -63,20 +63,9 @@ const withSources = async () => {
   );
 };
 
-test("the matter, person or chat open on his screen comes with its name, from its ref alone", async () => {
+test("the person or chat open on his screen comes with its name, from its ref alone", async () => {
   await withSources();
-  seedMatterEvents([
-    {
-      at: "2026-12-24T08:00:00.000Z",
-      goal: "The deposit is returned",
-      id: "matter_00000000c5a1",
-      matterKey: "matter_00000000c5a1",
-      primary: { at: "2026-12-24T08:00:00.000Z", ref: "msg:line|c5a1" },
-      title: "Deposit",
-    },
-  ]);
   const nameOf = (open: string) => readOpenName({ open });
-  expect(await nameOf("matter_00000000c5a1")).toBe("Deposit");
   expect(await nameOf("person:mai-example")).toBe("Mai Example");
   expect(await nameOf("chat:line|!mai:life.local")).toBe("Mai Example");
   expect(await nameOf("chat:line|!trip:life.local")).toBe("Trip");
@@ -85,9 +74,13 @@ test("the matter, person or chat open on his screen comes with its name, from it
   expect(await nameOf("chat:line|!nobody:life.local")).toBeUndefined();
   expect(await nameOf("card:a")).toBeUndefined();
   expect(
-    await readOpenName({ open: "matter_00000000c5a1", title: "Deposit" })
+    await readOpenName({ open: "person:mai-example", title: "Mai" })
   ).toBeUndefined();
   expect(await readOpenName(undefined)).toBeUndefined();
+
+  setSettings({ memory: { hiddenSources: ["line"] } });
+  expect(await nameOf("chat:line|!trip:life.local")).toBeUndefined();
+  setSettings({ memory: { hiddenSources: [] } });
 
   const [said] = screenLinesOf(
     openAgentServiceStore(

@@ -5,12 +5,12 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isGoneOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
+import { isSourceHidden } from "../../memory/corrections/hidden-sources";
 import { findChat } from "../../memory/lookups/find-refs";
 import {
   readPaymentEvidenceProblem,
   withoutUnsafePaymentDetails,
 } from "../../memory/lookups/payment-evidence";
-import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { deliveredAtOf } from "../../memory/owner-requests/owner-request-delivery";
 import type { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { settleStoredRequests } from "../../memory/owner-requests/submitted-requests";
@@ -21,7 +21,6 @@ import {
 } from "../../memory/reads/hidden-visibility";
 import { parseRef } from "../../memory/refs/refs";
 import { SubjectRef } from "../../records/fields";
-import { titleOfMatter } from "../../records/matter-event";
 import type { MainSessionScreen } from "../../wire/main-session-wire";
 import { showableDraftsOf } from "../assignments/chat-context";
 import { visibleCardsOf } from "../assignments/packet-records";
@@ -102,11 +101,7 @@ const readNameOf = async (open: string): Promise<string | undefined> => {
   if ("error" in ref) {
     return undefined;
   }
-  if (ref.kind === "matter") {
-    const matter = readMatterById(ref.id);
-    return matter ? titleOfMatter(matter) : undefined;
-  }
-  if (ref.kind !== "chat") {
+  if (ref.kind !== "chat" || isSourceHidden(ref.source)) {
     return undefined;
   }
   const people = await readPeople();
@@ -124,7 +119,7 @@ const readNameOf = async (open: string): Promise<string | undefined> => {
   return chat.found ? chat.name : undefined;
 };
 
-/** What the matter, person or chat open on his screen is called; none for another ref, or when it can't be read in time: never thrown. */
+/** What the person or chat open on his screen is called; none for another ref (a matter's title is the digest's, `matterNameOf`), a source he hid, or when it can't be read in time: never thrown. */
 export const readOpenName = (
   screen: MainSessionScreen | undefined
 ): Promise<string | undefined> =>

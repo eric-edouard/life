@@ -551,15 +551,11 @@ export const messageOf = (
  * His words that came while a turn of his ran, given to it mid-run (`Runtime.steer`), with Nod's wrapper sentence
  * (3 Dec 2026): it carries on with them, or answers them apart at once on their own entry (`answer_follow_up`). What Life
  * posted since his ask before them comes too: a card that came while the turn ran may be what they are about. His
+ * screen comes by ref alone: nothing is awaited here, so his words keep their order and their turn. His
  * reminders and open questions come whole: one may have ended, or the session been compacted, since the turn's digest.
  */
-export const steeredOf = (
-  db: AgentService["db"],
-  ask: Ask,
-  entry: number,
-  openName?: string
-) => {
-  const { text, told } = messageOf(db, ask, entry, openName);
+export const steeredOf = (db: AgentService["db"], ask: Ask, entry: number) => {
+  const { text, told } = messageOf(db, ask, entry);
   return {
     text: `${briefText("main-session-steer.v3")}\nEntry: ${entry}\n${openItemsDigestOf(db, "restated").text}${text}`,
     told,
