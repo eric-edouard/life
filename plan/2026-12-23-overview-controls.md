@@ -10,7 +10,7 @@ Life's window on the computer shows what is connected and whether it works, but 
 
 **The rule:** the phone controls how Life treats the owner. The computer controls what Life reads and runs on. A setting wanted in both places is one stored setting shown twice.
 
-**Done when:** from the window, on Mac and on Windows (what that computer can do), the owner can hide or stop a source, choose the AI for memory and for agents, set the monthly limit, set sleep, updates and opening at login, switch on seeing the computer from the phone, remembering calls and the screen, pause the backup and disconnect an app; and the phone shows the same value after each.
+**Done when:** from the window, on Mac and on Windows (what that computer can do), the owner can hide or stop a source, choose the AI for memory and for agents, set the monthly limit, set sleep, updates and opening at login, switch on seeing the computer from the phone and remembering the screen, pause the backup and disconnect an app; and the phone shows the same value after each.
 
 This replaces the "settings on the Mac" non-goal of [`2026-12-22-computer-overview.md`](2026-12-22-computer-overview.md).
 
@@ -22,7 +22,6 @@ This replaces the "settings on the Mac" non-goal of [`2026-12-22-computer-overvi
 | | Install updates: check by itself | `updateChecks` | switch |
 | | Open at login | `openAtLogin` | switch |
 | | See it from your phone | `host.screenOnPhone` | switch |
-| | Remember calls | `voice.listensToCalls` | switch |
 | | Remember the screen | `screen.remembersWords` | switch |
 | A source, once connected or switched off | In memory, Hidden, Off | `sources` + `memory.hiddenSources` | pills |
 | AI usage | Memory AI: those ready now | `engine` | menu |
@@ -36,10 +35,10 @@ Later, not here: developer folders. Phone only: how much Life interrupts, instru
 ## Approach
 
 1. **The host decides, both apps draw.** `OverviewNode` gains `controls`, a list of `{id, label, detail, look, now, choices, fix}`. A choice is `{id, label, does, confirm}`; `confirm` is `{title, words, button}` or null; `fix` is a button shown under the control when its choice can't take effect yet (a missing permission), or null. `Overview` gains `computer`, one more node. No app holds a setting's key, value, words or rule.
-2. **A choice is an action like any button.** `OverviewAction` gains `{kind: "choose", control, choice}`; `permission` also takes `microphone`, `screen_recording` and `accessibility` (Life.app already asks for each: `life computer-screen ask`). The present press path (one at a time per panel, words while it runs, why it failed, a fresh read) serves both apps.
+2. **A choice is an action like any button.** `OverviewAction` gains `{kind: "choose", control, choice}`; `permission` also takes `screen_recording` and `accessibility` (Life.app already asks for each: `life computer-screen ask`). The present press path (one at a time per panel, words while it runs, why it failed, a fresh read) serves both apps.
 3. **One helper verb writes.** `life settings choose <control> <choice> [--confirmed]` turns ids into setting changes with one table, `host/settings/overview-choices.ts`, and saves through `changeSetting` as a tap. Choice ids name the wanted state, never a flip, so a stale window can't invert anything. The value already set writes nothing and logs nothing. The verb joins `OWNER_WRITES` and the send guard: no registered agent can run it.
 4. **Lists change by adding or removing, inside the settings lock.** A `SettingChange` value may be a function of the value stored now; the gate resolves it before anything else (so Photos keeps its start day), checks the result, and applies it again to what the file holds under `settings.lock`, exactly as `changeBridgeSource` does. No new lock. Both lists of a source go in one call, one file write. "Off" leaves the hidden mark as it is, as the phone does. A phone that sends its whole list at the same instant can still win, as today. The window's `turn_on` stays as it is: it never touches the hidden mark.
-5. **Each switch saves only its own key.** Never through setup's computer-screen page, whose "Turn it on" also shares the screen. The choice is saved first, the order the phone has. For calls Life's own listener then asks macOS; for the screen and the phone's view the app asks (`computer-screen ask`). A refused microphone or accessibility is the owner's choice and is not asked for again: `fix` stays only for a missing Screen Recording.
+5. **Each switch saves only its own key.** Never through setup's computer-screen page, whose "Turn it on" also shares the screen. The choice is saved first, the order the phone has. For the screen and the phone's view the app asks (`computer-screen ask`). A refused accessibility is the owner's choice and is not asked for again: `fix` stays only for a missing Screen Recording.
 6. **Sleep.** With agents off or never set up, the choices are Never and System default, and only `host.neverSleep` is written. The choice shown is what holds: Never saved without macOS' one-time password shows "Not finished" and its `fix` opens setup's power page. Choosing Never without that password opens the page too.
 7. **Backup.** The switch pauses it and keeps its disk and key. Two gaps close with it: the voice server restarts when `backup` changes (a restart that failed is said, and turning it off and on again makes it good), so its own daily copy stops and comes back too; and the overview tells paused ("Paused", the switch) from never set up ("Choose a disk").
 8. **AI.** Agent AI shows only while agents are on, and only accounts in the catalog; no catalog, no choice, and the verb refuses. Picking the account in use changes nothing, so a model or effort picked on the phone stays. When Ask Life has its own choice, the control says so. Memory AI offers only what is ready and always asks first, naming who will read the messages. "Change AI" stays for adding an account.

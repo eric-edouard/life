@@ -59,7 +59,7 @@ Make Life work cleanly end-to-end without a pendant across **server, voice-serve
    - `apps/server/src/host/status/snapshot.ts`: emit `pendantCard` only when `Paired`; keep `voiceServerCard` active whenever voice server is expected to run (notifications depend on it).
    - `apps/server/src/sources/voice/voice-source.ts`: rename user-facing source label from `"Pendant"` to `"Recordings"` (`about: "Calls, voice notes, and recordings turned into text."`). Keep `"voice"` source id unchanged so `gather.ts` and `memory/search/vectors.ts` (`listening()`) keep working for calls & embeddings.
    - `apps/server/src/wire/settings/setting-rows.json`: remove `"needs": "pendant"` from `transcription` (and `voice.transcriber` if present) since calls and voice notes use it. Keep `"needs": "pendant"` on pendant-only settings (light, battery/storage alerts, Hey Life wake settings).
-   - `apps/server/src/host/status/setup-steps.ts`: `pendant` is already marked `skipped` when `phone.noPendant === true` (`:183`); additionally, do not block on `owner_voice` when `phone.noPendant === true` unless computer calls (`voice.listensToCalls`) are on.
+   - `apps/server/src/host/status/setup-steps.ts`: `pendant` is already marked `skipped` when `phone.noPendant === true` (`:183`); additionally, do not block on `owner_voice` when `phone.noPendant === true`.
    - `apps/server/src/memory/units/coverage.ts`: replace `"the pendant recorded nothing this day"` with pendant-neutral `"nothing was recorded this day"`.
 4. **Disable `"Hey Life"` wake words on computer calls:**
    - Respect `scripts/gates/heard-turns.test.ts` (keep voice-table SQL inside `apps/server/src/voice-server/`): expose `isComputer` (from `transcription_jobs.source_id LIKE 'computer:%'`) on `VoiceTurn` in `apps/server/src/voice-server/voice-turns.ts` and avoid queuing `computer:*` turns into `page.owner` in `voice-server-feed.ts:346-360`.
@@ -68,7 +68,7 @@ Make Life work cleanly end-to-end without a pendant across **server, voice-serve
 5. **Pendant-neutral prompts & copy (following `.claude/rules/models-and-prompts.md`):**
    - Do NOT edit recorded prompt files in place, and leave `main-session.v41.md`, `memory-episodes.v13.md`, `memory-extract.v12.md`, and `memory-closeness.v1.md` untouched (ponytail ultra: the latter 3 never mention `"pendant"` and `main-session.v41.md` already scopes it to wake captures).
    - Bump only `prompts/memory-conversation-summary.v2.md` → `v3` and `prompts/memory-voice-naming.v5.md` → `v6` through the full versioned prompt flow (`prompts/versions.json`, callers, `bun scripts/gen/prompts-doc.ts` → `docs/prompts.md`, and stage fixtures / `model-stage-reruns.test.ts`). *(Tracked follow-up PR: requires live paid eval receipts via `prompt-versions.ts --run-cases`.)*
-   - Update `apps/server/src/wire/settings/teach-voice-words.ts` to use pendant-neutral copy when teaching voice for calls / without a pendant.
+   - Update `apps/server/src/wire/settings/teach-voice-words.ts` to use clear copy for pendant voice teaching.
 
 **Verification (M1):**
 - Focused `bun test` on `heartbeats`, `voice.test.ts`, `voice-cloud-gating.test.ts`, `integration-health`, `snapshot`, `setup-steps`, `hear-wake-words`, `call-heard-twice.test.ts`, plus repo gates `scripts/gates/heard-turns.test.ts`, `scripts/gates/model-stage-reruns.test.ts`, and `scripts/gates/prompts-doc.test.ts`.

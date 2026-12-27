@@ -1,11 +1,18 @@
 import { Database } from "bun:sqlite";
-import { describe, expect, test } from "bun:test";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { describe, expect, spyOn, test } from "bun:test";
+import {
+  chmodSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import { SCHEMA } from "@life/server/src/agent-service-reads/agent-service-schema";
 import { repoFiles } from "@life/server/src/core/git";
+import * as logModule from "@life/server/src/core/log";
 import { PI_FLASH } from "@life/server/src/core/model-selection";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import {
@@ -885,7 +892,11 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     ]);
     // Remaining settings blocks still parse strictly under current BLOCKS.settings.body.
     const settingsPayloads = rows
-      .map(([text]) => /^```life:settings\n([\s\S]+)\n```$/u.exec(text)?.[1])
+      .map(([text]) =>
+        typeof text === "string"
+          ? /^```life:settings\n([\s\S]+)\n```$/u.exec(text)?.[1]
+          : undefined
+      )
       .filter((payload): payload is string => payload !== undefined);
     expect(settingsPayloads).toHaveLength(2);
     expect(
@@ -945,6 +956,65 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     expect(readFileSync(join(retiredDir, "keep-me.txt"), "utf8")).toBe(
       "unrecognized"
     );
+
+    // 3. Unreadable spool (not a directory / read failure): logs failure, preserves path, never blocks startup.
+    const logged: { data: Record<string, unknown>; kind: string }[] = [];
+    const logSpy = spyOn(logModule, "log").mockImplementation((kind, data) => {
+      logged.push({ data, kind });
+    });
+    try {
+      using unreadableDir = testWorkspace();
+      const unreadableSpool = join(unreadableDir.path, "call-sound");
+      writeFileSync(unreadableSpool, "preserved-bytes");
+      await runStartupAdmission({
+        dataDir: join(unreadableDir.path, "data"),
+        machineDir: unreadableDir.path,
+        stateDir: join(unreadableDir.path, "state"),
+      });
+      expect(readFileSync(unreadableSpool, "utf8")).toBe("preserved-bytes");
+      expect(
+        logged.some(
+          (entry) =>
+            entry.kind === "call-sound.spool.failed" &&
+            entry.data.action === "read" &&
+            entry.data.path === unreadableSpool
+        )
+      ).toBe(true);
+
+      // 4. Failed retirement (parent directory read-only): logs failure, preserves unsent audio, never blocks startup.
+      using lockedDir = testWorkspace();
+      const lockedMachine = join(lockedDir.path, "machine");
+      const lockedSpool = join(lockedMachine, "call-sound");
+      mkdirSync(lockedSpool, { recursive: true });
+      writeFileSync(
+        join(lockedSpool, "000000000002-1735344001000"),
+        "unsent-audio"
+      );
+      chmodSync(lockedMachine, 0o555);
+      try {
+        await runStartupAdmission({
+          dataDir: join(lockedDir.path, "data"),
+          machineDir: lockedMachine,
+          stateDir: join(lockedDir.path, "state"),
+        });
+      } finally {
+        chmodSync(lockedMachine, 0o755);
+      }
+      expect(
+        readFileSync(join(lockedSpool, "000000000002-1735344001000"), "utf8")
+      ).toBe("unsent-audio");
+      expect(
+        logged.some(
+          (entry) =>
+            entry.kind === "call-sound.spool.failed" &&
+            entry.data.action === "retire" &&
+            entry.data.pages === 1 &&
+            entry.data.path === lockedSpool
+        )
+      ).toBe(true);
+    } finally {
+      logSpy.mockRestore();
+    }
   });
 
   test("stale derived index.sqlite (old PRAGMA user_version) auto-rebuilds cleanly to MEMORY_STORE_VERSION", () => {

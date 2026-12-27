@@ -108,7 +108,12 @@ function retireCallSoundSpool(machineDir: string, at: number): void {
   let entries: string[];
   try {
     entries = readdirSync(spoolDir);
-  } catch {
+  } catch (error) {
+    log("call-sound.spool.failed", {
+      ...errorOf(error),
+      action: "read",
+      path: spoolDir,
+    });
     return;
   }
   let pages = 0;
@@ -124,7 +129,15 @@ function retireCallSoundSpool(machineDir: string, at: number): void {
     }
   }
   if (pages === 0 && otherFiles === 0) {
-    rmSync(spoolDir, { force: true, recursive: true });
+    try {
+      rmSync(spoolDir, { force: true, recursive: true });
+    } catch (error) {
+      log("call-sound.spool.failed", {
+        ...errorOf(error),
+        action: "remove",
+        path: spoolDir,
+      });
+    }
     return;
   }
   const stamp = new Date(at).toISOString().replaceAll(/[T:]/g, "-");
@@ -132,7 +145,19 @@ function retireCallSoundSpool(machineDir: string, at: number): void {
     machineDir,
     `call-sound.retired-${stamp}-${crypto.randomUUID()}`
   );
-  renameSync(spoolDir, retired);
+  try {
+    renameSync(spoolDir, retired);
+  } catch (error) {
+    log("call-sound.spool.failed", {
+      ...errorOf(error),
+      action: "retire",
+      otherFiles,
+      pages,
+      path: spoolDir,
+      target: retired,
+    });
+    return;
+  }
   log("call-sound.spool.retired", { otherFiles, pages, path: retired });
 }
 

@@ -60,7 +60,7 @@ export interface TrayMenu {
   rows: TrayRow[];
   /** Whether Export recordings… should be offered (recordings exist). */
   showExportRecordings: boolean;
-  /** Whether Teach Life your voice… should be offered (pendant paired or listening to calls). */
+  /** Whether Teach Life your voice… should be offered (pendant paired). */
   showTeachVoice: boolean;
   /** Life is set up: the tray offers "Move to another computer…". */
   started?: boolean;

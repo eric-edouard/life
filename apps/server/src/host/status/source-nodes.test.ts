@@ -519,7 +519,7 @@ test("Mail store absent with FDA granted surfaces Open Mail once and never opens
   expect(mailNode.action).toBeNull();
 });
 
-test("Screen Time has its own distinct source node status separate from Remember the screen and Remember calls", () => {
+test("Screen Time has its own distinct source node status separate from Remember the screen", () => {
   const screenNode = nodeFor(integration("screen", "working"), {
     screen: { devices: 2, ms: 90 * 60_000 },
   });

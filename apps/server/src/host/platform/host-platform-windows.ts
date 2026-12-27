@@ -25,7 +25,6 @@ import { WINDOWS_POWER } from "./power-windows";
 import { readWindowsResources } from "./resource-windows";
 import type { ComputerClipboardRead } from "./screen-clipboard";
 import {
-  helperBesideLife,
   readClipboardOnWindows,
   readIsLockedOnWindows,
   readOcrStatusOnWindows,

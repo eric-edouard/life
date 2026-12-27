@@ -423,13 +423,7 @@ function sleepOf({ power, settings: now }: ControlsRead): Control[] {
 }
 
 export function computerControlsOf(r: ControlsRead): Control[] {
-  const {
-    host,
-    isScreenAllowed,
-    screenWindows,
-    settings: now,
-    unreadLanguage,
-  } = r;
+  const { isScreenAllowed, screenWindows, settings: now, unreadLanguage } = r;
   /** What is on but shown nothing until macOS allows the screen. */
   const seen = (isOn: boolean, detail: string) =>
     isOn && isScreenAllowed === false
