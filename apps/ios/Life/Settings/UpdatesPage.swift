@@ -786,7 +786,7 @@ private struct SatelliteUpdateRow: View {
                 isPaused: isPaused,
                 isDimmed: computerShape != .laptop && isAsleepOrOffline
             )
-            .frame(width: 38, height: 26)
+            .frame(width: 38)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(satellite.name)
