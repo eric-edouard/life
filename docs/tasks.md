@@ -363,9 +363,9 @@ reads the rest of its settings. How the report and the alerts go out:
   say it may have gone) is written on the request and reaches its asker in `requestForOwner.answered`. A send that ended `not sent:`
   (nothing went) voids his answer: the card is open again, and only his own new answer sends it (once per answer; a
   repeat of the same tap, by its `answerKey`, returns the stored result and sends nothing); a send that ended `may have
-  gone:` stays answered and is never retried. Nothing is sent when anyone wrote in the chat since the card was asked
-  (or since his last not-sent attempt), his own messages included (the archive's copy can trail the network by its
-  copier's interval); mail has no chat and skips that check. Nothing goes on silence or with his words added. Networks without a linked bridge of Life's don't send: a text draft into one is still asked, its chat read from the archive alone, stored with `sendBlocked` (why Life can't send now), his to copy and send himself; its card has no outgoing option, and Life never sends it (`resolveDraft`, `outgoingProblemOf`).
+  gone:` stays answered and is never retried. A draft of Life's sent outside its chat is not sent when anyone wrote there since the card was asked
+  (or since the message that last stopped it), his own messages included (the archive's copy can trail the network by its
+  copier's interval); his own words and a draft sent from its chat skip that check (`isChatCheckedOf`), and mail has no chat. Nothing goes on silence or with his words added. Networks without a linked bridge of Life's don't send: a text draft into one is still asked, its chat read from the archive alone, stored with `sendBlocked` (why Life can't send now), his to copy and send himself; its card has no outgoing option, and Life never sends it (`resolveDraft`, `outgoingProblemOf`).
 - Send on his ask (his ruling of 21 Dec 2026): when he explicitly asks the main session (Ask Life, Hey Life, Siri) to send
   a message, it may ask its own card with `sendNow` (quoting his words of that turn); Life answers its one outgoing option
   at once for him (`via: "ask"`, `sendCardOnHisAsk`), through this same send with every check above, unless his

@@ -1,7 +1,6 @@
 package com.ericedouard.life.answers
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -21,18 +20,16 @@ class DraftCardTest {
         assertEquals("dec_000000000001", card.requestForOwner)
         assertTrue(card.cardVersion.isNotEmpty())
         assertEquals(listOf("Perfect, see you there"), card.draft?.bubbleWords)
-        assertTrue(card.handEditedAt == null && card.wroteSince == null && card.bubblesByOwner.isEmpty() && !card.isRedrafting)
+        assertTrue(card.handEditedAt == null && card.bubblesByOwner.isEmpty())
     }
 
-    @Test fun aDraftCardCarriesItsEditLaterAndRedraft() {
+    @Test fun aDraftCardCarriesItsEditAndLater() {
         val card = chatDraft(
-            """{"requestForOwner":"dec_9","cardVersion":"v2","typed":false,"multiSelect":false,"options":[],
+            """{"requestForOwner":"dec_9","cardVersion":"v2","multiSelect":false,"options":[],
             "draft":{"to":"Ben","channel":"whatsapp","bubbles":["Hi","15h30"]},"handEditedAt":"2026-12-18T10:00:00Z","bubblesByOwner":[1],
-            "laterUntil":"2026-12-19T08:00:00Z","wroteSince":{"at":"2026-12-18T10:05:00Z"}}""",
+            "laterUntil":"2026-12-19T08:00:00Z"}""",
         )
-        assertTrue(card.handEditedAt != null && card.bubblesByOwner == listOf(1) && card.laterUntil != null && card.isRedrafting)
-        // His own typed card is never redrafted by Life.
-        assertFalse(card.copy(typed = true).isRedrafting)
+        assertTrue(card.handEditedAt != null && card.bubblesByOwner == listOf(1) && card.laterUntil != null)
         // A draft shape this build doesn't know is no draft, never a failed page.
         assertNull(chatDraft("""{"requestForOwner":"dec_2","cardVersion":"v","draft":{"bubbles":3}}""").draft)
     }
@@ -138,15 +135,15 @@ class DraftCardTest {
         assertEquals(DraftBarState.Redrafting, bar(isRedrafting = true))
         assertEquals(DraftBarState.Later(Instant.EPOCH), bar(later = Instant.EPOCH))
         assertEquals(DraftBarState.Sending, bar(ActionState.Running(), "send"))
-        val failed = ActionState.Failed(ActionFailure("Ben wrote since", isRetryAllowed = true))
-        assertEquals(DraftBarState.NotSent("Ben wrote since"), bar(failed, "send"))
+        val failed = ActionState.Failed(ActionFailure("WhatsApp is down", isRetryAllowed = true))
+        assertEquals(DraftBarState.NotSent("WhatsApp is down"), bar(failed, "send"))
         // A failed answer that sends nothing leaves every answer, with why.
-        assertEquals(DraftBarState.Open("Ben wrote since"), bar(failed, "discard"))
+        assertEquals(DraftBarState.Open("WhatsApp is down"), bar(failed, "discard"))
         val unsure = ActionState.Failed(ActionFailure("Dropped", isRetryAllowed = false, mayHaveHappened = true))
         assertEquals(DraftBarState.MayHaveGone, bar(unsure, "send"))
-        // Someone wrote while he sent and Life redrafts: never Send again on the old words.
+        // Someone wrote first: every answer stays, and the card says who.
         val wrote = ActionState.Failed(failed.failure.copy(wrote = AnswerResult.Wrote(by = "Ben")))
-        assertEquals(DraftBarState.Redrafting, bar(wrote, "send", isRedrafting = true))
+        assertEquals(DraftBarState.Open(), bar(wrote, "send"))
         assertEquals(DraftBarState.Busy("mine"), bar(ActionState.Running(), "mine"))
         // Life's answer proves a send; one that says nothing of it does not.
         assertEquals(DraftBarState.Done, bar(succeeded(decoded(fixture("answer_request_for_owner_sent.json"))), "send"))

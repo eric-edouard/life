@@ -461,7 +461,6 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                             val isBusy = states[card.ref]?.isRunning == true ||
                                 card.ref in queuedRefs ||
                                 card.ref in savingRefs ||
-                                card.card?.wroteSince != null ||
                                 card.card?.isRedoing == true
                             val onDismiss = if (card.isAnswerable && !isBusy) ({ app.dismissFromThread(card) }) else null
                             val planned = volumePlan[card.ref]

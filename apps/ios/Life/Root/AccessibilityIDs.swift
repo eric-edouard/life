@@ -135,6 +135,7 @@ enum AID {
     // One ask of the thread (`ItemRow`), by its ref; the row's value says whether it is settled or waits to go
     static func askRow(_ ref: String) -> String { "ask.row.\(ref)" }
     static func askAnswer(_ ref: String, _ option: String) -> String { "ask.answer.\(ref).\(option)" }
+    static func askBlocked(_ ref: String) -> String { "ask.blocked.\(ref)" }
     static func askFailure(_ ref: String) -> String { "ask.failure.\(ref)" }
     static func askUndo(_ ref: String) -> String { "ask.undo.\(ref)" }
     static func askCancelQueued(_ ref: String) -> String { "ask.cancelQueued.\(ref)" }
@@ -150,6 +151,7 @@ enum AID {
     static func askChange(_ ref: String) -> String { "ask.change.\(ref)" }
     // A draft's answer bar (`DraftAnswerBar`), by its card; its Send and Later are `askAnswer`s
     static func draftMore(_ ref: String) -> String { "draft.more.\(ref)" }
+    static func draftUpdate(_ ref: String) -> String { "draft.update.\(ref)" }
     static func draftChange(_ ref: String) -> String { "draft.change.\(ref)" }
     static func draftEdit(_ ref: String) -> String { "draft.edit.\(ref)" }
     static func draftExpand(_ ref: String) -> String { "draft.expand.\(ref)" }

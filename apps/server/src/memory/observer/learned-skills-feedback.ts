@@ -153,11 +153,13 @@ const cardItemsOf = (
     ...(scope ? { scope } : {}),
     ...(source !== undefined && source !== "" ? { source } : {}),
   };
-  // 1. Hand-edited draft: preserve BOTH original agentDraft and owner's edited draft!
+  // 1. Hand-edited draft: preserve BOTH original agentDraft and owner's edited draft! One made before the card was
+  // asked came with a remainder's words (`remainderLinesOf`): the card it is left of tells it.
   if (
     card.handEditedAt !== undefined &&
     card.handEditedAt !== "" &&
     Date.parse(card.handEditedAt) > cursorMs &&
+    Date.parse(card.handEditedAt) >= Date.parse(card.at) &&
     card.draft &&
     card.agentDraft
   ) {

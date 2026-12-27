@@ -823,8 +823,6 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         public let notSent: String?
         public let options: [RequestForOwner.Option]
         public let remainderOf: String?
-        /// His own typed card (the composer's), never Life's draft.
-        public let typed: Bool
         /// When he last wrote its words himself; nil when never.
         public let handEditedAt: String?
         /// The bubbles (by index) whose words are his own.
@@ -833,8 +831,6 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         public let laterUntil: Date?
         /// When a one-tap Later would bring it back, Life's choice; nil: no Later on it (SHARED-RULES §11).
         public let askAgainAt: Date?
-        /// Someone wrote in the chat since: Life redrafts it and Send waits.
-        public let wroteSince: RequestForOwner.WroteSince?
         /// Its quick edits ("Shorter", "Warmer"); a tap answers this card with `revise` (empty: none, or unreadable).
         public let edits: [String]
         /// His change being answered (`answer_request_for_owner` `revise`); nil when none, or unreadable.
@@ -861,8 +857,8 @@ public struct ChatPage: Decodable, Sendable, Equatable {
 
         private enum CodingKeys: String, CodingKey {
             case requestForOwner, cardVersion, at, title, question, context, deadline, draft, matter, multiSelect,
-                notSent, options, remainderOf, typed, handEditedAt, bubblesByOwner, laterUntil, askAgainAt, wroteSince,
-                edits, revision, isRevisable, isRecipientGuessed, isPayment, annotations
+                notSent, options, remainderOf, handEditedAt, bubblesByOwner, laterUntil, askAgainAt, edits, revision,
+                isRevisable, isRecipientGuessed, isPayment, annotations
         }
 
         public init(from decoder: any Decoder) throws {
@@ -881,12 +877,10 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             notSent = try c.decodeIfPresent(String.self, forKey: .notSent)
             options = try c.decodeIfPresent([RequestForOwner.Option].self, forKey: .options) ?? []
             remainderOf = try c.decodeIfPresent(String.self, forKey: .remainderOf)
-            typed = try c.decodeIfPresent(Bool.self, forKey: .typed) ?? false
             handEditedAt = try c.decodeIfPresent(String.self, forKey: .handEditedAt)
             bubblesByOwner = try c.decodeIfPresent([Int].self, forKey: .bubblesByOwner) ?? []
             laterUntil = try c.decodeIfPresent(Date.self, forKey: .laterUntil)
             askAgainAt = try c.decodeIfPresent(Date.self, forKey: .askAgainAt)
-            wroteSince = try c.decodeIfPresent(RequestForOwner.WroteSince.self, forKey: .wroteSince)
             // Optional and tolerant: a shape this build doesn't know is none, never a failed page.
             edits = Self.tolerant { try c.decodeIfPresent([String].self, forKey: .edits) } ?? []
             revision = Self.tolerant { try c.decodeIfPresent(RequestForOwner.Revision.self, forKey: .revision) }
@@ -905,15 +899,15 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         public init(
             requestForOwner: String, cardVersion: String, draft: RequestForOwner.Draft?,
             options: [RequestForOwner.Option], matter: String? = nil, title: String? = nil,
-            handEditedAt: String? = nil, wroteSince: RequestForOwner.WroteSince? = nil, typed: Bool = false,
-            askAgainAt: Date? = nil, edits: [String] = [], revision: RequestForOwner.Revision? = nil,
+            handEditedAt: String? = nil, askAgainAt: Date? = nil, edits: [String] = [],
+            revision: RequestForOwner.Revision? = nil,
             isRevisable: Bool = false, isRecipientGuessed: Bool = false, isPayment: Bool = false,
             annotations: [PluginAnnotation] = []
         ) {
             (self.requestForOwner, self.cardVersion, self.draft, self.options, self.matter, self.title) = (
                 requestForOwner, cardVersion, draft, options, matter, title
             )
-            (self.handEditedAt, self.wroteSince, self.typed) = (handEditedAt, wroteSince, typed)
+            self.handEditedAt = handEditedAt
             (at, question, context, deadline, multiSelect, notSent, remainderOf) = (
                 nil, nil, nil, nil, false, nil, nil
             )
@@ -921,9 +915,6 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             (self.edits, self.revision, self.isRevisable) = (edits, revision, isRevisable)
             (self.isRecipientGuessed, self.isPayment, self.annotations) = (isRecipientGuessed, isPayment, annotations)
         }
-
-        /// Whether Send waits while Life redrafts it: someone wrote since, and it is not his own typed card.
-        public var isRedrafting: Bool { wroteSince != nil && !typed }
     }
 
     public let chat: ChatPageChat

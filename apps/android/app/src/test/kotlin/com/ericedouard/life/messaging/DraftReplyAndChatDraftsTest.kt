@@ -48,7 +48,6 @@ class DraftReplyAndChatDraftsTest {
         from: String? = null,
         fields: Set<String> = setOf("channel", "to", "text"),
         options: List<RequestForOwner.Option> = listOf(sendOpt(), discardOpt()),
-        wroteSince: RequestForOwner.WroteSince? = null,
         revision: RequestForOwner.Revision? = null,
         handEditedAt: String? = null,
         bubblesByOwner: List<Int> = emptyList(),
@@ -68,7 +67,6 @@ class DraftReplyAndChatDraftsTest {
             fields = fields,
         ),
         options = options,
-        wroteSince = wroteSince,
         revision = revision,
         handEditedAt = handEditedAt,
         bubblesByOwner = bubblesByOwner,
@@ -382,12 +380,11 @@ class DraftReplyAndChatDraftsTest {
         assertNull(mail.whyNotSend(DRAWN_DRAFT_FIELDS, false, false, waDown))
         assertEquals("Your computer is offline", mail.whyNotSend(DRAWN_DRAFT_FIELDS, true, true, waOk))
 
-        // Guessed recipient, redrafting, redoing, and unshown fields block Send; drawn files allow Send.
+        // Guessed recipient, redoing, and unshown fields block Send; drawn files allow Send.
         assertEquals(
             "Life isn’t sure who this goes to. Say who on your computer, then send.",
             draft(isRecipientGuessed = true).whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk),
         )
-        assertNotNull(draft(wroteSince = RequestForOwner.WroteSince("2026-12-24T12:00:00Z")).whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
         assertNotNull(draft(revision = RequestForOwner.Revision("2026-12-24T12:00:00Z", "shorter", RequestForOwner.Revision.State.REDOING)).whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
         val withFile = draft(files = listOf(Draft.File("a.pdf", 12)), fields = setOf("channel", "to", "text", "files"))
         assertNull(withFile.whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
@@ -412,13 +409,10 @@ class DraftReplyAndChatDraftsTest {
         assertEquals(DraftBarState.MayHaveGone, unsureState)
         assertEquals(listOf(DraftBarState.Control.CHECK), unsureState.controls)
 
-        val handEdited = draft(
-            handEditedAt = "2026-12-24T12:00:00Z",
-            wroteSince = RequestForOwner.WroteSince("2026-12-24T12:01:00Z"),
-        )
+        val handEdited = draft(handEditedAt = "2026-12-24T12:00:00Z")
         val handEditedState = chatDraftBarState(
             DraftFootSlot("dec_1", draft = handEdited),
-            ActionState.Failed(ActionFailure("Pat wrote since", isRetryAllowed = true, wrote = AnswerResult.Wrote(by = "Pat"))),
+            ActionState.Failed(ActionFailure("WhatsApp is down", isRetryAllowed = true)),
             tappedOption = "send",
             sendOptionId = "send",
             sends = sends,

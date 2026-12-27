@@ -627,7 +627,7 @@ test("multi-bubble-remainder-never-resends: the page's draft card names a remain
       links: [],
       send: {
         error:
-          "may have gone: 1 of its 3 parts were sent, the next was not sent (Ben wrote since you started typing)",
+          "may have gone: 1 of its 3 parts were sent, the next was not sent (someone wrote in Ben since this draft was written)",
         kind: "send-failed",
         stopped: { of: 3, sent: 1, why: "Ben wrote since" },
       },
@@ -727,7 +727,7 @@ const remainderOfStopped = (over: object): typeof cards => {
         links: [],
         send: {
           error:
-            "may have gone: 1 of its 2 parts were sent, the next was not sent (Ben wrote since you started typing)",
+            "may have gone: 1 of its 2 parts were sent, the next was not sent (someone wrote in Ben since this draft was written)",
           kind: "send-failed",
           stopped: { of: 2, sent: 1, why: "Ben wrote since" },
         },
@@ -745,7 +745,7 @@ const remainderOfStopped = (over: object): typeof cards => {
   ];
 };
 
-test("chat-page-drafts-hand-edit: a remainder he edited by hand gives its edit time and his bubbles, drops why its first send stopped (`notSent`), and `wroteSince` names a message newer than the draft", async () => {
+test("chat-page-drafts-hand-edit: a remainder he edited by hand gives its edit time and his bubbles, and drops why its first send stopped (`notSent`)", async () => {
   set.cards(remainderOfStopped({ handEditedAt: undefined }));
   const before = await readMessagingChatPage();
   expect(before.drafts[0]?.notSent).toBe("Ben wrote since");
@@ -756,7 +756,6 @@ test("chat-page-drafts-hand-edit: a remainder he edited by hand gives its edit t
     handEditedAt: "2020-01-01T00:05:00.000Z",
     notSent: null,
     requestForOwner: "dec_00000000000c",
-    wroteSince: { at: expect.any(String) },
   });
 });
 
@@ -776,22 +775,6 @@ test("chat-page-drafts-edits: a draft on the chat page carries its card's quick 
   set.cards(benCard({}));
   const plain = await readMessagingChatPage();
   expect(plain.drafts[0]).toMatchObject({ edits: null, revision: null });
-});
-
-test("chat-page-drafts-seen: a draft seen up to after Ben's newest message names nobody writing since, and no hand edit", async () => {
-  set.cards(
-    benCard({
-      bubblesByOwner: undefined,
-      handEditedAt: undefined,
-      seenUpTo: { at: "2099-01-01T00:00:00.000Z", id: null, sameSecond: [] },
-    })
-  );
-  const page = await readMessagingChatPage();
-  expect(page.drafts[0]).toMatchObject({
-    bubblesByOwner: [],
-    handEditedAt: null,
-    wroteSince: null,
-  });
 });
 
 describe("chat-page-draft-mentions", () => {

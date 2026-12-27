@@ -53,6 +53,11 @@ class DraftPictures : Pictures() {
         draft = THREE, answer = "not_sent",
     )
 
+    @Test fun blocked() = drawn(
+        "draft-blocked", "Someone wrote before his Send: who and what, Update draft, and Send anyway.", "Send anyway", Light, Dark, LargeText,
+        draft = THREE, more = """"blockedBy":{"at":"2026-12-17T09:40:00Z","by":"Kit Moreau","text":"Actually, can we make it nine?"}""",
+    )
+
     @Test fun answers() = drawn(
         "draft-answers", "What he can do with a draft: Send, its other answers, Later with when it comes back, and three quick changes.", "Warmer", Light, Dark, LargeText,
         draft = THREE, more = """"askAgainAt":"2026-12-18T09:00:00Z","edits":["Shorter","Warmer","Ask when"]""",

@@ -1,6 +1,5 @@
 package com.ericedouard.life.messaging
 
-import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.DraftBarState
@@ -177,7 +176,6 @@ fun ChatPageDraft.toRequestForOwner(chatName: String): RequestForOwner = Request
     handEditedAt = handEditedAt,
     bubblesByOwner = bubblesByOwner,
     laterUntil = laterUntil,
-    wroteSince = wroteSince,
     reviewFiles = reviewFiles,
 )
 
@@ -250,7 +248,6 @@ fun ChatPageDraft.whyNotSend(
     if (stored.sendBlocked != null) return null
     if (isLifeOutOfReach) return "Your computer is offline"
     if (revision?.state == RequestForOwner.Revision.State.REDOING) return "Life is changing it. Send waits for the new words."
-    if (isRedrafting && !isHandEdited) return "They wrote since. Life is redrafting it, and Send waits."
     if (isRecipientGuessed) return "Life isn’t sure who this goes to. Say who on your computer, then send."
     if (!stored.isShownWhole(drawnFields)) return "Review and send on your computer"
     val channel = if (stored.isMail) null else stored.channel

@@ -124,7 +124,7 @@ object WatchSnapshotBuilder {
 
     /** True only when the watch shows 100% of a plain chat draft untruncated and Life allows one-tap send. */
     fun canSendOnWatch(card: RequestForOwner): Boolean {
-        if (isSensitiveCard(card) || card.isRedoing || card.wroteSince != null) return false
+        if (isSensitiveCard(card) || card.isRedoing || card.blockedBy != null) return false
         val draft = card.draft ?: return false
         if (draft.mentions.isNotEmpty()) return false
         if (!CardNotification.isDraftReady(card)) return false
@@ -152,7 +152,7 @@ object WatchSnapshotBuilder {
             .sortedBy { it.deadline?.toEpochMilli() ?: Long.MAX_VALUE }
         val cards = waiting.take(WatchSnapshot.MAX_CARDS).map { card ->
             val sensitive = isSensitiveCard(card)
-            val draft = card.draft.takeUnless { sensitive || card.isRedoing || card.wroteSince != null }
+            val draft = card.draft.takeUnless { sensitive || card.isRedoing }
             val draftText = draft?.bubbleWords?.joinToString(" ")?.trim()?.ifEmpty { null }
             val recipient = draft?.let {
                 DraftDestination.shownName(it.to, card.isRecipientGuessed) +

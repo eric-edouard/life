@@ -230,10 +230,6 @@ object ChatComposerRules {
         pageChat: PageChat?,
     ): ComposerStore.Slot<A> =
         if (slot.seenUpTo != null) slot.copy(seenUpTo = newestIn(picked, messages, pageChat)) else slot
-
-    /** Whether a composed card may leave: edits and reactions need no `seenUpTo`; new messages require it. */
-    fun canSendCard(card: OwnerComposedMessage?): Boolean =
-        card != null && (!card.requiresSeenUpTo || card.seenUpTo != null)
 }
 
 /** Reach checks matching `MessagingStore.swift:175-210`. */

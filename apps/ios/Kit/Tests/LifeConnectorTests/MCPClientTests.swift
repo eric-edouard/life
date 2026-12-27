@@ -62,6 +62,26 @@ private func progress(_ token: String, _ message: String) -> String {
     #expect(meta["progressToken"] is String)
 }
 
+@Test func aSendFromTheChatSaysSoBesideTheTapsKeyNeverAsAnArgument() async throws {
+    var answer = AnswerRequest(ref: "dec_1", options: ["send"], cardVersion: "v1")
+    for isFromChat in [true, false] {
+        answer.isFromChat = isFromChat
+        let sent = Mutex<Seen?>(nil)
+        let mcp = client(host: newHost()) { request in
+            sent.withLock { $0 = request }
+            return .json(resultMessage("ok"))
+        }
+        _ = try await mcp.call(
+            "answer_request_for_owner", answer, answerKey: "tap-key", isFromChat: answer.isFromChat
+        ) { _ in }
+        let params = try #require(sent.withLock { $0 }?.json["params"] as? [String: Any])
+        let meta = try #require(params["_meta"] as? [String: Any])
+        #expect(meta["life/fromChat"] as? Bool == (isFromChat ? true : nil))
+        // An older Life refuses an argument it doesn't know.
+        #expect(Set(try #require(params["arguments"] as? [String: Any]).keys) == ["ref", "options", "cardVersion"])
+    }
+}
+
 @Test func aStreamGivesItsProgressThenTheResult() async throws {
     let mcp = client(host: newHost()) { request in
         let params = request.json["params"] as? [String: Any]

@@ -278,6 +278,8 @@ export interface RequestForOwner {
   asker: string;
   /** When it was asked; null for Life's guesses (worked out when read). */
   at: string | null;
+  /** The newest message that stopped a send of its draft (`blockedByOf`): his next Send goes after it; null or absent when none did. */
+  blockedBy?: { at: string; by: string; text: string } | null;
   /** Digest of the card's act-read fields (`cardVersionOf`): clients send it back on acting answers and `edit` so an answer never acts on a card that changed underneath. */
   cardVersion: string;
   /** The spans of recording a card plays (`audio` is what the app plays from the voice server): a voice's, newest first as the voice server gives them, or a spoken name's one clip of its sentence (`owner-request-sentences.ts`); none for every other kind. */

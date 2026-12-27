@@ -44,6 +44,7 @@ import { LIFE_OWNER_REQUESTS } from "../owner-requests/requests-for-owner";
 import {
   isHiddenByDeletion,
   isRevisingOf,
+  sendBlockOf,
 } from "../owner-requests/submitted-request-state";
 import {
   isOnMatter,
@@ -139,7 +140,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
           draftNoReplyOptionId: d.options.find((o) => o.closesReply === true)
             ?.id,
           matter: d.matter,
-          versionAct: { doneSeen },
+          versionAct: { blockedBy: sendBlockOf(d), doneSeen },
         };
       });
   },

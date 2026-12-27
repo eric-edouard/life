@@ -19,7 +19,10 @@ test("an outward act is refused in a measured copy, before it reads anything", a
   expect(() => refuseOutwardInCopy("a send")).toThrow(refused);
   const nothing = {} as never;
   await expect(
-    sendDraft(nothing, "txn", { since: cursorAt(new Date(0)) })
+    sendDraft(nothing, "txn", {
+      isChatChecked: true,
+      since: cursorAt(new Date(0)),
+    })
   ).rejects.toThrow(refused);
   await expect(sendOnAnswer(nothing, { deliver: sendDraft })).rejects.toThrow(
     refused

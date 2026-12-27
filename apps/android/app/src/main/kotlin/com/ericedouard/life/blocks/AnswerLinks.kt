@@ -175,7 +175,6 @@ internal fun ItemsBlock(app: App, refs: List<String>) {
                 val isBusy = states[card.ref]?.isRunning == true ||
                     card.ref in queuedRefs ||
                     card.ref in savingRefs ||
-                    card.card?.wroteSince != null ||
                     card.card?.isRedoing == true
                 val later = rowLongPressLaterEffect(card, isQueued = card.ref in queuedRefs, now = nowInstant, clock = clock)
                 RequestSettles(card to planned, { (shown, plan) -> shown.isDrawnInline(plan) }) { (shown, plan) ->

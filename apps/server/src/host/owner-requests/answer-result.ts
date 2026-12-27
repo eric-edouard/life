@@ -6,6 +6,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { cardMoved, notDone } from "../../core/refused";
 import { readAccessStatuses } from "../../memory/asks/access";
+import type { SentFrom } from "../../memory/asks/draft";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import { readMatterBookAndRecords } from "../../memory/matters/matters";
 import type {
@@ -91,6 +92,12 @@ import { lookForDone } from "./done-seen";
 import { addEventByHisWord } from "./owner-request-event-calendar";
 
 /** An answer's call: `isHisPhone`, his phone's own app, alone runs what only his tap may (the Messages check). */
+/** An answer with what only his phone's app says beside it (`answer_request_for_owner`). */
+type PhoneAnswer = OwnerAnswer & {
+  /** The sent message whose edit he approved, as his phone showed it. */
+  approvedEdit?: string;
+};
+
 type AnswerCall = ToolCall &
   Pick<Caller, "isHisPhone"> & {
     /** Read again as the send's turn comes: why it waits for his own Send after all (`sendCardOnHisAsk`). */
@@ -486,9 +493,20 @@ async function settlePluginActionSafe(
   }
 }
 
+/** Where his paired phone sent its answer from; none for any other client, whatever it says. */
+const sentFromOf = (
+  call: AnswerCall,
+  via: Answered["via"]
+): SentFrom | undefined => {
+  if (via !== "connector" || call.isHisPhone !== true) {
+    return undefined;
+  }
+  return call.isFromChat === true ? "chat" : "phone";
+};
+
 async function answer(
   ref: string,
-  a: OwnerAnswer & { approvedEdit?: string },
+  a: PhoneAnswer,
   call: AnswerCall,
   via: Extract<Answered["via"], "ask" | "connector">
 ) {
@@ -616,6 +634,7 @@ async function answer(
         ? true
         : undefined,
     look: lookForDone,
+    sentFrom: sentFromOf(call, via),
     startAgent,
   }).finally(() => endCardSendInFlight(ref, answerId));
   if (isNonDeferredSubmittedRequestAnswer(check, asRead)) {
@@ -745,7 +764,7 @@ export const forgetInFlight = (ref: string, except: string) => {
  */
 export const answerWithResult = (
   ref: string,
-  a: OwnerAnswer & { approvedEdit?: string },
+  a: PhoneAnswer,
   call: AnswerCall,
   // `ask`: the main session's own card sent at once on his explicit ask (`sendOnHisAsk`), its one caller.
   via: Extract<Answered["via"], "ask" | "connector"> = "connector"

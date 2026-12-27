@@ -529,7 +529,8 @@ public struct MCPLifeAPI: LifeAPI {
         onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {
         try await client.call(
-            "answer_request_for_owner", answer, answerKey: answerKey, for: target, onProgress: onProgress)
+            "answer_request_for_owner", answer, answerKey: answerKey, isFromChat: answer.isFromChat, for: target,
+            onProgress: onProgress)
     }
 
     public func readAppointment(

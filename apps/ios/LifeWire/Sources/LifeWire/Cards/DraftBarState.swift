@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where a draft's answer bar stands (`DraftAnswerBar`), the one state machine every surface shares: from his tap (the
-/// option he picked), the card's answer action, whether Life is redrafting it and whether its Later holds it.
+/// option he picked), the card's answer action, whether Life is changing it and whether its Later holds it.
 public enum DraftBarState: Sendable, Equatable {
     /// Life writes its first words.
     case writing
@@ -49,7 +49,8 @@ public enum DraftBarState: Sendable, Equatable {
                     case .handed, .notSent: break
                     }
                 }
-                if failure.wrote != nil, failure.stopped == nil, isRedrafting { return .redrafting }
+                // Someone wrote first: the card says who (`blockedBy`), with every answer.
+                if isSend, failure.wrote != nil, failure.stopped == nil { return .open(failure: nil) }
                 return isSend ? .notSent(failure.reason) : .open(failure: failure.reason)
             }
         }

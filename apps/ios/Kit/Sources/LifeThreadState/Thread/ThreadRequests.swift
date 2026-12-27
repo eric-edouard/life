@@ -511,7 +511,7 @@ public final class ThreadRequests {
         let liveRef = latestRef(from: ask.ref)
         let live = self.ask(liveRef) ?? ask
         let card = live.requestForOwner
-        let redrafting = isRedrafting ?? (card.map { $0.wroteSince != nil || $0.isRedoing } ?? false)
+        let redrafting = isRedrafting ?? (card?.isRedoing ?? false)
         guard !isActionRunning, !isAnsweringDraft, !redrafting else { return false }
         let refs = live.ref == ask.ref ? [live.ref] : [live.ref, ask.ref]
         return !refs.contains { ref in

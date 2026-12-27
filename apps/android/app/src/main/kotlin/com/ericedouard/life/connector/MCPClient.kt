@@ -78,6 +78,7 @@ class MCPClient(
      * paired again, the call is refused, not sent. `onProgress` gets each progress message of the stream. `answerKey`
      * is the one key of one tap of his, the same on every repeat of it: Life answers a repeat with the first answer's
      * result. `isChange`: once it went, no answer is `StreamDropped`, never proof that it did not run.
+     * `isFromChat`: his Send on a chat page's own draft (`AnswerRequest`).
      * `silenceSeconds`: how long Life may take before each word; null, the usual for a call with progress or without.
      */
     suspend fun call(
@@ -88,12 +89,13 @@ class MCPClient(
         isChange: Boolean = answerKey != null,
         silenceSeconds: Long? = null,
         isSecret: Boolean = false,
+        isFromChat: Boolean = false,
         onProgress: ((String) -> Unit)? = null,
     ): String {
         val progressToken = onProgress?.let { UUID.randomUUID().toString() }
         // A read gives up after its silence; a call with progress after an idle stretch: its progress keeps it alive.
         val silence = silenceSeconds?.let { it * 1000 } ?: if (onProgress == null) READ_TIMEOUT_SECONDS * 1000 else actionIdleMillis
-        return post(pairingId, envelope(tool, arguments, progressToken, answerKey), tool, silence, progressToken, isTap = answerKey != null, isChange, isSecret, onProgress)
+        return post(pairingId, envelope(tool, arguments, progressToken, answerKey, isFromChat), tool, silence, progressToken, isTap = answerKey != null, isChange, isSecret, onProgress)
     }
 
     /** One `events/poll` of event `name` past `cursor` (null: from now), its result as JSON: at once on news, else once
@@ -469,7 +471,7 @@ class MCPClient(
         private const val POLL_MARGIN_MILLIS = 15_000L
         private val json = Json { ignoreUnknownKeys = true }
 
-        fun envelope(tool: String, arguments: JsonObject, progressToken: String?, answerKey: String?): String =
+        fun envelope(tool: String, arguments: JsonObject, progressToken: String?, answerKey: String?, isFromChat: Boolean): String =
             buildJsonObject {
                 put("jsonrpc", "2.0")
                 put("id", 1)
@@ -481,6 +483,7 @@ class MCPClient(
                         client()
                         progressToken?.let { put("progressToken", it) }
                         answerKey?.let { put("life/answerKey", it) }
+                        if (isFromChat) put("life/fromChat", true)
                     }
                 }
             }.toString()

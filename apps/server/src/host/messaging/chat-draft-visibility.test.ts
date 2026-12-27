@@ -289,7 +289,7 @@ describe("chat list and page pending draft timeout invalidation", () => {
 });
 
 describe("chat list and page held, contested and typed draft visibility", () => {
-  it("hides contested and held agent drafts, keeps delivered drafts over contested ones, and preserves owner typed drafts", async () => {
+  it("hides contested and held agent drafts, keeps delivered drafts over contested ones, and never lists his own typed message as a draft", async () => {
     const { deps, state } = makeFoldFixture();
     const fold = chatFoldReader(deps);
     const list = chatListReader(fold);
@@ -310,7 +310,7 @@ describe("chat list and page held, contested and typed draft visibility", () => 
         requestForOwner: "dec_delivered",
       },
       "Translated reply",
-      { by: "agent", preview: "Typed reply", requestForOwner: "dec_typed" },
+      null,
     ]);
   });
 });

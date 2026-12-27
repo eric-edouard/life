@@ -9,7 +9,6 @@ import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.answers.Draft
-import com.ericedouard.life.answers.RequestForOwner
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
@@ -37,8 +36,6 @@ class ChatDraftsTest {
         files: List<Draft.File> = emptyList(),
         handEditedAt: String? = null,
         bubblesByOwner: List<Int> = emptyList(),
-        wroteSince: RequestForOwner.WroteSince? = null,
-        typed: Boolean = false,
     ) = ChatPageDraft(
         requestForOwner = ref,
         cardVersion = version,
@@ -51,8 +48,6 @@ class ChatDraftsTest {
         ),
         handEditedAt = handEditedAt,
         bubblesByOwner = bubblesByOwner,
-        wroteSince = wroteSince,
-        typed = typed,
     )
 
     private fun sent(): ActionState {
@@ -133,55 +128,6 @@ class ChatDraftsTest {
         assertNull(ChatSends.standIn(shown, isOnChatPage = false))
     }
 
-    @Test fun aBlockedAgentDraftIsRedraftedUntilANewOneLands() = runBlocking {
-        val door = DraftDoor()
-        val sends = ChatSends(door)
-        val job = async {
-            sends.answerDraft(ChatAnswer.Card(AnswerRequest("dec_a", listOf("send"), "v1")), ref = "dec_a")
-        }
-        door.endNext(ChatAnswerEnd.Answered("dec_a", notSent("Not sent: Mai wrote since", wroteBy = "Mai")))
-        job.await()
-        assertEquals("Mai", sends.movedBy)
-        assertEquals(setOf("dec_a"), sends.redrafting)
-
-        // Still redrafting on the page: stays set.
-        sends.redrafted(listOf(draftCard(ref = "dec_a", wroteSince = RequestForOwner.WroteSince("2026-12-24T00:00:00Z"))))
-        assertEquals(setOf("dec_a"), sends.redrafting)
-
-        // New draft landed: clears redrafting and movedBy.
-        sends.redrafted(listOf(draftCard(ref = "dec_a")))
-        assertTrue(sends.redrafting.isEmpty())
-        assertNull(sends.movedBy)
-    }
-
-    @Test fun handEditedDraftIsNeverRedrafted() = runBlocking {
-        val door = DraftDoor()
-        val sends = ChatSends(door)
-
-        // Case 1: handEditedAt set on the card.
-        val editedAtCard = draftCard(ref = "dec_1", handEditedAt = "2026-11-18T10:00:00Z")
-        assertTrue(editedAtCard.isHandEdited)
-        val j1 = async { sends.answerDraft(ChatAnswer.Card(AnswerRequest("dec_1", listOf("send"), "v1")), ref = "dec_1", shown = editedAtCard) }
-        door.endNext(ChatAnswerEnd.Answered("dec_1", notSent("Not sent: Mai wrote since", wroteBy = "Mai")))
-        j1.await()
-        assertTrue(sends.redrafting.isEmpty())
-        assertNull(sends.activeDraft("dec_1"))
-
-        // Case 2: bubblesByOwner set on the card.
-        val bubblesEditedCard = draftCard(ref = "dec_2", bubblesByOwner = listOf(0))
-        assertTrue(bubblesEditedCard.isHandEdited)
-        val j2 = async { sends.answerDraft(ChatAnswer.Card(AnswerRequest("dec_2", listOf("send"), "v1")), ref = "dec_2", shown = bubblesEditedCard) }
-        door.endNext(ChatAnswerEnd.Answered("dec_2", notSent("Not sent: Mai wrote since", wroteBy = "Mai")))
-        j2.await()
-        assertTrue(sends.redrafting.isEmpty())
-
-        // Case 3: explicit isHandEdited flag (e.g. from card/matter page where shown is null).
-        val j3 = async { sends.answerDraft(ChatAnswer.Card(AnswerRequest("dec_3", listOf("send"), "v1")), ref = "dec_3", isHandEdited = true) }
-        door.endNext(ChatAnswerEnd.Answered("dec_3", notSent("Not sent: Mai wrote since", wroteBy = "Mai")))
-        j3.await()
-        assertTrue(sends.redrafting.isEmpty())
-    }
-
     @Test fun aSentDraftStandsInUntilEveryMessageLands() = runBlocking {
         val door = DraftDoor()
         val sends = ChatSends(door)
@@ -195,7 +141,6 @@ class ChatDraftsTest {
         assertTrue(sends.hasUnfinishedWork)
 
         // Page read drops the answered draft and a typed send goes meanwhile: stand-in remains.
-        sends.redrafted()
         sends.stopHolding()
         val typed = async {
             sends.send(
@@ -217,7 +162,6 @@ class ChatDraftsTest {
 
         door.endNext(ChatAnswerEnd.Answered("dec_a", sent()))
         job.await()
-        sends.redrafted()
         sends.shown(mapOf("dec_a" to 2))
         assertNotNull(sends.activeDraft("dec_a"))
 

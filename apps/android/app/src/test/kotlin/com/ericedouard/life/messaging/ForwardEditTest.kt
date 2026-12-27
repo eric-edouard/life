@@ -146,8 +146,6 @@ class ForwardEditTest {
         assertEquals(waMsg.id, editCard.draft.replacesMessage)
         assertEquals(wa.source, editCard.draft.channel)
         assertEquals(wa.key, editCard.draft.to)
-        assertFalse(editCard.requiresSeenUpTo)
-        assertTrue(ChatComposerRules.canSendCard(editCard))
 
         // Cancel/clear restores the original draft and reply target.
         chats.composers[pageTarget] = chats.composers[pageTarget].clear()

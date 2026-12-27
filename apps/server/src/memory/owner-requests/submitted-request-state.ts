@@ -836,6 +836,36 @@ export const sinceOf = (
     ...(d.voided ?? []).flatMap((v) => blockedAtOf(v.notSent)),
   ]);
 
+/**
+ * The block of card `d`'s last stopped send ("someone wrote since"), which its next Send goes past (`sinceOf`): the last
+ * in the order they were written, never by the message's own time (two of one second look alike), of the run that left
+ * a remainder, the voided sends and its own. In the card's version with its read ids (`cardVersionOf`), his own words'
+ * too, whose Send another client's tap still has checked: a tap from before a block never goes past it.
+ */
+export const sendBlockOf = (
+  d: Pick<SubmittedRequestForOwner, "notSent" | "remainderOf" | "voided">
+) => {
+  const left =
+    d.remainderOf === undefined
+      ? undefined
+      : readAll().get(d.remainderOf)?.send;
+  return [
+    left?.kind === "send-failed" ? left.wrote : undefined,
+    ...(d.voided ?? []).map((v) => v.notSent?.wrote),
+    d.notSent?.wrote,
+  ].findLast((w) => w !== undefined);
+};
+
+/** The message of `sendBlockOf`, as the card shows it, never its read ids: none once the words are his own. */
+export const blockedByOf = (
+  d: Parameters<typeof sendBlockOf>[0] &
+    Pick<SubmittedRequestForOwner, "bubblesByOwner">
+) => {
+  const wrote =
+    (d.bubblesByOwner?.length ?? 0) > 0 ? undefined : sendBlockOf(d);
+  return wrote ? { at: wrote.at, by: wrote.by, text: wrote.text } : null;
+};
+
 /** What his last answer's failed send left, for the app: when, why, and whether another tap could work (not when the card's deadline passed before it ended); null when nothing is left. */
 export const notSentOf = (
   d: Pick<SubmittedRequestForOwner, "deadline" | "notSent">,
