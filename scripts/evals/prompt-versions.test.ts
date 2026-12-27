@@ -869,9 +869,11 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
               ? Object.fromEntries(Object.entries(firstItem))
               : {};
           into[arrKey] = [first];
-          first[field] = Object.hasOwn(check, "includes")
-            ? [first[field], check.includes].flat().filter(Boolean)
-            : (first[field] ?? []);
+          first[field] = Object.hasOwn(check, "equals")
+            ? check.equals
+            : Object.hasOwn(check, "includes")
+              ? [first[field], check.includes].flat().filter(Boolean)
+              : (first[field] ?? []);
           continue;
         }
         const key = parts.pop();
