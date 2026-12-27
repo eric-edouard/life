@@ -71,6 +71,10 @@ class SearchPictures : Pictures() {
         tap("Search")
         see("Search your life")
         loseTheComputer()
+        // The thread uncovered reads at once: no wait for its next half minute.
+        tap("Life")
+        see("Your computer isn’t answering", within = 60_000)
+        tap("Search")
         write("Updates")
         see("Only results from this phone")
     }

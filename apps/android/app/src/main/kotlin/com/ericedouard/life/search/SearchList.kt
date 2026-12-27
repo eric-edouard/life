@@ -163,6 +163,7 @@ internal fun SearchList(
                         }
                     }
                     item("status") {
+                        if (board.isSettled && !board.isWhole && board.sections.isNotEmpty()) Spacer(Modifier.height(16.dp))
                         when {
                             !board.isSettled -> Row(Modifier.arrival().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(Modifier.size(18.dp), color = brand.muted, strokeWidth = 2.dp)
