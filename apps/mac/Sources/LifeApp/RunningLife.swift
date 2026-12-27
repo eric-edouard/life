@@ -46,18 +46,29 @@ import MacRecovery
         defer { center.removeObserver(observer) }
         let lock: OneLife.Lock? = await OneLife.settle(
             takeLock: takeLock, isAnswered: { isAnswered },
-            ask: { ask(showsLife: showsLife, links: links()) },
+            ask: { ask(showsLife: showsLife && links().isEmpty) },
             endRunning: { if let holder { LifeProcesses.end(holder.processIdentifier) } },
             rest: { do { try await Task.sleep(for: OneLife.pause) } catch { HelperRead.log(error) } })
+        // Never broadcast URLs. Deliver once to the running copy after it acknowledges the lock.
+        let urls = links().filter { ["life", "life-setup"].contains($0.scheme?.lowercased() ?? "") }
+        if lock == nil, !urls.isEmpty, let app = holder?.bundleURL,
+            app.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL
+        {
+            do {
+                _ = try await NSWorkspace.shared.open(urls, withApplicationAt: app, configuration: .init())
+            } catch {
+                ask(showsLife: true)
+            }
+        }
         return lock != nil
     }
 
-    private static func ask(showsLife: Bool, links: [URL]) {
+    private static func ask(showsLife: Bool) {
         // macOS lets the running Life come to the front only if the active app gives way to it.
         if showsLife, let holder { NSApp.yieldActivation(to: holder) }
         do {
             let json: String = try HelperRead.json(
-                SecondLaunchAsk(pid: getpid(), showsLife: showsLife, links: links))
+                SecondLaunchAsk(pid: getpid(), showsLife: showsLife))
             center.postNotificationName(asked, object: json, userInfo: nil, deliverImmediately: true)
         } catch { HelperRead.log(error) }
     }
