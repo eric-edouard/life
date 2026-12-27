@@ -339,7 +339,7 @@ class ConnectorTest {
      * inference tools, and unknown tools never retry. */
     @Test fun staleKeepAliveDropRetriesOnlyAllowlistedReads() = runBlocking {
         val okBody = """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"ok\":true}"}]}}"""
-        fun runScenario(tool: String): Pair<Result<String>, Int> {
+        suspend fun runScenario(tool: String): Pair<Result<String>, Int> {
             val attemptsOnSecondCall = AtomicInteger()
             ServerSocket(0, 5, InetAddress.getLoopbackAddress()).use { server ->
                 val connections = AtomicInteger()

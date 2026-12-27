@@ -524,6 +524,17 @@ class MacLinkTest {
             assertEquals(LifeError.StreamDropped, failure { mcp.call(credentials.pairingId, "read_chat_list", answerKey = "k1") })
             assertEquals(1, requests.get())
         }
+        // Independent !isTap guard: answerKey alone must prohibit retry even when isChange is explicitly false.
+        run {
+            val requests = AtomicInteger()
+            computer.answer = { stream ->
+                requests.incrementAndGet()
+                stream.request()
+                computer.connections.last().close(0, byteArrayOf())
+            }
+            assertEquals(LifeError.Unreachable, failure { mcp.call(credentials.pairingId, "read_chat_list", answerKey = "k1", isChange = false) })
+            assertEquals(1, requests.get())
+        }
         run {
             val requests = AtomicInteger()
             computer.answer = { stream ->

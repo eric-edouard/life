@@ -124,7 +124,8 @@ class MCPClient(
             val canRetryDrop = onProgress == null && !isChange && !isTap && (tool == null || tool in IDEMPOTENT_READ_TOOLS)
             var retriedDrop = false
             var refreshedBearer = false
-            while (true) {
+            var attempts = 0
+            while (attempts++ < 3) {
                 hasGone = false
                 val request = Request.Builder().url("${pairing.origin}/mcp")
                     .post(body.toRequestBody("application/json".toMediaType()))
@@ -162,6 +163,7 @@ class MCPClient(
                 refreshedBearer = true
                 bearer = bearer(pairingId, rejected = bearer)
             }
+            throw LifeError.NotPaired
         }
     }
 
@@ -186,7 +188,8 @@ class MCPClient(
             val client = link.newBuilder().callTimeout(seconds, TimeUnit.SECONDS).readTimeout(seconds, TimeUnit.SECONDS).build()
             val canRetryDrop = body == null
             var retriedDrop = false
-            while (true) {
+            var attempts = 0
+            while (attempts++ < 2) {
                 val send = {
                     val response = try {
                         client.newCall(request).execute()
@@ -208,6 +211,7 @@ class MCPClient(
                     retriedDrop = true
                 }
             }
+            throw LifeError.Unreachable
         }
     }
 
@@ -236,7 +240,8 @@ class MCPClient(
             var bearer = bearer(pairingId, rejected = null)
             var retriedDrop = false
             var refreshedBearer = false
-            while (true) {
+            var attempts = 0
+            while (attempts++ < 3) {
                 val request = Request.Builder().url(url)
                     .header("authorization", "Bearer $bearer")
                     .tag(HeldAnswer::class.java, HeldAnswer)
@@ -282,6 +287,7 @@ class MCPClient(
                 refreshedBearer = true
                 bearer = bearer(pairingId, rejected = bearer)
             }
+            throw LifeError.NotPaired
         }
     }
 
@@ -315,7 +321,8 @@ class MCPClient(
             var bearer = bearer(pairingId, rejected = null)
             var retriedDrop = false
             var refreshedBearer = false
-            while (true) {
+            var attempts = 0
+            while (attempts++ < 3) {
                 hasGone = false
                 val request = Request.Builder().url("${pairing.origin}$path").ask().header("authorization", "Bearer $bearer").build()
                 val canRetryDrop = request.method == "GET"
@@ -349,6 +356,7 @@ class MCPClient(
                 refreshedBearer = true
                 bearer = bearer(pairingId, rejected = bearer)
             }
+            throw LifeError.NotPaired
         }
     }
 
