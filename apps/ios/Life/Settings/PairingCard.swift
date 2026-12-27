@@ -34,7 +34,7 @@ import SwiftUI
 
     static var pairingRefusal: String? {
         guard !PhoneServices.pairingDestination.acceptsPhoneLinks else { return nil }
-        return "Open this pairing link on your iPhone. Mac pairing isn’t available yet."
+        return "Open this pairing link on your iPhone. Pairing isn’t available here yet."
     }
 
     init?(link: URL) {

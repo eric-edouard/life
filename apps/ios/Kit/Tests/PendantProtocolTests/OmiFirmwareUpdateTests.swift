@@ -72,7 +72,7 @@ import Testing
     /// (`Omi_CV1_OTA_v3.0.26.zip`, SHA-256 57428891…64c7).
     static let url = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent().appending(
-            path: "Life/Pendant/OmiFirmware/omi-cv1-3.0.26.bin")
+            path: "Life/Pendant/Phone/OmiFirmware/omi-cv1-3.0.26.bin")
 
     @Test func isTheReleasedImageSignedAs3026() throws {
         let data = try Data(contentsOf: Self.url)

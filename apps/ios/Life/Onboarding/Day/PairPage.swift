@@ -28,7 +28,7 @@ struct PairPage: View {
                 if InlineQRPreview.isAvailable {
                     scan
                 } else {
-                    DayPage(title: "Mac pairing isn’t available yet", lead: "Open the pairing link on your iPhone.") {
+                    DayPage(title: "Pairing isn’t available here yet", lead: "Open the pairing link on your iPhone.") {
                         EmptyView()
                     } foot: { EmptyView() }
                 }

@@ -152,7 +152,7 @@ or unreadable one is let go of without reconnecting until the owner updates it a
   reads and subscribes to it per link, clears it on connect, disconnect and any failed or unknown read, and only trusts
   live charging on an active `.ready` link so stale, disconnected or unknown values never show as charging or unlock a
   low-battery firmware update.
-- **Updating it.** The iPhone app carries Omi's 3.0.26 image (`apps/ios/Life/Pendant/OmiFirmware/`, pinned by its
+- **Updating it.** The iPhone app carries Omi's 3.0.26 image (`apps/ios/Life/Pendant/Phone/OmiFirmware/`, pinned by its
   SHA-256 in a test) and uploads it over MCUmgr (Nordic's iOSMcuManagerLibrary), as Omi's app does: no download.
   Offered only to a CV1 (Device Information model "Omi CV 1", or no model read and a 3.x revision; no hardware check,
   as 3.0.2 to 3.0.9 report "Based Hardware Omi") on 3.0.6 to 3.0.19 or 3.0.22 to 3.0.25, with 30 % battery or on the
