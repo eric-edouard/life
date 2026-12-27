@@ -2597,7 +2597,9 @@ if (out !== "ok") throw new Error("expected ok");
       }
     );
     expect(oversized.status).toBe(413);
-    const badField = await satApp.request(
+    // Forward-compat: unknown future fields are stripped (200) instead of making newer helpers look offline,
+    // while invalid known fields are still rejected (400).
+    const futureField = await satApp.request(
       "http://localhost/satellite/heartbeat",
       {
         body: JSON.stringify({
@@ -2607,6 +2609,28 @@ if (out !== "ok") throw new Error("expected ok");
           name: "MacBook Pro",
           paused: false,
           state: "awake",
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }
+    );
+    expect(futureField.status).toBe(200);
+    expect(
+      "extra" in
+        (readSatelliteStatus(statusFile)["sat-client-hb"] as Record<
+          string,
+          unknown
+        >)
+    ).toBe(false);
+    const badField = await satApp.request(
+      "http://localhost/satellite/heartbeat",
+      {
+        body: JSON.stringify({
+          collectors: { photos: true, screenWords: true },
+          missingPermissions: [],
+          name: "MacBook Pro",
+          paused: false,
+          state: "bogus",
         }),
         headers: { "content-type": "application/json" },
         method: "POST",

@@ -2,6 +2,7 @@ import {
   chip,
   closeButton,
   copyChip,
+  deviceGlyph,
   glyph,
   h,
   iconOf,
@@ -67,11 +68,19 @@ function accountBar({ isAgents, left, level, name, use, words }) {
   );
 }
 
-/** `openScreen`: to what is one level under it. `isUnderItsName`: its name is the page's title, so the row says how it is. @param {OverviewControl} control @param {Work} work @param {{ act: (does: OverviewAction) => void, choose: (choice: Choice) => void, isUnderItsName?: boolean, openScreen?: () => void }} given */
+/** `openScreen`: to what is one level under it. `isUnderItsName`: its name is the page's title, so the row says how it is. @param {OverviewControl} control @param {Work} work @param {{ act: (does: OverviewAction) => void, choose: (choice: Choice) => void, isUnderItsName?: boolean, openScreen?: () => void, primaryHostComputer?: { hasScreen?: boolean, shape: "laptop" | "mini" }, satelliteHostComputer?: { hasScreen?: boolean, shape: "laptop" | "mini" }, satelliteState?: "asleep" | "awake" | "never_seen" | "offline" | "paused" | "updating" }} given */
 export function controlOf(
   control,
   work,
-  { act, choose, isUnderItsName = false, openScreen }
+  {
+    act,
+    choose,
+    isUnderItsName = false,
+    openScreen,
+    primaryHostComputer,
+    satelliteHostComputer,
+    satelliteState,
+  }
 ) {
   const { choices, detail, fix, label, look } = control;
   const isBusy = work.busy !== undefined && work.canPressAgain !== true;
@@ -140,17 +149,14 @@ export function controlOf(
                   type: "button",
                 },
                 c.id === "satellite"
-                  ? h(
-                      "span",
-                      { "aria-hidden": "true", class: "lap small" },
-                      h("b", {}),
-                      h("i", {})
-                    )
-                  : h(
-                      "span",
-                      { "aria-hidden": "true", class: "box small" },
-                      h("b", {})
-                    ),
+                  ? deviceGlyph(satelliteHostComputer, {
+                      isSmall: true,
+                      state: satelliteState ?? "awake",
+                    })
+                  : deviceGlyph(primaryHostComputer, {
+                      isPrimary: true,
+                      isSmall: true,
+                    }),
                 h("span", {}, c.label)
               )
             )
@@ -269,8 +275,19 @@ export function askFirst({ button, title, words }) {
   });
 }
 
-/** @param {{ act: (does?: OverviewAction) => void, choose: (choice: Choice) => void, close: () => void, node: OverviewNode, openScreen: () => void, work: Work }} given */
-export function detailOf({ act, choose, close, node, openScreen, work }) {
+/** @param {{ act: (does?: OverviewAction) => void, choose: (choice: Choice) => void, close: () => void, node: OverviewNode, onAddComputer?: () => void, openScreen: () => void, primaryHostComputer?: { hasScreen?: boolean, shape: "laptop" | "mini" }, satelliteHostComputer?: { hasScreen?: boolean, shape: "laptop" | "mini" }, satelliteState?: "asleep" | "awake" | "never_seen" | "offline" | "paused" | "updating", work: Work }} given */
+export function detailOf({
+  act,
+  choose,
+  close,
+  node,
+  onAddComputer,
+  openScreen,
+  primaryHostComputer,
+  satelliteHostComputer,
+  satelliteState,
+  work,
+}) {
   const isBad =
     work.busy === undefined &&
     (work.problem !== undefined || node.health === "broken");
@@ -325,7 +342,14 @@ export function detailOf({ act, choose, close, node, openScreen, work }) {
         "ul",
         { class: "controls" },
         ...node.controls.map((one) =>
-          controlOf(one, work, { act, choose, openScreen })
+          controlOf(one, work, {
+            act,
+            choose,
+            openScreen,
+            primaryHostComputer,
+            satelliteHostComputer,
+            satelliteState,
+          })
         )
       ),
     node.recentTitle !== null &&
@@ -348,6 +372,17 @@ export function detailOf({ act, choose, close, node, openScreen, work }) {
         )
       ),
     !leads && press,
+    onAddComputer &&
+      h(
+        "section",
+        { class: "add-computer" },
+        h(
+          "div",
+          { class: "pair" },
+          h("span", {}, "Use a second Mac for Photos or screen"),
+          chip("Add a computer", onAddComputer)
+        )
+      ),
     node.privacy !== null &&
       h(
         "section",
@@ -548,15 +583,7 @@ export function satellitePanelOf({
     h(
       "div",
       { class: "top" },
-      h(
-        "span",
-        {
-          "aria-hidden": "true",
-          class: satellite.isSleeping ? "lap closed" : "lap",
-        },
-        h("b", {}),
-        h("i", {})
-      ),
+      deviceGlyph(satellite.hostComputer, { state: satellite.state }),
       closeButton("Close", close)
     ),
     h("h2", { id: "panel-name" }, satellite.name),

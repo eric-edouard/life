@@ -106,7 +106,7 @@ struct ComputerScreenNotice: View {
             case .closed, .expired: ("Closed while you were away", nil)
             case .failed: ("Your computer couldn’t show its screen", nil)
             case .locked: ("Your computer is locked", "Unlock it to see its screen.")
-            case .noDisplay: ("Your computer has no display on", "Open its lid or connect a display.")
+            case .noDisplay: ("Your computer has no display on", "Connect a display or wake your computer.")
             case .off: ("See my computer is off", "Turn it on to see its screen and use it from here.")
             case .permission:
                 (

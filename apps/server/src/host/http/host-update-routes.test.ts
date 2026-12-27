@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -513,4 +513,71 @@ test("cancel decision is accepted only while waiting or downloading with matchin
     at: f.status.at,
     attemptId: dlAttemptId,
   });
+});
+
+test("omits satellite for 1-Mac users and exposes quiet satellite summary when paired", async () => {
+  const root = mkdtempSync(join(tmpdir(), "test-host-update-sat-"));
+  const dir = join(root, "host-update");
+  try {
+    const now = realTime();
+    mkdirSync(dir, { recursive: true });
+    writeJson(join(dir, "status.json"), {
+      at: now,
+      capabilities: ["check"],
+      current: "1.3.0",
+      phase: "current",
+      platform: "mac",
+    });
+
+    let sat:
+      | {
+          name: string;
+          shape: "laptop" | "mini";
+          updateState?: "available" | "current" | "needsClick" | "updating";
+          version?: string;
+        }
+      | undefined;
+    const app = admittedPort(
+      hostUpdateRoutes({
+        android: () => undefined,
+        dir,
+        enabled: () => true,
+        now: () => now,
+        paired: (id) => id === "phone",
+        parked: () => undefined,
+        pilot: () => undefined,
+        satellite: () => sat,
+      }),
+      verify
+    );
+
+    const singleMac = await app.request("/host-update", {
+      headers: { authorization: "Bearer phone" },
+    });
+    expect(singleMac.status).toBe(200);
+    const singleBody = (await singleMac.json()) as Record<string, unknown>;
+    expect(singleBody.satellite).toBeUndefined();
+
+    sat = {
+      name: "MacBook Pro",
+      shape: "laptop",
+      updateState: "current",
+      version: "1.3.0",
+    };
+    const twoComputers = await app.request("/host-update", {
+      headers: { authorization: "Bearer phone" },
+    });
+    expect(twoComputers.status).toBe(200);
+    expect(await twoComputers.json()).toMatchObject({
+      current: "1.3.0",
+      satellite: {
+        name: "MacBook Pro",
+        shape: "laptop",
+        updateState: "current",
+        version: "1.3.0",
+      },
+    });
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
 });

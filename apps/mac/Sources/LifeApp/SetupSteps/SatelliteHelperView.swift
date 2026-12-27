@@ -17,6 +17,22 @@ struct SatelliteHelperView: View {
     @State private var needsAgentInstallRetry = false
     @State private var showDisconnectAlert = false
 
+    private static var localMacSymbol: String {
+        var size = 0
+        sysctlbyname("hw.model", nil, &size, nil, 0)
+        guard size > 1 else { return "laptopcomputer" }
+        var buf = [CChar](repeating: 0, count: size)
+        guard sysctlbyname("hw.model", &buf, &size, nil, 0) == 0 else { return "laptopcomputer" }
+        let model = String(cString: buf).lowercased()
+        if model.contains("macmini") || model.contains("macstudio") || model.contains("macpro") {
+            return "macmini"
+        }
+        if model.contains("imac") {
+            return "desktopcomputer"
+        }
+        return "laptopcomputer"
+    }
+
     private var parsedHost: String? {
         let trimmed = pasteLink.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed),
@@ -53,7 +69,7 @@ struct SatelliteHelperView: View {
             Part(at: 1) { Question("Use this Mac as a helper") }
             Part(at: 2) {
                 Lead(
-                    "Open Life on your main computer, click Add a computer, and copy the link. Paste it below."
+                    "Open Life on your main computer, click your computer (or the L menu), then Add a computer and copy the link. Paste it below."
                 )
             }
             Part(at: 3) {
@@ -125,12 +141,12 @@ struct SatelliteHelperView: View {
                 Tile {
                     VStack(alignment: .leading, spacing: Brand.Spacing.m) {
                         HStack(spacing: Brand.Spacing.s) {
-                            Image(systemName: "laptopcomputer")
+                            Image(systemName: Self.localMacSymbol)
                                 .accessibilityHidden(true)
                             Image(systemName: "arrow.right")
                                 .foregroundStyle(st.paused ? Brand.muted : Brand.ok)
                                 .accessibilityHidden(true)
-                            Image(systemName: "macmini")
+                            Image(systemName: "desktopcomputer")
                                 .accessibilityHidden(true)
                             Text("This Mac → \(hostLabel)")
                                 .font(Brand.sans(Brand.TextSize.line))
@@ -191,10 +207,19 @@ struct SatelliteHelperView: View {
                 }
             }
             Part(at: 6) {
-                QuietChip(words: "Move Life back here") {
-                    setup.openMove(mode: .arrive)
+                VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+                    if let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                        !ver.isEmpty
+                    {
+                        Text("Life \(ver) · Updates by itself")
+                            .font(Brand.sans(Brand.TextSize.line))
+                            .foregroundStyle(Brand.muted)
+                    }
+                    QuietChip(words: "Move Life back here") {
+                        setup.openMove(mode: .arrive)
+                    }
+                    .disabled(busy != nil)
                 }
-                .disabled(busy != nil)
             }
         }
     }

@@ -6,6 +6,11 @@ import { z } from "zod";
 import { readJson, writeJson } from "../../core/files";
 import { withSyncLock } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import {
+  HostComputer,
+  type SatelliteLiveState,
+  SatelliteUpdateState,
+} from "../../wire/host-computer";
 import { readPairedApps, revokePairedApp } from "./oauth-store";
 
 // File-backed satellite helper status (`LIFE_STATE_DIR/satellite-status.json`) and shared safe disconnect helper.
@@ -16,23 +21,78 @@ export const SATELLITE_STATUS_FILE = join(
   "satellite-status.json"
 );
 
-export const SatelliteHeartbeat = z
-  .object({
-    collectors: z
-      .object({
-        photos: z.boolean(),
-        screenWords: z.boolean(),
-      })
-      .strict(),
-    missingPermissions: z
-      .array(z.enum(["screen_recording", "full_disk_access"]))
-      .max(4),
-    name: z.string().trim().min(1).max(80),
-    paused: z.boolean(),
-    state: z.enum(["awake", "sleeping"]),
-  })
-  .strict();
+export { SatelliteUpdateState };
+
+const SEMVER = z
+  .string()
+  .max(32)
+  .regex(/^\d+\.\d+\.\d+$/u);
+
+// Intentionally non-strict so newer helpers adding optional fields never look offline on older primaries.
+export const SatelliteHeartbeat = z.object({
+  appVersion: SEMVER.optional(),
+  availableVersion: SEMVER.optional(),
+  collectors: z
+    .object({
+      photos: z.boolean(),
+      screenWords: z.boolean(),
+    })
+    .strict(),
+  hostComputer: HostComputer.optional(),
+  missingPermissions: z
+    .array(z.enum(["screen_recording", "full_disk_access"]))
+    .max(4),
+  name: z.string().trim().min(1).max(80),
+  paused: z.boolean(),
+  shape: z.enum(["laptop", "mini"]).optional(),
+  state: z.enum(["awake", "sleeping"]),
+  updateState: SatelliteUpdateState.optional(),
+});
 export type SatelliteHeartbeat = z.infer<typeof SatelliteHeartbeat>;
+
+export const SATELLITE_OFFLINE_MS = 15 * 60 * 1000;
+
+/** Canonical `HostComputer` extracted from a stored heartbeat (preserving `hasScreen` when present). */
+export function satelliteHostComputerOf(
+  st: StoredSatelliteStatus | undefined
+): HostComputer | undefined {
+  if (st?.hostComputer) {
+    return st.hostComputer;
+  }
+  if (st?.shape) {
+    return { shape: st.shape };
+  }
+  return undefined;
+}
+
+/** Single deterministic helper state: `never_seen > offline > asleep > paused > updating > awake`. */
+export function satelliteLiveStateOf({
+  now,
+  offlineMs = SATELLITE_OFFLINE_MS,
+  st,
+}: {
+  now: Date;
+  offlineMs?: number;
+  st: StoredSatelliteStatus | undefined;
+}): SatelliteLiveState {
+  if (!st) {
+    return "never_seen";
+  }
+  const lastSeenMs = Date.parse(st.lastSeenAt);
+  if (!Number.isFinite(lastSeenMs) || now.getTime() - lastSeenMs > offlineMs) {
+    return "offline";
+  }
+  if (st.state === "sleeping") {
+    return "asleep";
+  }
+  if (st.paused) {
+    return "paused";
+  }
+  if (st.updateState === "updating") {
+    return "updating";
+  }
+  return "awake";
+}
 
 export interface StoredSatelliteStatus extends SatelliteHeartbeat {
   clientId: string;

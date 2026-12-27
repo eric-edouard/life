@@ -303,14 +303,6 @@ header p,
   background: var(--tint);
 }
 
-.trib.empty {
-  opacity: 0.6;
-}
-
-.trib.empty:hover {
-  opacity: 0.95;
-}
-
 .trib strong {
   font-weight: 600;
 }
@@ -329,62 +321,176 @@ header p,
   opacity: 0.12;
 }
 
-/* Drawn laptop & primary box glyphs for Version B */
-.lap {
+/* Unified, borderless device glyphs: laptop, mini + screen, headless mini */
+.dev {
   --w: 68;
   position: relative;
   display: inline-grid;
   place-items: center;
   width: calc(var(--w) * 1px);
-  height: calc(var(--w) * 0.62px);
+  height: calc(var(--w) * 0.64px);
+  transition: opacity 0.3s ease;
 }
 
-.lap.small {
+.dev.small {
   --w: 54;
 }
 
-.lap b {
+.dev-laptop .dev-lid {
   position: absolute;
   inset: 0 9% 14%;
-  background: var(--tile);
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  background: color-mix(in srgb, var(--fg) 14%, var(--tile));
   border-radius: 5px 5px 2px 2px;
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 24%, transparent);
   transform-origin: bottom center;
   transition: transform 0.35s ease;
 }
 
-.lap i {
+.dev-laptop .dev-glass {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background: var(--paper, var(--tile));
+  border-radius: 3px 3px 1px 1px;
+}
+
+.dev-laptop .dev-base {
   position: absolute;
   right: 0;
   bottom: 0;
   left: 0;
   height: 14%;
-  background: color-mix(in srgb, var(--fg) 30%, var(--tile));
+  background: color-mix(in srgb, var(--fg) 26%, var(--tile));
   border-radius: 2px 2px 5px 5px;
 }
 
-.lap.closed b {
+.dev-laptop.asleep .dev-lid {
   transform: scaleY(0.14);
 }
 
-.box {
-  --w: 56;
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  width: calc(var(--w) * 1px);
-  height: calc(var(--w) * 0.62px);
-}
-
-.box b {
+.dev-mini-screen .dev-display {
   position: absolute;
-  inset: 18% 6% 8%;
-  background: var(--tile);
-  border-radius: 8px;
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 24%, transparent);
+  inset: 0 4% 18%;
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  background: color-mix(in srgb, var(--fg) 14%, var(--tile));
+  border-radius: 5px;
 }
 
-/* Version B "Collect on" two-computer cards in side panel */
+.dev-mini-screen .dev-glass {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background: var(--paper, var(--tile));
+  border-radius: 3px;
+}
+
+.dev-mini-screen .dev-stand {
+  position: absolute;
+  bottom: 4%;
+  left: 36%;
+  width: 28%;
+  height: 14%;
+  background: color-mix(in srgb, var(--fg) 22%, var(--tile));
+  border-radius: 0 0 3px 3px;
+}
+
+.dev-mini-screen .dev-mini {
+  position: absolute;
+  right: 2%;
+  bottom: 0;
+  width: 30%;
+  height: 22%;
+  background: color-mix(in srgb, var(--fg) 24%, var(--tile));
+  border-radius: 4px;
+}
+
+.dev-mini-headless .dev-mini {
+  position: absolute;
+  inset: 28% 8% 12%;
+  background: color-mix(in srgb, var(--fg) 20%, var(--tile));
+  border-radius: 8px;
+}
+
+.dev-led {
+  position: absolute;
+  right: 12%;
+  bottom: 28%;
+  width: 4px;
+  height: 4px;
+  background: var(--fg);
+  border-radius: 50%;
+  opacity: 0.78;
+}
+
+.dev.asleep .dev-glass {
+  background: #000;
+}
+
+.dev.asleep {
+  opacity: 0.55;
+}
+
+.dev.asleep .dev-led,
+.dev.paused .dev-led {
+  opacity: 0;
+}
+
+.dev.updating .dev-led {
+  animation: dev-breathe 1.6s ease-in-out infinite;
+}
+
+.dev-bars {
+  display: flex;
+  gap: 3px;
+}
+
+.dev-bars i {
+  display: block;
+  width: 2.5px;
+  height: 10px;
+  background: var(--muted);
+  border-radius: 1.5px;
+}
+
+.dev-l {
+  width: 12px;
+  height: 12px;
+  background: var(--fg);
+  mask: url("/marks/life.svg") center / contain no-repeat;
+}
+
+.dev-spin {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid color-mix(in srgb, var(--fg) 25%, transparent);
+  border-top-color: var(--fg);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes dev-breathe {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+.add-computer {
+  padding-top: 12px;
+}
+
+/* Version B "Collect on" two-computer cards in side panel (borderless surface contrast) */
 .cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -409,7 +515,6 @@ header p,
 .cards button[aria-pressed="true"] {
   font-weight: 600;
   background: var(--tint);
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 42%, transparent);
 }
 
 .sat-steps {

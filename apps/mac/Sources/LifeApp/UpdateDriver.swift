@@ -78,6 +78,11 @@ extension MacUpdates: SPUUserDriver {
                     session.status.stage = nil
                     session.status.progress = nil
                     session.status.dataState = tx.hasCrossedWriteBoundary ? nil : "untouched"
+                    if session.status.reason == nil || session.status.reason == "unknown" {
+                        if Files.now - tx.started >= 300_000 {
+                            session.status.reason = "restartTimeout"
+                        }
+                    }
                     if session.status.dataState == "untouched" {
                         if session.status.recoveryOfferId == nil { session.issueRecoveryOffer() }
                         session.status.capabilities = ["check", "retry"]
@@ -184,7 +189,7 @@ extension MacUpdates: SPUUserDriver {
                     Transaction.active?.phase == .prepared
                 else {
                     if session.remote?.id == tx.id {
-                        session.fail(reason: "unknown")
+                        session.fail(reason: "restartTimeout")
                     }
                     return
                 }

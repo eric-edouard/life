@@ -27,7 +27,9 @@ import {
   touchSatelliteSynced,
   writeSatelliteHeartbeat,
 } from "../connector/satellite-status";
+import { hostPlatform } from "../platform/host-platform";
 import { ingestRemoteScreenLook } from "../processes/remember-screen";
+import { makeDisplayProbeCache } from "../settings/display-probes";
 import { disconnectSatelliteOnPrimary } from "../settings/satellite-disconnect";
 import type { Admitted } from "./auth";
 
@@ -117,7 +119,11 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
   const photosDbPath = deps.photosDbPath ?? SATELLITE_PHOTOS_DB;
   const dayOf = deps.dayOf ?? localDate;
 
-  app.get("/satellite/config", (c) => {
+  const primaryComputerCache = makeDisplayProbeCache<
+    Awaited<ReturnType<typeof hostPlatform.readHostComputer>> | undefined
+  >();
+
+  app.get("/satellite/config", async (c) => {
     const s = settings();
     const screenEnabled =
       s.screen?.remembersWords === true && s.screen.source === "satellite";
@@ -131,8 +137,12 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
     const photoDescriptionPrompt = describeEnabled
       ? promptText(photosCapability.descriptionPrompt).trim()
       : undefined;
+    const hostComputer = await primaryComputerCache("satellite:primary", () =>
+      hostPlatform.readHostComputer().catch(() => undefined)
+    );
     return c.json(
       {
+        ...(hostComputer !== undefined && { hostComputer }),
         photos: {
           describeEnabled,
           enabled: photosEnabled,

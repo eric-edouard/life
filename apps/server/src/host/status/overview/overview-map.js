@@ -1,4 +1,4 @@
-import { h, iconOf, keyed, svg } from "./overview-draw.js";
+import { deviceGlyph, h, iconOf, keyed, svg } from "./overview-draw.js";
 
 // The map: what comes in on the left, this PC in the middle, what Life does with it on the right. Every word and state is
 // the host's; the lines only say the same thing again (whole, stopped short, dotted), so a screen reader skips them.
@@ -39,7 +39,11 @@ export function createMap(pick) {
   });
   const left = h("div", { class: "side in" }, primaryList, satelliteList);
   const right = h("ul", { "aria-label": "What Life does", class: "side out" });
-  const mark = h("div", { class: "mark" }, h("span", { class: "l" }));
+  const mark = h(
+    "div",
+    { class: "mark" },
+    deviceGlyph(undefined, { isPrimary: true })
+  );
   const hubName = h("span", {});
   const hub = h(
     "button",
@@ -47,23 +51,19 @@ export function createMap(pick) {
     mark,
     hubName
   );
-  const lapIcon = h(
-    "span",
-    { "aria-hidden": "true", class: "lap" },
-    h("b", {}),
-    h("i", {})
-  );
-  const tribName = h("strong", {}, "Add a computer");
+  const tribIcon = h("span", { "aria-hidden": "true", class: "trib-icon" });
+  const tribName = h("strong", {});
   const tribLine = h("small", {});
   const trib = h(
     "button",
     {
-      class: "trib empty",
+      class: "trib",
       click: () => pick(SATELLITE_ID),
       "data-node": SATELLITE_ID,
+      hidden: true,
       type: "button",
     },
-    lapIcon,
+    tribIcon,
     tribName,
     tribLine
   );
@@ -115,7 +115,7 @@ export function createMap(pick) {
   /** The line between a node's port and its target (this PC, or the helper Mac for satellite sources). @param {string} id @param {boolean} isSource @param {boolean} [toSatellite] */
   function pathOf(id, isSource, toSatellite = false) {
     const port = buttonOf(id)?.querySelector(".port")?.getBoundingClientRect();
-    const target = (toSatellite ? lapIcon : mark).getBoundingClientRect();
+    const target = (toSatellite ? tribIcon : mark).getBoundingClientRect();
     const from = el.getBoundingClientRect();
     if (!port || port.width === 0 || target.width === 0) {
       return undefined;
@@ -359,6 +359,9 @@ export function createMap(pick) {
       selected = open;
       const isSourceOpen = isOnTheIn(overview, open);
       const { computer } = overview;
+      mark.replaceChildren(
+        deviceGlyph(computer.hostComputer, { isPrimary: true })
+      );
       hubName.textContent = computer.name;
       hub.dataset.node = computer.id;
       hub.setAttribute(
@@ -374,17 +377,22 @@ export function createMap(pick) {
       const satelliteSources = sat
         ? overview.sources.filter((n) => n.collectedOn === "satellite")
         : [];
-      trib.classList.toggle("empty", sat === null);
-      lapIcon.classList.toggle("closed", sat?.isSleeping === true);
-      tribName.textContent = sat ? sat.name : "Add a computer";
-      tribLine.textContent = sat ? sat.line : "";
-      tribLine.classList.toggle("bad", sat?.health === "broken");
-      trib.setAttribute("aria-expanded", String(open === SATELLITE_ID));
-      trib.setAttribute(
-        "aria-label",
-        sat ? `${sat.name}, ${sat.line}. ${sat.status}` : "Add a computer"
-      );
-      trib.inert = isLifeOpen;
+      // Normal 1-Mac 1-phone users see zero satellite UI on the main map.
+      trib.hidden = sat === null;
+      trib.inert = isLifeOpen || sat === null;
+      if (sat) {
+        tribIcon.replaceChildren(
+          deviceGlyph(sat.hostComputer, { state: sat.state })
+        );
+        tribName.textContent = sat.name;
+        tribLine.textContent = sat.line;
+        tribLine.classList.toggle("bad", sat.health === "broken");
+        trib.setAttribute("aria-expanded", String(open === SATELLITE_ID));
+        trib.setAttribute(
+          "aria-label",
+          `${sat.name}, ${sat.line}. ${sat.status}`
+        );
+      }
       left.inert = isLifeOpen;
       satelliteList.hidden = satelliteSources.length === 0;
       for (const [side, nodes, isSource, isCovered] of /** @type {const} */ ([

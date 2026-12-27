@@ -58,16 +58,15 @@ export const speechModeOf = (of: {
   return isCloud && of.recognizes && of.speakers ? "recognition" : undefined;
 };
 
-export type ComputerShape = "laptop" | "mini";
+import type { ComputerShape, HostComputer } from "../../wire/host-computer";
 
-export interface HostComputer {
-  hasScreen?: boolean;
-  shape: ComputerShape;
-}
+export type { ComputerShape, HostComputer };
 
-/** Whether a Mac's `machine_name` names a Mac mini (pure). */
+/** Whether a Mac's `machine_name` names a desktop Mac (Mac mini, iMac, Mac Studio, Mac Pro) vs a laptop (pure). */
 export const computerShapeOf = (machineName?: string): ComputerShape =>
-  /\bmac\s*mini\b/i.test(machineName ?? "") ? "mini" : "laptop";
+  /\b(mac\s*mini|imac|mac\s*studio|mac\s*pro)\b/i.test(machineName ?? "")
+    ? "mini"
+    : "laptop";
 
 /** What the phone draws for this computer: Mac mini (with or without a screen) or a laptop (pure). */
 export const hostComputerOf = (

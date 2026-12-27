@@ -57,6 +57,8 @@ import { connectorOrigin } from "../connector/connector-http";
 import { readConnectedApps, readPairedApps } from "../connector/oauth-store";
 import {
   readSatelliteStatus,
+  satelliteHostComputerOf,
+  satelliteLiveStateOf,
   type StoredSatelliteStatus,
 } from "../connector/satellite-status";
 import { readBackup } from "../health/backup-status";
@@ -84,6 +86,7 @@ import {
   type AIAccountsOverview,
   readAIAccountsOverview,
 } from "../settings/ai-accounts-overview";
+import { makeDisplayProbeCache } from "../settings/display-probes";
 import { factWithin, WAIT_MS } from "./fact-within";
 import { readItemsIn } from "./host-activity";
 import { readPhoneStatuses, watcherStateOf } from "./life";
@@ -612,35 +615,44 @@ export function satelliteOverviewOf({
   ) {
     collects.push("Remember the screen");
   }
-  const lastSeenMs = st ? Date.parse(st.lastSeenAt) : Number.NaN;
-  const isOffline =
-    !Number.isFinite(lastSeenMs) ||
-    now.getTime() - lastSeenMs > SATELLITE_OFFLINE_MS;
-  const isSleeping = st?.state === "sleeping";
-  const paused = st?.paused === true;
+  const liveState = satelliteLiveStateOf({
+    now,
+    offlineMs: SATELLITE_OFFLINE_MS,
+    st,
+  });
+  const isSleeping = liveState === "asleep" || liveState === "offline";
+  const paused = liveState === "paused";
   const missingPermissions = st?.missingPermissions ?? [];
   const lastSynced = st?.lastSyncedAt ?? null;
   let health: OverviewSatellite["health"] = "ok";
   let line = "Connected";
   let status = "Connected.";
-  if (paused) {
-    health = "off";
-    line = "Paused";
-    status = `Paused on ${name}.`;
-  } else if (st !== undefined && st.state === "sleeping") {
+  if (liveState === "never_seen") {
     health = "away";
-    const hhmm = shortClockOf(st.lastSeenAt);
+    line = "Waiting for helper";
+    status = "Paired. Waiting for its first check-in.";
+  } else if (liveState === "offline") {
+    health = "away";
+    const hhmm = st ? shortClockOf(st.lastSeenAt) : "";
+    line = hhmm ? `Last seen ${hhmm}` : "Offline";
+    status = hhmm
+      ? `Last seen at ${hhmm}. It catches up when it’s back online.`
+      : "Offline. It catches up when it’s back online.";
+  } else if (liveState === "asleep") {
+    health = "away";
+    const hhmm = st ? shortClockOf(st.lastSeenAt) : "";
     line = hhmm ? `Asleep since ${hhmm}` : "Asleep";
     status = hhmm
       ? `Asleep since ${hhmm}. It catches up when it wakes.`
       : "Asleep. It catches up when it wakes.";
-  } else if (isOffline) {
-    health = "away";
-    const hhmm = st ? shortClockOf(st.lastSeenAt) : "";
-    line = hhmm ? `Last seen ${hhmm}` : "Waiting for helper";
-    status = hhmm
-      ? `Last seen at ${hhmm}. It catches up when it’s back online.`
-      : "Paired. Waiting for its first check-in.";
+  } else if (liveState === "paused") {
+    health = "off";
+    line = "Paused";
+    status = `Paused on ${name}.`;
+  } else if (liveState === "updating") {
+    health = "ok";
+    line = "Updating";
+    status = `Updating on ${name}.`;
   } else if (st !== undefined) {
     const refIso = lastSynced ?? st.lastSeenAt;
     const mins = Math.max(
@@ -650,17 +662,25 @@ export function satelliteOverviewOf({
     line = mins < 1 ? "Synced just now" : `Synced ${mins} min ago`;
     status = `Awake, ${line.toLowerCase()}.`;
   }
+  const hostComputer = satelliteHostComputerOf(st);
   return {
+    ...(st?.appVersion !== undefined && { appVersion: st.appVersion }),
+    ...(st?.availableVersion !== undefined && {
+      availableVersion: st.availableVersion,
+    }),
     clientId: pairedSatellite.client,
     collects,
     health,
+    ...(hostComputer !== undefined && { hostComputer }),
     isSleeping,
     lastSynced,
     line,
     missingPermissions,
     name,
     paused,
+    state: liveState,
     status,
+    ...(st?.updateState !== undefined && { updateState: st.updateState }),
   };
 }
 
@@ -689,6 +709,23 @@ export function createOverview(
   } = {}
 ): () => Promise<Overview | null> {
   const reads: OverviewReads = { ...OVERVIEW_READS, ...own };
+  const hostComputerCache = makeDisplayProbeCache<
+    Awaited<ReturnType<typeof hostPlatform.readHostComputer>> | undefined
+  >();
+  let lastKnownHostComputer:
+    | Awaited<ReturnType<typeof hostPlatform.readHostComputer>>
+    | undefined;
+  const readHostComputerFresh = () =>
+    typeof host.readHostComputer === "function"
+      ? hostComputerCache("overview:hostComputer", () =>
+          host.readHostComputer!()
+            .then((detected) => {
+              lastKnownHostComputer = detected;
+              return detected;
+            })
+            .catch(() => lastKnownHostComputer)
+        )
+      : Promise.resolve(lastKnownHostComputer);
   const kept = (everyMs: number, staleMs?: number) => ({
     everyMs,
     ...(staleMs !== undefined && { staleMs }),
@@ -985,6 +1022,7 @@ export function createOverview(
       backup: backupControlsOf(controls),
       "phone-app": appControlsOf(controls),
     };
+    const computerIdentity = await readHostComputerFresh();
     const nodes = {
       computer: nodeOnThisComputer(
         overviewNodeOf({
@@ -994,6 +1032,9 @@ export function createOverview(
             version === undefined ? [] : [{ label: "Version", value: version }],
           group: 0,
           health: hasGatewayStartFailed() ? "broken" : "ok",
+          ...(computerIdentity !== undefined && {
+            hostComputer: computerIdentity,
+          }),
           icon: "computer",
           id: "computer",
           line: hasGatewayStartFailed() ? HALF_STARTED : "",

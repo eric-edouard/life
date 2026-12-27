@@ -73,6 +73,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isRunning = true
         NSApp.disableRelaunchOnLogin()
         if Self.isSatelliteHelperOnly {
+            // Enable automatic Sparkle update checks on helper Macs without starting Supervisor or touching primary state.
+            updates?.apply(automatic: true)
             RunningLife.listen(isQuitting: { [quitting] in quitting.isQuitting }) { [weak self] ask in
                 if ask.showsLife { self?.showLife() }
             }
