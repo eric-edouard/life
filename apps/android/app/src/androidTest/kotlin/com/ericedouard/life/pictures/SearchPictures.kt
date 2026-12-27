@@ -32,6 +32,23 @@ class SearchPictures : Pictures() {
         seeNoKeyboard()
     }
 
+    @Test fun focus() = picture("search-focus", "Search", "A second tap focuses the field.", Light, Dark) {
+        tapTwice("Search")
+        seeKeyboard()
+        seeSpoken("Search your life")
+    }
+
+    @Test fun handoff() = picture("search-chats", "Messaging", "Search carries the words to Messaging.", Light, Dark,
+        life = { MadeUpLife(mapOf("search_phone" to """{"hits":[]}""")) }) {
+        tap("Search")
+        see("Search your life")
+        write("dinner")
+        tapRow("Search your chats for")
+        seeSpoken("Search your chats")
+        see("Messages")
+        see("dinner")
+    }
+
     @Test fun results() = picture("search-kinds", "Search", "Three mail rows and All 4.", Light, Dark, life = ::life) {
         findLease()
     }

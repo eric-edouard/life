@@ -16,7 +16,7 @@ internal enum class Kind(val heading: String) {
 /** A group's first hit owns the row. Its ref still opens just that piece of evidence. */
 internal data class Find(
     val kind: Kind, val ref: String, val title: String, val detail: String = "", val at: Instant? = null,
-    val entry: Int? = null, val personRef: String? = null, val group: String? = null,
+    val entry: Int? = null, val personRef: String? = null, val group: String? = null, val who: String? = null,
 ) {
     val id = entry?.let { "turn $it" } ?: group ?: ref
 
@@ -41,7 +41,7 @@ private fun PhoneSearchHit.find(tokens: List<String>): Find? {
     val proof = GlobalSearch.excerpt(snippet, tokens).ifEmpty { if (isClosed == true) "Closed" else "" }
     val detail = listOfNotNull(who?.takeIf { section == Kind.Mail }, proof.takeIf { it.isNotBlank() }).joinToString(": ")
     return Find(section, ref, title.replace(" · Pendant", ""), detail, wireInstant(at),
-        turnId.takeIf { section == Kind.AskedLife }, personRef, group ?: id)
+        turnId.takeIf { section == Kind.AskedLife }, personRef, group ?: id, who)
 }
 
 internal data class Section(val kind: Kind, val finds: List<Find>, val shown: Int = minOf(3, finds.size))
@@ -85,6 +85,9 @@ internal data class SearchBoard(
         if (next.isPhoneOnly) return next.copy(sections = emptyList(), held = emptyList()).add(local)
         return if (tier == Tier.FAST) next.showHeld() else next
     }
+
+    /** A directory or settings read can finish after the computer. Append without moving earlier rows. */
+    fun addLocal(finds: List<Find>): SearchBoard = copy(local = finds).add(finds)
 
     fun showHeld() = add(emptyList(), true)
 

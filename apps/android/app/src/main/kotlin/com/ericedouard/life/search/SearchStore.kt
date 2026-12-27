@@ -39,36 +39,49 @@ internal class SearchStore(
     var board by mutableStateOf(SearchBoard())
         private set
     private var job: Job? = null
-    private var history by mutableStateOf<Recents?>(null)
-    val recents: Recents get() = history ?: pairing()?.let { cache?.read(it, HISTORY) }
-        ?.let { runCatching { Json.decodeFromString<Recents>(it) }.getOrNull() } ?: Recents()
+    var recents by mutableStateOf(Recents())
+        private set
+    private var loaded = false
+
+    fun loadHistory() {
+        if (loaded) return
+        val id = pairing() ?: return
+        recents = cache?.read(id, HISTORY)?.let { runCatching { Json.decodeFromString<Recents>(it) }.getOrNull() } ?: Recents()
+        loaded = true
+    }
 
     fun note(find: Find? = null) {
-        if (!revealing()) keep(recents.note(field.text.toString(), find))
+        if (revealing()) return
+        loadHistory()
+        keep(recents.note(field.text.toString().take(500), find))
     }
 
     private fun keep(value: Recents) {
-        history = value
+        recents = value
         pairing()?.let { cache?.write(it, HISTORY, Json.encodeToString(value)) }
     }
 
     fun clearHistory() {
-        history = Recents()
+        recents = Recents()
         cache?.clearPrefix(HISTORY)
     }
 
-    fun forget(newPairing: Boolean = false) {
+    fun forget() {
         job?.cancel()
         board = SearchBoard()
         field.clearText()
         chats.clearText()
         wantsFocus = false
-        if (newPairing) history = null else clearHistory()
+        clearHistory()
+        loaded = false
     }
 
     fun search(raw: String, local: List<Find>, away: Boolean, retry: Boolean = false) {
         val words = raw.trim().take(500)
-        if (!retry && words == board.words) return
+        if (!retry && words == board.words) {
+            if (words.isNotEmpty()) board = board.addLocal(local)
+            return
+        }
         job?.cancel()
         board = board.ask(words, local, away)
         if (board.isSettled) return

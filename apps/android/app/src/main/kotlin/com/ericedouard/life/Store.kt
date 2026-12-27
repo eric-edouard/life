@@ -680,7 +680,7 @@ class Store(private val context: Context) {
     internal val search = SearchStore(
         scope, { words, tier -> api()?.searchPhone(words, tier) }, reads,
         pairing = { pairing.load()?.pairingId }, revealing = { showsHiddenInLife() },
-    ).resetWith { forget(newPairing = true) }
+    ).resetWith { forget() }
 
     /** Persisted moving state while his computer moves to a new computer (`HostMoveState`). */
     val hostMove by lazy { HostMoveState(prefs, { pairing.load()?.pairingId }) }

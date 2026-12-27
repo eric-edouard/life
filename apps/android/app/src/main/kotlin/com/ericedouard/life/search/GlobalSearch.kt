@@ -37,7 +37,7 @@ object GlobalSearch {
     /** True when every token in `queryTokens` appears in `haystack` (case + diacritic insensitive). */
     fun matches(haystack: String, tokens: List<String>): Boolean {
         if (tokens.isEmpty()) return false
-        val folded = " " + tokens(haystack).joinToString(" ")
+        val folded = " " + GlobalSearch.tokens(haystack).joinToString(" ")
         return tokens.all { (if (anywhere(it)) it else " $it") in folded }
     }
 

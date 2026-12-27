@@ -3,7 +3,10 @@ package com.ericedouard.life.search
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.search.PhoneSearchHit.Kind as Hit
 import com.ericedouard.life.search.PhoneSearchReply.Tier
-import kotlinx.coroutines.awaitCancellation
+import com.ericedouard.life.ReadCache
+import com.ericedouard.life.matters.ProjectInFull
+import com.ericedouard.life.connector.LifeAPI
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import com.ericedouard.life.thread.ThreadEntry
@@ -115,6 +118,15 @@ class SearchStoreTest {
         assertEquals("x", board.finds.first { it.kind == Kind.Projects }.ref)
     }
 
+    @Test fun lateDirectoryAndFourthResultOnlyAppend() {
+        val hits = (1..4).map { hit(Hit.MAIL, it.toString()) }
+        val board = asked().answer(Tier.MEMORY, *hits.toTypedArray()).addLocal(listOf(person))
+        assertEquals(3, board.sections.first().shown)
+        assertEquals(4, board.sections.first().finds.size)
+        assertEquals(person, board.finds.last())
+        assertEquals(3, board.pending.size)
+    }
+
     @Test fun turnsAndNearbyScreenLooksShowOnceAndUnknownHitsHaveNoRow() {
         val turn = Find(Kind.AskedLife, "local", "Lease", entry = 1)
         val screen = hit(Hit.SCREEN, "one").copy(at = "2026-12-10T10:00:00Z")
@@ -177,6 +189,37 @@ class SearchStoreTest {
             store.forget()
             assertEquals(SearchBoard(), store.board)
         } finally { scope.cancel() }
+    }
+
+    @Test fun aProjectDecodesItsGoalSituationAndMatterLinks() {
+        val read = LifeAPI.json.decodeFromString<ProjectInFull>(fixture("read_matters_project.json"))
+        assertTrue(read.project.goal.orEmpty().isNotBlank())
+        assertTrue(read.project.situation.orEmpty().first().markdown.isNotBlank())
+        assertTrue(read.matters.first().id.isNotBlank())
+    }
+
+    @Test fun historyIsPrivateToThePairingAndPurgedWithTheFields() {
+        val folder = kotlin.io.path.createTempDirectory().toFile()
+        var pairing = "first"
+        val cache = ReadCache(folder) { pairing }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        fun fresh() = SearchStore(scope, { _, _ -> null }, cache, { pairing }).apply { loadHistory() }
+        try {
+            val store = fresh()
+            store.field.setTextAndPlaceCursorAtEnd("lease")
+            store.chats.setTextAndPlaceCursorAtEnd("rent")
+            store.note(person)
+            assertEquals(store.recents, fresh().recents)
+            pairing = "second"
+            assertEquals(Recents(), fresh().recents)
+            pairing = "first"
+            store.forget()
+            assertTrue(store.field.text.isEmpty() && store.chats.text.isEmpty())
+            assertEquals(Recents(), fresh().recents)
+        } finally {
+            scope.cancel()
+            folder.deleteRecursively()
+        }
     }
 
     @Test fun historyKeepsNamesAndWordsButNoEvidence() {

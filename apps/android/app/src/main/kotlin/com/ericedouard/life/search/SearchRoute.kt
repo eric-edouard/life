@@ -55,19 +55,18 @@ internal fun SearchRoute(app: App) {
     fun search(retry: Boolean) {
         store.search(words, GlobalSearch.local(words, people.values.toList(), settings, app.thread.entries), away, retry)
     }
-    LaunchedEffect(Unit) { if (directory == null) app.people.loadDirectory() }
-    var hadDirectory by rememberSaveable { mutableStateOf(directory != null) }
+    LaunchedEffect(Unit) { store.loadHistory() }
+    LaunchedEffect(directory == null) { if (directory == null) app.people.loadDirectory() }
     var wasAway by rememberSaveable { mutableStateOf(away) }
-    LaunchedEffect(words, directory == null, away) {
-        search(wasAway != away || hadDirectory != (directory != null))
+    LaunchedEffect(words, directory == null, settings == null, away) {
+        search(wasAway != away)
         wasAway = away
-        hadDirectory = directory != null
     }
 
     PageFrame(app, "Search", isRoot = true, field = { SearchField(app, store.field, Tab.Search) }) { padding ->
         val board = store.board
-        val recent = remember(store.recents, hidden, settings) {
-            val history = store.recents
+        val history = store.recents
+        val recent = remember(history, hidden, settings) {
             history.copy(opened = history.opened.filter {
                 when (it.kind) {
                     Kind.People -> it.ref !in hidden?.personRefs.orEmpty()
@@ -112,7 +111,7 @@ internal fun SearchRoute(app: App) {
                         if (recent.opened.isNotEmpty()) item { Heading("Opened last", "Clear", store::clearHistory) }
                         items(recent.opened) { opened ->
                             val find = Find(opened.kind, opened.ref, opened.title, personRef = opened.ref)
-                            SearchRow(find.title, emptyList(), { open(find) }, time = people[find.ref]?.line ?: find.kind.heading.removeSuffix("s")) {
+                            SearchRow(find.title, emptyList(), { open(find) }, time = people[find.ref]?.line ?: if (find.kind == Kind.People) "Person" else find.kind.heading.removeSuffix("s")) {
                                 Mark(app, find, people[find.ref])
                             }
                         }
@@ -211,13 +210,14 @@ private fun App.openFind(find: Find) {
 
 @Composable
 private fun Mark(app: App, find: Find, person: Party?) {
-    if (find.kind == Kind.People || find.kind == Kind.Mail) {
-        SearchChatFace(person?.name ?: if (find.kind == Kind.Mail) find.detail.substringBefore(": ").removePrefix("To ") else find.title,
+    if (find.kind == Kind.People || (find.kind == Kind.Mail && find.who != null)) {
+        SearchChatFace(person?.name ?: find.who?.removePrefix("To ") ?: find.title,
             person?.kind == Party.Kind.ORGANIZATION, person?.picture?.id?.let(app.chats.pictures::get),
             if (find.kind == Kind.Mail) listOf("mail") else emptyList())
     } else SearchMark(when (find.kind) {
-        Kind.Matters -> R.drawable.ic_tick
-        Kind.Projects -> R.drawable.ic_pinned
+        Kind.Matters -> R.drawable.ic_chat
+        Kind.Projects -> R.drawable.ic_archive
+        Kind.Mail -> R.drawable.ic_mail
         Kind.Settings -> R.drawable.ic_settings
         Kind.AskedLife -> R.drawable.ic_mark
         Kind.Screen -> R.drawable.ic_computer
