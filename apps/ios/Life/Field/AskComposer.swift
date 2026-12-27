@@ -47,6 +47,8 @@ struct AskComposer<Plus: View>: View {
     /// A translated chat's switch, before the microphone; nil everywhere else.
     var translation: ComposerTranslation?
     var act = SendKey.Act.send
+    /// A tab's search: one line, whose Return searches instead of adding a line.
+    var isSearch = false
     /// Changes (e.g. a re-pair or draft edit closing) cancel any in-flight dictation and drop its captured caret.
     var resetKey = ""
     /// Stable destination key for crash-safe recovery (Ask Life, overlay, draft edit, or a specific chat).
@@ -126,8 +128,10 @@ struct AskComposer<Plus: View>: View {
                         prompt: offeredSuggestion == nil && !isPendantActive
                             ? Text(prompt).foregroundStyle(Palette.fg.opacity(promptOpacity))
                             : Text(""),
-                        axis: .vertical
+                        axis: isSearch ? .horizontal : .vertical
                     )
+                    .submitLabel(isSearch ? .search : .return)
+                    .onSubmit { if isSearch { submit(text) } }
                     .contentTransition(.identity)
                     .id(textFieldID)
                     .transition(.identity)

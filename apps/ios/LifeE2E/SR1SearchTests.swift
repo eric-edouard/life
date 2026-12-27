@@ -1,79 +1,113 @@
 import XCTest
 
-/// SR1: global search. This phone's chats show at once, his computer's messages follow, a result opens over the search
-/// and Back finds it as it was; the field's ✕ leaves it. Made-up people and words only.
+/// SR1: the Search tab. This phone's own finds show at once and his computer's join them by kind; a result opens and Back
+/// finds the search as it was. Made-up people and words only.
 @MainActor internal final class SR1SearchTests: FlowTest {
-    private var searchField: XCUIElement {
-        app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Search'")).firstMatch
-    }
+    private var searchField: XCUIElement { app.textFields["Search your life"].firstMatch }
+    /// The system's Back, named after the tab it goes back to.
+    private var backToSearch: XCUIElement { app.navigationBars.buttons["Search"].firstMatch }
+    private var tab: XCUIElement { app.buttons.matching(identifier: AID.searchTab).firstMatch }
 
-    private func openSearch() {
-        tap(AID.search)
+    private func openSearch(typing words: String? = nil) {
+        appears(tab, "the Search tab")
+        tab.tap()
         appears(searchField, "the search field")
-        appears(app.keyboards.firstMatch, "the keyboard, up with it")
+        guard let words else { return }
+        searchField.tap()
+        appears(app.keyboards.firstMatch, "the keyboard")
+        searchField.typeText(words)
+        poll("every letter he typed") { self.searchField.value as? String == words }
     }
 
-    /// Native Back button (same as Settings and Pendant on iPhone and Duo).
-    private func leaveSearch() {
-        back.tap()
-    }
-
-    /// Asked from inside a chat, ✕ gives that chat back, never the list under it.
-    internal func testLeavingASearchAskedFromAChatReturnsToTheChat() {
+    /// The tab first, its field where the other tabs have theirs; the keyboard on a second tap.
+    internal func testTheFieldStaysPutAndASecondTapTakesTheKeyboard() {
         launch("SR1")
         tap(AID.messagingTab)
-        appears(element(AID.chatRow), "the chat list")
-        app.descendants(matching: .any).matching(identifier: AID.chatRow).firstMatch.tap()
-        appears(element(AID.chatPage), "a chat")
+        let chats = app.textFields["Search chats or messages"].firstMatch
+        appears(chats, "Messaging's field")
+        let place = chats.frame
+        let tabPlace = tab.frame
         openSearch()
-        leaveSearch()
-        vanishes(searchField, "the search, left")
-        XCTAssertTrue(element(AID.chatPage).exists, "the chat it was asked from")
-        back.tap()
-        appears(element(AID.chatRow), "the chat list, one step back")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard, before he asks for it")
+        XCTAssertEqual(searchField.frame.midY, place.midY, accuracy: 1, "the field, at the same height")
+        XCTAssertEqual(tab.frame, tabPlace, "the tabs, at the same place")
+        appears(text("Search your life"), "what it finds, said the first time")
+        shot("first time")
+        tab.tap()
+        appears(app.keyboards.firstMatch, "the keyboard, on the second tap")
     }
 
-    internal func testAMessageOpensItsChatAndBackKeepsTheResults() {
+    internal func testResultsComeByKindAndBackKeepsThem() {
         launch("SR1")
-        tap(AID.messagingTab)
-        openSearch()
-        // The field stands on the keyboard: nothing floats over the rows (the double inset of 25 Dec 2026).
-        let gap: CGFloat = app.keyboards.firstMatch.frame.minY - searchField.frame.maxY
-        XCTAssertLessThan(gap, 80, "the field, on the keyboard")
-        searchField.typeText("dinner")
-        appears(text("Who's in for dinner?"), "the chat this phone holds")
-        let message: XCUIElement = text("See you at dinner at 8")
-        appears(message, "the message his computer found")
-        message.tap()
-        appears(element(AID.chatPage), "its chat")
-        back.tap()
-        vanishes(element(AID.chatPage), "the chat, closed")
-        appears(message, "the same results")
-        XCTAssertEqual(searchField.value as? String, "dinner")
+        openSearch(typing: "lease")
+        appears(text("Hugo Marchetti"), "someone this phone knows")
+        appears(text("Renew the flat’s lease"), "the matter")
+        appears(text("Lease renewal, second draft"), "the mail")
+        app.keyboards.buttons["search"].firstMatch.tap()
+        vanishes(app.keyboards.firstMatch, "the keyboard, once he searches")
+        shot("results")
+        let mail = app.buttons["Mail"].firstMatch
+        appears(mail, "mail's own chip")
+        app.buttons["Projects"].firstMatch.swipeLeft()
+        mail.tap()
+        appears(text("Before the lease ends"), "the fourth mail, past the three rows")
+        shot("mail alone")
+        app.buttons["Notes"].firstMatch.swipeRight()
+        app.buttons["All"].firstMatch.tap()
+        text("Renew the flat’s lease").tap()
+        appears(backToSearch, "the matter's page")
+        backToSearch.tap()
+        vanishes(backToSearch, "the matter, closed")
+        appears(text("Renew the flat’s lease"), "the same results")
+        XCTAssertEqual(searchField.value as? String, "lease")
+        text("The move").tap()
+        appears(text("The shop opens in spring."), "the project's page")
+        shot("project")
     }
 
-    internal func testAChatFoundFromLifeOpensOverTheSearch() {
+    internal func testWhatHeOpenedLastIsThereUntilCleared() {
         launch("SR1")
-        openSearch()
-        searchField.typeText("dinner")
-        let message: XCUIElement = text("See you at dinner at 8")
-        appears(message, "the message his computer found")
-        message.tap()
-        appears(element(AID.chatPage), "its chat")
-        back.tap()
-        appears(message, "the same results, on Life")
-        leaveSearch()
-        appears(text("When is the dentist?"), "Life's thread, where he came from")
+        openSearch(typing: "hugo")
+        let person = element(AID.searchResult)
+        appears(person, "Hugo")
+        person.tap()
+        appears(backToSearch, "his page")
+        backToSearch.tap()
+        app.buttons["Clear text"].firstMatch.tap()
+        appears(text("Opened last"), "what he opened last")
+        XCTAssertTrue(text("Searched last").exists)
+        shot("before typing")
+        app.buttons["Clear what you opened and searched last"].firstMatch.tap()
+        vanishes(text("Opened last"), "his history, cleared")
     }
 
-    internal func testAskingLifeFromSearchAsksInTheThread() {
+    internal func testNothingFoundIsSaidOnceAllAnsweredThenLifeIsAsked() {
         launch("SR2")
-        openSearch()
-        searchField.typeText("zebra")
+        openSearch(typing: "zebra")
         appears(text("Nothing found"), "nothing found, said once all has answered")
+        XCTAssertEqual(calls().filter { $0["tool"] as? String == "search_phone" }.count % 4, 0, "every read asked")
+        shot("nothing")
         tap(AID.searchAskLife)
         appears(text("Dinner is on Friday at 8."), "Life's answer, in the thread")
-        vanishes(searchField, "the search, left")
         poll("the ask, once") { self.calls().filter { $0["tool"] as? String == "ask_life" }.count == 1 }
+    }
+
+    internal func testChatsAreSearchedOnMessaging() {
+        launch("SR2")
+        openSearch(typing: "dinner")
+        let row = text("Search your chats for “dinner”")
+        appears(row, "the way to his chats")
+        row.tap()
+        let chats = app.textFields["Search chats or messages"].firstMatch
+        appears(chats, "Messaging's field")
+        poll("his words, carried over") { chats.value as? String == "dinner" }
+    }
+
+    /// A picture of the screen, kept with the results: what the visual review reads.
+    private func shot(_ name: String) {
+        let kept = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        kept.name = "search, \(name)"
+        kept.lifetime = .keepAlways
+        add(kept)
     }
 }

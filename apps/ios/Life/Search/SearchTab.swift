@@ -30,9 +30,10 @@ struct SearchTab: View {
                 SearchList(
                     words: words,
                     pick: { query = $0 },
-                    retry: { search(isRetry: true) })
-                    // Its top edge is all Life's (`EdgeBlur`).
-                    .scrollEdgeEffectHidden(true, for: .top)
+                    retry: { search(isRetry: true) }
+                )
+                // Its top edge is all Life's (`EdgeBlur`).
+                .scrollEdgeEffectHidden(true, for: .top)
                 TopScrollBlurOverlay(screen: .chatList)
                 BottomTabBlurOverlay(layer: AppTab.search.rawValue)
             }
@@ -76,7 +77,6 @@ struct SearchTab: View {
                     }
                 }
             }
-            .accessibilityIdentifier(AID.searchPage)
         }
         // Another Life: nothing he typed for the last one stays.
         .id(parties.generation.current)
@@ -103,6 +103,7 @@ struct SearchTab: View {
                     .foregroundStyle(Palette.muted)
                     .frame(width: Metrics.tapTarget, height: Metrics.tapTarget),
                 act: .save,
+                isSearch: true,
                 recoveryTarget: "composer:search",
                 textFieldID: "search-composer"
             )

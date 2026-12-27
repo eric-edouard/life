@@ -55,8 +55,6 @@ import XCTest
             Thread.sleep(forTimeInterval: Self.zoomEnds)
             XCTAssertFalse(topPendant.exists, "a Pendant button with none paired, \(pose)")
             XCTAssertFalse(app.buttons["Pair a pendant"].exists, "a pairing button, \(pose)")
-            let search = app.buttons["thread.search"].firstMatch
-            if search.exists { XCTAssertLessThan(gear.frame.midY, search.frame.midY, "Settings above Search") }
             shot("unpaired, \(pose), Dark")
             tapAndRest(gear)
             tap(AID.settingsArea("pendant"))

@@ -1,0 +1,15 @@
+{
+  "tier": "deep",
+  "hits": [
+    {
+      "id": "voice:conv_flat_1:4",
+      "kind": "transcript",
+      "conversationId": "conv_flat_1",
+      "firstTurn": 4,
+      "lastTurn": 6,
+      "title": "Ana, Hugo · Pendant",
+      "snippet": "If we sign the lease before the holidays we keep the same rent.",
+      "at": "2026-11-12T18:15:00.000Z"
+    }
+  ]
+}

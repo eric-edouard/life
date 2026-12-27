@@ -150,6 +150,7 @@ private struct ChatListSearchBar: View {
                     .foregroundStyle(Palette.muted)
                     .frame(width: Metrics.tapTarget, height: Metrics.tapTarget),
                 act: .save,
+                isSearch: true,
                 recoveryTarget: "composer:messaging-search",
                 textFieldID: "messaging-search-composer"
             )

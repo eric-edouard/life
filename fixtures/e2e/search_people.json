@@ -1,0 +1,26 @@
+{
+  "people": [
+    {
+      "kind": "person",
+      "line": "Your landlord, lease to 31 March",
+      "name": "Hugo Marchetti",
+      "needsYou": false,
+      "ref": "person:hugo"
+    },
+    {
+      "kind": "organization",
+      "line": "The agency for the flat’s lease",
+      "name": "Marchetti Immobilier",
+      "needsYou": false,
+      "ref": "person:agency"
+    },
+    {
+      "kind": "person",
+      "line": "Your sister, in Lisbon",
+      "name": "Ana Duarte",
+      "needsYou": false,
+      "ref": "person:ana"
+    }
+  ],
+  "version": "603e8b5506987ac7"
+}

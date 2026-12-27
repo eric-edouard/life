@@ -30,6 +30,8 @@
         internal struct StepExtra: Sendable {
             internal let chatPages: [String: String]
             internal let matters: [String: String]
+            /// Search's reads, by tier.
+            internal let searches: [String: String]
             internal let poll: String?
         }
 
@@ -88,6 +90,7 @@
                 StepExtra(
                     chatPages: entry["chatPages"] as? [String: String] ?? [:],
                     matters: entry["matters"] as? [String: String] ?? [:],
+                    searches: entry["searches"] as? [String: String] ?? [:],
                     poll: entry["poll"] as? String)
             }
             let rawSubmits: [[String: Any]] = root["submits"] as? [[String: Any]] ?? []
@@ -136,7 +139,7 @@
             }
         }
 
-        /// Resolves per-chat (`read_messaging_chat_page`) or per-matter (`read_matter`) fixture overrides up to `step`.
+        /// Resolves per-chat (`read_messaging_chat_page`), per-matter (`read_matter`) or per-tier (`search_phone`) fixture overrides up to `step`.
         internal static func keyedFixture(tool: String, arguments: [String: Any], upTo step: Int) -> String? {
             store.withLock { current in
                 guard let held: Store = current else { return nil }
@@ -151,6 +154,9 @@
                 case "read_matter":
                     guard let matterID: String = arguments["id"] as? String else { return nil }
                     return active.reversed().compactMap { $0.matters[matterID] }.first
+                case "search_phone":
+                    guard let tier: String = arguments["tier"] as? String else { return nil }
+                    return active.reversed().compactMap { $0.searches[tier] }.first
                 default:
                     return nil
                 }

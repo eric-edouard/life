@@ -1014,7 +1014,8 @@ import SwiftUI
                 } else {
                     log(["tool": tool, "bytes": text.utf8.count])
                 }
-                return ended(text, pace: held.scenario.slow?[tool])
+                let tier: String = (arguments["tier"] as? String).map { "\(tool):\($0)" } ?? tool
+                return ended(text, pace: held.scenario.slow?[tier] ?? held.scenario.slow?[tool])
             }
         }
     }

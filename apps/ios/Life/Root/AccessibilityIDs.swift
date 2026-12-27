@@ -25,7 +25,6 @@ enum AID {
     static let pageLoading = "page.loading"
     static let agentWorkPage = "agentWork.page"
     static let searchTab = "search.tab"
-    static let searchPage = "search.page"
     static let searchResult = "search.result"
     static let searchAskLife = "search.askLife"
     static let messagingTab = "messaging.tab"
