@@ -133,12 +133,13 @@ const wakeMessageOf = (
 function dueOf(
   db: AgentService["db"],
   agent: string,
-  assignment: string,
+  assignment: string | AssignmentRow,
   isHeld = readIsHeld(),
   isDirect = readIsDirect()
 ) {
   const a = agentOf(db, agent);
-  const s = assignmentOf(db, assignment);
+  const s =
+    typeof assignment === "string" ? assignmentOf(db, assignment) : assignment;
   if (
     !(a?.status === "active" && s?.closed_at === null && s.agent_id === a.id) ||
     isWokenOnlyByHisWords(a.role) ||
@@ -210,7 +211,12 @@ async function isRefusedOnItsMatter(
  * after the active turn finishes). Claim, frozen event selection/revalidation, dispatch, fresh-session recording, and settlement all go
  * through `runAgentTurn`.
  */
-async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
+async function wake(
+  agentService: AgentService,
+  a: AgentRow,
+  s: AssignmentRow,
+  recordBlock: (runtime: string, why: string | null) => void
+) {
   const { db } = agentService;
   // Read again right before claiming: since the tick listed it, the agent may have finished, set a later wait or been
   // woken (a runtime's start can take 30 s); its session takes one turn at a time.
@@ -297,21 +303,11 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
     result.reason === "cancelled" &&
     result.refusal !== undefined
   ) {
-    recordRuntimeBlock(db, due.a.runtime, result.why);
+    recordBlock(due.a.runtime, result.why);
     reportBlockedHandoff(db, s.id, result.refusal);
   }
   return result.kind === "started" || result.kind === "settled";
 }
-
-const recordRuntimeBlock = (
-  db: AgentService["db"],
-  runtime: string,
-  why: string | null
-): void => {
-  if ((runtimeBlocksOf(db)[runtime] ?? null) !== why) {
-    upsertRuntimeBlock(db, runtime, why, clock().toISOString());
-  }
-};
 
 const reportBlockedHandoff = (
   db: AgentService["db"],
@@ -526,23 +522,37 @@ export async function wakeDue(agentService: AgentService) {
   const isDirect = readIsDirect();
   const due = openAssignments(agentService.db)
     .flatMap((s) => {
-      const d = dueOf(agentService.db, s.agent_id, s.id, isHeld, isDirect);
+      const d = dueOf(agentService.db, s.agent_id, s, isHeld, isDirect);
       return d && d.at + (d.rank > 0 ? slowBy : 0) <= t ? [d] : [];
     })
     .toSorted((x, y) => x.rank - y.rank || x.at - y.at);
   // Each runtime asked once a tick, and only when a turn of it is due: a blocked one starts nothing, so no try is spent.
+  let knownBlocks: Record<string, string | null> | undefined;
+  const recordBlock = (runtime: string, why: string | null): void => {
+    knownBlocks ??= runtimeBlocksOf(agentService.db);
+    if ((knownBlocks[runtime] ?? null) !== why) {
+      upsertRuntimeBlock(agentService.db, runtime, why, clock().toISOString());
+      knownBlocks[runtime] = why;
+    }
+  };
   const refusals = new Map<
     string,
     Promise<Awaited<ReturnType<typeof runtimeRefusalOf>>>
   >();
   const refusalOnce = (runtime: string) => {
-    const r =
-      refusals.get(runtime) ??
-      runtimeRefusalOf(agentService, runtime).catch(() => ({
-        detail: "Runtime availability check failed",
-        refusal: { reason: "check_unavailable" as const },
-      }));
-    refusals.set(runtime, r);
+    let r = refusals.get(runtime);
+    if (r === undefined) {
+      r = runtimeRefusalOf(agentService, runtime)
+        .catch(() => ({
+          detail: "Runtime availability check failed",
+          refusal: { reason: "check_unavailable" as const },
+        }))
+        .then((blocked) => {
+          recordBlock(runtime, blocked?.detail ?? null);
+          return blocked;
+        });
+      refusals.set(runtime, r);
+    }
     return r;
   };
   let started = 0;
@@ -552,9 +562,8 @@ export async function wakeDue(agentService: AgentService) {
     }
     const { a } = d;
     const blocked = await refusalOnce(a.runtime);
-    recordRuntimeBlock(agentService.db, a.runtime, blocked?.detail ?? null);
     if (!blocked) {
-      started += (await wake(agentService, a, d.s)) ? 1 : 0;
+      started += (await wake(agentService, a, d.s, recordBlock)) ? 1 : 0;
     } else if (d.s.reminder_id !== null) {
       if (t - d.at > UNCHECKED_AFTER_MS) {
         tellUnchecked(agentService.db, d.s, "ai");
