@@ -10,7 +10,7 @@ diff --git a/packages/provider-pi/src/server/mcpExtensionSource.ts b/packages/pr
 +`;
 +const PI_ROUTE_GUARD = `  // Native summaries and helpers bypass extension payload hooks. Route the provider's
 +  // actual HTTP body on every send, including retries, after all payload transforms.
-+  if (typeof process !== "undefined" && process.env.PI_CODING_AGENT_DIR) {
++  if (typeof pi.registerProvider === "function") {
 +    const upstream = builtinProviders().find(p => p.id === "openrouter");
 +    if (!upstream) throw new Error("Missing OpenRouter provider");
 +    function routed(body: unknown) {
@@ -139,7 +139,7 @@ diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packag
 +  return Object.assign(hook!, { setServiceTier: setServiceTier!, registered });
  }
 
-@@ -1036,19 +1040,135 @@
+@@ -1036,19 +1040,140 @@
  });
 
 -describe("Pi upstream output-budget workaround", () => {
@@ -270,6 +270,11 @@ diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packag
 +      }
 +      await NodeFSP.writeFile(path, JSON.stringify({ [model]: route }));
 +      assert.deepEqual(await send("other/model", "compaction"), refused);
++      const noHome = await loadRequestHook();
++      const refusedRequest = await noHome.registered.streamSimple()("http://127.0.0.1:" + address.port, {
++        method: "POST", body: JSON.stringify({ model, messages: ["private"] }),
++      });
++      assert.deepEqual(await refusedRequest.json(), refused);
 +      const full = await send(model, "hello");
 +      assert.deepEqual(full.provider, provider);
 +      assert.equal(full.max_tokens, 32_768);
