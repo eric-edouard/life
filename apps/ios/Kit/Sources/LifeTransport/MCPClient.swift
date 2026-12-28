@@ -559,6 +559,8 @@ public struct MCPClient: Sendable {
                 guard !refreshedBearer else { throw MCPError.notPaired }
                 refreshedBearer = true
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
+            case 400...599 where path.hasPrefix("plugin-chat"):
+                throw MCPError.refused(words(data))
             // His sign-in, admin and vault refusals are Life's own words (`sign-in-routes.ts`, `admin-routes.ts`,
             // `vault-routes.ts`, `backup-routes.ts`, `computer-sign-in-routes.ts`): never secrets.
             case let status

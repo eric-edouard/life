@@ -62,7 +62,9 @@ struct LifeApp: App {
     #if DEBUG
         /// The design system's catalog, one page of it (`-catalog values 600`: its page, then where to start), instead of the app.
         @ViewBuilder private var catalogOrRoot: some View {
-            if OmiUpdateStates.isSelected {
+            if let state = PluginChatPreview.selected {
+                PluginChatDemo(state: state).stores(of: appDelegate)
+            } else if OmiUpdateStates.isSelected {
                 OmiUpdateStates()
             } else if LifeActivityStates.isSelected {
                 LifeActivityStates().stores(of: appDelegate)
