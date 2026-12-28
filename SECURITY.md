@@ -539,7 +539,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   OpenRouter OAuth (PKCE) returns a code on a loopback port once. Life exchanges it at `openrouter.ai` for a
   spending-limited key ($20 by default). Choose another engine to stop using this route.
   A memory key grants no agent access. Embedded Pi checks a private, expiring route for the payload model on
-  every request (patch 0014). If invalid, it substitutes an invalid model and empty messages, with no tools.
+  every model request at the provider transport, including native compaction and branch summaries (patch 0014).
+  If invalid, it substitutes an invalid model and empty messages, with no tools. When a full agent uses web search,
+  OpenRouter sends the search query to Exa, which can include details from the conversation. Choose another
+  agent provider to stop this. Read-only turns do not offer this search tool.
   For configured OpenRouter accounts Life reads public model, host and retention lists from `openrouter.ai`
   without a key or personal content, cached for one hour. If unavailable, only DeepSeek Flash can run on fixed
   hosts checked on 28 Dec 2026. A loaded catalog overrides that list. Choose another provider and disconnect

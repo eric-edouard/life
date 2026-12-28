@@ -93,7 +93,7 @@
     {
       "file": "0014-pi-openrouter-flash.patch",
       "purpose": "Pin each Pi request to Life's current per-model host permission and withhold the payload on missing or expired evidence. Keep web search on full turns only. Remove when T3 supports per-request host permissions.",
-      "sha256": "4ec06d392616664fc4786ffcb1b8b3f4d44ea7a92d38ae73f25bc5599b23ef02"
+      "sha256": "55673eac26175bc5b551a96a2df9cb014aae66605c6c6358fea9c1d27463e3bf"
     },
     {
       "file": "0015-warm-host-mcp-gateway.patch",
