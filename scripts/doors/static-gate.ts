@@ -148,18 +148,25 @@ export const staticRunVerdictOf = (
   return { isBaseRed, isGreen };
 };
 
-export const isShaStaticRedOf = (
+const inspectBaseShaStaticRed = (
   runs: StaticGateRun[],
   readJobs: (runId: number) => StaticGateJob[] | undefined,
-  sha: string
-): boolean | undefined => {
+  sha: string,
+  hasBudget?: () => boolean
+): boolean | "timeout" | undefined => {
   let hasFailure = false;
   let hasUnreadable = false;
   for (const run of runs) {
     if (!isTrustedUnfilteredRun(run, sha)) {
       continue;
     }
+    if (hasBudget !== undefined && !hasBudget()) {
+      return "timeout";
+    }
     const jobs = readJobs(run.id);
+    if (hasBudget !== undefined && !hasBudget()) {
+      return "timeout";
+    }
     if (jobs === undefined) {
       hasUnreadable = true;
       continue;
@@ -186,6 +193,15 @@ export const isShaStaticRedOf = (
     }
   }
   return hasUnreadable ? undefined : hasFailure;
+};
+
+export const isShaStaticRedOf = (
+  runs: StaticGateRun[],
+  readJobs: (runId: number) => StaticGateJob[] | undefined,
+  sha: string
+): boolean | undefined => {
+  const result = inspectBaseShaStaticRed(runs, readJobs, sha);
+  return result === "timeout" ? undefined : result;
 };
 
 const hasInheritedBypass = (body: string): boolean =>
@@ -381,7 +397,10 @@ export interface EnsureStaticCheckInput {
   headRefName: string;
   headRefOid: string;
   headRepositoryNameWithOwner?: string;
-  isBaseShaStaticRed: (baseOid: string) => boolean | undefined;
+  isBaseShaStaticRed: (
+    baseOid: string,
+    remainingMs?: () => number
+  ) => boolean | "timeout" | undefined;
   isCrossRepository?: boolean;
   isReadOnly?: boolean;
   jobsAppearTimeoutMs?: number;
@@ -462,8 +481,27 @@ export const ensureStaticCheckForMerge = (
     input.jobsAppearTimeoutMs ?? DEFAULT_JOBS_APPEAR_TIMEOUT_MS;
   const deadline = now() + waitTimeoutMs;
   const remainingMs = (): number => deadline - now();
+  let waited = false;
+  let lastRunUrl: string | undefined;
 
-  const initialRuns = input.readRuns(input.headRefOid);
+  const timedOutOutcome = (): EnsureStaticCheckOutcome => {
+    const suffix = lastRunUrl === undefined ? "" : ` (${lastRunUrl})`;
+    return {
+      errors: [
+        `Timed out after ${Math.ceil(waitTimeoutMs / 60_000)}m waiting for "${STATIC_JOB_NAME}" on ${shortHead}${suffix}.`,
+      ],
+      waited,
+    };
+  };
+
+  const initialRunsBudget = remainingMs();
+  if (initialRunsBudget <= 0) {
+    return timedOutOutcome();
+  }
+  const initialRuns = input.readRuns(input.headRefOid, initialRunsBudget);
+  if (remainingMs() <= 0) {
+    return timedOutOutcome();
+  }
   if (initialRuns === undefined) {
     return {
       errors: [
@@ -475,9 +513,13 @@ export const ensureStaticCheckForMerge = (
   const initialInspected = inspectTrustedRuns(
     initialRuns,
     input.headRefOid,
-    input.readJobs
+    (runId) => input.readJobs(runId, remainingMs()),
+    () => remainingMs() > 0
   );
-  if (initialInspected === undefined || initialInspected === "timeout") {
+  if (initialInspected === "timeout" || remainingMs() <= 0) {
+    return timedOutOutcome();
+  }
+  if (initialInspected === undefined) {
     return {
       errors: [
         `Could not verify "${STATIC_JOB_NAME}" jobs on ${shortHead} from GitHub Actions; retry once GitHub is reachable`,
@@ -495,7 +537,13 @@ export const ensureStaticCheckForMerge = (
     if (input.mergeBaseOid === input.baseOid && isBaseRed) {
       return { errors: [], waited: false };
     }
-    const baseStaticRed = input.isBaseShaStaticRed(input.baseOid);
+    if (remainingMs() <= 0) {
+      return timedOutOutcome();
+    }
+    const baseStaticRed = input.isBaseShaStaticRed(input.baseOid, remainingMs);
+    if (baseStaticRed === "timeout" || remainingMs() <= 0) {
+      return timedOutOutcome();
+    }
     if (baseStaticRed === true) {
       return { errors: [], waited: false };
     }
@@ -544,18 +592,6 @@ export const ensureStaticCheckForMerge = (
   let trackedRunId: number | undefined;
   let pendingJobsSince: number | undefined;
   let dispatched = false;
-  let waited = false;
-  let lastRunUrl: string | undefined;
-
-  const timedOutOutcome = (): EnsureStaticCheckOutcome => {
-    const suffix = lastRunUrl === undefined ? "" : ` (${lastRunUrl})`;
-    return {
-      errors: [
-        `Timed out after ${Math.ceil(waitTimeoutMs / 60_000)}m waiting for "${STATIC_JOB_NAME}" on ${shortHead}${suffix}.`,
-      ],
-      waited,
-    };
-  };
 
   const dispatchOnce = (
     reason: string
@@ -760,6 +796,28 @@ export const ensureStaticCheckForMerge = (
         ) {
           continue;
         }
+        const otherActive = inspected.find(
+          (item) =>
+            ACTIVE_STATUSES.has(item.run.status) &&
+            item.classification === "active"
+        );
+        if (otherActive !== undefined) {
+          trackedRunId = otherActive.run.id;
+          lastRunUrl = runUrlOf(otherActive.run, input.repository);
+          pendingJobsSince = undefined;
+          continue;
+        }
+        const existingFailed = inspected
+          .filter((item) => item.classification === "failed")
+          .sort((a, b) => b.run.id - a.run.id)[0];
+        if (existingFailed !== undefined) {
+          return {
+            errors: [
+              `"${STATIC_JOB_NAME}" failed on ${shortHead} (${runUrlOf(existingFailed.run, input.repository)}); fix the failure and re-run.`,
+            ],
+            waited,
+          };
+        }
         for (const r of runs) {
           preDispatchRunIds.add(r.id);
         }
@@ -895,11 +953,25 @@ export const createGitHubStaticGateReader = (repository: string) => {
   };
   return {
     dispatchStaticWorkflow,
-    isBaseShaStaticRed: (baseOid: string): boolean | undefined => {
-      const runs = readRuns(baseOid);
+    isBaseShaStaticRed: (
+      baseOid: string,
+      remainingMs?: () => number
+    ): boolean | "timeout" | undefined => {
+      if (remainingMs !== undefined && remainingMs() <= 0) {
+        return "timeout";
+      }
+      const runs = readRuns(baseOid, remainingMs?.());
+      if (remainingMs !== undefined && remainingMs() <= 0) {
+        return "timeout";
+      }
       return runs === undefined
         ? undefined
-        : isShaStaticRedOf(runs, readJobs, baseOid);
+        : inspectBaseShaStaticRed(
+            runs,
+            (runId) => readJobs(runId, remainingMs?.()),
+            baseOid,
+            remainingMs === undefined ? undefined : () => remainingMs() > 0
+          );
     },
     readJobs,
     readRuns,

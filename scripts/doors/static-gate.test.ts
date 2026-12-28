@@ -860,9 +860,106 @@ describe("ensureStaticCheckForMerge", () => {
         waitTimeoutMs: 60,
       })
     );
-    // Dispatch at t=0 got remaining=60 -> t=20; sleep(30) -> t=50; readRuns got remaining=10; readJobs got remaining=10 -> t=65 > 60 -> refused!
-    expect(observedTimeouts).toEqual([60, 10, 10]);
+    // Initial readRuns at t=0 got remaining=60; dispatch at t=0 got remaining=60 -> t=20; sleep(30) -> t=50; readRuns got remaining=10; readJobs got remaining=10 -> t=65 > 60 -> refused!
+    expect(observedTimeouts).toEqual([60, 60, 10, 10]);
     expect(readJobsCalls).toBe(1);
     expect(outcome.errors[0]).toContain("Timed out");
+  });
+
+  test("does not redispatch when a queued run with no jobs times out alongside a completed genuine failure", () => {
+    const clock = makeClock();
+    const dispatches: string[] = [];
+    const outcome = ensureStaticCheckForMerge(
+      baseEnsure({
+        dispatchStaticWorkflow: (ref) => {
+          dispatches.push(ref);
+          return { ok: true };
+        },
+        jobsAppearTimeoutMs: 50,
+        now: clock.now,
+        pollIntervalMs: 10,
+        readJobs: (runId) =>
+          runId === 951
+            ? [
+                job("Plan checks", "success"),
+                job("Static checks (Linux)", "failure", [
+                  { conclusion: "success", name: "Run actions/checkout@v7" },
+                  { conclusion: "failure", name: "Run synthetic checks" },
+                ]),
+              ]
+            : [],
+        readRuns: () => [
+          run({
+            html_url: "https://github.com/owner/life/actions/runs/951",
+            id: 951,
+            status: "completed",
+          }),
+          run({
+            html_url: "https://github.com/owner/life/actions/runs/952",
+            id: 952,
+            status: "queued",
+          }),
+        ],
+        sleep: clock.sleep,
+        waitTimeoutMs: 360,
+      })
+    );
+    expect(dispatches).toEqual([]);
+    expect(outcome.waited).toBe(true);
+    expect(outcome.errors[0]).toContain(
+      "https://github.com/owner/life/actions/runs/951"
+    );
+  });
+
+  test("enforces the shared deadline across initial reads and inherited base verification", () => {
+    // 1) Slow initial readJobs pushing clock past deadline must reject green evidence.
+    let time1 = 0;
+    const initialTimeouts: number[] = [];
+    const lateGreen = ensureStaticCheckForMerge(
+      baseEnsure({
+        now: () => time1,
+        readJobs: (_runId, timeoutMs) => {
+          if (timeoutMs !== undefined) {
+            initialTimeouts.push(timeoutMs);
+          }
+          time1 += 70;
+          return [job("Static checks (Linux)", "success")];
+        },
+        readRuns: (_sha, timeoutMs) => {
+          if (timeoutMs !== undefined) {
+            initialTimeouts.push(timeoutMs);
+          }
+          time1 += 10;
+          return [run({ id: 961, status: "completed" })];
+        },
+        waitTimeoutMs: 60,
+      })
+    );
+    expect(lateGreen.errors[0]).toContain("Timed out");
+    expect(initialTimeouts).toEqual([60, 50]);
+
+    // 2) Slow inherited base verification exceeding 360s deadline must refuse admission.
+    let time2 = 0;
+    let baseBudgetAtCall: number | undefined;
+    const lateInherited = ensureStaticCheckForMerge(
+      baseEnsure({
+        body: "Static-check-inherited: main is red",
+        isBaseShaStaticRed: (_baseOid, remainingMs) => {
+          baseBudgetAtCall = remainingMs?.();
+          time2 += 370;
+          return true;
+        },
+        mergeBaseOid: OLD_BASE,
+        now: () => time2,
+        readJobs: () => [],
+        readRuns: () => {
+          time2 += 8;
+          return [];
+        },
+        waitTimeoutMs: 360,
+      })
+    );
+    expect(baseBudgetAtCall).toBe(352);
+    expect(lateInherited.errors[0]).toContain("Timed out");
   });
 });
