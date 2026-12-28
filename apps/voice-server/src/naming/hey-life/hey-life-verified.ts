@@ -11,13 +11,7 @@ import { anchoredWakeOf, wakes } from "@life/server/src/core/wake-words";
 import type { Db } from "@voice/db";
 
 import type { ProfilesByModel } from "../../speakers/index";
-import {
-  cleanClipRange,
-  IDENTITY_SAMPLE_RATE,
-  readProfiles,
-  RECOGNITION,
-  sampleRange,
-} from "../../speakers/index";
+import { readProfiles, RECOGNITION, sampleRange } from "../../speakers/index";
 import type { Switches } from "../../store/index";
 import {
   keepsOnlyAgreed,
@@ -39,6 +33,7 @@ import {
   transcribeBlock,
 } from "../../transcribe/index";
 import {
+  cleanRangesOf,
   expandedSampleRange,
   isForeign,
   isLanguageUnheard,
@@ -80,11 +75,6 @@ export type NotVerified = (typeof NOT_VERIFIED)[number];
 
 /** Matches `apps/voice-identity/app.py` `MAX_SECONDS`: `clips_of` caps any embedded clip here. */
 const MAX_EMBED_SECONDS = 30;
-
-/** Minimum 16 kHz samples for `cleanClipRange` in `wake` mode (1.5 s, `RECOGNITION.minTurnSeconds`). */
-const MIN_WAKE_SAMPLES = Math.round(
-  RECOGNITION.minTurnSeconds * IDENTITY_SAMPLE_RATE
-);
 
 export interface HeyLifeCandidates {
   candidates: CandidateSample[];
@@ -128,15 +118,7 @@ export function heyLifeCandidatesOf(
     if (matches.length === 0) {
       return { why: "no_wake" };
     }
-    const rangesByTurn = new Map<number, [number, number]>();
-    for (const [i] of heard.turns.entries()) {
-      const base = cleanClipRange(parsed, i, MIN_WAKE_SAMPLES);
-      if (base === null) continue;
-      const expanded = expandedSampleRange(heard, words, owners, i, base);
-      if (expanded !== null) {
-        rangesByTurn.set(i, expanded);
-      }
-    }
+    const rangesByTurn = cleanRangesOf(heard, words, owners);
     const validMatches = matches.filter(
       (m) => greetingSampleTurnOf(m, heard.turns, rangesByTurn) !== undefined
     );

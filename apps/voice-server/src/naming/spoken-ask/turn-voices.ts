@@ -2,7 +2,12 @@
 import type { Db } from "@voice/db";
 
 import type { ProfilesByModel } from "../../speakers/index";
-import { isClearlyNotOwner, ownerTurnOf } from "../../speakers/index";
+import {
+  IDENTITY_SAMPLE_RATE,
+  isClearlyNotOwner,
+  ownerTurnOf,
+  RECOGNITION,
+} from "../../speakers/index";
 import { modelKey, record } from "../../store/index";
 import type {
   Embedding,
@@ -17,6 +22,11 @@ import {
 
 /** How far before `from` a quiet range still holds the audio: the preview's own slack (`SPAN_SLACK_MS`). */
 export const QUIET_SLACK_MS = 1000;
+
+/** Minimum 16 kHz samples for `cleanClipRange` on a live ask (1.5 s, `RECOGNITION.minTurnSeconds`). */
+export const MIN_CLEAN_SAMPLES = Math.round(
+  RECOGNITION.minTurnSeconds * IDENTITY_SAMPLE_RATE
+);
 
 export interface CandidateSample {
   range: [number, number];
