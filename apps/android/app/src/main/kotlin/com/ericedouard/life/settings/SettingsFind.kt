@@ -36,6 +36,7 @@ data class SettingsFind(
             page("Diagnostics", SettingsArea.Phone, SettingsPath.Phone(PhonePage.Diagnostics), "Log", "Report a problem"),
             page("Recordings on this phone", SettingsArea.Phone, SettingsPath.Phone(PhonePage.PhoneBackup), "Backup", "Phone backup"),
             page("Voice recognition", SettingsArea.Pendant, SettingsPath.VoiceRecognition, "Your voice", "Hey Life"),
+            page("Recording privacy", SettingsArea.Pendant, SettingsPath.RecordingPrivacy, "Whose voices are kept", "What is kept", "My conversations", "Words only"),
             page("Practice “Hey Life”", SettingsArea.Pendant, SettingsPath.OwnerVoice, "Instant feedback", "Voice setup"),
             page("Pair with your computer", SettingsArea.Computer, SettingsPath.Phone(PhonePage.Pair), "Pairing code"),
             page("Computer sleep", SettingsArea.Computer, SettingsPath.ComputerSleep, "Sleep", "Stay awake"),

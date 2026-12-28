@@ -36,6 +36,8 @@ import com.ericedouard.life.settings.phone.COMPUTER_SCREEN_STEP
 import com.ericedouard.life.settings.phone.ComputerSleep
 import com.ericedouard.life.settings.phone.ComputerStepSheet
 import com.ericedouard.life.settings.phone.ComputerSystem
+import com.ericedouard.life.settings.phone.NewVoicesContent
+import com.ericedouard.life.settings.phone.RecordingPrivacyRows
 import com.ericedouard.life.settings.phone.RememberedScreenContent
 import com.ericedouard.life.settings.phone.RememberedScreenRow
 import com.ericedouard.life.settings.privacy.ConnectedAppsRows
@@ -134,6 +136,10 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.SpeechToText -> SettingsFrame(app, "Speech to text", "Where are recordings transcribed?", SettingsAsk.of(SettingsArea.Pendant)) {
         SpeechToTextRows(app, it)
     }
+    SettingsPath.RecordingPrivacy -> SettingsFrame(app, "Recording privacy", ask = SettingsAsk.of(SettingsArea.Pendant)) {
+        RecordingPrivacyRows(app, it)
+    }
+    SettingsPath.NewVoices -> NewVoicesContent(app)
     SettingsPath.OwnerVoice -> HeyLifeContent(app)
     SettingsPath.VoiceRecognition ->
         SettingsFrame(app, "Voice recognition", "Does Life know your voice?", SettingsAsk.of(SettingsArea.Pendant)) { VoiceRecognitionRows(app, it) }

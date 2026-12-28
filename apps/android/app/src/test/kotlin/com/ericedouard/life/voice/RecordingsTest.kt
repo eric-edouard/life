@@ -706,4 +706,51 @@ class RecordingsTest {
         )
         assertNull(withoutAudio.audio)
     }
+
+    // --- 9. Words-only 404 ("Audio not kept", no retry) ---
+
+    @Test fun audio404MarksAudioNotKeptWithoutRetry() = runBlocking {
+        val dir = tempDir("clips-not-kept")
+        val rig = TestPlayerRig(pairingA)
+        try {
+            var fetches = 0
+            val clips = ClipAudio(dir, pairingIdOf, { rig.activePairing }) { _, _ ->
+                fetches++
+                throw LifeError.Failed("Your computer answered 404.", status = 404)
+            }
+            assertEquals(ClipAudio.Result.NotKept, clips.fetch(job))
+            assertEquals(1, fetches)
+            assertFalse("404 must cache nothing on disk", File(dir, ClipAudio.pairingHash(pairingIdOf(pairingA))).exists())
+
+            val coordinator = RecordingPlayCoordinator(rig.playback, clips) { rig.activePairing?.let(pairingIdOf) }
+            val src = ReadAlongSource(ReadAlongSource.Audio.Clip(job, 0.0, 4.0), "Words only")
+            assertEquals(
+                RecordingPlayCoordinator.PlayOutcome.NotKept,
+                coordinator.playClipResult(src, 0.0, coordinator.claim(), pairingIdOf(pairingA)),
+            )
+
+            val controller = ConversationPlaybackController(
+                conversationId = convId,
+                spans = listOf(RecordingSpan(job, 0.0, 4.0)),
+                playback = rig.playback,
+                clips = clips,
+                pairingId = { rig.activePairing?.let(pairingIdOf) },
+                scope = rig.scope,
+            )
+            val beforeConv = fetches
+            controller.toggle()
+            withTimeout(2_000) { while (controller.isFetching) delay(5) }
+            assertTrue(controller.audioNotKept)
+            assertFalse(controller.failed)
+            assertEquals(beforeConv + 1, fetches)
+
+            // Tapping again does not retry.
+            controller.toggle()
+            controller.playFrom(0)
+            assertEquals("must not retry after 404", beforeConv + 1, fetches)
+        } finally {
+            rig.close()
+            dir.deleteRecursively()
+        }
+    }
 }

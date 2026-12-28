@@ -223,8 +223,7 @@ more case of `pageOf` (`App.kt`).
 - `ChatFiltersModel` holds his chat filters and what each keeps out: one change after the other, each sent once, then Life is read again.
 - `NetworkSignIn` signs in to one, a step at a time, while its page is open. What he types stays in memory until it is sent, once; only a wait, which carries nothing of his, is asked again by itself.
 - `voice/` is what his computer knows of his voice: `OwnerVoiceAPI` calls the voice server's `/owner-voice` routes by hand, over
-  the pairing's own way (`Store.ownerVoice`), `OwnerVoice` keeps the answers for every page, `ClipPlayer` plays a clip from
-  memory. Recording his voice needs the microphone, which this app doesn't ask for yet.
+  the pairing's own way (`Store.ownerVoice`), `OwnerVoice` keeps the answers for every page, `NewVoicesAPI` and `NewVoices` keep `/new-voices` clips and words strictly in memory (never disk, HTTP cache, logs, search, or agent context, and never requested while `voice.keptVoices` is `"everyone"`), and `PlaybackStore` plays clips from memory or `ClipAudio` (a 404 on `/transcripts/{jobId}/audio` shows "Audio not kept" with no retry; saving a stricter Recording privacy choice empties `ClipAudio` alone).
 - Sync on is his setting on the Mac (`phone.androidSyncOn`), read and changed through `SettingsModel`: the app follows
   Life's on every foreground resume without echoing the value back. What he sets here holds at once and is owed to Life
   (`PendantStore.syncOwed`) until Life has it, as is a sync already on before Life held the switch;

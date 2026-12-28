@@ -58,7 +58,7 @@ suspend fun LifeAPI.changeAutomation(value: JsonElement, confirmed: Boolean): Au
 }
 
 /** Several in one change: Life's answer to it. */
-private suspend fun LifeAPI.changeSettings(
+internal suspend fun LifeAPI.changeSettings(
     values: Map<String, JsonElement>,
     confirmed: Boolean,
     acceptsRetention: String? = null,

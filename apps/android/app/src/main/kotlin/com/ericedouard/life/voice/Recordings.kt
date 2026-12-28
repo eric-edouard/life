@@ -218,7 +218,7 @@ class RecordingsAPI(private val pairing: Pairing, http: OkHttpClient) {
             runInterruptible {
                 http.newCall(request).execute().use { response ->
                     if (response.code == 401) throw LifeError.UnknownPhone
-                    if (!response.isSuccessful) throw LifeError.Failed("Your computer answered ${response.code}.")
+                    if (!response.isSuccessful) throw LifeError.Failed("Your computer answered ${response.code}.", status = response.code)
                     response.body.bytes()
                 }
             }

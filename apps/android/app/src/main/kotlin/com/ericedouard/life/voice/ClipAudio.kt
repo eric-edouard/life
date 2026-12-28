@@ -1,6 +1,7 @@
 package com.ericedouard.life.voice
 
 import com.ericedouard.life.Pairing
+import com.ericedouard.life.connector.LifeError
 import java.io.File
 import java.io.IOException
 import java.nio.charset.StandardCharsets
@@ -30,20 +31,31 @@ class ClipAudio(
 ) {
     private val ioLock = Any()
 
+    sealed interface Result {
+        data class Ready(val file: File) : Result
+        /** Server answered 404: the recording was kept as words only and has no audio. Do not retry. */
+        data object NotKept : Result
+        data object Failed : Result
+    }
+
     /**
      * Returns the cached audio file for `jobId` under `expectedPairing` (fetching if missing), or `null` when unpaired,
-     * malformed, failed, cancelled, or when the active voice pairing changed before completion.
+     * malformed, failed, 404, cancelled, or when the active voice pairing changed before completion.
      */
-    suspend fun file(jobId: String, expectedPairing: Pairing? = activePairing()): File? {
-        val job = RecordingRef.normalizeUuid(jobId) ?: return null
-        val targetPairing = expectedPairing ?: return null
+    suspend fun file(jobId: String, expectedPairing: Pairing? = activePairing()): File? =
+        (fetch(jobId, expectedPairing) as? Result.Ready)?.file
+
+    /** Fetches or reads cached audio, distinguishing 404 (`NotKept`) from transient failures (`Failed`). */
+    suspend fun fetch(jobId: String, expectedPairing: Pairing? = activePairing()): Result {
+        val job = RecordingRef.normalizeUuid(jobId) ?: return Result.Failed
+        val targetPairing = expectedPairing ?: return Result.Failed
         val expectedId = pairingIdOf(targetPairing)
-        if (!isStillActive(expectedId)) return null
+        if (!isStillActive(expectedId)) return Result.Failed
 
         val target = fileFor(expectedId, job)
         synchronized(ioLock) {
             if (target.isFile && target.length() > 0L) {
-                return if (isStillActive(expectedId)) target else null
+                return if (isStillActive(expectedId)) Result.Ready(target) else Result.Failed
             }
         }
 
@@ -51,20 +63,22 @@ class ClipAudio(
             fetchAudio(targetPairing, job)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: LifeError.Failed) {
+            return if (e.status == 404) Result.NotKept else Result.Failed
         } catch (_: Exception) {
-            return null
+            return Result.Failed
         }
-        if (bytes.isEmpty() || !isStillActive(expectedId)) return null
+        if (bytes.isEmpty() || !isStillActive(expectedId)) return Result.Failed
 
         return withContext(Dispatchers.IO) {
             synchronized(ioLock) {
-                if (!isStillActive(expectedId)) return@synchronized null
-                val written = writeAtomically(target, bytes) ?: return@synchronized null
+                if (!isStillActive(expectedId)) return@synchronized Result.Failed
+                val written = writeAtomically(target, bytes) ?: return@synchronized Result.Failed
                 if (!isStillActive(expectedId)) {
                     runCatching { written.delete() }
-                    return@synchronized null
+                    return@synchronized Result.Failed
                 }
-                written
+                Result.Ready(written)
             }
         }
     }

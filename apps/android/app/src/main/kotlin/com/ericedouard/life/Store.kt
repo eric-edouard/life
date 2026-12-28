@@ -163,6 +163,7 @@ import com.ericedouard.life.voice.FileQuietRangeOutbox
 import com.ericedouard.life.voice.HeyLifeAudioController
 import com.ericedouard.life.voice.MediaPlayerBackend
 import com.ericedouard.life.voice.NamedVoices
+import com.ericedouard.life.voice.NewVoicesAPI
 import com.ericedouard.life.voice.OpusPcmDecoder
 import com.ericedouard.life.voice.OwnerVoiceAPI
 import com.ericedouard.life.voice.PlaybackStore
@@ -710,6 +711,9 @@ class Store(private val context: Context) {
 
     /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
     fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, voiceHttp(it)) }
+
+    /** Waiting conversations in the voice server's holding store (`/new-voices`); null when unpaired. */
+    fun newVoices(): NewVoicesAPI? = pairing.pairing?.let { NewVoicesAPI(it, voiceHttp(it)) }
 
     /** Latest transcribed passages (`GET /turns/latest`), under the pairing held now. */
     fun latestTurns(): LatestTurnsAPI? = pairing.pairing?.let { LatestTurnsAPI(it, voiceHttp(it)) }
