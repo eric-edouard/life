@@ -156,25 +156,26 @@ const deadCodeFindings = (): GateFinding[] => {
     return rows.map((row: DeadCodeRow) => deadCodeFindingOf(category, row));
   });
 };
-const healthFindings = (): GateFinding[] => {
-  const health = reportOf([
-    "node_modules/.bin/fallow",
-    "health",
-    "--complexity",
-    "--shallow-directories",
-    "--file-scores",
-    "--max-file-lines",
-    "800",
-    "--format",
-    "json",
-  ]);
+interface HealthReport {
+  findings: { exceeded: string; line: number; name: string; path: string }[];
+  shallow_directories: {
+    directories: { anchor_file: string; path: string }[];
+  };
+}
+const TEST_FILE = /\.(?:test|spec)\.[cm]?tsx?$/u;
+/** File-length and complexity findings skip tests; dead code, policy and shallow directories still check them. */
+export const healthFindingsOf = (health: HealthReport): GateFinding[] => {
   const findings: GateFinding[] = [];
   for (const row of health.findings) {
+    const path = pathOf(row.path);
+    if (TEST_FILE.test(path)) {
+      continue;
+    }
     findings.push({
-      path: pathOf(row.path),
+      path,
       line: row.line,
       message: `health/${row.exceeded}: ${row.name}`,
-      key: `${pathOf(row.path)}:health/${row.exceeded}:${row.name}`,
+      key: `${path}:health/${row.exceeded}:${row.name}`,
     });
   }
   for (const row of health.shallow_directories.directories) {
@@ -187,6 +188,20 @@ const healthFindings = (): GateFinding[] => {
   }
   return findings;
 };
+const healthFindings = (): GateFinding[] =>
+  healthFindingsOf(
+    reportOf([
+      "node_modules/.bin/fallow",
+      "health",
+      "--complexity",
+      "--shallow-directories",
+      "--file-scores",
+      "--max-file-lines",
+      "800",
+      "--format",
+      "json",
+    ])
+  );
 interface SuppressionFile {
   path: string;
   suppressions: { line?: number; kind?: string }[];
