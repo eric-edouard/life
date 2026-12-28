@@ -109,6 +109,8 @@ enum OutsideThread {
         let id: String
         /// It worked before: said as a fix, never as a first setup.
         var isRepair = false
+        /// It is done, and he asks to do it again (Google, to allow more).
+        var asksAgain = false
         /// It is back within a week of its last fix.
         var didNotHold = false
     }

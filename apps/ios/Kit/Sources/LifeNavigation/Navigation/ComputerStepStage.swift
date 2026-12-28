@@ -12,7 +12,7 @@ enum ComputerStepWords {
         "reach": ("Life answers when you are away from home.", "Choose your web address"),
         "computer_screen": ("See your computer here, and use it.", "Allow Life when your computer asks"),
         "unlock": ("Unlock your computer from here.", "Allow Life in Login Items and Accessibility"),
-        "power": ("Life keeps working with the lid closed.", "Enter your computer’s password"),
+        "power": ("Keep your computer awake.", "Choose when it stays awake"),
         "backup": ("Your memory survives a broken computer.", "Choose where the copy goes"),
         "permission:full_disk_access": (
             "Life can read protected data on your computer for the sources you choose.",
@@ -70,16 +70,18 @@ public struct ComputerStepStage: Hashable, Sendable {
     /// Where `id` stands from what Life read (pure).
     /// - Parameters:
     ///   - isRepair: it worked before, and he came to fix it.
+    ///   - asksAgain: it is done, and he asks to do it again (Google, to allow more).
     ///   - didNotHold: he fixed it already, within a week (`SettingsRepairs`).
     public init(
-        _ id: String, view: SettingsView?, isRepair: Bool = false, didNotHold: Bool = false, isOutOfReach: Bool
+        _ id: String, view: SettingsView?, isRepair: Bool = false, asksAgain: Bool = false, didNotHold: Bool = false,
+        isOutOfReach: Bool
     ) {
         let step = view?.macStep(id)
         let isNetwork = id.hasPrefix("network:")
         let isLocked = view?.hostUnlock.map { $0.isLocked != false } == true
         let state: FinishStage.State =
             switch step?.status {
-            case .done where view?.isStopped(id) != true: .done
+            case .done where view?.isStopped(id) != true && !asksAgain: .done
             case _ where isOutOfReach: .noAnswer
             case .waiting: isLocked ? .locked : .open
             case .needed, .broken, .done: .ask

@@ -383,6 +383,8 @@ internal final class Page {
             try await Task.sleep(for: max($0, .seconds(60)))
         },
         gateway: (@MainActor () -> (any WebAddressGateway)?)? = nil,
+        unlockDaemon: UnlockDaemonStatus = .notFound,
+        unlockAccess: PermissionState = .off,
         run: @escaping @MainActor ([String]) async -> SetupHost.Ran = { _ in (0, "{}", "") }
     ) throws {
         _ = RenderedSetupHarness.launchAppOnce
@@ -394,7 +396,7 @@ internal final class Page {
         let defaults: UserDefaults = try #require(UserDefaults(suiteName: suite))
         let host: SetupHost = RenderedSetupHarness.makeHost(
             defaults: defaults, progress: progress,
-            sleep: sleep, stream: stream
+            sleep: sleep, stream: stream, unlockDaemonStatus: { unlockDaemon }, unlockAccess: unlockAccess
         ) { args, _ in await run(args) }
         setup = Setup(supervisor: supervisor, step: step, host: host, gateway: gateway)
         hosting = NSHostingView(rootView: SetupView(setup: setup))

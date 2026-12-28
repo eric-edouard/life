@@ -6,6 +6,7 @@ import com.ericedouard.life.answers.isBrokenSetup
 import com.ericedouard.life.answers.phoneSignInNetwork
 import com.ericedouard.life.answers.signInNetwork
 import com.ericedouard.life.settings.PhonePage
+import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsPath
 
 /** Where a broken setup's fix is (the iPhone's `SetupFix`). */
@@ -27,6 +28,7 @@ sealed interface SetupFix {
             return when {
                 request.ref == "fix:broken/ai" -> Page(SettingsPath.Ai(com.ericedouard.life.settings.AiPage.Memory))
                 request.ref == "fix:broken/backup" -> Backup
+                request.ref == "fix:broken/report" -> Page(SettingsPath.Value(SettingsMap.NIGHTLY_REPORT))
                 request.ref == "fix:broken/voice" || request.ref == "fix:broken/watcher" -> Card
                 request.ref.startsWith("fix:broken/card/") -> Card
                 request.ref.startsWith("fix:phone-push/") -> Page(SettingsPath.Phone(PhonePage.Permissions))

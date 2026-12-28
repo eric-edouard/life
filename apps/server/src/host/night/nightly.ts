@@ -31,7 +31,6 @@ import {
   spareQuota,
   readHeadroom,
   readState,
-  recordNightlyDelivery,
   recordState,
   scheduleAt,
 } from "../../memory/runs/schedule";
@@ -87,6 +86,7 @@ import type { Mail } from "../outputs/report";
 import {
   alertKeyOf,
   failureReport,
+  deliverNightlyReport,
   keepReport,
   pastCards,
   pastReport,
@@ -621,15 +621,7 @@ export async function runNight(
       emit({ id: await keepReport(reportKey(rec.run), mail), kind: "report" });
     }
   } else {
-    let deliveryError: string | undefined;
-    const id = await sendReport(reportKey(rec.run), mail, (err) => {
-      deliveryError = err;
-    });
-    if (deliveryError !== undefined) {
-      recordNightlyDelivery(tick, { error: deliveryError, ok: false });
-    } else if (id !== null) {
-      recordNightlyDelivery(tick, { ok: true });
-    }
+    const id = await deliverNightlyReport({ day, run: rec.run, tick }, mail);
     emit({ id, kind: "report" });
   }
   return { failed: Number(Boolean(failure)) };

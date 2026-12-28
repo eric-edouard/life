@@ -565,7 +565,8 @@ struct RootView: View {
             .modifier(
                 MainSessionPillHost(
                     settingsCenterY: sideBar == nil ? settingsCenterY : nil,
-                    isVisible: door.isRootVisible(.life) && !showsDedicatedOnboarding,
+                    isVisible: door.isRootVisible(.life) && !showsDedicatedOnboarding
+                        && !(phoneLayout == .desktop && life.isOutOfReach),
                     isExpanded: $isSessionPillExpanded
                 )
             )
@@ -588,58 +589,77 @@ struct RootView: View {
         sideBar == nil ? Metrics.Spacing.m : lifeTabTop + MainSessionPillHost.railTop
     }
 
-    private var lifeStack: some View {
-        PageRouter(path: Bindable(door).lifePath.rootStack) {
-            ZStack(alignment: .bottom) {
-                ThreadView(thread: thread, isInterviewShown: $isInterviewShown, topRoom: roomUnderPill)
-                    .equatable()
-                    .id(parties.generation.current)
-                    .toastsUnderHeader()
-                    .environment(\.isTopLayer, door.isRootVisible(.life))
-                    .environment(\.isInThread, true)
-                BottomTabBlurOverlay(layer: AppTab.life.rawValue)
-                ThreadJumpButton()
-            }
-            .background {
-                Palette.bg.ignoresSafeArea()
-                OnboardingAmbientGlow()
-            }
-            // Outside the bar, the work pill keeps its room without raising the bar's blur.
-            .safeAreaInset(edge: .bottom, spacing: Metrics.Spacing.zero) {
-                if !EdgeBlur.isBehindWorkPill(phoneLayout), !isTypingSecret {
-                    AgentWorkPillSlot(under: nil, isAsking: isAsking)
+    @ViewBuilder private var lifeStack: some View {
+        if phoneLayout == .desktop {
+            lifeContent
+                .safeAreaPadding(.top, MainSessionPillHost.desktopTop + MainSessionPill.height)
+                .scrollEdgeEffectHidden(phoneLayout == .desktop, for: .top)
+                .scrollEdgeEffectStyle(.soft, for: .bottom)
+                .overlay(alignment: .top) {
+                    TopScrollBlurOverlay(screen: .chatList, minBarFoot: 44)
+                        .allowsHitTesting(false)
                 }
-            }
-            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }
-            .navigationBarTitleDisplayMode(.inline)
-            .stationaryNavigationBar()
-            .modifier(SetupLineObserver(shown: $setupLine))
-            .modifier(
-                PhoneControls(scope: Self.lifeScope, isRailOnly: isSessionPillExpanded, centerY: $settingsCenterY)
-            )
-            .toolbar {
-                if sideBar != nil {
-                    // On Duo's vertical rail all buttons move to the side; a principal item keeps the top navigation
-                    // bar present so iOS renders the native `.soft` top scroll-edge blur behind the session pill.
-                    ToolbarItem(placement: .principal) {
-                        Color.clear
-                            .frame(width: 1, height: Metrics.tapTarget)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
+        } else {
+            phoneLifeStack
+        }
+    }
+
+    private var phoneLifeStack: some View {
+        PageRouter(path: Bindable(door).lifePath.rootStack) {
+            lifeContent
+                .navigationBarTitleDisplayMode(.inline)
+                .stationaryNavigationBar()
+                .modifier(
+                    PhoneControls(scope: Self.lifeScope, isRailOnly: isSessionPillExpanded, centerY: $settingsCenterY)
+                )
+                .toolbar {
+                    if sideBar != nil {
+                        // On Duo's vertical rail all buttons move to the side; a principal item keeps the top navigation
+                        // bar present so iOS renders the native `.soft` top scroll-edge blur behind the session pill.
+                        ToolbarItem(placement: .principal) {
+                            Color.clear
+                                .frame(width: 1, height: Metrics.tapTarget)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                     }
                 }
-            }
-            .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
-                // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
-                // Field pages keep AskField (without bottom tabs when `hidesTabs` is true).
-                if page.what.isFieldPage {
-                    OverlayPage(door: door, page: page)
-                        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page) }
-                } else {
-                    OverlayPage(door: door, page: page)
+                .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
+                    // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
+                    // Field pages keep AskField (without bottom tabs when `hidesTabs` is true).
+                    if page.what.isFieldPage {
+                        OverlayPage(door: door, page: page)
+                            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page) }
+                    } else {
+                        OverlayPage(door: door, page: page)
+                    }
                 }
+        }
+    }
+
+    private var lifeContent: some View {
+        ZStack(alignment: .bottom) {
+            ThreadView(thread: thread, isInterviewShown: $isInterviewShown, topRoom: roomUnderPill)
+                .equatable()
+                .id(parties.generation.current)
+                .toastsUnderHeader()
+                .environment(\.isTopLayer, door.isRootVisible(.life))
+                .environment(\.isInThread, true)
+            BottomTabBlurOverlay(layer: AppTab.life.rawValue)
+            ThreadJumpButton()
+        }
+        .background {
+            Palette.bg.ignoresSafeArea()
+            OnboardingAmbientGlow()
+        }
+        // Outside the bar, the work pill keeps its room without raising the bar's blur.
+        .safeAreaInset(edge: .bottom, spacing: Metrics.Spacing.zero) {
+            if !EdgeBlur.isBehindWorkPill(phoneLayout), !isTypingSecret {
+                AgentWorkPillSlot(under: nil, isAsking: isAsking)
             }
         }
+        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }
+        .modifier(SetupLineObserver(shown: $setupLine))
     }
 
     /// Drafts open the same viewer from either navigation stack.

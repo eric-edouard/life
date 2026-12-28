@@ -17,17 +17,18 @@ import { isMailAddress, messageIdOfMail } from "../shared/normalize";
 import { readGmailIdOfSent } from "./gmail-archive";
 import { readOwnMailAddressesNow } from "./mail";
 
-// The one mail send: gog's Gmail does it, from an account gog holds (the only place Life names `gogCall("gmail"`,
-// `scripts/gates/imports.test.ts`; the archive's copy reads, `--readonly`, in `gmail-archive.ts`). A new mail, or a reply in
+// Life's mail send: gog's Gmail does it, from an account gog holds (the only places Life names `gogCall("gmail"`,
+// `scripts/gates/imports.test.ts`: here, his nightly report to himself in `nightly-report-send.ts`, and the archive's copy,
+// which reads, `--readonly`, in `gmail-archive.ts`). A new mail, or a reply in
 // the thread of one message of his; never reply-all, a quote, a signature or tracking: the mail is exactly what his card showed.
 
-interface Run {
+export interface Run {
   code: number;
   killed: unknown;
   stderr: string;
   stdout: string;
 }
-interface Options {
+export interface Options {
   /** His own mail addresses (`readOwnMailAddressesNow`). */
   addresses?: () => Promise<string[]>;
   /** Runs gog (`gogCall`'s command line and environment). */
@@ -72,12 +73,14 @@ const addressesIn = (list: string) => list.split(",").map((a) => a.trim());
 const isAddresses = (list: string) =>
   addressesIn(list).every((a) => isMailAddress(a));
 
+export const SIGN_IN_AGAIN = "Sign in with Google again";
+
 /** What he does when gog can't act as `account` for Gmail: sign in again, the one way Life signs in (`connectGoogle`). */
-const reauthorize = (account: string) =>
-  `Sign in with Google again: \`bun life connect-google ${account}\``;
+export const reauthorize = (account: string) =>
+  `${SIGN_IN_AGAIN}: \`bun life connect-google ${account}\``;
 
 /** gog's answer to the send: the sent id, or `not sent` (gog didn't start, or can't act for the account) or `may have gone`. */
-function answerOf(r: Run, from: string) {
+export function answerOf(r: Run, from: string) {
   if (r.killed) {
     throw mayHaveGone("gog didn't answer: read Sent");
   }

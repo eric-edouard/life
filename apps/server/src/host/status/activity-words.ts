@@ -331,7 +331,10 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
   // His own tap in a chat: no news to him.
   "chat.act": upkeep("You did something in a chat"),
   "draft.send": sentOf,
-  "email.sent": () => "Sent you an email",
+  "email.sent": ({ id }) =>
+    typeof id === "string" && id.startsWith("gmail:")
+      ? "Emailed you the nightly report"
+      : "Told you about a problem",
   "file.read": (line) =>
     isFailedLine(line) || line.error !== undefined
       ? "Couldn’t read a file someone sent"

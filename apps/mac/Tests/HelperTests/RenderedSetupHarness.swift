@@ -90,6 +90,8 @@ internal enum RenderedSetupHarness {
             .failure(.unreachable)
         },
         playClip: @escaping @MainActor (Data?) -> Bool = { _ in true },
+        unlockDaemonStatus: @escaping @MainActor () -> UnlockDaemonStatus = { .notFound },
+        unlockAccess: PermissionState = .off,
         run: @escaping @MainActor ([String], String?) async -> SetupHost.Ran
     ) -> SetupHost {
         SetupHost(
@@ -114,7 +116,9 @@ internal enum RenderedSetupHarness {
             qrImage: { QR.image($0) },
             defaults: defaults,
             sleep: sleep,
-            playClip: playClip)
+            playClip: playClip,
+            unlockDaemonStatus: unlockDaemonStatus,
+            readPermissions: { _ in PermissionsSnapshot(states: [.accessibility: unlockAccess]) })
     }
 
     internal static func accessibilityTree(of root: AnyObject) -> [AnyObject] {

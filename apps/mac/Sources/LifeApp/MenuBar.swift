@@ -334,6 +334,13 @@ struct MenuBar: View {
                 .buttonStyle(.plain)
                 .menuRow()
             }
+            if supervisor.info?.moveUnfinished == true {
+                Button("Finish setup…") {
+                    SetupWindow.show(supervisor: supervisor, step: SetupStep.move.rawValue, moveMode: .restored)
+                }
+                .buttonStyle(.plain)
+                .menuRow()
+            }
             if supervisor.info?.started == true || supervisor.info?.moveParked == true {
                 setupButton(
                     supervisor.info?.moveParked == true ? "Life is ready to move…" : "Move to another computer…",
@@ -349,8 +356,8 @@ struct MenuBar: View {
             setupButton("Pair an app…", step: .pair)
             if supervisor.info?.started == true {
                 setupButton("Screen and remote control…", step: .computerScreen)
-                setupButton("Always on…", step: .power)
-                setupButton("Unlock from iPhone…", step: .unlock)
+                setupButton("Keep Mac awake…", step: .power)
+                setupButton("Unlock from phone…", step: .unlock)
             }
             if supervisor.info?.started == true, showsTeachVoice {
                 setupButton("Teach Life your voice…", step: .voice)

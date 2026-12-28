@@ -456,7 +456,7 @@ first.
 
 ## The nightly report
 
-- It goes out in HTML, in plain text and as a complete HTML attachment, because mail clients clip long bodies.
+- It is kept whole as a page on the computer first, then mailed once, in HTML, in plain text and with that page attached (a mailbox clips long bodies), if he turned the report by email on (`deliverNightlyReport`).
 - It says which days it read, counts as new only observations whose source line was first cited since the last good
   night (`newSince`: a re-read announces nothing again), and has Done (the matters that ended on its day, and how:
   `doneOf`, also in `read_day`), Actions, Code (yesterday's commits by project) and "Last backup" sections.

@@ -135,10 +135,12 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
     "apps/server/src/todo-list/apple-reminders.ts",
   ]);
   expect(running(GOG_TASKS)).toEqual(["apps/server/src/todo-list/google.ts"]);
-  // His mail is sent only by Gmail through gog, in one file; the archive's copy reads it (`--readonly`) in another.
+  // His mail is sent only by Gmail through gog: a card's draft in one file, his nightly report to himself in another; the
+  // archive's copy reads it (`--readonly`) in a third.
   expect(running(GOG_GMAIL).sort()).toEqual([
     "apps/server/src/sources/mail/gmail-copy.ts",
     "apps/server/src/sources/mail/gmail-send.ts",
+    "apps/server/src/sources/mail/nightly-report-send.ts",
   ]);
   // His sign-in and who is signed in: the one read in `core/gog.ts`, and the sign-in itself.
   expect(running(GOG_AUTH).sort()).toEqual([
@@ -232,6 +234,10 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
   // Each other send is wired into its source's descriptor alone.
   expect(importers(["gmailSend"], "gmail-send")).toEqual([
     "apps/server/src/sources/mail/mail-sources.ts",
+  ]);
+  // The report goes by email from the night's one delivery alone.
+  expect(importers(["mailNightlyReport"], "nightly-report-send")).toEqual([
+    "apps/server/src/host/outputs/report.ts",
   ]);
   expect(importers(["messagesAppSend"], "imessage-app")).toEqual([
     "apps/server/src/sources/imessage/imessage-source.ts",

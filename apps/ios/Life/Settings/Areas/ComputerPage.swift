@@ -316,8 +316,7 @@ struct ComputerRows: View {
         LastKnownLine()
         SettingsRowButton(
             title: "Computer sleep",
-            detail: sleep.needsSetup ? "Setup not finished" : sleep.choice?.title ?? "Unknown",
-            isFlagged: sleep.needsSetup, id: AID.settingsRow("host.neverSleep"),
+            detail: sleep.line ?? "Unknown", id: AID.settingsRow("host.neverSleep"),
             zooming: { door.openSettings(.computerSleep, zoom: .from($0)) }
         )
         let backup = ComputerBackup(view)

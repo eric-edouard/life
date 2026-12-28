@@ -12,7 +12,6 @@ public final class Setup {
     /// setup ends (`finish`).
     public static let keptStep = "setupStep"
     public static let keptTicked = "setupTickedSources"
-    public static let keptNeverSleep = "setupNeverSleep"
     public static let returningFromSettings = "setupReturningFromSettings"
     /// The use he said yes to while macOS asks: kept through its Quit & Reopen, gone with the window.
     public static let keptScreenUse = "setupScreenUse"
@@ -95,13 +94,13 @@ public final class Setup {
     var screenAt = 0
     var saidYesToUse = false
     var screenSaveFailed = false
-    // Unlock from iPhone: setting, embedded background daemon approval, and Accessibility status.
+    // Unlock from phone: setting, embedded background daemon approval, and Accessibility status.
     public internal(set) var unlockFromPhone: Bool?
     public internal(set) var unlockDaemonStatus: UnlockDaemonStatus = .notRegistered
-    public internal(set) var unlockAskedLoginItems = false
-    public internal(set) var unlockAskedAccessibility = false
+    var unlockAccessibility: PermissionState = .checking
+    var registeredUnlockThisVisit = false
     public internal(set) var isSavingUnlock = false
-    var unlockSaveFailed = false
+
     // Step 3: how Life thinks.
     public var ai: AIPick?
     /// Whether the AI's pick still has to be started: the command `pick` chose, run before its flow's first line and again
@@ -163,18 +162,9 @@ public final class Setup {
     public internal(set) var savingFar = false
     /// What the helper said when it refused a settings write: the step that asked shows it.
     public internal(set) var saveWhy: String?
-    /// Never sleep: his answer once given (`host.neverSleep` in the settings), and whether the pick shows on.
-    /// Persisted in defaults prior to `init` so Quit & Reopen between You and AI keeps an explicit OFF choice.
-    public internal(set) var neverSleepAnswered: Bool?
-    public var keepsAwake = false {
-        didSet {
-            if supervisor.info?.started != true {
-                host.defaults.set(keepsAwake, forKey: Self.keptNeverSleep)
-            }
-        }
-    }
-    public internal(set) var grantingNeverSleep = false
-    /// Non-blocking note shown when the one-time macOS password prompt for Always on was declined after `init`.
+    var hostPower: MacPowerStatus?
+    public internal(set) var powerPick: PowerMode?
+    public internal(set) var isSavingPower = false
     /// Step to return to when `AgentsStep` was opened inline from onboarding (e.g. from `AIStep`).
     public var returnFromAgents: SetupStep?
     /// Whether the pre-activation DeepSeek memory-only & cost disclosure is currently shown on `AIStep`.
@@ -208,7 +198,12 @@ public final class Setup {
     public internal(set) var moveBusy: MoveBusyState?
     public internal(set) var moveStage = 0
     public internal(set) var moveStageDetail: String?
-    public internal(set) var moveRestoreSummary: MoveRestoreSummary?
+    public internal(set) var moveSummary: MoveSummary?
+    /// Whether his settings were read since setup opened or a Life was restored: which permissions count rests on them.
+    var hasReadSettings = false
+    var movePermissions: [PermissionID: PermissionState] = [:]
+    /// The page shown was opened from the move's list: its end, or Back, returns there.
+    var returnsToMoveList = false
     public internal(set) var moveError: String?
     public internal(set) var moveErrorCode: String?
     public internal(set) var savingOpenRouterKey = false
@@ -329,7 +324,7 @@ public final class Setup {
                 ? .pair : saved == "full_disk_access" ? .permissions : saved.flatMap(SetupStep.init(rawValue:))
         current = step ?? keptStep ?? .computer
         if step == nil, host.defaults.bool(forKey: Self.returningFromSettings),
-            let keptStep, [.permissions, .sources, .messaging, .computerScreen, .unlock].contains(keptStep)
+            let keptStep, [.permissions, .sources, .messaging, .computerScreen].contains(keptStep)
         {
             explicit = keptStep
             inSourceFlow = keptStep == .sources
@@ -337,9 +332,6 @@ public final class Setup {
             inSourceFlow = step == .sources
         }
         ticked = Set(host.defaults.stringArray(forKey: Self.keptTicked) ?? [])
-        if host.defaults.object(forKey: Self.keptNeverSleep) != nil {
-            keepsAwake = host.defaults.bool(forKey: Self.keptNeverSleep)
-        }
         if host.defaults.bool(forKey: Self.movePermissionsPending) {
             permissionsMode = .move
         }
@@ -390,11 +382,16 @@ public final class Setup {
     }
 
     public func openPage(_ id: String?, permissionRow: String? = nil) {
+        returnsToMoveList = false
         pendingPageID = id
         pendingPermissionRow = permissionRow.flatMap(PermissionID.init(wireName:))
         afterKey = nil
         if id != nil {
             resolvePage()
+            return
+        }
+        if supervisor.info?.moveUnfinished == true {
+            showMoveList()
             return
         }
         // Nothing left to set up: he goes through the first-run pages again, from the first.
@@ -458,6 +455,7 @@ public final class Setup {
             }
         }
         await refresh()
+        if step == .power { await readPower() }
         if email.isEmpty && suggestedEmail == nil {
             let icloud = await icloudAddress()
             if !icloud.isEmpty { suggestedEmail = icloud }
@@ -468,12 +466,15 @@ public final class Setup {
 
     /// The window closed: nothing is read for it any more.
     public func pause() {
+        if step == .unlock { cancelUnlockSetup() }
         host.defaults.removeObject(forKey: Self.keptScreenUse)
         pendingPageID = nil
         explicit = nil
         inSourceFlow = false
         polling?.cancel()
         polling = nil
+        hostPower = nil
+        powerPick = nil
         leavePermissions()
         for task in flowTasks.values { task.cancel() }
         flowTasks.removeAll()
@@ -504,6 +505,7 @@ public final class Setup {
         if step == .computerScreen { await readScreenAccess() }
         if step == .unlock { await readUnlockAccess() }
         watchPhone()
+        await readMoveList()
     }
 
     private func poll() {
@@ -527,13 +529,9 @@ public final class Setup {
         let becameReady = ready && !hasBackup
         hasBackup = ready
         backupRepository = read.backup?.repository
+        hasReadSettings = true
         configuredEngine = read.engine
         sources = read.sources ?? []
-        if let answered = read.host?.neverSleep, neverSleepAnswered == nil {
-            keepsAwake = answered
-            host.defaults.removeObject(forKey: Self.keptNeverSleep)
-        }
-        neverSleepAnswered = read.host?.neverSleep
         screenOnPhone = read.host?.screenOnPhone
         unlockFromPhone = read.host?.unlockFromPhone
         remembersWords = read.screen?.remembersWords
@@ -621,7 +619,7 @@ public final class Setup {
     public var live: [SetupStep] {
         var pages = catalog.map(SetupStep.firstRun) ?? []
         if supervisor.info?.started == true, let index = pages.firstIndex(of: .ai) {
-            pages.insert(contentsOf: [.computerScreen, .unlock], at: index)
+            pages.insert(.computerScreen, at: index)
         }
         return SetupStep.live(firstRun: pages, explicit: explicit, isKnown: isKnown)
     }
@@ -655,6 +653,7 @@ public final class Setup {
     /// Whether he has a step to go back to.
     public var canGoBack: Bool {
         guard closingState == nil, !(step == .pair && paired) else { return false }
+        if returnsToMoveList { return true }
         if step == .move {
             return effectiveMoveMode == .arrive && moveBusy == nil
         }
@@ -675,7 +674,13 @@ public final class Setup {
 
     /// The window opened at a step by id (the menu's pairing step): Back and the dots follow from there.
     public func jump(to step: SetupStep?) {
+        if self.step == .unlock, step != .unlock { cancelUnlockSetup() }
         closingState = nil
+        if step == .power {
+            hostPower = nil
+            powerPick = nil
+            saveWhy = nil
+        }
         explicit = step
         inSourceFlow = step == .sources
         if let step { keep(step) }
@@ -689,6 +694,10 @@ public final class Setup {
     /// `sources -> messaging -> far` (when sources are enabled and no range is picked yet), then finishes cleanly.
     public func advance() {
         if step == .ai && needsIdentityConfirmation { return }
+        if returnsToMoveList {
+            showMoveList()
+            return
+        }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []
         if step == .sources, !firstRun.contains(.sources) {
             inSourceFlow = true
@@ -723,6 +732,10 @@ public final class Setup {
 
     /// The one way setup ends: never over a recovery key he has not saved, read yet or not.
     func end(_ state: ClosingState) {
+        if returnsToMoveList {
+            showMoveList()
+            return
+        }
         guard backupKey == nil, !isKeyUnread else {
             jump(to: .backup)
             return
@@ -732,6 +745,14 @@ public final class Setup {
 
     public func back() {
         guard !savingFar else { return }
+        if returnsToMoveList {
+            if step == .permissions {
+                completePermissions()
+            } else {
+                showMoveList()
+            }
+            return
+        }
         if step == .move {
             leaveMoveArrive()
             return
@@ -782,7 +803,7 @@ public final class Setup {
         switch step {
         case .permissions: return isPermissionsCompleted || supervisor.info?.started == true
         case .computerScreen: return !hasMissingScreenPermission
-        case .unlock: return !hasMissingUnlockPermission
+        case .unlock: return true
         case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
         case .far: return aiIntegration?.howFarBack?.picked != nil
         case .backup: return hasBackup && backupKey == nil

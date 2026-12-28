@@ -357,7 +357,7 @@ data object OtherServicesPage : SettingsPlace {
         "Notifications on this phone" to "Life’s relay and Google carry them: a kind, a level and ids, never words.",
         "Notifications on an iPhone" to "If you also use Life on an iPhone, Life’s relay and Apple carry its notifications. While Life works on something you asked there, " +
             "they can read your words, its steps, the first line of its answer and your agents’ tasks. Other notifications carry no words.",
-        "Emails to you" to "Resend delivers Life’s nightly report and alerts, if you set an address for them.",
+        "Emails to you" to "Google delivers Life’s nightly report from your account to itself, if you turn that on.",
         "Pages you publish" to "Anyone with the link can open the page, until you ask Life to take it down.",
         "Websites you sign in to" to "They get the login you agreed to use there.",
         "1Password" to "If you connect it, your computer asks 1Password for the logins in the vault you chose.",

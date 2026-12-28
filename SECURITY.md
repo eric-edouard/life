@@ -36,7 +36,8 @@ agents that act for him. This page says what it protects and what it does not.
   never included in unencrypted exports or regular nightly snapshots) carrying only: (1) a 14-day Ed25519-signed web-relay
   transfer voucher (cryptographically invalidated by `transfer-cancel` if the parked host resumes), (2) authorized non-phone
   OAuth clients and active refresh hashes (never the host's OAuth signing key, pairing codes, phone, satellite or Mac app clients, their refresh hashes or their endpoint ids),
-  and (3) Life's dedicated `OPENROUTER_API_KEY`. On `restoreFromMove()`, the receiving host merges those non-phone OAuth
+  (3) Life's dedicated `OPENROUTER_API_KEY`, and (4) plain facts of what must be signed in again, no key: whether 1Password,
+  Connected Lives and a phone were used, and the names of the plugins that held a sign-in. On `restoreFromMove()`, the receiving host merges those non-phone OAuth
   records under its own signing key, restores `OPENROUTER_API_KEY` mode 600, and claims the relay address under its own fresh
   iroh key and ACME account. The sign-in keys are
   `LIFE_STATE_DIR/sign-in-keys.json`, written by `life sign-in` alone. gog's keyring password is one of them: Life makes it at
@@ -787,7 +788,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - To an assistant he connected, and to his agents: what they read through the connector or on the Mac; a wait's own
   coordinates (`near` in `wakesOn`) are in the reads `read_registered_agents` and `read_matter`. People's pictures, to any app he paired, never to a paired agent
   (`read_people_and_organization_pictures`; his word of 20 Nov 2026).
-- By email to him (Resend, `api.resend.com`), when `mail` is set: the nightly report and the alerts; unset, none.
+- By email to him, once he turns it on in Settings (Interruptions → Computer alerts; off by default, his yes of 28 Dec 2026):
+  the nightly report, whole, from one of his Google accounts to that same address, once a night, through gog and Google's Gmail API
+  (`mailNightlyReport`, `sources/mail/nightly-report-send.ts`). It names no other recipient; its one attachment is the same page, whole. Only his tap in
+  a paired app turns it on. Off: the same page. Alerts never go by email.
 - Into one chat of his, through Life's own bridge for that network (WhatsApp, LINE, Telegram, Instagram, Messenger, LinkedIn), or through the
   Messages app (iMessage, as he would send it himself: a file is written for a moment to `~/Pictures/Life sends`; the one
   macOS grant is Automation, Life → Messages, asked at the first send): a card's
@@ -913,7 +917,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only
   ciphertext. Regular daily snapshots contain no secrets; only an explicit `move prepare` writes an encrypted `move-handoff`
-  snapshot carrying the signed relay transfer voucher, authorized non-phone OAuth grants, and `OPENROUTER_API_KEY` (see "Where the data is").
+  snapshot carrying the signed relay transfer voucher, authorized non-phone OAuth grants, `OPENROUTER_API_KEY` and what must be signed in again (see "Where the data is").
 - Life's brand (nothing of his), at its paths in the repo, so his agents can style what they make.
 - The connector's sign-in page (`host/connector/oauth.ts`, where an assistant is paired) loads Life's font from Google
   Fonts (its stylesheet starts with `assets/brand/tokens.css`, which imports it: `fonts.googleapis.com`, `fonts.gstatic.com`): the browser that opens it tells Google its IP address and
@@ -996,8 +1000,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - An agent running as him on a full turn can write any file of Life's, so it could publish a page without his request by
   editing `published.json`, as it could with any other hosting it can reach. The tools' check keeps out strangers' words
   and honest mistakes, not a hostile agent on his Mac.
-- Never sleep (`host.neverSleep`, on by default, his ruling of 21 Dec 2026) needs root on macOS: setup asks his password
-  once (macOS' own prompt) to install `/etc/sudoers.d/life`, which lets his user run exactly `/usr/bin/pmset -a
+- New Macs sleep normally. Plugged-in idle prevention uses a process-bound `caffeinate -i` without privileges.
+  Only the optional Mac laptop closed-lid choice requests administrator approval through macOS to install `/etc/sudoers.d/life`, which lets his user run exactly `/usr/bin/pmset -a
   disablesleep 1` and `... 0` without a password, nothing else (`sudoersRuleOf`, `host/platform/power-mac.ts`, checked
   by `visudo` before it is installed root-owned 0440). An agent running as him can therefore hold or lift sleep, no more;
   its `bun life settings never-sleep` and the setting's `typed` rule refuse it Life's own doors. A Mac kept awake with

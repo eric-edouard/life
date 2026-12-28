@@ -10,7 +10,9 @@ import {
   prepareMove,
   resumeMove,
 } from "../backups/move";
+import { removeMoveReceipt } from "../backups/move-receipt";
 import { restoreFromMove } from "../backups/move-restore";
+import { readMoveSummary } from "../status/move-summary";
 import type { ExitSlot } from "./cli-output";
 import { addSub, printJson } from "./cli-output";
 
@@ -85,6 +87,13 @@ export const buildMoveCommand = (
   addSub(cmd, "status", slot, () => {
     printJson(moveStatus());
     return 0;
+  });
+
+  addSub(cmd, "summary", slot, async () => printJson(await readMoveSummary()));
+
+  addSub(cmd, "finish", slot, () => {
+    removeMoveReceipt();
+    return printJson({ ok: true });
   });
 
   addSub(

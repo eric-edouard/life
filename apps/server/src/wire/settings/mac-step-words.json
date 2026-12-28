@@ -25,12 +25,12 @@
       "caption": "Your screen on your phone, and words on your screen remembered"
     },
     "unlock": {
-      "label": "Unlock from iPhone",
-      "caption": "Approves Life in Login Items and Accessibility so Touch ID or Face ID can unlock your Mac"
+      "label": "Unlock from phone",
+      "caption": "Check Login Items and Accessibility for remote unlock"
     },
     "power": {
-      "label": "Never sleep setup",
-      "caption": "Lets Life keep your computer awake with its lid closed"
+      "label": "Computer sleep",
+      "caption": "Choose when your Mac should stay awake"
     },
     "pair": {
       "label": "Pair an app",

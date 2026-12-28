@@ -13,10 +13,10 @@ function visual(name: string, html: boolean): string {
     description !== undefined && description.length > 0,
     `Missing text alternative for ${name}`
   );
-  // The drawing keeps past and coming states in the page. Screen readers get its description and its list of beats.
+  // Screen readers get the description and the list of beats, not the loose words of the drawing.
   if (html) {
     return new HTMLRewriter()
-      .on("figure.scene > :not(.beats)", {
+      .on("figure > :not(.beats)", {
         element(part) {
           if (part.tagName !== "style")
             part.setAttribute("aria-hidden", "true");
@@ -64,7 +64,7 @@ for (const file of globSync("dist/{**/index.html,**/*.md,llms-full.txt}")) {
     );
     assert.ok(output.includes('<dl class="privacy-card">'), file);
   }
-  if (html && output.includes('class="beats"')) {
+  if (html && output.includes("data-flow=")) {
     output = output.replace(
       "</body>",
       () => `<script type="module">${scene}</script></body>`

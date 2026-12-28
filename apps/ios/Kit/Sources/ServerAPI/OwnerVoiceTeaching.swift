@@ -1,4 +1,5 @@
 import Foundation
+@_exported import struct LifeWire.OwnerVoiceConfirmation
 import Wire
 
 /// Minimal turn reference sent to `POST /owner-voice/candidates` (`{ jobId, turnIndex }`).
@@ -160,21 +161,6 @@ public enum OwnerVoiceCandidatesReply {
     public static func decode(_ data: Data) throws -> [OwnerVoiceCandidate] {
         let list = try JSONDecoder.wire.decode(Wrapped.self, from: data).candidates ?? []
         return Array(list.filter(\.isPlayableWithWords).prefix(OwnerVoiceCandidate.maxCount))
-    }
-}
-
-/// Result of `POST /owner-voice/confirm` (`reason` is kept for logs and tests; never surfaced as a UI error state).
-public struct OwnerVoiceConfirmation: Sendable, Decodable, Equatable {
-    public enum State: String, Sendable, UnknownTolerant {
-        case added, refused, unknown
-    }
-
-    public let state: State
-    public let reason: String?
-
-    public init(state: State, reason: String? = nil) {
-        self.state = state
-        self.reason = reason
     }
 }
 

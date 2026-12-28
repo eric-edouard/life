@@ -13,24 +13,18 @@
 /* The gap between the computers: two wires, and nothing between them. */
 #two-lives .gap { display: flex; flex-direction: column; justify-content: space-between; padding: 4.125rem 0 1.75rem; font-size: 0.75rem; text-align: center; }
 #two-lives .go { position: relative; padding-bottom: 0.4375rem; }
-#two-lives .go::before, #two-lives .go::after { content: ""; position: absolute; background: var(--blume-accent); transition: transform var(--move); }
-#two-lives .go::before { inset: auto 0 0; height: 2.5px; border-radius: 2px; transform-origin: left; }
-#two-lives .go::after { bottom: -3px; right: -4px; width: 8px; height: 8px; border-radius: 50%; }
-#two-lives .back::before { transform-origin: right; }
+#two-lives .go .path { inset: auto 0 0; width: auto; height: 2.5px; }
+#two-lives .go::after { content: ""; position: absolute; background: var(--blume-accent); bottom: -3px; right: -4px; width: 8px; height: 8px; border-radius: 50%; }
 #two-lives .back::after { right: auto; left: -4px; }
-#two-lives.plays .go:not(.on)::before { transform: scaleX(0); }
 /* What Mia's Life may read. It has no wire out. */
 #two-lives .kept { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.375rem; font-size: 0.8125rem; line-height: 1.3; }
 #two-lives .kept p { grid-column: 1 / -1; padding-left: 0.125rem; }
 #two-lives .kept .node { padding: 0.5rem 0.625rem; }
 #two-lives .kept b { display: block; }
-#two-lives[data-beat="3"] .kept .node { background: color-mix(in srgb, var(--blume-accent) 18%, transparent); }
-#two-lives .kept .node { transition: opacity var(--move), transform var(--move), background-color var(--move); }
 #two-lives .draft { display: block; width: fit-content; padding: 0.4375rem 0.875rem; border-radius: var(--block); outline: 1.5px dashed var(--blume-accent); outline-offset: -1.5px; }
 #two-lives .answer { display: flex; align-items: center; gap: 0.75rem; padding-left: 0.125rem; font-size: 0.8125rem; }
 #two-lives .draft { font-size: 0.875rem; }
 #two-lives .gate { display: grid; grid-template-columns: 1.35fr 1fr; gap: 0.375rem; font-size: 0.8125rem; }
-#two-lives[data-beat="5"] .gate .now, #two-lives[data-beat="6"] .gate .now { background: color-mix(in srgb, var(--blume-accent) 18%, transparent); }
 #two-lives .gate i { display: inline-block; margin: 0.375rem 0.625rem 0 0; color: var(--blume-foreground); font-style: normal; font-weight: 600; }
 #two-lives .gate .no { margin-right: 0; color: var(--blume-muted-foreground); }
 @media (max-width: 640px) {
@@ -43,9 +37,8 @@
   #two-lives .gap > :last-child { order: 4; }
   #two-lives .leo > div:last-child { order: 5; }
   #two-lives .go, #two-lives .back { height: 2rem; padding: 0.4375rem 0 0 2.25rem; text-align: left; }
-  #two-lives .go::before, #two-lives .back::before { inset: 0 auto 0 1.25rem; width: 2.5px; height: auto; transform-origin: top; }
+  #two-lives .go .path { inset: 0 auto 0 1.25rem; width: 2.5px; height: auto; }
   #two-lives .go::after, #two-lives .back::after { right: auto; bottom: -4px; left: calc(1.25rem - 3px); }
-  #two-lives.plays .go:not(.on)::before { transform: scaleY(0); }
   #two-lives .kept, #two-lives .gate { font-size: 0.75rem; }
   #two-lives .gate .node { padding: 0.5rem 0.625rem; }
   #two-lives .kept .node { padding: 0.5rem; }
@@ -54,20 +47,20 @@
 </style>
 <div class="board">
   <div class="life leo">
-    <div data-at="1"><p class="name"><b>Leo’s Life</b>Leo’s computer</p><div class="node trace">“Is Mia free for dinner on Friday?”</div></div>
-    <div data-at="7"><p class="name">Leo’s conversation</p><div class="node trace">“Free after 7”</div></div>
+    <div><p class="name"><b>Leo’s Life</b>Leo’s computer</p><div class="node trace" data-lit="1">“Is Mia free for dinner on Friday?”</div></div>
+    <div><p class="name">Leo’s conversation</p><div class="node trace" data-lit="7">“Free after 7”</div></div>
   </div>
   <div class="gap">
-    <p class="go" data-at="2">Question</p>
-    <p class="go back" data-at="7">Answer</p>
+    <p class="go">Question<i class="path trace" data-flow="2"></i></p>
+    <p class="go back">Answer<i class="path trace" data-flow="7"></i></p>
   </div>
-  <div class="life mia" data-at="1">
+  <div class="life mia">
     <p class="name"><b>Mia’s Life</b>Mia’s computer</p>
-    <div class="kept"><p data-at="3">Closed to Leo</p><div class="node" data-at="1"><b>Calendar</b>Fri 5 to 7, dentist</div><div class="node" data-at="1"><b>Chats</b>“Late on Friday?”</div><div class="node" data-at="1"><b>Memory</b>People, facts</div></div>
-    <div class="answer" data-at="4"><span>One answer</span><span class="draft trace">Free after 7</span></div>
+    <div class="kept"><p>Closed to Leo</p><div class="node" data-lit="3"><b>Calendar</b>Fri 5 to 7, dentist</div><div class="node" data-lit="3"><b>Chats</b>“Late on Friday?”</div><div class="node" data-lit="3"><b>Memory</b>People, facts</div></div>
+    <div class="answer"><span>One answer</span><span class="draft trace" data-lit="4">Free after 7</span></div>
     <div class="gate">
-      <div class="node" data-at="5"><b>Ask me first</b><br>Waits on a card<br><i>Send answer</i><i class="no">Don’t share</i></div>
-      <div class="node" data-at="6"><b>Answer directly</b><br>Mia’s instructions apply. It can still ask.</div>
+      <div class="node" data-lit="5"><b>Ask me first</b><br>Waits on a card<br><i>Send answer</i><i class="no">Don’t share</i></div>
+      <div class="node" data-lit="6"><b>Answer directly</b><br>Mia’s instructions apply. It can still ask.</div>
     </div>
   </div>
 </div>

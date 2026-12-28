@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -26,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.R
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.onboarding.SetupRow
@@ -43,6 +45,7 @@ import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
 import com.ericedouard.life.unlock.UnlockPage
 import com.ericedouard.life.update.HostUpdates
@@ -53,6 +56,7 @@ import com.ericedouard.life.settings.ai.AccountShare
 import com.ericedouard.life.settings.agents.AgentsModel
 import com.ericedouard.life.settings.privacy.BACKUP
 import com.ericedouard.life.settings.privacy.BackupPage
+import com.ericedouard.life.settings.phone.ComputerAlertsPage
 import com.ericedouard.life.settings.phone.NotificationWordingPage
 import com.ericedouard.life.settings.phone.computerState
 import com.ericedouard.life.settings.phone.isLifeReached
@@ -243,6 +247,7 @@ fun App.openSettings(opening: SettingsOpening) {
             when (it) {
                 SettingsPath.Phone(PhonePage.Pair) -> PairPage
                 SettingsPath.Value(SettingsMap.NOTIFICATION_WORDING) -> NotificationWordingPage
+                SettingsPath.Value(SettingsMap.NIGHTLY_REPORT) -> ComputerAlertsPage
                 is SettingsPath.Value -> SettingDetailPage(store.settingsModel.view?.setting(it.key)?.label.orEmpty(), listOf(it.key))
                 else -> SettingsPathPage(it)
             },
@@ -258,5 +263,14 @@ fun App.openSettings(opening: SettingsOpening) {
             },
         )
         null -> {}
+    }
+}
+
+/** What others made that this app carries for the Omi's update, and on which terms (`NOTICE`). */
+data object LicencesPage : Page {
+    @Composable override fun Content(app: App) = PageFrame(app, "Licences") { padding ->
+        val resources = LocalResources.current
+        val words = remember { resources.openRawResource(R.raw.licences).use { it.readBytes() }.decodeToString() }
+        ScrollingColumn(padding) { BasicText(words, style = small(Brand.current.ink)) }
     }
 }

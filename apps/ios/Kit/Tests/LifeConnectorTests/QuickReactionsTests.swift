@@ -25,3 +25,10 @@ import Testing
     // Only some: his reaction shows as the network gives it, even when no longer offered.
     #expect(ChatTakes.Reactions.only(["👍"]).quick(mostUsed: [], mine: "❤️")?.keys == ["👍", "❤️"])
 }
+
+@Test func sharedReactionLabelsMatchAcrossPhoneAndMac() {
+    #expect(QuickReactions.reactionsLabel == "Reactions")
+    #expect(QuickReactions.moreLabel == "More reactions")
+    #expect(QuickReactions.removeLabel(for: "👍") == "Remove your 👍")
+    #expect(QuickReactions.reactLabel(for: "❤️") == "React with ❤️")
+}

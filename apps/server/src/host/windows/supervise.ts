@@ -748,6 +748,9 @@ export async function superviseCommand(): Promise<number> {
     },
     applyOpenAtLogin: (on) => {
       const result = on ? writeRunKey() : removeRunKey();
+      page.setStartupRegistration(
+        result.ok ? (on ? "registered" : "off") : "failed"
+      );
       if (!result.ok) {
         log("run.error", {
           code: result.code,

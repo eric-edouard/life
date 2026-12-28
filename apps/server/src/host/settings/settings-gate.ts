@@ -7,6 +7,7 @@ import {
 } from "../../core/developer-reporting";
 import type { SettingToggledKey } from "../../core/developer-reporting";
 import type { EngineChoice } from "../../core/engine";
+import { readGoogleAccountsAfresh } from "../../core/gog";
 import { FLASH_MODEL } from "../../core/model-selection";
 import { isOn, off } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
@@ -30,6 +31,7 @@ import { sourceByName, SOURCES } from "../../memory/units/sources";
 import { PROVIDERS } from "../../models/llm";
 import { preparePluginSettingChange } from "../../plugins/plugin-settings";
 import type { OwnerChangeFrom } from "../../records/owner-change";
+import { reportAccountProblemOf } from "../../sources/mail/nightly-report-send";
 import { writeVoiceServer } from "../../voice-server/voice-server-call";
 import type { AutomationUndo } from "../../wire/settings/automation-level";
 import {
@@ -322,6 +324,28 @@ function withPhotosStartOf(changes: readonly SettingChange[], now: Settings) {
     : changes;
 }
 
+/**
+ * Turning on the report's email: only his tap, on an account Life holds that may send, asked of gog now. Everything else
+ * may only turn it off (28 Dec 2026).
+ */
+async function assertNightlyReportAccount(
+  account: string,
+  from: OwnerChangeFrom
+) {
+  if (from !== "tap") {
+    throw notDone(
+      "only his tap in Settings, under Computer alerts, turns on the nightly report by email."
+    );
+  }
+  const problem = reportAccountProblemOf(
+    account,
+    await readGoogleAccountsAfresh()
+  );
+  if (problem !== undefined) {
+    throw notDone(`${problem}.`);
+  }
+}
+
 /** Enforces host capability and OpenRouter key prerequisites when changing `voice.transcriber`. */
 function assertVoiceTranscriberChange(value: unknown, from: OwnerChangeFrom) {
   if (value === "hybrid" && from !== "setup" && !hostPlatform.isCapableHere()) {
@@ -591,6 +615,22 @@ function oneAiFor(
   };
 }
 
+/** One Mac tap saves both the power switch and its scope under the same settings lock. */
+export async function changeMacSleep(
+  mode: "plugged-in" | "closed-lid" | "off"
+) {
+  await changePartsOf(
+    [{ key: "host.neverSleep", value: mode !== "off" }],
+    mode,
+    "setup",
+    { by: "tap" },
+    undefined,
+    undefined,
+    undefined,
+    mode !== "closed-lid"
+  );
+}
+
 /** `restored`: `agentService` as an automation level's Undo puts it back, in place of its switches' own setters. */
 async function changePartsOf(
   changes: readonly SettingChange[],
@@ -599,7 +639,8 @@ async function changePartsOf(
   confirmed?: SettingConfirmed,
   setupChoice?: EngineChoice,
   restored?: AutomationUndo["agentService"],
-  acceptsRetention?: string
+  acceptsRetention?: string,
+  pluggedInOnly?: boolean
 ): Promise<ChangedSetting[]> {
   if (changes.length === 0 && acceptsRetention === undefined) {
     throw new Error("Not done: name a setting to change.");
@@ -680,6 +721,9 @@ async function changePartsOf(
     }
   }
   for (const { def, value } of checked) {
+    if (def.key === "nightlyReportAccount" && typeof value === "string") {
+      await assertNightlyReportAccount(value, from);
+    }
     if (def.key === "voice.transcriber") {
       assertVoiceTranscriberChange(value, from);
     }
@@ -751,6 +795,9 @@ async function changePartsOf(
     try {
       setSettings((now) => {
         const next = nextOf(now);
+        if (pluggedInOnly !== undefined && isObject(next.host)) {
+          next.host = { ...next.host, pluggedInOnly };
+        }
         if (acceptsRetention !== undefined) {
           const selected = SettingsSchema.parse(next);
           if (

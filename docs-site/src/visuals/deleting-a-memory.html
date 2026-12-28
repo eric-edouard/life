@@ -12,24 +12,10 @@
 #deleting-a-memory .log p { padding-top: 0.75rem; }
 #deleting-a-memory .log code { overflow-wrap: anywhere; }
 /* The way through the log: it stops there once the record exists. */
-#deleting-a-memory .stored::after, #deleting-a-memory .read::before { content: ""; position: absolute; top: calc(50% - 1.25px); width: 1.25rem; height: 2.5px; border-radius: 2px; background: var(--wire); }
-#deleting-a-memory .stored::after { left: calc(100% + 0.25rem); }
-#deleting-a-memory .read::before { right: calc(100% + 0.25rem); transition: opacity var(--move); }
-#deleting-a-memory .stored.trace::after { background: var(--blume-accent); }
-#deleting-a-memory .swap { display: grid; }
-#deleting-a-memory .swap > * { grid-area: 1 / 1; transition: opacity var(--move); }
-#deleting-a-memory .swap > .before { opacity: 0; }
-#deleting-a-memory.plays .swap > .before.on:not(.off) { opacity: 1; }
-#deleting-a-memory.plays .swap > [data-at]:not(.on) { transform: none; }
-/* Hidden: the place stays, the words do not. */
-#deleting-a-memory .gone { transition: background-color var(--move); }
-#deleting-a-memory.plays[data-beat="0"] .gone, #deleting-a-memory.plays[data-beat="1"] .gone, #deleting-a-memory.plays[data-beat="2"] .gone, #deleting-a-memory.plays[data-beat="3"] .gone, #deleting-a-memory.plays[data-beat="4"] .gone { background: color-mix(in srgb, var(--blume-accent) 16%, transparent); }
-#deleting-a-memory .gone::before { opacity: 0; }
-#deleting-a-memory.plays[data-beat="1"] .gone::before, #deleting-a-memory.plays[data-beat="2"] .gone::before, #deleting-a-memory.plays[data-beat="3"] .gone::before, #deleting-a-memory.plays[data-beat="4"] .gone::before { opacity: 1; background: var(--blume-accent); }
-#deleting-a-memory.plays[data-beat="6"] .redone::before, #deleting-a-memory.plays[data-beat="7"] .redone::before, #deleting-a-memory:not(.plays) .redone::before { opacity: 1; }
-/* A summary is a generated file: the new one takes its place. */
-#deleting-a-memory.plays .made:not([data-beat="6"] *, [data-beat="7"] *) { background: color-mix(in srgb, var(--blume-accent) 16%, transparent); }
-#deleting-a-memory.plays .made:not([data-beat="6"] *, [data-beat="7"] *)::after { background: var(--blume-accent); }
+#deleting-a-memory .stored > .path, #deleting-a-memory .read > .path { top: calc(50% - 1.25px); width: 1.25rem; height: 2.5px; }
+#deleting-a-memory .stored > .path { left: calc(100% + 0.25rem); }
+#deleting-a-memory .read > .path { right: calc(100% + 0.25rem); }
+#deleting-a-memory .again { color: var(--ok); }
 #deleting-a-memory .steps { display: grid; grid-template-columns: 1fr 9.5rem 1fr; gap: 0 1.75rem; padding-bottom: 1.75rem; }
 #deleting-a-memory .steps b { display: block; }
 #deleting-a-memory .same { color: var(--ok); }
@@ -43,8 +29,8 @@
   #deleting-a-memory .lanes .node { min-height: 0; padding: 0.5rem 0.75rem; }
   #deleting-a-memory .log p { padding-top: 0.125rem; }
   #deleting-a-memory .log br { display: none; }
-  #deleting-a-memory .stored::after { width: 0.5rem; left: calc(100% + 0.125rem); }
-  #deleting-a-memory .read::before { display: none; }
+  #deleting-a-memory .stored > .path { width: 0.5rem; left: calc(100% + 0.125rem); }
+  #deleting-a-memory .read > .path { display: none; }
   #deleting-a-memory .steps { grid-template-columns: 1.3fr 1fr 1.1fr; gap: 0 0.75rem; padding-bottom: 0.75rem; font-size: 0.8125rem; }
   #deleting-a-memory .remains { padding-top: 0.75rem; }
   #deleting-a-memory .left { grid-template-columns: repeat(6, 1fr); }
@@ -53,43 +39,43 @@
 }
 </style>
 <div class="steps">
-  <p data-at="2"><b>1. Preview</b>Message, fact, summary</p>
-  <p data-at="3"><b>2. Code of that list</b><code>7c1e…</code></p>
-  <p data-at="4"><b>3. Confirm</b><span class="same">Same code, <code>7c1e…</code></span></p>
+  <p><b>1. Preview</b>Message, fact, summary</p>
+  <p><b>2. Code of that list</b><code>7c1e…</code></p>
+  <p><b>3. Confirm</b><span class="same">Same code, <code>7c1e…</code></span></p>
 </div>
 <div class="lanes">
   <p class="head"><b>Stored</b>Files on the computer</p>
   <p class="head read-head"><b>Read</b>What Life and agents get</p>
-  <div class="node log"><b>corrections.jsonl</b>
-    <p data-at="4">One record:<br> message id,<br> summary id, time.</p>
-    <p data-at="4">No words.</p>
+  <div class="node log" data-lit="4 5.1"><b>corrections.jsonl</b>
+    <p>One record:<br> ids, hashes<br> and a time.</p>
+    <p>No words.</p>
   </div>
-  <div class="node trace stored" data-at="1"><small>Message</small>Dinner is a surprise for Leo</div>
-  <div class="node read gone" data-at="1"><small>Message</small><div class="swap"><span class="trace before" data-at="1" data-until="5">Dinner is a surprise for Leo</span><span data-at="5">Hidden</span></div></div>
-  <div class="node trace stored" data-at="1"><small>Fact</small>Mia plans a surprise</div>
-  <div class="node read gone" data-at="1"><small>Fact</small><div class="swap"><span class="trace before" data-at="1" data-until="5">Mia plans a surprise</span><span data-at="5">Hidden</span></div></div>
-  <div class="node stored made" data-at="1"><small>Summary</small><div class="swap"><span class="trace before" data-at="1" data-until="6">Planning Leo’s surprise</span><span data-at="6">Planning a dinner</span></div></div>
-  <div class="node read gone redone" data-at="1"><small>Summary</small><div class="swap"><span class="trace before" data-at="1" data-until="5">Planning Leo’s surprise</span><span class="before" data-at="5" data-until="6">Hidden</span><span data-at="6">Planning a dinner</span></div></div>
-  <div class="node stored" data-at="1"><small>Another message</small>Bring the blue chairs</div>
-  <div class="node read" data-at="1"><small>Another message</small>Bring the blue chairs</div>
+  <div class="node trace stored" data-lit="1"><small>Message</small>Dinner is a surprise for Leo<i class="path trace" data-flow="5"></i></div>
+  <div class="node read gone" data-lit="5.2" style="--lit: var(--flag)"><small>Message</small><div class="swap"><span>Hidden</span></div></div>
+  <div class="node trace stored" data-lit="1"><small>Fact</small>Mia plans a surprise<i class="path trace" data-flow="5"></i></div>
+  <div class="node read gone" data-lit="5.2" style="--lit: var(--flag)"><small>Fact</small><div class="swap"><span>Hidden</span></div></div>
+  <div class="node stored made" data-lit="6"><small>Summary, <span class="again">generated again</span></small><div class="swap"><span>Planning a dinner</span></div><i class="path" data-flow="6" data-as="plain"></i></div>
+  <div class="node read gone redone" data-lit="6.1"><small>Summary</small><div class="swap"><span>Planning a dinner</span></div><i class="path" data-flow="6.1" data-as="plain"></i></div>
+  <div class="node stored" data-lit="1"><small>Another message</small>Bring the blue chairs<i class="path" data-flow="5.5" data-as="plain"></i></div>
+  <div class="node read" data-lit="5.6"><small>Another message</small>Bring the blue chairs<i class="path" data-flow="5.6" data-as="plain"></i></div>
 </div>
-<div class="remains" data-at="7">
+<div class="remains">
   <b>The words still exist here</b>
   <div class="left">
-    <div class="node">Chat app</div>
-    <div class="node">Message archive</div>
-    <div class="node">Recordings, if spoken</div>
-    <div class="node">Data folder’s Git history</div>
-    <div class="node">Backups</div>
+    <div class="node" data-lit="7">Chat app</div>
+    <div class="node" data-lit="7">Message archive</div>
+    <div class="node" data-lit="7">Recordings, if spoken</div>
+    <div class="node" data-lit="7">Data folder, its Git history</div>
+    <div class="node" data-lit="7">Backups</div>
   </div>
 </div>
 <ol class="beats">
 <li>Life stores Mia’s message, then a fact and a summary made from it.</li>
 <li>The owner asks to delete the message. Life first lists what that reaches.</li>
 <li>The list has a code. If the list changes, the code changes too.</li>
-<li>Confirming with that code adds one record: ids and a time, no words.</li>
+<li>Confirming with that code adds one record: ids, hashes and a time, no words.</li>
 <li>Every read applies the record. All three texts are hidden.</li>
-<li>Later, a model writes a new summary without the deleted words.</li>
+<li>Life reads that day again. A model writes a new summary without the deleted words.</li>
 <li>This is not an erasure. The words remain in these places.</li>
 </ol>
 </figure>

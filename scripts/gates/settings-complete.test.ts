@@ -21,6 +21,8 @@ import { z } from "zod";
 const NOT_SETTINGS: Record<string, string> = {
   "openrouter.mayKeepCopy":
     "Per-model permission recorded only with a tap on a model.",
+  "host.pluggedInOnly":
+    "Scope of host.neverSleep chosen in the Mac power window, never an independent grant",
   "backup.off": "backup's existing service switch preserves its configuration",
   "backup.password":
     "a secret: set by backup's Mac step (`bun life backup start`)",
@@ -36,6 +38,8 @@ const NOT_SETTINGS: Record<string, string> = {
     "the setup tap behind Agents run on, overridden by an explicit default selection",
   "agentService.off":
     "agentService's existing service switch preserves its configuration",
+  pastReportSender:
+    "how reports mailed before 28 Dec 2026 are known as Life's own, never a want",
   lifeChat: "legacy: the retired bot's chat key, read only, never a want",
 };
 
@@ -94,7 +98,7 @@ const MUST_LEAVE = [
   "agentService.roleSelections",
   "engine",
   "githubRepos",
-  "mail",
+  "nightlyReportAccount",
   "openrouter.model",
   "openrouter.speed",
   "pastCalendar",

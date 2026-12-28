@@ -170,7 +170,7 @@ struct OtherServicesSheet: View {
         ),
         (
             "Emails to you",
-            "Resend delivers Life’s nightly report and alerts, if you set an address for them."
+            "Google delivers Life’s nightly report from your account to itself, if you turn that on."
         ),
         (
             "Pages you publish",

@@ -29,6 +29,7 @@ const SWEPT = [
   "apps/server/src/sources/shared/chat-contract.ts",
   "apps/server/src/sources/shared/contract.ts",
   "apps/server/src/sources/mail/gmail-send.ts",
+  "apps/server/src/sources/mail/nightly-report-send.ts",
   "apps/server/src/sources/imessage/imessage-automation-proof.ts",
   "apps/server/src/sources/imessage/imessage-chats.ts",
   "apps/server/src/sources/matrix/matrix-redact.ts",

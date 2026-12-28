@@ -23,6 +23,7 @@
   "gatewayFingerprint": "11da94e23ce5f7794de5ef91eceaf71de30523e1ffb0a698b63f5092063e047e",
   "importRunning": false,
   "moveParked": false,
+  "moveUnfinished": false,
   "nightlyCommand": ["memory", "nightly"],
   "nightlyEveryMinutes": 30,
   "openAtLogin": true,
@@ -32,7 +33,7 @@
   },
   "phonePaired": false,
   "restartAfterSeconds": 5,
-  "settingsFingerprint": "7d1db49376471dcf96f8a0ffd1f89fb4b16b7be46bf09105976ff2eb7ba6087f",
+  "settingsFingerprint": "b6ba3e749e7a24615796a64411fa5f3fca3aa05273da489c805b2ccb67b70c85",
   "setup": {
     "addressSuffix": ".hostedbyme.app",
     "aiPicks": [

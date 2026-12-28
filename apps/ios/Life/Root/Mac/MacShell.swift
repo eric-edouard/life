@@ -92,7 +92,6 @@ private struct MacShell<Root: View, Detail: View>: View {
     private var path: [Page] { door.path(of: tab) }
     private var settingsIndex: Int? { door.settingsHomeIndex }
     private var selectedSidebarTab: AppTab? { door.coverIndex == nil ? tab : nil }
-
     private var activeChatHasPushedPage: Bool {
         guard door.coverIndex == nil, let index = door.visibleChatIndex,
             case .chatPage = path[index].what
@@ -161,6 +160,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                                     for: contentMode(for: item, isCover: false),
                                     availableWidth: layout.availableWidth)
                             root(item)
+                                .ignoresSafeArea(.container, edges: item == .life ? .top : [])
                                 .frame(width: itemRootWidth)
                                 .opacity(visible ? 1 : 0)
                                 .allowsHitTesting(visible)
@@ -234,7 +234,6 @@ private struct MacShell<Root: View, Detail: View>: View {
         }
         .ignoresSafeArea(.container, edges: .top)
         .environment(pendant)
-        .environment(\.macHeaderTopInset, 0)
         .task(id: showsPendant ? pairing : nil) {
             await pendant.follow(pairing, visible: showsPendant)
         }

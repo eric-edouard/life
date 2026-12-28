@@ -3535,14 +3535,11 @@
     "typescript/no-base-to-string": {
       "count": 2
     },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "typescript/restrict-template-expressions": {
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 10
+      "count": 7
     },
     "typescript/switch-exhaustiveness-check": {
       "count": 1
@@ -4076,7 +4073,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 8
+      "count": 7
     }
   },
   "apps/server/src/host/status/spending-read.test.ts": {
@@ -4231,13 +4228,13 @@
       "count": 3
     },
     "typescript/no-unsafe-call": {
-      "count": 5
+      "count": 4
     },
     "typescript/no-unsafe-member-access": {
-      "count": 32
+      "count": 29
     },
     "typescript/no-unsafe-return": {
-      "count": 10
+      "count": 7
     }
   },
   "apps/server/src/host/windows/setup/setup-steps.js": {

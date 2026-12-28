@@ -344,10 +344,10 @@ fun SetupScreen(app: App) {
                                         SetupPage.Awake -> ComputerMomentPage(
                                             app = app,
                                             words = ComputerMomentWords(
-                                                title = "Life works while you sleep",
-                                                lead = "Your computer stays awake at night.\nIt asks for its password once.",
-                                                doneTitle = "Good night, computer",
-                                                doneLead = "It works for Life while you sleep.",
+                                                title = "Keep your computer awake",
+                                                lead = "Choose when your computer stays awake so Life can work at night.",
+                                                doneTitle = "Sleep settings saved",
+                                                doneLead = "You can change this in Computer sleep.",
                                             ),
                                             stepId = "power",
                                             isLit = isLit,

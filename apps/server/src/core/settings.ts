@@ -226,6 +226,21 @@ function dropVoiceListensToCalls(raw: unknown) {
   return true;
 }
 
+/**
+ * One-time: the `{from, to}` mail setting is gone (his yes of 28 Dec 2026). Its sender is kept to know the reports it
+ * sent; the report by email starts off, until his tap names a Google account.
+ */
+function convertMail(raw: unknown) {
+  if (!isObject(raw) || raw.mail === undefined) {
+    return false;
+  }
+  if (isObject(raw.mail) && typeof raw.mail.from === "string") {
+    raw.pastReportSender ??= raw.mail.from;
+  }
+  delete raw.mail;
+  return true;
+}
+
 const convertSettings = (raw: unknown) =>
   // Each runs, whatever the others changed.
   [
@@ -237,6 +252,7 @@ const convertSettings = (raw: unknown) =>
     convertConnectorFalse,
     dropRetiredVoiceTranscriber,
     dropVoiceListensToCalls,
+    convertMail,
   ]
     .map((convert) => convert(raw))
     .includes(true);

@@ -10,11 +10,11 @@ extension View {
             if let quick = reactions() {
                 Menu("React") {
                     ForEach(quick.keys, id: \.self) { key in
-                        Button(key == mine ? "Remove \(key)" : key) {
+                        Button(key == mine ? QuickReactions.removeLabel(for: key) : key) {
                             if key == mine { remove() } else { pick(key) }
                         }
                     }
-                    if quick.hasMore { Button("More reactions", action: more) }
+                    if quick.hasMore { Button(QuickReactions.moreLabel, action: more) }
                 }
             }
             ForEach(actions()) { action in

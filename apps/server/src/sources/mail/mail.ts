@@ -27,6 +27,7 @@ import {
   parseMailboxUrl,
 } from "./mail-lookup";
 import { emlxPath, parseEmlx } from "./mail-mime";
+import { isNightlyReportMail } from "./nightly-report-mail";
 
 // Apple Mail's local store, every account Mail.app syncs, opened read-only. Never written.
 
@@ -426,6 +427,10 @@ export function readMail(
     }
     seen.add(id);
     const subject = r.subject ?? "";
+    const marked = isToSelf((r.sender ?? "").toLowerCase(), r.recipients, mine);
+    if (isNightlyReportMail({ marked }, `${r.prefix ?? ""}${subject}`)) {
+      continue;
+    }
     const path = emlxPath(root, r.mailbox, r.rowid);
     const read = path ? parseEmlx(path, id) : null;
     const sender = (r.sender ?? "unknown").toLowerCase();
@@ -441,9 +446,7 @@ export function readMail(
       files: read?.files ?? [],
       fromMe,
       id,
-      ...(isToSelf(sender, r.recipients, mine)
-        ? { marked: true as const }
-        : {}),
+      ...(marked ? { marked: true as const } : {}),
       ...recipientsFieldOf(r.recipients),
       sender: fromMe ? "me" : sender,
       source: "mail",
@@ -472,6 +475,12 @@ function ownSentRows(
       skipped.has(id) ||
       seen.has(id) ||
       !isSent(r) ||
+      isNightlyReportMail(
+        {
+          marked: isToSelf((r.sender ?? "").toLowerCase(), r.recipients, mine),
+        },
+        `${r.prefix ?? ""}${r.subject ?? ""}`
+      ) ||
       !mine.has((r.sender ?? "").toLowerCase())
     ) {
       return [];
