@@ -21,6 +21,7 @@ import {
   speakerRoutes,
   speechRoutes,
   spendingRoutes,
+  newVoiceRoutes,
   recordingChoiceRoutes,
   switchRoutes,
   syncRoutes,
@@ -42,6 +43,7 @@ const PUBLIC_PATHS = [
 ];
 // Explicit client rights, kept in sync with the contract and the phone.
 export const DEVICE = [
+  "DELETE /new-voices/{id}",
   "GET /apple-health",
   "GET /backup/{sourceId}",
   "GET /changes",
@@ -51,6 +53,8 @@ export const DEVICE = [
   "GET /health",
   "GET /imported-recordings/{oldId}/audio",
   "GET /naming-queue",
+  "GET /new-voices",
+  "GET /new-voices/{id}/clip",
   "GET /owner-voice",
   "GET /owner-voice/wake-seeds",
   "GET /recorded",
@@ -80,6 +84,7 @@ export const DEVICE = [
   "POST /health/heartbeat",
   "POST /location-history",
   "POST /naming-queue/answer",
+  "POST /new-voices/{id}/keep",
   "POST /owner-voice",
   "POST /owner-voice/candidates",
   "POST /owner-voice/confirm",
@@ -279,6 +284,7 @@ export function createApp(s: Services) {
     .route("/", placeRoutes(s))
     .route("/", searchRoutes(s))
     .route("/", switchRoutes(s))
+    .route("/", newVoiceRoutes(s))
     .route("/", recordingChoiceRoutes(s))
     .route("/", spendingRoutes(s))
     .route("/", timelineRoutes(s))

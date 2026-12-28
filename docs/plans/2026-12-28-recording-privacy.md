@@ -3,7 +3,7 @@
 Created: 2026-12-28
 Updated: 2026-12-28
 Branch: `t3/recording-privacy-settings`
-PRs: #6273 (D01, D02a), #6290 (D02b), #6305 (D02c, first half), #6331 (D02d), #6333 (D03), #6340 (D04), all merged
+PRs: #6273 (D01, D02a), #6290 (D02b), #6305 (D02c, first half), #6331 (D02d), #6333 (D03), #6340 (D04), #6348 (D05), all merged
 Design: [picked mockup](../design/2026-12-28-recording-privacy/README.md)
 
 ## Goal
@@ -81,6 +81,9 @@ After landing, read the live install once: no choice stored, no holding store, t
   Mac app shows them where it shows every pendant setting now: "Open Life on your phone".
   - **Simpler, 28 Dec 2026 (building):** Life hands the voice server its whole choice (`PUT /recording-choice`), not only a revision, and again at each start before any upload is taken. The newer of the two wins on both sides,
     so nothing has to wait for them to agree. This replaces the next point, except for a backup in which neither has the choice.
+    - The voice server's is the one the settings show; Life keeps a copy (`voice.recordingChoice`), written after the voice server took it, and starts the voice server with it (`LIFE_RECORDING_CHOICE`).
+      While the voice server doesn't answer, a tap is refused and the setting reads "Unknown", so there is no "not applied yet".
+    - `GET /recording-choice` also says what the computer lacks for "My conversations" (`myConversationsNeeds`: `nothing`, `local_speech`, `owner_voice`), and `read_settings` passes it on (D11).
   - **Life and the voice archive can disagree**, since a restore picks each one's latest backup on its own. The voice server is started with the revision Life
     holds, when there is one, and takes no upload until both hold the same: the newer one is applied to the other. Recordings made
     in a stretch whose revisions neither has wait until the owner confirms the choice for them. That covers a voice backup that is missing altogether and a new phone that
@@ -180,8 +183,12 @@ After landing, read the live install once: no choice stored, no holding store, t
     passed over, go back to `holding/` if they come again, whatever time is then said of them, and are cut once their whole piece is there; a part waits 7 days for the rest. Silent pages go as soon as they are processed, unreadable or unplaced ones after 7 days. A repeated or
     regrouped upload is checked against the stored page hashes, not the deleted object, so new pages in the same batch still land.
   - The ACK rule is untouched. "Never wipe the archive" gains named exceptions: released packs, processed `holding/` objects, "Words only" audio.
-- **D14, the "New voices" page.** Only the owner's paired phone reads it, through its own route on the holding store, behind the phone grant `/voice/*` already needs, so a revoked phone gets nothing: a short excerpt and its
-  clip, `no-store`, never in the phone's cache, search, agent context or diagnostics. No name guess before release.
+- **D14, the "New voices" page.** One line per waiting conversation in which a voice was heard and none is known as the owner's, with the day it goes. Only the owner's paired phone reads it, through the voice
+  server's phone grant: `GET /new-voices`, `GET /new-voices/{id}/clip`, `POST /new-voices/{id}/keep`, `DELETE /new-voices/{id}`. No name guess.
+  - The clip is at most 10 seconds of its longest voice, with the words in it. They are read on the computer when the owner opens one, and stored nowhere: the holding store still has no word of anybody. `no-store`; the phone
+    keeps neither in its cache, search, agent context or diagnostics.
+  - **Keep** counts as the owner having spoken there: the whole conversation enters, what comes later of it too. **Delete now** takes what was heard of that conversation; what comes later of it is heard as any other, so the owner's own words still keep theirs.
+  - One nobody could check shows after an hour, marked so, with its 7 days. The phone's health card reads the same list.
 - **D15, starting choice.** Onboarding gets one page after the owner's voice is taught, "Whose voices should Life keep?", with "My conversations" and
   "Keep the audio" chosen. Continue stores them. A restore refuses an archive that already holds a choice, so the restore step comes before this page. Skipped, or not possible on this computer (D11), stores nothing.
 
