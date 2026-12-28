@@ -80,7 +80,10 @@ public enum MacLinkSecret {
 
     private static func acquireCrossProcessRecoveryLock() -> (() -> Void)? {
         let files: FileManager = .init()
-        let appGroup: String? = Bundle.main.object(forInfoDictionaryKey: "LifeAppGroup") as? String
+        // The Mac app is one process with no app group, though macOS answers a path for one: its own folder does.
+        let appGroup: String? =
+            ProcessInfo.processInfo.isMacCatalystApp
+            ? nil : Bundle.main.object(forInfoDictionaryKey: "LifeAppGroup") as? String
         guard
             let dir: URL = recoveryLockDirectory(
                 appGroup: appGroup,

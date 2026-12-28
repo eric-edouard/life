@@ -24,6 +24,7 @@ const allowed = [
   "Life/Siri/LifePersonEntity.swift canImport(AppIntents, _version: 301.2.12.2)", // SDK version for Siri entities.
   "Life/Siri/SiriIntents.swift canImport(AppIntents, _version: 301.2.12.2)", // Matching Siri intents.
   "LifeUI/Typography.swift targetEnvironment(macCatalyst)", // LifeUI is also linked by extensions. Catalyst lacks withMatrix.
+  "Shared/AppGroup.swift isMacCatalystApp", // Also in extensions. The Mac app has no group.
   "Shared/GlanceCopy.swift os(iOS)", // Shared with Watch.
   "Shared/Palette.swift os(watchOS)", // Watch color values.
 ];
@@ -232,5 +233,24 @@ test("a missing or incorrect destination cannot silently expose a phone resource
       : ["iOS"];
     expect(() => checkDestinations(config)).toThrow();
     entry.destinationFilters = original;
+  }
+});
+
+test("the Mac app never trusts the app group folder macOS names for it", () => {
+  const asks = repoFiles(LIFE_CODE_DIR, [root], [".swift"]).filter(
+    (file) =>
+      !file.includes("/Tests/") &&
+      readFileSync(`${LIFE_CODE_DIR}/${file}`, "utf-8").includes(
+        "containerURL(forSecurityApplicationGroupIdentifier"
+      )
+  );
+  expect(asks.toSorted()).toEqual([
+    "apps/ios/Kit/Sources/MacLink/MacLinkSecret.swift",
+    "apps/ios/Shared/AppGroup.swift",
+  ]);
+  for (const file of asks) {
+    const code = readFileSync(`${LIFE_CODE_DIR}/${file}`, "utf-8");
+    expect(code.split("containerURL(forSecurity")).toHaveLength(2);
+    expect(code).toMatch(/isMacCatalystApp\s*\?\s*nil/u);
   }
 });

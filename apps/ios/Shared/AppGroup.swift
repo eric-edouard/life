@@ -48,10 +48,16 @@ nonisolated enum AppGroup {
             true)
     }
 
+    /// The group's folder; nil where the group isn't provisioned. The Mac app has no group and no extension, yet macOS
+    /// answers a path it can't write: there each caller uses the app's own folder.
+    private static var container: URL? {
+        ProcessInfo.processInfo.isMacCatalystApp
+            ? nil : FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id)
+    }
+
     /// Serializes token rotation with the notification extension.
     static var refreshLock: URL {
-        (FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) ?? URL.applicationSupportDirectory)
-            .appending(path: "oauth-refresh.lock")
+        (container ?? URL.applicationSupportDirectory).appending(path: "oauth-refresh.lock")
     }
 
     /// People's pictures (`PictureCache`), in the group's caches, where they have always been kept; the target's own
@@ -60,14 +66,12 @@ nonisolated enum AppGroup {
 
     /// The group's caches: in no backup.
     static var caches: URL {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id)?
-            .appending(path: "Library/Caches") ?? URL.cachesDirectory
+        container?.appending(path: "Library/Caches") ?? URL.cachesDirectory
     }
 
     /// What he shared to Life from another app, until the composer takes it (Kit's `SharedInbox`).
     static var shares: URL {
-        (FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) ?? URL.cachesDirectory)
-            .appending(path: "shared-to-life")
+        (container ?? URL.cachesDirectory).appending(path: "shared-to-life")
     }
 
     /// Every key the app shares with its widgets and the Watch. Never rename one: a reader on the old name finds nothing.
