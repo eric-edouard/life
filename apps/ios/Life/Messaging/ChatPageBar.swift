@@ -14,7 +14,6 @@ struct ChatPageBar: ViewModifier {
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.phoneLayout) private var phoneLayout
     @Environment(\.nativeTopBarCenterY) private var nativeTopBarCenterY
-    @Environment(\.macHeaderTopInset) private var macHeaderTopInset
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
 
     /// Unfolded Duo portrait: no vertical rail, regular width. The system's `UINavigationBar` centers its buttons
@@ -55,7 +54,6 @@ struct ChatPageBar: ViewModifier {
         }
         .padding(.leading, Metrics.Spacing.l)
         .padding(.trailing, isDuoPortrait ? 160 : Metrics.Spacing.l)
-        .padding(.top, macHeaderTopInset)
         .padding(.bottom, Metrics.Spacing.s)
     }
 
@@ -319,6 +317,4 @@ extension EnvironmentValues {
     /// The native `UINavigationBar` button vertical center measured from `PhoneControls`, so `ChatPageBar` matches
     /// the exact native top-bar vertical alignment on unfolded Duo portrait.
     @Entry var nativeTopBarCenterY: CGFloat? = nil
-    /// Top inset for custom page headers on Mac Catalyst where the title bar is hidden and content runs to y = 0.
-    @Entry var macHeaderTopInset: CGFloat = 0
 }

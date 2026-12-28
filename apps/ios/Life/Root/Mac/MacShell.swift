@@ -104,6 +104,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                     ForEach(AppTab.allCases, id: \.self) { item in
                         let visible = item == tab && door.coverIndex == nil
                         root(item)
+                            .ignoresSafeArea(.container, edges: item == .life ? .top : [])
                             .frame(width: rootWidth(for: item, available: available))
                             .opacity(visible ? 1 : 0)
                             .allowsHitTesting(visible)
@@ -136,7 +137,6 @@ private struct MacShell<Root: View, Detail: View>: View {
         }
         .ignoresSafeArea(.container, edges: .top)
         .environment(pendant)
-        .environment(\.macHeaderTopInset, 0)
         .task(id: showsPendant ? pairing : nil) {
             await pendant.follow(pairing, visible: showsPendant)
         }
