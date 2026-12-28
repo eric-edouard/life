@@ -109,8 +109,10 @@ test("llama.cpp's release is named for the architecture", () => {
   expect(llamaRelease("amd64").url).toContain("macos-x64.tar.gz");
 });
 
-test("tries again after a failed request", async () => {
+// 28 Dec 2026: GitHub's 429 on T3's source archive failed a whole release check at once.
+test("waits and tries again when the server is busy, and gives up in the end", async () => {
   const answers = [
+    () => new Response("slow down", { status: 429 }),
     () => new Response("down", { status: 503 }),
     () => new Response(body),
   ];
@@ -120,7 +122,9 @@ test("tries again after a failed request", async () => {
   });
   try {
     const file = join(dir, "flaky.gguf");
-    await download({ sha256, url: `${flaky.url}model.gguf` }, file);
+    const from = performance.now();
+    await download({ sha256, url: `${flaky.url}model.gguf` }, file, [30, 30]);
+    expect(performance.now() - from).toBeGreaterThanOrEqual(55);
     expect(readFileSync(file)).toEqual(body);
   } finally {
     flaky.stop(true);

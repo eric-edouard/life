@@ -28,15 +28,15 @@ import { parseScriptArgs } from "../shared/script-cli";
 import type { EmbeddedT3Pin } from "./embedded-t3-pin";
 import { EMBEDDED_T3_PIN, refuseUnlessDigest } from "./embedded-t3-pin";
 
-// The embedded T3 server for Windows, cross-staged on the Mac (the release's Mac job stages it for the Windows job). It
-// takes the Mac's verified pinned build (`embedded-t3-build.ts`'s `<out>`: patched `dist/`, licences, the pure-JS
-// runtime packages), checks it against the pin and its own record, then swaps every Mac-only piece for Windows x64:
-// the pin's win-x64 Node (`bin/node.exe`, sha256-checked), each darwin native package for its `win32-x64` sibling
+// The embedded T3 server for Windows, cross-staged on Linux or a Mac (Windows checks and releases use a hosted Linux
+// runner, never a Mac). It takes that host's verified pinned build (`embedded-t3-build.ts`'s `<out>`: patched `dist/`, licences, the pure-JS
+// runtime packages), checks it against the pin and its own record, then swaps every piece of that host for Windows x64:
+// the pin's win-x64 Node (`bin/node.exe`, sha256-checked), each darwin or linux native package for its `win32-x64` sibling
 // named in its parent's `optionalDependencies`, and node-pty's and onnxruntime-node's win32-x64 prebuilds. Each npm
 // tarball is checked against the sha512 in the pinned lockfile, read out of the sha256-checked source archive. The result
 // holds only regular files, no Mach-O, ELF or other-arch PE, no secret-shaped names, and a record listing every file's
 // sha256. `copyWindowsT3` is windows.ts's one door: opt-in (`LIFE_WINDOWS_T3_BUNDLE`), and it copies only a tree that matches its record exactly.
-// `bun scripts/packaging/windows-t3.ts [--from <mac build out>] [--out <folder>]`.
+// `bun scripts/packaging/windows-t3.ts [--from <build out>] [--out <folder>]`.
 
 const ROOT = join(homedir(), "Library", "Caches", "app.life.build");
 const T3_ROOT = join(ROOT, "embedded-t3");
@@ -45,7 +45,7 @@ const FETCH_TIMEOUT = 180_000;
 const RECORD = "build-record.json";
 const WIN_HOST = "win-x64";
 
-/** In-package prebuilds the Mac build pruned to darwin: the Windows x64 folder each package's tarball holds. */
+/** In-package prebuilds the source build pruned to its own host: the Windows x64 folder each package's tarball holds. */
 export const WINDOWS_PREBUILDS: Record<string, string[]> = {
   "node-pty": [join("prebuilds", "win32-x64")],
   "onnxruntime-node": [join("bin", "napi-v6", "win32", "x64")],
@@ -54,7 +54,11 @@ export const WINDOWS_PREBUILDS: Record<string, string[]> = {
 const FOREIGN_FOLDERS = [
   join("node-pty", "prebuilds", "darwin-arm64"),
   join("node-pty", "prebuilds", "darwin-x64"),
+  join("node-pty", "prebuilds", "linux-x64"),
+  // Compiled on the build host where the package ships no prebuild for it (Linux).
+  join("node-pty", "build"),
   join("onnxruntime-node", "bin", "napi-v6", "darwin"),
+  join("onnxruntime-node", "bin", "napi-v6", "linux"),
 ];
 const CONPTY_ARM = "win10-arm64";
 
@@ -67,7 +71,7 @@ const refuse = (problems: string[]) => {
 const posixPath = (p: string) => p.split(sep).join("/");
 
 const fileEntry = z.strictObject({ path: z.string(), sha256: z.string() });
-const macRecord = z.looseObject({
+const sourceRecord = z.looseObject({
   artifact: z.looseObject({
     bin: z.string(),
     binSha256: z.string(),
@@ -222,8 +226,8 @@ const PLATFORM_PACKAGE =
   /(?:^|[-/])(?:darwin|linux|win32|win10|android|freebsd)(?:-|$)/u;
 
 /**
- * The Windows x64 packages that replace the Mac's: for each staged package whose optional dependencies name the darwin
- * package it carries, the one `win32-x64` sibling, at its pinned version. Refuses a platform package no parent accounts
+ * The Windows x64 packages that replace the build host's: for each staged package whose optional dependencies name the
+ * darwin or linux package it carries, the one `win32-x64` sibling, at its pinned version. Refuses a platform package no parent accounts
  * for, a parent with several or no Windows x64 siblings, and a staged package that is already another platform's. Pure.
  */
 export function windowsSiblingsOf(packages: Installed[]) {
@@ -255,8 +259,8 @@ export function windowsSiblingsOf(packages: Installed[]) {
     if (!accounted.has(p.name)) {
       problems.push(`${p.name} is a platform package no parent replaces`);
     }
-    if (!/darwin-(?:arm64|x64)(?:-|$)/u.test(p.name)) {
-      problems.push(`${p.name} is not the Mac's`);
+    if (!/(?:darwin-(?:arm64|x64)|linux-x64)(?:-|$)/u.test(p.name)) {
+      problems.push(`${p.name} is not a build host's`);
     }
   }
   for (const [name, version] of siblings) {
@@ -340,15 +344,15 @@ async function unpackTarball(tgz: string, dest: string) {
   });
 }
 
-/** Refuses a Mac build that is not the pin's, or whose `dist/` or server entry no longer matches its own record. */
-export async function verifiedMacBuild(from: string, pin: EmbeddedT3Pin) {
-  const record = macRecord.parse(
+/** Refuses a source build that is not the pin's, or whose `dist/` or server entry no longer matches its own record. */
+export async function verifiedSourceBuild(from: string, pin: EmbeddedT3Pin) {
+  const record = sourceRecord.parse(
     JSON.parse(await readFile(join(from, RECORD), "utf8"))
   );
   refuse([
-    ...(record.host.startsWith("darwin-")
+    ...(record.host.startsWith("darwin-") || record.host === "linux-x64"
       ? []
-      : [`${from} is a ${record.host} build, not the Mac's`]),
+      : [`${from} is a ${record.host} build, not a Mac's or Linux's`]),
     ...(isDeepStrictEqual(record.revision, pin.production)
       ? []
       : [`${from} is not the pinned production revision`]),
@@ -394,7 +398,7 @@ async function packagesIn(nodeModules: string) {
 }
 
 interface StageOptions {
-  /** The Mac build to start from: `embedded-t3-build.ts`'s `<out>`. */
+  /** The Mac or Linux build to start from: `embedded-t3-build.ts`'s `<out>`. */
   from: string;
   out: string;
   pin?: EmbeddedT3Pin;
@@ -402,13 +406,13 @@ interface StageOptions {
   root?: string;
 }
 
-/** The Windows x64 T3 bundle in `out`, from the Mac build `from` (see the file's header); returns its record. */
+/** The Windows x64 T3 bundle in `out`, from the build `from` (see the file's header); returns its record. */
 export async function stageWindowsT3(o: StageOptions) {
   const pin = o.pin ?? EMBEDDED_T3_PIN;
   const from = resolve(o.from);
   const out = resolve(o.out);
   const root = resolve(o.root ?? T3_ROOT);
-  const source = await verifiedMacBuild(from, pin);
+  const source = await verifiedSourceBuild(from, pin);
   const nodePin = pin.node.binaries[WIN_HOST];
   const work = `${out}.partial-${randomUUID().slice(0, 8)}`;
   try {
@@ -451,7 +455,7 @@ export async function stageWindowsT3(o: StageOptions) {
     const nm = join(stage, "node_modules");
     const staged = await packagesIn(nm);
     const siblings = windowsSiblingsOf(staged.map((s) => s.pkg));
-    // The Mac's platform packages out, their Windows x64 siblings in.
+    // The build host's platform packages out, their Windows x64 siblings in.
     await Promise.all(
       staged
         .filter((s) => PLATFORM_PACKAGE.test(s.pkg.name))
@@ -467,7 +471,9 @@ export async function stageWindowsT3(o: StageOptions) {
       ...siblings.map((s) => ({ ...s, parts: [""] })),
       ...Object.entries(WINDOWS_PREBUILDS).map(([name, parts]) => {
         const found = staged.find((s) => s.pkg.name === name);
-        refuse(found === undefined ? [`${name} is not in the Mac build`] : []);
+        refuse(
+          found === undefined ? [`${name} is not in the source build`] : []
+        );
         return { name, parts, version: found?.pkg.version ?? "" };
       }),
     ];
@@ -509,8 +515,12 @@ export async function stageWindowsT3(o: StageOptions) {
     const nodeDir = join(work, "node");
     await mkdir(nodeDir, { recursive: true });
     const top = `node-v${pin.node.version}-win-x64`;
+    const members = [`${top}/node.exe`, `${top}/LICENSE`];
+    // GNU tar reads no zip; macOS's bsdtar does.
     await execOk(
-      ["tar", "-xf", zip, "-C", nodeDir, `${top}/node.exe`, `${top}/LICENSE`],
+      process.platform === "linux"
+        ? ["unzip", "-q", zip, ...members, "-d", nodeDir]
+        : ["tar", "-xf", zip, "-C", nodeDir, ...members],
       { timeout: TOOL_TIMEOUT }
     );
     await mkdir(join(stage, "bin"), { recursive: true });
@@ -535,7 +545,7 @@ export async function stageWindowsT3(o: StageOptions) {
       crossBuild: {
         from: source.host,
         fromRecordSha256: await sha256Of(join(from, RECORD)),
-        note: "the Mac's verified dist/ and pure-JS packages; Windows x64 Node and native packages checked against the pin and its lockfile",
+        note: "the build host's verified dist/ and pure-JS packages; Windows x64 Node and native packages checked against the pin and its lockfile",
       },
       files,
       filesSha256: treeDigest(files),
@@ -625,7 +635,7 @@ export async function copyWindowsT3(bundle: string | undefined, dest: string) {
 }
 
 /** The Mac build app.ts makes and reuses for this chip: `out/<key>` under the build cache. */
-async function defaultMacBuild() {
+async function defaultSourceBuild() {
   const key = digest(
     "sha256",
     JSON.stringify([
@@ -642,12 +652,12 @@ if (import.meta.main) {
   const { values } = parseScriptArgs({
     options: { from: { type: "string" }, out: { type: "string" } },
     usage:
-      "usage: bun scripts/packaging/windows-t3.ts [--from <mac embedded T3 build>] [--out <folder>]",
+      "usage: bun scripts/packaging/windows-t3.ts [--from <embedded T3 build>] [--out <folder>]",
   });
-  const from = values.from ?? (await defaultMacBuild());
+  const from = values.from ?? (await defaultSourceBuild());
   if (!existsSync(join(from, RECORD))) {
     throw new Error(
-      `no Mac embedded T3 build at ${from}: bun scripts/packaging/embedded-t3-build.ts --out ${from}`
+      `no embedded T3 build of this computer at ${from}: bun scripts/packaging/embedded-t3-build.ts --out ${from}`
     );
   }
   const key = digest(

@@ -20,7 +20,7 @@ import {
   lockIntegrityOf,
   secretPathProblems,
   tarballProblems,
-  verifiedMacBuild,
+  verifiedSourceBuild,
   verifiedWindowsT3,
   windowsSiblingsOf,
 } from "./windows-t3";
@@ -144,7 +144,7 @@ test("a bundle of another revision, Node or host is refused", async () => {
   );
 });
 
-test("a Mac build whose dist/ no longer matches its record is refused", async () => {
+test("a source build whose dist/ no longer matches its record is refused", async () => {
   const from = await scratch();
   await put(from, "dist/bin.mjs", "export {}");
   const dist = `${sha("export {}")}  bin.mjs\n`;
@@ -160,11 +160,26 @@ test("a Mac build whose dist/ no longer matches its record is refused", async ()
     revision: EMBEDDED_T3_PIN.production,
   };
   await writeFile(join(from, "build-record.json"), JSON.stringify(record));
-  expect((await verifiedMacBuild(from, EMBEDDED_T3_PIN)).host).toBe(
+  expect((await verifiedSourceBuild(from, EMBEDDED_T3_PIN)).host).toBe(
     "darwin-arm64"
   );
+  await writeFile(
+    join(from, "build-record.json"),
+    JSON.stringify({ ...record, host: "linux-x64" })
+  );
+  expect((await verifiedSourceBuild(from, EMBEDDED_T3_PIN)).host).toBe(
+    "linux-x64"
+  );
+  await writeFile(
+    join(from, "build-record.json"),
+    JSON.stringify({ ...record, host: "win-x64" })
+  );
+  await expect(verifiedSourceBuild(from, EMBEDDED_T3_PIN)).rejects.toThrow(
+    "not a Mac's or Linux's"
+  );
+  await writeFile(join(from, "build-record.json"), JSON.stringify(record));
   await put(from, "dist/extra.mjs", "x");
-  await expect(verifiedMacBuild(from, EMBEDDED_T3_PIN)).rejects.toThrow(
+  await expect(verifiedSourceBuild(from, EMBEDDED_T3_PIN)).rejects.toThrow(
     "dist/"
   );
   await rm(join(from, "dist/extra.mjs"));
@@ -172,7 +187,7 @@ test("a Mac build whose dist/ no longer matches its record is refused", async ()
     join(from, "build-record.json"),
     JSON.stringify({ ...record, patches: [] })
   );
-  await expect(verifiedMacBuild(from, EMBEDDED_T3_PIN)).rejects.toThrow(
+  await expect(verifiedSourceBuild(from, EMBEDDED_T3_PIN)).rejects.toThrow(
     "pinned patches"
   );
 });
@@ -213,7 +228,7 @@ test("secret-shaped names are refused", () => {
   ).toHaveLength(6);
 });
 
-test("each Mac platform package is replaced by its parent's one win32-x64 sibling", () => {
+test("each build host platform package is replaced by its parent's one win32-x64 sibling", () => {
   const packages = [
     {
       name: "@cursor/sdk",
@@ -229,6 +244,24 @@ test("each Mac platform package is replaced by its parent's one win32-x64 siblin
   expect(windowsSiblingsOf(packages)).toEqual([
     { name: "@cursor/sdk-win32-x64", version: "1.5.5" },
   ]);
+  // Linux's own (its C library named) gives the same Windows package; another platform's is refused.
+  const from = (carried: string) => [
+    {
+      name: "@cursor/sdk",
+      optionalDependencies: {
+        "@cursor/sdk-win32-x64": "1.5.5",
+        [carried]: "1.5.5",
+      },
+      version: "1.5.5",
+    },
+    { name: carried, version: "1.5.5" },
+  ];
+  expect(windowsSiblingsOf(from("@cursor/sdk-linux-x64-gnu"))).toEqual([
+    { name: "@cursor/sdk-win32-x64", version: "1.5.5" },
+  ]);
+  expect(() => windowsSiblingsOf(from("@cursor/sdk-linux-arm64"))).toThrow(
+    "not a build host's"
+  );
   // A platform package nobody replaces, or a parent with no Windows x64 sibling, refuses.
   expect(() =>
     windowsSiblingsOf([{ name: "@x/bin-darwin-arm64", version: "1.0.0" }])
