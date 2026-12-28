@@ -432,7 +432,9 @@ release_mac() {
     [[ $out == *SWAP_HELD* ]] && { say "mac waits: held during the build of ${HEAD:0:9}"; return }
     [[ $out == *SWAP_PARKED* ]] && { say "mac waits: parked for migration during the build of ${HEAD:0:9}"; return }
     if (( swap_rc == 0 )) && [[ $out == *SWAP_OK* ]]; then
-      print $HEAD >$ST/mac.released; rm -f ${ST:?}/mac.busy-at ${ST:?}/mac.again $ST/mac.rollbacks $ST/mac.rollback-alert; say "mac released ${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"
+      print $HEAD >$ST/mac.released; rm -f ${ST:?}/mac.busy-at ${ST:?}/mac.again $ST/mac.rollbacks $ST/mac.rollback-alert
+      [[ $out == *CATALYST_UNPROVISIONED* ]] && say "mac warning ${HEAD:0:9}: $(print -r -- $out | grep -m1 CATALYST_UNPROVISIONED)"
+      say "mac released ${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"
     else
       local outcome=failed reason="build failed"
       [[ $out == *SWAP_* || $out == *"rolling back"* ]] && reason="health check failed"

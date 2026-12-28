@@ -73,6 +73,9 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE=1 brew install librsvg
       - name: Build unsigned Life.app
         if: steps.mac-saved.outputs.cache-hit != 'true'
+        env:
+          # Xcode 26.3 lacks the 26.5 Catalyst SDK and xcodegen; remove once upgraded to Xcode 27.2+.
+          LIFE_SKIP_CATALYST: "1"
         run: bun scripts/packaging/app.ts "$RUNNER_TEMP/dist"
       - if: steps.mac-saved.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -28,6 +28,11 @@ import { allowlistEnv, exec, execOk } from "@life/server/src/core/proc";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
 
 import { parseScriptArgs } from "../shared/script-cli";
+import {
+  CATALYST_EMBED_REL,
+  CATALYST_MACOS_MINIMUM,
+  versionExceeds,
+} from "./catalyst";
 
 // The programs Life runs that a new Mac does not have, built at a pinned version for Life.app (scripts/packaging/app.ts):
 // git (macOS has none until the developer tools are installed, #1515) and gog in `Helpers/tools/bin`, one folder on the
@@ -52,18 +57,18 @@ const MACOS_TARGET = {
   MACOSX_DEPLOYMENT_TARGET: MACOS_MINIMUM,
 };
 
-/** Throws when the program `file` needs a newer macOS than `MACOS_MINIMUM`, or does not say which it needs. */
-async function checkMacOSMinimum(file: string) {
+/** Throws when the program `file` needs a newer macOS than `maximum`, or does not say which it needs. */
+async function checkMacOSMinimum(file: string, maximum = MACOS_MINIMUM) {
   // One per chip in a universal file; `LC_VERSION_MIN_MACOSX` is how programs built for macOS 10.13 and older say it.
   const needs = [
     ...(await execOk(["otool", "-l", file])).matchAll(
       /\bminos (\S+)|LC_VERSION_MIN_MACOSX\n.*\n\s*version (\S+)/gu
     ),
   ].map((m) => m[1] ?? m[2] ?? "");
-  const newer = needs.find((v) => Number.parseFloat(v) > Number(MACOS_MINIMUM));
+  const newer = needs.find((v) => versionExceeds(v, maximum));
   if (needs.length === 0 || newer !== undefined) {
     throw new Error(
-      `${file} needs macOS ${newer ?? "(unknown)"}, Life.app opens on ${MACOS_MINIMUM}`
+      `${file} needs macOS ${newer ?? "(unknown)"}, allowed minimum is ${maximum}`
     );
   }
 }
@@ -71,8 +76,10 @@ async function checkMacOSMinimum(file: string) {
 /** The first four bytes of a macOS program or library: one chip, or universal. */
 const MACH_O = new Set(["cffaedfe", "cafebabe", "cafebabf"]);
 
-/** Throws when any program or library in the folder `app` needs a newer macOS than Life.app opens on, whoever built it. */
+/** Throws when any program or library in the folder `app` needs a newer macOS than Life.app opens on, whoever built it.
+ * The embedded Mac Catalyst client (`Contents/Helpers/Life.app`) has its own 26.5 floor. */
 export async function checkAppMacOSMinimum(app: string) {
+  const catalystPrefix = `${join(app, CATALYST_EMBED_REL)}/`;
   const entries = await readdir(app, { recursive: true, withFileTypes: true });
   for (const entry of entries) {
     const file = join(entry.parentPath, entry.name);
@@ -84,7 +91,10 @@ export async function checkAppMacOSMinimum(app: string) {
         )
       )
     ) {
-      await checkMacOSMinimum(file);
+      const floor = file.startsWith(catalystPrefix)
+        ? CATALYST_MACOS_MINIMUM
+        : MACOS_MINIMUM;
+      await checkMacOSMinimum(file, floor);
     }
   }
 }
@@ -261,7 +271,7 @@ export interface BridgeTarget {
 }
 
 const MAC_BRIDGES: BridgeTarget = {
-  check: checkMacOSMinimum,
+  check: (file) => checkMacOSMinimum(file),
   exe: "",
   key: async () => [
     MACOS_TARGET,
