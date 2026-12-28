@@ -821,7 +821,7 @@ export async function resumeMove(
     parked = {
       hostId,
       parkedAt: "",
-      repository: repo,
+      repository: resolve(expand(repo)),
       version: 1,
     };
   }

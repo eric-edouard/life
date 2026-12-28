@@ -38,10 +38,10 @@ struct SatelliteHelperView: View {
 
     var body: some View {
         Group {
-            if let status, status.paired {
-                pairedView(status)
-            } else if let pendingKey {
+            if let pendingKey {
                 confirmView(pendingKey)
+            } else if let status, status.paired {
+                pairedView(status)
             } else {
                 unpairedView
             }
@@ -407,7 +407,7 @@ struct SatelliteHelperView: View {
         if res.code == 0 {
             pendingKey = nil
             needsAgentInstallRetry = false
-        } else if status?.paired == true {
+        } else if status?.paired == true, status?.tokenStatus == "ok" {
             pendingKey = nil
             needsAgentInstallRetry = true
             errorText = "Connected, but background sync didn’t start. Click Retry background sync."

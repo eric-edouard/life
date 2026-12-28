@@ -8,10 +8,11 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { Hono } from "hono";
 
+import { expand } from "../core/settings";
 import { resumeMove } from "./backups/move";
 import {
   clearParkedState,
@@ -400,6 +401,15 @@ describe("nonHostRole & server-side host service guards", () => {
       })
     ).rejects.toMatchObject({ code: "active_elsewhere" });
     expect(existsSync(parkedStatePath(dir))).toBe(true);
+    expect(nonHostRole(dir, true)).toBe("parked");
+
+    // A1. The same folder saved as ~/… still finds that lease.
+    await expect(
+      resumeMove({
+        machineDir: dir,
+        readBackupRepository: () => `~/${relative(expand("~"), repo)}`,
+      })
+    ).rejects.toMatchObject({ code: "active_elsewhere" });
     expect(nonHostRole(dir, true)).toBe("parked");
 
     // A2. Another Mac parked it later: with no readable date here, this older copy still refuses.
