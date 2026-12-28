@@ -44,6 +44,24 @@ describe("pluginApprovalAskOf", () => {
     expect(parsed.options.map((o) => o.id)).toEqual(["allow", "deny"]);
   });
 
+  test("the voice card names the provider, what leaves and how to stop it", () => {
+    const raw = pluginApprovalAskOf(
+      {
+        id: "gemini-voice",
+        dir: "gemini-voice",
+        enabled: false,
+        capabilities: ["voice"],
+        permissions: { network: ["generativelanguage.googleapis.com"] },
+      },
+      "install",
+      now
+    );
+    expect(requestSubmissionProblemsOf(Ask.parse(raw), now)).toEqual([]);
+    expect(raw.context).toContain("Google Gemini");
+    expect(raw.context).toContain("No recordings");
+    expect(raw.context).toContain("Settings");
+  });
+
   test("clips max-length name, id, and large permissions without violating Ask limits", () => {
     const longId = `a${"b".repeat(39)}`;
     const longName = "Very Long Plugin Name ".repeat(4).trim().slice(0, 80);

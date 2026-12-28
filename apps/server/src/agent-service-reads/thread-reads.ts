@@ -824,3 +824,12 @@ export const readProviderTurnTimes = (
     ),
   };
 };
+
+/** Recent wake candidates, including tombstones so a cancellation never uncovers an older answer. */
+export const wakeCandidatesOf = (db: Database) =>
+  db
+    .query<Pick<ThreadEntryRow, "id" | "askKey" | "wakeStart">, []>(
+      `select id,ask_key as askKey,wake_start as wakeStart from thread_entry
+   where wake_start is not null or ask_key glob 'entry_*' order by id desc limit ${THREAD_PAGE}`
+    )
+    .all();

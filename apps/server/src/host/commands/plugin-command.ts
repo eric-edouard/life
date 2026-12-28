@@ -72,6 +72,11 @@ function approvalContextOf(info: InstalledPluginInfo): string {
   const perms = info.permissions;
   const lines = [
     `Plugin: ${info.name ?? id} (${id})`,
+    ...(info.capabilities?.includes("voice") === true
+      ? [
+          `Only the words of Life's answer go to ${perms?.network?.includes("generativelanguage.googleapis.com") === true ? "Google Gemini" : "the voice provider"}. No recordings are shared. Turn this plugin off in Settings under Plugins to stop sharing answers.`,
+        ]
+      : []),
     `Capabilities: ${caps}`,
     `Permissions: ${formatPermissions(perms)}`,
   ];

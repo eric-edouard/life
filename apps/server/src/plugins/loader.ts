@@ -48,6 +48,7 @@ import { createSubprocessPlugin } from "./plugin-process";
 import { readPluginSecrets } from "./plugin-secrets";
 import { readPluginAllowedChats, readPluginSettings } from "./plugin-settings";
 import { readPluginState } from "./plugin-state";
+import { registerVoice } from "./voice-backend";
 
 export interface RegisteredPluginTool {
   description: string;
@@ -340,6 +341,7 @@ function assertDeclaredCapabilities(
   if (plugin.onEvent !== undefined || manifest.events !== undefined) {
     attempted.push("events");
   }
+  if (plugin.voice !== undefined) attempted.push("voice");
   if (plugin.payments !== undefined) attempted.push("payments");
   if (plugin.source !== undefined) attempted.push("source");
   if (plugin.tools !== undefined) attempted.push("tools");
@@ -366,6 +368,8 @@ function registerLoadedPlugin(
     plugin.actions ?? [],
     seen
   );
+  if (plugin.voice)
+    undo.push(registerVoice(plugin.id, plugin.voice, available));
   if (plugin.payments !== undefined) {
     registerPaymentsBackend(plugin.id, plugin.payments, plugin.name, available);
     undo.push(() => unregisterPaymentsBackend(plugin.id));

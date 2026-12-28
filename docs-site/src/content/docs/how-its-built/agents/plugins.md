@@ -5,7 +5,7 @@ code:
   - apps/server/src/plugins/**
 ---
 
-Local plugins run on the owner’s computer, separately from the Life plugin for Claude. Life reads enabled plugin folders from `$LIFE_STATE_DIR/plugins/`, starts a stdio JSON-RPC subprocess, and registers the plugin's sources, tools, actions, payments backend, or event listener. Life never downloads or updates plugins over the network.
+Local plugins run on the owner’s computer, separately from the Life plugin for Claude. Life reads enabled plugin folders from `$LIFE_STATE_DIR/plugins/`, starts a stdio JSON-RPC subprocess, and registers the plugin's sources, tools, actions, payments backend, voice or event listener. Life never downloads or updates plugins over the network.
 
 ## Storage and layout
 
@@ -42,6 +42,7 @@ If `capabilities` is present in `plugin.json`, Life rejects a plugin that regist
 | `actions` | Mounts read-only proposal tools on `/mcp` and `/reads` named `<plugin_id>_<action_name>`, enables `host.submitCard`, and enables 1-tap annotation actions (`POST /plugins/propose-action`). Up to 20 actions per plugin. |
 | `events` | Subscribes to `day.closed`, `draft.created`, `exchange.settled`, or `message.received`. Life sends each event to all subscribed plugins in parallel. One plugin's error is logged and does not affect the others. |
 | `annotations` | Allows `host.setAnnotation` and `host.deleteAnnotation`. Life stores up to 1,000 annotations per plugin, removes the least recently used first, and shows them on chats, drafts, matters, messages and people. |
+| `voice` | Only the paired phone over the Mac link can request speech. With exactly one voice on, the provider receives only the answer’s words, never recorded sound. The Gemini example uses Google. Disable it under **Plugins** in Settings to stop sharing. A voice has no Life tools, actions, events or memory reads. |
 | `payments` | Life reads transactions from the sole registered provider. With multiple providers it reads none and explains why in Integrations. |
 
 ## Action approval and single execution
@@ -62,7 +63,7 @@ The `chat` and `messages` scopes apply hidden sources, hidden people and chats, 
 
 ## Failure handling
 
-Life stops a subprocess when a call exceeds `timeoutMs` (10 seconds by default, 60 at most) or when its buffered output passes 16 MiB. After a stop or an unexpected exit, calls fail until a delay has passed. The delay starts at 500 ms, doubles each time up to 30 seconds, and resets once a call succeeds.
+Life stops a subprocess when a call exceeds `timeoutMs` (10 seconds by default, 60 at most) or when its buffered output passes 16 MiB. For speech, each sound chunk restarts the timeout. After a stop or an unexpected exit, calls fail until a delay has passed. The delay starts at 500 ms, doubles each time up to 30 seconds, and resets once a call succeeds.
 
 ## Trust limits
 

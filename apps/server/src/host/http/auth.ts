@@ -223,6 +223,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/sign-in/matches",
     "/sign-in/1password",
     "/admin/run",
+    "/life-answer-speech",
     "/computer-screen",
     "/computer-screen/clipboard",
     "/computer-screen/input",

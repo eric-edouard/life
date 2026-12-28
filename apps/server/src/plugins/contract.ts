@@ -10,6 +10,7 @@ import type {
   IntegrationAppearance,
   IntegrationTerms,
 } from "../wire/integration";
+import type { VoiceBackend } from "./voice-backend";
 
 export const PluginCapability = z.enum([
   "actions",
@@ -18,6 +19,7 @@ export const PluginCapability = z.enum([
   "payments",
   "source",
   "tools",
+  "voice",
 ]);
 export type PluginCapability = z.infer<typeof PluginCapability>;
 
@@ -147,7 +149,15 @@ export const PluginManifest = z
       .optional(),
     timeoutMs: z.int().min(500).max(60_000).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (m) =>
+      m.capabilities?.includes("voice") !== true ||
+      (m.capabilities.length === 1 &&
+        (m.events?.length ?? 0) === 0 &&
+        (m.permissions?.memoryRead?.length ?? 0) === 0),
+    "voice must stand alone without events or memory access"
+  );
 
 export type PluginManifest = z.infer<typeof PluginManifest>;
 
@@ -302,6 +312,7 @@ export interface LifePlugin {
   name: string;
   onEvent?: (event: PluginDomainEvent) => Promise<void>;
   payments?: PaymentsBackend;
+  voice?: VoiceBackend;
   source?: PluginSource;
   tools?: readonly PluginTool[];
 }

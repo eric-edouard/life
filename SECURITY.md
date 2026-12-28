@@ -407,6 +407,7 @@ typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins 
 Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, the logins he saves from it on his phone, and his computer's password for an admin command he approves on his phone, below; signing in to an AI account or Google from his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
 
+- Answer speech (`GET /life-answer-speech`, only his paired phone over the Mac link). When exactly one voice plugin is on, its provider receives the written answer’s words, which may quote private details. No recorded sound, separate question, thread history or tools go with them. The Gemini Live example (`examples/plugins/gemini-voice`) sends those words with fixed reading instructions to Google at `generativelanguage.googleapis.com` and streams synthesized sound back. Disable the voice plugin under **Plugins** in Settings to stop this. Local plugin code runs with the owner's OS permissions.
 - On the owner's release Mac, `LIFE_PHONE_COMPILE` in `.env` names the owner's own command that compiles the iPhone
   app elsewhere (`scripts/release/phone-ci-archive.ts`). Life gives it the public commit sha and none of its secrets;
   where it connects is that command's doing. What it returns is signed and installed on the owner's iPhone, so it must be

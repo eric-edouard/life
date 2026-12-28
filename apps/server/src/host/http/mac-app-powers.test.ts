@@ -94,6 +94,7 @@ const closed = [
   ["POST", "/unlock/start"],
   ["POST", "/unlock/finish"],
   ["POST", "/admin/run"],
+  ["GET", "/life-answer-speech"],
   ["GET", "/computer-screen"],
   ["GET", "/computer-screen/still"],
   ["POST", "/computer-screen/input"],

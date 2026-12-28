@@ -14,7 +14,7 @@ import { agentWorkOf, clippedLineOf } from "../../host/agents/agent-work";
 import {
   ASK_UUID,
   isGoneOf,
-  spokenAsksOf,
+  rootWakeOf,
   threadErrorOf,
 } from "../../host/life-thread/life-thread";
 import { faceIdOutcomeOf } from "../../host/owner-requests/face-id-check";
@@ -85,11 +85,10 @@ function activityAskOf(ask: Ask): Row["ask"] | undefined {
       ? { askedAt: press.at, id: press.id }
       : undefined;
   }
-  const wakeStart =
-    ask.wakeStart ??
-    (key === undefined
-      ? undefined
-      : spokenAsksOf([{ askKey: key }]).get(key)?.rootWakeStart);
+  const wakeStart = rootWakeOf({
+    askKey: key ?? null,
+    wakeStart: ask.wakeStart ?? null,
+  });
   if (wakeStart !== undefined) {
     return { wakeStart };
   }

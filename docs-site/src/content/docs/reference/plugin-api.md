@@ -30,6 +30,7 @@ Every plugin declares `id` (matching its folder name and runtime `id`), `name`, 
 | `payments` | Supply payments when exactly one provider is registered (`payments.between`, `payments.readSync`). |
 | `source` | Ingest records as a data source (`source.sync`, `source.newest`). |
 | `tools` | Expose read-only MCP tools prefixed `<plugin_id>_` (hyphens become underscores) (`tools.call`). |
+| `voice` | Read answers aloud when exactly one voice is enabled. Declare this capability alone, without events or memory reads. Only the answer’s words go to the provider, never recordings. Disable the plugin to stop sharing. |
 
 - Memory read scopes (`permissions.memoryRead`): `chat`, `day`, `matters`, `messages`, `observations`, `people`, `places`.
 - Source kinds (`source.kind`): `chat`, `mail`, `own_writing`, `photos`.
@@ -45,7 +46,7 @@ Subprocess plugins read newline-delimited JSON-RPC 2.0 requests from `stdin` and
 ### `initialize`
 
 - Params: `{ id: string, dataDir: string | null, settings: Record<string, boolean | number | string> }` (`dataDir` is `null` when `permissions.dataDir` is `false`).
-- Result: `{ id, name, source?, tools?, actions?, payments? }`, where `id` matches `manifest.id` and `name` is a non-empty string.
+- Result: `{ id, name, source?, tools?, actions?, payments?, voice? }`, where `id` matches `manifest.id` and `name` is a non-empty string.
 
 Field shapes inside the `initialize` result:
 
@@ -54,6 +55,7 @@ Field shapes inside the `initialize` result:
 | `tools` | Array of `{ name, description, input? }`. `name` matches `/^[a-z][a-z0-9_]{0,39}$/`, `description` is 1 to 600 chars, `input` maps param names (`/^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/`, excluding reserved JS keys) to `{ type: "boolean" \| "number" \| "string", description? (1 to 200 chars), optional? }`. |
 | `actions` | Array of up to 20 items using the same metadata shape as `tools`. |
 | `source` | `{ label (1 to 80 chars), kind, integration, appearance?, events?, holding?, newest? }`. `integration` is `{ privacy: string, requirements: Requirement[], value: { ask: string, answer: string } }`. `appearance` is `{ accent?: "#RRGGBB" \| { light, dark }, symbol? (1 to 64 chars) }`. `newest` may be `true` or an initial `Newest` object to enable `source.newest`. |
+| `voice` | `true`, required when the manifest declares `voice`. |
 | `payments` | `{ integration }` using the same `IntegrationTerms` object as `source.integration`. |
 
 ### Capability methods
@@ -66,6 +68,8 @@ Field shapes inside the `initialize` result:
 | `source.sync` | Omitted | `SourceEvent[]` or `{ events?: SourceEvent[], holding?: { count, earliest, noun } \| null }`. |
 | `source.newest` | Omitted | `{ at: string \| null, parts?: { at: string, label: string }[] }` (ISO 8601 datetimes with offset). |
 | `payments.between` | `{ from: "YYYY-MM-DD", to: "YYYY-MM-DD" }` (inclusive) | `Payment[]` (fields below). |
+| `voice.speak` | `{ callId, words }` with numeric request ID and answer text | Emit `voice.audio` notifications with `{ callId, pcm }` (base64 signed little-endian 16-bit mono PCM at 24 kHz, up to 256 KiB encoded per chunk), then reply once. The timeout counts silence between chunks. |
+| `voice.stop` | `{ callId }` | Notification. Stop producing audio for that call. |
 | `payments.readSync` | Omitted | `{ okAt: string \| null, error: string \| null }` (`okAt` is ISO 8601 with offset or `null`). |
 | `events.notify` | `{ type, at, entityId, summary?, meta? }` | Any JSON value (Life awaits the JSON-RPC reply and ignores its value). |
 

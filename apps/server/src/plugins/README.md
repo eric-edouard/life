@@ -46,3 +46,10 @@ Owner-only lifecycle commands (`plugin` write verbs are in `OWNER_WRITES`, refus
 ## Reference example
 
 See [examples/plugins/github/README.md](../../../../examples/plugins/github/README.md) for a runnable, zero-dependency subprocess plugin implementing `source`, `tools`, `actions`, and declarative `settings`.
+
+## Answer speech
+
+`voice-backend.ts` selects exactly one enabled voice. It must declare only `voice`, no events or memory reads, and return `voice: true` at initialization. The connector reads the agent service’s thread read-only. Only the answer’s words go to the plugin’s provider, never the recording. Disable the plugin to stop sharing.
+
+- `voice.speak` has `{ callId, words }`. The numeric call ID is the JSON-RPC request ID. Each `voice.audio` notification has `{ callId, pcm }` with base64 signed little-endian 16-bit mono PCM at 24 kHz, at most 256 KiB encoded. Each chunk resets the silence limit. One reply ends the call. The `voice.stop` notification has `{ callId }`. Later chunks are ignored.
+- `GET /life-answer-speech?wakeStart=<ISO instant>&afterEntry=<id>` requires the paired phone over the Mac link. Omit `afterEntry` for the first answer. With zero or multiple voices the response is 204. A 200 streams NDJSON, one JSON object per line. Each `{"kind":"sound","entry":42,"pcm":"AAA="}` belongs to the newest matching entry. `{"kind":"end","entry":42}` finishes normally. Use that entry for the next request. A shared reply is skipped. `{"kind":"stop"}` (also with `entry` when known) means discard buffered audio. Close the request to cancel. The queue holds at most 512 KiB of audio frames.

@@ -1,0 +1,11 @@
+{
+  "id": "gemini-voice",
+  "name": "Gemini Live voice",
+  "command": ["bun", "server.ts"],
+  "capabilities": ["voice"],
+  "permissions": {
+    "dataDir": false,
+    "network": ["generativelanguage.googleapis.com"],
+    "secrets": ["GEMINI_API_KEY"]
+  }
+}

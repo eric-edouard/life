@@ -33,6 +33,7 @@ import { watchBrokenSetup } from "../status/look-for-broken-setup";
 import { createOverview } from "../status/read-overview";
 import { syncEmbedderModel } from "../watcher/watch-jobs";
 import { adminRoutes } from "./admin-routes";
+import { answerSpeechRoutes } from "./answer-speech-routes";
 import { artifactRoutes } from "./artifact-routes";
 import { askFileRoutes } from "./ask-files-routes";
 import type { Admitted } from "./auth";
@@ -507,6 +508,7 @@ export function publicPortRoutes(
     .route("/", webAddressRoutes())
     .route("/", signInRoutes())
     .route("/", adminRoutes())
+    .route("/", answerSpeechRoutes())
     .route("/", computerScreenRoutes())
     .route("/", unlockRoutes())
     .route("/", vaultRoutes())

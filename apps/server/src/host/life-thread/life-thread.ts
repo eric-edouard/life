@@ -1361,3 +1361,16 @@ export const deletionThreadReads: DeletionThreadReads = {
     return read.state === "ok" && read.value;
   },
 };
+
+/** A phone submission names its wake directly. A recorded continuation inherits its first wake. */
+export function rootWakeOf(
+  row: Pick<ThreadEntryRow, "askKey" | "wakeStart">,
+  recorded?: ReturnType<typeof spokenAsksOf>
+) {
+  return (
+    row.wakeStart ??
+    (row.askKey === null
+      ? undefined
+      : (recorded ?? spokenAsksOf([row])).get(row.askKey)?.rootWakeStart)
+  );
+}

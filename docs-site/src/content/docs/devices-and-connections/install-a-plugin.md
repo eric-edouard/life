@@ -5,7 +5,7 @@ code:
   - apps/server/src/plugins/**
 ---
 
-Local plugins are separate from the Life plugin for Claude. They add data sources, read-only tools, card actions, annotations, event listeners or payment trackers from a local folder on your computer. Life does not download plugins over the network. Plugins installed or enabled with the CLI stay disabled until you approve them, though a valid folder placed directly in `$LIFE_STATE_DIR/plugins/` can run at the next start without a card.
+Local plugins are separate from the Life plugin for Claude. They add data sources, read-only tools, card actions, annotations, event listeners, voices or payment trackers from a local folder on your computer. Life does not download plugins over the network. Plugins installed or enabled with the CLI stay disabled until you approve them, though a valid folder placed directly in `$LIFE_STATE_DIR/plugins/` can run at the next start without a card.
 
 For a folder placed by hand, run `bun life plugin enable <id>` to give it the installation id required for actions.
 
@@ -14,7 +14,7 @@ For a folder placed by hand, run `bun life plugin enable <id>` to give it the in
 Before installing, read the plugin's `plugin.json` manifest and code:
 
 - Command: what Life starts as a separate process on your computer.
-- Capabilities: which features it adds (sources, tools, actions, events, annotations or payments).
+- Capabilities: which features it adds (sources, tools, actions, events, annotations, voices or payments).
 - Permissions: which memory scopes it asks to read, whether it uses a data folder, which secrets it asks for and which network hosts it declares. Declared network hosts are informational; the OS does not block other hosts.
 
 ## Install and approve
@@ -71,11 +71,15 @@ Life checks every three seconds for installs, approvals, settings and secrets. T
 
 Leave just one payments plugin on to read transactions. If several are on, Life reads none. You can still choose the apps you pay with independently.
 
+## Hear answers
+
+The optional [Gemini Live voice](https://github.com/eric-edouard/life/tree/main/examples/plugins/gemini-voice) uses your Gemini API key. Google may charge for use. Leave just one voice plugin on. With two or more, Life sends answers to none of them.
+
 ## Privacy and security
 
 - Reads: Declared memory scopes (up to 64 KiB per read, respecting hidden sources, deletions and **Allowed chats**), plus any local files your computer user can access.
 - Stored: Plugin code lives in `$LIFE_STATE_DIR/plugins/<id>/`; plugin data, settings and annotations live in `$LIFE_STATE_DIR/plugin-data/<id>/`; plugin secrets live in `$LIFE_STATE_DIR/plugin-secrets/<id>.json` and are excluded from backups and exports.
-- Leaves your computer: Life does not fetch plugins, but plugin code can contact any network host.
+- Leaves your computer: The Gemini voice sends Google only the words of the answer, which can include private details. It never sends your recording. Disable the plugin to stop sharing. Life does not fetch plugins, but plugin code can contact any network host.
 - Who approves: You, on the command line, on the approval card, and on each action card (a folder placed directly in `$LIFE_STATE_DIR/plugins/` can run at the next start without a card). A connected assistant with owner access can answer these cards in your name.
 - Turn it off: Disable in **Settings**, **Computer**, **Connection and setup**, **Plugins**, or run `bun life plugin disable <id>` or `bun life plugin remove <id> --purge-data`.
 - Limits: Plugins are not sandboxed. Plugins run as your computer user and can read files or contact the network beyond what the manifest declares.

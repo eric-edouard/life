@@ -77,7 +77,12 @@ export function trackWorkerChildren(worker: Worker) {
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
+interface Speech {
+  signal: AbortSignal;
+  sound: (pcm: string) => boolean;
+}
 interface PendingCall {
+  audio?: (pcm: unknown) => void;
   reject: (error: Error) => void;
   resolve: (value: unknown) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -378,6 +383,15 @@ class PluginProcess implements SubprocessHandle {
     }
     if (this.proc !== proc || this.closed) return;
     this.checkAuthority();
+    if (
+      parsed.method === "voice.audio" &&
+      parsed.id === undefined &&
+      isObject(parsed.params)
+    ) {
+      const { callId, pcm } = parsed.params;
+      if (typeof callId === "number") this.pending.get(callId)?.audio?.(pcm);
+      return;
+    }
     // Check incoming host requests before pending replies to avoid ID collisions.
     if (
       typeof parsed.method === "string" &&
@@ -475,7 +489,8 @@ class PluginProcess implements SubprocessHandle {
   private sendRpc(
     method: string,
     params?: unknown,
-    timeoutMs?: number
+    timeoutMs?: number,
+    speech?: Speech
   ): Promise<unknown> {
     const ms = timeoutMs ?? this.defaultTimeoutMs;
     const proc = this.ensureStarted();
@@ -484,9 +499,14 @@ class PluginProcess implements SubprocessHandle {
       id,
       jsonrpc: "2.0",
       method,
-      ...(params === undefined ? {} : { params }),
+      ...(speech
+        ? { params: { callId: id, words: params } }
+        : params === undefined
+          ? {}
+          : { params }),
     })}\n`;
 
+    let cleanup: (() => void) | undefined;
     return new Promise<unknown>((resolvePromise, rejectPromise) => {
       const timer = setTimeout(() => {
         this.killCurrent(
@@ -500,6 +520,42 @@ class PluginProcess implements SubprocessHandle {
         timer,
       });
 
+      if (speech) {
+        const stop = () => {
+          if (!this.pending.delete(id)) return;
+          clearTimeout(timer);
+          rejectPromise(new Error("speech stopped"));
+          void this.writeLine(
+            proc,
+            `${JSON.stringify({
+              jsonrpc: "2.0",
+              method: "voice.stop",
+              params: { callId: id },
+            })}\n`
+          ).catch(() => {
+            if (this.proc === proc) this.killCurrent("voice stop failed");
+          });
+        };
+        const call = this.pending.get(id);
+        if (call)
+          call.audio = (pcm) => {
+            if (
+              typeof pcm !== "string" ||
+              !pcm.length ||
+              pcm.length > 256 * 1024 ||
+              pcm.length % 4 !== 0 ||
+              !/^[A-Za-z0-9+/]+={0,2}$/u.test(pcm) ||
+              Buffer.from(pcm, "base64").length % 2 !== 0 ||
+              !speech.sound(pcm)
+            ) {
+              stop();
+              return;
+            }
+            timer.refresh();
+          };
+        speech.signal.addEventListener("abort", stop, { once: true });
+        cleanup = () => speech.signal.removeEventListener("abort", stop);
+      }
       this.writeLine(proc, payload).catch((error: unknown) => {
         const entry = this.pending.get(id);
         if (!entry) {
@@ -509,7 +565,14 @@ class PluginProcess implements SubprocessHandle {
         clearTimeout(entry.timer);
         entry.reject(error instanceof Error ? error : new Error(String(error)));
       });
-    });
+    }).finally(() => cleanup?.());
+  }
+
+  async speak(words: string, signal: AbortSignal, sound: Speech["sound"]) {
+    await this.initialize();
+    signal.throwIfAborted();
+    await this.sendRpc("voice.speak", words, undefined, { signal, sound });
+    this.crashCount = 0;
   }
 
   initialize(timeoutMs?: number): Promise<unknown> {
@@ -652,7 +715,7 @@ function buildSubprocessActions(
 
 /**
  * Spawns an out-of-process stdio JSON-RPC plugin, runs `initialize`, and adapts its declared
- * capabilities (`actions`, `payments`, `source`, `tools`) to the `LifePlugin` contract.
+ * capabilities (`actions`, `payments`, `source`, `tools`, `voice`) to the `LifePlugin` contract.
  */
 export async function createSubprocessPlugin(
   manifest: PluginManifest,
@@ -695,6 +758,9 @@ export async function createSubprocessPlugin(
       throw new TypeError("plugin initialize name must be a non-empty string");
     }
 
+    const voice = manifest.capabilities?.includes("voice") === true;
+    if (voice ? init.voice !== true : init.voice !== undefined)
+      throw new Error("voice requires explicit declaration and initialization");
     let payments: PaymentsBackend | undefined;
     if (init.payments !== undefined) {
       if (!isObject(init.payments)) {
@@ -743,6 +809,7 @@ export async function createSubprocessPlugin(
         ...(actions === undefined ? {} : { actions }),
         id: manifest.id,
         name: init.name,
+        ...(voice ? { voice: proc.speak.bind(proc) } : {}),
         ...(onEvent === undefined ? {} : { onEvent }),
         ...(payments === undefined ? {} : { payments }),
         ...(source === undefined ? {} : { source }),
