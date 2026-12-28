@@ -361,17 +361,22 @@ public struct ChatTakes: Decodable, Sendable, Equatable {
     public let edit: Window?
     /// Unsend of his own message; nil: never.
     public let unsend: Window?
+    /// Rich-text formatting features the chat renders (`com.beeper.room_features.formatting`); nil when plain or unknown.
+    public let formatting: [String]?
 
     public init(
         file: Bool, mentions: Bool, reaction: Reactions, reply: Bool, typing: Bool, edit: Window? = nil,
-        unsend: Window? = nil, readReceipts: Bool = false
+        unsend: Window? = nil, readReceipts: Bool = false, formatting: [String]? = nil
     ) {
         (self.file, self.mentions, self.reaction, self.reply, self.typing, self.edit, self.unsend) =
             (file, mentions, reaction, reply, typing, edit, unsend)
         self.readReceipts = readReceipts
+        self.formatting = formatting
     }
 
-    private enum Keys: String, CodingKey { case file, mentions, reaction, reply, typing, readReceipts, edit, unsend }
+    private enum Keys: String, CodingKey {
+        case file, mentions, reaction, reply, typing, readReceipts, edit, unsend, formatting
+    }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -383,6 +388,7 @@ public struct ChatTakes: Decodable, Sendable, Equatable {
         readReceipts = try c.decode(Bool.self, forKey: .readReceipts)
         edit = try? c.decodeIfPresent(Window.self, forKey: .edit)
         unsend = try? c.decodeIfPresent(Window.self, forKey: .unsend)
+        formatting = try? c.decodeIfPresent([String].self, forKey: .formatting)
     }
 }
 

@@ -1,6 +1,13 @@
 import { sizeWords } from "../../core/size-words";
-import type { ChatTakes, Outgoing } from "../shared/chat-contract";
-import { mentionsAt, takesProblemOf } from "../shared/chat-takes";
+import type {
+  ChatTakes,
+  FormattingFeature,
+  Outgoing,
+} from "../shared/chat-contract";
+import { FORMATTING_FEATURES } from "../shared/chat-contract";
+import { takesProblemOf } from "../shared/chat-takes";
+import type { FormattingSyntax } from "../shared/format-message";
+import { formatMatrixMessage } from "../shared/format-message";
 
 // What a bridge's room takes, and a draft as the event it becomes (`matrixSend`, `sources/matrix/matrix-send.ts`): both pure.
 
@@ -35,6 +42,45 @@ export interface RoomFeatures {
 }
 
 const takes = (level?: number) => (level ?? 0) >= 1;
+const takesFull = (level?: number) => (level ?? 0) >= 2;
+const LIST_FEATURES = new Set<FormattingFeature>([
+  "unordered_list",
+  "ordered_list",
+]);
+
+/**
+ * Formatting features a room supports from its bridge's `com.beeper.room_features.formatting`: level >= 2 for rich
+ * features (so WhatsApp's partial `headers: 1` and `inline_link: 1` degrade cleanly rather than claiming native
+ * headings/hyperlinks), and level >= 1 for lists (Telegram's level 1 renders native bullet/numbered lists).
+ */
+export function roomFormattingOf(
+  f?: RoomFeatures
+): FormattingFeature[] | undefined {
+  const fmt = f?.formatting;
+  if (!fmt) {
+    return undefined;
+  }
+  const out = FORMATTING_FEATURES.filter((key) =>
+    LIST_FEATURES.has(key) ? takes(fmt[key]) : takesFull(fmt[key])
+  );
+  return out.length > 0 ? out : undefined;
+}
+
+/**
+ * Live room features intersected with the formatting features approved on a draft.
+ * Absent or empty `approved` is ALWAYS plain (`[]`) so a plain/unknown-room approval can never upgrade to rich HTML.
+ */
+export function effectiveFormattingOf(
+  live?: RoomFeatures,
+  approved?: readonly FormattingFeature[]
+): FormattingFeature[] {
+  if (!approved || approved.length === 0) {
+    return [];
+  }
+  const current = roomFormattingOf(live) ?? [];
+  const allowed = new Set(approved);
+  return current.filter((key) => allowed.has(key));
+}
 
 /** The message type a file goes as. */
 export function msgtypeOf(mime: string) {
@@ -59,6 +105,7 @@ const windowOf = (
  * receipts reach only a room his account `isJoined`.
  */
 export function chatTakesOf(f?: RoomFeatures, isJoined = false): ChatTakes {
+  const formatting = roomFormattingOf(f);
   return {
     edit: windowOf(f?.edit, {
       maxAgeS: f?.edit_max_age,
@@ -67,6 +114,7 @@ export function chatTakesOf(f?: RoomFeatures, isJoined = false): ChatTakes {
     file: Object.values(f?.file ?? {}).some((ff) =>
       Object.values(ff.mime_types ?? {}).some(takes)
     ),
+    ...(formatting ? { formatting } : {}),
     mentions: takes(f?.formatting?.user_link),
     reaction:
       takes(f?.reaction) &&
@@ -125,33 +173,27 @@ export function featureProblemOf(d: Outgoing, f?: RoomFeatures) {
   return takesProblemOf(d, chatTakesOf(f)) ?? fileProblemOf(d, f);
 }
 
-const escaped = (s: string) =>
-  s
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("\n", "<br>");
-
-/** `text` as HTML with each mention's `@name` (found by `mentionsAt`) a link to its Matrix user, the rest escaped. */
-function htmlOf(text: string, mentions: { name: string }[], users: string[]) {
-  let at = 0;
-  let html = "";
-  for (const [i, m] of mentionsAt(text, mentions).entries()) {
-    html += `${escaped(text.slice(at, m.at))}<a href="https://matrix.to/#/${escaped(users[i] ?? "")}">${escaped(text.slice(m.at, m.at + m.length))}</a>`;
-    at = m.at + m.length;
-  }
-  return html + escaped(text.slice(at));
-}
-
 /**
- * The event content one part of a draft becomes (`partsOf`): a reaction on `target`; else a text or a file (its caption in `body`, its name in
- * `filename`, uploaded as `mxc`), replying to `target` when it is one, with its `users` (the Matrix users mentioned)
- * as links in `formatted_body` and in `m.mentions`.
+ * The event content one part of a draft becomes (`partsOf`): a reaction on `target`; else a text or a file (its caption
+ * in `body`, its name in `filename`, uploaded as `mxc`), replying to `target` when it is one, with capability-gated
+ * Matrix HTML in `formatted_body` (from live `features` intersected with approved `d.formatting`) and only visibly
+ * matched `users` as links and in `m.mentions`.
  */
 export function contentOf(
   d: Outgoing,
-  { mxc, target, users }: { mxc?: string; target?: string; users: string[] }
+  {
+    features,
+    mxc,
+    syntax = "markdown",
+    target,
+    users,
+  }: {
+    features?: RoomFeatures;
+    mxc?: string;
+    syntax?: FormattingSyntax;
+    target?: string;
+    users: string[];
+  }
 ) {
   if (d.reaction) {
     return {
@@ -163,8 +205,20 @@ export function contentOf(
     };
   }
   const file = d.files?.[0];
+  // Absent/empty approved formatting means the draft was approved as plain text (already normalized at ask time for
+  // proposals, or verbatim for typed/forwarded/hand-edited): never re-parse as Markdown at delivery.
+  const isApprovedPlain = !d.formatting || d.formatting.length === 0;
+  const formatted = d.text
+    ? formatMatrixMessage(d.text, {
+        features: effectiveFormattingOf(features, d.formatting),
+        mentions: d.mentions,
+        preserveLiteral: isApprovedPlain || (d.preserveLiteral ?? true),
+        syntax,
+        users,
+      })
+    : undefined;
   return {
-    body: d.text ?? file?.name,
+    body: formatted ? formatted.body : file?.name,
     ...(file
       ? {
           filename: file.name,
@@ -173,15 +227,69 @@ export function contentOf(
           url: mxc,
         }
       : { msgtype: "m.text" }),
-    ...(d.text && d.mentions
+    ...(formatted?.formattedBody !== undefined
       ? {
           format: "org.matrix.custom.html",
-          formatted_body: htmlOf(d.text, d.mentions, users),
-          "m.mentions": { user_ids: users },
+          formatted_body: formatted.formattedBody,
+          ...(formatted.matchedUsers.length > 0
+            ? { "m.mentions": { user_ids: formatted.matchedUsers } }
+            : {}),
         }
       : {}),
     ...(target
       ? { "m.relates_to": { "m.in_reply_to": { event_id: target } } }
       : {}),
+  };
+}
+
+/**
+ * The `m.replace` edit event content for `matrixSend.edit`: capability-gated `m.new_content` plus MSC2676 `* `
+ * top-level fallback (`body` and optional `formatted_body`).
+ */
+export function editContentOf(
+  text: string,
+  event: string,
+  {
+    features,
+    formatting,
+    preserveLiteral = true,
+    syntax = "markdown",
+  }: {
+    features?: RoomFeatures;
+    formatting?: readonly FormattingFeature[];
+    preserveLiteral?: boolean;
+    syntax?: FormattingSyntax;
+  }
+) {
+  const isApprovedPlain = !formatting || formatting.length === 0;
+  const formatted = formatMatrixMessage(text, {
+    features: effectiveFormattingOf(features, formatting),
+    preserveLiteral: isApprovedPlain || preserveLiteral,
+    syntax,
+  });
+  const newContent = {
+    body: formatted.body,
+    msgtype: "m.text" as const,
+    ...(formatted.formattedBody !== undefined
+      ? {
+          format: "org.matrix.custom.html" as const,
+          formatted_body: formatted.formattedBody,
+        }
+      : {}),
+  };
+  return {
+    body: formatted.body,
+    event: {
+      body: `* ${formatted.body}`,
+      ...(formatted.formattedBody !== undefined
+        ? {
+            format: "org.matrix.custom.html" as const,
+            formatted_body: `* ${formatted.formattedBody}`,
+          }
+        : {}),
+      "m.new_content": newContent,
+      "m.relates_to": { event_id: event, rel_type: "m.replace" as const },
+      msgtype: "m.text" as const,
+    },
   };
 }

@@ -27,7 +27,11 @@ export const isAsStamped = async (
   (await sha256Of(file.path)) === file.sha256;
 
 /** The draft as a send path takes it, its files with `paths` (each the send's own copy, in order) once it goes. */
-export const outgoingOf = (d: StoredDraft, paths: string[] = []): Outgoing => ({
+export const outgoingOf = (
+  d: StoredDraft,
+  paths: string[] = [],
+  options?: { preserveLiteral?: boolean }
+): Outgoing => ({
   ...(d.cc ? { cc: d.cc } : {}),
   chat: d.chat ?? d.to,
   ...(d.files
@@ -40,9 +44,13 @@ export const outgoingOf = (d: StoredDraft, paths: string[] = []): Outgoing => ({
         })),
       }
     : {}),
+  ...(d.formatting ? { formatting: d.formatting } : {}),
   ...(d.from ? { from: d.from, to: d.to } : {}),
   ...(d.mentions ? { mentions: d.mentions } : {}),
   ...(d.onMessage ? { onMessage: d.onMessage } : {}),
+  ...(options?.preserveLiteral !== undefined
+    ? { preserveLiteral: options.preserveLiteral }
+    : {}),
   ...(d.reaction ? { reaction: d.reaction } : {}),
   ...(d.subject ? { subject: d.subject } : {}),
   ...(d.text ? { text: d.text } : {}),
@@ -173,24 +181,39 @@ export async function sendBubbles(
   draft: StoredDraft,
   txn: string,
   {
+    bubblesByOwner,
     check,
     freshen,
+    isTyped,
     onAllHanded,
+    onBody,
     onStep,
     path,
     paths,
   }: {
+    bubblesByOwner?: readonly number[];
     check: (sent: readonly string[]) => Promise<void>;
     freshen?: Freshen;
+    isTyped?: boolean;
     /** Hears every id of the draft once its last message is taken: only confirmations are left to wait for. */
     onAllHanded?: (ids: readonly string[]) => void;
+    /** Hears the actual wire `body` emitted for bubble `index` (used to record `sentBodies` when altered). */
+    onBody?: (index: number, body: string) => void;
     onStep?: OnStep;
     path: SendPath;
     paths: string[];
   }
 ) {
+  const ownerEdited = new Set(bubblesByOwner);
   if (draft.replacesMessage) {
-    return [await sendEdit(draft, draft.replacesMessage, path, onStep)];
+    const preserveLiteral =
+      isTyped === true || Boolean(draft.forwards) || ownerEdited.has(0);
+    return [
+      await sendEdit(draft, draft.replacesMessage, path, onStep, {
+        onBody: (body) => onBody?.(0, body),
+        preserveLiteral,
+      }),
+    ];
   }
   const parts = bubbleDraftsOf(draft);
   const of = parts.length;
@@ -206,8 +229,10 @@ export async function sendBubbles(
         }
         await check(ids);
       }
+      const preserveLiteral =
+        isTyped === true || Boolean(draft.forwards) || ownerEdited.has(i);
       const got = await path.send(
-        outgoingOf(part, i === 0 ? paths : []),
+        outgoingOf(part, i === 0 ? paths : [], { preserveLiteral }),
         bubbleTxnOf(txn, i, of),
         (handed = [], isLast = false) => {
           for (const id of handed) {
@@ -220,7 +245,8 @@ export async function sendBubbles(
           if (isLast && i === of - 1) {
             onAllHanded?.([...taken]);
           }
-        }
+        },
+        (body) => onBody?.(i, body)
       );
       ids.push(...got);
       onStep?.(STEP.confirmed, {
@@ -239,12 +265,19 @@ async function sendEdit(
   draft: StoredDraft,
   id: string,
   path: SendPath,
-  onStep?: OnStep
+  onStep?: OnStep,
+  options?: { onBody?: (body: string) => void; preserveLiteral?: boolean }
 ) {
   if (!path.edit) {
     throw never("this chat allows no editing");
   }
-  await path.edit(draft.chat ?? "", id, draft.text ?? "");
+  await path.edit(draft.chat ?? "", id, draft.text ?? "", {
+    ...(draft.formatting ? { formatting: draft.formatting } : {}),
+    ...(options?.onBody ? { onBody: options.onBody } : {}),
+    ...(options?.preserveLiteral !== undefined
+      ? { preserveLiteral: options.preserveLiteral }
+      : {}),
+  });
   onStep?.(STEP.handed);
   onStep?.(STEP.confirmed, sentIdsOf([id]));
   return id;

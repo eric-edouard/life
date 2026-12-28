@@ -81,11 +81,23 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
    heavier Linux, Mac and Windows jobs so lint, type or gate failures end the run in ~90 seconds. Jobs that never started
    (no runner, no steps) are rerun alone on the same run, keeping every passed job, up to six times; the seventh such
    fault mails and starts no new run.
+
+   **The Swift checks may be answered by the owner's own build Mac** (his yes, 28 Dec 2026), only for a Swift job
+   GitHub never started. `LIFE_PROMOTION_SWIFT` names a private executable outside this repository, run as
+   `<command> <candidate>` in a clean checkout of that commit: it runs `bun scripts/gates/hosted-check.ts apple` whole,
+   under an account holding none of the owner's data or credentials, and prints `xcodebuild -version` first. A worker
+   beside the steps (`scripts/doors/promotion-swift.ts`) writes `<candidate>-swift.json` in the promoter's directory,
+   `passed` only on exit 0, within the hour, with every step of the group named in the output. That pass counts for that
+   commit alone while Swift is the run's one unpassed job and no other job was skipped that a healthy run runs. Anything
+   else, or no answer within 60 minutes, and GitHub is asked again as above. A Swift job GitHub started, in any attempt
+   of the run, always decides itself. It is never a GitHub runner: this repository is public,
+   and a runner would run strangers' code. README's badge stays red for such a promotion, as GitHub's run is not green.
 5. Runs `bun scripts/gates/check.ts --promotion` on C in a separate checkout without GitHub or Git credentials: every
    full step except those the hosted groups proved on C, its preflight included. Private and live steps always run.
 6. Fast-forwards production from P to C through `scripts/doors/publication.py promote`, under production's lock. C
    must descend from P and its first-parent line must reach main: a main snapshot, or a repaired batch's picks on one. The
-   publisher and the pre-push hook both re-read the hosted run from GitHub (`scripts/doors/promotion-run.ts verify`),
+   publisher and the pre-push hook both re-read the hosted run from GitHub (`scripts/doors/promotion-run.ts verify`,
+   which also reads the own Mac's Swift receipt),
    and accept only an evidence file in the promoter's own directory. That catches mistakes, not a bypass: the owner never pushes code, and every
    agent pushes with his credentials, which GitHub's ruleset lets bypass any hook. A refused or lost
    push is reconciled against the remote. If production still sits at P, the push is retried (bounded). If an

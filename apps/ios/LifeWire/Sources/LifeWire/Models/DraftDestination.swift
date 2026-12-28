@@ -55,6 +55,7 @@ extension RequestForOwner.Draft {
             words, nil, nil, nil, nil, nil
         )
         (self.from, self.cc, self.subject, self.recent, self.people, self.sendBlocked) = (nil, nil, nil, nil, nil, nil)
+        self.formatting = nil
     }
 
     /// The same draft in the words he gave it by hand: what it answers and who it goes to stay.
@@ -76,5 +77,6 @@ extension RequestForOwner.Draft {
         (self.from, self.cc, self.subject, self.recent, self.people, self.sendBlocked) = (
             draft.from, draft.cc, draft.subject, draft.recent, draft.people, draft.sendBlocked
         )
+        self.formatting = draft.formatting
     }
 }

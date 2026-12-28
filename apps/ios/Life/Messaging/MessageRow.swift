@@ -249,7 +249,8 @@ struct MessageRow: View {
                     TextBubble(
                         text: displayText, look: look, isMine: isMine, isFirstOfRun: opensRunWithWords,
                         isLastOfRun: closesRun, quote: quote,
-                        isHighlighted: isHighlighted, translation: translation
+                        isHighlighted: isHighlighted, formatting: chat.takes(in: message.chat)?.formatting,
+                        translation: translation
                     ) {
                         file(captioned, isCaptioned: true)
                     }
@@ -261,7 +262,8 @@ struct MessageRow: View {
                     TextBubble(
                         text: displayText, look: look, isMine: isMine, isFirstOfRun: opensRunWithWords,
                         isLastOfRun: closesRun, quote: quote,
-                        isHighlighted: isHighlighted, translation: translation,
+                        isHighlighted: isHighlighted, formatting: chat.takes(in: message.chat)?.formatting,
+                        translation: translation,
                         media: { EmptyView() }
                     )
                     .opacity(hisEdit?.isSent == false ? Metrics.Opacity.pending : 1)

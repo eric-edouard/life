@@ -341,6 +341,8 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// Why Life couldn't send into the chat when the card was asked: a draft to copy, his to send himself, each
         /// bubble with its copy mark. Absent on a draft Life sends.
         public let sendBlocked: String?
+        /// Approved formatting features stamped for the draft's target chat/mail; nil when plain or unknown.
+        public let formatting: [String]?
 
         /// Its words, one per message it sends: `bubbles`, else `text` alone, else none (`bubblesOf`,
         /// `memory/draft.ts`). The only reader of a draft's words.

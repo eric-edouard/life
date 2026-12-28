@@ -267,3 +267,40 @@ describe("gmail-reply-without-message-id", (): void => {
     expect(rfcMissing.calls).toHaveLength(1);
   });
 });
+
+test("gmail-send formatting: passes --body and --body-html for formatted mail with reply/cc/attachments, and --body alone for plain mail", async () => {
+  const g = gog(FOUND, { stdout: '{"id":"m-fmt"}' });
+  const bodies: string[] = [];
+  await g.path.send(
+    {
+      ...mail,
+      cc: "cc@example.com",
+      preserveLiteral: false,
+      text: "## Summary\n\n- **Total:** 42\n- See [invoice](https://example.com/inv)",
+    },
+    "t-fmt",
+    undefined,
+    (b) => {
+      bodies.push(b);
+    }
+  );
+  const sendCmd = g.calls.at(-1) ?? [];
+  const bodyArg = sendCmd.find((a) => a.startsWith("--body="));
+  const htmlArg = sendCmd.find((a) => a.startsWith("--body-html="));
+  expect(bodyArg).toBe(
+    "--body=Summary\n\n- Total: 42\n- See invoice (https://example.com/inv)"
+  );
+  expect(htmlArg).toContain("<h2>Summary</h2>");
+  expect(htmlArg).toContain("<strong>Total:</strong> 42");
+  expect(htmlArg).toContain('<a href="https://example.com/inv">invoice</a>');
+  expect(bodies).toEqual([
+    "Summary\n\n- Total: 42\n- See invoice (https://example.com/inv)",
+  ]);
+
+  // Plain email sends --body alone (no --body-html)
+  const plain = gog(FOUND, { stdout: '{"id":"m-plain"}' });
+  await plain.path.send({ ...mail, text: "Just plain words" }, "t-plain");
+  const plainCmd = plain.calls.at(-1) ?? [];
+  expect(plainCmd).toContain("--body=Just plain words");
+  expect(plainCmd.some((a) => a.startsWith("--body-html="))).toBe(false);
+});

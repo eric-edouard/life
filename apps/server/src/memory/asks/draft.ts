@@ -5,7 +5,11 @@ import { sizeWords } from "../../core/size-words";
 import { isoDateTime } from "../../records/fields";
 import type { SourceEvent } from "../../records/source";
 import { shownChatNameOf } from "../../sources/archive/archived";
-import { mentionsAt } from "../../sources/shared/chat-takes";
+import { FORMATTING_FEATURES } from "../../sources/shared/chat-contract";
+import {
+  syntaxOfChannel,
+  visibleMentionsAt,
+} from "../../sources/shared/format-message";
 import { Party } from "../identity/party";
 
 // A card's draft (.claude/rules/acts-and-sends.md, "Life sends only…"): what an agent gives (`MessageDraft`), what Life stores beside it when
@@ -121,6 +125,8 @@ const StampedFile = z
 export const StoredDraft = MessageDraft.extend({
   chat: z.string().optional(),
   files: z.array(StampedFile).min(1).optional(),
+  /** Resolved chat/mail formatting features stamped when the card was asked (omitted when plain or unknown). */
+  formatting: z.array(z.enum(FORMATTING_FEATURES)).min(1).optional(),
   /** How many people the chat holds, him included, when it is a group, however few are left in it (the head's "N people"); absent for a 1:1 chat, one its network can't count, and cards asked before 21 Nov 2026. */
   people: z.int().min(1).optional(),
   /** The original of an edit (whole) or the message `onMessage` names: its sender, its first 300 characters (a reaction's whole), a chat's first file and, for mail, its subject. */
@@ -320,13 +326,17 @@ function actProblemOf(d: MessageDraft): string | undefined {
 
 /** What breaks the draft's rules beyond its shape, in words the agent can fix; none when nothing does. */
 export function draftProblemOf(d: MessageDraft, kind: "chat" | "mail") {
-  const found = mentionsAt(bubblesOf(d)[0] ?? "", d.mentions ?? []);
-  const missing = d.mentions?.find((_, i) => !found[i]);
+  const matched = visibleMentionsAt(
+    bubblesOf(d)[0] ?? "",
+    d.mentions ?? [],
+    syntaxOfChannel(d.channel)
+  );
+  const missing = d.mentions?.find((_, i) => !matched.includes(i));
   return (
     wordsProblemOf(d) ??
     actProblemOf(d) ??
     (missing
-      ? `\`mentions\` names ${missing.name}: \`text\` needs \`@${missing.name}\` (whole, as a word), after the mentions before it`
+      ? `\`mentions\` names ${missing.name}: \`text\` needs \`@${missing.name}\` (whole, as a word, outside code and links), after the mentions before it`
       : kindProblemOf(d, kind === "mail"))
   );
 }

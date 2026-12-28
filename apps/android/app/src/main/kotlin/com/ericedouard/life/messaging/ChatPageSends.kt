@@ -128,6 +128,7 @@ internal fun ChatPageSends(
                     MessageView(
                         row, isGroup = false, delivery = null, time = "", isFlashed = false, app.chats.pictures,
                         jump = {}, openVersions = {}, canHide = false, hide = null, media = app.chats.media,
+                        formatting = chat?.takesFor(row.message.chat)?.formatting.orEmpty(),
                     )
                 }
             }

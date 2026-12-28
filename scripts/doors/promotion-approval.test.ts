@@ -709,6 +709,7 @@ describe("TRUST_BOUNDARY Android release scripts (#5191)", () => {
             "apps/android/app/src/main/kotlin/Other.kt",
           ].join("\0"),
         gitOk: () => false,
+        hasSwiftMac: false,
         localCheck: () => Promise.resolve({ isPassed: true, log: "" }),
         log: () => Promise.resolve(),
         mail: () => Promise.resolve(true),

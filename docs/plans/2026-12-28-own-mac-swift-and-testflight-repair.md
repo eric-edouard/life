@@ -70,7 +70,7 @@ PRs: none yet
 
 - [x] S01 Independent plan review
 - [ ] S02 TestFlight signs at export, and v1.4.0 or its successor reaches Pilots
-- [ ] S03 "TestFlight repair" starts by itself and can retry
+- [x] S03 "TestFlight repair" starts by itself and can retry (#6225; live proof under S05)
 - [ ] S04 Swift checks on the owner's Mac count where GitHub had none
 - [ ] S05 Strict review, landing, live proof on the promoter
 

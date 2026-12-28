@@ -35,6 +35,8 @@ import java.time.Instant
     val people: Int? = null,
     /** Why Life cannot send it itself: his to copy and send. */
     val sendBlocked: String? = null,
+    /** Approved formatting features stamped for the draft's target chat/mail; empty when plain or unknown. */
+    val formatting: List<String> = emptyList(),
     /** Every field Life sent, a quote's as `quoted.<field>` and a mention's as `mentions.<field>`: what `isShownWhole` checks. */
     @SerialName(FIELDS) val fields: Set<String> = emptySet(),
 ) {
@@ -89,7 +91,7 @@ import java.time.Instant
 
     companion object {
         /** Only about the chat, or beside the words: nothing of these goes out. */
-        private val NEVER_SENT = setOf("chat", "people", "recent", "translation", "translations", "sendBlocked", "onMessage")
+        private val NEVER_SENT = setOf("chat", "people", "recent", "translation", "translations", "sendBlocked", "onMessage", "formatting")
     }
 }
 

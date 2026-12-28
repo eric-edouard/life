@@ -68,14 +68,9 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,7 +78,6 @@ import com.ericedouard.life.R
 import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Face
-import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.chatColours
@@ -111,6 +105,7 @@ internal fun MessageView(
     onSwipeReply: ((ChatMessage) -> Unit)? = null,
     onTapReaction: ((ChatMessage.Reaction) -> Unit)? = null,
     onTapAnnotation: ((PluginAnnotation) -> Unit)? = null,
+    formatting: List<String> = emptyList(),
 ) {
     val message = row.message
     message.call?.let { call ->
@@ -236,7 +231,7 @@ internal fun MessageView(
                     else -> Modifier
                 }
                 Box(Modifier.graphicsLayer { translationX = swipeReplyTranslationX(pull.value) }) {
-                    MessageBody(row, delivery, time, isFlashed, jump, openVersions, media, chatKey, open, openFile, playback, loadVoiceWords, press)
+                    MessageBody(row, delivery, time, isFlashed, jump, openVersions, media, chatKey, open, openFile, playback, loadVoiceWords, press, formatting)
                 }
                 if (onFocus == null && hide != null) DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
                     // Time lives on long-press instead of inside every bubble (A211).
@@ -278,6 +273,7 @@ private fun MessageBody(
     row: MessageRow, delivery: String?, time: String, isFlashed: Boolean, jump: (String) -> Unit, openVersions: () -> Unit,
     media: ChatMedia?, chatKey: String, open: ChatOpen?, openFile: (ChatMessage.File, ImageBitmap?) -> Unit,
     playback: PlaybackStore?, loadVoiceWords: (suspend (String) -> List<List<Long>>?)?, modifier: Modifier,
+    formatting: List<String> = emptyList(),
 ) {
     val message = row.message
     val shape = remember(row.opensRun, row.closesRun, message.fromMe) { bubbleShape(row) }
@@ -323,7 +319,7 @@ private fun MessageBody(
             }
         }
         if (showBubble) {
-            Bubble(row, delivery, time, isFlashed, jump, openVersions, media, open, captioned, openFile, hasInlineVoice = hasInlineVoice, modifier = Modifier)
+            Bubble(row, delivery, time, isFlashed, jump, openVersions, media, open, captioned, openFile, hasInlineVoice = hasInlineVoice, formatting = formatting, modifier = Modifier)
         }
     }
 }
@@ -395,6 +391,7 @@ private fun Bubble(
     row: MessageRow, delivery: String?, time: String, isFlashed: Boolean, jump: (String) -> Unit, openVersions: () -> Unit,
     media: ChatMedia?, open: ChatOpen?, captioned: ChatMessage.File?, openFile: (ChatMessage.File, ImageBitmap?) -> Unit,
     hasInlineVoice: Boolean = false,
+    formatting: List<String> = emptyList(),
     modifier: Modifier,
 ) {
     val message = row.message
@@ -423,13 +420,20 @@ private fun Bubble(
             val words = if (isDeleted) message.words else if (hasInlineVoice) message.textWords else message.bubbleWords
             if (words != null) {
                 val style = body(ink).copy(fontSize = 16.sp, lineHeight = 21.sp, fontStyle = if (isDeleted) FontStyle.Italic else FontStyle.Normal)
-                val annotated = if (isDeleted) AnnotatedString(words) else linked(
-                    words = words,
-                    linkColour = if (isLive) ink else brand.ai,
-                    mentionColour = if (isLive) ink else brand.ai,
-                    mentions = message.mentions,
-                )
-                BasicText(annotated, style = style)
+                if (isDeleted) {
+                    BasicText(AnnotatedString(words), style = style)
+                } else {
+                    ChatFormattedText(
+                        text = words,
+                        formatting = formatting,
+                        channel = sourceOf(message.chat),
+                        style = style,
+                        ink = ink,
+                        linkColour = if (isLive) ink else brand.ai,
+                        mentionColour = if (isLive) ink else brand.ai,
+                        mentions = message.mentions,
+                    )
+                }
             }
             if (isDeleted) {
                 BasicText("Deleted", style = small(quiet).copy(fontSize = 12.sp, lineHeight = 16.sp))
@@ -591,33 +595,6 @@ internal fun TypingBubble(names: List<String>, modifier: Modifier) {
                         .background(brand.muted, CircleShape),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun linked(
-    words: String,
-    linkColour: Color,
-    mentionColour: Color,
-    mentions: List<ChatMessage.Mention>,
-): AnnotatedString {
-    val open = LocalOpenLink.current
-    return remember(words, linkColour, mentionColour, mentions, open) {
-        buildAnnotatedString {
-            if (mentions.isEmpty()) {
-                append(words)
-            } else {
-                for (run in mentionRuns(words, mentions)) {
-                    val start = length
-                    append(run.text)
-                    if (run.isMention) {
-                        addStyle(SpanStyle(color = mentionColour, fontWeight = FontWeight.SemiBold), start, length)
-                    }
-                }
-            }
-            val look = TextLinkStyles(SpanStyle(color = linkColour, textDecoration = TextDecoration.Underline))
-            for ((at, address) in webLinks(words)) addLink(LinkAnnotation.Clickable(address, look) { open(address) }, at.first, at.last + 1)
         }
     }
 }

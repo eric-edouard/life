@@ -16,6 +16,7 @@ import { execSyncResult } from "../shared/script-cli";
 import { stepPromotion } from "./promotion";
 import type { Io } from "./promotion-io";
 import { claimRepair, reportRepair } from "./promotion-repair";
+import { PACKAGED_JOBS } from "./promotion-run";
 import type { PromotionState } from "./promotion-state";
 import { readState } from "./promotion-state";
 
@@ -34,7 +35,8 @@ const WORKFLOW_RUNS = "workflow_runs";
 const JOBS_PAGE = 50;
 const CREATED_AT = "created_at";
 const RUNS_OF_BRANCH = /branch=(?<b>[^&]+)/u;
-const JOBS_OF_RUN = /actions\/runs\/(?<id>\d+)\/jobs/u;
+const JOBS_OF_RUN =
+  /actions\/runs\/(?<id>\d+)(?:\/attempts\/(?<attempt>\d+))?\/jobs/u;
 const JOB_LOG = /actions\/jobs\/\d+\/logs$/u;
 const RUN_CANCEL = /actions\/runs\/(?<id>\d+)\/cancel$/u;
 const RUN_OF_ID = /actions\/runs\/(?<id>\d+)$/u;
@@ -50,12 +52,14 @@ const ENV: Record<string, string | undefined> = {
   ]),
 };
 const RUNNER_NAME = "runner_name";
+const RUN_ATTEMPT = "run_attempt";
 const JOBS = [
   "Plan checks",
   "Static checks (Linux)",
   "Voice tests (Linux)",
   "Server & script tests (Linux)",
   "iOS & macOS Swift checks (macOS)",
+  ...PACKAGED_JOBS,
 ];
 // The publisher, with a lost response after the production push when the rehearsal asks for one.
 const PUBLISHER = `import os, sys, publication as p
@@ -74,6 +78,8 @@ const LOCAL_PASS: { isPassed: boolean; log: string } = {
 };
 
 interface Run {
+  /** The jobs answer of each attempt a rerun replaced. */
+  attempts?: string[];
   branch: string;
   conclusion?: string;
   createdAt: string;
@@ -83,6 +89,8 @@ interface Run {
   id: number;
   /** `failJob` never got a runner. */
   isUnstarted?: boolean;
+  /** Jobs GitHub skipped, as it does when a run is cancelled before they start. */
+  skipped?: string[];
   status: string;
   /** The title the promoter dispatched it under. */
   title?: string;
@@ -100,7 +108,11 @@ type Rehearsal = AsyncDisposable &
   Record<"autofixFile" | "autofixPatch" | "common", string> &
   Record<"agentFailures" | "clock" | "localCalls" | "prs", number> &
   Record<
-    "isGitHubDown" | "isKillingAfterPush" | "isMailDown" | "isTagRefused",
+    | "hasSwiftMac"
+    | "isGitHubDown"
+    | "isKillingAfterPush"
+    | "isMailDown"
+    | "isTagRefused",
     boolean
   > &
   Record<"agents" | "logs" | "mails", string[]> & {
@@ -176,6 +188,43 @@ const landReviewed = async (
   return commit;
 };
 
+const jobConclusionOf = (
+  run: Run | undefined,
+  name: string
+): "success" | "cancelled" | "failure" | "skipped" => {
+  if (run?.skipped?.includes(name) === true) {
+    return "skipped";
+  }
+  if (run?.failJob !== name) {
+    return "success";
+  }
+  return run.conclusion === "cancelled" ? "cancelled" : "failure";
+};
+
+/** GitHub's answer for the jobs of a run's latest attempt. */
+const jobsAnswerOf = (run: Run | undefined): string => {
+  const runJobs =
+    run?.group !== undefined && run.group !== "all"
+      ? (JOBS_BY_GROUP[run.group] ?? JOBS)
+      : JOBS;
+  return JSON.stringify({
+    jobs: runJobs.map((name: string, index: number) => {
+      const isDone = run?.status === "completed" || run?.failJob === name;
+      const isUnstarted = run?.isUnstarted === true && run.failJob === name;
+      return {
+        // As GitHub reports a job no runner took.
+        [RUNNER_NAME]: isUnstarted ? null : "GitHub Actions 1",
+        steps: isUnstarted ? [] : [{ name: "Run" }],
+        // GitHub's null for a job still running; any non-passing value reads the same.
+        conclusion: isDone ? jobConclusionOf(run, name) : "",
+        id: (run?.id ?? 0) * JOBS.length + index,
+        name,
+        status: isDone ? "completed" : "in_progress",
+      };
+    }),
+  });
+};
+
 /** Ref writes and workflow dispatches against the file origin. */
 const writeGh = (r: Rehearsal, verb: string, rest: string[]): GhResult => {
   if (rest[1] === "POST") {
@@ -224,6 +273,7 @@ const writeGh = (r: Rehearsal, verb: string, rest: string[]): GhResult => {
   } else {
     const run = r.runs.find((x: Run): boolean => x.id === Number(rest[1]));
     if (run !== undefined) {
+      run.attempts = [...(run.attempts ?? []), jobsAnswerOf(run)];
       run.status = "in_progress";
       run.conclusion = undefined;
       run.failJob = undefined;
@@ -231,16 +281,6 @@ const writeGh = (r: Rehearsal, verb: string, rest: string[]): GhResult => {
     }
   }
   return ok({});
-};
-
-const jobConclusionOf = (
-  run: Run | undefined,
-  name: string
-): "success" | "cancelled" | "failure" => {
-  if (run?.failJob !== name) {
-    return "success";
-  }
-  return run.conclusion === "cancelled" ? "cancelled" : "failure";
 };
 
 const runJsonOf = (run: Run | undefined): Record<string, unknown> => ({
@@ -253,6 +293,7 @@ const runJsonOf = (run: Run | undefined): Record<string, unknown> => ({
   id: run?.id,
   path: ".github/workflows/portable.yml",
   repository: { [FULL_NAME]: REPOSITORY },
+  [RUN_ATTEMPT]: (run?.attempts?.length ?? 0) + 1,
   status: run?.status,
 });
 
@@ -274,26 +315,15 @@ const readGh = (r: Rehearsal, path: string): GhResult | undefined => {
   const jobsOf = JOBS_OF_RUN.exec(path);
   if (jobsOf) {
     const run = runOf(jobsOf.groups?.id);
-    const runJobs =
-      run?.group !== undefined && run.group !== "all"
-        ? (JOBS_BY_GROUP[run.group] ?? JOBS)
-        : JOBS;
-    return ok({
-      jobs: runJobs.map((name: string, index: number) => {
-        const isDone = run?.status === "completed" || run?.failJob === name;
-        const isUnstarted = run?.isUnstarted === true && run.failJob === name;
-        return {
-          // As GitHub reports a job no runner took.
-          [RUNNER_NAME]: isUnstarted ? null : "GitHub Actions 1",
-          steps: isUnstarted ? [] : [{ name: "Run" }],
-          // GitHub's null for a job still running; any non-passing value reads the same.
-          conclusion: isDone ? jobConclusionOf(run, name) : "",
-          id: (run?.id ?? 0) * JOBS.length + index,
-          name,
-          status: isDone ? "completed" : "in_progress",
-        };
-      }),
-    });
+    const attempt = jobsOf.groups?.attempt;
+    return {
+      code: 0,
+      stderr: "",
+      stdout:
+        attempt === undefined
+          ? jobsAnswerOf(run)
+          : (run?.attempts?.[Number(attempt) - 1] ?? ""),
+    };
   }
   if (JOB_LOG.test(path)) {
     return { code: 0, stderr: "", stdout: "synthetic failed job log" };
@@ -374,6 +404,10 @@ const writeGitHubAnswers = async (r: Rehearsal): Promise<string> => {
     const jobsPath = `${runPath}/jobs?per_page=${JOBS_PAGE}`;
     answers[runPath] = readGh(r, runPath)?.stdout ?? "";
     answers[jobsPath] = readGh(r, jobsPath)?.stdout ?? "";
+    for (const [index, jobs] of (run.attempts ?? []).entries()) {
+      answers[`${runPath}/attempts/${index + 1}/jobs?per_page=${JOBS_PAGE}`] =
+        jobs;
+    }
   }
   const file = join(r.dir, "gh-answers.json");
   await writeFile(file, JSON.stringify(answers));
@@ -435,6 +469,7 @@ const ioOf = (r: Rehearsal): Io => ({
   },
   gitOk: (args: string[]): boolean =>
     sh(["git", ...args], r.trusted).code === 0,
+  hasSwiftMac: r.hasSwiftMac,
   localCheck: (): Promise<typeof LOCAL_PASS> => {
     r.localCalls += 1;
     return Promise.resolve(LOCAL_PASS);
@@ -587,6 +622,7 @@ const rehearsalOf = async (): Promise<Rehearsal> => {
     cancelledRuns: [],
     clock: 0,
     common,
+    hasSwiftMac: false,
     isGitHubDown: false,
     isKillingAfterPush: false,
     isMailDown: false,
