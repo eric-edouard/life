@@ -26,8 +26,11 @@ Branch: `t3/notify-agent-move-failures`
 3. **A refused start counts toward the move's 30 minutes** in requests-only mode, so the move rolls back.
 4. **A turn cut by a helper restart no longer fails a move**: it is owed again (`TurnOutcome`), the 30 minutes still bound it.
 5. `afterFailure`'s silent return (retries spent, none begun) tells too.
+6. **Ask Life can see it too.** An agent's health (`agentHealthOf`, read by `read_registered_agents`) says "broken" with the same reason while its can't-run notice stands, read from that notice. Today it says only "Its deadline passed with no turn." The model then decides what to do; no prompt rule, no scripted repair.
 
 **Reason, never raw error text:** its folder is missing; the classified refusal's words (`presentPrePromptRefusal`); the provider's limit words; else "Something went wrong on your computer before it could start."
+
+**Why code writes the notice, not a model:** the AI may be the thing that is down, and "told once" is a guarantee. Why it happened and what to do next stay Ask Life's judgment, on the reason in the read and the raw error in Life's log.
 
 ## Not doing
 
@@ -36,7 +39,7 @@ No settings, no new screen, no card, no model call. No notice for a refusal at t
 ## Checks
 
 - Input classes at `wake`: started, busy, `SessionLive`, cancelled by Stop, unclassified refusal, classified refusal, runtime blocked, reminder. Only the refusals tell.
-- Tests through `wakeDue` and `advanceReassignmentsAndRuntimeSwitches`: the original case (switch, missing folder, requests-only mode) and a different one (matter move that never starts; a signed-out AI with two agents: one notice). Told once over many ticks and a helper restart; again after a turn began; nothing before 10 minutes, on Stop, `replaced`, or a cut.
+- Tests through `wakeDue` and `advanceReassignmentsAndRuntimeSwitches`: the original case (switch, missing folder, requests-only mode) and a different one (matter move that never starts; a signed-out AI with two agents: one notice). Told once over many ticks and a helper restart; again after a turn began; the agents read gives the reason meanwhile and drops it after; nothing before 10 minutes, on Stop, `replaced`, or a cut.
 
 ## Milestones
 
