@@ -225,10 +225,14 @@ describe("base comparison", () => {
 
 const runPhaseCase = async (
   failing: ReadonlySet<string>
-): Promise<{ failed: string[]; ran: string[] }> => {
+): Promise<{
+  failed: string[];
+  outcome: "lint" | "ok" | "other";
+  ran: string[];
+}> => {
   const failed: string[] = [];
   const ran: string[] = [];
-  await runApplePhases(
+  const outcome = await runApplePhases(
     hostedSteps("apple", "darwin"),
     failed,
     (step: HostedStep): Promise<number> => {
@@ -236,12 +240,13 @@ const runPhaseCase = async (
       return Promise.resolve(failing.has(step.name) ? 1 : 0);
     }
   );
-  return { failed, ran };
+  return { failed, outcome, ran };
 };
 
 describe("apple phases", () => {
   it("fails fast on blocking linters, continues on listed-only linters, and skips periphery after a failed build", async () => {
     const redLint = await runPhaseCase(new Set(["swiftlint", "swift ast"]));
+    expect(redLint.outcome).toBe("lint");
     expect(redLint.failed.sort(compare)).toStrictEqual([
       "swift ast",
       "swiftlint",
@@ -253,14 +258,45 @@ describe("apple phases", () => {
     expect(redLint.ran).not.toContain("periphery");
 
     const listedOnly = await runPhaseCase(new Set(["swift format"]));
+    expect(listedOnly.outcome).toBe("ok");
     expect(listedOnly.failed).toStrictEqual([]);
     expect(listedOnly.ran).toContain("swift test");
     expect(listedOnly.ran).toContain("xcodebuild");
     expect(listedOnly.ran).toContain("periphery");
 
     const redBuild = await runPhaseCase(new Set(["xcodebuild"]));
+    expect(redBuild.outcome).toBe("other");
     expect(redBuild.failed).toStrictEqual(["xcodebuild"]);
     expect(redBuild.ran).not.toContain("periphery");
+  });
+
+  it("portable.yml skips the Kit build fallback when hosted-check exits with lint-fail code 2", async () => {
+    const source = await Bun.file(".github/workflows/portable.yml").text();
+    const { check } = workflowSchema.parse(YAML.parse(source)).jobs;
+    const runChecks = check.steps.find((s) => s.id === "run-checks")?.run ?? "";
+    expect(runChecks).toContain(
+      'if [[ "$GROUP" = apple && "$rc" -ne 2 ]]; then'
+    );
+    expect(runChecks).toContain('exit "$rc"');
+  });
+
+  it("scoped Linux static skips Swift linters on non-Swift iOS project files while keeping contract tests", async () => {
+    for (const file of [
+      "apps/ios/project.yml",
+      "apps/ios/Catalyst.entitlements",
+    ]) {
+      const steps = await scopedHostedSteps(
+        "static",
+        "origin/main",
+        [file],
+        "linux"
+      );
+      const names = steps.map((s) => s.name);
+      expect(names).toContain("swift contract tests");
+      expect(names).not.toContain("swiftlint");
+      expect(names).not.toContain("swift ast");
+      expect(names).not.toContain("swift ast fixtures");
+    }
   });
 });
 describe("branch dispatch reporting", () => {

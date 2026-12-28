@@ -20,6 +20,7 @@ import { LISTED_STEPS } from "./finding-classes";
 import { prepareTestTimings } from "./slow-tests";
 import { swiftGateStepsOf } from "./swift-check-steps";
 
+const APPLE_LINT_FAIL_EXIT_CODE = 2;
 const STATIC_CONCURRENCY = 4;
 const MS_PER_SECOND = 1000;
 const APPLE_LINT_STEPS = new Set([
@@ -159,7 +160,7 @@ const scopedHostedSteps = async (
       SWIFT_DIR.test(file)
     );
     const neededSwift = new Set(
-      Object.keys(swiftGateStepsOf(changed, hasSwift, platform))
+      Object.keys(swiftGateStepsOf(changed, false, platform))
     );
     const filtered = baseSteps.filter(
       (step: HostedStep): boolean =>
@@ -301,7 +302,7 @@ const runApplePhases = async (
   steps: readonly HostedStep[],
   failed: string[],
   runStep = runHostedStep
-): Promise<void> => {
+): Promise<"lint" | "ok" | "other"> => {
   const { linters, builds, indexScans } = partitionAppleSteps(steps);
   // Short-lived read-only linters run safely in parallel with buffered output.
   await Promise.all(
@@ -313,7 +314,7 @@ const runApplePhases = async (
     })
   );
   if (failed.length > 0) {
-    return;
+    return "lint";
   }
   // SwiftPM/Xcode spawn long-lived daemons (SWBBuildService) that can inherit piped stdout/stderr FDs
   // and block EOF forever. Keep builds and index scans on inherited stdio for streaming and reliability.
@@ -333,6 +334,7 @@ const runApplePhases = async (
       }
     });
   }
+  return failed.length > 0 ? "other" : "ok";
 };
 
 interface SelectedHostedSteps {
@@ -445,8 +447,9 @@ if (import.meta.main) {
   await mkdir(".build", { recursive: true });
   await prepareTestTimings();
   const failed: string[] = [];
+  let appleOutcome: "lint" | "ok" | "other" = "ok";
   if (group === "apple" && !filter) {
-    await runApplePhases(selected.steps, failed);
+    appleOutcome = await runApplePhases(selected.steps, failed);
   } else {
     const concurrency = group === "static" && !filter ? STATIC_CONCURRENCY : 1;
     const isParallel = concurrency > 1;
@@ -458,12 +461,22 @@ if (import.meta.main) {
     });
   }
   if (failed.length > 0) {
-    throw new Error(`Failed hosted checks: ${failed.join(", ")}`);
+    if (appleOutcome === "lint") {
+      // Preserve the exact `error: Failed hosted checks:` marker parsed by hosted-failures.ts, while exiting with
+      // APPLE_LINT_FAIL_EXIT_CODE so portable.yml skips the post-failure Kit build fallback.
+      process.stderr.write(
+        `error: Failed hosted checks: ${failed.join(", ")}\n`
+      );
+      process.exitCode = APPLE_LINT_FAIL_EXIT_CODE;
+    } else {
+      throw new Error(`Failed hosted checks: ${failed.join(", ")}`);
+    }
   }
 }
 
 export type { HostedStep, SelectedHostedSteps };
 export {
+  APPLE_LINT_FAIL_EXIT_CODE,
   hostedGroups,
   hostedSteps,
   partitionAppleSteps,
