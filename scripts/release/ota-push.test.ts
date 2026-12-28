@@ -319,4 +319,96 @@ describe("ota-push: subscriptions and the one announcement per build", () => {
       await Bun.file(join(dir, "push-subscriptions.json")).json()
     ).toStrictEqual([]);
   });
+
+  it("holds pushes while the host is too old or unknown, then announces once when it catches up (including across restarts)", async () => {
+    const { dir, push, req, sent } = await setup();
+    const phone = await makePhone();
+    await req("/push/subscribe", phone.subscription);
+
+    // Seed initial build while host is compatible: remembered, not announced.
+    expect(await push.announce(build(FIRST_BUILD), "compatible")).toBe(0);
+
+    // New build arrives while host is too old: held, nothing sent.
+    expect(await push.announce(build(NEXT_BUILD), "too_old")).toBe(0);
+    expect(await push.announce(build(NEXT_BUILD), "unknown")).toBe(0);
+    expect(sent).toHaveLength(0);
+
+    // Simulate a server restart: new otaPushOf reading the same dir still holds while too_old.
+    const sendAfterRestart: PushSend = (
+      endpoint: string,
+      init: { body: Uint8Array }
+    ): Promise<{ status: number }> => {
+      sent.push({ body: init.body, endpoint });
+      return Promise.resolve({ status: HTTP_CREATED });
+    };
+    const restarted = otaPushOf(
+      {
+        eventsPath: join(dir, "events.jsonl"),
+        ipaPrefix: "Life",
+        port: 0,
+        publicDir: dir,
+        pushDir: dir,
+        title: "Life",
+      },
+      sendAfterRestart
+    );
+    expect(await restarted.announce(build(NEXT_BUILD), "too_old")).toBe(0);
+    expect(sent).toHaveLength(0);
+
+    // Host catches up: held announcement goes out exactly once.
+    expect(await restarted.announce(build(NEXT_BUILD), "compatible")).toBe(1);
+    expect(await restarted.announce(build(NEXT_BUILD), "compatible")).toBe(0);
+    expect(sent).toHaveLength(1);
+    expect(
+      JSON.parse(await phone.decrypt(sent[0]?.body ?? new Uint8Array()))
+    ).toStrictEqual({
+      body: `Build ${NEXT_BUILD} is ready to install, with 1 change.`,
+      tag: "build",
+      title: "New Life build",
+    });
+
+    // Another server restart after the announcement never re-sends it.
+    const restartedAgain = otaPushOf(
+      {
+        eventsPath: join(dir, "events.jsonl"),
+        ipaPrefix: "Life",
+        port: 0,
+        publicDir: dir,
+        pushDir: dir,
+        title: "Life",
+      },
+      sendAfterRestart
+    );
+    expect(await restartedAgain.announce(build(NEXT_BUILD), "compatible")).toBe(
+      0
+    );
+    expect(sent).toHaveLength(1);
+  });
+
+  it("announces a build held on a brand-new server once the host catches up across a restart", async () => {
+    const { dir, push, req, sent } = await setup();
+    const phone = await makePhone();
+    await req("/push/subscribe", phone.subscription);
+
+    expect(await push.announce(build(NEXT_BUILD), "too_old")).toBe(0);
+    expect(sent).toHaveLength(0);
+
+    const restarted = otaPushOf(
+      {
+        eventsPath: join(dir, "events.jsonl"),
+        ipaPrefix: "Life",
+        port: 0,
+        publicDir: dir,
+        pushDir: dir,
+        title: "Life",
+      },
+      (endpoint, init) => {
+        sent.push({ body: init.body, endpoint });
+        return Promise.resolve({ status: HTTP_CREATED });
+      }
+    );
+    expect(await restarted.announce(build(NEXT_BUILD), "compatible")).toBe(1);
+    expect(await restarted.announce(build(NEXT_BUILD), "compatible")).toBe(0);
+    expect(sent).toHaveLength(1);
+  });
 });

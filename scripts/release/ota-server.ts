@@ -3,6 +3,8 @@ import { chmod, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 
+import type { HostReader } from "./ota-host";
+import { hostReaderOf } from "./ota-host";
 import {
   otaLandingHtml,
   SERVICE_WORKER,
@@ -12,6 +14,9 @@ import {
 import type { PushSubscriptionJson, VapidKeys } from "./ota-push";
 import { isPushSubscription, newVapidKeys, pushRequestOf } from "./ota-push";
 import type {
+  HostCompatibility,
+  HostCompatibilityState,
+  OtaHostConfig,
   PageBuild,
   PageMaking,
   PageStatus,
@@ -43,6 +48,8 @@ interface OtaConfig {
   /** The icon and font the page shows (`ASSETS`). */
   assetsDir?: string;
   eventsPath: string;
+  /** Where to read the main Mac's running Life version and check ancestry (read-only). */
+  host?: OtaHostConfig;
   ipaPrefix: string;
   /** The page's own https origin on the tailnet: the sender its pushes name. */
   origin?: string;
@@ -80,8 +87,12 @@ interface PushMessage {
 
 /** The push side: its keys, his subscriptions, and one announcement per new build. */
 interface OtaPush {
-  /** Announces `latest` once: the first build seen is remembered, never announced. */
-  announce: (latest: PageBuild | null) => Promise<number>;
+  /** Announces `latest` once when the host is compatible: the first compatible build seen is remembered, never
+   * announced; a build seen while the host is too old or unknown is held and announced once the host catches up. */
+  announce: (
+    latest: PageBuild | null,
+    hostState?: HostCompatibilityState
+  ) => Promise<number>;
   publicKey: () => Promise<string>;
   subscribe: (sub: PushSubscriptionJson) => Promise<void>;
   test: (endpoint: string) => Promise<number>;
@@ -97,6 +108,12 @@ interface PushFiles {
 /** One running server: its config, its parts and what it remembers between requests. */
 interface OtaServer {
   config: OtaConfig;
+  /** One reading of the running host's compatibility and when it was taken. */
+  host: {
+    at: number;
+    requiredCommit?: string;
+    value: HostCompatibility | undefined;
+  };
   ipa: RegExp;
   manifest: string;
   page: string;
@@ -108,6 +125,7 @@ interface OtaServer {
   /** One reading of the phone's build and when it was taken. */
   phone: { at: number; value: PhoneState };
   push: OtaPush;
+  readHost: HostReader;
   readPhone: PhoneReader;
   /** The .ipa being sent now; a newer send takes its place. */
   sending: Transfer | undefined;
@@ -117,6 +135,8 @@ const TIMINGS_MS = {
   /** How often the server looks for a new build to announce. */
   announceEvery: 20_000,
   asked: 45_000,
+  /** How long one reading of the running host's compatibility serves the page. */
+  hostCache: 15_000,
   /** No build outlives its job's two and a half hours (`tools/release-main.sh`): past it, its process id is some other program's. */
   making: 9_300_000,
   /** How long one reading of the phone's build serves the page. */
@@ -343,12 +363,20 @@ const announcementOf = (latest: PageBuild, previous: string): string => {
 const announceTo = async (
   files: PushFiles,
   pushAll: (message: PushMessage) => Promise<number>,
-  latest: PageBuild | null
+  latest: PageBuild | null,
+  hostState: HostCompatibilityState = "compatible"
 ): Promise<number> => {
   if (!latest) {
     return 0;
   }
   const last = readJson<{ build?: string }>(files.announced, {}).build;
+  if (hostState !== "compatible") {
+    // Remember that a build was held even on a fresh server so it announces once the host catches up (including across restarts).
+    if (last === undefined) {
+      await writeOwnerOnly(files.announced, { build: "" });
+    }
+    return 0;
+  }
   if (last === latest.build) {
     return 0;
   }
@@ -392,12 +420,16 @@ const otaPushOf = (config: OtaConfig, send: PushSend): OtaPush => {
       (s: PushSubscriptionJson): boolean => s.endpoint !== endpoint
     );
   return {
-    announce: (latest: PageBuild | null): Promise<number> =>
+    announce: (
+      latest: PageBuild | null,
+      hostState: HostCompatibilityState = "compatible"
+    ): Promise<number> =>
       announceTo(
         files,
         (message: PushMessage): Promise<number> =>
           pushMessage(readSubscriptions(files.subscriptions), message),
-        latest
+        latest,
+        hostState
       ),
     publicKey: async (): Promise<string> =>
       (await readVapidKeys(files.keys)).publicKey,
@@ -518,6 +550,25 @@ const phoneNowOf = (server: OtaServer): Promise<PhoneState> => {
       return reading.value;
     }
   );
+};
+
+const hostNowOf = async (
+  server: OtaServer,
+  requiredCommit: string | undefined
+): Promise<HostCompatibility | undefined> => {
+  if (requiredCommit === undefined || requiredCommit === "") {
+    return undefined;
+  }
+  if (
+    server.host.requiredCommit === requiredCommit &&
+    Date.now() - server.host.at <= TIMINGS_MS.hostCache
+  ) {
+    return server.host.value;
+  }
+  const at = Date.now();
+  const value = await server.readHost(requiredCommit);
+  server.host = { at, requiredCommit, value };
+  return value;
 };
 
 /** The .ipa as a stream that counts what went, noting when all of it did or the iPhone hung up. Only the newest
@@ -660,10 +711,14 @@ const statusResponseOf = async (server: OtaServer): Promise<Response> => {
     Date.now(),
     server.sending
   );
-  const reported = await phoneNowOf(server);
+  const [reported, host] = await Promise.all([
+    phoneNowOf(server),
+    hostNowOf(server, status.latest?.requiredHostCommit),
+  ]);
   return Response.json(
     {
       ...status,
+      ...(host === undefined ? {} : { host }),
       making: readMaking(server.config),
       page: versionInPage(server.page),
       phones: reported,
@@ -768,16 +823,19 @@ const routeOf = (server: OtaServer, req: Request): Promise<Response> => {
 const otaHandlerOf = (
   config: OtaConfig,
   push: OtaPush = otaPushOf(config, sendPush),
-  readPhone: PhoneReader = phoneReaderOf(config.voice)
+  readPhone: PhoneReader = phoneReaderOf(config.voice),
+  readHost: HostReader = hostReaderOf(config.host)
 ): ((req: Request) => Promise<Response>) => {
   const server: OtaServer = {
     config,
+    host: { at: 0, value: undefined },
     ipa: new RegExp(`^/${config.ipaPrefix}-[0-9.]+\\.ipa$`),
     manifest: webManifestOf(config.title),
     page: otaLandingHtml(config),
     pendingInstall: undefined,
     phone: { at: 0, value: undefined },
     push,
+    readHost,
     readPhone,
     sending: undefined,
   };
@@ -789,13 +847,19 @@ if (import.meta.main) {
     join(import.meta.dir, "config.json")
   ).json();
   const push = otaPushOf(config, sendPush);
+  const readHost = hostReaderOf(config.host);
   Bun.serve({
-    fetch: otaHandlerOf(config, push),
+    fetch: otaHandlerOf(config, push, phoneReaderOf(config.voice), readHost),
     hostname: "127.0.0.1",
     port: config.port,
   });
-  const announce = (): Promise<number> =>
-    push.announce(readLatest(config)).catch((): number => 0);
+  const announce = async (): Promise<number> => {
+    const latest = readLatest(config);
+    const host = await readHost(latest?.requiredHostCommit);
+    return push
+      .announce(latest, host?.state ?? "compatible")
+      .catch((): number => 0);
+  };
   await announce();
   setInterval(announce, TIMINGS_MS.announceEvery);
 }

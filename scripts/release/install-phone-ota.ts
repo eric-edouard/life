@@ -21,6 +21,7 @@ import project from "../../apps/ios/project.yml";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs, timedStep } from "../shared/script-cli";
 import { archive as archiveDsyms } from "./dsyms";
+import { REQUIRED_HOST_COMMIT } from "./ota-host";
 import type { OtaBuild } from "./ota-server";
 import {
   checkOtaServerFolder,
@@ -353,14 +354,23 @@ async function ensureLocalOtaServer(opts: {
   localPort: number;
   otaDir: string;
   publicDir: string;
+  repoDir: string;
   title: string;
 }): Promise<void> {
   const scriptPath = join(opts.otaDir, "serve.ts");
   const configPath = join(opts.otaDir, "config.json");
   const assetsDir = join(opts.otaDir, "assets");
+  const releaseStateDir =
+    process.env.LIFE_RELEASE_STATE ??
+    join(homedir(), ".local/state/life-release");
   const expectedConfig = `${JSON.stringify({
     assetsDir,
     eventsPath: join(opts.otaDir, "events.jsonl"),
+    host: {
+      infoPlistPath: "/Applications/Life.app/Contents/Info.plist",
+      repoDir: opts.repoDir,
+      swappedPath: join(releaseStateDir, "mac.swapped"),
+    },
     ipaPrefix: opts.ipaPrefix,
     origin: opts.origin,
     port: opts.localPort,
@@ -773,6 +783,7 @@ async function main() {
         localPort: APP.localPort,
         otaDir,
         publicDir,
+        repoDir: commonRoot,
         title: APP.title,
       })
     );
@@ -825,6 +836,7 @@ async function main() {
         earlier,
         installUrl,
         notes: opts.notes,
+        requiredHostCommit: REQUIRED_HOST_COMMIT,
         tookMs: clock().getTime() - Date.parse(startedAt),
       };
       await Bun.write(join(staged, "build.json"), JSON.stringify(latest));

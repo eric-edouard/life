@@ -602,3 +602,180 @@ describe("the page's script", () => {
     );
   });
 });
+
+describe("host compatibility and silent phones", () => {
+  const SILENT_HOURS = 8;
+
+  it("blocks primary install when the main Mac host is too old and shows a quiet escape hatch", () => {
+    const viewWithNeeded = installViewOf(
+      statusWith({
+        host: {
+          currentVersion: "1.5.0",
+          neededVersion: "1.6.0",
+          state: "too_old",
+        },
+        phones: [phoneOn("20261215.0900")],
+      }),
+      0,
+      NOW
+    );
+    expect(viewWithNeeded).toMatchObject({
+      action: {
+        href: latest.installUrl,
+        label: "Install anyway",
+        primary: false,
+      },
+      isLive: false,
+      title: "Update your Mac first",
+      tone: "flag",
+    });
+    expect(viewWithNeeded.detail).toContain("Life 1.5.0");
+    expect(viewWithNeeded.detail).toContain("Life 1.6.0 or newer");
+    expect(viewWithNeeded.detail).toContain(
+      "recordings waiting on your iPhone"
+    );
+    expect(viewWithNeeded.detail).toContain("Nothing to do right now");
+
+    const viewUnknownNeeded = installViewOf(
+      statusWith({
+        host: { currentVersion: "1.5.0", state: "too_old" },
+        phones: [phoneOn("20261215.0900")],
+      }),
+      0,
+      NOW
+    );
+    expect(viewUnknownNeeded.title).toBe("Update your Mac first");
+    expect(viewUnknownNeeded.detail).toContain("Life 1.5.0");
+    expect(viewUnknownNeeded.detail).not.toContain("undefined");
+    expect(viewUnknownNeeded.action?.primary).toBe(false);
+  });
+
+  it("says when the host version could not be checked without claiming match or too old", () => {
+    const view = installViewOf(
+      statusWith({
+        host: { state: "unknown" },
+        phones: [phoneOn("20261215.0900")],
+      }),
+      0,
+      NOW
+    );
+    expect(view).toMatchObject({
+      action: { label: "Install anyway", primary: false },
+      title: "Couldn't check your Mac",
+      tone: "flag",
+    });
+    expect(view.detail).toContain("couldn't read");
+    expect(view.detail).not.toContain("too old");
+  });
+
+  it("returns to normal when the host is compatible", () => {
+    const view = installViewOf(
+      statusWith({
+        host: { currentVersion: "1.6.0", state: "compatible" },
+        phones: [phoneOn("20261215.0900")],
+      }),
+      0,
+      NOW
+    );
+    expect(view).toMatchObject({
+      action: { label: "Update", primary: true },
+      title: "Update ready",
+    });
+  });
+
+  it("never claims a silent phone or one older than its own download still runs the old build", () => {
+    const silentPhone = phoneOn(
+      "20261215.0900",
+      SILENT_HOURS * MINUTES_PER_HOUR,
+      SILENT_HOURS * MINUTES_PER_HOUR,
+      "iPhone18,3"
+    );
+    const silentView = installViewOf(
+      statusWith({ phones: [silentPhone] }),
+      0,
+      NOW,
+      "iPhone18,3",
+      "iPhone18,3"
+    );
+    expect(silentView).toMatchObject({
+      action: { label: "Install on iPhone 17", primary: true },
+      title: "Current build unknown",
+      tone: "quiet",
+    });
+    expect(silentView.detail).toContain("8 h ago");
+    expect(silentView.detail).not.toContain("20261215");
+
+    const silentRows = phoneRowsOf(latest, [silentPhone], NOW);
+    expect(silentRows).toEqual([
+      {
+        build: "Build unknown",
+        model: "iPhone18,3",
+        name: "iPhone 17",
+        note: "Last reported 8 h ago",
+        tone: "quiet",
+      },
+    ]);
+
+    // A phone whose last report is older than its own recorded download is also unknown.
+    const olderThanDownload = phoneOn("20261215.0900", 50, 50, "iPhone18,3");
+    const recordedDownload = {
+      at: ago(MINUTES_AGO_FAR),
+      build: latest.build,
+      model: "iPhone18,3",
+    };
+    const staleRows = phoneRowsOf(
+      latest,
+      [olderThanDownload],
+      NOW,
+      undefined,
+      undefined,
+      recordedDownload
+    );
+    expect(staleRows[0]).toMatchObject({
+      build: "Build unknown",
+      note: "Last reported 50 min ago",
+      tone: "quiet",
+    });
+
+    // An unattributed download (no model) is never tied to a phone.
+    const unattributedRows = phoneRowsOf(
+      latest,
+      [olderThanDownload],
+      NOW,
+      undefined,
+      undefined,
+      { at: ago(MINUTES_AGO_FAR), build: latest.build }
+    );
+    expect(unattributedRows[0]).toMatchObject({
+      build: buildLabelOf("20261215.0900"),
+      note: "Behind · seen 50 min ago",
+      tone: "flag",
+    });
+  });
+
+  it("embeds host compatibility and silent-phone logic cleanly in the page script", () => {
+    const html = otaLandingHtml({ title: "Life" });
+    const script = html.split("<script>")[1]?.split("</script>")[0] ?? "";
+    const evalFns = runInNewContext(
+      `${script.split("const $ =")[0]}\n;({ installViewOf, phoneRowsOf })`,
+      {}
+    ) as {
+      installViewOf: typeof installViewOf;
+      phoneRowsOf: typeof phoneRowsOf;
+    };
+    expect(
+      evalFns.installViewOf(
+        statusWith({ host: { currentVersion: "1.5.0", state: "too_old" } }),
+        0,
+        NOW
+      ).title
+    ).toBe("Update your Mac first");
+    expect(
+      evalFns.phoneRowsOf(
+        latest,
+        [phoneOn("20261215.0900", SILENT_HOURS * MINUTES_PER_HOUR)],
+        NOW
+      )[0]?.build
+    ).toBe("Build unknown");
+  });
+});
