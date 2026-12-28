@@ -195,6 +195,15 @@ describe("messageNotifyDecisionOf", () => {
         reaction: rx,
       })
     ).toEqual({ level: "active", notify: true });
+    // Already-read chat never fires on a reaction either.
+    expect(
+      messageNotifyDecisionOf({
+        ...baseInput(),
+        isAlreadyRead: true,
+        message: null,
+        reaction: rx,
+      })
+    ).toEqual({ notify: false, why: "already-read" });
 
     const mkInstruction = (
       kind: "interrupt" | "quiet"
@@ -378,5 +387,123 @@ describe("messageNotifyControllerOf", () => {
     const dismissedMute = await c2.checkDismissals();
     expect(dismissedMute).toEqual([chatPushIdOf(BEN_REF)]);
     c2.stop();
+  });
+
+  test("serializes concurrent onChatsMoved, cancels coalesce timer on read, suppresses merged hidden person, and ignores trailing system message", async () => {
+    const wa = fakeMessaging([
+      { chat: BEN, isGroup: false, members: ["+33600000001"], name: "Ben" },
+    ]);
+    const pushed: Push[] = [];
+    let nowMs = Date.parse("2026-12-28T22:55:00.000Z");
+    let lifeReadThrough: Record<string, ChatCursor> = {};
+    let marks: ChatMarksFile = {
+      changed: [],
+      chats: {},
+      filters: [],
+      people: {},
+      seq: 0,
+      sources: {},
+    };
+    const peopleBase = fakePeople(
+      { "+33600000001": "person:ben" },
+      { "person:ben": { name: "Ben" } }
+    );
+    const peopleWithCanon = {
+      ...peopleBase,
+      canon: (ref: string) => (ref === "person:ben-old" ? "person:ben" : ref),
+    };
+
+    const ctrl = messageNotifyControllerOf({
+      coalesceMs: 40,
+      deletions: () => NO_DELETIONS,
+      groupDefault: () => "all",
+      instructions: () => [],
+      isNetworkEnabled: (s) => s === "whatsapp",
+      marks: () => marks,
+      now: () => new Date(nowMs),
+      people: () => Promise.resolve(peopleWithCanon),
+      push: async (p) => {
+        await Bun.sleep(10);
+        pushed.push(p);
+        return true;
+      },
+      readFilterReadings: () => ({ calls: [], chats: {} }),
+      readThrough: () => lifeReadThrough,
+      seenPath,
+      sources: () => [{ messaging: wa.reads, name: "whatsapp" }],
+    });
+
+    await ctrl.startupCatchUp();
+
+    // 1. Real message followed immediately by a system message still notifies (not shadowed).
+    nowMs = Date.parse("2026-12-28T22:56:00.000Z");
+    wa.add(BEN, {
+      at: "2026-12-28T22:56:00.000Z",
+      fromMe: false,
+      id: "m1",
+      sender: "+33600000001",
+      senderName: "Ben",
+      text: "Real message",
+    });
+    wa.add(BEN, {
+      at: "2026-12-28T22:56:01.000Z",
+      fromMe: false,
+      id: "m1-sys",
+      kind: "system",
+      sender: "+33600000001",
+      senderName: "Ben",
+      text: "Security code changed",
+    });
+
+    // 2. Concurrent onChatsMoved calls serialize -> exactly ONE push, zero duplicates.
+    await Promise.all([
+      ctrl.onChatsMoved([BEN_REF]),
+      ctrl.onChatsMoved([BEN_REF]),
+    ]);
+    expect(pushed).toHaveLength(1);
+
+    // 3. Coalesced burst cancelled cleanly when read mid-window -> zero phantom push after timer elapses.
+    nowMs += 5;
+    wa.add(BEN, {
+      at: "2026-12-28T22:56:02.000Z",
+      fromMe: false,
+      id: "m2",
+      sender: "+33600000001",
+      senderName: "Ben",
+      text: "Second burst msg",
+    });
+    await ctrl.onChatsMoved([BEN_REF]);
+    expect(pushed).toHaveLength(1);
+    lifeReadThrough = {
+      [BEN_REF]: { at: "2026-12-28T22:56:02.000Z", id: "m2" },
+    };
+    await ctrl.checkDismissals();
+    expect(pushed).toHaveLength(2);
+    expect(pushed[1]).toEqual({
+      kind: "chat.messages.removed",
+      removed: [chatPushIdOf(BEN_REF)],
+    });
+    await Bun.sleep(70);
+    // Still 2 pushes — cancelled coalesce timer never re-notified!
+    expect(pushed).toHaveLength(2);
+
+    // 4. Merged hidden person (mark stored on old ref `person:ben-old`) suppresses future messages!
+    marks = {
+      ...marks,
+      people: { "person:ben-old": { hiddenInLife: true } },
+    };
+    nowMs += 200;
+    wa.add(BEN, {
+      at: "2026-12-28T22:57:00.000Z",
+      fromMe: false,
+      id: "m3",
+      sender: "+33600000001",
+      senderName: "Ben",
+      text: "Should be suppressed via merged hidden person",
+    });
+    const res = await ctrl.onChatsMoved([BEN_REF]);
+    expect(res.size).toBe(0);
+    expect(pushed).toHaveLength(2);
+    ctrl.stop();
   });
 });

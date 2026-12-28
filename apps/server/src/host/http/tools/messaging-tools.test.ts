@@ -1017,4 +1017,48 @@ test("read_chat_notification: phone/Mac reads compact rich context by pushId or 
   );
   expect(byChat.pushId).toBe(benPushId);
   expect(byChat.messages).toEqual(byPushId.messages);
+
+  // Individually hidden message is omitted and never leaks into replyToSnippet.
+  const secretId = id("secret-parent");
+  wa.add(BEN, {
+    at: "2026-12-09T10:30:00.000Z",
+    fromMe: false,
+    id: secretId,
+    sender: "+33600000001",
+    senderName: "Ben",
+    text: "Hidden secret text",
+  });
+  wa.add(BEN, {
+    at: "2026-12-09T10:31:00.000Z",
+    fromMe: false,
+    id: id("reply-to-secret"),
+    replyTo: secretId,
+    sender: "+33600000001",
+    senderName: "Ben",
+    text: "Replying to hidden",
+  });
+  await callTool(
+    "change_local_chat_state",
+    { chats: [{ chat: benRef }], hide: [`msg:whatsapp|${secretId}`] },
+    phone
+  );
+  const afterHideRes = await callNotif({ chat: benRef }, phone);
+  const afterHide = z
+    .object({
+      messages: z.array(
+        z.object({
+          replyToSnippet: z.string().nullable(),
+          text: z.string(),
+        })
+      ),
+    })
+    .parse(JSON.parse(afterHideRes.content[0]?.text ?? "{}"));
+  const replyMsg = afterHide.messages.find(
+    (m) => m.text === "Replying to hidden"
+  );
+  expect(replyMsg).toBeDefined();
+  expect(replyMsg?.replyToSnippet).toBeNull();
+  expect(
+    afterHide.messages.some((m) => m.text.includes("Hidden secret text"))
+  ).toBe(false);
 });

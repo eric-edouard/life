@@ -4716,6 +4716,25 @@
                     "properties": {
                       "kind": {
                         "type": "string",
+                        "enum": ["chat.message"]
+                      },
+                      "level": {
+                        "type": "string",
+                        "enum": ["passive", "active", "time-sensitive"]
+                      },
+                      "pushId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{16}$"
+                      }
+                    },
+                    "required": ["kind", "pushId"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
                         "enum": ["exactAlert.matched"]
                       },
                       "level": {
@@ -4829,6 +4848,26 @@
                       }
                     },
                     "required": ["kind"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["chat.messages.removed"]
+                      },
+                      "removed": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{16}$"
+                        },
+                        "minItems": 1,
+                        "maxItems": 100
+                      }
+                    },
+                    "required": ["kind", "removed"],
                     "additionalProperties": false
                   },
                   {

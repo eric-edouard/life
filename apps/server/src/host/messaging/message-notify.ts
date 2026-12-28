@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { byInstant, clock, DAY, MIN } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
+import { oneAtATime } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
@@ -178,6 +179,7 @@ export interface EvaluatedChatNotification {
  */
 export function messageNotifyControllerOf(deps: MessageNotifyDeps) {
   const coalesceMs = deps.coalesceMs ?? COALESCE_MS;
+  const inTurn = oneAtATime();
   const lastSentAt = new Map<string, number>();
   const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const pendingPush = new Map<
@@ -186,6 +188,15 @@ export function messageNotifyControllerOf(deps: MessageNotifyDeps) {
   >();
   let state = readSeenState(deps.seenPath);
   let stopped = false;
+
+  const clearPending = (chatRef: string): void => {
+    const timer = pendingTimers.get(chatRef);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      pendingTimers.delete(chatRef);
+    }
+    pendingPush.delete(chatRef);
+  };
 
   const persist = (): void => {
     try {
@@ -209,18 +220,32 @@ export function messageNotifyControllerOf(deps: MessageNotifyDeps) {
     const chatRef = chatRefOf(source.name, summary.chat);
     const pushId = chatPushIdOf(chatRef);
     const seen = state.notified[chatRef];
-    const hidden = hiddenSubjectsOf(marks);
     const canon = people.canon ?? ((ref: string) => ref);
+    const hidden = hiddenSubjectsOf(marks, canon);
     const person = personOfChat({ source: source.name, summary }, people);
 
-    // Inspect newest incoming non-deleted message.
+    // Skip non-notifying events (system, non-missed calls, hidden messages/senders) so they never shadow a real message.
     const recent = chatMessagesShownOf(
       source.name,
       source.messaging.page(summary.chat, {}, 10),
       deletions
     );
+    const hiddenIds = new Set(marks.chats[chatRef]?.hidden);
     const newestIncoming =
-      recent.find((m) => !m.fromMe && m.deleted === null) ?? null;
+      recent.find(
+        (m) =>
+          !m.fromMe &&
+          m.deleted === null &&
+          !hiddenIds.has(m.id) &&
+          m.kind !== "system" &&
+          (m.kind !== "call" || m.call?.missed === true) &&
+          (!summary.isGroup ||
+            !isGroupSenderHidden(
+              hidden,
+              canon,
+              people.resolve(m.sender, source.name)
+            ))
+      ) ?? null;
     const messageCandidate =
       newestIncoming &&
       isNewerThan({ at: newestIncoming.at, id: newestIncoming.id }, seen)
@@ -360,11 +385,31 @@ export function messageNotifyControllerOf(deps: MessageNotifyDeps) {
       const delay = Math.max(0, coalesceMs - elapsed);
       const timer = setTimeout(() => {
         pendingTimers.delete(chatRef);
-        const queued = pendingPush.get(chatRef);
-        pendingPush.delete(chatRef);
-        if (queued && !stopped) {
-          void sendNow(chatRef, queued);
-        }
+        void inTurn(async () => {
+          const queued = pendingPush.get(chatRef);
+          pendingPush.delete(chatRef);
+          if (
+            !queued ||
+            stopped ||
+            !isNewerThan(queued.cursor, state.notified[chatRef])
+          ) {
+            return;
+          }
+          // Re-evaluate live state before flushing so a chat read/muted/hidden during the coalesce window never fires.
+          const fresh = (await evaluateRefs([chatRef]))[0];
+          if (fresh?.decision.notify === true) {
+            const finalLevel: PushLevel =
+              queued.level === "time-sensitive" ||
+              fresh.decision.level === "time-sensitive"
+                ? "time-sensitive"
+                : fresh.decision.level;
+            await sendNow(chatRef, {
+              cursor: fresh.cursor,
+              level: finalLevel,
+              pushId: fresh.pushId,
+            });
+          }
+        });
       }, delay);
       pendingTimers.set(chatRef, timer);
     }
@@ -437,22 +482,9 @@ export function messageNotifyControllerOf(deps: MessageNotifyDeps) {
     return true;
   };
 
-  /**
-   * Process a set of moved chat refs (from `changedPass` or `inPlacePass`).
-   * Returns a map of `chatRef -> PushLevel` for every chat approved to notify (so `chat.changed` can
-   * stamp `notify?: PushLevel` for Mac Catalyst without duplicating filter logic in Swift).
-   */
-  const onChatsMoved = async (
+  const evaluateRefs = async (
     chatRefs: readonly string[]
-  ): Promise<Map<string, PushLevel>> => {
-    const approved = new Map<string, PushLevel>();
-    if (stopped || chatRefs.length === 0) {
-      return approved;
-    }
-    if (seedIfNeeded()) {
-      return approved;
-    }
-
+  ): Promise<EvaluatedChatNotification[]> => {
     const sources = deps.sources();
     const bySource = new Map<SourceName, Set<string>>();
     for (const ref of chatRefs) {
@@ -466,15 +498,13 @@ export function messageNotifyControllerOf(deps: MessageNotifyDeps) {
       }
     }
     if (bySource.size === 0) {
-      return approved;
+      return [];
     }
-
     const now = deps.now();
     const marks = deps.marks(now);
     const lifeReadThrough = deps.readThrough();
     const deletions = deps.deletions();
     const people = await deps.people();
-
     const summariesBySource = new Map<SourceName, ChatSummary[]>();
     const lookupSince = new Date(now.getTime() - CATCH_UP_WINDOW_MS);
     for (const s of sources) {
@@ -491,9 +521,8 @@ export function messageNotifyControllerOf(deps: MessageNotifyDeps) {
       }
     }
     if (summariesBySource.size === 0) {
-      return approved;
+      return [];
     }
-
     const caught = buildFilterCaught(
       sources,
       summariesBySource,
@@ -501,7 +530,7 @@ export function messageNotifyControllerOf(deps: MessageNotifyDeps) {
       deletions,
       now
     );
-
+    const results: EvaluatedChatNotification[] = [];
     for (const s of sources) {
       const list = summariesBySource.get(s.name);
       if (!list || list.length === 0) {
@@ -520,202 +549,254 @@ export function messageNotifyControllerOf(deps: MessageNotifyDeps) {
           people,
           caught
         );
-        if (evaluated?.decision.notify === true) {
-          approved.set(evaluated.chatRef, evaluated.decision.level);
-          await scheduleOrSend(evaluated);
+        if (evaluated) {
+          results.push(evaluated);
         }
+      }
+    }
+    return results;
+  };
+
+  /**
+   * Process a set of moved chat refs (from `changedPass` or `inPlacePass`).
+   * Returns a map of `chatRef -> PushLevel` for every chat approved to notify (so `chat.changed` can
+   * stamp `notify?: PushLevel` for Mac Catalyst without duplicating filter logic in Swift).
+   */
+  const onChatsMovedUnlocked = async (
+    chatRefs: readonly string[]
+  ): Promise<Map<string, PushLevel>> => {
+    const approved = new Map<string, PushLevel>();
+    if (stopped || chatRefs.length === 0 || seedIfNeeded()) {
+      return approved;
+    }
+    for (const evaluated of await evaluateRefs(chatRefs)) {
+      if (evaluated.decision.notify) {
+        approved.set(evaluated.chatRef, evaluated.decision.level);
+        await scheduleOrSend(evaluated);
       }
     }
     return approved;
   };
 
+  const onChatsMoved = (
+    chatRefs: readonly string[]
+  ): Promise<Map<string, PushLevel>> =>
+    inTurn(() => onChatsMovedUnlocked(chatRefs));
+
   /**
    * Bounded startup catch-up: on first run seeds without flooding; on restarts scans only chats
    * active in the last 5 minutes so messages interrupted during a 3s coalesce window are never lost.
    */
-  const startupCatchUp = async (): Promise<void> => {
-    if (stopped) {
-      return;
-    }
-    if (seedIfNeeded()) {
-      return;
-    }
-    const now = deps.now();
-    const since = new Date(now.getTime() - CATCH_UP_WINDOW_MS);
-    const recentRefs: string[] = [];
-    for (const s of deps.sources()) {
-      const summaries = s.messaging.chatList(since);
-      for (const summary of summaries) {
-        recentRefs.push(chatRefOf(s.name, summary.chat));
+  const startupCatchUp = (): Promise<void> =>
+    inTurn(async () => {
+      if (stopped || seedIfNeeded()) {
+        return;
       }
-    }
-    if (recentRefs.length > 0) {
-      await onChatsMoved(recentRefs);
-    }
-  };
+      const since = new Date(deps.now().getTime() - CATCH_UP_WINDOW_MS);
+      const recentRefs = deps
+        .sources()
+        .flatMap((s) =>
+          s.messaging.chatList(since).map((c) => chatRefOf(s.name, c.chat))
+        );
+      if (recentRefs.length > 0) {
+        await onChatsMovedUnlocked(recentRefs);
+      }
+    });
 
   /**
-   * Check active notified chats and send `chat.messages.removed` for any chat that was read
-   * (in Life or on the network), muted, archived, hidden, filtered, or had its network switch turned off.
+   * Check active and coalescing chats: cancels pending timers and sends `chat.messages.removed` for any chat
+   * that was read (in Life or on the network), muted, archived, hidden, filtered, or disabled.
    */
-  const checkDismissals = async (): Promise<string[]> => {
-    if (stopped) {
-      return [];
-    }
-    const activeEntries = Object.entries(state.active);
-    if (activeEntries.length === 0) {
-      return [];
-    }
-
-    const now = deps.now();
-    const marks = deps.marks(now);
-    const hidden = hiddenSubjectsOf(marks);
-    const lifeReadThrough = deps.readThrough();
-    const deletions = deps.deletions();
-    const people = await deps.people();
-    const canon = people.canon ?? ((ref: string) => ref);
-    const sources = deps.sources();
-
-    const toDismiss: { chatRef: string; pushId: string }[] = [];
-    const staleRefs: string[] = [];
-
-    // Group active chats by source to batch readThrough/chats reads.
-    const bySource = new Map<
-      SourceName,
-      { chat: string; chatRef: string; pushId: string }[]
-    >();
-    for (const [chatRef, entry] of activeEntries) {
-      if (now.getTime() - Date.parse(entry.at) > ACTIVE_FORGET_MS) {
-        staleRefs.push(chatRef);
-        continue;
+  const checkDismissals = (): Promise<string[]> =>
+    inTurn(async () => {
+      if (stopped) {
+        return [];
       }
-      try {
-        const parsed = chatOf(chatRef);
-        const src = parsed.source;
-        if (!deps.isNetworkEnabled(src) || hidden.chats.has(chatRef)) {
-          toDismiss.push({ chatRef, pushId: entry.pushId });
-          continue;
-        }
-        const chatMark = marks.chats[chatRef];
-        if (chatMark?.archived === true) {
-          toDismiss.push({ chatRef, pushId: entry.pushId });
-          continue;
-        }
-        const list = bySource.get(src) ?? [];
-        list.push({ chat: parsed.chat, chatRef, pushId: entry.pushId });
-        bySource.set(src, list);
-      } catch {
-        staleRefs.push(chatRef);
+      const activeEntries = Object.entries(state.active);
+      const pendingRefs = [...pendingPush.keys()];
+      if (activeEntries.length === 0 && pendingRefs.length === 0) {
+        return [];
       }
-    }
-
-    for (const [src, items] of bySource) {
-      const source = sources.find((s) => s.name === src);
-      if (!source) {
-        for (const item of items) {
-          toDismiss.push({ chatRef: item.chatRef, pushId: item.pushId });
-        }
-        continue;
-      }
-      const wanted = new Set(items.map((i) => i.chat));
-      const summaries = source.messaging.chatList(
-        new Date(now.getTime() - CATCH_UP_WINDOW_MS),
-        undefined,
-        {
-          chats: [...wanted],
-          only: true,
-        }
+      const now = deps.now();
+      const marks = deps.marks(now);
+      const lifeReadThrough = deps.readThrough();
+      const deletions = deps.deletions();
+      const people = await deps.people();
+      const canon = people.canon ?? ((ref: string) => ref);
+      const hidden = hiddenSubjectsOf(marks, canon);
+      const sources = deps.sources();
+      const toDismiss: { chatRef: string; pushId: string }[] = [];
+      const staleRefs: string[] = [];
+      const tracked = new Map<
+        string,
+        { at: string; isActive: boolean; pushId: string }
+      >(
+        activeEntries.map(([ref, e]) => [
+          ref,
+          { at: e.at, isActive: true, pushId: e.pushId },
+        ])
       );
-      const summaryByChat = new Map(summaries.map((s) => [s.chat, s]));
-      const throughs = source.messaging.readThrough(items.map((i) => i.chat));
-      const caught = buildFilterCaught(
-        sources,
-        new Map([[src, summaries]]),
-        marks,
-        deletions,
-        now
-      );
-
-      for (const item of items) {
-        const summary = summaryByChat.get(item.chat);
-        if (!summary) {
-          toDismiss.push({ chatRef: item.chatRef, pushId: item.pushId });
+      for (const ref of pendingRefs) {
+        const p = pendingPush.get(ref);
+        if (p && !tracked.has(ref)) {
+          tracked.set(ref, {
+            at: now.toISOString(),
+            isActive: false,
+            pushId: p.pushId,
+          });
+        }
+      }
+      const bySource = new Map<
+        SourceName,
+        { chat: string; chatRef: string; isActive: boolean; pushId: string }[]
+      >();
+      for (const [chatRef, entry] of tracked) {
+        if (
+          entry.isActive &&
+          now.getTime() - Date.parse(entry.at) > ACTIVE_FORGET_MS
+        ) {
+          staleRefs.push(chatRef);
+          clearPending(chatRef);
           continue;
         }
-        const person = personOfChat({ source: src, summary }, people);
-        const through = throughs.get(item.chat);
-        const lifeCursor = lifeReadThrough[item.chatRef];
-        const { mine, unread } = unreadOf(
-          src,
-          item.chat,
-          source.messaging,
-          through,
-          lifeCursor,
-          deletions
+        try {
+          const parsed = chatOf(chatRef);
+          const src = parsed.source;
+          if (
+            !deps.isNetworkEnabled(src) ||
+            hidden.chats.has(chatRef) ||
+            marks.chats[chatRef]?.archived === true
+          ) {
+            clearPending(chatRef);
+            if (entry.isActive) {
+              toDismiss.push({ chatRef, pushId: entry.pushId });
+            }
+            continue;
+          }
+          const list = bySource.get(src) ?? [];
+          list.push({
+            chat: parsed.chat,
+            chatRef,
+            isActive: entry.isActive,
+            pushId: entry.pushId,
+          });
+          bySource.set(src, list);
+        } catch {
+          staleRefs.push(chatRef);
+          clearPending(chatRef);
+        }
+      }
+      for (const [src, items] of bySource) {
+        const source = sources.find((s) => s.name === src);
+        if (!source) {
+          for (const item of items) {
+            clearPending(item.chatRef);
+            if (item.isActive) {
+              toDismiss.push({ chatRef: item.chatRef, pushId: item.pushId });
+            }
+          }
+          continue;
+        }
+        const summaries = source.messaging.chatList(
+          new Date(now.getTime() - CATCH_UP_WINDOW_MS),
+          undefined,
+          { chats: items.map((i) => i.chat), only: true }
         );
-        const seen = state.notified[item.chatRef];
-        const isRead =
-          unread === 0 &&
-          (seen === undefined || (mine !== null && !isPast(seen, mine)));
-
-        const explicitChatNotify = marks.chats[item.chatRef]?.notify;
-        const effective = messageNotifyOf(
+        const summaryByChat = new Map(summaries.map((s) => [s.chat, s]));
+        const throughs = source.messaging.readThrough(items.map((i) => i.chat));
+        const caught = buildFilterCaught(
+          sources,
+          new Map([[src, summaries]]),
           marks,
-          item.chatRef,
-          person,
-          summary.isGroup,
-          deps.groupDefault()
+          deletions,
+          now
         );
-        const isMutedOrArchived =
-          effective === "off" ||
-          (isNetworkMutedAt(through?.network.mutedUntil, now) &&
-            explicitChatNotify !== "on") ||
-          (through?.network.archived === true &&
-            marks.chats[item.chatRef]?.archived !== false &&
-            explicitChatNotify !== "on") ||
-          (caught.has(item.chatRef) &&
-            marks.chats[item.chatRef]?.archived !== false &&
-            explicitChatNotify !== "on") ||
-          isChatHidden(
-            hidden,
-            canon,
-            item.chatRef,
-            summary.isGroup ? null : person
+        for (const item of items) {
+          const summary = summaryByChat.get(item.chat);
+          if (!summary) {
+            clearPending(item.chatRef);
+            if (item.isActive) {
+              toDismiss.push({ chatRef: item.chatRef, pushId: item.pushId });
+            }
+            continue;
+          }
+          const person = personOfChat({ source: src, summary }, people);
+          const through = throughs.get(item.chat);
+          const { mine, unread } = unreadOf(
+            src,
+            item.chat,
+            source.messaging,
+            through,
+            lifeReadThrough[item.chatRef],
+            deletions
           );
-
-        if (isRead || isMutedOrArchived) {
-          toDismiss.push({ chatRef: item.chatRef, pushId: item.pushId });
+          const refCursor =
+            pendingPush.get(item.chatRef)?.cursor ??
+            state.notified[item.chatRef];
+          const isRead =
+            unread === 0 &&
+            (refCursor === undefined ||
+              (mine !== null && !isPast(refCursor, mine)));
+          const explicitChatNotify = marks.chats[item.chatRef]?.notify;
+          const isSuppressed =
+            messageNotifyOf(
+              marks,
+              item.chatRef,
+              person,
+              summary.isGroup,
+              deps.groupDefault()
+            ) === "off" ||
+            (isNetworkMutedAt(through?.network.mutedUntil, now) &&
+              explicitChatNotify !== "on") ||
+            (through?.network.archived === true &&
+              marks.chats[item.chatRef]?.archived !== false &&
+              explicitChatNotify !== "on") ||
+            (caught.has(item.chatRef) &&
+              marks.chats[item.chatRef]?.archived !== false &&
+              explicitChatNotify !== "on") ||
+            isChatHidden(
+              hidden,
+              canon,
+              item.chatRef,
+              summary.isGroup ? null : person
+            );
+          if (isRead || isSuppressed) {
+            clearPending(item.chatRef);
+            if (item.isActive) {
+              toDismiss.push({ chatRef: item.chatRef, pushId: item.pushId });
+            }
+          }
         }
       }
-    }
-
-    const dropRefs = new Set<string>(staleRefs);
-
-    if (toDismiss.length === 0) {
-      if (dropRefs.size > 0) {
-        state.active = Object.fromEntries(
-          Object.entries(state.active).filter(([k]) => !dropRefs.has(k))
-        );
-        persist();
+      const dropRefs = new Set<string>(staleRefs);
+      if (toDismiss.length === 0) {
+        if (dropRefs.size > 0) {
+          state.active = Object.fromEntries(
+            Object.entries(state.active).filter(([k]) => !dropRefs.has(k))
+          );
+          persist();
+        }
+        return [];
       }
-      return [];
-    }
-
-    const pushIds = [...new Set(toDismiss.map((d) => d.pushId))];
-    const failed = new Set(await notifyChatRemovals(pushIds, deps.push));
-    const dismissed: string[] = [];
-    for (const item of toDismiss) {
-      if (!failed.has(item.pushId)) {
-        dropRefs.add(item.chatRef);
-        dismissed.push(item.pushId);
+      const failed = new Set(
+        await notifyChatRemovals(
+          [...new Set(toDismiss.map((d) => d.pushId))],
+          deps.push
+        )
+      );
+      const dismissed: string[] = [];
+      for (const item of toDismiss) {
+        if (!failed.has(item.pushId)) {
+          dropRefs.add(item.chatRef);
+          dismissed.push(item.pushId);
+        }
       }
-    }
-    state.active = Object.fromEntries(
-      Object.entries(state.active).filter(([k]) => !dropRefs.has(k))
-    );
-    persist();
-    return dismissed;
-  };
+      state.active = Object.fromEntries(
+        Object.entries(state.active).filter(([k]) => !dropRefs.has(k))
+      );
+      persist();
+      return dismissed;
+    });
 
   const stop = (): void => {
     stopped = true;

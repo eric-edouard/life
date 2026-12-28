@@ -81,6 +81,10 @@ export function messageNotifyDecisionOf(
     return { notify: false, why: "nothing-new" };
   }
 
+  if (input.isAlreadyRead) {
+    return { notify: false, why: "already-read" };
+  }
+
   if (
     hasMessage &&
     !hasReaction &&
@@ -99,9 +103,6 @@ export function messageNotifyDecisionOf(
     }
     if (m.kind === "call" && m.call?.missed !== true) {
       return { notify: false, why: "non-missed-call" };
-    }
-    if (input.isAlreadyRead) {
-      return { notify: false, why: "already-read" };
     }
   }
 

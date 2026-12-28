@@ -1,6 +1,8 @@
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { byInstant } from "../../core/clock";
+import { pushIdOf } from "../../core/push-id";
 import { notDone } from "../../core/refused";
+import { secretIn } from "../../core/secret";
 import type { SourceName } from "../../core/source-name";
 import {
   chatMessagesShownOf,
@@ -92,8 +94,10 @@ function resolveEntry(
     return fold.entries.get(folded);
   }
   if (query.pushId !== undefined && query.pushId !== "") {
+    // Read pushIdKey once instead of hitting disk per chat during lookup.
+    const key = secretIn("pushIdKey");
     for (const entry of fold.entries.values()) {
-      if (chatPushIdOf(entry.ref) === query.pushId) {
+      if (pushIdOf(entry.ref, key) === query.pushId) {
         return entry;
       }
     }
@@ -177,8 +181,9 @@ export function readChatNotificationOf(
     source.messaging.page(entry.summary.chat, {}, FETCH_WINDOW),
     fold.deletions
   );
+  const hiddenIds = new Set(fold.marks[entry.ref]?.hidden);
   const visibleNewestFirst = rawRows.filter((m) => {
-    if (m.deleted !== null || m.kind === "system") {
+    if (m.deleted !== null || m.kind === "system" || hiddenIds.has(m.id)) {
       return false;
     }
     if (entry.summary.isGroup && !m.fromMe && hasAnyHidden(fold.hidden)) {
@@ -212,7 +217,8 @@ export function readChatNotificationOf(
     }
   }
 
-  const byId = new Map(rawRows.map((m) => [m.id, m]));
+  // Only resolve reply/reaction snippets against visible rows so hidden group senders and hidden messages never leak.
+  const visibleById = new Map(visibleNewestFirst.map((m) => [m.id, m]));
   const fileTexts = fold.fileTexts();
   const translations = readKeptTranslations(entry.source, selected).rows;
 
@@ -255,7 +261,7 @@ export function readChatNotificationOf(
 
     let replyToSnippet: string | null = null;
     if (m.replyTo !== null && m.replyTo !== "") {
-      const parent = byId.get(m.replyTo);
+      const parent = visibleById.get(m.replyTo);
       if (parent && parent.deleted === null) {
         const snippet = parent.text.trim() || previewOf(parent);
         if (snippet !== "") {
@@ -310,7 +316,7 @@ export function readChatNotificationOf(
       rSenderRef !== null
         ? fold.people.partyOf(rSenderRef).name
         : (topReaction.senderName ?? topReaction.sender);
-    const targetMsg = byId.get(topReaction.on);
+    const targetMsg = visibleById.get(topReaction.on);
     const onText =
       targetMsg && targetMsg.deleted === null
         ? clip(targetMsg.text.trim() || previewOf(targetMsg), 60) || null
