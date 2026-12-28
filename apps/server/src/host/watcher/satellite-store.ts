@@ -17,6 +17,7 @@ import { APP_MACHINE_DIR } from "../../core/platform";
 import { writePrivate } from "../../core/secret";
 import { openReadOnly, openWritable } from "../../core/sqlite";
 import { purgePrimarySentinelDescriptions } from "../../sources/photos/photos-satellite";
+import { satelliteConfigPath } from "../platform/host-role";
 
 // Isolated satellite storage under `APP_MACHINE_DIR/satellite/` (mode 0700): config, OAuth tokens (0600),
 // bounded screen-words spool, monotonic batch sequence, and photo sync state. Never touches parked host state.
@@ -117,7 +118,7 @@ export const PendingScreenBatchSchema = z.object({
 export type PendingScreenBatch = z.infer<typeof PendingScreenBatchSchema>;
 
 export const satellitePaths = (root = SATELLITE_ROOT) => ({
-  config: join(root, "config.json"),
+  config: satelliteConfigPath(root),
   hostVersion: join(root, "host-version.json"),
   logDir: join(root, "log"),
   pendingScreenBatch: join(root, "pending-screen-batch.json"),
