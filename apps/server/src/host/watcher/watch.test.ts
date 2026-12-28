@@ -33,7 +33,6 @@ import { apply, markPressHandled } from "../../voice-server/voice-server-feed";
 import { readJobStatuses } from "../health/job-status";
 import type { WatcherHealth } from "../health/watcher-health";
 import { readWatcherHealth, WATCHER_HEALTH } from "../health/watcher-health";
-import * as report from "../outputs/report";
 import * as runningCode from "../processes/running-code";
 import { hearPress, recordTranscriptUnavailablePress } from "./hear-press";
 import { hear } from "./hear-wake-words";
@@ -51,9 +50,8 @@ import {
   watchMessagesArrived,
 } from "./watch";
 import { publishToday } from "./watch-index";
-import { mailStuckLock, syncMeasurements } from "./watch-jobs";
+import { syncMeasurements } from "./watch-jobs";
 
-const LOCK_KEY = /^lock\//u;
 const at = (m: number) => new Date(Date.UTC(2026, 9, 15, 10, m, 0));
 const ok = (cursor: string) => ({ cursor });
 const fail = { error: "voice server GET /changes: 502" };
@@ -363,30 +361,6 @@ test("lifelog down, the to-do minute still runs (1 Nov: 20 h of failed polls ran
       s.mockRestore();
     }
     server.close();
-  }
-});
-
-test("a run holding the lock over 3 h is mailed by the watcher, never while offline (a hung night blocks every tick)", async (): Promise<void> => {
-  const held = spyOn(memoryLock, "processingSince").mockReturnValue(
-    new Date(Date.now() - 4 * HOUR)
-  );
-  const sent = spyOn(report, "sendReport").mockResolvedValue(null);
-  const offline = spyOn(globalThis, "fetch").mockRejectedValue(
-    new Error("offline")
-  );
-  try {
-    await mailStuckLock();
-    expect(sent).not.toHaveBeenCalled();
-    offline.mockResolvedValue(new Response(null));
-    await mailStuckLock();
-    expect(sent).toHaveBeenCalledWith(
-      expect.stringMatching(LOCK_KEY),
-      expect.anything()
-    );
-  } finally {
-    for (const s of [held, sent, offline]) {
-      s.mockRestore();
-    }
   }
 });
 

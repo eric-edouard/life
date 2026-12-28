@@ -14,12 +14,20 @@ import {
   bridgesDownOf,
   googleCheckOf,
   lookForBrokenSetup,
+  nightCheckOf,
 } from "../status/look-for-broken-setup";
-import type { Check, KeptBroken, Part, SetupRead } from "./broken-setup";
+import type {
+  Check,
+  KeptBroken,
+  Part,
+  RedCard,
+  SetupRead,
+} from "./broken-setup";
 import {
   debouncedRedCards,
   keptAfter,
   readBroken,
+  readConfirmedRed,
   recordRedCards,
   RED_CARD_DEBOUNCE_MS,
 } from "./broken-setup";
@@ -30,7 +38,9 @@ const WORKS: SetupRead = {
   ai: { check: "works", isSignedOut: false, name: "Claude" },
   backup: { check: "works" },
   google: "works",
+  night: { check: "works" },
   now: NOW,
+  red: [],
   signedOut: [],
   voice: "works",
   watcher: "works",
@@ -49,6 +59,8 @@ const ALL_BROKEN: Partial<SetupRead> = {
   access: "broken",
   backup: { check: "broken", problem: "gone" },
   google: "broken",
+  // Its own words only once the AI works: a night that can't ask it is the AI's problem.
+  night: { check: "broken", problem: "failed" },
   signedOut: [{ label: "WhatsApp", name: "whatsapp" }],
   voice: "broken",
   watcher: "broken",
@@ -59,6 +71,7 @@ const all = (check: Check): Partial<SetupRead> => ({
   ai: { check, isSignedOut: false, name: "Claude" },
   backup: { check },
   google: check,
+  night: { check },
   voice: check,
   watcher: check,
 });
@@ -189,17 +202,43 @@ const dir = mkdtempSync(join(tmpdir(), "broken-setup-"));
 const at = join(dir, "broken-setup.json");
 afterEach(() => rmSync(at, { force: true }));
 
+const redCard = (
+  id: string,
+  name: string,
+  word: string,
+  over: Partial<RedCard> = {}
+): RedCard => ({
+  group: "sources",
+  headline: "",
+  id,
+  name,
+  seenAt: NOW,
+  word,
+  ...over,
+});
+
 /** Looks every 5 minutes from `from` to `to`, minutes after `NOW`. */
 const looks = async (
   over: Partial<SetupRead>,
   from: number,
   to: number,
-  host: { isTaken?: boolean; pushed: string[]; worked?: Part[] }
+  host: {
+    here?: string[];
+    isPaired?: boolean;
+    isTaken?: boolean;
+    marked?: string[];
+    pushed: string[];
+    worked?: Part[];
+  }
 ) => {
   for (let m = from; m <= to; m += 5) {
     await lookForBrokenSetup({
       at,
-      isPaired: () => true,
+      isPaired: () => host.isPaired ?? true,
+      markTold: (keys) => {
+        host.marked?.push(...keys);
+        return Promise.resolve();
+      },
       now: () => new Date(NOW + m * MIN),
       push: (ref) => {
         host.pushed.push(ref);
@@ -207,6 +246,10 @@ const looks = async (
       },
       read: () => Promise.resolve({ ...WORKS, ...over, now: NOW + m * MIN }),
       readWorked: () => Promise.resolve(host.worked ?? []),
+      tellHere: (title, body) => {
+        host.here?.push(`${title} | ${body}`);
+        return Promise.resolve();
+      },
     });
   }
 };
@@ -253,10 +296,12 @@ test("a refused push is tried again; a look that fails changes nothing; one afte
     lookForBrokenSetup({
       at,
       isPaired: () => true,
+      markTold: () => Promise.resolve(),
       now: () => new Date(NOW + 20 * MIN),
       push: () => Promise.resolve(true),
       read: () => Promise.reject(new Error("no answer")),
       readWorked: () => Promise.resolve([]),
+      tellHere: () => Promise.resolve(),
     })
   ).rejects.toThrow("no answer");
   expect(readBroken(at)).toHaveLength(1);
@@ -390,28 +435,22 @@ test("downed messaging bridges are detected on the 5-min look, surface in readBr
     },
   ]);
 
-  // Confirmed nightly red card for the same bridge does not duplicate in readBroken.
-  const redAt = join(dir, "red-bridge-dedup.json");
-  const waRed = {
-    group: "sources" as const,
-    headline: "WhatsApp bridge stopped answering",
-    id: "whatsapp",
-    name: "WhatsApp",
-    tone: "bad" as const,
-    word: "stopped",
-  };
-  recordRedCards([waRed], NOW, redAt, 0);
-  expect(readBroken(at, redAt).map((b) => b.ref)).toEqual([
+  // A confirmed red card for the same bridge says nothing more, then or just after it is back.
+  const red = [
+    redCard("whatsapp", "WhatsApp", "stopped", { seenAt: NOW + 24 * MIN }),
+  ];
+  await looks({ ...down, red }, 25, 25, { pushed });
+  expect(readBroken(at).map((b) => b.ref)).toEqual([
     "fix:broken/source/whatsapp",
   ]);
-  rmSync(redAt, { force: true });
+  expect(pushed).toHaveLength(1);
 
   // Recovers when the bridge comes back up.
-  await looks({}, 25, 25, { pushed });
+  await looks({ red }, 30, 30, { pushed });
   expect(readBroken(at)).toEqual([]);
 });
 
-test("debouncedRedCards suppresses single-tick transient bursts and surfaces sustained broken sources in-app (#2269)", () => {
+test("debouncedRedCards suppresses single-tick transient bursts and keeps sustained ones (#2269)", () => {
   const redAt = join(dir, "red-cards.json");
   const gmailRed = {
     group: "sources" as const,
@@ -432,23 +471,17 @@ test("debouncedRedCards suppresses single-tick transient bursts and surfaces sus
   const t0 = Date.now() - RED_CARD_DEBOUNCE_MS - 60_000;
   // First tick: transient burst recorded, nothing confirmed yet.
   expect(recordRedCards([gmailRed, notesRed], t0, redAt)).toEqual([]);
-  // Single sighting must NOT surface in readBroken even after RED_CARD_DEBOUNCE_MS has elapsed.
-  expect(readBroken(join(dir, "empty-broken.json"), redAt)).toEqual([]);
-  // Next tick after debounce: notes recovered (pruned), gmail stayed broken (confirmed + surfaced in-app).
+  // A single sighting is never confirmed, however long ago it was.
+  expect(readConfirmedRed(redAt)).toEqual([]);
+  // Next tick after debounce: notes recovered (pruned), gmail stayed broken (confirmed).
   const t1 = t0 + RED_CARD_DEBOUNCE_MS + 1000;
   const confirmed = recordRedCards([gmailRed], t1, redAt);
   expect(confirmed.map((c) => c.id)).toEqual(["gmail"]);
-  const shown = readBroken(join(dir, "empty-broken.json"), redAt);
-  expect(shown).toEqual([
-    {
-      line: "gog failed: unknown flag -i",
-      ref: "fix:broken/source/gmail",
-      title: "Gmail unreadable",
-    },
-  ]);
-  // Recovery clears both debounce state and in-app card.
+  const [shown] = readConfirmedRed(redAt);
+  expect(shown).toMatchObject({ id: "gmail", word: "unreadable" });
+  // Recovery clears it.
   expect(recordRedCards([], t1 + 60_000, redAt)).toEqual([]);
-  expect(readBroken(join(dir, "empty-broken.json"), redAt)).toEqual([]);
+  expect(readConfirmedRed(redAt)).toEqual([]);
   // Pure helper also lets crash-loop cards alert immediately.
   const crash = {
     at: new Date(t1).toISOString(),
@@ -461,5 +494,274 @@ test("debouncedRedCards suppresses single-tick transient bursts and surfaces sus
   };
   expect(debouncedRedCards([crash], { cards: {} }, t1).confirmed).toEqual([
     crash,
+  ]);
+});
+
+test("a red card he can act on is one more broken setup, told at once; one whose cause is already said adds nothing", async () => {
+  const pushed: string[] = [];
+  const gmail = (seen: number) =>
+    redCard("gmail", "Gmail", "unreadable", {
+      coveredBy: ["fix:broken/google"],
+      headline: "gog failed: unknown flag -i",
+      seenAt: NOW + seen * MIN,
+    });
+  await looks({}, -5, -5, { pushed });
+  // Its cause can't be read: nothing new is said.
+  await looks({ google: "unread", red: [gmail(0)] }, 0, 0, { pushed });
+  expect(readBroken(at)).toEqual([]);
+  // Google signed out and Gmail unreadable are one problem.
+  await looks({ google: "broken", red: [gmail(4)] }, 5, 20, { pushed });
+  expect(pushed).toEqual(["fix:broken/google"]);
+  // Google works again: the card seen while it didn't says nothing of now, until the next tick.
+  await looks({ red: [gmail(4)] }, 25, 40, { pushed });
+  expect(pushed).toEqual(["fix:broken/google"]);
+  expect(readBroken(at)).toEqual([]);
+  // Seen again since: its own, already past its wait, and never the program's own words.
+  await looks({ red: [gmail(41)] }, 45, 45, { pushed });
+  expect(pushed).toEqual(["fix:broken/google", "fix:broken/source/gmail"]);
+  expect(readBroken(at)).toEqual([
+    {
+      line: "Nothing new from it reaches Life.",
+      ref: "fix:broken/source/gmail",
+      title: "Life can’t read Gmail",
+    },
+  ]);
+  // The ticks stop: what is known stays. Turned off: it goes at once.
+  for (let m = 50; m <= 200; m += 5) {
+    await looks({ red: [gmail(41)] }, m, m, { pushed });
+  }
+  expect(readBroken(at)).toHaveLength(1);
+  expect(pushed).toHaveLength(2);
+  await looks({ red: [{ ...gmail(41), isOff: true }] }, 205, 205, { pushed });
+  expect(readBroken(at)).toEqual([]);
+});
+
+test("every other red card reaches him in plain words, one added later included; two of the same words are one", () => {
+  const other = (id: string) =>
+    redCard(id, id, "failed", { group: "life", headline: "launchd exit 78" });
+  expect(
+    found({
+      red: ["agents", "archive", "truth", "crashes", "new-thing"].map(other),
+    }).map((p) => [p.ref, p.title])
+  ).toEqual([
+    ["fix:broken/card/agents", "Your agents stopped"],
+    ["fix:broken/card/archive", "Life stopped keeping copies"],
+    ["fix:broken/card/truth", "Life can’t read what you told it"],
+    ["fix:broken/card/tasks", "Life keeps stopping on a task"],
+  ]);
+  // His recordings: said unless voice or the watcher already is, the two cards of one cause once.
+  const hears = {
+    coveredBy: ["fix:broken/voice", "fix:broken/watcher"],
+  };
+  const hearing = [
+    redCard("pendant", "Pendant", "phone not reporting", hears),
+    redCard("voice-server", "voice server", "not polling", hears),
+    redCard("watcher", "Watcher", "not polling", {
+      ...hears,
+      group: "capture",
+    }),
+    redCard("spoken-recording", "Hey Life", "overdue", {
+      ...hears,
+      group: "outputs",
+    }),
+  ];
+  expect(refs({ red: hearing })).toEqual([
+    "fix:broken/card/pendant",
+    "fix:broken/card/hearing",
+    "fix:broken/card/recording",
+  ]);
+  expect(refs({ red: hearing, voice: "broken" })).toEqual(["fix:broken/voice"]);
+  expect(refs({ red: hearing, watcher: "unread" })).toEqual([]);
+  expect(JSON.stringify(found({ red: [other("agents")] }))).not.toContain(
+    "launchd"
+  );
+});
+
+test("the night: out of tries or stuck is broken; tries left, or a long run while offline, says nothing", async () => {
+  const now = new Date(NOW);
+  const night = (
+    state: Parameters<typeof nightCheckOf>[0],
+    heldMs?: number,
+    isReachable = true
+  ) =>
+    nightCheckOf(
+      state,
+      heldMs === undefined ? null : new Date(NOW - heldMs),
+      now,
+      () => Promise.resolve(isReachable)
+    );
+  const ok = { attempts: 1, status: "ok" } as const;
+  expect(await night(ok)).toEqual({ check: "works" });
+  expect(await night(undefined)).toEqual({ check: "off" });
+  expect(await night({ attempts: 1, status: "failed" })).toEqual({
+    check: "unread",
+  });
+  expect(await night({ attempts: 3, status: "failed" })).toEqual({
+    check: "broken",
+    problem: "failed",
+  });
+  expect(await night(ok, HOUR)).toEqual({ check: "works" });
+  expect(await night(ok, 4 * HOUR)).toEqual({
+    check: "broken",
+    problem: "stuck",
+  });
+  expect(await night(ok, 4 * HOUR, false)).toEqual({ check: "unread" });
+  // His AI signed out explains it: one problem, not two.
+  const failed = { check: "broken", problem: "failed" } as const;
+  expect(refs({ ...AI_GONE, night: failed })).toEqual(["fix:broken/ai"]);
+  expect(refs({ night: failed })).toEqual(["fix:broken/card/night"]);
+  // Already told, it stays through the AI's own trouble, and is not told anew after it.
+  const pushed: string[] = [];
+  await looks({}, -5, -5, { pushed });
+  await looks({ night: failed }, 0, 15, { pushed });
+  await looks({ ...AI_GONE, night: failed }, 20, 35, { pushed });
+  await looks({ night: failed }, 40, 60, { pushed });
+  expect(pushed).toEqual(["fix:broken/card/night", "fix:broken/ai"]);
+});
+
+test("with no phone, or one that can't be reached, the computer says it once, and the phone still gets it later", async () => {
+  // Regression (28 Dec 2026): alerts by mail went nowhere on a computer without the mail key.
+  const pushed: string[] = [];
+  const here: string[] = [];
+  await looks({}, -5, -5, { here, pushed });
+  await looks({ voice: "broken" }, 0, 30, { here, isPaired: false, pushed });
+  expect(pushed).toEqual([]);
+  expect(here).toEqual([
+    "Voice stopped working | Open Life on your computer. Your recordings are safe.",
+  ]);
+  // A phone paired since, its push refused: nothing more on the computer.
+  await looks({ voice: "broken" }, 35, 35, { here, isTaken: false, pushed });
+  expect(here).toHaveLength(1);
+  await looks({ voice: "broken" }, 40, 60, { here, pushed });
+  expect(pushed).toHaveLength(2);
+  // Works, then broken anew: said again.
+  await looks({}, 65, 65, { here, isPaired: false, pushed });
+  await looks({ voice: "broken" }, 70, 80, { here, isPaired: false, pushed });
+  expect(here).toHaveLength(2);
+});
+
+test("a computer notification that fails is tried again at the next look", async () => {
+  await looks({}, -5, -5, { pushed: [] });
+  await looks({ voice: "broken" }, 0, 5, { isPaired: false, pushed: [] });
+  let tries = 0;
+  const tellHere = () => {
+    tries += 1;
+    return tries === 1
+      ? Promise.reject(new Error("no notification centre"))
+      : Promise.resolve();
+  };
+  for (const m of [10, 15, 20]) {
+    await lookForBrokenSetup({
+      at,
+      isPaired: () => false,
+      markTold: () => Promise.resolve(),
+      now: () => new Date(NOW + m * MIN),
+      push: () => Promise.resolve(false),
+      read: () =>
+        Promise.resolve({ ...WORKS, now: NOW + m * MIN, voice: "broken" }),
+      readWorked: () => Promise.resolve([]),
+      tellHere,
+    });
+  }
+  expect(tries).toBe(2);
+});
+
+test("a card confirmed early stays so while red, and leaves every other card's wait alone", () => {
+  const redAt = join(dir, "red-early.json");
+  const card = (id: string, word: string) => ({
+    group: "capture" as const,
+    headline: "",
+    id,
+    name: id,
+    tone: "bad" as const,
+    word,
+  });
+  const jobs = card("background-tasks", "failed");
+  const mail = card("gmail", "unreadable");
+  recordRedCards([mail], NOW, redAt);
+  recordRedCards([jobs], NOW + MIN, redAt, 0, false);
+  expect(readConfirmedRed(redAt).map((c) => c.id)).toEqual([
+    "background-tasks",
+  ]);
+  recordRedCards([jobs, mail], NOW + 2 * MIN, redAt);
+  expect(readConfirmedRed(redAt).map((c) => c.id)).toEqual([
+    "background-tasks",
+  ]);
+  recordRedCards([jobs, mail], NOW + RED_CARD_DEBOUNCE_MS, redAt);
+  expect(readConfirmedRed(redAt)).toHaveLength(2);
+});
+
+test("a cause that can never be read hides its cards a while, not for ever: a watcher that never wrote its record", async () => {
+  const pushed: string[] = [];
+  const watch = async (from: number, to: number) => {
+    for (let m = from; m <= to; m += 5) {
+      const watcher = redCard("watcher", "Watcher", "stopped", {
+        coveredBy: ["fix:broken/voice", "fix:broken/watcher"],
+        group: "capture",
+        seenAt: NOW + (m - (m % 30)) * MIN,
+      });
+      await looks({ red: [watcher], watcher: "unread" }, m, m, { pushed });
+    }
+  };
+  await watch(0, 85);
+  expect(pushed).toEqual([]);
+  await watch(90, 150);
+  expect(pushed).toEqual(["fix:broken/card/hearing"]);
+});
+
+test("a crash loop counts as told only once a notification went out", async () => {
+  const loop = redCard("crashes", "Crashes", "looping", {
+    at: "2026-12-23T08:59:00.000Z",
+    group: "capture",
+  });
+  const marked: string[] = [];
+  await looks({}, -5, -5, { marked, pushed: [] });
+  const tell = (isHeard: boolean, red = [loop]) =>
+    lookForBrokenSetup({
+      at,
+      isPaired: () => false,
+      markTold: (keys) => {
+        marked.push(...keys);
+        return Promise.resolve();
+      },
+      now: () => new Date(NOW),
+      push: () => Promise.resolve(false),
+      read: () => Promise.resolve({ ...WORKS, red }),
+      readWorked: () => Promise.resolve([]),
+      tellHere: () =>
+        isHeard ? Promise.resolve() : Promise.reject(new Error("no answer")),
+    });
+  await tell(false);
+  expect(marked).toEqual([]);
+  await tell(true);
+  expect(marked).toHaveLength(1);
+  expect(marked[0]).toStartWith("alert/crashes/loop/");
+
+  // A task he already heard of never speaks for a loop that joins it later.
+  rmSync(at, { force: true });
+  marked.length = 0;
+  const task = redCard("background-tasks", "Background tasks", "failed", {
+    group: "capture",
+  });
+  await tell(true, [task]);
+  await tell(true, [task, loop]);
+  expect(marked).toEqual([]);
+});
+
+test("a recording the computer can't read is not a silent phone, and unread questions are not a crash", () => {
+  const titles = (card: RedCard) => found({ red: [card] }).map((p) => p.title);
+  expect(titles(redCard("pendant", "Pendant", "unreadable"))).toEqual([
+    "Life stopped hearing you",
+  ]);
+  expect(titles(redCard("pendant", "Pendant", "phone not reporting"))).toEqual([
+    "Your phone stopped sending recordings",
+  ]);
+  const checks = redCard("fact-checks", "Fact checks", "unreadable", {
+    group: "outputs",
+  });
+  const crash = redCard("crashes", "Crashes", "looping", { group: "capture" });
+  expect(refs({ red: [checks, crash] })).toEqual([
+    "fix:broken/card/questions",
+    "fix:broken/card/tasks",
   ]);
 });

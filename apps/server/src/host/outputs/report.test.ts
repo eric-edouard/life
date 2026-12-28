@@ -15,7 +15,13 @@ import type { Night } from "./report";
 import {
   actFailedReport,
   failureReport,
-  lockReport,
+  alertKeyOf,
+  markTold,
+  pastCards,
+  untoldCards,
+  pastReport,
+  redCards,
+  reportKey,
   sendReport,
   successReport,
 } from "./report";
@@ -479,9 +485,18 @@ test("a send goes out once per id: a second one with the same id never reaches R
     Response.json({ id: "email_1" })
   );
   try {
-    const mail = lockReport("2026-10-19T10:00:00.000Z");
-    expect(await sendReport("test/once", mail)).toBe("email_1");
-    expect(await sendReport("test/once", mail)).toBeNull();
+    const mail = actFailedReport(action({ error: "boom", result: "failed" }));
+    const once = reportKey("test-once");
+    expect(await sendReport(once, mail)).toBe("email_1");
+    expect(await sendReport(once, mail)).toBeNull();
+    expect(post).toHaveBeenCalledTimes(1);
+    // An alert never waits on mail (28 Dec 2026).
+    // An instant in its key makes no colon in the page's name: Windows refuses one.
+    expect(await sendReport("test/2026-12-28T10:00:00.000Z", mail)).toEndWith(
+      "test-2026-12-28T10-00-00.000Z.html"
+    );
+    markTold(["test/loop"]);
+    expect(await sendReport("test/loop", mail)).toBeNull();
     expect(post).toHaveBeenCalledTimes(1);
   } finally {
     post.mockRestore();
@@ -497,7 +512,7 @@ test("a report kept on the Mac during a test run writes its page but never notif
     setSettings({ mail: undefined });
     const page = await sendReport(
       "test/on-mac",
-      lockReport("2026-10-19T10:00:00.000Z")
+      actFailedReport(action({ error: "boom", result: "failed" }))
     );
     expect(page).toEndWith("test-on-mac.html");
     expect(spawned).not.toHaveBeenCalled();
@@ -505,6 +520,55 @@ test("a report kept on the Mac during a test run writes its page but never notif
     spawned.mockRestore();
     setSettings({ mail: before });
   }
+});
+
+test("what happened and is over is told once here; what is broken now is broken setup's", () => {
+  const card = (id: string, tone: "bad" | "warn", over = {}) => ({
+    group: "capture" as const,
+    headline: "it broke",
+    id,
+    name: id,
+    tone,
+    word: "failed",
+    ...over,
+  });
+  const looped = { at: "2026-10-19T10:00:00.000Z" };
+  const cards = [
+    card("gmail", "bad"),
+    card("spoken-answer", "bad"),
+    card("spoken-recording", "bad"),
+    card("crashes", "bad", { ...looped, word: "looping" }),
+    card("email", "warn"),
+  ];
+  expect(redCards(cards).map((c) => c.id)).toEqual([
+    "gmail",
+    "spoken-recording",
+    "crashes",
+  ]);
+  expect(pastCards(cards).map((c) => c.id)).toEqual(["spoken-answer"]);
+  const ended = [card("crashes", "warn", { ...looped, word: "looped" })];
+  expect(redCards(ended)).toEqual([]);
+  expect(pastCards(ended)).toHaveLength(1);
+  expect(pastReport("2026-10-19T10:00:00.000Z", ended).text).toContain(
+    "it broke"
+  );
+});
+
+test("a loop he already heard of is left out of what is said of a new unanswered request", async () => {
+  const now = new Date("2026-10-19T12:00:00.000Z");
+  const card = (id: string, word: string) => ({
+    at: "2026-10-19T10:00:00.000Z",
+    group: "outputs" as const,
+    headline: "it broke",
+    id,
+    name: id,
+    tone: "bad" as const,
+    word,
+  });
+  const loop = card("crashes", "looped");
+  const answer = card("spoken-answer", "failed");
+  markTold([alertKeyOf(loop, now)]);
+  expect(await untoldCards([loop, answer], now)).toEqual([answer]);
 });
 
 test("each ask is listed with what the memory holds of it", () => {

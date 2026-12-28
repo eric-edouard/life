@@ -38,7 +38,7 @@ import { macState } from "./mac";
 import { spokenHealthCards } from "./spoken-health";
 
 // The status snapshot: each part of Life that can break as a card, its state now, read from Life's own records and stores,
-// nothing written. Only the nightly report reads it: it mails the cards in red (`redCards`). A card's colour is
+// nothing written. Only the nightly report reads it: it keeps the cards in red for broken setup (`redCards`). A card's colour is
 // `toneOf`'s rule: red only when Life can't read or run a part, grey when it is just quiet, amber when quiet past its
 // source's `silentAfter` (a source with parts: its quietest part).
 
@@ -150,7 +150,7 @@ function voiceServerCard(r: Reads): Card {
   };
 }
 
-/** A source read from its own store (`Descriptor.newest`): its failure, as the alert mails it. */
+/** A source read from its own store (`Descriptor.newest`): its failure, as broken setup says it. */
 function sourceCard(d: Descriptor, h: IntegrationHealth): Card {
   const red = h.tone === "bad";
   // Why it is red, in its headline and the source alert.
@@ -179,7 +179,7 @@ const unreadableCard = (d: Descriptor, h: IntegrationHealth): Card => ({
   word: h.word,
 });
 
-/** Payments while they are on: fresh, or red with the last bank sync once stale, so the health mail says so. */
+/** Payments while they are on: fresh, or red with the last bank sync once stale, so broken setup says so. */
 function paymentsCards(r: Reads): Card[] {
   if (!r.payments) {
     return [];
@@ -324,7 +324,7 @@ function outputCards(r: Reads): Card[] {
   ];
 }
 
-/** Every card now: the nightly report's alert mails the red ones (`redCards`). */
+/** Every card now: the nightly tick keeps the red ones for broken setup (`redCards`). */
 export async function snapshot(now = clock()) {
   const r = await reads(now);
   return [

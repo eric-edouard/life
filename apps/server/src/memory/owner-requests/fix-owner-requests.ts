@@ -72,8 +72,15 @@ const dollars = (n: number) => `$${n.toFixed(n < 10 ? 2 : 0)}`;
 
 const LIST = new Intl.ListFormat("en", { type: "conjunction" });
 
-/** The problems only his computer mends: Life starts them when it opens there. */
-const ON_COMPUTER = new Set(["fix:broken/voice", "fix:broken/watcher"]);
+/** What follows a broken setup's own line: how it mends. */
+const mendsOf = (ref: string) => {
+  if (ref === "fix:broken/voice" || ref === "fix:broken/watcher") {
+    return "Life starts it again when it opens there.";
+  }
+  return ref.startsWith("fix:broken/card/")
+    ? "This goes away once it works again."
+    : "Open Settings to fix it.";
+};
 
 /** A network's sign-in ask: signed out (with the `others` that are, since one notification stands for them all), or never linked since its bridge was added. */
 const signInFixOf = (n: SignIn, signIns: readonly SignIn[]): Fix => {
@@ -128,9 +135,7 @@ export function fixesOf(
 ): Fix[] {
   return [
     ...broken.map(({ line, ref, title }) => ({
-      context: ON_COMPUTER.has(ref)
-        ? "Life starts it again when it opens there."
-        : "Open Settings to fix it.",
+      context: mendsOf(ref),
       options: [],
       question: line,
       ref,

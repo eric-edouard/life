@@ -1,6 +1,6 @@
 // A status card (the status snapshot's unit, `snapshot.ts`): its shape and the rule that picks its tone. A card built
-// outside the snapshot (the agent service's, `agent-service-status.ts`) uses the same. The nightly report's alert mails the red ones
-// (`redCards`); nothing else reads a card.
+// outside the snapshot (the agent service's, `agent-service-status.ts`) uses the same. The nightly tick keeps the red ones
+// for broken setup (`redCards`); nothing else reads a card.
 
 export type Tone = "bad" | "idle" | "ok" | "warn";
 

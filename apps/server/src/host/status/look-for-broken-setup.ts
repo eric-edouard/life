@@ -1,17 +1,33 @@
 import { existsSync } from "node:fs";
 
-import { clock } from "../../core/clock";
+import { clock, HOUR } from "../../core/clock";
 import type { GoogleAccount } from "../../core/gog";
 import { readGoogleAccounts, wasLastAccountsReadFailed } from "../../core/gog";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { pushIdOf } from "../../core/push-id";
-import { isOnlyWhatHeAsks } from "../../core/settings";
+import {
+  isAgentServiceOn,
+  isOnlyWhatHeAsks,
+  settings,
+} from "../../core/settings";
 import { readMemoryHoldings } from "../../memory/reads/memory-holdings";
+import type { JobState } from "../../memory/runs/schedule";
+import {
+  isOutOfTries,
+  readState,
+  scheduleAt,
+} from "../../memory/runs/schedule";
+import { processingSince } from "../../memory/store/memory-lock";
 import { OBSERVATIONS } from "../../memory/store/memory-paths";
 import { enabledSources } from "../../memory/units/sources";
-import { providerOf, readEngine } from "../../models/llm";
+import {
+  isModelProviderReachable,
+  providerOf,
+  readEngine,
+} from "../../models/llm";
+import { payments } from "../../payments/backend";
 import { notifyPhone } from "../../phone-push/voice-server-push";
 import { NETWORKS } from "../../sources/shared/networks";
 import { newestTurn } from "../../voice-server/voice-store";
@@ -19,14 +35,23 @@ import type { BridgeCheck } from "../bridges/bridge-check";
 import { latestBridgeChecks } from "../bridges/bridge-check";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { backupProblemOf, readBackup } from "../health/backup-status";
-import type { Check, Part, SetupRead } from "../health/broken-setup";
+import type {
+  Check,
+  KeptBroken,
+  Part,
+  RedCard,
+  SetupRead,
+} from "../health/broken-setup";
 import {
   keptAfter,
   LOOK_EVERY_MS,
+  readConfirmedRed,
   readKeptBroken,
+  redWordsOf,
   toTellOf,
   writeKeptBroken,
 } from "../health/broken-setup";
+import { isCrashLoopCard } from "../health/crash-card";
 import { readSignIns, wantsSignIn } from "../health/networks-to-sign-in";
 import { readWatcherHealth, WATCHER_SILENT_MS } from "../health/watcher-health";
 import {
@@ -35,12 +60,14 @@ import {
   needsAccess,
   readEngineCheckFor,
 } from "../integrations/integrations";
+import { alertKeyOf, markTold, unsent } from "../outputs/report";
 import { readFullDiskAccess } from "../platform/mac-access";
+import { notifyHere } from "../platform/notify";
 import { SPEECH_NEEDS_SETUP_WHY, voiceStatus } from "../processes/voice";
 
 // The gateway's look at broken setup (`broken-setup.ts`): the gateway, not the watcher, so a stopped watcher is noticed
 // too. One notification per problem (the signed-out networks share one), its words read by the phone from Life; with voice stopped no push can leave
-// (the voice server carries it), so the phone's line alone says it, and the push goes once voice is back if it is still broken.
+// (the voice server carries it). Whenever the phone can't be told, or there is none, a notification on the computer says it once, and the push is still tried.
 
 /** Why voice can't run before he sets speech up: a step of setup, never something broken. */
 const NOT_SET_UP = new Set<string>(Object.values(SPEECH_NEEDS_SETUP_WHY));
@@ -147,6 +174,77 @@ export function bridgesDownOf(
   });
 }
 
+/** A run holding memory this long is stuck: no night or backfill can start. */
+const STUCK_MS = 3 * HOUR;
+
+/** Last night's work. Offline, a long run is only waiting; a failed try with others left says nothing yet. */
+export async function nightCheckOf(
+  state: Pick<JobState, "attempts" | "status"> | undefined,
+  held: Date | null | undefined,
+  now: Date,
+  isReachable: () => Promise<boolean> = isModelProviderReachable
+): Promise<SetupRead["night"]> {
+  if (held && now.getTime() - held.getTime() > STUCK_MS) {
+    return (await isReachable())
+      ? { check: "broken", problem: "stuck" }
+      : { check: "unread" };
+  }
+  if (state?.status === "failed") {
+    return isOutOfTries(state.attempts)
+      ? { check: "broken", problem: "failed" }
+      : { check: "unread" };
+  }
+  return { check: state ? "works" : "off" };
+}
+
+/** Life hears him through both: either one explains a red card about his recordings. */
+const HEARS = ["fix:broken/voice", "fix:broken/watcher"];
+const HEARING_CARDS = new Set([
+  "pendant",
+  "spoken-recording",
+  "voice-server",
+  "watcher",
+]);
+
+/** The red cards, each with what explains it while that lasts (its Google account, its access, its network, voice), and whether he turned it off since. */
+const readRedCards = (
+  on: ReturnType<typeof enabledSources>
+): readonly RedCard[] =>
+  readConfirmedRed().map((card) => {
+    if (HEARING_CARDS.has(card.id)) {
+      const isOff =
+        !on.some((d) => d.kind === "voice") ||
+        (card.id === "pendant" && settings().phone?.noPendant === true);
+      return { ...card, coveredBy: HEARS, isOff };
+    }
+    if (card.id === "contacts") {
+      return { ...card, coveredBy: ["fix:broken/access"] };
+    }
+    if (card.group !== "sources") {
+      return {
+        ...card,
+        isOff:
+          (card.id === "todo-list" && !isOn("todoList")) ||
+          (card.id === "agents" && !isAgentServiceOn(settings())),
+      };
+    }
+    if (card.id === "payments") {
+      return { ...card, isOff: !payments() };
+    }
+    const source = on.find((d) => d.name === card.id);
+    return {
+      ...card,
+      coveredBy: [
+        ...(source?.googleAccount === undefined ? [] : ["fix:broken/google"]),
+        ...(source?.bridge === undefined
+          ? []
+          : [`fix:signed-out/${source.name}`]),
+        ...(source && needsAccess(source) ? ["fix:broken/access"] : []),
+      ],
+      isOff: source === undefined,
+    };
+  });
+
 // Only small reads, each cached or a file's: the phone's live words pass through this process.
 
 const readSetup = async (now: Date): Promise<SetupRead> => {
@@ -154,7 +252,7 @@ const readSetup = async (now: Date): Promise<SetupRead> => {
   const { integration, label } = providerOf(engine);
   const on = enabledSources();
   const signedOut = readSignIns().filter((s) => s.state === "signed-out");
-  const [check, google, voice, bridgeChecks] = await Promise.all([
+  const [check, google, voice, bridgeChecks, night] = await Promise.all([
     readEngineCheckFor(engine),
     readGoogleAccounts().then((accounts) =>
       googleCheckOf(
@@ -165,6 +263,7 @@ const readSetup = async (now: Date): Promise<SetupRead> => {
     ),
     voiceStatus(),
     latestBridgeChecks().catch(() => new Map<string, BridgeCheck>()),
+    nightCheckOf(readState(scheduleAt(now)), processingSince(), now),
   ]);
   return {
     access: on.some(needsAccess)
@@ -176,7 +275,9 @@ const readSetup = async (now: Date): Promise<SetupRead> => {
     backup: backupCheckOf(isOn("backup"), readBackup(), now),
     bridgesDown: bridgesDownOf(bridgeChecks, signedOut),
     google,
+    night,
     now: now.getTime(),
+    red: readRedCards(on),
     signedOut,
     voice: voiceCheckOf(
       on.some((d) => d.kind === "voice"),
@@ -203,6 +304,7 @@ const readWorked = async (): Promise<Part[]> => {
 const local = {
   at: undefined as string | undefined,
   isPaired: () => hasPairedPhone(),
+  markTold: async (keys: string[]) => markTold(await unsent(keys)),
   now: clock,
   push: (ref: string) =>
     notifyPhone({
@@ -212,9 +314,23 @@ const local = {
     }),
   read: readSetup,
   readWorked,
+  tellHere: notifyHere,
 };
 
-/** One look: what is broken is kept, and each problem past Life's own repair is told once; a refused push is tried again at the next look. */
+/** On the computer: one problem in its own words, several signed-out networks by their names. */
+const wordsHereOf = (
+  problems: readonly KeptBroken["problems"][number][]
+): [title: string, body: string] => {
+  const [first] = problems;
+  return problems.length > 1
+    ? [
+        `${problems.length} apps are signed out`,
+        problems.map((p) => p.title).join(", "),
+      ]
+    : [first?.title ?? "", first?.line ?? ""];
+};
+
+/** One look: what is broken is kept, and each problem past Life's own repair is told once, on the phone; with none, or a refused push, once on the computer, and the push is tried again at the next look. */
 export async function lookForBrokenSetup(host = local) {
   const now = host.now();
   // A failed read throws before anything is written: it is never a change.
@@ -223,21 +339,46 @@ export async function lookForBrokenSetup(host = local) {
     problems: [],
     worked: await host.readWorked(),
   };
-  const kept = keptAfter(before, await host.read(now));
+  const read = await host.read(now);
+  const kept = keptAfter(before, read);
   // Written first: the phone reads the words by the push's id.
   writeKeptBroken(kept, host.at);
-  if (!host.isPaired()) {
-    return;
-  }
+  const isPaired = host.isPaired();
+  const toldNow = new Set<string>();
   for (const refs of toTellOf(kept)) {
+    const problems = kept.problems.filter((p) => refs.includes(p.ref));
     const [first] = refs;
     // One at a time, the most serious first: the phone shows them as they come.
-    if (first !== undefined && (await host.push(first))) {
-      for (const problem of kept.problems) {
-        problem.isTold ||= refs.includes(problem.ref);
+    if (isPaired && first !== undefined && (await host.push(first))) {
+      for (const problem of problems) {
+        problem.isTold = true;
+        toldNow.add(problem.ref);
+      }
+      writeKeptBroken(kept, host.at);
+      continue;
+    }
+    const news = problems.filter((p) => p.isToldHere !== true);
+    if (news.length > 0) {
+      try {
+        await host.tellHere(...wordsHereOf(news));
+      } catch (error) {
+        log("run.error", { ...errorOf(error), step: "broken-setup.tell" });
+        continue;
+      }
+      for (const problem of news) {
+        problem.isToldHere = true;
+        toldNow.add(problem.ref);
       }
       writeKeptBroken(kept, host.at);
     }
+  }
+  // A crash loop he hears of while it lasts is not told again once over (`pastCards`). One that began under words he had
+  // already read is.
+  const loops = read.red.filter(
+    (c) => isCrashLoopCard(c) && toldNow.has(redWordsOf(c).ref)
+  );
+  if (loops.length > 0) {
+    await host.markTold(loops.map((c) => alertKeyOf(c, now)));
   }
 }
 

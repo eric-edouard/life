@@ -24,6 +24,8 @@ const BACKUP_LASTS_MS = DAY;
 const BACKUP_REF = "fix:broken/backup";
 const BROKEN_SOURCE = "fix:broken/source/";
 const SIGNED_OUT = "fix:signed-out/";
+/** No page of the app mends it: its card says what to do (`fixesOf`, and the phones' `SetupFix`). */
+const SAYS_HOW = "fix:broken/card/";
 
 /** The parts whose own check says nothing of whether they ever worked: each look keeps those that did. */
 const PARTS = ["access", "ai", "voice"] as const;
@@ -45,15 +47,191 @@ export interface SetupRead {
   /** Enabled, linked messaging bridges whose check reports them unreachable/down (excluding `signedOut`). */
   bridgesDown?: readonly { label: string; name: string }[];
   google: Check;
+  /** Last night's work: `failed` once it is out of tries, `stuck` while a run holds memory over 3 hours. */
+  night: { check: Check; problem?: "failed" | "stuck" };
   now: number;
+  /** The status cards confirmed red (`readConfirmedRed`), each past its own wait, and the problems above that say it already. */
+  red: readonly RedCard[];
   /** The networks whose bridge signed him out (`readSignIns`, which itself keeps one it couldn't read). */
   signedOut: readonly { label: string; name: string }[];
   voice: Check;
   watcher: Check;
 }
 
+/** A status card in red, as the last nightly tick saw it (`seenAt`), with the refs of what else explains it. */
+export interface RedCard {
+  /** When its headline happened (a crash loop's last crash). */
+  at?: string;
+  coveredBy?: readonly string[];
+  group: string;
+  headline: string;
+  id: string;
+  /** He has since turned it off. */
+  isOff?: boolean;
+  name: string;
+  seenAt?: number;
+  word: string;
+}
+
+const HEARING: BrokenSetup = {
+  line: "Quit Life on your computer, then open it again. Your recordings are safe.",
+  ref: `${SAYS_HOW}hearing`,
+  title: "Life stopped hearing you",
+};
+
+/** What he reads for a red card that isn't a source: its own headline is for whoever repairs Life. */
+const RED_WORDS: Record<string, BrokenSetup> = {
+  agents: {
+    line: "Quit Life on your computer, then open it again.",
+    ref: `${SAYS_HOW}agents`,
+    title: "Your agents stopped",
+  },
+  archive: {
+    line: "New deleted messages aren’t saved. Quit Life on your computer, then open it again.",
+    ref: `${SAYS_HOW}archive`,
+    title: "Life stopped keeping copies",
+  },
+  pendant: {
+    line: "Open Life on your phone.",
+    ref: `${SAYS_HOW}pendant`,
+    title: "Your phone stopped sending recordings",
+  },
+  "spoken-recording": {
+    line: "Quit Life on your computer, then open it again.",
+    ref: `${SAYS_HOW}recording`,
+    title: "Life can’t get your last recording",
+  },
+  "fact-checks": {
+    line: "Quit Life on your computer, then open it again.",
+    ref: `${SAYS_HOW}questions`,
+    title: "Life can’t read its questions for you",
+  },
+  "todo-list": {
+    line: "What you ask for isn’t added to it.",
+    ref: "fix:broken/todo-list",
+    title: "Life can’t reach your to-do list",
+  },
+  truth: {
+    line: "A file with your people and projects has a mistake.",
+    ref: `${SAYS_HOW}truth`,
+    title: "Life can’t read what you told it",
+  },
+  "voice-server": HEARING,
+  watcher: HEARING,
+};
+/** Every other one, a card added later too: none is ever silent. */
+const STOPPING: BrokenSetup = {
+  line: "Quit Life on your computer, then open it again.",
+  ref: `${SAYS_HOW}tasks`,
+  title: "Life keeps stopping on a task",
+};
+
+/** Never its headline: that can be a program's own error, for whoever repairs Life. */
+export function redWordsOf(c: RedCard): BrokenSetup {
+  // The phone reports; the computer can't read what it sent.
+  if (c.id === "pendant" && c.word === "unreadable") {
+    return HEARING;
+  }
+  return (
+    RED_WORDS[c.id] ??
+    (c.group === "sources"
+      ? {
+          line: "Nothing new from it reaches Life.",
+          ref: `${BROKEN_SOURCE}${c.id}`,
+          title: `Life can’t read ${c.name}`,
+        }
+      : STOPPING)
+  );
+}
+
+const nightWordsOf = (problem: SetupRead["night"]["problem"]) =>
+  problem === "stuck"
+    ? {
+        line: "Quit Life on your computer, then open it again.",
+        title: "Life is stuck on last night’s work",
+      }
+    : {
+        line: "Your memory may be a day behind. Life tries again tomorrow morning.",
+        title: "Last night’s work didn’t finish",
+      };
+
+/**
+ * The red cards nothing else in this look says, each once. A card is only as fresh as the tick that saw it: one older than
+ * `RED_CARD_FRESH_MS`, or seen before what explains it worked again (`failedAt`), raises nothing and clears nothing.
+ */
+function redChecksOf(
+  { now, red }: Pick<SetupRead, "now" | "red">,
+  causes: readonly (BrokenSetup & { check: Check })[],
+  failedAt: Readonly<Record<string, number>>
+): (BrokenSetup & { check: Check; isConfirmed: true })[] {
+  const by = new Map(causes.map((c) => [c.ref, c.check]));
+  const out = new Map<
+    string,
+    BrokenSetup & { check: Check; isConfirmed: true }
+  >();
+  for (const card of red) {
+    const words = redWordsOf(card);
+    const refs = [words.ref, ...(card.coveredBy ?? [])];
+    const seenAt = card.seenAt ?? 0;
+    if (
+      card.isOff === true ||
+      // The look checks the same thing itself, and it works since.
+      seenAt <= (failedAt[words.ref] ?? -1) ||
+      out.get(words.ref)?.check === "broken" ||
+      refs.some((ref) => by.get(ref) === "broken")
+    ) {
+      continue;
+    }
+    const isFresh =
+      now - seenAt < RED_CARD_FRESH_MS &&
+      refs.every((ref) => seenAt > (failedAt[ref] ?? 0));
+    out.set(words.ref, {
+      ...words,
+      check: isFresh ? "broken" : "unread",
+      isConfirmed: true,
+    });
+  }
+  return [...out.values()];
+}
+
 /** Each thing in one look, most serious first, with what he reads when it is broken. Pure. */
 const checksOf = (
+  r: SetupRead,
+  before: Pick<KeptBroken, "failedAt" | "problems" | "unreadSince">
+): {
+  checks: readonly (BrokenSetup & { check: Check; isConfirmed?: true })[];
+  failedAt: Record<string, number>;
+  unreadSince: Record<string, number>;
+} => {
+  const causes = causesOf(r);
+  const unreadSince = Object.fromEntries(
+    causes
+      .filter((c) => c.check === "unread")
+      .map((c) => [c.ref, before.unreadSince?.[c.ref] ?? r.now] as const)
+  );
+  const failedAt = Object.fromEntries([
+    ...Object.entries(before.failedAt ?? {}).filter(
+      ([, t]) => r.now - t < RED_CARD_FRESH_MS
+    ),
+    ...causes
+      .filter(
+        (c) =>
+          c.check === "broken" ||
+          // Unread for long with nothing said of it, it explains nothing: the cards speak for themselves.
+          (c.check === "unread" &&
+            (r.now - (unreadSince[c.ref] ?? r.now) < RED_CARD_FRESH_MS ||
+              before.problems.some((p) => p.ref === c.ref)))
+      )
+      .map((c) => [c.ref, r.now] as const),
+  ]);
+  return {
+    checks: [...causes, ...redChecksOf(r, causes, failedAt)],
+    failedAt,
+    unreadSince,
+  };
+};
+
+const causesOf = (
   r: SetupRead
 ): readonly (BrokenSetup & { check: Check })[] => [
   {
@@ -81,6 +259,15 @@ const checksOf = (
     line: "Open Life on your computer.",
     ref: "fix:broken/watcher",
     title: "Life stopped checking for news",
+  },
+  {
+    // A night that can't ask his AI is the AI's problem; one that failed before stays until a night works.
+    check:
+      r.ai.check === "broken" && r.night.check === "broken"
+        ? "unread"
+        : r.night.check,
+    ref: `${SAYS_HOW}night`,
+    ...nightWordsOf(r.night.problem),
   },
   ...r.signedOut.map((n) => ({
     check: "broken" as const,
@@ -123,18 +310,24 @@ const backupWordsOf = ({ isNeverMade, problem }: SetupRead["backup"]) => {
 };
 
 const Kept = z.strictObject({
+  /** When each cause was last not known to work, while a red card seen before may still speak of it. */
+  failedAt: z.record(z.string(), z.number().int()).optional(),
   lookedAt: z.number().int(),
   problems: z.array(
     z.strictObject({
       /** Broken past Life's own repair: the fix asks show it. */
       isShown: z.boolean(),
       isTold: z.boolean(),
+      /** Told on the computer, as no phone could be. */
+      isToldHere: z.boolean().optional(),
       line: z.string(),
       ref: z.string(),
       since: z.number().int(),
       title: z.string(),
     })
   ),
+  /** Since when each cause can't be read. */
+  unreadSince: z.record(z.string(), z.number().int()).optional(),
   /** The parts seen working, so one never set up is not one that stopped. */
   worked: z.array(z.enum(PARTS)),
 });
@@ -159,9 +352,11 @@ export function keptAfter(before: KeptBroken, read: SetupRead): KeptBroken {
   );
   // The computer slept or Life was closed: nothing had a chance to repair itself meanwhile.
   const isGap = now - before.lookedAt > 3 * LOOK_EVERY_MS;
+  const { checks, failedAt, unreadSince } = checksOf(read, before);
   return {
+    failedAt,
     lookedAt: now,
-    problems: checksOf(read).flatMap(({ check, line, ref, title }) => {
+    problems: checks.flatMap(({ check, isConfirmed, line, ref, title }) => {
       const last = before.problems.find((p) => p.ref === ref);
       const since = last && (last.isShown || !isGap) ? last.since : now;
       if (check === "unread") {
@@ -172,8 +367,12 @@ export function keptAfter(before: KeptBroken, read: SetupRead): KeptBroken {
       }
       return [
         {
-          isShown: last?.isShown === true || now - since >= REPAIR_MS,
+          isShown:
+            isConfirmed === true ||
+            last?.isShown === true ||
+            now - since >= REPAIR_MS,
           isTold: last?.isTold === true,
+          ...(last?.isToldHere === true ? { isToldHere: true } : {}),
           line,
           ref,
           since,
@@ -181,6 +380,7 @@ export function keptAfter(before: KeptBroken, read: SetupRead): KeptBroken {
         },
       ];
     }),
+    unreadSince,
     worked,
   };
 }
@@ -201,18 +401,20 @@ export function toTellOf(kept: KeptBroken): string[][] {
   );
 }
 
-/** How long a red health card must persist across ticks before emailing or surfacing in-app (filters single-tick FDA/restart blips). */
+/** How long a red health card must persist across ticks before he hears of it (filters single-tick FDA/restart blips). */
 export const RED_CARD_DEBOUNCE_MS = 20 * MIN;
 
-/** Source cards already tracked directly by `broken-setup.ts` (avoid duplicate in-app cards). */
-const ALREADY_IN_BROKEN_SETUP = new Set(["pendant", "voice-server"]);
+/** Three nightly ticks (`NIGHTLY_EVERY_MINUTES`): a red card not seen since says nothing of now. */
+const RED_CARD_FRESH_MS = 90 * MIN;
 
 const RedCardEntry = z.strictObject({
+  at: z.string().optional(),
   confirmed: z.boolean(),
   group: z.string(),
   headline: z.string(),
   id: z.string(),
   name: z.string(),
+  seenAt: z.number().int().optional(),
   since: z.number().int(),
   word: z.string(),
 });
@@ -242,13 +444,19 @@ export function debouncedRedCards(
   for (const card of red) {
     const key = redCardKeyOf(card);
     const since = before.cards[key]?.since ?? nowMs;
-    const isConfirmed = isCrashLoopCard(card) || nowMs - since >= debounceMs;
+    // Once confirmed it stays so while it is red: a night's early word (`alertStoppingJobs`) is never taken back and told anew.
+    const isConfirmed =
+      before.cards[key]?.confirmed === true ||
+      isCrashLoopCard(card) ||
+      nowMs - since >= debounceMs;
     nextCards[key] = {
+      ...(typeof card.at === "string" ? { at: card.at } : {}),
       confirmed: isConfirmed,
       group: card.group,
       headline: card.headline,
       id: card.id,
       name: card.name,
+      seenAt: nowMs,
       since,
       word: card.word,
     };
@@ -279,25 +487,19 @@ export function recordRedCards(
   return confirmed;
 }
 
-/** Confirmed broken sources (red past `RED_CARD_DEBOUNCE_MS`) surfaced cleanly as in-app fix cards. */
-export const readBrokenSources = (at = RED_CARDS_STATE): BrokenSetup[] => {
-  const kept = RedCardState.safeParse(readJson(at)).data;
-  if (!kept) {
-    return [];
-  }
-  return Object.values(kept.cards)
-    .filter(
-      (c) =>
-        c.confirmed &&
-        c.group === "sources" &&
-        !ALREADY_IN_BROKEN_SETUP.has(c.id)
-    )
-    .map((c) => ({
-      line: c.headline || `${c.name} ${c.word}.`,
-      ref: `fix:broken/source/${c.id}`,
-      title: `${c.name} ${c.word}`,
+/** The cards confirmed red, but the backup's, which the look reads whole itself. */
+export const readConfirmedRed = (at = RED_CARDS_STATE): RedCard[] =>
+  Object.values(RedCardState.safeParse(readJson(at)).data?.cards ?? {})
+    .filter((c) => c.confirmed && c.id !== "backup")
+    .map(({ at: happenedAt, group, headline, id, name, seenAt, word }) => ({
+      ...(happenedAt === undefined ? {} : { at: happenedAt }),
+      group,
+      headline,
+      id,
+      name,
+      ...(seenAt === undefined ? {} : { seenAt }),
+      word,
     }));
-};
 
 const STATE = join(LIFE_STATE_DIR, "watch", "broken-setup.json");
 
@@ -307,18 +509,7 @@ export const writeKeptBroken = (kept: KeptBroken, at = STATE) =>
   writeJson(at, kept);
 
 /** What is broken now and past Life's own repair, for the fix asks: a signed-out network has its own, from its bridge. */
-export const readBroken = (at?: string, redAt?: string): BrokenSetup[] => {
-  const setup = (readKeptBroken(at)?.problems ?? [])
+export const readBroken = (at?: string): BrokenSetup[] =>
+  (readKeptBroken(at)?.problems ?? [])
     .filter((p) => p.isShown && !p.ref.startsWith(SIGNED_OUT))
     .map(({ line, ref, title }) => ({ line, ref, title }));
-  if (at !== undefined && redAt === undefined) {
-    return setup;
-  }
-  const hasGoogle = setup.some((p) => p.ref === "fix:broken/google");
-  const seen = new Set(setup.map((p) => p.ref));
-  const sources = readBrokenSources(redAt).filter(
-    (s) =>
-      !seen.has(s.ref) && !(hasGoogle && s.ref === "fix:broken/source/gmail")
-  );
-  return [...setup, ...sources];
-};
