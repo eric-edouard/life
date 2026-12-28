@@ -105,7 +105,6 @@ export function dropMisnamedClips(
   // A clip has its whole turn's embedding (keeping/words-only.ts), which tells the turn.
   for (const clip of tx.select().from(voiceClips).all()) {
     if (
-      clip.personId !== null &&
       clip.personId !== personId &&
       clip.embeddings.some((embedding) => turns.has(embedding.join(",")))
     ) {
