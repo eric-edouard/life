@@ -48,10 +48,8 @@ interface AudioRouteMonitor {
  * - One sound at a time app-wide (transient audio focus).
  * - Out-loud playback durably persists its 30 s reservation in `QuietRangeOutbox` (atomic fsync on disk) **before** audio
  *   starts, renewing every 15 s locally without posting the 30 s range to the append-only server yet.
- * - On stop/pause/close, replaces that same `id` with `(start-2s, now+2s, finalized = true)` and immediately posts to
- *   `POST /quiet-ranges` (removing on 200 or non-retryable 4xx).
- * - On startup/init and before pendant audio uploads (`Uploader.upload`), flushes finalized OR abandoned entries
- *   (including stale `sessionId` from a crashed previous process) so zero room audio is ever transcribed unmuted.
+ * - Closing shortens a live reservation. A late stop leaves the saved coverage alone.
+ * - Startup and each closed pendant file flush finalized or abandoned marks. Only acceptance removes a sent mark.
  * - Splits spans into <= 10-minute pieces with deterministic idempotent UUIDs.
  * - Voice-pairing change stops playback immediately and clears quiet state without writing to the new pairing.
  */
@@ -59,7 +57,7 @@ class PlaybackStore(
     private val backend: AudioBackend,
     private val routes: AudioRouteMonitor,
     private val quietWriter: QuietRangeWriter,
-    /** Identity of the **voice server** pairing (NOT the Life connector pairing); null when unpaired. */
+    /** Identity of the paired computer, or null when unpaired. */
     private val pairingId: () -> String?,
     private val scope: CoroutineScope,
     private val nowMs: () -> Long = System::currentTimeMillis,
@@ -109,7 +107,6 @@ class PlaybackStore(
     private var quietScopeId = ""
     private var quietPairing: String? = null
     private var confirmedQuietUntilMs: Long? = null
-    private var confirmedQuietPairing: String? = null
     private var pendingQuiet: PendingQuiet? = null
     private var refreshJob: Job? = null
     private var positionJob: Job? = null
@@ -190,16 +187,19 @@ class PlaybackStore(
                 return false
             }
         }
-        if (mine != generation || pairingId() != currentPairing) {
-            if (mine == generation) pendingID = null
-            if (currentPairing != null && pairingId() != currentPairing) forget() else closeQuietIfOpen()
+        if (mine != generation) return false
+        if (pairingId() != currentPairing) {
+            forget()
             return false
         }
         val loaded = load(targetRate) { completeNaturally(mine) }
-        if (!loaded || mine != generation || pairingId() != currentPairing) {
-            if (loaded) backend.release()
-            if (mine == generation) pendingID = null
-            if (currentPairing != null && pairingId() != currentPairing) forget() else closeQuietIfOpen()
+        if (mine != generation) return false
+        if (pairingId() != currentPairing) {
+            forget()
+            return false
+        }
+        if (!loaded || (outLoud && currentPairing != null && !isQuietConfirmedFor(currentPairing))) {
+            stop()
             return false
         }
         rate = targetRate
@@ -240,19 +240,17 @@ class PlaybackStore(
         val currentPairing = pairingId()
         val outLoud = PlaybackQuiet.isOutLoud(currentOutputs())
         if (outLoud && !ensureQuietConfirmed(mine, currentPairing)) return false
-        if (mine != generation || playingID != id) {
-            closeQuietIfOpen()
-            return false
-        }
+        if (mine != generation || playingID != id) return false
         if (currentPairing != null && pairingId() != currentPairing) {
             forget()
             return false
         }
         if (PlaybackQuiet.isOutLoud(currentOutputs()) && currentPairing != null && !isQuietConfirmedFor(currentPairing)) {
+            stop()
             return false
         }
         if (!backend.start()) {
-            closeQuietIfOpen()
+            stop()
             return false
         }
         isPlaying = true
@@ -344,7 +342,7 @@ class PlaybackStore(
         if (outLoud && quiet.openedAt == null) {
             val mine = generation
             val currentPairing = pairingId()
-            // Pause briefly until the new out-loud quiet span is confirmed on the server.
+            // Pause until the new out-loud reservation is on disk.
             backend.pause()
             scope.launch {
                 val ok = ensureQuietConfirmed(mine, currentPairing)
@@ -354,6 +352,7 @@ class PlaybackStore(
                     return@launch
                 }
                 if (!PlaybackQuiet.isOutLoud(currentOutputs())) {
+                    deadline.cancel()
                     closeQuietIfOpen()
                     if (!backend.start()) stop()
                     return@launch
@@ -378,14 +377,12 @@ class PlaybackStore(
 
     private fun isQuietConfirmedFor(expectedPairing: String): Boolean {
         val until = confirmedQuietUntilMs ?: return false
-        return quiet.openedAt != null && confirmedQuietPairing == expectedPairing && elapsedMs() < until
+        return quiet.openedAt != null && quietPairing == expectedPairing && elapsedMs() < until
     }
 
     private fun clearPendingQuiet() {
         pendingQuiet?.deferred?.complete(false)
         pendingQuiet = null
-        confirmedQuietUntilMs = null
-        confirmedQuietPairing = null
     }
 
     private fun completeNaturally(mine: Long) {
@@ -397,7 +394,7 @@ class PlaybackStore(
 
     /**
      * Ensures an unexpired quiet confirmation exists for `expectedPairing` before any sample plays out loud.
-     * Concurrent callers coalesce onto the in-flight `PendingQuiet.deferred` and never bypass an unconfirmed POST.
+     * Concurrent callers wait for the same durable reservation.
      */
     private suspend fun ensureQuietConfirmed(mine: Long, expectedPairing: String?): Boolean {
         if (expectedPairing == null) return true
@@ -413,12 +410,11 @@ class PlaybackStore(
         var ok = false
         try {
             val tick = elapsedMs()
-            val update = quiet.update(outLoud = true, isPlaying = true, isSpeaking = false, atMs = nowMs(), tick = tick)
+            // The caller can disappear while the atomic write completes. Publish only a confirmed start.
+            val opening = PlaybackQuiet()
+            val update = opening.update(outLoud = true, isPlaying = true, isSpeaking = false, atMs = nowMs(), tick = tick)
                 ?: return false
-            localQuietReservation = update.span
             val scopeId = UUID.randomUUID().toString().lowercase()
-            quietScopeId = scopeId
-            quietPairing = expectedPairing
             // Persist the 30 s reservation locally on disk (atomic fsync); do NOT post it to the append-only server yet.
             val entry = QuietRangeEntry(
                 id = scopeId,
@@ -429,23 +425,24 @@ class PlaybackStore(
                 sessionId = sessionId,
             )
             val saved = quietOutbox.save(entry, update.spans.getOrNull(1))
-            if (quietScopeId != scopeId || pendingQuiet !== pending) return false
-            if (!saved || mine != generation || pairingId() != expectedPairing) {
-                quiet.reset()
-                localQuietReservation = null
-                quietPairing = null
-                quietScopeId = ""
+            if (!saved || pendingQuiet !== pending || mine != generation || pairingId() != expectedPairing) {
                 if (saved) scope.launch { quietOutbox.remove(scopeId) }
                 return false
             }
             val stopAt = tick + PlaybackQuiet.RESERVE_MS - PlaybackQuiet.PADDING_MS
+            quiet = opening
+            quietScopeId = scopeId
+            quietPairing = expectedPairing
+            localQuietReservation = update.span
             confirmedQuietUntilMs = stopAt
-            confirmedQuietPairing = expectedPairing
             deadline.saved(stopAt) { if (mine == generation) stop() }
             ok = mine == generation && isQuietConfirmedFor(expectedPairing)
             return ok
         } finally {
-            if (pendingQuiet === pending) pendingQuiet = null
+            if (pendingQuiet === pending) {
+                pendingQuiet = null
+                if (!ok) pendingID = null
+            }
             deferred.complete(ok)
         }
     }
@@ -457,6 +454,11 @@ class PlaybackStore(
                 sleepMs(PlaybackQuiet.REFRESH_MS)
                 if (mine != generation || !isPlaying || quiet.openedAt == null) break
                 val tick = elapsedMs()
+                // A suspended refresh can wake before the deadline callback. Never renew a lapsed span.
+                if (tick >= (confirmedQuietUntilMs ?: break)) {
+                    stop()
+                    break
+                }
                 val update = quiet.update(outLoud = true, isPlaying = true, isSpeaking = false, atMs = nowMs(), tick = tick) ?: continue
                 val targetPairing = quietPairing ?: continue
                 if (pairingId() != targetPairing) {
@@ -473,7 +475,7 @@ class PlaybackStore(
                     sessionId = sessionId,
                 )
                 val saved = quietOutbox.save(entry, update.spans.getOrNull(1))
-                if (mine != generation || !isPlaying || quiet.openedAt == null) break
+                if (mine != generation || !isPlaying || quietScopeId != entry.id) break
                 if (pairingId() != targetPairing) {
                     forget()
                     break
@@ -481,7 +483,6 @@ class PlaybackStore(
                 if (saved) {
                     val stopAt = tick + PlaybackQuiet.RESERVE_MS - PlaybackQuiet.PADDING_MS
                     confirmedQuietUntilMs = stopAt
-                    confirmedQuietPairing = targetPairing
                     deadline.saved(stopAt) { if (mine == generation) stop() }
                 }
             }
@@ -489,14 +490,21 @@ class PlaybackStore(
     }
 
     private fun closeQuietIfOpen(send: Boolean = true) {
-        val update = quiet.update(outLoud = false, isPlaying = false, isSpeaking = false, atMs = nowMs(), tick = elapsedMs()) ?: return
+        val tick = elapsedMs()
+        val until = confirmedQuietUntilMs ?: return
         val scopeId = quietScopeId
         val targetPairing = quietPairing
-        localQuietReservation = update.span
         quietScopeId = ""
         quietPairing = null
         confirmedQuietUntilMs = null
-        confirmedQuietPairing = null
+        if (tick > until) {
+            // The durable reservation already covers playback plus padding. Never revive it on a late stop.
+            quiet.reset()
+            localQuietReservation = null
+            return
+        }
+        val update = quiet.update(false, false, false, nowMs(), tick) ?: return
+        localQuietReservation = update.span
         if (targetPairing == null || scopeId.isEmpty()) return
         val finalEntry = QuietRangeEntry(
             id = scopeId,

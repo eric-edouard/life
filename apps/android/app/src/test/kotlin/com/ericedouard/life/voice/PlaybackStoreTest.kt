@@ -5,6 +5,7 @@ import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.dictation.DictationQuiet
 import com.ericedouard.life.dictation.DictationRun
 import com.ericedouard.life.dictation.openDictation
 import com.ericedouard.life.pendant.LimitlessClock
@@ -519,24 +520,29 @@ class PlaybackStoreTest {
             val interrupted = object : QuietRangeOutbox by disk {
                 override suspend fun save(entry: QuietRangeEntry, extra: QuietSpan?): Boolean {
                     check(disk.save(entry, extra))
-                    committed.complete(Unit)
-                    kotlinx.coroutines.awaitCancellation()
+                    if (committed.complete(Unit)) kotlinx.coroutines.awaitCancellation()
+                    return true
                 }
             }
+            val posted = mutableListOf<QuietSpan>()
             val player = PlaybackStore(FakeBackend(mutableListOf()), FakeRoutes(speaker),
-                { _, _, _, _ -> error("premature upload") }, { "p" }, scope,
+                { _, span, _, _ -> posted.add(span) }, { "p" }, scope, nowMs = { tick },
                 quietOutbox = interrupted, sessionId = "live")
             val playback = async { player.playBytes("clip", byteArrayOf(1)) }
             committed.await()
             playback.cancel()
             playback.join()
+            assertFalse(player.isHeardByPendant)
+            assertNull(player.pendingID)
+            assertNull(player.localQuietReservation)
 
             val ready = CompletableDeferred<Unit>()
             val release = CountDownLatch(1)
             var finished = false
+            val abandoned = DictationQuiet(disk, "p", "live", tick, { tick }, { tick - 100 })
             val dictation = async {
                 openDictation {
-                    check(disk.save(QuietRangeEntry("d", "p", 100, 32100, false, "live", "dictation")))
+                    check(abandoned.mark(false))
                     ready.complete(Unit)
                     check(release.await(5, TimeUnit.SECONDS))
                     DictationRun(level = { 0f }) { finished = true; byteArrayOf() }
@@ -571,11 +577,89 @@ class PlaybackStoreTest {
                 assertEquals(listOf("playback", "dictation", "audio"), sent)
                 assertEquals(0L, pages.count)
             }
+            tick += 26 * 3_600_000L
+            player.stop()
+            assertFalse(abandoned.mark(true))
+            assertTrue(posted.isEmpty())
+            assertTrue(disk.all().isEmpty())
+            val start = tick
+            assertTrue(player.playBytes("real", byteArrayOf(1)))
+            tick += 3_000
+            player.stop()
+            withTimeout(5_000) { while (disk.all().isNotEmpty()) yield() }
+            assertEquals(listOf(QuietSpan(start - 2_000, start + 5_000)), posted)
+            val next = DictationQuiet(disk, "p", "live", tick, { tick }, { tick - start - 3_000 })
+            assertTrue(next.mark(false))
+            tick += 4_000
+            assertTrue(next.mark(true))
+            assertEquals(8_000L, disk.all().single().span.durationMs)
+            assertTrue(disk.flushDue("p", "live") { _, _, _, _ -> true })
             assertTrue(disk.all().isEmpty())
         } finally {
             scope.cancel()
             dir.deleteRecursively()
         }
+    }
+
+    @Test fun failedResumeReleasesPlayerAndLateStopCannotExtendLastReservation() = runBlocking {
+        val events = mutableListOf<String>()
+        val backend = FakeBackend(events)
+        var tick = 0L
+        val outbox = MemoryQuietRangeOutbox()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val player = PlaybackStore(backend, FakeRoutes(speaker), { _, _, _, _ -> true }, { "p" }, scope,
+            nowMs = { tick }, quietOutbox = outbox)
+        try {
+            assertTrue(player.playBytes("clip", byteArrayOf(1)))
+            player.pause()
+            repeat(5) { yield() }
+            events.clear()
+            backend.startReturns = false
+            assertFalse(player.resume())
+            assertEquals(listOf("start", "release"), events)
+            assertNull(player.playingID)
+            assertFalse(player.isHeardByPendant)
+            repeat(5) { yield() }
+            backend.startReturns = true
+            assertTrue(player.playBytes("clip", byteArrayOf(1)))
+            tick += 7_200_000
+            player.stop()
+            repeat(5) { yield() }
+            assertEquals(30_000L, outbox.all().single().endMs)
+        } finally { scope.cancel() }
+    }
+
+    @Test fun dictationRetriesWithinItsReservationAndStopsExtendingAfterFailure() = runBlocking {
+        var tick = 0L
+        var failures = 0
+        val disk = FakeOutbox { if (failures > 0) { failures--; false } else true }
+        val mark = DictationQuiet(disk, "p", "live", 0L, { tick }, { tick })
+        assertTrue(mark.mark(false))
+        tick = 15_000
+        failures = 1
+        assertTrue(mark.renew { tick += it })
+        assertEquals(20_000L, tick)
+        assertEquals(50_000L, disk.all().single().endMs)
+        tick += 15_000
+        failures = 2
+        assertFalse(mark.renew { tick += it })
+        assertEquals(40_000L, tick)
+        assertTrue(mark.mark(true))
+        assertEquals(42_000L, disk.all().single().endMs)
+    }
+
+    @Test fun successfulRenewalsCoverTheWholeRecordingAndItsFinalPadding() = runBlocking {
+        var tick = 0L
+        val disk = MemoryQuietRangeOutbox()
+        val mark = DictationQuiet(disk, "p", "live", 0L, { tick }, { tick })
+        assertTrue(mark.mark(false))
+        repeat(39) {
+            tick += 15_000
+            assertTrue(mark.renew { error("unexpected retry") })
+        }
+        tick += 15_000
+        assertTrue(mark.mark(true))
+        assertEquals(QuietSpan(-2_000L, 602_000L), disk.all().single().span)
     }
 
     @Test fun aJumpCannotExpirePlaybackAndRestartPostsBothSavedIntervals() = runBlocking {
