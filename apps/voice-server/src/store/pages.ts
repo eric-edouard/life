@@ -73,12 +73,15 @@ export function unstored<T extends { index: number; sha256: string }>(
     return { conflict: clash.index };
   }
   // Lost bytes are taken in again as new ones are.
-  for (const { index, key } of [...stored.values()]) {
-    if (key === RAW_PAGE_LOST) {
-      stored.delete(index);
-    }
+  const lost = new Set(
+    [...stored.values()]
+      .filter(({ key }) => key === RAW_PAGE_LOST)
+      .map(({ index }) => index)
+  );
+  for (const index of lost) {
+    stored.delete(index);
   }
-  return { fresh: pages.filter((p) => !stored.has(p.index)), stored };
+  return { fresh: pages.filter((p) => !stored.has(p.index)), lost, stored };
 }
 
 export function commitPages(

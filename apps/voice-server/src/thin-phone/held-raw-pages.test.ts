@@ -297,6 +297,36 @@ test("labeled pages whose bytes were lost before the cut are passed over, and cu
   expect(ledger().map((r) => r.pages)).toEqual(cut);
 });
 
+test("bytes lost from the holding store go back there, whatever time a retry says they are of", async () => {
+  choose(1, FIRST - DAY, "my_conversations");
+  choose(2, FIRST + DAY, "everyone");
+  const { audio } = setup();
+  const bytes = new Uint8Array(
+    await Bun.file(PAGES).slice(0, 444).arrayBuffer()
+  );
+  const send = (startMs: number) =>
+    storePages(
+      db,
+      audio,
+      SOURCE,
+      0,
+      {
+        codec: "limitless",
+        pages: [{ index: 0, length: 444, startMs }],
+        sha256: sha256Hex(bytes),
+      },
+      bytes
+    );
+  await send(FIRST);
+  db.run("update raw_pages set labeled = 1");
+  rmSync(holding, { recursive: true });
+  await recoverHolding(db);
+  expect(keys()).toEqual(["lost"]);
+  await send(FIRST + 3 * DAY);
+  expect(keys()).toEqual(["holding"]);
+  expect([...audio.objects.keys()]).toEqual([]);
+});
+
 test("held audio never outlives a write or a deletion that failed", async () => {
   // The held pages are written, then the others can't be.
   choose(1, FIRST - DAY, "my_conversations");

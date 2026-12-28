@@ -7,7 +7,14 @@ import {
   spyOn,
   test,
 } from "bun:test";
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 
 import { sha256Hex } from "@life/server/src/core/hash";
@@ -435,6 +442,61 @@ test("the owner heard beside a voice nobody can read keeps the recording", async
   await s.held.pass();
   expect(speech.blocks).toBe(1);
   expect(outcomes()).toEqual({ [id]: null });
+});
+
+test("the owner read in a first call is kept when a later one fails", async () => {
+  // One call carries 25 voices.
+  speech.heard = {
+    durationSeconds: 130,
+    models: {},
+    turns: Array.from({ length: 26 }, (_, i) => ({
+      ...spokenTurn(i * 5, i * 5 + 5, "en"),
+      speaker: String(i),
+    })),
+    words: Array.from({ length: 130 }, (_, i) => spokenWord(i + 0.5, `w${i}`)),
+  };
+  speech.cut = ([from, to]) => ({
+    durationSeconds: to - from,
+    embedding: axis(from < 5 ? 0 : 3),
+  });
+  speech.meanwhileEmbed = () => {
+    speech.busy = speech.ranges.length === 1;
+  };
+  const id = await send(1, 0, 130);
+  await s.held.pass();
+  expect(speech.ranges.map((r) => r.length)).toEqual([25]);
+  expect(heldBlocks(db)[0]?.voices).toHaveLength(25);
+  setSystemTime(at(60 + 8 * 24 * 60));
+  await s.held.pass();
+  expect(outcomes()).toEqual({ [id]: null });
+});
+
+test("a recording whose file can't be deleted yet is over all the same, and goes later", async () => {
+  const id = await send(1, 0);
+  const file = join(folder, "holding", `${id}.ogg`);
+  // A folder in its place can't be deleted as a file is.
+  const bytes = readFileSync(file);
+  rmSync(file);
+  mkdirSync(file);
+  await settleHeld(db, [id], "deleted");
+  expect(existsSync(file)).toBe(true);
+  db.insert(quietRanges)
+    .values({
+      endedAt: at(1),
+      id: crypto.randomUUID(),
+      source: "mac",
+      startedAt: at(0),
+    })
+    .run();
+  await s.held.pass();
+  // Neither heard again nor opened to a new upload.
+  expect(speech.blocks).toBe(0);
+  expect(outcomes()).toEqual({ [id]: "deleted" });
+  rmSync(file, { recursive: true });
+  writeFileSync(file, bytes);
+  await s.held.pass();
+  expect(existsSync(file)).toBe(false);
+  expect(heldRecordings(db)).toEqual([]);
 });
 
 test("the 24 hours run from the first check that could tell, not from when it was heard", async () => {

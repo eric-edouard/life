@@ -72,7 +72,7 @@ type StoredPages = Map<number, { key: string; offset: number }>;
 function filesOf<P extends { index: number; offset: number; length: number }>(
   sourceId: string,
   pages: P[],
-  stored: StoredPages,
+  { lost, stored }: { lost: Set<number>; stored: StoredPages },
   batch: PageBatch,
   bytes: Uint8Array
 ) {
@@ -105,7 +105,10 @@ function filesOf<P extends { index: number; offset: number; length: number }>(
   // Each page's file: the one it is stored in, or the new one of its kind.
   const byFile = Map.groupBy(
     pages,
-    (p) => stored.get(p.index)?.key ?? (isHeld(p) ? HELD : PLAIN)
+    (p) =>
+      stored.get(p.index)?.key ??
+      // One lost from the holding store goes back there, whatever is said of its time now.
+      (lost.has(p.index) || isHeld(p) ? HELD : PLAIN)
   );
   if ([...byFile.keys()].every((file) => file.startsWith(PLAIN))) {
     return asSent;
@@ -196,7 +199,7 @@ export async function storePages(
     return state;
   }
   const { fresh, stored } = state;
-  const { files, pages } = filesOf(sourceId, sent, stored, batch, bytes);
+  const { files, pages } = filesOf(sourceId, sent, state, batch, bytes);
   const fileOf = new Map(files.map((f) => [f.key, f]));
   // Only an exact retry can replace a whole object. Regrouped pages use the original offsets.
   const groups = Map.groupBy(stored.values(), (row) => row.key);

@@ -15,6 +15,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { captureRange } from "../shared/index";
 import { storeAudio } from "./audio-store";
 import { logChange } from "./change-log";
+import { reportError } from "./error-reporting";
 import { conversationsOver } from "./grouping";
 import { heldAlready } from "./held-pages";
 import { forgetLostRawPages, heldRawKeys } from "./held-raw-pages";
@@ -27,6 +28,7 @@ import {
   folderOf,
   heldFor,
   heldRecordings,
+  heldSince,
   keyOf,
   withHolding,
 } from "./held-recordings";
@@ -84,30 +86,48 @@ export async function hold(
   return { id, jobId: null, pages };
 }
 
-// Its block goes with it: what it sounded like was heard from all its recordings together. Any left are blocked again.
+// Its block goes with it: what it sounded like was heard from all its recordings together. Any left are blocked again. One
+// whose file can't be deleted now (Windows, while another program reads it) keeps its row, for `eraseSettled`.
 async function erase(db: Db, ids: string[]) {
+  const kept = new Set<string>();
   for (const id of ids) {
-    await audioOf(db).delete(keyOf(id));
+    await audioOf(db)
+      .delete(keyOf(id))
+      .catch((error: unknown) => {
+        kept.add(id);
+        reportError(db, "held recording delete", error);
+      });
   }
   withHolding(db, (client) =>
     client.transaction(() => {
-      const gone = JSON.stringify(ids);
       client
         .query(
           `delete from blocks where id in (select block_id from recordings
             where id in (select value from json_each(?)))`
         )
-        .run(gone);
+        .run(JSON.stringify(ids));
       client
         .query(
           "delete from recordings where id in (select value from json_each(?))"
         )
-        .run(gone);
+        .run(JSON.stringify(ids.filter((id) => !kept.has(id))));
       client.run(
         "update recordings set block_id = null where block_id not in (select id from blocks)"
       );
     })()
   );
+}
+
+/** Deletes again what the ledger no longer waits for: a deletion that failed. */
+export async function eraseSettled(db: Db) {
+  const since = heldSince(db);
+  const over = heldRecordings(db).filter(({ id }) => !since.has(id));
+  if (over.length > 0) {
+    await erase(
+      db,
+      over.map(({ id }) => id)
+    );
+  }
 }
 
 // Where their conversations stand is read again (conversation-state.ts).
@@ -142,11 +162,15 @@ const loseHeld = (
   { id, pages, sourceId }: Pick<HeldRecording, "id" | "pages" | "sourceId">
 ) =>
   withdrawRows(db, audioOf(db), (tx) => {
-    tx.update(heldPages)
+    const lost = tx
+      .update(heldPages)
       .set({ outcome: "lost", settledAt: clock() })
-      .where(eq(heldPages.id, id))
-      .run();
-    return { ids: [id], key: null, pages, sourceId };
+      .where(and(eq(heldPages.id, id), isNull(heldPages.settledAt)))
+      .returning({ id: heldPages.id })
+      .all();
+    return lost.length > 0
+      ? { ids: [id], key: null, pages, sourceId }
+      : undefined;
   });
 
 /** A recording that must not be heard as it is (a quiet range came over it): its pages may come again without the range. */
@@ -154,17 +178,6 @@ export async function withdrawHeld(db: Db, recording: HeldRecording) {
   await loseHeld(db, recording);
   await erase(db, [recording.id]);
 }
-
-/** When each recording still waiting came in, by its id. */
-export const heldSince = (db: Db) =>
-  new Map(
-    db
-      .select({ at: heldPages.receivedAt, id: heldPages.id })
-      .from(heldPages)
-      .where(isNull(heldPages.settledAt))
-      .all()
-      .map(({ at, id }) => [id, at])
-  );
 
 // At start, before any upload: a recording the ledger settled or never named goes, and so does audio no row names. One the ledger still
 // waits for with nothing behind it is lost, and its phone is asked for the pages again.

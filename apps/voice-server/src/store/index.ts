@@ -154,14 +154,15 @@ export {
   heldAudio,
   heldBlocks,
   type HeldRecording,
-  heldRecordings,
+  heldSince,
   type HeldVoice,
   markHeldChecked,
   saveHeldVoices,
+  waitingRecordings,
   withHeldPages,
 } from "./held-recordings";
 export {
-  heldSince,
+  eraseSettled,
   hold,
   recoverHolding,
   settleHeld,

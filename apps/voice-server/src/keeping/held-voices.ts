@@ -23,11 +23,11 @@ import type {
 import {
   closeHeldBlock,
   conversationsOver,
+  eraseSettled,
   everKeptOnlySomeVoices,
   groupingSource,
   heldAudio,
   heldBlocks,
-  heldRecordings,
   heldSince,
   markHeldChecked,
   modelKey,
@@ -37,6 +37,7 @@ import {
   saveHeldVoices,
   settleHeld,
   touchesQuiet,
+  waitingRecordings,
   withdrawHeld,
 } from "../store/index";
 import type { TranscriptionConfig, Unanswered } from "../transcribe/index";
@@ -112,7 +113,7 @@ export function heldVoices(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const isQuiet = (r: HeldRecording) => touchesQuiet(db, r.map, r.sourceId);
 
-  const quietened = () => heldRecordings(db).filter(isQuiet);
+  const quietened = () => waitingRecordings(db).filter(isQuiet);
   // A quiet range that came late: nothing of what it touches is heard, or stays heard.
   async function withdrawQuiet() {
     const touched = quietened();
@@ -128,7 +129,7 @@ export function heldVoices(
   // Closes what is due, and says when the clock may close the next.
   function closeBlocks(now: number) {
     const wakeAts: number[] = [];
-    const open = heldRecordings(db).filter((r) => r.blockId === null);
+    const open = waitingRecordings(db).filter((r) => r.blockId === null);
     for (const [sourceId, own] of Map.groupBy(open, (r) => r.sourceId)) {
       const source = groupingSource(db, sourceId);
       const presses = pendingPressesForSource(db, sourceId);
@@ -199,7 +200,9 @@ export function heldVoices(
       config,
       joined.audio,
       wanted.map(({ range }) => range),
-      isHeldBack
+      isHeldBack,
+      "ordinary",
+      { keepsPartial: true }
     );
     if (!(result && "embeddings" in result)) {
       return refusalOf(result);
@@ -242,7 +245,7 @@ export function heldVoices(
     if (config.IDENTITY_RECOGNITION === "off") {
       return;
     }
-    const recordings = Map.groupBy(heldRecordings(db), (r) => r.blockId);
+    const recordings = Map.groupBy(waitingRecordings(db), (r) => r.blockId);
     const profiles = readProfiles(db);
     for (const block of heldBlocks(db)) {
       const { id, refusedAt, voices } = block;
@@ -253,7 +256,11 @@ export function heldVoices(
       if (!isDue) {
         continue;
       }
-      const said = await hear(recordings.get(id) ?? []);
+      const own = recordings.get(id);
+      if (!own) {
+        continue;
+      }
+      const said = await hear(own);
       if (said === null) {
         return;
       }
@@ -281,7 +288,7 @@ export function heldVoices(
     }
     const blocks = new Map(heldBlocks(db).map((b) => [b.id, b]));
     const items = [
-      ...Map.groupBy(heldRecordings(db), (r) => r.blockId ?? r.id),
+      ...Map.groupBy(waitingRecordings(db), (r) => r.blockId ?? r.id),
     ].map(([key, recordings]) => {
       const sourceId = recordings[0]?.sourceId ?? "";
       const over = conversationsOver(db, sourceId, rangeOf(recordings));
@@ -317,6 +324,7 @@ export function heldVoices(
   }
 
   const round = singleFlight(async () => {
+    await eraseSettled(db);
     await withdrawQuiet();
     const wakeAt = closeBlocks(clock().getTime());
     clearTimeout(timer);

@@ -8,7 +8,8 @@ import { dirname, join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { JobMap } from "@voice/db/schema";
-import { sql } from "drizzle-orm";
+import { heldPages } from "@voice/db/schema";
+import { isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { captureRange } from "../shared/index";
@@ -142,12 +143,33 @@ export const heldRecordings = (db: Db): HeldRecording[] =>
       )
     : [];
 
+/** When each recording still waiting came in, by its id. */
+export const heldSince = (db: Db) =>
+  new Map(
+    db
+      .select({ at: heldPages.receivedAt, id: heldPages.id })
+      .from(heldPages)
+      .where(isNull(heldPages.settledAt))
+      .all()
+      .map(({ at, id }) => [id, at])
+  );
+
+/** The recordings the ledger still waits for. Any other in the store is only to be deleted. */
+export const waitingRecordings = (db: Db) => {
+  const recordings = heldRecordings(db);
+  if (recordings.length === 0) {
+    return [];
+  }
+  const since = heldSince(db);
+  return recordings.filter(({ id }) => since.has(id));
+};
+
 export const heldAudio = (db: Db, id: string) => audioOf(db).get(keyOf(id));
 
 /** When what still waits was captured. */
 export const waitingSpans = (db: Db) =>
   everKeptOnlySomeVoices()
-    ? heldRecordings(db).flatMap(({ map, sourceId }) => {
+    ? waitingRecordings(db).flatMap(({ map, sourceId }) => {
         const range = captureRange(map);
         return range ? [{ ...range, sourceId }] : [];
       })
