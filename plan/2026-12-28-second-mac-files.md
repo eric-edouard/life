@@ -3,7 +3,7 @@
 Created: 2026-12-28
 Updated: 2026-12-28
 Branch: t3/satellite-full-disk-access
-PRs: pending
+PRs: #6368
 Work-Outcome: An agent on the host finds and reads any file on a paired second Mac, with the same freedom it has on the host's own disk.
 
 ## Goal
@@ -35,6 +35,10 @@ Observable success: asked for a file that exists only on the second Mac, a full-
 
 Taken: the switch's own record (3), process group and disk floor (9), the permission check with Photos off, the stream before the body limit and lost commands (7), `redact` on inline text (7). Not taken: a turn's own authorization at the loopback route. The local key is held only by Life's own processes on the host, running as him with his whole disk; `/sign-in/use` has the same boundary. The tool checks the turn's power at each call.
 
+## Review of 8ea4e7c71d (blocked), and what changed
+
+All five taken, each with a test that fails on the reviewed code: closing the switch ends an upload already under way; one token refresh at a time per pairing; one of two results sent at once is refused; a failed check ends the command; signed tokens and the loopback key tested through the assembled gateway, past the body limit. The window's Files row says to pair again when the pairing ended.
+
 ## Not built
 
 Writing or acting on the second Mac, file sync, an index of its files in memory, a file browser, a switch on the host or phone, Windows as the second computer (the helper is Mac only). The host may be Windows.
@@ -63,9 +67,9 @@ File contents the agent asks for go from the second Mac to his own host over the
 
 ## Milestones
 
-- [ ] Plan review · S01
-- [ ] Helper runs commands · S02
-- [ ] Host queue, routes and tool · S03
+- [x] Plan review · S01
+- [x] Helper runs commands · S02
+- [x] Host queue, routes and tool · S03
 - [ ] Switch in the window · S04
-- [ ] Docs and security lines · S05
+- [x] Docs and security lines · S05
 - [ ] Landed and proven live · S06

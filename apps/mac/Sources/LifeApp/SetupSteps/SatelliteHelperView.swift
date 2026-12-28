@@ -244,6 +244,8 @@ struct SatelliteHelperView: View {
                 "Off"
             } else if filesMissing {
                 "Allow files. Click Allow, then switch on Life in the list that opens."
+            } else if st.tokenStatus == "reauth_required" {
+                "Pair again to resume"
             } else if st.paused {
                 "Paused"
             } else {

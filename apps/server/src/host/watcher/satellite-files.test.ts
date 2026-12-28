@@ -24,8 +24,10 @@ import { runReadOnly, runSatelliteFiles } from "./satellite-files";
 import type { SatelliteFetch } from "./satellite-store";
 import {
   changeFilesSwitch,
+  ensureValidAccessToken,
   readFilesAccess,
   readSatelliteConfig,
+  readSatelliteToken,
   writeSatelliteConfig,
   writeSatelliteToken,
 } from "./satellite-store";
@@ -132,6 +134,35 @@ describe("the Files switch", () => {
   });
 });
 
+test("requests side by side at expiry spend one refresh", async () => {
+  const root = paired("sat-refresh");
+  const token = readSatelliteToken(root);
+  if (token === undefined) {
+    throw new Error("no token");
+  }
+  writeSatelliteToken({ ...token, expiresAt: 0 }, root);
+  let refreshed = 0;
+  const fetchFn: SatelliteFetch = async () => {
+    refreshed += 1;
+    await Bun.sleep(20);
+    return Response.json({
+      access_token: "next",
+      expires_in: 3600,
+      refresh_token: "next",
+    });
+  };
+  const all = await Promise.all(
+    Array.from(
+      { length: 5 },
+      async () => await ensureValidAccessToken({ fetchFn, root })
+    )
+  );
+  expect(all).toEqual(
+    all.map(() => ({ accessToken: "next", state: "ok" as const }))
+  );
+  expect(refreshed).toBe(1);
+});
+
 describe.if(ON_MAC)("a command on this Mac", () => {
   test("reads any file and uses its own temporary folder", async () => {
     const file = join(tmp(), "note.txt");
@@ -207,7 +238,7 @@ describe.if(ON_MAC)("from an agent's ask to its file", () => {
     clientId: string,
     root: string,
     ask: () => Promise<T>,
-    opts: { readFree?: () => Promise<number> } = {}
+    opts: { fetchFn?: SatelliteFetch; readFree?: () => Promise<number> } = {}
   ): Promise<T> => {
     const ac = new AbortController();
     const loop = runSatelliteFiles(ac.signal, {
@@ -281,6 +312,55 @@ describe.if(ON_MAC)("from an agent's ask to its file", () => {
     });
   });
 
+  test("turned off, it ends an upload already under way", async () => {
+    const id = "sat-upload";
+    const root = paired(id);
+    const host = hostFor(id);
+    const upload = { hasBegun: false, isEnded: false };
+    const fetchFn: SatelliteFetch = async (input, init) => {
+      if (init?.method !== "POST") {
+        return await host(input, init);
+      }
+      upload.hasBegun = true;
+      return await new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => {
+          upload.isEnded = true;
+          reject(new Error("ended"));
+        });
+      });
+    };
+    await during(
+      id,
+      root,
+      async () => {
+        await askSecondMac(
+          { command: "echo big" },
+          { holdMs: 1000, known: [statusOf(id)] }
+        );
+        expect(upload).toEqual({ hasBegun: true, isEnded: false });
+        changeFilesSwitch({ on: false }, root);
+        await Bun.sleep(1300);
+        expect(upload.isEnded).toBe(true);
+      },
+      { fetchFn }
+    );
+  });
+
+  test("a failed check of this Mac's free space ends the command", async () => {
+    const id = "sat-unread";
+    const answer = await during(
+      id,
+      paired(id),
+      async () =>
+        await askSecondMac({ command: "sleep 20" }, { known: [statusOf(id)] }),
+      {
+        readFree: async () =>
+          await Promise.reject(new Error("a made-up failure")),
+      }
+    );
+    expect(String(answer.errors)).toContain("its checks failed");
+  });
+
   test("a Mac almost full stops the command and says so", async () => {
     const id = "sat-full";
     const answer = await during(
@@ -345,6 +425,29 @@ describe("the host's queue", () => {
     expect(await keep("sat-one", 1)).toBeUndefined();
     expect(await asked).toMatchObject({ bytes: 1, text: "x" });
     expect(await keep("sat-one", 1)).toBeDefined();
+  });
+
+  test("two results sent at once: one is taken, the other refused", async () => {
+    await handCommands("sat-twice", [], { holdMs: 0 });
+    const asked = askSecondMac(
+      { command: "true" },
+      { known: [statusOf("sat-twice")] }
+    );
+    const { commands } = await handCommands("sat-twice", []);
+    const id = commands[0]?.id ?? "";
+    const kept = await Promise.all(
+      Array.from(
+        { length: 8 },
+        async () =>
+          await keepResult("sat-twice", id, {
+            body: body(),
+            header,
+            length: 1,
+          })
+      )
+    );
+    expect(kept.filter((error) => error === undefined)).toHaveLength(1);
+    expect(await asked).toMatchObject({ bytes: 1, text: "x" });
   });
 
   test("a command its helper no longer has is told as lost", async () => {

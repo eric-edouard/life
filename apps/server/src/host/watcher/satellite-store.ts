@@ -563,6 +563,33 @@ export async function ensureValidAccessToken({
   if (!forceRefresh && nowMs < tok.expiresAt - REFRESH_SKEW_MS) {
     return { accessToken: tok.accessToken, state: "ok" };
   }
+  // One refresh at a time per token: the host takes a refresh token twice at most, and the collectors and each command's
+  // result ask side by side.
+  const key = `${root}\n${tok.refreshToken}`;
+  const refreshing =
+    refreshes.get(key) ??
+    refreshAccessToken({ cfg, fetchFn, nowMs, root, tok }).finally(() =>
+      refreshes.delete(key)
+    );
+  refreshes.set(key, refreshing);
+  return await refreshing;
+}
+
+const refreshes = new Map<string, Promise<TokenCheckResult>>();
+
+async function refreshAccessToken({
+  cfg,
+  fetchFn,
+  nowMs,
+  root,
+  tok,
+}: {
+  cfg: SatelliteConfig;
+  fetchFn: SatelliteFetch;
+  nowMs: number;
+  root: string;
+  tok: SatelliteToken;
+}): Promise<TokenCheckResult> {
   const body = new URLSearchParams({
     client_id: tok.clientId,
     grant_type: "refresh_token",

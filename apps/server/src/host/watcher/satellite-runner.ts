@@ -99,7 +99,7 @@ type PairingCheck = "disabled" | "missing" | "ok" | "paused";
 function checkPairingIdentity(
   expected: { clientId: string; origin: string },
   root: string,
-  collector?: "photos" | "screenWords"
+  collector?: "files" | "photos" | "screenWords"
 ): PairingCheck {
   const currentCfg = readSatelliteConfig(root);
   const currentTok = readSatelliteToken(root);
@@ -111,6 +111,11 @@ function checkPairingIdentity(
     (currentTok.origin !== undefined && currentTok.origin !== expected.origin)
   ) {
     return "missing";
+  }
+  if (collector === "files") {
+    return readFilesAccess(root).clientId === expected.clientId
+      ? "ok"
+      : "disabled";
   }
   if (collector !== undefined) {
     if (currentCfg.collectors[collector] !== true) {
@@ -135,7 +140,7 @@ export async function authedSatelliteFetch(
     signal,
     timeoutMs = HTTP_TIMEOUT_MS,
   }: {
-    collector?: "photos" | "screenWords";
+    collector?: "files" | "photos" | "screenWords";
     expected?: { clientId: string; origin: string };
     fetchFn?: SatelliteFetch;
     now?: () => Date;

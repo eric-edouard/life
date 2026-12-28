@@ -158,12 +158,12 @@ export async function keepResult(
     if (length !== undefined && bytes !== length) {
       return "cut";
     }
-    // Read again: another copy of this result may have ended first.
+    const output = join(dir, "output");
+    await rename(part, output);
+    // Read again after the last wait: another copy of this result may have ended first.
     if (runs.get(id)?.state !== "running") {
       return "no such command is running";
     }
-    const output = join(dir, "output");
-    await rename(part, output);
     run.result = { ...said, bytes, output };
     run.state = "done";
     isKept = true;

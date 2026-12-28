@@ -110,7 +110,13 @@ export async function runReadOnly(
   let stopped: string | undefined;
   const watch = async () => {
     while (!ended.signal.aborted) {
-      stopped = await stopReason();
+      try {
+        stopped = await stopReason();
+      } catch (error) {
+        // Unable to tell whether it may go on: it may not.
+        log("run.error", { ...errorOf(error), step: "satellite.files" });
+        stopped = "its checks failed.";
+      }
       if (stopped !== undefined) {
         killGroup(proc.pid, "SIGKILL");
         return;
@@ -149,6 +155,13 @@ async function answerCommand(
   const { commandMs = COMMAND_MS, readFree = readFreeBytes, root } = opts;
   const isAllowed = () =>
     !signal.aborted && readFilesAccess(root).clientId === expected.clientId;
+  // The switch closing ends an upload already under way, as it ends the command.
+  const closed = new AbortController();
+  const watching = setInterval(() => {
+    if (!isAllowed()) {
+      closed.abort();
+    }
+  }, SECOND);
   const dir = mkdtempSync(join(tmpdir(), "life-files-"));
   const until = performance.now() + commandMs;
   try {
@@ -179,7 +192,14 @@ async function answerCommand(
           },
           method: "POST",
         },
-        { expected, fetchFn: opts.fetchFn, root, signal, timeoutMs: POST_MS }
+        {
+          collector: "files",
+          expected,
+          fetchFn: opts.fetchFn,
+          root,
+          signal: AbortSignal.any([signal, closed.signal]),
+          timeoutMs: POST_MS,
+        }
       );
       // Any answer of the host's is its last word: a result it refuses is refused again.
       if (sent.state !== "transient") {
@@ -188,6 +208,7 @@ async function answerCommand(
       await sleepAbortable(RETRY_MS, signal);
     }
   } finally {
+    clearInterval(watching);
     rmSync(dir, { force: true, recursive: true });
   }
 }
@@ -209,7 +230,7 @@ export async function runSatelliteFiles(
     const res = await authedSatelliteFetch(
       `/satellite/commands?running=${[...running.keys()].join(",")}`,
       { method: "GET" },
-      { expected, fetchFn: opts.fetchFn, root, signal }
+      { collector: "files", expected, fetchFn: opts.fetchFn, root, signal }
     );
     if (res.state !== "ok") {
       return RETRY_MS;
