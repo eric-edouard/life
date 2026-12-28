@@ -1,5 +1,5 @@
 {
-  "codeSha256": "d8f6f881e8578c9b988551690cb00cdc6067413ae1b4407f7145bc7b73d85d8e",
+  "codeSha256": "3fc62d05e18096b8be072371af2e98a4ed282a2688e0869a6d16e3dc22bcab6f",
   "engine": "claude",
   "file": "main-session-steer.v4.md",
   "mode": "live",
@@ -8,7 +8,7 @@
     {
       "id": "main-session-steer-lookup-and-change",
       "inputSha256": "f73296fce50b0bc92cc866238ced965de2a30182543853e334117bbe250bb9f6",
-      "outputSha256": "0f05b09964dc5c9343dee90ce796d867fabfb0fb2c708a660e5b4b95473f1a27",
+      "outputSha256": "833b43144276e25c26a54b5773b8728ca1c4c8a27b0ffb039aa5e76ea56e3237",
       "passed": true,
       "systemSha256": "56fd13b6869c1593fdbb50c21dd0c535e85b02028c6d09ee5add7046ed5e072e"
     },
@@ -49,7 +49,7 @@
     }
   ],
   "outputs": "prompts/rechecks/main-session-steer.calls.json",
-  "outputsSha256": "f450a63f02a2b50e923cf622dd78ffadd4c088b75076211909522fbade3ee8cd",
+  "outputsSha256": "0d93fcf7dbc9be0a879c22b1905b9299cb509b39738db9e299928561ead9c619",
   "promptSha256": "b998e57a8650be6890cda7bd452044c6c591e218c3a066cd4d70fa7e1a521667",
   "realCalls": 6
 }

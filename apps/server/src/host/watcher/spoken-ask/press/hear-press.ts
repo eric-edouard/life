@@ -12,6 +12,7 @@ import {
   readEach,
   readRequiredTranscript,
 } from "../../../../memory/units/unit-words";
+import type { LedgerEntry } from "../../../../records/ledger-entry";
 import {
   markPressHandled,
   previousHandledPressAt,
@@ -23,13 +24,15 @@ import {
 import type { TranscriptTurn } from "../../../../voice-server/voice-server-transcript";
 import type { Store } from "../../../../voice-server/voice-store";
 import {
+  parseTurnRef,
   turnsBetween,
   turnRef,
+  twinTurnRefs,
   whose,
   writeMarks,
 } from "../../../../voice-server/voice-turns";
 import { ownerPressWordsOf } from "../../../../wire/main-session-wire";
-import { ask, readAskForRef } from "../../../acts/asks";
+import { ask, readAskForRef, readAsksForRefs } from "../../../acts/asks";
 import type { Turn } from "../heard-turn";
 import { wakeOf, wakeWords } from "../heard-turn";
 import type { Pending } from "../hearing-queue";
@@ -314,21 +317,45 @@ const pressSpanOf = (
   return start === -1 ? span : span.slice(start);
 };
 
+/** Whether an ask took its words: a refused wake asked nothing and covers nothing. */
+const hasAsked = (asked: LedgerEntry | undefined): asked is LedgerEntry =>
+  asked !== undefined &&
+  !(
+    asked.after.confidence === "low" && (asked.instruction?.quote ?? "") === ""
+  );
+
 /**
- * The newest turn of `span` an ask already took its words from, and until when. Found by what was registered, never by
- * the words, so a wake in any shape (a split "Hey" and "Life", a marked name) covers its turns. A refused wake asked
- * nothing and covers nothing.
+ * The newest turn of `span` an ask already took its words from (`index`), and until when. Found by what was registered,
+ * never by the words, so a wake in any shape (a split "Hey" and "Life", a marked name) covers its turns, and so does the
+ * same speech asked from another source's recording.
  */
-const askedIn = (conversation: string, span: readonly BoundedTurn[]) => {
-  for (let index = span.length - 1; index >= 0; index -= 1) {
-    const asked = readAskForRef(span[index]?.ref ?? "");
+const askedIn = (
+  store: Store,
+  conversation: string,
+  span: readonly BoundedTurn[]
+) => {
+  for (const t of span.toReversed()) {
+    const asked = readAskForRef(t.ref);
     const ended = Date.parse(asked?.timing?.ended ?? "");
     if (
-      asked?.after.conversation === conversation &&
-      Number.isFinite(ended) &&
-      !(asked.after.confidence === "low" && !asked.instruction?.quote)
+      hasAsked(asked) &&
+      asked.after.conversation === conversation &&
+      Number.isFinite(ended)
     ) {
-      return { ended, index, trigger: asked.after.trigger };
+      return { ended, index: t.index, trigger: asked.after.trigger };
+    }
+    const turn = parseTurnRef(t.ref);
+    const twins = turn
+      ? readAsksForRefs(twinTurnRefs(store, turn.jobId, turn.turnIndex))
+      : [];
+    // Two sources cut the same words a little apart: a turn mostly before the twin's end was asked whole.
+    const middle = (Date.parse(t.at) + Date.parse(t.end)) / 2;
+    if (
+      twins.some(
+        (a) => hasAsked(a) && Date.parse(a.timing?.ended ?? "") >= middle
+      )
+    ) {
+      return { ended: Date.parse(t.end), index: t.index, trigger: undefined };
     }
   }
   return undefined;
@@ -337,18 +364,17 @@ const askedIn = (conversation: string, span: readonly BoundedTurn[]) => {
 /** Uninterrupted turns beyond an asked wake's last spoken turn belong to the new press,
  * even when transcription registered the wake in the middle of those words. */
 const freshPressSpan = (
-  conversation: string,
+  asked: ReturnType<typeof askedIn>,
   span: BoundedTurn[]
 ): BoundedTurn[] => {
-  const asked = askedIn(conversation, span);
   if (!asked) {
     return span;
   }
   // A press may have ended mid-turn. On retry the rest of that turn
   // has a later feed end, but its start still belongs to the saved ask.
   const uncovered = span.findIndex(
-    (t, i) =>
-      i > asked.index &&
+    (t) =>
+      t.index > asked.index &&
       (asked.trigger === "press"
         ? Date.parse(t.at) >= asked.ended && t.boundedEndMs > asked.ended
         : Date.parse(t.end) > asked.ended)
@@ -468,17 +494,12 @@ export const hearPress = async (
   if (!tail || age > ASK_JOIN_GAP_MS) {
     return recordNoFreshSpeechPress(store, press, now);
   }
-  // Only the slice after the previous press can authorize a new instruction.
-  const span = freshPressSpan(
-    conversation,
-    pressSpanOf(bounded, endIdx, prevPressMs)
-  );
   // Older phones can also queue a wake. Let that wake claim its own words first.
   const full = Number.isFinite(prevPressMs)
     ? slices(Number.NEGATIVE_INFINITY)
     : bounded;
   const whole = pressSpanOf(full, endIdx, Number.NEGATIVE_INFINITY);
-  const asked = askedIn(conversation, whole);
+  const asked = askedIn(store, conversation, whole);
   if (asked && asked.ended >= tail.boundedEndMs) {
     return recordNoFreshSpeechPress(store, press, now);
   }
@@ -494,5 +515,8 @@ export const hearPress = async (
   ) {
     return { heard: false, marked: false };
   }
+  // Only the slice after the previous press can authorize a new instruction. What an ask covered is read on the whole
+  // speech: its wake may stand before that press.
+  const span = freshPressSpan(asked, pressSpanOf(bounded, endIdx, prevPressMs));
   return submitPress(store, press, conversation, span, tail, now);
 };

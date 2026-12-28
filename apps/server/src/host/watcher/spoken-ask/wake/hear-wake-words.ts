@@ -30,7 +30,7 @@ import {
 import { PressTurns } from "../../../../wire/main-session-wire";
 import { ask, readAskForRef, readAsksForRefs } from "../../../acts/asks";
 import type { Turn } from "../heard-turn";
-import { overlapsWakeRange, wakeOf, wakeWords } from "../heard-turn";
+import { overlapsWakeRange, wakeOf, wakesIn, wakeWords } from "../heard-turn";
 import { NAMING_MS } from "../hearing-queue";
 
 // Hears "hey Life" in his recorded speech: his turns that follow are a span (someone else's words in between are left
@@ -510,13 +510,18 @@ const hasPendingMisheardWake = (turns: readonly Turn[], now: number): boolean =>
  */
 const twinAskOf = (
   store: Store,
-  ref: string
+  ref: string,
+  pressed: ReadonlySet<string>
 ): "asked" | "refused" | undefined => {
   const turn = parseTurnRef(ref);
   if (!turn) {
     return undefined;
   }
-  const asks = readAsksForRefs(twinTurnRefs(store, turn.jobId, turn.turnIndex));
+  const twins = twinTurnRefs(store, turn.jobId, turn.turnIndex);
+  if (twins.some((twin) => pressed.has(twin))) {
+    return "asked";
+  }
+  const asks = readAsksForRefs(twins);
   if (
     asks.some(
       (a) => a.after.confidence !== "low" && (a.instruction?.quote ?? "") !== ""
@@ -534,58 +539,59 @@ const PressCover = z.object({
 });
 
 /**
- * The turns a press already asked, under its own id: a lookup by a wake's first turn alone would ask them again. A press
- * takes a turn only up to its instant, so a wake said later in that turn is still his to ask: the turn then keeps only
- * the words after the press.
+ * The turns a press already asked, under its own id: a lookup by a wake's first turn alone would ask them again
+ * (`pressed`; `others`: another conversation's, whose turns may be these words heard twice). A press takes a turn only
+ * up to its instant, so a wake said later in that turn is still his to ask: the turn then keeps only the words from
+ * that wake on. Counted by wakes, since a deletion or a new transcript can change the words around them.
  */
 const takeOutPressed = (
   store: Store,
   conversation: string,
   turns: Turn[]
-): Set<string> => {
+): { others: Set<string>; pressed: Set<string> } => {
+  const others = new Set<string>();
   const pressed = new Set<string>();
   const [first] = turns;
   const last = turns.at(-1);
   if (!first || !last) {
-    return pressed;
+    return { others, pressed };
   }
   const refs = pressRefsBetween(
     store,
     first.at,
     new Date(Date.parse(last.end) + ASK_JOIN_GAP_MS).toISOString()
   );
-  const asks = (refs.length > 0 ? readAsksForRefs(refs) : [])
-    .filter((a) => a.after.conversation === conversation)
-    .toSorted(
-      (a, b) =>
-        Date.parse(a.instruction?.at ?? a.at) -
-        Date.parse(b.instruction?.at ?? b.at)
-    );
-  // Where in each turn the newest press that took some of it stopped.
-  const until = new Map<string, number>();
-  for (const { after } of asks) {
-    const { pressRefs = [], pressTurns } =
-      PressCover.safeParse(after).data ?? {};
-    for (const [i, ref] of pressRefs.entries()) {
-      const text = turns.find((t) => t.ref === ref)?.text ?? "";
-      const said = pressTurns?.[i]?.text ?? "";
-      const at = text.indexOf(said, until.get(ref) ?? 0);
-      until.set(ref, at === -1 ? text.length : at + said.length);
+  const taken = new Map<string, string[]>();
+  for (const { after } of refs.length > 0 ? readAsksForRefs(refs) : []) {
+    const cover = PressCover.safeParse(after).data;
+    for (const [i, ref] of (cover?.pressRefs ?? []).entries()) {
+      if (after.conversation === conversation) {
+        const text = cover?.pressTurns[i]?.text ?? "";
+        taken.set(ref, [...(taken.get(ref) ?? []), text]);
+      } else {
+        others.add(ref);
+      }
     }
   }
   for (const [i, t] of turns.entries()) {
-    const end = until.get(t.ref);
-    if (end === undefined) {
+    const said = taken.get(t.ref);
+    if (!said) {
       continue;
     }
-    const rest = { ...t, text: t.text.slice(end).trim() };
-    if (wakeWords(rest).length > 0 || isSplitWake(rest, turns[i + 1])) {
-      t.text = rest.text;
+    const count = said.reduce((n, text) => n + wakesIn(text).length, 0);
+    const later =
+      wakesIn(t.text)[count] ??
+      (isSplitWake(t, turns[i + 1]) &&
+      !said.some((text) => TRAILING_GREETING.test(text))
+        ? TRAILING_GREETING.exec(t.text)
+        : undefined);
+    if (later) {
+      t.text = t.text.slice(later.index);
     } else {
       pressed.add(t.ref);
     }
   }
-  return pressed;
+  return { others, pressed };
 };
 
 export const hear = async (
@@ -599,7 +605,7 @@ export const hear = async (
     conversation,
     since
   );
-  const pressed = takeOutPressed(store, conversation, turns);
+  const { others, pressed } = takeOutPressed(store, conversation, turns);
   const candidates = spansIn(turns, from);
   const start = continuationStart(turns, conversation, firstAtFrom);
   const leadingContinuation =
@@ -666,7 +672,7 @@ export const hear = async (
       (prior.instruction?.quote ?? "") === ""
     )
       return false;
-    const twin = prior ? undefined : twinAskOf(store, span.ref);
+    const twin = prior ? undefined : twinAskOf(store, span.ref, others);
     if (twin === "asked" || (twin && span.confidence === "low")) {
       askedElsewhere.push(span);
       return false;
