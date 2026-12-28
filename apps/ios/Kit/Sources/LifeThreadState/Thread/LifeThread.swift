@@ -285,10 +285,11 @@ public final class LifeThread {
         if let saved {
             let reply = saved.replyEntry.flatMap { number in wire.first { $0.id == number } } ?? saved
             let isSettled = saved.error != nil || reply.error != nil || reply.answer?.isEmpty == false
+            // Work it started hangs on its own entry, not on the one whose answer it shares.
+            let isWorkRunning = [saved.id, reply.id].contains { self.isWorkRunning(on: $0) == true }
             return AskedAsk(
                 id: id, words: words,
-                standing: isSettled
-                    ? .settled(isWorkRunning: isWorkRunning(on: reply.id) ?? false) : .taken(entry: saved.id))
+                standing: isSettled ? .settled(isWorkRunning: isWorkRunning) : .taken(entry: saved.id))
         }
         guard let row else { return nil }
         let standing: AskedAsk.Standing =
@@ -1419,7 +1420,9 @@ public final class LifeThread {
 
     /// Whether the active turn has a stoppable key (`pending` or the latest running `wire` turn carrying an `askKey`).
     public var canStop: Bool {
-        pending.contains { $0.pressId == nil && $0.phase == .sending && !stopped.contains($0.id) && stopStates[$0.id] != .stopping }
+        pending.contains {
+            $0.pressId == nil && $0.phase == .sending && !stopped.contains($0.id) && stopStates[$0.id] != .stopping
+        }
             || stoppableWireKey != nil
     }
 
@@ -1679,7 +1682,8 @@ public final class LifeThread {
     /// Only the recording retries a button. Its pending display carries neither audio nor heard words.
     public func showPress(id: String, at: Date) {
         guard let uuid = UUID(uuidString: id), !wire.contains(where: { $0.pressId == id }),
-            !pending.contains(where: { $0.pressId == id }) else { return }
+            !pending.contains(where: { $0.pressId == id })
+        else { return }
         askedKey = id
         pending.append(ThreadEntry(id: uuid, at: at, words: "", pressId: id, key: id, phase: .sending))
         scroll.go(.pin(uuid))
@@ -2439,13 +2443,14 @@ public final class LifeThread {
         let outcome: Result<MainSessionResult, MCPError>
         do {
             let text = try await api.askLife(
-                press.map { MainSessionRequest.press($0, screen: screen) } ?? .ask(
-                    e.words, files: e.files ?? [], screen: e.screen ?? screen, tap: e.tap == true,
-                    input: e.input, wroteAt: e.at,
-                    phoneChanges: sent, matter: e.matter, continues: e.continues, wakeStart: e.wakeStart,
-                    speechStart: e.speechStart, closed: e.closed == true,
-                    isPartlyUnconfirmed: e.isPartlyUnconfirmed == true,
-                    fromNotification: e.isFromNotification),
+                press.map { MainSessionRequest.press($0, screen: screen) }
+                    ?? .ask(
+                        e.words, files: e.files ?? [], screen: e.screen ?? screen, tap: e.tap == true,
+                        input: e.input, wroteAt: e.at,
+                        phoneChanges: sent, matter: e.matter, continues: e.continues, wakeStart: e.wakeStart,
+                        speechStart: e.speechStart, closed: e.closed == true,
+                        isPartlyUnconfirmed: e.isPartlyUnconfirmed == true,
+                        fromNotification: e.isFromNotification),
                 answerKey: e.key
             ) { feed.yield($0) }
             outcome = .success(MainSessionResult(text))
@@ -2745,7 +2750,8 @@ public final class LifeThread {
         let keptRowInputs: [Int: MainSessionRequest.Input] = rowInputs.filter { held.contains($0.key) }
         guard let cache else { return }
         let kept = Kept(
-            pending: pending.filter { $0.pressId == nil }, wire: keptWire, changes: changes, known: known, read: keptRead?.text,
+            pending: pending.filter { $0.pressId == nil }, wire: keptWire, changes: changes, known: known,
+            read: keptRead?.text,
             readAt: keptRead?.at, rowIDs: keptRowIDs, rowInputs: keptRowInputs, deletedIDs: deletedIDs.sorted(),
             deletedKeys: deletedKeys.sorted(),
             pendingWakeCancels: pendingWakeCancels.isEmpty

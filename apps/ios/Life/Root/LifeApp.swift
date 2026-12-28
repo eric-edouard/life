@@ -299,11 +299,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             do { try capture.wakePresses.clear() } catch { _ = report(error) }
         }
         life.thread.onPressHistory = { [weak self] entries in
-            self?.resolveButtons { start in
-                entries.first { entry in
-                    entry.wakeStart.map { SpokenAskState.Wake.isSame($0, start) } == true && entry.releasesPress != nil
-                }?.releasesPress
-            }
+            self?.resolveButtons { entries.releasesPress(heldUnder: $0, now: .now) }
         }
         life.thread.onCancelHeyLife = { [weak self] in
             self?.heyLifeRun.cancelCheck()
@@ -532,15 +528,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     }
                     thread.dismissHeldHeyLife(ask: id)
                 },
-                checking: { [weak self] id, wait, end in
-                    let ask = thread.heyLife.shown
-                    thread.checkingHeyLife(ask: id, wait, end)
-                    guard wait != .confirming, let ask, ask.id == id,
-                        let wake = HeyLifeRun.activeWake(of: ask) else { return }
-                    self?.resolveButtons(liveOnly: true) { start in
-                        SpokenAskState.Wake.isSame(start, wake.start) ? wait == .missedWake : nil
-                    }
-                },
+                checking: { thread.checkingHeyLife(ask: $0, $1, $2) },
                 send: { words, ask, speechEnd in
                     thread.sendHeyLifeWords(
                         words.text, ask: ask, speechEnd: speechEnd, audioStart: words.audioStart,

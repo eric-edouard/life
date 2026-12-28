@@ -264,6 +264,7 @@ the previous audio boundary. During a listening wake the iPhone saves the press 
 speech there. After a restart it restores the wake mark and speech end and waits for the thread. Only
 `markedWakeEnd` of `noRequest` releases that press. If the computer refuses the mark, the phone checks history once
 and drops an unresolved press because an earlier registration may still produce an answer.
+A press still waiting after a day is dropped.
 A restored upload keeps the original id and skips the live ask. Forgetting the computer clears pending presses.
 Otherwise the iPhone shows “On it” at once and waits up to two seconds for live audio. The last 30 seconds stop
 at the press and start no earlier than the previous one. A packet crossing the press stays out. If the check or
