@@ -7,10 +7,10 @@ import { openReadOnly } from "../../core/sqlite";
 import { Correction } from "../../records/correction";
 import { Zone } from "../../records/zone";
 import { turnRef } from "../../voice-server/voice-turns";
+import { deletionsOf, isCut, isGone, refKeyOf } from "../corrections/deletions";
 import { readUserVersion } from "../store/projection";
 import { wall } from "../time/zone-store";
-import { voiceUnitId } from "../units/unit-ids";
-import { deletionsOf, isCut, isGone, refKeyOf } from "./deletions";
+import { voiceUnitId } from "./unit-ids";
 
 // Pure read-only resolver used by `startup-admission.ts` and `preserveComputerCallTwinDeletions` before
 // `watch/voice.sqlite` refolds to v5 and the voice server purges `computer:*` recordings (28 Dec 2026).
@@ -37,6 +37,9 @@ const TWINS = `turns t
   join transcription_jobs k on k.id = o.job_id and k.source_id <> j.source_id`;
 
 const TURN_KEY = /^([^:]+):\d+$/u;
+// Exact feed cursor grammar (`apps/voice-server/src/reads/feed.ts`: `SEQ = /^\d+(\.\d+)?$/`):
+// `<seq>` or `<seq>.<began>` where `<seq>` is the last applied `change_log.seq`.
+const FEED_CURSOR = /^(\d+)(?:\.(\d+))?$/;
 const VOICE_STORE_V5 = 5;
 
 const linesOf = (file: string) =>
@@ -46,6 +49,15 @@ const voiceDbOf = (stateDir: string) => join(stateDir, "watch", "voice.sqlite");
 const voiceCursorOf = (stateDir: string) =>
   join(stateDir, "watch", "cursor.json");
 
+const resolvedArchivePathOf = (o: {
+  archivePath?: string;
+  machineDir?: string;
+}): string | undefined =>
+  o.archivePath ??
+  (o.machineDir === undefined
+    ? undefined
+    : join(o.machineDir, "voice", "archive.sqlite"));
+
 export interface VoiceArchiveSeqState {
   hasComputerCalls: boolean;
   maxSeq: number;
@@ -53,7 +65,9 @@ export interface VoiceArchiveSeqState {
 
 /**
  * Verifies that `watch/cursor.json` proves a complete, settled projection (not mid-replay and not mid-incremental
- * pagination) and covers `archiveState.maxSeq` when the archive holds `computer:*` recordings.
+ * pagination) whose sequence component matches `archiveState.maxSeq` when the archive holds `computer:*` recordings.
+ * Rejects both lagging cursors (`cursorSeq < maxSeq`) and ahead-of-archive cursors (`cursorSeq > maxSeq`, which the
+ * feed treats as a restore requiring replay from 0).
  */
 function assertCursorCoversArchive(
   stateDir: string,
@@ -89,16 +103,26 @@ function assertCursorCoversArchive(
       "watch/voice.sqlite stopped mid-incremental-sync (more=true); finish syncing voice feed before upgrading"
     );
   }
-  if (typeof rawCursor !== "string" || !/^\d+$/.test(rawCursor)) {
+  const cursorStr = typeof rawCursor === "string" ? rawCursor : null;
+  const match = cursorStr === null ? null : FEED_CURSOR.exec(cursorStr);
+  const seqText = match?.[1];
+  if (cursorStr === null || seqText === undefined || seqText.length === 0) {
     throw new Error(
       `watch/voice.sqlite cursor (${String(rawCursor)}) is incomplete; finish syncing voice feed before upgrading`
     );
   }
-  const cursorSeq = Number(rawCursor);
-  if (archiveState !== undefined && cursorSeq < archiveState.maxSeq) {
-    throw new Error(
-      `watch/voice.sqlite cursor (${cursorSeq}) lags behind voice archive (${archiveState.maxSeq}); finish syncing before upgrading`
-    );
+  const cursorSeq = Number(seqText);
+  if (archiveState !== undefined) {
+    if (cursorSeq < archiveState.maxSeq) {
+      throw new Error(
+        `watch/voice.sqlite cursor (${cursorStr}) lags behind voice archive (${archiveState.maxSeq}); finish syncing before upgrading`
+      );
+    }
+    if (cursorSeq > archiveState.maxSeq) {
+      throw new Error(
+        `watch/voice.sqlite cursor (${cursorStr}) is ahead of voice archive (${archiveState.maxSeq}); replay voice feed before upgrading`
+      );
+    }
   }
 }
 
@@ -145,6 +169,7 @@ interface TwinRow {
 
 /** Finds non-computer (Pendant) twin turns hidden by deleted computer turns, cuts, or conversation-days. */
 export function findMissingPendantTwinRefs(o: {
+  archivePath?: string;
   archiveState?: VoiceArchiveSeqState;
   dataDir: string;
   machineDir?: string;
@@ -157,9 +182,8 @@ export function findMissingPendantTwinRefs(o: {
   if (o.archiveState && !o.archiveState.hasComputerCalls) {
     return [];
   }
-  const hasArchiveFile =
-    o.machineDir !== undefined &&
-    existsSync(join(o.machineDir, "voice", "archive.sqlite"));
+  const archivePath = resolvedArchivePathOf(o);
+  const hasArchiveFile = archivePath !== undefined && existsSync(archivePath);
   if (hasArchiveFile && o.archiveState === undefined) {
     throw new Error(
       "Could not verify voice archive sequence before dropping computer-call twin deletion mapping"
@@ -291,6 +315,7 @@ export function findMissingPendantTwinRefs(o: {
 
 /** Fast check for startup admission: whether twin deletion preservation must run (or block on an incomplete store). */
 export function needsComputerTwinDeletionPreservation(o: {
+  archivePath?: string;
   dataDir: string;
   machineDir?: string;
   stateDir: string;
@@ -299,12 +324,11 @@ export function needsComputerTwinDeletionPreservation(o: {
   if (!d) {
     return false;
   }
+  const archivePath = resolvedArchivePathOf(o);
+  const hasArchiveFile = archivePath !== undefined && existsSync(archivePath);
   const dbPath = voiceDbOf(o.stateDir);
   if (!existsSync(dbPath)) {
-    return (
-      o.machineDir !== undefined &&
-      existsSync(join(o.machineDir, "voice", "archive.sqlite"))
-    );
+    return hasArchiveFile;
   }
   const db = openReadOnly(dbPath);
   try {
@@ -330,10 +354,7 @@ export function needsComputerTwinDeletionPreservation(o: {
         return true;
       }
     }
-    if (
-      o.machineDir !== undefined &&
-      existsSync(join(o.machineDir, "voice", "archive.sqlite"))
-    ) {
+    if (hasArchiveFile) {
       return true;
     }
     return (

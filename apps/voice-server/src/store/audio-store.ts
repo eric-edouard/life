@@ -1,6 +1,7 @@
 // The audio of every transcription job, kept on this machine's disk (AUDIO_DIR). A key names one audio, so storing it twice is a no-op. Services
 // inject it like the other outside systems (services.ts): the server needs one to boot
 // (index.ts); tests keep it in memory.
+import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import {
   copyFile,
@@ -103,14 +104,30 @@ async function flushParents(folder: string) {
 
 const COMPUTER_AUDIO_SUBDIRS = ["blocks", "fragments", "pages"] as const;
 /** Beside `archive.sqlite` while `importArchive` has installed audio but has not yet renamed the DB into place. */
-export const IMPORT_AUDIO_STAGED = "import-audio.staged.json";
+const IMPORT_AUDIO_STAGED = "import-audio.staged.json";
 
-export async function markImportAudioStaged(dbDir: string): Promise<void> {
+/** Stamps `side.db` with a unique nonzero SQLite `application_id` before audio/DB rename so an intervening boot can prove commit. */
+export function stampImportId(databasePath: string, importId: number): void {
+  if (!Number.isInteger(importId) || importId <= 0 || importId > 0x7fffffff) {
+    throw new Error(`Invalid importId: ${String(importId)}`);
+  }
+  const db = new Database(databasePath, { readwrite: true });
+  try {
+    db.run(`pragma application_id = ${importId}`);
+  } finally {
+    db.close(true);
+  }
+}
+
+export async function markImportAudioStaged(
+  dbDir: string,
+  importId: number
+): Promise<void> {
   const path = join(dbDir, IMPORT_AUDIO_STAGED);
   const partial = `${path}.${randomUUID()}.partial`;
   await writeFile(
     partial,
-    `${JSON.stringify({ stagedAt: clock().toISOString() })}\n`
+    `${JSON.stringify({ importId, stagedAt: clock().toISOString() })}\n`
   );
   await rename(partial, path);
 }
@@ -151,42 +168,63 @@ export async function persistPendingPurgeManifest(
   return true;
 }
 
-/** True when `databasePath` holds any committed archive data (not missing, empty, or bootstrap-only). */
-function hasCommittedArchiveData(databasePath: string): boolean {
+/** Reads SQLite's header `application_id` read-only (0 for ordinary/bootstrap DBs, `importId` once staged DB commits). */
+function readDatabaseImportId(databasePath: string): number | null {
   let db: ReturnType<typeof openReadOnly>;
   try {
     db = openReadOnly(databasePath);
   } catch {
-    return false;
+    return null;
   }
   try {
-    const tables = new Set(
-      db
-        .query<{ name: string }, []>(
-          "select name from sqlite_master where type = 'table'"
-        )
-        .all()
-        .map((r) => r.name)
-    );
-    for (const table of [
-      "sources",
-      "transcription_jobs",
-      "conversations",
-      "change_log",
-    ]) {
-      if (
-        tables.has(table) &&
-        db.query(`select 1 from "${table}" limit 1`).get() !== null
-      ) {
+    const row = db
+      .query<{ application_id: number }, []>("pragma application_id")
+      .get();
+    return row?.application_id ?? null;
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
+}
+
+async function readStagedImportId(
+  stagedMarker: string
+): Promise<number | null | "missing"> {
+  try {
+    const raw: unknown = JSON.parse(await readFile(stagedMarker, "utf-8"));
+    if (typeof raw !== "object" || raw === null) {
+      return null;
+    }
+    const id: unknown = Reflect.get(raw, "importId");
+    return typeof id === "number" && Number.isInteger(id) && id > 0 ? id : null;
+  } catch (error) {
+    if (isMissingErr(error)) {
+      return "missing";
+    }
+    return null;
+  }
+}
+
+/**
+ * True when `audioDir` holds evidence of being the real populated audio root rather than an empty/stub directory
+ * freshly created by startup `mkdirSync` while the original audio root was unavailable.
+ */
+async function hasPopulatedAudioRoot(
+  audioDir: string,
+  audioReal: string,
+  referenced: ReadonlySet<string>
+): Promise<boolean> {
+  if (referenced.size > 0) {
+    for (const key of referenced) {
+      if ((await resolveUnlinkedSafeFile(audioDir, audioReal, key)) !== null) {
         return true;
       }
     }
     return false;
-  } catch {
-    return false;
-  } finally {
-    db.close();
   }
+  const entries = await readdir(audioDir);
+  return entries.some((name) => name !== "archive");
 }
 
 interface PendingAudioPurgeManifest {
@@ -388,19 +426,16 @@ export async function removeComputerCallAudio(
     );
   }
   const dbDir = dirname(databasePath);
-  // Protect audio staged by an interrupted `importArchive` until `databasePath` actually commits:
-  // an intervening voice-server boot against an empty/bootstrap DB must leave staged audio untouched
-  // so the retried import's `audioThere()` check succeeds.
+  // Protect audio staged by an interrupted `importArchive` until that exact stamped DB commits:
+  // an intervening voice-server boot against a missing, empty, or populated bootstrap DB sees
+  // `application_id !== importId` and leaves staged audio untouched so retry's `audioThere()` passes.
   const stagedMarker = join(dbDir, IMPORT_AUDIO_STAGED);
-  const hasStagedImport =
-    (await lstat(stagedMarker).catch((error: unknown) => {
-      if (isMissingErr(error)) {
-        return null;
-      }
-      throw error;
-    })) !== null;
-  if (hasStagedImport) {
-    if (!hasCommittedArchiveData(databasePath)) {
+  const stagedImportId = await readStagedImportId(stagedMarker);
+  if (stagedImportId !== "missing") {
+    if (
+      stagedImportId === null ||
+      readDatabaseImportId(databasePath) !== stagedImportId
+    ) {
       return { backupDir: null, preserved: 0, removed: 0 };
     }
     await rm(stagedMarker, { force: true });
@@ -434,6 +469,8 @@ export async function removeComputerCallAudio(
   let removed = 0;
   let preserved = 0;
 
+  const pendingKeySet = new Set(pending?.keys);
+  const unfoundPendingKeys: string[] = [];
   for (const key of candidates) {
     if (referenced.has(key)) {
       preserved += 1;
@@ -441,6 +478,9 @@ export async function removeComputerCallAudio(
     }
     const target = await resolveUnlinkedSafeFile(audioDir, audioReal, key);
     if (target === null) {
+      if (pendingKeySet.has(key)) {
+        unfoundPendingKeys.push(key);
+      }
       continue;
     }
     if (preserveBackup) {
@@ -477,7 +517,11 @@ export async function removeComputerCallAudio(
     });
   }
 
-  if (pending) {
+  if (
+    pending &&
+    (unfoundPendingKeys.length === 0 ||
+      (await hasPopulatedAudioRoot(audioDir, audioReal, referenced)))
+  ) {
     await rm(pendingPath, { force: true });
   }
   return { backupDir, preserved, removed };

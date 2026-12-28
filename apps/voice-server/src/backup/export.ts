@@ -3,6 +3,7 @@
 // holds `archive.sqlite`, the audio under `audio/` (AUDIO_DIR's files, keys as paths), and
 // `manifest.json`: each file's size and sha256, and each table's rows. Shaped like Life's.
 
+import { randomInt } from "node:crypto";
 import { constants } from "node:fs";
 import {
   copyFile,
@@ -36,6 +37,7 @@ import {
   removeComputerCallAudio,
   rowsIn,
   settleArchive,
+  stampImportId,
 } from "../store/index";
 import { copyArchive } from "./archive-copy";
 import { exportHashes } from "./export-hashes";
@@ -388,10 +390,12 @@ export async function importArchive(
     }
     settleArchive(side.db, m);
     await verifyAudio(side.db, side.audio, m.files);
+    // Stamp `side.db` and record its unique `importId` beside `databasePath` before moving audio so an intervening
+    // boot against a missing, empty, or populated bootstrap DB leaves staged audio untouched for retry (`audioThere`).
+    const importId = randomInt(1, 0x7fffffff);
+    stampImportId(side.db, importId);
+    await markImportAudioStaged(dirname(databasePath), importId);
     if (!kept) {
-      // Mark staged audio before moving it into place so an intervening voice-server boot against the still-empty
-      // destination DB leaves staged audio untouched for retry (`audioThere() === true`).
-      await markImportAudioStaged(dirname(databasePath));
       // Empty but for folders (checked above).
       await rm(audioDir, { force: true, recursive: true });
       await rename(side.audio, audioDir);

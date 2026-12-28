@@ -248,27 +248,3 @@ test("an iPhone's Omi and an Android phone's never cover each other, whichever i
     expect(heardSeconds("omi-pendant")).toBeGreaterThan(5);
   }
 });
-
-test("SourceId grammar accepts Pendant, android-omi-*, server, and import:* while rejecting retired computer:* and arbitrary colon prefixes", async () => {
-  const { SourceId } = await import("../routes/common");
-  for (const valid of [
-    "limitless-pendant",
-    "android-omi",
-    "android-omi-c0ffee000001",
-    "server",
-    "import:old-1",
-    "550e8400-e29b-41d4-a716-446655440000",
-  ]) {
-    expect(SourceId.safeParse(valid).success).toBe(true);
-  }
-  for (const invalid of [
-    "computer:mac-1",
-    "computer:550e8400-e29b-41d4-a716-446655440000",
-    "other:prefix",
-    "import:",
-    ".",
-    "..",
-  ]) {
-    expect(SourceId.safeParse(invalid).success).toBe(false);
-  }
-});

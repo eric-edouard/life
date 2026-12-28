@@ -34,8 +34,6 @@ import {
   readRetiredDailyTodoLimit,
 } from "../../core/settings";
 import { openReadOnly } from "../../core/sqlite";
-import type { VoiceArchiveSeqState } from "../../memory/corrections/computer-twin-deletions-read";
-import { needsComputerTwinDeletionPreservation } from "../../memory/corrections/computer-twin-deletions-read";
 import { preserveComputerCallTwinDeletions } from "../../memory/delete-from-memory";
 import {
   convertedFileOf,
@@ -43,13 +41,15 @@ import {
 } from "../../memory/matters/convert-instructions-v2";
 import { INSTRUCTIONS_FILE } from "../../memory/matters/instructions";
 import { convertDailyTodoLimit } from "../../memory/matters/matter-direct";
+import type { VoiceArchiveSeqState } from "../../memory/units/computer-twin-deletions-read";
+import { needsComputerTwinDeletionPreservation } from "../../memory/units/computer-twin-deletions-read";
+import { readVoiceArchiveSeq } from "../../voice-server/voice-archive-seq";
 import { readSettingWords } from "../health/owner-changes";
 import {
   writeConnectorOriginPolicy,
   writeUpdateChecksPolicy,
 } from "../health/update-checks-policy";
 import { hostPlatform } from "../platform/host-platform";
-import { readVoiceArchiveSeq } from "../processes/voice-recordings-export";
 import {
   chatMarksOf,
   convertChatMarks,
@@ -86,7 +86,7 @@ export interface AdmissionOptions {
   heartbeatMs?: number;
   machineDir?: string;
   now?: () => number;
-  readArchiveSeq?: (machineDir: string) => Promise<VoiceArchiveSeqState>;
+  readArchiveSeq?: (archivePath: string) => Promise<VoiceArchiveSeqState>;
   runAgentServiceMigrate?: (args: {
     staged: boolean;
     stateDir: string;
@@ -95,6 +95,7 @@ export interface AdmissionOptions {
   staged?: boolean;
   stateDir?: string;
   version?: string;
+  voiceArchivePath?: string;
 }
 
 const CALL_SOUND_PAGE = /^\d{12}-\d+$/;
@@ -321,7 +322,13 @@ async function runAdmissionSteps(
   const spoolHostDir =
     options.machineDir ??
     (options.stateDir === undefined ? MACHINE_DIR : undefined);
+  const voiceArchivePath =
+    options.voiceArchivePath ??
+    (spoolHostDir === undefined
+      ? undefined
+      : join(spoolHostDir, "voice", "archive.sqlite"));
   const needTwinDeletions = needsComputerTwinDeletionPreservation({
+    archivePath: voiceArchivePath,
     dataDir,
     machineDir: spoolHostDir,
     stateDir,
@@ -443,13 +450,15 @@ async function runAdmissionSteps(
     // 0b. Memory owner: preserve Pendant twins of previously deleted computer speech before voice store refolds to v5.
     if (needTwinDeletions) {
       const hasArchive =
-        spoolHostDir !== undefined &&
-        existsSync(join(spoolHostDir, "voice", "archive.sqlite"));
+        voiceArchivePath !== undefined && existsSync(voiceArchivePath);
       const archiveState = hasArchive
-        ? await (options.readArchiveSeq ?? readVoiceArchiveSeq)(spoolHostDir)
+        ? await (options.readArchiveSeq ?? readVoiceArchiveSeq)(
+            voiceArchivePath
+          )
         : undefined;
       await preserveComputerCallTwinDeletions({
         ...(archiveState === undefined ? {} : { archiveState }),
+        archivePath: voiceArchivePath,
         commit: !staged,
         dataDir,
         machineDir: spoolHostDir,
@@ -581,13 +590,17 @@ export async function runStartupAdmission(
  */
 export async function migrateStagedRestore(options: {
   dataDir: string;
+  readArchiveSeq?: AdmissionOptions["readArchiveSeq"];
   runAgentServiceMigrate?: AdmissionOptions["runAgentServiceMigrate"];
   stateDir: string;
+  voiceArchivePath?: string;
 }): Promise<AdmissionResult> {
   return await runAdmissionSteps({
     dataDir: options.dataDir,
+    readArchiveSeq: options.readArchiveSeq,
     runAgentServiceMigrate: options.runAgentServiceMigrate,
     staged: true,
     stateDir: options.stateDir,
+    voiceArchivePath: options.voiceArchivePath,
   });
 }

@@ -913,18 +913,52 @@ describe("importArchive computer-call purge & crash recovery", () => {
     check.$client.close(true);
 
     // 2. Crash after `audioDir` was moved into place, before `databasePath` was installed (`kept = true` retry),
-    //    INCLUDING an intervening voice-server boot calling `removeComputerCallAudio` against the empty DB!
+    //    over a POPULATED bootstrap destination DB (`change_log`, `processing_switches`, `events`, `backup_files`
+    //    `kind = 'archive'`) with an intervening voice-server boot calling `removeComputerCallAudio`!
     const { markImportAudioStaged, removeComputerCallAudio } =
       await import("../store/index");
     const retry = target();
     await mkdir(dirname(retry.db), { recursive: true });
-    await markImportAudioStaged(dirname(retry.db));
+    const bootDb = connect(retry.db);
+    migrateDb(bootDb);
+    const bootAt = new Date("2026-12-28T00:00:00.000Z");
+    bootDb
+      .insert(events)
+      .values({ at: bootAt, fields: {}, name: "server.boot", source: "server" })
+      .run();
+    bootDb
+      .insert(changeLog)
+      .values({ at: bootAt, kind: "boot", ref: "self" })
+      .run();
+    bootDb
+      .insert(processingSwitches)
+      .values({
+        ai: true,
+        openAppAfterMinutes: 60,
+        transcription: true,
+        updatedAt: bootAt,
+      })
+      .run();
+    bootDb
+      .insert(backupFiles)
+      .values({
+        bytes: 20,
+        createdAt: bootAt,
+        key: "archive/2026-12-28.sqlite",
+        kind: "archive",
+        name: "2026-12-28.sqlite",
+        sha256: "abc",
+        sourceId: "server",
+      })
+      .run();
+    bootDb.$client.close(true);
+    await markImportAudioStaged(dirname(retry.db), 123_456);
     for (const rel of [penKey, compBlockKey, compLegacyKey]) {
       const dst = join(retry.audio, rel);
       await mkdir(dirname(dst), { recursive: true });
       await writeFile(dst, await Bun.file(join(folder, "audio", rel)).bytes());
     }
-    // Intervening boot against an empty destination DB must NOT delete staged computer audio!
+    // Intervening boot against a populated bootstrap DB sees application_id !== importId and must NOT delete staged audio!
     const intervening = await removeComputerCallAudio(retry.db, retry.audio);
     expect(intervening.removed).toBe(0);
     expect(await Bun.file(join(retry.audio, compBlockKey)).exists()).toBe(true);
@@ -932,8 +966,10 @@ describe("importArchive computer-call purge & crash recovery", () => {
       true
     );
 
-    // Retried import sees complete audio (`audioThere() === true`), commits DB, clears marker, and cleans audio.
-    await importArchive(folder, retry.db, retry.audio);
+    // Retried import with replaceBootstrap sees complete audio (`audioThere() === true`), commits DB, clears marker, and cleans audio.
+    await importArchive(folder, retry.db, retry.audio, {
+      replaceBootstrap: true,
+    });
     expect(await Bun.file(join(retry.audio, penKey)).exists()).toBe(true);
     expect(await Bun.file(join(retry.audio, compBlockKey)).exists()).toBe(
       false

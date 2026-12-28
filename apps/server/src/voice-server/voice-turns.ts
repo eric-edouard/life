@@ -3,13 +3,7 @@ import { existsSync } from "node:fs";
 import { HOUR, iso } from "../core/clock";
 import { sha256Hasher } from "../core/hash";
 import type { LedgerEntry } from "../records/ledger-entry";
-import {
-  isCaughtUp,
-  readStore,
-  requireCaughtUp,
-  type Store,
-  storeFiles,
-} from "./voice-store";
+import { readStore, type Store, storeFiles } from "./voice-store";
 import { dbOf } from "./voice-store-db";
 
 // The recorded turns and conversations Life reads from its store of the voice server's feed, and the hearing's marks.

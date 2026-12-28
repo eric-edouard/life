@@ -7,6 +7,9 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -15,6 +18,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { SCHEMA } from "@life/server/src/agent-service-reads/agent-service-schema";
 import { repoFiles } from "@life/server/src/core/git";
+import { sha256Of } from "@life/server/src/core/hash";
 import * as logModule from "@life/server/src/core/log";
 import { PI_FLASH } from "@life/server/src/core/model-selection";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
@@ -28,6 +32,7 @@ import {
   Settings,
   writeSettings,
 } from "@life/server/src/core/settings";
+import { restore } from "@life/server/src/host/backups/restore";
 import {
   HOST_UPDATE_PHASES,
   readHostUpdateStatus,
@@ -1178,7 +1183,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
 
     writeFileSync(
       join(stateDir, "watch", "cursor.json"),
-      JSON.stringify({ cursor: "50" })
+      JSON.stringify({ cursor: "50.10" })
     );
     await expect(
       preserveComputerCallTwinDeletions({
@@ -1191,10 +1196,26 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       })
     ).rejects.toThrow("lags behind voice archive");
 
-    // 4. Caught-up v4 store covering archive maxSeq preserves all 4 Pendant twins (ref, cut, unit, 2s fallback) and leaves jp:4 untouched!
+    // 3b. Cursor ahead of archive (feed treats as restore requiring replay from 0) must also refuse!
     writeFileSync(
       join(stateDir, "watch", "cursor.json"),
-      JSON.stringify({ cursor: "75", more: false })
+      JSON.stringify({ cursor: "76.50", more: false })
+    );
+    await expect(
+      preserveComputerCallTwinDeletions({
+        archiveState: { hasComputerCalls: true, maxSeq: 75 },
+        commit: false,
+        dataDir,
+        machineDir,
+        now: () => Date.parse("2026-12-28T01:00:00.000Z"),
+        stateDir,
+      })
+    ).rejects.toThrow("ahead of voice archive");
+
+    // 4. Caught-up v4 store with a real full-pull `seq.began` cursor ("75.50") covering archive maxSeq preserves all 4 Pendant twins!
+    writeFileSync(
+      join(stateDir, "watch", "cursor.json"),
+      JSON.stringify({ cursor: "75.50", more: false })
     );
     const first = await preserveComputerCallTwinDeletions({
       archiveState: { hasComputerCalls: true, maxSeq: 75 },
@@ -1235,6 +1256,172 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
         .trim()
         .split("\n")
     ).toHaveLength(2);
+
+    // 6. Production restore() path with an incoming voice archive (`voiceArchivePath`, exercising real `voice-server archive-seq`):
+    //    refuses lagging and ahead-of-archive cursors without mutating target, and preserves twins on matching `seq.began` cursor.
+    const srcInstall = {
+      archive: join(dir.path, "restore-src-archive"),
+      data: join(dir.path, "restore-src-data"),
+      state: join(dir.path, "restore-src-state"),
+    };
+    mkdirSync(join(srcInstall.data, "memory"), { recursive: true });
+    mkdirSync(join(srcInstall.state, "watch"), { recursive: true });
+    mkdirSync(srcInstall.archive, { recursive: true });
+    copyFileSync(
+      join(dataDir, "memory", "zones.jsonl"),
+      join(srcInstall.data, "memory", "zones.jsonl")
+    );
+    writeFileSync(
+      join(srcInstall.data, "memory", "corrections.jsonl"),
+      `${
+        readFileSync(join(dataDir, "memory", "corrections.jsonl"), "utf8")
+          .trim()
+          .split("\n")[0]
+      }\n`
+    );
+    copyFileSync(
+      join(stateDir, "watch", "voice.sqlite"),
+      join(srcInstall.state, "watch", "voice.sqlite")
+    );
+    // Real voice archive with a computer:* source and max(change_log.seq) = 75.
+    const incomingVoiceDb = join(dir.path, "incoming-voice-archive.sqlite");
+    const vdb = connect(incomingVoiceDb);
+    migrateDb(vdb);
+    const vNow = Date.parse("2026-12-25T10:00:00.000Z");
+    vdb.$client.run(
+      "insert into sources (id, created_at, updated_at) values ('computer:mac-1', ?, ?)",
+      [vNow, vNow]
+    );
+    vdb.$client.run(
+      "insert into change_log (seq, kind, ref, at) values (75, 'job', 'j-comp', ?)",
+      [vNow]
+    );
+    vdb.$client.close(true);
+
+    const runStagedRestoreWithCursor = async (
+      cursorValue: string,
+      label: string
+    ) => {
+      const stagedExport = join(dir.path, `export-${label}`);
+      mkdirSync(join(stagedExport, "data", "memory"), { recursive: true });
+      mkdirSync(join(stagedExport, "state", "watch"), { recursive: true });
+      copyFileSync(
+        join(srcInstall.data, "memory", "zones.jsonl"),
+        join(stagedExport, "data", "memory", "zones.jsonl")
+      );
+      copyFileSync(
+        join(srcInstall.data, "memory", "corrections.jsonl"),
+        join(stagedExport, "data", "memory", "corrections.jsonl")
+      );
+      copyFileSync(
+        join(srcInstall.state, "watch", "voice.sqlite"),
+        join(stagedExport, "state", "watch", "voice.sqlite")
+      );
+      writeFileSync(
+        join(stagedExport, "state", "watch", "cursor.json"),
+        JSON.stringify({ cursor: cursorValue, more: false })
+      );
+      const relFiles = [
+        "data/memory/corrections.jsonl",
+        "data/memory/zones.jsonl",
+        "state/watch/cursor.json",
+        "state/watch/voice.sqlite",
+      ];
+      const files = await Promise.all(
+        relFiles.map(async (rel) => {
+          const full = join(stagedExport, rel);
+          const st = statSync(full);
+          return {
+            mtime: st.mtimeMs,
+            path: rel,
+            sha256: await sha256Of(full),
+            size: st.size,
+          };
+        })
+      );
+      const vCheck = new Database(
+        join(stagedExport, "state", "watch", "voice.sqlite"),
+        { readonly: true }
+      );
+      const voiceRows = Object.fromEntries(
+        vCheck
+          .query<{ name: string }, []>(
+            "select name from sqlite_master where type = 'table' and name not like 'sqlite_%'"
+          )
+          .all()
+          .map(({ name }) => [
+            name,
+            vCheck
+              .query<{ n: number }, []>(`select count(*) as n from "${name}"`)
+              .get()?.n ?? 0,
+          ])
+      );
+      vCheck.close();
+      writeFileSync(
+        join(stagedExport, "manifest.json"),
+        JSON.stringify(
+          {
+            counts: {
+              head: null,
+              lines: {
+                "memory/corrections.jsonl": 1,
+                "memory/zones.jsonl": 1,
+              },
+              rows: {
+                "state/watch/voice.sqlite": voiceRows,
+              },
+            },
+            createdAt: "2026-12-28T01:00:00.000Z",
+            files,
+            format: 1,
+            leftOut: [],
+          },
+          null,
+          2
+        )
+      );
+      const destInstall = {
+        archive: join(dir.path, `dest-archive-${label}`),
+        data: join(dir.path, `dest-data-${label}`),
+        state: join(dir.path, `dest-state-${label}`),
+      };
+      mkdirSync(destInstall.archive, { recursive: true });
+      mkdirSync(destInstall.data, { recursive: true });
+      mkdirSync(destInstall.state, { recursive: true });
+      await restore(stagedExport, destInstall, {
+        voiceArchivePath: incomingVoiceDb,
+      });
+      return destInstall;
+    };
+
+    await expect(runStagedRestoreWithCursor("50.10", "lag")).rejects.toThrow(
+      "lags behind voice archive"
+    );
+    expect(
+      existsSync(join(dir.path, "dest-data-lag", "memory", "corrections.jsonl"))
+    ).toBe(false);
+
+    await expect(runStagedRestoreWithCursor("90.50", "ahead")).rejects.toThrow(
+      "ahead of voice archive"
+    );
+    expect(
+      existsSync(
+        join(dir.path, "dest-data-ahead", "memory", "corrections.jsonl")
+      )
+    ).toBe(false);
+
+    const restoredOk = await runStagedRestoreWithCursor("75.50", "ok");
+    const restoredLines = readFileSync(
+      join(restoredOk.data, "memory", "corrections.jsonl"),
+      "utf8"
+    )
+      .trim()
+      .split("\n")
+      .map((l) => Correction.parse(JSON.parse(l)));
+    expect(restoredLines).toHaveLength(2);
+    expect(isGone("jp:0", deletionsOf(restoredLines))).toBe(true);
+    expect(isGone("jp:3", deletionsOf(restoredLines))).toBe(true);
+    expect(isGone("jp:4", deletionsOf(restoredLines))).toBe(false);
   });
 
   test("migrateDb + removeComputerCallAudio purge computer:* calls behind a restorable pre-DDL backup, emit feed removals, protect shared keys & symlinks, survive post-commit crash, and stay idempotent", async () => {
@@ -1501,7 +1688,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     ).toBe(0);
     expect(
       db.$client
-        .query<{ n: number }, []>(
+        .query<{ n: number }, [string]>(
           "select count(*) as n from conversations where id = ?"
         )
         .get(compConv)?.n
@@ -1558,6 +1745,20 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     expect(existsSync(join(dir.path, COMPUTER_CALL_AUDIO_PURGE_PENDING))).toBe(
       true
     );
+
+    // 4a-ii. Simulate host startup (`voice.ts:607`/`698`) recreating an empty audio root via `mkdirSync` while the
+    //        real audio directory is unavailable: pending manifest must STILL stay intact so legacy `jobs/*.ogg`
+    //        keys are cleaned once the original audio root returns!
+    const parkedAudio = join(dir.path, "audio-temporarily-unavailable");
+    renameSync(audioDir, parkedAudio);
+    mkdirSync(audioDir, { recursive: true });
+    const emptyRecreatedRes = await removeComputerCallAudio(dbPath, audioDir);
+    expect(emptyRecreatedRes.removed).toBe(0);
+    expect(existsSync(join(dir.path, COMPUTER_CALL_AUDIO_PURGE_PENDING))).toBe(
+      true
+    );
+    rmSync(audioDir, { force: true, recursive: true });
+    renameSync(parkedAudio, audioDir);
 
     // 4b. Simulate crash after DB commit, then run removeComputerCallAudio on next start with the real audioDir.
     const audioRes = await removeComputerCallAudio(dbPath, audioDir);

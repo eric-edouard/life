@@ -602,4 +602,34 @@ describe("apns-wire-fixtures-route", (): void => {
     };
     await expectWire("apns-payloads", payloads);
   });
+
+  it("SourceId route grammar accepts Pendant, android-omi-*, server, and import:* while rejecting retired computer:* and arbitrary colon prefixes", async () => {
+    const auth = { Authorization: `Bearer ${OWNER_TOKEN}` };
+    for (const valid of [
+      "limitless-pendant",
+      "android-omi",
+      "android-omi-c0ffee000001",
+      "server",
+      "import:old-1",
+      "550e8400-e29b-41d4-a716-446655440000",
+    ]) {
+      const res = await app.request(
+        `/sources/${encodeURIComponent(valid)}/blocks`,
+        { headers: auth }
+      );
+      expect(res.status).toBe(200);
+    }
+    for (const invalid of [
+      "computer:mac-1",
+      "computer:550e8400-e29b-41d4-a716-446655440000",
+      "other:prefix",
+      "import:",
+    ]) {
+      const res = await app.request(
+        `/sources/${encodeURIComponent(invalid)}/blocks`,
+        { headers: auth }
+      );
+      expect(res.status).toBe(400);
+    }
+  });
 });

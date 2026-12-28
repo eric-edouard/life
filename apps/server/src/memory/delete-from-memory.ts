@@ -19,12 +19,6 @@ import { backendPrefix } from "../todo-list/backend";
 import { openTodoItemsOf } from "../todo-list/todo-items-from-ledger";
 import { readStylesHolding } from "./communication-styles/communication-style-read";
 import { styleTargetOfChat } from "./communication-styles/style-targets";
-import type { VoiceArchiveSeqState } from "./corrections/computer-twin-deletions-read";
-import {
-  correctionsFileOf,
-  findMissingPendantTwinRefs,
-  readVoiceDeletionsIn,
-} from "./corrections/computer-twin-deletions-read";
 import { readCorrections } from "./corrections/corrections";
 import type { DeletionLayers, HoldsDeleted } from "./corrections/deletions";
 import {
@@ -68,6 +62,12 @@ import { SITUATIONS } from "./store/memory-paths";
 import { localDate } from "./time/zone-store";
 import { contiguousDayWindows } from "./time/zone-time";
 import { PERIOD_CURSORS, readChatPersonsEver } from "./units/changed-periods";
+import type { VoiceArchiveSeqState } from "./units/computer-twin-deletions-read";
+import {
+  correctionsFileOf,
+  findMissingPendantTwinRefs,
+  readVoiceDeletionsIn,
+} from "./units/computer-twin-deletions-read";
 import { gather, readVoiceHashes } from "./units/gather";
 import { holdsWholeWords, locate } from "./units/quote-check";
 import { readUnitDays } from "./units/read-units";
@@ -878,6 +878,7 @@ export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
  * reappears. Lives in the deletion door so every `deleted` correction is built here alone.
  */
 export async function preserveComputerCallTwinDeletions(o: {
+  archivePath?: string;
   archiveState?: VoiceArchiveSeqState;
   commit: boolean;
   dataDir: string;
