@@ -14,7 +14,7 @@ import SwiftUI
     var isHostAway: Bool { reports.isHostAway }
     private(set) var facts: ReportedPendant.Facts?
     private(set) var refreshTick = 0
-    private var pairing: PairedLife?
+    private(set) var pairing: PairedLife?
 
     var status: PendantButtonStatus { .init(isRecording: facts?.isRecording, isListening: false) }
 
@@ -48,7 +48,8 @@ import SwiftUI
 
 struct ReportedPendantView: View {
     @Environment(DesktopPendant.self) private var pendant
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(Toasts.self) private var toasts: Toasts?
     @Environment(\.scenePhase) private var phase
     @Environment(\.isTopLayer) private var isTopLayer
@@ -60,13 +61,13 @@ struct ReportedPendantView: View {
 
     private var needsSettingsRefresh: Bool {
         guard !isAway else { return false }
-        if case .loaded = life.settings.shown() { return false }
+        if case .loaded = settings[""].shown() { return false }
         return true
     }
 
     private var heyLife: String {
-        guard !isAway, case .loaded(let settings) = life.settings.shown(),
-            let enabled = settings.setting(SettingsMap.heyLife)?.value.isOn
+        guard !isAway, case .loaded(let view) = settings[""].shown(),
+            let enabled = view.setting(SettingsMap.heyLife)?.value.isOn
         else { return HeyLifeSetup.Step.unread.line }
         return enabled ? "On" : "Off"
     }
@@ -102,16 +103,16 @@ struct ReportedPendantView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .accessibilityIdentifier("pendant.sheet")
-        .task(id: isAway) { if !isAway { await life.refreshSettings() } }
+        .task(id: isAway) { if !isAway { await settingsActions.refreshSettings() } }
         .task(id: pendant.refreshTick) {
             guard needsSettingsRefresh else { return }
-            await life.refreshSettings()
+            await settingsActions.refreshSettings()
         }
-        .onChange(of: life.pairedLife) {
+        .onChange(of: pendant.pairing) {
             latest = nil
             health = PullHealth()
         }
-        .task(id: isTopLayer && phase != .background && pendant.client != nil ? life.pairedLife : nil) {
+        .task(id: isTopLayer && phase != .background && pendant.client != nil ? pendant.pairing : nil) {
             await followLatestTurns()
         }
     }

@@ -15,7 +15,7 @@ struct GroupedThreadDraftRow: View {
     var isSoloOpen = false
     var onDismiss: (() -> Void)?
 
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(ThreadRequests.self) private var cards
     @Environment(MessagingStore.self) private var messaging: MessagingStore?
 
@@ -31,7 +31,7 @@ struct GroupedThreadDraftRow: View {
                 "\(info.recipientName) · \(info.channelName)"
             }
         if !isOnTheirMatter, let deadline = card.deadline {
-            return "Due \(deadline.relativeDay(now: life.now())) · \(base)"
+            return "Due \(deadline.relativeDay(now: reachability.now())) · \(base)"
         }
         return base
     }

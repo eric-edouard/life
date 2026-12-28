@@ -14,7 +14,7 @@ struct GroupedThreadActionRow: View {
     var isSoloOpen = false
     var onDismiss: (() -> Void)?
 
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @State private var words = ""
     @State private var tapped: String?
     @State private var isConfirmingUndo = false
@@ -25,7 +25,7 @@ struct GroupedThreadActionRow: View {
 
     private var subtitle: String? {
         if !isOnTheirMatter, let deadline = card.deadline {
-            return "Due \(deadline.relativeDay(now: life.now()))"
+            return "Due \(deadline.relativeDay(now: reachability.now()))"
         }
         if let question = info.question, !question.isEmpty { return question }
         if let context = info.context, !context.isEmpty { return context }
