@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { sha256Hex } from "@life/server/src/core/hash";
-import { events, ownerVoice, people, recordingChoices } from "@voice/db/schema";
+import { events, ownerVoice, people } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
 import { createApp } from "../app";
@@ -100,7 +100,7 @@ const world = async (
       })
     );
   } finally {
-    env.db.delete(recordingChoices).run();
+    env.db.$client.run("delete from recording_choices");
     loadRecordingChoices(env.db);
     await mai.server.stop(true);
     await speech.server.stop(true);
@@ -211,15 +211,9 @@ describe("POST /dictation/press", (): void => {
   it("drops disallowed turns when a recording choice keeps others out", async (): Promise<void> => {
     await world(async (env, _, services): Promise<void> => {
       enrolHim(env);
-      env.db
-        .insert(recordingChoices)
-        .values({
-          at: new Date(Date.parse(FROM) - 60_000),
-          audio: "audio_and_words",
-          revision: 1,
-          voices: "people_who_agreed",
-        })
-        .run();
+      env.db.$client.run(
+        "insert into recording_choices (revision, at, voices, audio) values (1, 0, 'people_who_agreed', 'audio_and_words')"
+      );
       loadRecordingChoices(env.db);
       const res = await postPress(services);
       expect(res.status).toBe(200);

@@ -212,7 +212,7 @@ export async function hearPress(
   const mode = effectiveTranscriber(config);
   if (!isVoiceCheckLocal(config)) {
     return told({
-      error: "identity_busy",
+      error: "identity_unavailable",
       message: "local speech service unavailable",
     });
   }

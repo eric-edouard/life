@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { events, recordingChoices } from "@voice/db/schema";
+import { events } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
 import type { ProfilesByModel } from "../../speakers/index";
@@ -299,22 +299,22 @@ describe("hearPress: speech service, quiet ranges, recording choices and events"
         .all();
       expect(logged).toHaveLength(1);
       expect(logged[0]?.fields).toMatchObject({
+        embedMs: expect.any(Number),
         from: FROM,
+        hearingMs: expect.any(Number),
+        ms: expect.any(Number),
         other: 1,
         owner: 1,
         to: TO,
         turns: 2,
         unsure: 0,
       });
-      expect(typeof logged[0]?.fields.ms).toBe("number");
-      expect(typeof logged[0]?.fields.hearingMs).toBe("number");
-      expect(typeof logged[0]?.fields.embedMs).toBe("number");
       const raw = JSON.stringify(logged);
       expect(raw).not.toContain("secret");
       expect(raw).not.toContain("alpha");
       expect(raw).not.toContain("gamma");
     } finally {
-      env.db.delete(recordingChoices).run();
+      env.db.$client.run("delete from recording_choices");
       loadRecordingChoices(env.db);
       await speech.server.stop(true);
     }
@@ -362,7 +362,7 @@ describe("hearPress: speech service, quiet ranges, recording choices and events"
       expect(before).toEqual({ error: "held" });
       expect(speech.blocks).toBe(blocksBefore);
     } finally {
-      env.db.delete(recordingChoices).run();
+      env.db.$client.run("delete from recording_choices");
       loadRecordingChoices(env.db);
       await speech.server.stop(true);
     }
@@ -370,15 +370,9 @@ describe("hearPress: speech service, quiet ranges, recording choices and events"
 
   it("drops disallowed turns when a recording choice keeps others out", async () => {
     const env = testDb();
-    env.db
-      .insert(recordingChoices)
-      .values({
-        at: new Date(FROM - 60_000),
-        audio: "audio_and_words",
-        revision: 1,
-        voices: "people_who_agreed",
-      })
-      .run();
+    env.db.$client.run(
+      "insert into recording_choices (revision, at, voices, audio) values (1, 0, 'people_who_agreed', 'audio_and_words')"
+    );
     loadRecordingChoices(env.db);
     const speech = fakeSpeechService();
     speech.heard = heardOf(
@@ -405,7 +399,7 @@ describe("hearPress: speech service, quiet ranges, recording choices and events"
         turns: [{ text: "my words", who: "owner" }],
       });
     } finally {
-      env.db.delete(recordingChoices).run();
+      env.db.$client.run("delete from recording_choices");
       loadRecordingChoices(env.db);
       await speech.server.stop(true);
     }
@@ -431,7 +425,7 @@ describe("hearPress: speech service, quiet ranges, recording choices and events"
         await hearPress({ config, db: env.db }, pendantOgg(3), [FROM, TO])
       ).toMatchObject({ error: "identity_unavailable" });
     } finally {
-      env.db.delete(recordingChoices).run();
+      env.db.$client.run("delete from recording_choices");
       loadRecordingChoices(env.db);
       await speech.server.stop(true);
     }
