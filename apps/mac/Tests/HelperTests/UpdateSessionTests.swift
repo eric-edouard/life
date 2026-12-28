@@ -252,6 +252,13 @@ import Testing
         #expect(LifeProcesses.isLentTool(executable: "/Applications/Life.app/Contents/Helpers/llama/llama-server"))
         // A command of Life's may be an import: never ended.
         #expect(!LifeProcesses.isLentTool(executable: "/Applications/Life.app/Contents/Helpers/life"))
+        #expect(
+            LifeProcesses.isEmbeddedClient(
+                executable: "/Applications/Life.app/Contents/Helpers/Life.app/Contents/MacOS/Life"))
+        #expect(!LifeProcesses.isEmbeddedClient(executable: "/Applications/Life.app/Contents/Helpers/life"))
+        #expect(
+            !LifeProcesses.isEmbeddedClient(
+                executable: "/Applications/Life.app.old/Contents/Helpers/Life.app/Contents/MacOS/Life"))
         #expect(!LifeProcesses.isFromApp(executable: "/Applications/Life.app.old/Contents/Helpers/life"))
         #expect(LifeProcesses.arguments(getpid()) == CommandLine.arguments)
         #expect(LifeProcesses.path(getpid()) != nil)

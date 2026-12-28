@@ -35,7 +35,7 @@ rollback() {
     exit 1
   fi
   echo "$1: rolling back"
-  osascript -e 'quit app "Life"'; sleep 8; pkill -f "^$APPS/Life.app/Contents/Helpers/life "
+  osascript -e 'quit app "Life"'; sleep 8; pkill -f "^$APPS/Life.app/Contents/Helpers/Life\.app/"; pkill -f "^$APPS/Life.app/Contents/Helpers/life "
   if rm -rf $APPS/Life.app && mv $PREVIOUS_APP $APPS/Life.app && open_life &&
     [[ $(plutil -extract CFBundleVersion raw -o - "$APPS/Life.app/Contents/Info.plist") == $PREVIOUS ]]; then
     START=$(date -u +%Y-%m-%dT%H:%M:%S)
@@ -70,6 +70,7 @@ crashes_since() {
   [[ $1 == "" || $count != 0 ]]
 }
 osascript -e 'quit app "Life"'; sleep 8
+pkill -f "^$APPS/Life.app/Contents/Helpers/Life\.app/"
 pkill -f "^$APPS/Life.app/Contents/Helpers/life " ; sleep 2
 rm -rf $PREVIOUS_APP $APPS/Life-previous.app && mv $APPS/Life.app $PREVIOUS_APP || { echo SWAP_STOPPED; exit 1; }
 START=$(date -u +%Y-%m-%dT%H:%M:%S)

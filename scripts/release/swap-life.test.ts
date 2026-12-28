@@ -128,6 +128,10 @@ esac`
       .filter((line) => line.startsWith("open "))
       .map((line) => line.replace(apps, "APPS")),
     out: run.stdout.toString(),
+    pkills: (existsSync(calls) ? readFileSync(calls, "utf-8") : "")
+      .split("\n")
+      .filter((line) => line.startsWith("pkill "))
+      .map((line) => line.replace(apps, "APPS")),
     version: readFileSync(join(apps, "Life.app/version"), "utf-8"),
   };
 }
@@ -179,6 +183,18 @@ describe("application switch", (): void => {
     expect(result.code).toBe(1);
     expect(result.version).toBe("previous");
     expect(result.out).toContain("BUNDLE VERSION MISMATCH");
+  });
+
+  it("swap-life-terminates-catalyst: swap and rollback both clean up any lingering embedded Catalyst app", () => {
+    const catalystKill = "pkill -f ^APPS/Life.app/Contents/Helpers/Life\\.app/";
+    expect(swap({ appCrash: false, helpersUp: true }).pkills).toContain(
+      catalystKill
+    );
+    expect(
+      swap({ appCrash: true, helpersUp: false }).pkills.filter(
+        (line) => line === catalystKill
+      )
+    ).toHaveLength(2);
   });
 
   it("swap-life-rolls-back: never start an older app over interrupted data", (): void => {
