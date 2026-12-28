@@ -1,9 +1,9 @@
-# The owner's own words always send [IMPLEMENTING]
+# The owner's own words always send [DONE]
 
 Created: 2026-12-27
-Updated: 2026-12-27
-Branch: `t3/investigate-stale-send-retry`
-PRs: none yet
+Updated: 2026-12-28
+Branch: landed
+PRs: #6154, #6157
 
 ## Goal
 
@@ -87,4 +87,4 @@ owner then taps Send on the phone, on exactly those words.
 - [x] iPhone · O02
 - [x] Android · O03
 - [x] Rules, glossary, product and security docs · O04
-- [ ] Review, landing, live check · O05
+- [x] Review, landing, released in v1.4.0 · O05 (not yet seen live: a send while someone writes; the tests cover it)

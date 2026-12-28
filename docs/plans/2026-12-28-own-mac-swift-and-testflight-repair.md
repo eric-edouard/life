@@ -1,8 +1,8 @@
-# The owner's own build Mac backs up promotion, and a failed TestFlight upload repairs itself [IMPLEMENTING]
+# The owner's own build Mac backs up promotion, and a failed TestFlight upload repairs itself [DONE]
 
 Created: 2026-12-28
 Updated: 2026-12-28
-Branch: landed; closeout on `t3/own-mac-closeout`
+Branch: landed
 PRs: #6225, #6235, #6249
 
 ## Goal
@@ -71,8 +71,8 @@ PRs: #6225, #6235, #6249
 - [x] S01 Independent plan review
 - [x] S02 TestFlight signs at export, and v1.4.0 or its successor reaches Pilots (v1.5.0, 28 Dec, by the "TestFlight repair" agent alone)
 - [x] S03 "TestFlight repair" starts by itself and can retry (#6225; live 28 Dec: started by itself, delivered v1.5.0)
-- [ ] S04 Swift checks on the owner's Mac count where GitHub had none
-- [ ] S05 Strict review, landing, live proof on the promoter
+- [x] S04 Swift checks on the owner's Mac count where GitHub had none (28 Dec: asked by itself for both v1.5.2 candidates GitHub gave no Mac, and refused each on a failing test GitHub's own Mac confirmed on the second; passed all nine steps on main `550a592e1d`. Not yet seen live: a promotion accepted on its pass)
+- [x] S05 Strict review, landing, live proof on the promoter
 
 ## Checks that would expose a wrong result
 
