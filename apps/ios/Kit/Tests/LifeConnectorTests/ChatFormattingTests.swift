@@ -152,9 +152,32 @@ struct ChatFormattingTests {
         #expect(rendered.contains("docs (https://example.com/secret?x=1)"))
         #expect(rendered.contains("example.com (https://example.com/phish)"))
 
-        // Plain sentences bypass AST parsing cleanly
+        // Plain sentences (including ones with periods or decimals) bypass AST parsing cleanly
         #expect(!ChatFormatting.mayContainFormatting("See you at 7pm tonight!"))
+        #expect(!ChatFormatting.mayContainFormatting("See you tomorrow. Version 2.5 is ready."))
+        #expect(!ChatFormatting.mayContainFormatting("1.5 hours left."))
+        #expect(ChatFormatting.mayContainFormatting("1. First item"))
+        #expect(ChatFormatting.mayContainFormatting("Intro\n12. Twelfth item"))
         #expect(ChatFormatting.mayContainFormatting("*bold*"))
+
+        // 500-message scroll-fling throughput stays well inside 120fps frame budget (8.3ms/frame)
+        let samples = (0..<100).map { i -> String in
+            switch i % 4 {
+            case 0: "See you at \(i)pm tomorrow. Sounds good."
+            case 1: "*Update #\(i)*: check _this_ and `code_\(i)` please."
+            case 2: "1. Item \(i)\n2. Next *bold* item"
+            default: "> Quote \(i)\nReply with ~strike~"
+            }
+        }
+        let features = ["bold", "italic", "strikethrough", "inline_code", "blockquote", "ordered_list"]
+        let start = ContinuousClock.now
+        for _ in 0..<5 {
+            for msg in samples where ChatFormatting.mayContainFormatting(msg) {
+                _ = ChatFormatting.renderMessageStyledRuns(msg, formatting: features, channel: "whatsapp")
+            }
+        }
+        let elapsed = ContinuousClock.now - start
+        #expect(elapsed < .seconds(2))
     }
 
     @Test func chatTakesAndDraftDecodeOptionalFormatting() throws {

@@ -78,9 +78,14 @@ public enum ChatFormatting {
     }
 
     /// Zero-allocation O(n) UTF-8 byte scan: returns false when `text` cannot possibly contain any formatting syntax,
-    /// allowing 120fps scroll paths to skip block/inline AST parsing entirely.
+    /// allowing 120fps scroll paths to skip block/inline AST parsing entirely (including ordinary sentences ending in `.`).
     public static func mayContainFormatting(_ text: String) -> Bool {
-        for byte in text.utf8 {
+        let utf8 = text.utf8
+        var idx = utf8.startIndex
+        var lineStart = true
+        var digits = 0
+        while idx < utf8.endIndex {
+            let byte = utf8[idx]
             switch byte {
             case 0x2A,  // *
                 0x5F,  // _
@@ -92,12 +97,27 @@ public enum ChatFormatting {
                 0x23,  // #
                 0x2D,  // -
                 0x7C,  // |
-                0x5C,  // \
-                0x2E:  // . (ordered list `1. `)
+                0x5C:  // \
                 return true
+            case 0x0A:  // \n
+                lineStart = true
+                digits = 0
+            case 0x30...0x39:  // 0-9
+                digits = lineStart && digits < 3 ? digits + 1 : 3
+            case 0x2E:  // . — only ordered list `1. ` / `12. ` at start of line
+                if lineStart && digits >= 1 && digits <= 2 {
+                    let next = utf8.index(after: idx)
+                    if next < utf8.endIndex, utf8[next] == 0x20 || utf8[next] == 0x09 {
+                        return true
+                    }
+                }
+                lineStart = false
+                digits = 0
             default:
-                continue
+                lineStart = false
+                digits = 0
             }
+            idx = utf8.index(after: idx)
         }
         return false
     }

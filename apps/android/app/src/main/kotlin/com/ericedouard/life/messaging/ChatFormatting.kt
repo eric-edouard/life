@@ -89,12 +89,36 @@ object ChatFormatting {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<BlockNode>>?): Boolean =
             size > PARSE_CACHE_LIMIT
     }
+    private val annotatedCache = object : LinkedHashMap<String, AnnotatedString>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, AnnotatedString>?): Boolean =
+            size > PARSE_CACHE_LIMIT
+    }
 
-    /** Zero-allocation O(n) scan: returns false when `text` has no formatting markers, skipping AST parsing on scroll. */
+    /** Zero-allocation O(n) scan: returns false when `text` has no formatting markers (including ordinary sentences ending in `.`). */
     fun mayContainFormatting(text: String): Boolean {
+        var lineStart = true
+        var digits = 0
         for (i in text.indices) {
-            when (text[i]) {
-                '*', '_', '~', '`', '[', '<', '>', '#', '-', '|', '\\', '.' -> return true
+            when (val ch = text[i]) {
+                '*', '_', '~', '`', '[', '<', '>', '#', '-', '|', '\\' -> return true
+                '\n' -> {
+                    lineStart = true
+                    digits = 0
+                }
+                in '0'..'9' -> {
+                    digits = if (lineStart && digits < 3) digits + 1 else 3
+                }
+                '.' -> {
+                    if (lineStart && digits in 1..2 && i + 1 < text.length && (text[i + 1] == ' ' || text[i + 1] == '\t')) {
+                        return true
+                    }
+                    lineStart = false
+                    digits = 0
+                }
+                else -> {
+                    lineStart = false
+                    digits = 0
+                }
             }
         }
         return false
@@ -111,6 +135,14 @@ object ChatFormatting {
             blockCache[key] = parsed
         }
         return parsed
+    }
+
+    internal fun cachedAnnotated(key: String): AnnotatedString? = synchronized(annotatedCache) { annotatedCache[key] }
+
+    internal fun putCachedAnnotated(key: String, value: AnnotatedString) {
+        synchronized(annotatedCache) {
+            annotatedCache[key] = value
+        }
     }
 
     fun syntaxForChannel(channel: String?): Syntax =
@@ -682,7 +714,7 @@ internal fun ChatFormattedText(
     }
     if (!hasVisualBlocks) {
         val annotated = remember(text, supported, syntax, linkColour, mentionColour, mentions, showLinkDestinations, brand.muted, ink) {
-            buildFormattedAnnotatedString(
+            buildFormattedAnnotatedStringCached(
                 text = text,
                 supported = supported,
                 syntax = syntax,
@@ -776,6 +808,46 @@ internal fun ChatFormattedText(
             }
         }
     }
+}
+
+/**
+ * Bounded LRU-cached variant of `buildFormattedAnnotatedString` so `LazyColumn` scroll flings at 60/120fps reuse
+ * already-built `AnnotatedString`s across composition recycles without retaining composition click lambdas.
+ */
+internal fun buildFormattedAnnotatedStringCached(
+    text: String,
+    supported: Set<String>,
+    syntax: ChatFormatting.Syntax,
+    linkColour: Color,
+    mentionColour: Color,
+    mutedColour: Color,
+    ink: Color,
+    mentions: List<ChatMessage.Mention>,
+    showLinkDestinations: Boolean,
+    openLink: (String) -> Unit,
+    preParsedBlocks: List<ChatFormatting.BlockNode>? = null,
+): AnnotatedString {
+    val supportedKey = if (supported.isEmpty()) "" else supported.sorted().joinToString(",")
+    val mentionKey = if (mentions.isEmpty()) "" else mentions.joinToString("\u001F") { it.name }
+    val key = "${syntax.ordinal}|$supportedKey|${linkColour.value}|${mentionColour.value}|${mutedColour.value}|${ink.value}|$showLinkDestinations|$mentionKey|$text"
+    ChatFormatting.cachedAnnotated(key)?.let { return it }
+    val built = buildFormattedAnnotatedString(
+        text = text,
+        supported = supported,
+        syntax = syntax,
+        linkColour = linkColour,
+        mentionColour = mentionColour,
+        mutedColour = mutedColour,
+        ink = ink,
+        mentions = mentions,
+        showLinkDestinations = showLinkDestinations,
+        openLink = openLink,
+        preParsedBlocks = preParsedBlocks,
+    )
+    if (built.getLinkAnnotations(0, built.length).isEmpty()) {
+        ChatFormatting.putCachedAnnotated(key, built)
+    }
+    return built
 }
 
 internal fun buildFormattedAnnotatedString(
