@@ -308,6 +308,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   lastLibrarySwitch: "last library export/import result shown locally",
   lastPairedVoiceServerID:
     "last Voice server identity; preserves upload state when reconnecting",
+  lastPendantDeviceID:
+    "last paired pendant device identifier; keeps uploading retained recordings after forgetting a pendant",
   "life.hideInLife.explained":
     "one-time marker that the first Hidden in Life toast explanation has been shown on this phone",
   "life.hostPlatform":
