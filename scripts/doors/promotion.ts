@@ -53,12 +53,15 @@ import {
   PROMOTION_GROUPS,
   readJobs,
   readRun,
-  settledByOwnMac,
+  MAC_PACKAGED_LABEL,
+  settledByOutsideProof,
   STATIC_JOB_LABEL,
   startRunOn,
+  SWIFT_JOB_LABEL,
   verifyRunOf,
   writeRunEvidence,
 } from "./promotion-run";
+import { followSpare, withdrawSpare } from "./promotion-spare";
 import type { PromotionState } from "./promotion-state";
 import { evidenceDirOf, readState, save, shortOf } from "./promotion-state";
 import { readSwiftReceipt, SWIFT_WAIT_MS } from "./promotion-swift";
@@ -222,6 +225,7 @@ const repinAfterHotfix = async (
   if (state.phase === "hosted") {
     deleteBranch(io, state.branch);
   }
+  await withdrawSpare(io, state.candidate);
   const isRecheck =
     state.repair !== undefined || state.autofixedFrom !== undefined;
   return save(io, {
@@ -643,6 +647,7 @@ const failEarlyOrWait = async (
       "check"
     );
   }
+  await followSpare(io, state, hosted);
   const asked = await askOwnMacForSwift(io, state, hosted.jobs);
   return asked.state.unreadableSince === undefined
     ? asked.state
@@ -683,7 +688,8 @@ const followHostedRun = async (
       runUrl,
     });
   }
-  const settled = await settledByOwnMac(io, io.common, {
+  const spare = await followSpare(io, state, { jobs, run: runData });
+  const settled = await settledByOutsideProof(io, io.common, {
     isFullRun: true,
     jobs,
     run: runData,
@@ -704,14 +710,31 @@ const followHostedRun = async (
   });
   if (verdict.problems.length === 0) {
     deleteBranch(io, state.branch);
+    if (spare !== "accepted") {
+      await withdrawSpare(io, state.candidate);
+    }
     return runLocal(io, await save(io, { ...state, phase: "local" }));
   }
   // Passed jobs are kept, so a starved Mac costs only its own job.
   if (verdict.isUnstarted) {
-    // With another job starved too, GitHub is asked again at once, while the own Mac's answer can still count for Swift.
+    // Waits while each starved job has an answer outside this run, or one still coming. Else GitHub is asked again at
+    // once, while the own Mac's answer can still count for Swift.
     const asked = await askOwnMacForSwift(io, state, jobs);
-    if (asked.isWaiting && jobs.filter(isUnpassed).length === 1) {
+    const isAnswered: Record<string, boolean> = {
+      [MAC_PACKAGED_LABEL]: spare !== "none",
+      [SWIFT_JOB_LABEL]:
+        asked.isWaiting || settled.receipt?.outcome === "passed",
+    };
+    if (
+      (asked.isWaiting || spare === "waiting") &&
+      jobs
+        .filter(isUnpassed)
+        .every((j: JobRecord): boolean => isAnswered[j.name] === true)
+    ) {
       return asked.state;
+    }
+    if (spare !== "accepted") {
+      await withdrawSpare(io, state.candidate);
     }
     const reruns = (state.reruns ?? 0) + 1;
     if (reruns > MAX_RERUNS) {

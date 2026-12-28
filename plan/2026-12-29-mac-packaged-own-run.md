@@ -1,6 +1,6 @@
 # A packaged Mac check that got no Mac is asked for again at once
 
-Status: [REVIEWING], revision 4. Approved by the owner on 28 Dec 2026 as an outcome; this plan is how.
+Status: [IMPLEMENTING], revision 4. Approved by the owner on 28 Dec 2026 as an outcome; this plan is how.
 
 ## Why
 
@@ -26,7 +26,7 @@ while the first run goes on. Nothing reaches production with that check missing,
 1. **Ask once per attempt.** When the packaged job of the candidate's run never started, the promoter dispatches the
    existing `mac-e2e` group on the same branch, titled `Mac package for run <primary run id>`, through GitHub's dispatch
    endpoint with `return_run_details=true`, which answers with `workflow_run_id`. It is kept beside the own Mac's Swift
-   receipt as `<candidate>-package.json`: `{ primary, attempt, askedAt, spare?, isAccepted }`, first written without
+   receipt as `<candidate>-package.json`: `{ primary, askedAt, spare?, isAccepted }`, first written without
    `spare`, so a restart or a lost answer never asks twice.
 2. **Settle.** `settleStarvedSwift` becomes `settleStarved`: each of the two Mac jobs that never started in any attempt can
    be settled by its own proof, Swift by the own Mac's receipt, the packaged job by an accepted
@@ -53,7 +53,7 @@ in flight need no switch.
 
 ## Milestones
 
-- [ ] M1 · Independent plan review clear.
+- [x] M1 · Independent plan review clear.
 - [ ] M2 · Tests: asked once, across a restart and a lost dispatch answer; settled alone and together with Swift, from a
   real full job list with its skipped jobs; an unexpected skip refused; refused for a failed, skipped, running,
   unrecorded, unaccepted, wrong-commit or wrong-primary spare, and when the primary job ever started; a late spare refused, also across a

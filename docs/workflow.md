@@ -134,7 +134,8 @@ stateDiagram-v2
 ```
 
 Main stages the Windows T3 on Linux when its inputs change (`windows-t3-stage.yml`), so a promotion finds it built.
-A healthy batch costs no model call except the verifier approval. Swift checks GitHub gave no Mac may be answered by the owner's own build Mac ([Promotion](releasing.md#promotion)); other
+A healthy batch costs no model call except the verifier approval. Swift checks GitHub gave no Mac may be answered by the owner's own build Mac, and a packaged Mac check that got none is asked for
+again at once in a run of its own ([Promotion](releasing.md#promotion)); other
 jobs that never got a runner rerun alone, up to six times,
 then mail. A hung job or a failed dispatch retries the same snapshot without a model, twice at most, then mails. A failed batch stops tracking main: its recheck takes its own
 snapshot plus only its fixes, picked from main, so main's newer breakage waits for the next batch. A regression case
@@ -256,8 +257,8 @@ in its final message, and the thread settles.
 
 Check here before telling the owner something is in place. Delete a line when it is live.
 
-- **The packaged Mac checks as their own run** (28 Dec): a job GitHub gave no Mac can be rerun only once its whole run
-  ends, which cost 1.6.0 about 50 minutes.
+- **The packaged Mac check asked for again in its own run** (28 Dec): built, not yet seen on a real promotion. It works
+  once a promotion has brought it to production, whose code the promoter runs.
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
 releases, [the maintainer reference](builders.md) for locks and uncertain writes.
