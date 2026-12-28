@@ -29,6 +29,7 @@ import {
   reportError,
   sameSourceBackups,
   storeAudio,
+  stretchesKeptLess,
 } from "../store/index";
 import { copyArchive } from "./archive-copy";
 
@@ -194,7 +195,10 @@ export async function readBackup(db: Db, audio: AudioStore, sourceId: string) {
   const rows = candidates.filter((_, index) => verified[index]);
   // The newest date: retention keeps one snapshot per date.
   const latest = rows.findLast((row) => row.kind === "source_db");
+  const keptLess = stretchesKeptLess();
   return {
+    // Absent while everything is kept, so the phone's backup is as it always was.
+    keptLess: keptLess.length > 0 ? keptLess : undefined,
     latestSnapshot: latest && {
       bytes: latest.bytes,
       date: latest.name,

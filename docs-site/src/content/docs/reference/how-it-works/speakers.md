@@ -1,6 +1,42 @@
 ---
 title: "Speaker identification"
 description: "Separates voices in recordings, matches them against confirmed speaker profiles locally, and asks the owner to name unknown speakers."
+code:
+  - apps/ios/Life/HeyLife/HeyLifePage.swift
+  - apps/ios/Life/Items/VoicesFullScreenContent.swift
+  - apps/server/src/memory/intake/voice-naming-on-arrival.ts
+  - apps/server/src/memory/needs-owner/voice-owner-requests.ts
+  - apps/server/src/memory/people/voice-guesses.ts
+  - apps/server/src/memory/people/voice-naming.ts
+  - apps/server/src/memory/units/unit-writer.ts
+  - apps/server/src/memory/units/voice-units.ts
+  - apps/server/src/voice-server/teach-owner-voice.ts
+  - apps/server/src/voice-server/voice-server-corrections.ts
+  - apps/server/src/voice-server/voice-server-feed.ts
+  - apps/voice-identity/app.py
+  - apps/voice-server/src/naming/excerpt-queue.ts
+  - apps/voice-server/src/naming/excerpts.ts
+  - apps/voice-server/src/naming/naming-queue.ts
+  - apps/voice-server/src/naming/naming-thresholds.ts
+  - apps/voice-server/src/naming/owner-voice-recovery.ts
+  - apps/voice-server/src/routes/speakers.ts
+  - apps/voice-server/src/speakers/decide.ts
+  - apps/voice-server/src/speakers/owner-actions.ts
+  - apps/voice-server/src/speakers/owner-voice.ts
+  - apps/voice-server/src/speakers/profiles.ts
+  - apps/voice-server/src/speakers/recognition.ts
+  - apps/voice-server/src/speakers/recognize.ts
+  - apps/voice-server/src/speakers/recognized-rows.ts
+  - apps/voice-server/src/speakers/sample-quality.ts
+  - apps/voice-server/src/speakers/upkeep.ts
+  - apps/voice-server/src/speakers/voice-linkage.ts
+  - apps/voice-server/src/store/profiles.ts
+  - apps/voice-server/src/store/recognition.ts
+  - apps/voice-server/src/store/samples.ts
+  - apps/voice-server/src/transcribe/route-turns.ts
+  - apps/voice-server/src/transcribe/speech-service.ts
+  - apps/voice-server/src/transcribe/turns.ts
+  - prompts/memory-voice-naming.v*.md
 ---
 
 Separates voices in recordings, matches them against confirmed speaker profiles locally, and asks the owner to name unknown speakers.
@@ -12,8 +48,6 @@ A voice sounds different in another room, on a phone or in a short sentence, and
 Only answers from the owner or a connected assistant teach a voice. An automatic match never does, so one mistake cannot strengthen itself.
 
 Speaker identification is on by default and runs on the computer. Voice measurements are never sent to a cloud service. On a Mac it needs Apple silicon and macOS 14. The AI guesses are a separate setting, off by default.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Aspeakers).
 
 ## Steps
 
@@ -105,4 +139,4 @@ Speaker identification is on by default and runs on the computer. Voice measurem
 
 Privacy and security: [Transcription and speakers](../../voice-and-recordings/transcription-and-speakers.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

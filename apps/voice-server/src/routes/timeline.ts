@@ -91,7 +91,7 @@ export function timelineRoutes({
               "application/json": {
                 schema: z
                   .object({
-                    // The phone's ask this wake opened or joined (`HeyLifeState.id`): its Live Activity's key.
+                    // The phone's ask this wake opened or joined (`SpokenAskState.id`): its Live Activity's key.
                     ask: ActivityAskId.optional(),
                     end: OffsetInstant,
                     // The phone already shows that ask's Live Activity (the app in front): no push-to-start.

@@ -1,6 +1,44 @@
 ---
 title: "Process supervision and recovery"
 description: "Supervises Life's background processes, restarts crashed services with backoff, manages sleep and resumes from saved positions."
+code:
+  - apps/mac/Sources/LifeApp/LifeApp.swift
+  - apps/mac/Sources/LifeApp/MenuBar.swift
+  - apps/mac/Sources/LifeApp/Quitting.swift
+  - apps/mac/Sources/LifeAppCore/Supervisor.swift
+  - apps/mac/Sources/LifeAppCore/SupervisorHeartbeat.swift
+  - apps/server/src/core/life-processes.ts
+  - apps/server/src/core/lock.ts
+  - apps/server/src/core/process-start.ts
+  - apps/server/src/host/bridges/bridges.ts
+  - apps/server/src/host/health/crash-card.ts
+  - apps/server/src/host/health/job-status.ts
+  - apps/server/src/host/night/nightly.ts
+  - apps/server/src/host/outputs/report.ts
+  - apps/server/src/host/platform/host-platform-mac.ts
+  - apps/server/src/host/platform/host-platform-windows.ts
+  - apps/server/src/host/platform/job-object.ts
+  - apps/server/src/host/platform/launchd-mac.ts
+  - apps/server/src/host/platform/never-sleep.ts
+  - apps/server/src/host/platform/power-mac.ts
+  - apps/server/src/host/platform/power-windows.ts
+  - apps/server/src/host/processes/running-code.ts
+  - apps/server/src/host/processes/supervised.ts
+  - apps/server/src/host/processes/voice.ts
+  - apps/server/src/host/status/app-answer.ts
+  - apps/server/src/host/status/job-cards.ts
+  - apps/server/src/host/status/snapshot.ts
+  - apps/server/src/host/watcher/spoken-ask/hearing-queue.ts
+  - apps/server/src/host/watcher/watch-jobs.ts
+  - apps/server/src/host/watcher/watch.ts
+  - apps/server/src/host/windows/launch-at-login.ts
+  - apps/server/src/host/windows/supervise.ts
+  - apps/server/src/host/windows/supervisor-loop.ts
+  - apps/server/src/host/windows/tray.ps1
+  - apps/server/src/memory/observer/matter-arrival.ts
+  - apps/server/src/models/llm.ts
+  - apps/server/src/sources/bridges/bridged-copy.ts
+  - apps/server/src/wire/settings/setting-rows.json
 ---
 
 Supervises Life's background processes, restarts crashed services with backoff, manages sleep and resumes from saved positions.
@@ -9,9 +47,7 @@ Life runs several background processes on the owner's computer: message archivin
 
 Life handles four failure modes separately. A crashed process restarts with exponential backoff. A hanging job is reported without being killed, to avoid corrupting writes. System sleep is prevented when enabled by the owner. Without internet, model jobs wait and resume from saved checkpoints.
 
-The desktop app opens at login by default. No external supervisor restarts the desktop app after a crash; on Windows, the separate tray icon offers a manual restart when it stops responding.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Akeep-running).
+The desktop app opens at login by default. No external supervisor restarts the desktop app after a crash; when it stops answering, the Mac menu and the Windows tray icon offer a manual restart.
 
 ## Steps
 
@@ -95,13 +131,13 @@ The desktop app opens at login by default. No external supervisor restarts the d
 
    Life does not give up after a number of tries. The cause may disappear by itself, for example when a disk has space again.
 
-- **Windows freeze detection** (Computer): Detects on Windows when the desktop app has been silent for 3 minutes and offers “Restart Life” in the tray.
+- **Freeze detection** (Computer): Offers “Restart Life” when Life has been silent for 3 minutes, in the Mac menu or the Windows tray.
 
-   A program that watches others can hang itself. On Windows, the icon next to the clock is a separate program. The desktop app writes to it every minute. After about three minutes without a word, the icon shows “Life isn't responding”.
+   A program that watches others can stop answering. On Windows, the icon next to the clock is a separate program. The desktop app writes to it every minute. After about three minutes without a word, the icon shows “Life isn't responding”.
 
    The owner's click ends the app with everything it started and opens it again. The icon does not do this by itself. It counts only time in which the PC is awake, so waking from sleep does not look like a fault.
 
-   The Mac app has no such separate watcher.
+   The Mac has no separate watcher program. The app reads the host's status every minute, and when no read has succeeded for 3 minutes, its menu shows “Life isn’t responding”. **Restart Life** there starts the background programs again. Time asleep is not counted.
 
 - **Sleep prevention** (Computer): Prevents sleep when enabled by the owner, pausing at 10% battery or when a Mac overheats.
 
@@ -121,4 +157,4 @@ The desktop app opens at login by default. No external supervisor restarts the d
 
 Privacy and security: [Install on Mac](../../get-started/install-on-mac.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

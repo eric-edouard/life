@@ -1,6 +1,11 @@
 ---
 title: Overview
 description: Security boundaries, risks Life does not block, and steps to take if a phone or computer is lost.
+code:
+  - SECURITY.md
+  - apps/server/src/agent-service-reads/assignment-power.ts
+  - apps/server/src/core/restic.ts
+  - apps/server/src/host/connector/oauth-store.ts
 ---
 
 Life keeps your memory on your computer and encrypts traffic between your computer and your phone. It does not encrypt the files on your computer, and agents run there with your own access.

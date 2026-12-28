@@ -440,12 +440,7 @@ const config = {
     "playwright-core",
     "svgpath",
   ],
-  ignorePatterns: [
-    ".claude/**",
-    "docs/design/**",
-    "docs/handoff/*.html",
-    "floorplan/**",
-  ],
+  ignorePatterns: [".claude/**", "docs/design/**", "docs/handoff/*.html"],
   health: { maxCyclomatic: 20, maxCognitive: 25, maxCrap: 350 },
   ignoreExportsUsedInFile: true,
   boundaries: {

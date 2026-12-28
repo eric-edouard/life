@@ -1,6 +1,38 @@
 ---
 title: "Encrypted phone connection"
 description: "The phone reaches the owner’s computer from any network over an encrypted link that only a paired phone can open."
+code:
+  - SECURITY.md
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/maclink/MacLinkSecret.kt
+  - apps/ios/Kit/Sources/LifeReadState/LifeConnection.swift
+  - apps/ios/Kit/Sources/LifeTransport/Credentials.swift
+  - apps/ios/Kit/Sources/LifeTransport/MCPClient.swift
+  - apps/ios/Kit/Sources/MacLink/MacLinkAddress.swift
+  - apps/ios/Kit/Sources/MacLink/MacLinkSecret.swift
+  - apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift
+  - apps/ios/Kit/Sources/MacLink/PairLink.swift
+  - apps/ios/Kit/Sources/ServerAPI/MacReach.swift
+  - apps/ios/Life/DesignSystem/OutOfReachNotice.swift
+  - apps/ios/Life/Pendant/IncidentNotifier.swift
+  - apps/ios/Life/Root/RootView.swift
+  - apps/ios/Life/Settings/Areas/ComputerConnectionPage.swift
+  - apps/ios/Life/Settings/PairingCard.swift
+  - apps/ios/project.yml
+  - apps/server/src/core/secret.ts
+  - apps/server/src/host/cli.ts
+  - apps/server/src/host/connector/mac-link.ts
+  - apps/server/src/host/connector/oauth-store.ts
+  - apps/server/src/host/connector/oauth.ts
+  - apps/server/src/host/http/auth.ts
+  - apps/server/src/host/http/server.ts
+  - apps/server/src/host/http/tools/pairing-tools.ts
+  - apps/server/src/host/http/voice-forward.ts
+  - apps/server/src/host/platform/never-sleep.ts
+  - apps/server/src/host/platform/phone-link.ts
+  - apps/server/src/host/processes/voice.ts
+  - apps/mac/Sources/LifeAppCore/SetupAI.swift
+  - apps/server/src/host/http/tools/host-tools.ts
 ---
 
 The phone reaches the owner’s computer from any network over an encrypted link that only a paired phone can open.
@@ -12,8 +44,6 @@ A computer at home usually has no address that a phone can call. Life uses iroh,
 The key gives no access by itself. The computer accepts only the ids of phones that proved the secret in the QR code, and every request still needs an access token that the host checks.
 
 The link is on by default and starts at the first pairing. It depends on a public iroh relay whose address is fixed in the code. The Android app uses the same link.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Aprivate-connection).
 
 ## Steps
 
@@ -65,7 +95,7 @@ The link is on by default and starts at the first pairing. It depends on a publi
 
    After a network change or computer sleep, an old connection can look open while nothing arrives. Ordinary reads therefore stop after 10 seconds and drop that connection. The app also reads again when the phone regains a network.
 
-   The host prevents most sleep while “Never sleep” is on, which is the default. See [Process supervision and recovery](keep-running.md).
+   The host prevents most sleep while “Never sleep” is on. A new installation starts with it off, and the phone asks for the choice during its setup steps. From **Settings**, **Computer**, the owner can also put the computer to sleep with **Sleep now**; only someone at the computer can then wake it. See [Process supervision and recovery](keep-running.md).
 
 ## Other paths
 
@@ -101,4 +131,4 @@ The link is on by default and starts at the first pairing. It depends on a publi
 
 Privacy and security: [Pair or remove a device](../../devices-and-connections/pair-or-remove-a-device.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

@@ -1,6 +1,10 @@
 ---
 title: Encrypted backup and computer move
 description: How Life encrypts daily backups, verifies snapshots, and transfers an active installation to another host.
+code:
+  - apps/server/src/host/backups/**
+  - apps/voice-server/src/backup/**
+  - apps/server/src/memory/derived-stores.ts
 ---
 
 Life encrypts memory, settings, chat archives, agent work and voice recordings on the host before writing them to a cloud folder. The encryption key stays outside that folder and is supplied by the owner on the target host during a restore. A computer move also writes a small unencrypted lease file that identifies the active host without names or secrets.

@@ -20,7 +20,7 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 
 - The run decides and orders. It draws nothing, knows no thread and makes no request: `LifeApp` hands it those as
   closures (`HeyLifeRun.Needs`). A new rule about when to stop listening or send goes there, with a test.
-- The ask state is changed only through `HeyLifeAsks`. The run reads it again after every wait.
+- The ask state is changed only through `SpokenAsks`. The run reads it again after every wait.
 - `HeyLifeVoice` alone decides what is speech, for the end, the listening again after it and the log. A loud room neither
   holds a request open nor opens it again; anyone's voice does, a television's too. The meter still moves with the sound.
   When Silero can't load, loudness decides and the phone logs `hey_life.voice_failed`.

@@ -1,6 +1,52 @@
 ---
 title: "Security and privacy"
 description: "Where the owner's data is stored, every kind of path out of the computer, and the protection on each path."
+code:
+  - .github/workflows/release.yml
+  - SECURITY.md
+  - apps/ios/Kit/Sources/MacLink/Keychain.swift
+  - apps/ios/Kit/Sources/MacLink/MacLinkSecret.swift
+  - apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift
+  - apps/ios/Kit/Sources/MacLink/PairLink.swift
+  - apps/ios/NotificationService/NotificationService.swift
+  - apps/push-relay/push.ts
+  - apps/push-relay/relay.ts
+  - apps/server/src/agent-service-reads/assignment-power.ts
+  - apps/server/src/agent-service/runtimes/send-guard-hook.ts
+  - apps/server/src/agent-service/runtimes/tool-guard.ts
+  - apps/server/src/core/developer-reporting.ts
+  - apps/server/src/core/paths.ts
+  - apps/server/src/core/push-id.ts
+  - apps/server/src/core/redact.ts
+  - apps/server/src/core/restic.ts
+  - apps/server/src/core/secret.ts
+  - apps/server/src/host/backups/backup.ts
+  - apps/server/src/host/backups/export.ts
+  - apps/server/src/host/connector/mac-link.ts
+  - apps/server/src/host/connector/oauth-store.ts
+  - apps/server/src/host/connector/oauth.ts
+  - apps/server/src/host/http/auth.ts
+  - apps/server/src/host/http/server.ts
+  - apps/server/src/host/http/web-address.ts
+  - apps/server/src/host/owner-requests/answer-result.ts
+  - apps/server/src/host/owner-requests/send-on-his-ask.ts
+  - apps/server/src/host/setup/setup-reporting.ts
+  - apps/server/src/host/windows/update.ts
+  - apps/server/src/memory/matters/matter-subject.ts
+  - apps/server/src/memory/owner-requests/owner-request-version.ts
+  - apps/server/src/memory/owner-requests/send-outcome.ts
+  - apps/server/src/memory/store/commit-memory.ts
+  - apps/server/src/memory/units/quote-check.ts
+  - apps/server/src/models/llm.ts
+  - apps/server/src/models/providers/api-routes.ts
+  - apps/server/src/models/providers/claude.ts
+  - apps/server/src/sources/matrix/matrix-homeserver.ts
+  - apps/server/src/sources/matrix/matrix-send.ts
+  - apps/web-relay/relay.ts
+  - scripts/gates/what-leaves.test.ts
+  - scripts/release/release-notes.ts
+  - scripts/release/release.ts
+  - apps/server/src/host/owner-requests/face-id-check.ts
 ---
 
 Where the owner's data is stored, every kind of path out of the computer, and the protection on each path.
@@ -12,8 +58,6 @@ Some data has to leave: a model must read text, a phone must receive a notificat
 The limits are stated in public. The chosen AI provider reads the text it receives. An agent working at full power has the owner's access to the computer; the tool check only protects Life itself and does not block an agent from sending with its own tools. The live activity on the phone carries words. Life does not encrypt its working files itself, so anyone who can use the owner's computer account can read them.
 
 SECURITY.md lists what leaves, who receives it and how to turn it off. A test fails when the code names a host that the list does not.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Asecurity).
 
 ## Steps
 
@@ -69,6 +113,8 @@ SECURITY.md lists what leaves, who receives it and how to turn it off. A test fa
 
    There is one shorter form. When the owner explicitly asks Life (or passes the request through a connected assistant to Ask Life) to send something, that request can count as the approval, unless the owner set Life to always ask or the recipient is not certain. See [Draft approval and sending](approved-send.md).
 
+   The owner can also ask Life, for example in a standing instruction, to check their identity before it answers or acts. Life then sends a card that is confirmed in a Life app with Face ID, Touch ID, fingerprint, screen lock or Mac password. No such check runs unless the owner asked for it.
+
 9. **Push relay and Apple** (Outside service): Carry a notification's token, type, priority and id to iPhone or Android. iPhone Live Activities also carry readable text.
 
    A normal notification carries the phone token, a type from a fixed list, a priority level and a coded id through the relay and Apple or Google. The phone then fetches the real text from the computer over an encrypted connection. If it cannot, the owner sees fixed words such as "Life needs your answer".
@@ -119,4 +165,4 @@ SECURITY.md lists what leaves, who receives it and how to turn it off. A test fa
 
 Privacy and security: [Overview](../../privacy-and-security/overview.md).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

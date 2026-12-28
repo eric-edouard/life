@@ -218,27 +218,9 @@ Life runs as twin hosts (**macOS** and **Windows**) and twin phone apps (**iOS**
 | Animated Lottie stickers | ✅ | ⚠️ |
 | Siri App Intents & on-device Library backup | ✅ | — |
 
-## Maps
+## Documentation
 
-[**Product map**](https://eric-edouard.github.io/life/product.html) · what Life can do.
-[**Technical map**](https://eric-edouard.github.io/life/technical.html) · how the code does it.
-[**How it works**](https://eric-edouard.github.io/life/how.html) · 37 mechanisms, step by step: Hey Life, how messages arrive, how Life decides, the private connection, security and more.
-
-<a href="https://eric-edouard.github.io/life/">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="floorplan/images/product-dark.png">
-    <img src="floorplan/images/product-light.png" alt="The Product map: Capture, Memory and Ask Life as the main parts, then work and messages, then control and setup, each with its features." width="100%">
-  </picture>
-</a>
-
-<a href="https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Ahey-life">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="floorplan/images/hey-life-dark.png">
-    <img src="floorplan/images/hey-life-light.png" alt="How Hey Life works: from the live sound of the pendant to the answer on the phone, in nine numbered steps." width="100%">
-  </picture>
-</a>
-
-The switch at the top opens the same place on another map. [How the maps are made](floorplan/README.md).
+[**hostedbyme.app/docs**](https://hostedbyme.app/docs) · how to use Life, how each mechanism works and how the code is built.
 
 For expected behavior, read [every journey in OpenSpec](openspec/README.md) or [follow an example path](openspec/paths.md).
 

@@ -411,7 +411,7 @@ class HeyLifeSession(
         }
     }
 
-    /** Cancels an unsent wake (`×`) by clearing it (`state = null`, matching `HeyLifeAsks.swift`). */
+    /** Cancels an unsent wake (`×`) by clearing it (`state = null`, matching `SpokenAsks.swift`). */
     fun cancel(): Boolean {
         val current = state ?: return false
         if (!current.canCancel) return false

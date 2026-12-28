@@ -1,6 +1,11 @@
 ---
 title: Choose sources
 description: Data sources Life can read on Mac and Windows, and how to hide or disable a source.
+code:
+  - apps/ios/Kit/Sources/LifeNavigation/Navigation/SettingsMap.swift
+  - apps/ios/Life/Settings/Areas/PrivacySheets.swift
+  - apps/server/src/memory/units/source-registry.ts
+  - apps/server/src/sources/shared/contract.ts
 ---
 
 Life reads the sources that are on in **Settings**, **Privacy**, **Data sources**. Ask Life and your agents' history start on. Setup can turn on voice, and connecting Google turns on Gmail. You can keep a source in memory, hide it from memory while still archiving it, or turn it off.

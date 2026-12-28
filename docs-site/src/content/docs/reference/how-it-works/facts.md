@@ -1,6 +1,41 @@
 ---
 title: "Fact extraction"
 description: "Reads the day's conversations with a model and stores short facts. Code keeps a fact only if its quote is found in the source."
+code:
+  - apps/server/src/core/fusion.ts
+  - apps/server/src/host/night/nightly.ts
+  - apps/server/src/host/night/processing-steps.ts
+  - apps/server/src/host/outputs/past-calendar.ts
+  - apps/server/src/host/outputs/report.ts
+  - apps/server/src/memory/episodes/episode-people.ts
+  - apps/server/src/memory/episodes/episode-reply.ts
+  - apps/server/src/memory/episodes/episodes.ts
+  - apps/server/src/memory/index/memory-store.ts
+  - apps/server/src/memory/observations/extract.ts
+  - apps/server/src/memory/observations/record-reading.ts
+  - apps/server/src/memory/people/name-reading.ts
+  - apps/server/src/memory/people/read-people.ts
+  - apps/server/src/memory/people/who.ts
+  - apps/server/src/memory/reads/past-events.ts
+  - apps/server/src/memory/reads/screen-blocks.ts
+  - apps/server/src/memory/runs/schedule.ts
+  - apps/server/src/memory/search/index-writer.ts
+  - apps/server/src/memory/search/search.ts
+  - apps/server/src/memory/search/vectors.ts
+  - apps/server/src/memory/store/commit-memory.ts
+  - apps/server/src/memory/store/memory-lock.ts
+  - apps/server/src/memory/units/build-units.ts
+  - apps/server/src/memory/units/gather.ts
+  - apps/server/src/memory/units/passages.ts
+  - apps/server/src/memory/units/quote-check.ts
+  - apps/server/src/memory/units/unit-rules.ts
+  - apps/server/src/memory/units/unit-writer.ts
+  - apps/server/src/memory/units/units.ts
+  - apps/server/src/records/extracted.ts
+  - apps/server/src/records/unit.ts
+  - apps/server/src/records/verdict.ts
+  - prompts/memory-episodes.v*.md
+  - prompts/memory-extract.v*.md
 ---
 
 Reads the day's conversations with a model and stores short facts. Code keeps a fact only if its quote is found in the source.
@@ -12,8 +47,6 @@ To prevent invented details, Life separates extraction from verification. The mo
 A verified quote confirms the words appeared in the source, not that they are true or interpreted correctly. Each observation therefore stores a confidence score and a source link, and the owner can correct it.
 
 Extraction runs every 30 minutes during the day and in a longer nightly run from 05:00. Both cover the last 7 days to catch late recordings or offline periods. Unchanged units are not sent to the model again.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Afacts).
 
 ## Steps
 
@@ -34,6 +67,10 @@ Extraction runs every 30 minutes during the day and in a longer nightly run from
    The day pass creates facts and updates the short situations, so that today's news is usable today. The nightly run does the same first, then the slower work: pages, writing styles, a report, and one saved version of the whole memory. It is due from 05:00 and is tried up to 3 times, after a wait of 1 hour, then 2.
 
    The day pass runs only after a successful night, and stops when more than 75% of the AI subscription's allowance is used (the default limit). If one of its steps fails, the others still run. If a main step of the night fails, no version is saved and the next try continues from what was done.
+
+   Every run also updates the **Past days calendar**, if the owner chose one; it is off by default. An episode that ended at least 2 hours ago becomes an event marked as free, with what happened, the facts noted and the sources read. Where app use is collected, it appears as blocks of time. An episode that is hidden or read differently has its event removed or rewritten. See [To-dos, reminders and calendar](../../matters-and-plans/to-dos-reminders-and-calendar.md).
+
+   The nightly report is written by code, without a model. It lists what waits on the owner, agent work, coming birthdays, ended matters, Life's actions and problems, and what the memory gained. The host keeps it as a page that the apps can open, and emails it only if the owner turned that on. See [Notifications](../../matters-and-plans/notifications.md).
 
 4. **Episode grouping** (Outside service): Groups one day's units into episodes with a model and rates each unit from 0 to 3.
 
@@ -95,4 +132,4 @@ Extraction runs every 30 minutes during the day and in a longer nightly run from
 
 Privacy and security: [Memory processing pipeline](../../how-its-built/memory/a-day-becomes-memory.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

@@ -1,6 +1,30 @@
 ---
 title: "Calendar events from plans"
 description: "Turns a confirmed plan from chat or email into a Google Calendar event, and keeps owner-deleted events deleted."
+code:
+  - apps/ios/Life/Connector/LifeStore+Actions.swift
+  - apps/ios/Life/Pendant/IncidentNotifier.swift
+  - apps/ios/NotificationService/NotificationService.swift
+  - apps/server/src/host/http/tools/appointment-tools.ts
+  - apps/server/src/host/outputs/appointments-calendar.ts
+  - apps/server/src/host/outputs/google-calendar.ts
+  - apps/server/src/host/owner-requests/owner-request-event-calendar.ts
+  - apps/server/src/host/watcher/watch-jobs.ts
+  - apps/server/src/host/watcher/watch.ts
+  - apps/server/src/memory/appointments/appointments.ts
+  - apps/server/src/memory/appointments/arrival-appointments.ts
+  - apps/server/src/memory/appointments/build-appointments.ts
+  - apps/server/src/memory/appointments/calendar-events.ts
+  - apps/server/src/memory/appointments/planned-appointments.ts
+  - apps/server/src/memory/intake/arrival-gate.ts
+  - apps/server/src/memory/observer/matter-arrival.ts
+  - apps/server/src/memory/people/store-reply.ts
+  - apps/server/src/memory/units/quote-check.ts
+  - apps/server/src/memory/units/unit-rules.ts
+  - apps/server/src/records/appointment-event.ts
+  - apps/server/src/records/model-analysis-result.ts
+  - prompts/memory-appointments.v*.md
+  - prompts/memory-arrival-appointment.v*.md
 ---
 
 Turns a confirmed plan from chat or email into a Google Calendar event, and keeps owner-deleted events deleted.
@@ -12,8 +36,6 @@ Two constraints govern the design. The same plan is read more than once: when th
 The calendar is a Google calendar. Life has no calendar until one is chosen. Connecting a Google account in setup chooses its main calendar. Life changes only events that carry its own hidden mark, and invites nobody.
 
 Recordings do not create events: only new chat messages and emails do. A plan that is cancelled later in a chat does not take its event away. The owner removes it.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Acalendar-plans).
 
 ## Steps
 
@@ -113,4 +135,4 @@ Recordings do not create events: only new chat messages and emails do. A plan th
 
 Privacy and security: [To-dos, reminders and calendar](../../matters-and-plans/to-dos-reminders-and-calendar.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

@@ -1,6 +1,15 @@
 ---
 title: Requests and undo
 description: Types of decision cards Life shows, including payments and security checks, and which answers can be undone.
+code:
+  - apps/server/src/memory/asks/needs.ts
+  - apps/server/src/memory/owner-requests/draft-unsend.ts
+  - apps/server/src/memory/owner-requests/payment-slip.ts
+  - apps/server/src/host/owner-requests/answer-undo.ts
+  - apps/server/src/host/health/broken-setup.ts
+  - apps/server/src/sources/imessage/imessage-takes.ts
+  - apps/server/src/payments/*.ts
+  - apps/ios/Life/Items/AskLook.swift
 ---
 
 When Life or an agent needs a decision, it shows one card with choices. You can answer it, put it off, or undo an answer while nothing irreversible has happened.
@@ -9,11 +18,13 @@ When Life or an agent needs a decision, it shows one card with choices. You can 
 
 - Choices and drafts: approve a reply, pick an option, or say who someone is.
 - Events: approve adding a calendar event.
-- Payments: show an amount, payee details and your payment app. Life does not send money. Connect a tracker in **Settings**, **Automation**, **Agents and apps**, **Payment tracker** so Life can check whether a payment went through, and choose apps in **Settings**, **Automation**, **Agents and apps**, **Payment apps**.
+- Payments: show an amount, the payee's account or QR code, and your payment app. Life does not send money. Connect a tracker in **Settings**, **Automation**, **Agents and apps**, **Payment tracker** so Life can check whether a payment went through, and choose apps in **Settings**, **Automation**, **Agents and apps**, **Payment apps**. If the payee asks for proof, Life can look for the bank's receipt image in your Mac's Photos library and attach it to a reply draft that you approve.
 - Your move: a step you owe, where you can mark it done, drop it, say not yet, or start an agent.
+- Access: names a permission your computer needs, such as Full Disk Access, and the steps to grant it.
+- Fixes: something that worked and stopped, such as a signed-out account, which Life could not repair itself.
 - Security checks: website sign-in, unlocking your Mac, administrator commands, or Face ID. On iPhone, a Face ID check stays inline in Ask Life for 20 seconds before pushing as a card.
 
-If a card changed while you were reading it, Life refuses the stale tap and shows the updated card.
+On a draft card you can edit the text or tell Life what to change. If a card changed while you were reading it, Life refuses the stale tap and shows the updated card.
 
 ## What you can undo
 
@@ -24,7 +35,7 @@ Undo is available while no action is actively running:
 | Choice not yet taken by an agent | Yes, reopens the card |
 | Later | Yes, restores the card or matter |
 | Added calendar event | Yes, if removable and not yet taken by an agent |
-| Sent message | If the network allows deleting for everyone and no agent took the answer |
+| Sent message | If the network allows deleting for everyone and no agent took the answer. iMessage: within 2 minutes, on a Mac that passed the live check. Email: no |
 | Website sign-in | Yes, at any time; closes the sign-in browser |
 | Administrator command, or answer taken by an agent | No |
 

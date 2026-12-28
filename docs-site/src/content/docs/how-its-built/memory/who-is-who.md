@@ -1,6 +1,14 @@
 ---
 title: Identity matching
 description: Resolution of phone numbers, chat handles, email addresses and voice identities across four ranked sources.
+code:
+  - apps/server/src/memory/needs-owner/owner-request-context.ts
+  - apps/server/src/memory/needs-owner/owner-request-model.ts
+  - apps/server/src/memory/people/contact-people.ts
+  - apps/server/src/memory/people/name-reading.ts
+  - apps/server/src/memory/people/read-people.ts
+  - apps/server/src/memory/people/same-person.ts
+  - apps/server/src/memory/people/who.ts
 ---
 
 Life maps each phone number, chat handle, email address or voice identifier to a person by checking four sources in a fixed priority order and taking the first match. Resolution runs at read time rather than rewriting stored facts.

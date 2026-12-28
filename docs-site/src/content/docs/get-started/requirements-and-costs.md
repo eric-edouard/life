@@ -1,6 +1,13 @@
 ---
 title: Requirements and costs
 description: Supported computers, phones, disk space and AI account costs.
+code:
+  - apps/server/src/host/platform/computer-facts.ts
+  - apps/server/src/host/processes/**
+  - apps/ios/project.yml
+  - apps/android/app/build.gradle.kts
+  - scripts/packaging/app.ts
+  - apps/server/src/models/llm.ts
 ---
 
 You need a Mac or a Windows PC that stays on, an AI account, and an iPhone or Android phone. Life is free today. You pay your AI provider.

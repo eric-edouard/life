@@ -1,6 +1,27 @@
 ---
 title: "Agent permissions"
 description: "Gives each turn full or read-only access, keeps agents from writing as the owner to Life, and states what it cannot prevent."
+code:
+  - SECURITY.md
+  - apps/server/src/agent-service-reads/assignment-power.ts
+  - apps/server/src/agent-service/owner-requests/spending-stop.ts
+  - apps/server/src/agent-service/registered-agent-tools/agent-tool-server.ts
+  - apps/server/src/agent-service/runtimes/send-guard-env.ts
+  - apps/server/src/agent-service/runtimes/send-guard-hook.ts
+  - apps/server/src/agent-service/runtimes/session-tool-credentials.ts
+  - apps/server/src/agent-service/runtimes/spending-in-turn.ts
+  - apps/server/src/agent-service/runtimes/t3/t3-delegated-tasks.ts
+  - apps/server/src/agent-service/runtimes/t3/t3-runtime.ts
+  - apps/server/src/agent-service/runtimes/t3/t3-settings.ts
+  - apps/server/src/agent-service/runtimes/tool-guard.ts
+  - apps/server/src/agent-service/wakes/wake-due.ts
+  - apps/server/src/core/agent-acts.ts
+  - apps/server/src/host/agents/action-log.ts
+  - apps/server/src/host/owner-requests/send-on-his-ask.ts
+  - apps/server/src/memory/matters/matter-subject.ts
+  - apps/server/src/memory/needs-owner/submit-owner-request.ts
+  - prompts/send-guard-t3-refusal.v*.md
+  - apps/server/src/memory/matters/matter-scope.ts
 ---
 
 Gives each turn full or read-only access, keeps agents from writing as the owner to Life, and states what it cannot prevent.
@@ -10,8 +31,6 @@ An agent is useful because it can work with the owner's files, programs and acco
 Life uses several separate limits. Work that rests only on a stranger's words gets read-only access. For full access, code checks each tool call and refuses writing to Life as the owner. A message in the owner's name is meant to go to the owner first, as a draft: the agent's instructions say so, and no code stops a send. Life's own tools stop answering when the turn ends.
 
 The check of tool calls is partial. An agent with full access runs with the owner's access to the computer, and nothing encloses it. It does not stop a message from being sent. SECURITY.md states this risk as accepted by the owner.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Aagent-limits).
 
 ## Steps
 
@@ -81,4 +100,4 @@ The check of tool calls is partial. An agent with full access runs with the owne
 
 Privacy and security: [Agent limits and approvals](../../privacy-and-security/agent-limits-and-approvals.md).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

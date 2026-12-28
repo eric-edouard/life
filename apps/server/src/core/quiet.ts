@@ -19,7 +19,7 @@ export const ASK_JOIN_GAP_MS = 15_000;
 
 /**
  * Two "Hey Life" starts this close are one wake, for Life and the voice server alike (his phone's own detector has its
- * half: Kit's `HeyLifeState.Wake.isSame`). A sent entry whose speech starts later than this after its wake is a
+ * half: Kit's `SpokenAskState.Wake.isSame`). A sent entry whose speech starts later than this after its wake is a
  * follow-up of it (`thread-entries.ts`).
  */
 export const WAKE_TOLERANCE_MS = 1000;

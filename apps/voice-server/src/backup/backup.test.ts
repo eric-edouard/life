@@ -27,6 +27,7 @@ import { createApp } from "../app";
 import { services } from "../services";
 import { archiveFile, rowsIn } from "../store/archive";
 import { diskAudioStore, memoryAudioStore } from "../store/audio-store";
+import { loadRecordingChoices } from "../store/recording-choices";
 import {
   mapJob,
   OWNER_TOKEN,
@@ -653,4 +654,38 @@ test("failed snapshots keep the last good receipt and clean private staging", as
   audio.put = write;
   expect((await put(app, path, next)).status).toBe(200);
   expect([...audio.objects.values()]).toEqual([next]);
+});
+
+test("the phone is told which times aren't kept whole, and nothing while all are", async () => {
+  const app = setup();
+  const choose = (
+    revision: number,
+    at: number,
+    voices: string,
+    audio: string
+  ) =>
+    env.db.$client.run(
+      "insert into recording_choices (revision, at, voices, audio) values (?, ?, ?, ?)",
+      [revision, at, voices, audio]
+    );
+  try {
+    choose(1, 1000, "everyone", "audio_and_words");
+    loadRecordingChoices(env.db);
+    expect(await held(app)).toEqual({ packs: [] });
+    choose(2, 2000, "my_conversations", "audio_and_words");
+    choose(3, 3000, "everyone", "words");
+    choose(4, 4000, "everyone", "audio_and_words");
+    choose(5, 5000, "everyone", "words");
+    loadRecordingChoices(env.db);
+    expect(await held(app)).toEqual({
+      keptLess: [
+        [2000, 4000],
+        [5000, null],
+      ],
+      packs: [],
+    });
+  } finally {
+    env.db.$client.run("delete from recording_choices");
+    loadRecordingChoices(env.db);
+  }
 });

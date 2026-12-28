@@ -1,6 +1,14 @@
 ---
 title: Standing instructions
 description: Adding plain-language rules for Life, which effects code enforces, and which rely on the AI model.
+code:
+  - apps/server/src/memory/matters/instructions.ts
+  - apps/server/src/memory/matters/apply-instruction.ts
+  - apps/server/src/memory/matters/interruption-level.ts
+  - apps/server/src/host/http/tools/instruction-tools.ts
+  - apps/server/src/memory/observer/learn-skills-writer.ts
+  - apps/ios/Life/Settings/Areas/PreferencesPage.swift
+  - prompts/memory-learned-skills.v*.md
 ---
 
 Standing instructions are plain-language rules for how Life behaves. Rules that map to a built-in effect are enforced by code; all other rules are followed by the AI model.
@@ -28,6 +36,12 @@ Alerts cannot watch unsupported mail folders such as spam, junk or trash; Life r
 ## Rules the AI follows
 
 Any rule without a built-in effect is labeled **Life follows this**. Life includes it in the AI's context when drafting, answering or observing matters, so code cannot guarantee it.
+
+## Personality, reply format and learned skills
+
+In **Settings**, **Preferences**, **How Life responds** holds two texts you can edit: **Personality** and **Reply format**.
+
+At night, Life may also save **Learned skills** from your feedback, such as your changes to drafts and your answers on cards. A learned skill is guidance for the AI model, not a rule or a permission. You can edit or remove each one on the same page.
 
 ## Privacy and security
 

@@ -1,6 +1,13 @@
 ---
 title: Run as administrator
 description: Approve a single administrator command on your Mac from your paired phone.
+code:
+  - apps/server/src/host/acts/admin-*.ts
+  - apps/server/src/host/acts/run-admin-command.ts
+  - apps/ios/Kit/Sources/LifeTransport/AdminRun.swift
+  - apps/ios/Life/Connector/LifeStore+Admin.swift
+  - apps/ios/Life/Items/AdminForm.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/signin/Admin*.kt
 ---
 
 When an agent needs administrator rights on your Mac, it sends an approval card showing the command. You approve it once from your paired iPhone or Android phone with your Mac password. This feature is Mac-only.

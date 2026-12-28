@@ -1,6 +1,26 @@
 ---
 title: "Notification timing"
 description: "Decides with deterministic rules whether and when an owner request triggers a phone notification: now, later or never."
+code:
+  - apps/ios/Life/Settings/Areas/InterruptionsPage.swift
+  - apps/server/src/agent-service/owner-requests/answered-ask.ts
+  - apps/server/src/agent-service/owner-requests/gate.ts
+  - apps/server/src/agent-service/owner-requests/owner-request-asks.ts
+  - apps/server/src/agent-service/store/handed-results.ts
+  - apps/server/src/core/preferences.ts
+  - apps/server/src/host/messaging/chat-marks.ts
+  - apps/server/src/host/owner-requests/owner-request-push.ts
+  - apps/server/src/host/owner-requests/owner-state.ts
+  - apps/server/src/host/owner-requests/yesterday-at-levels.ts
+  - apps/server/src/host/owner-requests/yesterday-notifications.ts
+  - apps/server/src/host/updates/host-update-push.ts
+  - apps/server/src/memory/matters/instructions.ts
+  - apps/server/src/memory/matters/interruption-level.ts
+  - apps/server/src/memory/needs-owner/submit-owner-request.ts
+  - apps/server/src/memory/owner-requests/gate-verdict.ts
+  - apps/server/src/memory/owner-requests/owner-request-delivery.ts
+  - apps/server/src/memory/people/exchange-counts.ts
+  - apps/server/src/phone-push/voice-server-push.ts
 ---
 
 Decides with deterministic rules whether and when an owner request triggers a phone notification: now, later or never.
@@ -10,8 +30,6 @@ When an agent submits an owner request, most requests appear in the app as soon 
 An agent states only a delivery wish and deadline; no AI model participates in the timing decision. Identical inputs always produce the same verdict, every decision is logged with its reason, and yesterday's requests can be replayed under other interruption levels.
 
 The default level is “Life decides”. Busy signals delay a notification by at most 12 hours, and waiting stops 3 hours before the deadline by default (configurable). Life has no fixed quiet hours and uses the phone's Focus state instead.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Anotification-timing).
 
 ## Steps
 
@@ -93,4 +111,4 @@ The default level is “Life decides”. Busy signals delay a notification by at
 
 Privacy and security: [Notifications](../../matters-and-plans/notifications.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

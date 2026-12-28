@@ -1,6 +1,33 @@
 ---
 title: "Identity matching"
 description: "Maps phone numbers, chat handles, email addresses and voices to one person using a fixed trust order, and scores closeness."
+code:
+  - apps/server/src/memory/episodes/episode-people.ts
+  - apps/server/src/memory/identity/read-truth.ts
+  - apps/server/src/memory/needs-owner/answer-owner-request.ts
+  - apps/server/src/memory/needs-owner/owner-request-context.ts
+  - apps/server/src/memory/needs-owner/owner-request-model.ts
+  - apps/server/src/memory/owner-requests/requests-for-owner.ts
+  - apps/server/src/memory/pages/pages.ts
+  - apps/server/src/memory/people/closeness-writer.ts
+  - apps/server/src/memory/people/closeness.ts
+  - apps/server/src/memory/people/contact-people-writer.ts
+  - apps/server/src/memory/people/contact-people.ts
+  - apps/server/src/memory/people/name-reading.ts
+  - apps/server/src/memory/people/network-identity.ts
+  - apps/server/src/memory/people/person-units.ts
+  - apps/server/src/memory/people/read-people.ts
+  - apps/server/src/memory/people/same-person.ts
+  - apps/server/src/memory/people/who.ts
+  - apps/server/src/memory/refs/ref-kinds.ts
+  - apps/server/src/records/closeness-line.ts
+  - apps/server/src/records/contact-person.ts
+  - apps/server/src/records/correction.ts
+  - apps/server/src/records/inferred-person.ts
+  - apps/server/src/sources/contacts/contacts.ts
+  - apps/server/src/sources/whatsapp/whatsapp-lids.ts
+  - prompts/memory-closeness.v*.md
+  - prompts/memory-episodes.v*.md
 ---
 
 Maps phone numbers, chat handles, email addresses and voices to one person using a fixed trust order, and scores closeness.
@@ -12,8 +39,6 @@ Because merging two different people corrupts their pages, identity sources foll
 Identity is resolved on read rather than written into stored facts. A single correction by the owner immediately updates all earlier facts without reprocessing conversations.
 
 To decide who receives a person page, code counts contact days, an AI model assigns closeness levels from those counts and relations, and the owner can override the result.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Aidentity).
 
 ## Steps
 
@@ -105,4 +130,4 @@ To decide who receives a person page, code counts contact days, an AI model assi
 
 Privacy and security: [People and organizations](../../memory/people-and-organizations.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

@@ -1,6 +1,11 @@
 ---
 title: Device roles and permissions
 description: What each paired device stores, how it connects to the host, and which routes its token allows.
+code:
+  - apps/server/src/host/http/auth.ts
+  - apps/server/src/host/connector/oauth.ts
+  - apps/server/src/host/http/satellite-routes.ts
+  - apps/server/src/host/watcher/satellite-runner.ts
 ---
 
 One computer, the host, holds the memory and runs Life. Every other device connects with an access token whose claim determines which routes and actions the host accepts.

@@ -516,6 +516,14 @@
         "apps/server/src/host/status/overview/overview-page.test.ts"
       ]
     },
+    "capture.second-mac": {
+      "status": "unit-only",
+      "reason": "Pairing a second Mac and receiving its screen words and photo details are verified by unit tests; no E2E runs two Macs.",
+      "tests": [
+        "apps/server/src/host/watcher/satellite.test.ts",
+        "apps/server/src/host/watcher/satellite-updates.test.ts"
+      ]
+    },
     "capture.speakers": {
       "status": "covered",
       "tests": ["apps/mac/Tests/HelperTests/SetupVoiceRenderedUITests.swift"]

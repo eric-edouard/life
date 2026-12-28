@@ -1,6 +1,43 @@
 ---
 title: "App updates"
 description: "Installs a new version, copies each store before converting it, and never puts an old app back on converted data."
+code:
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/update/HostUpdates.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/update/NewVersion.kt
+  - apps/ios/Kit/Sources/LifeReadState/HostUpdates.swift
+  - apps/ios/Kit/Sources/LifeTransport/HostUpdate.swift
+  - apps/ios/Kit/Sources/LifeTransport/PhoneVersionFit.swift
+  - apps/ios/Life/Settings/UpdatesPage.swift
+  - apps/mac/Sources/LifeApp/MacUpdates.swift
+  - apps/mac/Sources/LifeApp/UpdateDriver.swift
+  - apps/mac/Sources/LifeRecovery/main.swift
+  - apps/mac/Sources/MacRecovery/Observation.swift
+  - apps/mac/Sources/MacRecovery/Transaction.swift
+  - apps/server/src/agent-service-reads/agent-service-shape.ts
+  - apps/server/src/agent-service/main-session/host-updated-turn.ts
+  - apps/server/src/agent-service/store/store-step.ts
+  - apps/server/src/core/settings.ts
+  - apps/server/src/core/sqlite.ts
+  - apps/server/src/host/gateway.ts
+  - apps/server/src/host/health/update-checks-policy.ts
+  - apps/server/src/host/http/host-update-routes.ts
+  - apps/server/src/host/http/minimal-gateway.ts
+  - apps/server/src/host/http/server.ts
+  - apps/server/src/host/updates/bundled-release-notes.ts
+  - apps/server/src/host/updates/convert-chat-marks.ts
+  - apps/server/src/host/updates/host-update-push.ts
+  - apps/server/src/host/updates/host-update-status.ts
+  - apps/server/src/host/updates/parked-update.ts
+  - apps/server/src/host/updates/recovery-handshake.ts
+  - apps/server/src/host/updates/startup-admission.ts
+  - apps/server/src/host/windows/feed-asset.ts
+  - apps/server/src/host/windows/recover-update.ps1
+  - apps/server/src/host/windows/supervisor-loop.ts
+  - apps/server/src/host/windows/update.ts
+  - apps/server/src/host/windows/windows-recovery.ts
+  - apps/server/src/memory/matters/convert-daily-todo-limit.ts
+  - apps/server/src/memory/matters/convert-instructions-v2.ts
+  - packages/voice-db/src/index.ts
 ---
 
 Installs a new version, copies each store before converting it, and never puts an old app back on converted data.
@@ -10,8 +47,6 @@ A new version can store data in a new form. The risk is not the download but the
 The computer keeps a small gateway open during the start, so the paired phone can show progress or a problem. Every conversion begins with a copy of the store it changes.
 
 The owner can accept an update on the phone or at the computer. On Windows, an update accepted in either place can return to the previous version. On a Mac, only one accepted on the phone can: an update accepted at the Mac is installed by Sparkle without automatic return.
-
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Aupdates).
 
 ## Steps
 
@@ -113,8 +148,8 @@ The owner can accept an update on the phone or at the computer. On Windows, an u
 
    Each side tells the other which versions of their connection it supports. If they do not overlap, the app says to update the computer or this iPhone, and shows “Step 1 of 2” when both need it.
 
-   The iPhone app cannot install itself. The button opens TestFlight, Apple's app for test versions. With automatic updates turned on there, no action is needed. See [Signed, verifiable releases](releases.md).
+   The iPhone app cannot install itself. The button opens TestFlight, Apple's app for test versions. With automatic updates turned on there, no action is needed. On Android, Life shows a button that downloads the new APK, and the owner installs it. See [Signed, verifiable releases](releases.md).
 
 Privacy and security: [Updates](../../maintenance/updates.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

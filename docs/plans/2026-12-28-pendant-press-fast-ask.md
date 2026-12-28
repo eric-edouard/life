@@ -144,7 +144,7 @@ The two triggers import the shared folder, never each other. A `Press/` folder a
 - iPhone: `HeyLifeLiveWords` splits into the live audio (shared) and the live preview (Hey Life). `HeyLifeState` becomes
   `SpokenAskState` and `HeyLifeAsks` becomes `SpokenAsks`, names only: their wake intervals and follow-ups stay as they are. `HeyLifeRun` stays Hey Life's.
 - Android: the same split of `HeyLifeAudioController` and `HeyLifeState`.
-- Every path named in a rule, doc, floorplan or gate follows its file.
+- Every path named in a rule, doc or gate follows its file.
 - **Kept byte for byte:** stored and sent names (`.heyLife(state:)` and its cases, wake ids, wire fields, `hey_life.*`
   events, `hey-life-pending-cancels.json`, notification categories, stored settings), every prompt and every word on screen.
 - Tests change only their names, imports and paths. A test whose expectation must change means the split is wrong.

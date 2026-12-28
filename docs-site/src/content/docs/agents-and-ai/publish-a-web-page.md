@@ -1,6 +1,12 @@
 ---
 title: Publish a web page
 description: Previewing, publishing and taking down public web pages served from your computer, and their browser sandbox limits.
+code:
+  - apps/server/src/host/artifacts/*.ts
+  - apps/server/src/host/http/artifact-routes.ts
+  - apps/server/src/agent-service/registered-agent-tools/artifact-tools.ts
+  - apps/ios/Life/Items/ArtifactPreviewPage.swift
+  - apps/web-relay/relay.ts
 ---
 
 Anyone with the link can open a published page without signing in. Your computer serves it at a long random address, and taking the page down ends that link permanently.

@@ -1,6 +1,14 @@
 ---
 title: Updates
 description: How computer, phone and agent updates are checked, approved and disabled.
+code:
+  - apps/server/src/host/updates/**
+  - apps/mac/Sources/LifeApp/MacUpdates.swift
+  - apps/server/src/host/windows/update.ts
+  - apps/server/src/host/health/update-checks-policy.ts
+  - apps/server/src/host/status/android-version.ts
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/update/**
+  - apps/mac/Sources/LifeRecovery/**
 ---
 
 Life checks GitHub for new releases automatically and lets you approve computer updates from your computer or paired phone. Turn off checks in **Settings**, **Computer**, **Updates**.
@@ -15,7 +23,7 @@ Before an update changes stored data, Life saves a copy on your computer. If the
 ## Phone and agent updates
 
 - iPhone: updates arrive through TestFlight.
-- Android: download and install the latest `Life.apk` from Life's release page.
+- Android: when a newer version is out, Life on your phone shows a button that downloads the new `Life.apk`. You can also get it from Life's release page, then install it.
 - Agent programs: automatic updates for bundled agent programs are off by default. Turn on **Agent program updates** in **Settings**, **Computer** to enable them.
 
 ## Turn off update checks

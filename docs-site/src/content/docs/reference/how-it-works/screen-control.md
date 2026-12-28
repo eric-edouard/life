@@ -1,6 +1,42 @@
 ---
 title: "Computer control"
 description: "Streams the computer screen to a paired phone over the encrypted link and relays input while an indicator stays visible."
+code:
+  - apps/ios/Kit/Sources/LifeTransport/ComputerScreenView.swift
+  - apps/ios/Kit/Sources/LifeTransport/MCPClient+ComputerScreen.swift
+  - apps/ios/Life/ComputerScreen/ComputerScreenHands.swift
+  - apps/ios/Life/ComputerScreen/ComputerScreenNotice.swift
+  - apps/ios/Life/ComputerScreen/ComputerScreenPage.swift
+  - apps/ios/Life/ComputerScreen/ComputerScreenPicture.swift
+  - apps/ios/Life/ComputerScreen/ComputerScreenSurface.swift
+  - apps/ios/Life/Settings/Areas/ComputerStill.swift
+  - apps/mac/Sources/LifeScreen/Capture.swift
+  - apps/mac/Sources/LifeScreen/Encoder.swift
+  - apps/mac/Sources/LifeScreen/Hands.swift
+  - apps/mac/Sources/LifeScreen/ScreenView.swift
+  - apps/mac/Sources/ScreenRules/PictureFlow.swift
+  - apps/server/src/core/settings.ts
+  - apps/server/src/host/connector/computer-screen.ts
+  - apps/server/src/host/connector/mac-link.ts
+  - apps/server/src/host/health/owner-changes.ts
+  - apps/server/src/host/http/computer-screen-routes.ts
+  - apps/server/src/host/http/sign-in-routes.ts
+  - apps/server/src/host/setup/mac-steps.ts
+  - apps/server/src/memory/owner-requests/owner-request-problems.ts
+  - apps/windows-screen/src/capture.rs
+  - apps/windows-screen/src/encoder.rs
+  - apps/windows-screen/src/hands.rs
+  - apps/windows-screen/src/pc.rs
+  - apps/windows-screen/src/rules.rs
+  - apps/windows-screen/src/sign.rs
+  - apps/windows-screen/src/view.rs
+  - docs/use/computer-screen.md
+  - apps/mac/Sources/LifeScreen/Clipboard.swift
+  - apps/mac/Sources/LifeScreen/VirtualDisplay.swift
+  - apps/mac/Sources/ScreenRules/ScreenClipboard.swift
+  - apps/ios/Kit/Sources/LifeTransport/ComputerScreenFocus.swift
+  - apps/server/src/host/platform/screen-clipboard.ts
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/screen/*.kt
 ---
 
 Streams the computer screen to a paired phone over the encrypted link and relays input while an indicator stays visible.
@@ -13,8 +49,6 @@ This is off by default. It gives full use of the computer, with no app hidden an
 
 It works from iPhone or Android, on a Mac or a Windows PC with an HEVC video encoder. Pictures and typed words are not stored.
 
-[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Ascreen-control).
-
 ## Steps
 
 1. **Screen control permission** (You): The owner turns on “Screen on your phone”. A Mac also asks for two system permissions.
@@ -25,7 +59,7 @@ It works from iPhone or Android, on a Mac or a Windows PC with an HEVC video enc
 
 2. **Opening the view** (Phone): The owner opens the view from Settings, or from an owner request card where an agent requests manual input.
 
-   The button on a card only opens the owner’s view. It gives the agent no picture and no control, and it does not answer the card.
+   The button on a card only opens the owner’s view. It gives the agent no picture and no control, and it does not answer the card. A card can also name the part of the screen that needs the owner, such as a human-verification box, and the phone zooms to it.
 
    If the view was refused or ended, the phone names the reason and offers the next action, such as “Turn it on” or “Try again”.
 
@@ -47,9 +81,9 @@ It works from iPhone or Android, on a Mac or a Windows PC with an HEVC video enc
 
    The sign belongs to the same helper program that captures the screen, so it lasts exactly as long as the view.
 
-6. **Screen capture** (Computer): A helper program captures one display and encodes it as HEVC video, at up to 30 pictures a second.
+6. **Screen capture** (Computer): A helper program captures one display and encodes it as HEVC video, at up to 30 pictures a second, or 60 from a Mac over a fast direct connection.
 
-   It first shows the display with the front window, and the owner can choose another. The longer side is at most 1920 pixels. The helper wakes the display and keeps it on during the view.
+   It first shows the display with the front window, and the owner can choose another. On a Mac, **Phone screen** adds a temporary portrait display shaped for the phone. The longer side is at most 1920 pixels, or 2560 from a Mac over a fast direct connection. The helper wakes the display and keeps it on during the view.
 
    A Mac encodes with its hardware. Windows uses the graphics card first, then a software encoder if one is installed. A PC without either says that it cannot show its screen.
 
@@ -79,6 +113,10 @@ It works from iPhone or Android, on a Mac or a Windows PC with an HEVC video enc
 
 ## Other paths
 
+- **Clipboard** (Phone): The owner can paste the phone’s text to the computer, or copy the computer’s text to the phone, up to 64 KB.
+
+   The phone reads its own clipboard only on that tap. On a Mac, while the view is open, the computer also sends a preview of up to 48 characters of its clipboard text each time it changes, and the clipboard menu shows it.
+
 - **Locked computer** (Phone): The phone says that the computer is locked. On a Mac it can offer Unlock, if the owner set that up.
 
    Unlocking uses a separate check with Face ID and is off by default. After it succeeds, the view opens.
@@ -99,4 +137,4 @@ It works from iPhone or Android, on a Mac or a Windows PC with an HEVC video enc
 
 Privacy and security: [Screen and clipboard](../../control-your-computer/screen-and-clipboard.md#privacy-and-security).
 
-Next: [How it works and maps](../how-it-works-and-maps.md).
+Next: [How it works](../how-it-works.md).

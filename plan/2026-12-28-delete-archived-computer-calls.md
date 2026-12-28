@@ -121,9 +121,9 @@ Delete the stored `computer:*` recordings (~490 jobs / ~59 conversations / 17,58
   - `voice-server/voice-server-feed.ts` & `host/watcher/hear-wake-words.ts`: remove `IS_COMPUTER` / `isComputer` checks.
   - Delete `memory/units/twin-deletions.ts`, `memory/units/twin-deletions.test.ts`, `host/watcher/call-heard-twice.test.ts`.
   - Remove `turnsWithDeletedTwin` / `readTwinDeletions` / `readTwinsOfDeleted` / `TwinDeletions` from `memory/units/{unit-words,voice-units,gather}.ts`, `memory/delete-from-memory.ts`, `memory/index/voice-deletion-scope.ts`, `memory/search/search.ts`, `memory/reads/changes.ts`, `memory/people/conversation-summaries.ts`, `memory/needs-owner/voice-owner-requests.ts`, `events/event-channels.ts`, `host/agents/action-log.ts`.
-- **Gates, rules, floorplan & docs:**
+- **Gates, rules & docs:**
   - Delete `scripts/gates/heard-turns.test.ts` and remove from `scripts/gates/static-tests.json`.
-  - Clean `.claude/rules/{memory,sources}.md`, `docs/{glossary,sources}.md`, `docs/voice/{voice-source,decisions}.md`, `apps/voice-server/AGENTS.md`, `floorplan/descriptions/{host.memory.units,voice.storage}.json`, `floorplan/how/deletion.json`, and update `scripts/gates/approved-drift.json` (`const:STORE_VERSION` `4 -> 5`, etc.).
+  - Clean `.claude/rules/{memory,sources}.md`, `docs/{glossary,sources}.md`, `docs/voice/{voice-source,decisions}.md`, `apps/voice-server/AGENTS.md`, and update `scripts/gates/approved-drift.json` (`const:STORE_VERSION` `4 -> 5`, etc.).
 
 ## Risks & Verification
 
@@ -159,7 +159,7 @@ Delete the stored `computer:*` recordings (~490 jobs / ~59 conversations / 17,58
 - [x] Preserve twin deletions & build voice-db migration, backup, purge and audio cleanup · M2
 - [x] Remove voice-server retained read/dedup layer, tighten SourceId & regenerate OpenAPI · M3
 - [x] Remove host heard-turns/twin-deletions, fix feed job removal & bump voice.sqlite v5 · M4
-- [x] Update spool cleanup, gates, docs, floorplan & full migration/sync tests · M5
+- [x] Update spool cleanup, gates, docs & full migration/sync tests · M5
 - [x] Hosted CI, independent strict PR review, land on main & intent-verifier PASS · M6
 
 ## Outcome

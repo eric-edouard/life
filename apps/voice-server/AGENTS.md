@@ -46,6 +46,7 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
   Omi's ADVANCE goes to `DrainedRun.advanceTo`, past what `OmiDrain` fsync'd). A page ACKed before it is safe is gone
   for good.
 - **Never wipe the archive, the Pendant or its pairing, and never factory-reset as a fix.** They hold the only copy.
+  The one exception is audio he chose not to keep (`docs/voice/formats.md`, "Raw audio he doesn't keep"; `keeping/words-only.ts`).
 - **Model calls run on the owner's ChatGPT or Claude subscription, or OpenRouter on the memory's model (its retention rule: `SECURITY.md`; owner decision of 28 Dec 2026), or they wait.** The server runs them itself, through
   `apps/server/src/models/voice-model-call.ts` alone: with Life's `core/`, the one part of Life's code it imports. No paid
   fallback when a subscription engine is chosen.

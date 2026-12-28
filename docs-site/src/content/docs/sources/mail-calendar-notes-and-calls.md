@@ -1,6 +1,14 @@
 ---
 title: Mail, calendar, notes and calls
 description: Syncing Apple Mail, Gmail, Google Calendar, Apple Notes, call logs and contacts, and when a custom Google client is needed.
+code:
+  - apps/server/src/sources/bridges/bridged-calls.ts
+  - apps/server/src/sources/calendar/**
+  - apps/server/src/sources/contacts/**
+  - apps/server/src/sources/mail/**
+  - apps/server/src/sources/notes/**
+  - apps/server/src/sources/phone/**
+  - apps/server/src/sources/shared/networks.ts
 ---
 
 Life reads Apple Mail, Apple Notes and call history directly on Mac, and connects to Gmail, Google Calendar, Google Contacts and Google Tasks on Mac and Windows. Official releases include a Google sign-in client, so you need your own only if your build lacks one or your Google Workspace blocks it.
@@ -10,11 +18,13 @@ Life reads Apple Mail, Apple Notes and call history directly on Mac, and connect
 | Source | Platform | How Life reads it |
 | --- | --- | --- |
 | Apple Mail | Mac | Reads Mail in place with **Full Disk Access**. Skips accounts already connected via Gmail |
-| Gmail | Mac, Windows | Polls signed-in accounts about once a minute into a local archive, including the last 31 days of Trash and Spam |
+| Gmail | Mac, Windows | Polls signed-in accounts about once a minute into a local archive, without drafts and spam. Mail later moved to Trash or Spam stays in the archive |
 | Google Calendar | Mac, Windows | Reads events on demand for answers, plans and speaker naming. Not stored as a memory source |
 | Apple Notes | Mac | Archives versions, checklist changes, deletions, restores and attachment details about every 5 seconds. Skips locked or undownloaded notes |
 | Phone and FaceTime calls | Mac | Archives call logs (who, when, duration, audio or video). No call audio |
 | Contacts | Mac, Windows | Reads Apple Contacts on Mac and Google Contacts while Gmail is connected |
+
+Calls in WhatsApp, LINE, Messenger, Instagram and Telegram appear in their chats, on Mac and Windows.
 
 ## Custom Google sign-in client
 

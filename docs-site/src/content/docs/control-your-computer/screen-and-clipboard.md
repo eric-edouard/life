@@ -1,6 +1,15 @@
 ---
 title: Screen and clipboard
 description: View your computer screen, send input and share clipboard text from your phone.
+code:
+  - apps/ios/Life/ComputerScreen/*.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/screen/*.kt
+  - apps/server/src/host/connector/computer-screen.ts
+  - apps/server/src/host/http/computer-screen-routes.ts
+  - apps/server/src/host/platform/screen-clipboard.ts
+  - apps/mac/Sources/LifeScreen/*.swift
+  - apps/mac/Sources/ScreenRules/*.swift
+  - apps/windows-screen/src/*.rs
 ---
 
 You can view your computer's screen, click, type and share clipboard text from your paired iPhone or Android phone. It works on Mac and Windows while your computer is awake and unlocked.
@@ -12,12 +21,12 @@ You can view your computer's screen, click, type and share clipboard text from y
 
 ## Use the screen
 
-Open **Settings**, **Computer** and tap the screen preview, or rotate your iPhone sideways on that page. An agent card can also open the screen to a window that needs you.
+Open **Settings**, **Computer** and tap the screen preview, or rotate your phone sideways on that page. An agent card can also open the screen to a window that needs you.
 
 - Tap to click. Tap twice or three times to double-click or triple-click.
 - Press and drag to move items. Scroll with two fingers.
 - Tap **Type** for the keyboard and modifier keys.
-- Use the display menu to switch monitors. On a Mac, **Phone screen** creates a temporary portrait display for your iPhone and closes it when you leave.
+- Use the display menu to switch monitors. On a Mac, **Phone screen** creates a temporary portrait display for your phone and closes it when you leave.
 - Use the clipboard menu to **Paste to computer** or **Copy from computer** (text only, up to 64 KB).
 
 ## Limits
@@ -29,7 +38,7 @@ Open **Settings**, **Computer** and tap the screen preview, or rotate your iPhon
 
 ## Privacy and security
 
-- Reads: Live screen video, a preview still for **Settings**, **Computer**, and clipboard text up to 64 KB when you copy or paste.
+- Reads: Live screen video, a preview still for **Settings**, **Computer**, and clipboard text up to 64 KB when you copy or paste. On a Mac, a preview of up to 48 characters of the computer's clipboard is also sent while you view the screen.
 - Stored: Screen video, input and clipboard text are not saved. Life logs that a view happened and why it ended.
 - Leaves your computer: Video, input and clipboard text are sent end-to-end encrypted over the private link to your phone.
 - Who approves: Code allows your paired phone over the private link. The Mac app and connected assistants cannot use it.

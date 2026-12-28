@@ -1,6 +1,14 @@
 ---
 title: Memory files
 description: Files, formats and fields in the data folder.
+code:
+  - apps/server/src/core/paths.ts
+  - apps/server/src/core/platform.ts
+  - apps/server/src/memory/store/memory-paths.ts
+  - apps/server/src/records/*.ts
+  - apps/server/src/sources/archive/archived.ts
+  - apps/server/src/voice-server/voice-store.ts
+  - scripts/gates/memory-writers.json
 ---
 
 Life separates your durable data from host state. `LIFE_OWNER_DATA_DIR` chooses the data folder (in a checkout it defaults to a folder named `Life` in your home directory), kept in a local Git repository with no remote. Host state lives in `LIFE_STATE_DIR`.
@@ -42,6 +50,17 @@ Memory logs grow by appending records, while generated files (pages, situations,
 | `memory/read-replies/YYYY-MM.jsonl` | JSONL | Stored exchange reads, conversation summaries and voice naming replies. |
 | `memory/appointments.json`, `memory/appointment-events.jsonl` | JSON / JSONL | Upcoming appointments and calendar sync events. |
 
+| `memory/instructions.jsonl` | JSONL | Your standing instructions. |
+| `memory/told-life.jsonl` | JSONL | What you asked Life to remember, in your words. |
+| `memory/learned-skills.jsonl` | JSONL | Skills learned from your repeated feedback. |
+| `memory/files.jsonl` | JSONL | Text and descriptions read from files attached to messages. |
+| `memory/labels.jsonl` | JSONL | Your importance labels on units, used to evaluate Life. |
+| `memory/imported.jsonl`, `memory/unresolved.jsonl`, `memory/publications.jsonl` | JSONL | Which imported assistant chats are kept, names Life could not match, and which days and sources were read. |
+| `memory/icon-picks.jsonl` | JSONL | Icons chosen for matters and requests. |
+| `memory/personas/`, `memory/histories/` | JSON | Persona and history summaries, written only while those add-ons are on. |
+
+One lock guards memory writes; a few single-line appends, such as corrections, write without it.
+
 Raw imported assistant exports (Claude and ChatGPT) are kept untouched in `imports/<source>/` beside `memory/`.
 
 ## Host state (`LIFE_STATE_DIR`)
@@ -55,7 +74,11 @@ Host state is local to the computer and is not committed to your data repository
 | `memory/vectors.sqlite` | SQLite | Normalized float16 embeddings keyed by text hash. |
 | `memory/exchange-counts.json`, `memory/mentions/<YYYY-MM>.json`, `memory/recorded-days.json` | JSON | Nightly derived counts, mentions and recorded days. |
 | `agent-service/agent-service.sqlite` | SQLite | Registered agents, waits, turns and queued events. |
+| `agent-service/t3/` | Files | The embedded T3 server's settings, sign-ins and journals. Not included in backups. |
+| `watch/voice.sqlite` | SQLite | Life's local index of the voice server's conversations. |
 | `plugins/<id>/`, `plugin-data/<id>/` | Files / JSON | Installed plugins and their settings, state and annotations. |
+
+Copies of messages and notes (`archive/`) and the voice server's recordings (`voice/`) are in neither folder. They are in Life's application folder on the computer: `~/Library/Application Support/Life` on macOS, `%LOCALAPPDATA%\Life` on Windows.
 
 Privacy and security: [Storage and encryption](../privacy-and-security/storage-and-encryption.md) and [Deletion and retention](../privacy-and-security/deletion-and-retention.md).
 

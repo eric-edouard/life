@@ -163,7 +163,7 @@ Drawing with made-up matters: [the matter page](../docs/design/2026-12-25-matter
   decoding `situation`.
 - Android: `MatterPage.kt`, `MattersAPI.kt`, `MatterWords.kt` to the same shape and words. It has no grouped request row
   yet: this builds it. The bottom row goes on `CardRoute.kt`. His words just sent (`newAsks`) show in History at once.
-- Docs: `philosophy.md`, `product.md`, `glossary.md` ("matter briefing"), `prompts.md` (generated), floorplan.
+- Docs: `philosophy.md`, `product.md`, `glossary.md` ("matter briefing"), `prompts.md` (generated).
 
 No compatibility path: server and both phones move together.
 

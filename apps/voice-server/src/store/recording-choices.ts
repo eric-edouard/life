@@ -67,3 +67,24 @@ export const everKeptWordsOnly = () => keptWordsOnlyEver;
 export const keepsLess = (range: { end: number; start: number } | null) =>
   keepsOnlySomeVoices(range) || keepsWordsOnly(range);
 export const everKeptLess = () => keptOnlySomeEver || keptWordsOnlyEver;
+
+/** The stretches of time (epoch ms, `[from, to]`, `to` null while it goes on) in which some of a recording may not be kept. */
+export function stretchesKeptLess() {
+  const out: [number, number | null][] = [];
+  for (const [i, choice] of current.entries()) {
+    const { at, audio, voices }: { at: Date; audio: string; voices: string } =
+      choice;
+    if (voices === EVERYONE && audio === AUDIO_TOO) {
+      continue;
+    }
+    const from = at.getTime();
+    const to = current[i + 1]?.at.getTime() ?? null;
+    const last = out.at(-1);
+    if (last?.[1] === from) {
+      last[1] = to;
+    } else {
+      out.push([from, to]);
+    }
+  }
+  return out;
+}

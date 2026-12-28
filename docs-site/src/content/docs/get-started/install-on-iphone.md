@@ -1,6 +1,14 @@
 ---
 title: Install on iPhone
 description: Install the iPhone app with TestFlight, pair it and review requested permissions.
+code:
+  - apps/ios/Life/Onboarding/**
+  - apps/ios/Life/Connection/**
+  - apps/ios/Life/Info.plist
+  - apps/ios/LifeWire/Sources/LifeWire/Onboarding.swift
+  - apps/ios/project.yml
+  - apps/server/src/host/connector/oauth.ts
+  - prompts/setup-interview.v*.md
 ---
 
 Install the app through Apple's TestFlight, then scan the QR code on your computer. You need iOS 26.5 or newer.
@@ -13,6 +21,8 @@ Install the app through Apple's TestFlight, then scan the QR code on your comput
 4. Open Life on your iPhone and scan the code within 5 minutes.
 
 The iPhone then connects to your computer over an encrypted link. Life also tries to register a web address for your computer. If Apple's check of the app fails, Life waits about a day before it tries again. The app works without it.
+
+After setup, the empty conversation asks who matters most to you right now, what you are working on and one thing you want off your plate. Answer it, or tap **Later**. Life adds the people you name, and saves a goal only after you tap yes.
 
 ## Permissions
 
