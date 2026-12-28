@@ -306,6 +306,11 @@ struct RootView: View {
         .outsideThreadDoor(door)
         // Around the door, so its sheets and covers read it too: their Close is the system's on that rail.
         .environment(\.hasTrailingSideBar, sideBar == .trailing)
+        .catalystModalEnvironment(
+            designCatalog: designs.value ?? .builtIn,
+            draftFileOpening: links.draftFiles { draftFileOpening },
+            pageZoom: pageZoom
+        )
         .modifier(
             ThreadObserver(
                 thread: thread, life: life, attachments: $attachments,
