@@ -29,7 +29,6 @@ const parsedServerCode: () => {
 
 // Bounded by closed fixed enum cardinality or strictly cleaned up on completion (never grows with history).
 const BOUNDED_BY_CONSTRUCTION: Record<string, string[]> = {
-  "apps/server/src/core/agent-tool-wire.ts": ["CHAT_LOOKUPS"],
   "apps/server/src/core/cached.ts": ["entries"],
   "apps/server/src/core/gog.ts": ["BOOLEAN_FLAGS"],
   "apps/server/src/core/lock.ts": ["serviceOwners", "tails"],
