@@ -2927,7 +2927,7 @@
       },
       "default": true,
       "info": {
-        "default": "Off on a new Mac. On by default on Windows.",
+        "default": "Off when you set up a new computer.",
         "effect": "On a Mac, Life can prevent idle sleep while plugged in. Keeping a laptop awake with the lid closed uses battery power too. Life lets it sleep at 10% battery or if it gets too hot. Avoid putting an awake laptop in a bag.",
         "note": "Only the closed-lid option on a Mac needs administrator approval.",
         "title": "Keep awake",
