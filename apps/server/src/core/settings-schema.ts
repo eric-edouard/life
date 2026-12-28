@@ -80,7 +80,7 @@ export const usesLocalSpeech = (
 export const OPENROUTER_MODEL_PATTERN =
   /^(?:~deepseek\/deepseek-(?:flash|pro)-latest|deepseek\/deepseek-v4(?:\.\d+)?-(?:flash|pro)(?:-\d{4})?)$/u;
 
-/** OpenRouter host-selection preference: balanced fp8, cheapest ZDR, or fastest ZDR. */
+/** OpenRouter host-selection preference: balanced fp8, cheapest, or fastest. */
 export const OpenRouterSpeed = z.enum(["balanced", "cheapest", "fastest"]);
 export type OpenRouterSpeed = z.infer<typeof OpenRouterSpeed>;
 
@@ -294,6 +294,7 @@ export const Settings = z
           .string()
           .regex(/^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._:-]*$/iu)
           .optional(),
+        mayKeepCopy: z.array(z.string()).optional(),
         speed: OpenRouterSpeed.optional(),
       })
       .strict()

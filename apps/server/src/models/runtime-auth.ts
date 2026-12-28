@@ -43,4 +43,10 @@ export {
   openRouterCatalogList,
   openRouterSettingOverlay,
   readOpenRouterCatalog,
+  readOpenRouterRoute,
+  openRouterMemoryStatus,
+  retentionLabel,
+  isMemoryModelPaused,
+  isModelPaused,
+  pausedModelLine,
 } from "./providers/openrouter-catalog";

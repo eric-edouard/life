@@ -7,6 +7,7 @@ import {
 } from "../../core/developer-reporting";
 import type { SettingToggledKey } from "../../core/developer-reporting";
 import type { EngineChoice } from "../../core/engine";
+import { FLASH_MODEL } from "../../core/model-selection";
 import { isOn, off } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone } from "../../core/refused";
@@ -16,6 +17,7 @@ import {
   isObject,
   Settings as SettingsSchema,
   setSettings,
+  selectedPiModels,
   settings,
   VoiceTranscriber,
 } from "../../core/settings";
@@ -506,8 +508,24 @@ export async function changeSettingOf(
   allowedBy: string,
   from: OwnerChangeFrom,
   confirmed?: SettingConfirmed,
-  setupChoice?: EngineChoice
+  setupChoice?: EngineChoice,
+  acceptsRetention?: string
 ): Promise<ChangedSetting[]> {
+  if (
+    acceptsRetention !== undefined &&
+    (from !== "tap" ||
+      changes.some(
+        (c) =>
+          ![
+            "openrouter.model",
+            "agentService.defaultSelection",
+            "agentService.roleSelections",
+            "agentService.scopes",
+            "agentService.instanceDefaults",
+          ].includes(c.key)
+      ))
+  )
+    throw notDone("Choose this model in Settings.");
   const level = changes.find((c) => c.key === AUTOMATION_LEVEL);
   if (level === undefined) {
     return await changePartsOf(
@@ -515,7 +533,9 @@ export async function changeSettingOf(
       allowedBy,
       from,
       confirmed,
-      setupChoice
+      setupChoice,
+      undefined,
+      acceptsRetention
     );
   }
   if (changes.length > 1) {
@@ -578,9 +598,10 @@ async function changePartsOf(
   from: OwnerChangeFrom,
   confirmed?: SettingConfirmed,
   setupChoice?: EngineChoice,
-  restored?: AutomationUndo["agentService"]
+  restored?: AutomationUndo["agentService"],
+  acceptsRetention?: string
 ): Promise<ChangedSetting[]> {
-  if (changes.length === 0) {
+  if (changes.length === 0 && acceptsRetention === undefined) {
     throw new Error("Not done: name a setting to change.");
   }
   const pluginChanges = changes.filter((c) => c.key.startsWith("plugin."));
@@ -618,7 +639,7 @@ async function changePartsOf(
     }
     return results;
   };
-  if (builtInChanges.length === 0) {
+  if (builtInChanges.length === 0 && acceptsRetention === undefined) {
     const results = applyPluginChanges();
     clearDisplayProbes();
     return results;
@@ -644,7 +665,7 @@ async function changePartsOf(
         `Not done: \`${def.key}\` changes only on typed words or a tap; ask him to type it or change it in Settings.`
       );
     }
-    if (rules.has("confirm") && !confirmed) {
+    if (rules.has("confirm") && !confirmed && acceptsRetention === undefined) {
       throw new Error(
         `Not done: \`${def.key}\` needs his "Are you sure?" first: his tap in Settings, or \`--yes\` in the terminal.`
       );
@@ -726,10 +747,27 @@ async function changePartsOf(
     await setAutoAdd(on, allowedBy);
   }
   let saved = current;
-  if (inFile.length > 0) {
+  if (inFile.length > 0 || acceptsRetention !== undefined) {
     try {
       setSettings((now) => {
         const next = nextOf(now);
+        if (acceptsRetention !== undefined) {
+          const selected = SettingsSchema.parse(next);
+          if (
+            (selected.openrouter?.model ?? FLASH_MODEL) !== acceptsRetention &&
+            !selectedPiModels(selected).has(acceptsRetention)
+          )
+            throw notDone("Choose this model first.");
+          next.openrouter = {
+            ...selected.openrouter,
+            mayKeepCopy: [
+              ...new Set([
+                ...(now.openrouter?.mayKeepCopy ?? []),
+                acceptsRetention,
+              ]),
+            ],
+          };
+        }
         // The setup command precedes sign-in. Record only intent, never credentials or a guessed model.
         // Check the latest settings under the writer lock so a concurrent manual choice wins.
         if (

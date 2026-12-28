@@ -13,6 +13,7 @@ import type { Evidence } from "../../memory/units/gather";
 import { prepareHistoricalZones } from "../../memory/units/gather";
 import { enabledSources } from "../../memory/units/sources";
 import { llmFor, readMemoryLoginStamp } from "../../models/llm";
+import { isModelPaused, isMemoryModelPaused } from "../../models/runtime-auth";
 import {
   clearDirtyPhotoDaysIfUnchanged,
   readDirtyPhotoDayGenerations,
@@ -223,6 +224,7 @@ const hasRunWeek = async (
       return done ?? false;
     }
   } catch (error) {
+    if (isModelPaused(error)) return false;
     recordWeekFailure(state, week.from, error);
     throw error;
   }
@@ -392,6 +394,7 @@ async function runBackfill(now: Date, steps: BackfillSteps = STEPS) {
   if (from === undefined || from === "") {
     return;
   }
+  if (await isMemoryModelPaused(historyEngine())) return;
   const state = readBackfillState() ?? { weeks: {} };
   const isNewPick = state.from !== from;
   if (isNewPick) {
@@ -441,6 +444,7 @@ async function runBackfill(now: Date, steps: BackfillSteps = STEPS) {
       await backfillLater(weeks, state, from, mayStart, steps);
     }
   } catch (e) {
+    if (isModelPaused(e)) return;
     // Its job's status records the failure and the supervisor logs it (backfill-failure-surfaces).
     writeJson(BACKFILL_STATE, state);
     throw e;

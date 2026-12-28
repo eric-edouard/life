@@ -9,7 +9,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { PI_FLASH } from "./model-selection";
 import { Preferences } from "./preferences";
 import {
   migrateSettingsFile,
@@ -297,7 +296,7 @@ const CODEX_PICK = {
   options: [{ id: "reasoningEffort", value: "high" }],
 };
 const PI_PICK = {
-  model: PI_FLASH,
+  model: "openrouter/other/sample",
   options: [{ id: "thinking", value: "low" }],
 };
 const OLD_RUNTIMES = {

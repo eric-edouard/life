@@ -424,6 +424,8 @@ const KNOWN_V0_14_0_TOOL_GAPS: Record<string, string> = {
 };
 
 const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
+  "change_setting.acceptsRetention":
+    "Only sent for a model the host marked as potentially keeping a copy. Older hosts do not advertise retention.",
   "answer_request_for_owner.approvedEdit":
     "Only sent on approval of an edit proposal, which older hosts cannot create.",
   "answer_request_for_owner.excludeVoices":

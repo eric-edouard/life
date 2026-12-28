@@ -1,4 +1,6 @@
-import { describe, expect, it, setSystemTime } from "bun:test";
+import { describe, expect, it, setSystemTime, spyOn } from "bun:test";
+
+import { z } from "zod";
 
 import { HOUR } from "../../core/clock";
 import {
@@ -9,6 +11,7 @@ import {
 import fixture from "../../test-data/openrouter-catalog-fixture.json" with { type: "json" };
 import { llmFor, llmSpec, providerOf } from "../llm";
 import { OPENROUTER_MODELS } from "./api-engines";
+import { askRoutes } from "./api-routes";
 import type { OpenRouterCatalogSnapshot } from "./openrouter-catalog";
 import {
   DEFAULT_OPENROUTER_MODEL,
@@ -17,7 +20,7 @@ import {
   openRouterHostsOf,
   openRouterSettingOverlay,
   readOpenRouterCatalog,
-  readOpenRouterHosts,
+  readOpenRouterRoute,
 } from "./openrouter-catalog";
 
 interface MockResponse {
@@ -150,7 +153,7 @@ describe("openrouter catalog discovery", (): void => {
     });
   });
 
-  it("lists eligible ZDR models with 200k+ context, images and reasoning while excluding Anthropic/OpenAI hosts", async (): Promise<void> => {
+  it("lists eligible models with 200k+ context, images and reasoning", async (): Promise<void> => {
     await withColdClock(async (): Promise<void> => {
       const catalog = await readOpenRouterCatalog(mockFetcher);
       if (!catalog) {
@@ -169,7 +172,9 @@ describe("openrouter catalog discovery", (): void => {
         catalog,
         mockFetcher
       );
-      expect(eps?.map((entry): string => entry.tag)).toStrictEqual([
+      expect(
+        eps?.filter((ep) => ep.isZdr).map((entry): string => entry.tag)
+      ).toStrictEqual([
         "inferact-vllm",
         "deepinfra/fp8",
         "morph/fp8",
@@ -222,22 +227,20 @@ describe("openrouter offline fallback", (): void => {
     await withColdClock(async (): Promise<void> => {
       const offline = (): Promise<MockResponse> =>
         Promise.reject(new Error("offline"));
-      const flash = await readOpenRouterHosts(
+      const flash = await readOpenRouterRoute(
         DEFAULT_OPENROUTER_MODEL,
         "balanced",
-        false,
-        offline
+        { fetcher: offline }
       );
-      expect(flash?.isStaticFallback).toBe(true);
-      expect(flash?.hosts).toStrictEqual(["deepinfra/fp8", "morph/fp8"]);
+      expect(flash.provider?.zdr).toBe(true);
+      expect(flash.hosts).toStrictEqual(["deepinfra/fp8", "morph/fp8"]);
 
-      const pro = await readOpenRouterHosts(
+      const pro = await readOpenRouterRoute(
         "deepseek/deepseek-v4-pro-0813",
         "balanced",
-        false,
-        offline
+        { fetcher: offline }
       );
-      expect(pro).toBeUndefined();
+      expect(pro.pause).toBe("unchecked");
     });
   });
 });
@@ -322,4 +325,152 @@ describe("openrouter catalog list for pickers", (): void => {
       expect(flash?.maker).toBe("DeepSeek");
     });
   });
+});
+
+it("rechecks a warm route, pins the exact provider, and waits without sending memory words", async () => {
+  const model = "example/large";
+  const old = settings().openrouter;
+  const key = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "synthetic";
+  const sent: unknown[] = [];
+  let flags: (boolean | undefined)[] = [];
+  let down = false;
+  let offline = false;
+  const fetcher = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const url = typeof input === "string" ? input : "";
+        await Promise.resolve();
+        if (init?.method === "POST" && typeof init.body === "string") {
+          const body = z
+            .object({
+              provider: z.object({ only: z.array(z.string()) }).passthrough(),
+            })
+            .parse(JSON.parse(init.body));
+          sent.push(body.provider);
+          const data = JSON.stringify({
+            choices: [{ delta: { content: "{}" }, finish_reason: "stop" }],
+            provider: body.provider.only[0],
+          });
+          return new Response(`data: ${data}\n\ndata: [DONE]\n\n`);
+        }
+        if (offline) throw new Error("offline");
+        if (url.endsWith("/models"))
+          return Response.json({
+            data: [
+              {
+                id: model,
+                name: "Large",
+                context_length: 300_000,
+                architecture: { input_modalities: ["text", "image"] },
+                supported_parameters: ["reasoning"],
+              },
+            ],
+          });
+        const tags = ["anthropic", "openai"];
+        if (url.endsWith("/zdr"))
+          return Response.json({
+            data: flags.map((flag, i) => ({
+              model_id: model,
+              tag: tags[i],
+              safety_retention: flag,
+            })),
+          });
+        return Response.json({
+          data: {
+            endpoints: tags.map((tag, i) => ({
+              tag,
+              status: i === 1 && down ? 1 : 0,
+              context_length: 300_000,
+              supported_parameters: ["reasoning"],
+            })),
+          },
+        });
+      },
+      fetch
+    )
+  );
+  try {
+    setSettings({ openrouter: { model } });
+    const llm = llmFor("main", "openrouter");
+    const ask = (spec = llm.model) =>
+      askRoutes({
+        llm: { ...llm, model: spec },
+        images: [],
+        system: "synthetic",
+        input: {},
+        deadline: performance.now() + 5000,
+      });
+    for (const accepted of [false, true]) {
+      setSettings({
+        openrouter: { model, mayKeepCopy: accepted ? [model] : [] },
+      });
+      for (const [rows, retention] of [
+        [[false], "nothing"],
+        [[true], "flagged"],
+        [[undefined], "noPromise"],
+        [[], "noPromise"],
+        [[true, false], "nothing"],
+      ] as const) {
+        flags = [...rows];
+        setSystemTime(nextColdTime());
+        sent.length = 0;
+        const catalog = await readOpenRouterCatalog();
+        expect(openRouterCatalogList(catalog, model)[0]?.retention).toBe(
+          retention
+        );
+        const paused = retention !== "nothing" && !accepted;
+        const result = await ask().then(
+          () => "sent",
+          (e: unknown) => (e instanceof Error ? e.name : "error")
+        );
+        expect(result).toBe(paused ? "model_paused" : "sent");
+        const visible = openRouterCatalogList(
+          catalog,
+          model,
+          accepted ? [model] : []
+        )[0];
+        expect(visible?.hosts).toEqual(
+          paused
+            ? []
+            : retention === "nothing"
+              ? [flags.length === 2 ? "openai" : "anthropic"]
+              : ["anthropic", "openai"]
+        );
+        const host = flags.length === 2 ? "openai" : "anthropic";
+        expect(sent).toEqual(
+          paused
+            ? []
+            : [
+                {
+                  allow_fallbacks: false,
+                  data_collection: "deny",
+                  only: [host],
+                  order: [host],
+                  ...(retention === "nothing" ? { zdr: true } : {}),
+                },
+              ]
+        );
+      }
+      await expect(ask(`${model}@anthropic`)).rejects.toMatchObject({
+        name: "no_host",
+      });
+      down = true;
+      sent.length = 0;
+      setSystemTime(nextColdTime());
+      await expect(ask()).rejects.toMatchObject({ name: "no_host" });
+      down = false;
+      offline = true;
+      setSystemTime(nextColdTime());
+      await expect(ask()).rejects.toMatchObject({ name: "model_paused" });
+      expect(sent).toEqual([]);
+      offline = false;
+    }
+  } finally {
+    fetcher.mockRestore();
+    setSystemTime();
+    setSettings({ openrouter: old ?? null });
+    if (key === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = key;
+  }
 });

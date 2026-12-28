@@ -4,7 +4,7 @@
 // empty folder with no tools, settings or MCP servers, and OpenRouter calls run tool-free with `zdr: true` and
 // `data_collection: "deny"`. It gives back the raw output; the voice server reads it.
 // Privacy: the recording's words and the names in it go to the owner's chosen provider (Anthropic, OpenAI, or
-// OpenRouter ZDR hosts). Off: the voice server's AI switch.
+// approved OpenRouter hosts). Off: the voice server's AI switch.
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,6 +29,7 @@ import {
   codexVoiceArgsOf,
   verifyCodexBinary,
 } from "./providers/codex/codex-verify";
+import { isModelPaused } from "./providers/openrouter-catalog";
 
 export interface VoiceModelCall {
   effort?: string | undefined;
@@ -385,7 +386,9 @@ export async function runVoiceModelCall(
       return await runOpenRouter(call);
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
-      return refused(why);
+      return isModelPaused(error)
+        ? waits("Life is waiting for your memory model.")
+        : refused(why);
     }
   }
   let folder: string | undefined;

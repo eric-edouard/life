@@ -309,3 +309,49 @@ test("setup-step-skip-and-undo: a step he doesn't need is skipped for every phon
   expect(readSettings().setupSkipped).toBeUndefined();
   expect((await read())?.state).toBe("unknown");
 });
+
+test("only an owner app tap records permission atomically, including a paused selection and concurrent saves", async () => {
+  const app = await his();
+  const args = (id: string) => ({
+    acceptsRetention: id,
+    changes: [{ key: "openrouter.model", value: id }],
+  });
+  const first = args("example/one");
+  const save = (data: object) => call(app, "change_setting", data);
+  expect(
+    (await save({ ...first, said: "use this", confirmed: true })).isError
+  ).toBe(true);
+  expect((await call(await token(), "change_setting", first)).isError).toBe(
+    true
+  );
+  expect(
+    (await save({ ...first, acceptsRetention: "example/other" })).isError
+  ).toBe(true);
+  expect((await save(args("bad id"))).isError).toBe(true);
+  expect(
+    (
+      await save({
+        changes: [{ key: "openrouter.mayKeepCopy", value: ["example/one"] }],
+      })
+    ).isError
+  ).toBe(true);
+  expect(readSettings().openrouter).toEqual(BEFORE.openrouter);
+  expect(
+    (await save({ changes: first.changes, confirmed: true })).isError
+  ).toBe(false);
+  expect(readSettings().openrouter?.mayKeepCopy).toBeUndefined();
+  expect(
+    (await save({ changes: [], acceptsRetention: first.acceptsRetention }))
+      .isError
+  ).toBe(false);
+  const saved = await Promise.all([
+    save(args("example/two")),
+    save(args("example/three")),
+  ]);
+  expect(saved.map((r) => r.isError)).toEqual([false, false]);
+  expect(readSettings().openrouter?.mayKeepCopy?.toSorted()).toEqual([
+    "example/one",
+    "example/three",
+    "example/two",
+  ]);
+});

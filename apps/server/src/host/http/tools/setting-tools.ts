@@ -76,7 +76,8 @@ export const READ_SETTINGS = connectorTool({
           }
         : { ...view, ...agentScopes, ...hiddenField };
     }
-    const { aiOverview, profile, ...rest } = view;
+    // The full catalog is for the phone picker. A budgeted reader can request the model key.
+    const { aiOverview, profile, openRouterModels: _models, ...rest } = view;
     // Each account's plan usage stays on the section reads, so the whole read fits.
     const { accounts, ...overview } = aiOverview ?? {};
     return {
@@ -124,10 +125,11 @@ export const CHANGE_SETTING = sharedWrite({
   access: "reversible",
   agentTool: {
     fields: { said: z.string().min(1).max(2000) },
-    omit: ["confirmed"],
+    omit: ["confirmed", "acceptsRetention"],
   },
   allowedAgentRoles: ["main", "worker"],
   input: z.object({
+    acceptsRetention: z.string().min(1).optional(),
     changes: z
       .array(SettingChange)
       .max(20)
@@ -150,16 +152,23 @@ export const CHANGE_SETTING = sharedWrite({
   }),
   isHisOnly: true,
   name: "change_setting",
-  run: async ({ changes, confirmed, said }, caller) => {
+  run: async ({ changes, confirmed, said, acceptsRetention }, caller) => {
+    if (
+      acceptsRetention !== undefined &&
+      (!isOwnersApp(caller) || said !== undefined)
+    )
+      throw notDone("Choose this model in Settings.");
     const authorization = writeAuthorizationOf(caller, said, confirmed);
-    if (changes.length === 0) {
+    if (changes.length === 0 && acceptsRetention === undefined) {
       throw notDone("name a setting in `changes`.");
     }
     const kept = await changeSettingOf(
       changes,
       authorization.words,
       authorization.from,
-      authorization.confirmed
+      authorization.confirmed,
+      undefined,
+      acceptsRetention
     );
     // A setting set to the value it had changed nothing: no receipt for it.
     const moved = kept.filter((s) => s.changed);

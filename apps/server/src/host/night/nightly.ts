@@ -55,8 +55,17 @@ import {
 import type { Window } from "../../memory/time/zone-time";
 import { enabledSources, keptStores } from "../../memory/units/sources";
 import type { Quota } from "../../models/contract/model-call";
-import { hasQuota, isModelProviderReachable, quota } from "../../models/llm";
-import { installCodex } from "../../models/runtime-auth";
+import {
+  hasQuota,
+  isModelProviderReachable,
+  quota,
+  readEngine,
+} from "../../models/llm";
+import {
+  isModelPaused,
+  isMemoryModelPaused,
+  installCodex,
+} from "../../models/runtime-auth";
 import { notifyPluginEvent } from "../../plugins/loader";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import {
@@ -298,7 +307,10 @@ async function runNightly(
     return { failed: 0 };
   }
   // Offline (`isModelProviderReachable`): the tick runs nothing, so it spends no try and alerts nothing.
-  if (!(force || (await isModelProviderReachable()))) {
+  if (
+    !(force || (await isModelProviderReachable())) ||
+    (await isMemoryModelPaused(readEngine()))
+  ) {
     log("offline");
     emit({ kind: "offline" });
     return { failed: 0 };
@@ -565,6 +577,10 @@ export async function runNight(
     });
     listed = keyObservations.map((f) => f.id);
   } catch (e) {
+    if (isModelPaused(e)) {
+      await rec.end({ offline: true });
+      return { failed: 1 };
+    }
     failure = steps.failed(e);
     mail = failureReport(
       clock().toISOString(),

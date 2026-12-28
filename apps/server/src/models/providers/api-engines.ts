@@ -19,6 +19,7 @@ import {
 import {
   DEFAULT_OPENROUTER_MODEL,
   openRouterHostsOf,
+  openRouterMemoryStatus,
 } from "./openrouter-catalog";
 
 /**
@@ -118,13 +119,16 @@ const DEFAULT_OPENROUTER_BUDGET_USD = 20;
 
 export const openrouter: Provider = {
   ...apiEngine("openrouter", OPENROUTER_MODELS, 1_048_576, "OpenRouter", {
-    privacy:
-      "What Life reads goes to OpenRouter, only to hosts that keep no data, paid from your OpenRouter credits.",
+    get privacy() {
+      return `OpenRouter uses your credits. ${openRouterMemoryStatus()}.`;
+    },
     requirements: [{ kind: "credits", with: "openrouter" }],
     value: AI_VALUE,
   }),
   check: async () => await readCredits(),
-  defaultMemoryStatus: "DeepSeek Flash 1214",
+  get defaultMemoryStatus() {
+    return openRouterMemoryStatus();
+  },
   defaultMonthlyBudgetUsd: DEFAULT_OPENROUTER_BUDGET_USD,
   hasSpeedRouting: true,
   modelFor: (tier) => openRouterRouteFor(tier),
@@ -226,27 +230,16 @@ interface PiRoute {
 
 /**
  * Resolve the OpenRouter route string for `tier` from his `openrouter` settings. `judge` always stays pinned to the
- * baseline model/hosts so evals never drift; when `openrouter` is unset, returns the static `OPENROUTER_MODELS[tier]`.
+ * baseline model and hosts. Other tiers defer host selection until the request.
  */
 const openRouterRouteFor = (
   tier: Tier,
   cfg: Settings["openrouter"] = settings().openrouter
 ): string => {
-  if (
-    tier === "judge" ||
-    (cfg?.speed === undefined && (cfg?.model === undefined || cfg.model === ""))
-  ) {
-    return OPENROUTER_MODELS[tier];
-  }
-  const model = cfg.model ?? DEFAULT_OPENROUTER_MODEL;
-  const speed: OpenRouterSpeed = cfg.speed ?? "balanced";
+  if (tier === "judge") return OPENROUTER_MODELS[tier];
+  const model = cfg?.model ?? DEFAULT_OPENROUTER_MODEL;
   const effort = routesOf(OPENROUTER_MODELS[tier], "openrouter")[0]?.effort;
-  const resolved = openRouterHostsOf(model, speed, false);
-  // If catalog is warm (non-static), use concrete ZDR hosts now; else defer to async resolution in `askRoutes`.
-  const hostSpec =
-    resolved && !resolved.isStaticFallback
-      ? resolved.hosts.join(",")
-      : `${DYNAMIC_OPENROUTER_HOST}:${speed}`;
+  const hostSpec = `${DYNAMIC_OPENROUTER_HOST}:${cfg?.speed ?? "balanced"}`;
   return `openrouter:${model}@${hostSpec}=${effort}`;
 };
 

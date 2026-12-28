@@ -22,6 +22,7 @@ import {
   stamp,
 } from "../../models/llm";
 import { hasMayKeep, MAY_KEEP } from "../../models/prompt-parts";
+import { isModelPaused } from "../../models/runtime-auth";
 import { readMayKeep } from "../identity/read-truth";
 import { OUT } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
@@ -196,6 +197,7 @@ export async function begin(
       try {
         return await work();
       } catch (error) {
+        if (isModelPaused(error)) throw error;
         stats.failed += 1;
         rec.error(error, what);
       }
