@@ -129,7 +129,7 @@ areas:
       backup: { target: "icloud" },
       connector: { tunnel: "relay.example" },
       engine: "claude",
-      mail: { account: "zara@kestrel.example" },
+      nightlyReportAccount: "zara@kestrel.example",
       pastCalendar: "Archive",
       todoList: { list: "Tasks" },
     })
@@ -177,7 +177,7 @@ describe("anonymize-dataset", () => {
         readJson<Record<string, unknown>>(join(outDir, "settings.json")) ?? {};
       expect(scrubbedSettings.backup).toBeUndefined();
       expect(scrubbedSettings.connector).toBeUndefined();
-      expect(scrubbedSettings.mail).toBeUndefined();
+      expect(scrubbedSettings.nightlyReportAccount).toBeUndefined();
       expect(scrubbedSettings.todoList).toBeUndefined();
       expect(scrubbedSettings.appointmentsCalendar).toBeUndefined();
       expect(scrubbedSettings.pastCalendar).toBeUndefined();
