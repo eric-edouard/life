@@ -32,10 +32,13 @@ struct PicturePage<Lead: View, Picture: View, Choices: View>: View {
     }
 
     var body: some View {
-        SettingsPageScaffold(title: title, question: subtitle, ask: ask ?? .home) {
+        SettingsPageScaffold(title: title, question: subtitle, ask: ask ?? .home, isWide: true) {
             part(lead, gap: Metrics.Spacing.xl)
-            part(picture, gap: Metrics.Spacing.l)
-            choices
+            settingsColumns(firstGap: Metrics.Spacing.l) {
+                picture
+            } second: {
+                choices
+            }
         }
     }
 
