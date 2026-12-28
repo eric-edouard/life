@@ -13,6 +13,7 @@ struct RowMenu<Choice: Hashable>: View {
             Picker(title, selection: Binding(get: { selection }, set: { set($0) })) {
                 ForEach(choices, id: \.choice) { Text($0.name).tag($0.choice) }
             }
+            .pickerStyle(.inline)
         } label: {
             RowValue(text: choices.first { $0.choice == selection }?.name)
         }
