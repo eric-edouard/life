@@ -36,6 +36,7 @@ export const SatelliteHeartbeat = z.object({
       screenWords: z.boolean(),
     })
     .strict(),
+  files: z.boolean().optional(),
   hostComputer: HostComputer.optional(),
   missingPermissions: z
     .array(z.enum(["screen_recording", "full_disk_access"]))

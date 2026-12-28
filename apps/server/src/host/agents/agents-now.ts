@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 
+import { agentLabelOf } from "../../agent-service-reads/agent-label";
 import {
   agentRowsOnMatter,
   agentsEndedSince,
@@ -22,6 +23,7 @@ import {
   currentAssignmentOf,
   filtersOf,
   MAX_ACTIVE,
+  openAssignmentsOf,
   runSelectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import {
@@ -32,7 +34,6 @@ import {
 } from "../../agent-service-reads/move-read";
 import { quietLineOf } from "../../agent-service-reads/thread-reads";
 import type { AgentRole } from "../../core/agent-role";
-import { agentDisplayTitleOf } from "../../core/agent-role";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { readBranch } from "../../core/git";
 import type { SelectionOption } from "../../core/model-selection";
@@ -41,6 +42,7 @@ import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
+import { titleOfMatter } from "../../records/matter-event";
 import type { WaitFilter } from "../../records/registered-agent";
 import type { ProjectedAgentStatus } from "../../wire/agent-status";
 import type { Health, HealthFacts } from "./agent-health";
@@ -141,7 +143,7 @@ export interface AgentNow {
   statusSince: string | null;
   /** Its latest runtime switch (`hand_over`), while under way or within an hour of settling. */
   switch?: AgentSwitch;
-  /** The first line of his brief. */
+  /** Its label (`agentLabelOf`): its name, else what it works on, and since when. */
   title: string;
   wait: { isDefault: boolean; reason: string; until: string } | null;
 }
@@ -249,6 +251,7 @@ function subjectPartOf(
       eta: null,
       filters: [],
       matterId: null,
+      matterTitle: undefined,
       notes: "",
       notStarted: null,
       wait: null,
@@ -277,6 +280,7 @@ function subjectPartOf(
     eta: line?.eta ?? null,
     filters,
     matterId: s.matter_id,
+    matterTitle: storedMatter ? titleOfMatter(storedMatter) : undefined,
     notes: storedMatter ? headOf(renderMatterDocument(storedMatter)) : "",
     notStarted: s.why_not_started,
     wait: waitOf(a, s),
@@ -350,12 +354,16 @@ function nowOf(
   const last = latestTurnOfAgent(db, a.id);
   const waiting = last && !last.ended_at ? "running" : "waiting";
   const status = a.status === "active" ? waiting : a.status;
-  const subject = subjectPartOf(
+  const { matterTitle, ...subject } = subjectPartOf(
     db,
     a,
     on ?? currentAssignmentOf(db, a.id) ?? undefined,
     { isForWakes, last, now, status }
   );
+  const otherMatters = new Set(
+    openAssignmentsOf(db, a.id).flatMap((s) => s.matter_id ?? [])
+  );
+  otherMatters.delete(subject.matterId ?? "");
   const runtimeSwitch = switchOf(db, a.id, now);
   const selection = runSelectionOf(a, undefined, { db, id: a.id });
   return {
@@ -384,7 +392,7 @@ function nowOf(
     status,
     statusSince: statusSinceOf(a, status, last),
     ...(runtimeSwitch ? { switch: runtimeSwitch } : {}),
-    title: agentDisplayTitleOf(a),
+    title: agentLabelOf(a, matterTitle, otherMatters.size),
   };
 }
 

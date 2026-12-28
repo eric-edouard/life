@@ -147,6 +147,8 @@ public struct SatelliteStatus: Decodable, Equatable, Sendable {
     }
 
     public let collectors: Collectors?
+    /// Whether the main Mac may read this Mac's files.
+    public let files: Bool?
     public let hostName: String?
     public let missingPermissions: [String]?
     public let name: String?

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { HOUR } from "@life/server/src/core/clock";
+import { clock, HOUR } from "@life/server/src/core/clock";
 import { sha256Hasher } from "@life/server/src/core/hash";
 import { exec, execOk } from "@life/server/src/core/proc";
 import { z } from "zod";
@@ -430,7 +430,7 @@ export function staleSimulatorUdidsOf(
   devices: Pick<SimulatorDevice, "name" | "udid">[],
   prefix: string,
   isAlive: (pid: number) => boolean,
-  nowMs: number = Date.now(),
+  nowMs: number = clock().getTime(),
   maxAgeMs: number = STALE_SIM_MAX_AGE_MS
 ): string[] {
   const escaped = prefix.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");

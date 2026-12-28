@@ -35,9 +35,10 @@ The incident's shape: the signature's result was posted two minutes ago, the yes
 | today's | first wording of what a silent replacement does, in `revises` | 12 of 16 |
 | with that fact | the same | 11 of 16 |
 | today's | the same squeezed into half a sentence | 2 of 16 |
-| today's | **landed: said plainly in `push`, where the choice is made** | **13 of 16** |
+| today's | said plainly in `push`, where the choice is made | 13 of 16 |
+| today's | **landed: that sentence, the help around it cut to main's new 300-character limit** | **12 of 16** |
 
-On the landed text: another job (a trip) is told 5 of 5; a small news item on a card he already has, and two unrelated drafts, stay silent 5 of 5 each. In a fresh session a card listed without its text was never noticed as out of date (0 of 3); listed with it, always (3 of 3).
+On the landed text (a last 15 characters around the sentence were cut after measuring): another job (a trip) is told 4 of 4; a small news item on a card he already has, and two unrelated drafts, stay silent 4 of 4 each. In a fresh session a card listed without its text was never noticed as out of date (0 of 3); listed with it, always (3 of 3).
 
 So the tool help is the lever. The brief sentence of the earlier plan changes nothing and is dropped: no new prompt version.
 

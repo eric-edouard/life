@@ -274,7 +274,7 @@ it("prompts moved out of code render byte for byte as the code said them", () =>
 
 const pageVersions = new Map([
   ["connector-instructions", "connector-instructions.v4"],
-  ["owner-request-rules", "owner-request-rules.v8"],
+  ["owner-request-rules", "owner-request-rules.v9"],
   ["owner-request-self-check", "owner-request-self-check.v2"],
   ["event-revision-asked", "event-revision-asked.v3"],
   ["ask-pages", "ask-pages.v12"],
@@ -289,7 +289,7 @@ const named = (text: string): string =>
 describe("owner request and matter instructions", () => {
   it("both prompts require explicit approval for sends and exclude silence", async () => {
     const [rules, connector] = await Promise.all(
-      ["owner-request-rules.v8.md", "connector-instructions.v4.md"].map(
+      ["owner-request-rules.v9.md", "connector-instructions.v4.md"].map(
         (file) => Bun.file(join(LIFE_CODE_DIR, "prompts", file)).text()
       )
     );
@@ -328,6 +328,28 @@ const beforeClarifications = (stage: string, text: string): string => {
           "send exactly as shown only after {{owner}} explicitly approves the draft. Silence never sends",
           "sent on {{owner}}'s yes"
         )
+        // v9, the owner's ask of 28 Dec 2026: only what could change the answer stands above a draft. The words cut to
+        // fit are said by `ask/options` (own words, several picks) or by the refusal (a link that opens nothing).
+        .replace(
+          "1,200 chars; without a `draft`: why, dates, what you tried, evidence; with one, only what could change {{owner}}'s answer (stranger, date, risk): a sentence or nothing;",
+          "1,200 chars: why, what you tried, evidence;"
+        )
+        .replace(
+          "`[words](life:<ref>)`;",
+          "`[words](life:<ref>)`, each must open;"
+        )
+        .replace(
+          "since an earlier card)",
+          "since an earlier card on this subject)"
+        )
+        .replace(
+          "for several picks",
+          'when {{owner}} may pick several (`fetch("ask/options")`)'
+        )
+        .replace(
+          "a need's kind).",
+          "a need's kind). {{owner}} can always answer in {{owner}}'s own words (`note`)."
+        )
         // v3, the owner's yes of 19 Dec 2026: `changed` states what changed, no re-ask rule.
         .replace(
           "what changed since an earlier card on this subject",
@@ -346,11 +368,6 @@ const beforeClarifications = (stage: string, text: string): string => {
         )
         // v7, the owner's decision of 19 Dec 2026 after the limits inventory: a deadline only in the future.
         .replace("`deadline` (in the future)", "`deadline` (1h–14d ahead)")
-        // v8, the owner's ask of 28 Dec 2026: the words above a draft are straight to the point.
-        .replace(
-          "1,200 chars; without a `draft`: why, what you tried, evidence; with one, {{owner}} already sees the message and its chat: only what could change {{owner}}'s answer (who a stranger is, a date, a risk), usually in a sentence, or empty;",
-          "1,200 chars: why, what you tried, evidence;"
-        )
     );
   }
   if (stage === "owner-request-self-check") {

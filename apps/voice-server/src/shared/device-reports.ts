@@ -97,6 +97,7 @@ export const HeartbeatUpload = z
       batteryPercent: z.int().optional(),
       charging: z.enum(["charging", "unverified"]).optional(),
       freePages: Count.optional(),
+      isLinked: z.boolean().optional(),
       totalPages: Count.optional(),
     }),
     phone: z.object({

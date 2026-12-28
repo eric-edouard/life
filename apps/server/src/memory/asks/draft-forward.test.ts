@@ -293,11 +293,11 @@ test("only an agent proposal needs to quote the full original for approval", asy
 
 test("forwards stay phone-only and edits reach target validation", async () => {
   rmSync(OWNER_REQUESTS, { force: true });
-  const ask = (draft: object) =>
+  const ask = (draft: object, context = "Mai asked when the boat leaves.") =>
     submitOwnerRequest(
       "planner",
       {
-        context: "Mai asked when the boat leaves.",
+        context,
         deadline: new Date(NOW.getTime() + 2 * 3_600_000).toISOString(),
         draft: { channel: "line", to: "!kit:life.local", ...draft },
         links: [],
@@ -312,6 +312,9 @@ test("forwards stay phone-only and edits reach target validation", async () => {
       NOW,
       (d, now) => resolveDraft(d, now, [chatSource("line", () => [room])])
     );
+  // A draft and its chat can say it all: nothing above it.
+  expect((await ask({ text: "Boat at 7" }, "")).id).toStartWith("dec_");
+  rmSync(OWNER_REQUESTS, { force: true });
   await expect(ask({ forwards: forward(shown).forwards })).rejects.toThrow(
     "Not asked: a typed card is asked only from his phone or Mac app"
   );

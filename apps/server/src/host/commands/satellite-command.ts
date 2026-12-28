@@ -14,6 +14,7 @@ import {
   parseSatellitePairKey,
 } from "../connector/satellite-pair-key";
 import { hostPlatform } from "../platform/host-platform";
+import { runSatelliteFiles } from "../watcher/satellite-files";
 import {
   countAcknowledgedPhotos,
   detectSatelliteMissingPermissions,
@@ -25,7 +26,9 @@ import {
 } from "../watcher/satellite-runner";
 import type { PendingCollect } from "../watcher/satellite-store";
 import {
+  changeFilesSwitch,
   purgeScreenSpool,
+  readFilesAccess,
   readSatelliteConfig,
   readSatelliteToken,
   readScreenSpool,
@@ -91,6 +94,7 @@ async function pairSatellite(
   satelliteProof: string,
   root = SATELLITE_ROOT,
   opts: {
+    files?: boolean;
     hostName?: string;
     photos?: boolean;
     screenWords?: boolean;
@@ -217,6 +221,7 @@ async function pairSatellite(
     },
     root
   );
+  changeFilesSwitch({ on: opts.files === true, paused: false }, root);
   const pushed = await pushSatelliteCollect(
     {
       paused: false,
@@ -368,10 +373,10 @@ export async function runSatelliteCli(
       return 2;
     }
     case "pair-url": {
-      const allowedFlags = new Set(["--no-photos", "--no-screen"]);
+      const allowedFlags = new Set(["--files", "--no-photos", "--no-screen"]);
       if (rest.some((arg) => !allowedFlags.has(arg))) {
         err(
-          "Usage: pipe pairing key via stdin to `bun life satellite pair-url [--no-photos] [--no-screen]` (never pass secrets as arguments)"
+          "Usage: pipe pairing key via stdin to `bun life satellite pair-url [--files] [--no-photos] [--no-screen]` (never pass secrets as arguments)"
         );
         return 2;
       }
@@ -388,6 +393,7 @@ export async function runSatelliteCli(
         root,
         {
           ...(parsed.name !== undefined && { hostName: parsed.name }),
+          files: rest.includes("--files"),
           photos: !rest.includes("--no-photos"),
           screenWords: !rest.includes("--no-screen"),
         }
@@ -410,7 +416,10 @@ export async function runSatelliteCli(
       const ac = new AbortController();
       process.on("SIGINT", () => ac.abort());
       process.on("SIGTERM", () => ac.abort());
-      await runSatelliteLoop(ac.signal, { root });
+      const files = runSatelliteFiles(ac.signal, { root });
+      // It ends by itself when the pairing is over; the files loop ends with it.
+      await runSatelliteLoop(ac.signal, { root }).finally(() => ac.abort());
+      await files;
       return 0;
     }
     case "status": {
@@ -418,13 +427,15 @@ export async function runSatelliteCli(
       const tok = readSatelliteToken(root);
       const hasConfig = existsSync(satellitePaths(root).config);
       const name = await detectFriendlyComputerName();
+      const files = readFilesAccess(root).on;
       const missingPermissions = cfg
-        ? await detectSatelliteMissingPermissions(cfg.collectors)
+        ? await detectSatelliteMissingPermissions({ ...cfg.collectors, files })
         : [];
       out(
         JSON.stringify(
           {
             collectors: cfg?.collectors ?? null,
+            files,
             hostName: cfg?.hostName ?? null,
             missingPermissions,
             name,
@@ -474,6 +485,7 @@ export async function runSatelliteCli(
         return 1;
       }
       const paused = sub === "pause";
+      changeFilesSwitch({ paused }, root);
       const nextPending = { ...cfg.pendingCollect, paused };
       writeSatelliteConfig(
         { ...cfg, paused, pendingCollect: nextPending },
@@ -505,6 +517,11 @@ export async function runSatelliteCli(
         return 1;
       }
       const on = sub === "enable";
+      if (target === "files") {
+        changeFilesSwitch({ on, paused: cfg.paused === true }, root);
+        await sendSatelliteHeartbeat("awake", { root });
+        return 0;
+      }
       if (target === "screen-words") {
         const nextPending = { ...cfg.pendingCollect, screenWords: on };
         writeSatelliteConfig(
@@ -563,7 +580,7 @@ export async function runSatelliteCli(
         );
         return 0;
       }
-      err(`Usage: bun life satellite ${sub} <screen-words|photos>`);
+      err(`Usage: bun life satellite ${sub} <screen-words|photos|files>`);
       return 2;
     }
     case "unpair": {

@@ -16,6 +16,7 @@
     "connector/peer-client.ts",
     "connector/peer-store.ts",
     "connector/provider-setup-call.ts",
+    "connector/second-mac.ts",
     "connector/tool-call.ts",
     "health/crash-card.ts",
     "health/spending.ts",

@@ -81,7 +81,6 @@ import { recordRedCards } from "../health/broken-setup";
 import { supervisedJob } from "../health/job-status";
 import { writeSpendingDays } from "../health/spending";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
-import { nonHostRole } from "../host-role";
 import { syncPast } from "../outputs/past-calendar";
 import type { Mail } from "../outputs/report";
 import {
@@ -97,6 +96,7 @@ import {
   successReport,
   untoldCards,
 } from "../outputs/report";
+import { nonHostRole } from "../platform/host-role";
 import { ARCHIVE_LOOKBACK, openIncidents } from "../processes/archive";
 import { snapshot } from "../status/snapshot";
 import { backfill } from "./backfill";
