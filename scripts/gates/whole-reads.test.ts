@@ -207,6 +207,7 @@ const BASELINE: Record<string, Record<string, number>> = {
     "apps/voice-server/src/store/people.ts": 2,
     "apps/voice-server/src/store/profiles.ts": 2,
     "apps/voice-server/src/store/push-tokens.ts": 1,
+    "apps/voice-server/src/store/recording-choices.ts": 1,
     "apps/voice-server/src/store/vocabulary.ts": 2,
   },
 };
