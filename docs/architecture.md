@@ -61,7 +61,7 @@ The stages below describe how the host builds memory over time.
   that retires an observation, besides the owner's word that one is outdated (a fact-check answer or an `outdated`
   correction).
 - **Pages** (`page-format.ts` pure, `pages.ts` orchestration): the people and area pages, every line cited, no churn, 800
-  words at most (the owner's own page 2,000).
+  words at most (1,100 for someone close personally with `relationships` on; the owner's own page 2,000).
 - **Situations** (`situation-parts.ts`, the one place for their rules): the page he sees when opening someone, a project
   or a matter, written by day and at night as Markdown parts to him ("you"), the shape its own (a sentence, a list, a
   dated list), each part citing what it rests on; asks, the next step, a status, reach and details are code's, drawn live

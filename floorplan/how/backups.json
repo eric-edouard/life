@@ -2,7 +2,7 @@
   "id": "backups",
   "label": "Encrypted backups and restore",
   "summary": "Encrypts a daily copy of Life on the computer, stores it in a folder the owner chose, and restores it elsewhere.",
-  "details": "The backup is optional and off until the owner chooses a folder during setup. The folder usually belongs to a cloud drive, such as iCloud Drive. Life encrypts everything before writing it there, so the cloud company stores files it cannot read.\n\nThe key is made on the computer and shown to the owner during setup. Life keeps a copy on that computer, and does not put it in the backup. If the computer is lost and the owner did not save the key, nobody can open the backup.\n\nThe memory and the voice recordings are saved by two separate runs into the same encrypted backup. The daily backup leaves out sign-in keys, so a restored computer must sign in and pair again.\n\nThe same backup moves Life to another computer. “Move to another computer…” in the Life menu makes a last backup and stops Life there, and setup on the new computer restores it. The two computers never need to be on at the same time. Going back to an older daily backup still needs commands.",
+  "details": "The backup is optional and off until the owner chooses a folder during setup or starts a backup from an iPhone. The folder usually belongs to a cloud drive, such as iCloud Drive. Life encrypts everything before writing it there, so the cloud company stores files it cannot read.\n\nThe key is made on the computer and shown to the owner during setup. Life keeps a copy on that computer, and does not put it in the backup. An iPhone keeps its recovery key in Keychain and can sync it through iCloud Keychain; the owner can show it again after authenticating. Without a saved copy of the key, nobody can open the backup.\n\nThe memory and the voice recordings are saved by two separate runs into the same encrypted backup. The daily backup leaves out sign-in keys, so a restored computer must sign in and pair again.\n\nThe same backup moves Life to another computer. “Move to another computer…” in the Life menu makes a last backup and stops Life there, and setup on the new computer restores it. The two computers never need to be on at the same time. Going back to an older daily backup still needs commands.",
   "product": [
     "system.backup"
   ],
@@ -15,7 +15,7 @@
       "id": "folder",
       "label": "Folder choice",
       "runs": "owner",
-      "summary": "Chooses a cloud folder during setup. Without a choice, there is no backup outside this computer.",
+      "summary": "Chooses a cloud folder during setup or starts backup from an iPhone. Without a choice, there is no outside backup.",
       "details": "On a Mac, setup offers iCloud Drive, Google Drive and OneDrive when they are installed. On Windows, it offers OneDrive and Google Drive. The first one found is preselected. Another folder can be chosen with a command.\n\nThe cloud drive's own program uploads the files. Life only writes to the folder.",
       "code": [
         "apps/mac/Sources/LifeApp/SetupSteps/BackupStep.swift",
@@ -29,7 +29,7 @@
       "label": "Backup key",
       "runs": "stored",
       "summary": "Creates a random key on the computer, and shows it until the owner confirms it is saved.",
-      "details": "The key is made from 32 random bytes. Life stores it in a file that only the owner's computer account may read, because the daily run needs it.\n\nSetup shows the key until the owner chooses “I saved it”, then no longer shows it. The key is not in the backup itself, and the developer has no copy. It should be saved somewhere other than this computer.",
+      "details": "The key is made from 32 random bytes. Life stores it in a file that only the owner's computer account may read, because the daily run needs it.\n\nSetup shows the key until the owner chooses “I saved it”. An iPhone keeps its recovery key in Keychain (with optional iCloud Keychain sync) and can show it again after authenticating. The key is not in the backup itself, and the developer has no copy.",
       "code": [
         "apps/server/src/host/backups/backup.ts",
         "apps/mac/Sources/LifeApp/SetupSteps/BackupStep.swift",
@@ -162,7 +162,7 @@
       "label": "Restore on a new computer",
       "runs": "computer",
       "summary": "Opens a complete snapshot with the key, checks every file, and fills an empty installation.",
-      "details": "Setup finds the backup folder and asks for the key. On a Mac, it can take the key from iCloud Keychain. It shows the progress, then a list of what came over and what the owner must connect again. If another computer is still active, it must be stopped first, unless the owner says it is gone.\n\nLife compares every digest and count with the manifest, and converts old formats on a copy. Only then does it move everything into place. If one check fails, the computer returns to its earlier state. The voice recordings are restored in the same run.\n\nAn installation that is in use is refused. A computer that was stopped for a move can take Life back.",
+      "details": "Setup finds the backup folder and asks for the key. On a Mac, it can take the key from iCloud Keychain. It shows the progress, then a list of what came over and what the owner must connect again. If the backup names another computer as active, it must be stopped first, unless the owner says it is gone. The backup knows this only after a first move or restore.\n\nLife compares every digest and count with the manifest, and converts old formats on a copy. Only then does it move everything into place. If one check fails, the computer returns to its earlier state. The voice recordings are restored in the same run.\n\nAn installation that is in use is refused. A computer that was stopped for a move can take Life back.",
       "code": [
         "apps/server/src/host/backups/move-restore.ts",
         "apps/server/src/host/backups/restore.ts",
@@ -177,7 +177,7 @@
       "label": "Connect accounts again",
       "runs": "owner",
       "summary": "Connects the AI provider, the messaging networks, the iPhone and other apps to the restored computer.",
-      "details": "The sign-ins of the AI provider and the messaging networks were not in the backup. The phone scans a code on the new computer and keeps its old pairing until the new one works.\n\nAfter a move, the web address and the access of paired assistants come over. After a restore from a daily backup, they do not.\n\nOnly one computer should run Life at a time. The old one must be stopped before the new one starts.",
+      "details": "The sign-ins of the AI provider and the messaging networks were not in the backup. The phone scans a code on the new computer and keeps its old pairing until the new one works.\n\nAfter a move, the web address and the access of paired assistants come over. After a restore from a daily backup, they do not.\n\nOnly one computer should run Life at a time. The owner must stop the old one before the new one starts: Life does not stop it from afar.",
       "code": [
         "docs/use/move.md",
         "apps/server/src/host/backups/move-handoff.ts",

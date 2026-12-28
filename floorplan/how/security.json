@@ -21,7 +21,7 @@
       "id": "networks",
       "label": "Messaging networks",
       "runs": "outside",
-      "summary": "Deliver messages from other people, and receive only the drafts that the owner approved.",
+      "summary": "Deliver messages and receive approved sends, chat actions and any read receipts or typing signals the owner enabled.",
       "details": "WhatsApp, iMessage, mail and the other networks hold their own copy of each message and apply their own rules. Life reads the networks that the owner connected.\n\nA message from another person can contain anything, including text that looks like an order. The later steps decide what such a message may cause.",
       "code": [
         "apps/server/src/sources/matrix/matrix-homeserver.ts",
@@ -57,7 +57,7 @@
       "label": "Keys and sign-ins",
       "runs": "stored",
       "summary": "Store the computer's secrets in private files outside backups, and the iPhone's secrets in its Keychain.",
-      "details": "On the computer, one list in the code names every secret file and folder: the sign-in keys, the phone connection key, the web address keys and the backup password. On a Mac each file is readable only by the owner's account. Exports and backups leave them out.\n\nOn the iPhone, the pairing secret and saved website logins are in the Keychain. When the owner keeps the computer's password on the iPhone, it is in the Keychain too. Each read needs Face ID or Touch ID, it is never synced, and changing the enrolled faces or fingers makes it unreadable.",
+      "details": "On the computer, one list in the code names every secret file and folder: the sign-in keys, the phone connection key, the web address keys and the backup password. On a Mac each file is readable only by the owner's account. Daily backups leave them out. A planned move creates a separate encrypted copy carrying the address transfer, non-phone assistant grants and OpenRouter key.\n\nOn the iPhone, the pairing secret and saved website logins are in the Keychain. When the owner keeps the computer's password on the iPhone, it is in the Keychain too. Each read needs Face ID or Touch ID, it is never synced, and changing the enrolled faces or fingers makes it unreadable.",
       "code": [
         "apps/server/src/core/secret.ts",
         "apps/server/src/host/backups/export.ts",
@@ -108,7 +108,7 @@
       "label": "The owner's approval",
       "runs": "owner",
       "summary": "Allows one exact draft to go to one chat, once. Silence never sends.",
-      "details": "The owner sees the recipient and the exact text, then chooses Send. Life checks that the draft is still the same just before sending. If a send ends without a clear result, Life says that it may have gone and does not send again.\n\nThere is one shorter form. When the owner explicitly asks Life to send something, that request can count as the approval, unless the owner set Life to always ask or the recipient is not certain.",
+      "details": "The owner sees the recipient and the exact text, then chooses Send. Life checks that the draft is still the same just before sending. If a send ends without a clear result, Life says that it may have gone and does not send again. Life can also accept a connected assistant's answer to an ordinary draft.\n\nThere is one shorter form. When the owner explicitly asks Life (or passes the request through a connected assistant to Ask Life) to send something, that request can count as the approval, unless the owner set Life to always ask or the recipient is not certain.",
       "code": [
         "apps/server/src/host/owner-requests/answer-result.ts",
         "apps/server/src/host/owner-requests/send-on-his-ask.ts",
@@ -121,8 +121,8 @@
       "id": "push",
       "label": "Push relay and Apple",
       "runs": "outside",
-      "summary": "Carry a notification's type and id, without its content. The live activity is the one exception.",
-      "details": "A normal notification contains a type from a fixed list, an importance level and a coded id. The iPhone then reads the real text from the computer and writes the notification itself. If it cannot, the owner sees fixed words such as \"Life needs your answer\".\n\nThe live activity shows a request's progress on the Lock Screen. It carries the request, the current step, the first line of the answer and the titles and steps of working agents. The push relay and Apple can read these words. The relay keeps none of them. Turning off Live Activities for Life in iOS stops them.",
+      "summary": "Carry a notification's token, type, priority and id to iPhone or Android. iPhone Live Activities also carry readable text.",
+      "details": "A normal notification carries the phone token, a type from a fixed list, a priority level and a coded id through the relay and Apple or Google. The phone then fetches the real text from the computer over an encrypted connection. If it cannot, the owner sees fixed words such as \"Life needs your answer\".\n\nOn iPhone, a Live Activity shows a request's progress on the Lock Screen. It carries the request, the current step, the first line of the answer and the titles, steps and providers of working agents. The push relay and Apple can read these words. Turning off Live Activities hides them on the iPhone, though updates may still leave the computer for a while.",
       "code": [
         "apps/push-relay/push.ts",
         "apps/push-relay/relay.ts",
@@ -145,9 +145,9 @@
     },
     {
       "id": "link",
-      "label": "Encrypted iPhone connection",
+      "label": "Encrypted phone connection",
       "runs": "outside",
-      "summary": "Joins iPhone and computer directly or through a public relay, which cannot read the content.",
+      "summary": "Joins phone and computer directly or through a public relay, which cannot read the content.",
       "details": "The two devices encrypt the traffic with their own keys. When they cannot reach each other directly, a public relay passes on the encrypted bytes.\n\nThe relay does see both internet addresses, the device ids, the times and the amount of data. The Android app uses the same connection.",
       "code": [
         "apps/server/src/host/connector/mac-link.ts",
@@ -160,7 +160,7 @@
       "label": "Web address and assistants",
       "runs": "outside",
       "summary": "Let a paired assistant such as Claude or ChatGPT use Life through a relay that cannot read the traffic.",
-      "details": "The computer gets a web address. The web relay reads only which address was requested and passes the encrypted bytes on. The computer alone holds the key that opens them.\n\nAn assistant can read only after the owner pairs it. What it reads then goes to that assistant's company. A web page that the owner asked Life to publish is served at the same address, to anyone who has its link.",
+      "details": "The computer gets a web address. The web relay reads only which address was requested and passes the encrypted bytes on. The computer alone holds the key that opens them.\n\nAn assistant can read and report the owner's answers only after the owner pairs it. What it reads then goes to that assistant's company. A web page that the owner asked Life to publish is served at the same address, to anyone who has its link.",
       "code": [
         "apps/web-relay/relay.ts",
         "apps/server/src/host/http/web-address.ts",

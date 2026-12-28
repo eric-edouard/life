@@ -1,0 +1,40 @@
+---
+title: Automation level
+description: What does Life start by itself, and how do I make it wait until I ask?
+---
+
+Life defaults to **Asks first**: it watches incoming messages, drafts replies and suggests to-dos, waiting for your approval before sending or adding them. It can send at once when you ask it to. To make Life wait until you ask, choose **Only when asked** in **Settings**, **Automation**.
+
+## Choose a level
+
+Open **Settings**, **Automation** and pick a preset:
+
+| Level | Starts work alone | Drafts replies | Adds to-dos alone |
+| --- | --- | --- | --- |
+| **Only when asked** | No | No | No |
+| **Asks first** (default) | Yes | Yes | No, suggests them |
+| **Does small tasks** | Yes | Yes | Yes, up to 20 a day, from recordings of your voice |
+
+After changing the level, you can undo it to restore the previous switches unless you already changed one manually.
+
+## Fine-tune individual switches
+
+Customize each switch in **Settings**, **Automation**, **Agents and apps**:
+
+- **Automatic work**: turns background agent work on or off. When off, Life does not draft replies on its own. Turn off **New to-dos** separately.
+- **Start only when I ask** (on Android it is also called **Only when asked**, like the level above): stops Life from starting background work on its own while keeping agents available when you ask.
+- **Draft replies**: lets Life prepare reply drafts for incoming chats.
+- **New to-dos**: lets Life add important to-dos it hears you say, without asking. It skips shared lists. If you remove one, Life stops adding them until you turn this on again.
+
+Standing instructions can override these defaults for a specific person, project or chat.
+
+## Privacy and security
+
+- Reads: Incoming messages, emails, voice transcripts and matters while automatic work is on.
+- Stored: Your automation settings stay on your computer.
+- Leaves your computer: Background wakes send redacted source text to your AI provider. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+- Who approves: You choose the automation level in the Life app.
+- Turn it off: Pick **Only when asked** in **Settings**, **Automation**, or switch off **Automatic work** in **Settings**, **Automation**, **Agents and apps**.
+- Limits: **Does small tasks** writes to your to-do app without asking. **Only when asked** does not stop Life from building your memory or opening matters.
+
+Next: [Standing instructions](standing-instructions.md).

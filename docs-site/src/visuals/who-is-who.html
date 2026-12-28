@@ -1,0 +1,88 @@
+<figure class="scene" id="who-is-who" aria-label="A chat name, a voice, a phone number and an email address each go down the same four sources until one knows them: the owner’s word, the directory, contact cards, a model’s guess. All four read as Mia Moreau. A second account with the same name stays apart until the owner answers.">
+<style>
+#who-is-who .names, #who-is-who .band { display: grid; grid-template-columns: 13rem repeat(4, minmax(0, 1fr)); }
+#who-is-who .names { padding-bottom: 0.875rem; }
+#who-is-who .names p { padding-left: 0.875rem; font-size: 0.8125rem; }
+#who-is-who .names p:first-child { grid-column: 2; }
+#who-is-who .names b { display: block; font-size: 0.9375rem; }
+#who-is-who .band { height: 4.75rem; margin-bottom: 0.375rem; align-items: center; }
+#who-is-who .band.node { padding: 0; }
+#who-is-who .band > p { padding-left: 0.875rem; font-size: 0.8125rem; line-height: 1.35; }
+#who-is-who .band > p b { display: block; font-size: 0.9375rem; }
+#who-is-who.plays .band > p:not(.on) { opacity: 0.35; transform: none; }
+/* A name nobody knows here goes on to the next source. */
+#who-is-who .band > i { align-self: stretch; width: 2.5px; margin: -0.375rem 0 0 1.5rem; border-radius: 2px; background: var(--wire); transform-origin: top; }
+#who-is-who.plays .band > i:not(.on) { transform: scaleY(0); }
+#who-is-who .known { justify-self: start; padding: 0.25rem 0.75rem; margin-left: 0.25rem; border-radius: var(--control); background: color-mix(in srgb, var(--blume-accent) 22%, transparent); color: var(--blume-accent); font-weight: 600; }
+#who-is-who.plays .known:not(.on) { transform: translateY(-3.5rem); }
+#who-is-who .band u { display: none; text-decoration: none; }
+#who-is-who mark { border-radius: 4px; background: none; color: inherit; transition: background-color var(--move), box-shadow var(--move); }
+#who-is-who[data-beat="6"] mark, #who-is-who:not(.plays) mark { background: color-mix(in srgb, var(--ok) 30%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 30%, transparent); }
+#who-is-who .people { display: grid; grid-template-columns: 1.4fr 1fr; gap: 1.25rem; margin-top: 1.25rem; }
+#who-is-who .people b { display: block; font-size: 1.0625rem; }
+#who-is-who .people > div, #who-is-who .other::before { background: color-mix(in srgb, var(--blume-accent) 16%, var(--blume-background)); }
+#who-is-who .people > div { padding: 0.75rem 0.875rem; }
+#who-is-who .other { position: relative; isolation: isolate; border-radius: var(--control); color: var(--blume-accent); }
+/* The join: it covers the space and both inner corners. */
+#who-is-who .other::before { content: ""; position: absolute; z-index: -1; inset: 0 auto 0 -2rem; width: 2.75rem; transition: transform var(--move); }
+#who-is-who .asks > span { grid-area: 1 / 1; transition: opacity var(--move); }
+#who-is-who .asks { display: grid; }
+#who-is-who .asks .open { opacity: 0; color: var(--flag); }
+#who-is-who .asks .said { color: var(--ok); }
+/* Apart until the owner answers. */
+#who-is-who.plays[data-beat="7"] .other { background: var(--tile); color: inherit; }
+#who-is-who.plays[data-beat="7"] .other::before { transform: scaleX(0); }
+#who-is-who.plays[data-beat="7"] .asks .open { opacity: 1; }
+#who-is-who.plays[data-beat="7"] .asks .said { opacity: 0; }
+#who-is-who .fact { display: grid; grid-template-columns: 1.4fr 1fr; gap: 1.25rem; margin-top: 1rem; }
+#who-is-who .fact p { padding-inline: 0.875rem; }
+#who-is-who .fact p b { display: block; }
+#who-is-who .fact .trace { font-weight: 600; }
+@media (max-width: 640px) {
+  #who-is-who .names, #who-is-who .band { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #who-is-who .names { padding-bottom: 0.5rem; }
+  #who-is-who .names p { padding: 0 0.25rem 0 0.5rem; font-size: 0.75rem; }
+  #who-is-who .names b { font-size: 0.8125rem; }
+  #who-is-who .names p:first-child { grid-column: auto; }
+  #who-is-who .band { height: auto; grid-template-rows: auto 2.125rem; padding-block: 0.375rem; }
+  #who-is-who .band.node { padding-block: 0.5rem 0.25rem; }
+  #who-is-who .band > p { grid-column: 1 / -1; padding-inline: 0.625rem; }
+  #who-is-who .band > i { margin: 0.25rem 0 0 1.125rem; }
+  #who-is-who .band br { display: none; }
+  #who-is-who .band u { display: inline; }
+  #who-is-who .people { grid-template-columns: 1fr 1.15fr; gap: 0.75rem; margin-top: 0.75rem; }
+  #who-is-who .people > div { padding: 0.625rem; }
+  #who-is-who .fact { grid-template-columns: 1fr 1.15fr; gap: 0.75rem; margin-top: 0.625rem; font-size: 0.8125rem; }
+  #who-is-who .fact p { padding-inline: 0.625rem; }
+}
+</style>
+<div class="names">
+  <p data-at="1"><b>Chat</b>Mimi</p>
+  <p data-at="1"><b>Voice</b>Mia Moreau</p>
+  <p data-at="1"><b>Phone</b>06&nbsp;39&nbsp;98 01&nbsp;02</p>
+  <p data-at="1"><b>Email</b>mm@<wbr>example.net</p>
+</div>
+<div class="band node"><p data-at="2"><b>Owner’s word</b>“Mimi is Mia”</p><span class="known" data-at="2">Mia</span><i data-at="2"></i><i data-at="2"></i><i data-at="2"></i></div>
+<div class="band node"><p data-at="3"><b>Directory</b>Mia Moreau<u>,</u><br> <mark>mia@example.org</mark></p><span></span><span class="known" data-at="3">Mia</span><i data-at="3"></i><i data-at="3"></i></div>
+<div class="band node"><p data-at="4"><b>Contact card</b>+33 6 39 98 01 02<u>,</u><br> <mark>mia@example.org</mark></p><span></span><span></span><span class="known" data-at="4">Mia</span><i data-at="4"></i></div>
+<div class="band node"><p data-at="5"><b>Model’s guess</b>“Mia here, new address”<u>,</u><br> 0.9 confidence</p><span></span><span></span><span></span><span class="known" data-at="5">Mia</span></div>
+<div class="people">
+  <div class="node trace one" data-at="6"><b>Mia Moreau</b>Four names, one person</div>
+  <div class="other" data-at="7"><b>Mia Moreau</b>Telegram 77120455<div class="asks"><span class="open">Same person?</span><span class="said">Owner: same person</span></div></div>
+</div>
+<div class="fact" data-at="9">
+  <p><b>Fact from March</b>“I land at 6 on Friday”</p>
+  <p>Stored: 77120455<br>Read now: <span class="trace">Mia Moreau</span></p>
+</div>
+<ol class="beats">
+<li>One person reaches Life under four different names.</li>
+<li>The owner’s word is checked first. It already says who Mimi is.</li>
+<li>Next, the directory, the owner’s list of people. It knows the voice.</li>
+<li>Next, contact cards. One holds this number, written another way.</li>
+<li>Last, a model’s guess. It counts only with a quote found in the messages.</li>
+<li>The card and the directory share an address, so all four are one Mia.</li>
+<li>Another account shares only the name. Life keeps it apart and asks.</li>
+<li>The owner answers. One added line joins the two.</li>
+<li>No old fact is rewritten. Each is matched to its person when it is read.</li>
+</ol>
+</figure>

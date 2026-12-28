@@ -34,7 +34,7 @@
     {
       "id": "typed", "label": "Typed login", "runs": "phone",
       "summary": "The owner types or autofills the login. The phone sends it over its paired connection to the computer.",
-      "details": "Only the owner's phone app may use this route. The computer does not store the password, write it to a log or return it in an error.\n\nAfter a successful sign-in the phone offers for 8 seconds to save the login. Until then the password is only in the phone's memory, for 10 minutes at most, and it is dropped after a failure.",
+      "details": "Only the owner's phone or Mac app may use this route. The computer does not store the password, write it to a log or return it in an error.\n\nAfter a successful sign-in the phone offers for 8 seconds to save the login. Until then the password is only in the phone's memory, for 10 minutes at most, and it is dropped after a failure.",
       "code": ["apps/ios/Life/Items/SignInForm.swift", "apps/server/src/host/http/sign-in-routes.ts", "apps/ios/Life/Connector/LifeStore+SignIn.swift", "apps/ios/Kit/Sources/MacLink/SavedLogins.swift"],
       "see": "private-connection"
     },
@@ -59,7 +59,7 @@
     {
       "id": "fill", "label": "Exact address check", "runs": "computer",
       "summary": "Just before typing, code checks that the page is on the card's exact address and the right field is selected.",
-      "details": "Scheme, host and port must all match. A similar name or another subdomain is not enough. For the whole life of the browser, Life also stops every page of another address and every HTTP request that would send data there. Pictures and scripts from other secure sites may still load.\n\nThis has a cost: a site that signs in through a second address, such as a separate login service, does not work. WebSocket connections are outside this guard, as SECURITY.md states: only the site's own scripts can open one.",
+      "details": "Scheme, host and port must all match. A similar name or another subdomain is not enough. For the whole life of the browser, Life blocks pages and form submissions to other sites. Scripts on the signed-in site can still send information through some HTTPS GET or HEAD background requests, and pictures and scripts from other secure sites may still load.\n\nThis has a cost: a site that signs in through a second address, such as a separate login service, does not work. WebSocket connections are outside this guard, as SECURITY.md states: only the site's own scripts can open one.",
       "code": ["apps/server/src/host/site-sign-in/site-sign-in.ts"]
     },
     {

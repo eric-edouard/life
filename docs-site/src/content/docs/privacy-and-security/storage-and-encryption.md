@@ -1,0 +1,44 @@
+---
+title: Storage and encryption
+description: Where is each kind of data stored, and is it encrypted?
+---
+
+Life stores your memory, recordings and keys as ordinary files on your computer. It does not encrypt them. Backups are encrypted, and phones encrypt keys and passwords.
+
+Turn on FileVault on a Mac, or BitLocker on Windows. They protect the disk when the computer is off.
+
+## On your computer
+
+The files are in `~/Library/Application Support/Life` on a Mac, and `%LOCALAPPDATA%\Life` on Windows.
+
+| Data | Encrypted by Life |
+| --- | --- |
+| Memory, people and matters | No |
+| Copies of messages, voice recordings, transcripts and voiceprints | No |
+| Words on screen, if you turn that on | No |
+| Imported ChatGPT and Claude conversations | No |
+| Keys, sign-ins and passwords for services | No. On a Mac, only your user can open the files |
+| Backups | Yes |
+
+The memory's version history is a local Git repository. Life refuses to save new versions if someone adds a remote.
+
+## Backups
+
+If you turn on backup, Life encrypts a copy every night, then puts it in the cloud folder you chose. Only your recovery key opens it. Life keeps the key on your computer to make the backups. Keep another copy somewhere else. On iPhone, it can also sync through iCloud Keychain.
+
+Regular backups leave out keys and sign-ins. Moving to a new computer is different: that backup includes connection keys and your OpenRouter key, encrypted. It can stay in your backup folder after the move.
+
+## On your phone
+
+| Data | iPhone | Android |
+| --- | --- | --- |
+| Connection keys | Keychain, this device only | Encrypted with Android Keystore |
+| Saved website passwords | Keychain. Opens with Face ID, Touch ID or your passcode | Encrypted. Opens with biometrics or your screen lock |
+| Mac password, if you save it | Keychain. Opens with Face ID or Touch ID only | Encrypted. Opens with strong biometrics only |
+| Site and account names of saved logins | Keychain | Readable in the app's storage |
+| Chat list | Encrypted | Readable in the app's storage, without message previews |
+| Recordings, places and health data waiting to upload | Encrypted until you first unlock after a restart | Readable in the app's storage |
+
+Android's cloud backup does not include Life's data. An unfinished dictation on iPhone is removed after 7 days, the next time Life checks. It is not in iCloud backups.
+
+Next: [Agent limits and approvals](agent-limits-and-approvals.md).

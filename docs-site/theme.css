@@ -1,0 +1,619 @@
+/* Life's look (docs/brand.md, assets/brand/tokens.css): fills and space, never a border or a hairline.
+   The page frame is adapted from T3 Tools Inc. See public/T3-LICENSE.txt. */
+@font-face {
+  font-family: "DM Sans";
+  src: url("/DMSans-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root:not([data-theme]) {
+  color-scheme: light dark;
+}
+:root,
+:root[data-theme] {
+  --blume-background: light-dark(#f3f4f5, #000);
+  --blume-foreground: light-dark(#0d0e11, #fff8ea);
+  --blume-muted: light-dark(#e8e9eb, #111214);
+  --blume-muted-foreground: light-dark(#57544f, #8a867e);
+  /* Every line Blume draws takes this colour, so none shows. */
+  --blume-border: transparent;
+  --blume-accent: light-dark(#33468f, #9aa8ec);
+  --blume-code-background: light-dark(#e8e9eb, #111214);
+  --blume-font-display: "DM Sans", system-ui, sans-serif;
+  --blume-font-body: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --blume-font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --tile: var(--blume-muted);
+  --raised: light-dark(#fbfbfa, #111214);
+  --wire: light-dark(#cfd1d6, #2c2e34);
+  --tint: color-mix(in srgb, var(--blume-foreground) 10%, transparent);
+  --ok: light-dark(#2c7a4b, #78b88a);
+  --flag: light-dark(#b3412b, #f0896f);
+  --control: 12px;
+  --block: 18px;
+  --panel: 22px;
+  --frame: 82rem;
+}
+body {
+  font-weight: 450;
+}
+
+/* Header: no bar. The page softens as it scrolls under. */
+[data-blume-header] {
+  background: none;
+  backdrop-filter: none;
+}
+[data-blume-header]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -1.25rem;
+  z-index: -1;
+  background: linear-gradient(var(--blume-background) 62%, transparent);
+  pointer-events: none;
+}
+[data-blume-nav-open] [data-blume-header]::before {
+  bottom: 0;
+  background: var(--blume-background);
+}
+[data-blume-header] a:has(svg title) {
+  gap: 6px;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+[data-blume-header] a:has(svg title) span:last-child {
+  color: var(--blume-muted-foreground);
+}
+[data-blume-header] button[class*="size-9"] {
+  width: 2.75rem;
+  height: 2.75rem;
+  background: none;
+  color: var(--blume-foreground);
+}
+
+[data-blume-doc-grid] {
+  max-width: var(--frame);
+}
+@media (min-width: 64rem) {
+  [data-blume-header] {
+    padding-inline: max(1.25rem, calc((100% - var(--frame)) / 2 + 1.25rem));
+  }
+  #blume-nav-drawer {
+    padding-inline: 0.5rem;
+  }
+}
+@media (min-width: 80rem) {
+  [data-blume-doc-grid]:has(> [data-blume-toc]) {
+    grid-template-columns: 18.5rem minmax(0, 1fr) 17.5rem;
+  }
+  [data-blume-doc-grid]:has(> [data-blume-toc]) > #blume-content {
+    padding-inline: 2.5rem;
+  }
+}
+/* A phone's menu is the page's own colour, edge to edge. */
+@media (max-width: 63.99rem) {
+  #blume-nav-drawer {
+    background: var(--blume-background);
+    border-radius: 0;
+    padding-inline: 0.75rem;
+    width: 19rem;
+  }
+  button[aria-label="Close navigation"] {
+    background: var(--blume-background);
+  }
+}
+
+/* Sidebar */
+.blume-nav-link,
+.blume-nav-heading > span,
+.blume-nav-summary > span,
+nav[aria-label="Pagination"] a span {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  -webkit-line-clamp: unset;
+}
+.blume-nav-heading {
+  padding-inline: 0.75rem;
+  color: var(--blume-foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.blume-nav-link,
+.blume-nav-summary {
+  padding: 0.4375rem 0.75rem;
+  border-radius: 0;
+  color: var(--blume-muted-foreground);
+  font-size: 0.9375rem;
+  font-weight: 450;
+  line-height: 1.35;
+}
+.blume-nav-link:hover,
+.blume-nav-summary:hover {
+  background: none;
+  color: var(--blume-foreground);
+}
+.blume-nav-link[aria-current="page"] {
+  background: none;
+  color: var(--blume-accent);
+  font-weight: 600;
+}
+[data-blume-nav-tree] details > div {
+  padding-inline-start: 0.75rem;
+}
+[data-blume-scroll-top] {
+  display: none;
+}
+
+/* On this page */
+[data-blume-toc] > p {
+  color: var(--blume-muted-foreground);
+  font-size: 0.8125rem;
+}
+[data-blume-toc] [data-blume-page-actions] {
+  margin-top: 0.75rem;
+}
+#blume-content > details {
+  background: var(--tile);
+  border-radius: var(--panel);
+}
+#blume-content > details > summary {
+  min-height: 2.75rem;
+}
+#blume-content > details ul {
+  padding: 0 0.5rem 0.5rem;
+}
+
+/* Words */
+.prose {
+  color: var(--blume-foreground);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+.prose :where(p, li, dd) {
+  color: inherit;
+}
+.prose > p.text-lg {
+  color: var(--blume-muted-foreground);
+  font-size: 1.125rem;
+  line-height: 1.45;
+}
+.prose :where(h1, h2, h3) {
+  font-family: var(--blume-font-display);
+  font-weight: 600;
+  text-wrap: balance;
+}
+.prose :where(h1) {
+  font-size: 2.5rem;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+}
+.prose :where(h2) {
+  font-size: 1.625rem;
+  letter-spacing: -0.03em;
+  line-height: 1.18;
+  margin-top: 3.25rem;
+}
+.prose :where(h3) {
+  font-size: 1.1875rem;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  margin-top: 2.5rem;
+}
+@media (max-width: 640px) {
+  .prose :where(h1) {
+    font-size: 2.125rem;
+  }
+  .prose :where(h2) {
+    font-size: 1.5rem;
+    margin-top: 2.75rem;
+  }
+}
+.prose :where(a):not(.blume-heading-anchor) {
+  color: var(--blume-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.prose :where(a):not(.blume-heading-anchor):hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.prose :where(blockquote) {
+  font-style: normal;
+  quotes: none;
+}
+.prose :not(pre) > code {
+  padding: 0.125rem 0.375rem;
+  border-radius: 6px;
+  background: var(--tint);
+}
+.prose pre {
+  border-radius: var(--block);
+}
+
+/* Tables sit on the page. The first column and the space between rows carry them. */
+.blume-table-scroll {
+  border-radius: 0;
+}
+.prose table {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.prose :is(th, td) {
+  padding: 0.625rem 1.5rem 0.625rem 0;
+  background: none;
+  vertical-align: top;
+}
+.prose th {
+  color: var(--blume-muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.prose td {
+  color: var(--blume-muted-foreground);
+}
+.prose td:first-child {
+  color: var(--blume-foreground);
+  font-weight: 600;
+}
+.prose td strong {
+  font-weight: 600;
+}
+.blume-table-scroll table:has(th:nth-child(3)) td {
+  min-width: 9.5rem;
+}
+
+/* Previous and next */
+nav[aria-label="Pagination"] {
+  gap: 0.5rem;
+  margin-top: 3rem;
+}
+nav[aria-label="Pagination"] a {
+  background: var(--tile);
+  border-radius: var(--block);
+}
+nav[aria-label="Pagination"] a:hover {
+  background: var(--tint);
+}
+
+/* Search */
+[data-blume-search-dialog] {
+  background: var(--raised);
+  border-radius: var(--panel);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+[data-blume-search-dialog] input {
+  outline: none;
+  font-size: 1.0625rem;
+}
+[data-blume-search-dialog] [role="option"] {
+  border-radius: var(--control);
+}
+[data-blume-search-dialog] [role="option"][aria-selected="true"] {
+  background: var(--tint);
+}
+[data-blume-search-dialog] mark {
+  background: none;
+  color: var(--blume-accent);
+}
+[data-blume-search-dialog] kbd {
+  background: var(--tint);
+}
+
+:focus-visible {
+  outline: 2px solid var(--blume-accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* The four article figures. */
+.privacy-card,
+.visual {
+  margin: 2rem 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.privacy-card {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+  background: var(--tile);
+  border-radius: var(--block);
+}
+.privacy-card dt,
+.privacy-card dd {
+  margin: 0;
+  padding: 0;
+}
+.privacy-card dt {
+  font-weight: 600;
+}
+.privacy-card dd {
+  color: var(--blume-muted-foreground);
+}
+
+.visual {
+  color: var(--blume-muted-foreground);
+}
+.visual b,
+.visual .place {
+  display: block;
+  color: var(--blume-foreground);
+  font-weight: 600;
+}
+.visual :is(ul, li, p) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.map {
+  text-align: center;
+}
+.map .computer {
+  padding: 1.25rem 0.25rem;
+  background: var(--tile);
+  border-radius: var(--panel);
+}
+.map .sources,
+.prepared,
+.beyond {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+}
+.map .sources {
+  margin-top: 1rem;
+  font-size: clamp(0.75rem, 3.4vw, 0.9375rem);
+}
+.map svg {
+  display: block;
+  width: 1.75rem;
+  margin: 0 auto 0.25rem;
+  color: var(--blume-foreground);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.map .solid {
+  fill: currentColor;
+}
+.map .wires {
+  overflow: visible;
+  width: 100%;
+  height: 2.5rem;
+  margin: 0.375rem 0;
+  color: var(--wire);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.map .wires path {
+  vector-effect: non-scaling-stroke;
+}
+.map .memory {
+  color: var(--blume-accent);
+  font-family: var(--blume-font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.bubble,
+.send i {
+  display: block;
+  width: fit-content;
+  padding: 0.4375rem 0.875rem;
+  border-radius: var(--block);
+  margin: 0 auto 0.375rem;
+  background: var(--tint);
+  color: var(--blume-foreground);
+  font-style: normal;
+}
+.beyond p {
+  padding: 0 0.5rem;
+}
+
+.reach {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.reach > div {
+  padding: 1rem 1.25rem;
+  background: var(--tile);
+  border-radius: var(--block);
+}
+.reach > div:is(:first-child, :last-child) {
+  grid-column: 1 / -1;
+}
+.reach .computer {
+  background: var(--tint);
+}
+@media (max-width: 640px) {
+  .reach {
+    grid-template-columns: 1fr;
+  }
+}
+
+.send {
+  padding: 0.75rem 0;
+  border-radius: var(--panel);
+  background: linear-gradient(to right, var(--tint) 50%, var(--tile) 50%);
+}
+.send > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  text-align: center;
+  padding: 0.625rem 0;
+}
+.send span {
+  grid-column: span 2;
+  margin-bottom: 0.375rem;
+}
+/* A draft wears Life's dashed outline until it is sent. */
+.send i {
+  margin-bottom: 0;
+  background: none;
+  outline: 1.5px dashed var(--blume-muted-foreground);
+  outline-offset: -1.5px;
+}
+.send .sent i {
+  grid-column: 2;
+  background: var(--blume-background);
+  color: var(--ok);
+  outline: none;
+}
+.send .unknown i {
+  grid-column: span 2;
+  color: var(--flag);
+  outline-color: currentColor;
+}
+
+/* Technical figures: src/scene.ts plays them, each figure's own <style> draws what is particular to it.
+   Finished is the default state, so a figure reads without script or motion. */
+.scene {
+  --move: 0.7s cubic-bezier(0.3, 0, 0.1, 1);
+  margin: 2.5rem 0;
+  color: var(--blume-muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.scene :is(p, ul, ol, li, figcaption) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.scene b {
+  color: var(--blume-foreground);
+  font-weight: 600;
+}
+.scene [data-at] {
+  transition:
+    opacity var(--move),
+    transform var(--move),
+    background-color var(--move),
+    color var(--move);
+}
+.scene.plays [data-at]:not(.on, .stay) {
+  opacity: 0;
+  transform: translateY(-0.5rem);
+}
+/* A thing: a process, a device, a record. */
+.scene .node {
+  padding: 0.625rem 0.875rem;
+  border-radius: var(--control);
+  background: var(--tile);
+}
+/* The one example the figure follows, wherever it goes. */
+.scene .trace {
+  color: var(--blume-accent);
+}
+.scene .node.trace {
+  background: color-mix(in srgb, var(--blume-accent) 16%, transparent);
+}
+/* A path, a record's field, a message on the wire. */
+.prose .scene :not(pre) > code {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.8125rem;
+}
+.scene .wire {
+  fill: none;
+  stroke: var(--wire);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.scene .wire.trace {
+  stroke: var(--blume-accent);
+}
+/* What it says now, like a subtitle: kept in view while a tall figure plays. */
+.scene .beats {
+  margin-top: 1.25rem;
+  counter-reset: beat;
+}
+.scene .beats > li {
+  position: relative;
+  padding: 0.1875rem 0 0.1875rem 1.75rem;
+  counter-increment: beat;
+}
+.scene .beats > li::before {
+  content: counter(beat);
+  position: absolute;
+  inset-inline-start: 0;
+}
+.scene.plays {
+  position: relative;
+}
+.scene.plays .beats {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  align-items: center;
+  min-height: 4rem;
+  padding: 0.5rem 3.25rem 0.5rem 0;
+  background: var(--blume-background);
+  color: var(--blume-foreground);
+  font-size: 1rem;
+}
+@media (max-width: 640px) {
+  .scene.plays .beats {
+    min-height: 6.25rem;
+    align-items: start;
+  }
+}
+.scene.plays .beats > li {
+  grid-area: 1 / 1;
+  padding: 0;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.scene.plays .beats > li::before {
+  content: none;
+}
+.scene.plays .beats > li.now {
+  opacity: 1;
+}
+.scene > button {
+  position: sticky;
+  bottom: 0.625rem;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -3.375rem 0 0.625rem auto;
+  place-items: center;
+  color: var(--blume-muted-foreground);
+}
+.scene > button::before {
+  content: "";
+  width: 0.875rem;
+  height: 0.875rem;
+  background: currentColor;
+  clip-path: polygon(10% 0, 100% 50%, 10% 100%);
+}
+.scene > button[data-does="Pause"]::before {
+  clip-path: polygon(
+    10% 0,
+    38% 0,
+    38% 100%,
+    62% 100%,
+    62% 0,
+    90% 0,
+    90% 100%,
+    10% 100%
+  );
+}
+.scene > button[data-does="Play again"]::before {
+  width: 1.125rem;
+  height: 1.125rem;
+  clip-path: none;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 1 0 2.6-5.9M4 4v4.500h4.500'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}

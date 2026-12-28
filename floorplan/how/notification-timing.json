@@ -1,8 +1,8 @@
 {
   "id": "notification-timing",
   "label": "When a request notifies the owner",
-  "summary": "Every request is in the app at once. Fixed rules decide whether the phone also notifies, and when.",
-  "details": "An agent that needs the owner writes a request. The request always appears in the app. This page is about the notification: now, later, or never.\n\nAn agent cannot know that the owner is in a meeting, and it may think its own question is urgent. So the agent only states a wish, and fixed rules decide. No model takes part. The same facts always give the same result, each decision is stored with its reason, and yesterday can be replayed under another setting.\n\nThe default level is “Life decides”. A busy moment delays a notification by 12 hours at most, and a notification stops waiting 3 hours before the deadline (the owner can change this). There are no fixed quiet hours: Life reads the phone's Focus, so a sleep Focus counts as a busy moment.",
+  "summary": "Most requests appear in the app once Life checks them. Fixed rules decide whether the phone also notifies, and when.",
+  "details": "An agent that needs the owner writes a request. Most requests appear in the app as soon as Life checks them, even if the notification waits; if the check cannot run, a request can take ten minutes to appear, and an inline Face ID check already on screen can stay out of the list. This page is about the notification: now, later, or never.\n\nAn agent cannot know that the owner is in a meeting, and it may think its own question is urgent. So the agent only states a wish, and fixed rules decide. No model takes part. The same facts always give the same result, each decision is stored with its reason, and yesterday can be replayed under another setting.\n\nThe default level is “Life decides”. A busy moment delays a notification by 12 hours at most, and a notification stops waiting 3 hours before the deadline (the owner can change this). There are no fixed quiet hours: Life reads the phone's Focus, so a sleep Focus counts as a busy moment.",
   "product": [
     "decisions.interruptions"
   ],
@@ -27,7 +27,7 @@
       "id": "in-the-app",
       "label": "Request in the app",
       "runs": "phone",
-      "summary": "Shows the request as soon as the rules have looked at it once, whatever they decide about the notification.",
+      "summary": "Shows most requests once the rules check them (or after 10 minutes if the check cannot run); inline Face ID holds stay hidden.",
       "details": "A hold delays only the notification. The owner who opens the app sees everything that waits.\n\nIf the rules cannot run, for example because the agent service has stopped, the request appears after 10 minutes anyway, and its notification stays undecided. If the check of one request fails, that request is shown and checked again 15 minutes later.",
       "code": [
         "apps/server/src/memory/owner-requests/owner-request-delivery.ts",

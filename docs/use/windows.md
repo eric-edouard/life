@@ -58,10 +58,10 @@ After setup, change the memory AI under **Memory and summaries** on the accounts
 scan the QR with Life on your phone. The code expires after five minutes. Choose **Pair an app…** for
 a new one. A build without the encrypted link needs a reachable HTTPS connector address.
 
-## See this PC from your iPhone
+## See this PC from your phone
 
-Once paired, open **Settings → Computer → See my computer → Open** on your iPhone to see this PC and use its mouse and
-keyboard. There is nothing to set up. If it says it is off, tap **Turn it on**. [How it works, and what Windows keeps to itself](computer-screen.md#on-windows).
+Once paired, turn on **Screen on your phone** in **Settings → Computer → Connection and setup**, then tap the screen preview in **Settings → Computer** on your iPhone or Android phone to see this PC and use its mouse and
+keyboard. There is nothing else to set up. [How it works, and what Windows keeps to itself](computer-screen.md#on-windows).
 
 ## Choose what Life reads
 
@@ -128,8 +128,8 @@ the **L** menu.
 
 You can also do it from your phone. Recording a phrase there needs local speech: its check that only one person
 speaks uses the local models.
-Once local speech is ready, open **Settings → Pendant → Hey Life** on the paired iPhone.
-Tap **Start reading** and read the lines alone, into your pendant or your iPhone. Listen back, then tap **Only me** to
+Once local speech is ready, open **Settings → Pendant → Hey Life** on your paired iPhone or Android phone.
+Tap **Start reading** and read the lines alone, into your pendant or your phone. Listen back, then tap **Only me** to
 save. Life keeps a voice reference on the PC.
 
 You can then say **Hey Life** three times, once at each prompt. Saving this second recording keeps the clip on the PC for

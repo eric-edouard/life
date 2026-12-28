@@ -1,0 +1,38 @@
+---
+title: Agents
+description: How do I give an agent work and stop it, and what can it not be stopped from doing?
+---
+
+Tell Ask Life what you want done, or tap Start on a matter card. Life runs agents on your computer to research, prepare drafts and work on tasks, and you can stop any agent at any time.
+
+## Give work and stop an agent
+
+- Start work: ask in Ask Life, or tap Start on a matter card. Life can also wake agents for open matters unless you restrict automation.
+- Steer or stop Ask Life: send a follow-up while it is working, or tap Stop.
+- Stop a background agent: open its agent page in the Life app (iPhone, Android or Mac), tap **Stop** and confirm. Tap **Start again** later to resume it, or switch its AI model from the same page.
+
+## What Life blocks, and what it cannot stop
+
+Code picks each turn's access level:
+
+| Work started by | Access level |
+| --- | --- |
+| You, or people you know | Full access: programs, files and apps as your computer user |
+| An unknown sender, another Life, or a reminder check | Read only: your memory, with no shell, files or web |
+
+Before each tool call, Life checks what that agent may do. A background agent cannot send messages through Life, pair devices, enable plugins, delete from memory or edit your directory. Ask Life can change settings, edit your directory, delete from memory and send a message when you ask it to.
+
+This check is not a sandbox. An agent with full access runs programs as your computer user. It can run scripts that read your files, contact external services or send through another app on your computer. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).
+
+## Privacy and security
+
+- Reads: Memory context, matters, attachments, and on full-access turns any files or apps your computer user can reach.
+- Stored: Agent work history and a log of commands and paths (without contents) stay on your computer. Backups include Life's conversation and task records, and leave out the agent programs' own files.
+- Leaves your computer: Prompts, results and opened files go to your chosen AI provider. A full-access agent can contact any website or service. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+- Who approves: You approve drafts, website sign-ins, unlocking, administrator commands and spending-limit extensions. Background work can run without asking unless restricted.
+- Turn it off: Switch off **Automatic work** in **Settings**, **Automation**, **Agents and apps**, or stop an agent from its page.
+- Limits: Tool checks block Life's built-in actions, not arbitrary programs or scripts run on a full-access turn.
+
+How it works: [From a message to work](../how-its-built/agents/from-message-to-work.md).
+
+Next: [Automation level](automation-level.md).

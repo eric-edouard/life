@@ -1383,8 +1383,8 @@
     },
     "info": {
       "title": "About me",
-      "what": "Adds Views and Health sections about you to people pages built from your memory.",
-      "effect": "Turn on to keep your views and health notes updated on your pages. Turn off to stop updating those sections without deleting your memory.",
+      "what": "Adds Views and Health sections about you to your own page built from your memory.",
+      "effect": "Turn on to keep your views and health notes updated on your own page. Turn off to hide and stop updating those sections without deleting your memory.",
       "default": "Off, so Life builds only your core memory and matters until you turn this on.",
       "note": "Sends memory context to your AI provider and uses extra AI quota."
     }

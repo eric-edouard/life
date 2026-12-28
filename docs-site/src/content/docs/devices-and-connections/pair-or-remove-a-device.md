@@ -1,0 +1,44 @@
+---
+title: Pair or remove a device
+description: How do I add a phone or Mac, or remove one I lost?
+---
+
+Pair an iPhone or Android phone by scanning a 5-minute QR code on your computer. Open Life on the same Mac to pair the Mac app. Remove any device in **Settings**, **Security**, **Connected apps**.
+
+## Pair a phone
+
+1. On your computer, open Life's menu and choose **Pair an app**. Setup also shows this QR code on its last step.
+2. Open Life on your phone and scan the code within 5 minutes.
+3. Wait for pairing to finish over the encrypted private link.
+
+Each QR code works once for 5 minutes. Keep the screen private while it is shown.
+
+## Pair a Mac
+
+Opening the Mac app on the same Mac running Life pairs it locally without a QR code. For a second Mac that sends photos and screen words, see [Add a second Mac](add-a-second-mac.md).
+
+## Remove a device or lost phone
+
+1. On another paired phone or your Mac app, open **Settings**, **Security**, **Connected apps**.
+2. Tap the device, then tap **Revoke** and confirm.
+3. If you lost a phone, lock or erase it with Find My or Find My Device, and change your Mac password if you saved it for Unlock.
+
+Removing a phone ends its access to Life, including screen control and recordings. Notifications without your text can still reach it for a while. Reconnecting requires a new QR code.
+
+## What can go wrong
+
+- Code expired or too many tries: close the dialog and choose **Pair an app** again.
+- Phone stays offline: check that your computer is awake and **Other apps can connect** (**App connections** on Android) is on in **Settings**, **Computer**, **Connection and setup**, **Connection**.
+
+## Privacy and security
+
+- Reads: The pairing code and device identity during setup.
+- Stored: Your computer keeps the list of paired devices and what it needs to recognize them, not their sign-in tokens. Connection keys stay in Keychain on iPhone or Android Keystore on Android.
+- Leaves your computer: Traffic with your phone is end-to-end encrypted on your local network or through the phone relay.
+- Who approves: You, by scanning the QR code on your computer or opening the local Mac app.
+- Turn it off: Tap **Revoke** in **Settings**, **Security**, **Connected apps**, or turn off **Other apps can connect** (**App connections** on Android) in **Settings**, **Computer**, **Connection and setup**, **Connection**.
+- Limits: Anyone holding your unlocked paired phone can read chats, approve drafts and control your screen until you revoke it.
+
+How it works: [Private connection](../how-its-built/devices/private-connection.md).
+
+Next: [Add a second Mac](add-a-second-mac.md).

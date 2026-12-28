@@ -1,0 +1,47 @@
+---
+title: Requirements and costs
+description: What computer, phone and AI account do I need, and what does it cost?
+---
+
+You need a Mac or a Windows PC that stays on, an AI account, and an iPhone or Android phone. Life is free today. You pay your AI provider.
+
+## Computer and phone
+
+| Device | You need |
+| --- | --- |
+| Mac | Apple silicon, macOS 14 or newer. The Mac app window needs macOS 26.5 |
+| Windows PC | Windows 10 or 11, x64 |
+| iPhone | iOS 26.5 or newer. Apple Watch needs watchOS 27 |
+| Android phone | Android 13 or newer. Wear OS watches need Android 13 |
+
+Life works while the computer is awake. When it sleeps or is off, your phone cannot reach your memory.
+
+## Free disk space
+
+These downloads are optional. Life checks for the space before it installs them.
+
+| Feature | Mac | Windows |
+| --- | --- | --- |
+| Transcription and speaker recognition on your computer | 6 GiB | 12 GiB |
+| Speaker recognition only, with cloud transcription | 3 GiB | 4 GiB |
+| Search by meaning | 440 MB | 440 MB |
+
+## AI account
+
+| Option | How you pay |
+| --- | --- |
+| Claude | Your Claude subscription |
+| ChatGPT | Your ChatGPT subscription |
+| OpenRouter | Per use |
+| Claude and OpenRouter | OpenRouter for memory, Claude for agents |
+
+Check with the provider which plans it accepts and what they cost.
+
+With OpenRouter there are two separate limits:
+
+- The key: when you sign in, Life asks OpenRouter for a key limited to $20 a month. Change that limit on OpenRouter.
+- Life's own budget: **Spending limit** in **Settings**, **AI usage** sets when Life slows or pauses background work.
+
+Cloud transcription is off by default. It is billed per use on your OpenRouter account.
+
+Next: [Install on Mac](install-on-mac.md) or [Install on Windows](install-on-windows.md).

@@ -25,7 +25,7 @@
       "label": "Ask Life session",
       "runs": "computer",
       "summary": "Answers the owner in one continuing conversation, and gives longer work to a registered agent.",
-      "details": "This session starts a turn only on the owner's words. After a turn that ended well, it stays loaded for 20 minutes, so that the next question starts faster. It stays loaded only if nothing in it could still act by itself. Later, the same conversation is loaded again, which takes longer.\n\nA new session starts when the old one is lost, full, or may contain words the owner deleted. It then receives the last 12 exchanges and the open work.\n\nOther agents and read-only turns are always unloaded after a turn.",
+      "details": "This session starts a turn on the owner's words, or on a request passed to Ask Life by a connected assistant in the owner's name. After a turn that ended well, it stays loaded for 20 minutes, so that the next question starts faster. It stays loaded only if nothing in it could still act by itself. Later, the same conversation is loaded again, which takes longer.\n\nA new session starts when the old one is lost, full, or may contain words the owner deleted. It then receives the last 12 exchanges and the open work.\n\nOther agents and read-only turns are always unloaded after a turn.",
       "code": [
         "apps/server/src/agent-service/main-session/main-session.ts",
         "apps/server/src/agent-service/runtimes/t3/t3-warm-session.ts",
@@ -157,7 +157,7 @@
       "label": "Event or date",
       "runs": "computer",
       "summary": "Compares new events with the conditions, without a model, and decides when the next turn is due.",
-      "details": "The owner's answer, words or requested change make a turn due immediately. For other events, code waits until nothing new came for 60 seconds, 10 minutes at most, and normally leaves 10 minutes after the last turn. Several messages then cause one turn.\n\nIf the owner is handling the matter, only the owner's words start a turn.",
+      "details": "The owner's answer, words or requested change make a turn due immediately. For other events, code waits until nothing new came for 60 seconds, 10 minutes at most, and normally leaves 10 minutes after the last turn. Several messages then cause one turn.\n\nIf the owner is handling the matter, only the owner's words (or a request passed by a connected assistant) start a turn.",
       "code": [
         "apps/server/src/agent-service-reads/wake-policy.ts",
         "apps/server/src/agent-service/contracts/wake-rule.ts",

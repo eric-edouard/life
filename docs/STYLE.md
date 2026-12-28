@@ -18,4 +18,9 @@ Reference: the rules every page in this repository follows. Read them before you
 11. One fact, one place. When a fact moves, delete the old copy and link to the new one. The README links to how-tos;
     it does not repeat their steps.
 
+The public site (`hostedbyme.app/docs`) is `docs-site/`: Markdown pages in `src/content/docs/`, their order in
+`sidebar.json`. These rules hold there too, and every page about a feature ends with a **Privacy and security** card.
+`bun scripts/generate-reference.ts` writes the reference pages from the code and the floorplan: edit those, not the pages.
+After a change lands on main, `docs-site/publish.sh` builds main and puts it online.
+
 Next: the [docs index](README.md).

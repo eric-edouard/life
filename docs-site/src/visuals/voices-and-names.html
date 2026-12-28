@@ -1,0 +1,69 @@
+<figure class="scene" id="voices-and-names" aria-label="A recording is split into turns, each clean turn becomes 192 numbers, and voices are placed by likeness. Mia and Theo are known. The followed voice is Speaker 1, unknown until the owner names her Noor.">
+<style>
+#voices-and-names .turns { display: flex; gap: 3px; }
+#voices-and-names .turns .node { flex: var(--w) 1 0; min-width: 0; padding: 0.5rem 0.625rem; border-radius: 8px; white-space: nowrap; }
+#voices-and-names .left-out { transition: opacity var(--move); }
+#voices-and-names:not(.plays) .left-out, #voices-and-names .left-out.off { opacity: 0.4; text-decoration: line-through; }
+#voices-and-names .swap { display: inline-grid; }
+#voices-and-names .swap > span { grid-area: 1 / 1; }
+#voices-and-names:not(.plays) .was { display: none; }
+#voices-and-names .was.off { opacity: 0; }
+#voices-and-names .prints { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem 1.5rem; margin: 0.75rem 0; font-size: 0.8125rem; }
+#voices-and-names .prints svg { display: block; width: 100%; height: 1.75rem; stroke: currentColor; stroke-width: 0.6; }
+/* Closer means more alike. An area holds the voices alike enough for its name. */
+#voices-and-names .space { position: relative; aspect-ratio: 2 / 1; overflow: hidden; border-radius: var(--panel); background: var(--tile); }
+#voices-and-names .area, #voices-and-names .voice, #voices-and-names .name { position: absolute; left: var(--x); top: var(--y); }
+#voices-and-names .area { width: var(--d); aspect-ratio: 1; margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); border-radius: 50%; background: var(--tint); }
+#voices-and-names.plays .area:not(.on) { transform: scale(0.6); }
+#voices-and-names .noor { background: color-mix(in srgb, var(--blume-accent) 16%, transparent); }
+#voices-and-names.plays .noor.on { transform: scale(0.68); }
+#voices-and-names.plays[data-beat="9"] .noor { transform: none; }
+#voices-and-names .name { color: var(--blume-foreground); font-size: 0.9375rem; font-weight: 600; transform: translate(-50%, -50%); }
+#voices-and-names.plays .name:not(.on) { transform: translate(-50%, -50%); }
+#voices-and-names .name.trace { color: var(--blume-accent); }
+#voices-and-names .voice { padding-left: 0.875rem; margin: -0.625rem 0 0 -0.375rem; font-size: 0.8125rem; white-space: nowrap; }
+#voices-and-names .voice::before { content: ""; position: absolute; left: 0; top: 0.1875rem; width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--blume-muted-foreground); transition: background-color var(--move); }
+#voices-and-names .voice > * { padding-left: 0.25rem; }
+#voices-and-names .voice.trace::before { background: var(--blume-accent); }
+#voices-and-names .voice.good::before { background: var(--ok); }
+#voices-and-names:not(.plays) .hers::before, #voices-and-names[data-beat="9"] .hers::before { background: var(--ok); }
+#voices-and-names .voice.near::before { background: var(--flag); }
+#voices-and-names.plays .voice:not(.on) { transform: translateY(-3rem); }
+#voices-and-names .ask { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; width: fit-content; margin-top: 0.75rem; }
+#voices-and-names .ask b { color: inherit; }
+@media (max-width: 640px) {
+  #voices-and-names .turns .node { padding: 0.5rem 0.375rem; font-size: 0.8125rem; }
+  #voices-and-names .prints { grid-template-columns: 1fr; }
+  #voices-and-names .prints svg { height: 1.25rem; }
+  #voices-and-names .space { aspect-ratio: 4 / 5; }
+  #voices-and-names .area, #voices-and-names .voice, #voices-and-names .name { left: var(--px); top: var(--py); }
+  #voices-and-names .area { --d: var(--pd) !important; }
+}
+</style>
+<div class="turns" data-at="1"><div class="node" style="--w:3"><span class="swap"><span class="was" data-at="1" data-until="5">Speaker 0</span><span data-at="5">Mia</span></span></div><div class="node trace" style="--w:3"><span class="swap"><span class="was" data-at="1" data-until="9">Speaker 1</span><span data-at="9">Noor</span></span></div><div class="node left-out" style="--w:1.5" data-at="1" data-until="2">Both</div><div class="node trace" style="--w:2.4"><span class="swap"><span class="was" data-at="1" data-until="9">Speaker 1</span><span data-at="9">Noor</span></span></div><div class="node left-out" style="--w:0.9" data-at="1" data-until="2">1 s</div></div>
+<div class="prints" data-at="3"><div><svg viewBox="0 0 192 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0.5 4.2V7.8M1.5 3.6V8.4M2.5 3.1V8.9M3.5 2.3V9.7M4.5 2.8V9.2M5.5 1.8V10.2M6.5 5.5V6.5M7.5 3.4V8.6M8.5 1.0V11.0M9.5 2.3V9.7M10.5 1.0V11.0M11.5 5.0V7.0M12.5 3.2V8.8M13.5 4.3V7.7M14.5 2.9V9.1M15.5 2.8V9.2M16.5 5.6V6.4M17.5 4.7V7.3M18.5 4.5V7.5M19.5 2.0V10.0M20.5 2.9V9.1M21.5 5.2V6.8M22.5 3.3V8.7M23.5 5.4V6.6M24.5 4.0V8.0M25.5 5.3V6.7M26.5 5.7V6.3M27.5 2.3V9.7M28.5 4.8V7.2M29.5 4.7V7.3M30.5 1.1V10.9M31.5 1.4V10.6M32.5 4.2V7.8M33.5 0.7V11.3M34.5 2.8V9.2M35.5 2.1V9.9M36.5 4.5V7.5M37.5 0.8V11.2M38.5 2.2V9.8M39.5 1.0V11.0M40.5 1.5V10.5M41.5 4.4V7.6M42.5 4.2V7.8M43.5 5.1V6.9M44.5 5.2V6.8M45.5 5.6V6.4M46.5 5.0V7.0M47.5 4.1V7.9M48.5 5.7V6.3M49.5 3.4V8.6M50.5 4.4V7.6M51.5 4.4V7.6M52.5 2.1V9.9M53.5 3.4V8.6M54.5 4.1V7.9M55.5 3.2V8.8M56.5 2.0V10.0M57.5 5.3V6.7M58.5 0.5V11.5M59.5 5.5V6.5M60.5 1.8V10.2M61.5 1.4V10.6M62.5 5.5V6.5M63.5 2.0V10.0M64.5 4.0V8.0M65.5 3.3V8.7M66.5 5.7V6.3M67.5 5.6V6.4M68.5 5.2V6.8M69.5 3.0V9.0M70.5 5.3V6.7M71.5 3.5V8.5M72.5 2.6V9.4M73.5 2.2V9.8M74.5 4.3V7.7M75.5 4.1V7.9M76.5 3.3V8.7M77.5 1.9V10.1M78.5 5.1V6.9M79.5 1.8V10.2M80.5 1.5V10.5M81.5 1.1V10.9M82.5 5.4V6.6M83.5 0.7V11.3M84.5 5.2V6.8M85.5 4.0V8.0M86.5 2.8V9.2M87.5 1.5V10.5M88.5 4.2V7.8M89.5 2.1V9.9M90.5 3.7V8.3M91.5 4.7V7.3M92.5 4.8V7.2M93.5 5.3V6.7M94.5 5.5V6.5M95.5 5.3V6.7M96.5 3.2V8.8M97.5 1.8V10.2M98.5 5.0V7.0M99.5 5.4V6.6M100.5 1.0V11.0M101.5 3.0V9.0M102.5 3.6V8.4M103.5 4.4V7.6M104.5 2.5V9.5M105.5 1.3V10.7M106.5 3.3V8.7M107.5 3.5V8.5M108.5 5.3V6.7M109.5 1.3V10.7M110.5 5.5V6.5M111.5 3.6V8.4M112.5 2.3V9.7M113.5 5.2V6.8M114.5 3.3V8.7M115.5 2.9V9.1M116.5 4.1V7.9M117.5 3.5V8.5M118.5 5.4V6.6M119.5 4.2V7.8M120.5 5.1V6.9M121.5 2.2V9.8M122.5 4.4V7.6M123.5 3.5V8.5M124.5 0.8V11.2M125.5 1.3V10.7M126.5 0.6V11.4M127.5 3.3V8.7M128.5 3.1V8.9M129.5 1.8V10.2M130.5 3.2V8.8M131.5 4.2V7.8M132.5 3.7V8.3M133.5 5.0V7.0M134.5 4.0V8.0M135.5 1.7V10.3M136.5 2.1V9.9M137.5 3.6V8.4M138.5 4.2V7.8M139.5 4.8V7.2M140.5 5.5V6.5M141.5 4.9V7.1M142.5 3.0V9.0M143.5 2.4V9.6M144.5 4.2V7.8M145.5 2.2V9.8M146.5 2.1V9.9M147.5 2.3V9.7M148.5 2.3V9.7M149.5 1.7V10.3M150.5 3.7V8.3M151.5 1.9V10.1M152.5 4.1V7.9M153.5 3.1V8.9M154.5 1.8V10.2M155.5 2.3V9.7M156.5 4.3V7.7M157.5 1.5V10.5M158.5 3.0V9.0M159.5 3.5V8.5M160.5 5.7V6.3M161.5 4.0V8.0M162.5 5.1V6.9M163.5 4.0V8.0M164.5 4.4V7.6M165.5 3.0V9.0M166.5 3.3V8.7M167.5 2.5V9.5M168.5 4.2V7.8M169.5 2.7V9.3M170.5 2.1V9.9M171.5 1.5V10.5M172.5 3.8V8.2M173.5 1.3V10.7M174.5 1.1V10.9M175.5 2.0V10.0M176.5 0.6V11.4M177.5 0.8V11.2M178.5 3.1V8.9M179.5 3.1V8.9M180.5 4.9V7.1M181.5 2.1V9.9M182.5 2.0V10.0M183.5 4.0V8.0M184.5 3.5V8.5M185.5 3.7V8.3M186.5 3.9V8.1M187.5 5.3V6.7M188.5 3.2V8.8M189.5 3.6V8.4M190.5 3.1V8.9M191.5 3.9V8.1"/></svg>Speaker 0, 192 numbers</div><div class="trace"><svg viewBox="0 0 192 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0.5 4.6V7.4M1.5 4.5V7.5M2.5 5.2V6.8M3.5 1.9V10.1M4.5 5.6V6.4M5.5 3.1V8.9M6.5 0.9V11.1M7.5 5.2V6.8M8.5 2.8V9.2M9.5 2.7V9.3M10.5 5.5V6.5M11.5 4.3V7.7M12.5 3.5V8.5M13.5 4.6V7.4M14.5 3.4V8.6M15.5 5.1V6.9M16.5 4.6V7.4M17.5 5.1V6.9M18.5 3.1V8.9M19.5 0.8V11.2M20.5 2.5V9.5M21.5 1.7V10.3M22.5 3.8V8.2M23.5 2.5V9.5M24.5 5.3V6.7M25.5 4.9V7.1M26.5 4.0V8.0M27.5 3.3V8.7M28.5 4.1V7.9M29.5 5.3V6.7M30.5 4.3V7.7M31.5 4.5V7.5M32.5 4.1V7.9M33.5 1.4V10.6M34.5 4.6V7.4M35.5 1.5V10.5M36.5 2.0V10.0M37.5 5.5V6.5M38.5 4.6V7.4M39.5 4.4V7.6M40.5 5.7V6.3M41.5 4.0V8.0M42.5 1.6V10.4M43.5 5.1V6.9M44.5 2.6V9.4M45.5 5.0V7.0M46.5 2.6V9.4M47.5 1.2V10.8M48.5 4.7V7.3M49.5 5.6V6.4M50.5 5.4V6.6M51.5 4.1V7.9M52.5 5.7V6.3M53.5 5.4V6.6M54.5 3.7V8.3M55.5 1.5V10.5M56.5 3.6V8.4M57.5 3.6V8.4M58.5 2.3V9.7M59.5 5.1V6.9M60.5 2.8V9.2M61.5 4.9V7.1M62.5 3.2V8.8M63.5 2.3V9.7M64.5 5.6V6.4M65.5 4.2V7.8M66.5 3.6V8.4M67.5 5.1V6.9M68.5 4.4V7.6M69.5 0.8V11.2M70.5 0.5V11.5M71.5 5.0V7.0M72.5 2.0V10.0M73.5 1.0V11.0M74.5 4.6V7.4M75.5 3.2V8.8M76.5 5.6V6.4M77.5 4.7V7.3M78.5 3.8V8.2M79.5 3.6V8.4M80.5 2.5V9.5M81.5 5.3V6.7M82.5 3.9V8.1M83.5 1.2V10.8M84.5 2.6V9.4M85.5 3.3V8.7M86.5 3.7V8.3M87.5 1.2V10.8M88.5 3.4V8.6M89.5 5.7V6.3M90.5 3.5V8.5M91.5 4.8V7.2M92.5 4.2V7.8M93.5 4.8V7.2M94.5 3.6V8.4M95.5 4.0V8.0M96.5 5.1V6.9M97.5 2.3V9.7M98.5 5.1V6.9M99.5 1.8V10.2M100.5 5.5V6.5M101.5 2.6V9.4M102.5 3.0V9.0M103.5 4.4V7.6M104.5 3.6V8.4M105.5 4.8V7.2M106.5 2.6V9.4M107.5 3.7V8.3M108.5 4.5V7.5M109.5 0.6V11.4M110.5 3.5V8.5M111.5 3.7V8.3M112.5 1.5V10.5M113.5 4.0V8.0M114.5 3.1V8.9M115.5 5.2V6.8M116.5 3.5V8.5M117.5 5.0V7.0M118.5 5.5V6.5M119.5 1.6V10.4M120.5 4.8V7.2M121.5 0.9V11.1M122.5 0.5V11.5M123.5 2.5V9.5M124.5 5.5V6.5M125.5 5.3V6.7M126.5 4.7V7.3M127.5 4.2V7.8M128.5 3.7V8.3M129.5 3.2V8.8M130.5 4.6V7.4M131.5 5.2V6.8M132.5 3.3V8.7M133.5 5.0V7.0M134.5 5.2V6.8M135.5 2.7V9.3M136.5 2.0V10.0M137.5 5.3V6.7M138.5 3.5V8.5M139.5 2.6V9.4M140.5 2.8V9.2M141.5 4.5V7.5M142.5 3.5V8.5M143.5 5.2V6.8M144.5 3.0V9.0M145.5 2.4V9.6M146.5 1.5V10.5M147.5 3.1V8.9M148.5 5.1V6.9M149.5 5.4V6.6M150.5 2.9V9.1M151.5 4.8V7.2M152.5 2.9V9.1M153.5 5.4V6.6M154.5 3.2V8.8M155.5 5.2V6.8M156.5 5.7V6.3M157.5 5.0V7.0M158.5 3.7V8.3M159.5 3.0V9.0M160.5 3.7V8.3M161.5 4.7V7.3M162.5 3.1V8.9M163.5 0.9V11.1M164.5 3.1V8.9M165.5 1.6V10.4M166.5 5.6V6.4M167.5 2.6V9.4M168.5 3.4V8.6M169.5 4.0V8.0M170.5 3.7V8.3M171.5 3.3V8.7M172.5 1.3V10.7M173.5 5.3V6.7M174.5 2.3V9.7M175.5 2.8V9.2M176.5 4.1V7.9M177.5 2.2V9.8M178.5 2.6V9.4M179.5 5.3V6.7M180.5 3.6V8.4M181.5 4.6V7.4M182.5 4.1V7.9M183.5 3.2V8.8M184.5 5.4V6.6M185.5 2.7V9.3M186.5 3.7V8.3M187.5 1.0V11.0M188.5 4.4V7.6M189.5 1.5V10.5M190.5 2.3V9.7M191.5 3.0V9.0"/></svg>Speaker 1, 192 numbers</div></div>
+<div class="space" data-at="4">
+<div class="area" style="--x:23%;--y:46%;--d:34%;--px:30%;--py:23%;--pd:48%" data-at="4"></div>
+<div class="area" style="--x:46%;--y:56%;--d:34%;--px:60%;--py:37%;--pd:48%" data-at="4"></div>
+<div class="area noor" style="--x:81.5%;--y:50%;--d:36%;--px:62%;--py:77%;--pd:52%" data-at="7"></div>
+<div class="name" style="--x:23%;--y:19%;--px:30%;--py:8%" data-at="4">Mia</div><div class="name" style="--x:49%;--y:83%;--px:66%;--py:23%" data-at="4">Theo</div><div class="name trace" style="--x:81.5%;--y:80%;--px:62%;--py:95%" data-at="9">Noor</div>
+<div class="voice good" style="--x:11%;--y:40%;--px:12%;--py:20%" data-at="5"><span>0.74 like Mia</span></div>
+<div class="voice near" style="--x:33.5%;--y:53%;--px:43%;--py:31%" data-at="6"><span>0.66 Mia, 0.61 Theo</span></div>
+<div class="voice trace" style="--x:77%;--y:43%;--px:56%;--py:74%" data-at="4"><span>3 March</span></div>
+<div class="voice hers" style="--x:84.5%;--y:55%;--px:68%;--py:80.5%" data-at="7"><span>9 March</span></div>
+<div class="voice hers" style="--x:75.5%;--y:66%;--px:50%;--py:86%" data-at="7"><span>14 March</span></div>
+<div class="voice hers" style="--x:85%;--y:24%;--px:66%;--py:60%" data-at="7"><span>21 Feb</span></div>
+</div>
+<div class="node trace ask" data-at="8"><span>Who is this?</span><b>Noor</b></div>
+<ol class="beats">
+<li>One model splits a recording into turns. “Speaker 1” is only a label.</li>
+<li>Turns where two people talk, or shorter than 1.5 seconds, are left out.</li>
+<li>Each clean turn becomes 192 numbers. Similar voices give similar numbers.</li>
+<li>Closer means more alike. Mia and Theo are known. Speaker 1 is near neither.</li>
+<li>Speaker 0 is 0.74 like Mia and far from Theo, so it is named Mia.</li>
+<li>Another voice is close to both. The lead is under 0.1, so no name.</li>
+<li>Each night, unnamed voices at least 0.68 alike on average join one group.</li>
+<li>The owner is asked and answers: Noor. Only the owner’s answers and corrections teach a voice.</li>
+<li>A minute later, every stored voice is compared again. Old ones become Noor.</li>
+</ol>
+</figure>

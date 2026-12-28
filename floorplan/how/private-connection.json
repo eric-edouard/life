@@ -143,7 +143,7 @@
       "label": "Computer not answering",
       "runs": "phone",
       "summary": "The app says whether the phone is offline or the computer is silent, and since when.",
-      "details": "Pages already read stay visible. Actions that need the computer are blocked.\n\nThe phone sends a notification after two minutes without an answer while it has a network, and another when the computer is back. The phone must be the one to say so, because a computer that is off cannot. It can only judge while iOS lets the app run.",
+      "details": "Pages already read stay visible. Actions that need the computer are blocked.\n\nThe phone sends a notification after two minutes without an answer while it has a network, and another when the computer is back. The phone must be the one to say so, because a computer that is off cannot. It can only judge while the phone's operating system lets the app run.",
       "code": [
         "apps/ios/Life/DesignSystem/OutOfReachNotice.swift",
         "apps/ios/Kit/Sources/LifeReadState/LifeConnection.swift",
@@ -156,7 +156,7 @@
       "label": "Without the private link",
       "runs": "phone",
       "summary": "Phones paired before the link existed reach the computer at a web address instead.",
-      "details": "An older pairing holds no computer key, so its requests go to the address it was paired with. Scanning a new QR code moves the phone to the private link and replaces the old pairing.\n\nThe web address itself needs an iPhone to be created.",
+      "details": "An older pairing holds no computer key, so its requests go to the address it was paired with. Scanning a new QR code moves the phone to the private link and replaces the old pairing.\n\nThe web address itself needs a paired phone to be created.",
       "code": [
         "apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt",
         "apps/ios/Kit/Sources/LifeTransport/Credentials.swift",
@@ -169,7 +169,7 @@
       "label": "Revocation and off switch",
       "runs": "owner",
       "summary": "The owner can revoke one phone, or turn off the connector, which cuts off every phone and assistant.",
-      "details": "Revoking a phone removes its sign-in and its ids from the host. Its access tokens are refused from the next call, and its id from the next connection. An open view of the computer’s screen ends within about a second.\n\nThe Connector switch stops the link, the relay traffic and the web address together. It is on by default. Turning it off from the phone disconnects that phone too, so it can only be turned on again at the computer.",
+      "details": "Revoking a phone removes its sign-in and its ids from the host. Its access tokens are refused from the next call, and an open link closes within about a second. An open view of the computer’s screen ends within about a second.\n\nThe Connector switch stops the link, the relay traffic and the web address together. It is on by default. Turning it off from the phone disconnects that phone too, so it can only be turned on again at the computer.",
       "code": [
         "apps/server/src/host/connector/oauth-store.ts",
         "apps/server/src/host/http/tools/pairing-tools.ts",

@@ -101,8 +101,8 @@
       "id": "refused",
       "label": "Call refused",
       "runs": "computer",
-      "summary": "Refuses writing to Life as the owner, Life's internal threads, and publishing outside the computer.",
-      "details": "It refuses writes to Life as the owner, by tool or command, the threads of Life's agent server, a provider's own questions and pages, and helpers using Life's tools. The refusal tells the agent what to do instead.\n\nIt does not refuse sending mail or messages. A user who wants that blocked asks for it.",
+      "summary": "Refuses specific Life writes and agent-server tools. Cannot stop a full-access agent from publishing elsewhere.",
+      "details": "The guard blocks specific Life writes as the owner, by tool or command, the threads of Life's agent server, a provider's own questions and pages, and helpers using Life's tools. The refusal tells the agent what to do instead.\n\nIt cannot prevent an agent with full computer access from publishing or sending through another program on the computer.",
       "code": [
         "apps/server/src/agent-service/runtimes/tool-guard.ts",
         "prompts/send-guard-t3-refusal.md"
@@ -113,7 +113,7 @@
       "label": "Call allowed",
       "runs": "computer",
       "summary": "Runs the call, then records the program, files or tool used, without its text or content.",
-      "details": "Calls that only read are not recorded. The record stays on the computer.",
+      "details": "The guard leaves ordinary reads out of its action record. Life separately logs tool names, timing, argument names and IDs from results. The record stays on the computer.",
       "code": [
         "apps/server/src/core/agent-acts.ts",
         "apps/server/src/agent-service/runtimes/send-guard-hook.ts",
@@ -124,8 +124,8 @@
       "id": "request",
       "label": "Request to the owner",
       "runs": "phone",
-      "summary": "Shows the message as a draft. Life sends exactly that text, once, after the owner approves it.",
-      "details": "The agent submits the request but does not send. The approved send is separate code.\n\nThere is one shorter way: when the owner clearly asks Ask Life to send something, that request can count as the approval. It does not when “Always ask before sending” applies or the recipient is unclear.",
+      "summary": "Shows the message as a draft. Life sends that exact text once after the owner or a connected assistant approves it.",
+      "details": "The agent submits the request but does not send. The approved send is separate code. Life can also accept a connected assistant's answer to an ordinary draft.\n\nThere is one shorter way: when the owner clearly asks Ask Life (or passes the request through a connected assistant) to send something, that request can count as approval. It does not when “Always ask before sending” applies or the recipient is unclear.",
       "code": [
         "apps/server/src/memory/needs-owner/submit-owner-request.ts",
         "apps/server/src/host/owner-requests/send-on-his-ask.ts"

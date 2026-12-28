@@ -369,6 +369,6 @@ reads the rest of its settings. How the report and the alerts go out:
   at once for him (`via: "ask"`, `sendCardOnHisAsk`), through this same send with every check above, unless his
   "Always ask before sending" (`ask-before-send`) holds there, it is a mail with `cc`, Life can't tell exactly
   who it goes to, or his "Hey Life" request closed because he turned to something else: then the card waits for his Send. While another message is being sent there the card is refused; the same draft again in one turn returns the first card and its outcome. Never for an agent's or Life's own card. `acts-and-sends.md`.
-- His Undo of a sent draft (`undoAnswer`, `answer_request_for_owner` with `undo`, his token only): a Matrix redaction, only where
-  the chat's own features allow a delete for everyone at that moment (`deleteLineOf`), reported deleted once the bridge
-  confirms. iMessage and mail have none.
+- His Undo of a sent draft (`undoAnswer`, `answer_request_for_owner` with `undo`, his token only): a Matrix redaction on bridged networks, or an iMessage unsend within 2 minutes when iMessage automation is enabled (`apps/server/src/sources/imessage/imessage-app.ts`), only where
+  the chat's own features allow a delete for everyone at that moment (`unsendLineOf`), reported deleted once the channel
+  confirms. Mail has none.

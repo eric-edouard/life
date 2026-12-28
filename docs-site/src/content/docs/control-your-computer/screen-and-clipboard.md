@@ -1,0 +1,39 @@
+---
+title: Screen and clipboard
+description: How do I use my computer from my phone?
+---
+
+You can view your computer's screen, click, type and share clipboard text from your paired iPhone or Android phone. It works on Mac and Windows while your computer is awake and unlocked.
+
+## Turn it on
+
+1. Open **Settings**, **Computer**, **Connection and setup** on your phone and turn on **Screen on your phone**.
+2. On a Mac, grant **Screen Recording** to see the screen and **Accessibility** to click and type. Without **Accessibility**, you can only look.
+
+## Use the screen
+
+Open **Settings**, **Computer** and tap the screen preview, or rotate your iPhone sideways on that page. An agent card can also open the screen to a window that needs you.
+
+- Tap to click. Tap twice or three times to double-click or triple-click.
+- Press and drag to move items. Scroll with two fingers.
+- Tap **Type** for the keyboard and modifier keys.
+- Use the display menu to switch monitors. On a Mac, **Phone screen** creates a temporary portrait display for your iPhone and closes it when you leave.
+- Use the clipboard menu to **Paste to computer** or **Copy from computer** (text only, up to 64 KB).
+
+## Limits
+
+- One phone can view the screen at a time. Opening it on another phone closes the first.
+- On Windows, administrator windows cannot be clicked or typed into from your phone.
+- If a Mac is locked and Unlock is set up, tap **Unlock** in the viewer. On Windows, unlock at the PC.
+- Closing the viewer, switching apps or losing the link ends the stream and releases held mouse buttons.
+
+## Privacy and security
+
+- Reads: Live screen video, a preview still for **Settings**, **Computer**, and clipboard text up to 64 KB when you copy or paste.
+- Stored: Screen video, input and clipboard text are not saved. Life logs that a view happened and why it ended.
+- Leaves your computer: Video, input and clipboard text travel end-to-end encrypted over the private link to your phone.
+- Who approves: Code allows your paired phone over the private link. The Mac app and connected assistants cannot use it.
+- Turn it off: Turn off **Screen on your phone** in **Settings**, **Computer**, **Connection and setup**, or remove the phone in **Settings**, **Security**, **Connected apps**.
+- Limits: Anyone holding your unlocked paired phone can control your computer without another biometric check.
+
+Next: [Unlock your Mac](unlock-your-mac.md).

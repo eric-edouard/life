@@ -83,7 +83,7 @@
       "label": "Quote check",
       "runs": "computer",
       "summary": "Code searches for the quote in the source. A fact whose words cannot be found is refused.",
-      "details": "The comparison ignores accents, capital letters, spacing and the style of quotation marks. Nothing else may differ. What Life stores is the source's own text, not the model's copy of it. A quote has at least 8 characters.\n\nIf the model named the wrong conversation, code accepts the quote only when exactly one other conversation in the same call contains it. The speaker, the time and the message are then taken from the line that was found.",
+      "details": "The comparison ignores accents, capital letters, spacing and the style of quotation marks, dashes, ellipses and joined letters such as æ. Nothing else may differ. What Life stores is the source's own text, not the model's copy of it. A quote has at least 8 characters.\n\nIf the model named the wrong conversation, code accepts the quote only when exactly one other conversation in the same call contains it. The speaker, the time and the message are then taken from the line that was found.",
       "code": [
         "apps/server/src/memory/units/quote-check.ts",
         "apps/server/src/memory/observations/extract.ts"
@@ -145,7 +145,7 @@
       "label": "Search by words and meaning",
       "runs": "computer",
       "summary": "Runs two searches and combines their order, so both an exact name and a different wording can be found.",
-      "details": "Searching by words finds a name or a number exactly. Searching by meaning finds “rent a van” when the owner asks about moving house. The scores of the two methods cannot be compared, so Life combines the positions: a result found by both comes before a result found by one.\n\nIf the search by meaning is not available, Life searches by words only and says so with the results.",
+      "details": "Searching by words finds a name or a number exactly. Searching by meaning finds “rent a van” when the owner asks about moving house. The scores of the two methods cannot be compared, so Life combines the positions: a result near the top of both comes before a result found by one.\n\nIf the search by meaning is not available, Life searches by words only and says so with the results.",
       "code": [
         "apps/server/src/memory/search/search.ts",
         "apps/server/src/core/fusion.ts",

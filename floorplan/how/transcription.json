@@ -60,7 +60,7 @@
       "label": "Speech selection",
       "runs": "phone",
       "summary": "Labels each second as speech or not, and keeps speech with one second of margin on both sides.",
-      "details": "Two detectors run on the iPhone: Silero, a small speech model, and Apple's sound classifier. A second counts as speech if either says so, because each finds speech the other misses. Loudness is not used: it removed a real phone call in tests.\n\nPauses under 3 seconds stay, so sentences are not cut apart. Sound no detector has reached counts as speech.\n\nQuiet ranges are cut out: the time when the owner dictates on the phone, or when the app plays a recording aloud. The raw sound still goes to the backup, but no model hears it. For the Android app, the voice server does this selection itself.",
+      "details": "Two detectors run on the iPhone: Silero, a small speech model, and Apple's sound classifier. A second counts as speech if either says so, because each finds speech the other misses. Loudness is not used: it removed a real phone call in tests.\n\nPauses under 3 seconds stay, so sentences are not cut apart. Sound no detector has reached counts as speech.\n\nThe iPhone leaves marked dictation and playback out of its speech upload. The raw recording still contains them, and speech that gets through can be transcribed. For the Android app, the voice server does this selection itself.",
       "code": [
         "apps/ios/Kit/Sources/Timeline/Activity.swift",
         "apps/ios/Kit/Sources/AudioPipeline/SileroDetector.swift",

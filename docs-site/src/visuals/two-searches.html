@@ -1,0 +1,100 @@
+<figure class="scene" id="two-searches" aria-label="A search for “Friday dinner” over three made-up chat passages. Word search finds the dinner rolls, then the flight message. Meaning search finds the table booking, then the flight message. Merged by position, the flight message comes first.">
+<style>
+#two-searches .store, #two-searches .lists { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+#two-searches .chat { display: grid; align-content: space-between; min-height: 11.5rem; }
+#two-searches .chat > div { display: grid; grid-template-columns: 2.75rem 1fr; align-items: center; }
+#two-searches .chat time { grid-row: 1 / span 2; font-size: 0.8125rem; }
+#two-searches .chat .node { width: fit-content; padding: 0.375rem 0.75rem; }
+#two-searches .chat .node + .node { margin-top: 3px; }
+/* One chat first, then the silences open. */
+#two-searches .chat > div { transition: transform var(--move); }
+#two-searches .chat time { transition: opacity var(--move); }
+#two-searches[data-beat="1"] .chat time { opacity: 0; }
+#two-searches[data-beat="1"] .chat > div:first-child { transform: translateY(1.375rem); }
+#two-searches[data-beat="1"] .chat > div:last-child { transform: translateY(-1.375rem); }
+#two-searches svg { display: block; width: 100%; overflow: visible; }
+#two-searches .fan { max-width: 20rem; margin: auto 0 0 auto; }
+#two-searches .fan text { fill: var(--blume-muted-foreground); font-size: 13px; }
+#two-searches .fan .trace text { fill: var(--blume-accent); }
+#two-searches .fan .asked text { fill: var(--blume-foreground); font-weight: 600; }
+#two-searches .fan .asked .wire { stroke: var(--blume-foreground); }
+#two-searches .fan .reach { fill: var(--tile); }
+#two-searches .fan [data-at] { transform-origin: 130px 138px; }
+#two-searches.plays .fan g[data-at]:not(.on) { transform: scale(0.2); }
+#two-searches.plays .fan .asked:not(.on) { transform: rotate(50deg); }
+#two-searches .question { display: block; width: fit-content; margin: 1.5rem auto 0; padding: 0.5rem 1.125rem; border-radius: var(--block); background: var(--tint); color: var(--blume-foreground); font-size: 1rem; font-weight: 600; }
+#two-searches .join { height: 1.5rem; margin: 0.375rem 0; }
+#two-searches .join .wire { vector-effect: non-scaling-stroke; }
+#two-searches .lists p { padding: 0 0.875rem 0.5rem; }
+#two-searches .lists p b { display: block; font-size: 0.9375rem; }
+#two-searches .ranked { display: grid; gap: 0.375rem; }
+#two-searches .ranked > div { display: grid; grid-template-columns: 1rem 1fr; padding-block: 0.5rem; }
+#two-searches .merged > div { grid-template-columns: 1rem 1fr auto; }
+#two-searches .merged > .trace { font-size: 1rem; font-weight: 600; text-wrap: balance; }
+#two-searches .merged code { align-self: center; }
+#two-searches.plays .lists .node:not(.on) { transform: translateY(-1rem); }
+#two-searches.plays .merged .trace:not(.on) { transform: translateY(-3.5rem); }
+#two-searches mark { border-radius: 4px; background: var(--tint); box-shadow: 0 0 0 2px var(--tint); color: inherit; }
+@media (max-width: 640px) {
+  #two-searches .store { grid-template-columns: 1fr; }
+  #two-searches .chat { min-height: 9.5rem; }
+  #two-searches[data-beat="1"] .chat > div:first-child { transform: translateY(0.375rem); }
+  #two-searches[data-beat="1"] .chat > div:last-child { transform: translateY(-0.375rem); }
+  #two-searches .fan { max-width: 17rem; margin: 0 auto; }
+  #two-searches .question { margin-top: 0.25rem; }
+  #two-searches .join { height: 1rem; }
+  #two-searches .lists { gap: 0 0.375rem; }
+  #two-searches .lists p { padding-inline: 0.625rem; }
+  #two-searches .ranked > div { padding-inline: 0.625rem; font-size: 0.8125rem; }
+  #two-searches .lists .node { align-content: start; }
+}
+</style>
+<div class="store">
+  <div class="chat" data-at="1">
+    <div><time>Mon</time><p class="node">Table at Nonna, end of week</p></div>
+    <div><time>Tue</time><p class="node trace">Flight lands 6 Friday</p><p class="node trace">Dinner at 8?</p></div>
+    <div><time>Wed</time><p class="node">Order 40 dinner rolls for Friday</p></div>
+  </div>
+  <svg class="fan" viewBox="0 6 300 136" aria-hidden="true">
+    <path class="reach" data-at="6" d="M130 138L30.7 119.4A101 101 0 0 1 225.800 106L130 138Z"/>
+    <g data-at="3"><path class="wire" d="M130 138L87 42"/><text x="78" y="44" text-anchor="end">Table</text></g>
+    <g class="trace" data-at="3"><path class="wire trace" d="M130 138L189 51"/><text x="196" y="46">Flight</text></g>
+    <g data-at="3"><path class="wire" d="M130 138L234 120"/><text x="242" y="123">Rolls</text></g>
+    <g class="asked" data-at="6"><path class="wire" d="M130 138L123 33"/><text x="122" y="20" text-anchor="middle">Friday dinner</text></g>
+  </svg>
+</div>
+<p class="question" data-at="4">Friday dinner</p>
+<svg class="join" data-at="4" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire" d="M49.500 0Q49.500 50 46 50H28.500Q25 50 25 100"/><path class="wire" d="M50.500 0Q50.500 50 54 50H71.500Q75 50 75 100"/></svg>
+<div class="lists">
+  <div>
+    <p data-at="5"><b>By words</b>Newest first</p>
+    <div class="ranked">
+      <div class="node" data-at="5"><span>1</span><span>Order 40 <mark>dinner</mark> rolls for <mark>Friday</mark></span></div>
+      <div class="node trace" data-at="5"><span>2</span><span>Flight lands 6 <mark>Friday</mark>. <mark>Dinner</mark> at 8?</span></div>
+    </div>
+  </div>
+  <div>
+    <p data-at="6"><b>By meaning</b>Smallest angle first</p>
+    <div class="ranked">
+      <div class="node" data-at="6"><span>1</span><span>Table at Nonna, end of week</span></div>
+      <div class="node trace" data-at="6"><span>2</span><span>Flight lands 6 Friday. Dinner at 8?</span></div>
+    </div>
+  </div>
+</div>
+<svg class="join" data-at="7" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" d="M25 0Q25 50 28.500 50H46Q49.500 50 49.500 100"/><path class="wire trace" d="M75 0Q75 50 71.500 50H54Q50.500 50 50.500 100"/></svg>
+<div class="ranked merged">
+  <div class="node trace" data-at="7"><span>1</span><span>Flight lands 6 Friday. Dinner at 8?</span><code>1/62 + 1/62</code></div>
+  <div class="node" data-at="8"><span>2</span><span>Table at Nonna, end of week</span><code>1/61</code></div>
+  <div class="node" data-at="8"><span>3</span><span>Order 40 dinner rolls for Friday</span><code>1/61</code></div>
+</div>
+<ol class="beats">
+<li>A chat is one long run of messages.</li>
+<li>Code cuts it into passages, here after more than 30 minutes of silence.</li>
+<li>A model on the computer turns each passage into 768 numbers: a direction.</li>
+<li>A question goes to two searches at once.</li>
+<li>Word search keeps the passages that hold every word.</li>
+<li>The question gets a direction too. The closest passages come first.</li>
+<li>The two scores don’t compare, so positions count. Place 2 gives 1/62.</li>
+<li>The flight message was second in both lists. Together, that puts it first.</li>
+</ol>
+</figure>

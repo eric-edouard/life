@@ -34,7 +34,7 @@
     },
     "apps/ios/Kit/Sources/FieldDictation/DictationPress.swift": {
       "name": "Microphone gesture rules",
-      "description": "Turns a tap, hold or slide up on the microphone into start, stop or send."
+      "description": "Turns a tap or a hold on the microphone into start, stop or cancel."
     },
     "apps/ios/Kit/Sources/FieldDictation/DictationRecoveryStore.swift": {
       "name": "Dictation crash recovery",

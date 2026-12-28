@@ -2,7 +2,7 @@
   "id": "speakers",
   "label": "Speaker recognition",
   "summary": "How Life separates the voices in a recording, recognizes known people, and asks the owner about the rest.",
-  "details": "Transcripts show names instead of “speaker 1”, and a name given once is used in older and later recordings too.\n\nA voice sounds different in another room, on a phone or in a short sentence, and a wrong name is worse than none. So a name needs two things: enough likeness, and a clear lead over the next person. Everything else stays unnamed or becomes a question for the owner.\n\nOnly the owner's answers teach a voice. An automatic match never does, so one mistake cannot strengthen itself.\n\nRecognition is on by default and runs on the computer. Voice measurements are never sent to a cloud service. On a Mac it needs Apple silicon and macOS 14. The AI guesses are a separate setting, off by default.",
+  "details": "Transcripts show names instead of “speaker 1”, and a name given once is used in older and later recordings too.\n\nA voice sounds different in another room, on a phone or in a short sentence, and a wrong name is worse than none. So a name needs two things: enough likeness, and a clear lead over the next person. Everything else stays unnamed or becomes a question for the owner.\n\nOnly answers from the owner or a connected assistant teach a voice. An automatic match never does, so one mistake cannot strengthen itself.\n\nRecognition is on by default and runs on the computer. Voice measurements are never sent to a cloud service. On a Mac it needs Apple silicon and macOS 14. The AI guesses are a separate setting, off by default.",
   "product": [
     "capture.speakers"
   ],
@@ -102,7 +102,7 @@
       "label": "Groups of unnamed voices",
       "runs": "voice",
       "summary": "Every night, and after an answer, puts similar unnamed voices of all conversations into one group.",
-      "details": "The owner should be asked once about a person, not once per recording. Voices join a group when they are on average 0.6 alike.\n\nGroups are made again from the start each time, so a wrong group can come apart. No person is created by this step.",
+      "details": "The owner should be asked once about a person, not once per recording. Voices join a group when they are on average 0.68 alike.\n\nGroups are made again from the start each time, so a wrong group can come apart. No person is created by this step.",
       "code": [
         "apps/voice-server/src/speakers/upkeep.ts",
         "apps/voice-server/src/speakers/voice-linkage.ts"
@@ -113,7 +113,7 @@
       "label": "Guess from context",
       "runs": "computer",
       "summary": "Off by default. An AI model suggests who a voice may be, from the words, calendar, messages and calls.",
-      "details": "When the owner turns on voice naming, the model reads the conversation and what surrounds it, and says how sure it is. It runs at night, and by day once an unnamed voice has said 150 words or the conversation has closed. There are at most 40 calls a night and 50 a day.\n\nA guess stays a guess. It creates no person, changes no transcript and teaches no voice. It can only appear as the first suggestion in the question.",
+      "details": "When the owner turns on voice naming, the model reads the conversation and what surrounds it, and says how sure it is. It runs at night, and by day once an unnamed voice has said 150 words or the conversation has closed. There are at most 40 calls a night and 50 a day.\n\nA guess stays a guess. It creates no person, changes no transcript and teaches no voice. It can appear as the first suggestion in the question. A sure guess also appears in search and reading as “named by Life”.",
       "code": [
         "apps/server/src/memory/people/voice-naming.ts",
         "apps/server/src/memory/intake/voice-naming-on-arrival.ts",

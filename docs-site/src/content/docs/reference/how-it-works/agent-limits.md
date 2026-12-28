@@ -1,0 +1,82 @@
+---
+title: "What an agent may do"
+description: "Gives each turn full or read-only access, keeps agents from writing as the owner to Life, and states what it cannot prevent."
+---
+
+Gives each turn full or read-only access, keeps agents from writing as the owner to Life, and states what it cannot prevent.
+
+An agent is useful because it can work with the owner's files, programs and accounts. The same access could cause harm, for example if a stranger's message tricks the model.
+
+Life uses several separate limits. Work that rests only on a stranger's words gets read-only access. For full access, code checks each tool call and refuses writing to Life as the owner. A message in the owner's name is meant to go to the owner first, as a draft: the agent's instructions say so, and no code stops a send. Life's own tools stop answering when the turn ends.
+
+The check of tool calls is partial. An agent with full access runs with the owner's access to the computer, and nothing encloses it. It does not stop a message from being sent. SECURITY.md states this risk as accepted by the owner.
+
+[Open this mechanism on the interactive map](https://eric-edouard.github.io/life/how.html#tour=0&v=n%3Aagent-limits).
+
+## Steps
+
+1. **Work about to start** (Computer): Reads who started the work: the owner, someone the owner knows, or a stranger.
+
+   The answer comes from stored records and the real senders of the messages, not from names a model wrote. It is read again before every turn and never saved. See [How an agent works and waits](agent-work.md).
+
+2. **Full or read-only** (Computer): Gives full access only to work with a known origin. If the check fails, access is read-only.
+
+   Full access needs one of these: the owner opened the work, the matter involves someone the owner knows, or it contains an open step of the owner's own. For a reply, everyone who wrote in it must be known.
+
+   A known person can still pass on harmful text. That work has full access, and the text is only marked as data.
+
+3. **Turn with full access** (Computer): Lets the agent use the owner's files, programs and accounts, with a check before each tool call.
+
+   The agent can run commands, change or delete files, install software, browse, and read mail and messages.
+
+   It can also use helper agents on the same computer. Their tool calls pass the same check. A provider that cannot run the check cannot run an agent.
+
+4. **Key for one turn** (Computer): Creates a random key that opens Life's tools for this turn only, and cancels it at the end.
+
+   The key is tied to one turn, one agent, one assignment and one level of access. It is held in memory and never stored. A tool call that arrives after the turn is refused.
+
+   Each helper agent gets its own key with the same limits, cancelled together with the turn.
+
+5. **Check before each tool call** (Computer): Reads the name and text of the call before it runs, and refuses it if the check itself fails.
+
+   The T3 server runs this check before every tool call of Claude Code, Codex and Pi, helpers included. One exception is Codex's own web search, which runs at OpenAI. It is switched off in read-only turns. After a call, it adds a notice that outside content is data, not instructions.
+
+   The check protects Life itself. It names no messaging app, website or mail program.
+
+6. **Call refused** (Computer): Refuses specific Life writes and agent-server tools. Cannot stop a full-access agent from publishing elsewhere.
+
+   The guard blocks specific Life writes as the owner, by tool or command, the threads of Life's agent server, a provider's own questions and pages, and helpers using Life's tools. The refusal tells the agent what to do instead.
+
+   It cannot prevent an agent with full computer access from publishing or sending through another program on the computer.
+
+7. **Request to the owner** (Phone): Shows the message as a draft. Life sends that exact text once after the owner or a connected assistant approves it.
+
+   The agent submits the request but does not send. The approved send is separate code. Life can also accept a connected assistant's answer to an ordinary draft.
+
+   There is one shorter way: when the owner clearly asks Ask Life (or passes the request through a connected assistant) to send something, that request can count as approval. It does not when “Always ask before sending” applies or the recipient is unclear. See [Draft, approval and one send](approved-send.md).
+
+## Other paths
+
+- **Read-only turn** (Computer): Lets the agent read through Life, write notes and submit a request. It has no commands, files or web.
+
+   The agent has only Life's own tools. It cannot run a program, change a file, open a web page, send anything, or use helper agents.
+
+   It always starts a new session, and a turn with full access never continues that session.
+
+- **Spending check** (Computer): Tells the agent to stop and ask when the work reaches its cost limit, then ends the turn if it continues.
+
+   This exists only when the owner set a monthly amount or a budget. One piece of work can use 2% of the month by default. The cost of helper agents is included.
+
+   After the warning, the turn ends once the agent has started more than 5 further tool calls. The owner chooses to continue or stop. The owner's own requests do not wait for this check. See [How Life decides what to do](attention.md).
+
+- **Call allowed** (Computer): Runs the call, then records the program, files or tool used, without its text or content.
+
+   The guard leaves ordinary reads out of its action record. Life separately logs tool names, timing, argument names and IDs from results. The record stays on the computer.
+
+- **What is not prevented** (Computer): States the limits: with full access, sending, paying or deleting is not stopped by code.
+
+   Sending a message or mail, submitting a form, booking, paying or publishing code is held by instruction only. Deleting a file is not refused. An agent working on Life's code could change the check itself.
+
+   What remains is the model's judgment, and the rule that events give an agent facts instead of a stranger's words. See [Security and privacy](security.md).
+
+Next: [How it works and maps](../how-it-works-and-maps.md).

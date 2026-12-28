@@ -2,7 +2,7 @@
   "id": "dictation",
   "label": "Dictation",
   "summary": "Speech becomes text in a field of the iPhone app: the iPhone hears it, and the paired computer helps when the iPhone is unsure.",
-  "details": "The owner taps the microphone in a field of the iPhone app, speaks, and finds the words at the cursor. A tap starts and stops. Holding the button records while it is held, and sliding up sends the text when the words arrive.\n\nThere is nothing to choose. The iPhone is fast, private and works without the computer, but it knows only the languages in its own settings. So it judges its own result, and only a doubtful recording goes to the paired computer, which knows more. No words show while the owner speaks.\n\nThe words are inserted as the speech model wrote them. No AI model rewrites, shortens or formats them. Life only adds the needed spaces.\n\nThis exists in the iPhone app only. The Android app has no microphone in its fields; the phone's own keyboard may offer one, outside Life. Life has no keyboard for other apps and no dictation into apps on the Mac or PC. “Ask Life” through Siri is separate: Apple turns that speech into text and Life receives the question.",
+  "details": "The owner taps the microphone in a field of the iPhone app, speaks, and finds the words at the cursor. A tap starts and stops. Holding the button records while it is held.\n\nThere is nothing to choose. The iPhone is fast, private and works without the computer, but it knows only the languages in its own settings. So it judges its own result, and only a doubtful recording goes to the paired computer, which knows more. No words show while the owner speaks.\n\nThe words are inserted as the speech model wrote them. No AI model rewrites, shortens or formats them. Life only adds the needed spaces.\n\nThese steps describe the iPhone app. The Android app has dictation too, with its own rules: if every part has a confidence of 0.8 or more, its own words are used. Otherwise the paired computer hears the recording. If no computer is paired or it does not answer, the phone's own words go in the field, marked as possibly wrong, and are never sent automatically. Life has no keyboard for other apps and no dictation into apps on the Mac or PC. “Ask Life” through Siri is separate: Apple turns that speech into text and Life receives the question.",
   "product": [
     "ask.dictation"
   ],
@@ -17,7 +17,7 @@
       "label": "Microphone in a field",
       "runs": "owner",
       "summary": "The owner taps or holds the microphone in the Ask Life field, a chat, or another text field of the iPhone app.",
-      "details": "Two kinds of field exist. The large message fields, for Ask Life, chats and drafts, also keep a saved copy of the sound after a failure. Other fields, such as goals, instructions and searches, do not.\n\nA press shorter than 0.3 seconds starts a recording that goes on until the next tap. A longer press records while the button is held. Sliding up 56 points while holding sends the text once the words arrive. Password fields have no microphone, so a secret is never spoken.",
+      "details": "Two kinds of field exist. The large message fields, for Ask Life, chats and drafts, also keep a saved copy of the sound after a failure. Other fields, such as goals, instructions and searches, do not.\n\nA press shorter than 0.3 seconds starts a recording that goes on until the next tap. A longer press records while the button is held. Password fields have no microphone; take care with secrets spoken into other fields.",
       "code": [
         "apps/ios/Life/Dictation/DictationField.swift",
         "apps/ios/Life/Field/AskComposer.swift",
@@ -29,8 +29,8 @@
       "id": "record",
       "label": "Recording",
       "runs": "phone",
-      "summary": "The iPhone records up to 10 minutes, and excludes the same speech from the pendant's transcription.",
-      "details": "The pendant hears the owner dictate too. Before the microphone opens, the iPhone stores this time range, with 2 seconds added on each side, and leaves it out of the pendant speech it uploads. “Hey Life” is ignored during that time. The pendant's untouched backup still keeps the sound.\n\nIn the message fields the sound is also written to a file on the iPhone while the owner speaks. It is deleted when the words are in the field, when the owner discards it, or after 7 days. A crash or a lost connection therefore does not lose the speech. The file is not part of the iCloud backup.\n\nA recording under half a second is dropped. A phone call or the time limit ends the recording, and the words so far are still used.",
+      "summary": "The iPhone records up to 10 minutes, and leaves marked dictation out of its pendant speech upload.",
+      "details": "The pendant hears the owner dictate too. Before the microphone opens, the iPhone stores this time range, with 2 seconds added on each side, and leaves it out of the pendant speech it uploads. “Hey Life” is ignored during that time. The raw recording still keeps the sound, and the voice server does not exclude phone dictation again if speech gets through.\n\nIn the message fields the sound is also written to a file on the iPhone while the owner speaks. It is deleted when the words are in the field, when the owner discards it, or after 7 days. A crash or a lost connection therefore does not lose the speech. The file is not part of the iCloud backup.\n\nA recording under half a second is dropped. A phone call or the time limit ends the recording, and the words so far are still used.",
       "code": [
         "apps/ios/Life/Dictation/DictationCapture.swift",
         "apps/ios/Kit/Sources/AudioPipeline/DictationRecording.swift",
