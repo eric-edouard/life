@@ -224,26 +224,41 @@ const waitForPairedLaunch = async ({
   return await countCalls(callsPath);
 };
 
-/** Launches `bundleId` on `udid`; any simulator timeout or CoreSimulator error is unavailable, never a commit failure. */
+/** Launches `bundleId` on `udid`; retries once after a cold-boot service error, never on timeout or app death. */
 const launchPairedApp = async ({
   bundleId,
   launchArgs,
+  retryDelayMs = 3000,
   runLaunch = launch,
   udid,
 }: {
   bundleId: string;
   launchArgs: string[];
+  retryDelayMs?: number;
   runLaunch?: typeof launch;
   udid: string;
 }): Promise<number> => {
+  const attempt = (): Promise<string> =>
+    runLaunch(udid, launchArgs, bundleId, LAUNCH_CMD_LIMIT);
   let launchOut: string;
   try {
-    launchOut = await runLaunch(udid, launchArgs, bundleId, LAUNCH_CMD_LIMIT);
-  } catch (error) {
-    throw new LaunchCheckUnavailable(
-      `simulator launch failed or timed out: ${String(error)}`,
-      { cause: error }
-    );
+    launchOut = await attempt();
+  } catch (firstError) {
+    if (firstError instanceof TimedOut) {
+      throw new LaunchCheckUnavailable(
+        `simulator launch timed out: ${String(firstError)}`,
+        { cause: firstError }
+      );
+    }
+    await Bun.sleep(retryDelayMs);
+    try {
+      launchOut = await attempt();
+    } catch (error) {
+      throw new LaunchCheckUnavailable(
+        `simulator launch failed: ${String(error)}`,
+        { cause: error }
+      );
+    }
   }
   return parseLaunchedPid(launchOut);
 };
@@ -268,7 +283,6 @@ const simBuildCommand = (simDerived: string, packages: string): string[] => [
   "ARCHS=arm64",
   "ONLY_ACTIVE_ARCH=YES",
   "DEBUG_INFORMATION_FORMAT=dwarf",
-  "CODE_SIGNING_ALLOWED=NO",
   "SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DEBUG",
   "COMPILER_INDEX_STORE_ENABLE=NO",
   "SWIFT_TREAT_WARNINGS_AS_ERRORS=NO",

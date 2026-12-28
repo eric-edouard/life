@@ -66,24 +66,48 @@ describe("phone launch gate", () => {
     );
   });
 
-  it("treats simctl launch timeout or service error as LaunchCheckUnavailable", async () => {
+  it("treats simctl launch timeout or repeated service error as LaunchCheckUnavailable, and retries a cold-boot race once", async () => {
+    let calls = 0;
     await expect(
       launchPairedApp({
         bundleId: "com.example.life",
         launchArgs: [],
-        runLaunch: () => Promise.reject(new TimedOut("launch timed out")),
+        retryDelayMs: 1,
+        runLaunch: () => {
+          calls += 1;
+          return Promise.reject(new TimedOut("launch timed out"));
+        },
         udid: "SIM-1",
       })
     ).rejects.toThrow(LaunchCheckUnavailable);
+    expect(calls).toBe(1);
+
     await expect(
       launchPairedApp({
         bundleId: "com.example.life",
         launchArgs: [],
+        retryDelayMs: 1,
         runLaunch: () =>
           Promise.reject(new Error("CoreSimulatorService connection invalid")),
         udid: "SIM-1",
       })
     ).rejects.toThrow(LaunchCheckUnavailable);
+
+    let flaky = 0;
+    expect(
+      await launchPairedApp({
+        bundleId: "com.example.life",
+        launchArgs: [],
+        retryDelayMs: 1,
+        runLaunch: () => {
+          flaky += 1;
+          return flaky === 1
+            ? Promise.reject(new Error("NSPOSIXErrorDomain code=3"))
+            : Promise.resolve("com.example.life: 999\n");
+        },
+        udid: "SIM-1",
+      })
+    ).toBe(999);
   });
 
   it("passes when the first call arrives late and the app stays alive afterwards", async () => {
