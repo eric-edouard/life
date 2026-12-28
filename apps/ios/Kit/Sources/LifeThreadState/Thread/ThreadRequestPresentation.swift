@@ -305,7 +305,7 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
         let proseNewlines = prose.filter { $0 == "\n" }.count
         let needsExpansion =
             prose.count > maxImmediateActionCharacters || proseNewlines > maxImmediateActionNewlines
-        let previewSource = leadContext ?? leadQuestion ?? title
+        let previewSource = leadContext.map(ThreadNotification.plainPreview(of:)) ?? leadQuestion ?? title
 
         let kind: InlineAction.Kind =
             if card.isPayment || card.payCode != nil || card.bankApp != nil {

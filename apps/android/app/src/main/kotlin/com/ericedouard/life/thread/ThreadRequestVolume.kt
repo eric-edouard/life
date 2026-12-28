@@ -291,7 +291,7 @@ sealed interface ThreadRequestPresentation {
             val prose = listOfNotNull(leadQuestion, leadContext).joinToString("\n\n")
             val needsExpansion = prose.length > MAX_IMMEDIATE_ACTION_CHARACTERS ||
                 prose.count { it == '\n' } > MAX_IMMEDIATE_ACTION_NEWLINES
-            val preview = leadContext ?: leadQuestion ?: title
+            val preview = leadContext?.let(ThreadNotification::plainPreview) ?: leadQuestion ?: title
 
             val kind = when {
                 card.isPayment || card.payCode != null || card.bankApp != null -> InlineAction.Kind.PAYMENT

@@ -33,7 +33,8 @@ struct ItemRow: View {
             if let deadline = card.deadline {
                 return "Due \(deadline.relativeDay(now: life.now()))"
             }
-            if let reason = card.leadContext(beside: title), !reason.isEmpty { return reason }
+            let reason = card.leadContext(beside: title).map(ThreadNotification.plainPreview(of:))
+            if let reason, !reason.isEmpty { return reason }
             let q = card.question.trimmingCharacters(in: .whitespacesAndNewlines)
             if !q.isEmpty && q != title { return q }
             if let matterName = card.shownMatter?.name, !matterName.isEmpty { return matterName }
