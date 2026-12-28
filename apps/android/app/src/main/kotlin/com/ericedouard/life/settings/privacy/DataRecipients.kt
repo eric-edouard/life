@@ -8,9 +8,7 @@ import com.ericedouard.life.settings.ai.AiOverview
 import com.ericedouard.life.settings.agents.RegisteredAgents
 import com.ericedouard.life.settings.OpenRouterRetention
 import com.ericedouard.life.settings.Setting
-import com.ericedouard.life.settings.OpenRouterRetention
 import com.ericedouard.life.settings.SettingsMap
-import com.ericedouard.life.settings.OpenRouterRetention
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.items
