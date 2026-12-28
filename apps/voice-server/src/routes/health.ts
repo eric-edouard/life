@@ -44,6 +44,7 @@ import {
 import {
   ActivityAskId,
   ApiError,
+  callerClientIdOf,
   json,
   Notified,
   router,
@@ -116,6 +117,7 @@ export function healthRoutes(
     | "excerpts"
     | "health"
     | "heyLife"
+    | "isClientPaired"
     | "notice"
     | "restic"
     | "rolling"
@@ -154,7 +156,17 @@ export function healthRoutes(
           413: json(ApiError, "Body too large"),
         },
       }),
-      (c) => c.json({ stored: storeHeartbeat(db, c.req.valid("json")) }, 200)
+      (c) =>
+        c.json(
+          {
+            stored: storeHeartbeat(
+              db,
+              c.req.valid("json"),
+              callerClientIdOf(c)
+            ),
+          },
+          200
+        )
     )
     .openapi(
       createRoute({
@@ -373,7 +385,7 @@ export function healthRoutes(
         path: "/status",
         responses: { 200: json(Status, "Status") },
       }),
-      async (c) => c.json(await status(db, s), 200)
+      async (c) => c.json(await status(db, s, callerClientIdOf(c)), 200)
     )
     .openapi(
       createRoute({
@@ -385,7 +397,7 @@ export function healthRoutes(
         path: "/status/live",
         responses: { 200: json(LiveStatus, "Live status") },
       }),
-      (c) => c.json(liveStatus(db, s), 200)
+      async (c) => c.json(await liveStatus(db, s, callerClientIdOf(c)), 200)
     )
     .openapi(
       createRoute({

@@ -18,11 +18,12 @@ const pendant = {
   charging: null,
   connection: "ready",
   knownAt: "2026-01-03T11:00:00Z",
+  linkedPlatform: "ios",
   recording: "recording",
   recordingKnownAt: "2026-01-03T10:59:00Z",
 };
 const live = {
-  pendant: { ...pendant, extra: true },
+  pendant: { ...pendant, isAskingPhone: false, extra: true },
   phones: ["phone"],
   phoneHeartbeats: [{ pendant }],
   backup: {},
@@ -549,6 +550,101 @@ it("a Mac sends no client headers upstream and gets no credentials or redirects 
         null,
       ])
     );
+  } finally {
+    await gateway.stop(true);
+    await upstream.stop(true);
+  }
+});
+
+it("sets x-life-client-id from the verified OAuth client on reads, writes and Mac reads, overwriting forged values, and refuses agent and helper Mac tokens", async () => {
+  const observed: {
+    clientId: string | null;
+    method: string;
+    path: string;
+  }[] = [];
+  const upstream = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(req) {
+      observed.push({
+        clientId: req.headers.get("x-life-client-id"),
+        method: req.method,
+        path: new URL(req.url).pathname,
+      });
+      if (new URL(req.url).pathname === "/status/live") {
+        return Response.json(live);
+      }
+      return Response.json({ stored: true });
+    },
+  });
+  const gateway = lifeAt(upstream.url.origin);
+  try {
+    const phoneToken = await pairedAccessTokenOf(call, "phone");
+    const phoneClientId = String(decodeJwt(phoneToken).client_id);
+    const macToken = await pairedAccessTokenOf(call, "macApp");
+    const macClientId = String(decodeJwt(macToken).client_id);
+    const agentToken = await pairedAccessTokenOf(call, "agent");
+    const satelliteToken = await pairedAccessTokenOf(call, "satellite");
+
+    // Phone read with a forged x-life-client-id gets overwritten with its verified client_id.
+    const phoneRead = await fetch(new URL("/voice/status/live", gateway.url), {
+      headers: {
+        ...bearer(phoneToken),
+        "x-life-client-id": "forged-read-id",
+      },
+    });
+    expect(phoneRead.status).toBe(200);
+
+    // Phone write with a forged x-life-client-id gets overwritten with its verified client_id.
+    const phoneWrite = await fetch(
+      new URL("/voice/health/heartbeat", gateway.url),
+      {
+        body: "{}",
+        headers: {
+          ...bearer(phoneToken),
+          "content-type": "application/json",
+          "x-life-client-id": "forged-write-id",
+        },
+        method: "POST",
+      }
+    );
+    expect(phoneWrite.status).toBe(200);
+
+    // Mac read gets its verified client_id upstream, receives linkedPlatform, and has isAskingPhone stripped.
+    const macRead = await fetch(new URL("/voice/status/live", gateway.url), {
+      headers: {
+        ...bearer(macToken),
+        "x-life-client-id": "forged-mac-id",
+      },
+    });
+    expect(macRead.status).toBe(200);
+    const macBody: unknown = await macRead.json();
+    expect(macBody).toEqual({ pendant });
+
+    expect(observed).toEqual([
+      { clientId: phoneClientId, method: "GET", path: "/status/live" },
+      { clientId: phoneClientId, method: "POST", path: "/health/heartbeat" },
+      { clientId: macClientId, method: "GET", path: "/status/live" },
+    ]);
+
+    // Agent and helper Mac (satellite) tokens cannot read or write /voice/* and never reach upstream.
+    for (const token of [agentToken, satelliteToken]) {
+      const r = await fetch(new URL("/voice/status/live", gateway.url), {
+        headers: { ...bearer(token), "x-life-client-id": "forged" },
+      });
+      expect(r.status).toBe(403);
+      const w = await fetch(new URL("/voice/health/heartbeat", gateway.url), {
+        body: "{}",
+        headers: {
+          ...bearer(token),
+          "content-type": "application/json",
+          "x-life-client-id": "forged",
+        },
+        method: "POST",
+      });
+      expect(w.status).toBe(403);
+    }
+    expect(observed).toHaveLength(3);
   } finally {
     await gateway.stop(true);
     await upstream.stop(true);

@@ -249,6 +249,10 @@ export function createApp(s: Services) {
             "isMapToken",
             found !== undefined && found[0] === config.MAP_TOKEN_HASH
           );
+          c.set(
+            "isProxyToken",
+            found !== undefined && found[0] === config.DEVICE_TOKEN_HASH
+          );
           return found !== undefined;
         },
       })

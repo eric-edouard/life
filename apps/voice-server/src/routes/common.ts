@@ -27,9 +27,23 @@ export const ApiError = z
   .object({ error: z.enum(errorCodes), message: z.string() })
   .openapi("Error");
 
+export const VOICE_CLIENT_ID_HEADER = "x-life-client-id";
+
 export interface ApiEnv {
-  Variables: { isMapToken: boolean };
+  Variables: { isMapToken: boolean; isProxyToken: boolean };
 }
+
+/** Verified pairing id from Life's proxy; null for any other token or an absent/invalid header. */
+export const callerClientIdOf = (c: {
+  get: (key: "isProxyToken") => boolean;
+  req: { header: (name: string) => string | undefined };
+}): string | null => {
+  if (!c.get("isProxyToken")) {
+    return null;
+  }
+  const raw = c.req.header(VOICE_CLIENT_ID_HEADER)?.trim();
+  return raw !== undefined && raw !== "" && raw.length <= 500 ? raw : null;
+};
 
 // Each domain's routes, answering invalid input in the routes' error shape.
 export const router = () =>

@@ -291,6 +291,9 @@
                 "type": "integer",
                 "minimum": 0
               },
+              "isLinked": {
+                "type": "boolean"
+              },
               "totalPages": {
                 "type": "integer",
                 "minimum": 0
@@ -560,9 +563,16 @@
               "disconnected"
             ]
           },
+          "isAskingPhone": {
+            "type": ["boolean", "null"]
+          },
           "knownAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "linkedPlatform": {
+            "type": "string",
+            "enum": ["ios", "android", "unknown"]
           },
           "recording": {
             "anyOf": [
@@ -592,7 +602,9 @@
           "batteryPercent",
           "charging",
           "connection",
+          "isAskingPhone",
           "knownAt",
+          "linkedPlatform",
           "recording",
           "recordingKnownAt"
         ],

@@ -16,7 +16,12 @@ import type { MacModel, ModelCalls, RunModelCall } from "./mac/index";
 import { macProvider, modelCalls } from "./mac/index";
 import type { ExcerptSampler, QueueCache } from "./naming/index";
 import { excerptSampler, queueCache } from "./naming/index";
-import type { Notice, Nudge, HeyLifeActivities } from "./push/index";
+import type {
+  Notice,
+  Nudge,
+  HeyLifeActivities,
+  PairedClientCheck,
+} from "./push/index";
 import {
   APP_TOPIC,
   heyLifeActivities,
@@ -72,14 +77,14 @@ export function services(
     queue = queueCache(db, VOICE_MAP_WORKER_URL),
     // A push another app of the owner's asks for (Life: each voice ask it heard, its cards).
     notice = phoneNotice(db, apns),
+    // Verifies whether a paired phone's OAuth client id is still active against Life's loopback endpoint.
+    isClientPaired = lifePairedClientCheck({
+      token: config.LIFE_PAIRED_CHECK_TOKEN,
+      url: config.LIFE_PAIRED_CHECK_URL,
+    }),
     // The Hey Life Live Activity's pushes: its start at the wake mark, then each change of state; each send verifies
     // live phone pairing against Life and fails closed when unreachable.
-    heyLife = heyLifeActivities(db, apns, {
-      isClientPaired: lifePairedClientCheck({
-        token: config.LIFE_PAIRED_CHECK_TOKEN,
-        url: config.LIFE_PAIRED_CHECK_URL,
-      }),
-    }),
+    heyLife = heyLifeActivities(db, apns, { isClientPaired }),
     // The voices read, window by window as conversations go on, on the Mac.
     rolling = rollingVoices(db, { mac: intelligence, nudge }),
     // At voice's embedder, which index.ts passes; none for tests, so none calls it.
@@ -120,6 +125,7 @@ export function services(
     held?: HeldVoices;
     heyLife?: HeyLifeActivities;
     intelligence?: MacModel | null;
+    isClientPaired?: PairedClientCheck;
     vad?: VadWorker;
     notice?: Notice;
     nudge?: Nudge;
@@ -177,6 +183,7 @@ export function services(
     held,
     heyLife,
     intelligence,
+    isClientPaired,
     // The audio of what only the words are kept of goes once it was heard.
     letGoOfHeardAudio: () => letGoOfHeardAudio(db, audio, excerpts.isOn()),
     notice,
