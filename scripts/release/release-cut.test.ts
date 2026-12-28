@@ -6,6 +6,7 @@ import { gitOut } from "@life/server/src/core/git";
 
 import { execSyncResult } from "../shared/script-cli";
 import { testWorkspace } from "../shared/test-workspace";
+import { UnsureLaunch } from "./private-agent";
 import type { ReleaseIo } from "./release-cut";
 import {
   completeRelease,
@@ -18,6 +19,7 @@ import {
   TEST_TIMEOUT_MS,
   tokenFrom,
 } from "./release-cut-fixture";
+import { readPending } from "./release-cut-state";
 import { cancelRelease, releaseRun, writeFakeGh } from "./release-gh-fixture";
 import {
   readPublished,
@@ -156,6 +158,20 @@ describe("release preflight guards", () => {
           join(broken.io.common, "life-release", "pending.json")
         ).exists()
       ).toBe(false);
+
+      // Cut off, not failed: its agent may be writing the notes, and a new start replaces it.
+      const unsure = fakeIo(dir.path, {
+        launchAgent: (): string => {
+          throw new UnsureLaunch("launcher never answered");
+        },
+      });
+      await expect(startRelease(unsure.io)).rejects.toThrow("never answered");
+      const readTokenHash = async (): Promise<string | undefined> =>
+        (await readPending(unsure.io.common))?.tokenHash;
+      const kept = await readTokenHash();
+      expect(kept).toBeDefined();
+      await startRelease(fakeIo(dir.path).io);
+      expect(await readTokenHash()).not.toBe(kept);
 
       await writeFile(join(dir.path, "untracked.txt"), "dirty");
       await expect(startRelease(fakeIo(dir.path).io)).rejects.toThrow(

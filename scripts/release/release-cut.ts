@@ -130,7 +130,9 @@ interface ResumeResult {
 
 /**
  * An enqueue that throws recorded nothing to repair (an unreadable record throws every time): one agent and one mail
- * for the release. Each is saved on its own, so a launcher or a mail that fails is tried again at the next step.
+ * for the release. Each is saved on its own, so a launcher or a mail that fails is tried again at the next step that
+ * throws. Once an enqueue works the release is on its way: a late "it failed" mail would be a false alarm, and what
+ * fails after that has the delivery's own mail and agent.
  */
 const reportEnqueueFailure = async (
   io: Pick<ReleaseIo, "common" | "launchAgent" | "mail">,
@@ -458,7 +460,10 @@ const launchForPending = async (
     await writePending(io.common, { ...pending, thread });
     return thread;
   } catch (error: unknown) {
-    await rm(pendingPathOf(io.common), { force: true });
+    // An agent that may have started keeps its token; running the release command again replaces it.
+    if (!(error instanceof UnsureLaunch)) {
+      await rm(pendingPathOf(io.common), { force: true });
+    }
     throw error;
   }
 };
