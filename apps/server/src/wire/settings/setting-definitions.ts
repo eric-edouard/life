@@ -5,6 +5,7 @@ import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import {
   isObject,
   isServiceOn,
+  RecordingChoice,
   SERVICE_DEFAULTS,
   Settings,
 } from "../../core/settings-schema";
@@ -81,7 +82,7 @@ export interface SettingDefinition {
   section: SettingSection;
   /**
    * Where its value lives: settings.json (`setSettings`), the ledger (`setAutoAdd`), or the voice server (`PUT /switches`
-   * by its last key part, `vocabulary` by `PUT /vocabulary`).
+   * by its last key part, `vocabulary` by `PUT /vocabulary`, `RECORDING_CHOICE_KEYS` by `PUT /recording-choice`).
    */
   store: SettingStore;
   /** The word shown with a number he sets, or a list's count: after it ("3 days", "11 sources"), or before it when `isBefore` ("$ 20"). */
@@ -113,6 +114,14 @@ export const VOICE_VALUES: Record<string, z.ZodType> = {
     .max(100),
   "voice.ai": z.boolean(),
   "voice.heyLife": z.boolean(),
+  "voice.keptAudio": RecordingChoice.shape.audio,
+  "voice.keptVoices": RecordingChoice.shape.voices,
+};
+
+/** What he keeps of what the pendant hears: one choice of two parts (`PUT /recording-choice`), taken from his paired phone alone. */
+export const RECORDING_CHOICE_KEYS: Record<string, "audio" | "voices"> = {
+  "voice.keptAudio": "audio",
+  "voice.keptVoices": "voices",
 };
 
 /** A part whose presence is the switch: `on` is stored when it is turned on. */

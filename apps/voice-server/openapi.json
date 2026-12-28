@@ -3771,9 +3771,14 @@
         "properties": {
           "choice": {
             "$ref": "#/components/schemas/RecordingChoice"
+          },
+          "myConversationsNeeds": {
+            "type": ["string", "null"],
+            "enum": ["local_speech", "owner_voice", null],
+            "description": "What this computer lacks to keep only his conversations: speech recognition of its own, or his voice taught"
           }
         },
-        "required": ["choice"]
+        "required": ["choice", "myConversationsNeeds"]
       },
       "RecordingChoice": {
         "type": ["object", "null"],

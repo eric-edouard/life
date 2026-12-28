@@ -168,7 +168,8 @@ export const CHANGE_SETTING = sharedWrite({
       authorization.from,
       authorization.confirmed,
       undefined,
-      acceptsRetention
+      acceptsRetention,
+      caller.isHisPhone === true && said === undefined
     );
     // A setting set to the value it had changed nothing: no receipt for it.
     const moved = kept.filter((s) => s.changed);

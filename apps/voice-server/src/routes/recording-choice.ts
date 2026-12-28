@@ -2,6 +2,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { keptAudioChoices, keptVoicesChoices } from "@voice/db/schema";
 
+import { myConversationsNeeds } from "../keeping/index";
 import type { Services } from "../services";
 import { chooseRecording, recordingChoice } from "../store/index";
 import { ApiError, json, router } from "./common";
@@ -31,18 +32,29 @@ const RecordingChoice = z
   })
   .openapi("RecordingChoice");
 const Now = z
-  .object({ choice: RecordingChoice.nullable() })
+  .object({
+    choice: RecordingChoice.nullable(),
+    myConversationsNeeds: z
+      .enum(["local_speech", "owner_voice"])
+      .nullable()
+      .describe(
+        "What this computer lacks to keep only his conversations: speech recognition of its own, or his voice taught"
+      ),
+  })
   .openapi("RecordingChoiceNow");
 
-const now = () => {
-  const choice = recordingChoice();
-  return {
-    choice: choice && { ...choice, at: choice.at.toISOString() },
+export const recordingChoiceRoutes = ({
+  config,
+  db,
+}: Pick<Services, "config" | "db">) => {
+  const now = () => {
+    const choice = recordingChoice();
+    return {
+      choice: choice && { ...choice, at: choice.at.toISOString() },
+      myConversationsNeeds: myConversationsNeeds(db, config),
+    };
   };
-};
-
-export const recordingChoiceRoutes = ({ db }: Pick<Services, "db">) =>
-  router()
+  return router()
     .openapi(
       createRoute({
         method: "get",
@@ -87,3 +99,4 @@ export const recordingChoiceRoutes = ({ db }: Pick<Services, "db">) =>
             );
       }
     );
+};

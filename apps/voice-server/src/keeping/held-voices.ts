@@ -51,6 +51,7 @@ import type { TranscriptionConfig, Unanswered } from "../transcribe/index";
 import {
   captureMillis,
   embedRanges,
+  isSpeechServiceTranscribing,
   parseTranscript,
   transcribeBlock,
   transcriptOf,
@@ -63,6 +64,21 @@ const UNHEARD_MS = 7 * 24 * HOUR_MS;
 type KeepingConfig = TranscriptionConfig & {
   IDENTITY_RECOGNITION?: "off" | "on";
 };
+/** What this computer lacks to tell the owner's conversations from others': its own speech service, or the owner's voice. */
+export function myConversationsNeeds(db: Db, config: KeepingConfig) {
+  if (
+    !isSpeechServiceTranscribing(config) ||
+    config.IDENTITY_RECOGNITION === "off"
+  ) {
+    return "local_speech" as const;
+  }
+  return [...readProfiles(db).values()].some(({ people }) =>
+    people.some(({ isOwner }) => isOwner)
+  )
+    ? null
+    : ("owner_voice" as const);
+}
+
 type Answer = "no" | "not checked" | "yes";
 
 /**

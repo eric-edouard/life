@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { off } from "../../core/outputs";
 import type { Settings } from "../../core/settings";
-import { settings } from "../../core/settings";
+import { RecordingChoice, settings } from "../../core/settings";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { call } from "../../voice-server/voice-server-call";
 import type { AutomationParts } from "../../wire/settings/automation-level";
@@ -14,6 +14,7 @@ import {
 import type { SettingDefinition } from "../../wire/settings/setting-definitions";
 import {
   changeRulesOf,
+  RECORDING_CHOICE_KEYS,
   SETTING_DEFINITIONS,
   settingDefinitionOf,
   settingValueOf,
@@ -107,18 +108,39 @@ async function readVoiceSettings(): Promise<
   }
 }
 
+/**
+ * What he keeps of what the pendant hears, as the voice server holds it (`choice` null: he never chose, and everything is
+ * kept), and what this computer lacks to keep only his conversations.
+ */
+const RecordingChoiceNow = z.object({
+  choice: RecordingChoice.nullable(),
+  myConversationsNeeds: z.enum(["local_speech", "owner_voice"]).nullable(),
+});
+export const readRecordingChoice = async () =>
+  RecordingChoiceNow.parse(await call("/recording-choice", { timeoutS: 10 }));
+
 /** `defs`' values now, as he reads them; a voice setting's is `null` while the voice server doesn't answer. */
 export async function readValuesNow(
   defs: readonly SettingDefinition[],
   current: Settings = settings(),
   reason = autoAddReason(defs) ?? null
 ) {
-  const voice = defs.some((d) => d.store === "voice")
-    ? await readVoiceSettings()
-    : undefined;
+  const isChoice = (d: SettingDefinition) => d.key in RECORDING_CHOICE_KEYS;
+  const [voice, recording] = await Promise.all([
+    defs.some((d) => d.store === "voice" && !isChoice(d))
+      ? readVoiceSettings()
+      : undefined,
+    defs.some(isChoice)
+      ? readRecordingChoice().catch(() => undefined)
+      : undefined,
+  ]);
   return defs.map((def) => {
     if (def.store === "ledger") {
       return reason === null;
+    }
+    const part = RECORDING_CHOICE_KEYS[def.key];
+    if (part !== undefined) {
+      return recording ? (recording.choice?.[part] ?? def.default) : null;
     }
     if (def.store === "voice") {
       return voice?.[switchOf(def.key)] ?? null;
