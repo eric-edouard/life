@@ -6,8 +6,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import com.ericedouard.life.answers.Draft
-import com.ericedouard.life.answers.Wire
+import com.ericedouard.life.answers.DraftReader
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -234,9 +233,9 @@ class ChatFormattingTest {
         )
         assertEquals(emptyList<String>(), plainTakes.formatting)
 
-        val draft = Wire.json.decodeFromString(
-            Draft.serializer(),
-            """{"to":"Sam","channel":"whatsapp","text":"*Hello*","formatting":["bold","italic"],"${'$'}fields":["to","channel","text","formatting"]}""",
+        val draft = json.decodeFromString(
+            DraftReader,
+            """{"to":"Sam","channel":"whatsapp","text":"*Hello*","formatting":["bold","italic"]}""",
         )
         assertEquals(listOf("bold", "italic"), draft.formatting)
         assertTrue(draft.isShownWhole(setOf("to", "channel", "text")))
