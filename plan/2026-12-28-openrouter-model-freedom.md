@@ -1,4 +1,4 @@
-# Any OpenRouter model, with an honest retention mark [REVIEWING]
+# Any OpenRouter model, with an honest retention mark [DONE]
 
 Created: 2026-12-28
 Updated: 2026-12-28
@@ -99,4 +99,4 @@ Unchanged: Flash stays the default, evaluation's judge stays on its pinned model
 - [x] iPhone selector · D04
 - [x] Android selector · D05
 - [x] Claims and docs · D06
-- [ ] Reviewed, proven on screens, landed · D07
+- [x] Reviewed, proven on screens, landed (#6213) · D07

@@ -1,8 +1,9 @@
 // The voice server's one model call (who each voice is), run by the Claude Code or Codex
-// program on the owner's subscription, or through OpenRouter with zero data retention enforced:
+// program on the owner's subscription, or through OpenRouter on the memory's model:
 // the one entry of `models/` the voice server may import. The recorded words are data: the program runs in an
-// empty folder with no tools, settings or MCP servers, and OpenRouter calls run tool-free with `zdr: true` and
-// `data_collection: "deny"`. It gives back the raw output; the voice server reads it.
+// empty folder with no tools, settings or MCP servers, and OpenRouter calls run tool-free with
+// `data_collection: "deny"`, and `zdr: true` when the model keeps nothing.
+// It gives back the raw output; the voice server reads it.
 // Privacy: the recording's words and the names in it go to the owner's chosen provider (Anthropic, OpenAI, or
 // approved OpenRouter hosts). Off: the voice server's AI switch.
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";

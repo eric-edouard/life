@@ -15,7 +15,7 @@ import com.ericedouard.life.settings.parts
 import com.ericedouard.life.settings.text
 
 /** What an AI keeps of what it is given and what it costs, in one line. By a memory AI's stored value, or the driver of an agents'
- * account. The memory runs only on hosts that keep no prompts (SECURITY.md, "What leaves the Mac"). */
+ * account. A model that may keep a copy runs only once he chose it (SECURITY.md, "What leaves the Mac"). */
 fun termsOf(provider: String?): String = AiCatalog.termsOf(provider)
 
 /** The model and effort each account starts with, `agentService.instanceDefaults`: all of them in one value. */
