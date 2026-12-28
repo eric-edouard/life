@@ -43,7 +43,7 @@ function latestLoopOf<T extends ErrorLine>(crashes: T[]): T[] {
 }
 
 /** The crash card after a crash loop in the day, now or over: he is told either way (`redCards`, `pastCards`). */
-export const isCrashLoopCard = (c: Card) =>
+export const isCrashLoopCard = (c: Pick<Card, "id" | "word">) =>
   c.id === "crashes" && (c.word === LOOPING || c.word === LOOPED);
 
 /** The card from the run errors of the last day (`errorsToday`), oldest first, at `now`. */

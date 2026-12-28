@@ -15,8 +15,10 @@ import type { Night } from "./report";
 import {
   actFailedReport,
   failureReport,
+  alertKeyOf,
   markTold,
   pastCards,
+  untoldCards,
   pastReport,
   redCards,
   reportKey,
@@ -550,6 +552,23 @@ test("what happened and is over is told once here; what is broken now is broken 
   expect(pastReport("2026-10-19T10:00:00.000Z", ended).text).toContain(
     "it broke"
   );
+});
+
+test("a loop he already heard of is left out of what is said of a new unanswered request", async () => {
+  const now = new Date("2026-10-19T12:00:00.000Z");
+  const card = (id: string, word: string) => ({
+    at: "2026-10-19T10:00:00.000Z",
+    group: "outputs" as const,
+    headline: "it broke",
+    id,
+    name: id,
+    tone: "bad" as const,
+    word,
+  });
+  const loop = card("crashes", "looped");
+  const answer = card("spoken-answer", "failed");
+  markTold([alertKeyOf(loop, now)]);
+  expect(await untoldCards([loop, answer], now)).toEqual([answer]);
 });
 
 test("each ask is listed with what the memory holds of it", () => {

@@ -226,6 +226,7 @@ const looks = async (
     here?: string[];
     isPaired?: boolean;
     isTaken?: boolean;
+    marked?: string[];
     pushed: string[];
     worked?: Part[];
   }
@@ -234,6 +235,10 @@ const looks = async (
     await lookForBrokenSetup({
       at,
       isPaired: () => host.isPaired ?? true,
+      markTold: (keys) => {
+        host.marked?.push(...keys);
+        return Promise.resolve();
+      },
       now: () => new Date(NOW + m * MIN),
       push: (ref) => {
         host.pushed.push(ref);
@@ -291,6 +296,7 @@ test("a refused push is tried again; a look that fails changes nothing; one afte
     lookForBrokenSetup({
       at,
       isPaired: () => true,
+      markTold: () => Promise.resolve(),
       now: () => new Date(NOW + 20 * MIN),
       push: () => Promise.resolve(true),
       read: () => Promise.reject(new Error("no answer")),
@@ -604,6 +610,13 @@ test("the night: out of tries or stuck is broken; tries left, or a long run whil
   const failed = { check: "broken", problem: "failed" } as const;
   expect(refs({ ...AI_GONE, night: failed })).toEqual(["fix:broken/ai"]);
   expect(refs({ night: failed })).toEqual(["fix:broken/card/night"]);
+  // Already told, it stays through the AI's own trouble, and is not told anew after it.
+  const pushed: string[] = [];
+  await looks({}, -5, -5, { pushed });
+  await looks({ night: failed }, 0, 15, { pushed });
+  await looks({ ...AI_GONE, night: failed }, 20, 35, { pushed });
+  await looks({ night: failed }, 40, 60, { pushed });
+  expect(pushed).toEqual(["fix:broken/card/night", "fix:broken/ai"]);
 });
 
 test("with no phone, or one that can't be reached, the computer says it once, and the phone still gets it later", async () => {
@@ -641,6 +654,7 @@ test("a computer notification that fails is tried again at the next look", async
     await lookForBrokenSetup({
       at,
       isPaired: () => false,
+      markTold: () => Promise.resolve(),
       now: () => new Date(NOW + m * MIN),
       push: () => Promise.resolve(false),
       read: () =>
@@ -675,4 +689,69 @@ test("a card confirmed early stays so while red, and leaves every other card's w
   ]);
   recordRedCards([jobs, mail], NOW + RED_CARD_DEBOUNCE_MS, redAt);
   expect(readConfirmedRed(redAt)).toHaveLength(2);
+});
+
+test("a cause that can never be read hides its cards a while, not for ever: a watcher that never wrote its record", async () => {
+  const pushed: string[] = [];
+  const watch = async (from: number, to: number) => {
+    for (let m = from; m <= to; m += 5) {
+      const watcher = redCard("watcher", "Watcher", "stopped", {
+        coveredBy: ["fix:broken/voice", "fix:broken/watcher"],
+        group: "capture",
+        seenAt: NOW + (m - (m % 30)) * MIN,
+      });
+      await looks({ red: [watcher], watcher: "unread" }, m, m, { pushed });
+    }
+  };
+  await watch(0, 85);
+  expect(pushed).toEqual([]);
+  await watch(90, 150);
+  expect(pushed).toEqual(["fix:broken/card/hearing"]);
+});
+
+test("a crash loop counts as told only once a notification went out", async () => {
+  const loop = redCard("crashes", "Crashes", "looping", {
+    at: "2026-12-23T08:59:00.000Z",
+    group: "capture",
+  });
+  const marked: string[] = [];
+  await looks({}, -5, -5, { marked, pushed: [] });
+  const tell = (isHeard: boolean) =>
+    lookForBrokenSetup({
+      at,
+      isPaired: () => false,
+      markTold: (keys) => {
+        marked.push(...keys);
+        return Promise.resolve();
+      },
+      now: () => new Date(NOW),
+      push: () => Promise.resolve(false),
+      read: () => Promise.resolve({ ...WORKS, red: [loop] }),
+      readWorked: () => Promise.resolve([]),
+      tellHere: () =>
+        isHeard ? Promise.resolve() : Promise.reject(new Error("no answer")),
+    });
+  await tell(false);
+  expect(marked).toEqual([]);
+  await tell(true);
+  expect(marked).toHaveLength(1);
+  expect(marked[0]).toStartWith("alert/crashes/loop/");
+});
+
+test("a recording the computer can't read is not a silent phone, and unread questions are not a crash", () => {
+  const titles = (card: RedCard) => found({ red: [card] }).map((p) => p.title);
+  expect(titles(redCard("pendant", "Pendant", "unreadable"))).toEqual([
+    "Life stopped hearing you",
+  ]);
+  expect(titles(redCard("pendant", "Pendant", "phone not reporting"))).toEqual([
+    "Your phone stopped sending recordings",
+  ]);
+  const checks = redCard("fact-checks", "Fact checks", "unreadable", {
+    group: "outputs",
+  });
+  const crash = redCard("crashes", "Crashes", "looping", { group: "capture" });
+  expect(refs({ red: [checks, crash] })).toEqual([
+    "fix:broken/card/questions",
+    "fix:broken/card/tasks",
+  ]);
 });

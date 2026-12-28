@@ -47,9 +47,11 @@ import {
   LOOK_EVERY_MS,
   readConfirmedRed,
   readKeptBroken,
+  redWordsOf,
   toTellOf,
   writeKeptBroken,
 } from "../health/broken-setup";
+import { isCrashLoopCard } from "../health/crash-card";
 import { readSignIns, wantsSignIn } from "../health/networks-to-sign-in";
 import { readWatcherHealth, WATCHER_SILENT_MS } from "../health/watcher-health";
 import {
@@ -58,6 +60,7 @@ import {
   needsAccess,
   readEngineCheckFor,
 } from "../integrations/integrations";
+import { alertKeyOf, markTold, unsent } from "../outputs/report";
 import { readFullDiskAccess } from "../platform/mac-access";
 import { notifyHere } from "../platform/notify";
 import { SPEECH_NEEDS_SETUP_WHY, voiceStatus } from "../processes/voice";
@@ -301,6 +304,7 @@ const readWorked = async (): Promise<Part[]> => {
 const local = {
   at: undefined as string | undefined,
   isPaired: () => hasPairedPhone(),
+  markTold: async (keys: string[]) => markTold(await unsent(keys)),
   now: clock,
   push: (ref: string) =>
     notifyPhone({
@@ -335,7 +339,8 @@ export async function lookForBrokenSetup(host = local) {
     problems: [],
     worked: await host.readWorked(),
   };
-  const kept = keptAfter(before, await host.read(now));
+  const read = await host.read(now);
+  const kept = keptAfter(before, read);
   // Written first: the phone reads the words by the push's id.
   writeKeptBroken(kept, host.at);
   const isPaired = host.isPaired();
@@ -363,6 +368,18 @@ export async function lookForBrokenSetup(host = local) {
       }
       writeKeptBroken(kept, host.at);
     }
+  }
+  // A crash loop he heard of while it lasted is not told again once over (`pastCards`).
+  const told = new Set(
+    kept.problems
+      .filter((p) => p.isTold || p.isToldHere === true)
+      .map((p) => p.ref)
+  );
+  const loops = read.red.filter(
+    (c) => isCrashLoopCard(c) && told.has(redWordsOf(c).ref)
+  );
+  if (loops.length > 0) {
+    await host.markTold(loops.map((c) => alertKeyOf(c, now)));
   }
 }
 

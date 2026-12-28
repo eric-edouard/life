@@ -367,7 +367,7 @@ export const redCards = (cards: readonly Card[]) =>
   cards.filter((c) => c.tone === "bad" && !isPast(c));
 
 /** A past card's alert key: one a day per problem; a crash loop's, on the day of its last crash. */
-export const alertKeyOf = (c: Card, now: Date) =>
+export const alertKeyOf = (c: Pick<Card, "at" | "id" | "word">, now: Date) =>
   isCrashLoopCard(c) && c.at
     ? `alert/${c.id}/loop/${localDate(c.at)}`
     : `alert/${c.id}/${c.word}/${dayNow(now)}`;
@@ -399,6 +399,12 @@ export async function unsent(keys: string[]) {
     (await recentEvents<{ key: string }>(8, "email.sent")).map((e) => e.key)
   );
   return keys.filter((k) => !sent?.has(k));
+}
+
+/** The cards among `cards` whose alert has not gone out yet. */
+export async function untoldCards(cards: readonly Card[], now: Date) {
+  const keys = new Set(await unsent(cards.map((c) => alertKeyOf(c, now))));
+  return cards.filter((c) => keys.has(alertKeyOf(c, now)));
 }
 
 /** A failed delivery is logged as a run error of step `email.<kind>` (`sendReport`). */
