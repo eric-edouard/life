@@ -2,7 +2,7 @@ import { statSync } from "node:fs";
 
 import { clock, HOUR, MIN } from "../../core/clock";
 import { readOpenRouterKey, SECRETS } from "../../core/secret";
-import { readCredits } from "../../models/providers/api-engines";
+import { readCredits } from "../../models/runtime-auth";
 import {
   readHeldAddress,
   readMoveUsed,
