@@ -1,4 +1,4 @@
-# One pendant, seen and controlled from every phone [REVIEWING]
+# One pendant, seen and controlled from every phone [CLEAR FOR M1 AND M3]
 
 Created: 2026-12-28
 Updated: 2026-12-28
@@ -58,7 +58,7 @@ One pure function in the Kit answers **here**, **elsewhere** or **none**:
 2. Otherwise, the computer says another paired phone holds it: **elsewhere**, the reported page.
 3. Otherwise: today’s behaviour, whatever it is.
 
-The button, page, Settings tile, setup, widget and local pendant alerts all read that one answer.
+The button, page, Settings tile, setup and local pendant alerts all read that one answer (the widget from M4).
 
 **Reads.** Connected here: none. Otherwise one read when the app comes forward, then every 5 seconds only while the answer is "elsewhere" and the page is on screen.
 
@@ -75,7 +75,7 @@ The button, page, Settings tile, setup, widget and local pendant alerts all read
 | Settings tile | As now | Opens pendant settings, with the new line | As now |
 | Setup | As now | Pendant step is done. Pairing and "I don’t use one" stay available | As now |
 | Local pendant alerts | As now | None | As now |
-| Widget, Control Center | As now | Last reported state with its time. Control off until M4 | None |
+| Widget, Control Center | As now | As today until M4, then last reported state with its time, and the control | None |
 
 **No start time.** The data says when a state was last seen, not when it began. So a current state has no time.
 
@@ -140,22 +140,26 @@ Its own query beside `pendantHeartbeat` (`apps/voice-server/src/store/heartbeats
 1. Take phones that are still paired (the existing `/paired-phones/:clientId` check) and were heard from in the last 30 days (`PHONE_GONE_DAYS`).
 2. For each, take its newest **sighting**: a report that knows the pendant’s recording state.
 3. The phone with the newest sighting holds the pendant, but only if its newest report still says it is linked. If not, the answer is none, and an older phone does not come back.
-4. If no phone has a sighting, a phone that says it is linked holds it, with its state unknown.
+4. If no phone has a sighting, the answer is none.
+
+Sightings are ordered by `recordingKnownAt`, never by report time. The reply takes `recording` and `recordingKnownAt` from the holder’s newest sighting, and connection, battery, charging and `knownAt` from its newest report.
 
 **Linked is reported separately from seen.** A new optional field, `pendant.isLinked`: iOS sends `hasKnownPendant`, Android sends whether a pendant is chosen. Forgetting sends false at once. A restart still sends true, so the last sighting stays.
 
 **Gaps**
 
 - Older app without the field: as today, its newest report must itself be a sighting.
-- Reports from before the column: used only until the first report with an id arrives.
-- Paired check unavailable: treat the phone as paired, so a short failure never flips the answer.
+- Reports from before the column belong to the phone of the same model that has since reported with an id. If there is none, they count for one day, as today, as a phone with no id.
+- A holder with no id is sent as "asking phone unknown". Only a definite "not the phone asking" can give **elsewhere**.
+- Pairing: both phone apps send one report right after a successful pairing, by the same immediate path as Forget (`HealthReporter.sendNow`, and Android’s equivalent).
+- Paired check unavailable: treat the phone as paired, so a short failure does not blank the pendant. A removed phone can briefly return; no code for that.
 
 **Nobody is stuck**
 
 | Case | Why it works |
 | --- | --- |
 | Phone paired again | Its old id is revoked and stops counting. The new id counts from its next report |
-| App reinstalled | If its pairing survived, it reports not linked. If not, it pairs again as above |
+| App reinstalled | If its pairing survived, it reports not linked. If not (always on Android), its old id acts like a sold phone’s: remove it, wait 30 days, or pair the pendant here |
 | New phone, old one sold | Remove the old one in Connected apps, or it drops out after 30 silent days |
 | Forgotten on the new phone | The answer is none, not the old phone |
 | Any wrong answer | "Pair a pendant here" and "I don’t use one" stay available until M5 ships |
@@ -247,14 +251,14 @@ If 2 fails, the switch adds one manual step on the old iPhone. If 5 fails, Life 
 - Two reply fields, the Mac’s field list and `SECURITY.md`.
 - One function for held, none or undecided.
 
-**Tests:** linked phone silent for 3 days while the other reports; two phones of one model; the same phone paired again; a replaced phone removed, and one silent for 31 days; forget on the new phone does not bring back the old; app restart away from the pendant; "I don’t use one" saved earlier, then a pendant linked; older app; paired check unavailable; a forged id is dropped on a read and on a write; other callers still see one day. Time the query on a made-up archive of real size.
+**Tests:** linked phone silent for 3 days while the other reports; two phones of one model; the same phone paired again; a replaced phone removed, and one silent for 31 days; forget on the new phone does not bring back the old; app restart away from the pendant; "I don’t use one" saved earlier, then a pendant linked; older app; paired check unavailable; a forged id is dropped on a read and on a write; an Android phone walks away while recording; an old phone repeats an old last known state after the new phone’s sighting; the phone without the pendant reports first after the update; the only phone asks before its first report with an id; the linked phone pairs again with its pendant connected; other callers still see one day. Time the query on a made-up archive of real size.
 
 ### M3: the pendant on the other phone
 
-- The here, elsewhere or none choice, on iOS and Android, read by the button, page, Settings tile, setup, widget and local alerts.
+- The here, elsewhere or none choice, on iOS and Android, read by the button, page, Settings tile, setup and local alerts.
 - The shared reported page, with the linked line and "Pair a pendant here". The Mac file deleted.
 - The line under "I don’t use one", and the `surfaces.md` rule.
-- **Not in M3:** Recording switch, switch row, push changes.
+- **Not in M3:** widget and Control Center, Recording switch, switch row, push changes.
 
 **Tests:** both phones remember a pendant and only one is connected; every line of words; setup on a second phone is done but still offers both choices; no reads while connected here; one phone alone shows today’s screens. **Proof:** the launch check above, then a look at both phones.
 
