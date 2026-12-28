@@ -96,6 +96,7 @@ object ThreadNotification {
         if (kind == "thread.failed") {
             return Preview("thread.failed", entry.id, FAILED_TITLE, FAILED_BODY)
         }
+        if (entry.pressId != null) return Preview("thread.heard", entry.id, "Life", "On it")
         entry.progress?.let { progress ->
             return Preview("thread.heard", entry.id, "Life heard you", clipped("${progress.verb} ${progress.what}", PREVIEW_LIMIT), askKey = entry.askKey)
         }

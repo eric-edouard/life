@@ -32,6 +32,9 @@ const val THREAD_TAB = "thread"
  * a permission's state or a page he opened. It goes with his next words, as data, never as his words. */
 @Serializable data class PhoneChange(val at: WireInstant, val key: String, val value: String)
 
+@Serializable data class PressTurn(val who: String, val text: String)
+@Serializable data class PressAsk(val id: String, val at: String, val turns: List<PressTurn>)
+
 /** One call to `ask_life` (`MainSessionWire.swift`): his words, his Stop, that he opened the app on the thread, or, with
  * nothing in it, that he is here. */
 @Serializable
@@ -62,6 +65,7 @@ data class AskRequest(
     val ringing: PhoneRinging? = null,
     /** His reaction to one of Life's entries, alone (A078). */
     val react: Reaction? = null,
+    val press: PressAsk? = null,
 ) {
     @Serializable data class Reaction(val entry: Int, val with: String)
     @Serializable data class HandedStop(val entry: Int, val kind: String)

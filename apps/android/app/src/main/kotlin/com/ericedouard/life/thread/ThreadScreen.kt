@@ -123,7 +123,16 @@ import kotlinx.coroutines.flow.filterNotNull
 @Composable
 fun ThreadScreen(app: App, padding: PaddingValues) {
     val model = app.thread
-    val allLines = model.timeline.lines
+    val pending by app.store.presses.pending.collectAsStateWithLifecycle()
+    val allLines = remember(model.timeline.lines, pending) {
+        model.timeline.lines + pending.map { press ->
+            val entry = ThreadEntry(
+                id = "press-${press.id}", at = java.time.Instant.ofEpochMilli(press.at),
+                phase = ThreadEntry.Phase.Sending, words = "On it", isSpoken = true, isPress = true,
+            )
+            Line.Turn(entry, origin = null, response = null, day = null)
+        }
+    }
     val entryLoadState = threadEntryLoadState(app.entryToShow, allLines, model.pagesRead)
     LaunchedEffect(entryLoadState) {
         when (entryLoadState) {

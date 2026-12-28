@@ -234,6 +234,7 @@ data class LiveNotificationSnapshot(
                     errorText != null -> errorText
                     entry.isSettled -> "Tap to read the answer."
                     isStale -> "Open Life to check your ask."
+                    entry.pressId != null -> "On it"
                     else -> step ?: entry.words?.takeIf { it.isNotBlank() } ?: "Working on your question."
                 },
                 shortChip = when {

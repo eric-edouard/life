@@ -1,5 +1,7 @@
 package com.ericedouard.life.pendant
 
+import com.ericedouard.life.press.ButtonReport
+
 import android.Manifest
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
@@ -208,17 +210,14 @@ class SyncService : Service() {
 
     /** Said at once, sent at once, then what he said before it is copied as it lands on the pendant. Never waits: Android's own
      * thread may call it. */
-    private fun pressed(store: Store, press: Press, isPaused: Boolean) {
-        // Its own: a copy that ends lets go of the link's.
-        wakeLock().acquire(PRESS_LOOKS.sum() + PRESS_REST_MILLIS)
-        scope.launch {
-            store.pendant.presses.add(press)
-            SystemPendantNotices(this@SyncService).pressed(press.at)
-            UploadWorker.start(this@SyncService, now = true)
-            // Paused, it recorded nothing to bring.
-            if (!isPaused) for (wait in PRESS_LOOKS) {
-                delay(wait)
-                store.pendant.nextCopy.ask()
+    private fun pressed(store: Store, press: ButtonReport, isPaused: Boolean) {
+        store.onButton(press, isPaused) {
+            wakeLock().acquire(PRESS_LOOKS.sum() + PRESS_REST_MILLIS)
+            if (!isPaused) scope.launch {
+                for (wait in PRESS_LOOKS) {
+                    delay(wait)
+                    store.pendant.nextCopy.ask()
+                }
             }
         }
     }

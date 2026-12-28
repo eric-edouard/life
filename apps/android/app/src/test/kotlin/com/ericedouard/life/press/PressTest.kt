@@ -1,0 +1,138 @@
+package com.ericedouard.life.press
+
+import com.ericedouard.life.FakePreferences
+import com.ericedouard.life.answers.wireJson
+import com.ericedouard.life.push.LiveNotificationSnapshot
+import com.ericedouard.life.spokenask.LiveOpusPacket
+import com.ericedouard.life.spokenask.QuietInterval
+import com.ericedouard.life.spokenask.SpokenAskLiveAudio
+import com.ericedouard.life.thread.AskResult
+import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.thread.PressTurn
+import com.ericedouard.life.thread.ThreadEntry
+import com.ericedouard.life.thread.ThreadNotification
+import com.ericedouard.life.thread.ThreadPage
+import com.ericedouard.life.thread.WireEntry
+import java.time.Instant
+import java.util.UUID
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import kotlinx.serialization.json.encodeToJsonElement
+import org.junit.Assert.*
+import org.junit.Test
+
+class PressTest {
+    private val ranges = mutableListOf<QuietInterval>()
+    private var dictating = false
+    private var readable = true
+    private var afterCut = {}
+    private val audio = SpokenAskLiveAudio(
+        { false }, { dictating }, { check(readable); ranges.toList() },
+        { packets -> afterCut(); ByteArray(packets.size) { packets[it].first() } },
+    )
+    private val report = ButtonReport("test", 40_000)
+    private val item = report.accept(null, null)!!
+    private fun append(from: Long, until: Long) {
+        audio.append((from until until step 20L).map { LiveOpusPacket(it, 1, 1, null, byteArrayOf(1)) }, until)
+    }
+
+    @Test fun contiguousSuffixExcludesCrossingPacketAndStopsAtPreviousPressOrGap() = runBlocking {
+        append(0, 40_020)
+        assertEquals(10_000L, audio.pressWindow(40_000, null, "p")!!.fromMs)
+        assertEquals(35_020L, audio.pressWindow(40_005, 35_001, "p")!!.fromMs)
+        assertEquals(40_000L, audio.pressWindow(40_005, null, "p")!!.toMs)
+        append(41_000, 42_000)
+        assertEquals(41_000L, audio.pressWindow(42_000, null, "p")!!.fromMs)
+        ranges += QuietInterval("p", 41_500, 41_611)
+        assertEquals(41_620L, audio.pressWindow(42_000, null, "p")!!.fromMs)
+        val old = audio.epoch
+        audio.clear()
+        assertNotEquals(old, audio.epoch)
+        assertNull(audio.encodeWindow(0, null, false))
+    }
+
+    @Test fun waitsForCoverageAndSendsOnlyPressAndScreen() = runBlocking {
+        append(39_000, 39_800)
+        var sent = 0
+        val job = async {
+            item.ask(audio, "p", AskedFrom(tab = "thread"), { true }, { listOf(PressTurn("other", "tea")) }) { request, key ->
+                assertEquals(item.press.id, key)
+                assertEquals(wireJson.parseToJsonElement(
+                    """{"press":{"id":"$key","at":"1970-01-01T00:00:40Z","turns":[{"who":"other","text":"tea"}]},"screen":{"tab":"thread"}}"""
+                ), wireJson.encodeToJsonElement(request))
+                sent++
+            }
+        }
+        yield()
+        assertFalse(job.isCompleted)
+        append(39_800, 40_000)
+        job.await()
+        assertEquals(1, sent)
+        val result = AskResult.parse("""{"kind":"reply","entry":3,"replyEntry":2,"text":""}""") as AskResult.Reply
+        assertEquals("", result.text)
+        assertEquals(3, result.entry)
+    }
+
+    @Test fun everyFailureLeavesItToTheRecording() = runBlocking {
+        append(39_000, 40_000)
+        var uploads = 0
+        var sends = 0
+        suspend fun attempt() = item.ask(audio, "p", null, { true }, { uploads++; error("unavailable") }) { _, _ -> sends++ }
+        dictating = true
+        attempt()
+        dictating = false
+        readable = false
+        attempt()
+        readable = true
+        afterCut = { ranges += QuietInterval("p", 39_100, 39_200) }
+        attempt()
+        assertEquals(0, uploads)
+        ranges.clear()
+        afterCut = {}
+        attempt()
+        assertEquals(1, uploads)
+        assertEquals(0, sends)
+    }
+
+    @Test fun clockSurvivesRestartAndNeverSlidesOnDuplicateReports() {
+        val prefs = FakePreferences()
+        val first = Presses(prefs).receive(report, "p", null)!!
+        assertEquals(first.press.id, UUID.fromString(first.press.id).toString())
+        val queue = Presses(prefs)
+        assertNull(queue.receive(report.copy(at = 43_000), "p", null))
+        assertEquals(40_000L, queue.receive(report.copy(at = 43_001), "p", null)!!.previousAt)
+        assertEquals(2, queue.waiting.size)
+    }
+
+    @Test fun restartWaitsForWakeAndUnpairErasesIt() = runBlocking {
+        for (end in listOf("noRequest", "notYou", "voiceUnknown", "wordsFailed", "asked", "unpaired")) {
+            val prefs = FakePreferences()
+            val saved = Presses(prefs).receive(report, "p", 35_000)!!
+            val queue = Presses(prefs)
+            val coordinator = PressCoordinator(this, queue, audio, { "p" }, { null }, { error("offline") },
+                { null }, { null }, { false }, {}, {})
+            val entry = WireEntry(1, Instant.EPOCH, wakeStart = Instant.ofEpochMilli(35_000))
+            coordinator.follow(listOf(entry))
+            assertTrue(queue.waiting.isEmpty())
+            assertTrue(queue.resolve("other", 35_000, true).isEmpty())
+            if (end == "unpaired") coordinator.forget()
+            coordinator.follow(listOf(if (end == "asked") entry.copy(words = "tea") else
+                entry.copy(markedWakeEnd = if (end == "unpaired") "noRequest" else end)))
+            coordinator.follow(listOf(entry.copy(markedWakeEnd = "noRequest")))
+            assertEquals(if (end == "noRequest") listOf(saved.press) else emptyList<Press>(), queue.waiting)
+        }
+        coroutineContext[kotlinx.coroutines.Job]!!.children.forEach { it.cancel() }
+    }
+
+    @Test fun noHeardWordsInEitherNotificationAndEmptyPressStillHasCaption() {
+        val entry = WireEntry(1, Instant.EPOCH, pressId = "button", words = "secret", progress = WireEntry.Progress("read", "secret"))
+        val live = LiveNotificationSnapshot.fromEntry("p", entry, 100)
+        val heard = ThreadNotification.of(null, ThreadPage(listOf(entry)))!!
+        assertFalse(live.toString().contains("secret"))
+        assertFalse(heard.toString().contains("secret"))
+        assertEquals("On it", heard.body)
+        val empty = ThreadEntry.of(entry.copy(words = ""), "1")
+        assertTrue(empty.isAsked && empty.isSpoken && empty.words.isEmpty())
+    }
+}

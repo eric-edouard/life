@@ -1,5 +1,7 @@
 package com.ericedouard.life.pendant
 
+import com.ericedouard.life.press.Presses
+
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager

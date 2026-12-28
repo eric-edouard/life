@@ -1,5 +1,7 @@
 package com.ericedouard.life.pendant
 
+import com.ericedouard.life.press.ButtonReport
+
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
@@ -49,7 +51,7 @@ class OmiLiveSession(
     private val stayAwake: () -> Unit,
     private val rest: () -> Unit,
     private val upload: (isNew: Boolean) -> Unit,
-    private val onPress: (Press) -> Unit = {},
+    private val onPress: (ButtonReport) -> Unit = {},
     private val onLiveAudio: (OmiLiveAudioBatch) -> Unit = {},
     private val afterDrain: suspend () -> Boolean = { false },
     private val pauseBetweenDrains: suspend () -> Unit = { store.nextCopy.pause(LinkKeeper.COPY_EVERY_MILLIS) },
@@ -380,7 +382,7 @@ class OmiLiveSession(
                         omi.startButtonTaps {
                             val at = now()
                             val source = Uploader.sourceOf(address)
-                            onPress(Press("$source-$at", source, at))
+                            onPress(ButtonReport(source, at))
                             if (modeRef.get() == Mode.PhonePersisted) {
                                 liveEvents.trySend(LiveEvent.FlushNow(CompletableDeferred()))
                             } else {

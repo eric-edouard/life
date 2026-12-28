@@ -54,6 +54,7 @@ data class ThreadEntry(
     val follows: Int? = null,
     val handed: List<Handed> = emptyList(),
     val progress: WireEntry.Progress? = null,
+    val isPress: Boolean = false,
     val isSpoken: Boolean = false,
     /** Voice turn ref attached to a voice-refused spoken entry (rows A036 & C68). */
     val spokenTurn: VoiceTurn? = null,
@@ -86,7 +87,7 @@ data class ThreadEntry(
     val isBlocked: Boolean get() = phase == Phase.Failed && code == AskCode.BLOCKED && entry != null
 
     /** He asked it, with words, files or both. */
-    val isAsked: Boolean get() = words.isNotEmpty() || files.isNotEmpty()
+    val isAsked: Boolean get() = isPress || words.isNotEmpty() || files.isNotEmpty()
 
     /** Whether its words may be asked again as they are. What the pendant heard is his to read first, in the field. */
     val canAskAgain: Boolean get() = phase == Phase.Failed && follows == null && isAsked && !isInterrupted && !isBlocked && !isSpoken
@@ -109,7 +110,7 @@ data class ThreadEntry(
             phase = if (w.error != null) Phase.Failed else if (w.answer == null) Phase.Sending else Phase.Answered,
             entry = w.id, replyEntry = w.replyEntry, answer = w.answer, answeredAt = w.answeredAt, why = w.error,
             code = if (w.canContinue) AskCode.INTERRUPTED else if (w.isBlocked) AskCode.BLOCKED else null,
-            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, isSpoken = w.spoken != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder, reminders = w.reminders,
+            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, isPress = w.pressId != null, isSpoken = w.spoken != null || w.pressId != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder, reminders = w.reminders,
             memoryReceipt = w.memoryReceipt, peerDirect = w.peerDirect, hostUpdate = w.hostUpdate, lifeReaction = w.lifeReaction, ownerReaction = w.ownerReaction,
             answersQuestionsOf = AskKey.parseQuestion(w.askKey)?.entry,
         )

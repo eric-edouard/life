@@ -55,6 +55,7 @@ internal object SettingNames {
         "phone.pendantLight" to Name("Light brightness", listOf("How bright should it glow?")),
         "phone.noPendant" to Name("Use without a pendant"),
         "vocabulary" to Name("Custom words", listOf("Words to spell right")),
+        "voice.pressInstruction" to Name("When I press the button"),
         "voice.heyLife" to Name("Hey Life", listOf("Answer to “Hey Life”")),
         "voice.heyLifeCheck" to Name("Whose voice counts", listOf("Hey Life voice check")),
         "voice.heyLifeThreshold" to Name("Hey Life sensitivity"),

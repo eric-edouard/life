@@ -32,6 +32,7 @@ class SettingsModel(
     private val api: () -> LifeAPI?,
     private val scope: CoroutineScope,
     private val follow: (SettingsView) -> Unit = {},
+    private val onTranscriptionOff: () -> Unit = {},
     private val beforeRead: () -> Any? = { null },
     private val afterRead: (SettingsView, Any?) -> Unit = { _, _ -> },
 ) {
@@ -320,6 +321,7 @@ class SettingsModel(
     }
 
     private fun picks(key: String, shown: JsonElement): Int {
+        if (key == "transcription" && !shown.isOn) onTranscriptionOff()
         picked[key] = shown
         refusals.remove(key)
         return ((newest[key] ?: 0) + 1).also { newest[key] = it }

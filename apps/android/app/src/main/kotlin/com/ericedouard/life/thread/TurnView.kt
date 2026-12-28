@@ -205,8 +205,9 @@ private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean, reaction: 
             BasicText(
                 entry.words,
                 Modifier.clip(RoundedCornerShape(Brand.block)).background(brand.tint)
-                    .pointerInput(Unit) { detectTapGestures(onLongPress = { openMenu() }) }
-                    .semantics { onLongClick("Copy, or edit and ask again") { openMenu(); true } }
+                    .then(if (entry.isPress && entry.entry == null) Modifier else Modifier
+                        .pointerInput(Unit) { detectTapGestures(onLongPress = { openMenu() }) }
+                        .semantics { onLongClick("Copy, or edit and ask again") { openMenu(); true } })
                     .padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp),
                 style = questionStyle(),
             )

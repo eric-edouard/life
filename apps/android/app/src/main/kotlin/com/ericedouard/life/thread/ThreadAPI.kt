@@ -169,6 +169,8 @@ data class WireEntry(
     val isSoundless: Boolean = false,
     val handed: List<Handed> = emptyList(),
     val progress: Progress? = null,
+    val pressId: String? = null,
+    val markedWakeEnd: String? = null,
     val spoken: Spoken? = null,
     val wakeStart: WireInstant? = null,
     /** The reminder this entry rings. */

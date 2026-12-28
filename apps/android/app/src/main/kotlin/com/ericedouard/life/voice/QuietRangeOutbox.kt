@@ -130,6 +130,13 @@ class FileQuietRangeOutbox(
     override val elapsedMs: () -> Long = android.os.SystemClock::elapsedRealtime,
 ) : QuietRangeOutbox {
     private val mutex = Mutex()
+    // Acknowledged dictation and playback can still be in the volatile live audio window.
+    private val recent = mutableListOf<QuietRangeEntry>()
+
+    suspend fun forPress(): List<QuietRangeEntry> = withContext(Dispatchers.IO) {
+        mutex.withLock { readLocked() + recent }
+    }
+
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun save(entry: QuietRangeEntry, extra: QuietSpan?): Boolean = withContext(Dispatchers.IO) {
@@ -146,7 +153,10 @@ class FileQuietRangeOutbox(
         mutex.withLock {
             val current = readLocked()
             val next = current.filterNot { it.id == id }
-            if (next.size != current.size) writeLocked(next)
+            if (next.size != current.size && writeLocked(next)) {
+                recent.removeAll { it.endMs < System.currentTimeMillis() - 120_000 }
+                recent.addAll(current.filter { it.id == id })
+            }
         }
     }
 

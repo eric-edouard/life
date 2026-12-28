@@ -58,6 +58,7 @@ class HeyLifeLiveCoordinator(
     private val fetchRequestEnd: suspend (List<String>) -> HeyLifeRequestEndReading? = { null },
     private val fetchVerified: suspend (HeyLifeAudioWindow) -> HeyLifeVerified = { HeyLifeVerified() },
     /** A new ask was heard, at its wake. */
+    private val onClosedWake: (String, Long, Boolean) -> Unit = { _, _, _ -> },
     private val onAskHeard: (askId: String) -> Unit = {},
     private val sendVerified: suspend (HeyLifeVerifiedSend, onProgress: (HeyLifeSendOutcome) -> Unit) -> HeyLifeSendOutcome = { _, _ -> HeyLifeSendOutcome.Accepted },
     private val cancelTurn: suspend (wakeStartMs: Long, wroteAtMs: Long, cancelReason: String?) -> Boolean = { _, _, _ -> true },
@@ -546,6 +547,14 @@ class HeyLifeLiveCoordinator(
         }
     }
 
+    /** The caller has already persisted the button under this listening wake. */
+    fun finishAtButton(askId: String, at: Long) {
+        val pairing = pairingId() ?: return
+        if (!session.finishListening(askId, pairing, closed = true)) return
+        closedThroughMs = at - com.ericedouard.life.spokenask.SpokenAskLiveAudio.LIVE_PACKET_MS
+        cutAndVerify(askId, pairing, closed = true, throughMs = closedThroughMs)
+    }
+
     private fun cutAndVerify(askId: String, activePairing: String, closed: Boolean, throughMs: Long?) {
         silenceJob?.cancel(); silenceJob = null
         speculativeTimerJob?.cancel(); speculativeTimerJob = null
@@ -671,6 +680,7 @@ class HeyLifeLiveCoordinator(
             val current = session.state ?: return@launch
             if (current.id != askId || current.phase != SpokenAskState.Phase.Transcribing || current.sent != null) return@launch
             if (isQuiet(snap.fromMs, snap.toMs)) return@launch
+            if (closed) onClosedWake(activePairing, current.wakeStartMs, verdict.why == "no_wake")
             val sentWords = session.onVerdict(askId, verdict, activePairing)
             publish(session.state)
             if (sentWords == null) return@launch

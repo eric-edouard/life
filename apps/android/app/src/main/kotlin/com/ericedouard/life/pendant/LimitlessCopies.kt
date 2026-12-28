@@ -1,5 +1,7 @@
 package com.ericedouard.life.pendant
 
+import com.ericedouard.life.press.ButtonReport
+
 import java.util.TreeSet
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -43,7 +45,7 @@ class LimitlessCopies(
     /** Sends what waits; `isNew`: some of it just came. */
     private val upload: (isNew: Boolean) -> Unit,
     /** He pressed its button once; `isPaused`: it recorded nothing meanwhile. */
-    private val pressed: (Press, isPaused: Boolean) -> Unit,
+    private val pressed: (ButtonReport, isPaused: Boolean) -> Unit,
     private val phoneFree: () -> Long,
     private val watchedMillis: () -> Long,
     private val now: () -> Long = System::currentTimeMillis,
