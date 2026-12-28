@@ -371,8 +371,9 @@ private struct MacShell<Root: View, Detail: View>: View {
                     .overlay(alignment: .topTrailing) {
                         if compact, count > 0 {
                             CountBadge(count: count, color: Palette.unread)
+                                .fixedSize()
                                 .dynamicTypeSize(...DynamicTypeSize.large)
-                                .offset(x: Metrics.Spacing.m, y: -Metrics.Spacing.s)
+                                .offset(x: Metrics.Spacing.l, y: -10)
                                 .appears(.scale.combined(with: .opacity))
                         }
                     }
