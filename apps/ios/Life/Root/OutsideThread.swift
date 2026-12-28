@@ -312,6 +312,15 @@ extension OutsideThread: TabbedPage {
         if case .chatPage(let shown) = pageInFront { return shown.target }
         return nil
     }
+    /// The chat open in the Messaging detail column, even while a person page covers it (for row selection).
+    var selectedChatTarget: ChatPageTarget? {
+        if RootView.showsDetailBesideRoot, let index = visibleChatIndex,
+            case .chatPage(let chat) = messagingPath[index].what
+        {
+            return chat.target
+        }
+        return chatInFront
+    }
     /// What stands in front of him, sent with his words: the thread's rows only with nothing over them, a page by its ref
     /// alone, and nothing at all from a locked phone or another app.
     func screenInFront(cards: ThreadRequests) -> MainSessionScreen {

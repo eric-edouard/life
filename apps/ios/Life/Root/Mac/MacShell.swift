@@ -182,7 +182,9 @@ private struct MacShell<Root: View, Detail: View>: View {
                                 label: tab == .messaging ? "Resize conversations list" : "Resize search results",
                                 currentWidth: layout.rootWidth,
                                 maxFit: layout.listMaxFit,
-                                savedWidth: tab == .messaging ? $savedMessagingListWidth : $savedSearchListWidth)
+                                savedWidth: tab == .messaging ? $savedMessagingListWidth : $savedSearchListWidth
+                            )
+                            .id(tab)
                         }
                     }
                     .frame(width: layout.availableWidth, alignment: .leading)
@@ -208,6 +210,10 @@ private struct MacShell<Root: View, Detail: View>: View {
             }
             .onChange(of: chatCovered, initial: true) { _, covered in
                 door.isChatCovered = covered
+                if covered {
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
             }
             .onDisappear {
                 door.isLifeRootCovered = false
@@ -245,6 +251,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                     isEnded: false,
                     maxFitWidth: layout.sidebarMaxFit)
                 if let next {
+                    sidebarDragStartedCollapsed = false
                     if isSidebarCollapsed || collapseState.sidebarAutoCollapsed {
                         Motion.animate(Motion.rise) {
                             isSidebarCollapsed = false
@@ -353,31 +360,27 @@ private struct MacShell<Root: View, Detail: View>: View {
             if let index = door.visibleChatIndex,
                 case .chatPage(let chat) = path[index].what
             {
-                if path.count > index + 1 {
-                    if layout.showsContext {
-                        HStack(spacing: Metrics.Spacing.zero) {
-                            stack(from: 0, through: index)
-                                .padding(.leading, listGap)
-                            stack(from: index + 1).frame(width: layout.contextWidth)
-                        }
-                    } else {
-                        ZStack {
-                            stack(from: 0, through: index)
-                                .padding(.leading, listGap)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                            stack(from: index + 1)
-                                .padding(.leading, listGap)
-                                .background(Palette.bg)
-                        }
-                    }
-                } else {
-                    HStack(spacing: Metrics.Spacing.zero) {
-                        stack(from: 0, through: index)
-                            .padding(.leading, listGap)
-                        if layout.showsContext, hiddenContext != path[index].id {
-                            context(chat, id: path[index].id).frame(width: layout.contextWidth)
-                        }
+                let hasPushed = path.count > index + 1
+                let showsPushedBeside = hasPushed && layout.showsContext
+                let coversChat = hasPushed && !layout.showsContext
+                let showsAutoContext = !hasPushed && layout.showsContext && hiddenContext != path[index].id
+                let trailingPanelWidth: CGFloat = (showsPushedBeside || showsAutoContext) ? layout.contextWidth : 0
+
+                ZStack(alignment: .trailing) {
+                    stack(from: 0, through: index)
+                        .padding(.leading, listGap)
+                        .padding(.trailing, trailingPanelWidth)
+                        .allowsHitTesting(!coversChat)
+                        .accessibilityHidden(coversChat)
+
+                    if hasPushed {
+                        stack(from: index + 1)
+                            .padding(.leading, coversChat ? listGap : 0)
+                            .frame(maxWidth: coversChat ? .infinity : layout.contextWidth, maxHeight: .infinity)
+                            .background(coversChat ? Palette.bg : .clear)
+                    } else if showsAutoContext {
+                        context(chat, id: path[index].id)
+                            .frame(width: layout.contextWidth)
                     }
                 }
             } else {

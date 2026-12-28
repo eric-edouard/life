@@ -271,6 +271,38 @@ struct MacColumnLayoutTests {
         #expect(
             MacColumnLayout.sidebarDrag(rawWidth: 151, startedCollapsed: true, isEnded: false, maxFitWidth: 320)
                 == MacColumnLayout.sidebarMin)
+
+        // Full out-and-back sequence from rail: once drag passes 150, startedCollapsed clears so pushing back below 150
+        // holds at 200 while dragging and snaps back to rail on release (never jumping to saved width 320).
+        var startedCollapsed = true
+        let out160 = MacColumnLayout.sidebarDrag(
+            rawWidth: 160, startedCollapsed: startedCollapsed, isEnded: false, maxFitWidth: 320)
+        #expect(out160 == 200)
+        if out160 != nil { startedCollapsed = false }
+
+        let out210 = MacColumnLayout.sidebarDrag(
+            rawWidth: 210, startedCollapsed: startedCollapsed, isEnded: false, maxFitWidth: 320)
+        #expect(out210 == 210)
+
+        let back140 = MacColumnLayout.sidebarDrag(
+            rawWidth: 140, startedCollapsed: startedCollapsed, isEnded: false, maxFitWidth: 320)
+        #expect(back140 == 200)
+
+        let released90 = MacColumnLayout.sidebarDrag(
+            rawWidth: 90, startedCollapsed: startedCollapsed, isEnded: true, maxFitWidth: 320)
+        #expect(released90 == nil)
+        #expect(!startedCollapsed)
+
+        // Nudge on automatic rail without passing 150 keeps startedCollapsed == true so nothing overwrites saved choice.
+        var nudgeStartedCollapsed = true
+        let nudge100 = MacColumnLayout.sidebarDrag(
+            rawWidth: 100, startedCollapsed: nudgeStartedCollapsed, isEnded: false, maxFitWidth: 320)
+        #expect(nudge100 == nil)
+        if nudge100 != nil { nudgeStartedCollapsed = false }
+        let nudgeEnd = MacColumnLayout.sidebarDrag(
+            rawWidth: 110, startedCollapsed: nudgeStartedCollapsed, isEnded: true, maxFitWidth: 320)
+        #expect(nudgeEnd == nil)
+        #expect(nudgeStartedCollapsed)
     }
 
     @Test func nonFiniteStoredWidthsClampSafely() {

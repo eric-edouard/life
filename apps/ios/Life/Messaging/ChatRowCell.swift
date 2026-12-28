@@ -33,7 +33,7 @@ struct ChatRowCell: View {
             label
         }
         .buttonStyle(.plain)
-        .pointerRow(selected: door.chatInFront == row.target)
+        .pointerRow(selected: door.selectedChatTarget == row.target)
         .pageZoomSource(zoomID)
         .accessibilityIdentifier(AID.chatRow)
         .accessibilityHint(acts.isEnabled ? "" : OutOfReachNotice.of(isOffline: life.isOffline).messagingWords)
