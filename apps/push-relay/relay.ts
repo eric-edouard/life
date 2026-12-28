@@ -22,9 +22,9 @@ import { GOOGLE_TOKEN, isForGoogle, RelayPush } from "./push";
 
 /** A push is ids, or a Live Activity state's few lines, so this is generous. */
 const MAX_BODY_BYTES = 4096;
-/** One phone's, and one caller's, pushes an hour: above a night's burst, below a flood. */
-const PER_TOKEN = 300;
-const PER_IP = 3000;
+/** One phone's, and one caller's, pushes an hour: enough for active primary messaging, below a flood. */
+const PER_TOKEN = 1000;
+const PER_IP = 6000;
 const HOUR_MS = 60 * 60 * 1000;
 /** Bun's own 10 s would cut off a slow Google or Apple: as long as the voice server waits (`apns.ts` `RELAY_TIMEOUT_MS`). */
 const IDLE_TIMEOUT_S = 20;

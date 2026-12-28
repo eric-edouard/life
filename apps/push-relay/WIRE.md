@@ -71,7 +71,7 @@ when Google calls the token gone (`UNREGISTERED` alone), else Google's status an
 | Apple's status (200, 400, 410, …) | Apple's body; its `apns-id` header, when it gave one | The push was forwarded (Google's answer as said above)                                                                                                         |
 | 400                               | `{"reason":"BadRequest"}`                            | A body that is not JSON, not exactly `{token, push}`, a token or push of the wrong shape, or a request with no `fly-client-ip` |
 | 413                               | `{"reason":"PayloadTooLarge"}`                       | A body over 4096 bytes                                                                                                         |
-| 429                               | `{"reason":"TooManyRequests"}`                       | More than 3000 pushes an hour from one caller (checked first), or more than 300 an hour to one token                           |
+| 429                               | `{"reason":"TooManyRequests"}`                       | More than 6000 pushes an hour from one caller (checked first), or more than 1000 an hour to one token                           |
 | 502                               | `{"reason":"APNsUnreachable"}`, or `"GoogleUnreachable"` | Apple, or Google, could not be reached                                                                                                     |
 | 404                               | `not found`                                          | Any other path, or a method other than `POST` on `/push`                                                                       |
 
@@ -97,7 +97,7 @@ names).
 | Not exactly `{token, push}` of the right shapes is 400; over 4096 bytes is 413 | `push-relay-ids-only`                   |
 | A Live Activity or `voice.ready` for an Android phone is 400 | `push-relay-google-ids-only` |
 | A request Fly did not stamp is 400                                             | `push-relay-unstamped-caller`           |
-| 3000 an hour per caller, 300 per token                                         | `push-relay-hourly-limits`              |
+| 6000 an hour per caller, 1000 per token                                        | `push-relay-hourly-limits`              |
 | Each counter holds 10,000 keys, and a flood of one never resets the other      | `push-relay-token-flood-keeps-ip-limit` |
 | Every example here parses under `push.ts`                                      | `push-relay-wire-examples-parse`        |
 | Every push a public version of Life still sends is taken                       | `push-relay-public-versions`            |

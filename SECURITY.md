@@ -875,15 +875,15 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (cached standard encoder, room and noise pools, packed public “Hey Life” phrase set and local public
   background speech); an unprovisioned computer stays offline and does not train or download assets.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
-  phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card or a broken setup's fix, an appointment
+  phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card or a broken setup's fix, an incoming chat message (`chat.message`, once he turns `messaging.messageNotifications` on for that app, 28 Dec 2026), chat notifications dismissed after reading or muting (`chat.messages.removed`), an appointment
   added to his calendar, a voice ask heard, answered or failed, a reminder of his ringing (sent as an answer), something Life tells him now (sent as an answer, never under Only what I ask), cards no longer open, the
   Pendant's audio waiting or processed, a new Life for his computer ready to install: its kind alone, never the version,
   off with `updateChecks`, a host move starting (`hostMove.started`: its opaque kind alone, never a name, hostname, path or secret), setup's one test notification, sent once by itself right after he allows notifications there; under his Only what I ask neither the appointment nor the update is pushed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. A ring an iPhone of his holds as its own notification is not pushed to it (the phone hands Life its push token for that, and Life names it to the voice server by a digest); that notification's title and line are read over the connector and stay on his phone. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
-  phone counts what waits on him itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
-  you"…), the same for everyone, written where it is sent (`apps/push-relay/apns-request.ts`); his phone then reads the card or the
+  phone counts what waits on him itself. An alert's words are fixed per kind ("Life needs your answer", "New message", "Added to your calendar", "Life heard
+  you"…), the same for everyone, written where it is sent (`apps/push-relay/apns-request.ts`); his phone then reads the card, the chat (`read_chat_notification`) or the
   event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
-  are no longer open (answered, withdrawn, lapsed), or he deleted an exchange, a background push carries their same opaque ids alone, and the phone
+  are no longer open (answered, withdrawn, lapsed), a chat is read or muted, or he deleted an exchange, a background push carries their same opaque ids alone, and the phone
   removes their notifications.
 - To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
   install holding the app's own APNs key: the same pushes as above, ids only.

@@ -597,7 +597,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   card with no chat draft opens the card. A draft already answered says "That draft was already handled" atop its chat
   page, or Messaging's list when the read names no chat. Out of reach, it shows the out-of-reach notice in the spinner's place and
   reads again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
-  that draft: <reason>". Messages themselves never notify: the real apps do.
+  that draft: <reason>". Incoming messages notify per messaging app once turned on in Settings (`messaging.messageNotifications`, 28 Dec 2026, superseding D20): pushes carry opaque chat ids only, collapse per chat, and dismiss across devices when read or muted.
   Any other card on a matter shows the picture of the one person its matter is with, under the same rule; a payment, a
   sign-in and a question about who someone is show none.
 - First loads look alike everywhere: what the phone already knows (a title, a face, a name, what it kept) draws at once and

@@ -70,6 +70,7 @@ const TOOL_DOMAINS: Record<string, readonly string[]> = {
     "act_in_chat",
     "change_local_chat_state",
     "read_chat_list",
+    "read_chat_notification",
     "read_messaging_chat_page",
     "read_message_versions",
     "read_voice_note_transcript",

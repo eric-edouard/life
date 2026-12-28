@@ -1,3 +1,4 @@
+import { PushLevel } from "@life/push-relay/push";
 import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
@@ -26,7 +27,7 @@ export const CHANGES_FILE_ID = "file";
 
 /** Its tables. `changes`: one `chat.changed` fact per row, `chat` its chat ref, `changes` a JSON list of what moved. */
 export const CHAT_CHANGES_SCHEMA = `create table if not exists changes (seq integer primary key autoincrement,
-  at text not null, chat text, source text, changes text not null, typing text, newest text, readThrough text);
+  at text not null, chat text, source text, changes text not null, typing text, newest text, readThrough text, notify text);
 create table if not exists typing (chat text primary key, names text not null, until text not null);
 create table if not exists in_place (source text, chat text, fingerprint text not null, primary key (source, chat));
 ${NETWORK_REACH_TABLE};
@@ -148,6 +149,7 @@ export interface ChatChangedFact {
   changes: ChatChange[];
   chat: string | null;
   newest?: { at: string; id: string };
+  notify?: PushLevel;
   readThrough?: { delivered: string | null; theirs: string | null };
   source: string | null;
   typing?: string[];
@@ -227,27 +229,35 @@ interface Row {
   changes: string;
   chat: string | null;
   newest: string | null;
+  notify?: string | null;
   readThrough: string | null;
   seq: number;
   source: string | null;
   typing: string | null;
 }
 
-const factOf = (r: Row): ChatChangedFact => ({
-  at: r.at,
-  changes: JSON.parse(r.changes),
-  chat: r.chat,
-  source: r.source,
-  ...(r.newest !== null && r.newest !== ""
-    ? { newest: JSON.parse(r.newest) }
-    : {}),
-  ...(r.readThrough !== null && r.readThrough !== ""
-    ? { readThrough: JSON.parse(r.readThrough) }
-    : {}),
-  ...(r.typing !== null && r.typing !== ""
-    ? { typing: JSON.parse(r.typing) }
-    : {}),
-});
+const factOf = (r: Row): ChatChangedFact => {
+  const parsedNotify =
+    r.notify !== null && r.notify !== undefined && r.notify !== ""
+      ? PushLevel.safeParse(r.notify)
+      : undefined;
+  return {
+    at: r.at,
+    changes: JSON.parse(r.changes),
+    chat: r.chat,
+    source: r.source,
+    ...(r.newest !== null && r.newest !== ""
+      ? { newest: JSON.parse(r.newest) }
+      : {}),
+    ...(parsedNotify?.success === true ? { notify: parsedNotify.data } : {}),
+    ...(r.readThrough !== null && r.readThrough !== ""
+      ? { readThrough: JSON.parse(r.readThrough) }
+      : {}),
+    ...(r.typing !== null && r.typing !== ""
+      ? { typing: JSON.parse(r.typing) }
+      : {}),
+  };
+};
 
 /** How many `changes` rows one poll hands at most; past it, `hasMore`. */
 const POLL_ROWS = 500;
@@ -288,6 +298,7 @@ function readChangesFile(path: string, after: number | null, now: Date) {
                 changes: JSON.stringify(["typing"]),
                 chat: t.chat,
                 newest: null,
+                notify: null,
                 readThrough: null,
                 seq: 0,
                 source: null,
