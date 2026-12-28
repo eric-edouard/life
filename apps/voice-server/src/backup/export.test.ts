@@ -39,11 +39,15 @@ import {
   changeLog,
   conversations,
   events,
+  heldPages,
   people,
   processingSwitches,
   quietRanges,
+  recordingChoices,
   speakerAssignments,
   timelineSpans,
+  voiceApprovals,
+  voiceClips,
   voiceSamples,
 } from "@voice/db/schema";
 import { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
@@ -112,6 +116,42 @@ const seedHistoricalAudio = (jobId: string, conversationId: string): void => {
     )
     .run();
 };
+// What he chose to keep and who agreed: a restore that lost these would forget it.
+const seedRecordingPrivacy = () => {
+  env.db
+    .insert(recordingChoices)
+    .values({
+      at: new Date(1),
+      audio: "audio_and_words",
+      revision: 1,
+      voices: "everyone",
+    })
+    .run();
+  const approval = env.db
+    .insert(voiceApprovals)
+    .values({ scope: "always", source: "owner" })
+    .returning()
+    .get();
+  env.db
+    .insert(voiceClips)
+    .values({
+      approvalId: approval.id,
+      audio: new Uint8Array([1, 2, 3]),
+      durationSeconds: 9,
+      embeddings: [[0.2, 0.8]],
+      modelId: "identity-test",
+      modelRevision: "1",
+    })
+    .run();
+  env.db
+    .insert(heldPages)
+    .values({ pages: [[1, 9]], sourceId: "pendant-1" })
+    .run();
+};
+const recordingPrivacyOf = (db: typeof env.db) =>
+  [recordingChoices, voiceApprovals, voiceClips, heldPages].map((table) =>
+    db.select().from(table).all()
+  );
 beforeAll(async () => {
   env = testDb();
   dir = await mkdtemp(join(tmpdir(), "voice-export-"));
@@ -144,6 +184,7 @@ beforeAll(async () => {
     })
     .run();
   seedHistoricalAudio(job, conversationId);
+  seedRecordingPrivacy();
   env.db.$client.run("pragma wal_autocheckpoint = 0");
   env.db.$client.run("update conversations set owner_title = 'Still in WAL'");
   const audio = join(dir, "audio");
@@ -221,6 +262,7 @@ test("voice-restic-round-trip, voice-backup-restore-search: an export restores a
   expect(db.select().from(voiceSamples).get()?.embedding).toStrictEqual([
     0.2, 0.8,
   ]);
+  expect(recordingPrivacyOf(db)).toStrictEqual(recordingPrivacyOf(env.db));
   expect(db.all(sql`select * from search_passages`)).toHaveLength(0);
   await searchFor(db, embedder).index();
   // Keyword search finds the passages it holds (search_text follows them by rowid).
