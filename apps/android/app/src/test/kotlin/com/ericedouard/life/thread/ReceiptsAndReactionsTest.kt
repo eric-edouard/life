@@ -202,12 +202,12 @@ class ReceiptsAndReactionsTest {
         assertEquals("Life forgets this and the facts it took from it.\n1 matter goes with it.", asked.message)
 
         assertEquals(
-            SavedLineAnswer.Removed,
+            SavedLineAnswer.Removed(),
             SavedLineAnswer.parse(fixture("delete_from_memory.saved_line_done.json"), LifeAPI.json),
         )
         assertEquals(
-            SavedLineAnswer.Removed,
-            SavedLineAnswer.parse("""{"at":"2026-11-18T10:00:00.000Z","todoError":"left"}""", LifeAPI.json),
+            SavedLineAnswer.Removed(todosLeft = 2),
+            SavedLineAnswer.parse("""{"at":"2026-11-18T10:00:00.000Z","todosLeft":2,"todoError":"left"}""", LifeAPI.json),
         )
         try {
             SavedLineAnswer.parse("{}", LifeAPI.json)
@@ -228,7 +228,7 @@ class ReceiptsAndReactionsTest {
             listOf(
                 Result.success(SavedLineAnswer.Asks(first)),
                 Result.success(SavedLineAnswer.Asks(second)),
-                Result.success(SavedLineAnswer.Removed),
+                Result.success(SavedLineAnswer.Removed()),
             ),
         )
         val removal = SavedLineRemoval { confirm ->
@@ -245,6 +245,16 @@ class ReceiptsAndReactionsTest {
         assertFalse(removal.remove(second))
         assertEquals(SavedLineRemoval.Phase.Removed, removal.phase)
         assertEquals(listOf(null, "a", "b"), confirms)
+
+        // To-dos his list app kept are counted, and said in words.
+        val leftScript = ArrayDeque(listOf(SavedLineAnswer.Asks(first), SavedLineAnswer.Removed(todosLeft = 2)))
+        val left = SavedLineRemoval { leftScript.removeFirst() }
+        left.read()
+        assertFalse(left.remove(first))
+        assertEquals(SavedLineRemoval.Phase.Removed, left.phase)
+        assertEquals(2, left.todosLeft)
+        assertEquals("Removed from memory. 2 to-dos are still on your list. Take them off there.", SavedLineAnswer.leftWords(2))
+        assertEquals("Removed from memory. 1 to-do is still on your list. Take it off there.", SavedLineAnswer.leftWords(1))
 
         // Already removed on initial read sets AlreadyRemoved.
         val alreadyGone = SavedLineRemoval {
@@ -293,7 +303,7 @@ class ReceiptsAndReactionsTest {
                 said = "Remember this",
                 call = { api, _, _, confirm ->
                     calls += api.pairingId to confirm
-                    if (confirm == null) SavedLineAnswer.Asks(preview) else SavedLineAnswer.Removed
+                    if (confirm == null) SavedLineAnswer.Asks(preview) else SavedLineAnswer.Removed()
                 },
             )
 

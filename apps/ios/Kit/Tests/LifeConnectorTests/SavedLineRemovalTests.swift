@@ -66,14 +66,16 @@ private final class Script: Sendable {
     }
     #expect(asked.confirm == "0123456789abcdef")
     #expect(asked.message == "Life forgets this and the facts it took from it.\n1 matter goes with it.")
-    #expect(try answer(try wireText("life/delete_from_memory.saved_line_done.json")) == .removed)
-    #expect(try answer(#"{"at":"2026-11-18T10:00:00.000Z","todoError":"left","rebuildError":"later"}"#) == .removed)
+    #expect(try answer(try wireText("life/delete_from_memory.saved_line_done.json")) == .removed())
+    #expect(
+        try answer(#"{"at":"2026-11-18T10:00:00.000Z","todosLeft":2,"todoError":"left","rebuildError":"later"}"#)
+            == .removed(todosLeft: 2))
     #expect(throws: (any Error).self) { try answer("{}") }
 }
 
 @MainActor @Test func aRemovalIsAskedFirstThenDone() async throws {
     let shown = try preview()
-    let script = Script([.success(.asks(shown)), .success(.removed)])
+    let script = Script([.success(.asks(shown)), .success(.removed())])
     let removal = script.removal()
     await removal.read()
     await removal.read()
@@ -85,7 +87,7 @@ private final class Script: Sendable {
 
 @MainActor @Test func aSetThatChangedIsAskedAgain() async throws {
     let (first, next) = (try preview("a"), try preview("b", cards: 1))
-    let removal = Script([.success(.asks(first)), .success(.asks(next)), .success(.removed)]).removal()
+    let removal = Script([.success(.asks(first)), .success(.asks(next)), .success(.removed())]).removal()
     await removal.read()
     #expect(await removal.remove(first))
     #expect(removal.phase == .open && removal.preview == next)
@@ -115,4 +117,16 @@ private final class Script: Sendable {
     #expect(removal.phase == .open && removal.preview == nil && removal.failure != nil)
     await removal.read()
     #expect(removal.preview != nil && removal.failure == nil)
+}
+
+@MainActor @Test func toDosLeftOnTheListAreSaidOnceItIsRemoved() async throws {
+    let shown = try preview(todos: 2)
+    let removal = Script([.success(.asks(shown)), .success(.removed(todosLeft: 2))]).removal()
+    await removal.read()
+    #expect(removal.todosLeft == 0)
+    #expect(await removal.remove(shown) == false)
+    #expect(removal.phase == .removed && removal.todosLeft == 2 && removal.failure == nil)
+    #expect(
+        SavedLineAnswer.leftWords(2) == "Removed from memory. 2 to-dos are still on your list. Take them off there.")
+    #expect(SavedLineAnswer.leftWords(1) == "Removed from memory. 1 to-do is still on your list. Take it off there.")
 }

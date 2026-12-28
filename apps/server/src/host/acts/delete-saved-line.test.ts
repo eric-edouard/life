@@ -623,6 +623,7 @@ test("saved-line-todo-left: refused, never answered or thrown early, each stays 
       PHONE
     );
     expect("todoError" in done && done.todoError).toContain("3 still on");
+    expect(done).toMatchObject({ todosLeft: 3 });
     expect(asked.toSorted()).toEqual(TODO);
     // One report in place of one per item, and one that fails changes nothing.
     expect(sent).toHaveBeenCalledTimes(1);

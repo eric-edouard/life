@@ -93,6 +93,8 @@ internal fun SavedWordsSheet(
             BasicText("Saved to memory", style = heading(brand.ink))
             if (tick >= 0 && removal?.phase == SavedLineRemoval.Phase.AlreadyRemoved) {
                 BasicText(LifeError.ALREADY_REMOVED, style = body(brand.ink))
+            } else if (tick >= 0 && removal != null && removal.todosLeft > 0) {
+                BasicText(SavedLineAnswer.leftWords(removal.todosLeft), style = body(brand.ink))
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 BasicText("In your words", style = small(brand.muted))
@@ -103,7 +105,7 @@ internal fun SavedWordsSheet(
             removal?.failure?.let { why ->
                 QuietNote(why)
             }
-            if (removal != null && removal.phase != SavedLineRemoval.Phase.AlreadyRemoved) {
+            if (removal != null && removal.phase != SavedLineRemoval.Phase.AlreadyRemoved && removal.todosLeft == 0) {
                 val enabled = !removal.isBusy && !isOutOfReach
                 Pill(
                     text = if (removal.isBusy) "Removing…" else "Remove",
@@ -137,7 +139,8 @@ internal fun SavedWordsSheet(
                             val changed = active.remove(shown)
                             stateTick += 1
                             when {
-                                active.phase == SavedLineRemoval.Phase.Removed -> onDismiss()
+                                // To-dos left on his list: the sheet stays to say so.
+                                active.phase == SavedLineRemoval.Phase.Removed -> if (active.todosLeft == 0) onDismiss()
                                 changed -> confirmPreview = active.preview
                             }
                         }

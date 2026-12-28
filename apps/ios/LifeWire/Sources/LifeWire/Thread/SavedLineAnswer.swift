@@ -3,10 +3,10 @@
 public enum SavedLineAnswer: Decodable, Equatable, Sendable {
     /// Nothing is removed yet: what would go, to confirm.
     case asks(SavedLinePreview)
-    /// It is gone, whatever else could not follow: Life reports a to-do left on the list by itself.
-    case removed
+    /// It is gone, but for `todosLeft` to-dos his list app would not let go of.
+    case removed(todosLeft: Int = 0)
 
-    private enum CodingKeys: String, CodingKey { case at, confirm }
+    private enum CodingKeys: String, CodingKey { case at, confirm, todosLeft }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -14,8 +14,14 @@ public enum SavedLineAnswer: Decodable, Equatable, Sendable {
             self = .asks(try SavedLinePreview(from: decoder))
         } else {
             _ = try c.decode(String.self, forKey: .at)
-            self = .removed
+            self = .removed(todosLeft: try c.decodeIfPresent(Int.self, forKey: .todosLeft) ?? 0)
         }
+    }
+
+    /// Said where he removed it, as only he can take them off.
+    public static func leftWords(_ count: Int) -> String {
+        "Removed from memory. \(count == 1 ? "1 to-do is" : "\(count) to-dos are") still on your list. "
+            + "Take \(count == 1 ? "it" : "them") off there."
     }
 }
 

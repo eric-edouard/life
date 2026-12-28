@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
@@ -122,15 +123,21 @@ data class SavedLinePreview(
 /** Answer from `delete_from_memory` on a saved line (`SavedLineAnswer.swift`). */
 sealed interface SavedLineAnswer {
     data class Asks(val preview: SavedLinePreview) : SavedLineAnswer
-    data object Removed : SavedLineAnswer
+    /** It is gone, but for [todosLeft] to-dos his list app would not let go of. */
+    data class Removed(val todosLeft: Int = 0) : SavedLineAnswer
 
     companion object {
+        /** Said where he removed it, as only he can take them off (`SavedLineAnswer.leftWords`). */
+        fun leftWords(count: Int): String =
+            if (count == 1) "Removed from memory. 1 to-do is still on your list. Take it off there."
+            else "Removed from memory. $count to-dos are still on your list. Take them off there."
+
         fun parse(text: String, json: kotlinx.serialization.json.Json): SavedLineAnswer {
             val obj = json.parseToJsonElement(text) as? JsonObject
                 ?: throw IllegalArgumentException("Saved line answer is not an object")
             return when {
                 "confirm" in obj -> Asks(json.decodeFromJsonElement<SavedLinePreview>(obj))
-                obj["at"]?.jsonPrimitive?.contentOrNull != null -> Removed
+                obj["at"]?.jsonPrimitive?.contentOrNull != null -> Removed(obj["todosLeft"]?.jsonPrimitive?.intOrNull ?: 0)
                 else -> throw IllegalArgumentException("Unreadable saved line answer")
             }
         }
@@ -146,6 +153,10 @@ class SavedLineRemoval(private val call: suspend (confirm: String?) -> SavedLine
     var preview: SavedLinePreview? = null
         private set
     var failure: String? = null
+        private set
+
+    /** To-dos still on his list once it is `Removed`. */
+    var todosLeft: Int = 0
         private set
     val isBusy: Boolean get() = phase == Phase.Reading || phase == Phase.Removing
 
@@ -171,7 +182,10 @@ class SavedLineRemoval(private val call: suspend (confirm: String?) -> SavedLine
                     preview = answer.preview
                     phase = Phase.Open
                 }
-                SavedLineAnswer.Removed -> phase = Phase.Removed
+                is SavedLineAnswer.Removed -> {
+                    todosLeft = answer.todosLeft
+                    phase = Phase.Removed
+                }
             }
         } catch (e: LifeError) {
             if (e is LifeError.Refused && e.isAlreadyRemoved) {
