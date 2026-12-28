@@ -2,7 +2,7 @@
 // `holding/` beside the archive.
 import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
-import { existsSync, utimesSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
@@ -124,28 +124,6 @@ export const makeHolding = (db: Db) => {
 
 export const audioOf = (db: Db): AudioStore =>
   diskAudioStore(besideArchive(db, ""));
-
-// The audio store as a thin phone's pages see it: a key under `holding/` is a file of the holding store, any other `audio`'s.
-export function withHeldAudio(db: Db, audio: AudioStore): AudioStore {
-  const storeOf = (key: string) =>
-    key.startsWith(`${HELD}/`) ? audioOf(db) : audio;
-  return {
-    delete: (key) => storeOf(key).delete(key),
-    get: (key) => storeOf(key).get(key),
-    matches: (key, ...rest) => storeOf(key).matches(key, ...rest),
-    put: (key, ...rest) => {
-      if (key.startsWith(`${HELD}/`)) {
-        makeHolding(db);
-        // One already there was written long ago, and counts as just written for the sweep.
-        const path = besideArchive(db, key);
-        if (existsSync(path)) {
-          utimesSync(path, clock(), clock());
-        }
-      }
-      return storeOf(key).put(key, ...rest);
-    },
-  };
-}
 
 export const heldRecordings = (db: Db): HeldRecording[] =>
   existsSync(fileOf(db))

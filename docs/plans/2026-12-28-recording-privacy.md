@@ -195,7 +195,7 @@ After landing, read the live install once: no choice stored, no holding store, t
   its audio never joins one that is kept. A thin phone's raw pages follow the same rule. Imports keep their audio.
   The audio goes once the job is transcribed and its voices are read, or after 7 days whatever stopped that; a job still queued then fails with "its audio
   wasn't kept" (`keeping/words-only.ts`). One clip of up to 10 seconds stays per surely named person, the owner included, the longest found, so a new
-  recognition model can learn them again (`voice_clips`). It goes when the owner says somebody else spoke. After a restore or a move, a job whose audio is gone and
+  recognition model can learn them again (`voice_clips`). It goes when the owner says somebody else spoke the turn it was cut from. After a restore or a move, a job whose audio is gone and
   that was never sent is withdrawn: a phone that still has the pages sends them again. Playback says the audio wasn't kept (D04).
 - **D11, what a computer needs.** "My conversations" and "People who agreed" need local speech and the owner's voice taught.
   Without local speech (Windows and smaller Macs on cloud transcription) nothing can tell voices apart before the cloud hears them, so both

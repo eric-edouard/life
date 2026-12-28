@@ -2,10 +2,14 @@
 // (keeping/words-only.ts). One clip of each named person's voice stays in the archive (`voice_clips`), so a new recognition
 // model can learn them again.
 import type { Db } from "@voice/db";
-import { transcripts, transcriptionJobs, voiceClips } from "@voice/db/schema";
-import { and, eq, notInArray, sql } from "drizzle-orm";
+import {
+  transcripts,
+  transcriptionJobs,
+  voiceClips,
+  voiceSamples,
+} from "@voice/db/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
-import { readJobAssignments } from "./assignments";
 import { logChange } from "./change-log";
 import { isInHoldingSql } from "./held-keys";
 
@@ -87,14 +91,28 @@ export function mergeVoiceClips(tx: Db, intoId: string, fromId: string) {
   }
 }
 
-/** The owner said who speaks in a job: a clip cut from it of somebody who isn't in it was never theirs. */
-export function dropMisnamedClips(tx: Db, jobId: string) {
-  const people = readJobAssignments(tx, [jobId]).flatMap(
-    ({ personId }) => personId ?? []
+/** The owner said who these samples are: a clip cut from one of their turns for somebody else was never theirs. */
+export function dropMisnamedClips(
+  tx: Db,
+  sampleIds: string[],
+  personId: string | null
+) {
+  const turns = new Set(
+    tx
+      .select({ embedding: voiceSamples.embedding })
+      .from(voiceSamples)
+      .where(inArray(voiceSamples.id, sampleIds))
+      .all()
+      .map(({ embedding }) => embedding.join(","))
   );
-  tx.delete(voiceClips)
-    .where(
-      and(eq(voiceClips.jobId, jobId), notInArray(voiceClips.personId, people))
-    )
-    .run();
+  // A clip has its whole turn's embedding (keeping/words-only.ts), which tells the turn.
+  for (const clip of tx.select().from(voiceClips).all()) {
+    if (
+      clip.personId !== null &&
+      clip.personId !== personId &&
+      clip.embeddings.some((embedding) => turns.has(embedding.join(",")))
+    ) {
+      tx.delete(voiceClips).where(eq(voiceClips.id, clip.id)).run();
+    }
+  }
 }

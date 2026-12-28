@@ -24,12 +24,9 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { heldPages, speechFragments } from "@voice/db/schema";
 
 import { memoryAudioStore } from "../store/audio-store";
-import {
-  heldAudio,
-  heldRecordings,
-  withHeldAudio,
-} from "../store/held-recordings";
+import { heldAudio, heldRecordings } from "../store/held-recordings";
 import { recoverHolding, settleHeld } from "../store/holding";
+import { withHeldAudio } from "../store/holding-sweep";
 import { sourcePages } from "../store/jobs";
 import { loadRecordingChoices } from "../store/recording-choices";
 import { testDb } from "../test-support/testing";

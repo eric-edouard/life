@@ -71,12 +71,9 @@ export function assignIn(
     personId,
     status: statusOf(target, personId),
   });
-  setEvidence(
-    tx,
-    samples.map((sample) => sample.id),
-    candidates ? null : personId
-  );
-  dropMisnamedClips(tx, jobId);
+  const sampleIds = samples.map((sample) => sample.id);
+  setEvidence(tx, sampleIds, candidates ? null : personId);
+  dropMisnamedClips(tx, sampleIds, candidates ? null : personId);
   if (candidates) {
     // Its turns decide among them before the summaries the phone asks for.
     recognizeJob(tx, jobId, readProfiles(tx));

@@ -8,7 +8,7 @@ import {
   spyOn,
   test,
 } from "bun:test";
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { sha256Hex } from "@life/server/src/core/hash";
@@ -33,8 +33,8 @@ import {
   readReferencedAudioKeys,
 } from "../store/archive";
 import { memoryAudioStore } from "../store/audio-store";
-import { withHeldAudio } from "../store/held-recordings";
 import { recoverHolding } from "../store/holding";
+import { withHeldAudio } from "../store/holding-sweep";
 import { loadRecordingChoices } from "../store/recording-choices";
 import {
   fakeSpeechService,
@@ -280,6 +280,20 @@ test("a file that can't be deleted now is named by nothing, and a start deletes 
   expect(waiting()).toEqual([]);
 });
 
+test("any deletion there that fails is swept later, a joined fragment's too", async () => {
+  choose(1, 0);
+  await send(1, 1);
+  const folder = join(holding, "fragments", PENDANT);
+  const later = spyOn(globalThis, "setTimeout");
+  chmodSync(folder, 0o500);
+  await close();
+  chmodSync(folder, 0o700);
+  const delays = later.mock.calls.map(([, delay]) => delay);
+  later.mockRestore();
+  expect(waiting()).toHaveLength(2);
+  expect(delays).toContain(600_000);
+});
+
 test("with only my conversations kept too, what enters is still words only", async () => {
   choose(1, 0, "words", "my_conversations");
   await send(1, 1);
@@ -296,6 +310,41 @@ test("an import keeps its audio", async () => {
   choose(1, 0);
   await send(1, 1, "import:recorder");
   expect(s.plain.objects.size).toBe(1);
+});
+
+test("correcting the turn a clip was cut from drops it, though its person has other turns there; another turn's doesn't", async () => {
+  Object.assign(speech, {
+    cut: ([from, to]: [number, number]) => ({
+      durationSeconds: to - from,
+      // One voice, never twice the same numbers.
+      embedding: axis(0).map((v, i) => (i === 1 ? from / 1000 : v)),
+    }),
+    heard: {
+      durationSeconds: 20,
+      models: {},
+      turns: [spokenTurn(0, 11, "en"), spokenTurn(14, 20, "en")],
+      words: Array.from({ length: 20 }, (_, i) =>
+        spokenWord(i + 0.5, `word${i}`)
+      ).filter((_, i) => i < 11 || i >= 14),
+    },
+  });
+  choose(1, 0);
+  await send(1, 1);
+  await hear();
+  await s.letGoOfHeardAudio();
+  const turns = db.select().from(transcripts).all()[0]?.parsed.turns ?? [];
+  expect(turns).toHaveLength(2);
+  const correct = (turnIndex: number) =>
+    assign(db, {
+      jobId: jobs()[0]?.id ?? "",
+      speakerLabel: turns[turnIndex]?.speakerId ?? "",
+      target: { kind: "person", personId: CLARA },
+      turnIndex,
+    });
+  correct(1);
+  expect(db.select().from(voiceClips).all()).toHaveLength(1);
+  correct(0);
+  expect(db.select().from(voiceClips).all()).toEqual([]);
 });
 
 test("the owner says it was somebody else: the clip isn't kept as his; two people made one keep the longer", async () => {

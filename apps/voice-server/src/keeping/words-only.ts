@@ -15,7 +15,6 @@ import {
   nearbyAssignmentSamples,
   record,
   reportError,
-  sweepLater,
 } from "../store/index";
 
 const GIVE_UP_MS = 7 * 86_400_000;
@@ -86,10 +85,12 @@ export async function letGoOfHeardAudio(
       return null;
     });
     forgetJobAudio(db, { id, key }, bytes ? clipsOf(db, id, bytes) : []);
-    await audio.delete(key).catch((error: unknown) => {
-      reportError(db, "words only audio delete", error);
-      sweepLater(db);
-    });
+    // One that fails is swept later (store/holding-sweep.ts).
+    await audio
+      .delete(key)
+      .catch((error: unknown) =>
+        reportError(db, "words only audio delete", error)
+      );
     record(db, "audio.let_go", { job: id, ok: isHeard });
   }
 }

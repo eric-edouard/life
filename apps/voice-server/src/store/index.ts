@@ -161,7 +161,6 @@ export {
   saveOwnerHeard,
   saveHeldVoices,
   waitingRecordings,
-  withHeldAudio,
 } from "./held-recordings";
 export {
   eraseSettled,
@@ -185,7 +184,7 @@ export {
   readRawFile,
   partOf,
 } from "./held-raw-pages";
-export { sweepLater } from "./holding-sweep";
+export { sweepLater, withHeldAudio } from "./holding-sweep";
 export { HELD, inHolding, isInHolding, PLAIN } from "./held-keys";
 export {
   dropMisnamedClips,
