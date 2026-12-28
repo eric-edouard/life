@@ -60,19 +60,21 @@ private struct FlowMap: View {
                 PageLoading().frame(height: Metrics.listRow)
             }
         }
-        .task(id: phase == .active ? pairing : nil) {
-            guard phase == .active else { return }
-            guard let paired = pairing else {
-                failed = true
-                return
-            }
-            while !Task.isCancelled {
-                let next = await read(paired.target)
-                guard !Task.isCancelled, pairing == paired else { return }
-                failed = next == nil
-                flow = next
-                try? await Task.sleep(for: .seconds(15))
-            }
+        .task(id: phase == .active ? pairing : nil) { await refreshFlow() }
+    }
+
+    private func refreshFlow() async {
+        guard phase == .active else { return }
+        guard let paired = pairing else {
+            failed = true
+            return
+        }
+        while !Task.isCancelled {
+            let next = await read(paired.target)
+            guard !Task.isCancelled, pairing == paired else { return }
+            failed = next == nil
+            flow = next
+            try? await Task.sleep(for: .seconds(15))
         }
     }
 

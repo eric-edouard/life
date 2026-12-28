@@ -104,12 +104,14 @@ private struct MacShell<Root: View, Detail: View>: View {
             .background(Palette.bg)
             .background(WindowLimits())
         }
-        .task(id: phase == .active ? pairing : nil) {
-            guard phase == .active else { return }
-            while !Task.isCancelled {
-                await refresh()
-                try? await Task.sleep(for: .seconds(60))
-            }
+        .task(id: phase == .active ? pairing : nil) { await refreshPendantStatus() }
+    }
+
+    private func refreshPendantStatus() async {
+        guard phase == .active else { return }
+        while !Task.isCancelled {
+            await refresh()
+            try? await Task.sleep(for: .seconds(60))
         }
     }
 
@@ -214,7 +216,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                     }
                 }.keyboardShortcut(.cancelAction).disabled(path.isEmpty)
             }
-            .frame(width: 0, height: 0).clipped().accessibilityHidden(true)
+            .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
         }
     }
 
@@ -299,7 +301,7 @@ extension View {
         .background {
             Button("Close", action: close)
                 .keyboardShortcut(.cancelAction)
-                .frame(width: 0, height: 0).clipped().accessibilityHidden(true)
+                .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
         }
     }
 }
