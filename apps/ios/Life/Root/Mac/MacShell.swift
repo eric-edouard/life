@@ -65,7 +65,6 @@ private struct MacShell<Root: View, Detail: View>: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("mac.sidebar.collapsed") private var isSidebarCollapsed = false
-    @Namespace private var tabPill
     @State private var hiddenContext: UUID?
     @State private var pendant = DesktopPendant()
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -260,29 +259,35 @@ private struct MacShell<Root: View, Detail: View>: View {
                 .padding(.bottom, Metrics.Spacing.s)
             }
 
-            GlassEffectContainer(spacing: Metrics.Spacing.xs) {
-                VStack(spacing: Metrics.Spacing.xs) {
-                    tabRow(
-                        .life, title: GlanceCopy.life, image: "tab.life", selectedImage: "tab.life",
-                        compact: compact, accessibilityID: AID.lifeTab
-                    )
-                    .keyboardShortcut("1")
-                    tabRow(
-                        .messaging, title: GlanceCopy.messaging,
-                        image: "tab.messaging.outline", selectedImage: "tab.messaging",
-                        compact: compact, count: messaging.list.unreadChats ?? 0,
-                        accessibilityID: AID.messagingTab
-                    )
-                    .keyboardShortcut("2")
-                    tabRow(
-                        .search, title: GlanceCopy.search,
-                        image: "tab.search.outline", selectedImage: "tab.search",
-                        compact: compact, accessibilityID: AID.searchTab
-                    )
-                    .keyboardShortcut("3")
-                }
-                .animation(reduceMotion ? Motion.standard : Motion.rise, value: selectedSidebarTab)
+            VStack(spacing: Metrics.Spacing.xs) {
+                tabRow(
+                    .life, title: GlanceCopy.life, image: "tab.life", selectedImage: "tab.life",
+                    compact: compact, accessibilityID: AID.lifeTab
+                )
+                .keyboardShortcut("1")
+                tabRow(
+                    .messaging, title: GlanceCopy.messaging,
+                    image: "tab.messaging.outline", selectedImage: "tab.messaging",
+                    compact: compact, count: messaging.list.unreadChats ?? 0,
+                    accessibilityID: AID.messagingTab
+                )
+                .keyboardShortcut("2")
+                tabRow(
+                    .search, title: GlanceCopy.search,
+                    image: "tab.search.outline", selectedImage: "tab.search",
+                    compact: compact, accessibilityID: AID.searchTab
+                )
+                .keyboardShortcut("3")
             }
+            .background(alignment: .top) {
+                if !reduceMotion, let selectedSidebarTab {
+                    // Catalyst composites a glass container above its contents. Keep the labels outside it.
+                    GlassEffectContainer {
+                        SidebarTabPill(tab: selectedSidebarTab)
+                    }
+                }
+            }
+            .animation(reduceMotion ? Motion.standard : Motion.rise, value: selectedSidebarTab)
 
             Spacer(minLength: 0)
 
@@ -292,7 +297,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                 ) {
                     if !door.isPendantInFront { door.open(.pendant, zoom: .system) }
                 }
-                .buttonStyle(SidebarControl(selected: door.isPendantInFront))
+                .buttonStyle(SidebarControl(compact: compact, selected: door.isPendantInFront))
                 .help(pendant.status.accessibilityLabel)
                 .accessibilityAddTraits(door.isPendantInFront ? .isSelected : [])
             }
@@ -301,7 +306,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                 scope: MacSidebarLayout.scope, title: compact ? nil : GlanceCopy.settings,
                 isRailButton: compact, action: settings
             )
-            .buttonStyle(SidebarControl(selected: inSettings))
+            .buttonStyle(SidebarControl(compact: compact, selected: inSettings))
             .keyboardShortcut("4")
             .help(GlanceCopy.settings)
             .accessibilityAddTraits(inSettings ? .isSelected : [])
@@ -384,16 +389,8 @@ private struct MacShell<Root: View, Detail: View>: View {
             .padding(.horizontal, compact ? Metrics.Spacing.zero : Metrics.Spacing.m)
             .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
             .background {
-                if isSelected {
-                    if reduceMotion {
-                        Capsule()
-                            .fill(Palette.tint)
-                            .transition(Motion.fade)
-                    } else {
-                        Capsule()
-                            .fill(Palette.tint)
-                            .matchedGeometryEffect(id: "mac.sidebar.tabPill", in: tabPill)
-                    }
+                if reduceMotion && isSelected {
+                    Capsule().fill(Palette.fg.opacity(Metrics.CompactTab.pillFill)).transition(Motion.fade)
                 }
             }
             .contentShape(.capsule)
@@ -407,16 +404,44 @@ private struct MacShell<Root: View, Detail: View>: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
+    /// One lens behind all three labels. Its presentation position also tells us when it has come to rest.
+    private struct SidebarTabPill: View, Animatable {
+        private let destination: CGFloat
+        var animatableData: CGFloat
+
+        init(tab: AppTab) {
+            destination =
+                switch tab {
+                case .life: 0
+                case .messaging: 1
+                case .search: 2
+                }
+            animatableData = destination
+        }
+
+        var body: some View {
+            let moving = animatableData != destination
+            Capsule()
+                .fill(Palette.fg.opacity(moving ? Metrics.CompactTab.lensFill : Metrics.CompactTab.pillFill))
+                .frame(height: Metrics.tapTarget)
+                .glassEffect(moving ? .clear : .identity, in: .capsule)
+                .offset(y: animatableData * (Metrics.tapTarget + Metrics.Spacing.xs))
+                .transaction { $0.animation = nil }
+                .allowsHitTesting(false)
+        }
+    }
+
     private struct SidebarControl: ButtonStyle {
+        let compact: Bool
         let selected: Bool
 
         func makeBody(configuration: Configuration) -> some View {
+            let shape = compact ? AnyShape(.circle) : AnyShape(.capsule)
             configuration.label
-                .frame(maxWidth: .infinity)
-                .opacity(selected ? 1 : 0.65)
-                .background(selected || configuration.isPressed ? Palette.tint : Color.clear, in: .capsule)
-                .contentShape(.capsule)
-                .hoverEffect(.highlight)
+                .font(selected ? .lineStrong : .line)
+                .background(selected ? Palette.fg.opacity(Metrics.CompactTab.pillFill) : Color.clear, in: shape)
+                .glassEffect(.bar.interactive(), in: shape)
+                .contentShape(shape)
         }
     }
 }

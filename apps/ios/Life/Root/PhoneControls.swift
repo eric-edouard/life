@@ -87,7 +87,7 @@ struct PendantButton: View {
             if let title {
                 HStack(spacing: Metrics.Spacing.m) {
                     mark.frame(width: Metrics.CompactTab.icon, height: Metrics.CompactTab.icon)
-                    Text(title).font(.line).foregroundStyle(Palette.fg)
+                    Text(title).foregroundStyle(Palette.fg)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, Metrics.Spacing.m)
@@ -131,7 +131,7 @@ struct SettingsButton: View {
             if let title {
                 HStack(spacing: Metrics.Spacing.m) {
                     Glyph(.settings, size: Metrics.CompactTab.icon).foregroundStyle(Palette.fg)
-                    Text(title).font(.line).foregroundStyle(Palette.fg)
+                    Text(title).foregroundStyle(Palette.fg)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, Metrics.Spacing.m)
