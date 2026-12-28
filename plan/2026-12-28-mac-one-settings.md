@@ -1,4 +1,4 @@
-# One Settings layout for the Mac app [DRAFT]
+# One Settings layout for the Mac app
 
 Created: 2026-12-28
 Updated: 2026-12-28
@@ -7,54 +7,64 @@ Design spec: `derived/mac-app-map/one-settings/SPEC.md`
 
 ## Goal
 
-Give the Mac app one unified Settings layout (`tabs | 216 pt settings column | pane`): the original computer overview fills the whole pane on its own (nothing repeated under the map), and every other Settings area and deeper page reuses the phone's own SwiftUI pages laid out for desktop width. iPhone, iPhone Duo, and Android stay pixel-identical, with zero Mac types reachable from the phone's root view type.
+Give the Mac app one unified Settings layout (`tabs | 216 pt settings column | pane`): the original computer overview fills the whole pane on its own (nothing repeated under the map), and every other Settings area and deeper page reuses the phone's own SwiftUI pages. iPhone, iPhone Duo, and Android stay pixel-identical, with zero Mac types reachable from the phone's root view type.
 
-## Decisions
+## Phased landing order
 
-1. **Three-part desktop shell for Settings (`MacColumnLayout.ContentMode.settings`):**
-   - `tabs | settings column | pane`, using `MacColumnLayout` (pure, tested at `900`, `1099`, `1100`, `1263`, `1264`, `1280`).
-   - Settings column: resizable `200...280` pt (default `216` pt, remembered width, `ColumnResizeEdge`, double-click to reset).
-   - Width priority with `24` pt hysteresis: column shrinks to `200`, tabs shrink to `200`, tabs fold to `72` pt icons below `1264` (without overwriting the user's tab-collapse choice outside Settings), column floats as a `240` pt glass overlay below `1100` (opened by a `44` pt glass button left of the title; pane dimmed 55%; clicking outside or Escape closes it).
-   - At `1280` (open tabs): `216 + 200 + 864`; at `1280` (icons): `72 + 216 + 992`; at `1100`: `72 + 200 + 828` (96% map zoom); at `900`: `72 + floating + 828` (96% map zoom).
-2. **Settings column (Mac-only: `Settings/Mac/SettingsColumn.swift`):**
-   - Text-only rows (`34` pt high, radius `17`, `14` pt, flat `Palette.tint` + weight 600 on selection, sliding fill on `Motion.rise`), no icons or trailing value summaries.
-   - Top to bottom:
-     1. One `"Search or ask"` field (finds settings via shared `SettingsFind`; last row `"Ask Life"` sends the words with the open area's `SettingsAsk.screen`; no bottom composer or mic on Mac).
-     2. `Overview`
-     3. `Pendant` (when he uses one), `Phone`, `Computer`
-     4. `Interruptions`, `Automation`, `AI usage`, `Preferences`, `Privacy`, `Security`
-     5. `All settings` · `Changed by you` (with count, shown only when `> 0`) · `Developer` (when enabled)
-     6. Foot notice (only when applicable, never shifting rows above): `"Update ready"` (`.updates`, first priority) or `"Finish setup, N steps left"` (`.computerSetup`), with `"Remind me later"` context menu using `SettingsReminders`.
-   - `Palette.flag` dot on any area with a standing alert or broken setup (`SettingsNeeds`).
-3. **Settings pane (Mac-only: `Settings/Mac/SettingsPane.swift`):**
-   - Driven by `door.settingsPath`: empty = Overview, `path[0]` = selected area/top-level page, `path[1...]` = deeper pushed pages (keeping `path[0]` selected in the column; `44` pt glass Back button left of the title on deeper pages).
-   - Overview web view (`SettingsTopFlow(fixedHeight: nil)`) fills the full pane, stays mounted and paused (`life:seen` false) behind area pages so returning shows the map cleanly without replaying its opening.
-   - Neighbour switches (Overview ↔ area, area ↔ area) cross-fade (`0.2` s out, `0.2` s in; no slide); deeper pages push inside the pane; keyboard focus moves to the new pane page so the hidden web view never swallows Escape.
-   - Escape order: clear search → close overview panel/Activity → pop one deeper page → return to Overview → leave Settings.
-   - Out-of-reach Overview shows `SettingsAlertCard(.outOfReach)` centred after the page's failed reads; out-of-reach area shows last-known values with disabled controls and `"Not connected. Last seen at …"`.
-4. **Zero iPhone impact & launch-stack safety:**
-   - No runtime `if desktop { … } else { … }` in shared views, and no Mac type referenced from the phone's root view type.
-   - `MacShell.swift` (`Root/Mac/`) renders `MacSettingsShell` directly when `.settings(nil)` is active; `PhoneShell.swift` (`Root/Phone/`) and `SettingsHome.swift` stay completely untouched on iPhone.
-   - Desktop layout adaptation for shared area/scaffold views uses a pure environment value (`SettingsLayout`: `.phone` default vs `.desktop(columns:)`) in `LifeSettingsUI` / `Settings/Areas/` — never `targetEnvironment` and never referencing `Mac/` types.
-5. **Reused shared pages & minimal seams:**
-   - **Reused as-is:** all pages in `Settings/Areas/`, `SettingsPageView`, `SettingsPath`, `SettingsMap`, `SettingsFind`, `SettingsAlert`, `SettingsReminders`, `LiveSettingRow`, `PhoneOnlyPage`, all sheets (`OutsideThread`).
-   - **Shared seams added:**
-     - `SettingsLayout` environment key (`.phone` default; `.desktop(columns:)` set by `SettingsPane`):
-       - `SettingsPageScaffold`: on `.desktop`, aligns title at `(36, 40)`, hides the bottom `SettingsAskComposer` (search/ask lives in the column), widens content container to `1000` pt leading (`560` pt for single-column lists/deeper pages).
-       - `PicturePage`: on `.desktop(columns: 2)` (pane content `>= 700` pt), renders picture (left) and choices (right) side-by-side (`gap: 56`, equal columns, top-aligned).
-       - `PlaceTileGrid`: uses `4` across (`3` when 3 tiles) on `.desktop`, `2` on `.phone`.
-       - `NamedPlaceRow`: on `.desktop`, renders its area's tiles inline under both columns (one level flatter) by splitting each place's tiles from its page (matching `ConnectionAndSetupTiles`); omits `Developer` tile from `ConnectionAndSetupTiles` on `.desktop` (since Developer has its own column row).
-       - `ChangedByYouRow`: hidden on `.desktop` area pages; `SettingsPath.defaults(SettingsArea?)` supports `nil` for the column's single `"Changed by you"` page grouped by area.
-       - Shared `SettingsSearchController` helper extracted from `SettingsPageScaffold`'s find/send logic so the phone's composer and the Mac's column field call the same code.
-   - **Deleted / retired on Mac:**
-     - `SettingsHome` is no longer rendered by `MacShell` (`MacSettingsShell` replaces it); `SettingsTopFlow`'s temporary `fixedHeight: 760` default is removed once `SettingsPane` hosts it at full height (`fixedHeight: nil`).
+- **PR 1 (building now — first useful version):** state and routing (1–3, 8), the settings column (rows, `Palette.flag` dots, foot notice + `FixRows`), the full-height overview pane, width mode (4), Escape (5), native Back, and the existing area pages in one column (each keeping its composer and `"Changed by you"` row). Delete both `SettingsTopFlow` seams and its call in `SettingsHome`.
+- **PR 2:** one `"Search or ask"` field in the column (reusing `SettingsFind.matches` + a small send helper, no `SettingsSearchController`) and removing the page composer via the `settingsPageFoot` seam.
+- **PR 3:** desktop page widths (`settingsPageColumn`) and two columns (`settingsColumns` in `PicturePage`, `AIUsagePage`, `PrivacyPage`, `SecurityPage`).
+- **PR 4:** inline tiles (moving tiles, `NamedPlaceRest` rows, and `.task` reads together under each page's columns), single `"Changed by you"` in the column (`.defaults(SettingsArea?)`), and removing the Developer tile.
+
+## Decisions (PR 1)
+
+1. **Pane state & stack routing (Review #1):**
+   - The pane is driven by `door.path(of: tab)` after `door.settingsHomeIndex` (not `door.settingsPath`, which belongs only to the phone's modal Settings sheet).
+   - Nothing after `settingsHomeIndex` shows the Overview web view.
+   - Deeper pages render through `MacShell.stack(from: settingsIndex + 1)` (`PageRouter`; no new `NavigationStack`).
+   - `.pendant` above Settings in the same path still covers the full window width, never landing inside the Settings pane.
+   - Drop `door.settingsPath.isEmpty` from `OverviewPane`; `isTopLayer` and `path.count == settingsIndex + 1` govern `life:seen`.
+
+2. **Exhaustive column-row mapping (Review #2):**
+   - One pure, exhaustive, tested function `SettingsColumnRow.row(for: SettingsPath) -> SettingsColumnRow` in `LifeNavigation` (no `default` branch) maps every `SettingsPath` to its column row.
+   - Choosing a column row or an Overview chip first runs `door.keepPages(settingsIndex + 1, in: tab)`, then opens the target page. Only taps inside a page push deeper.
+   - **Pendant row:** Hidden in the Mac Settings column because the Mac never owns a pendant and every pendant route renders `PhoneOnlyPage`. When reached via the Overview's Voice chip or a deep link, `PhoneOnlyPage` is titled `"Pendant"` instead of generic `"On your phone"`.
+
+3. **One Settings across every entry point (Review #3):**
+   - Compile-time seam in `Settings/Phone/SettingsOpening.swift` and `Settings/Mac/SettingsOpening.swift` (plus `PhoneShell.swift` / `MacShell.swift`):
+     - Phone keeps today's behaviour (`.settings(place)` opens modal `SettingsScreen` sheet; lone `.settingsPage` pushes on the tab).
+     - Mac routes `.settings(.phone(...))`, `.settings(.setting(...))`, and any lone `.settingsPage(...)` into `.settings(nil)` + the resolved page(s) on the tab stack, including the cold-start retry when `settings.value == nil`.
+     - `.settings(.reconnectNetwork(...))` stays a modal sign-in sheet on both platforms.
+   - Delete `Settings/Phone/SettingsTopFlow.swift`, `Settings/Mac/SettingsTopFlow.swift`, and the `SettingsTopFlow()` call in `SettingsHome.swift`.
+
+4. **Width mode & hidden-tab stability (Review #4):**
+   - `MacColumnLayout.ContentMode.settings(chosenColumnWidth: Double)` with column `200...280` (default `216`, remembered, `ColumnResizeEdge`, double-click to reset), `settingsMapTarget = 864`, tabs folding below `1264`, column floating below `1100` (`24` pt hysteresis).
+   - Settings uses its own `settingsSidebarAutoCollapsed` and `settingsColumnFloating` flags in `CollapseState` so leaving Settings at `948...971` never leaves tabs folded. Sidebar toggle and drag are disabled while Settings forces icons.
+   - Hidden mounted tabs compute their width from their own mode and the user's saved sidebar (never Settings' forced-compact `availableWidth`), so opening/closing Settings never resizes or scrolls the hidden Life thread.
+   - At `1280` (open): `216 + 200 + 864`; `1280` (icons): `72 + 216 + 992`; `1100`: `72 + 200 + 828`; `900`: `72 + floating + 828`.
+   - Floating column below `1100` is a `ZStack` child inside the opaque Settings cover (never an `.overlay` in `MacShell.swift`, respecting `thread-covers.test.ts`).
+   - Column top padding clears `MacTitlebarZoom.stripHeight` (`52` pt) when not full-screen so title-bar double-click (#6310) never catches clicks in the settings column.
+
+5. **Single-owner Escape & narrow button room (Review #5):**
+   - Under `?in=app`, `overview.js` posts `{ kind: "overlay_state", open: Bool }` whenever a panel, Activity, or sub-screen opens/closes, accepts `life:close-overlay` to close the active overlay, and forwards `Escape` to Swift (`{ kind: "escape" }`).
+   - Swift owns one Escape order: floating column → overview panel/Activity → one page back → Overview → leave Settings.
+   - Resign first responder on back navigation and when opening the floating column so the hidden web view never swallows Escape.
+   - `overview.css` reserves `56` px leading inset on `.home > header` when `.has-leading-button` is set below `1100` for the `44` pt glass column button.
+
+6. **Compile-time seams only — zero runtime phone/desktop branches (Review #6 & #7):**
+   - No `SettingsLayout` environment value and no runtime `if desktop` in shared views.
+   - PR 1 needs no layout seams on `SettingsPageScaffold`, `PicturePage`, `PlaceTileGrid`, `NamedPlaceRow`, `ChangedByYouRow`, or `SettingsPageView` (PR 2–4 will add same-named functions in `Settings/Phone/` and `Settings/Mac/`: `settingsPageFoot`, `settingsPageColumn`, `settingsColumns`, `placeTilesAcross`, `NamedPlaceRow`, `ChangedByYouRow`).
+   - Reuse `life.isOutOfReach` and `LastKnownLine` directly; no new out-of-reach wording.
+
+7. **Rehome `SettingsHome` responsibilities on Mac (Review #8):**
+   - `MacSettingsShell` mounts `FixRows` at the column's foot alongside the Update / Finish setup foot notice (`SettingsReminders` `"Remind me later"` context menu), runs `forgetSolved()`, refreshes settings/integrations/agents/permissions on open and return, and applies `.notesOpening(.settings)`.
 
 ## Every phone Settings page and where it lives on Mac
 
 | Phone page (`SettingsPath` / `SettingsHome`) | Where it lives on Mac |
 |---|---|
-| `SettingsHome` (calm title, alert/setup cards, 3 device pictures, 6 tiles, ask composer) | Replaced by `SettingsColumn` + `SettingsPane`: Overview pane holds headline/button/map, column holds areas + search/ask field + foot notice; `"Add a pendant"` is reachable via column search |
-| `.area(.pendant)` | Column → **Pendant** (shown when he uses one; `PhoneOnlyPage` for phone-only controls) |
+| `SettingsHome` | Replaced by `SettingsColumn` + `SettingsPane`: Overview pane holds the original map/headline/button, column holds areas + foot notice + `FixRows` |
+| `.area(.pendant)`, `.more(.pendant)`, `.ownerVoice*` | Pendant row hidden in column; reachable via Overview Voice chip or deep link → `PhoneOnlyPage` titled `"Pendant"` |
 | `.area(.phone)` | Column → **Phone** |
 | `.area(.computer)` | Column → **Computer** |
 | `.area(.interruptions)` | Column → **Interruptions** |
@@ -64,49 +74,48 @@ Give the Mac app one unified Settings layout (`tabs | 216 pt settings column | p
 | `.area(.privacy)` | Column → **Privacy** |
 | `.area(.security)` | Column → **Security** |
 | `.all` | Column → **All settings** |
-| `.defaults(area)` / `.defaults(nil)` | Column → **Changed by you** (grouped by area; `.defaults(area)` still works via deep link) |
 | `.developer` | Column → **Developer** (when enabled) |
 | `.updates` | Column foot notice (**Update ready**) + Computer → Updates |
 | `.computerSetup` | Column foot notice (**Finish setup**) + Computer → Connection and setup |
-| `.more(.interruptions/.automation/.aiUsage/.privacy/.security/.phone/.pendant/.computer)` | Inline tiles on each area page on desktop (and `.more(area)` deep links still push `SettingsPageView`) |
-| `.ai(.memory / .agents / .spendingLimit / .limits / .models)` | Pushed inside pane from **AI usage** |
-| `.privacy(.sources / .connectedApps / .sharedWith / …)` | Pushed inside pane from **Privacy** (and Overview panel **More settings**) |
-| `.profile(part)`, `.goalEdit`, `.addLanguage` | Pushed inside pane from **Privacy** / Profile |
-| `.preference(key)`, `.learnedSkill(id)`, `.history` | Pushed inside pane from **Preferences** / **Interruptions** |
-| `.vault` | Pushed inside pane from **Security** |
-| `.computerSleep`, `.rememberedScreen`, `.connectionAndSetup`, `.connectionDetails`, `.speechToText` | Pushed inside pane from **Computer** (and Overview panel **More settings**) |
-| `.agents`, `.agent(id)` | Pushed inside pane from **Automation** (and Overview panel **More settings**) |
-| `.messagingNetworks`, `.messagingNetwork(src)`, `.reconnectNetwork`, `.chatFilters`, `.chatFilter` | Pushed inside pane from **Phone** / **Privacy** (and Overview panel **More settings** / sign-in) |
-| `.textAndSpacing`, `.phone(page)` | Pushed inside pane from **Phone** / **Computer** (`PhoneOnlyPage` for phone-only items like `.phoneBackup`, `.permissions`) |
-| `.ownerVoice*`, `.voiceRecognition`, `.lightGuide` | Pushed inside pane from **Pendant** (`PhoneOnlyPage` where phone-only) |
-| `.section(id)`, `.value(key)` | Pushed inside pane from **All settings**, search results, or area rows |
-| `#if DEBUG .captureDump` | Pushed inside pane from **Developer** → Diagnostics |
+| `.more(...)`, `.defaults(area)` | Inside each area page (PR 1); inline / grouped in PR 4 |
+| `.ai(...)`, `.privacy(...)`, `.profile(...)`, `.goalEdit`, `.addLanguage`, `.preference`, `.learnedSkill`, `.history`, `.vault`, `.computerSleep`, `.rememberedScreen`, `.connectionAndSetup`, `.connectionDetails`, `.speechToText`, `.agents`, `.agent`, `.messagingNetworks`, `.messagingNetwork`, `.chatFilters`, `.chatFilter`, `.textAndSpacing`, `.phone`, `.voiceRecognition`, `.lightGuide`, `.section`, `.value`, `#if DEBUG .captureDump` | Pushed inside `SettingsPane` under their mapped column row |
+| `.reconnectNetwork` | Modal `NetworkSignIn` sheet (unchanged) |
 
-## Files touched
+## Files touched (PR 1)
 
-- **New (Kit / Mac):**
-  - `apps/ios/Life/Settings/Mac/MacSettingsShell.swift` (column + pane + narrow overlay + Escape handling)
-  - `apps/ios/Life/Settings/Mac/SettingsColumn.swift` (search/ask field, area list, flag dots, foot notice)
-  - `apps/ios/Life/Settings/Mac/SettingsPane.swift` (mounted overview + area/deeper page stack, cross-fade, focus transfer)
-  - `apps/ios/Life/Settings/Areas/SettingsLayout.swift` (pure `SettingsLayout` environment value + shared `SettingsSearchHelper`)
+- **New:**
+  - `apps/ios/Kit/Sources/LifeNavigation/Navigation/SettingsColumnRow.swift`
+  - `apps/ios/Kit/Tests/LifeConnectorTests/SettingsColumnRowTests.swift`
+  - `apps/ios/Life/Settings/Phone/SettingsOpening.swift`
+  - `apps/ios/Life/Settings/Mac/SettingsOpening.swift`
+  - `apps/ios/Life/Settings/Mac/OverviewPane.swift` (replaces `SettingsTopFlow.swift`, full height)
+  - `apps/ios/Life/Settings/Mac/SettingsColumn.swift`
+  - `apps/ios/Life/Settings/Mac/SettingsPane.swift`
+  - `apps/ios/Life/Settings/Mac/MacSettingsShell.swift`
 - **Modified:**
-  - `apps/ios/Kit/Sources/LifeNavigation/Navigation/MacColumnLayout.swift` + `MacColumnLayoutTests.swift` (`.settings` content mode + width tests at `900`, `1099`, `1100`, `1263`, `1264`, `1280`)
-  - `apps/ios/Kit/Sources/LifeNavigation/Navigation/SettingsRoutes.swift` (`.defaults(SettingsArea?)`)
-  - `apps/ios/Life/Root/Mac/MacShell.swift` (render `MacSettingsShell` for `.settings(nil)` and pass `.settings` content mode)
-  - `apps/ios/Life/Settings/Mac/SettingsTopFlow.swift` (full-height pane, no temporary fixed height)
-  - `apps/ios/Life/Settings/Areas/SettingsPageScaffold.swift`, `PicturePage.swift`, `NamedPlace.swift`, `ChangedByYouPage.swift`, `SettingsPageView.swift` (read `settingsLayout` environment, `.phone` default unchanged)
-  - `apps/ios/Life/Settings/Areas/*MorePage.swift` (split inline tiles so `NamedPlaceRow` renders them inline on desktop without duplicating code)
+  - `apps/ios/Kit/Sources/LifeNavigation/Navigation/MacColumnLayout.swift` + `MacColumnLayoutTests.swift`
+  - `apps/ios/Life/Root/Mac/MacShell.swift`
+  - `apps/ios/Life/Root/OutsideThread.swift`
+  - `apps/ios/Life/Settings/Areas/SettingsHome.swift` (remove `SettingsTopFlow()` call only)
+  - `apps/ios/Life/Settings/Areas/SettingsRouting.swift`
+  - `apps/ios/Life/Settings/Mac/PhoneOnlyPage.swift` (title `"Pendant"` for pendant routes)
+  - `apps/ios/Life/Settings/Mac/OverviewBridge.swift` + `OverviewWebView.swift`
+  - `apps/server/src/host/status/overview/overview.js` + `overview.css` + `overview-in-app.test.ts`
+- **Deleted:**
+  - `apps/ios/Life/Settings/Phone/SettingsTopFlow.swift`
+  - `apps/ios/Life/Settings/Mac/SettingsTopFlow.swift`
 
-## Checks that would expose a wrong result
+## Verification (PR 1)
 
-- **iPhone launch-stack proof (`repro.sh`):** run the launch stack sweep on `t3/mac-one-settings` head vs `main` and report `640K` and `1024K` results side-by-side to prove zero stack regression on iPhone.
-- **Unit tests (`swift test` on build host):** `MacColumnLayoutTests` covering `.settings` at `900`, `1099`, `1100`, `1263`, `1264`, `1280` (including hysteresis and tab-collapse preservation); `OverviewNodeSettingsTests` covering panel-to-area routing.
-- **Gates:** `ios-destinations.test.ts`, `design-decisions.test.ts`, `what-leaves.test.ts`, `swift-ast.ts`, `swift-lint.ts`, `ts-static.ts lint`, plus Mac Catalyst and iOS Simulator Debug builds and hosted `portable.yml` (`group=static`).
-- **Visual verification:** synthetic-data screenshots of Overview + area pages (2-column Computer/AI/Privacy, 1-column Preferences/All settings, narrow `<1100` floating column overlay, light and dark) compared against `derived/mac-app-map/one-settings/`.
+- **Kit tests:** `SettingsColumnRowTests` (exhaustive every `SettingsPath` + every `SettingsLinks` entry); `MacColumnLayoutTests` (`.settings` at `900`, `1000`, `1099`, `1100`, `1263`, `1264`, `1280`, hidden thread width unchanged, tabs restored after leaving Settings).
+- **Page tests:** `overview-in-app.test.ts` Escape with panel open, with Activity open, and with nothing open.
+- **Builds & gates:** Mac Catalyst + iOS builds on build host; `ios-destinations`, `design-decisions`, `what-leaves`, `swift-ast`, `swift-lint`, `ts-static` lint; hosted `portable.yml -f group=static`.
+- **Phone proof:** Before/after iPhone and Duo captures per seam (pixel-identical) + `repro.sh` launch-stack sweep at `640K` and `1024K` next to `main`.
+- **Catalyst proof:** Rendered pictures at `900`, `1000`, `1100`, `1280` (tabs open & folded, light & dark, made-up data) if the build host can render them; otherwise report plainly.
 
-## Milestones
+## Milestones (PR 1)
 
-- [ ] `MacColumnLayout.ContentMode.settings` + unit tests · M1
-- [ ] Shared `SettingsLayout` environment + inline named-place tiles + `.defaults(nil)` · M2
-- [ ] `MacSettingsShell`, `SettingsColumn`, `SettingsPane`, `MacShell` wiring · M3
-- [ ] `repro.sh` iPhone launch proof, Catalyst + iOS builds, gates, captures, PR · M4
+- [ ] Kit `MacColumnLayout.ContentMode.settings`, `SettingsColumnRow`, and unit tests · M1
+- [ ] Escape bridge & narrow-button inset in `overview.js`/`overview.css`/`OverviewBridge` + page tests · M2
+- [ ] `SettingsOpening` seam, `OverviewPane`, `SettingsColumn`, `SettingsPane`, `MacSettingsShell`, `MacShell` wiring, delete `SettingsTopFlow` · M3
+- [ ] Builds, `repro.sh` sweep, phone before/after captures, Catalyst pictures, static CI, stacked PR · M4
