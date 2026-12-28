@@ -144,8 +144,8 @@ as a repair.
    eight isolated workers routed through the model router by tier (mechanical, real debugging, genuinely hard).
    Mechanical fixes land on their own proof, unreviewed: the recheck proves them. The coordinator checks any fix
    touching tests or behaviour for a bent expectation; strict paths also get a strict review by a separate reviewer, never the coordinator or the worker; one reviewer may cover several fixes in one pass. If the run was still running, it checks for later failures while working, then reports repaired without waiting on slow remaining jobs so the next round cancels the doomed run. It lands focused, proved fixes through main's review door, then reports once with
-   `tools/promote.sh report <batch> <thread> repaired|unrepaired '<causes>'`. Each cause lists its landed commits and
-   workers. An identical repeated report is a no-op. A fix counts only when its landed commits are on main: a report
+   `tools/promote.sh report <batch> <thread> repaired|unrepaired|retry|escalate '<causes>'`. Each cause lists its landed commits and
+   workers. Reporting `escalate` (with at least one `unfixed` cause) notifies the owner immediately without burning a retry round when a cause cannot be repaired cleanly on the frozen pin. An identical repeated report is a no-op. A fix counts only when its landed commits are on main: a report
    naming a fixed cause's commit that main does not hold is refused before anything is written, so a mistyped sha costs no round.
 5. **Recheck.** The coordinator reports every main commit that fixes a cause of this batch, including fixes others
    landed, and tracks unrelated failures separately. Each fix lands on main as its own commit that applies to the

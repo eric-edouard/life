@@ -33,11 +33,13 @@ interface RepairCause {
   workers?: string[];
 }
 
+type RepairOutcome = "escalate" | "repaired" | "retry" | "unrepaired";
+
 /** A coordinator's report for its round, recorded once: a repeated identical report changes nothing. */
 interface RepairReport {
   by: string;
   digest: string;
-  outcome: "repaired" | "retry" | "unrepaired";
+  outcome: RepairOutcome;
 }
 
 interface LaunchTrack {
@@ -173,6 +175,7 @@ export type {
   PromotionState,
   Repair,
   RepairCause,
+  RepairOutcome,
   RepairReport,
 };
 export {
