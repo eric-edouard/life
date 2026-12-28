@@ -3,6 +3,7 @@ title: Updates
 description: How computer, phone and agent updates are checked, approved and disabled.
 code:
   - apps/server/src/host/updates/**
+  - apps/mac/Sources/LifeApp/HelperUpdates.swift
   - apps/mac/Sources/LifeApp/MacUpdates.swift
   - apps/server/src/host/windows/update.ts
   - apps/server/src/host/health/update-checks-policy.ts
@@ -15,7 +16,7 @@ Life checks GitHub for new releases automatically and lets you approve computer 
 
 ## Computer updates
 
-- Mac: keep Life in `Applications` so updates can install. Life downloads signed updates and installs them after you approve.
+- Mac: keep Life in `Applications` so updates can install. Life downloads signed updates and installs them after you approve. A paired second Mac updates itself to match your main computer's version while **Updates** is on there.
 - Windows: update packages are verified over an encrypted connection against a checksum, though the Windows installer is not code-signed yet.
 
 Before an update changes stored data, Life saves a copy on your computer. If the change fails, Life goes back to the copy, or asks you on your phone or computer to retry or skip it. On a Mac, Life cannot go back to the previous app version by itself.
