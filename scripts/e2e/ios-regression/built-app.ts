@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { exec } from "@life/server/src/core/proc";
 import { z } from "zod";
 
-import { parseScriptArgs } from "../shared/script-cli";
+import { parseScriptArgs } from "../../shared/script-cli";
 
 // Inspects and compares two built iPhone `.app` bundles: Info.plist (device family, background modes, usage strings),
 // entitlements, embedded extensions and Watch app, and linked frameworks.
@@ -397,7 +397,7 @@ if (import.meta.main) {
   const { positionals } = parseScriptArgs({
     allowPositionals: true,
     usage:
-      "Usage: bun scripts/ios-regression/built-app.ts <before.app> <after.app>",
+      "Usage: bun scripts/e2e/ios-regression/built-app.ts <before.app> <after.app>",
   });
   const [beforePath, afterPath] = positionals;
   if (
@@ -407,7 +407,7 @@ if (import.meta.main) {
     afterPath === ""
   ) {
     process.stderr.write(
-      "Usage: bun scripts/ios-regression/built-app.ts <before.app> <after.app>\n"
+      "Usage: bun scripts/e2e/ios-regression/built-app.ts <before.app> <after.app>\n"
     );
     process.exit(2);
   }

@@ -42,7 +42,7 @@
     "fix": "bun lint --fix; bun scripts/gates/shrink-baselines.ts lint; bun fmt && swift format --in-place --recursive apps/ios apps/mac",
     "install:phone": "bun scripts/release/install-phone.ts",
     "ios:project": "cd apps/ios && xcodegen generate --quiet",
-    "ios:regression": "bun scripts/ios-regression/compare.ts",
+    "ios:regression": "bun scripts/e2e/ios-regression/compare.ts",
     "life": "bun apps/server/src/agent-service/life-entry.ts",
     "prepare": "git config core.hooksPath .githooks",
     "symbolicate": "bun scripts/voice/symbolicate.ts"

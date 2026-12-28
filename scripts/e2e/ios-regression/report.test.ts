@@ -1,7 +1,7 @@
 import { describe, expect, test as it } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { testWorkspace } from "../shared/test-workspace";
+import { testWorkspace } from "../../shared/test-workspace";
 import { writeRegressionReport } from "./report";
 
 describe("regression report", () => {

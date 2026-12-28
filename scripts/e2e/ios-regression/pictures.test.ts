@@ -2,7 +2,7 @@ import { describe, expect, test as it } from "bun:test";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { testWorkspace } from "../shared/test-workspace";
+import { testWorkspace } from "../../shared/test-workspace";
 import { OWNERSHIP_MARKER } from "./capture";
 import { comparePictureDirs } from "./compare";
 import { decodePng, diffPngs, encodePng } from "./pictures";
