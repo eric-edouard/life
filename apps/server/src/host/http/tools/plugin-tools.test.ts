@@ -734,9 +734,11 @@ return reply(req.id,{
         warning: "refused",
       }));
       expect(outcome).toEqual({ warning: "refused" });
-      expect(
-        await settlePluginAction(z.string().parse(reserved), ["allow"])
-      ).toBeNull();
+      // A refusal shows no card; a throw may follow a stored one, so its approval must still find the action.
+      const left = await settlePluginAction(z.string().parse(reserved), [
+        "deny",
+      ]);
+      expect(left?.actionName).toBe(throws ? "comment_issue" : undefined);
     }
     const pending = Promise.withResolvers<{ id: string }>();
     const started = Promise.withResolvers<void>();

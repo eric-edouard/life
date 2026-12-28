@@ -2,7 +2,7 @@
 
 Owner-installed local plugins loaded at startup and refreshed every three seconds from `$LIFE_STATE_DIR/plugins/<id>/`.
 
-On Windows, Life cannot stop descendants through a plugin process that has already exited on its own.
+On Windows, Life cannot stop descendants through a plugin process that has already exited on its own. A plugin that ignores its closed input can also outlive a Life that is killed, or that quits in the instant a search worker starts it.
 
 ## Layout
 

@@ -182,16 +182,15 @@ export async function submitPluginAction<T extends Record<string, unknown>>(
 ): Promise<T> {
   const id = newId("dec");
   await registerPendingPluginAction(id, entry);
-  let published = false;
-  try {
-    assertPluginAuthority(entry.pluginId, entry.installId);
-    const result = await publish(id);
-    assertPluginAuthority(entry.pluginId, entry.installId);
-    published = result.id === id;
-    return result;
-  } finally {
-    if (!published) await settlePluginAction(id, []);
+  assertPluginAuthority(entry.pluginId, entry.installId);
+  // A throw may come after the card was stored (a receipt that failed): the action stays, or his approval would run
+  // nothing. An id no card ever took is never answered.
+  const result = await publish(id);
+  if (result.id !== id) {
+    await settlePluginAction(id, []);
   }
+  assertPluginAuthority(entry.pluginId, entry.installId);
+  return result;
 }
 
 /** Removes all pending plugin actions belonging to `pluginId` (called when a plugin is removed). */
