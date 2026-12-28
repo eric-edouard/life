@@ -780,7 +780,8 @@ test("Life's window: its three reads open to the app on this computer alone, and
       asks.map(async (init) => (await req(path, init)).status)
     );
     expect(refused).toEqual([401, 401, 403, 403]);
-    // Nothing of it on the port the phone, paired apps and agents reach.
+    // On the port the phone, paired apps and agents reach, only the paired Mac app's sign-in opens it
+    // (`mac-overview-routes.ts`): the local key is refused there.
     expect(
       (
         await publicPortRoutes(undefined).request(
@@ -790,7 +791,7 @@ test("Life's window: its three reads open to the app on this computer alone, and
           }
         )
       ).status
-    ).toBe(404);
+    ).toBe(401);
   }
   const ask = async (path: string) =>
     (await req(path, { headers: { authorization } })).status;

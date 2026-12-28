@@ -3,6 +3,7 @@ import { cp, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import process from "node:process";
 
+import { clock } from "@life/server/src/core/clock";
 import { exec, execOk, TimedOut } from "@life/server/src/core/proc";
 
 import {
@@ -450,7 +451,7 @@ const verifyPhoneLaunch = async ({
       let udid: string;
       try {
         udid = await createSimulatorOn(
-          `${SIM_NAME_PREFIX}-${process.pid}-${Date.now()}`,
+          `${SIM_NAME_PREFIX}-${process.pid}-${clock().getTime()}`,
           deviceType,
           runtime
         );

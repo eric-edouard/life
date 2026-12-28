@@ -12,6 +12,7 @@ import { backupStatus } from "../backup/index";
 import type { Rolling } from "../intelligence/index";
 import type { ModelCalls } from "../mac/index";
 import type { ExcerptSampler } from "../naming/index";
+import type { PairedClientCheck } from "../push/index";
 import { Heartbeat, HeartbeatUpload, Instant } from "../shared/index";
 import {
   diagnosticsSince,
@@ -20,7 +21,8 @@ import {
   latestHeartbeatPerPhone,
   latestHeartbeats,
   latestValidSummary,
-  pendantHeartbeat,
+  pendantHolder,
+  type PendantHolder,
   pendantRecording,
   runningSummaries,
   switches,
@@ -33,6 +35,7 @@ interface Parts {
   calls: ModelCalls;
   excerpts: ExcerptSampler;
   health: HealthWatch;
+  isClientPaired: PairedClientCheck;
   restic: Restic | null;
   rolling: Rolling;
   wakeDrift?: WakeDriftCache;
@@ -42,18 +45,19 @@ interface Parts {
 // `GET /status/live`, which the Mac host polls every 30 s: only what is cheap to read. What the
 // phones last reported about themselves and the Pendant, each phone's build, what the Mac says now, the pipeline, the
 // backups and the switches.
-export function liveStatus(
+export async function liveStatus(
   db: Db,
-  { calls, excerpts, restic, rolling }: Omit<Parts, "health">
+  { calls, excerpts, isClientPaired, restic, rolling }: Omit<Parts, "health">,
+  askingClientId: string | null = null
 ) {
   const beats = latestHeartbeats(db);
-  const beat = pendantHeartbeat(beats);
+  const holder = await pendantHolder(db, isClientPaired);
   return {
     backup: { ...backupStatus(db), restic: restic?.status() ?? null },
     identity: excerpts.identity(),
     // Whether model calls run now, and why not (auth, limit).
     mac: { llm: calls.state() },
-    pendant: beat && pendantOf(beat),
+    pendant: holder && pendantOf(holder, askingClientId),
     phoneHeartbeats: beats,
     phones: latestHeartbeatPerPhone(db),
     pipeline: pipeline(db, calls, rolling),
@@ -66,8 +70,12 @@ export function liveStatus(
 
 // `GET /status`: the live part, and the scans of the last day: the archive's invariants, latency,
 // the chain's steps and the problems reported.
-export async function status(db: Db, parts: Parts) {
-  const live = liveStatus(db, parts);
+export async function status(
+  db: Db,
+  parts: Parts,
+  askingClientId: string | null = null
+) {
+  const live = await liveStatus(db, parts, askingClientId);
   const day = new Date(clock().getTime() - DAY);
   const problems = diagnosticsSince(db, day);
   return {
@@ -197,14 +205,16 @@ function aiNow(
   };
 }
 
-// The Pendant as the phone last saw it.
+// The Pendant as the linked phone last saw it.
 const { connection, pendant, recording } = HeartbeatUpload.shape;
 export const PendantStatus = z
   .object({
     batteryPercent: pendant.shape.batteryPercent.unwrap().nullable(),
     charging: pendant.shape.charging.unwrap().nullable(),
     connection: connection.shape.state,
+    isAskingPhone: z.boolean().nullable(),
     knownAt: Heartbeat.shape.observedAt,
+    linkedPlatform: z.enum(["ios", "android", "unknown"]),
     recording: z.union([
       recording.shape.lastKnown.unwrap(),
       recording.shape.state,
@@ -213,12 +223,25 @@ export const PendantStatus = z
   })
   .openapi("PendantStatus");
 
+const phonePlatformOf = (os: string): "ios" | "android" | "unknown" =>
+  /^(?:iOS|iPadOS)\b/i.test(os)
+    ? "ios"
+    : /^Android\b/i.test(os)
+      ? "android"
+      : "unknown";
+
 const pendantOf = (
-  beat: z.infer<typeof Heartbeat>
+  holder: PendantHolder,
+  askingClientId: string | null
 ): z.infer<typeof PendantStatus> => ({
-  batteryPercent: beat.pendant.batteryPercent ?? null,
-  charging: beat.pendant.charging ?? null,
-  connection: beat.connection.state,
-  knownAt: beat.observedAt,
-  ...pendantRecording(beat),
+  batteryPercent: holder.latest.pendant.batteryPercent ?? null,
+  charging: holder.latest.pendant.charging ?? null,
+  connection: holder.latest.connection.state,
+  isAskingPhone:
+    holder.clientId === null || askingClientId === null
+      ? null
+      : holder.clientId === askingClientId,
+  knownAt: holder.latest.observedAt,
+  linkedPlatform: phonePlatformOf(holder.latest.build.os),
+  ...pendantRecording(holder.sighting),
 });

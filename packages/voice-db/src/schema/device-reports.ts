@@ -143,10 +143,12 @@ export const heartbeatReasons = [
 ] as const;
 
 // The phone's capture health at one moment; the id is the phone's.
+// `clientId` is the caller's verified OAuth pairing id from Life's proxy (never stored in `body`).
 export const heartbeats = sqliteTable(
   "heartbeats",
   {
     body: json("body").notNull(),
+    clientId: text("client_id"),
     id: uuid("id").primaryKey(),
     observedAt: instant("observed_at").notNull(),
     reason: text("reason", { enum: heartbeatReasons }).notNull(),
