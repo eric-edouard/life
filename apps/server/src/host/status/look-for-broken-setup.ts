@@ -7,11 +7,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { pushIdOf } from "../../core/push-id";
-import {
-  isAgentServiceOn,
-  isOnlyWhatHeAsks,
-  settings,
-} from "../../core/settings";
+import { isOnlyWhatHeAsks, settings } from "../../core/settings";
 import { readMemoryHoldings } from "../../memory/reads/memory-holdings";
 import type { JobState } from "../../memory/runs/schedule";
 import {
@@ -225,7 +221,7 @@ const readRedCards = (
         ...card,
         isOff:
           (card.id === "todo-list" && !isOn("todoList")) ||
-          (card.id === "agents" && !isAgentServiceOn(settings())),
+          (card.id === "agents" && !isOn("agentService")),
       };
     }
     if (card.id === "payments") {
