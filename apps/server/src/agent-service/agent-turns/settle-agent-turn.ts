@@ -261,12 +261,9 @@ export function closeTurnInTx(
   t: TurnRow,
   outcome: TurnOutcome,
   {
-    isKeepingHanded = false,
     options,
     usage,
   }: {
-    /** What the turn was handed stays queued however often it was handed: its work is tried again. */
-    isKeepingHanded?: boolean;
     options?: SettleOptions;
     usage?: Usage;
   } = {}
@@ -280,7 +277,6 @@ export function closeTurnInTx(
       at,
       // What one of his reminders waits for is never dropped unjudged.
       maxHanded:
-        !isKeepingHanded &&
         (assignmentOf(db, t.assignment_id)?.reminder_id ?? null) === null
           ? MAX_HANDED
           : Number.MAX_SAFE_INTEGER,
@@ -339,16 +335,6 @@ const isPassing = (end: RunEnd) =>
   end.providerFailure !== "permission_error" &&
   end.providerFailure !== "validation_error";
 
-/** Whether `end` hit a usage limit whose reset is known and still ahead. */
-const isStillLimited = (end: RunEnd) => {
-  const resetAt = end.providerUsage?.limit?.resetsAt ?? end.providerResetAt;
-  return (
-    end.providerFailure === "usage_limit" &&
-    resetAt !== undefined &&
-    Date.parse(resetAt) > clock().getTime()
-  );
-};
-
 /** What he (or the assignment it reports to) is told when work he asked for ends without a result. */
 const KEPT_FAILING =
   "The agent on this kept running into errors and stopped without a result.";
@@ -401,8 +387,7 @@ function workerFailureLineOf(end: RunEnd): string | undefined {
  * After a failed turn of `s`: direct non-Matter tasks tell him (`tellStillFailing`) and fall back to `defaultWaitOf`; Matters never silently invent a
  * renewal timer. A Matter's run of failures where no turn began (its runtime never started it) is not the agent's: the
  * assignment stays open on its own wait and watch, untouched (a default wait would silence it in requests-only mode),
- * tried again once its next wake comes due (`nextWakeOf`'s floor after spent retries). So does a run whose last failure
- * is a usage limit still in force (`isLimited`): it keeps what it was handed too, and he is told. Work his standing ask
+ * tried again once its next wake comes due (`nextWakeOf`'s floor after spent retries). Work his standing ask
  * (`tellAsk`) started ends there instead, and he is told: nobody else would.
  */
 function afterFailure(
@@ -410,8 +395,7 @@ function afterFailure(
   a: AgentRow,
   s: AssignmentRow,
   tellAsk?: (why: string) => void,
-  providerLine?: string,
-  isLimited = false
+  providerLine?: string
 ) {
   const turns = lastTurns(db, s.id);
   const failures = failuresOf(turns);
@@ -426,14 +410,8 @@ function afterFailure(
     if (
       tellAsk === undefined &&
       s.matter_id !== null &&
-      (isLimited || turns.slice(0, failures).every((t) => t.begun_at === null))
+      turns.slice(0, failures).every((t) => t.begun_at === null)
     ) {
-      if (isLimited) {
-        tellStillFailing(db, s.id, {
-          stopped: providerLine ?? KEPT_FAILING,
-          text: providerLine ?? STILL_FAILING,
-        });
-      }
       return;
     }
     if (s.matter_id !== null) {
@@ -671,22 +649,8 @@ export async function settleAgentTurn(
     })();
   } else if (!end.ok) {
     const providerLine = options?.ownerLine ?? workerFailureLineOf(end);
-    const isLimited = isStillLimited(end);
     closed = db.transaction(() => {
-      const failures = failuresOf(
-        lastTurns(db, s.id).map((r) =>
-          r.id === t.id ? { ...r, outcome: "failed" } : r
-        )
-      );
-      const ok = closeTurnInTx(db, t, "failed", {
-        // A Matter's work is tried again (`nextWakeOf`) or kept through a limit (`afterFailure`): only what woke it may wake it.
-        isKeepingHanded:
-          s.matter_id !== null &&
-          tellAsk === undefined &&
-          (isLimited || failures < MAX_HANDED),
-        options,
-        usage,
-      });
+      const ok = closeTurnInTx(db, t, "failed", { options, usage });
       isNotStarted =
         ok &&
         !(tellAsk && isPassing(end)) &&
@@ -701,7 +665,7 @@ export async function settleAgentTurn(
         reportNoResult(db, s.id, providerLine ?? NOT_STARTED, tell);
       }
       if (ok && !isNotStarted) {
-        afterFailure(agentService, a, s, tell, providerLine, isLimited);
+        afterFailure(agentService, a, s, tell, providerLine);
       }
       return ok;
     })();
