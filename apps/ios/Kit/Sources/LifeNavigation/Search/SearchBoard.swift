@@ -5,9 +5,9 @@ import Wire
 /// What Search finds, in the order its headings stand when they are found together.
 public enum SearchKind: String, CaseIterable, Codable, Sendable {
     case people, matters, projects, settings
-    case askedLife
+    case askedLife = "asked-life"
     case screen, mail, notes, photos
-    case saidAloud
+    case saidAloud = "said-aloud"
 }
 
 /// One result: what its row says and the page it opens.
