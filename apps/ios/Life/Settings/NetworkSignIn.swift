@@ -166,7 +166,9 @@ struct NetworkSignIn: View {
             life.isOutOfReach
                 ? (hostUpdates.isUpdatingComputer
                     ? "Your computer is updating right now. Try again once it’s back."
-                    : "Your computer isn’t answering right now. Try again.")
+                    : life.isUnknownPhone
+                        ? "Your computer doesn’t know this \(DestinationCopy.phone) right now."
+                        : "Your computer isn’t answering right now. Try again.")
                 : nil)
     }
 }

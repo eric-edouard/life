@@ -90,12 +90,11 @@ public actor LifeSession {
                     Self.log.error("Failed to save refreshed tokens")
                 }
                 return tokens
-            } catch MCPError.notPaired {
+            } catch MCPError.unknownPhone {
                 // Refused because another process already used this refresh token: it saved newer tokens, which hold.
                 guard let saved = store.reload(), saved.endpoint == pairing else { throw MCPError.notPaired }
                 if saved.tokens.refresh != held.tokens.refresh { return saved.tokens }
-                store.clear()
-                throw MCPError.notPaired
+                throw MCPError.unknownPhone
             }
         }
         refreshing = (pairing, task)

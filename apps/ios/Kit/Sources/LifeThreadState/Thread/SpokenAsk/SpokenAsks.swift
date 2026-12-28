@@ -854,11 +854,17 @@ public struct SpokenAsks: Equatable, Sendable {
 
     /// Life has been out of reach `since` (`now`), as last tried at `triedAt`: a try from before the newest wake says
     /// nothing of it, as his computer may be back.
-    public mutating func outOfReach(isOffline: Bool, since: Date, triedAt: Date, now: Date) {
+    public mutating func outOfReach(reach: AskedAsk.Reach, since: Date, triedAt: Date, now: Date) {
         guard now.timeIntervalSince(since) >= HeyLifeEnd.holds,
             let wake = tracked.last?.wakes.last, triedAt >= wake.start
         else { return }
-        ended(isOffline ? .offline : .macNotAnswering)
+        let end: HeyLifeEnd =
+            switch reach {
+            case .offline: .offline
+            case .unknownPhone: .unknownPhone
+            case .computerNotAnswering, .here: .macNotAnswering
+            }
+        ended(end)
     }
 
     /// Time passed: a closed join gap ends "Listening" and stops accepting un-woken continuations, and an active

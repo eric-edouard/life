@@ -70,6 +70,7 @@ public final class NetworkReconnectStore {
         case .offline: .failed("This iPhone has no internet connection.")
         case .unreachable, .timedOut, .streamDropped: .failed("Your computer isn’t answering right now. Try again.")
         case .notPaired: .failed("This phone isn’t paired with your computer.")
+        case .unknownPhone: .failed(MCPError.unknownPhone.reason)
         case .wrongCode: .failed("That code didn’t match, or it expired. Try again.")
         case .failed(let why): .failed(why)
         case .alreadyRemoved: .failed(MCPError.alreadyRemoved.reason)

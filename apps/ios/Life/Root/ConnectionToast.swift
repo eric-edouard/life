@@ -83,7 +83,7 @@ private struct ConnectionToast: ViewModifier {
         if hostMove?.isMoving == true { return nil }
         if reachability.isOffline {
             guard toasts.outOfReachCards == 0 else { return nil }
-            let notice = OutOfReachNotice.of(isOffline: reachability.isOffline)
+            let notice = OutOfReachNotice.of(.offline)
             let toast = Toast(
                 mark: notice.mark, title: notice.title, detail: notice.since(reachability.outOfReachSince),
                 more: more(notice), action: nil, accessibilityID: AID.noticeOutOfReach)
@@ -108,7 +108,7 @@ private struct ConnectionToast: ViewModifier {
                     accessibilityID: AID.noticeOutOfReach)
                 return Posted(subject: .connection, toast: toast, stay: .untilWithdrawn, failureKey: nil)
             }
-            let since = OutOfReachNotice.of(isOffline: false).since(
+            let since = OutOfReachNotice.of(.computerNotAnswering).since(
                 updates.updatingSince ?? reachability.outOfReachSince)
             let title = since.map { "Your computer is updating, \($0)" } ?? "Your computer is updating"
             let toast = Toast(
@@ -135,14 +135,20 @@ private struct ConnectionToast: ViewModifier {
         }
         if reachability.isOutOfReach {
             guard toasts.outOfReachCards == 0 else { return nil }
-            let notice = OutOfReachNotice.of(isOffline: reachability.isOffline)
-            // Offline missed-push recovery: when the computer isn't answering (not phone-offline), offer a direct
-            // explicit recovery tap without falsely inferring a move from an outage.
+            let notice = OutOfReachNotice.of(reachability.reach)
             let recoveryAction: Toast.Action? =
-                reachability.isOffline || RootView.showsDetailBesideRoot
-                ? nil
-                : Toast.Action(label: "I see a code") {
-                    door?.open(.settings(.phone(.pair)), zoom: .system)
+                if reachability.reach == .unknownPhone {
+                    Toast.Action(label: "Open Connection") {
+                        door?.openSettingsFromToast(.phone(.connection))
+                    }
+                } else if !reachability.isOffline && !RootView.showsDetailBesideRoot {
+                    // Offline missed-push recovery: when the computer isn't answering (not phone-offline), offer a direct
+                    // explicit recovery tap without falsely inferring a move from an outage.
+                    Toast.Action(label: "I see a code") {
+                        door?.open(.settings(.phone(.pair)), zoom: .system)
+                    }
+                } else {
+                    nil
                 }
             let toast = Toast(
                 mark: notice.mark, title: notice.title, detail: notice.since(reachability.outOfReachSince),
@@ -194,6 +200,13 @@ private struct ConnectionToast: ViewModifier {
         if door?.selectedTab == .messaging { return notice.messagingWords }
         let waiting = cards.queued.entries.count
         let answers = waiting == 1 ? "1 answer waits" : "\(waiting) answers wait"
+        if reachability.reach == .unknownPhone {
+            let lines: [String?] = [
+                "Life keeps trying. Nothing is sent until your computer knows this \(DestinationCopy.phone) again. If this stays, or you removed this \(DestinationCopy.phone), open Connection.",
+                waiting > 0 ? "\(answers) for your computer." : nil,
+            ]
+            return lines.compactMap(\.self).joined(separator: "\n")
+        }
         let lines: [String?] = [
             UICopy.offlineNoSend,
             waiting > 0 ? "\(answers) for your computer. \(PhoneCopy.offlineChangedNote)" : nil,

@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.connector.OutOfReachReason
+
 import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.SettingsAlert
 import com.ericedouard.life.settings.SettingsView
@@ -73,6 +75,7 @@ data class ComputerStepStage(
         fun of(
             id: String, view: SettingsView?, isRepair: Boolean = false,
             didNotHold: Boolean = false, isOutOfReach: Boolean,
+            outOfReachReason: OutOfReachReason? = null,
         ): ComputerStepStage {
             val step = view?.macStep(id)
             val isNetwork = id.startsWith("network:")
@@ -99,7 +102,9 @@ data class ComputerStepStage(
             val lead = when (state) {
                 FinishStage.State.Open -> "It is open there. Another window may cover it."
                 FinishStage.State.Locked -> "It is waiting behind the lock."
-                FinishStage.State.NoAnswer -> "Your computer may be asleep or offline. Wake it there, then try again."
+                FinishStage.State.NoAnswer ->
+                    if (outOfReachReason == OutOfReachReason.UnknownPhone) OutOfReachReason.UnknownPhone.shortLine
+                    else "Your computer may be asleep or offline. Wake it there, then try again."
                 FinishStage.State.Done ->
                     if (isNetwork) "Now sign in under Messaging networks, here."
                     else step?.let(ComputerStepWords::gain) ?: ComputerStepWords.gain(

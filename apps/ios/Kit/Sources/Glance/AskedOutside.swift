@@ -3,11 +3,15 @@ import Foundation
 /// The newest ask he typed in the app, as the thread knows it (`LifeThread.onAskedChange`).
 public struct AskedAsk: Equatable, Sendable {
     /// What stands between this phone and Life.
-    public enum Reach: Equatable, Sendable { case here, offline, computerNotAnswering }
+    public enum Reach: Codable, Hashable, Sendable {
+        case here, offline, computerNotAnswering, unknownPhone
+
+        public var isOutOfReach: Bool { self != .here }
+    }
 
     public enum Standing: Equatable, Sendable {
         case sending
-        case waiting(count: Int, isOffline: Bool)
+        case waiting(count: Int, reach: Reach)
         /// Life has it, as this entry of the thread.
         case taken(entry: Int)
         /// It never reached Life, and why.
@@ -90,7 +94,7 @@ public struct AskedOutside: Equatable, Sendable {
         let phase: AskedState.Phase? =
             switch ask.standing {
             case .sending: .sending
-            case .waiting(let count, let isOffline): .waiting(count: count, isOffline: isOffline)
+            case .waiting(let count, let reach): .waiting(count: count, reach: reach)
             case .taken(let entry): .answering(entry: entry, step: nil)
             case .notSent(let line): .entryEnded(entry: nil, line: line, canContinue: false)
             case .settled: nil

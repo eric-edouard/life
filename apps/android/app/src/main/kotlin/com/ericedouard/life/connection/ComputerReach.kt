@@ -18,8 +18,9 @@ data class ComputerReach(val silentSince: Long? = null, private val isToldDown: 
 
         companion object {
             fun of(error: Throwable?, hasNetwork: Boolean): Evidence = when (error) {
-                // Its own refusal is the computer answering.
-                null, is LifeError.Refused, LifeError.UnknownPhone -> Answered
+                // Its own refusal is the computer answering; an unknown-phone refusal never counts as back.
+                null, is LifeError.Refused -> Answered
+                LifeError.UnknownPhone -> Unknown
                 LifeError.Unreachable -> if (hasNetwork) Silent else PhoneOffline
                 // A proxy's page in front of a computer that is gone.
                 is LifeError.Failed -> if (error.isGateways) Silent else Unknown

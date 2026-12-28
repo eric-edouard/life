@@ -28,7 +28,7 @@ extension OwnerRequestNotification {
             }
         } catch {
             switch MCPError.of(error) {
-            case .unreachable, .offline: return .unreachable
+            case .unreachable, .offline, .unknownPhone: return .unreachable
             // A refusal is a failure with Life's words, never "not found": the tap still opens the card, and nothing is
             // answered.
             case .refused(let why), .invalidArguments(let why): return .failed(why)

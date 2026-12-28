@@ -108,7 +108,10 @@ extension LifeStore {
         let notDone = isSend ? "Not sent" : "Not done"
         guard await refreshItemsChecked(sparingResults: true) == .succeeded else {
             return WatchActionReply(
-                ok: false, outcome: notDone, detail: "Your computer isn’t answering. Open Life on your phone.")
+                ok: false, outcome: notDone,
+                detail: isUnknownPhone
+                    ? "Your computer doesn’t know this phone. Open Life on your phone."
+                    : "Your computer isn’t answering. Open Life on your phone.")
         }
         guard pairedLife?.generation == paired.generation else {
             return WatchActionReply(ok: false, outcome: "Not paired", detail: "Pairing changed.")

@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.connector.LifeError
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -153,6 +154,8 @@ sealed class SettingsAlert(
          * he turned off is settled. */
         fun inOrder(facts: SettingsFacts, now: Long): List<SettingsAlert> {
             val pendant = listOfNotNull(PendantFull.takeIf { facts.isPendantFull == true })
+            // Refusal is checked before out-of-reach so the "Not connected" card is never hidden by it.
+            if (facts.isUnknownPhone) return listOf(NotLetIn(OutOfReachReason.UNKNOWN_PHONE_CONNECTION_LINE)) + pendant
             // What the computer said before it went away may no longer be so.
             if (facts.isOutOfReach) return listOf(if (facts.isOffline) Offline else OutOfReach) + pendant
             val on = facts.integrations.orEmpty().filter { it.state != Integration.State.Off && !it.isOff }
@@ -259,6 +262,7 @@ data class SetupProgress(val done: Int, val left: List<ListedSetupStep>) {
 data class SettingsFacts(
     val view: SettingsView?, val integrations: List<Integration>?,
     val isOutOfReach: Boolean = false, val isOffline: Boolean = false,
+    val isUnknownPhone: Boolean = false,
     /** Why the computer won't let this phone in, when it did answer: `view` is then null. */
     val problem: String? = null,
     /** The last read of either list failed: what is held of it may be old. */
@@ -331,14 +335,16 @@ data class SettingsFacts(
         fun of(
             view: SettingsView?, failure: LifeError?, integrations: List<Integration>?, integrationsFailure: LifeError?,
             isOutOfReach: Boolean, isOffline: Boolean, isPendantFull: Boolean?, phone: Map<String, Boolean>,
+            isUnknownPhone: Boolean = false,
             hasUnheardVoicesForADay: Boolean = false,
         ): SettingsFacts {
-            // The computer no longer knows this phone: what it said before then is no longer its word.
-            val isUnknownHere = LifeError.UnknownPhone in listOf(failure, integrationsFailure)
+            // The computer doesn't know this phone right now: what it said before then is no longer its word.
+            val isUnknownHere = isUnknownPhone || LifeError.UnknownPhone in listOf(failure, integrationsFailure)
             return SettingsFacts(
                 view.takeUnless { isUnknownHere }, integrations.takeUnless { isUnknownHere },
                 isOutOfReach = isOutOfReach || view == null && failure == LifeError.Unreachable, isOffline = isOffline,
-                problem = if (isUnknownHere) LifeError.UnknownPhone.reason else failure?.reason.takeIf { view == null },
+                isUnknownPhone = isUnknownHere,
+                problem = if (isUnknownHere) OutOfReachReason.UNKNOWN_PHONE_CONNECTION_LINE else failure?.reason.takeIf { view == null },
                 hasFailedRead = failure != null || integrationsFailure != null, isPendantFull = isPendantFull,
                 hasUnheardVoicesForADay = !isUnknownHere && hasUnheardVoicesForADay, phone = phone,
             )

@@ -51,6 +51,7 @@ extension SettingsAlert {
         // Its card tries again itself; a row of it opens the computer's page.
         case .leftTyped: SettingsFix("Try again", .page(.area(.computer)))
         case .offline, .outOfReach: SettingsFix("Try again", .reach)
+        case .unknownPhone: SettingsFix("Open Connection", .page(.phone(.connection)))
         case .memoryAIStopped(.usedUp): SettingsFix("Use another AI", .page(.ai(.memory)))
         case .memoryAIStopped(.signedOut): SettingsFix("Sign in again", .computerStep("ai"))
         case .memoryAIStopped(.other): SettingsFix("Fix Memory AI", .page(.ai(.memory)))

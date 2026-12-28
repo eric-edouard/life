@@ -95,7 +95,7 @@ struct ChatInfoSheet: View {
                 ? nil : readReceiptNote(page.readReceiptSources),
             marks: page.marks.map(shown), person: person,
             chatDefault: person.map { $0.notify ?? personDefault } ?? personDefault, personDefault: personDefault,
-            isMarkable: !life.isOutOfReach, offWhy: OutOfReachNotice.of(isOffline: life.isOffline).messagingWords,
+            isMarkable: !life.isOutOfReach, offWhy: OutOfReachNotice.of(life.reach).messagingWords,
             failure: failure, isHiddenInLife: chatHidden, isPersonHiddenInLife: personHidden,
             showsHidden: page.showsHidden,
             tap: { mark in

@@ -120,7 +120,7 @@ internal data class ProjectPage(val id: String, val name: String) : Page {
         PageFrame(app, title) { padding ->
             ScrollingColumn(padding) {
                 ProjectContent(id, app.store::api, app.thread.outOfReachSince != null, app.hiddenInLife?.allHiddenMatterIDs.orEmpty(),
-                    app.hidden.showsHiddenInLife, app.pages) { title = it }
+                    app.hidden.showsHiddenInLife, app.pages, app.thread.outOfReachReason) { title = it }
             }
         }
     }
