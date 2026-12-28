@@ -81,6 +81,7 @@ export interface ServeOptions {
   beforePromote?: () => Promise<void>;
   buildFullRoutes?: () => Hono;
   localPort?: number;
+  pairingDirectory?: string;
   minimalOptions?: Parameters<typeof minimalGatewayRoutes>[0];
   /** Invoked once when full connector routes become live (either immediately or after diagnostic retry). */
   onPromoted?: () => void;
@@ -163,24 +164,29 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
   let watcher: ReturnType<typeof watchServingConnector> | undefined;
   let stopPairing: (() => void) | undefined;
   let stopHolds: (() => void) | undefined;
-  if (background) {
-    if (hostPlatform.supportsLocalMacPairing && isOwnLife()) {
-      try {
-        stopPairing = serveMacPairing(
-          join(APP_MACHINE_DIR, "pairing"),
-          async () =>
-            await reads.request(
-              `http://127.0.0.1:${localPort}/mac-app/pair-link`,
-              {
-                headers: { authorization: `Bearer ${localKey()}` },
-                method: "POST",
-              }
-            )
-        );
-      } catch {
-        // A missing private socket leaves paste available and must never hold gateway startup.
-      }
+  const pairingDirectory =
+    options.pairingDirectory ??
+    (background && hostPlatform.supportsLocalMacPairing && isOwnLife()
+      ? join(APP_MACHINE_DIR, "pairing")
+      : undefined);
+  if (pairingDirectory !== undefined) {
+    try {
+      stopPairing = serveMacPairing(
+        pairingDirectory,
+        async () =>
+          await reads.request(
+            `http://127.0.0.1:${localPort}/mac-app/pair-link`,
+            {
+              headers: { authorization: `Bearer ${localKey()}` },
+              method: "POST",
+            }
+          )
+      );
+    } catch {
+      // A missing private socket leaves paste available and must never hold gateway startup.
     }
+  }
+  if (background) {
     stopHolds = watchHolds();
     watcher = watchServingConnector(gw.port ?? publicPort);
     startMacLinkOnceKeyed();

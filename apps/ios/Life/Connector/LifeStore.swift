@@ -203,8 +203,12 @@ final class LifeStore {
     /// One read of each kind at a time, plus one more pass.
     @ObservationIgnored private var hasReadSinceLaunch = false
 
+    static func appTokens() -> LifeToken {
+        LifeToken(defaults: AppGroup.defaults, destination: PhoneServices.pairingDestination)
+    }
+
     init(
-        tokens: any TokenStore = LifeToken(defaults: AppGroup.defaults, destination: PhoneServices.pairingDestination),
+        tokens: any TokenStore = LifeStore.appTokens(),
         api: (any LifeAPI)? = nil,
         approve: @escaping Approve = { try await LifeOAuth().pair($0) },
         cache: ReadCache = ReadCache(directory: URL.applicationSupportDirectory.appending(path: "lifelog/life-reads")),

@@ -1,7 +1,7 @@
 @testable import LifeTransport
 @testable import LifeWire
 import Foundation
-import MacLink
+@testable import MacLink
 import Synchronization
 import Testing
 
@@ -160,21 +160,32 @@ private func life(host: String, code: String = "ABC234") -> @Sendable (Seen) -> 
     let suite = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    let saved = Mutex<String?>(nil)
-    let hasIdentity = Mutex(true)
+    let saved = Mutex<[String: String]>([:])
+    let read: @Sendable (String) -> String? = { account in saved.withLock { $0[account] } }
+    let save: @Sendable (String, String) -> Bool = { value, account in
+        saved.withLock { $0[account] = value }
+        return true
+    }
+    func dialIDs() throws -> [String] {
+        let secret = try #require(
+            MacLinkSecret.read(readRaw: read, add: save, save: save, acquireRecoveryLock: { nil }))
+        return MacLinkDialer.ids(of: secret)
+    }
+    let original = try dialIDs()
+    #expect(!original.isEmpty)
+    #expect(try dialIDs() == original)
     let store = LifeToken(
-        defaults: defaults, readKeychain: { _ in saved.withLock { $0 } },
-        saveKeychain: { value, _ in
-            saved.withLock { $0 = value }; return true
-        },
-        deleteKeychain: { _ in saved.withLock { $0 = nil } }, onClear: { hasIdentity.withLock { $0 = false } })
+        defaults: defaults, readKeychain: read, saveKeychain: save,
+        deleteKeychain: { account in saved.withLock { $0[account] = nil } }, destination: .mac)
     #expect(store.save(paired))
     let client = MCPClient(session: LifeSession(store: store, oauth: oauth, now: { epoch }), urlSession: session)
     for _ in 0..<2 {
         await #expect(throws: MCPError.notPaired) { try await client.call("read_thread") }
     }
     #expect(store.reload() == nil)
-    #expect(saved.withLock { $0 } == nil)
-    #expect(!hasIdentity.withLock { $0 })
+    #expect(saved.withLock { $0.isEmpty })
+    let replacement = try dialIDs()
+    #expect(!replacement.isEmpty)
+    #expect(Set(original).isDisjoint(with: replacement))
     #expect(calls.withLock { $0.dropFirst(posts.count).map { $0.url.path } } == ["/mcp", "/auth/oauth2/token"])
 }

@@ -327,7 +327,7 @@ public actor MacLinkDialer {
     /// A later pairing must never reuse a connection authenticated with the discarded identity.
     nonisolated static func forgetIdentity() {
         shared.connections.withLock { $0.removeAll() }
-        configure(role: .app, secret: MacLinkSecret.read)
+        setup.withLock { $0.derived = nil }
     }
 
     /// Every role's endpoint id, one per line in a proof (the tests read it too).
@@ -338,13 +338,17 @@ public actor MacLinkDialer {
         setup.withLock { setup in
             if let derived = setup.derived { return derived }
             guard let secret = setup.secretOf?() else { return nil }
-            let ids = MacLinkRole.allCases.compactMap { each in
-                (try? SecretKey.fromBytes(bytes: key(of: secret, role: each))).map { "\($0.public())" }
-            }
+            let ids = ids(of: secret)
             guard ids.count == MacLinkRole.allCases.count else { return nil }
             let both = Keys(ids: ids, own: key(of: secret, role: setup.role))
             setup.derived = both
             return both
+        }
+    }
+
+    nonisolated static func ids(of secret: Data) -> [String] {
+        MacLinkRole.allCases.compactMap { each in
+            (try? SecretKey.fromBytes(bytes: key(of: secret, role: each))).map { "\($0.public())" }
         }
     }
 

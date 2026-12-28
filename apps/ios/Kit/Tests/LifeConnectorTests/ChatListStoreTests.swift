@@ -888,7 +888,7 @@ private let (w1, w2, t1, t2) = ("chat:whatsapp|w1", "chat:whatsapp|w2", "chat:te
                 storedSecret.withLock { $0 = value }
                 return true
             },
-            deleteKeychain: { _ in storedSecret.withLock { $0 = nil } }
+            deleteKeychain: { _ in storedSecret.withLock { $0 = nil } }, destination: .phone
         )
     }
 

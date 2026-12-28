@@ -8,9 +8,9 @@
     <true/>
     <key>com.apple.security.device.audio-input</key>
     <true/>
-    <key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key>
+    <key>com.apple.security.temporary-exception.sbpl</key>
     <array>
-        <string>/Library/Application Support/Life/pairing/mac.sock</string>
+        <string>(allow network-outbound (home-literal "/Library/Application Support/Life/pairing/mac.sock"))</string>
     </array>
 </dict>
 </plist>

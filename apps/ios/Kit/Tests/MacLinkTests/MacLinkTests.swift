@@ -222,6 +222,20 @@ func aDroppedConnectionIsALostConnection(reads: [Result<Data, any Error>]) async
 /// The one dialer's keys come from the secret this process reads: the two tests that set it run one after the other.
 @Suite(.serialized)
 struct MacLinkDialerKeys {
+    @Test func desktopRevocationDropsDerivedDialerIDs() {
+        let secret = Mutex(Data(repeating: 7, count: 32))
+        MacLinkDialer.configure(role: .app, secret: { secret.withLock { $0 } })
+        let original = MacLinkDialer.ids
+        #expect(original.count == 2)
+        MacLinkSecret.forgetDesktopIdentity { account in
+            #expect(account == MacLinkSecret.account)
+            secret.withLock { $0 = Data(repeating: 8, count: 32) }
+        }
+        let replacement = MacLinkDialer.ids
+        #expect(replacement.count == 2)
+        #expect(Set(original).isDisjoint(with: replacement))
+    }
+
     /// One secret, one key per role: the ids a proof names are the same on every launch, and differ with the secret.
     @Test func aPhoneKeyIsOnePerRoleFromTheOneSecret() {
         let secret = Data(repeating: 7, count: 32)

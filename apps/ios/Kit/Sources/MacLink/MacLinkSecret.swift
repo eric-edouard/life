@@ -33,9 +33,9 @@ public enum MacLinkSecret {
     }
 
     /// The desktop has no extensions. Revocation retires its transport identity as well as OAuth.
-    public static func forgetDesktopIdentity() {
+    package static func forgetDesktopIdentity(delete: (String) -> Void) {
         cached.withLock { cached in
-            Keychain.app.delete(account)
+            delete(account)
             cached = nil
         }
         MacLinkDialer.forgetIdentity()
