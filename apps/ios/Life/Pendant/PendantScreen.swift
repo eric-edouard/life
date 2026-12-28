@@ -26,6 +26,7 @@ struct PendantScreen<Controls: View, Details: View>: View {
     var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
     @ViewBuilder let controls: Controls
     @ViewBuilder let details: Details
+    @Environment(Toasts.self) private var toasts: Toasts?
     @State private var readRow: String?
 
     var body: some View {
@@ -60,6 +61,7 @@ struct PendantScreen<Controls: View, Details: View>: View {
                 }
             }
             .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.l)
+            .padding(.top, toasts?.stack.holds(.connection) == true ? Metrics.tapTarget : Metrics.Spacing.zero)
             .readingWidth()
         }
         .scrollPosition(id: $readRow, anchor: .top)

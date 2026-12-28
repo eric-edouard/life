@@ -516,7 +516,7 @@ struct ThreadView: View, Equatable {
     }
 
     private var maxColumnWidth: CGFloat {
-        readingWidth.isFinite ? max(0, readingWidth - Metrics.gutter * 2) : .infinity
+        readingWidth.isFinite ? max(0, readingWidth - Metrics.Spacing.l * 2) : .infinity
     }
 
     private var requestSpace: ThreadRequestSpace {

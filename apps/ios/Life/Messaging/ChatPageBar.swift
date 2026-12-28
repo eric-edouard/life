@@ -14,11 +14,13 @@ struct ChatPageBar: ViewModifier {
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.phoneLayout) private var phoneLayout
     @Environment(\.nativeTopBarCenterY) private var nativeTopBarCenterY
+    @Environment(\.macHeaderTopInset) private var macHeaderTopInset
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
 
     /// Unfolded Duo portrait: no vertical rail, regular width. The system's `UINavigationBar` centers its buttons
     /// vertically with the top-right status pill inside `window.safeAreaInsets.top`; match that exact `midY`.
     private var isDuoPortrait: Bool { phoneLayout == .openUpright }
+    private var isDesktop: Bool { phoneLayout == .desktop }
 
     private var windowTopInset: CGFloat {
         UIApplication.shared.connectedScenes
@@ -53,6 +55,7 @@ struct ChatPageBar: ViewModifier {
         }
         .padding(.leading, Metrics.Spacing.l)
         .padding(.trailing, isDuoPortrait ? 160 : Metrics.Spacing.l)
+        .padding(.top, macHeaderTopInset)
         .padding(.bottom, Metrics.Spacing.s)
     }
 
@@ -69,7 +72,9 @@ struct ChatPageBar: ViewModifier {
                 }
             }
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
-                if isDuoPortrait {
+                if isDesktop {
+                    EmptyView()
+                } else if isDuoPortrait {
                     // Reserve only the portion extending below the top safe area; the interactive header itself is
                     // hosted in `.overlay(alignment: .top)` with `.ignoresSafeArea(.container, edges: .top)` so its
                     // buttons stay 100% inside hit-test bounds instead of clipped above `.safeAreaBar` by negative padding.
@@ -82,6 +87,14 @@ struct ChatPageBar: ViewModifier {
                         .allowsHitTesting(false)
                 } else {
                     headerRow
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: Metrics.Spacing.zero) {
+                if isDesktop {
+                    headerRow
+                        .background(alignment: .top) {
+                            TopScrollBlurOverlay(screen: .chatList, minBarFoot: 36)
+                        }
                 }
             }
             .overlay(alignment: .top) {
@@ -306,4 +319,6 @@ extension EnvironmentValues {
     /// The native `UINavigationBar` button vertical center measured from `PhoneControls`, so `ChatPageBar` matches
     /// the exact native top-bar vertical alignment on unfolded Duo portrait.
     @Entry var nativeTopBarCenterY: CGFloat? = nil
+    /// Top inset for custom page headers on Mac Catalyst where the title bar is hidden and content runs to y = 0.
+    @Entry var macHeaderTopInset: CGFloat = 0
 }

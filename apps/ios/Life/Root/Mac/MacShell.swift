@@ -9,6 +9,7 @@ import UIKit
 
 extension RootView {
     static var showsDetailBesideRoot: Bool { true }
+    static func shellLayout(width _: UserInterfaceSizeClass?, rail _: HorizontalEdge?) -> PhoneLayout { .desktop }
 
     func authenticated<Phone: View>(@ViewBuilder phone: () -> Phone) -> some View {
         MacShell(
@@ -33,6 +34,9 @@ private struct DesktopPage: View {
         Group {
             if case .pendant = page.what {
                 ReportedPendantView()
+            } else if case .settings(nil) = page.what {
+                SettingsHome()
+                    .toolbarBackground(.hidden, for: .navigationBar)
             } else {
                 RoutePageContent.view(for: page.what, life: life)
             }
@@ -70,6 +74,7 @@ private struct MacShell<Root: View, Detail: View>: View {
     @State private var collapseState = MacColumnLayout.CollapseState()
     @State private var hiddenContext: UUID?
     @State private var pendant = DesktopPendant()
+    @State private var isFullScreen = false
     @Environment(\.dynamicTypeSize) private var typeSize
     private var pendantStatus = PendantButtonValues()
 
@@ -146,16 +151,10 @@ private struct MacShell<Root: View, Detail: View>: View {
                             let itemRootWidth =
                                 item == tab
                                 ? layout.rootWidth
-                                : MacColumnLayout.resolve(
-                                    windowWidth: windowWidth,
-                                    chosenSidebarWidth: draggingSidebarWidth ?? savedSidebarWidth,
-                                    userCollapsedSidebar: isSidebarCollapsed,
-                                    forcesCompactForTypeSize: forcesCompactForTypeSize,
-                                    mode: contentMode(for: item, isCover: false),
-                                    previous: collapseState
-                                ).rootWidth
+                                : MacColumnLayout.rootWidth(
+                                    for: contentMode(for: item, isCover: false),
+                                    availableWidth: layout.availableWidth)
                             root(item)
-                                .frame(maxWidth: item == .search ? Metrics.desktopReadingWidth : .infinity)
                                 .frame(width: itemRootWidth)
                                 .opacity(visible ? 1 : 0)
                                 .allowsHitTesting(visible)
@@ -171,7 +170,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                         }
 
                         if let index = door.coverIndex {
-                            coverStack(from: index)
+                            stack(from: index)
                                 .frame(width: layout.availableWidth)
                                 .frame(maxHeight: .infinity)
                                 .background(Palette.bg)
@@ -224,9 +223,12 @@ private struct MacShell<Root: View, Detail: View>: View {
             .motion(Motion.rise, value: layout.showsContext)
             .motion(Motion.rise, value: layout.lifePageCoversThread)
             .background(Palette.bg)
-            .background(WindowLimits())
+            .background(WindowLimits { isFullScreen = $0 })
+            .preference(key: ToastLeadingInsetKey.self, value: layout.sidebarWidth)
         }
+        .ignoresSafeArea(.container, edges: .top)
         .environment(pendant)
+        .environment(\.macHeaderTopInset, 0)
         .task(id: showsPendant ? pairing : nil) {
             await pendant.follow(pairing, visible: showsPendant)
         }
@@ -422,34 +424,6 @@ private struct MacShell<Root: View, Detail: View>: View {
         .clipped()
     }
 
-    @ViewBuilder private func coverStack(from index: Int) -> some View {
-        if case .pendant = path[index].what {
-            stack(from: index)
-        } else {
-            settingsStack(from: index)
-        }
-    }
-
-    private func settingsStack(from index: Int) -> some View {
-        let pages = path
-        let slice = Array(pages.dropFirst(index + 1))
-        let selected = tab
-        let binding = Binding(
-            get: { slice },
-            set: { shorter in
-                guard shorter.count < slice.count, door.path(of: selected) == pages else { return }
-                door.keepPages(index + 1 + shorter.count, in: selected)
-            })
-        return PageRouter(path: binding) {
-            SettingsHome()
-                .toolbarBackground(.hidden, for: .navigationBar)
-                .environment(\.isTopLayer, slice.isEmpty && door.modals.isEmpty)
-                .navigationDestination(for: Page.self) { page in detail(page) }
-        }
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .clipped()
-    }
-
     private func context(_ chat: ChatPagePresentation, id: UUID) -> some View {
         let route = messaging.chatHeaderDestination(for: chat.target, fallbackName: chat.name)
         return PageRouter(path: .constant([Page]())) {
@@ -460,6 +434,10 @@ private struct MacShell<Root: View, Detail: View>: View {
                     ChatInfoSheet(target: chat.target)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Palette.bg)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .safeAreaPadding(.top, Metrics.Spacing.s)
             .toolbar { CloseItem { hiddenContext = id } }
         }
         .id(id)
@@ -475,14 +453,24 @@ private struct MacShell<Root: View, Detail: View>: View {
     }
 
     private func sidebar(compact: Bool, forcesCompact: Bool, hasContext: Bool) -> some View {
-        VStack(spacing: Metrics.Spacing.xs) {
+        let showsLights = !isFullScreen
+        let topPad: CGFloat =
+            if forcesCompact {
+                showsLights ? 44 : Metrics.Spacing.m
+            } else if compact {
+                showsLights ? 40 : Metrics.Spacing.s
+            } else {
+                showsLights ? 28 : Metrics.Spacing.s
+            }
+        let toggleLeading: CGFloat = compact ? 0 : Metrics.Spacing.xs
+        return VStack(spacing: Metrics.Spacing.zero) {
             if !forcesCompact {
                 HStack(spacing: Metrics.Spacing.zero) {
                     collapseToggle(compact: compact)
                     if !compact { Spacer(minLength: 0) }
                 }
-                .padding(.horizontal, compact ? Metrics.Spacing.zero : Metrics.Spacing.xs)
-                .padding(.bottom, Metrics.Spacing.s)
+                .padding(.leading, toggleLeading)
+                .padding(.bottom, Metrics.Spacing.m)
             }
 
             VStack(spacing: Metrics.Spacing.xs) {
@@ -517,29 +505,31 @@ private struct MacShell<Root: View, Detail: View>: View {
 
             Spacer(minLength: 0)
 
-            if pendantStatus.isAvailable {
-                PendantButton(
-                    scope: MacSidebarLayout.scope, title: compact ? nil : "Pendant", isRailButton: compact
-                ) {
-                    if !door.isPendantInFront { door.open(.pendant, zoom: .system) }
+            VStack(spacing: Metrics.Spacing.s) {
+                if pendantStatus.isAvailable {
+                    PendantButton(
+                        scope: MacSidebarLayout.scope, title: compact ? nil : "Pendant", isRailButton: compact
+                    ) {
+                        if !door.isPendantInFront { door.open(.pendant, zoom: .system) }
+                    }
+                    .buttonStyle(SidebarControl(compact: compact, selected: door.isPendantInFront))
+                    .help(pendant.status.accessibilityLabel)
+                    .accessibilityAddTraits(door.isPendantInFront ? .isSelected : [])
                 }
-                .buttonStyle(SidebarControl(compact: compact, selected: door.isPendantInFront))
-                .help(pendant.status.accessibilityLabel)
-                .accessibilityAddTraits(door.isPendantInFront ? .isSelected : [])
+                let inSettings = settingsIndex != nil && !door.isPendantInFront
+                SettingsButton(
+                    scope: MacSidebarLayout.scope, title: compact ? nil : GlanceCopy.settings,
+                    isRailButton: compact, action: settings
+                )
+                .buttonStyle(SidebarControl(compact: compact, selected: inSettings))
+                .keyboardShortcut("4")
+                .help(GlanceCopy.settings)
+                .accessibilityAddTraits(inSettings ? .isSelected : [])
             }
-            let inSettings = settingsIndex != nil && !door.isPendantInFront
-            SettingsButton(
-                scope: MacSidebarLayout.scope, title: compact ? nil : GlanceCopy.settings,
-                isRailButton: compact, action: settings
-            )
-            .buttonStyle(SidebarControl(compact: compact, selected: inSettings))
-            .keyboardShortcut("4")
-            .help(GlanceCopy.settings)
-            .accessibilityAddTraits(inSettings ? .isSelected : [])
         }
         .padding(.horizontal, Metrics.Spacing.s)
-        .padding(.top, Metrics.Spacing.xl)
-        .padding(.bottom, Metrics.Spacing.l)
+        .padding(.top, topPad)
+        .padding(.bottom, Metrics.Spacing.s)
         .background {
             Group {
                 Button("Search") {
@@ -601,12 +591,12 @@ private struct MacShell<Root: View, Detail: View>: View {
                     .overlay(alignment: .topTrailing) {
                         if compact, count > 0 {
                             CountBadge(count: count, color: Palette.unread)
+                                .fixedSize()
                                 .dynamicTypeSize(...DynamicTypeSize.large)
-                                .offset(x: Metrics.Spacing.l, y: Metrics.Spacing.xs - Metrics.countBadge)
+                                .offset(x: Metrics.Spacing.l, y: -10)
                                 .appears(.scale.combined(with: .opacity))
                         }
                     }
-                    .offset(y: compact && count > 0 ? Metrics.Spacing.xs : 0)
                 if !compact {
                     Text(title)
                         .fixedSize(horizontal: true, vertical: false)
@@ -669,26 +659,66 @@ private struct MacShell<Root: View, Detail: View>: View {
         let selected: Bool
 
         func makeBody(configuration: Configuration) -> some View {
-            let shape = compact ? AnyShape(.circle) : AnyShape(.capsule)
-            configuration.label
-                .font(selected ? .lineStrong : .line)
-                .background(selected ? Palette.fg.opacity(Metrics.CompactTab.pillFill) : Color.clear, in: shape)
-                .glassEffect(.bar.interactive(), in: shape)
-                .contentShape(shape)
+            if compact {
+                configuration.label
+                    .background(selected ? Palette.fg.opacity(Metrics.CompactTab.pillFill) : Color.clear, in: .circle)
+                    .glassEffect(.bar.interactive(), in: .circle)
+                    .contentShape(.circle)
+            } else {
+                configuration.label
+                    .font(selected ? .lineStrong : .line)
+                    .background(selected ? Palette.fg.opacity(Metrics.CompactTab.pillFill) : Color.clear, in: .capsule)
+                    .contentShape(.capsule)
+            }
         }
     }
 }
 
 private struct WindowLimits: UIViewRepresentable {
+    let onFullScreen: (Bool) -> Void
+
     final class Probe: UIView {
+        var onFullScreen: (Bool) -> Void
+        private var lastFullScreen: Bool?
+
+        init(onFullScreen: @escaping (Bool) -> Void) {
+            self.onFullScreen = onFullScreen
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            window?.windowScene?.sizeRestrictions?.minimumSize = CGSize(
+            configure()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            reportFullScreen()
+        }
+
+        private func configure() {
+            guard let scene = window?.windowScene else { return }
+            window?.tintColor = UIColor(Palette.fg)
+            scene.titlebar?.titleVisibility = .hidden
+            scene.titlebar?.toolbar = nil
+            scene.sizeRestrictions?.minimumSize = CGSize(
                 width: MacColumnLayout.windowMinWidth, height: MacColumnLayout.windowMinHeight)
+            reportFullScreen()
+        }
+
+        private func reportFullScreen() {
+            let full = window?.windowScene?.isFullScreen ?? false
+            guard full != lastFullScreen else { return }
+            lastFullScreen = full
+            let callback = onFullScreen
+            Task { @MainActor in callback(full) }
         }
     }
-    func makeUIView(context: Context) -> Probe { Probe() }
-    func updateUIView(_ uiView: Probe, context: Context) {}
+
+    func makeUIView(context: Context) -> Probe { Probe(onFullScreen: onFullScreen) }
+    func updateUIView(_ uiView: Probe, context: Context) { uiView.onFullScreen = onFullScreen }
 }
 
 extension View {

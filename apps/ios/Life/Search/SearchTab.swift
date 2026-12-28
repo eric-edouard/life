@@ -48,6 +48,7 @@ struct SearchTab: View {
                 let kinds = life.search.board.sections.map(\.kind)
                 if !kinds.isEmpty {
                     SearchChips(kinds: kinds, kept: kept.flatMap { kinds.contains($0) ? $0 : nil }) { kept = $0 }
+                        .readingWidth()
                 }
             }
             .navigationTitle(GlanceCopy.search)

@@ -286,6 +286,7 @@ private struct TextPickMenu<Choice: Hashable>: View {
                 Picker(title, selection: Binding(get: { selection }, set: choose)) {
                     ForEach(choices, id: \.choice) { Text($0.name).tag($0.choice) }
                 }
+                .pickerStyle(.inline)
             } label: {
                 HStack(spacing: Metrics.Spacing.s) {
                     Text(name).font(.rowTitle).foregroundStyle(Palette.fg)

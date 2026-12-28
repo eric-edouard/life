@@ -43,6 +43,22 @@ struct ModalSheetEnvironment: DynamicProperty {
             .environment(\.phoneLayout, phoneLayout)
             .environment(\.softwareKeyboardUp, softwareKeyboardUp)
             .environment(\.openURL, openURL)
+            .foregroundStyle(Palette.fg)
+            .tint(Palette.fg)
+            .menuStyle(LabelMenuStyle())
+            .menuIndicator(.hidden)
+    }
+}
+
+/// On Mac Catalyst (Mac idiom), SwiftUI's default menu style draws a pop-up button bezel that drops or replaces
+/// custom `Menu` labels. Render menus as plain buttons without a system disclosure chevron so every `Menu` keeps
+/// its own label as on iPhone.
+private struct LabelMenuStyle: MenuStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Menu(configuration)
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
     }
 }
 
@@ -58,5 +74,9 @@ extension View {
         environment(\.designCatalog, designCatalog)
             .environment(\.draftFileOpening, draftFileOpening)
             .environment(\.pageZoom, pageZoom)
+            .foregroundStyle(Palette.fg)
+            .tint(Palette.fg)
+            .menuStyle(LabelMenuStyle())
+            .menuIndicator(.hidden)
     }
 }

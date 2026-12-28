@@ -5,6 +5,17 @@ import SwiftUI
 extension EnvironmentValues {
     /// True while a modal sheet covers `ToastHost` so covered notices do not start or continue expiry tasks.
     @Entry var isToastHostCovered = false
+    /// Leading inset of the Mac sidebar so `ToastHost` centres notices over the content area rather than the whole window.
+    @Entry var toastLeadingInset: CGFloat = 0
+}
+
+/// Leading inset of the Mac sidebar so `ToastHost` centres notices over the content area rather than the whole window.
+enum ToastLeadingInsetKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        let next = nextValue()
+        if next > 0 { value = next }
+    }
 }
 
 /// Where every toast shows: floating at the top of the app, just under the header of the page in front, whatever its
@@ -13,6 +24,7 @@ extension EnvironmentValues {
 struct ToastHost: View {
     var setupLine: SetupLine? = nil
     @Environment(\.isToastHostCovered) private var isCovered
+    @Environment(\.toastLeadingInset) private var leadingInset
     @Environment(Toasts.self) private var toasts
     /// Where the app's safe area begins, from the top of the screen.
     @State private var top: CGFloat = 0
@@ -36,6 +48,7 @@ struct ToastHost: View {
             }
             .frame(maxWidth: .infinity)
         }
+        .padding(.leading, leadingInset)
         .padding(.top, header)
         .onGeometryChange(for: CGFloat.self) {
             $0.frame(in: .global).minY

@@ -13,6 +13,7 @@ struct SearchRow<Leading: View>: View {
     let zoom: String
     /// How wide its mark stands: a chat's face in Messaging.
     var mark = Metrics.Chat.rowFace
+    var isSelected = false
     let open: () -> Void
     @ViewBuilder let leading: Leading
 
@@ -40,6 +41,7 @@ struct SearchRow<Leading: View>: View {
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+        .pointerRow(selected: isSelected)
         .pageZoomSource(zoom)
         .accessibilityIdentifier(AID.searchResult)
     }

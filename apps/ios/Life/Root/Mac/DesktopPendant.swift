@@ -13,6 +13,7 @@ import SwiftUI
     private var reports = PendantReports()
     var isHostAway: Bool { reports.isHostAway }
     private(set) var facts: ReportedPendant.Facts?
+    private(set) var refreshTick = 0
     private var pairing: PairedLife?
 
     var status: PendantButtonStatus { .init(isRecording: facts?.isRecording, isListening: false) }
@@ -38,6 +39,7 @@ import SwiftUI
                 guard !Task.isCancelled else { return }
                 reports = nextReports
                 facts = reports.facts(at: .now)
+                refreshTick += 1
             }
             try? await Task.sleep(for: .seconds(5))
         }
@@ -47,6 +49,7 @@ import SwiftUI
 struct ReportedPendantView: View {
     @Environment(DesktopPendant.self) private var pendant
     @Environment(LifeStore.self) private var life
+    @Environment(Toasts.self) private var toasts: Toasts?
     @Environment(\.scenePhase) private var phase
     @Environment(\.isTopLayer) private var isTopLayer
     @State private var latest: LatestTurns?
@@ -54,6 +57,12 @@ struct ReportedPendantView: View {
     @State private var health = PullHealth()
 
     private var isAway: Bool { pendant.isHostAway || health.isEstablished }
+
+    private var needsSettingsRefresh: Bool {
+        guard !isAway else { return false }
+        if case .loaded = life.settings.shown() { return false }
+        return true
+    }
 
     private var heyLife: String {
         guard !isAway, case .loaded(let settings) = life.settings.shown(),
@@ -86,7 +95,7 @@ struct ReportedPendantView: View {
             }
             .padding(.top, Metrics.Spacing.s)
         } details: {
-            if isAway {
+            if isAway, toasts?.stack.holds(.connection) != true {
                 Text(HeyLifeSetup.Step.computerAway.line).font(.line).foregroundStyle(Palette.muted)
             }
         }
@@ -94,6 +103,10 @@ struct ReportedPendantView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .accessibilityIdentifier("pendant.sheet")
         .task(id: isAway) { if !isAway { await life.refreshSettings() } }
+        .task(id: pendant.refreshTick) {
+            guard needsSettingsRefresh else { return }
+            await life.refreshSettings()
+        }
         .onChange(of: life.pairedLife) {
             latest = nil
             health = PullHealth()

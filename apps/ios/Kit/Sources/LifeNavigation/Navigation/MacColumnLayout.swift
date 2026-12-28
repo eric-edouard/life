@@ -138,14 +138,14 @@ public enum MacColumnLayout {
         let sidebarWidth = isSidebarCompact ? railWidth : min(clampSidebar(chosenSidebarWidth), sidebarMaxFit)
         let available = max(0, width - sidebarWidth)
 
-        let rootWidth: Double
+        let rootWidth = Self.rootWidth(
+            for: mode, availableWidth: available, showsContext: showsContext, lifeCoversThread: lifePageCoversThread)
         let listMaxFit: Double
         let detailWidth: Double
         let contextWidth: Double
 
         switch mode {
         case .single:
-            rootWidth = available
             listMaxFit = listMin
             detailWidth = 0
             contextWidth = 0
@@ -153,18 +153,10 @@ public enum MacColumnLayout {
         case .lifeSplit:
             listMaxFit = listMin
             contextWidth = 0
-            if lifePageCoversThread {
-                rootWidth = available
-                detailWidth = available
-            } else {
-                let ideal = (available * 0.52).rounded()
-                rootWidth = min(available, max(contentMin, min(ideal, available - lifeDetailMin)))
-                detailWidth = max(0, available - rootWidth)
-            }
+            detailWidth = lifePageCoversThread ? available : max(0, available - rootWidth)
 
-        case .listAndDetail(let chosenListWidth, _):
+        case .listAndDetail:
             listMaxFit = clampList(available - listGap - contentMin - (showsContext ? contextMin : 0))
-            rootWidth = min(clampList(chosenListWidth), listMaxFit)
             detailWidth = max(0, available - rootWidth)
             contextWidth =
                 showsContext
@@ -188,6 +180,28 @@ public enum MacColumnLayout {
                 contextAutoCollapsed: contextAutoCollapsed,
                 sidebarAutoCollapsed: sidebarAutoCollapsed,
                 lifePageCoversThread: lifePageCoversThread))
+    }
+
+    /// Root pane width for a given content mode inside `availableWidth` (shared by active and hidden mounted tabs).
+    public static func rootWidth(
+        for mode: ContentMode,
+        availableWidth: Double,
+        showsContext: Bool = false,
+        lifeCoversThread: Bool? = nil
+    ) -> Double {
+        let available = max(0, availableWidth)
+        switch mode {
+        case .single:
+            return available
+        case .lifeSplit:
+            let covers = lifeCoversThread ?? (available < contentMin + lifeDetailMin)
+            if covers { return available }
+            let ideal = (available * 0.52).rounded()
+            return min(available, max(contentMin, min(ideal, available - lifeDetailMin)))
+        case .listAndDetail(let chosenListWidth, _):
+            let maxFit = clampList(available - listGap - contentMin - (showsContext ? contextMin : 0))
+            return min(clampList(chosenListWidth), maxFit)
+        }
     }
 
     /// Resolves a live or finished drag of the sidebar edge. Returns `nil` for the icon rail.
