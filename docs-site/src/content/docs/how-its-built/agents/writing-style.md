@@ -50,4 +50,6 @@ When the owner sends a message in another language, the model gets the owner's w
 - `apps/server/src/host/watcher/style-refresh.ts`: when a style is made
 - `apps/server/src/host/messaging/translate-text.ts`: translation
 
+Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Writing style and translation](../../messaging/writing-style-and-translation.md#privacy-and-security).
+
 More detail: [Style and language of a message](../../reference/how-it-works/writing-style.md) and [Draft, approval and one send](../../reference/how-it-works/approved-send.md).

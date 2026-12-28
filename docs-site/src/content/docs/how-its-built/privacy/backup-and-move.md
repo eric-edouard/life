@@ -45,4 +45,6 @@ This file exists only after a first move or a restore. Before that, setup cannot
 - `apps/server/src/host/backups/move-lease.ts`: which computer is active
 - `apps/server/src/memory/derived-stores.ts`: what is rebuilt
 
+Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Back up and restore](../../maintenance/back-up-and-restore.md#privacy-and-security).
+
 More detail: [Encrypted backups and restore](../../reference/how-it-works/backups.md). To do it: [Move to a new computer](../../maintenance/move-to-a-new-computer.md).

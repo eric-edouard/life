@@ -51,4 +51,6 @@ The owner's app approves, or an assistant the owner connected. An explicit reque
 - `apps/server/src/memory/owner-requests/draft-send.ts`: the last checks
 - `apps/server/src/memory/owner-requests/send-outcome.ts`: what an outcome means
 
+Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Approve and send a message](../../messaging/approve-and-send-a-message.md#privacy-and-security).
+
 More detail: [Draft, approval and one send](../../reference/how-it-works/approved-send.md) and [What an agent may do](../../reference/how-it-works/agent-limits.md).
