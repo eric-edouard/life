@@ -222,7 +222,10 @@ internal fun RecordingPrivacyRows(app: App, view: SettingsView) {
     val scope = rememberCoroutineScope()
     val voicesSetting = view.setting(SettingsMap.KEPT_VOICES)
     val audioSetting = view.setting(SettingsMap.KEPT_AUDIO)
-    val saved = currentRecordingPrivacy(view, model::shown)
+    val lastRead = currentRecordingPrivacy(view, model::shown)
+    // What Life took when the settings couldn't be read again after it, until they are.
+    var taken by remember(lastRead, model.landed) { mutableStateOf<RecordingPrivacyChoice?>(null) }
+    val saved = taken ?: lastRead
     if (voicesSetting == null || audioSetting == null || saved == null) {
         val isVoiceDown = voicesSetting?.isVoiceUnavailable == true || audioSetting?.isVoiceUnavailable == true
         Said(if (isVoiceDown) Setting.VOICE_UNAVAILABLE else Setting.CANT_TELL)
@@ -250,8 +253,8 @@ internal fun RecordingPrivacyRows(app: App, view: SettingsView) {
             val (result, read) = outcome
             result.fold(
                 onSuccess = {
-                    // Saved, it stays shown until the settings are read again: `saved` may still be the old one.
-                    draft = target.takeIf { read == null }
+                    draft = null
+                    if (read == null) taken = target
                     if (keepsLess) app.store.clearClipCache()
                     if (target.voices == KeptVoices.Everyone) app.newVoices.forget()
                 },

@@ -35,11 +35,14 @@ struct RecordingPrivacyPage: View {
     @Environment(LifeReachability.self) private var reachability
     @Environment(OutsideThreadDoor.self) private var door
     @State var picked: RecordingPrivacy?
+    /// What Life took when the settings couldn't be read again after it, until they are.
+    @State private var taken: RecordingPrivacy?
     @State private var failure: String?
     @State private var isSaving = false
 
     var body: some View {
-        let current = settings.value?.recordingPrivacy
+        let lastRead = settings.value?.recordingPrivacy
+        let current = taken ?? lastRead
         let needs = settings.value?.myConversationsNeeds
         PicturePage(title: "Recording privacy") {
             if let choice = picked ?? current { RecordingExample(choice: choice) }
@@ -95,7 +98,10 @@ struct RecordingPrivacyPage: View {
                 SettingsNoteLine(text: "Unknown")
             }
         }
-        .onChange(of: current) { picked = nil }
+        .onChange(of: lastRead) {
+            picked = nil
+            taken = nil
+        }
         .onChange(of: needs) { picked = nil }
     }
 
@@ -111,8 +117,8 @@ struct RecordingPrivacyPage: View {
         Task {
             failure = await actions.savePrivacy(choice, from: old)
             if failure == nil {
-                // Saved, it stays shown when the settings couldn't be read again after it.
-                picked = settings.value?.recordingPrivacy == old ? choice : nil
+                picked = nil
+                taken = settings.value?.recordingPrivacy == choice ? nil : choice
             } else if !choice.keepsLess(than: old) {
                 picked = nil
             }
