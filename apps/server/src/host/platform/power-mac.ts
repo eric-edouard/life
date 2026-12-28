@@ -73,11 +73,12 @@ export function powerNowOf(o: {
     isHeld: o.g?.match(SLEEP_DISABLED)?.[1] === "1",
     // A thermal warning, or the CPU held under half speed by heat.
     isHot: warning > 0 || speed < 50,
-    isOnBattery: o.batt?.includes(ON_BATTERY)
-      ? true
-      : o.batt?.includes("'AC Power'")
-        ? false
-        : null,
+    isOnBattery:
+      o.batt?.includes(ON_BATTERY) === true
+        ? true
+        : o.batt?.includes("'AC Power'") === true
+          ? false
+          : null,
   };
 }
 

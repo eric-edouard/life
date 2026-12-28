@@ -222,8 +222,10 @@ test("overview-sleep: with agents off only never sleep is written; with agents o
     computerControlsOf(read({ power: { ...awake, isGranted: false } })),
     "Mac"
   );
-  expect(stuck?.choices[0]?.label).toBe("Awake while plugged in");
-  expect(stuck?.choices[0]?.does?.kind).not.toBe("page");
+  expect(stuck?.choices[0]).toMatchObject({
+    does: { kind: "choose" },
+    label: "Awake while plugged in",
+  });
   expect(stuck?.fix).toBeNull();
 });
 

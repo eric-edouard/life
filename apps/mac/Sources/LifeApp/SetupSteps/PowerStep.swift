@@ -18,13 +18,17 @@ struct PowerStep: View {
         }
     }
 
+    private func answer() {
+        Task { await setup.submitPower() }
+    }
+
     var body: some View {
         SetupPage(
             setup: setup, answer: setup.isSavingPower ? "Saving…" : "Save",
             isAnswerOn: setup.powerMode != nil && !setup.isSavingPower, footerNote: note,
-            act: { Task { await setup.submitPower() } }
+            act: answer
         ) {
-            Part(at: 0) { Question("When should your Mac stay awake?") }
+            Part(at: 0) { Question("When should your computer stay awake?") }
             Part(at: 1) { Lead("Life can work while the screen is off. It pauses when your Mac sleeps.") }
             Part(at: 2) {
                 VStack(spacing: Brand.Spacing.s) {

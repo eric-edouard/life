@@ -618,7 +618,7 @@ data class ComputerSleep(
                     "battery" -> "The battery is low, so it can sleep for now."
                     "heat" -> "It’s too hot, so it can sleep for now."
                     "stillHeld" -> "Sleep is still disabled. Check before closing the lid."
-                    "unplugged" -> "Life lets your Mac sleep until it detects power."
+                    "unplugged" -> "Life lets your computer sleep until it detects power."
                     "on" -> if (power.isHeld) null else "Life hasn’t confirmed that the computer will stay awake."
                     "pluggedIn", null -> null
                     else -> if (power.isHeld) "Another app keeps it awake now." else null
@@ -682,8 +682,8 @@ internal fun SleepRows(app: App, view: SettingsView) {
     }
     if (shown == ComputerSleep.Choice.Never && sleep.isPluggedInOnly && sleep.exception == null) {
         Said(
-            if (sleep.power?.hasBattery == true) "The screen can turn off. Closing the lid still lets your Mac sleep."
-            else "Life keeps your Mac awake while plugged in. The screen can turn off.",
+            if (sleep.power?.hasBattery == true) "The screen can turn off. Closing the lid still lets your computer sleep."
+            else "Life keeps your computer awake while plugged in. The screen can turn off.",
         )
     } else if (sleep.power?.state != "stillHeld" && shown != null && (shown != ComputerSleep.Choice.Never || (!isMac && sleep.power != null && sleep.exception == null))) {
         DayExample(shown)

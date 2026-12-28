@@ -30,7 +30,7 @@ public struct FinishWindow: Hashable, Sendable {
 
     private static func onMac(_ step: FinishStep, isRepair: Bool, use: ScreenUse) -> FinishWindow {
         switch step {
-        case .neverSleep: FinishWindow(title: "When should your Mac stay awake?", button: "Save")
+        case .neverSleep: FinishWindow(title: "When should your computer stay awake?", button: "Save")
         case .backup where isRepair: FinishWindow(title: "Life already keeps a copy", button: "Continue")
         case .backup: FinishWindow(title: "Where should Life keep a copy?", button: "Back up here")
         case .screen where use == .find: FinishWindow(title: "Find anything you saw", button: "Turn it on")

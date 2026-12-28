@@ -50,7 +50,7 @@ data class FinishWindow(val title: String, val button: String, val tab: String? 
             if (system == ComputerSystem.Windows) onWindows(step, isRepair) else onMac(step, isRepair, use)
 
         private fun onMac(step: FinishStep, isRepair: Boolean, use: ScreenUse): FinishWindow = when (step) {
-            FinishStep.NeverSleep -> FinishWindow("When should your Mac stay awake?", "Save")
+            FinishStep.NeverSleep -> FinishWindow("When should your computer stay awake?", "Save")
             FinishStep.Backup ->
                 if (isRepair) FinishWindow("Life already keeps a copy", "Continue")
                 else FinishWindow("Where should Life keep a copy?", "Back up here")
@@ -136,7 +136,7 @@ data class FinishStage(
 
     private val asks: String
         get() = when (step) {
-            FinishStep.NeverSleep -> "Choose when your Mac should stay awake."
+            FinishStep.NeverSleep -> "Choose when your computer should stay awake."
             FinishStep.Backup ->
                 if (isRepair) reason ?: "Nothing new is copied. A full or unplugged drive stops it."
                 else "If your computer breaks, your memory is still safe."
@@ -193,7 +193,7 @@ data class FinishStage(
 
     private val atTheEnd: String
         get() = when (step) {
-            FinishStep.NeverSleep -> "Approve on your Mac if asked"
+            FinishStep.NeverSleep -> "Approve on your computer if asked"
             FinishStep.Backup -> "Save the recovery key it shows"
             FinishStep.Screen -> "Allow Life when your computer asks"
         }

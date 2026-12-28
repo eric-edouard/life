@@ -1115,6 +1115,10 @@ test("phone agent settings show active account limit, backup choice and expiry c
 test("readSettingsView caches hostPower probes briefly, keeps unlock fresh, and invalidates on changeSetting", async () => {
   const probe = spyOn(neverSleep, "readHostPower").mockResolvedValue({
     battery: 100,
+    hasBattery: true,
+    isGranted: false,
+    isPluggedInOnly: false,
+    isWanted: false,
     isHeld: false,
     isOnBattery: false,
     state: "off",

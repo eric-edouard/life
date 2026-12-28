@@ -34,7 +34,7 @@ class FinishStageTest {
 
     @Test fun finishWindowMatchesMacAndWindowsRules() {
         assertEquals(
-            FinishWindow("When should your Mac stay awake?", "Save"),
+            FinishWindow("When should your computer stay awake?", "Save"),
             FinishWindow.of(FinishStep.NeverSleep, isRepair = false, system = ComputerSystem.Mac),
         )
         assertEquals(

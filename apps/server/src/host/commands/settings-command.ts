@@ -132,7 +132,7 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
           if (act === "closed-lid") {
             const now = await hostPlatform.power.read();
             if (
-              !now.hasBattery ||
+              now.hasBattery !== true ||
               (!now.isGranted && !(await hostPlatform.power.grant()))
             ) {
               return printJson({ granted: false });

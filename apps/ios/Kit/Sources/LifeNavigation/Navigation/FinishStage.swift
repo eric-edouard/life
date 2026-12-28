@@ -161,7 +161,7 @@ public struct FinishStage: Hashable, Sendable {
     /// Why he is asked, before its window opens.
     private var asks: String {
         switch step {
-        case .neverSleep: "Choose when your Mac should stay awake."
+        case .neverSleep: "Choose when your computer should stay awake."
         case .backup:
             isRepair
                 ? reason ?? "Nothing new is copied. A full or unplugged drive stops it."
@@ -214,7 +214,7 @@ public struct FinishStage: Hashable, Sendable {
 
     private var atTheEnd: String {
         switch step {
-        case .neverSleep: "Approve on your Mac if asked"
+        case .neverSleep: "Approve on your computer if asked"
         case .backup: "Save the recovery key it shows"
         case .screen: "Allow Life when your computer asks"
         }

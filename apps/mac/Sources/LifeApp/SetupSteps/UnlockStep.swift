@@ -5,12 +5,16 @@ import SwiftUI
 struct UnlockStep: View {
     let setup: Setup
 
+    private func answer() {
+        Task { await setup.answerUnlock() }
+    }
+
     var body: some View {
         SetupPage(
             setup: setup,
             answer: setup.unlockAnswer,
             isAnswerOn: !setup.isSavingUnlock,
-            act: { Task { await setup.answerUnlock() } }
+            act: answer
         ) {
             Part(at: 0) { Question("Unlock this Mac from your phone?") }
             Part(at: 1) {
@@ -51,7 +55,13 @@ struct UnlockStep: View {
         }
         .task { await setup.enterUnlock() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await setup.refresh() }
+            refresh()
+        }
+    }
+
+    private func refresh() {
+        Task {
+            await setup.refresh()
         }
     }
 

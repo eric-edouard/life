@@ -66,7 +66,7 @@ class PhoneAndComputerTest {
         assertFalse(standard("pluggedIn", false).power!!.offersClosedLid)
         assertFalse(standard("pluggedIn", null).power!!.offersClosedLid)
         assertEquals(Choice.System, standard("off", never = false).choice)
-        assertEquals("Life lets your Mac sleep until it detects power.", standard("unplugged").exception)
+        assertEquals("Life lets your computer sleep until it detects power.", standard("unplugged").exception)
         assertEquals("It’s too hot, so it can sleep for now.", standard("heat").exception)
         assertEquals("Never", sleep(never = true, keep = false, power = "on").line)
         assertEquals("The battery is low, so it can sleep for now.", sleep(never = true, keep = true, power = "battery").exception)
