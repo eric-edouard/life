@@ -721,7 +721,6 @@ export async function prepareMove(
       );
     }
     emitMoveProgress(deps, 3, "parking", "Parking this computer");
-    await eraseHeldRecordings(voicePaths.support);
     const parkedAt = clock().toISOString();
     const voiceField =
       voiceSnapshotId !== null && voiceSnapshotId.length > 0
@@ -752,6 +751,13 @@ export async function prepareMove(
       });
     } catch (error) {
       clearParkedState(machineDir);
+      throw error;
+    }
+    // Last, once nothing else can fail the move: what waits is only given up by a computer that is parked.
+    try {
+      await eraseHeldRecordings(voicePaths.support);
+    } catch (error) {
+      await resumeMove(deps);
       throw error;
     }
     committed = true;

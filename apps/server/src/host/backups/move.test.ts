@@ -43,6 +43,7 @@ import {
   isMoveParked,
   isMovePreparing,
   isMoveRestoring,
+  leasePathOf,
   readActiveHostLease,
   readOrCreateHostId,
   writeActiveHostLease,
@@ -463,7 +464,7 @@ describe("recordings that wait in the holding store", () => {
         support,
       },
     });
-    return { machineDir, prepared };
+    return { machineDir, prepared, repository };
   };
   const voiceFolder = () => {
     const support = makeTemp("life-voice-");
@@ -504,14 +505,25 @@ describe("recordings that wait in the holding store", () => {
     async () => {
       const support = voiceFolder();
       chmodSync(join(support, "holding"), 0o500);
-      const { machineDir, prepared } = prepareOver(support, true);
+      const { machineDir, prepared, repository } = prepareOver(support, true);
       await expect(prepared).rejects.toMatchObject({
         code: "voice_backup_failed",
       });
       chmodSync(join(support, "holding"), 0o700);
       expect(isMoveParked(machineDir)).toBe(false);
+      expect(readActiveHostLease(repository)?.state).toBe("active");
     }
   );
+
+  test("a move that can't say in the cloud folder that this computer is parked leaves them too", async () => {
+    const support = voiceFolder();
+    const { machineDir, prepared, repository } = prepareOver(support, true);
+    // A folder where the lease goes: it can't be written.
+    mkdirSync(join(leasePathOf(repository), "x"), { recursive: true });
+    await expect(prepared).rejects.toThrow();
+    expect(isMoveParked(machineDir)).toBe(false);
+    expect(existsSync(join(support, "holding", "a.ogg"))).toBe(true);
+  });
 
   test("on Windows a move from the command line waits until the voice server is stopped, or gives up", async () => {
     const answers = [true, true, false];

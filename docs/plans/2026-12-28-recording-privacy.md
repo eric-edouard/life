@@ -135,8 +135,8 @@ After landing, read the live install once: no choice stored, no holding store, t
   - **Every deletion settles the ledger first**, then removes the bytes. A restart finishes what the ledger already calls deleted before any upload is
     accepted, so a crash between the two never reads as "lost" and never asks a phone to send it again.
   - **Moving to another computer** stops every service, so nothing would delete what waits on the old one. "Prepare to move" deletes the whole
-    holding store there, once the backups are saved and right before the computer is parked (`eraseHeldRecordings`, `host/backups/move.ts`). A deletion that fails stops the
-    move with its reason. The archive in the backup still waits for those recordings, so wherever Life starts next, the new computer or a resumed
+    holding store there as its last step, once the backups are saved and the computer is parked (`eraseHeldRecordings`, `host/backups/move.ts`), so a move that fails before it loses none. A deletion that fails undoes
+    the parking and stops the move with its reason; a crash in that very moment leaves them on the parked computer. The archive in the backup still waits for those recordings, so wherever Life starts next, the new computer or a resumed
     old one, its start counts them as lost and takes them again from any phone that still has them, to be judged as the first time. What a phone had
     let go is lost, as when a computer dies; so is who was heard in a conversation the move cut in two. With no holding store this step does nothing, and the screen stays as it is.
     (Changed 28 Dec 2026. Before: a last check, a pause on uploads under a lease and a count on the screen. That lost the owner's own words
