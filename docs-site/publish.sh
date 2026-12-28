@@ -9,6 +9,8 @@ git fetch -q origin main
 bun install --frozen-lockfile --ignore-scripts
 bun scripts/generate-reference.ts --check
 bun run build
+# Nothing personal goes online: the same scan as the repository's own guard, over the built pages.
+(cd .. && bun -e 'import { scanDirectory } from "./scripts/gates/scrub-check.ts"; const { clean, findings } = await scanDirectory("docs-site/dist"); if (!clean) { console.error(findings); process.exit(1); }')
 site=$(mktemp -d)
 trap 'rm -rf "$site"' EXIT
 git clone -q --depth 1 --branch gh-pages https://github.com/eric-edouard/hostedbyme.git "$site"
