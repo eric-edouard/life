@@ -171,13 +171,15 @@ struct AskActionsSection: View {
                     .accessibilityIdentifier(AID.askUndo(ask.ref))
             }
         }
-        .task(id: life.runs.heardAt(.answer(ref: ask.ref))) {
-            isStillWorking = false
-            guard let heard = life.runs.heardAt(.answer(ref: ask.ref)) else { return }
-            let remaining = max(0, MacSilence.stillWorkingAfter - life.now().timeIntervalSince(heard))
-            do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
-            if life.runs.heardAt(.answer(ref: ask.ref)) == heard { isStillWorking = true }
-        }
+        .task(id: life.runs.heardAt(.answer(ref: ask.ref))) { await watchStillWorking() }
+    }
+
+    private func watchStillWorking() async {
+        isStillWorking = false
+        guard let heard = life.runs.heardAt(.answer(ref: ask.ref)) else { return }
+        let remaining = max(0, MacSilence.stillWorkingAfter - life.now().timeIntervalSince(heard))
+        do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
+        if life.runs.heardAt(.answer(ref: ask.ref)) == heard { isStillWorking = true }
     }
 
     /// What he ticked on a multi-select card: his own ticks, else the recommended one; once answered, his answer.

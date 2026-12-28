@@ -34,7 +34,7 @@ struct DraftPill: ButtonStyle {
             )
             .padding(.horizontal, isRound ? Metrics.Spacing.zero : Metrics.Spacing.content)
             .frame(minWidth: Metrics.chip, minHeight: isLarge ? Metrics.askDisc : Metrics.chip)
-            .glassEffect(glass(isActive: isActive).interactive(isEnabled && !isBusy && !isDone), in: .capsule)
+            .glassEffect(glass.interactive(isEnabled), in: .capsule)
             .glassEffectTransition(.materialize)
             .motion(Motion.standard, value: isEnabled)
             .motion(Motion.standard, value: isBusy)
@@ -45,9 +45,9 @@ struct DraftPill: ButtonStyle {
             .allowsHitTesting(!isBusy && !isDone)
     }
 
-    private func glass(isActive: Bool) -> Glass {
+    private var glass: Glass {
         if isDone { return .regular.tint(Palette.ok) }
-        guard isActive, let filled else { return .bar }
+        guard isBusy || isEnabled, let filled else { return .bar }
         return .regular.tint(filled.sentTint)
     }
 }

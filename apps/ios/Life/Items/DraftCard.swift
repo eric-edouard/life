@@ -93,13 +93,7 @@ struct DraftCard: View {
         }
         .motion(Motion.turn, value: isDiscarded)
         .task(id: isRedrafting) { await followSteps() }
-        .task(id: life.runs.heardAt(.answer(ref: actionRef))) {
-            isStillWorking = false
-            guard let heard = life.runs.heardAt(.answer(ref: actionRef)) else { return }
-            let remaining = max(0, MacSilence.stillWorkingAfter - life.now().timeIntervalSince(heard))
-            do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
-            if life.runs.heardAt(.answer(ref: actionRef)) == heard { isStillWorking = true }
-        }
+        .task(id: life.runs.heardAt(.answer(ref: actionRef))) { await watchStillWorking() }
         .onChange(of: confirmedCount) { old, new in
             guard new > old, let total = shownDraft?.bubbleWords.count, total > 1 else { return }
             let announcement = new >= total ? GlanceCopy.sent : "\(new) of \(total) sent"
@@ -219,6 +213,14 @@ struct DraftCard: View {
             await life.refreshAgentWork()
             do { try await Task.sleep(for: Self.stepsEvery) } catch { return }
         }
+    }
+
+    private func watchStillWorking() async {
+        isStillWorking = false
+        guard let heard = life.runs.heardAt(.answer(ref: actionRef)) else { return }
+        let remaining = max(0, MacSilence.stillWorkingAfter - life.now().timeIntervalSince(heard))
+        do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
+        if life.runs.heardAt(.answer(ref: actionRef)) == heard { isStillWorking = true }
     }
 
     /// His answer out of reach waits for Life (never a send): the card says so, with Cancel.
