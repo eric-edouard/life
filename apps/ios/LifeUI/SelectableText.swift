@@ -1,4 +1,3 @@
-import CoreText
 import SwiftUI
 import UIKit
 
@@ -54,8 +53,7 @@ struct SelectableText: UIViewRepresentable {
         view.backgroundColor = .clear
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0
-        // The height given is CoreText's, a fraction of a point under TextKit's: a container that ends at the view's
-        // edge drops the last line whole (the owner's brief, 27 Dec 2026). Open-ended, every line draws.
+        // Keep the text container open-ended vertically so sub-pixel rounding never drops a trailing line.
         view.textContainer.heightTracksTextView = false
         view.textContainer.size.height = .greatestFiniteMagnitude
         view.clipsToBounds = false
@@ -91,21 +89,34 @@ struct SelectableText: UIViewRepresentable {
         return cache
     }()
 
-    /// Fast, shared-cache CoreText height measurement (avoids eager TextKit 2 `_performTextKit2LayoutCalculation`
-    /// on the main thread during SwiftUI `sizeThatFits` passes while scrolling).
-    private static func measureHeight(of text: NSAttributedString, width: CGFloat) -> CGFloat {
+    private static let measurer: UITextView = {
+        let view = UITextView(usingTextLayoutManager: true)
+        view.isEditable = false
+        view.isSelectable = false
+        view.isScrollEnabled = false
+        view.textContainerInset = .zero
+        view.textContainer.lineFragmentPadding = 0
+        view.textContainer.heightTracksTextView = false
+        view.textContainer.size.height = .greatestFiniteMagnitude
+        return view
+    }()
+
+    /// Shared-cache TextKit 2 height measurement matching the `UITextView(usingTextLayoutManager: true)` that draws it,
+    /// so every wrapped line and paragraph fits its frame while scrolling stays O(1) from cache.
+    internal static func measureHeight(of text: NSAttributedString, width: CGFloat) -> CGFloat {
         guard text.length > 0, width > 0 else { return 0 }
         let heights = heightCache.object(forKey: text) ?? Heights()
         if let hit = heights.byWidth[width] { return hit }
-        let framesetter = CTFramesetterCreateWithAttributedString(text)
-        let fit = CTFramesetterSuggestFrameSizeWithConstraints(
-            framesetter,
-            CFRange(location: 0, length: 0),
-            nil,
-            CGSize(width: width, height: .greatestFiniteMagnitude),
-            nil
-        )
-        let height = ceil(fit.height)
+        measurer.attributedText = text
+        measurer.textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
+        let rawHeight: CGFloat
+        if let manager = measurer.textLayoutManager {
+            manager.ensureLayout(for: manager.documentRange)
+            rawHeight = manager.usageBoundsForTextContainer.maxY
+        } else {
+            rawHeight = measurer.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        }
+        let height = ceil(rawHeight)
         heights.byWidth[width] = height
         heightCache.setObject(heights, forKey: text)
         return height
