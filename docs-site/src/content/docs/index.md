@@ -5,8 +5,6 @@ description: What Life runs on, what it stores and where to start.
 
 Life runs on your Mac or Windows PC. It builds a searchable memory from the messages, mail, notes and recordings you choose, drafts replies, and runs AI agents that work on your tasks. You use it from your computer, iPhone or Android phone.
 
-<!-- visual: what-life-does -->
-
 ## Find your page
 
 | You want to | Read |
