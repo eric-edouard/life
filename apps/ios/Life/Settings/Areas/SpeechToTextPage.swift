@@ -53,7 +53,6 @@ private struct SpeechToTextContent: View {
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(SyncStore.self) private var sync: SyncStore?
     @Environment(OutsideThreadDoor.self) private var door
-    @AppStorage("callsVoicePromptDismissed") private var voicePromptDismissed = false
     /// What he slid to and hasn't chosen: nothing is sent anywhere until he taps the button under it.
     @State private var picked: SettingValue?
     @State private var failure: String?
@@ -68,11 +67,7 @@ private struct SpeechToTextContent: View {
                 hasNoPendant: settings.value?.phone.hasNoPendant == true)
     }
 
-    private var listensToCalls: Bool { settings.value?.setting("voice.listensToCalls")?.value.isOn == true }
-    private var showsVoiceIdentity: Bool { pendantState == .paired || listensToCalls }
-    private var showsTeachVoicePrompt: Bool {
-        pendantState == .absent && listensToCalls && !voicePromptDismissed && sync?.voiceChecks.hasProfile == false
-    }
+    private var showsVoiceIdentity: Bool { pendantState == .paired }
 
     var body: some View {
         let view = settings.value
@@ -98,16 +93,6 @@ private struct SpeechToTextContent: View {
             if let view {
                 if let place, place != .computer, let setup, setup.status.needsHim, let words = view.macStepWords {
                     MacStepRows(steps: [setup], words: words).padding(.bottom, Metrics.Spacing.l)
-                }
-                if showsTeachVoicePrompt {
-                    TeachVoiceInlineRow(
-                        teach: {
-                            voicePromptDismissed = true
-                            door.open(.pendantSheet(.recordVoice(known: nil, saved: { _ in })), zoom: .system)
-                        },
-                        dismiss: { voicePromptDismissed = true }
-                    )
-                    .padding(.bottom, Metrics.Spacing.m)
                 }
                 ForEach(SettingsMap.speechToText, id: \.self) { key in
                     if key != "voice.heyLifeTranscriber" || pendantState == .paired {
@@ -211,28 +196,6 @@ private struct SpeechToTextContent: View {
             (failure, isSaving) = (save.refusal, false)
             if save == .saved { picked = nil }
         }
-    }
-}
-
-/// Optional inline prompt shown once when computer calls are turned on without a pendant.
-struct TeachVoiceInlineRow: View {
-    let teach: () -> Void
-    let dismiss: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            Text("Teach Life your voice").font(.rowTitle).foregroundStyle(Palette.fg)
-            Text("Optional. Record a short sample on this iPhone so Life knows which side of a call is you.")
-                .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: Metrics.Spacing.s) {
-                Button("Record sample", action: teach).buttonStyle(.pill(.filled, size: .row))
-                Button("Not now", action: dismiss).buttonStyle(.pill(.quiet, size: .row))
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Metrics.Spacing.l)
-        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Settings.tileRadius))
-        .accessibilityIdentifier("calls.teachVoice.inline")
     }
 }
 

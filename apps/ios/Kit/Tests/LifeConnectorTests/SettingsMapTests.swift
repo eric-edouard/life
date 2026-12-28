@@ -106,7 +106,7 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
 
 @Test func aSwitchThatNeedsTheComputersPermissionNamesItsStep() throws {
     let known = Set(try SettingDefinition.all().map(\.key))
-    let keys = [SettingsMap.screenOnPhone, "screen.remembersWords", "voice.listensToCalls"]
+    let keys = [SettingsMap.screenOnPhone, "screen.remembersWords"]
     #expect(keys.allSatisfy { known.contains($0) && SettingsMap.setupStep(of: $0) == "computer_screen" })
     #expect(SettingsMap.setupStep(of: "openAtLogin") == nil)
 }

@@ -144,7 +144,7 @@ object SettingsMap {
                     several("Payment apps", "payments.payWith", "payments.backend"),
             ),
         ),
-        SettingsArea.Computer to listOf(Group("", one("voice.listensToCalls", UNLOCK_FROM_PHONE, "openAtLogin"))),
+        SettingsArea.Computer to listOf(Group("", one(UNLOCK_FROM_PHONE, "openAtLogin"))),
     )
 
     /** Computer's settings that sit on a page or a sheet of its own, with the pages under it. */
@@ -172,7 +172,7 @@ object SettingsMap {
     /** The step at the computer a switch does nothing without. Never sleep, backup, speech to text and unlock say theirs
      * on their own page or sheet. */
     fun setupStep(key: String): String? =
-        "computer_screen".takeIf { key in listOf(SCREEN_ON_PHONE, REMEMBERS_SCREEN, "voice.listensToCalls") }
+        "computer_screen".takeIf { key in listOf(SCREEN_ON_PHONE, REMEMBERS_SCREEN) }
 
     private val privacy: Map<PrivacyPage, List<Group>> = mapOf(
         PrivacyPage.Sources to listOf(

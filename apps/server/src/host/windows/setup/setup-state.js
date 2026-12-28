@@ -238,33 +238,19 @@ export function memoryLanguage() {
 
 /** Whether any enabled screen use is missing its required OS permission or OCR language on this PC. */
 export function hasMissingScreenPermission() {
-  const { screenAccess, screenUnread, settings } =
+  const { screenUnread, settings } =
     /** @type {{
-     *   screenAccess: Record<string, string> | null,
      *   screenUnread: string,
      *   settings?: {
      *     host?: { screenOnPhone?: boolean },
      *     screen?: { remembersWords?: boolean, source?: "local" | "satellite" },
-     *     voice?: { listensToCalls?: boolean },
      *   }
      * }} */ (/** @type {unknown} */ (S));
-  if (
+  return (
     settings?.screen?.remembersWords === true &&
     settings.screen.source !== "satellite" &&
     screenUnread !== ""
-  ) {
-    return true;
-  }
-  if (screenAccess === null) {
-    return false;
-  }
-  if (
-    settings?.voice?.listensToCalls === true &&
-    screenAccess.microphone !== "done"
-  ) {
-    return true;
-  }
-  return false;
+  );
 }
 
 /** Which answers make a step unnecessary: the AI's only once it works, so a broken one keeps its step.

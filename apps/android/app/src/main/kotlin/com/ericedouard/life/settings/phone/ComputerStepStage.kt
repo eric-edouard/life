@@ -26,7 +26,6 @@ internal object ComputerStepWords {
         "permission:photos" to Words("You find photos by what they show.", "Allow Life to read your photos"),
         "permission:reminders" to Words("Life keeps up with your reminders.", "Allow Life to read your reminders"),
         "permission:screen_recording" to Words("See your computer’s screen here.", "Turn on Life under Screen Recording"),
-        "permission:microphone" to Words("Life remembers your side of a call.", "Allow Life to use the microphone"),
     )
 
     data class Again(val title: String, val lead: String, val done: String)

@@ -641,21 +641,6 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Turns under one second and unidentified speech stay local. Detection can make mistakes. Only cloud-only mode sends
   whole recordings. A missing local service never enables this. Choose local speech or turn transcription off to stop sends.
   A previous voice note transcript is reused even when it lacks word times. See [Voice security](docs/voice/SECURITY.md).
-- His calls on this Mac or PC, only while his `voice.listensToCalls` is on (Settings → Computer → Connection and setup → Listens to calls; off until he
-  turns it on, and until then nothing records and no permission is asked): while another app uses the microphone and the
-  speakers at once, `life-listen` hears the default microphone and everything the Mac plays, so what the other people on
-  the call say, and any film or notification playing meanwhile. Life tells none of them. It starts about a second into
-  the call and stops up to 20 seconds after it. macOS asks for Microphone and Screen Recording, both granted to
-  Life.app; the helper reads no picture. The sound waits as files under `MACHINE_DIR/call-sound` (at most 1 GiB; past
-  that new sound is dropped and the job says so), goes to the voice server on loopback, and is deleted there once that
-  server has it. It is then a recording like the pendant's: the same archive, backups, speech settings and recipients
-  as above, so it leaves the Mac only under the cloud speech permission. Turn the setting off to stop; macOS's own
-  recording menu stops one call; revoking either permission stops it too. On Windows (`life-listen.exe` beside `life.exe`,
-  `apps/windows-screen`) it hears the microphone the call's app opened last and every speakers that app plays on, with
-  everything else those speakers play. Speakers it leaves are heard up to 20 seconds more.
-  Windows asks nothing first: its own microphone switch for desktop apps, turned off, stops it, and Windows shows its
-  microphone sign meanwhile. An app that keeps a microphone and speakers open all day, as some sound mixers do, counts as a
-  call for as long.
 - A Hey Life wake clip, only on his `voice.heyLifeTranscriber` choice MAI (Settings → Pendant → Speech to text → “Hey Life”
   with; On your Mac by default; his word of 19 Dec 2026) with Hey Life on: the marked recording's audio from the
   greeting to the end of its block, with his vocabulary, to the same Microsoft MAI on Azure via OpenRouter (`openrouter.ai`,
@@ -1041,11 +1026,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - An agent's card may offer "See my computer" (an option's `showsComputer`): his tap opens that same view on his phone and
   answers nothing. It gives the agent no view, no input and no answer, and the server refuses it as an answer.
 - Setup's computer-screen flow asks one use at a time and turns on only the uses he chooses
-  (`screen.remembersWords`, `voice.listensToCalls`, `host.screenOnPhone`); Not now skips that use alone. Only setup and
+  (`screen.remembersWords`, `host.screenOnPhone`); Not now skips that use alone. Only setup and
   his own hands run `life computer-screen ask`, `life computer-screen install-ocr` (on Windows, asking Windows Update / Microsoft to add his
   missing OCR language pack on his tap, owner ruling of 25 Dec 2026) and `life computer-screen forget` (deleting recent
   screen words through `deleteFromMemory` on his tap in Life's computer window, owner ruling of 25 Dec 2026), never an
-  agent. On Windows it reads the microphone's privacy switches and opens their page; it never flips one.
+  agent.
 - The words of this computer's screen, only while his `screen.remembersWords` is on (Settings → Computer → Remember the screen;
   off until he turns it on, and until then no helper runs). `life-screen words`, on a Mac a child of Life.app under its Screen
   Recording, takes a picture of the front window in memory, reads its words when it changed and settled with macOS' or Windows' own

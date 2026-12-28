@@ -27,6 +27,8 @@ export type LogKind =
   | "matter.stale_write"
   | "matter.sweep"
   | "calendar.write"
+  | "call-sound.spool.failed"
+  | "call-sound.spool.retired"
   | "chat.act"
   | "requestForOwner.push_accepted"
   | "requestForOwner.answered"

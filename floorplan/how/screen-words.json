@@ -11,7 +11,7 @@
       "label": "Owner's permission",
       "runs": "owner",
       "summary": "The owner turns on “Remember the screen”. On a Mac, macOS must also allow Screen Recording for Life.",
-      "details": "Until then no helper program runs, and Life looks at nothing. The setting is in the privacy settings.\n\nThe setup on the computer offers it too, together with the screen on the iPhone and the memory of calls. “Turn it on” there covers all three, but calls and screen words start only once macOS allows Screen Recording. Windows asks for nothing here. “Not now” leaves all three off.\n\nThe helper never asks macOS for the permission. If it is missing, or if a Windows PC has no text recognition for its language, the helper says so and ends, and Life's status shows the reason. Life tries again after 30 seconds.",
+      "details": "Until then no helper program runs, and Life looks at nothing. The setting is in the privacy settings.\n\nThe setup on the computer offers it too, together with seeing the screen on the iPhone. “Turn it on” there covers both, and screen words start once macOS allows Screen Recording. Windows asks for nothing here. “Not now” leaves both off.\n\nThe helper never asks macOS for the permission. If it is missing, or if a Windows PC has no text recognition for its language, the helper says so and ends, and Life's status shows the reason. Life tries again after 30 seconds.",
       "code": [
         "apps/server/src/host/processes/remember-screen.ts",
         "apps/server/src/wire/settings/setting-rows.json",

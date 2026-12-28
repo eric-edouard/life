@@ -12,7 +12,7 @@ internal struct SetupUnlockRenderedUITests {
     @MainActor
     private final class MadeUpMac {
         var settings: [String: [String: Bool]] = [:]
-        var access: [String: String] = ["accessibility": "needed", "screen_recording": "done", "microphone": "done"]
+        var access: [String: String] = ["accessibility": "needed", "screen_recording": "done"]
 
         func answer(_ args: [String]) -> SetupHost.Ran {
             if args.starts(with: ["settings", "set"]), args.count > 3 {

@@ -1,4 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -15,7 +21,12 @@ import {
   OWNER_DATA_DIR,
   selfCommandOf,
 } from "../../core/paths";
-import { isAppState, isPathInAppState } from "../../core/platform";
+import {
+  isAppState,
+  isPathInAppMachineDir,
+  isPathInAppState,
+  MACHINE_DIR,
+} from "../../core/platform";
 import {
   migrateSettingsFile,
   needsSettingsMigration,
@@ -68,6 +79,7 @@ export interface AdmissionOptions {
   ackTimeoutMs?: number;
   dataDir?: string;
   heartbeatMs?: number;
+  machineDir?: string;
   now?: () => number;
   runAgentServiceMigrate?: (args: {
     staged: boolean;
@@ -77,6 +89,76 @@ export interface AdmissionOptions {
   staged?: boolean;
   stateDir?: string;
   version?: string;
+}
+
+const CALL_SOUND_PAGE = /^\d{12}-\d+$/;
+
+/**
+ * Cleans up a retired `<machineDir>/call-sound` spool on upgrade:
+ * - Never touches `APP_MACHINE_DIR` from a git checkout (`isPathInAppMachineDir`).
+ * - Removes the folder when it holds only empty/metadata/partial spool files (`sent.json`, `*.part`).
+ * - Atomically retires the folder out of the active spool when any unsent pages or unrecognized files exist,
+ *   logging their counts so nothing is silently stranded or silently destroyed.
+ */
+function retireCallSoundSpool(machineDir: string, at: number): void {
+  const spoolDir = join(machineDir, "call-sound");
+  if (!existsSync(spoolDir) || isPathInAppMachineDir(spoolDir)) {
+    return;
+  }
+  let entries: string[];
+  try {
+    entries = readdirSync(spoolDir);
+  } catch (error) {
+    log("call-sound.spool.failed", {
+      ...errorOf(error),
+      action: "read",
+      path: spoolDir,
+    });
+    return;
+  }
+  let pages = 0;
+  let otherFiles = 0;
+  for (const name of entries) {
+    if (name === "sent.json" || name.endsWith(".part")) {
+      continue;
+    }
+    if (CALL_SOUND_PAGE.test(name)) {
+      pages += 1;
+    } else {
+      otherFiles += 1;
+    }
+  }
+  if (pages === 0 && otherFiles === 0) {
+    try {
+      rmSync(spoolDir, { force: true, recursive: true });
+    } catch (error) {
+      log("call-sound.spool.failed", {
+        ...errorOf(error),
+        action: "remove",
+        path: spoolDir,
+      });
+    }
+    return;
+  }
+  const stamp = new Date(at).toISOString().replaceAll(/[T:]/g, "-");
+  const retired = join(
+    machineDir,
+    `call-sound.retired-${stamp}-${crypto.randomUUID()}`
+  );
+  try {
+    renameSync(spoolDir, retired);
+  } catch (error) {
+    log("call-sound.spool.failed", {
+      ...errorOf(error),
+      action: "retire",
+      otherFiles,
+      pages,
+      path: spoolDir,
+      target: retired,
+    });
+    return;
+  }
+  log("call-sound.spool.retired", { otherFiles, pages, path: retired });
 }
 
 /** Held while a start converts what it stores: no update may replace the app then. */
@@ -356,6 +438,16 @@ async function runAdmissionSteps(
       });
       step += 1;
       heartbeat?.update({ step });
+    }
+
+    // 5. Retire leftover computer call-recording spool outside checkouts (never touches live APP_MACHINE_DIR from git).
+    if (!staged) {
+      const spoolHostDir =
+        options.machineDir ??
+        (options.stateDir === undefined ? MACHINE_DIR : undefined);
+      if (spoolHostDir !== undefined) {
+        retireCallSoundSpool(spoolHostDir, now());
+      }
     }
 
     if (heartbeat) {

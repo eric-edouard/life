@@ -21,8 +21,6 @@ const JOB_STATUS = join(LIFE_STATE_DIR, "jobs");
 const NAMED_JOB_TIMEOUTS = {
   backfill: NIGHT_MAX_HOURS * HOUR,
   backup: BACKUP_MAX_HOURS * HOUR,
-  // Its pass sends every page that waits: hours of them after an outage.
-  "call-sound": HOUR / 2,
   "chat-sync.changed": undefined,
   "chat-sync.files": undefined,
   "chat-sync.imessage-typing": undefined,

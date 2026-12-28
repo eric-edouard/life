@@ -88,55 +88,6 @@ struct FindScene: View {
     private func at(_ delay: Double) -> Animation? { still ? nil : Brand.Motion.standard.delay(delay) }
 }
 
-/// The picture of "Remember your calls": what each side says, written down. A side Life can't hear stays blank.
-struct CallScene: View {
-    /// Whether Life hears his own side.
-    let isMineHeard: Bool
-    @Environment(\.accessibilityReduceMotion) private var still
-    @State private var isShown = false
-
-    private enum Look {
-        static let width: CGFloat = 380, blank: CGFloat = 190
-        static let first = 0.4, second = 1.2
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Brand.Spacing.section) {
-            side("M", "Mia", "The plumber comes Thursday at nine.", Brand.faceAmber, isHeard: true, Look.first)
-            side("Y", "You", "I’ll leave the key next door.", Brand.faceSky, isHeard: isMineHeard, Look.second)
-        }
-        .frame(width: Look.width, alignment: .leading)
-        .scenePlate()
-        .onAppear { isShown = true }
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isImage)
-        .accessibilityLabel(
-            isMineHeard
-                ? "What two people say in a call, written down." : "Only the other side of a call, written down.")
-    }
-
-    private func side(
-        _ initial: String, _ name: String, _ said: String, _ face: Color, isHeard: Bool, _ delay: Double
-    ) -> some View {
-        HStack(spacing: Brand.Spacing.m) {
-            Text(initial)
-                .font(Brand.system(size: Brand.TextSize.title, weight: .semibold))
-                .foregroundStyle(isHeard ? Brand.bg : Brand.muted)
-                .frame(width: Brand.Size.tapTarget, height: Brand.Size.tapTarget)
-                .background(isHeard ? face : Brand.tint, in: Circle())
-            VStack(alignment: .leading, spacing: Brand.Spacing.tight) {
-                Text(name).font(Brand.system(size: Brand.FontSize.caption)).foregroundStyle(Brand.muted)
-                if isHeard {
-                    Text(said).font(Brand.system(size: Brand.FontSize.largeBody))
-                } else {
-                    Brand.pill.fill(Brand.tint).frame(width: Look.blank, height: Brand.Spacing.row)
-                }
-            }
-        }
-        .modifier(Rises(isUp: isShown, animation: still ? nil : Brand.Motion.standard.delay(delay)))
-    }
-}
-
 extension View {
     /// A picture's place on its page: drawn at its own size, shown large, since each use is told by its picture first.
     func scenePlate() -> some View {

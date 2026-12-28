@@ -2989,10 +2989,12 @@
     "ruling": "The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): effort is the agent's own T3 option, not a Life constant."
   },
   {
-    "after": ["sha256:521516d972ae00c2"],
+    "after": [
+      "[\"backfillFrom\",\"connector.origin\",\"host.neverSleep\",\"host.screenOnPhone\",\"host.unlockFromPhone\",\"reporting.setup\",\"screen.remembersWords\",\"sources\"]"
+    ],
     "before": ["[\"backfillFrom\",\"connector.origin\",\"sources\"]"],
     "key": "const:SETUP_SETTINGS",
-    "ruling": "The owner's request of 19 Dec 2026 (setup telemetry to PostHog to monitor installs, stalls and diagnostics): Windows setup's first screen carries Share setup progress (`reporting.setup`) with its off switch, written through `settings set --setup`. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): setup writes `host.neverSleep`. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): the page writes `host.screenOnPhone`, `voice.listensToCalls` and `screen.remembersWords`. Then 25 Dec 2026 (Mac Unlock Password Field Flow, owner ruling \"this needs a Mac onboarding step for our users as well\"): Mac onboarding's `unlock` step writes `host.unlockFromPhone` through `settings set --setup`."
+    "ruling": "The owner's request of 19 Dec 2026 (setup telemetry to PostHog to monitor installs, stalls and diagnostics): Windows setup's first screen carries Share setup progress (`reporting.setup`) with its off switch, written through `settings set --setup`. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): setup writes `host.neverSleep`. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): the page writes `host.screenOnPhone` and `screen.remembersWords`. Then 25 Dec 2026 (Mac Unlock Password Field Flow, owner ruling \"this needs a Mac onboarding step for our users as well\"): Mac onboarding's `unlock` step writes `host.unlockFromPhone` through `settings set --setup`. Then 28 Dec 2026 (owner nuked computer call recording): retired `voice.listensToCalls` removed from SETUP_SETTINGS."
   },
   {
     "after": null,
@@ -3237,16 +3239,16 @@
     "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Lint upper-case hex escape change only; no behaviour change."
   },
   {
-    "after": ["sha256:ddfba55372269689"],
+    "after": ["sha256:ef50512c3e5da04c"],
     "before": ["sha256:c94719534a176b62"],
     "key": "const:APP_ENTITLEMENTS",
-    "ruling": "The owner's \"Full send\" of 22 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, Sound): the microphone, for the owner's calls on the Mac, asked for only once Listens to calls is on. Then 26 Dec 2026 (PR #6063, owner-approved Variant C unified macOS permissions screen): Reminders entitlement joins APP_ENTITLEMENTS."
+    "ruling": "26 Dec 2026 (PR #6063, owner-approved Variant C unified macOS permissions screen): Reminders entitlement joins APP_ENTITLEMENTS. 28 Dec 2026 (owner nuked computer call recording and confirmed computer microphone permission is no longer needed): `com.apple.security.device.audio-input` removed from APP_ENTITLEMENTS."
   },
   {
-    "after": ["sha256:3353d6c241abefbb"],
+    "after": ["sha256:9dfa22a4ac578441"],
     "before": ["sha256:10886c8ca1444f39"],
     "key": "const:VOICE_SERVER_WRITES",
-    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated voice server write routes in shipped main PRs. Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added PUT /notifications/live-activity-token and DELETE /notifications/live-activity-tokens to VOICE_SERVER_WRITES. Then the owner's pick of 22 Dec 2026 (setup teaches the voice through the pendant, option A; plan/2026-12-22-onboarding-unblock-pilots.md, section E): the owner-voice confirm. Then the owner's \"Let's go with all\" of 22 Dec 2026 (plan/2026-12-22-live-activity-overview.md): he approved the Live Activity covering all Life does, not this line itself; the plan renames POST /notifications/hey-life to POST /notifications/live-activity for it. One path for one, nothing added. Then the owner's \"Full send\" of 22 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, Sound): the computer's calls."
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated voice server write routes in shipped main PRs. Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added PUT /notifications/live-activity-token and DELETE /notifications/live-activity-tokens to VOICE_SERVER_WRITES. Then the owner's pick of 22 Dec 2026 (setup teaches the voice through the pendant, option A; plan/2026-12-22-onboarding-unblock-pilots.md, section E): the owner-voice confirm. Then the owner's \"Let's go with all\" of 22 Dec 2026 (plan/2026-12-22-live-activity-overview.md): he approved the Live Activity covering all Life does, not this line itself; the plan renames POST /notifications/hey-life to POST /notifications/live-activity for it. One path for one, nothing added. Then 28 Dec 2026 (owner nuked computer call recording): removed `PUT /sources/{sourceId}/pages/{firstPage}` from VOICE_SERVER_WRITES."
   },
   {
     "after": null,
@@ -3458,29 +3460,29 @@
   },
   {
     "after": [
-      "[\"accessibility\",\"automation\",\"calendars\",\"contacts\",\"disk_free\",\"full_disk_access\",\"microphone\",\"photos\",\"reminders\",\"screen_recording\"]"
+      "[\"accessibility\",\"automation\",\"calendars\",\"contacts\",\"disk_free\",\"full_disk_access\",\"photos\",\"reminders\",\"screen_recording\"]"
     ],
     "before": [
       "[\"accessibility\",\"automation\",\"calendars\",\"contacts\",\"disk_free\",\"full_disk_access\",\"photos\"]"
     ],
     "key": "const:ACCESS_CHECKS",
-    "ruling": "The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): Screen & System Audio Recording and Microphone join the permissions Life checks. Then 26 Dec 2026 (PR #6063, owner-approved Variant C unified macOS permissions screen): Reminders joins ACCESS_CHECKS."
+    "ruling": "The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): Screen & System Audio Recording joins the permissions Life checks. Then 26 Dec 2026 (PR #6063, owner-approved Variant C unified macOS permissions screen): Reminders joins ACCESS_CHECKS. Then 28 Dec 2026 (owner nuked computer call recording and microphone permission): `microphone` removed from ACCESS_CHECKS."
   },
   {
-    "after": ["sha256:d8f4b51d81886741"],
+    "after": ["sha256:8273297fb1745486"],
     "before": ["sha256:7937cfe8d51d29bc"],
     "key": "const:PANES",
-    "ruling": "The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): their panes in System Settings. Then 26 Dec 2026 (PR #6063, owner-approved Variant C unified macOS permissions screen): Reminders pane joins PANES."
+    "ruling": "The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): Screen Recording pane in System Settings. Then 26 Dec 2026 (PR #6063, owner-approved Variant C unified macOS permissions screen): Reminders pane joins PANES. Then 28 Dec 2026 (owner nuked computer call recording and microphone permission): Microphone pane removed from PANES."
   },
   {
     "after": [
-      "[\"full_disk_access\",\"accessibility\",\"calendars\",\"contacts\",\"photos\",\"reminders\",\"screen_recording\",\"microphone\"]"
+      "[\"full_disk_access\",\"accessibility\",\"calendars\",\"contacts\",\"photos\",\"reminders\",\"screen_recording\"]"
     ],
     "before": [
       "[\"full_disk_access\",\"accessibility\",\"calendars\",\"contacts\",\"photos\"]"
     ],
     "key": "const:PERMISSION_STEPS",
-    "ruling": "The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): their Mac steps. Then 26 Dec 2026 (PR #6063, owner-approved Variant C unified macOS permissions screen): reminders joins PERMISSION_STEPS."
+    "ruling": "The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): Screen Recording Mac step. Then 26 Dec 2026 (PR #6063, owner-approved Variant C unified macOS permissions screen): reminders joins PERMISSION_STEPS. Then 28 Dec 2026 (owner nuked computer call recording and microphone permission): `microphone` removed from PERMISSION_STEPS."
   },
   {
     "key": "const:TRANSLATE_PROMPT",
@@ -3705,10 +3707,10 @@
     "ruling": "Owner, 24 Dec 2026, asked \"cut GitHub\" or \"keep it\" about the send guard's GitHub block: \"cut\"."
   },
   {
-    "after": ["31", "4"],
+    "after": ["32", "4"],
     "before": ["3"],
     "key": "const:STORE_VERSION",
-    "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4; owner approved nuking phrase, which_person and settings.offer on 25 Dec 2026 (\"yes to all full send\"), stepping the agent service store to 31 to migrate stored answers to Markdown."
+    "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4; owner approved nuking phrase, which_person and settings.offer on 25 Dec 2026 (\"yes to all full send\"), stepping the agent service store to 31; owner nuked computer call recording on 28 Dec 2026, stepping the agent service store to 32 to drop retired `voice.listensToCalls` from stored `life:settings` blocks."
   },
   {
     "after": ["\"memory-extract.v12\""],

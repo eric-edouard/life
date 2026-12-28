@@ -1491,7 +1491,7 @@ describe("move-life post-restore screen handoff and welcome fork UX", () => {
   it("keeps computer_screen in live after restore when an enabled screen use is missing permissions or OCR", () => {
     S.app = { started: true };
     S.settings = {};
-    S.screenAccess = { accessibility: "done", microphone: "done" };
+    S.screenAccess = { accessibility: "done" };
     S.screenUnread = "";
     expect(isKnown("computer_screen")).toBe(true);
     expect(live()).not.toContain("computer_screen");
@@ -1504,16 +1504,9 @@ describe("move-life post-restore screen handoff and welcome fork UX", () => {
     S.screenUnread = "";
     expect(isKnown("computer_screen")).toBe(true);
 
-    S.settings = { voice: { listensToCalls: true } };
-    S.screenAccess = { accessibility: "done", microphone: "missing" };
-    expect(isKnown("computer_screen")).toBe(false);
-
-    S.screenAccess = { accessibility: "done", microphone: "done" };
-    expect(isKnown("computer_screen")).toBe(true);
-
     // Windows does not gate screenOnPhone on macOS Accessibility, and offloaded satellite Screen Words ignores local OCR.
     S.settings = { host: { screenOnPhone: true } };
-    S.screenAccess = { accessibility: "refused", microphone: "done" };
+    S.screenAccess = { accessibility: "refused" };
     expect(isKnown("computer_screen")).toBe(true);
 
     S.settings = { screen: { remembersWords: true, source: "satellite" } };
@@ -1581,7 +1574,6 @@ describe("move-life post-restore screen handoff and welcome fork UX", () => {
     S.screenUnread = "";
     S.settings = {
       host: { screenOnPhone: true },
-      voice: { listensToCalls: true },
     };
     expect(isKnown("computer_screen")).toBe(true);
   });

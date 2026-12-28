@@ -69,7 +69,7 @@ export interface ControlsRead {
   catalog?: AgentChoices;
   /** The engines set up here (`readReadyEngines`). */
   engines?: readonly Engine[];
-  host: Pick<HostPlatform, "callListener" | "computerWord">;
+  host: Pick<HostPlatform, "computerWord">;
   /** Whether macOS lets Life see the screen; always so on Windows. */
   isScreenAllowed?: boolean;
   /** With whose hold keeps it awake, where that was read. */
@@ -423,13 +423,7 @@ function sleepOf({ power, settings: now }: ControlsRead): Control[] {
 }
 
 export function computerControlsOf(r: ControlsRead): Control[] {
-  const {
-    host,
-    isScreenAllowed,
-    screenWindows,
-    settings: now,
-    unreadLanguage,
-  } = r;
+  const { isScreenAllowed, screenWindows, settings: now, unreadLanguage } = r;
   /** What is on but shown nothing until macOS allows the screen. */
   const seen = (isOn: boolean, detail: string) =>
     isOn && isScreenAllowed === false
@@ -445,7 +439,6 @@ export function computerControlsOf(r: ControlsRead): Control[] {
         }
       : { detail };
   const isOnPhone = now.host?.screenOnPhone === true;
-  const hearsCalls = now.voice?.listensToCalls === true;
   const readsScreen = now.screen?.remembersWords === true;
   const readsScreenLocally = readsScreen && now.screen?.source !== "satellite";
   return [
@@ -461,24 +454,6 @@ export function computerControlsOf(r: ControlsRead): Control[] {
         "See this Mac’s screen on your phone, and click there."
       ),
     }),
-    // Life's own listener asks macOS for the microphone and the sound, once it is on.
-    ...(host.callListener() === undefined
-      ? []
-      : [
-          switchOf({
-            confirm: {
-              button: "Turn on",
-              title: "Remember calls on this Mac?",
-              words:
-                "Life records both sides while an app is in a call. The people you talk to are not told: telling them is up to you.",
-            },
-            id: "calls",
-            isOn: hearsCalls,
-            key: "voice.listensToCalls",
-            label: "Remember calls",
-            ...seen(hearsCalls, "What you and they say, on this Mac."),
-          }),
-        ]),
     switchOf({
       ...(now.screen?.source === "satellite"
         ? {}

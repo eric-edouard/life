@@ -9,7 +9,7 @@ import Testing
 @MainActor private final class ScreenMac {
     let replay: Replay
     private var settings: [String: Bool]
-    private var access = ["screen_recording": "needed", "microphone": "needed", "accessibility": "needed"]
+    private var access = ["screen_recording": "needed", "accessibility": "needed"]
 
     init(started: Bool = false, settings: [String: Bool] = [:]) throws {
         self.settings = settings
@@ -28,16 +28,14 @@ import Testing
     }
 
     var screenOnPhone: Bool? { settings["host.screenOnPhone"] }
-    var listensToCalls: Bool? { settings["voice.listensToCalls"] }
     var remembersWords: Bool? { settings["screen.remembersWords"] }
     var asked: [String] { replay.ran.filter { $0.starts(with: ["computer-screen", "ask"]) }.compactMap(\.last) }
 
     private func publish() {
         let host = screenOnPhone.map { "\"screenOnPhone\":\($0)" } ?? ""
-        let voice = listensToCalls.map { "\"listensToCalls\":\($0)" } ?? ""
         let screen = remembersWords.map { "\"remembersWords\":\($0)" } ?? ""
         replay.replies["settings"] = (
-            0, "{\"sources\":[],\"host\":{\(host)},\"voice\":{\(voice)},\"screen\":{\(screen)}}", ""
+            0, "{\"sources\":[],\"host\":{\(host)},\"screen\":{\(screen)}}", ""
         )
         let read = access.map { "\"\($0.key)\":\"\($0.value)\"" }.joined(separator: ",")
         replay.replies["computer-screen status"] = (0, "{\(read)}", "")
@@ -60,9 +58,7 @@ import Testing
         #expect(setup.step == .computerScreen && setup.screenUse == .find)
         #expect(setup.screenAnswer == "Turn it on" && setup.canLeaveScreenOff)
         await setup.answerScreen()
-        #expect(mac.remembersWords == true && mac.listensToCalls == nil && setup.screenUse == .calls)
-        await setup.answerScreen()
-        #expect(mac.listensToCalls == true && mac.screenOnPhone == nil && setup.screenUse == .phone)
+        #expect(mac.remembersWords == true && mac.screenOnPhone == nil && setup.screenUse == .phone)
         await setup.answerScreen()
         #expect(mac.screenOnPhone == true && setup.step == .unlock)
         #expect(mac.asked.isEmpty)
@@ -79,13 +75,13 @@ import Testing
             await setup.answerScreen()
         }
         #expect(mac.asked.isEmpty && setup.step == .unlock)
-        #expect(mac.remembersWords == true && mac.listensToCalls == true && mac.screenOnPhone == true)
+        #expect(mac.remembersWords == true && mac.screenOnPhone == true)
     }
 
     @Test(
         "setup-screen-missing-permission: missing permission exposes link target for PermissionsStep without prompting",
         arguments: [
-            (ScreenUse.calls, ScreenPart.microphone, PermissionID.microphone), (.phone, .control, .accessibility),
+            (ScreenUse.find, ScreenPart.screen, PermissionID.screenRecording), (.phone, .control, .accessibility),
         ])
     func missingPermissionExposesRow(_ use: ScreenUse, _ refused: ScreenPart, _ expectedRow: PermissionID) async throws
     {
@@ -110,7 +106,6 @@ import Testing
         }
         #expect(mac.asked.isEmpty && setup.step == .unlock)
         #expect(mac.remembersWords == (off != .find))
-        #expect(mac.listensToCalls == (off != .calls))
         #expect(mac.screenOnPhone == (off != .phone))
     }
 
@@ -119,7 +114,7 @@ import Testing
         let mac = try ScreenMac()
         let first = await opened(mac)
         await first.leaveScreenOff()
-        #expect(first.screenUse == .calls)
+        #expect(first.screenUse == .phone)
         first.pause()
         let later = await opened(mac)
         defer { mac.replay.supervisor.stop(); later.pause() }
@@ -132,7 +127,7 @@ import Testing
         let setup = await opened(mac)
         defer { mac.replay.supervisor.stop(); setup.pause() }
         await setup.leaveScreenOff()
-        #expect(setup.screenUse == .calls && setup.canGoBack)
+        #expect(setup.screenUse == .phone && setup.canGoBack)
         setup.back()
         #expect(setup.step == .computerScreen && setup.screenUse == .find)
         setup.back()
@@ -152,7 +147,7 @@ import Testing
         #expect(setup.saveWhy == "Life couldn’t save your choice. Nothing changed.")
         mac.replay.replies[refused] = nil
         await setup.answerScreen()
-        #expect(setup.screenUse == .calls && setup.saveWhy == nil)
+        #expect(setup.screenUse == .phone && setup.saveWhy == nil)
     }
 
     @Test("setup-screen-alone: from his settings it shows only what is on and broken, else what is off, and ends there")
@@ -167,7 +162,7 @@ import Testing
         #expect(fix.screenAnswer == "Done")
         // Not now changes nothing there.
         await fix.leaveScreenOff()
-        #expect(broken.screenOnPhone == true && broken.listensToCalls == nil && fix.closingState != nil)
+        #expect(broken.screenOnPhone == true && fix.closingState != nil)
 
         let off = try ScreenMac(started: true, settings: ["host.screenOnPhone": true])
         for part in ScreenPart.allCases { off.allow(part) }
@@ -175,11 +170,11 @@ import Testing
         defer { off.replay.supervisor.stop(); add.pause() }
         #expect(add.screenUse == .find && add.screenAnswer == "Turn it on")
         await add.answerScreen()
-        #expect(add.screenUse == .calls && off.remembersWords == true)
+        #expect(off.remembersWords == true && add.closingState != nil)
 
         let whole = try ScreenMac(
             started: true,
-            settings: ["host.screenOnPhone": true, "screen.remembersWords": true, "voice.listensToCalls": true])
+            settings: ["host.screenOnPhone": true, "screen.remembersWords": true])
         for part in ScreenPart.allCases { whole.allow(part) }
         let look = await opened(whole)
         defer { whole.replay.supervisor.stop(); look.pause() }

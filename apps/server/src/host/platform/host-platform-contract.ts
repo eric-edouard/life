@@ -47,8 +47,8 @@ export interface ClaudeSignIn {
   stdin: "ignore" | "pipe";
 }
 
-/** The permissions behind his computer's screen on his phone, and his side of a call. */
-export type ScreenCheck = "accessibility" | "microphone" | "screen_recording";
+/** The permissions behind his computer's screen on his phone and Remember the screen. */
+export type ScreenCheck = "accessibility" | "screen_recording";
 
 /** A process as a resource sample reads it. */
 export interface ProcessReading {
@@ -105,10 +105,6 @@ export interface HostPlatform {
     synapse: string;
     uv: string;
   };
-  /** `life-listen`, which hears his calls (`host/processes/call-sound.ts`); undefined where this install has none. */
-  callListener: () => string | undefined;
-  /** Why calls can't be heard while this computer refuses Life its sound, and where he allows it. */
-  callsNotAllowed: string;
   /** Whether this computer can recognize a voice, transcribing or not. */
   canRecognizeHere: () => boolean;
   /** Installing Claude Code and signing in to it (`setup/provider-sign-in.ts`). */
@@ -187,7 +183,7 @@ export interface HostPlatform {
    * the system's own tools (a Mac).
    */
   readResources: (() => ResourceReading) | undefined;
-  /** What the screen on his phone and his calls need from him here: read silently, and the one to turn on shown to him. */
+  /** What the screen on his phone and Remember the screen need from him here: read silently, and the one to turn on shown to him. */
   screenAccess: {
     ask: (check: ScreenCheck) => Promise<void>;
     read: () => Promise<Record<ScreenCheck, AccessStatus>>;
@@ -247,7 +243,6 @@ export interface HostPlatform {
   supervise: (runWindows: () => Promise<number>) => Promise<number>;
   supervised: (host: {
     agentService: boolean;
-    callSound?: boolean;
     canRunEmbedder?: boolean;
     canRunVoiceServer: boolean;
     /** Messaging is set up here: its homeserver has a config. */

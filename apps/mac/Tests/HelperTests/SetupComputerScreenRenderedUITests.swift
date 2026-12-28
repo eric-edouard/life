@@ -12,7 +12,7 @@ internal struct SetupComputerScreenRenderedUITests {
     private final class MadeUpMac {
         var settings: [String: [String: Bool]] = [:]
         var access: [String: String] = [
-            "screen_recording": "needed", "microphone": "needed", "accessibility": "needed",
+            "screen_recording": "needed", "accessibility": "needed",
         ]
 
         func answer(_ args: [String]) -> SetupHost.Ran {
@@ -34,17 +34,13 @@ internal struct SetupComputerScreenRenderedUITests {
     @Test("rendered-computer-screen: one-press choices with no inline permission walls, and missing permission link")
     internal func everyState() async throws {
         let mac: MadeUpMac = .init()
-        mac.access = ["screen_recording": "done", "microphone": "done", "accessibility": "done"]
+        mac.access = ["screen_recording": "done", "accessibility": "done"]
         let page: Page = try .init(
             info: ["started": false, "fullDiskAccess": true], step: .computerScreen, run: { mac.answer($0) })
         defer { page.close() }
         await page.show { page.says("Find anything you saw") }
-        #expect(page.says("Password managers are never read.") && !page.says("Remember your calls"))
+        #expect(page.says("Password managers are never read.") && !page.says("Use this computer from your phone"))
         #expect(page.button("Turn it on") != nil && page.button("Not now") != nil && page.button("Open again") == nil)
-
-        await page.setup.answerScreen()
-        await page.settle { page.says("Remember your calls") }
-        #expect(page.button("Turn it on") != nil && page.says("Telling them is up to you."))
 
         await page.setup.answerScreen()
         await page.settle { page.says("Use this computer from your phone") }
@@ -55,9 +51,9 @@ internal struct SetupComputerScreenRenderedUITests {
     internal func openedAlone() async throws {
         let mac: MadeUpMac = .init()
         mac.settings = [
-            "host": ["screenOnPhone": true], "screen": ["remembersWords": true], "voice": ["listensToCalls": true],
+            "host": ["screenOnPhone": true], "screen": ["remembersWords": true],
         ]
-        mac.access = ["screen_recording": "done", "microphone": "done", "accessibility": "done"]
+        mac.access = ["screen_recording": "done", "accessibility": "done"]
         let page: Page = try .init(
             info: ["started": true, "fullDiskAccess": true], step: .computerScreen, run: { mac.answer($0) })
         defer { page.close() }

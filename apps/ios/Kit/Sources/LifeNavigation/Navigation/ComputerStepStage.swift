@@ -23,7 +23,6 @@ enum ComputerStepWords {
         "permission:photos": ("You find photos by what they show.", "Allow Life to read your photos"),
         "permission:reminders": ("Life keeps up with your reminders.", "Allow Life to read your reminders"),
         "permission:screen_recording": ("See your computer’s screen here.", "Turn on Life under Screen Recording"),
-        "permission:microphone": ("Life remembers your side of a call.", "Allow Life to use the microphone"),
     ]
 
     /// What to say when it worked before: never as a first setup.

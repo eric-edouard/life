@@ -103,7 +103,6 @@ const MUST_LEAVE = [
   "todoList",
   "transcription",
   "voice.ai",
-  "voice.listensToCalls",
   "voice.transcriber",
   "voice.url",
 ];
@@ -316,8 +315,6 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "whether Settings lists Developer on this phone; its settings live in Life",
   "messaging.rows":
     "local cache of phone.messagingRows, followed by PhoneSettings",
-  callsVoicePromptDismissed:
-    "one-time dismissal flag for the voice-setup prompt when listening to calls without a pendant",
   noPendantUnsent: "pending onboarding answer to be sent to Life",
   onboarding: "device-local onboarding progress",
   pairedServer: "paired voice endpoint; device-local pairing state",

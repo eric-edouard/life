@@ -53,7 +53,6 @@ const awake: PowerNow = {
   isOnBattery: false,
 };
 const mac: ControlsRead["host"] = {
-  callListener: () => "/life-listen",
   computerWord: "Mac",
 };
 const read = (own: Partial<ControlsRead> = {}): ControlsRead => ({
@@ -189,28 +188,14 @@ test("a control or choice that isn't offered is refused and saves nothing", asyn
   expect(readSettings()).toEqual(was);
 });
 
-test("overview-screen-alone: calls and the screen each turn on by themselves, whatever the phone's view is", async () => {
-  spies.push(
-    spyOn(hostPlatform, "callListener").mockReturnValue("/life-listen")
-  );
+test("overview-screen-alone: screen memory turns on by itself, whatever the phone's view is", async () => {
   const asked = spyOn(hostPlatform.screenAccess, "ask").mockResolvedValue();
   const access = spyOn(hostPlatform.screenAccess, "read").mockResolvedValue({
     accessibility: "missing",
-    microphone: "missing",
     screen_recording: "missing",
   });
   spies.push(asked, access);
-  for (const screenOnPhone of [true, false]) {
-    setSettings({ host: { screenOnPhone }, screen: null, voice: null });
-    await chooseOnOverview("calls", "on", true);
-    expect(readSettings()).toMatchObject({
-      host: { screenOnPhone },
-      voice: { listensToCalls: true },
-    });
-    expect(readSettings().screen?.remembersWords).toBeUndefined();
-  }
-  // Life's listener asks macOS for calls itself.
-  expect(asked).not.toHaveBeenCalled();
+  setSettings({ host: { screenOnPhone: false }, screen: null, voice: null });
   expect(await chooseOnOverview("screen-words", "on", true)).toEqual({
     done: true,
   });
@@ -398,13 +383,13 @@ test("overview-sleep-own-hold: another app is named only when the hold isn't Lif
   expect(said(false)).toBe("Another app keeps it awake now.");
 });
 
-test("overview-windows-controls: calls and the screen's words are offered on both computers", () => {
+test("overview-windows-controls: the screen's words are offered on both computers, without calls", () => {
   for (const computerWord of ["Mac", "PC"] as const) {
     const ids = computerControlsOf(
       read({ host: { ...mac, computerWord } })
     ).map((c) => c.id);
     expect(ids).toContain("screen-words");
-    expect(ids).toContain("calls");
+    expect(ids).not.toContain("calls");
   }
 });
 

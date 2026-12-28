@@ -11,7 +11,7 @@ const server = [
   "agent-service-reads/reminder-schedule.ts",
   "agent-service-reads/store-copies.ts",
   "agent-service/store/*.ts",
-  "core/{agent-role,developer-reporting,engine,model-selection,preferences,settings,source-name,sqlite}.ts",
+  "core/{agent-role,developer-reporting,engine,model-selection,preferences,settings,settings-schema,source-name,sqlite}.ts",
   "records/*.ts",
   // Additional persisted records in stored-schema-inventory.test.ts.
   "core/replay-intent.ts",
