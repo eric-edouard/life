@@ -1,6 +1,9 @@
-<figure class="scene outline" id="context-every-turn" aria-label="What the model has at four moments, with what the session already holds apart from what Life sends now. The first ask gets the whole picture, later asks only what changed. After a compaction, or in a new session, Life sends the whole picture again. The example is dinner with Mia, which moves from 7 to 8.">
+<figure class="scene" id="context-every-turn" aria-label="What the model has at four moments, with what the session already holds apart from what Life sends now. The first ask gets the whole picture, later asks only what changed. After a compaction, or in a new session, Life sends the whole picture again. The example is dinner with Mia, which moves from 7 to 8.">
 <style>
-#context-every-turn .rules { display: flex; flex-wrap: wrap; gap: 0 0.75rem; margin-bottom: 0.625rem; }
+#context-every-turn .rules { display: flex; flex-wrap: wrap; gap: 0 0.75rem; margin-bottom: 1.5rem; }
+/* Instructions go into every turn. */
+#context-every-turn .turn { position: relative; }
+#context-every-turn .turn .path { bottom: 100%; left: 1.25rem; height: 1.5rem; }
 #context-every-turn .turns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.625rem; }
 #context-every-turn .turn { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.375rem; border-radius: var(--block); background: var(--tile); font-size: 0.8125rem; line-height: 1.35; }
 #context-every-turn .turn > p { padding: 0.375rem 0.5rem 0.375rem; }
@@ -14,6 +17,7 @@
 #context-every-turn .turn .said { margin-top: auto; margin-left: 0.75rem; background: var(--blume-foreground); color: var(--blume-background); }
 @media (max-width: 640px) {
   #context-every-turn .turns { grid-template-columns: 1fr; gap: 0.5rem; }
+  #context-every-turn .turn + .turn .path { display: none; }
   #context-every-turn .turn { flex-flow: row wrap; }
   #context-every-turn .turn > p { width: 100%; padding-block: 0.25rem 0.125rem; }
   #context-every-turn .turn > p b { display: inline; margin-right: 0.375rem; }
@@ -22,36 +26,36 @@
   #context-every-turn .turn .said { flex: 0 1 auto; margin: 0 0 0 auto; }
 }
 </style>
-<div class="node rules" data-at="2"><b>Instructions</b> <span>Set before every turn, not in the message</span></div>
+<div class="node rules" data-lit="2"><b>Instructions</b> <span>Set before every turn, not in the message</span></div>
 <div class="turns">
-  <div class="turn" data-at="1">
+  <div class="turn"><i class="path" data-flow="2"></i>
     <p><b>First ask</b>Sends everything</p>
-    <div class="sent trace">Situation<br><b>Mia: dinner at 7</b></div>
-    <div class="sent">Matters, chats, reminders</div>
-    <div class="said" data-at="3">What’s on tonight?</div>
+    <div class="sent trace" data-lit="1">Situation<br><b>Mia: dinner at 7</b></div>
+    <div class="sent" data-lit="1">Matters, chats, reminders</div>
+    <div class="said" data-lit="3">What’s on tonight?</div>
   </div>
-  <div class="turn" data-at="4">
+  <div class="turn"><i class="path" data-flow="4.1"></i>
     <p><b>Later asks</b>Sends what changed</p>
-    <div class="held"><b>Already there</b><br>The first ask and its answer</div>
-    <div class="sent trace">One paragraph<br><b>Mia: dinner at 8</b></div>
-    <div class="sent" data-at="5">Since the last ask</div>
-    <div class="said">When do I leave?</div>
+    <div class="held" data-lit="3.5"><b>Already there</b><br>The first ask and its answer</div>
+    <div class="sent trace" data-lit="4">One paragraph<br><b>Mia: dinner at 8</b></div>
+    <div class="sent" data-lit="4">Since the last ask</div>
+    <div class="said" data-lit="5">When do I leave?</div>
   </div>
-  <div class="turn" data-at="6">
+  <div class="turn"><i class="path" data-flow="6.6"></i>
     <p><b>After compaction</b>Sends everything again</p>
-    <div class="held"><b>Already there</b><br>The provider’s summary</div>
-    <div class="sent trace" data-at="7">Situation<br><b>Mia: dinner at 8</b></div>
-    <div class="sent" data-at="7">Matters, chats, reminders</div>
-    <div class="sent" data-at="7">Since the last ask</div>
-    <div class="said" data-at="7">Is Mia still coming?</div>
+    <div class="held" data-lit="6"><b>Already there</b><br>The provider’s summary</div>
+    <div class="sent trace" data-lit="7">Situation<br><b>Mia: dinner at 8</b></div>
+    <div class="sent" data-lit="7">Matters, chats, reminders</div>
+    <div class="sent" data-lit="7">Since the last ask</div>
+    <div class="said" data-lit="7.5">Is Mia still coming?</div>
   </div>
-  <div class="turn" data-at="8">
+  <div class="turn"><i class="path" data-flow="8.1"></i>
     <p><b>Replaced session</b>Sends everything, plus history</p>
-    <div class="sent">Up to 12 recent exchanges, some older words</div>
-    <div class="sent trace">Situation<br><b>Mia: dinner at 8</b></div>
-    <div class="sent">Matters, chats, reminders</div>
-    <div class="sent">Since the last ask</div>
-    <div class="said">Is Mia still coming?</div>
+    <div class="sent" data-lit="8">Up to 12 recent exchanges, some older words</div>
+    <div class="sent trace" data-lit="8">Situation<br><b>Mia: dinner at 8</b></div>
+    <div class="sent" data-lit="8">Matters, chats, reminders</div>
+    <div class="sent" data-lit="8">Since the last ask</div>
+    <div class="said" data-lit="8.5">Is Mia still coming?</div>
   </div>
 </div>
 <ol class="beats">

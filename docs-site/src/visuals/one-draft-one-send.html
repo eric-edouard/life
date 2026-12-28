@@ -4,16 +4,13 @@
 #one-draft-one-send .screens { padding-bottom: 1.5rem; }
 #one-draft-one-send .screens p { padding: 0 0 0.375rem 0.25rem; }
 #one-draft-one-send .bubble { width: auto; margin: 0; padding: 0.5rem 0.875rem; background: none; color: var(--blume-accent); outline: 1.5px dashed var(--blume-accent); outline-offset: -1.5px; }
-#one-draft-one-send .flip { display: grid; }
-#one-draft-one-send .flip > * { grid-area: 1 / 1; }
-#one-draft-one-send:not(.plays) .was, #one-draft-one-send .was.off { opacity: 0; }
 #one-draft-one-send .old { color: var(--blume-muted-foreground); outline-color: var(--blume-muted-foreground); }
 #one-draft-one-send .screens .said { padding: 0.375rem 0 0 0.25rem; font-size: 0.8125rem; }
 #one-draft-one-send .no { color: var(--flag); }
 #one-draft-one-send .yes { color: var(--ok); }
-#one-draft-one-send .record { display: grid; grid-template-columns: 9.5rem 1fr; gap: 0.25rem 0.5rem; margin-bottom: 0.375rem; padding: 0.875rem 1rem; border-radius: var(--block); }
+#one-draft-one-send .record { display: grid; grid-template-columns: 9.5rem 1fr; gap: 0.25rem 0.5rem; margin-bottom: 1.25rem; padding: 0.875rem 1rem; border-radius: var(--block); }
 #one-draft-one-send .record > b { grid-column: 1 / -1; padding-bottom: 0.25rem; }
-#one-draft-one-send .record code { color: var(--blume-foreground); line-height: 1.5; }
+#one-draft-one-send .record code { justify-self: start; border-radius: 4px; color: var(--blume-foreground); line-height: 1.5; }
 #one-draft-one-send .checks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 1.25rem; padding-top: 0.375rem; }
 /* How far the message got, left to right. */
 #one-draft-one-send .place { padding: 0.75rem 0.875rem; border-radius: var(--block); background: var(--tile); }
@@ -22,11 +19,13 @@
 #one-draft-one-send .place .end b { display: block; }
 #one-draft-one-send .track { position: relative; }
 #one-draft-one-send .move { position: absolute; top: 2.375rem; right: 0; width: calc((100% - 0.75rem) / 3); padding-inline: 0.625rem; }
-#one-draft-one-send .move .bubble { background: color-mix(in srgb, var(--blume-accent) 16%, transparent); text-align: center; outline-color: transparent; transition: outline-color var(--move); }
-#one-draft-one-send:is([data-beat="5"], [data-beat="6"], [data-beat="7"]) .move { transform: translateX(calc(-200% - 0.75rem)); }
-#one-draft-one-send:is([data-beat="5"], [data-beat="6"], [data-beat="7"]) .move .bubble { outline-color: var(--blume-accent); }
-#one-draft-one-send[data-beat="8"] .move { transform: translateX(calc(-100% - 0.375rem)); }
-#one-draft-one-send.plays .move:not(.on) { transform: translateX(calc(-200% - 0.75rem)); }
+#one-draft-one-send .move .bubble { background: color-mix(in srgb, var(--blume-accent) 16%, transparent); text-align: center; outline-color: transparent; }
+/* What goes between the screens, the record and the network. */
+#one-draft-one-send .screens > div { position: relative; }
+#one-draft-one-send .screens .path { bottom: -1.375rem; left: 50%; height: 1.25rem; }
+#one-draft-one-send .record { position: relative; }
+#one-draft-one-send .record > .path { top: calc(100% + 0.125rem); left: 16.6%; height: 1rem; }
+#one-draft-one-send .across { top: 3.625rem; left: 16.6%; right: 16.6%; width: auto; height: 2.5px; background: linear-gradient(to right, var(--blume-accent) 60%, transparent 85%); opacity: 0.5; }
 @media (max-width: 640px) {
   #one-draft-one-send { font-size: 0.8125rem; }
   #one-draft-one-send .bubble { padding: 0.4375rem 0.5rem; }
@@ -38,23 +37,25 @@
 }
 </style>
 <div class="screens">
-  <div data-at="2"><p>Chat</p><div class="bubble flip"><span class="was" data-at="1" data-until="3">See you at 7</span><span data-at="3">See you at 8</span></div><p class="said flip"><span class="was" data-at="1" data-until="3">Version <code>3fa9…</code></span><span data-at="3">Version <code>b21c…</code></span></p></div>
-  <div data-at="2"><p>Matter</p><div class="bubble flip"><span class="was" data-at="1" data-until="3">See you at 7</span><span data-at="3">See you at 8</span></div><p class="said flip"><span class="was" data-at="1" data-until="3">Version <code>3fa9…</code></span><span data-at="3">Version <code>b21c…</code></span></p></div>
-  <div data-at="2"><p>Another phone</p><div class="bubble old">See you at 7</div><p class="said">Version <code>3fa9…</code><br><span class="no" data-at="4">Send refused</span></p></div>
+  <div><p>Chat</p><div class="bubble"><span>See you at 8</span></div><p class="said"><span>Version <code>b21c…</code></span></p><i class="path trace" data-flow="-2 3 5"></i></div>
+  <div><p>Matter</p><div class="bubble"><span>See you at 8</span></div><p class="said"><span>Version <code>b21c…</code></span></p><i class="path trace" data-flow="-2 -3.5"></i></div>
+  <div><p>Another phone</p><div class="bubble old">See you at 7</div><p class="said">Version <code>3fa9…</code><br><span class="no" data-lit="4" style="--lit: var(--flag)">Send refused</span></p><i class="path" data-flow="-2 4" data-as="no"></i></div>
 </div>
 <div class="node record">
   <b>The draft’s record</b>
-  <code data-at="1">asked</code><span data-at="1">The agent’s draft, <code>3fa9…</code></span>
-  <code data-at="3">draft-edited</code><span data-at="3">The owner’s change, <code>b21c…</code></span>
-  <code data-at="5">answered</code><span data-at="5">Send <code>b21c…</code>, <span class="yes">the stored version</span></span>
-  <code data-at="6">send-started</code><span data-at="6">Written before anything leaves</span>
-  <p class="checks" data-at="7"><span class="yes">Network ready</span><span class="yes">Files unchanged</span><span>No newer message, when that check applies</span></p>
+  <code data-lit="1">asked</code><span>The agent’s draft, <code>3fa9…</code></span>
+  <code data-lit="3">draft-edited</code><span>The owner’s change, <code>b21c…</code></span>
+  <code data-lit="5">answered</code><span>Send <code>b21c…</code>, <span class="yes">the stored version</span></span>
+  <code data-lit="6">send-started</code><span>Written before anything leaves</span>
+  <p class="checks"><span class="yes">Network ready</span><span class="yes">Files unchanged</span><span>No newer message, when that check applies</span></p>
+  <i class="path trace" data-flow="7"></i>
 </div>
 <div class="track">
-  <div class="place"><p>Computer</p><p class="end" data-at="7"><b>Not sent</b>Nothing left. The draft opens again, with Send.</p></div>
-  <div class="place"><p>Handed over</p><p class="end" data-at="8"><b class="no">Uncertain</b>It may have gone. Life does not send it again.</p></div>
-  <div class="place"><p>Confirmed</p><p class="end" data-at="9"><b class="yes">Sent</b>The draft is closed.</p></div>
-  <div class="move" data-at="5"><div class="bubble">See you at 8</div></div>
+  <div class="place" data-lit="7"><p>Computer</p><p class="end"><b>Not sent</b>Nothing left. The draft opens again, with Send.</p></div>
+  <div class="place"><p>Handed over</p><p class="end"><b class="no">Uncertain</b>It may have gone. Life does not send it again.</p></div>
+  <div class="place" data-lit="9" style="--lit: var(--ok)"><p>Confirmed</p><p class="end"><b class="yes">Sent</b>The draft is closed.</p></div>
+  <i class="path across" data-flow="8 9" data-carries="See you at 8"></i>
+  <div class="move"><div class="bubble">See you at 8</div></div>
 </div>
 <ol class="beats">
 <li>An agent’s draft is stored once, for one chat.</li>

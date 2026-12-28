@@ -14,22 +14,19 @@
 #backup-and-move .state { display: inline-grid; margin-top: 0.375rem; }
 #backup-and-move .state > * { grid-area: 1 / 1; justify-self: start; padding: 0.1875rem 0.625rem; border-radius: 99px; background: var(--tint); color: var(--blume-foreground); font-size: 0.8125rem; }
 #backup-and-move .state .active { background: color-mix(in srgb, var(--ok) 20%, var(--tile)); color: var(--ok); }
-#backup-and-move:not(.plays) .was, #backup-and-move .was.off { opacity: 0; }
 #backup-and-move .good { color: var(--ok); }
 #backup-and-move small { display: block; font-size: 0.75rem; }
 /* A path between two places. */
-#backup-and-move .way { position: relative; height: 2.5px; margin-inline: 0.25rem; background: var(--line); transform-origin: left; }
+#backup-and-move .way { position: relative; height: 2.5px; margin-inline: 0.25rem; background: var(--line); }
 #backup-and-move .way { --line: var(--wire); }
 #backup-and-move .way.trace { --line: var(--blume-accent); }
 #backup-and-move .way.key { --line: var(--blume-foreground); }
 #backup-and-move .way::after { content: ""; position: absolute; right: 0; top: -2.75px; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
-#backup-and-move.plays .way:not(.on) { opacity: 1; transform: scaleX(0); }
 /* A copy as the folder has it: sealed parts. */
 #backup-and-move .parts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; margin-inline: 1rem; }
-#backup-and-move .parts i { height: 1.125rem; border-radius: 2px; background: var(--wire); transition: background-color var(--move); }
+#backup-and-move .parts i { height: 1.125rem; border-radius: 2px; background: var(--wire); }
 #backup-and-move .parts.trace i { background: color-mix(in srgb, var(--blume-accent) 55%, var(--tile)); }
-#backup-and-move:not(.plays) .parts .read, #backup-and-move .parts .read.on { background: var(--ok); }
-#backup-and-move.plays .parts .read:not(.on) { opacity: 1; transform: none; }
+#backup-and-move .parts .read { background: var(--ok); }
 #backup-and-move .hold { display: flex; gap: 0.5rem; align-items: center; color: var(--blume-foreground); font-weight: 600; }
 #backup-and-move svg { flex: none; width: 1.375rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 #backup-and-move .notes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-top: 1rem; font-size: 0.8125rem; }
@@ -52,46 +49,46 @@
 <div class="trip">
   <div class="place old" style="grid-row: 1 / 9"></div>
   <div class="place mid" style="grid-row: 1 / 7"></div>
-  <div class="place mid" style="grid-row: 8" data-at="4"></div>
+  <div class="place mid" style="grid-row: 8" data-lit="4"></div>
   <div class="place new" style="grid-row: 1 / 9"></div>
-  <div class="old head" style="grid-row: 1"><p><b>Old computer</b><span class="state"><span class="active was" data-at="0" data-until="6">Active</span><span data-at="6">Stopped</span></span></p></div>
+  <div class="old head" style="grid-row: 1"><p><b>Old computer</b><span class="state"><span data-lit="6" style="--lit: var(--flag)">Stopped</span></span></p></div>
   <div class="mid head" style="grid-row: 1"><p><b>Cloud folder</b>Has no key</p></div>
-  <div class="new head" style="grid-row: 1"><p><b>New computer</b><span class="state"><span class="was" data-at="0" data-until="9">Empty</span><span class="active" data-at="9">Active</span></span></p></div>
-  <p class="old trace" style="grid-row: 2" data-at="1">Memory<small>Dinner with Mia</small></p>
-  <i class="out way trace" style="grid-row: 2" data-at="4"></i>
-  <div class="mid parts trace" style="grid-row: 2" data-at="4"><i></i><i></i><i></i><i></i><i></i><i class="read" data-at="5"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  <i class="in way trace" style="grid-row: 2" data-at="8"></i>
-  <p class="new trace" style="grid-row: 2" data-at="8">Memory<small>Dinner with Mia</small></p>
-  <p class="old" style="grid-row: 3" data-at="1">Chats, settings</p>
-  <i class="out way" style="grid-row: 3" data-at="4"></i>
-  <div class="mid parts" style="grid-row: 3" data-at="4"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  <i class="in way" style="grid-row: 3" data-at="8"></i>
-  <p class="new" style="grid-row: 3" data-at="8">Chats, settings</p>
-  <p class="old" style="grid-row: 4" data-at="1">Agent work</p>
-  <i class="out way" style="grid-row: 4" data-at="4"></i>
-  <div class="mid parts" style="grid-row: 4" data-at="4"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  <i class="in way" style="grid-row: 4" data-at="8"></i>
-  <p class="new" style="grid-row: 4" data-at="8">Agent work</p>
-  <p class="old" style="grid-row: 5" data-at="1">Recordings</p>
-  <i class="out way" style="grid-row: 5" data-at="4"></i>
-  <div class="mid parts" style="grid-row: 5" data-at="4"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  <i class="in way" style="grid-row: 5" data-at="8"></i>
-  <p class="new" style="grid-row: 5" data-at="8">Recordings</p>
-  <p class="old" style="grid-row: 6" data-at="6">Handoff<small>for a move only</small></p>
-  <i class="out way" style="grid-row: 6" data-at="6"></i>
-  <div class="mid parts" style="grid-row: 6" data-at="6"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  <i class="in way" style="grid-row: 6" data-at="8"></i>
-  <p class="new" style="grid-row: 6" data-at="8">Handoff<small>for a move only</small></p>
-  <p class="old hold" style="grid-row: 8" data-at="2"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v4M21 12v3"/></svg>Key</p>
-  <i class="out way key" style="grid-row: 8" data-at="4"></i>
-  <p class="mid hold" style="grid-row: 8" data-at="4"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v4M21 12v3"/></svg>Owner’s copy</p>
-  <i class="in way key" style="grid-row: 8" data-at="7"></i>
-  <p class="new hold" style="grid-row: 8" data-at="7"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v4M21 12v3"/></svg>Key</p>
+  <div class="new head" style="grid-row: 1"><p><b>New computer</b><span class="state"><span class="active" data-lit="9" style="--lit: var(--ok)">Active</span></span></p></div>
+  <p class="old trace" style="grid-row: 2">Memory<small>Dinner with Mia</small></p>
+  <i class="out way trace" style="grid-row: 2" data-flow="4" data-as="sealed"></i>
+  <div class="mid parts trace" style="grid-row: 2"><i></i><i></i><i></i><i></i><i></i><i class="read" data-lit="5" style="--lit: var(--blume-foreground)"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <i class="in way trace" style="grid-row: 2" data-flow="8" data-as="sealed"></i>
+  <p class="new trace" style="grid-row: 2">Memory<small>Dinner with Mia</small></p>
+  <p class="old" style="grid-row: 3">Chats, settings</p>
+  <i class="out way" style="grid-row: 3" data-flow="4" data-as="sealed"></i>
+  <div class="mid parts" style="grid-row: 3"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <i class="in way" style="grid-row: 3" data-flow="8" data-as="sealed"></i>
+  <p class="new" style="grid-row: 3">Chats, settings</p>
+  <p class="old" style="grid-row: 4">Agent work</p>
+  <i class="out way" style="grid-row: 4" data-flow="4" data-as="sealed"></i>
+  <div class="mid parts" style="grid-row: 4"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <i class="in way" style="grid-row: 4" data-flow="8" data-as="sealed"></i>
+  <p class="new" style="grid-row: 4">Agent work</p>
+  <p class="old" style="grid-row: 5">Recordings</p>
+  <i class="out way" style="grid-row: 5" data-flow="4" data-as="sealed"></i>
+  <div class="mid parts" style="grid-row: 5"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <i class="in way" style="grid-row: 5" data-flow="8" data-as="sealed"></i>
+  <p class="new" style="grid-row: 5">Recordings</p>
+  <p class="old" style="grid-row: 6">Handoff<small>for a move only</small></p>
+  <i class="out way" style="grid-row: 6" data-flow="6" data-as="sealed"></i>
+  <div class="mid parts" style="grid-row: 6"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <i class="in way" style="grid-row: 6" data-flow="8" data-as="sealed"></i>
+  <p class="new" style="grid-row: 6">Handoff<small>for a move only</small></p>
+  <p class="old hold" style="grid-row: 8"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v4M21 12v3"/></svg>Key</p>
+  <i class="out way key" style="grid-row: 8" data-flow="4" data-as="key"></i>
+  <p class="mid hold" style="grid-row: 8"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v4M21 12v3"/></svg>Owner’s copy</p>
+  <i class="in way key" style="grid-row: 8" data-flow="7" data-as="key"></i>
+  <p class="new hold" style="grid-row: 8"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v4M21 12v3"/></svg>Key</p>
 </div>
 <div class="notes">
-  <p data-at="2"><b>Not copied</b>Search indexes, most sign-ins</p>
-  <p data-at="5"><b class="good">5% of the folder read back</b>After each memory backup. On Sundays, after recordings</p>
-  <p data-at="8"><b class="good">Every file verified</b>A mismatch stops it. <span data-at="9">Indexes rebuilt, sign in again</span></p>
+  <p><b>Not copied</b>Search indexes, most sign-ins</p>
+  <p><b class="good">5% of the folder read back</b>After each memory backup. On Sundays, after recordings</p>
+  <p><b class="good">Every file verified</b>A mismatch stops it. <span>Indexes rebuilt, sign in again</span></p>
 </div>
 <ol class="beats">
 <li>Once a day, Life copies the memory, chats, settings, agent work and recordings.</li>

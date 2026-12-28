@@ -1,4 +1,4 @@
-<figure class="scene outline" id="hey-life" aria-label="One spoken request and its two paths, with time running down. The live path sends it at 4.8 seconds and adds a follow-up. The recording brings the same words at about 13 seconds. Both start at second 0, so there is one request. The example is “Hey Life, when is dinner with Mia?”.">
+<figure class="scene" id="hey-life" aria-label="One spoken request and its two paths, with time running down. The live path sends it at 4.8 seconds and adds a follow-up. The recording brings the same words at about 13 seconds. Both start at second 0, so there is one request. The example is “Hey Life, when is dinner with Mia?”.">
 <style>
 /* One row for each moment. The live path and the recording run down beside it. */
 #hey-life .clock { display: grid; grid-template-columns: 2.5rem 1.1fr 1.15fr 1fr; gap: 0.75rem; }
@@ -13,15 +13,14 @@
 #hey-life .node b { display: block; }
 #hey-life .yes { color: var(--ok); }
 /* The path between two moments. */
-#hey-life .live::after, #hey-life .slow::after { content: ""; position: absolute; top: 100%; left: 1.5rem; width: 2.5px; height: calc(var(--to, 0.75rem) + 1px); background: var(--blume-accent); }
-#hey-life .slow::after { background: var(--blume-muted-foreground); }
-#hey-life .down { width: 2.5px; margin: -0.75rem 0 calc(-0.75rem - 1px) 1.5rem; background: var(--blume-accent); }
+#hey-life .node > .path { top: 100%; left: 1.5rem; height: calc(0.75rem + 1px); }
+#hey-life .down.path { position: static; margin: -0.75rem 0 calc(-0.75rem - 1px) 1.5rem; }
 #hey-life .words.node { background: var(--tint); }
 #hey-life .request { display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; margin-top: 0.75rem; padding-block: 0.875rem; }
 #hey-life .request b { font-size: 1rem; }
 #hey-life .request .match { align-self: center; padding: 0.375rem 0.75rem; border-radius: var(--control); background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); text-align: right; }
-#hey-life mark { padding: 0 0.25rem; border-radius: 4px; background: none; color: inherit; transition: background-color var(--move), color var(--move); }
-#hey-life:not(.plays) mark, #hey-life[data-beat="6"] mark { background: color-mix(in srgb, var(--ok) 25%, transparent); color: var(--ok); }
+#hey-life mark { padding: 0 0.25rem; border-radius: 4px; background: none; color: inherit; }
+#hey-life mark { background: color-mix(in srgb, var(--ok) 25%, transparent); color: var(--ok); }
 @media (max-width: 640px) {
   #hey-life { font-size: 0.8125rem; line-height: 1.3; }
   #hey-life .clock { grid-template-columns: 2rem 1fr 1.1fr 1fr; gap: 0.5rem; }
@@ -30,8 +29,8 @@
   #hey-life .heads b { font-size: 0.8125rem; }
   #hey-life .time { font-size: 0.75rem; padding-top: 0.5rem; }
   #hey-life .sound { gap: 1.5px; }
-  #hey-life .live::after, #hey-life .slow::after { left: 1rem; height: calc(0.5rem + 1px); }
-  #hey-life .down { margin: -0.5rem 0 calc(-0.5rem - 1px) 1rem; }
+  #hey-life .node > .path { left: 1rem; height: calc(0.5rem + 1px); }
+  #hey-life .down.path { margin: -0.5rem 0 calc(-0.5rem - 1px) 1rem; }
   #hey-life .request { grid-template-columns: 1fr; gap: 0.5rem; margin-top: 0.5rem; padding: 0.75rem; }
   #hey-life .request .match { justify-self: start; text-align: left; }
   #hey-life mark { padding: 0 0.125rem; }
@@ -44,32 +43,32 @@
   <p class="heads"><b>Recording</b>Slower, complete</p>
 
   <span class="time" style="grid-area: 2 / 1"><mark>0 s</mark></span>
-  <div class="said trace" style="grid-area: 2 / 2" data-at="1"><div class="sound" aria-hidden="true"><i style="--h:55%"></i><i style="--h:75%"></i><i style="--h:35%"></i><i style="--h:85%"></i><i style="--h:95%"></i><i style="--h:60%"></i><i style="--h:35%"></i><i style="--h:80%"></i><i style="--h:95%"></i><i style="--h:60%"></i><i style="--h:75%"></i><i style="--h:35%"></i><i style="--h:55%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:75%"></i></div>“Hey Life, when is dinner with Mia?”</div>
-  <div class="node live" style="grid-area: 2 / 3" data-at="2"><b>Wake</b>Score 0.97,<br>needs 0.94</div>
-  <div class="node slow stored" style="grid-area: 2 / 4" data-at="1"><b>Stored</b>The same sound, on the phone</div>
+  <div class="said trace" style="grid-area: 2 / 2"><div class="sound" aria-hidden="true"><i style="--h:55%"></i><i style="--h:75%"></i><i style="--h:35%"></i><i style="--h:85%"></i><i style="--h:95%"></i><i style="--h:60%"></i><i style="--h:35%"></i><i style="--h:80%"></i><i style="--h:95%"></i><i style="--h:60%"></i><i style="--h:75%"></i><i style="--h:35%"></i><i style="--h:55%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:75%"></i></div>“Hey Life, when is dinner with Mia?”</div>
+  <div class="node live" style="grid-area: 2 / 3" data-lit="2"><b>Wake</b>Score 0.97,<br>needs 0.94<i class="path trace" data-flow="3"></i></div>
+  <div class="node slow stored" style="grid-area: 2 / 4" data-lit="1"><b>Stored</b>The same sound, on the phone<i class="path" data-flow="4" data-as="plain"></i></div>
 
   <span class="time" style="grid-area: 3 / 1">3 s</span>
-  <div class="said" style="grid-area: 3 / 2" data-at="3"><div class="sound" aria-hidden="true"><i class="quiet"></i><i class="quiet"></i><i class="quiet"></i><i class="quiet"></i><i class="quiet"></i><i class="quiet"></i><i class="quiet"></i><i class="quiet"></i></div>1.2 s of quiet</div>
-  <div class="node live" style="grid-area: 3 / 3" data-at="3"><b>Live words</b><span class="trace">when is dinner with Mia</span></div>
-  <div class="node slow" style="grid-area: 3 / 4" data-at="4"><b>Uploaded</b>To the computer</div>
+  <div class="said" style="grid-area: 3 / 2"><div class="sound" aria-hidden="true"><i class="quiet"></i><i class="quiet"></i><i class="quiet"></i><i class="quiet"></i><i class="quiet"></i><i class="quiet"></i><i class="quiet"></i><i class="quiet"></i></div>1.2 s of quiet</div>
+  <div class="node live" style="grid-area: 3 / 3" data-lit="3"><b>Live words</b><span class="trace">when is dinner with Mia</span><i class="path trace" data-flow="4"></i></div>
+  <div class="node slow" style="grid-area: 3 / 4" data-lit="4"><b>Uploaded</b>To the computer<i class="path" data-flow="4.3" data-as="plain"></i></div>
 
   <span class="time" style="grid-area: 4 / 1">4.8 s</span>
-  <div class="node live" style="grid-area: 4 / 3" data-at="4"><b>Sent</b><span class="yes">Owner’s voice</span></div>
-  <div class="node slow words" style="grid-area: 4 / 4 / span 2" data-at="4">The computer works out words and speakers from the whole sound</div>
+  <div class="node live" style="grid-area: 4 / 3" data-lit="4"><b>Sent</b><span class="yes">Owner’s voice</span><i class="path trace" data-flow="4.3"></i></div>
+  <div class="node slow words" style="grid-area: 4 / 4 / span 2" data-lit="4.3">The computer works out words and speakers from the whole sound<i class="path" data-flow="6" data-as="plain"></i></div>
 
   <span class="time" style="grid-area: 5 / 1">6 s</span>
-  <div class="said trace" style="grid-area: 5 / 2" data-at="5"><div class="sound" aria-hidden="true"><i style="--h:75%"></i><i style="--h:55%"></i><i style="--h:35%"></i><i style="--h:75%"></i><i style="--h:55%"></i><i style="--h:35%"></i><i style="--h:85%"></i><i style="--h:75%"></i><i style="--h:60%"></i><i style="--h:55%"></i></div>“And what should I bring?”</div>
-  <div class="node live follow" style="grid-area: 5 / 3" data-at="5"><b>Follow-up sent</b><span class="yes">Owner’s voice</span></div>
+  <div class="said trace" style="grid-area: 5 / 2"><div class="sound" aria-hidden="true"><i style="--h:75%"></i><i style="--h:55%"></i><i style="--h:35%"></i><i style="--h:75%"></i><i style="--h:55%"></i><i style="--h:35%"></i><i style="--h:85%"></i><i style="--h:75%"></i><i style="--h:60%"></i><i style="--h:55%"></i></div>“And what should I bring?”</div>
+  <div class="node live follow" style="grid-area: 5 / 3" data-lit="5"><b>Follow-up sent</b><span class="yes">Owner’s voice</span></div>
 
   <span class="time" style="grid-area: 6 / 1">13 s</span>
-  <i class="down" style="grid-area: 6 / 3" data-at="5"></i>
-  <div class="node slow" style="grid-area: 6 / 4" data-at="6"><b>Words ready</b>Start at <mark>0 s</mark></div>
+  <i class="path trace down" style="grid-area: 6 / 3" data-flow="4.4 5.2"></i>
+  <div class="node slow" style="grid-area: 6 / 4" data-lit="6"><b>Words ready</b>Start at <mark>0 s</mark><i class="path" data-flow="6.2" data-as="plain"></i></div>
 </div>
-<div class="node trace request" data-at="4">
+<div class="node trace request" data-lit="4.4 5.2">
   <div><p><b>One request, started at <mark>0 s</mark></b></p>
   <p>When is dinner with Mia?</p>
-  <p data-at="5">Follow-up: And what should I bring?</p></div>
-  <p class="match" data-at="6">Same start:<br>nothing new opens</p>
+  <p>Follow-up: And what should I bring?</p></div>
+  <p class="match" data-lit="6.2" style="--lit: var(--ok)">Same start:<br>nothing new opens</p>
 </div>
 <ol class="beats">
 <li>The phone stores the pendant’s sound and listens to a copy.</li>

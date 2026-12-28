@@ -13,19 +13,22 @@
 #message-versions .s3 { grid-column-start: 3; }
 #message-versions .s4 { grid-column-start: 4; }
 #message-versions .to-end { grid-column-end: -1; }
-#message-versions.plays .time > [data-at]:not(.on) { transform: translateX(-0.75rem); }
-#message-versions .was { opacity: 0.6; }
-#message-versions.plays .was.on:not(.off) { opacity: 1; }
-#message-versions.plays .was:not(.on) { opacity: 0; }
 #message-versions .none { background: none; padding-inline: 0; }
 /* How far the archive has copied: it moves only with a saved version. */
-#message-versions .position { padding-top: 0.375rem; transition: transform var(--move); }
+#message-versions .position { padding-top: 0.375rem; }
 #message-versions .position .node { grid-column: 3; padding: 0.25rem 0.75rem; background: none; font-size: 0.8125rem; }
 #message-versions .position .node::before { content: ""; display: block; height: 4px; margin: 0 -0.75rem 0.375rem; border-radius: 2px; background: var(--ok); }
-#message-versions.plays[data-beat="3"] .position, #message-versions.plays[data-beat="4"] .position { transform: translateX(calc(-50% - 0.1875rem)); }
-#message-versions.plays[data-beat="5"] .position, #message-versions.plays[data-beat="6"] .position { transform: translateX(calc(-25% - 0.09375rem)); }
 #message-versions .shown { display: flex; flex-wrap: wrap; gap: 0 0.75rem; }
+/* Each event goes down through the three rows, behind their names. */
+#message-versions .lane > p { position: relative; z-index: 1; width: fit-content; background: var(--blume-background); }
+#message-versions .node { position: relative; }
+#message-versions .node > .path { bottom: 100%; left: calc(100% - 1.25rem); height: 3.375rem; }
+
+#message-versions .to-end > .path { height: calc(5.8rem + var(--row, 0) * 3.16rem); left: calc(100% / var(--spans) - 1.25rem); }
+#message-versions .position .node { position: relative; z-index: 1; background: var(--blume-background); }
 @media (max-width: 640px) {
+  #message-versions .node > .path { height: 2.375rem; }
+  #message-versions .to-end > .path { height: calc(4.75rem + var(--row, 0) * 2.72rem); }
   #message-versions { font-size: 0.8125rem; }
   #message-versions .time { gap: 0.25rem; }
   #message-versions .lane { padding-top: 0.875rem; }
@@ -36,42 +39,42 @@
 }
 </style>
 <div class="time hours">
-  <p data-at="1"><b>18:02</b><span>Mia writes</span></p>
-  <p data-at="4"><b>18:04</b><span>Mia edits</span></p>
-  <p data-at="6"><b>18:31</b><span>Mia deletes</span></p>
-  <p data-at="9"><b>22:10</b><span>Computer off</span></p>
+  <p><b>18:02</b><span>Mia writes</span></p>
+  <p><b>18:04</b><span>Mia edits</span></p>
+  <p><b>18:31</b><span>Mia deletes</span></p>
+  <p><b>22:10</b><span>Computer off</span></p>
 </div>
 <div class="lane">
-  <p data-at="1"><b>Chat app</b>One text at a time</p>
+  <p><b>Chat app</b>One text at a time</p>
   <div class="time">
-    <div class="node trace was" data-at="1" data-until="4">Dinner at&nbsp;7</div>
-    <div class="node trace was" data-at="4" data-until="6">Dinner at&nbsp;8</div>
-    <div class="node" data-at="6">Deleted</div>
-    <div class="node" data-at="9">Sent, then deleted</div>
+    <div class="node trace" data-lit="1">Dinner at&nbsp;7</div>
+    <div class="node trace" data-lit="4">Dinner at&nbsp;8</div>
+    <div class="node" data-lit="6">Deleted</div>
+    <div class="node" data-lit="9">Sent, then deleted</div>
   </div>
 </div>
 <div class="lane">
-  <p data-at="2"><b>Local Matrix server</b>Numbers each event</p>
+  <p><b>Local Matrix server</b>Numbers each event</p>
   <div class="time">
-    <div class="node" data-at="2"><code>4121</code> message</div>
-    <div class="node" data-at="5"><code>4122</code> edit</div>
-    <div class="node" data-at="7"><code>4125</code> deletion</div>
-    <div class="node none" data-at="9">Received nothing</div>
+    <div class="node" data-lit="2"><code>4121</code> message<i class="path trace" data-flow="2"></i></div>
+    <div class="node" data-lit="5"><code>4122</code> edit<i class="path trace" data-flow="5"></i></div>
+    <div class="node" data-lit="7"><code>4125</code> deletion<i class="path" data-flow="7" data-as="plain"></i></div>
+    <div class="node none" data-lit="9">Received nothing</div>
   </div>
-  <div class="time position" data-at="3"><div class="node">Copied to here</div></div>
+  <div class="time position"><div class="node">Copied to here</div></div>
 </div>
 <div class="lane">
-  <p data-at="3"><b>Life’s archive</b>Every version stays</p>
+  <p><b>Life’s archive</b>Every version stays</p>
   <div class="time">
-    <div class="node trace s1 to-end" data-at="3">Dinner at&nbsp;7</div>
-    <div class="node trace s2 to-end" data-at="5">Dinner at&nbsp;8</div>
-    <div class="node s3 to-end" data-at="7">Deleted, no text</div>
-    <div class="node none s4" data-at="9">Nothing to keep</div>
+    <div class="node trace s1 to-end" style="--spans: 4" data-lit="3"><i class="path trace" data-flow="3"></i>Dinner at&nbsp;7</div>
+    <div class="node trace s2 to-end" style="--spans: 3; --row: 1" data-lit="5.5"><i class="path trace" data-flow="5.5"></i>Dinner at&nbsp;8</div>
+    <div class="node s3 to-end" style="--spans: 2; --row: 2" data-lit="7.5"><i class="path" data-flow="7.5" data-as="plain"></i>Deleted, no text</div>
+    <div class="node none s4" data-lit="9">Nothing to keep</div>
   </div>
 </div>
 <div class="lane">
-  <p data-at="8"><b>In Life</b>The last text, with a mark</p>
-  <div class="node shown" data-at="8"><span class="trace">Dinner at 8</span><span>Deleted by the sender</span></div>
+  <p><b>In Life</b>The last text, with a mark</p>
+  <div class="node shown" data-lit="8"><span class="trace">Dinner at 8</span><span>Deleted by the sender</span></div>
 </div>
 <ol class="beats">
 <li>Mia writes “Dinner at 7”. The chat app shows it.</li>
@@ -81,7 +84,7 @@
 <li>The edit is a new event, so the archive adds a second version.</li>
 <li>Mia deletes the message. The chat app drops its text.</li>
 <li>The archive adds an empty version. Both earlier texts stay.</li>
-<li>Life shows the last text and says that it was deleted.</li>
+<li>Life shows the last text and says that it deleted.</li>
 <li>A message deleted before the computer received it is never archived.</li>
 </ol>
 </figure>
