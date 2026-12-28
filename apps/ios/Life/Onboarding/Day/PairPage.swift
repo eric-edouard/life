@@ -8,7 +8,7 @@ import SwiftUI
 struct PairPage: View {
     /// Connected: the day ahead can be shown.
     let onConnected: () -> Void
-    @Environment(LifeStore.self) private var life
+    let life: LifeStore
     @Environment(SyncStore.self) private var sync
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door

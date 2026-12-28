@@ -1,4 +1,5 @@
 import Darwin
+import LifeTransport
 import LifeUI
 import MacLink
 import SwiftUI
@@ -9,6 +10,35 @@ enum PairingDevice {
     static let connected = "Your thread is ready on this Mac."
     static let retry = "Use another link"
     static let refusal: String? = "Use a Mac pairing link from Life on your main computer."
+}
+
+/// Only the local socket can start a pairing without a confirmation screen.
+struct PairingStart: View {
+    let onConnected: () -> Void
+    let life: LifeStore
+    @Environment(SyncStore.self) private var sync
+    @Environment(OnboardingStore.self) private var onboarding
+    @State private var checking = true
+
+    var body: some View {
+        if checking {
+            ProgressView("Connecting to Life…").task { await connectIfLocal() }
+        } else {
+            PairPage(onConnected: onConnected, life: life)
+        }
+    }
+
+    private func connectIfLocal() async {
+        defer { checking = false }
+        guard !life.isPaired, life.pairOffer == nil else { return }
+        await LifeStore.appTokens().pairLocalMacIfFresh(readLink: LocalPairButton.readLink) { url in
+            guard !life.isPaired, life.pairOffer == nil, let offer = PairOffer(link: url) else { return }
+            offer.isFirst = true
+            life.pairOffer = offer
+            await offer.run(life: life, sync: sync, onboarding: onboarding)
+            if life.pairOffer === offer, life.isPaired { life.pairOffer = nil }
+        }
+    }
 }
 
 struct LocalPairButton: View {
@@ -40,7 +70,7 @@ struct LocalPairButton: View {
     }
 
     /// The host keeps the local bearer. Only a fresh Mac link crosses this user’s private socket.
-    @concurrent private static func readLink() async -> URL? {
+    @concurrent fileprivate static func readLink() async -> URL? {
         var entry = passwd()
         var result: UnsafeMutablePointer<passwd>?
         var buffer = [CChar](repeating: 0, count: 16384)

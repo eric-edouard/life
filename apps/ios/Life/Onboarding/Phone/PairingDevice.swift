@@ -1,6 +1,8 @@
 import LifeUI
 import SwiftUI
 
+typealias PairingStart = PairPage
+
 enum PairingDevice {
     static let name = "this phone"
     static let confirm = PhoneCopy.pairThisPhone

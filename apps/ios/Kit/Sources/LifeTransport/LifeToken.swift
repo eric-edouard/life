@@ -9,6 +9,7 @@ import Synchronization
 public final class LifeToken: TokenStore {
     /// Never renamed: a phone's pairing is stored under them.
     static let endpointKey = "lifeEndpoint"
+    private static let revokedKey = "macPairingWasRevoked"
     static let account = "life-tokens"
 
     /// UserDefaults is thread-safe; the SDK just doesn't mark it Sendable.
@@ -46,6 +47,22 @@ public final class LifeToken: TokenStore {
         self.destination = destination
     }
 
+    var wasRevoked: Bool { defaults.bool(forKey: Self.revokedKey) }
+
+    private var canPairAtLaunch: Bool {
+        destination == .mac && !wasRevoked
+            && defaults.data(forKey: Self.endpointKey) == nil
+    }
+
+    /// Never replace an endpoint, even if its Keychain is temporarily unreadable.
+    public func pairLocalMacIfFresh(
+        isolation: isolated (any Actor)? = #isolation,
+        readLink: () async -> URL?, pair: (URL) async -> Void
+    ) async {
+        guard canPairAtLaunch, let url = await readLink(), !Task.isCancelled, canPairAtLaunch else { return }
+        await pair(url)
+    }
+
     public func load() -> LifeCredentials? {
         cached.withLock { cached in
             guard let data = defaults.data(forKey: Self.endpointKey),
@@ -74,12 +91,16 @@ public final class LifeToken: TokenStore {
         // The tokens first: a Keychain write failure leaves the previous pairing intact.
         guard saveKeychain(String(decoding: tokens, as: UTF8.self), Self.account) else { return false }
         defaults.set(endpoint, forKey: Self.endpointKey)
+        if destination == .mac { defaults.removeObject(forKey: Self.revokedKey) }
         cached.withLock { $0 = nil }
         return true
     }
 
     public func clear() {
-        if destination == .mac { MacLinkSecret.forgetDesktopIdentity(delete: deleteKeychain) }
+        if destination == .mac, defaults.data(forKey: Self.endpointKey) != nil {
+            defaults.set(true, forKey: Self.revokedKey)
+            MacLinkSecret.forgetDesktopIdentity(delete: deleteKeychain)
+        }
         deleteKeychain(Self.account)
         defaults.removeObject(forKey: Self.endpointKey)
         cached.withLock { $0 = nil }

@@ -133,7 +133,7 @@ private func life(host: String, code: String = "ABC234") -> @Sendable (Seen) -> 
     #expect(followed == nil)
 }
 
-@Test func macApprovalAndRevocationNeverRequestAnotherLink() async throws {
+@MainActor @Test func macApprovalAndRevocationNeverRequestAnotherLink() async throws {
     let host = newHost()
     let proof = String(repeating: "m", count: 43)
     let raw =
@@ -151,12 +151,6 @@ private func life(host: String, code: String = "ABC234") -> @Sendable (Seen) -> 
         return handler(request)
     }
     let oauth = LifeOAuth(session: session, now: { epoch })
-    let paired = try await oauth.pair(pairing)
-    let posts = calls.withLock { $0 }
-    #expect(posts.first { $0.url.path.hasSuffix("/register") }?.json["client_name"] as? String == "Life Desktop")
-    let approval = try #require(posts.first { $0.url.path.hasSuffix("/authorize") })
-    #expect(approval.form["macAppProof"] == proof)
-    #expect(approval.form["phoneProof"] == nil)
     let suite = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -177,13 +171,46 @@ private func life(host: String, code: String = "ABC234") -> @Sendable (Seen) -> 
     let store = LifeToken(
         defaults: defaults, readKeychain: read, saveKeychain: save,
         deleteKeychain: { account in saved.withLock { $0[account] = nil } }, destination: .mac)
-    #expect(store.save(paired))
+    var requests = 0
+    func launch(_ tokens: LifeToken, link: URL?) async {
+        await tokens.pairLocalMacIfFresh(readLink: {
+            requests += 1
+            return link
+        }) { local in
+            guard let localPairing = PairLink(link: local, destination: .mac)?.life,
+                localPairing == pairing, let credentials = try? await oauth.pair(localPairing)
+            else { Issue.record("Local pairing failed"); return }
+            #expect(tokens.save(credentials))
+        }
+    }
+    store.clear()  // A read before first pairing is not a revocation.
+    #expect(!store.wasRevoked)
+    await launch(store, link: nil)
+    #expect(store.load() == nil)
+    await launch(store, link: url)
+    let paired = try #require(store.load())
+    await launch(store, link: url)
+    #expect(requests == 2)
+    let posts = calls.withLock { $0 }
+    #expect(posts.first { $0.url.path.hasSuffix("/register") }?.json["client_name"] as? String == "Life Desktop")
+    let approval = try #require(posts.first { $0.url.path.hasSuffix("/authorize") })
+    #expect(approval.form["macAppProof"] == proof)
+    #expect(approval.form["phoneProof"] == nil)
     let client = MCPClient(session: LifeSession(store: store, oauth: oauth, now: { epoch }), urlSession: session)
     for _ in 0..<2 {
         await #expect(throws: MCPError.notPaired) { try await client.call("read_thread") }
     }
     #expect(store.reload() == nil)
     #expect(saved.withLock { $0.isEmpty })
+    let restarted = LifeToken(
+        defaults: defaults, readKeychain: read, saveKeychain: save,
+        deleteKeychain: { account in saved.withLock { $0[account] = nil } }, destination: .mac)
+    await launch(restarted, link: url)
+    #expect(requests == 2)
+    #expect(restarted.load() == nil)
+    #expect(restarted.wasRevoked)
+    #expect(restarted.save(paired))
+    #expect(!restarted.wasRevoked)
     let replacement = try dialIDs()
     #expect(!replacement.isEmpty)
     #expect(Set(original).isDisjoint(with: replacement))
