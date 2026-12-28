@@ -3,7 +3,7 @@
 Created: 2026-12-28
 Updated: 2026-12-28 (three reviews; passed with one change, made here)
 Branch: t3/omi-onepress-button-behavior
-PRs: none yet
+PRs: #6346 (P01)
 
 ## Goal
 
@@ -112,8 +112,17 @@ Measured on the live host's records: warming takes 33 ms at the median and 439 m
 took 0.8 to 2.9 s. One 108 s clip took 8.6 s. So 60 s would likely miss the goal and 30 s should fit. Page arrival
 adds 0.9 s at the median on a Limitless and about 0.5 s on an Omi.
 
-P02 starts by timing made-up clips of 15, 30 and 60 s on the host, cold and warm, and fixes the length from that. The goal
-stays 5 s; if 30 s misses it, the clip gets shorter. No timeout promises an answer from the recording.
+Timed in P02 on the host's speech service, made-up clips of two voices, transcribed and one sample per voice compared:
+
+| Clip | Host busy (load 8 to 17) | After 5 idle minutes | Host overloaded (load 31 to 35) |
+| --- | --- | --- | --- |
+| 15 s | 0.8 to 2.5 s | | |
+| 30 s | 1.1 to 1.6 s, once 3.0 s | 1.9 s, once 13 s | 18 to 39 s |
+| 60 s | 1.4 to 2.2 s | | |
+
+**The clip is 30 s.** Every turn compared instead of one sample per voice adds 1 to 3 s, so it is one sample per voice.
+Loading models that went idle takes 0.2 to 0.4 s. What breaks the goal is other work on the host at the same priority, not
+the clip's length: such work must give way to the speech service. No timeout promises an answer from the recording.
 
 ## Shared and not shared
 
@@ -151,7 +160,7 @@ The two triggers import the shared folder, never each other. A `Press/` folder a
 
 ## Milestones
 
-- [ ] Shared structure, no change in behavior · P01
+- [x] Shared structure, no change in behavior · P01
 - [ ] Servers: clip timing first, then press check, press key, mark, prompt line, setting · P02
 - [ ] iPhone and Android: fast press, live display, setting row · P03
 - [ ] Rules and docs: `SECURITY.md`, `agent-service.md`, `hey-life.md`, `pendant.md`, `decisions.md`, glossary · P04
