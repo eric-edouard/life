@@ -9,7 +9,7 @@ public struct LifeActivityState: Codable, Hashable, Sendable, Identifiable {
     /// What it is about: the ask or the send that leads it.
     public enum Lead: Codable, Hashable, Sendable {
         /// An ask by voice.
-        case heyLife(state: HeyLifeState)
+        case heyLife(state: SpokenAskState)
         /// An ask typed in the app.
         case asked(state: AskedState)
         /// An answer of his that sends something, still going. The phone's alone: never pushed.

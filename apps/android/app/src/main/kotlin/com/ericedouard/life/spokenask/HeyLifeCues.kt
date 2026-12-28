@@ -1,4 +1,4 @@
-package com.ericedouard.life.heylife
+package com.ericedouard.life.spokenask
 
 import android.content.Context
 import android.media.AudioAttributes

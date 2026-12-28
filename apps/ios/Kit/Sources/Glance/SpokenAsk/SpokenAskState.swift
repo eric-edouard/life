@@ -3,8 +3,8 @@ import Foundation
 
 /// One "Hey Life" ask as his phone follows it, from the wake to Life's answer or why none came. A plain value, so every
 /// surface (the thread's bubble, the listening toast, later the Live Activity) draws the same thing from it through
-/// `HeyLifePresentation`. `LifeThreadState`'s `HeyLifeAsks` is its one reducer.
-public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
+/// `HeyLifePresentation`. `LifeThreadState`'s `SpokenAsks` is its one reducer.
+public struct SpokenAskState: Codable, Hashable, Sendable, Identifiable {
     /// One wake mark this phone posted: when "Hey Life" began and when its detector fired. `start` is the key Life
     /// gives back on the ask's thread entry (`wakeStart`), so only that entry moves this ask on.
     public struct Wake: Codable, Hashable, Sendable {
@@ -208,7 +208,7 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     /// As a surface shows it once that bound passed with no news it heard of (ActivityKit's `isStale`): an ask with
     /// no entry ended in `noNews`; one answering says the phone heard nothing more, still opening its entry. Anything
     /// else shows as it is.
-    public func shown(isStale: Bool) -> HeyLifeState {
+    public func shown(isStale: Bool) -> SpokenAskState {
         guard isStale else { return self }
         var shown = self
         switch phase {
@@ -232,7 +232,7 @@ public enum HeyLifeWait: String, Codable, Hashable, Sendable {
 }
 
 /// Why a wake ended with no answer, as only the phone can know it. An ended entry shows its own line instead
-/// (`HeyLifeState.Phase.entryEnded`), so no copy of Life's reasons lives here. Phone-local: never on a wire.
+/// (`SpokenAskState.Phase.entryEnded`), so no copy of Life's reasons lives here. Phone-local: never on a wire.
 public enum HeyLifeEnd: Codable, Hashable, Sendable, CaseIterable {
     case pendantDropped
     case liveLost
@@ -260,10 +260,10 @@ public enum HeyLifeEnd: Codable, Hashable, Sendable, CaseIterable {
 
 /// How one wake ended on this phone, logged once a wake as `hey_life.ended`: a code and instants, never words.
 public struct HeyLifeWakeEnding: Equatable, Sendable {
-    public let wake: HeyLifeState.Wake
+    public let wake: SpokenAskState.Wake
     public let why: String
 
-    public init(wake: HeyLifeState.Wake, why: String) {
+    public init(wake: SpokenAskState.Wake, why: String) {
         self.wake = wake
         self.why = why
     }
@@ -278,7 +278,7 @@ public struct HeyLifeWakeEnding: Equatable, Sendable {
     }
 }
 
-/// What the Live Activity does with an ask's newest state (`HeyLifeState.activityStep`).
+/// What the Live Activity does with an ask's newest state (`SpokenAskState.activityStep`).
 public enum HeyLifeActivityStep: Equatable, Sendable {
     /// Nothing worth an update: the same state, or only its level or window moved within `levelEvery` (new words
     /// always go, so the last ones heard are never held back).
@@ -294,12 +294,12 @@ public enum HeyLifeActivityStep: Equatable, Sendable {
     public static let levelEvery: TimeInterval = 0.8
 }
 
-extension HeyLifeState {
+extension SpokenAskState {
     /// What the activity showing `last` (sent `lastAt`) does now with this state: a phase change always updates, a
     /// level at most every `levelEvery`; an answer or ended entry stays nonterminal while follow-up speech can still
     /// join (`isHearing(at: now)`) and ends once that window closes; a delay (`HeyLifeEnd.isFinal` false) only updates
     /// it, so a later entry still moves it on.
-    public func activityStep(after last: HeyLifeState?, at lastAt: Date?, now: Date) -> HeyLifeActivityStep {
+    public func activityStep(after last: SpokenAskState?, at lastAt: Date?, now: Date) -> HeyLifeActivityStep {
         let hearingNow = isHearing(at: now)
         let isFinalClosing: Bool =
             switch phase {
@@ -328,7 +328,7 @@ extension HeyLifeState {
     }
 }
 
-/// What every surface draws for a `HeyLifeState`: one exhaustive mapping, so a new state fails to compile until each
+/// What every surface draws for a `SpokenAskState`: one exhaustive mapping, so a new state fails to compile until each
 /// surface has its words.
 public struct HeyLifePresentation: Hashable, Sendable {
     /// The one mark that carries the ask, by state; each surface draws its own.
@@ -368,7 +368,7 @@ public struct HeyLifePresentation: Hashable, Sendable {
     /// else the action's screen, else the thread.
     public let link: URL
 
-    public init(_ state: HeyLifeState) {
+    public init(_ state: SpokenAskState) {
         let entry: Int?
         switch state.phase {
         case .listening where state.sent != nil, .transcribing where state.sent != nil:

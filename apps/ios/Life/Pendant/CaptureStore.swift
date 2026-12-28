@@ -553,7 +553,7 @@ final class CaptureStore {
     /// Called on every accepted live short press so sync accelerates audio and submits the press immediately.
     @ObservationIgnored var onShortPress: ((ShortPress) -> Void)?
     /// What carries his live words stopped: the pendant's link dropped (`pendantDropped`), or the Omi's live audio
-    /// ended on a link still up (`liveLost`). A "Hey Life" ask still listening then ends (`HeyLifeAsks.interrupted`).
+    /// ended on a link still up (`liveLost`). A "Hey Life" ask still listening then ends (`SpokenAsks.interrupted`).
     @ObservationIgnored var onLiveWordsLost: ((HeyLifeEnd) -> Void)?
     @ObservationIgnored let heyLifeDetector = HeyLifeDetector()
     @ObservationIgnored let heyLifeLiveWords = HeyLifeLiveWords(enabled: false)

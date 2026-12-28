@@ -2,12 +2,12 @@ import Foundation
 
 /// Where his speech after a "Hey Life" wake ended, heard from the Pendant's live pages, frame by frame: the end of the
 /// last frame of speech, once he spoke `spoken` past `after` and `quiet` follows. A frame is speech from
-/// `HeyLifeState.speechLevel`; who decides that is `HeyLifeVoice`'s.
+/// `SpokenAskState.speechLevel`; who decides that is `HeyLifeVoice`'s.
 ///
 /// On a wake's first cut, `after` is `wake.start` (including the triggering page, so a short question mostly inside the
 /// detector interval still ends). An early end is cheap, since his next words re-arm the ask (`next`). The phone cuts his
 /// ask there (`Uploader.noteCut`), the server closes its block there, and the ask says "Transcribing"
-/// (`HeyLifeAsks.speechEnded`).
+/// (`SpokenAsks.speechEnded`).
 public struct HeyLifeSpeechEnd: Sendable, Equatable {
     /// How long a quiet after his speech ends it. On 42 of his requests (20 to 22 Dec 2026) the longest pause inside one was
     /// 0.99 s in 41 of them: 1.2 s cuts the same 2 in two as 1.6 s and 2 s do, 0.8 s cuts 6.
@@ -59,7 +59,7 @@ public struct HeyLifeSpeechEnd: Sendable, Equatable {
         if let heardThrough, start.timeIntervalSince(heardThrough) > Self.joinTolerance, start > after {
             gapEnd = max(gapEnd ?? start, start)
         }
-        for (index, level) in levels.enumerated() where level >= HeyLifeState.speechLevel {
+        for (index, level) in levels.enumerated() where level >= SpokenAskState.speechLevel {
             let frameStart = start.addingTimeInterval(Double(index) * Self.frame)
             let frameEnd = min(start.addingTimeInterval(Double(index + 1) * Self.frame), pageEnd)
             let frameWidth = frameEnd.timeIntervalSince(frameStart)

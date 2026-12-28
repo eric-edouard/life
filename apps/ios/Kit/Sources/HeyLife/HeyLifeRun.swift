@@ -6,7 +6,7 @@ import Timeline
 
 /// Runs one "Hey Life" ask on the phone, from its wake to his words going out: where his speech ends (quiet, no more
 /// pages, or his talk turning to something else, `HeyLifeRequestEnd`), the cut there, and the voice check that lets the
-/// words go by themselves. It decides and orders; `HeyLifeAsks` alone keeps where the ask is, and `Needs` is everything
+/// words go by themselves. It decides and orders; `SpokenAsks` alone keeps where the ask is, and `Needs` is everything
 /// outside it. Entry page: `docs/voice/hey-life.md`.
 @preconcurrency
 @MainActor
@@ -37,7 +37,7 @@ public final class HeyLifeRun {
         public var sleep: @MainActor @Sendable (TimeInterval) async throws -> Void
         public var log: @MainActor @Sendable (_ event: String, _ fields: [String: String]) -> Void
         /// The newest ask, read again after every wait and every call that may move it.
-        public var shown: @MainActor @Sendable () -> HeyLifeState?
+        public var shown: @MainActor @Sendable () -> SpokenAskState?
         /// Whether a phone dictation is open now.
         public var isDictating: @MainActor @Sendable () -> Bool
         /// Whether a quiet range or a dictation covers any of this span.
@@ -78,7 +78,7 @@ public final class HeyLifeRun {
             now: @escaping @MainActor @Sendable () -> Date,
             sleep: @escaping @MainActor @Sendable (TimeInterval) async throws -> Void,
             log: @escaping @MainActor @Sendable (_ event: String, _ fields: [String: String]) -> Void,
-            shown: @escaping @MainActor @Sendable () -> HeyLifeState?,
+            shown: @escaping @MainActor @Sendable () -> SpokenAskState?,
             isDictating: @escaping @MainActor @Sendable () -> Bool,
             isQuiet: @escaping @MainActor @Sendable (Range<Date>) -> Bool,
             listen: @escaping @MainActor @Sendable (Bool) -> Void,
@@ -133,7 +133,7 @@ public final class HeyLifeRun {
 
     /// The newest ask moved: live words hear only its active, uncovered speech, and the level listener stays armed
     /// through `joinsUntil`, whether or not something was sent or answered.
-    public func follow(_ ask: HeyLifeState?) {
+    public func follow(_ ask: SpokenAskState?) {
         if ask == nil {
             cancelCheck()
         } else if ask?.phase != .transcribing {
@@ -181,15 +181,15 @@ public final class HeyLifeRun {
     }
 
     /// Where the listening ask's speech ends, from its newest wake on: a new wake joining the ask starts it over.
-    private var speechEnd: (wake: HeyLifeState.Wake, end: HeyLifeSpeechEnd)?
+    private var speechEnd: (wake: SpokenAskState.Wake, end: HeyLifeSpeechEnd)?
     /// How the newest wake's ask ended, logged once as `hey_life.turn_end`, and the wake it was logged for.
     private var turnRecord: HeyLifeTurnRecord?
     private var turnLogged: Date?
 
     /// The wake whose speech is heard now: the newest, or the one what is left unsent starts at.
-    private static func activeWake(of ask: HeyLifeState) -> HeyLifeState.Wake? {
+    private static func activeWake(of ask: SpokenAskState) -> SpokenAskState.Wake? {
         if ask.speechCutoff != nil, let activeStart = ask.activeWakeStart,
-            let matched = ask.wakes.first(where: { HeyLifeState.Wake.isSame($0.start, activeStart) })
+            let matched = ask.wakes.first(where: { SpokenAskState.Wake.isSame($0.start, activeStart) })
         {
             return matched
         }
@@ -198,7 +198,7 @@ public final class HeyLifeRun {
 
     /// Seeds `HeyLifeSpeechEnd` and `HeyLifeTurnRecord` once per wake from the deduplicated retained tail
     /// (`retainedChunks(since: wake.start)`), including the triggering page.
-    private func seedSpeechEndIfNeeded(for ask: HeyLifeState) {
+    private func seedSpeechEndIfNeeded(for ask: SpokenAskState) {
         guard let wake = Self.activeWake(of: ask) else { return }
         if speechEnd?.wake == wake {
             // After a tap or earlier covered interval before any cut fired, advance turn-end past covered audio.
@@ -263,13 +263,13 @@ public final class HeyLifeRun {
                     return frameStart >= activeCut ? value : nil
                 }
                 let peak = pastCut.max() ?? 0
-                if isTranscribing && pastCut.count(where: { $0 >= HeyLifeState.speechLevel }) < 2 {
-                    liveLevel = min(peak, HeyLifeState.speechLevel - 0.01)
+                if isTranscribing && pastCut.count(where: { $0 >= SpokenAskState.speechLevel }) < 2 {
+                    liveLevel = min(peak, SpokenAskState.speechLevel - 0.01)
                 } else {
                     liveLevel = peak
                 }
             } else if isTranscribing {
-                liveLevel = min(level, HeyLifeState.speechLevel - 0.01)
+                liveLevel = min(level, SpokenAskState.speechLevel - 0.01)
             } else {
                 liveLevel = level
             }
@@ -339,7 +339,7 @@ public final class HeyLifeRun {
 
     private struct SpeculativeCheck {
         let ask: UUID
-        let wake: HeyLifeState.Wake
+        let wake: SpokenAskState.Wake
         let speechEnd: Date
         let through: Date
         let isContinuation: Bool
@@ -358,7 +358,7 @@ public final class HeyLifeRun {
     }
 
     private func observeSpeculativeFrames(
-        askId: UUID, wake: HeyLifeState.Wake, start: Date, pageEnd: Date, frames: [Double]
+        askId: UUID, wake: SpokenAskState.Wake, start: Date, pageEnd: Date, frames: [Double]
     ) {
         guard var spec = speculativeCheck else { return }
         let currentLastLoud = speechEnd?.wake == wake ? speechEnd?.end.lastLoud : nil
@@ -381,7 +381,7 @@ public final class HeyLifeRun {
         }
     }
 
-    private func maybeStartSpeculative(ask: HeyLifeState, wake: HeyLifeState.Wake, pageEnd: Date) {
+    private func maybeStartSpeculative(ask: SpokenAskState, wake: SpokenAskState.Wake, pageEnd: Date) {
         guard let speculativeVerifiedWords = needs.speculativeVerifiedWords,
             let current = speechEnd, current.wake == wake, current.end.ended == nil,
             current.end.canEnd, let lastLoud = current.end.lastLoud,
@@ -419,7 +419,7 @@ public final class HeyLifeRun {
     }
 
     private func startSpeculative(
-        ask: UUID, wake: HeyLifeState.Wake, speechEnd: Date, through: Date, isContinuation: Bool,
+        ask: UUID, wake: SpokenAskState.Wake, speechEnd: Date, through: Date, isContinuation: Bool,
         runner: @escaping VerifiedWords
     ) {
         guard through > wake.start else { return }
@@ -456,7 +456,7 @@ public final class HeyLifeRun {
     /// Minimum inactivity past the pendant's normal ~1.5 s BLE page cadence before assuming firmware VAD paused pages.
     private static let blePageCadenceMargin: TimeInterval = 1.8
 
-    private func armSilenceWatchdog(askId: UUID, wake: HeyLifeState.Wake, pageEnd: Date) {
+    private func armSilenceWatchdog(askId: UUID, wake: SpokenAskState.Wake, pageEnd: Date) {
         silenceWatchdog?.cancel()
         silenceWatchdog = nil
         guard let current = speechEnd, current.wake == wake, current.end.ended == nil,
@@ -490,7 +490,7 @@ public final class HeyLifeRun {
     /// owner-voice verification for both initial wakes and continuations. `request`: its words when he turned to
     /// something else there, so nothing he says later joins it; nil after a quiet, when a follow-up still may.
     private func cut(
-        ask: UUID, wake: HeyLifeState.Wake, at end: Date, isContinuation: Bool, request: String? = nil
+        ask: UUID, wake: SpokenAskState.Wake, at end: Date, isContinuation: Bool, request: String? = nil
     ) {
         silenceWatchdog?.cancel()
         silenceWatchdog = nil
@@ -559,7 +559,7 @@ public final class HeyLifeRun {
     /// What a question about the request's end was asked of: a new wake, a cut or a cancel makes it another moment.
     private struct Moment: Equatable {
         let ask: UUID
-        let wake: HeyLifeState.Wake
+        let wake: SpokenAskState.Wake
         let after: Date
     }
 
@@ -706,7 +706,7 @@ public final class HeyLifeRun {
     }
 
     /// Feeds the page or seeded chunk to its wake's record: a new wake logs the last one's first.
-    private func record(start: Date, frames: [Double], duration: TimeInterval, wake: HeyLifeState.Wake) {
+    private func record(start: Date, frames: [Double], duration: TimeInterval, wake: SpokenAskState.Wake) {
         guard turnLogged != wake.end else { return }
         if turnRecord?.after != wake.end {
             logTurnRecord()

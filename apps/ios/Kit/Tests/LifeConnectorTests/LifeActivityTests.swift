@@ -24,8 +24,8 @@ private func asked(
         agents: agents, agentsLead: agentsLead)
 }
 
-private func voice(_ phase: HeyLifeState.Phase) -> LifeActivityState {
-    var ask = HeyLifeState(wakes: [.init(start: t0, end: t0)], phase: phase, joinsUntil: t0)
+private func voice(_ phase: SpokenAskState.Phase) -> LifeActivityState {
+    var ask = SpokenAskState(wakes: [.init(start: t0, end: t0)], phase: phase, joinsUntil: t0)
     ask.asked = "What is on tomorrow"
     return LifeActivityState(id: ask.id, at: t0, lead: .heyLife(state: ask))
 }
@@ -203,7 +203,7 @@ private func state(_ phase: AskedState.Phase) -> AskedState { AskedState(asked: 
 
 @Test func anAnswerWhoseWorkGoesOnIsEndedByHisComputerNeverByThePhone() {
     var outside = HeyLifeOutside()
-    var asking = HeyLifeState(
+    var asking = SpokenAskState(
         wakes: [.init(start: t0, end: t0)], phase: .answering(entry: 4, step: nil), joinsUntil: t0)
     _ = outside.follow(asking, now: t0)
     _ = outside.started(now: t0)
@@ -222,8 +222,8 @@ private func state(_ phase: AskedState.Phase) -> AskedState { AskedState(asked: 
 }
 
 /// The activity of a wake his computer has pushed "On it." for, and that state.
-private func held() -> (outside: HeyLifeOutside, asking: HeyLifeState, pushed: HeyLifeState) {
-    let asking = HeyLifeState(wakes: [.init(start: t0, end: t0)], phase: .transcribing, joinsUntil: t0)
+private func held() -> (outside: HeyLifeOutside, asking: SpokenAskState, pushed: SpokenAskState) {
+    let asking = SpokenAskState(wakes: [.init(start: t0, end: t0)], phase: .transcribing, joinsUntil: t0)
     var outside = HeyLifeOutside()
     _ = outside.follow(asking, now: t0)
     _ = outside.started(now: t0)

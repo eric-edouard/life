@@ -11,7 +11,7 @@ struct PendantComposer {
     /// One square for its mark and the spinner that takes its place.
     static let mark: CGFloat = 16
 
-    let ask: HeyLifeState
+    let ask: SpokenAskState
     let send: () -> Void
     let cancel: () -> Void
 }

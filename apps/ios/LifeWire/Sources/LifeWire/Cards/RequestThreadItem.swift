@@ -408,7 +408,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public var files: [ThreadFile]?
     public var progress: Progress?
     /// A spoken ask's matched on-device wake start (the `start` this phone posted), else nil: the one key that moves
-    /// that wake's `HeyLifeState` on.
+    /// that wake's `SpokenAskState` on.
     public var wakeStart: Date?
     /// Captured start of this spoken entry's speech (`instruction.at`, or the wake start for a tap/verified send).
     public var speechStart: Date?
