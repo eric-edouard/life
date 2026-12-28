@@ -323,47 +323,95 @@ describe("release prerequisites", () => {
     );
   });
 });
-// Regression case: release-cache-boundary (21 Dec 2026, the owner's "bounded cache" choice): the signed build may start
-// from cached unsigned intermediates only of production's own code, built without secrets, keyed by its commit.
+// Regression case: release-cache-boundary (21 Dec 2026, the owner's "bounded cache" choice; parallel warming 28 Dec
+// 2026): the signed build may start from cached unsigned intermediates only of production's own code, built without
+// secrets, keyed by its commit or packaging inputs.
 describe("release-cache-boundary", () => {
   const warmer = readCode(".github/workflows/release-cache.yml");
   const parsed = z
     .object({
       permissions: z.record(z.string(), z.string()),
-      jobs: z.object({ warm: jobSchema, prune: jobSchema }),
+      jobs: z.object({
+        "warm-mac": jobSchema,
+        "warm-windows-t3": jobSchema,
+        "warm-windows-pkg": jobSchema,
+        prune: jobSchema.extend({
+          if: z.string(),
+          needs: z.array(z.string()),
+        }),
+      }),
     })
     .parse(YAML.parse(warmer));
-  it("builds only production's tip, without secrets or write access, under keys carrying its commit", () => {
+  it("builds only production's tip in three parallel warm jobs, without secrets or write access", () => {
     expect(warmer).not.toContain("secrets.");
     expect(parsed.permissions).toStrictEqual({ contents: "read" });
-    const checkouts = parsed.jobs.warm.steps.filter((s) =>
-      stepUses(s.uses).startsWith("actions/checkout@")
-    );
-    expect(checkouts.map((s) => s.with)).toStrictEqual([
-      { ref: "production", "persist-credentials": false },
-    ]);
-    const keys = parsed.jobs.warm.steps.find((s) => s.id === "keys")?.run;
+    const warmJobs = [
+      parsed.jobs["warm-mac"],
+      parsed.jobs["warm-windows-t3"],
+      parsed.jobs["warm-windows-pkg"],
+    ];
+    for (const job of warmJobs) {
+      const checkouts = job.steps.filter((s) =>
+        stepUses(s.uses).startsWith("actions/checkout@")
+      );
+      expect(checkouts.map((s) => s.with)).toStrictEqual([
+        { ref: "production", "persist-credentials": false },
+      ]);
+    }
+    const macKeys = parsed.jobs["warm-mac"].steps.find(
+      (s) => s.id === "keys"
+    )?.run;
+    const windowsT3Keys = parsed.jobs["warm-windows-t3"].steps.find(
+      (s) => s.id === "keys"
+    )?.run;
+    const windowsPkgKeys = parsed.jobs["warm-windows-pkg"].steps.find(
+      (s) => s.id === "keys"
+    )?.run;
     const windowsT3Key =
       "release-windows-t3-$" +
       "{{ hashFiles('scripts/packaging/embedded-t3-pin.json', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-patches/**', 'scripts/packaging/windows-t3.ts', 'package.json') }}";
-    expect(keys).toContain("sha=$(git rev-parse HEAD)");
-    expect(keys).toContain("release-mac-build-$sha");
-    expect(keys).toContain(windowsT3Key);
+    const windowsPkgKey =
+      "release-windows-pkg-$" +
+      "{{ hashFiles('scripts/packaging/synapse-windows.patch', 'scripts/packaging/windows-synapse.ts', 'apps/server/src/core/pinned.ts', 'apps/server/src/sources/shared/networks.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/windows-bridges.ts', 'apps/windows-screen/Cargo.lock', 'apps/windows-screen/Cargo.toml', 'apps/windows-screen/src/**', 'scripts/packaging/windows.ts') }}";
+    expect(macKeys).toContain("sha=$(git rev-parse HEAD)");
+    expect(macKeys).toContain("release-mac-build-$sha");
+    expect(windowsT3Keys).toContain(windowsT3Key);
     expect(releaseWorkflow).toContain(windowsT3Key);
-    const saved = parsed.jobs.warm.steps
-      .filter((s) => stepUses(s.uses).startsWith("actions/cache/save@"))
-      .map((s) => s.with?.key);
+    expect(windowsPkgKeys).toContain(windowsPkgKey);
+    expect(releaseWorkflow).toContain(windowsPkgKey);
+    const saved = warmJobs.flatMap((job) =>
+      job.steps
+        .filter((s) => stepUses(s.uses).startsWith("actions/cache/save@"))
+        .map((s) => s.with?.key)
+    );
     expect(saved).toStrictEqual([
       "$" + "{{ steps.keys.outputs.mac }}",
       "$" + "{{ steps.keys.outputs.windows }}",
+      "$" + "{{ steps.keys.outputs.pkg }}",
     ]);
+    expect(parsed.jobs.prune.needs).toStrictEqual([
+      "warm-mac",
+      "warm-windows-t3",
+      "warm-windows-pkg",
+    ]);
+    expect(parsed.jobs.prune.if).toContain("always()");
     expect(
       parsed.jobs.prune.steps.some((s) =>
         stepUses(s.uses).startsWith("actions/checkout@")
       )
     ).toBe(false);
+    const pruneRun = parsed.jobs.prune.steps
+      .map((s) => stepRun(s.run))
+      .join("\n");
+    for (const prefix of [
+      "release-mac-build-",
+      "release-windows-t3-",
+      "release-windows-pkg-",
+    ]) {
+      expect(pruneRun).toContain(prefix);
+    }
   });
-  it("the release only restores, before its keychain exists, and saves nothing", () => {
+  it("the release only restores release-* caches before signing/packaging, and saves nothing", () => {
     expect(releaseWorkflow).not.toContain("actions/cache/save@");
     expect(releaseWorkflow).not.toMatch(/uses: actions\/cache@/u);
     const restore = release.steps.findIndex((s) => s.id === "build-cache");
@@ -375,6 +423,20 @@ describe("release-cache-boundary", () => {
     expect(release.steps[restore]?.with?.key).toBe(
       "release-mac-build-$" + "{{ github.sha }}"
     );
+    const winRestore = windows.steps.findIndex(
+      (s) => s.id === "windows-pkg-cache"
+    );
+    const winBuild = windows.steps.findIndex((s) =>
+      stepRun(s.run).includes("bun scripts/packaging/windows.ts")
+    );
+    expect(winRestore).toBeGreaterThan(0);
+    expect(winRestore).toBeLessThan(winBuild);
+    expect(z.string().parse(windows.steps[winRestore]?.with?.key)).toStartWith(
+      "release-windows-pkg-"
+    );
+    expect(
+      z.string().parse(windows.steps[winRestore]?.with?.["restore-keys"])
+    ).toContain("release-windows-pkg-");
   });
 });
 describe("release-ref-boundary", () => {
