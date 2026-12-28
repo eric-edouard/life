@@ -14,12 +14,14 @@ import {
   rm,
   rmdir,
   stat,
+  writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex, sha256Of } from "@life/server/src/core/hash";
-import { isPathInAppMachineDir } from "@life/server/src/core/platform";
+import { isCheckoutInAppMachineDir } from "@life/server/src/core/helper-environment";
+import { openReadOnly } from "@life/server/src/core/sqlite";
 import { COMPUTER_CALL_AUDIO_PURGE_PENDING } from "@voice/db";
 import type { BunFile } from "bun";
 
@@ -100,6 +102,92 @@ async function flushParents(folder: string) {
 }
 
 const COMPUTER_AUDIO_SUBDIRS = ["blocks", "fragments", "pages"] as const;
+/** Beside `archive.sqlite` while `importArchive` has installed audio but has not yet renamed the DB into place. */
+export const IMPORT_AUDIO_STAGED = "import-audio.staged.json";
+
+export async function markImportAudioStaged(dbDir: string): Promise<void> {
+  const path = join(dbDir, IMPORT_AUDIO_STAGED);
+  const partial = `${path}.${randomUUID()}.partial`;
+  await writeFile(
+    partial,
+    `${JSON.stringify({ stagedAt: clock().toISOString() })}\n`
+  );
+  await rename(partial, path);
+}
+
+export async function clearImportAudioStaged(dbDir: string): Promise<void> {
+  await rm(join(dbDir, IMPORT_AUDIO_STAGED), { force: true });
+}
+
+/**
+ * Copies any staged `computer-call-audio-purge.pending.json` from `fromDir` to `toDir` with `backupDir: null`
+ * (unlink on archive import). Lives here so `export.ts` stays free of whole-file `readFile` calls.
+ */
+export async function persistPendingPurgeManifest(
+  fromDir: string,
+  toDir: string
+): Promise<boolean> {
+  const staged = await readPendingAudioPurge(
+    join(fromDir, COMPUTER_CALL_AUDIO_PURGE_PENDING)
+  );
+  if (!staged) {
+    return false;
+  }
+  const dest = join(toDir, COMPUTER_CALL_AUDIO_PURGE_PENDING);
+  const partial = `${dest}.${randomUUID()}.partial`;
+  await writeFile(
+    partial,
+    `${JSON.stringify(
+      {
+        backupDir: null,
+        createdAt: clock().toISOString(),
+        keys: staged.keys ?? [],
+      },
+      null,
+      2
+    )}\n`
+  );
+  await rename(partial, dest);
+  return true;
+}
+
+/** True when `databasePath` holds any committed archive data (not missing, empty, or bootstrap-only). */
+function hasCommittedArchiveData(databasePath: string): boolean {
+  let db: ReturnType<typeof openReadOnly>;
+  try {
+    db = openReadOnly(databasePath);
+  } catch {
+    return false;
+  }
+  try {
+    const tables = new Set(
+      db
+        .query<{ name: string }, []>(
+          "select name from sqlite_master where type = 'table'"
+        )
+        .all()
+        .map((r) => r.name)
+    );
+    for (const table of [
+      "sources",
+      "transcription_jobs",
+      "conversations",
+      "change_log",
+    ]) {
+      if (
+        tables.has(table) &&
+        db.query(`select 1 from "${table}" limit 1`).get() !== null
+      ) {
+        return true;
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  } finally {
+    db.close();
+  }
+}
 
 interface PendingAudioPurgeManifest {
   backupDir?: string | null;
@@ -291,12 +379,32 @@ export async function removeComputerCallAudio(
   audioDir: string,
   options: { preserveBackup?: boolean } = {}
 ): Promise<{ backupDir: string | null; preserved: number; removed: number }> {
-  if (isPathInAppMachineDir(audioDir) || isPathInAppMachineDir(databasePath)) {
+  if (
+    isCheckoutInAppMachineDir(audioDir) ||
+    isCheckoutInAppMachineDir(databasePath)
+  ) {
     throw new Error(
       `Refusing to clean computer call audio inside Life.app's machine dir from a git checkout`
     );
   }
   const dbDir = dirname(databasePath);
+  // Protect audio staged by an interrupted `importArchive` until `databasePath` actually commits:
+  // an intervening voice-server boot against an empty/bootstrap DB must leave staged audio untouched
+  // so the retried import's `audioThere()` check succeeds.
+  const stagedMarker = join(dbDir, IMPORT_AUDIO_STAGED);
+  const hasStagedImport =
+    (await lstat(stagedMarker).catch((error: unknown) => {
+      if (isMissingErr(error)) {
+        return null;
+      }
+      throw error;
+    })) !== null;
+  if (hasStagedImport) {
+    if (!hasCommittedArchiveData(databasePath)) {
+      return { backupDir: null, preserved: 0, removed: 0 };
+    }
+    await rm(stagedMarker, { force: true });
+  }
   const pendingPath = join(dbDir, COMPUTER_CALL_AUDIO_PURGE_PENDING);
   const pending = await readPendingAudioPurge(pendingPath);
   const audioInfo = await lstat(audioDir).catch((error: unknown) => {
@@ -305,10 +413,9 @@ export async function removeComputerCallAudio(
     }
     throw error;
   });
+  // Keep the pending manifest intact if the audio root is unavailable or symlinked so a later boot can
+  // still clean non-prefix keys (e.g. `jobs/*.ogg`) once the real audio directory returns.
   if (!audioInfo || audioInfo.isSymbolicLink() || !audioInfo.isDirectory()) {
-    if (pending) {
-      await rm(pendingPath, { force: true });
-    }
     return { backupDir: pending?.backupDir ?? null, preserved: 0, removed: 0 };
   }
   const scanned = await scanComputerCallAudioDirs(audioDir);

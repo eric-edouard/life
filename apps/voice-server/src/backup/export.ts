@@ -22,17 +22,16 @@ import { clock } from "@life/server/src/core/clock";
 import { stageBeside } from "@life/server/src/core/files";
 import { sha256Of } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
-import {
-  COMPUTER_CALL_AUDIO_PURGE_PENDING,
-  connect,
-  holdArchive,
-} from "@voice/db";
+import { connect, holdArchive } from "@voice/db";
 
 import {
   archivedAudioDigests,
   assertEmptyArchive,
+  clearImportAudioStaged,
   keyPath,
+  markImportAudioStaged,
   OccupiedError,
+  persistPendingPurgeManifest,
   readReferencedAudioKeys,
   removeComputerCallAudio,
   rowsIn,
@@ -390,47 +389,16 @@ export async function importArchive(
     settleArchive(side.db, m);
     await verifyAudio(side.db, side.audio, m.files);
     if (!kept) {
-      // Empty but for folders (checked above). Kept matching `m.files` until `databasePath` commits so a crash
-      // before `rename(side.db, databasePath)` retries cleanly via `audioThere() === true`.
+      // Mark staged audio before moving it into place so an intervening voice-server boot against the still-empty
+      // destination DB leaves staged audio untouched for retry (`audioThere() === true`).
+      await markImportAudioStaged(dirname(databasePath));
+      // Empty but for folders (checked above).
       await rm(audioDir, { force: true, recursive: true });
       await rename(side.audio, audioDir);
     }
     // Persist any staged computer-call audio cleanup manifest beside `databasePath` before committing `side.db`
     // so both `kept` branches (and post-commit crash recovery) clean every purged key, including non-prefix keys.
-    const stagedPending = join(db.path, COMPUTER_CALL_AUDIO_PURGE_PENDING);
-    const pendingRaw = await readFile(stagedPending, "utf-8").catch(
-      (error: unknown) => {
-        if (
-          typeof error === "object" &&
-          error !== null &&
-          "code" in error &&
-          error.code === "ENOENT"
-        ) {
-          return null;
-        }
-        throw error;
-      }
-    );
-    if (pendingRaw !== null) {
-      const parsed: unknown = JSON.parse(pendingRaw);
-      const rawKeys: unknown =
-        typeof parsed === "object" && parsed !== null
-          ? Reflect.get(parsed, "keys")
-          : undefined;
-      const keys = Array.isArray(rawKeys)
-        ? rawKeys.filter((k): k is string => typeof k === "string")
-        : [];
-      const destPending = join(
-        dirname(databasePath),
-        COMPUTER_CALL_AUDIO_PURGE_PENDING
-      );
-      const partialPending = `${destPending}.partial`;
-      await writeFile(
-        partialPending,
-        `${JSON.stringify({ backupDir: null, createdAt: clock().toISOString(), keys }, null, 2)}\n`
-      );
-      await rename(partialPending, destPending);
-    }
+    await persistPendingPurgeManifest(db.path, dirname(databasePath));
     // The empty archive's journal goes with it.
     await Promise.all(
       ["-wal", "-shm"].map((end) =>
@@ -451,10 +419,11 @@ export async function importArchive(
   } finally {
     lock.close();
   }
-  // Best-effort post-commit audio cleanup: failures never roll back or fail the committed import; the persisted
-  // manifest beside `databasePath` stays intact so the next voice-server boot completes cleanup.
+  // Best-effort post-commit audio cleanup: clear the staged-import guard, then clean purged audio. Failures
+  // never roll back or fail the committed import; the persisted manifest stays intact for next-boot recovery.
   const cleanup = options.cleanupAudio ?? removeComputerCallAudio;
   try {
+    await clearImportAudioStaged(dirname(databasePath));
     await cleanup(databasePath, audioDir, { preserveBackup: false });
   } catch (error) {
     process.stderr.write(

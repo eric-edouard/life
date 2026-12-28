@@ -1137,6 +1137,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     writeFileSync(join(machineDir, "voice", "archive.sqlite"), "placeholder");
     await expect(
       preserveComputerCallTwinDeletions({
+        archiveState: { hasComputerCalls: true, maxSeq: 75 },
         commit: false,
         dataDir,
         machineDir,
@@ -1149,6 +1150,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     seedVoiceV4(1);
     await expect(
       preserveComputerCallTwinDeletions({
+        archiveState: { hasComputerCalls: true, maxSeq: 75 },
         commit: false,
         dataDir,
         machineDir,
@@ -1157,9 +1159,45 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       })
     ).rejects.toThrow("mid-refold");
 
-    // 3. Caught-up v4 store preserves all 4 Pendant twins (ref, cut, unit, 2s fallback) and leaves jp:4 untouched!
+    // 3. Interrupted incremental sync (refolding = 0, but cursor.json has more=true OR lags behind archive maxSeq) must refuse!
     seedVoiceV4(0);
+    writeFileSync(
+      join(stateDir, "watch", "cursor.json"),
+      JSON.stringify({ cursor: "50", more: true })
+    );
+    await expect(
+      preserveComputerCallTwinDeletions({
+        archiveState: { hasComputerCalls: true, maxSeq: 75 },
+        commit: false,
+        dataDir,
+        machineDir,
+        now: () => Date.parse("2026-12-28T01:00:00.000Z"),
+        stateDir,
+      })
+    ).rejects.toThrow("mid-incremental-sync");
+
+    writeFileSync(
+      join(stateDir, "watch", "cursor.json"),
+      JSON.stringify({ cursor: "50" })
+    );
+    await expect(
+      preserveComputerCallTwinDeletions({
+        archiveState: { hasComputerCalls: true, maxSeq: 75 },
+        commit: false,
+        dataDir,
+        machineDir,
+        now: () => Date.parse("2026-12-28T01:00:00.000Z"),
+        stateDir,
+      })
+    ).rejects.toThrow("lags behind voice archive");
+
+    // 4. Caught-up v4 store covering archive maxSeq preserves all 4 Pendant twins (ref, cut, unit, 2s fallback) and leaves jp:4 untouched!
+    writeFileSync(
+      join(stateDir, "watch", "cursor.json"),
+      JSON.stringify({ cursor: "75", more: false })
+    );
     const first = await preserveComputerCallTwinDeletions({
+      archiveState: { hasComputerCalls: true, maxSeq: 75 },
       commit: false,
       dataDir,
       machineDir,
@@ -1182,8 +1220,9 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     expect(isGone("jp:3", deletions)).toBe(true);
     expect(isGone("jp:4", deletions)).toBe(false);
 
-    // 4. Re-running is a 100% idempotent no-op!
+    // 5. Re-running is a 100% idempotent no-op!
     const second = await preserveComputerCallTwinDeletions({
+      archiveState: { hasComputerCalls: true, maxSeq: 75 },
       commit: false,
       dataDir,
       machineDir,
@@ -1500,7 +1539,27 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     expect(page.removed).toContainEqual({ kind: "job", ref: compJob });
     expect(page.removed).toContainEqual({ kind: "turn", ref: `${compJob}:0` });
 
-    // 4. Simulate crash after DB commit, then run removeComputerCallAudio on next start.
+    // 4a. Unavailable or symlinked audio root must preserve the pending manifest so legacy non-prefix keys are not lost!
+    const missingAudioRes = await removeComputerCallAudio(
+      dbPath,
+      join(dir.path, "missing-audio-root")
+    );
+    expect(missingAudioRes.removed).toBe(0);
+    expect(existsSync(join(dir.path, COMPUTER_CALL_AUDIO_PURGE_PENDING))).toBe(
+      true
+    );
+    const symlinkAudioRoot = join(dir.path, "symlinked-audio-root");
+    symlinkSync(audioDir, symlinkAudioRoot);
+    const symlinkAudioRes = await removeComputerCallAudio(
+      dbPath,
+      symlinkAudioRoot
+    );
+    expect(symlinkAudioRes.removed).toBe(0);
+    expect(existsSync(join(dir.path, COMPUTER_CALL_AUDIO_PURGE_PENDING))).toBe(
+      true
+    );
+
+    // 4b. Simulate crash after DB commit, then run removeComputerCallAudio on next start with the real audioDir.
     const audioRes = await removeComputerCallAudio(dbPath, audioDir);
     expect(audioRes.backupDir).toBe(backupDir);
     expect(audioRes.removed).toBe(4);

@@ -19,6 +19,7 @@ import { backendPrefix } from "../todo-list/backend";
 import { openTodoItemsOf } from "../todo-list/todo-items-from-ledger";
 import { readStylesHolding } from "./communication-styles/communication-style-read";
 import { styleTargetOfChat } from "./communication-styles/style-targets";
+import type { VoiceArchiveSeqState } from "./corrections/computer-twin-deletions-read";
 import {
   correctionsFileOf,
   findMissingPendantTwinRefs,
@@ -877,6 +878,7 @@ export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
  * reappears. Lives in the deletion door so every `deleted` correction is built here alone.
  */
 export async function preserveComputerCallTwinDeletions(o: {
+  archiveState?: VoiceArchiveSeqState;
   commit: boolean;
   dataDir: string;
   machineDir?: string;

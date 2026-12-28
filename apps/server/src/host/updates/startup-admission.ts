@@ -34,6 +34,7 @@ import {
   readRetiredDailyTodoLimit,
 } from "../../core/settings";
 import { openReadOnly } from "../../core/sqlite";
+import type { VoiceArchiveSeqState } from "../../memory/corrections/computer-twin-deletions-read";
 import { needsComputerTwinDeletionPreservation } from "../../memory/corrections/computer-twin-deletions-read";
 import { preserveComputerCallTwinDeletions } from "../../memory/delete-from-memory";
 import {
@@ -48,6 +49,7 @@ import {
   writeUpdateChecksPolicy,
 } from "../health/update-checks-policy";
 import { hostPlatform } from "../platform/host-platform";
+import { readVoiceArchiveSeq } from "../processes/voice-recordings-export";
 import {
   chatMarksOf,
   convertChatMarks,
@@ -84,6 +86,7 @@ export interface AdmissionOptions {
   heartbeatMs?: number;
   machineDir?: string;
   now?: () => number;
+  readArchiveSeq?: (machineDir: string) => Promise<VoiceArchiveSeqState>;
   runAgentServiceMigrate?: (args: {
     staged: boolean;
     stateDir: string;
@@ -439,7 +442,14 @@ async function runAdmissionSteps(
 
     // 0b. Memory owner: preserve Pendant twins of previously deleted computer speech before voice store refolds to v5.
     if (needTwinDeletions) {
+      const hasArchive =
+        spoolHostDir !== undefined &&
+        existsSync(join(spoolHostDir, "voice", "archive.sqlite"));
+      const archiveState = hasArchive
+        ? await (options.readArchiveSeq ?? readVoiceArchiveSeq)(spoolHostDir)
+        : undefined;
       await preserveComputerCallTwinDeletions({
+        ...(archiveState === undefined ? {} : { archiveState }),
         commit: !staged,
         dataDir,
         machineDir: spoolHostDir,

@@ -912,13 +912,27 @@ describe("importArchive computer-call purge & crash recovery", () => {
     ).toBe(1);
     check.$client.close(true);
 
-    // 2. Crash after `audioDir` was moved into place, before `databasePath` was installed (`kept = true` retry!).
+    // 2. Crash after `audioDir` was moved into place, before `databasePath` was installed (`kept = true` retry),
+    //    INCLUDING an intervening voice-server boot calling `removeComputerCallAudio` against the empty DB!
+    const { markImportAudioStaged, removeComputerCallAudio } =
+      await import("../store/index");
     const retry = target();
+    await mkdir(dirname(retry.db), { recursive: true });
+    await markImportAudioStaged(dirname(retry.db));
     for (const rel of [penKey, compBlockKey, compLegacyKey]) {
       const dst = join(retry.audio, rel);
       await mkdir(dirname(dst), { recursive: true });
       await writeFile(dst, await Bun.file(join(folder, "audio", rel)).bytes());
     }
+    // Intervening boot against an empty destination DB must NOT delete staged computer audio!
+    const intervening = await removeComputerCallAudio(retry.db, retry.audio);
+    expect(intervening.removed).toBe(0);
+    expect(await Bun.file(join(retry.audio, compBlockKey)).exists()).toBe(true);
+    expect(await Bun.file(join(retry.audio, compLegacyKey)).exists()).toBe(
+      true
+    );
+
+    // Retried import sees complete audio (`audioThere() === true`), commits DB, clears marker, and cleans audio.
     await importArchive(folder, retry.db, retry.audio);
     expect(await Bun.file(join(retry.audio, penKey)).exists()).toBe(true);
     expect(await Bun.file(join(retry.audio, compBlockKey)).exists()).toBe(

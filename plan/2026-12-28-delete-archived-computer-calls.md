@@ -1,9 +1,9 @@
-# Delete Archived Computer Call Recordings & Remove Retained Read/Dedup Layer [IMPLEMENTING]
+# Delete Archived Computer Call Recordings & Remove Retained Read/Dedup Layer [DONE]
 
 Created: 2026-12-28
 Updated: 2026-12-28
 Branch: t3/delete-archived-computer-calls
-PRs: pending
+PRs: https://github.com/eric-edouard/life/pull/6216
 Work-Outcome: Delete all archived `computer:*` call recordings and audio files via an idempotent backed-up forward migration, preserve every previously deleted computer-call twin in `memory/corrections.jsonl` before removing `twin-deletions`, propagate removals to paired phones and Life's derived voice store (`watch/voice.sqlite` v4 -> v5), and remove the entire retained read/dedup layer (`isComputer`, `heard_turns`, `twin-deletions`, `COMPUTER_ANCHOR_ID`, `computerPackets`, `rawPages.codec = "computer"`, SQL exclusions, and `"computer:"` route literals) while preserving every Pendant, Omi (`android-omi-`), and `import:` recording and person intact.
 
 ## Objective
@@ -160,4 +160,13 @@ Delete the stored `computer:*` recordings (~490 jobs / ~59 conversations / 17,58
 - [x] Remove voice-server retained read/dedup layer, tighten SourceId & regenerate OpenAPI · M3
 - [x] Remove host heard-turns/twin-deletions, fix feed job removal & bump voice.sqlite v5 · M4
 - [x] Update spool cleanup, gates, docs, floorplan & full migration/sync tests · M5
-- [ ] Hosted CI, independent strict PR review, land on main & intent-verifier PASS · M6
+- [x] Hosted CI, independent strict PR review, land on main & intent-verifier PASS · M6
+
+## Outcome
+
+Implemented across PR #6216 (`t3/delete-archived-computer-calls`):
+
+- **Twin deletion preservation before upgrade:** Pure read-only resolver (`computer-twin-deletions-read.ts`) + locked writer in `delete-from-memory.ts`, gated on `watch/cursor.json` (`more !== true`, numeric cursor `>= archive maxSeq` read via `voice-server archive-seq` over the CLI boundary) and `feed_state.refolding === 0`.
+- **Voice-DB purge & recoverable snapshot:** Pre-DDL backup (`archive.before-delete-computer-calls.<stamp>.<uuid>/archive.sqlite`), Drizzle migration narrowing `conversation_jobs` to `android-omi-`, FK-safe transaction purging `computer:*` rows and appending `change_log` tombstones (`conversation`, `chapter`, `job`, `turn`), plus `GET /changes` emitting conversation removals.
+- **Audio & archive import safety:** Shared-key-safe (all 4 audio-referencing tables), symlink-safe, resumable `removeComputerCallAudio`; `import-audio.staged.json` prevents an intervening boot from deleting staged audio before `rename(side.db, databasePath)` commits; missing/symlinked audio roots retain the pending manifest for retry; `isCheckoutInAppMachineDir` in `helper-environment.ts` guards `APP_MACHINE_DIR` without importing `paths.ts` in voice-server workers.
+- **Retained read/dedup layer removed:** Deleted `isComputer`/`IS_COMPUTER`, `heard_turns`, `twin-deletions`, `COMPUTER_ANCHOR_ID`, `computerPackets`, `rawPages.codec = "computer"`, SQL exclusions, and `"computer:"` route literals (positive `SourceId` grammar in `routes/common.ts`, regenerated `openapi.json`); bumped `watch/voice.sqlite` `STORE_VERSION` `4 -> 5` with withdrawal-precedence job tombstone handling; upgraded spool cleanup to delete known call-sound files across active & retired spools while preserving unrecognized files/symlinks.

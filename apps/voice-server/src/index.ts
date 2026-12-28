@@ -5,7 +5,12 @@ import {
   runVoiceModelCall,
   stopVoiceModelCalls,
 } from "@life/server/src/models/voice-model-call";
-import { connect, holdArchive, migrateDb } from "@voice/db";
+import {
+  connect,
+  holdArchive,
+  migrateDb,
+  readArchiveComputerCallState,
+} from "@voice/db";
 
 import { createApp } from "./app";
 import { runCommand, snapshotArchive } from "./backup/index";
@@ -34,7 +39,31 @@ import { ARCHIVE_COPY_WORKER_URL, VOICE_MAP_WORKER_URL } from "./worker-urls";
 delete process.env.BUN_BE_BUN;
 
 // `voice-server export|import <folder>`: the archive as a folder (export.ts), and no server.
+// `voice-server archive-seq`: read-only JSON status of `computer:*` rows and max `change_log.seq` before upgrade.
 const [command] = process.argv.slice(2);
+if (command === "archive-seq") {
+  const dbPath = process.env.DATABASE_PATH;
+  if (dbPath === undefined || dbPath === "") {
+    process.stdout.write(
+      `${JSON.stringify({ error: "Set DATABASE_PATH", ok: false })}\n`
+    );
+    process.exit(1);
+  }
+  try {
+    process.stdout.write(
+      `${JSON.stringify({ ok: true, ...readArchiveComputerCallState(dbPath) })}\n`
+    );
+    process.exit(0);
+  } catch (error) {
+    process.stdout.write(
+      `${JSON.stringify({
+        error: error instanceof Error ? error.message : String(error),
+        ok: false,
+      })}\n`
+    );
+    process.exit(1);
+  }
+}
 if (command === "export" || command === "import") {
   process.exit(
     await runCommand(

@@ -424,7 +424,7 @@ export const poll = async (
       typeof handledPress.get(p.id)?.handled_at !== "string"
   );
   const touched = apply(store, page);
-  writeJson(store.cursor, { cursor: page.cursor });
+  writeJson(store.cursor, { cursor: page.cursor, more: page.more });
   if (!page.more) {
     store.transaction(() => {
       dbOf(store).run("delete from refold_turn_seen");

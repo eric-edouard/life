@@ -45,6 +45,47 @@ export function recordingsLineOf(verb: string, code: number, stdout: string) {
       };
 }
 
+const ArchiveSeqResult = z.object({
+  error: z.string().optional(),
+  hasComputerCalls: z.boolean().optional(),
+  maxSeq: z.number().optional(),
+  ok: z.boolean().optional(),
+});
+
+/** Runs read-only `voice-server archive-seq` via the voice-server CLI boundary (never opens `archive.sqlite` directly). */
+export async function readVoiceArchiveSeq(
+  machineDir: string
+): Promise<{ hasComputerCalls: boolean; maxSeq: number }> {
+  const support = join(machineDir, "voice");
+  const at = { ...voicePathsHere(), support };
+  const launch = voiceServerLaunchOf(
+    at,
+    hostPlatform.windows,
+    ["archive-seq"],
+    recordingsEnvOf(support)
+  );
+  const res = await exec([launch.binary, ...launch.args], {
+    env: passedWith(launch.env),
+    timeout: 30_000,
+  });
+  const last = res.stdout.trim().split("\n").at(-1) ?? "";
+  const parsed = ArchiveSeqResult.parse(JSON.parse(last));
+  if (
+    res.code !== 0 ||
+    parsed.ok !== true ||
+    parsed.hasComputerCalls === undefined ||
+    parsed.maxSeq === undefined
+  ) {
+    throw new Error(
+      `voice-server archive-seq failed: ${parsed.error ?? `exit ${res.code}`}`
+    );
+  }
+  return {
+    hasComputerCalls: parsed.hasComputerCalls,
+    maxSeq: parsed.maxSeq,
+  };
+}
+
 /** Runs `voice-server export|import <folder>` directly without starting voice afterwards (used by rollback-safe move). */
 export async function runVoiceRecordings(
   verb: "export" | "import",

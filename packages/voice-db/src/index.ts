@@ -14,8 +14,8 @@ import {
 import { dirname, join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
-import { isPathInAppMachineDir } from "@life/server/src/core/platform";
-import { backUpDb, copyDb } from "@life/server/src/core/sqlite";
+import { isCheckoutInAppMachineDir } from "@life/server/src/core/helper-environment";
+import { backUpDb, copyDb, openReadOnly } from "@life/server/src/core/sqlite";
 import type { SQL } from "drizzle-orm";
 import { count } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
@@ -373,7 +373,7 @@ function prepareComputerCallPurge($client: Database) {
   if (!file || file === ":memory:") {
     return;
   }
-  if (isPathInAppMachineDir(file)) {
+  if (isCheckoutInAppMachineDir(file)) {
     throw new Error(
       `Refusing to purge computer calls from Life.app's archive (${file}) inside a git checkout`
     );
@@ -418,7 +418,7 @@ function purgeComputerCallData($client: Database) {
     return;
   }
   const file = $client.filename;
-  if (file && file !== ":memory:" && isPathInAppMachineDir(file)) {
+  if (file && file !== ":memory:" && isCheckoutInAppMachineDir(file)) {
     throw new Error(
       `Refusing to purge computer calls from Life.app's archive (${file}) inside a git checkout`
     );
@@ -561,6 +561,30 @@ function purgeComputerCallData($client: Database) {
       $client.run(`delete from sources where ${COMPUTER_RANGE("id")}`);
     })
     .immediate();
+}
+
+/** Read-only inspection used before upgrading: whether the archive holds `computer:*` rows and its latest change_log seq. */
+export function readArchiveComputerCallState(file: string): {
+  hasComputerCalls: boolean;
+  maxSeq: number;
+} {
+  if (!existsSync(file)) {
+    return { hasComputerCalls: false, maxSeq: 0 };
+  }
+  const db = openReadOnly(file);
+  try {
+    const tables = existingTablesOf(db);
+    const maxSeq = tables.has("change_log")
+      ? (db
+          .query<{ s: number | null }, []>(
+            "select max(seq) as s from change_log"
+          )
+          .get()?.s ?? 0)
+      : 0;
+    return { hasComputerCalls: hasComputerCallRows(db), maxSeq };
+  } finally {
+    db.close();
+  }
 }
 
 // An old transcript that can't be compressed (no room for the snapshot) stops nothing: all wait as they were for the
