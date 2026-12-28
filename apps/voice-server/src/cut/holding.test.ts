@@ -2,14 +2,25 @@
 // stop between its database and the archive's.
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 
 import { sha256Hex } from "@life/server/src/core/hash";
 import { heldPages, speechFragments } from "@voice/db/schema";
 
 import { memoryAudioStore } from "../store/audio-store";
-import { heldAudio, heldRecordings } from "../store/held-recordings";
+import {
+  heldAudio,
+  heldRecordings,
+  withHeldPages,
+} from "../store/held-recordings";
 import { recoverHolding, settleHeld } from "../store/holding";
 import { sourcePages } from "../store/jobs";
 import { loadRecordingChoices } from "../store/recording-choices";
@@ -83,6 +94,29 @@ test("with no choice stored, or everyone's voice chosen, a recording enters the 
   expect(readdirSync(folder()).filter((f) => f.startsWith("holding"))).toEqual(
     []
   );
+});
+
+test("with no choice stored a start leaves a folder Life didn't make alone", async () => {
+  const theirs = join(folder(), "holding");
+  mkdirSync(theirs);
+  writeFileSync(join(theirs, "notes.txt"), "not Life's");
+  await recoverHolding(env.db);
+  expect(readdirSync(theirs)).toEqual(["notes.txt"]);
+  expect(existsSync(join(folder(), "holding.sqlite"))).toBe(false);
+  rmSync(theirs, { recursive: true });
+});
+
+test("audio left by another archive's store goes at a start, chosen or not", async () => {
+  choose(1, 0, "my_conversations");
+  await withHeldPages(env.db, audio).put(
+    "holding/pages/x/0-a.bin",
+    new Uint8Array(4)
+  );
+  // An older archive put back, with no choice in it.
+  env.db.run("delete from recording_choices");
+  loadRecordingChoices(env.db);
+  await recoverHolding(env.db);
+  expect(readdirSync(join(folder(), "holding", "pages", "x"))).toEqual([]);
 });
 
 test("with no choice stored a start looks nothing up", async () => {

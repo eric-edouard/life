@@ -34,6 +34,7 @@ import {
   heldRecordings,
   heldSince,
   keyOf,
+  makeHolding,
   withHolding,
 } from "./held-recordings";
 import type { BlockIdentity } from "./jobs";
@@ -56,6 +57,7 @@ export async function hold(
   bytes: Uint8Array
 ) {
   const id = randomUUID();
+  makeHolding(db);
   if (!(await storeAudio(audioOf(db), keyOf(id), bytes))) {
     return "unavailable" as const;
   }
@@ -186,8 +188,8 @@ export async function withdrawHeld(db: Db, recording: HeldRecording) {
 // At start, before any upload: a recording the ledger settled or never named goes, and so does audio no row names. One the ledger still
 // waits for with nothing behind it is lost, and its phone is asked for the pages again.
 export async function recoverHolding(db: Db) {
-  const isMade = existsSync(fileOf(db)) || existsSync(folderOf(db));
-  if (!(isMade || everKeptOnlySomeVoices())) {
+  // A folder of that name without the store's file is not Life's.
+  if (!(existsSync(fileOf(db)) || everKeptOnlySomeVoices())) {
     return;
   }
   if (existsSync(fileOf(db)) && withHolding(db, heldFor) !== archiveIdOf(db)) {

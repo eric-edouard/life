@@ -13,6 +13,7 @@ import type { Interval, SpanFacts } from "../shared/index";
 import { subtracting, unioned } from "../shared/index";
 import type { AudioStore } from "../store/index";
 import {
+  everKeptOnlySomeVoices,
   forgetLostPages,
   highestLabeledPage,
   lastPagePiece,
@@ -57,7 +58,10 @@ export async function pageBytes(db: Db, audio: AudioStore, rows: Row[]) {
   for (const [key, group] of Map.groupBy(rows, (r) => r.objectKey)) {
     const bytes = await audio.get(key);
     if (!bytes) {
-      continue;
+      if (everKeptOnlySomeVoices()) {
+        continue;
+      }
+      return null;
     }
     for (const r of group) {
       out.set(r.pageIndex, bytes.subarray(r.offset, r.offset + r.length));

@@ -113,6 +113,13 @@ export function withHolding<T>(db: Db, read: (client: Database) => T): T {
   }
 }
 
+/** The store's own file comes before any audio in its folder: it is what says at a start that the folder is Life's. */
+export const makeHolding = (db: Db) => {
+  if (!existsSync(fileOf(db))) {
+    withHolding(db, () => undefined);
+  }
+};
+
 export const audioOf = (db: Db): AudioStore =>
   diskAudioStore(besideArchive(db, ""));
 
@@ -124,7 +131,12 @@ export function withHeldPages(db: Db, audio: AudioStore): AudioStore {
     delete: (key) => storeOf(key).delete(key),
     get: (key) => storeOf(key).get(key),
     matches: (key, ...rest) => storeOf(key).matches(key, ...rest),
-    put: (key, ...rest) => storeOf(key).put(key, ...rest),
+    put: (key, ...rest) => {
+      if (key.startsWith(`${HELD}/`)) {
+        makeHolding(db);
+      }
+      return storeOf(key).put(key, ...rest);
+    },
   };
 }
 
