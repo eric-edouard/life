@@ -9,13 +9,12 @@ struct PendantButtonStatus: DynamicProperty {
 
     var integration: Integration? { integrations.value?.integration("pendant") }
 
-    /// Shown whenever a pendant device is paired (including `.waitingOnUser` when the voice server needs attention).
+    /// Shown whenever a pendant device is paired (mirroring the server's `isPendantPaired`).
     var isAvailable: Bool {
         guard let integration, integration.state != .off else { return false }
-        if let device = integration.requirements.first(where: { $0.kind == "device" }) {
-            return device.done
+        return integration.requirements.contains {
+            $0.kind == "device" && $0.what == "pendant" && $0.done == true
         }
-        return integration.state != .waitingOnUser
     }
 
     var dotColor: Color? {
