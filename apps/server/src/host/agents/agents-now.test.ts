@@ -224,10 +224,14 @@ describe("agentsNow health on closed and held matters", () => {
     );
     const list = agentsNow(db, Date.parse(at));
     expect(list.find((a) => a.id === "agt_main")?.title).toBe("Ask Life");
-    expect(list.find((a) => a.id === "agt_worker")?.title).toBe("Worker");
-    expect(list.find((a) => a.id === "agt_named")?.title).toBe("Travel Desk");
+    expect(list.find((a) => a.id === "agt_worker")?.title).toBe(
+      "Worker · since 10 Dec"
+    );
+    expect(list.find((a) => a.id === "agt_named")?.title).toBe(
+      "Travel Desk · since 10 Dec"
+    );
     expect(list.find((a) => a.id === "agt_custom")?.title).toBe(
-      "Track apartment viewing dates"
+      "Track apartment viewing dates · since 10 Dec"
     );
     expect(
       shortNameOf({
@@ -264,4 +268,28 @@ describe("agentsNow health on closed and held matters", () => {
       agentsOnMatter(db, "matter_00000000f299", Date.parse(at)).map((a) => a.id)
     ).toEqual(["agt_worker"]);
   });
+});
+
+it("a nameless worker's title counts the other matters it still holds, never a closed one", () => {
+  onTestFinished(() => rm(MATTER_LOG, { force: true }));
+  const db = new Database(":memory:", { strict: true });
+  db.run(SCHEMA);
+  const at = "2026-12-10T10:00:00.000Z";
+  const ids = ["a", "b", "c"].map((x) => `matter_00000000f40${x}`);
+  for (const id of ids) {
+    openSyntheticMatter(id, at);
+  }
+  db.run(
+    "insert into agent(id,brief,runtime,folder,status,created_at) values ('agt_w','You are one of Owner''s agents: you take asks.','codex','/tmp/made-up','active',?)",
+    [at]
+  );
+  for (const [i, id] of ids.entries()) {
+    db.run(
+      "insert into assignment(id,agent_id,opened_at,opened_by,matter_id,closed_at) values (?,'agt_w',?,'owner',?,?)",
+      [`asg_${i}`, `2026-12-1${i}T10:00:00.000Z`, id, i === 2 ? at : null]
+    );
+  }
+  expect(agentsNow(db, Date.parse(at))[0]?.title).toBe(
+    `Made-up goal for ${ids[0]} +1 · since 10 Dec`
+  );
 });

@@ -468,6 +468,7 @@ final class SyncStore {
         }
         resetPairingRead()
         run()
+        capture.reportHealthNow()
     }
 
     /// Disconnects without resetting recordings, upload cursors or the Pendant's pairing.

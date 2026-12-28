@@ -65,6 +65,7 @@ public struct Heartbeat: Codable, Sendable, Equatable {
         var batteryPercent: Int?
         var charging: String?
         var freePages: UInt64?
+        var isLinked: Bool?
         var totalPages: UInt64?
     }
 
@@ -147,7 +148,7 @@ public struct Heartbeat: Codable, Sendable, Equatable {
     public init(
         id: UUID = UUID(), reason: Reason, at now: Date, build: BuildInfo, status: CaptureStatus, connectionSince: Date,
         lastContact: Date?, phone: Phone, wakeLog: WakeLog, timeZone: TimeZone = .current, focus: Bool? = nil,
-        onCall: Bool? = nil, uploads: Uploads? = nil
+        onCall: Bool? = nil, uploads: Uploads? = nil, isLinked: Bool? = nil
     ) {
         self.uploads = uploads
         self.focus = focus
@@ -179,7 +180,8 @@ public struct Heartbeat: Codable, Sendable, Equatable {
             }
         pendant = Pendant(
             batteryPercent: status.batteryPercent?.value, charging: liveCharging,
-            freePages: status.storage?.value.freePages, totalPages: status.storage?.value.totalPages)
+            freePages: status.storage?.value.freePages, isLinked: isLinked,
+            totalPages: status.storage?.value.totalPages)
         self.phone = phone
         // One name per kind: held pages no longer fill the Pendant, so their incidents can run to thousands.
         incidents = Set(status.incidents.map(\.caseName)).sorted()

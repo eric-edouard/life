@@ -264,10 +264,10 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "93b0c08c16ba716f555137654bc8c24dee08321d14d7e06dc3a571f10a70e01c"
   },
-  "owner-request-rules.v8.md": {
+  "owner-request-rules.v9.md": {
     "receipt": "prompts/rechecks/owner-request-rules.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: 4/4 passed (live claude/haiku, fabricated inputs, 28 Dec 2026). v8, the owner's ask of 28 Dec 2026: the words above a draft are straight to the point",
-    "sha256": "318eb3860b62a1ff08145ff0a1259d57970d225d03f5addd2a314d0a26c789cc"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: 4/4 passed (live claude/haiku, fabricated inputs, 28 Dec 2026). v9: v8's rule for the words above a draft, cut to fit the rules' 1,650 characters",
+    "sha256": "d0d09026b66070b309d313f2a201c6f6fc3726363ac2a71bab78c3ef4a08eac1"
   },
   "owner-request-self-check.v2.md": {
     "receipt": "prompts/rechecks/owner-request-self-check.json",

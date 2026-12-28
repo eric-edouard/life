@@ -436,7 +436,8 @@ final class CaptureStore {
         // The light sent last was the old Pendant's: the next one gets Life's when it connects.
         Settings.shared.lightBrightnessLevel = nil
         health.sendNow(
-            status, connectionSince: .now, lastContact: nil, phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog)
+            status, connectionSince: .now, lastContact: nil, phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog,
+            isLinked: false)
         snapshots.publish(status, isPaired: false)
         onPendantForgotten?()
         onAudioSaved?()
@@ -709,7 +710,15 @@ final class CaptureStore {
         guard isLive else { return }
         health.update(
             status, connectionSince: connectionSince, lastContact: status.lastContact ?? previousContact,
-            phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog)
+            phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog, isLinked: hasKnownPendant)
+    }
+
+    /// Sends one heartbeat immediately right after pairing, so the server records this phone's id and linked state.
+    func reportHealthNow() {
+        guard isLive else { return }
+        health.sendNow(
+            status, connectionSince: connectionSince, lastContact: status.lastContact ?? previousContact,
+            phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog, isLinked: hasKnownPendant, reason: .periodic)
     }
 
     /// Written when a wake opens and whenever a sync settles in it, so a wake cut short by suspension still shows.

@@ -52,6 +52,9 @@ export function voiceProxyToken(server: string) {
     : undefined;
 }
 
+/** Caller's verified OAuth pairing id, set by Life's proxy on every forwarded voice request. */
+export const VOICE_CLIENT_ID_HEADER = "x-life-client-id";
+
 // Only the fields the shared Pendant screen reads. Strip additions even inside a turn.
 const PendantReport = z.object({
   pendant: z
@@ -60,6 +63,7 @@ const PendantReport = z.object({
       charging: z.string().nullable(),
       connection: z.string(),
       knownAt: z.string(),
+      linkedPlatform: z.enum(["ios", "android", "unknown"]),
       recording: z.string(),
       recordingKnownAt: z.string(),
     })
@@ -124,10 +128,14 @@ export function forwardToVoice(server: string, credential = voiceProxyToken) {
     try {
       const token = credential(server);
       if (token === undefined || token === "") return unavailable();
+      const clientId = c.get("auth").clientId.trim();
       const read = c.get("macVoiceRead");
       if (read) {
         const reply = await fetch(`${server}${read}`, {
-          headers: { authorization: `Bearer ${token}` },
+          headers: {
+            authorization: `Bearer ${token}`,
+            ...(clientId ? { [VOICE_CLIENT_ID_HEADER]: clientId } : {}),
+          },
           redirect: "manual",
           signal: AbortSignal.timeout(8000),
         });
@@ -147,6 +155,11 @@ export function forwardToVoice(server: string, credential = voiceProxyToken) {
       }
       const request = new Request(target.href, c.req.raw);
       request.headers.set("authorization", `Bearer ${token}`);
+      if (clientId) {
+        request.headers.set(VOICE_CLIENT_ID_HEADER, clientId);
+      } else {
+        request.headers.delete(VOICE_CLIENT_ID_HEADER);
+      }
       const reply = await fetch(request, {
         decompress: false,
         redirect: "manual",

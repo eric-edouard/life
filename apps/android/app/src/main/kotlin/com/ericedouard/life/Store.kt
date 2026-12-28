@@ -267,6 +267,7 @@ class Store(private val context: Context) {
         UploadWorker.start(context, now = true, hasPaired = true)
         if (healthStore.isEnabled.value) HealthSyncWorker.schedule(context)
         settlePushToken()
+        scope.launch { maybeSendHeartbeat(force = true) }
     }, moved = {
         syncVoicePairingId()
         lastHealthSyncAttemptMs = 0L
@@ -590,16 +591,20 @@ class Store(private val context: Context) {
         ) { path, bodyJson -> reportsApi.postRaw(path, bodyJson) }
     }
 
-    /** Sends a capture-health heartbeat when due (every 6 h, zone change, or notable link/storage/write transitions). */
-    suspend fun maybeSendHeartbeat() = withContext(Dispatchers.IO) {
+    /** Sends a capture-health heartbeat when due (every 6 h, zone change, or notable link/storage/write transitions), or immediately when `force` is true (e.g. right after pairing). */
+    suspend fun maybeSendHeartbeat(force: Boolean = false) = withContext(Dispatchers.IO) {
         val reportsApi = voiceReports() ?: return@withContext
         val nowMs = System.currentTimeMillis()
         val zoneId = ZoneId.systemDefault().id
         val status = pendant.status.value
         val freeBytes = runCatching { context.filesDir.usableSpace }.getOrNull()
-        val current = prefs.getString(HEARTBEAT_SCHEDULE_KEY, null)
-            ?.let { runCatching { reportJson.decodeFromString<HeartbeatSchedule>(it) }.getOrNull() }
-            ?: HeartbeatSchedule()
+        val current = if (force) {
+            HeartbeatSchedule()
+        } else {
+            prefs.getString(HEARTBEAT_SCHEDULE_KEY, null)
+                ?.let { runCatching { reportJson.decodeFromString<HeartbeatSchedule>(it) }.getOrNull() }
+                ?: HeartbeatSchedule()
+        }
         val recState = if (status.link.isUp) "recording" else "unknown"
         val decision = current.evaluate(
             connected = status.link.isUp || status.link == PendantLink.Resting,
@@ -617,6 +622,7 @@ class Store(private val context: Context) {
             onCall = AndroidDeviceSignals.onCallOf(context),
             nowMillis = nowMs,
             zoneId = zoneId,
+            isLinked = pendant.chosen.value != null,
         )
         val code = reportsApi.postHeartbeat(upload)
         if (code in 200..299) {
@@ -638,6 +644,7 @@ class Store(private val context: Context) {
             onCall = AndroidDeviceSignals.onCallOf(context),
             nowMillis = nowMs,
             zoneId = zoneId,
+            isLinked = false,
         )
         val code = reportsApi.postHeartbeat(upload)
         if (code in 200..299) {
