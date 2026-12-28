@@ -32,7 +32,7 @@ Deleting from memory does not erase original messages, emails, notes or photos i
 
 - Reads: Records you ask to correct or delete, plus linked summaries and to-dos.
 - Stored: Corrections and deletion markers stay on your computer. Phrase cuts store positions and a hash, not the removed words.
-- Leaves your computer: Life may ask your task app to remove linked to-dos. If one cannot be removed, your phone says so. Asking through Ask Life or a connected assistant sends your request to that AI provider.
+- Leaves your computer: Life may ask your task app to remove linked to-dos. If one cannot be removed, a notification on your computer names it. If you removed a saved line on your phone, your phone says so too. Asking through Ask Life or a connected assistant sends your request to that AI provider.
 - Who approves: You. You confirm a deletion in Life or through Ask Life. An assistant you connected can also correct memory, and preview and confirm a deletion in your name.
 - Turn it off: Unhide sources in **Settings**, **Privacy**, **Data sources**, or unhide items in **Settings**, **Privacy**, **Hidden**.
 - Limits: Deletion hides items rather than erasing them, and search can miss copies worded differently. Hiding a source does not stop capture or archiving.
