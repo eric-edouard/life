@@ -82,6 +82,7 @@ public actor Uploader {
         var failure: Failure?
         var runError: String?
         var runErrorStatus: Int?
+        var nextRetryAt: ContinuousClock.Instant?
     }
     /// Per-source in-memory upload progress, held-page cache, and errors.
     var deviceState: [String: DeviceState] = [:]
@@ -182,9 +183,10 @@ public actor Uploader {
         if targets.isEmpty { targets = [scanner.deviceID] }
         var firstError: (any Error)?
         for target in targets {
+            let isActive = target == activeDeviceID
+            if !isActive, let retryAt = deviceState[target]?.nextRetryAt, retryAt > .now { continue }
             do {
                 let targetScanner = try scannerFor(target)
-                let isActive = target == activeDeviceID
                 try await pass(
                     device: target, scanner: targetScanner,
                     savedThrough: isActive ? savedThrough : nil,
@@ -192,22 +194,31 @@ public actor Uploader {
                     isActive: isActive)
                 deviceState[target, default: .init()].runError = nil
                 deviceState[target, default: .init()].runErrorStatus = nil
+                deviceState[target, default: .init()].nextRetryAt = nil
             } catch {
                 if error.isOfflineOrCancelled || error as? ServerClient.ClientError == .notPaired {
                     throw error
                 }
+                let message: String
+                let status: Int?
                 switch error {
                 case ServerClient.ClientError.server(let code, _, let text):
-                    deviceState[target, default: .init()].runError = text
-                    deviceState[target, default: .init()].runErrorStatus = code
+                    (message, status) = (text, code)
                 case let error as ServerClient.ClientError:
-                    deviceState[target, default: .init()].runError = "\(error)"
-                    deviceState[target, default: .init()].runErrorStatus = nil
+                    (message, status) = ("\(error)", nil)
                 default:
-                    deviceState[target, default: .init()].runError = error.localizedDescription
-                    deviceState[target, default: .init()].runErrorStatus = nil
+                    (message, status) = (error.localizedDescription, nil)
                 }
-                if firstError == nil { firstError = error }
+                deviceState[target, default: .init()].runError = message
+                deviceState[target, default: .init()].runErrorStatus = status
+                deviceState[target, default: .init()].nextRetryAt = .now + .milliseconds(configuration.retryMillis)
+                if isActive || activeDeviceID == nil {
+                    if firstError == nil { firstError = error }
+                } else {
+                    event(
+                        "upload.device_failed",
+                        ["device": target, "status": status.map(String.init) ?? "", "message": message])
+                }
             }
         }
         if let firstError { throw firstError }

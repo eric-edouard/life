@@ -25,7 +25,6 @@ final class TimelineStore {
         if let prior = DeviceKind(deviceID: deviceID)?.deviceID, prior != deviceID {
             try Self.migrateSingleDeviceID(db, from: prior, to: deviceID)
         }
-        try indexUnlistedIfNeeded(derived, deviceID: deviceID)
     }
 
     /// Moves a fixed pendant timeline cache (`omi-pendant` / `limitless-pendant`) to its per-device slot once
@@ -46,15 +45,43 @@ final class TimelineStore {
         }
     }
 
-    /// Once per stored device, indexes any analysis sidecars already on disk that `sidecars` lacks (for example,
-    /// recordings of a forgotten or replaced pendant analysed on an older build whose scanner dropped them).
-    func indexUnlistedIfNeeded(_ derived: DerivedAudioDirectory, deviceID: String) throws {
-        var state = try scanState(deviceID: deviceID)
-        guard state.sidecarsIndexed != true else { return }
-        try indexUnlisted(derived, deviceID: deviceID)
-        state = try scanState(deviceID: deviceID)
-        state.sidecarsIndexed = true
-        try setScanState(state, deviceID: deviceID)
+    func isSidecarsIndexed(deviceID: String) throws -> Bool {
+        try scanState(deviceID: deviceID).sidecarsIndexed == true
+    }
+
+    /// Once per stored device, atomically indexes any finished analysis sidecars already on disk that `sidecars` lacks
+    /// (for example, recordings of a forgotten or replaced pendant analysed on an older build whose scanner dropped
+    /// them). Skips sidecars whose jobs are still queued, lists names without per-file attributes, and commits rows
+    /// and `sidecarsIndexed = true` in one transaction.
+    @discardableResult
+    func indexUnlistedIfNeeded(
+        _ derived: DerivedAudioDirectory, deviceID: String,
+        queuedJobs: [ClosedRange<UInt64>] = [],
+        beforeMarkIndexed: () throws -> Void = {}
+    ) throws -> Int {
+        guard try scanState(deviceID: deviceID).sidecarsIndexed != true else { return 0 }
+        let known = Set(
+            try db.query("SELECT name FROM sidecars WHERE device_id = ?1", [.text(deviceID)]) { $0.text(0) })
+        let missing = try derived.sidecarNames(deviceID: deviceID).filter { name in
+            guard !known.contains(name) else { return false }
+            if let pages = DerivedAudioDirectory.pages(ofSidecar: name),
+                queuedJobs.contains(where: { $0.overlaps(pages) })
+            {
+                return false
+            }
+            return true
+        }
+        let loaded = missing.compactMap { name in
+            (try? derived.segment(deviceID: deviceID, named: name)).map { (name, $0) }
+        }
+        try db.transaction {
+            if !loaded.isEmpty { try indexRows(loaded, deviceID: deviceID) }
+            try beforeMarkIndexed()
+            var state = try scanState(deviceID: deviceID)
+            state.sidecarsIndexed = true
+            try setScanState(state, deviceID: deviceID)
+        }
+        return loaded.count
     }
 
     /// Oct 15: the scanner stopped listing the derived directory; the worker hands it each sidecar instead. A sidecar an
@@ -64,7 +91,7 @@ final class TimelineStore {
     private func indexUnlisted(_ derived: DerivedAudioDirectory, deviceID: String) throws {
         let known = Set(
             try db.query("SELECT name FROM sidecars WHERE device_id = ?1", [.text(deviceID)]) { $0.text(0) })
-        let missing = try derived.sidecarFiles(deviceID: deviceID).map(\.name).filter { !known.contains($0) }
+        let missing = try derived.sidecarNames(deviceID: deviceID).filter { !known.contains($0) }
         try indexRows(
             missing.compactMap { name in (try? derived.segment(deviceID: deviceID, named: name)).map { (name, $0) } },
             deviceID: deviceID)

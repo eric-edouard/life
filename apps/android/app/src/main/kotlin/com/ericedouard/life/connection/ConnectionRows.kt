@@ -122,9 +122,9 @@ private fun RecordingsWaiting(queued: Long, isSyncing: Boolean, uploadError: Str
     uploadError?.let { PlainRow("Upload failing", it, isFlagged = true) }
 }
 
-internal fun waitingWords(records: Long, isSyncOn: Boolean, hasPendant: Boolean = true) = when {
+internal fun waitingWords(records: Long, isSyncOn: Boolean) = when {
     records == 0L -> "None"
-    isSyncOn || !hasPendant -> if (records == 1L) "1 record" else "$records records"
+    isSyncOn -> if (records == 1L) "1 record" else "$records records"
     else -> "${if (records == 1L) "1 record" else "$records records"}. Sync is off, so they stay on this phone."
 }
 

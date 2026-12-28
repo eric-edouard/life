@@ -252,13 +252,36 @@ import Timeline
         library: fixture.library, client: RebuildServer.client(host),
         capture: .init(worker: fixture.worker, uploader: uploader))
 
-    await #expect(throws: ServerClient.ClientError.self) { try await driver.run(status(at: 400)) }
+    try await fixture.library.record(PlaceObservation(at: at(100), latitude: 21.0, longitude: 105.8, accuracyMeters: 9))
+    try Data("open".utf8).write(to: fixture.directory.appending(path: "source/packs/2.pack"))
+
+    try await driver.run(status(at: 400))
 
     let sentB = RebuildServer.requests(host, "PUT", "/sources/\(pendantB)/speech/")
     #expect(sentB.count == 1, "paired pendant B must still upload even when old pendant A fails with 422")
+    #expect(try await fixture.library.unsentLocations(limit: 10).fixes.isEmpty, "locations must still run")
+    try await uploader.backUp()
+    #expect(RebuildServer.requests(host, "PUT", "/backup/packs/\(pendantB)/1").count == 1, "backup must still run")
     let uploadStatus = try await uploader.status()
     #expect(uploadStatus?.lastError == nil, "paired pendant status must not show old pendant's error")
     #expect(uploadStatus?.sentThrough != nil, "paired pendant status must reflect its own sentThrough")
+}
+
+@Test func timelineScannerInitDoesNotIndexSidecarsOnDisk() async throws {
+    let fixture = try ScannerFixture()
+    let pendantA = DeviceKind.limitless.deviceID(for: UUID(uuidString: "77777777-7777-7777-7777-777777777777"))
+    try await persistPages(0..<5, in: fixture.source, deviceID: pendantA)
+    await fixture.worker.run { _ in }
+
+    let dbURL = fixture.directory.appending(path: "timeline.sqlite")
+    _ = try TimelineScanner(
+        source: fixture.source, derived: fixture.derived, library: fixture.library,
+        database: dbURL, deviceID: pendantA, flushes: false)
+    let count =
+        try SQLite(path: dbURL.path).query(
+            "SELECT COUNT(*) FROM sidecars WHERE device_id = ?1", [.text(pendantA)]
+        ) { $0.int(0) }.first ?? 0
+    #expect(count == 0, "TimelineScanner.init must not touch the filesystem or index sidecars")
 }
 
 @Test func pairedPendantUploadsBeforeOldPendantBacklog() async throws {
@@ -419,4 +442,93 @@ import Timeline
     let opened = try #require(
         try SourceStore.openExisting(in: fixture.directory.appending(path: "source"), flushes: false))
     #expect(try await opened.devices() == [pendantA])
+}
+
+@Test func interruptedOneTimeIndexingRollsBackAndNextScanPullsFactsBack() async throws {
+    let fixture = try ScannerFixture()
+    let pendantA = DeviceKind.limitless.deviceID(for: UUID(uuidString: "88888888-8888-8888-8888-888888888888"))
+    try await persistPages(0..<5, in: fixture.source, deviceID: pendantA)
+    await fixture.worker.run { _ in }
+
+    let dbURL = fixture.directory.appending(path: "timeline.sqlite")
+    let store = try TimelineStore(file: dbURL, derived: fixture.derived, deviceID: pendantA, flushes: false)
+
+    struct Fault: Error {}
+    #expect(throws: Fault.self) {
+        try store.indexUnlistedIfNeeded(fixture.derived, deviceID: pendantA) { throw Fault() }
+    }
+    // Transaction rolled back: neither sidecar rows nor sidecarsIndexed committed.
+    #expect(try !store.isSidecarsIndexed(deviceID: pendantA))
+    let countAfterFault =
+        try SQLite(path: dbURL.path).query(
+            "SELECT COUNT(*) FROM sidecars WHERE device_id = ?1", [.text(pendantA)]
+        ) { $0.int(0) }.first ?? -1
+    #expect(countAfterFault == 0, "interrupted indexing must roll back rows")
+
+    // Next run indexes everything and pulls facts back.
+    let indexed = try store.indexUnlistedIfNeeded(fixture.derived, deviceID: pendantA)
+    #expect(indexed == 1)
+    #expect(try store.isSidecarsIndexed(deviceID: pendantA))
+    #expect(try store.scanState(deviceID: pendantA).facts != nil, "facts must be pulled back")
+
+    // Second call does no indexing work.
+    #expect(try store.indexUnlistedIfNeeded(fixture.derived, deviceID: pendantA) == 0)
+}
+
+@Test func oneTimeIndexingHandlesThreeThousandSidecarsFast() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "scale-sidecars-\(UUID().uuidString)")
+    let derived = DerivedAudioDirectory(url: dir.appending(path: "derived"))
+    let pendantA = DeviceKind.limitless.deviceID(for: UUID(uuidString: "99999999-9999-9999-9999-999999999999"))
+    for i in 0..<3000 {
+        let start = at(Double(i * 10))
+        let end = at(Double(i * 10 + 10))
+        let segment = PlaybackSegment(
+            deviceID: pendantA, pages: UInt64(i * 10)...UInt64(i * 10 + 9),
+            interval: start..<end, windows: [])
+        try derived.write(segment)
+    }
+
+    let dbURL = dir.appending(path: "timeline.sqlite")
+    let store = try TimelineStore(file: dbURL, derived: derived, deviceID: pendantA, flushes: false)
+    let started = ContinuousClock.now
+    let indexed = try store.indexUnlistedIfNeeded(derived, deviceID: pendantA)
+    let elapsed = started.duration(to: .now)
+    #expect(indexed == 3000)
+    #expect(elapsed < .seconds(15), "3000 sidecars indexed in \(elapsed)")
+    #expect(try store.indexUnlistedIfNeeded(derived, deviceID: pendantA) == 0)
+}
+
+@Test func oldPendantUploadsOnceServerAcceptsItAfterEarlierError() async throws {
+    let host = "forget-recover-422-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    let pendantA = DeviceKind.limitless.deviceID(for: UUID(uuidString: "11111111-1111-1111-1111-111111111111"))
+    let pendantB = DeviceKind.limitless.deviceID(for: UUID(uuidString: "22222222-2222-2222-2222-222222222222"))
+    try await persistPages(0..<10, in: fixture.source, shift: 0, deviceID: pendantA)
+    try await persistPages(0..<10, in: fixture.source, shift: 200, deviceID: pendantB)
+
+    RebuildServer.hosts.withLock {
+        $0[host, default: .init()].failures["/sources/\(pendantA)/blocks"] = [422]
+    }
+    var config = Uploader.Configuration()
+    config.retryMillis = 0
+    let scannerB = try TimelineScanner(
+        source: fixture.source, derived: fixture.derived, library: fixture.library,
+        database: fixture.directory.appending(path: "timeline.sqlite"),
+        deviceID: pendantB, flushes: false)
+    let uploader = try Uploader(
+        source: fixture.source, scanner: scannerB, client: RebuildServer.client(host),
+        directory: fixture.directory.appending(path: "upload"), flushes: false, rendersAudio: false,
+        isActive: true, configuration: config, canRunHeavyWork: { true })
+    let driver = Driver(
+        library: fixture.library, client: RebuildServer.client(host),
+        capture: .init(worker: fixture.worker, uploader: uploader))
+
+    // Run 1: old pendant A fails with 422, paired pendant B succeeds, run succeeds.
+    try await driver.run(status(at: 400))
+    #expect(RebuildServer.requests(host, "PUT", "/sources/\(pendantB)/speech/").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/\(pendantA)/speech/").isEmpty)
+
+    // Run 2: server now accepts A, so A uploads cleanly.
+    try await driver.run(status(at: 400))
+    #expect(RebuildServer.requests(host, "PUT", "/sources/\(pendantA)/speech/").count == 1)
 }

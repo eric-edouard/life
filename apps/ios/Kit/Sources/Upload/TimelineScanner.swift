@@ -136,6 +136,10 @@ public actor TimelineScanner {
     /// up new pages' jobs, and facts there (`factsFrom` moves back as files are re-indexed) never widen the search.
     @discardableResult
     public func scan(cursor: UInt64? = nil) async throws -> TimelineSnapshot {
+        if try !store.isSidecarsIndexed(deviceID: deviceID) {
+            let queued = try await source.queuedJobs(deviceID: deviceID)
+            try store.indexUnlistedIfNeeded(derived, deviceID: deviceID, queuedJobs: queued)
+        }
         try await scanNewPages()
         try await rebuildSpans()
         try await readPauses()

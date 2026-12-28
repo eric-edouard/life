@@ -91,6 +91,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         fun start(context: Context, now: Boolean, hasPaired: Boolean = false) {
             val store = Store.of(context)
             val pendant = store.pendant
+            if (!pendant.isSyncOn && (pendant.recorder != null || !pendant.uploadAfterForget)) return
             val hasWaiting = store.outbox.count > 0 || pendant.presses.waiting.isNotEmpty()
             if (!mayUpload(pendant.isSyncOn, hasPendant = pendant.recorder != null, hasWaiting = hasWaiting, uploadAfterForget = pendant.uploadAfterForget)) return
             val hasPressed = pendant.presses.isJustNow(System.currentTimeMillis())
