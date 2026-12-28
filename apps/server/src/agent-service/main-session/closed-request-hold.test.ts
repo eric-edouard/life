@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 
 import { withAskedOutcomeOf } from "../../host/owner-requests/send-on-his-ask";
-import { hear } from "../../host/watcher/hear-wake-words";
+import { hear } from "../../host/watcher/spoken-ask/wake/hear-wake-words";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { PARTLY_UNCONFIRMED } from "../../memory/owner-requests/send-outcome";
 import { LEDGER } from "../../memory/store/memory-paths";

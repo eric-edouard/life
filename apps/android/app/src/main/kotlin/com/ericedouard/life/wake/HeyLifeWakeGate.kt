@@ -1,7 +1,7 @@
 package com.ericedouard.life.wake
 
 /**
- * Pure wake-candidate gating ported verbatim from iOS `Kit/Sources/AudioPipeline/HeyLifeWakeGate.swift`:
+ * Pure wake-candidate gating ported verbatim from iOS `Kit/Sources/AudioPipeline/HeyLife/HeyLifeWakeGate.swift`:
  * computes page and wake intervals on the device clock when valid (falling back to `receivedAtMillis`),
  * enforces the 2.0 s refractory window, and never consumes the refractory window until the caller calls [accept].
  */

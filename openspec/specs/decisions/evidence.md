@@ -18,9 +18,9 @@ iOS examples: `testColdLaunchLandsOnLife`, `testEachFieldKeepsItsWords`, `testKe
 
 Dictate into a field or address Life aloud
 
-Evidence: [DictationPress.swift](../../../apps/ios/Kit/Sources/FieldDictation/DictationPress.swift), [hear-wake-words.ts](../../../apps/server/src/host/watcher/hear-wake-words.ts)
+Evidence: [DictationPress.swift](../../../apps/ios/Kit/Sources/FieldDictation/DictationPress.swift), [hear-wake-words.ts](../../../apps/server/src/host/watcher/spoken-ask/wake/hear-wake-words.ts)
 
-Related tests: [DictationPressTests.swift](../../../apps/ios/Kit/Tests/FieldDictationTests/DictationPressTests.swift), [hear-wake-words.test.ts](../../../apps/server/src/host/watcher/hear-wake-words.test.ts)
+Related tests: [DictationPressTests.swift](../../../apps/ios/Kit/Tests/FieldDictationTests/DictationPressTests.swift), [hear-wake-words.test.ts](../../../apps/server/src/host/watcher/spoken-ask/wake/hear-wake-words.test.ts)
 
 ## LIFE-J058
 

@@ -14,9 +14,9 @@ import androidx.core.net.toUri
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
-import com.ericedouard.life.heylife.HeyLifeCueRouter
-import com.ericedouard.life.heylife.HeyLifeEnd
-import com.ericedouard.life.heylife.HeyLifeState
+import com.ericedouard.life.spokenask.HeyLifeCueRouter
+import com.ericedouard.life.spokenask.HeyLifeEnd
+import com.ericedouard.life.spokenask.SpokenAskState
 import com.ericedouard.life.settings.agents.AgentWork
 import com.ericedouard.life.shell.ScreenLink
 import com.ericedouard.life.thread.ThreadActionReceiver
@@ -92,21 +92,21 @@ data class LiveNotificationSnapshot(
         const val ANSWERED_TIMEOUT_MS = 5 * 60_000L
         const val ERROR_CLIP_LIMIT = 180
 
-        /** Maps a `HeyLifeState` (Order V5a) into a live notification snapshot. */
+        /** Maps a `SpokenAskState` (Order V5a) into a live notification snapshot. */
         fun fromAsk(
             pairingId: String,
-            ask: HeyLifeState,
+            ask: SpokenAskState,
             lastUpdatedMs: Long,
             nowMs: Long,
             stopAskKey: String? = null,
         ): LiveNotificationSnapshot {
-            val isActive = ask.isBeforeEntry || ask.phase is HeyLifeState.Phase.Answering
+            val isActive = ask.isBeforeEntry || ask.phase is SpokenAskState.Phase.Answering
             val isStale = isActive && (nowMs - lastUpdatedMs) >= STALE_AFTER_MS
             val entryId = when (val phase = ask.phase) {
-                is HeyLifeState.Phase.Answering -> phase.entry
-                is HeyLifeState.Phase.Answered -> phase.entry
-                is HeyLifeState.Phase.EntryEnded -> phase.entry
-                HeyLifeState.Phase.Listening, HeyLifeState.Phase.Transcribing, is HeyLifeState.Phase.Ended -> null
+                is SpokenAskState.Phase.Answering -> phase.entry
+                is SpokenAskState.Phase.Answered -> phase.entry
+                is SpokenAskState.Phase.EntryEnded -> phase.entry
+                SpokenAskState.Phase.Listening, SpokenAskState.Phase.Transcribing, is SpokenAskState.Phase.Ended -> null
             }
             val deepLink = entryId?.let { "life://open?screen=entry/$it" } ?: ScreenLink.THREAD_LINK
             if (isStale) {
@@ -125,7 +125,7 @@ data class LiveNotificationSnapshot(
                 )
             }
             return when (val phase = ask.phase) {
-                HeyLifeState.Phase.Listening -> LiveNotificationSnapshot(
+                SpokenAskState.Phase.Listening -> LiveNotificationSnapshot(
                     pairingId = pairingId,
                     id = ask.id,
                     title = "Listening",
@@ -138,7 +138,7 @@ data class LiveNotificationSnapshot(
                     deepLink = deepLink,
                     stopAskKey = stopAskKey,
                 )
-                HeyLifeState.Phase.Transcribing -> LiveNotificationSnapshot(
+                SpokenAskState.Phase.Transcribing -> LiveNotificationSnapshot(
                     pairingId = pairingId,
                     id = ask.id,
                     title = ask.waitingOn?.title ?: "Writing it down",
@@ -151,7 +151,7 @@ data class LiveNotificationSnapshot(
                     deepLink = deepLink,
                     stopAskKey = stopAskKey,
                 )
-                is HeyLifeState.Phase.Answering -> LiveNotificationSnapshot(
+                is SpokenAskState.Phase.Answering -> LiveNotificationSnapshot(
                     pairingId = pairingId,
                     id = ask.id,
                     title = "On it",
@@ -164,7 +164,7 @@ data class LiveNotificationSnapshot(
                     deepLink = deepLink,
                     stopAskKey = stopAskKey,
                 )
-                is HeyLifeState.Phase.Answered -> LiveNotificationSnapshot(
+                is SpokenAskState.Phase.Answered -> LiveNotificationSnapshot(
                     pairingId = pairingId,
                     id = ask.id,
                     title = "Life answered",
@@ -177,7 +177,7 @@ data class LiveNotificationSnapshot(
                     deepLink = deepLink,
                     stopAskKey = null,
                 )
-                is HeyLifeState.Phase.EntryEnded -> {
+                is SpokenAskState.Phase.EntryEnded -> {
                     val isCalm = HeyLifeCueRouter.isCalmWakeDismissal(phase.line)
                     LiveNotificationSnapshot(
                         pairingId = pairingId,
@@ -193,7 +193,7 @@ data class LiveNotificationSnapshot(
                         stopAskKey = null,
                     )
                 }
-                is HeyLifeState.Phase.Ended -> {
+                is SpokenAskState.Phase.Ended -> {
                     val isSpokenCancel = phase.reason == HeyLifeEnd.SpokenCancelled
                     LiveNotificationSnapshot(
                         pairingId = pairingId,

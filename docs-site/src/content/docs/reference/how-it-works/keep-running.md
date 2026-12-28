@@ -28,7 +28,7 @@ code:
   - apps/server/src/host/status/app-answer.ts
   - apps/server/src/host/status/job-cards.ts
   - apps/server/src/host/status/snapshot.ts
-  - apps/server/src/host/watcher/hearing-queue.ts
+  - apps/server/src/host/watcher/spoken-ask/hearing-queue.ts
   - apps/server/src/host/watcher/watch-jobs.ts
   - apps/server/src/host/watcher/watch.ts
   - apps/server/src/host/windows/launch-at-login.ts

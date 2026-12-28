@@ -3,6 +3,7 @@ package com.ericedouard.life.heylife
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.spokenask.HeyLifeVerified
 import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -26,17 +27,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-/** Voice verification policy (`voice.heyLifeCheck`): defaults to `WAKE` per `#5496`. */
-enum class HeyLifeCheckMode(val wire: String) {
-    WAKE("wake"),
-    EVERYTHING("everything");
-
-    companion object {
-        fun of(raw: String?): HeyLifeCheckMode =
-            if (raw?.trim()?.lowercase() == EVERYTHING.wire) EVERYTHING else WAKE
-    }
-}
-
 /** Live preview response from `POST /dictation/hey-life`. */
 @Serializable
 data class HeyLifeWords(
@@ -45,20 +35,6 @@ data class HeyLifeWords(
 ) {
     @Serializable
     data class Word(val text: String, val start: Double, val end: Double)
-}
-
-/** Verified spoken-ask response from `POST /dictation/hey-life/verified`. */
-@Serializable
-data class HeyLifeVerified(
-    val text: String? = null,
-    val why: String? = null,
-    val isPartlyUnconfirmed: Boolean? = null,
-)
-
-/** Per-ask stop state for accepted Hey Life turns (`#5380`). */
-sealed interface HeyLifeStopState {
-    data object Stopping : HeyLifeStopState
-    data class Failed(val why: String) : HeyLifeStopState
 }
 
 /** Structured HTTP error from `/dictation/hey-life*` preserving the server's `error` code (`held`, `transcription_off`, `identity_busy`). */

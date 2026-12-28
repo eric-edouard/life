@@ -28,7 +28,7 @@ import { ASK_TOLD } from "../../events/events";
 import { ask, asksFor, readAskForRef } from "../../host/acts/asks";
 import * as heyLifeRequestEndModule from "../../host/status/hey-life-request-end";
 import { spokenProblemsOf } from "../../host/status/spoken-health";
-import { hear } from "../../host/watcher/hear-wake-words";
+import { hear } from "../../host/watcher/spoken-ask/wake/hear-wake-words";
 import { readFetch } from "../../memory/lookups/words";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { localTime, time } from "../../memory/time/zone-store";

@@ -35,7 +35,7 @@ struct LifeActivityPushContractTests {
         #expect(ask.phase == .answering(entry: 4127, step: "Reading the calendar"))
         #expect(ask.asked == "What is on tomorrow")
         // The Mac and the phone name the ask alike, so a pushed activity and the phone's own are one.
-        #expect(state.id == HeyLifeState.id(wakeStart: start))
+        #expect(state.id == SpokenAskState.id(wakeStart: start))
         #expect(state.at == Date(timeIntervalSince1970: 1_798_000_005))
         #expect(state.needs == .face)
         #expect(state.agentCount == 2)
@@ -62,7 +62,7 @@ struct LifeActivityPushContractTests {
     }
 
     @Test func hisWordsShowUntilAStepReplacesThem() {
-        var asking = HeyLifeState(
+        var asking = SpokenAskState(
             wakes: [.init(start: .now, end: .now)], phase: .answering(entry: 1, step: nil), joinsUntil: .now)
         asking.asked = "What is on tomorrow"
         #expect(HeyLifePresentation(asking).subline == "“What is on tomorrow”")
@@ -74,9 +74,9 @@ struct LifeActivityPushContractTests {
     /// pushed activity and its own are one ask.
     @Test func theAskIdIsTheMacs() {
         let start = Date(timeIntervalSince1970: 1_798_000_000.000_4)
-        #expect(HeyLifeState.id(wakeStart: start) == UUID(uuidString: "59357cc1-6eb5-438d-88c2-85fc9484d6c0"))
+        #expect(SpokenAskState.id(wakeStart: start) == UUID(uuidString: "59357cc1-6eb5-438d-88c2-85fc9484d6c0"))
         #expect(
-            HeyLifeState(wakes: [.init(start: start, end: start)], joinsUntil: start).id
-                == HeyLifeState.id(wakeStart: start))
+            SpokenAskState(wakes: [.init(start: start, end: start)], joinsUntil: start).id
+                == SpokenAskState.id(wakeStart: start))
     }
 }

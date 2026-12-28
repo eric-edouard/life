@@ -1,9 +1,9 @@
 package com.ericedouard.life.push
 
 import com.ericedouard.life.FakePreferences
-import com.ericedouard.life.heylife.HeyLifeEnd
-import com.ericedouard.life.heylife.HeyLifeState
-import com.ericedouard.life.heylife.HeyLifeWait
+import com.ericedouard.life.spokenask.HeyLifeEnd
+import com.ericedouard.life.spokenask.SpokenAskState
+import com.ericedouard.life.spokenask.HeyLifeWait
 import com.ericedouard.life.location.LocationSwitch
 import com.ericedouard.life.settings.agents.AgentWork
 import com.ericedouard.life.thread.WireEntry
@@ -64,7 +64,7 @@ class LiveNotificationTest {
     )
 
     @Test fun askPhasesMapToProgressChipDeepLinkStopAndAnsweringStaleness() {
-        val base = HeyLifeState(id = "ask-birch", wakeStartMs = 1_000L, wakeEndMs = 1_500L, joinsUntilMs = 16_500L)
+        val base = SpokenAskState(id = "ask-birch", wakeStartMs = 1_000L, wakeEndMs = 1_500L, joinsUntilMs = 16_500L)
 
         val listening = LiveNotificationSnapshot.fromAsk("pair-1", base, 1_500L, 2_000L, stopAskKey = "key-1")
         assertEquals("Listening", listening.title)
@@ -75,7 +75,7 @@ class LiveNotificationTest {
 
         val answering = LiveNotificationSnapshot.fromAsk(
             "pair-1",
-            base.copy(phase = HeyLifeState.Phase.Answering(42, "Reading notes")),
+            base.copy(phase = SpokenAskState.Phase.Answering(42, "Reading notes")),
             3_000L,
             4_000L,
             stopAskKey = "key-1",
@@ -88,7 +88,7 @@ class LiveNotificationTest {
         // Phase.Answering also transitions to stale after STALE_AFTER_MS.
         val staleAnswering = LiveNotificationSnapshot.fromAsk(
             "pair-1",
-            base.copy(phase = HeyLifeState.Phase.Answering(42, "Reading notes")),
+            base.copy(phase = SpokenAskState.Phase.Answering(42, "Reading notes")),
             3_000L,
             3_000L + LiveNotificationSnapshot.STALE_AFTER_MS,
             stopAskKey = "key-1",
@@ -99,7 +99,7 @@ class LiveNotificationTest {
 
         val answered = LiveNotificationSnapshot.fromAsk(
             "pair-1",
-            base.copy(phase = HeyLifeState.Phase.Answered(42, "Invoice is paid.")),
+            base.copy(phase = SpokenAskState.Phase.Answered(42, "Invoice is paid.")),
             4_000L,
             5_000L,
             stopAskKey = "key-1",
@@ -110,7 +110,7 @@ class LiveNotificationTest {
 
         val ended = LiveNotificationSnapshot.fromAsk(
             "pair-1",
-            base.copy(phase = HeyLifeState.Phase.Ended(HeyLifeEnd.TranscriptionOff)),
+            base.copy(phase = SpokenAskState.Phase.Ended(HeyLifeEnd.TranscriptionOff)),
             5_000L,
             6_000L,
         )
@@ -120,7 +120,7 @@ class LiveNotificationTest {
 
         val spokenCancelled = LiveNotificationSnapshot.fromAsk(
             "pair-1",
-            base.copy(phase = HeyLifeState.Phase.Ended(HeyLifeEnd.SpokenCancelled)),
+            base.copy(phase = SpokenAskState.Phase.Ended(HeyLifeEnd.SpokenCancelled)),
             5_000L,
             6_000L,
         )
@@ -187,7 +187,7 @@ class LiveNotificationTest {
             controller.onPairingChanged("pair-birch")
             val snap = LiveNotificationSnapshot.fromAsk(
                 "pair-birch",
-                HeyLifeState(id = "ask-timer", wakeStartMs = 1_000L, wakeEndMs = 1_500L, joinsUntilMs = 16_500L),
+                SpokenAskState(id = "ask-timer", wakeStartMs = 1_000L, wakeEndMs = 1_500L, joinsUntilMs = 16_500L),
                 lastUpdatedMs = 1_000L,
                 nowMs = 1_000L,
             )
@@ -208,7 +208,7 @@ class LiveNotificationTest {
         val c1 = LiveNotificationController(sink1, dismissedStore = store)
         val ask1 = LiveNotificationSnapshot.fromAsk(
             "pair-birch",
-            HeyLifeState(id = "ask-1", wakeStartMs = 1_000L, wakeEndMs = 1_500L, joinsUntilMs = 16_500L),
+            SpokenAskState(id = "ask-1", wakeStartMs = 1_000L, wakeEndMs = 1_500L, joinsUntilMs = 16_500L),
             lastUpdatedMs = 1_000L,
             nowMs = 1_000L,
         )
@@ -236,13 +236,13 @@ class LiveNotificationTest {
         val controller = LiveNotificationController(sink, dismissedStore = store)
         val ask1 = LiveNotificationSnapshot.fromAsk(
             "pair-birch",
-            HeyLifeState(id = "ask-dismissed", wakeStartMs = 1_000L, wakeEndMs = 1_500L, joinsUntilMs = 16_500L),
+            SpokenAskState(id = "ask-dismissed", wakeStartMs = 1_000L, wakeEndMs = 1_500L, joinsUntilMs = 16_500L),
             lastUpdatedMs = 1_000L,
             nowMs = 1_000L,
         )
         val ask2 = LiveNotificationSnapshot.fromAsk(
             "pair-birch",
-            HeyLifeState(id = "ask-active", wakeStartMs = 2_000L, wakeEndMs = 2_500L, joinsUntilMs = 17_500L),
+            SpokenAskState(id = "ask-active", wakeStartMs = 2_000L, wakeEndMs = 2_500L, joinsUntilMs = 17_500L),
             lastUpdatedMs = 2_000L,
             nowMs = 2_000L,
         )
@@ -264,12 +264,12 @@ class LiveNotificationTest {
         val sink = RecordingSink()
         val controller = LiveNotificationController(sink)
         controller.onPairingChanged("pair-live")
-        val ask = HeyLifeState(id = "ask-live", wakeStartMs = 1_000L, wakeEndMs = 1_500L, joinsUntilMs = 16_500L)
+        val ask = SpokenAskState(id = "ask-live", wakeStartMs = 1_000L, wakeEndMs = 1_500L, joinsUntilMs = 16_500L)
         assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", ask, 1_500L, 1_600L)))
         assertEquals("Listening", controller.current?.title)
         assertTrue(controller.current!!.isOngoing)
 
-        val transcribing = ask.copy(phase = HeyLifeState.Phase.Transcribing, words = "Where is my umbrella")
+        val transcribing = ask.copy(phase = SpokenAskState.Phase.Transcribing, words = "Where is my umbrella")
         assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", transcribing, 2_000L, 2_100L)))
         assertEquals("Writing it down", controller.current?.title)
         val missed = transcribing.copy(waitingOn = HeyLifeWait.MissedWake)
@@ -278,7 +278,7 @@ class LiveNotificationTest {
         assertEquals("Missed", controller.current?.shortChip)
         assertTrue(HeyLifeWait.entries.all { it.compact.length <= 7 })
 
-        val answering = ask.copy(phase = HeyLifeState.Phase.Answering(42, "Looking it up"))
+        val answering = ask.copy(phase = SpokenAskState.Phase.Answering(42, "Looking it up"))
         assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", answering, 3_000L, 3_100L)))
         assertEquals("On it", controller.current?.title)
         assertTrue(controller.current!!.isOngoing)

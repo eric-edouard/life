@@ -59,7 +59,7 @@ private final class FailingModel: HeyLifeVoiceModel {
     func reset() throws { try silero.reset() }
 }
 
-private func isSpeech(_ level: Double) -> Bool { level >= HeyLifeState.speechLevel }
+private func isSpeech(_ level: Double) -> Bool { level >= SpokenAskState.speechLevel }
 
 @Suite struct HeyLifeVoiceTests {
     @Test func aLoudRoomIsNoSpeechAndTheMeterStillMoves() {

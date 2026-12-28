@@ -70,9 +70,7 @@ import {
 import { readRunning, untilNewCode } from "../processes/running-code";
 import { reportInstallActiveIfDue } from "../settings/install-active";
 import { mintReportingConsents } from "../settings/reporting-consents";
-import { hearPress, recordTranscriptUnavailablePress } from "./hear-press";
-import { hear, speechIn } from "./hear-wake-words";
-import type { Pending, Speech } from "./hearing-queue";
+import type { Pending, Speech } from "./spoken-ask/hearing-queue";
 import {
   TRIES,
   fold,
@@ -81,8 +79,13 @@ import {
   resumed,
   retryHearing,
   saveHearings,
-} from "./hearing-queue";
-import { endSilentMarkedWakes } from "./marked-wake-ends";
+} from "./spoken-ask/hearing-queue";
+import {
+  hearPress,
+  recordTranscriptUnavailablePress,
+} from "./spoken-ask/press/hear-press";
+import { hear, speechIn } from "./spoken-ask/wake/hear-wake-words";
+import { endSilentMarkedWakes } from "./spoken-ask/wake/marked-wake-ends";
 import { startTodoListRead } from "./todo-list-read";
 import {
   earliest,

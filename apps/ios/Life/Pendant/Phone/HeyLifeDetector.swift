@@ -66,7 +66,7 @@ final class HeyLifeDetector {
         worker.gate.withLock { $0.onWakeCandidate = handler }
     }
 
-    /// Hears each live page's loudness while `handler` is set (`HeyLifeAsks.heard(level:at:joinGap:)`,
+    /// Hears each live page's loudness while `handler` is set (`SpokenAsks.heard(level:at:joinGap:)`,
     /// `HeyLifeSpeechEnd`); nil stops it.
     nonisolated func setOnLevel(_ handler: LiveLevel?) {
         worker.gate.withLock { $0.onLevel = handler }

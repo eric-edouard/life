@@ -23,7 +23,7 @@ import {
 import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, storeFiles } from "../../voice-server/voice-store";
 import { ask as recordAsk, readAskForRef } from "../acts/asks";
-import { endSilentMarkedWakes } from "../watcher/marked-wake-ends";
+import { endSilentMarkedWakes } from "../watcher/spoken-ask/wake/marked-wake-ends";
 import { readLifeConversation } from "./life-thread";
 
 const TEN_DAYS = 10;

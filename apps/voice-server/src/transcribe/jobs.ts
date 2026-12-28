@@ -77,7 +77,7 @@ import { wakeClipOf } from "./transcript";
 // never takes a live wait for a send cut off.
 const SLOT_WAIT_MARGIN_MS = 60 * 1000;
 
-// The most wakes held at once, the newest kept: as many as the phone keeps asks (`HeyLifeAsks.kept`).
+// The most wakes held at once, the newest kept: as many as the phone keeps asks (`SpokenAsks.kept`).
 const WAKES_KEPT = 8;
 
 // A wake the phone marked, held in memory until its ask listens no more and its job is done.
