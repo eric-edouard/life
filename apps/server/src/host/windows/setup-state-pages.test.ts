@@ -768,26 +768,26 @@ describe("Windows onboarding V2 surfaces", () => {
   });
 
   test("Google incomplete sign-in surfaces honest outcome, prefills email, and connectAll verifies real state", async () => {
+    const integrations = [
+      {
+        group: "sources",
+        id: "google",
+        name: "Google",
+        privacy: "Local tokens only.",
+        state: "waiting_on_user",
+      },
+    ];
     Object.assign(S, {
       email: "avery@example.com",
       extraGoogle: "",
-      ints: [
-        {
-          group: "sources",
-          id: "google",
-          name: "Google",
-          privacy: "Local tokens only.",
-          state: "waiting_on_user",
-        },
-      ],
+      ints: integrations,
       picked: { google: true },
       rowWhy: {},
     });
     const ui = createStepsUI({
       S,
-      integrationWithId: (id: string) =>
-        (S.ints as { id: string }[]).find((x) => x.id === id),
-      sources: () => S.ints,
+      integrationWithId: (id: string) => integrations.find((x) => x.id === id),
+      sources: () => integrations,
     });
     const waitingHtml = ui.sources();
     expect(waitingHtml).toContain("/marks/networks/google.svg");
