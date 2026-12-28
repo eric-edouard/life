@@ -25,8 +25,8 @@
 #backup-and-move .way::after { content: ""; position: absolute; right: 0; top: -2.75px; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
 #backup-and-move.plays .way:not(.on) { opacity: 1; transform: scaleX(0); }
 /* A copy as the folder has it: sealed parts. */
-#backup-and-move .parts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; margin-inline: 1rem; }
-#backup-and-move .parts i { height: 1.125rem; border-radius: 4px; background: var(--wire); transition: background-color var(--move); }
+#backup-and-move .parts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; margin-inline: 1rem; }
+#backup-and-move .parts i { height: 1.125rem; border-radius: 2px; background: var(--wire); transition: background-color var(--move); }
 #backup-and-move .parts.trace i { background: color-mix(in srgb, var(--blume-accent) 55%, var(--tile)); }
 #backup-and-move:not(.plays) .parts .read, #backup-and-move .parts .read.on { background: var(--ok); }
 #backup-and-move.plays .parts .read:not(.on) { opacity: 1; transform: none; }
@@ -40,7 +40,7 @@
   #backup-and-move .trip { grid-template-columns: minmax(0, 1fr) 1rem 6.25rem 1rem minmax(0, 1fr); grid-template-rows: auto repeat(5, 2.75rem) 0.75rem 3.25rem; }
   #backup-and-move .trip p { padding-inline: 0.625rem 0.25rem; }
   #backup-and-move .way { margin-inline: 0.125rem; }
-  #backup-and-move .parts { gap: 2px; margin-inline: 0.5rem; }
+  #backup-and-move .parts { gap: 1px; margin-inline: 0.5rem; }
   #backup-and-move .hold { gap: 0.25rem; font-size: 0.75rem; }
   #backup-and-move .trip .mid.hold { padding-inline: 0.5rem 0; }
   #backup-and-move svg { width: 1.125rem; }
@@ -59,27 +59,27 @@
   <div class="new head" style="grid-row: 1"><p><b>New computer</b><span class="state"><span class="was" data-at="0" data-until="9">Empty</span><span class="active" data-at="9">Active</span></span></p></div>
   <p class="old trace" style="grid-row: 2" data-at="1">Memory<small>Dinner with Mia</small></p>
   <i class="out way trace" style="grid-row: 2" data-at="4"></i>
-  <div class="mid parts trace" style="grid-row: 2" data-at="4"><i></i><i></i><i></i><i></i><i></i><i class="read" data-at="5"></i><i></i><i></i><i></i><i></i></div>
+  <div class="mid parts trace" style="grid-row: 2" data-at="4"><i></i><i></i><i></i><i></i><i></i><i class="read" data-at="5"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <i class="in way trace" style="grid-row: 2" data-at="8"></i>
   <p class="new trace" style="grid-row: 2" data-at="8">Memory<small>Dinner with Mia</small></p>
   <p class="old" style="grid-row: 3" data-at="1">Chats, settings</p>
   <i class="out way" style="grid-row: 3" data-at="4"></i>
-  <div class="mid parts" style="grid-row: 3" data-at="4"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="mid parts" style="grid-row: 3" data-at="4"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <i class="in way" style="grid-row: 3" data-at="8"></i>
   <p class="new" style="grid-row: 3" data-at="8">Chats, settings</p>
   <p class="old" style="grid-row: 4" data-at="1">Agent work</p>
   <i class="out way" style="grid-row: 4" data-at="4"></i>
-  <div class="mid parts" style="grid-row: 4" data-at="4"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="mid parts" style="grid-row: 4" data-at="4"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <i class="in way" style="grid-row: 4" data-at="8"></i>
   <p class="new" style="grid-row: 4" data-at="8">Agent work</p>
   <p class="old" style="grid-row: 5" data-at="1">Recordings</p>
   <i class="out way" style="grid-row: 5" data-at="4"></i>
-  <div class="mid parts" style="grid-row: 5" data-at="4"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="mid parts" style="grid-row: 5" data-at="4"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <i class="in way" style="grid-row: 5" data-at="8"></i>
   <p class="new" style="grid-row: 5" data-at="8">Recordings</p>
   <p class="old" style="grid-row: 6" data-at="6">Handoff<small>for a move only</small></p>
   <i class="out way" style="grid-row: 6" data-at="6"></i>
-  <div class="mid parts" style="grid-row: 6" data-at="6"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="mid parts" style="grid-row: 6" data-at="6"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <i class="in way" style="grid-row: 6" data-at="8"></i>
   <p class="new" style="grid-row: 6" data-at="8">Handoff<small>for a move only</small></p>
   <p class="old hold" style="grid-row: 8" data-at="2"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M17 12v4M21 12v3"/></svg>Key</p>
@@ -90,18 +90,18 @@
 </div>
 <div class="notes">
   <p data-at="2"><b>Not copied</b>Search indexes, most sign-ins</p>
-  <p data-at="5"><b class="good">5% read back</b>Memory: after each backup. Recordings: on Sundays</p>
-  <p data-at="8"><b class="good">Every file verified</b><span data-at="9">Indexes rebuilt, sign in again</span></p>
+  <p data-at="5"><b class="good">5% of the folder read back</b>After each memory backup. On Sundays, after recordings</p>
+  <p data-at="8"><b class="good">Every file verified</b>A mismatch stops it. <span data-at="9">Indexes rebuilt, sign in again</span></p>
 </div>
 <ol class="beats">
 <li>Once a day, Life copies the memory, chats, settings, agent work and recordings.</li>
 <li>Search indexes, most sign-ins and the backup key stay out of the copy.</li>
 <li>The key encrypts the copy on the computer, before anything reaches the folder.</li>
 <li>The cloud folder receives encrypted parts. The key goes to the owner instead.</li>
-<li>Life reads back 5% of the stored data: daily for the memory, on Sundays for recordings.</li>
+<li>Life reads back 5% of the folder after each memory backup, and on Sundays after recordings.</li>
 <li>For a move, the old computer stops, then makes a last backup with a handoff record.</li>
 <li>On the new computer, the owner supplies the key.</li>
 <li>Life decrypts the copy and verifies every file before it moves them into place.</li>
-<li>Life rebuilds the indexes, the owner signs in again, and one computer is active.</li>
+<li>Life rebuilds the indexes, and the owner signs in again. A small readable file in the folder names the active computer.</li>
 </ol>
 </figure>

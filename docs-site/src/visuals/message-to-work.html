@@ -61,8 +61,8 @@
 </div>
 <div class="row"><svg data-at="5" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" d="M77 0V100"/></svg></div>
 <div class="row">
-  <div class="lanes"><div class="node gates to" data-at="5"><b>May an agent start?</b><span class="ok">Level: Asks first</span><span class="ok">Writer: known</span><span class="ok">Spending: under limit</span></div></div>
-  <p class="stop left" data-at="5"><b>Stops</b> at “Only when asked”, or for an unknown writer. At the limit, Life asks first.</p>
+  <div class="lanes"><div class="node gates to" data-at="5"><b>May an agent start?</b><span class="ok">Level: Asks first</span><span class="ok">Owner: not on it</span><span class="ok">Writer: known</span><span class="ok">Spending: under limit</span></div></div>
+  <p class="stop left" data-at="5"><b>Stops</b> at “Only when asked” without a standing instruction. Unknown writer: read-only at most. Over a limit: asks or waits.</p>
 </div>
 <div class="row"><svg data-at="6" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" d="M77 0C77 70 23 30 23 100"/></svg></div>
 <div class="row">
@@ -73,7 +73,7 @@
 </div>
 <div class="row"><svg data-at="7" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="wire trace" vector-effect="non-scaling-stroke" d="M23 0V100"/></svg></div>
 <div class="row">
-  <div class="lanes"><div class="node draft trace to" data-at="7"><b>Draft for the owner</b>“I land at 18:40”</div></div>
+  <div class="lanes"><div class="node draft trace to" data-at="7"><b>Draft for the owner</b>“KL 2043, lands 18:40”</div></div>
   <p class="stop other right" data-at="7"><b>Or</b> one question. Or nothing, when nothing is needed.</p>
 </div>
 <ol class="beats">
@@ -81,7 +81,7 @@
 <li>A model without tools says what it means. With nothing to follow, it stops here.</li>
 <li>Code looks for the quoted words in the message itself.</li>
 <li>Code opens a matter or updates one, under the project the model named.</li>
-<li>Three checks in code decide whether an agent may start.</li>
+<li>Four checks in code decide whether an agent may start.</li>
 <li>An agent takes a turn. It opens the messages and looks for the answer.</li>
 <li>It prepares one draft, or asks one question. It sends nothing.</li>
 <li>Code waits for the next event, without a model. Only a wait written as a meaning uses one.</li>

@@ -90,9 +90,9 @@
   <div class="in c3 r5" data-at="9"><b>Id removed</b><br>Sign-in removed</div>
 </div>
 <ol class="beats">
-<li>The QR code holds the host’s key, a relay, a code and a secret.</li>
+<li>The QR code holds the host’s public key, a relay, a code and a secret.</li>
 <li>The phone scans it. It now knows the host’s key and the relay.</li>
-<li>The phone sends the code, the secret and its id. It gets tokens.</li>
+<li>The phone sends the code, the secret and its id. Then it signs in with them and gets tokens.</li>
 <li>Later, a request goes to the host’s key, through the relay.</li>
 <li>The relay sees who, when and how much. The request itself is encrypted.</li>
 <li>When the two devices can reach each other, traffic moves to a direct path.</li>

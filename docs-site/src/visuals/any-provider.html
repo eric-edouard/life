@@ -22,7 +22,7 @@
 /* The way back runs under both sessions. */
 #any-provider .undo { grid-column: 1 / -1; position: relative; margin: 0.375rem 25% 0; height: 3.25rem; padding-top: 0.5rem; text-align: center; font-size: 0.8125rem; }
 #any-provider .undo svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-#any-provider .undo .wire { stroke: var(--flag); }
+#any-provider .undo .wire { stroke: var(--flag); stroke-dasharray: 5 6; }
 #any-provider .undo span { position: relative; }
 #any-provider .undo::before { content: ""; position: absolute; top: 0; left: -6px; width: 12px; height: 8px; background: var(--flag); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 #any-provider .limit { padding: 0.5rem 0.875rem 0; font-size: 0.8125rem; }
@@ -54,12 +54,12 @@
 </div>
 <div class="t3">
   <div class="time">
-    <div class="node" data-at="2"><i class="link"></i><div class="ended"><b class="name">Claude</b><span class="trace">“Mia pays half”</span><span class="lost">“No early flights”</span></div><span class="flag" data-at="6">Not in the notes: lost</span></div>
+    <div class="node" data-at="2"><i class="link"></i><div class="ended"><b class="name">Claude</b><span class="trace">“Mia pays half”</span><span class="lost">“No early flights”</span></div><span class="flag" data-at="6">Not in the notes: can be lost</span></div>
     <div class="swap" data-at="4"><b>Switch</b><svg viewBox="0 0 60 14" aria-hidden="true"><path class="wire trace" d="M8 7H52M46 1L52 7L46 13"/></svg></div>
-    <div class="node" data-at="5"><i class="link"></i><b>Codex</b><span class="trace">Mia pays half</span><br>New conversation</div>
+    <div class="node" data-at="5"><i class="link"></i><b>Codex, now running</b><span class="trace">Mia pays half</span><br>New conversation</div>
     <p class="limit" data-at="3">10 min to finish its turn</p>
     <p class="limit begin" data-at="5">30 min to begin its work</p>
-    <div class="undo" data-at="7"><svg viewBox="0 0 100 52" preserveAspectRatio="none" aria-hidden="true"><path class="wire" vector-effect="non-scaling-stroke" d="M100 4V28Q100 44 92 44H8Q0 44 0 28V6"/></svg><span class="flag">Not begun in time: back to Claude</span></div>
+    <div class="undo" data-at="7"><svg viewBox="0 0 100 52" preserveAspectRatio="none" aria-hidden="true"><path class="wire" vector-effect="non-scaling-stroke" d="M100 4V28Q100 44 92 44H8Q0 44 0 28V6"/></svg><span class="flag">If not begun in time: back to Claude</span></div>
   </div>
   <p class="head"><b>Embedded T3 server</b>runs one session at a time for this agent</p>
 </div>
@@ -69,7 +69,7 @@
 <li>The owner asks for Codex. A running turn has 10 minutes to finish.</li>
 <li>One transaction changes the provider. No session runs at that moment.</li>
 <li>Codex starts from the matter, the notes and the files.</li>
-<li>Claude’s conversation is not copied. What was only said there stays behind.</li>
+<li>Claude’s conversation is not copied. What was only said there can be lost.</li>
 <li>If there is work and Codex has not begun it after 30 minutes, the change is undone.</li>
 </ol>
 </figure>

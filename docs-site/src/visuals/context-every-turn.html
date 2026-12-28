@@ -7,15 +7,11 @@
 #context-every-turn .turn > p b { display: block; font-size: 0.9375rem; }
 #context-every-turn .turn > div { padding: 0.5rem 0.625rem; border-radius: var(--control); }
 /* Already there: a hole in the window. Sent now: a raised piece. */
-#context-every-turn .held, #context-every-turn .key .held { background: var(--blume-background); }
-#context-every-turn .turn > .held { min-height: 5.5rem; }
+#context-every-turn .held { background: var(--blume-background); }
+#context-every-turn .held, #context-every-turn .turn > .held { min-height: 5.5rem; }
 #context-every-turn .sent { background: var(--tint); color: var(--blume-foreground); }
 #context-every-turn .turn .sent.trace { background: color-mix(in srgb, var(--blume-accent) 20%, transparent); color: var(--blume-accent); }
 #context-every-turn .turn .said { margin-top: auto; margin-left: 0.75rem; background: var(--blume-foreground); color: var(--blume-background); }
-#context-every-turn .key { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin-top: 0.75rem; font-size: 0.8125rem; }
-#context-every-turn .key span { display: flex; gap: 0.5rem; align-items: center; }
-#context-every-turn .key i { width: 1.75rem; height: 1rem; border-radius: 5px; }
-#context-every-turn .key .held { box-shadow: 0 0 0 4px var(--tile); }
 @media (max-width: 640px) {
   #context-every-turn .turns { grid-template-columns: 1fr; gap: 0.5rem; }
   #context-every-turn .turn { flex-flow: row wrap; }
@@ -29,28 +25,28 @@
 <div class="node rules" data-at="2"><b>Instructions</b> <span>Set before every turn, not in the message</span></div>
 <div class="turns">
   <div class="turn" data-at="1">
-    <p><b>First ask</b>Everything</p>
+    <p><b>First ask</b>Sends everything</p>
     <div class="sent trace">Situation<br><b>Mia: dinner at 7</b></div>
     <div class="sent">Matters, chats, reminders</div>
     <div class="said" data-at="3">What’s on tonight?</div>
   </div>
   <div class="turn" data-at="4">
-    <p><b>Later asks</b>Only what changed</p>
-    <div class="held">The first ask and its answer</div>
+    <p><b>Later asks</b>Sends what changed</p>
+    <div class="held"><b>Already there</b><br>The first ask and its answer</div>
     <div class="sent trace">One paragraph<br><b>Mia: dinner at 8</b></div>
     <div class="sent" data-at="5">Since the last ask</div>
     <div class="said">When do I leave?</div>
   </div>
   <div class="turn" data-at="6">
-    <p><b>After compaction</b>Everything again</p>
-    <div class="held">A summary by the provider. Exact lines can be lost</div>
+    <p><b>After compaction</b>Sends everything again</p>
+    <div class="held"><b>Already there</b><br>The provider’s summary</div>
     <div class="sent trace" data-at="7">Situation<br><b>Mia: dinner at 8</b></div>
     <div class="sent" data-at="7">Matters, chats, reminders</div>
     <div class="sent" data-at="7">Since the last ask</div>
     <div class="said" data-at="7">Is Mia still coming?</div>
   </div>
   <div class="turn" data-at="8">
-    <p><b>New session</b>Everything, plus history</p>
+    <p><b>Replaced session</b>Sends everything, plus history</p>
     <div class="sent">Up to 12 recent exchanges, some older words</div>
     <div class="sent trace">Situation<br><b>Mia: dinner at 8</b></div>
     <div class="sent">Matters, chats, reminders</div>
@@ -58,15 +54,14 @@
     <div class="said">Is Mia still coming?</div>
   </div>
 </div>
-<div class="key"><span><i class="held"></i>Already in the session</span><span><i class="sent"></i>Sent with this ask</span></div>
 <ol class="beats">
 <li>The first ask of a session carries the whole picture, as data.</li>
 <li>Instructions take another way: Life sets them on the thread before every turn.</li>
 <li>The owner’s words always come last in the message.</li>
 <li>The session still holds that picture, so the next ask carries only changes.</li>
 <li>Each ask also says what happened since the last one.</li>
-<li>When the context is long, the provider compacts it into a summary.</li>
-<li>Life hears of it and sends the whole picture again, as it is now.</li>
-<li>If the session is gone, a new one also gets up to 12 recent exchanges.</li>
+<li>When the context is long, the provider compacts it into a summary. Exact lines can be lost.</li>
+<li>With the next ask, Life sends the whole picture again, as it is now.</li>
+<li>If the session is replaced, the new one also gets up to 12 recent exchanges.</li>
 </ol>
 </figure>
