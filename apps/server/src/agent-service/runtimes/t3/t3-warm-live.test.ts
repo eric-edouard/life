@@ -352,6 +352,19 @@ test.skipIf(!isLive)(
   400_000
 );
 
+/** Waits until `read` answers, a minute at most: a wait that fails says which one. */
+const until = async <T>(what: string, read: () => Promise<T | undefined>) => {
+  for (const started = performance.now(); ; await Bun.sleep(100)) {
+    const found = await read();
+    if (found !== undefined) {
+      return found;
+    }
+    if (performance.now() - started > 60_000) {
+      throw new Error(`waited a minute for ${what}`);
+    }
+  }
+};
+
 /** Claude Code's own request to summarize a session, by its opening. */
 const isSummary = (body: string) =>
   body.includes("create a detailed summary of the conversation");
@@ -364,7 +377,10 @@ test.skipIf(!isLive)(
       costOf: (body) =>
         isSummary(body)
           ? { delayMs: 20_000, inputTokens: 300_000 }
-          : { inputTokens: body.includes("LONG-ASK") ? 300_000 : 20_000 },
+          : body.includes("LONG-ASK")
+            ? // As a real answer takes: T3 starts a copy only while a turn runs.
+              { delayMs: 1500, inputTokens: 300_000 }
+            : { inputTokens: 20_000 },
     });
     const summaries = () =>
       life.models.heard.filter((h) => isSummary(h.body)).length;
@@ -372,9 +388,9 @@ test.skipIf(!isLive)(
       const first = await life.turn("trn_first", `LONG-ASK ${CONTEXT}`, null);
       expect(first.unloads).toBe(0);
       const beforeCopy = life.doors.heard.length;
-      while (summaries() === 0) {
-        await Bun.sleep(100);
-      }
+      await until("the copy's summary", () =>
+        Promise.resolve(summaries() || undefined)
+      );
       expect(await life.session(first.ref)).toEqual({ state: "idle" });
 
       // Asked while the copy is being made: answered at once, on the original session's warm process.
@@ -385,12 +401,12 @@ test.skipIf(!isLive)(
       expect(during.unloads).toBe(0);
       expect(during.heard.map((h) => h.method)).toEqual(["tools/call"]);
 
-      let swapped = await life.session(first.ref);
-      while (swapped.compaction === undefined) {
-        await Bun.sleep(250);
-        swapped = await life.session(first.ref);
-      }
-      expect(summaries()).toBe(1);
+      const swapped = await until(
+        "the swap",
+        async () => (await life.session(first.ref)).compaction
+      );
+      // The made-up model answers the first with a tool call, refused in the copy, and Claude asks again.
+      const forTheCopy = summaries();
       // The copy greeted neither of Life's doors, which are shut between turns.
       expect(life.doors.heard.length - beforeCopy).toBe(during.heard.length);
 
@@ -408,10 +424,8 @@ test.skipIf(!isLive)(
         expect(body).toContain("trn_during");
         expect(body).not.toContain("LONG-ASK");
       }
-      expect(summaries()).toBe(1);
-      expect((await life.session(first.ref)).compaction).toBe(
-        swapped.compaction
-      );
+      expect(summaries()).toBe(forTheCopy);
+      expect((await life.session(first.ref)).compaction).toBe(swapped);
       expect((await life.turn("trn_last", CONTEXT, first.ref)).unloads).toBe(0);
     } finally {
       await life.stop();

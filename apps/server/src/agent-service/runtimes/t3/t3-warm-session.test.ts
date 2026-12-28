@@ -9,8 +9,8 @@ import {
 } from "../../test-support/t3-runtime-harness";
 import type { T3Projection } from "./t3-wire";
 
-// warm-session-left-quiet: a main session's Claude process is kept after a turn only when T3's projection, read after
-// the stop, shows nothing that could act on its own. Through the runtime, on a scripted T3.
+// warm-session-left-quiet: a main session's Claude process is kept after a turn only when T3's projection, read once the
+// turn is over, shows nothing that could act on its own; only another is stopped. Through the runtime, on a scripted T3.
 
 const THREAD = {
   appThreadId: "x",
@@ -97,6 +97,9 @@ async function unloadsAfter(
   expect(
     over.isMainSession === false ? null : readMainSessionStatus()
   ).toBeNull();
+  // Stopped once before it is unloaded, never when kept: T3 rewrites a run stopped right after its end as interrupted
+  // and drops the compacted copy it is making (28 Dec 2026).
+  expect(t3Dispatched(f, "thread.stop")).toHaveLength(unloads);
   return unloads;
 }
 

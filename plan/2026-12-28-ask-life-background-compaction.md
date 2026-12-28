@@ -45,6 +45,11 @@ own background compaction is already on.
 3. **A prepared swap is no unexpected run**: `talk` does not mark the thread dirty for a newest run whose message is
    `prepared-compact:…`.
 4. `agentService.backgroundCompaction` (his existing setting) switches both; its words stop saying Codex only.
+5. **Life stops only what a turn left behind** (found by the live test, 28 Dec). Life sent `thread.stop` milliseconds after
+   every turn; T3's end-of-run checkpoint then rewrote the finished run as interrupted (327 of 372 main runs on the live
+   host), and an interrupted run drops the copy. Without this, neither provider's copy could survive a turn. A main
+   session that T3's projection shows quiet is now kept with no stop; a turn that delegated, or whose session is not
+   kept, is stopped as before, then unloaded.
 
 ## Not doing
 
@@ -52,11 +57,14 @@ own background compaction is already on.
 - T3's idle compaction stays off (Claude only, blocks an ask that arrives during it).
 - Workers keep today's behavior. Pi stays off.
 - The copy's tokens are not counted in a turn's spending: it runs between turns. Named in the rule file.
-- T3's 30 s limit on copying a session's file: raised only if a real main transcript comes near it.
+- T3's 30 s limit on copying a session's file stays: a made-up 66 MB session copies in 0.4 s, and the largest real one is
+  63 MB.
 
 ## Accepted
 
-- One ask that goes from under 240k past 367k by itself still compacts inside it. None did in the 16.
+- The copy needs one quiet moment (about a minute) between the session passing 240k and reaching 367k. One ask that adds
+  the 127k by itself, or asks back to back that do before the copy is ready, still compact inside an ask. Replaying the
+  rule over the 16 real compactions of 21 to 26 Dec, with a minute to prepare and 15 s of quiet: all 16 avoided.
 - An ask sent in the second or two between Life's read and T3 starting a swap gets changes only; the next one is whole.
 - An ordinary ask that is itself due to compact, with a copy ready and not yet taken, still takes it at its start (T3's
   own rule). It then has changes only, as after today's compaction inside an ask; the next one is whole. Refusing the
@@ -69,6 +77,12 @@ own background compaction is already on.
 - A swap inside a Life turn that still waits for a delegate: can't happen, the send guard refuses every helper on the main
   thread (`mainHelperRefusalOf`), and any active or queued run drops the swap.
 - Turn start asks Claude to hand compaction over (up to 5 s if it does not answer): measured in the live test.
+
+## PR review (28 Dec, GPT-6.3 Astra: two findings)
+
+- An ask can still reach the limit while the copy is being made: true and accepted, see above. Holding or stopping his
+  ask for the copy would be the wait this removes.
+- The skipped `prepared` run had no turn start test: added (`claude_prepared_compaction_gone`, a T3 replay fixture).
 
 ## Tests
 
