@@ -199,7 +199,7 @@ export function hisWordsOfThisTurn(
       : undefined;
   if (
     (!matched || isTapped(matched.holding)) &&
-    state.words.some((w) => w.isPress)
+    state.words.some((w) => w.isPress === true)
   ) {
     throw notDone(
       "Only confirmed words of his can approve `sendNow` on a press. Ask the ordinary card instead, without `sendNow`, for his Send."

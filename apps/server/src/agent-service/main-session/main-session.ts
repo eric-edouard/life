@@ -417,12 +417,14 @@ const wordsOf = (ask: Ask, entry: number): TurnState["words"][number] => ({
   isSpoken: ask.spoken !== undefined,
   isPress: ask.press !== undefined,
   isTap:
-    (ask.press !== undefined && !ask.words) ||
+    (ask.press !== undefined && ask.words === "") ||
     ask.tap === true ||
     isQuestionAskKey(ask.key ?? null),
   screen: screenKeyOf(ask.screen),
   text: ask.press
-    ? ask.words || ask.pressInstruction || ""
+    ? ask.words === ""
+      ? (ask.pressInstruction ?? "")
+      : (ask.words ?? "")
     : hisOwnWordsOf(ask),
 });
 
@@ -665,7 +667,7 @@ async function runMainAsk(
       ask.inApp === true &&
       ask.spoken === undefined &&
       ask.fromNotification !== true,
-    isTap: ask.tap === true || (ask.press !== undefined && !ask.words),
+    isTap: ask.tap === true || (ask.press !== undefined && ask.words === ""),
     say,
     words: [wordsOf(ask, entry)],
   };

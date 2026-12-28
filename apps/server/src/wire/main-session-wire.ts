@@ -656,7 +656,7 @@ export const isAskOf = (a: {
   files?: unknown[];
   press?: unknown;
   words?: string;
-}) => Boolean(a.press || a.words || a.files?.length);
+}) => a.press !== undefined || Boolean(a.words) || Boolean(a.files?.length);
 
 export const PressTurns = z.array(
   z.strictObject({
@@ -827,7 +827,7 @@ export const MainSessionAskFields = z
 export const MainSessionAsk = MainSessionAskFields.refine(
   ({ press, key, screen: _screen, ...rest }) =>
     press === undefined ||
-    (key !== undefined && Object.values(rest).every((v) => v === undefined)),
+    (key !== undefined && Object.keys(rest).length === 0),
   { message: "A press goes only with a key and optional screen." }
 )
   .refine(

@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it, spyOn } from "bun:test";
 
 import { Hono } from "hono";
+import { z } from "zod";
 
 import {
   readSettings,
@@ -74,12 +75,19 @@ describe("phone reporting", (): void => {
       key: string | null = "one"
     ) => {
       const auth = await token({ agent: undefined, phone: isPhone });
-      const { json } = await rpc(auth, "tools/call", {
-        _meta: key ? { "life/answerKey": key } : {},
+      const result = await rpc(auth, "tools/call", {
+        _meta: key !== null ? { "life/answerKey": key } : {},
         arguments: { press, ...extra },
         name: "ask_life",
       });
-      return json.result.content[0].text;
+      const body = z
+        .object({
+          result: z.object({
+            content: z.tuple([z.object({ text: z.string() })]),
+          }),
+        })
+        .parse(result.json);
+      return body.result.content[0].text;
     };
     try {
       expect(await send(false)).toContain("paired phone");
@@ -99,8 +107,8 @@ describe("phone reporting", (): void => {
       }
       expect(relay).not.toHaveBeenCalled();
       expect(
-        JSON.parse(await send(true, { screen: { tab: "thread" } })).kind
-      ).toBe("reply");
+        JSON.parse(await send(true, { screen: { tab: "thread" } }))
+      ).toMatchObject({ kind: "reply" });
     } finally {
       relay.mockRestore();
     }

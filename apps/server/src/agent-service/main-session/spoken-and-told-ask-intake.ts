@@ -351,7 +351,8 @@ function dispatchSpokenAsk(
   const { db } = agentService;
   const instruction = a.instruction;
   const press =
-    a.after.trigger === "press" && instruction?.ref.startsWith("press:")
+    a.after.trigger === "press" &&
+    instruction?.ref.startsWith("press:") === true
       ? {
           at: instruction.at,
           id: instruction.ref.slice("press:".length),

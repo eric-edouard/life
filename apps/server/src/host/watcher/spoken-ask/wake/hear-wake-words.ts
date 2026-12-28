@@ -604,7 +604,9 @@ export const hear = async (
         a.after.conversation === conversation &&
         Array.isArray(a.after.pressRefs)
       ) {
-        for (const ref of a.after.pressRefs) pressed.add(ref);
+        for (const ref of a.after.pressRefs) {
+          if (typeof ref === "string") pressed.add(ref);
+        }
       }
     }
   }

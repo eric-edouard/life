@@ -472,7 +472,7 @@ export const hearPress = async (
   if (first && hasPossibleWake(first) && !first.trimmedStart) {
     const prior = readAskForRef(first.ref);
     if (
-      prior?.timing?.ended &&
+      prior?.timing?.ended !== undefined &&
       Date.parse(prior.timing.ended) >= tail.boundedEndMs
     ) {
       return recordNoFreshSpeechPress(store, press, now);
