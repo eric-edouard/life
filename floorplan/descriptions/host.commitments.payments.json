@@ -11,10 +11,6 @@
     "apps/server/src/payments/contract.ts": {
       "name": "Payment record format",
       "description": "Defines what a payment is and what a payment reader must provide."
-    },
-    "apps/server/src/payments/money.ts": {
-      "name": "Money command reader",
-      "description": "Reads transactions by running the local money command, never the banks or its database."
     }
   }
 }

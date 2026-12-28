@@ -21,9 +21,10 @@
       "label": "Draft for one chat",
       "runs": "computer",
       "summary": "Receives a draft from an agent or Ask Life, and finds the one chat it is for. Refuses if none or several match.",
-      "details": "The draft names a person or a chat. Code looks for the matching chat among the last 365 days and fixes the destination before anything is shown. If it finds no chat, or several possible ones, it stores nothing and explains why to the agent.\n\nA draft can be one text, 2 to 6 separate messages, or files. For a file, Life records the size and a SHA-256 digest, a code computed from the content that changes if the file changes.\n\nThe “Draft my replies” setting starts reply drafts without a request. Setup turns it on with the default level, “Asks first”. The level “Only when asked” turns it off.\n\nHow the draft takes the owner's manner of writing is explained in “Style and language of a message”.",
+      "details": "The draft names a person or a chat. Code looks for the matching chat among the last 365 days and fixes the destination before anything is shown. If it finds no chat, or several possible ones, it stores nothing and explains why to the agent.\n\nA draft can be one text, 2 to 6 separate messages, or files. For a file, Life records the size and a SHA-256 digest, a code computed from the content that changes if the file changes. Life also reads the chat's verified formatting capabilities from its bridge or Gmail and stores them on the draft. Agent proposals are normalized for what the chat accepts (native syntax on WhatsApp, Messenger and Instagram; supported Markdown on Telegram and Gmail; plain text on iMessage, LINE and LinkedIn), while text the owner typed, forwarded or edited by hand stays literal.\n\nThe “Draft my replies” setting starts reply drafts without a request. Setup turns it on with the default level, “Asks first”. The level “Only when asked” turns it off.\n\nHow the draft takes the owner's manner of writing is explained in “Style and language of a message”.",
       "code": [
         "apps/server/src/memory/owner-requests/draft-ask.ts",
+        "apps/server/src/sources/shared/format-message.ts",
         "apps/server/src/agent-service/runtimes/tool-guard.ts",
         "apps/server/src/core/settings.ts"
       ],
@@ -46,10 +47,11 @@
       "label": "Same draft on every screen",
       "runs": "phone",
       "summary": "Shows the one stored draft in the chat, on the matter's page, on Home and in a notification.",
-      "details": "Every place reads the same record. The chat shows the draft below the latest messages, and the notification offers Send, Edit and Later. An answer in one place closes the draft in the others.\n\nIf the owner answers directly in the chat, or sends an email in the same thread, code withdraws the draft. It looks for this every 30 seconds. The matter then becomes the owner's to handle.",
+      "details": "Every place reads the same record. The chat shows the draft below the latest messages, and the notification offers Send, Edit and Later. An answer in one place closes the draft in the others. iPhone and Android render draft bubbles using the chat's stored formatting capabilities and show link destinations before approval.\n\nIf the owner answers directly in the chat, or sends an email in the same thread, code withdraws the draft. It looks for this every 30 seconds. The matter then becomes the owner's to handle.",
       "code": [
         "apps/ios/Life/Items/DraftCard.swift",
         "apps/ios/Life/Items/DraftAnswerBar.swift",
+        "apps/ios/LifeUI/ChatFormattedText.swift",
         "apps/ios/LifeWire/Sources/LifeWire/Cards/DraftBarState.swift",
         "apps/server/src/host/messaging/chat-page-drafts.ts",
         "apps/server/src/memory/needs-owner/answered-himself.ts"
@@ -146,9 +148,10 @@
       "label": "Bridge, Messages or Gmail",
       "runs": "outside",
       "summary": "Carries the message through the network of the chat. Each channel has its own proof that it went.",
-      "details": "A bridge is a program that connects one messaging network, such as WhatsApp. The send counts as confirmed when the bridge has recorded it. Life waits 20 seconds, or at least 60 with files.\n\niMessage goes through the Messages app, on a Mac only. It is confirmed when the message appears in the Messages database, within 20 seconds.\n\nEmail goes through Gmail with a program called gog, from one of the owner's addresses and in the same thread. Files can total 25 MB. It never replies to everyone and adds no tracking.",
+      "details": "A bridge is a program that connects one messaging network, such as WhatsApp. When both the approved draft and the live room accept formatting, Life sends capability-gated HTML alongside plain text, and never upgrades a plain draft. The send counts as confirmed when the bridge has recorded it. Life waits 20 seconds, or at least 60 with files.\n\niMessage sends plain text through the Messages app, on a Mac only. It is confirmed when the message appears in the Messages database, within 20 seconds.\n\nEmail goes through Gmail with a program called gog, sending HTML alongside plain text when formatted, from one of the owner's addresses and in the same thread. Files can total 25 MB. It never replies to everyone and adds no tracking.",
       "code": [
         "apps/server/src/sources/matrix/matrix-send.ts",
+        "apps/server/src/sources/matrix/matrix-content.ts",
         "apps/server/src/sources/imessage/imessage-app.ts",
         "apps/server/src/sources/mail/gmail-send.ts"
       ]

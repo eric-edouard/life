@@ -118,7 +118,7 @@
         "apps/ios/Life/HeyLife/**",
         "apps/ios/Kit/Sources/FieldDictation/**",
         "apps/ios/Kit/Sources/HeyLife/**",
-        "apps/ios/Life/Pendant/HeyLife*.swift"
+        "apps/ios/Life/Pendant/*/HeyLife*.swift"
       ]
     },
     {
@@ -175,6 +175,9 @@
         "apps/ios/Kit/Sources/CaptureTypes/**",
         "apps/ios/Kit/Sources/Incidents/**",
         "apps/ios/Watch/**"
+      ],
+      "exclude": [
+        "apps/ios/Life/Pendant/*/HeyLife*.swift"
       ]
     },
     {
