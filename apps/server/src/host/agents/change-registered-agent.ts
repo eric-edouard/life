@@ -247,7 +247,7 @@ async function waitForChange(
     );
     const done = read.state === "ok" ? read.value : null;
     if (done?.error) {
-      throw new Error(`Not done: ${done.error.replace(/\.$/u, "")}.`);
+      throw new Error(`Not done: ${done.error}.`);
     }
     if (done) {
       return {
