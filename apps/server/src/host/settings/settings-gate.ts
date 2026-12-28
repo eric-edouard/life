@@ -7,6 +7,7 @@ import {
 } from "../../core/developer-reporting";
 import type { SettingToggledKey } from "../../core/developer-reporting";
 import type { EngineChoice } from "../../core/engine";
+import { readGoogleAccountsAfresh } from "../../core/gog";
 import { FLASH_MODEL } from "../../core/model-selection";
 import { isOn, off } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
@@ -30,6 +31,7 @@ import { sourceByName, SOURCES } from "../../memory/units/sources";
 import { PROVIDERS } from "../../models/llm";
 import { preparePluginSettingChange } from "../../plugins/plugin-settings";
 import type { OwnerChangeFrom } from "../../records/owner-change";
+import { reportAccountProblemOf } from "../../sources/mail/nightly-report-send";
 import { writeVoiceServer } from "../../voice-server/voice-server-call";
 import type { AutomationUndo } from "../../wire/settings/automation-level";
 import {
@@ -320,6 +322,28 @@ function withPhotosStartOf(changes: readonly SettingChange[], now: Settings) {
         },
       ]
     : changes;
+}
+
+/**
+ * Turning on the report's email: only his tap, on an account Life holds that may send, asked of gog now. Everything else
+ * may only turn it off (28 Dec 2026).
+ */
+async function assertNightlyReportAccount(
+  account: string,
+  from: OwnerChangeFrom
+) {
+  if (from !== "tap") {
+    throw notDone(
+      "only his tap in Settings, under Computer alerts, turns on the nightly report by email."
+    );
+  }
+  const problem = reportAccountProblemOf(
+    account,
+    await readGoogleAccountsAfresh()
+  );
+  if (problem !== undefined) {
+    throw notDone(`${problem}.`);
+  }
 }
 
 /** Enforces host capability and OpenRouter key prerequisites when changing `voice.transcriber`. */
@@ -697,6 +721,9 @@ async function changePartsOf(
     }
   }
   for (const { def, value } of checked) {
+    if (def.key === "nightlyReportAccount" && typeof value === "string") {
+      await assertNightlyReportAccount(value, from);
+    }
     if (def.key === "voice.transcriber") {
       assertVoiceTranscriberChange(value, from);
     }

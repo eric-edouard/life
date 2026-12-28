@@ -18,6 +18,7 @@ import { writeSecret } from "../../core/secret";
 import { settings } from "../../core/settings";
 import { SOURCES } from "../../memory/units/sources";
 import { isMailAddress } from "../../sources/shared/normalize";
+import { settleReportSignIn } from "../outputs/report-delivery";
 import { changeSetting } from "../settings/settings-gate";
 
 // Connect Google: one of the owner's Google accounts signed in through gog, so Life can read Gmail, his Google
@@ -98,7 +99,7 @@ export async function prepareGoogleSignIn(
   }
 }
 
-/** After gog took the sign-in: his consent is recorded, and a scope he left unticked refuses it. */
+/** After gog took the sign-in: his consent is recorded, a scope he left unticked refuses it, and a whole one mends a report refused for it. */
 export async function confirmGoogleSignIn(
   address: string,
   run?: GogRunner
@@ -111,6 +112,7 @@ export async function confirmGoogleSignIn(
       `Google didn't grant everything for ${address} (${refused.join(", ")}): connect again and tick every box.`
     );
   }
+  settleReportSignIn(address);
 }
 
 /** Signs `address` in: `gog` opens his browser on this computer for Google's consent. */

@@ -27,7 +27,7 @@ enum SettingNames {
         "reporting.setup": ("Setup progress", []),
         "preferences.minInterruptImpact": ("Interruptions", ["When may Life interrupt you?"]),
         "openAppAfterMinutes": ("Upload reminder", []),
-        "mail": ("Computer alerts", []),
+        "nightlyReportAccount": ("Computer alerts", ["Nightly report", "Emails"]),
         "messaging.agentReplies": ("Draft replies", ["Drafts my replies"]),
         "messaging.readReceipts": ("Read receipts", ["Let people see I read and type", "Read receipts and typing"]),
         "messaging.typing": ("Typing", []),

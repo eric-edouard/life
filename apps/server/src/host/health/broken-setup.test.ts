@@ -11,6 +11,7 @@ import { turnedOffSetupOf } from "../integrations/integrations";
 import {
   aiCheckOf,
   backupCheckOf,
+  reportCheckOf,
   bridgesDownOf,
   googleCheckOf,
   lookForBrokenSetup,
@@ -41,6 +42,7 @@ const WORKS: SetupRead = {
   night: { check: "works" },
   now: NOW,
   red: [],
+  report: { check: "works" },
   signedOut: [],
   voice: "works",
   watcher: "works",
@@ -72,6 +74,7 @@ const all = (check: Check): Partial<SetupRead> => ({
   backup: { check },
   google: check,
   night: { check },
+  report: { check },
   voice: check,
   watcher: check,
 });
@@ -96,6 +99,34 @@ test("each thing that worked and stopped is broken, most serious first", () => {
       title: "Backup couldn’t be checked",
     },
   ]);
+});
+
+test("nightly-report-by-email: a report that stopped arriving is said once, by Google's own line while he is signed out", () => {
+  const failed = reportCheckOf({
+    at: "2026-12-23T05:32:00.000Z",
+    needsSignIn: true,
+    state: "failed",
+  });
+  expect(found({ report: failed })).toMatchObject([
+    {
+      line: "Google needs you to sign in again.",
+      ref: "fix:broken/report",
+      title: "Your nightly report isn’t arriving",
+    },
+  ]);
+  expect(refs({ google: "broken", report: failed })).toEqual([
+    "fix:broken/google",
+  ]);
+  // It may well have arrived: nothing is said of a send Gmail never answered.
+  expect(
+    refs({
+      report: reportCheckOf({
+        at: "2026-12-23T05:32:00.000Z",
+        state: "unsure",
+      }),
+    })
+  ).toEqual([]);
+  expect(reportCheckOf(undefined).check).toBe("off");
 });
 
 test("only a clear answer changes anything: unread raises nothing and clears nothing; works, or turned off, clears", () => {

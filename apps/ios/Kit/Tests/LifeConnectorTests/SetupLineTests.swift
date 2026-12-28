@@ -47,12 +47,13 @@ private func read(_ fixes: [String], state: String = "needs_you") throws -> Thre
     #expect(
         try at("fix:signed-out/whatsapp") == .page(.reconnectNetwork(source: "whatsapp", label: "WhatsApp")))
     #expect(try at("fix:broken/ai") == .page(.ai(.memory)))
+    #expect(try at("fix:broken/report") == .page(.value(SettingsMap.nightlyReport)))
     #expect(try at("fix:broken/backup") == .backup)
     for ref in ["access", "google"] {
         #expect(try at("fix:broken/\(ref)") == .page(.computerSetup))
     }
     // Mended on his computer alone: the card says so.
-    for ref in ["voice", "watcher", "computer/night"] { #expect(try at("fix:broken/\(ref)") == .card) }
+    for ref in ["voice", "watcher", "card/night"] { #expect(try at("fix:broken/\(ref)") == .card) }
     #expect(try at("fix:phone-push/2026-12-05T16:31:28.000Z") == .page(.phone(.permissions)))
     // A PIN to confirm is on its card.
     let pin = #"[{"kind":"text","line":"PIN: 1234","label":"PIN","text":"1234"}]"#

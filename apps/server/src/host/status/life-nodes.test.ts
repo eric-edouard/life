@@ -293,8 +293,7 @@ test("memory: nightly memory ok + email delivery failed reports both separately,
   const mailFail = memory({
     nights: {
       ...nights,
-      deliveryError: "RESEND_PERSONAL_API_KEY is not set",
-      deliveryFailedAt: ago(7),
+      isReportUnsent: true,
     },
   });
   expect(looks(mailFail)).toEqual(["broken", "Mail failed", "activity"]);

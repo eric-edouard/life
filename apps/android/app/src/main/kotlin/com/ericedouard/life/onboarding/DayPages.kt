@@ -165,11 +165,12 @@ fun ComputerMomentPage(
 }
 
 @Composable
-private fun PhoneSignInStep(
+internal fun PhoneSignInStep(
     app: App,
     words: ComputerMomentWords,
     stepId: String,
     picture: (@Composable (Boolean) -> Unit)? = null,
+    doneLabel: String = "Next",
     onAtComputer: () -> Unit,
     onDone: () -> Unit,
 ) {
@@ -257,7 +258,7 @@ private fun PhoneSignInStep(
         },
         foot = {
             when {
-                isSignedIn -> Pill("Next", primary = true, Modifier.fillMaxWidth(), onClick = onDone)
+                isSignedIn -> Pill(doneLabel, primary = true, Modifier.fillMaxWidth(), onClick = onDone)
                 loaded == null || isSigningIn -> DayWait(if (isSigningIn) "Waiting for sign-in" else "Checking your computer")
                 isGoogle -> {
                     Pill("Sign in", primary = true, Modifier.fillMaxWidth()) {

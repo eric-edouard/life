@@ -266,8 +266,13 @@ export const Settings = z
       .optional(),
     /** The chat with Life's retired bot (a chat key): its messages were Life's output, never facts. */
     lifeChat: z.string().optional(),
-    /** Life's own mail: its sender and the owner's address, the only recipient. Without it nothing is mailed. */
-    mail: z.object({ from: z.email(), to: z.email() }).strict().optional(),
+    /**
+     * The owner's Google account that mails the nightly report to its own address (`mailNightlyReport`). Absent,
+     * nothing is mailed. Only his tap turns it on (`changeSetting`).
+     */
+    nightlyReportAccount: z.email().optional(),
+    /** The sender of the reports Life mailed before 28 Dec 2026: read to know them as Life's own, never to send. */
+    pastReportSender: z.email().optional(),
     /**
      * What memory shows. `hiddenSources`: the sources he hid from memory (`isSourceHidden`,
      * `memory/corrections/hidden-sources.ts`): memory's read doors leave them out; capture, the archive and builders

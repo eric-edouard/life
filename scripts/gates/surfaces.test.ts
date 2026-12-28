@@ -35,6 +35,8 @@ const PUBLIC_SERVICE_REASONS: Record<string, string> = {
     "Live Google Calendar appointments/events service; not an archived message Descriptor.",
   "contacts/contacts":
     "Live address-book directory service (Apple Contacts + Google Contacts); not an event-stream Descriptor.",
+  "mail/nightly-report-send":
+    "The nightly report by email: his own Google account to that same address, on no Descriptor; its callers are held by imports.test.ts.",
   "matrix/matrix-service":
     "Narrow public facade for the local Matrix homeserver and bridge sign-in/lifecycle platform.",
   "photos/photos-satellite":

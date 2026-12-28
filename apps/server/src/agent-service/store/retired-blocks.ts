@@ -4,7 +4,7 @@ import { z } from "zod";
 
 // The one-time change of stored answers holding retired blocks (`table`, `document`, `timeline` on 23 Dec 2026;
 // `phrase`, `which_person`, and `settings.offer` on 25 Dec 2026; `settings.keys` holding retired `voice.listensToCalls`
-// on 28 Dec 2026): each becomes the Markdown (or plain `settings`) that says the same, every word, number and link kept.
+// or the renamed `mail` on 28 Dec 2026): each becomes the Markdown (or plain `settings`) that says the same, every word, number and link kept.
 // The steps in `store-step.ts` run them.
 
 /** A retired block as a checked answer stores it: its fences on their own lines around its JSON. */
@@ -125,6 +125,10 @@ const WhichPerson = z.object({
 const RETIRED_SETTINGS_KEYS = new Map<string, string>([
   ["voice.listensToCalls", "Call recording (removed)"],
 ]);
+/** Where the report by email is chosen now (Computer alerts, 28 Dec 2026). */
+const RENAMED_SETTINGS_KEYS = new Map<string, string>([
+  ["mail", "nightlyReportAccount"],
+]);
 
 const SettingsBlock = z.object({
   keys: z.array(z.string()).optional(),
@@ -175,8 +179,15 @@ export const withoutRetiredBlocks = (answer: string): string => {
         const removedLabels = (keys ?? [])
           .map((k) => RETIRED_SETTINGS_KEYS.get(k))
           .filter((label): label is string => label !== undefined);
-        const keptKeys = keys?.filter((k) => !RETIRED_SETTINGS_KEYS.has(k));
-        if (offer === undefined && removedLabels.length === 0) {
+        const keptKeys = keys
+          ?.filter((k) => !RETIRED_SETTINGS_KEYS.has(k))
+          .map((k) => RENAMED_SETTINGS_KEYS.get(k) ?? k);
+        const isRenamed = keys?.some((k) => RENAMED_SETTINGS_KEYS.has(k));
+        if (
+          offer === undefined &&
+          removedLabels.length === 0 &&
+          isRenamed !== true
+        ) {
           return full;
         }
         const parts: string[] = [];

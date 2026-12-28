@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { clock, daysBefore, HOUR, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { readJson, writeJson } from "../../core/files";
+import { withSyncLock } from "../../core/lock";
 import { systemZone } from "../../core/platform";
 import { settings } from "../../core/settings";
 import type { Quota } from "../../models/contract/model-call";
@@ -33,10 +34,14 @@ export const isOutOfTries = (used: number) => used >= MAX_ATTEMPTS;
 export interface JobState {
   attempts: number;
   date: string;
-  /** Report/alert delivery failure, kept separate from whether the night's memory work itself succeeded. */
+  /** The report's last email, kept apart from whether the night's memory work succeeded: why it failed, and when each last happened. */
   deliveryError?: string;
   deliveryFailedAt?: string;
   deliveryOkAt?: string;
+  /** The account all three speak of. */
+  deliveryTo?: string;
+  /** The report's day last tried by email: written before the mail is handed over, so a day is never tried twice. */
+  deliveryTriedFor?: string;
   /** When the last failed try ended: its wait counts from there, never from its start (a night may run for hours). */
   failedAt?: string;
   /** The instant the job's tick started, for comparing its date in the host's current zone. */
@@ -268,6 +273,9 @@ export function weeksFrom(since: string, today: string) {
 /** A scheduled job's state (`nightly`, `backup`, `bridges`). */
 type Job = "nightly" | "backup" | "bridges";
 const stateFile = (job: Job) => join(OUT, `${job}.json`);
+/** Reads and writes a job's state in one turn across processes: a sign-in and the night both change the nightly's. */
+const inStateTurn = <T>(job: Job, run: () => T) =>
+  withSyncLock(`${stateFile(job)}.lock`, run);
 
 /** The date from the attempt instant also reads old state dated in the owner's zone. */
 export function readState(
@@ -292,6 +300,10 @@ export function recordState(
   ok: boolean,
   job: Job = "nightly"
 ) {
+  return inStateTurn(job, () => writeOutcome(tick, ok, job));
+}
+
+function writeOutcome(tick: ScheduleTime, ok: boolean, job: Job) {
   const prev = readState(tick, job);
   const attempts = prev?.date === tick.date ? prev.attempts : 0;
   const state: JobState = {
@@ -306,6 +318,10 @@ export function recordState(
     ...(prev?.deliveryOkAt !== undefined
       ? { deliveryOkAt: prev.deliveryOkAt }
       : {}),
+    ...(prev?.deliveryTo !== undefined ? { deliveryTo: prev.deliveryTo } : {}),
+    ...(prev?.deliveryTriedFor !== undefined
+      ? { deliveryTriedFor: prev.deliveryTriedFor }
+      : {}),
     failedAt: ok ? undefined : clock().toISOString(),
     lastAt: tick.now.toISOString(),
     okAt: ok ? clock().toISOString() : prev?.okAt,
@@ -315,28 +331,70 @@ export function recordState(
   return state;
 }
 
-/** Records whether the nightly report/alert delivery succeeded, without altering whether memory itself succeeded. */
-export function recordNightlyDelivery(
+/** Changes the nightly's record of its email, without altering whether memory itself succeeded; false with no night recorded. */
+function changeNightlyDelivery(
+  tick: ScheduleTime,
+  change: (prev: JobState) => Partial<JobState> | undefined
+) {
+  return inStateTurn("nightly", () => {
+    const prev = readState(tick, "nightly");
+    const next = prev && change(prev);
+    if (next === undefined) {
+      return false;
+    }
+    writeJson(stateFile("nightly"), { ...prev, ...next });
+    return true;
+  });
+}
+
+/**
+ * Takes the one try the report of `day` has, before the mail is handed over; false when it, or a later day's, was taken. It reads as "may
+ * have gone" until `recordNightlyDelivery` says how it went, so a crash in between never says it went, nor tries again.
+ */
+export const reserveNightlyDelivery = (
+  tick: ScheduleTime,
+  day: string,
+  to: string
+) =>
+  changeNightlyDelivery(tick, (prev) =>
+    // The computer's date can go back: a day before the last one tried is over too.
+    prev.deliveryTriedFor !== undefined && prev.deliveryTriedFor >= day
+      ? undefined
+      : {
+          // What went to another account says nothing of this one.
+          ...(prev.deliveryTo === to ? {} : { deliveryOkAt: undefined }),
+          deliveryError: "may have gone: Life stopped before Gmail answered",
+          deliveryFailedAt: clock().toISOString(),
+          deliveryTo: to,
+          deliveryTriedFor: day,
+        }
+  );
+
+/** Records how the try `reserveNightlyDelivery` took went. */
+export const recordNightlyDelivery = (
   tick: ScheduleTime,
   result: { ok: true } | { ok: false; error: string }
-) {
-  const prev = readState(tick, "nightly");
-  if (!prev) {
-    return;
-  }
-  const nowIso = clock().toISOString();
-  const next: JobState = {
-    ...prev,
-    ...(result.ok
+) =>
+  changeNightlyDelivery(tick, () =>
+    result.ok
       ? {
           deliveryError: undefined,
           deliveryFailedAt: undefined,
-          deliveryOkAt: nowIso,
+          deliveryOkAt: clock().toISOString(),
         }
       : {
           deliveryError: result.error,
-          deliveryFailedAt: nowIso,
-        }),
-  };
-  writeJson(stateFile("nightly"), next);
-}
+          deliveryFailedAt: clock().toISOString(),
+        }
+  );
+
+/** Drops the last email's failure when `isMended` says what caused it is over: the next night says how it goes. */
+export const forgetNightlyDeliveryFailure = (
+  tick: ScheduleTime,
+  isMended: (failed: { error: string; to: string }) => boolean
+) =>
+  changeNightlyDelivery(tick, ({ deliveryError: error, deliveryTo: to }) =>
+    error !== undefined && to !== undefined && isMended({ error, to })
+      ? { deliveryError: undefined, deliveryFailedAt: undefined }
+      : undefined
+  );

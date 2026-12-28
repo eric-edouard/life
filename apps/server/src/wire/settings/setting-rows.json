@@ -201,17 +201,16 @@
     "needs": "pendant"
   },
   {
-    "key": "mail",
-    "label": "Mac alerts",
-    "caption": "Mail requires both addresses",
+    "key": "nightlyReportAccount",
+    "label": "Computer alerts",
     "section": "notifications",
-    "rules": ["leaves", "disable"],
+    "rules": ["leaves"],
     "info": {
-      "title": "Mac alerts",
-      "what": "Chooses where Life sends nightly reports and system health alerts.",
-      "effect": "Set both addresses to receive alerts in your inbox. Reset to keep them as local notifications.",
-      "default": "Mac, so nothing leaves your Mac unless you configure email delivery.",
-      "note": "Mail sends report summaries through your email provider."
+      "title": "Computer alerts",
+      "what": "Emails you the nightly report from your own Google account, to that same address.",
+      "effect": "Alerts come to your phone, or show on your Mac when no phone is paired. The report is always kept on your Mac.",
+      "default": "Off, so the report stays on your Mac.",
+      "note": "Only your tap in Settings turns it on."
     }
   },
   {

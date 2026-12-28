@@ -9,10 +9,7 @@
   },
   "engine": "claude",
   "lifeChat": "!life:matrix.local",
-  "mail": {
-    "from": "alerts@life.example.test",
-    "to": "owner@example.test"
-  },
+  "pastReportSender": "alerts@life.example.test",
   "reposFolder": "~/Work",
   "todoList": {
     "backend": "reminders"

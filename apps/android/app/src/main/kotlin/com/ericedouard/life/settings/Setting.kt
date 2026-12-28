@@ -187,10 +187,7 @@ import com.ericedouard.life.settings.agents.AISelection
 
     /** A calendar, a to-do app or the payment apps by name: their stored parts would say nothing to him. */
     private fun nameOf(held: JsonElement): String? = when (held) {
-        is JsonObject -> when {
-            key == "mail" -> held["to"]?.text?.let { "To $it" }
-            else -> held["calendar"]?.text ?: held["backend"]?.text?.replaceFirstChar(Char::uppercase)
-        }
+        is JsonObject -> held["calendar"]?.text ?: held["backend"]?.text?.replaceFirstChar(Char::uppercase)
         is JsonArray -> if (key == SettingsMap.CUSTOM_WORDS) when (held.size) {
             0 -> "None yet"
             1 -> "1 word"
