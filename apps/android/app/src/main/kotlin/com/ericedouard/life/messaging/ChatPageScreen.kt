@@ -394,6 +394,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                             row, chat.isGroup, if (row.message.id == newestMineId && sends.standing.isEmpty() && sends.activeDrafts.isEmpty()) model.delivery(row.message) else null, clock.time(row.message.at), isFlashed = flashed == row.message.id,
                             app.chats.pictures, jump = { jump(row.message, it) }, openVersions = { edited = row.message },
                             canHide = app.thread.outOfReachSince == null, hide = { hide(row.message, it) },
+                            outOfReachReason = app.thread.outOfReachReason,
                             media = app.chats.media, chatKey = chatTempKey(activeTarget), open = chat.openFor(row.message.chat),
                             openFile = { file, preview ->
                                 val token = file.token ?: return@MessageView

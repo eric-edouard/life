@@ -57,7 +57,7 @@ class LifeOAuth(
         )
     }
 
-    /** New tokens for the refresh token held. Life refusing it for good (`invalid_grant`): `NotPaired`. */
+    /** New tokens for the refresh token held. Life refusing it (`invalid_grant`): `UnknownPhone`. */
     fun refresh(credentials: LifeCredentials): LifeTokens = failingAsLifeError {
         val endpoint = credentials.endpoint
         val http = http(endpoint.macLink)

@@ -836,9 +836,6 @@ final class LifeStore {
                     }
                 }
             }
-            if case .failed(.notPaired) = event
-            { /* Refusals are `.unknownPhone`; only Forget or pairing again clears. */
-            }
         }
     }
 
@@ -870,9 +867,6 @@ final class LifeStore {
                 }
                 // With the page, never after: its rows draw from these.
                 if let matter = value as? Matter { cards.keep(matterChecks: matter.requestsForOwner, of: key) }
-            }
-            if case .failed(.notPaired) = event, isCurrentPairing(target) {
-                /* Refusals are `.unknownPhone`; only Forget or pairing again clears. */
             }
         }
     }
@@ -976,7 +970,7 @@ final class LifeStore {
         target.admits(origin: pairedOrigin, clientID: pairedClientID)
     }
 
-    /// Life no longer knows this phone (a read says so): nothing of it stays.
+    /// The owner forgot this computer: clear the pairing and everything kept for it.
     func forgetPairing() {
         tokens.clear()
         macPassword.sweep(keeping: nil)

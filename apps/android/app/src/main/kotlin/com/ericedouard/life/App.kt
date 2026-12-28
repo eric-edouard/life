@@ -555,6 +555,7 @@ class App(application: Application) : AndroidViewModel(application) {
     val chats = Chats(
         store::api,
         isOutOfReach = { thread.outOfReachSince != null },
+        outOfReachReason = { thread.outOfReachReason },
         chatFilesDir = File(application.cacheDir, CHAT_FILES_DIR),
         cache = store.reads,
         unsureUnsendsFile = File(application.filesDir, "unsure-unsends.json"),

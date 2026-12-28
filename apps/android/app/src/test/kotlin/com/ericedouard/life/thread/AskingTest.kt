@@ -685,4 +685,38 @@ class AskingTest {
         until("the second") { thread.phases == listOf(Phase.Answered, Phase.Answered) }
         assertNotEquals(keys[0], keys[1])
     }
+
+    /** A refused ask (typed or phone-sent Hey Life) fails with its words kept and never goes by itself. */
+    @Test fun aRefusedAskNeverGoesByItselfTypedOrHeyLife() = kit.run { thread ->
+        kit.life.accessToken = "access-2"
+        kit.life.token = { exchange, _ -> exchange.answer(400, """{"error":"invalid_grant"}""") }
+        val typed = thread.ask("Send the invoice")!!
+        val spoken = thread.ask("Call the dentist", key = "wake:1000")!!
+        until("both failed") { thread.phases == listOf(Phase.Failed, Phase.Failed) }
+        val (typedRow, spokenRow) = thread.entries
+        assertEquals("Send the invoice", typedRow.words)
+        assertEquals("Call the dentist", spokenRow.words)
+        assertEquals("Your computer doesn’t know this phone right now.", typedRow.why)
+        assertEquals("Your computer doesn’t know this phone right now.", spokenRow.why)
+        assertTrue(keys.isEmpty())
+
+        // Computer answers again: refresh (which runs sendWaiting) and a rebuilt model make zero ask calls.
+        kit.life.token = null
+        kit.life.accessToken = "access-1"
+        then({ reply(10, "Sent.") }, { reply(11, "Called.") })
+        thread.refresh()
+        assertTrue(keys.isEmpty())
+
+        val restarted = kit.model(this)
+        restarted.refresh()
+        assertTrue(keys.isEmpty())
+        assertEquals(listOf(Phase.Failed, Phase.Failed), restarted.phases)
+        assertEquals(listOf("Send the invoice", "Call the dentist"), restarted.entries.map { it.words })
+
+        // Only explicit askAgain sends them.
+        restarted.askAgain(typed)
+        restarted.askAgain(spoken)
+        until("both answered") { restarted.phases == listOf(Phase.Answered, Phase.Answered) }
+        assertEquals(2, keys.size)
+    }
 }

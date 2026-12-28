@@ -403,7 +403,7 @@ class MCPClient(
     }
 
     /** The bearer of pairing `pairingId`: the access token held, or a fresh one when it nears its end or Life refused
-     * it. A refresh is kept, and a refusal clears, only while that pairing still holds. */
+     * it. A refresh is kept only while that pairing still holds; a refusal never clears it. */
     internal suspend fun bearer(pairingId: String, rejected: String?): String = refreshing.withLock {
         val held = store.load()?.takeIf { it.pairingId == pairingId } ?: throw LifeError.NotPaired
         // Another call already refreshed past the rejected token, or it still has a minute: it holds.

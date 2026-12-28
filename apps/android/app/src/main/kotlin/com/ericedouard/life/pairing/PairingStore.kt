@@ -99,7 +99,7 @@ class PairingStore(
             if (value != null) paired()
         }
 
-    /** Life's connector: its endpoint, tokens and pairing id; null once Life no longer knows the phone. */
+    /** Life's connector: its endpoint, tokens and pairing id; null only before pairing or after Forget. */
     override fun load(): LifeCredentials? = read<LifeCredentials>(LIFE) { it.endpoint.origin }
 
     /** A new pairing: what belonged to the last one goes with it (`OF_PAIRING`). */

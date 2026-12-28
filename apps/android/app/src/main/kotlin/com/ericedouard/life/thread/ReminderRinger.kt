@@ -124,7 +124,7 @@ class ReminderRingerStore(private val prefs: SharedPreferences) {
  * - Only rings scheduled with `exact == true` (`SCHEDULE_EXACT_ALARM` granted) are reported in `PhoneRinging.held`.
  * - Missing `SCHEDULE_EXACT_ALARM` falls back to inexact `setAndAllowWhileIdle`, warns once, and reports `isAlarmRefused = true`.
  * - Done and Later are persisted in `store.queue` before network calls and survive re-pairing until Life hears each once.
- * - `forget()` and `NotPaired` cancel every alarm and clear `plan`/`past`/`held`, never dropping `queue`.
+ * - `forget()` cancels every alarm and clears `plan`/`past`/`held`, never dropping `queue`; refusals leave alarms alone.
  * - A ring sounded locally calls `markTold(reminder)` **before** sounding so `Told.ringsOf` never posts a duplicate.
  */
 class ReminderRinger(

@@ -84,6 +84,7 @@ internal class UnsureUnsendsStore(private val file: File?) {
 
 class Chats(
     private val api: () -> LifeAPI?, private val pause: suspend (Long) -> Unit = { delay(it) }, private val isOutOfReach: () -> Boolean = { false },
+    private val outOfReachReason: () -> OutOfReachReason? = { null },
     chatFilesDir: File? = null,
     cache: ReadCache? = null,
     private val sendDoor: ChatSendDoor = NoSendDoor,
@@ -408,7 +409,7 @@ class Chats(
             refused -= key
             val api = api() ?: return false
             if (isOutOfReach()) {
-                refused[key] = NotSaved(mark, OUT_OF_REACH)
+                refused[key] = NotSaved(mark, outOfReachWords(outOfReachReason()))
                 return false
             }
             val error = write(api)
@@ -468,7 +469,7 @@ class Chats(
     /** "Hide in Life" or shown again, his messages and theirs: the network keeps it. Null: done; else why not. */
     suspend fun hide(page: ChatPageModel, message: ChatMessage, isHidden: Boolean): String? {
         val api = api() ?: return null
-        if (isOutOfReach()) return OUT_OF_REACH
+        if (isOutOfReach()) return outOfReachWords(outOfReachReason())
         if (!marking.add(message.id)) return null
         page.setHidden(message.id, isHidden)
         return try {
@@ -536,7 +537,7 @@ class Chats(
                     api.pollChatChanges(from, if (isListOwed || isPageOwed) 0 else HELD_MILLIS)
                 } catch (e: LifeError) {
                     // It may refuse the cursor itself. Out of reach says nothing of it.
-                    if (e != LifeError.Unreachable) cursor = null
+                    if (e != LifeError.Unreachable && e != LifeError.UnknownPhone) cursor = null
                     null
                 }
                 if (api()?.pairingId != api.pairingId) return@coroutineScope
@@ -661,7 +662,6 @@ class Chats(
         const val HELD_MILLIS = 50_000L
         const val RETRY_MILLIS = 5_000L
         const val TYPING_MILLIS = 15_000L
-        const val OUT_OF_REACH = "Chat changes are unavailable until your computer answers."
         fun outOfReachWords(reason: OutOfReachReason?): String = (reason ?: OutOfReachReason.NotAnswering).messagingWords
         private const val PAGES_KEPT = 8
     }
