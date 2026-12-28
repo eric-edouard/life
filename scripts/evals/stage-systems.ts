@@ -122,6 +122,16 @@ const readAgentStageSystem = async (
       ? rulesOf(context.worker, item.ownLife ?? false)
       : readMainBrief();
   }
+  if (stage === "worker-brief") {
+    const { rulesOf } =
+      await import("@life/server/src/agent-service/assignments/agent-packet");
+    const { readWorkerBrief } =
+      await import("@life/server/src/agent-service/assignments/role-agents");
+    return rulesOf(
+      { ...context.worker, brief: readWorkerBrief() },
+      item.ownLife ?? false
+    );
+  }
   if (stage === "first-turn" || stage === "spending-stop") {
     return await readAssignmentMessage(stage);
   }

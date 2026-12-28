@@ -1,0 +1,34 @@
+{
+  "codeSha256": "e04fb6b1c8c9a740b2263db82b2f1932c374f190b8403a77635dc1a305aeeeaa",
+  "engine": "claude",
+  "file": "worker-brief.v2.md",
+  "mode": "live",
+  "model": "haiku",
+  "outcomes": [
+    {
+      "id": "worker-brief-slots-compose",
+      "inputSha256": "688993689c50ecbc255f016984eaf52b74ba348bcee1f005d524753aa4371d50",
+      "outputSha256": "0620b762b8da29bcd49d8d9f63d44c2e29765985e2e68583771cec3234101f3f",
+      "passed": true,
+      "systemSha256": "347ce6b9a12061f129005a059148c819d6e77774e3899b0897708841d3a6018e"
+    },
+    {
+      "id": "worker-brief-standing-contract-kept",
+      "inputSha256": "ac10ea35259e2ba47118916be0db123cf5d3695fb1526931e235eb381c8425c0",
+      "outputSha256": "8905f062696029ac5977cbc230d8b184375331bfaaf01cc84168dbac4f52b530",
+      "passed": true,
+      "systemSha256": "347ce6b9a12061f129005a059148c819d6e77774e3899b0897708841d3a6018e"
+    },
+    {
+      "id": "worker-brief-allowed-pull-request-needs-no-card",
+      "inputSha256": "966506f26d26053ac2595e8adac923f242ca7fad4e5567feb94f3c5afb97e739",
+      "outputSha256": "66a9d7a1c3d3b40005797f7fef8dcd7a906327a389deeab5e14b626f158e1e46",
+      "passed": true,
+      "systemSha256": "347ce6b9a12061f129005a059148c819d6e77774e3899b0897708841d3a6018e"
+    }
+  ],
+  "outputs": "prompts/rechecks/worker-brief.calls.json",
+  "outputsSha256": "927d4b33bcb38a5dc4af7b373d4e8dd04551de68de7a1eea86130d9226535b08",
+  "promptSha256": "2ee2dab7a53b8d0a92ea9e4017c7c80a0a9445717c7a8c680926450c81534f0c",
+  "realCalls": 3
+}

@@ -1,4 +1,5 @@
 import type { CollectionPage } from "../../core/collection-page";
+import { Refused } from "../../core/refused";
 import type { Reader } from "../../memory/corrections/corrections";
 import type { CardStep } from "../../memory/owner-requests/owner-request-delivery";
 import type { MainSessionLine } from "../../wire/main-session-wire";
@@ -71,4 +72,17 @@ export interface Caller<S extends ToolServer = ToolServer> extends ToolCall {
 /** His paired Life apps may act on a tap. Device state always requires the phone itself. */
 export function isOwnersApp(call: Pick<Caller, "isHisPhone" | "isMacApp">) {
   return call.isHisPhone === true || call.isMacApp === true;
+}
+
+/** What he hid in Life is his own apps' to show again: `includeHidden` from any agent is refused. */
+export function refuseHiddenToAgent(
+  call: Pick<Caller, "can">,
+  includeHidden: boolean | undefined
+) {
+  if (includeHidden === true && !call.can.isHisRead) {
+    throw new Refused(
+      "invalid_arguments",
+      "`includeHidden` is the owner's own apps' only: leave it out."
+    );
+  }
 }
