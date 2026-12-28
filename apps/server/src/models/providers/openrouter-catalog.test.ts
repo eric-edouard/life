@@ -119,6 +119,31 @@ describe("openrouter model pattern", (): void => {
 });
 
 describe("openrouter catalog discovery", (): void => {
+  it("never counts a host that may keep prompts for abuse checks as zero retention", async (): Promise<void> => {
+    await withColdClock(async (): Promise<void> => {
+      const model = "deepseek/deepseek-v4.1-flash-1214";
+      const row = { model_id: model, safety_retention: true };
+      const catalog = await readOpenRouterCatalog(
+        (url: string): Promise<MockResponse> =>
+          url.endsWith("/api/v1/endpoints/zdr")
+            ? Promise.resolve({
+                json: (): Promise<unknown> =>
+                  Promise.resolve({
+                    data: [
+                      { ...row, tag: "google-vertex/global" },
+                      { ...row, safety_retention: false, tag: "modal/fast" },
+                    ],
+                  }),
+                ok: true,
+              })
+            : mockFetcher(url)
+      );
+      expect([...(catalog?.zdrByModel.get(model) ?? [])]).toStrictEqual([
+        "modal/fast",
+      ]);
+    });
+  });
+
   it("lists eligible ZDR models with 200k+ context, images and reasoning while excluding Anthropic/OpenAI hosts", async (): Promise<void> => {
     await withColdClock(async (): Promise<void> => {
       const catalog = await readOpenRouterCatalog(mockFetcher);

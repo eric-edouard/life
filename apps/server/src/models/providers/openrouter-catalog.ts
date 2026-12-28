@@ -239,6 +239,8 @@ const addZdrRow = (
     isNonEmptyString(modelId) &&
     isNonEmptyString(tag) &&
     VALID_HOST.test(tag) &&
+    // OpenRouter lists hosts that may keep prompts for abuse checks here too.
+    row.safety_retention !== true &&
     !isExcludedZdrHost(tag)
   ) {
     const set = zdrByModel.get(modelId) ?? new Set<string>();
