@@ -1,0 +1,80 @@
+<figure class="scene" id="many-devices" aria-label="One host holds the memory. A second Mac, ChatGPT or Claude, the Mac app and a phone each connect to it, and each opens different doors. The example is one photo of Mia at dinner.">
+<style>
+#many-devices .board { position: relative; display: grid; grid-template-columns: 9.5rem 5.25rem minmax(0, 1fr); }
+#many-devices .host { grid-area: 1 / 3 / 7 / 4; border-radius: var(--panel); background: var(--tile); }
+#many-devices .head { grid-area: 1 / 3; padding: 0.875rem 1rem 0.25rem; }
+#many-devices .memory { grid-area: 6 / 3; display: flex; align-items: center; gap: 0.875rem; padding: 0.375rem 0.75rem 0.75rem 1rem; }
+#many-devices .row { display: grid; grid-area: var(--r) / 1 / auto / -1; grid-template-columns: subgrid; align-items: center; min-height: 5rem; }
+#many-devices .who { font-size: 0.8125rem; }
+#many-devices .who b { display: block; font-size: 0.9375rem; }
+/* The transport stands on the wire, the claim in the token under it. */
+#many-devices .way { position: relative; display: grid; grid-template-rows: 1fr 1fr; gap: 0.625rem; height: 3rem; font-size: 0.75rem; line-height: 1; }
+#many-devices .way > :first-child { align-self: end; }
+#many-devices .way code { color: var(--blume-foreground); font-size: 0.75rem; }
+#many-devices .way::after { content: ""; position: absolute; top: calc(50% - 1px); left: 0; right: -0.75rem; height: 2.5px; border-radius: 2px; background: var(--wire); }
+#many-devices .way.trace::after { background: var(--blume-accent); }
+/* Four doors in every row. A closed one is a hole in the host. */
+#many-devices .doors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.375rem; padding: 0 0.75rem; }
+#many-devices .doors > span { display: grid; align-items: center; height: 3.75rem; border-radius: var(--control); background: color-mix(in srgb, var(--blume-background) 60%, transparent); font-size: 0.8125rem; line-height: 1.25; }
+#many-devices .doors i { display: grid; align-items: center; height: 100%; padding: 0 0.625rem; border-radius: inherit; background: var(--tint); color: var(--blume-foreground); font-style: normal; }
+#many-devices .doors i.trace, #many-devices .memory .node { background: color-mix(in srgb, var(--blume-accent) 18%, transparent); color: var(--blume-accent); }
+#many-devices.plays .doors i:not(.on) { transform: translateX(-1rem); }
+#many-devices .memory .node { flex: 1; }
+/* The text comes in from the second Mac. The photo does not. */
+#many-devices.plays .memory .node:not(.on) { transform: translate(-7rem, -18rem) scale(0.7); }
+#many-devices .photo { display: block; width: 2.75rem; margin-bottom: 0.25rem; }
+#many-devices .photo rect { fill: color-mix(in srgb, var(--blume-accent) 18%, transparent); }
+#many-devices .photo :not(rect) { fill: var(--blume-accent); }
+@media (max-width: 640px) {
+  #many-devices .board { grid-template-columns: 6.25rem minmax(0, 1fr); }
+  #many-devices .host { grid-area: 1 / 2 / 7 / 3; }
+  #many-devices .head { grid-area: 1 / 2; padding: 0.75rem 0.75rem 0.25rem; }
+  #many-devices .memory { grid-area: 6 / 2; flex-wrap: wrap; gap: 0.25rem; padding: 0.25rem 0.5rem 0.5rem; }
+  #many-devices .memory p { width: 100%; padding-left: 0.25rem; }
+  #many-devices .row { padding: 0.375rem 0; }
+  #many-devices .who, #many-devices .way { grid-column: 1; }
+  #many-devices .who, #many-devices .doors > span { font-size: 0.75rem; line-height: 1.2; }
+  #many-devices .who b { font-size: 0.875rem; }
+  #many-devices .way { gap: 0.5rem; height: 2.5rem; }
+  #many-devices .way::after { right: -0.375rem; }
+  #many-devices .doors { grid-area: 1 / 2 / 3 / 3; gap: 0.25rem; padding: 0 0.5rem; }
+  #many-devices .doors > span { height: 4.5rem; }
+  #many-devices .doors i { padding: 0 0.25rem; }
+  #many-devices.plays .memory .node:not(.on) { transform: translate(-5rem, -24rem) scale(0.7); }
+}
+</style>
+<div class="board">
+  <div class="host" data-at="1"></div>
+  <p class="head" data-at="1"><b>The host</b> One computer</p>
+  <div class="row" style="--r: 2">
+    <div class="who" data-at="2"><svg class="photo" viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" rx="7"/><circle cx="16" cy="12" r="4"/><circle cx="32" cy="12" r="4"/><path d="M8 27a8 8 0 0 1 16 0zM24 27a8 8 0 0 1 16 0z"/></svg><b>Second Mac</b>Keeps the photo</div>
+    <div class="way trace" data-at="3"><span>HTTPS</span><code data-at="7">satellite</code></div>
+    <div class="doors" data-at="1"><span><i class="trace" data-at="3">Send text</i></span><span></span><span></span><span></span></div>
+  </div>
+  <div class="row" style="--r: 3">
+    <div class="who" data-at="4"><b>ChatGPT, Claude</b>Keep what they read</div>
+    <div class="way" data-at="4"><span>HTTPS</span><span data-at="7">no claim</span></div>
+    <div class="doors" data-at="1"><span></span><span><i class="trace" data-at="4">Use memory</i></span><span></span><span></span></div>
+  </div>
+  <div class="row" style="--r: 4">
+    <div class="who" data-at="5"><b>Mac app</b>Keeps its key, a cache</div>
+    <div class="way" data-at="5"><span>iroh</span><code data-at="7">macApp</code></div>
+    <div class="doors" data-at="1"><span></span><span><i class="trace" data-at="5">Use memory</i></span><span><i data-at="5">Confirm by tap</i></span><span></span></div>
+  </div>
+  <div class="row" style="--r: 5">
+    <div class="who" data-at="6"><b>Phone</b>Keeps its key, a cache</div>
+    <div class="way" data-at="6"><span>iroh</span><code data-at="7">phone</code></div>
+    <div class="doors" data-at="1"><span></span><span><i class="trace" data-at="6">Use memory</i></span><span><i data-at="6">Confirm by tap</i></span><span><i data-at="6">Unlock, screen, admin</i></span></div>
+  </div>
+  <div class="memory"><p data-at="1"><b>Memory</b></p><div class="node trace" data-at="3">“Mia at a table with two plates of pasta”</div></div>
+</div>
+<ol class="beats">
+<li>One Mac or Windows PC holds the memory and does the work.</li>
+<li>A second Mac finds a photo of Mia at dinner and describes it locally.</li>
+<li>Only the text goes to the host. The second Mac cannot read the memory.</li>
+<li>ChatGPT or Claude can now find that dinner, through the host’s web address.</li>
+<li>The Mac app can too. A tap there counts as the owner’s yes.</li>
+<li>Only the phone can also unlock the Mac or control the computer.</li>
+<li>A token names one kind of device at most. The host refuses two.</li>
+</ol>
+</figure>
