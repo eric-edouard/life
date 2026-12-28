@@ -101,6 +101,7 @@ const isVerifiedPromotion = (
         String(evidence.run),
         head,
         String(evidence.branch),
+        commonFile("."),
       ],
       { cwd: join(import.meta.dir, "../..") }
     ).code === 0

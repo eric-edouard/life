@@ -18,7 +18,11 @@ TRUSTED=$ST/production
 # a repair launch fails and escalates by mail.
 : ${LIFE_PROMOTION_AGENT:=$HOME/.local/state/life-local/promotion-agent.sh}
 [[ -x ${LIFE_PROMOTION_AGENT%% *} ]] || LIFE_PROMOTION_AGENT=
-export LIFE_RELEASE_REPO=$REPO LIFE_PROMOTION_AGENT
+# Runs a candidate's Swift checks on the owner's own build Mac, also private and outside Life (promotion-swift.ts says
+# what it must do). Unset, GitHub alone answers for them.
+: ${LIFE_PROMOTION_SWIFT:=$HOME/.local/state/life-local/promotion-swift.sh}
+[[ -x ${LIFE_PROMOTION_SWIFT%% *} ]] || LIFE_PROMOTION_SWIFT=
+export LIFE_RELEASE_REPO=$REPO LIFE_PROMOTION_AGENT LIFE_PROMOTION_SWIFT
 # Steps, claims and reports change one state file: one at a time. A claim or report waits up to a minute for a step.
 release_lock() {
   trap - EXIT
@@ -50,32 +54,33 @@ kick_next_step() {
   return 0
 }
 
-release_tf_lock() {
+# Workers that run beside the steps, each under its own lock: $1 is testflight or swift.
+release_worker_lock() {
   trap - EXIT
-  [[ $(<"$ST/testflight.lock/pid") == $$ ]] 2>/dev/null && rm -rf "$ST/testflight.lock"
+  [[ $(<"$ST/$1.lock/pid") == $$ ]] 2>/dev/null && rm -rf "$ST/$1.lock"
   return 0
 }
 
-take_tf_lock() {
+take_worker_lock() {
   repeat 2; do
-    mkdir "$ST/testflight.lock" 2>/dev/null && { print $$ >"$ST/testflight.lock/pid"; trap 'release_tf_lock' EXIT; return 0 }
-    kill -0 $(cat "$ST/testflight.lock/pid" 2>/dev/null) 2>/dev/null || { rm -rf "$ST/testflight.lock"; continue }
+    mkdir "$ST/$1.lock" 2>/dev/null && { print $$ >"$ST/$1.lock/pid"; trap "release_worker_lock $1" EXIT; return 0 }
+    kill -0 $(cat "$ST/$1.lock/pid" 2>/dev/null) 2>/dev/null || { rm -rf "$ST/$1.lock"; continue }
     return 1
   done
   return 1
 }
 
-# Start TestFlight delivery detached on its own lock so signing never blocks promotion or uses a moving checkout.
-kick_testflight() {
+# Start a worker detached, so signing or compiling never blocks promotion or uses a moving checkout.
+kick_worker() {
   local runner=$ST/promote.sh
   [[ -f "$runner" ]] || return 0
-  local log=$ST/testflight.log
+  local log=$ST/$1.log
   { : >>"$log"; } 2>/dev/null || log=/dev/null
   (
     cd "$ST" 2>/dev/null || true
     unset LIFE_PROMOTION_ROOT
     trap '' HUP
-    /bin/zsh "$runner" testflight </dev/null >>"$log" 2>&1 &!
+    /bin/zsh "$runner" $1 </dev/null >>"$log" 2>&1 &!
   ) </dev/null >/dev/null 2>&1 || true
   return 0
 }
@@ -109,10 +114,11 @@ step|now)
   fi
   if [[ -f $COMMON/life-release/testflight.json ]] &&
     (cd $TRUSTED && bun scripts/release/testflight-delivery.ts needs-worker >/dev/null 2>&1); then
-    kick_testflight
+    kick_worker testflight
   fi
   cd $TRUSTED && bun scripts/doors/promotion.ts step ${${1:#step}:+--now}
   result=$?
+  bun scripts/doors/promotion-swift.ts needs-worker >/dev/null 2>&1 && kick_worker swift
   # Release the promotion lock before waiting. Keep launchd from reaping the worker on exit.
   release_lock
   [[ -z $pilot_pid ]] || wait "$pilot_pid" || true
@@ -120,7 +126,7 @@ step|now)
 testflight|testflight-retry)
   # testflight-retry: the TestFlight repair agent's one way to deliver a failed release again, from its reviewed checkout.
   [[ $1 == testflight || $2 == v<->.<->.0 ]] || { print "usage: promote.sh testflight-retry vX.Y.0" >&2; exit 1 }
-  take_tf_lock || { [[ $1 == testflight ]] && exit 0; print "a TestFlight delivery is running; retry later" >&2; exit 1 }
+  take_worker_lock testflight || { [[ $1 == testflight ]] && exit 0; print "a TestFlight delivery is running; retry later" >&2; exit 1 }
   if [[ -n $LIFE_PROMOTION_ROOT ]]; then
     W=$REPO
     R=$LIFE_PROMOTION_ROOT
@@ -131,6 +137,11 @@ testflight|testflight-retry)
   fi
   git -C "$REPO" fetch -q origin +refs/heads/production:refs/remotes/origin/production --tags || true
   cd "$W" && bun "$R/scripts/release/testflight-delivery.ts" ${${1#testflight}:+retry} ${2:-run} ;;
+swift)
+  take_worker_lock swift || exit 0
+  ready && cd $TRUSTED && bun scripts/doors/promotion-swift.ts run || exit $?
+  release_worker_lock swift
+  kick_next_step ;;
 status)
   ready && cd $TRUSTED && bun scripts/doors/promotion.ts status
   [[ -f $COMMON/life-release/testflight.json ]] &&

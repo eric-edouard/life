@@ -11,11 +11,13 @@ import { parseScriptArgs } from "../shared/script-cli";
 import { commandOf } from "./promotion-io";
 import type { ScopedGroup } from "./promotion-state";
 import { evidenceDirOf } from "./promotion-state";
+import { readSwiftReceipt } from "./promotion-swift";
 
 /** A promotion run's title names its version and size (promotion-version.ts); filtered and scoped runs never match. */
 const PROMOTION_TITLE = /^Promote v\d+\.\d+\.\d+ · \d+ changes?$/u;
 const PROMOTION_GROUPS = ["static", "voice", "application", "apple"] as const;
 const STATIC_JOB_LABEL = "Static checks (Linux)";
+const SWIFT_JOB_LABEL = "iOS & macOS Swift checks (macOS)";
 const CANCEL_TIMEOUT_MS = 10_000;
 const WORKFLOW = ".github/workflows/portable.yml";
 const RUNS_PAGE = 5;
@@ -167,7 +169,13 @@ const JSON_INDENT = 2;
 const writeRunEvidence = async (
   common: string,
   state: { candidate?: string; run?: number },
-  evidence: { jobs: JobRecord[]; run: RunRecord; verdict: unknown }
+  evidence: {
+    jobs: JobRecord[];
+    run: RunRecord;
+    /** The own Mac's answer for the Swift checks, when it gave one. */
+    swift?: unknown;
+    verdict: unknown;
+  }
 ): Promise<void> => {
   const dir = evidenceDirOf(common);
   await mkdir(dir, { recursive: true });
@@ -214,7 +222,7 @@ const JOB_GROUPS: Record<string, ScopedGroup> = {
   "Voice tests (Linux)": "voice",
   "Server & script tests (Linux)": "application",
   "Server & script tests (macOS)": "application",
-  "iOS & macOS Swift checks (macOS)": "apple",
+  [SWIFT_JOB_LABEL]: "apple",
   "Mac packaged onboarding & Codex proof": "mac-e2e",
 };
 
@@ -293,6 +301,37 @@ const isNeverStarted = (j: JobRecord): boolean =>
   (j[RUNNER_NAME] ?? "") === "" &&
   j.steps?.length === 0;
 
+const isUnpassed = (j: JobRecord): boolean =>
+  j.status !== "completed" || !PASSED.includes(j.conclusion ?? "");
+
+const isSwiftStarved = (jobs: JobRecord[]): boolean =>
+  jobs.some(
+    (j: JobRecord): boolean => j.name === SWIFT_JOB_LABEL && isNeverStarted(j)
+  );
+
+/**
+ * The run as it counts once the owner's own Mac passed this candidate's Swift checks: its one unpassed job, Swift, which
+ * GitHub never started, and the run's own conclusion, cancelled or failed for that job alone, both succeed. Anything
+ * else unpassed, or a Swift job that ever had a runner or a step, changes nothing.
+ */
+const settleStarvedSwift = (
+  run: RunRecord,
+  jobs: JobRecord[],
+  isPassedOnOwnMac: boolean
+): { jobs: JobRecord[]; run: RunRecord } =>
+  isPassedOnOwnMac &&
+  run.status === "completed" &&
+  ["cancelled", "failure"].includes(run.conclusion ?? "") &&
+  isSwiftStarved(jobs) &&
+  jobs.filter(isUnpassed).length === 1
+    ? {
+        jobs: jobs.map((j: JobRecord) =>
+          isUnpassed(j) ? { ...j, conclusion: "success" } : j
+        ),
+        run: { ...run, conclusion: "success" },
+      }
+    : { jobs, run };
+
 const isRunnerEnded = (j: JobRecord): boolean =>
   RUNNER_FAULTS.includes(j.conclusion ?? "") || isNeverStarted(j);
 
@@ -357,10 +396,7 @@ const verifyRunOf = (
 } => {
   const identity = identityProblemsOf(run, expected);
   const groups = provenGroupsOf(run, jobs);
-  const unfinished = jobs.filter(
-    (j: JobRecord): boolean =>
-      j.status !== "completed" || !PASSED.includes(j.conclusion ?? "")
-  );
+  const unfinished = jobs.filter(isUnpassed);
   const problems = [
     ...identity.map((v: string): string => `run identity mismatch: ${v}`),
     ...(run.status === "completed" && run.conclusion === "success"
@@ -405,10 +441,7 @@ const verifyScopedRunOf = (
       j.status === "completed" &&
       j.conclusion === "success"
   );
-  const unfinished = jobs.filter(
-    (j: JobRecord): boolean =>
-      j.status !== "completed" || !PASSED.includes(j.conclusion ?? "")
-  );
+  const unfinished = jobs.filter(isUnpassed);
   const problems = [
     ...identity.map((v: string): string => `run identity mismatch: ${v}`),
     ...(run.status === "completed" && run.conclusion === "success"
@@ -434,10 +467,11 @@ const verifyScopedRunOf = (
 
 /**
  * Re-reads a run from GitHub and verifies it for the candidate: the publisher and the pre-push hook call this, so a
- * production write never rests on evidence its caller wrote. Exit 0 only for a verified run.
+ * production write never rests on evidence its caller wrote. The own Mac's answer for the Swift checks is read from the
+ * promoter's directory in the caller's Git common directory. Exit 0 only for a verified run.
  */
-const verifyFromGitHub = (args: string[]): 0 | 1 => {
-  const [runArg = "", candidate = "", branch = ""] = args;
+const verifyFromGitHub = async (args: string[]): Promise<0 | 1> => {
+  const [runArg = "", candidate = "", branch = "", common = ""] = args;
   const repository =
     Bun.env.LIFE_PROMOTION_REPOSITORY ??
     commandOf([
@@ -461,7 +495,13 @@ const verifyFromGitHub = (args: string[]): 0 | 1 => {
     process.stderr.write(`run ${runArg} could not be read from GitHub\n`);
     return 1;
   }
-  const { problems } = verifyRunOf(record, jobs, {
+  const receipt = await readSwiftReceipt(common, candidate);
+  const settled = settleStarvedSwift(
+    record,
+    jobs,
+    receipt?.outcome === "passed"
+  );
+  const { problems } = verifyRunOf(settled.run, settled.jobs, {
     branch,
     candidate,
     repository,
@@ -479,10 +519,10 @@ if (import.meta.main) {
   const { positionals } = parseScriptArgs({
     allowPositionals: true,
     usage:
-      "Usage: bun scripts/doors/promotion-run.ts verify <run> <candidate> <branch>",
+      "Usage: bun scripts/doors/promotion-run.ts verify <run> <candidate> <branch> <git common dir>",
   });
   const [command, ...rest] = positionals;
-  process.exitCode = command === "verify" ? verifyFromGitHub(rest) : 2;
+  process.exitCode = command === "verify" ? await verifyFromGitHub(rest) : 2;
 }
 
 export type { GhReader, JobRecord, RunRecord };
@@ -490,11 +530,14 @@ export {
   cancelRun,
   failedJobsOf,
   findRun,
+  isSwiftStarved,
+  isUnpassed,
   latestRunOf,
   PROMOTION_GROUPS,
   readJobs,
   readRun,
   scopedGroupOf,
+  settleStarvedSwift,
   STATIC_JOB_LABEL,
   startRunOn,
   verifyRunOf,

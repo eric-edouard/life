@@ -28,6 +28,8 @@ interface Io {
   ) => { code: number; stdout: string; stderr: string };
   git: (args: string[], cwd?: string, timeoutMs?: number, env?: Env) => string;
   gitOk: (args: string[]) => boolean;
+  /** The owner's own build Mac can answer for the Swift checks (LIFE_PROMOTION_SWIFT, promotion-swift.ts). */
+  hasSwiftMac: boolean;
   localCheck: (candidate: string, groups: string[]) => Promise<LocalCheck>;
   log: (line: string) => Promise<void>;
   /** True only when the mail command accepted the message; a failure is retried by the caller. */
@@ -397,13 +399,13 @@ const readRepositoryName = (): string =>
     ".nameWithOwner",
   ]).stdout.trim();
 
+/** The Git common directory of the checkout this file runs in: the promoter's state and evidence live there. */
+const readCommonDir = (): string =>
+  gitIn(["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+
 /** Real IO from the trusted checkout this file runs in. */
 const realIo = (): Io => {
-  const common = gitIn([
-    "rev-parse",
-    "--path-format=absolute",
-    "--git-common-dir",
-  ]);
+  const common = readCommonDir();
   const log = loggerOf(common);
   return {
     agent: agentOf(log),
@@ -413,6 +415,7 @@ const realIo = (): Io => {
       commandOf(["gh", ...args], ROOT, undefined, timeoutMs),
     git: gitIn,
     gitOk: (args: string[]): boolean => commandOf(["git", ...args]).code === 0,
+    hasSwiftMac: (Bun.env.LIFE_PROMOTION_SWIFT ?? "") !== "",
     localCheck: localCheckIn(common),
     log,
     mail: mailOf(log),
@@ -435,10 +438,12 @@ const realIo = (): Io => {
 
 export type { AgentRole, Io };
 export {
+  candidateEnvOf,
   commandOf,
   localResultOf,
   loggerOf,
   promotionLogPathOf,
+  readCommonDir,
   realIo,
   squashOf,
 };

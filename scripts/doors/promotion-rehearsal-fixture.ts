@@ -100,7 +100,11 @@ type Rehearsal = AsyncDisposable &
   Record<"autofixFile" | "autofixPatch" | "common", string> &
   Record<"agentFailures" | "clock" | "localCalls" | "prs", number> &
   Record<
-    "isGitHubDown" | "isKillingAfterPush" | "isMailDown" | "isTagRefused",
+    | "hasSwiftMac"
+    | "isGitHubDown"
+    | "isKillingAfterPush"
+    | "isMailDown"
+    | "isTagRefused",
     boolean
   > &
   Record<"agents" | "logs" | "mails", string[]> & {
@@ -435,6 +439,7 @@ const ioOf = (r: Rehearsal): Io => ({
   },
   gitOk: (args: string[]): boolean =>
     sh(["git", ...args], r.trusted).code === 0,
+  hasSwiftMac: r.hasSwiftMac,
   localCheck: (): Promise<typeof LOCAL_PASS> => {
     r.localCalls += 1;
     return Promise.resolve(LOCAL_PASS);
@@ -587,6 +592,7 @@ const rehearsalOf = async (): Promise<Rehearsal> => {
     cancelledRuns: [],
     clock: 0,
     common,
+    hasSwiftMac: false,
     isGitHubDown: false,
     isKillingAfterPush: false,
     isMailDown: false,

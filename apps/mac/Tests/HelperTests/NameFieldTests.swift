@@ -53,8 +53,12 @@ internal struct NameFieldTests {
         if paste {
             let pasteboard: NSPasteboard = .withUniqueName()
             defer { pasteboard.releaseGlobally() }
-            pasteboard.setString(" Notes!", forType: .string)
-            #expect(editor.readSelection(from: pasteboard))
+            if pasteboard.setString(" Notes!", forType: .string) {
+                #expect(editor.readSelection(from: pasteboard))
+            } else {
+                // An account that only builds has no desktop, so no clipboard: the same words arrive in one piece.
+                editor.insertText(" Notes!", replacementRange: editor.selectedRange())
+            }
             await Task.yield()
             host.layoutSubtreeIfNeeded()
             #expect(editor.string == "sam-notes")

@@ -47,7 +47,8 @@ Done when, over three promotions he asked for:
 - **D7. The Swift checks and the packaged Mac job no longer share a slot** in a promotion.
 - **D8. Main stages the Windows T3 when its inputs change**, with the same path, key and cross-OS flag. Staging inside the promotion stays as the fallback.
 - **D9. The mini does not prove promotions.** `verify` and the pre-push hook accept only GitHub's own jobs, and a mini result would be evidence its
-  caller wrote. It helps by taking phone builds and agents' Swift tests off GitHub's Macs (`2026-12-23-build-mac.md`).
+  caller wrote. Replaced for the Swift job alone on 28 Dec 2026, by the owner's yes: `docs/plans/2026-12-28-own-mac-swift-and-testflight-repair.md`.
+  It helps by taking phone builds and agents' Swift tests off GitHub's Macs (`2026-12-23-build-mac.md`).
 
 ## Milestones
 
