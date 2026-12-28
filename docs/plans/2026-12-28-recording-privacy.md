@@ -110,6 +110,11 @@ After landing, read the live install once: no choice stored, no holding store, t
     Never a map alone. The speech service returns, when asked, the overlaps it finds before `exclusive()` drops them; every overlap with a voice
     that isn't kept is cut, with a margin, and so is speech given to nobody. An agreed person flows at once while an unknown
     voice beside them waits.
+    **Measured 28 Dec 2026, open: the cut can't promise this.** In 151 mixes of real single-speaker clips, a second voice laid over the first at known
+    times (1 s, then 4 s; as loud, 6 dB and 12 dB quieter), the overlaps found with a 0.2 s margin left nothing of the second voice in 11 of 151. Of the 1 s
+    remark, 0.5 to 0.8 s stayed (medians), and 85 to 88% of the first voice's own speech was kept. A wider margin barely helps: most overlaps are never found. Comparing each
+    1.5 s slice with the voice's profile removes more only where it also drops about half or more of that voice (7 mixes, too few to settle).
+    What this choice promises about speech said over an agreed voice is the owner's to decide before the cut is built.
   - *Mixed-up labels*: a label counts as one voice only if none of its measured turns disagrees. If one does, each turn stands on its own match.
     A turn too short to measure goes with its label only when the label is one voice.
   - The owner's Keep on a waiting voice sends its conversation on, or in *People who agreed* approves the voice (D6).
