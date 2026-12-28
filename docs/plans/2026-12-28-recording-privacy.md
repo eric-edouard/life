@@ -88,6 +88,9 @@ After landing, read the live install once: no choice stored, no holding store, t
 - **D2, a recording follows the strictest choice in force while it was captured**, each part on its own. A pendant that syncs
   late is judged by when it recorded. A looser choice never rescues what already waits. Unknown capture time counts as the
   strictest choice ever made since the pendant's last known time, never as "Everyone".
+  - Known limit: a choice is stamped by the computer's clock. While that clock is wrong, what was recorded near a choice can be judged by the one before or after it. A stricter
+    choice counts at once when the clock is set back; one made while it ran ahead and replaced by "Everyone" since no longer covers what still comes late from then. Nothing says how wrong
+    the clock was, and holding on to the old choice would delete recordings after the owner chose to keep everything.
 - **D3, the holding store decides, by block.** Blocks close by the cutter's own rule. Quiet ranges are checked before anything is
   heard. One that comes late takes back the recording it touches and what was heard of its block, and the pages may come again without the range, as in the archive. `transcribeBlock` and `embedRanges` then run on the computer; only what each turn sounds like is kept, never its words. The
   result per voice is one of: **match** (a direct match to the owner, ahead of every other known voice, by today's rules and thresholds), **no match**, **too little speech**, or **not checked** (service down, no positive result,
