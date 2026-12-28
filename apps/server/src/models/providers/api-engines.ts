@@ -265,9 +265,7 @@ export const piRouteOf = (
   const base = baseOpenRouterRoute();
   const model = base.model;
   const pref: OpenRouterSpeed = cfg?.speed ?? "balanced";
-  const hosts =
-    openRouterHostsOf(model, pref, false)?.hosts ??
-    OPENROUTER_CHEAP_HOSTS.split(",");
+  const hosts = openRouterHostsOf(model, pref, false)?.hosts ?? [];
   return {
     baseUrl: ROUTERS.openrouter.url.replace(CHAT_COMPLETIONS, ""),
     contextTokens: openrouter.contextTokens,

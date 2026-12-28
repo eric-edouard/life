@@ -166,6 +166,7 @@ test("a model request tells the wake's replay instant, never the real present", 
 });
 
 test("the pass-through adds the key on /v1, the token on /mcp, whatever the agent sent, and serves nothing else", async () => {
+  let allowed = true;
   const upstream = Bun.serve({
     async fetch(req) {
       return Response.json({
@@ -203,6 +204,12 @@ test("the pass-through adds the key on /v1, the token on /mcp, whatever the agen
           model: "any",
         })) as { auth: string; body: string; path: string };
         expect(model.path).toBe("/api/chat/completions");
+        expect(JSON.parse(model.body)).toMatchObject({
+          provider: {
+            only: ["fixture"],
+            zdr: true,
+          },
+        });
         expect(model.auth).toBe("Bearer or-key");
         expect(model.body).toContain("2026-03-02T08:00:00.000Z (UTC).");
         expect(JSON.parse(model.body).model).toBe(onLifeRoute({}).model);
@@ -210,10 +217,33 @@ test("the pass-through adds the key on /v1, the token on /mcp, whatever the agen
           auth: "Bearer mcp-token",
           path: "/mcp",
         });
+        allowed = false;
+        expect(
+          await post("/v1/chat/completions", { messages: ["secret"] })
+        ).toBe(503);
         expect(await post("/v1foo", {})).toBe(404);
         expect(await post("/other", {})).toBe(404);
       },
-      { openRouter: `${base}/api`, port: 0 }
+      {
+        openRouter: `${base}/api`,
+        port: 0,
+        resolveRoute: () =>
+          Promise.resolve(
+            allowed
+              ? {
+                  hosts: ["fixture"],
+                  until: Infinity,
+                  provider: {
+                    only: ["fixture"],
+                    order: ["fixture"],
+                    data_collection: "deny" as const,
+                    allow_fallbacks: false,
+                    zdr: true,
+                  },
+                }
+              : { pause: "unchecked" as const, name: "Flash" }
+          ),
+      }
     );
   } finally {
     upstream.stop(true);
