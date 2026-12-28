@@ -21,13 +21,17 @@ public struct MarkdownView: View {
     public var isAnswer = false
     /// Live-streaming mode: freezes completed blocks in cache and heals/throttles the active tail (~30 fps).
     public var isLive = false
+    /// When false, neither Life refs nor web/system links are styled or resolved (e.g. plugin chat).
+    public var allowsLinks = true
     /// The words' colour (a UIKit view takes no `foregroundStyle`).
     public var tone: Color = Palette.fg
     public init(
         text: String, paragraph: TypeStep? = nil, isAnswer: Bool = false, isLive: Bool = false,
-        tone: Color = Palette.fg
+        allowsLinks: Bool = true, tone: Color = Palette.fg
     ) {
-        (self.text, self.paragraph, self.isAnswer, self.isLive, self.tone) = (text, paragraph, isAnswer, isLive, tone)
+        (self.text, self.paragraph, self.isAnswer, self.isLive, self.allowsLinks, self.tone) = (
+            text, paragraph, isAnswer, isLive, allowsLinks, tone
+        )
     }
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.designCatalog) private var catalog
@@ -53,6 +57,7 @@ public struct MarkdownView: View {
         let size: DynamicTypeSize
         let paragraph: TypeStep?
         let isAnswer: Bool
+        let allowsLinks: Bool
         let tone: Color
         let draftDestinations: Set<String>
     }
@@ -77,7 +82,7 @@ public struct MarkdownView: View {
         return InlineFaces(
             body: body.uiFont(at: size), bold: bold.uiFont(at: size), italic: body.uiFont(at: size, italic: true),
             boldItalic: bold.uiFont(at: size, italic: true), code: codeStep.uiFont(at: size), color: UIColor(tone),
-            draftDestinations: draftDestinations)
+            draftDestinations: draftDestinations, allowsLinks: allowsLinks)
     }
 
     private var lineSpacing: CGFloat {
@@ -138,8 +143,8 @@ public struct MarkdownView: View {
     private func cachedRuns(for source: String) -> (blocks: [ContextBlock], runs: [RenderedRun])? {
         let key = source as NSString
         let style = RunStyle(
-            catalog: catalog, size: size, paragraph: paragraph, isAnswer: isAnswer, tone: tone,
-            draftDestinations: draftDestinations)
+            catalog: catalog, size: size, paragraph: paragraph, isAnswer: isAnswer, allowsLinks: allowsLinks,
+            tone: tone, draftDestinations: draftDestinations)
         guard let cachedBlocks = Self.blockCache.object(forKey: key) else { return nil }
         let blocks = cachedBlocks.blocks
         if let cached = Self.runsCache.object(forKey: key), cached.style == style {
@@ -313,8 +318,8 @@ public struct MarkdownView: View {
             }
             guard !Task.isCancelled else { return }
             let style = RunStyle(
-                catalog: catalog, size: size, paragraph: paragraph, isAnswer: isAnswer, tone: tone,
-                draftDestinations: draftDestinations)
+                catalog: catalog, size: size, paragraph: paragraph, isAnswer: isAnswer, allowsLinks: allowsLinks,
+                tone: tone, draftDestinations: draftDestinations)
             let built: [RenderedRun]
             if let cached = Self.runsCache.object(forKey: key), cached.style == style {
                 built = cached.runs
@@ -427,7 +432,7 @@ public struct MarkdownView: View {
                 .overlay(alignment: .leading) {
                     Capsule().fill(Palette.muted).frame(width: Metrics.Spacing.optical).accessibilityHidden(true)
                 }
-            if case .quote(_, let source) = block, let source {
+            if allowsLinks, case .quote(_, let source) = block, let source {
                 QuoteSourceRow(source: QuoteSource(source), step: isAnswer ? .threadCaption : .line)
             }
         }

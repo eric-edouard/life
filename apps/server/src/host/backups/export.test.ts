@@ -795,3 +795,64 @@ test("relative directory symlinks in data/ stay verbatim and restore cleanly on 
     rmSync(targetRoot, { force: true, recursive: true });
   }
 });
+
+test("export leaves out LIFE_STATE_DIR/plugin-chat and restore never restores it from an older export", async () => {
+  const staged = mkdtempSync(join(tmpdir(), "life-plugin-chat-export-"));
+  const archive = mkdtempSync(join(tmpdir(), "life-plugin-chat-archive-"));
+  const targetRoot = mkdtempSync(join(tmpdir(), "life-plugin-chat-restore-"));
+  const pluginChatDir = join(LIFE_STATE_DIR, "plugin-chat");
+  const sessionsDir = join(pluginChatDir, "sessions");
+  mkdirSync(sessionsDir, { recursive: true });
+  writeFileSync(
+    join(pluginChatDir, "auth.json"),
+    JSON.stringify({ "plugin-chat": { type: "api_key", key: "synthetic-key" } })
+  );
+  writeFileSync(join(sessionsDir, "s1.jsonl"), '{"text":"madeupword"}\n');
+  writeFileSync(join(pluginChatDir, "chat.json"), '{"threadId":"t1"}');
+  try {
+    const m = await stage(staged, archive);
+    expect(m.files.some((f) => f.path.startsWith("state/plugin-chat/"))).toBe(
+      false
+    );
+    expect(existsSync(join(staged, "state", "plugin-chat"))).toBe(false);
+
+    // Even if an older Format-1 export contained state/plugin-chat/*, restore must never copy it.
+    const legacyDir = join(staged, "state", "plugin-chat", "sessions");
+    mkdirSync(legacyDir, { recursive: true });
+    const legacyAuth = join(staged, "state", "plugin-chat", "auth.json");
+    const legacySession = join(legacyDir, "s1.jsonl");
+    writeFileSync(legacyAuth, '{"key":"old"}');
+    writeFileSync(legacySession, '{"text":"old"}\n');
+    const manifestPath = join(staged, "manifest.json");
+    const manifest = {
+      ...m,
+      files: [...m.files],
+    };
+    const { sha256Of } = await import("../../core/hash");
+    for (const [rel, abs] of [
+      ["state/plugin-chat/auth.json", legacyAuth],
+      ["state/plugin-chat/sessions/s1.jsonl", legacySession],
+    ] as const) {
+      manifest.files.push({
+        mtime: Date.now(),
+        path: rel,
+        sha256: await sha256Of(abs),
+        size: readFileSync(abs).length,
+      });
+    }
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+
+    const target = {
+      archive: join(targetRoot, "archive"),
+      data: join(targetRoot, "data"),
+      state: join(targetRoot, "state"),
+    };
+    await restore(staged, target);
+    expect(existsSync(join(target.state, "plugin-chat"))).toBe(false);
+  } finally {
+    rmSync(pluginChatDir, { force: true, recursive: true });
+    rmSync(staged, { force: true, recursive: true });
+    rmSync(archive, { force: true, recursive: true });
+    rmSync(targetRoot, { force: true, recursive: true });
+  }
+});

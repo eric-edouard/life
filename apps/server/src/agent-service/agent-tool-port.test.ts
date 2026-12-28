@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   LOCAL_PORT,
   MAIN_SESSION_PATH,
+  PLUGIN_CHAT_PATH,
   PROVIDER_SETUP_PATH,
   T3_OWNER_PAIRING_PATH,
 } from "../host/connector/connector-http";
@@ -100,7 +101,12 @@ describe("agent tool port admission", () => {
       new Error("reached T3")
     );
     expect([...AGENT_TOOL_PORT_ROUTES.keys()].toSorted()).toEqual(
-      [MAIN_SESSION_PATH, T3_OWNER_PAIRING_PATH, PROVIDER_SETUP_PATH].toSorted()
+      [
+        PLUGIN_CHAT_PATH,
+        MAIN_SESSION_PATH,
+        T3_OWNER_PAIRING_PATH,
+        PROVIDER_SETUP_PATH,
+      ].toSorted()
     );
     expect(await unguardedOf(AGENT_TOOL_PORT_ROUTES)).toEqual([]);
     expect(pairing).not.toHaveBeenCalled();
@@ -139,6 +145,7 @@ describe("agent tool port admission", () => {
 
   for (const path of [
     MAIN_SESSION_PATH,
+    PLUGIN_CHAT_PATH,
     T3_OWNER_PAIRING_PATH,
     PROVIDER_SETUP_PATH,
   ]) {

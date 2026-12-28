@@ -127,7 +127,7 @@ const exchangeLineOf = (
 };
 
 /** His exchanges before entry `entry` that fit `CARRIED_CHARS`, oldest first; none he deleted or whose answer cites what he did. */
-const carriedExchanges = (
+export const carriedExchanges = (
   db: AgentService["db"],
   entry: number,
   interruptedEntries: readonly number[]

@@ -282,6 +282,7 @@ export function spendingStopInTurn(
     (t.cause === "answer" && agentOf(db, agent)?.role === "main") ||
     // It can ask no card: its next look waits instead (`wake`).
     agentOf(db, agent)?.role === "reminders" ||
+    agentOf(db, agent)?.role === "plugin_chat" ||
     agentOf(db, agent)?.role === "host_update"
   ) {
     return null;

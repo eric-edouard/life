@@ -705,6 +705,7 @@ export async function createSubprocessPlugin(
   installId?: string,
   secrets = readPluginSecrets(manifest.id)
 ): Promise<{ handle: SubprocessHandle; plugin: LifePlugin }> {
+  if (!manifest.command) throw new Error("This plugin has no command.");
   const resolvedCmd = resolveCommand(manifest.command, realPluginDir);
   // Run from an isolated temp copy so replacing or removing state/plugins/<id> never hits EBUSY on Windows.
   const { cmd, cwd, runDir } = prepareRunDir(

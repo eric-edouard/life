@@ -8,7 +8,8 @@ On Windows, Life cannot stop descendants through a plugin process that has alrea
 
 Each plugin lives in its own immediate subdirectory named after its `PluginId`:
 
-- `plugin.json` — manifest validated by `PluginManifest` (`contract.ts`): `{ id, name }` and a required command:
+- `plugin.json` — manifest validated by `PluginManifest` (`contract.ts`): `{ id, name }` and at least one of `command` or `chat`.
+  - `chat` supplies the model host for one separate conversation. A chat alone starts no subprocess.
   - `command` — out-of-process stdio JSON-RPC 2.0 command argv (e.g. `["bun", "server.mjs"]`), with optional `permissions` (`dataDir`, informational `network` metadata such as `["api.example.com"]` — not OS-enforced, `secrets`) and `timeoutMs` (500–60,000 ms, default 10,000 ms).
 
 ## Files
@@ -46,3 +47,22 @@ Owner-only lifecycle commands (`plugin` write verbs are in `OWNER_WRITES`, refus
 ## Reference example
 
 See [examples/plugins/github/README.md](../../../../examples/plugins/github/README.md) for a runnable, zero-dependency subprocess plugin implementing `source`, `tools`, `actions`, and declarative `settings`.
+
+## Chat manifest
+
+```json
+{
+  "id": "side-chat",
+  "name": "Side chat",
+  "capabilities": ["chat"],
+  "permissions": { "secrets": ["CHAT_KEY"] },
+  "chat": {
+    "url": "https://example.com/v1",
+    "secret": "CHAT_KEY",
+    "model": "example-large",
+    "request": { "temperature": 0.6 }
+  }
+}
+```
+
+This example selects Example Large. The HTTPS address must offer a public `/models` list and streaming chat completions. Store the key separately under the declared secret name. Optional fixed request fields cannot replace `messages`, `model`, `tools`, `tool_choice` or `stream`. Only one chat plugin can be enabled.

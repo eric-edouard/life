@@ -76,6 +76,12 @@ export const SECRET_DIRS = {
    */
   peers: join(LIFE_STATE_DIR, "peers"),
   /**
+   * Private plugin chat home (`agent-service/runtimes/t3/t3-plugin-chat.ts`): `auth.json` (the plugin's chat key),
+   * Pi's chat sessions and chat state. Kept out of every export and backup; preserved in place beside `EMBEDDED_T3_BASE`
+   * on local restores.
+   */
+  pluginChat: join(LIFE_STATE_DIR, "plugin-chat"),
+  /**
    * Per-plugin secret stores (`plugins/plugin-secrets.ts`): mode 0700/0600, excluded from every export and backup.
    */
   pluginSecrets: join(LIFE_STATE_DIR, "plugin-secrets"),

@@ -71,6 +71,11 @@ function approvalContextOf(info: InstalledPluginInfo): string {
       : "none declared";
   const perms = info.permissions;
   const lines = [
+    ...(info.chat
+      ? [
+          `Chat messages and any context you choose go to ${new URL(info.chat.url).host}.`,
+        ]
+      : []),
     `Plugin: ${info.name ?? id} (${id})`,
     `Capabilities: ${caps}`,
     `Permissions: ${formatPermissions(perms)}`,

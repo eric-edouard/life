@@ -336,6 +336,7 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
             var failures = 0
             while (true) {
                 failures = if (app.thread.refresh()) 0 else failures + 1
+                if (life != null && app.pages.isThreadOnTop) launch { app.pluginChat.refreshAvailability() }
                 delay(if (failures == 0 && app.thread.isFollowing) FOLLOWED_MILLIS else nextReadMillis(failures))
             }
         }

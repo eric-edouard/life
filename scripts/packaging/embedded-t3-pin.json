@@ -122,6 +122,11 @@
       "file": "0018-prepared-compaction.patch",
       "purpose": "The host-held setting claudePreparedCompactionOnThreads (thread id prefixes, none by default) runs T3's background compaction on those Claude threads beside backgroundCompactionDrivers, and moves the thread onto the ready copy 15 seconds after a completed run while nothing runs or waits, by a /compact marked `prepared` that never compacts the session itself, so no message waits for a compaction. The copy opens without the host-armed doors (0015) and, where the host set tool hooks (0004), refuses every tool; after the swap the host's instructions (0003, 0016) are said again. Remove when upstream T3 takes a prepared copy while a thread is idle and runs tool hooks in it.",
       "sha256": "b0953fa7bb755ad63872b4c2be42e3e711ce61d46c44259bc090cf3ed226c77e"
+    },
+    {
+      "file": "0019-purge-session-errors.patch",
+      "purpose": "Delete quoted provider errors from a deleted thread’s provider sessions before marking its purge complete. Clear late errors before storing the event. Remove when upstream T3 purges these errors and prevents their return.",
+      "sha256": "781c33435b8cf194d40aa0375305e56d3f89db5759e0bc0f0954c289e615258c"
     }
   ],
   "production": {

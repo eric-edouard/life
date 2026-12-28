@@ -55,6 +55,7 @@ import {
 } from "./minimal-gateway";
 import { phoneReportingRoute } from "./phone-reporting-route";
 import { pluginActionRoutes } from "./plugin-action-route";
+import { pluginChatRoutes } from "./plugin-chat-route";
 import { notificationsTestRoute } from "./prove-notifications-route";
 import { satelliteRoutes } from "./satellite-routes";
 import { secondMacRoutes } from "./second-mac-routes";
@@ -522,6 +523,7 @@ export function publicPortRoutes(
     .route("/", secondMacRoutes())
     .use(bodyLimit({ maxSize: BODY }))
     .route("/", pluginActionRoutes())
+    .route("/", pluginChatRoutes())
     .route("/", satelliteRoutes())
     .route("/", life.app)
     .route("/", createMcp(life.issuer))

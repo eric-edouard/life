@@ -24,6 +24,7 @@ import {
   TURN_CREDENTIAL_PREFIX,
   verifyTurnCredential,
 } from "../runtimes/session-tool-credentials";
+import { PLUGIN_READS_THREAD } from "../runtimes/tool-guard";
 import type { AgentService } from "../store/agent-service-writes";
 import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
 
@@ -72,6 +73,8 @@ function authenticateAgentRequest(
   if (
     !t ||
     t.ended_at !== null ||
+    (a.role === "plugin_chat" &&
+      t.session?.startsWith(PLUGIN_READS_THREAD) !== true) ||
     t.agent_id !== id ||
     t.assignment_id !== grant.assignmentId ||
     !s ||
@@ -163,7 +166,10 @@ export function agentToolRequestHandler(agentService: AgentService) {
     }
     const given = req.headers.get("authorization")?.replace(BEARER, "") ?? "";
     const auth = authenticateAgentRequest(agentService, id, given);
-    if (!auth.ok) {
+    if (
+      !auth.ok ||
+      (path !== "reads" && agentOf(agentService.db, id)?.role === "plugin_chat")
+    ) {
       return text("unauthorized", 401);
     }
     // Life's T3 patch 0015: a delegated child validated by T3's McpGatewayHttp carries its root's live `trn_` token

@@ -671,6 +671,7 @@ export async function settleAgentTurn(
     const providerLine = options?.ownerLine ?? workerFailureLineOf(end);
     closed = db.transaction(() => {
       const ok = closeTurnInTx(db, t, "failed", { options, usage });
+      if (a.role === "plugin_chat") return ok;
       isNotStarted =
         ok &&
         !(tellAsk && isPassing(end)) &&

@@ -17,6 +17,8 @@ import SwiftUI
             case .chatPage(let presentation): ChatPage(presentation: presentation)
             case .chatInfo(let target): ChatInfoSheet(target: target)
             case .draftLanding(let presentation): DraftLandingPage(presentation: presentation)
+            case .pluginChat(let session):
+                if life.pairedTarget == session.target { PluginChatPage(session: session) }
             case .agentWork: AgentWorkPage()
             case .project(let presentation):
                 ProjectPage(

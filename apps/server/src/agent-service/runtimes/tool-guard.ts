@@ -1,4 +1,5 @@
 import { UNLINKED } from "../../core/agent-acts";
+import { CHAT_LOOKUPS } from "../../core/agent-tool-wire";
 // The tool guard: the few calls an agent of his own Life may not make, all of them Life's own doors (writing to Life as
 // him, T3's threads, the provider's pages). No app, site or mail program is named here: what goes out in his name is the
 // agent's judgment under its brief (his words of 24 Dec 2026: "We shouldn't have like provider specific messaging
@@ -74,6 +75,8 @@ const commandOf = (c: GuardedCall) => {
 export const T3_OWN_TOOL = /^mcp__t3[-_]code(?:[-_]direct)?__/i;
 
 /** The start of a read-only turn's T3 thread id: Life names every such thread so (`t3-runtime.ts`), never another. */
+export const NO_TOOLS_THREAD = "life-no-tools-";
+export const PLUGIN_READS_THREAD = "life-reads-plugin-";
 export const READS_THREAD = "life-reads-";
 
 /** A provider's lookup of its deferred tools' schemas (Claude Code's, Codex's and Pi's), by exact name: it runs nothing. */
@@ -84,12 +87,17 @@ const SCHEMA_LOOKUPS = new Set(["ToolSearch", "tool_search"]);
  * lists hold it to reads (no host file, shell, write, web, helper or T3 tool). Its provider's schema lookup (`SCHEMA_LOOKUPS`) runs. Undefined on any other thread. Pure.
  */
 export const readsRefusalOf = (threadId: string, toolName: string) =>
-  threadId.startsWith(READS_THREAD) &&
-  !SCHEMA_LOOKUPS.has(toolName) &&
-  !toolName.startsWith(AGENT_TOOL_PREFIX) &&
-  !toolName.startsWith(CONNECTOR_TOOL)
-    ? `Life's send guard refused this (a read-only turn): this turn may use only Life's tools (\`${AGENT_TOOL_PREFIX}*\`, \`${CONNECTOR_TOOL}*\`) and your provider's tool-schema lookup; answer from them.`
-    : undefined;
+  threadId.startsWith(NO_TOOLS_THREAD) ||
+  (threadId.startsWith(PLUGIN_READS_THREAD) &&
+    (!toolName.startsWith(CONNECTOR_TOOL) ||
+      !CHAT_LOOKUPS.has(toolName.slice(CONNECTOR_TOOL.length))))
+    ? "This chat cannot use that tool."
+    : threadId.startsWith(READS_THREAD) &&
+        !SCHEMA_LOOKUPS.has(toolName) &&
+        !toolName.startsWith(AGENT_TOOL_PREFIX) &&
+        !toolName.startsWith(CONNECTOR_TOOL)
+      ? `Life's send guard refused this (a read-only turn): this turn may use only Life's tools (\`${AGENT_TOOL_PREFIX}*\`, \`${CONNECTOR_TOOL}*\`) and your provider's tool-schema lookup; answer from them.`
+      : undefined;
 
 /** The start of the main session's T3 thread ids, the only threads whose answers reach the owner's thread as written. */
 export const MAIN_THREAD = "life-main-";
@@ -304,6 +312,10 @@ export function delegationRefusalOf(
   recipients: readonly string[] | typeof UNLINKED | undefined,
   context: ScopeGuardContext = {}
 ) {
+  if (T3_OWN_TOOL.test(toolName) && toolName.endsWith("__delegate_task")) {
+    const why = privateTargetRefusal(input);
+    if (why) return why;
+  }
   if (
     recipients === undefined ||
     !T3_OWN_TOOL.test(toolName) ||
@@ -348,6 +360,20 @@ export function delegationRefusalOf(
  * Why an embedded T3 tool call `c` is refused: any tool outside read-only discovery, task tools, or verified
  * peer-forwarding tools targeting an explicit non-self linked peer `environmentId`.
  */
+function privateTargetRefusal(input: unknown) {
+  const target = targetOf(input);
+  const id = trimmedNonEmpty(fieldOf(target, "providerInstanceId"));
+  const model = trimmedNonEmpty(fieldOf(target, "model"));
+  if (id === "plugin-chat" || model?.startsWith("plugin-chat/") === true)
+    return "The chat plugin is private to its own conversation.";
+  if (
+    id === undefined &&
+    trimmedNonEmpty(fieldOf(target, "driverKind")) === "pi"
+  )
+    return "Name the Pi providerInstanceId for this task.";
+  return undefined;
+}
+
 function t3RefusalOf(c: GuardedCall, f: SendFacts) {
   // 23 Dec 2026: refused here with the thread tools' words, the main session ended its turn and its render died with it.
   if (c.tool_name.endsWith("__t3_background_wait")) {
@@ -357,6 +383,11 @@ function t3RefusalOf(c: GuardedCall, f: SendFacts) {
     return undefined;
   }
   if (T3_TASK_TOOL.test(c.tool_name)) {
+    if (
+      c.tool_name.endsWith("delegate_task") &&
+      privateTargetRefusal(c.tool_input)
+    )
+      return privateTargetRefusal(c.tool_input);
     return c.tool_name.endsWith("delegate_task") &&
       hasMalformedTarget(c.tool_input)
       ? "Could not read `delegate_task` `target`: pass an object (or valid JSON object) or omit `target`."

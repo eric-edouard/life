@@ -214,13 +214,16 @@ export function sessionAgentFor(
     ),
     folder: a.folder,
     id: a.id,
-    inForce: readInForce(standingStepOf(a.role)),
+    inForce:
+      a.role === "plugin_chat"
+        ? undefined
+        : readInForce(standingStepOf(a.role)),
     // The turn's power, read as it was claimed (`readAssignmentPower`); a keep call has no turn grant and arms no tools.
     power: powerOfSession(a, grant),
     rules:
       a.role === "reminders"
         ? briefText(REMINDER_PROMPT)
-        : a.role === "host_update"
+        : a.role === "plugin_chat" || a.role === "host_update"
           ? a.brief
           : rulesOf(profile, isOwnLife()),
     title: sessionTitleOf(

@@ -1,0 +1,65 @@
+diff --git a/apps/server/src/orchestration-v2/EventSink.ts b/apps/server/src/orchestration-v2/EventSink.ts
+index f3db1f4..879f9a7 100644
+--- a/apps/server/src/orchestration-v2/EventSink.ts
++++ b/apps/server/src/orchestration-v2/EventSink.ts
+@@ -570,6 +570,18 @@ const layerBase: Layer.Layer<
+               yield* keepRecordedAnswer(input),
+               keepStoredContextUsage,
+             );
++            // Session shutdown can race deletion. Clear quoted provider errors in the same
++            // transaction before either the event log or its projection receives them.
++            if (
++              (event.type === "provider-session.updated" || event.type === "provider-session.attached") &&
++              event.payload.lastError !== null
++            ) {
++              const deleted = yield* sql`
++                SELECT 1 FROM orchestration_v2_projection_threads
++                WHERE thread_id = ${event.threadId} AND deleted_at IS NOT NULL
++              `;
++              if (deleted.length > 0) return { ...event, payload: { ...event.payload, lastError: null } };
++            }
+             if (event.type !== "turn-item.updated") return event;
+             const payload = yield* turnItemPositions.normalize(
+               event.payload,
+diff --git a/apps/server/src/orchestration-v2/ProjectionMaintenance.ts b/apps/server/src/orchestration-v2/ProjectionMaintenance.ts
+index aadff98..960e3ac 100644
+--- a/apps/server/src/orchestration-v2/ProjectionMaintenance.ts
++++ b/apps/server/src/orchestration-v2/ProjectionMaintenance.ts
+@@ -542,6 +542,10 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
+             ? sql`1 = 1`
+             : sql.or([
+                 sql`thread.title <> ${DELETED_THREAD_TITLE}`,
++                sql`EXISTS (
++                  SELECT 1 FROM orchestration_v2_projection_provider_sessions
++                  WHERE thread_id = thread.thread_id AND json_extract(payload_json, '$.lastError') IS NOT NULL
++                )`,
+                 // A thread renamed to the placeholder still has its first title in thread.created.
+                 sql`EXISTS (
+             SELECT 1 FROM orchestration_events
+@@ -702,6 +706,11 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
+           SET transcript_imported_at = ${now}
+           WHERE thread_id = ${threadId} AND transcript_imported_at IS NULL AND ${stillDeleted}
+         `;
++        yield* sql`
++          UPDATE orchestration_v2_projection_provider_sessions
++          SET payload_json = json_remove(payload_json, '$.lastError')
++          WHERE thread_id = ${threadId} AND ${stillDeleted}
++        `;
+         // Last, because the new title is what marks the purge as done.
+         yield* sql`
+           UPDATE projection_threads SET title = ${DELETED_THREAD_TITLE}
+@@ -793,6 +802,14 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
+               SET transcript_imported_at = ${now}
+               WHERE thread_id = ${threadId} AND transcript_imported_at IS NULL
+             `;
++            yield* sql`
++              UPDATE orchestration_v2_projection_provider_sessions
++              SET payload_json = json_remove(payload_json, '$.lastError')
++              WHERE thread_id = ${threadId} AND EXISTS (
++                SELECT 1 FROM orchestration_v2_projection_threads
++                WHERE thread_id = ${threadId} AND deleted_at IS NOT NULL
++              )
++            `;
+             yield* sql`
+               UPDATE projection_threads SET title = ${DELETED_THREAD_TITLE}
+               WHERE thread_id = ${threadId}

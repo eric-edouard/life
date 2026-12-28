@@ -37,6 +37,8 @@ class MadeUpLife(
     private val older: String? = null,
     /** Why it takes no file; null: it takes each one. */
     private val refusesFiles: String? = null,
+    /** What `/plugin-chat` routes answer; null returns 204. */
+    private val pluginChat: ((RecordedRequest) -> MockResponse)? = null,
 ) : AutoCloseable {
     /** The arguments of each answer he gave to a card. */
     val answers = CopyOnWriteArrayList<String>()
@@ -54,6 +56,9 @@ class MadeUpLife(
             override fun dispatch(request: RecordedRequest): MockResponse {
                 if (request.url.encodedPath == "/sign-in") signIns += request.body?.utf8().orEmpty()
                 val path = request.url.encodedPath
+                if (path == "/plugin-chat" || path.startsWith("/plugin-chat/")) {
+                    return pluginChat?.invoke(request) ?: MockResponse(code = 204)
+                }
                 val voicePath = path.removePrefix("/voice")
                 (voice[voicePath] ?: (voice + plain)[path])?.let {
                     return MockResponse.Builder().addHeader("content-type", "application/json").addHeader("Life-Protocol", "1-1").body(it).build()

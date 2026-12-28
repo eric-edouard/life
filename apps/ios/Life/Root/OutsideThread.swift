@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeTransport
 import LifeWire
 import LifeThreadState
 import LifeUI
@@ -93,6 +94,8 @@ enum OutsideThread {
     case messageVersions(MessageRef)
     /// A plugin annotation's detail sheet, opened by tapping an inline annotation pill (`PluginAnnotationSheet`).
     case pluginAnnotation(PluginAnnotation)
+    case pluginChat(PluginChatSession)
+    case leavePluginChat(PluginChatSession, keep: () -> Void)
     /// Forward…: his chats, then the picked one's preview and Send, a sheet over a chat page (`ForwardSheet`).
     case forward(ForwardPresentation)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
@@ -148,7 +151,7 @@ extension OutsideThread: TabbedPage {
 
     var coversRoot: Bool {
         switch self {
-        case .settings(nil), .pendant: true
+        case .settings(nil), .pendant, .pluginChat: true
         default: false
         }
     }
@@ -157,7 +160,7 @@ extension OutsideThread: TabbedPage {
     var isPushed: Bool {
         switch self {
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
-            .draftLanding, .agentWork, .pendant, .settings(nil), .settingsPage, .project:
+            .pluginChat, .draftLanding, .agentWork, .pendant, .settings(nil), .settingsPage, .project:
             true
         default: false
         }
@@ -170,7 +173,7 @@ extension OutsideThread: TabbedPage {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
             .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUnlock,
             .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet,
-            .voiceNamePicker, .chatPage, .chatInfo, .matterHistory, .pluginAnnotation:
+            .voiceNamePicker, .chatPage, .chatInfo, .matterHistory, .pluginAnnotation, .pluginChat:
             false
         default: true
         }
@@ -230,7 +233,10 @@ extension OutsideThread: TabbedPage {
     /// Life's `NavigationStack` path: the system's back and swipe set it shorter.
     var lifePath: [Shown] {
         get { pages.lifePath }
-        set { pages.lifePath = newValue }
+        set {
+            if newValue.count < pages.lifePath.count, askToLeavePluginChat() { return }
+            pages.lifePath = newValue
+        }
     }
     /// Messaging's `NavigationStack` path (`MessagingTab`).
     var messagingPath: [Shown] {
@@ -266,11 +272,29 @@ extension OutsideThread: TabbedPage {
     }
 
     func selectSidebar(_ tab: AppTab, focusSearch: Bool = false) {
+        if askToLeavePluginChat(then: { [weak self] in self?.selectSidebar(tab, focusSearch: focusSearch) }) { return }
         pages.selectSidebar(tab, settingsIndex: coverIndex)
         if focusSearch { searchFocusAsks += 1 }
     }
 
-    func keepPages(_ count: Int, in tab: AppTab) { pages.keepPages(count, in: tab) }
+    func keepPages(_ count: Int, in tab: AppTab) {
+        if tab == .life, count < lifePath.count, askToLeavePluginChat() { return }
+        pages.keepPages(count, in: tab)
+    }
+
+    func askToLeavePluginChat(then: (() -> Void)? = nil) -> Bool {
+        guard selectedTab == .life, let top = lifePath.last, case .pluginChat(let session) = top.what,
+            session.asksBeforeLeaving
+        else { return false }
+        guard modals.isEmpty else { return true }
+        open(
+            .leavePluginChat(session) { [weak self] in
+                guard let self, lifePath.last?.id == top.id else { return }
+                pages.keepPages(lifePath.count - 1, in: .life)
+                then?()
+            }, zoom: .system)
+        return true
+    }
 
     var visibleChatIndex: Int? {
         guard selectedTab == .messaging, coverIndex == nil else { return nil }
@@ -434,6 +458,8 @@ extension OutsideThread: TabbedPage {
     @discardableResult
     func selectOrReselect(_ tab: AppTab, animated: Bool = true) -> TabReselectAction {
         var action: TabReselectAction = .noChange
+        let again: () -> Void = { [weak self] in self?.selectOrReselect(tab, animated: animated) }
+        if askToLeavePluginChat(then: again) { return action }
         animate(animated) { action = pages.selectOrReselect(tab) }
         if action == .focusField { searchFocusAsks += 1 }
         return action
@@ -712,6 +738,8 @@ private struct ModalLevel: ViewModifier {
             ) { door.closeModal(from: level) }
         case .messageVersions(let message):
             MessageVersionsSheet(message: message).fittedSheet()
+        case .leavePluginChat(let session, let keep):
+            LeavePluginChat(session: session, close: { door.closeModal(from: level) }, keep: keep)
         case .pluginAnnotation(let annotation):
             PluginAnnotationSheet(
                 annotation: annotation,
@@ -723,7 +751,7 @@ private struct ModalLevel: ViewModifier {
         case .voiceNamePicker(let presentation):
             VoiceNamePickerSheet(presentation: presentation) { door.closeModal(from: level) }
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
-            .draftLanding, .agentWork, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
+            .pluginChat, .draftLanding, .agentWork, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }
         }

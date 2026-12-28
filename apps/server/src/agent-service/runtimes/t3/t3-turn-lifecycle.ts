@@ -17,7 +17,12 @@ import type { Agent, RunEnd, Usage } from "../../contracts/contract";
 import { PrePromptCancelled, SessionLive } from "../../contracts/contract";
 import { isReadingThisLife } from "../connector-reads";
 import { TURN_CREDENTIAL_PREFIX } from "../session-tool-credentials";
-import { MAIN_THREAD, READS_THREAD } from "../tool-guard";
+import {
+  MAIN_THREAD,
+  READS_THREAD,
+  NO_TOOLS_THREAD,
+  PLUGIN_READS_THREAD,
+} from "../tool-guard";
 import type { T3Client } from "./t3-client";
 import { runUsageOf } from "./t3-run-events";
 import { whyNotKeptWarm } from "./t3-warm-session";
@@ -40,7 +45,7 @@ const nextRevision = () => {
 };
 
 export type HostMcpDoors = {
-  agent_service: { bearer: string; url: string };
+  agent_service?: { bearer: string; url: string };
   life_connector?: { bearer: string; url: string };
 };
 
@@ -48,11 +53,26 @@ export type HostMcpDoors = {
 // tools alone (`readsRefusalOf`), or a main-session thread (`MAIN_THREAD`), which T3's patch 0010 allows prompt
 // suggestions on; a new one of either kind is named so.
 export function resolveT3ThreadId(
-  agent: Pick<Agent, "isMainSession" | "power">,
+  agent: Pick<Agent, "isMainSession" | "power" | "pluginChat">,
   ref: string | null,
   isNew: boolean | undefined,
   newId: () => string
 ): string {
+  if (agent.pluginChat) {
+    const { access, threadId } = agent.pluginChat;
+    if (
+      agent.power !== "reads" ||
+      !threadId.startsWith(access ? PLUGIN_READS_THREAD : NO_TOOLS_THREAD) ||
+      (ref !== null && ref !== threadId)
+    )
+      throw new PrePromptCancelled("Wrong chat thread.");
+    return threadId;
+  }
+  if (
+    ref !== null &&
+    (ref.startsWith(NO_TOOLS_THREAD) || ref.startsWith(PLUGIN_READS_THREAD))
+  )
+    throw new PrePromptCancelled("Private chat thread.");
   const isReads = agent.power === "reads";
   const isMain = agent.isMainSession === true;
   const prefix = isReads ? READS_THREAD : isMain ? MAIN_THREAD : "";
@@ -116,6 +136,15 @@ function hostDoorsOf(agent: Agent): HostMcpDoors | undefined {
       new URL(agent.agentToolConnection.url).origin,
       agent.id
     );
+    if (agent.pluginChat)
+      return agent.pluginChat.access && isReadingThisLife()
+        ? {
+            life_connector: {
+              bearer: agent.agentToolConnection.key,
+              url: urls.reads,
+            },
+          }
+        : undefined;
     return {
       agent_service: {
         bearer: agent.agentToolConnection.key,
@@ -195,6 +224,11 @@ export async function prepareT3TurnHost(
   };
 
   const armMcpDoors = client.armMcpDoors;
+  if (
+    agent.pluginChat?.access === true &&
+    (!hostDoors?.life_connector || !armMcpDoors)
+  )
+    throw new PrePromptCancelled("Life lookup is unavailable.");
   if (hostDoors !== undefined && armMcpDoors) {
     const armOnce = () =>
       armMcpDoors({
@@ -291,6 +325,7 @@ export async function dispatchT3TurnMessage(
     titles: Map<string, string>;
   },
   params: {
+    stillAllowed?: () => boolean;
     agentFolder: string;
     messageId: string;
     modelSelection: ModelSelection;
@@ -303,6 +338,8 @@ export async function dispatchT3TurnMessage(
     params;
   ensureAgentFolder(agentFolder);
   if (threadId === ref) {
+    if (params.stillAllowed && !params.stillAllowed())
+      throw new PrePromptCancelled("Chat unavailable.");
     ctx.retitle(ctx.client, threadId, ctx.title);
     await ctx.client.dispatch({
       attachments: [],
@@ -326,6 +363,8 @@ export async function dispatchT3TurnMessage(
     );
     ctx.projects.add(ctx.projectId);
   }
+  if (params.stillAllowed && !params.stillAllowed())
+    throw new PrePromptCancelled("Chat unavailable.");
   await ctx.client.launch({
     generateTitle: false,
     initialMessage: { attachments: [], messageId, text },
