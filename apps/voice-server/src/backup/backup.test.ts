@@ -582,7 +582,9 @@ test("the server's listener takes a phone snapshot past 128 MiB", async () => {
       }
     );
     expect(response.status).toBe(200);
-    expect((await held(app)).latestSnapshot.bytes).toBe(bytes.length);
+    expect(await held(app)).toMatchObject({
+      latestSnapshot: { bytes: bytes.length },
+    });
   } finally {
     await server.stop(true);
   }
