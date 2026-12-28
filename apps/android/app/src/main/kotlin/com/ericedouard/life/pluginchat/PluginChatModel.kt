@@ -314,7 +314,7 @@ class PluginChatModel(
     }
 }
 
-/** Short placeholder for the composer field, matching the mockup (`Example Large` -> `Message Example`). */
+/** Short placeholder for the composer field (`Example Large` -> `Message Example`). */
 internal fun pluginChatPlaceholder(modelName: String): String {
     val first = modelName.trim().substringBefore(' ').ifEmpty { null }
     return if (first != null) "Message $first" else "Message"

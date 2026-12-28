@@ -52,7 +52,7 @@ class PluginChatTest {
           "model": {"id": "$modelId", "name": "$modelName"},
           "models": [
             {"id": "example-large", "name": "Example Large"},
-            {"id": "glm-45", "name": "GLM 4.5"}
+            {"id": "example-small", "name": "Example Small"}
           ],
           "switches": {
             "continueConversation": $continueConversation,
@@ -207,7 +207,7 @@ class PluginChatTest {
                     model = PluginChatModelChoice("example-large", "Example Large"),
                     models = listOf(
                         PluginChatModelChoice("example-large", "Example Large"),
-                        PluginChatModelChoice("glm-45", "GLM 4.5"),
+                        PluginChatModelChoice("example-small", "Example Small"),
                     ),
                     switches = PluginChatSwitches(continueConversation = false, knowsSituation = false, accessToLife = false),
                 ),
