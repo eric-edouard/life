@@ -700,6 +700,25 @@ describe("host compatibility and silent phones", () => {
     expect(alreadyDownloaded.action).toBeUndefined();
     expect(alreadyDownloaded.detail).toContain("already has this build");
     expect(alreadyDownloaded.detail).toContain("Life 1.6.0 or newer");
+
+    // It reported its old build after that download: the install failed, so it does not have the new one.
+    const installFailed = installViewOf(
+      statusWith({
+        host: { currentVersion: "1.5.0", state: "too_old" },
+        lastDownload: {
+          at: ago(MINUTES_AGO_FAR),
+          build: latest.build,
+          model: "iPhone18,3",
+        },
+        phones: [phoneOn("20261215.0900", 5, 5, "iPhone18,3")],
+      }),
+      0,
+      NOW,
+      "iPhone18,3",
+      "iPhone18,3"
+    );
+    expect(installFailed.detail).not.toContain("already has this build");
+    expect(installFailed.action?.label).toBe("Install anyway");
   });
 
   it("says when the host version could not be checked without claiming match or too old", () => {

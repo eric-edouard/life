@@ -16,7 +16,6 @@ const FULL_COMMIT_SHA = /^[0-9a-f]{40}$/u;
 const RELEASE_VERSION = /^\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?$/u;
 const PUBLIC_RELEASE_TAG = /^v(?<version>\d+\.\d+\.0)$/u;
 const SWAPPED_SHA = /^(?<sha>[0-9a-f]{7,40})\b/iu;
-const REVERT_SUBJECT = /^Revert\b/iu;
 const PLIST_SHORT_VERSION =
   /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/u;
 const PLIST_BUNDLE_VERSION =
@@ -65,7 +64,7 @@ const runGitDefault: GitRunner = (
 };
 
 /**
- * Resolves `prNumber` to the first-parent commit of `head` whose subject ends in ` (#<prNumber>)` (ignoring reverts).
+ * Resolves `prNumber` to the first-parent commit of `head` whose subject ends in ` (#<prNumber>)`.
  * Fails loudly when missing or in a shallow clone so a build never ships without a resolved host requirement.
  */
 export const resolveRequiredHostCommit = (
@@ -96,11 +95,7 @@ export const resolveRequiredHostCommit = (
     }
     const sha = line.slice(0, tab);
     const subject = line.slice(tab + 1);
-    if (
-      FULL_COMMIT_SHA.test(sha) &&
-      subject.endsWith(suffix) &&
-      !REVERT_SUBJECT.test(subject)
-    ) {
+    if (FULL_COMMIT_SHA.test(sha) && subject.endsWith(suffix)) {
       return sha;
     }
   }

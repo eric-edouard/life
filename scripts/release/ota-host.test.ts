@@ -71,8 +71,6 @@ describe("ota-host: declared requirement", () => {
       ]);
       await Bun.write(join(dir, "file.txt"), "3\n");
       gitIn(dir, ["commit", "-q", "-am", 'Revert "Voice auth (#6222)"']);
-      await Bun.write(join(dir, "file.txt"), "4\n");
-      gitIn(dir, ["commit", "-q", "-am", 'Revert "Voice auth" (#6222)']);
       await Bun.write(join(dir, "file.txt"), "5\n");
       gitIn(dir, ["commit", "-q", "-am", "Mentions #6222 in title"]);
 

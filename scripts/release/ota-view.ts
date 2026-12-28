@@ -91,7 +91,8 @@ const isPhoneStale = (
   return (downloadAt > 0 && seenAt < downloadAt) || now - seenAt >= SILENT_MS;
 };
 
-/** Whether a phone already reports `latest.build` or its own recorded download was `latest.build`. */
+/** Whether a phone already reports `latest.build` or downloaded it since its last report (a later report of an
+ * older build means that install failed). */
 const phoneHasBuild = (
   latest: PageBuild,
   phone: PhoneReport | undefined,
@@ -102,7 +103,8 @@ const phoneHasBuild = (
     (lastDownload !== null &&
       lastDownload !== undefined &&
       lastDownload.model === phone.model &&
-      lastDownload.build === latest.build));
+      lastDownload.build === latest.build &&
+      instantOf(phone.seenAt) < instantOf(lastDownload.at)));
 
 /** Stage view when the running Mac host is too old or could not be checked: plain words, quiet escape hatch only. */
 const hostBlockedViewOf = (
