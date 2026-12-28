@@ -1,8 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import type { StaticGateJob, StaticGateRun } from "./static-gate";
+import type {
+  EnsureStaticCheckInput,
+  StaticGateJob,
+  StaticGateRun,
+} from "./static-gate";
 import {
   checkStaticCheckForMerge,
+  classifyStaticRun,
+  ensureStaticCheckForMerge,
   isShaStaticRedOf,
   needsStaticGate,
   staticRunVerdictOf,
@@ -235,5 +241,406 @@ describe("checkStaticCheckForMerge", () => {
         readVerdictForHead: () => ({ isBaseRed: true, isGreen: false }),
       })[0]
     ).toContain('Main requires passing "Static checks (Linux)"');
+  });
+});
+
+const makeClock = () => {
+  let time = 0;
+  const sleeps: number[] = [];
+  return {
+    now: () => time,
+    sleep: (ms: number) => {
+      sleeps.push(ms);
+      time += ms;
+    },
+    sleeps,
+  };
+};
+
+const baseEnsure = (
+  overrides: Partial<EnsureStaticCheckInput> = {}
+): EnsureStaticCheckInput => ({
+  baseOid: BASE,
+  body: "",
+  dispatchStaticWorkflow: () => ({ ok: true }),
+  files: ["apps/server/src/x.ts"],
+  headRefName: "feat/test",
+  headRefOid: HEAD,
+  headRepositoryNameWithOwner: "owner/life",
+  isBaseShaStaticRed: () => false,
+  isCrossRepository: false,
+  isReadOnly: false,
+  jobsAppearTimeoutMs: 20,
+  log: () => undefined,
+  mergeBaseOid: BASE,
+  pollIntervalMs: 10,
+  readJobs: () => [],
+  readRuns: () => [],
+  repository: "owner/life",
+  waitTimeoutMs: 100,
+  ...overrides,
+});
+
+describe("classifyStaticRun", () => {
+  test("distinguishes green, active, retryable infra/cancel, real check failure, and non-static runs", () => {
+    expect(
+      classifyStaticRun(run(), [job("Static checks (Linux)", "success")])
+    ).toBe("green");
+    expect(
+      classifyStaticRun(run({ status: "in_progress" }), [
+        { conclusion: null, name: "Static checks (Linux)", status: "queued" },
+      ])
+    ).toBe("active");
+    expect(
+      classifyStaticRun(run(), [job("Static checks (Linux)", "cancelled")])
+    ).toBe("retryable");
+    // Hung actions/checkout timeout before Run synthetic checks -> retryable.
+    expect(
+      classifyStaticRun(run(), [
+        job("Static checks (Linux)", "failure", [
+          { conclusion: "success", name: "Set up job" },
+          { conclusion: "failure", name: "Run actions/checkout@v7" },
+          { conclusion: "skipped", name: "Run synthetic checks" },
+        ]),
+      ])
+    ).toBe("retryable");
+    // Actual synthetic check failure -> failed (never retried).
+    expect(
+      classifyStaticRun(run(), [
+        job("Static checks (Linux)", "failure", [
+          { conclusion: "success", name: "Run actions/checkout@v7" },
+          { conclusion: "failure", name: "Run synthetic checks" },
+        ]),
+      ])
+    ).toBe("failed");
+    // Missing steps on failure -> fail closed.
+    expect(
+      classifyStaticRun(run(), [job("Static checks (Linux)", "failure")])
+    ).toBe("failed");
+    // Apple-only or Voice-only runs -> not-static.
+    expect(
+      classifyStaticRun(run({ status: "in_progress" }), [
+        job("Plan checks", "success"),
+        {
+          conclusion: null,
+          name: "Apple checks (macOS)",
+          status: "in_progress",
+        },
+      ])
+    ).toBe("not-static");
+    expect(
+      classifyStaticRun(run({ status: "in_progress" }), [
+        job("Static checks (Linux)", "skipped"),
+        {
+          conclusion: null,
+          name: "Voice checks (Linux)",
+          status: "in_progress",
+        },
+      ])
+    ).toBe("not-static");
+  });
+});
+
+describe("ensureStaticCheckForMerge", () => {
+  test("--check-only (isReadOnly) never dispatches or sleeps", () => {
+    const clock = makeClock();
+    let dispatched = 0;
+    const outcome = ensureStaticCheckForMerge(
+      baseEnsure({
+        dispatchStaticWorkflow: () => {
+          dispatched += 1;
+          return { ok: true };
+        },
+        isReadOnly: true,
+        now: clock.now,
+        sleep: clock.sleep,
+      })
+    );
+    expect(outcome.waited).toBe(false);
+    expect(outcome.errors[0]).toContain(
+      'Main requires passing "Static checks (Linux)"'
+    );
+    expect(dispatched).toBe(0);
+    expect(clock.sleeps).toEqual([]);
+  });
+
+  test("refuses auto-dispatch for cross-repo/fork PRs but admits already-green fork PRs", () => {
+    let dispatched = 0;
+    const refused = ensureStaticCheckForMerge(
+      baseEnsure({
+        dispatchStaticWorkflow: () => {
+          dispatched += 1;
+          return { ok: true };
+        },
+        headRepositoryNameWithOwner: "contributor/life",
+        isCrossRepository: true,
+      })
+    );
+    expect(dispatched).toBe(0);
+    expect(refused.waited).toBe(false);
+    expect(refused.errors[0]).toContain("cross-repo/fork PR");
+
+    const alreadyGreen = ensureStaticCheckForMerge(
+      baseEnsure({
+        headRepositoryNameWithOwner: "contributor/life",
+        isCrossRepository: true,
+        readJobs: () => [job("Static checks (Linux)", "success")],
+        readRuns: () => [run()],
+      })
+    );
+    expect(alreadyGreen).toEqual({ errors: [], waited: false });
+  });
+
+  test("ignores active Apple-only/Voice-only runs and dispatches group=static", () => {
+    const clock = makeClock();
+    const dispatches: string[] = [];
+    let poll = 0;
+    const outcome = ensureStaticCheckForMerge(
+      baseEnsure({
+        dispatchStaticWorkflow: (ref) => {
+          dispatches.push(ref);
+          return { ok: true };
+        },
+        now: clock.now,
+        readJobs: (runId) => {
+          if (runId === 101) {
+            return [
+              job("Plan checks", "success"),
+              {
+                conclusion: null,
+                name: "Apple checks (macOS)",
+                status: "in_progress",
+              },
+            ];
+          }
+          return poll < 2
+            ? [
+                {
+                  conclusion: null,
+                  name: "Static checks (Linux)",
+                  status: "in_progress",
+                },
+              ]
+            : [job("Static checks (Linux)", "success")];
+        },
+        readRuns: () => {
+          poll += 1;
+          return dispatches.length === 0
+            ? [run({ id: 101, status: "in_progress" })]
+            : [
+                run({ id: 101, status: "in_progress" }),
+                run({
+                  id: 202,
+                  status: poll < 2 ? "in_progress" : "completed",
+                }),
+              ];
+        },
+        sleep: clock.sleep,
+      })
+    );
+    expect(outcome).toEqual({ errors: [], waited: true });
+    expect(dispatches).toEqual(["feat/test"]);
+  });
+
+  test("waits briefly for a freshly active run's jobs and adopts it once Static checks (Linux) appears", () => {
+    const clock = makeClock();
+    let dispatched = 0;
+    let poll = 0;
+    const outcome = ensureStaticCheckForMerge(
+      baseEnsure({
+        dispatchStaticWorkflow: () => {
+          dispatched += 1;
+          return { ok: true };
+        },
+        now: clock.now,
+        readJobs: () => {
+          if (poll === 1) {
+            return [
+              { conclusion: null, name: "Plan checks", status: "in_progress" },
+            ];
+          }
+          if (poll === 2) {
+            return [
+              job("Plan checks", "success"),
+              {
+                conclusion: null,
+                name: "Static checks (Linux)",
+                status: "queued",
+              },
+            ];
+          }
+          return [
+            job("Plan checks", "success"),
+            job("Static checks (Linux)", "success"),
+          ];
+        },
+        readRuns: () => {
+          poll += 1;
+          return [
+            run({ id: 301, status: poll < 3 ? "in_progress" : "completed" }),
+          ];
+        },
+        sleep: clock.sleep,
+      })
+    );
+    expect(outcome).toEqual({ errors: [], waited: true });
+    expect(dispatched).toBe(0);
+  });
+
+  test("auto-retries dispatch ONCE on cancelled or pre-check checkout timeout, and refuses after 2nd failure with run URL", () => {
+    const clock = makeClock();
+    const dispatches: string[] = [];
+    const okAfterRetry = ensureStaticCheckForMerge(
+      baseEnsure({
+        dispatchStaticWorkflow: (ref) => {
+          dispatches.push(ref);
+          return { ok: true };
+        },
+        now: clock.now,
+        readJobs: (runId) =>
+          runId === 401
+            ? [
+                job("Static checks (Linux)", "failure", [
+                  { conclusion: "failure", name: "Run actions/checkout@v7" },
+                  { conclusion: "skipped", name: "Run synthetic checks" },
+                ]),
+              ]
+            : [job("Static checks (Linux)", "success")],
+        readRuns: () => {
+          if (dispatches.length === 0) {
+            return [];
+          }
+          if (dispatches.length === 1) {
+            return [
+              run({
+                html_url: "https://github.com/owner/life/actions/runs/401",
+                id: 401,
+                status: "completed",
+              }),
+            ];
+          }
+          return [
+            run({
+              html_url: "https://github.com/owner/life/actions/runs/401",
+              id: 401,
+              status: "completed",
+            }),
+            run({
+              html_url: "https://github.com/owner/life/actions/runs/402",
+              id: 402,
+              status: "completed",
+            }),
+          ];
+        },
+        sleep: clock.sleep,
+      })
+    );
+    expect(okAfterRetry).toEqual({ errors: [], waited: true });
+    expect(dispatches).toEqual(["feat/test", "feat/test"]);
+
+    // Second cancelled run must NOT trigger a 2nd retry; refuses with run URL.
+    const clock2 = makeClock();
+    const dispatches2: string[] = [];
+    const refusedAfterSecond = ensureStaticCheckForMerge(
+      baseEnsure({
+        dispatchStaticWorkflow: (ref) => {
+          dispatches2.push(ref);
+          return { ok: true };
+        },
+        now: clock2.now,
+        readJobs: () => [job("Static checks (Linux)", "cancelled")],
+        readRuns: () => {
+          if (dispatches2.length === 0) {
+            return [];
+          }
+          const runs = [
+            run({
+              html_url: "https://github.com/owner/life/actions/runs/501",
+              id: 501,
+              status: "completed",
+            }),
+          ];
+          if (dispatches2.length >= 2) {
+            runs.push(
+              run({
+                html_url: "https://github.com/owner/life/actions/runs/502",
+                id: 502,
+                status: "completed",
+              })
+            );
+          }
+          return runs;
+        },
+        sleep: clock2.sleep,
+      })
+    );
+    expect(dispatches2).toEqual(["feat/test", "feat/test"]);
+    expect(refusedAfterSecond.errors[0]).toContain(
+      "https://github.com/owner/life/actions/runs/502"
+    );
+  });
+
+  test("fail-closes without retry on real check failure or unreadable GitHub API, and bounds wait timeout", () => {
+    const clock = makeClock();
+    const dispatches: string[] = [];
+    const realFail = ensureStaticCheckForMerge(
+      baseEnsure({
+        dispatchStaticWorkflow: (ref) => {
+          dispatches.push(ref);
+          return { ok: true };
+        },
+        now: clock.now,
+        readJobs: () => [
+          job("Static checks (Linux)", "failure", [
+            { conclusion: "success", name: "Run actions/checkout@v7" },
+            { conclusion: "failure", name: "Run synthetic checks" },
+          ]),
+        ],
+        readRuns: () =>
+          dispatches.length === 0
+            ? []
+            : [
+                run({
+                  html_url: "https://github.com/owner/life/actions/runs/601",
+                  id: 601,
+                  status: "completed",
+                }),
+              ],
+        sleep: clock.sleep,
+      })
+    );
+    expect(dispatches).toEqual(["feat/test"]);
+    expect(realFail.errors[0]).toContain(
+      "https://github.com/owner/life/actions/runs/601"
+    );
+
+    // Unreadable GitHub API during polling fails closed immediately.
+    const clockApi = makeClock();
+    let calls = 0;
+    const unreadable = ensureStaticCheckForMerge(
+      baseEnsure({
+        now: clockApi.now,
+        readRuns: () => {
+          calls += 1;
+          return calls === 1 ? [] : undefined;
+        },
+        sleep: clockApi.sleep,
+      })
+    );
+    expect(unreadable.errors[0]).toContain("Could not verify");
+
+    // Bounded wait timeout refuses cleanly.
+    const clockTimeout = makeClock();
+    const timedOut = ensureStaticCheckForMerge(
+      baseEnsure({
+        now: clockTimeout.now,
+        pollIntervalMs: 30,
+        readRuns: () => [],
+        sleep: clockTimeout.sleep,
+        waitTimeoutMs: 60,
+      })
+    );
+    expect(timedOut.errors[0]).toContain("Timed out");
+    expect(clockTimeout.now()).toBe(60);
   });
 });

@@ -287,7 +287,7 @@ class Admission(Fixture):
         with patch.object(turn, "read", fake), patch.object(turn, "DOOR", door):
             with patch.object(turn, "LAND_CHECK", ("false",)):
                 turn.prepare("7", attempt, "main")
-        self.assertEqual(Path(".git/door-args").read_text(), "7 --check-only ")
+        self.assertEqual(Path(".git/door-args").read_text(), "7 --prepare ")
         # A main PR never lands on production, and a production PR never on main.
         data["baseRefName"] = "production"
         with patch.object(turn, "read", fake), self.assertRaisesRegex(SystemExit, "targeting main"):
@@ -567,7 +567,7 @@ class Admission(Fixture):
         door_script = Path.cwd() / ".git/fake-door.py"
         door_script.write_text(
             "import sys\n"
-            "if '--check-only' in sys.argv:\n"
+            "if '--check-only' in sys.argv or '--prepare' in sys.argv:\n"
             "    sys.exit(0)\n"
             f"print('Verified remote squash {squash_a} on origin/main for #7')\n"
         )
@@ -650,7 +650,7 @@ class Admission(Fixture):
         door_script = Path.cwd() / ".git/capture-door.py"
         door_script.write_text(
             "import json, os, pathlib, sys\n"
-            "if '--check-only' in sys.argv:\n"
+            "if '--check-only' in sys.argv or '--prepare' in sys.argv:\n"
             "    sys.exit(0)\n"
             f"pathlib.Path({str(captured)!r}).write_text(pathlib.Path(os.environ['LIFE_PUBLICATION_RECORD']).read_text())\n"
             f"print('Verified remote squash ' + 'a' * 40 + ' on origin/main for #7')\n"

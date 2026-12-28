@@ -10506,7 +10506,7 @@
       "count": 2
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "typescript/prefer-nullish-coalescing": {
       "count": 3

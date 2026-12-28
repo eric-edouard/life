@@ -247,10 +247,10 @@ def prepare(pr, attempt, target="main", data=None):
     if pr:
         require_clean_door(attempt["base"], attempt["head"], target)
     if pr and target == "main":
-        # Main admits reviewed work on its review and shown outcome: no landing check, hosted wait or heavy slot.
+        # Main admits reviewed work on its review and fast static checks outside the publication lock.
         # The promoter verifies main snapshots in full before production moves.
         attempt["candidateTree"] = admit(pr, attempt, target, data)
-        subprocess.run([*DOOR, pr, "--check-only"], check=True)
+        subprocess.run([*DOOR, pr, "--prepare"], check=True)
         return
     if pr:
         # An emergency fix to production keeps the full landing check of its proposed squash.

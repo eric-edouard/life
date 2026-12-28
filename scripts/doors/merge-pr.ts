@@ -1,6 +1,7 @@
 import process from "node:process";
 
 import { git as runGitProc } from "@life/server/src/core/git";
+import { z } from "zod";
 
 import policy from "../../.work-on-code.json" with { type: "json" };
 import { checkBaselinesMerge } from "../gates/baselines";
@@ -35,8 +36,8 @@ import {
 } from "./door-helpers";
 import { doorMergeMessageOf, reviewedLandingMessageOf } from "./merge-trace";
 import {
-  checkStaticCheckForMerge,
   createGitHubStaticGateReader,
+  ensureStaticCheckForMerge,
 } from "./static-gate";
 
 export interface PrMergeInput {
@@ -655,21 +656,112 @@ const checkRetiringForMerge = (baseOid: string, tree: string) => {
   return retiring;
 };
 
+export interface PrSnapshot {
+  baseRefName: string;
+  body: string;
+  headRefOid: string;
+  mergeable: string;
+  state: string;
+  title: string;
+}
+
+/** Re-verifies mutable PR preconditions after waiting on CI so stale evidence can never land a newer or altered head. */
+export const checkPostWaitPrPreconditions = (
+  before: PrSnapshot,
+  after: PrSnapshot | undefined
+): string[] => {
+  if (after === undefined) {
+    return [
+      "Could not re-fetch PR state after waiting for static checks; refusing to merge",
+    ];
+  }
+  const problems: string[] = [];
+  if (after.headRefOid.toLowerCase() !== before.headRefOid.toLowerCase()) {
+    problems.push(
+      `PR head moved while waiting for static checks (${shortSha(before.headRefOid)} -> ${shortSha(after.headRefOid)}); re-run tools/merge-pr.sh to review and verify the new head`
+    );
+  }
+  if (after.state.toUpperCase() !== "OPEN") {
+    problems.push(
+      `PR is no longer OPEN after waiting for static checks (state: ${after.state || "unknown"})`
+    );
+  }
+  if (after.baseRefName !== before.baseRefName) {
+    problems.push(
+      `PR base branch changed while waiting for static checks (${before.baseRefName} -> ${after.baseRefName})`
+    );
+  }
+  if (after.mergeable.toUpperCase() === "CONFLICTING") {
+    problems.push(
+      "PR became CONFLICTING while waiting for static checks; resolve conflicts and re-run"
+    );
+  }
+  if (after.body !== before.body || after.title !== before.title) {
+    problems.push(
+      "PR title or body changed while waiting for static checks; re-run tools/merge-pr.sh to re-verify admission"
+    );
+  }
+  return problems;
+};
+
+const PrViewSchema = z.object({
+  author: z.object({ login: z.string().optional() }).optional(),
+  baseRefName: z.string().optional(),
+  body: z.string().optional(),
+  closingIssuesReferences: z.array(z.object({ number: z.number() })).optional(),
+  headRefName: z.string().optional(),
+  headRefOid: z.string().optional(),
+  headRepository: z.object({ nameWithOwner: z.string().optional() }).optional(),
+  isCrossRepository: z.boolean().optional(),
+  mergeable: z.string().optional(),
+  number: z.number().optional(),
+  state: z.string().optional(),
+  title: z.string().optional(),
+  url: z.string().optional(),
+});
+
+type PrViewData = z.infer<typeof PrViewSchema>;
+
+const PR_VIEW_FIELDS =
+  "author,baseRefName,body,closingIssuesReferences,headRefName,headRefOid,headRepository,isCrossRepository,mergeable,number,state,title,url";
+
+const snapshotOfPr = (data: PrViewData): PrSnapshot => ({
+  baseRefName:
+    data.baseRefName !== undefined && data.baseRefName !== ""
+      ? data.baseRefName
+      : "main",
+  body: data.body ?? "",
+  headRefOid: (data.headRefOid ?? "").toLowerCase(),
+  mergeable: data.mergeable ?? "",
+  state: data.state ?? "",
+  title: data.title ?? "",
+});
+
+const PR_REFETCH_TIMEOUT_MS = 15_000;
+
+const parsePrViewJson = (raw: string): PrViewData | undefined => {
+  try {
+    const parsed = PrViewSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const readPrViewSafe = (pr: string): PrViewData | undefined => {
+  const res = execGhWithRetry(["pr", "view", pr, "--json", PR_VIEW_FIELDS], {
+    exec: (cmd) => execSyncResult(cmd, { timeout: PR_REFETCH_TIMEOUT_MS }),
+  });
+  return res.code === 0 ? parsePrViewJson(res.stdout) : undefined;
+};
+
 const main = (): void => {
-  const { checkOnly, ignoreBase, pr } = parseMergeArgs();
-  const prFields =
-    "author,baseRefName,body,closingIssuesReferences,headRefOid,mergeable,number,title,url";
-  const data = JSON.parse(gh("pr", "view", pr, "--json", prFields)) as {
-    author?: { login?: string };
-    baseRefName?: string;
-    body?: string;
-    closingIssuesReferences?: { number: number }[];
-    headRefOid?: string;
-    mergeable?: string;
-    number?: number;
-    title?: string;
-    url?: string;
-  };
+  const { checkOnly, ignoreBase, pr, prepare } = parseMergeArgs();
+  const data = parsePrViewJson(gh("pr", "view", pr, "--json", PR_VIEW_FIELDS));
+  if (data === undefined) {
+    process.stderr.write(`gh pr view ${pr} returned invalid PR JSON\n`);
+    process.exit(1);
+  }
   const closingIssues = (data.closingIssuesReferences ?? []).map(
     (i: { number: number }): string => String(i.number)
   );
@@ -719,35 +811,21 @@ const main = (): void => {
     if (canRaiseBaselines(files)) {
       errors.push(...checkBaselinesMerge(baseOid, tree));
     }
-    if (baseRefName === "main" && !ignoreBase) {
-      if (files.length > 0) {
-        const scrubResult = execSyncResult([
-          "bun",
-          `${import.meta.dir}/../gates/scrub-check.ts`,
-          "--ref",
-          tree,
-          "--",
-          ...files,
-        ]);
-        if (scrubResult.code !== 0) {
-          errors.push(
-            scrubResult.stderr.trim() ||
-              "PR failed scrub-check (personal traces or credentials found)"
-          );
-        }
+    if (baseRefName === "main" && !ignoreBase && files.length > 0) {
+      const scrubResult = execSyncResult([
+        "bun",
+        `${import.meta.dir}/../gates/scrub-check.ts`,
+        "--ref",
+        tree,
+        "--",
+        ...files,
+      ]);
+      if (scrubResult.code !== 0) {
+        errors.push(
+          scrubResult.stderr.trim() ||
+            "PR failed scrub-check (personal traces or credentials found)"
+        );
       }
-      const staticReader = createGitHubStaticGateReader(repository);
-      errors.push(
-        ...checkStaticCheckForMerge({
-          baseOid,
-          body,
-          files,
-          headRefOid,
-          isBaseShaStaticRed: staticReader.isBaseShaStaticRed,
-          mergeBaseOid,
-          readVerdictForHead: staticReader.readVerdictForHead,
-        })
-      );
     }
   } catch (error) {
     errors.push(error instanceof Error ? error.message : String(error));
@@ -767,8 +845,39 @@ const main = (): void => {
       title: data.title,
     })
   );
-  if (reportDoorResult("merge", data.url || pr, errors, checkOnly)) {
+  if (baseRefName === "main" && !ignoreBase) {
+    const staticReader = createGitHubStaticGateReader(repository);
+    // Never dispatch or wait in --check-only mode or when other admission checks already failed.
+    const staticOutcome = ensureStaticCheckForMerge({
+      baseOid,
+      body,
+      dispatchStaticWorkflow: staticReader.dispatchStaticWorkflow,
+      files,
+      headRefName: data.headRefName ?? "",
+      headRefOid,
+      headRepositoryNameWithOwner: data.headRepository?.nameWithOwner,
+      isBaseShaStaticRed: staticReader.isBaseShaStaticRed,
+      isCrossRepository: data.isCrossRepository,
+      isReadOnly: checkOnly || errors.length > 0,
+      mergeBaseOid,
+      readJobs: staticReader.readJobs,
+      readRuns: staticReader.readRuns,
+      repository,
+    });
+    errors.push(...staticOutcome.errors);
+    if (staticOutcome.waited && errors.length === 0) {
+      const refreshed = readPrViewSafe(pr);
+      errors.push(
+        ...checkPostWaitPrPreconditions(
+          snapshotOfPr(data),
+          refreshed === undefined ? undefined : snapshotOfPr(refreshed)
+        )
+      );
+    }
+  }
+  if (reportDoorResult("merge", data.url || pr, errors, checkOnly || prepare)) {
     if (
+      checkOnly &&
       baseRefName === "main" &&
       !ignoreBase &&
       process.env.LIFE_STANDALONE_CHECK === "1"

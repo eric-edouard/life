@@ -2,8 +2,9 @@ import { describe, expect, it, test } from "bun:test";
 
 import { checkRetiringMerge } from "../gates/retiring";
 import { execGhWithRetry, isRateLimitError } from "./door-helpers";
-import type { PrMergeInput } from "./merge-pr";
+import type { PrMergeInput, PrSnapshot } from "./merge-pr";
 import {
+  checkPostWaitPrPreconditions,
   checkPrForMerge,
   isOpenIssueJson,
   isStrictPath,
@@ -493,5 +494,62 @@ describe("strict work refuses a missing or self reviewer", () => {
         "apps/server/src/core/clip-words.ts",
       ]).problems
     ).toStrictEqual([]);
+  });
+});
+
+describe("post-wait PR precondition re-check", () => {
+  const before: PrSnapshot = {
+    baseRefName: "main",
+    body: "## Focused review\nReviewed head: abcdef123456\nResult: clear\nProof: ok",
+    headRefOid: HEAD,
+    mergeable: "MERGEABLE",
+    state: "OPEN",
+    title: "Add static gate auto-dispatch",
+  };
+
+  it("passes when PR head and mutable preconditions are unchanged", () => {
+    expect(checkPostWaitPrPreconditions(before, { ...before })).toEqual([]);
+    expect(
+      checkPostWaitPrPreconditions(before, { ...before, mergeable: "UNKNOWN" })
+    ).toEqual([]);
+  });
+
+  it("refuses if head moved, PR closed/conflicted, body/title changed, or re-fetch failed", () => {
+    expect(
+      checkPostWaitPrPreconditions(before, { ...before, headRefOid: BASE })[0]
+    ).toContain("PR head moved while waiting");
+    expect(
+      checkPostWaitPrPreconditions(before, { ...before, state: "CLOSED" })[0]
+    ).toContain("no longer OPEN");
+    expect(
+      checkPostWaitPrPreconditions(before, {
+        ...before,
+        mergeable: "CONFLICTING",
+      })[0]
+    ).toContain("CONFLICTING");
+    expect(
+      checkPostWaitPrPreconditions(before, {
+        ...before,
+        baseRefName: "production",
+      })[0]
+    ).toContain("base branch changed");
+    expect(
+      checkPostWaitPrPreconditions(before, {
+        ...before,
+        body: `${before.body}\n- [P1] blocker`,
+      })[0]
+    ).toContain("title or body changed");
+    expect(checkPostWaitPrPreconditions(before, undefined)[0]).toContain(
+      "Could not re-fetch PR state"
+    );
+  });
+
+  it("rejects --prepare combined with --check-only", () => {
+    const res = Bun.spawnSync(
+      ["bun", "scripts/doors/merge-pr.ts", "7", "--prepare", "--check-only"],
+      { stderr: "pipe", stdout: "pipe" }
+    );
+    expect(res.exitCode).toBe(2);
+    expect(res.stderr.toString()).toContain("--prepare");
   });
 });
