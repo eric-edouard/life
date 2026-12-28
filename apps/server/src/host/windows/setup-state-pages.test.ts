@@ -222,6 +222,16 @@ describe("windows-setup-closing", () => {
     expect(deferredHtml).toContain('data-open-step="pair">Pair');
     expect(stepAnswerOf("done", { S, sources: () => [] })).toBe("Show Life");
 
+    // Pairing confirms the phone, even when the owner deferred AI.
+    S.app = { phonePaired: true, started: true };
+    S.settings = { aiDeferred: true };
+    S.ints = [];
+    const pairedLater = ui().done();
+    expect(pairedLater).toContain("Connected — a few things still need you");
+    expect(pairedLater).toContain("Set up Ask Life");
+    expect(pairedLater).toContain("Not set up");
+    S.settings = {};
+
     // Paired with a broken capability never claims "You’re connected".
     S.app = { phonePaired: true, started: true };
     S.ints = [{ id: "gmail", state: "broken" }];
@@ -863,6 +873,10 @@ describe("Windows onboarding V2 surfaces", () => {
     expect(aiHtml).toContain("/marks/providers/claude.svg");
     expect(aiHtml).toContain("/marks/providers/openai.svg");
     expect(aiHtml).toContain("/marks/providers/openrouter.svg");
+
+    S.aiInterrupted = "openrouter";
+    expect(ui.ai()).toContain("OpenRouter sign-in was interrupted");
+    S.aiInterrupted = "";
 
     const pairHtml = ui.pair();
     expect(pairHtml).toContain("Scan this code with Life on your phone.");
