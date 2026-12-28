@@ -162,7 +162,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         life.thread.onHeyLifeChange = { [weak self] ask in self?.heyLifeChanged(ask) }
         life.thread.onAskedChange = { [weak self] ask in self?.askedOutside.follow(ask) }
         life.sendBegan = { [sendOutside] in sendOutside.began() }
-        life.onPaired = { [weak self] in self?.capture.reportHealthNow() }
         return life
     }()
     /// Life's Live Activity on the Lock Screen and the Dynamic Island, and what leads it: the newest "Hey Life" ask (or a

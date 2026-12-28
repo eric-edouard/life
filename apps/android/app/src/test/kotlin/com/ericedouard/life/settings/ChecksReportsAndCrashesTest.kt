@@ -2,9 +2,18 @@ package com.ericedouard.life.settings
 
 import android.app.ApplicationExitInfo
 import com.ericedouard.life.FakePreferences
+import com.ericedouard.life.LifePairing
+import com.ericedouard.life.PairLink
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connection.ConnectionCheck
+import com.ericedouard.life.connector.FakeLife
+import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.maclink.MacLink
 import com.ericedouard.life.onboarding.PermissionRefusals
+import com.ericedouard.life.pairing.AppPairDoor
+import com.ericedouard.life.pairing.FlipSeal
+import com.ericedouard.life.pairing.PairOffer
+import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.OmiFacts
 import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantStatus
@@ -24,8 +33,12 @@ import com.ericedouard.life.settings.phone.PhoneProgressReporter
 import com.ericedouard.life.settings.phone.PhoneReport
 import com.ericedouard.life.settings.phone.VoiceReportAPI
 import com.sun.net.httpserver.HttpServer
+import java.io.File
 import java.net.InetSocketAddress
 import java.nio.file.Files
+import java.util.Collections
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -203,18 +216,124 @@ class ChecksReportsAndCrashesTest {
         } finally {
             server.stop(0)
         }
+    }
 
-        // Pairing must trigger an immediate heartbeat bypassing the 6 h schedule.
-        val srcRoot = File("src/main/kotlin/com/ericedouard/life")
-        val appKt = File(srcRoot, "App.kt").readText()
-        val storeKt = File(srcRoot, "Store.kt").readText()
-        assertTrue(
-            "App.paired() must send an immediate heartbeat after pairing",
-            appKt.contains("store.maybeSendHeartbeat(force = true)"),
+    @Test fun firstPairingAndComputerMoveSendImmediateHeartbeatToNewVoiceServer() = runBlocking {
+        // Real PairOffer -> AppPairDoor order (proof, life, thread, voice): on a first pairing and on a move to
+        // another computer, the post-pairing heartbeat must fire from PairingStore.paired (after pairVoice stores
+        // the new voice pairing), never from App.paired (which runs before pairVoice).
+        val prefs = FakePreferences()
+        val macLink = MacLink(secret = { null }, now = System::currentTimeMillis)
+        val pendingJobs = Collections.synchronizedList(mutableListOf<Job>())
+        lateinit var pairingStore: PairingStore
+
+        suspend fun sendImmediateHeartbeat() {
+            val active = pairingStore.pairing ?: return
+            val http = MCPClient(pairingStore).voiceHttp(active, pairingStore.load(), OkHttpClient())
+            val upload = AndroidDeviceSignals.buildHeartbeat(
+                reason = HeartbeatReason.Periodic,
+                status = PendantStatus(link = PendantLink.Held),
+                phone = HeartbeatPhone(freeBytes = 10_000_000L, lowPowerMode = false),
+                focus = null,
+                onCall = null,
+                nowMillis = 1_800_000_000_000L,
+                zoneId = "UTC",
+                build = HeartbeatBuild("1.0", "1", "Android 15", "Pixel 9"),
+                isLinked = true,
+            )
+            VoiceReportAPI(active, http).postHeartbeat(upload)
+        }
+
+        pairingStore = PairingStore(
+            prefs,
+            FlipSeal(),
+            paired = { pendingJobs += launch { sendImmediateHeartbeat() } },
+            left = {},
         )
+
+        data class SeenBeat(val auth: String?, val body: String)
+        val beats1 = Collections.synchronizedList(mutableListOf<SeenBeat>())
+        val beats2 = Collections.synchronizedList(mutableListOf<SeenBeat>())
+
+        FakeLife().use { life1 ->
+            FakeLife().use { life2 ->
+                fun mountVoice(life: FakeLife, beats: MutableList<SeenBeat>) {
+                    life.voice { ex ->
+                        val body = ex.requestBody.readBytes().decodeToString()
+                        when (ex.requestURI.path) {
+                            "/voice/switches" -> ex.answer(200, """{"transcription":true,"ai":true}""")
+                            "/voice/health/heartbeat" -> {
+                                beats += SeenBeat(ex.requestHeaders.getFirst("Authorization"), body)
+                                ex.answer(200, """{"stored":true}""")
+                            }
+                            else -> ex.answer(404, "{}")
+                        }
+                    }
+                }
+                mountVoice(life1, beats1)
+                mountVoice(life2, beats2)
+
+                var voicePairingDuringReadThread: Pairing? = Pairing("sentinel", "tok")
+                val door = AppPairDoor(pairingStore, macLink) {
+                    voicePairingDuringReadThread = pairingStore.pairing
+                    null
+                }
+
+                // 1. First pairing: voice pairing is still null during readThread, then PairingStore.paired sends once.
+                val link1 = PairLink(
+                    LifePairing(life1.origin, "ABC234"),
+                    Pairing("${life1.origin}/voice", "phone"),
+                )
+                PairOffer(link1).run(door)
+                assertNull("voice pairing is not yet stored when App.paired/readThread runs", voicePairingDuringReadThread)
+                pendingJobs.toList().forEach { it.join() }
+                pendingJobs.clear()
+
+                val creds1 = pairingStore.load()
+                assertNotNull(creds1)
+                assertEquals(1, beats1.size)
+                assertEquals("Bearer ${creds1!!.tokens.access}", beats1.single().auth)
+                assertEquals(
+                    "true",
+                    Json.parseToJsonElement(beats1.single().body).jsonObject["pendant"]!!.jsonObject["isLinked"].toString(),
+                )
+
+                // 2. Move to another computer: voice pairing is still the old server during readThread, then
+                // PairingStore.paired sends once to the new server with the new token and nothing to the old server.
+                val link2 = PairLink(
+                    LifePairing(life2.origin, "ABC234"),
+                    Pairing("${life2.origin}/voice", "phone"),
+                )
+                PairOffer(link2, isElsewhere = true).run(door)
+                assertEquals("${life1.origin}/voice", voicePairingDuringReadThread?.server)
+                pendingJobs.toList().forEach { it.join() }
+                pendingJobs.clear()
+
+                val creds2 = pairingStore.load()
+                assertNotNull(creds2)
+                assertEquals("old server receives no extra heartbeat on move", 1, beats1.size)
+                assertEquals("new server receives exactly one heartbeat on move", 1, beats2.size)
+                assertEquals("Bearer ${creds2!!.tokens.access}", beats2.single().auth)
+                assertEquals(
+                    "true",
+                    Json.parseToJsonElement(beats2.single().body).jsonObject["pendant"]!!.jsonObject["isLinked"].toString(),
+                )
+            }
+        }
+
+        // Verify production wiring matches: Store's PairingStore.paired launches maybeSendHeartbeat(force = true),
+        // and App.paired() does not (the bug on 386cfeac69).
+        val srcRoot = File("src/main/kotlin/com/ericedouard/life")
+        val storeKt = File(srcRoot, "Store.kt").readText()
+        val appKt = File(srcRoot, "App.kt").readText()
+        val pairedBlock = storeKt.substringAfter("val pairing: PairingStore = PairingStore(").substringBefore("}, moved = {")
         assertTrue(
-            "Store.maybeSendHeartbeat(force = true) must bypass the saved schedule",
-            storeKt.contains("suspend fun maybeSendHeartbeat(force: Boolean = false)"),
+            "Store.kt PairingStore.paired must trigger maybeSendHeartbeat(force = true)",
+            pairedBlock.contains("maybeSendHeartbeat(force = true)"),
+        )
+        assertFalse(
+            "App.kt must not send the heartbeat before voice pairing completes",
+            appKt.contains("maybeSendHeartbeat(force = true)"),
         )
     }
 

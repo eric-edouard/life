@@ -169,7 +169,6 @@ final class LifeStore {
     @ObservationIgnored private var unsentActivityTokens: [(askId: UUID?, hex: String)] = []
     /// A message he approved began to go: what comes back hears how it ended (`SendLiveActivity`).
     @ObservationIgnored var sendBegan: (() -> (ActionState<ActionProof>) -> Void)?
-    @ObservationIgnored var onPaired: (() -> Void)?
     /// Since when the newest reads have found Life out of reach.
     var lostSince: Date? { reachability.lostSince }
     /// When this phone first saw Life out of reach (`noteReach`): a path that is gone makes no read to date it.
@@ -1078,7 +1077,6 @@ final class LifeStore {
         thread.remindersMoved?()
         await bounded(seconds: Self.pairCatalogTimeout) { await self.refreshDesignCatalog() }
         guard PhoneServices.needsPhoneSetup else { return }
-        onPaired?()
         Task { await proveWebAddress() }
         if let startToken = lastLiveActivityStartToken {
             Task { await setLiveActivityToken(startToken, askId: nil) }

@@ -267,6 +267,7 @@ class Store(private val context: Context) {
         UploadWorker.start(context, now = true, hasPaired = true)
         if (healthStore.isEnabled.value) HealthSyncWorker.schedule(context)
         settlePushToken()
+        scope.launch { maybeSendHeartbeat(force = true) }
     }, moved = {
         syncVoicePairingId()
         lastHealthSyncAttemptMs = 0L

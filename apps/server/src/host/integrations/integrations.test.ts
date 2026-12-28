@@ -1318,30 +1318,27 @@ test("integrationFactsOf: a pendant that is away does not read as recording even
   if (!voice) {
     throw new Error("missing voice source");
   }
-  const baseReads = (connection: string) => ({
-    bridges: new Map(),
-    failingStores: new Map(),
-    fullDiskAccess: "done" as const,
-    life: {
-      ok: true as const,
-      value: {
-        pendant: {
-          batteryPercent: 80,
-          connection,
-          knownAt: "2026-12-28T11:00:00.000Z",
-          recording: "recording",
-          recordingKnownAt: "2026-12-28T10:00:00.000Z",
+  const baseReads = (connection: string) =>
+    reads({
+      fullDiskAccess: "done",
+      life: {
+        ok: true,
+        value: {
+          pendant: {
+            batteryPercent: 80,
+            connection,
+            knownAt: "2026-12-28T11:00:00.000Z",
+            recording: "recording",
+            recordingKnownAt: "2026-12-28T10:00:00.000Z",
+          },
+          phoneHeartbeats: [],
         },
-        phoneHeartbeats: [],
       },
-    },
-    missing: new Map(),
-    newest: new Map(),
-    now: new Date("2026-12-28T12:00:00.000Z"),
-    on: new Set([voice.name]),
-    t: Date.parse("2026-12-28T12:00:00.000Z"),
-    turn: { ok: true as const, value: "2026-12-28T11:00:00.000Z" },
-  });
+      now: new Date("2026-12-28T12:00:00.000Z"),
+      on: new Set([voice.name]),
+      t: Date.parse("2026-12-28T12:00:00.000Z"),
+      turn: { ok: true, value: "2026-12-28T11:00:00.000Z" },
+    });
 
   const away = integrationFactsOf(voice, baseReads("disconnected"));
   expect(away).toMatchObject({
