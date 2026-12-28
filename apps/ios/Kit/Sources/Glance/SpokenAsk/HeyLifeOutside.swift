@@ -3,18 +3,18 @@ import Foundation
 /// What the phone does outside Life for its newest "Hey Life" ask, as commands its owner carries out (ActivityKit, the
 /// local notification, a timer): pure, so every rule is a test. One ask at a time, by Live Activity while iOS lets the
 /// app start one, else by the one notification replaced in place until the Mac's push starts one (`adopted`). The Mac
-/// and the phone name an ask alike (`HeyLifeState.id(wakeStart:)`), so a pushed activity and the phone's own are one.
+/// and the phone name an ask alike (`SpokenAskState.id(wakeStart:)`), so a pushed activity and the phone's own are one.
 public struct HeyLifeOutside: Equatable, Sendable {
     public enum Command: Equatable, Sendable {
         /// End every activity running now but the one showing this ask (nil: every one), at once.
         case endAll(except: UUID?)
         /// Start an activity for it, or take the one the Mac pushed for it; the owner answers `started`, `adopted` or
         /// `refused`.
-        case start(HeyLifeState)
-        case update(HeyLifeState)
+        case start(SpokenAskState)
+        case update(SpokenAskState)
         /// End the running activity showing this last (nil: as it is), kept `stays` on the Lock Screen (nil: gone now).
-        case end(HeyLifeState?, stays: TimeInterval?)
-        case notify(HeyLifeState, isFirst: Bool)
+        case end(SpokenAskState?, stays: TimeInterval?)
+        case notify(SpokenAskState, isFirst: Bool)
         case clearNotification
         /// Call `expire(now:)` at this instant (replaces any earlier one).
         case expireAt(Date)
@@ -28,11 +28,11 @@ public struct HeyLifeOutside: Equatable, Sendable {
     private var dismissed: UUID?
     /// The ask already revived once after a remote end: never loop on repeated Mac `end` pushes.
     private var revived: UUID?
-    private var sent: HeyLifeState?
+    private var sent: SpokenAskState?
     private var sentAt: Date?
     private var endsAt: Date?
     /// The newest state his computer pushed of an entry of the followed ask.
-    private var computers: HeyLifeState?
+    private var computers: SpokenAskState?
 
     public init() {}
 
@@ -49,7 +49,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
 
     /// Whether his computer ends the activity of an answered ask, never the phone: its work goes on, or his computer has
     /// the entry and the phone, away or without a read of it, can't know whether any does.
-    private func isComputersToEnd(_ ask: HeyLifeState, _ sight: Sight) -> Bool {
+    private func isComputersToEnd(_ ask: SpokenAskState, _ sight: Sight) -> Bool {
         guard let entry = ask.entry else { return false }
         if sight.isWorkRunning == true { return true }
         guard !sight.isInFront || sight.isWorkRunning == nil, let known = computers?.entry else { return false }
@@ -58,7 +58,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
 
     /// His computer's last state shows again, and leads from here: what the phone alone made of speech that came to
     /// nothing never stands over an answer, nor ends it.
-    private mutating func handBack(to state: HeyLifeState, now: Date) -> [Command] {
+    private mutating func handBack(to state: SpokenAskState, now: Date) -> [Command] {
         endsAt = nil
         guard sent != state else { return [] }
         (sent, sentAt) = (state, now)
@@ -66,7 +66,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
     }
 
     /// The newest ask moved (nil: the thread started over).
-    public mutating func follow(_ ask: HeyLifeState?, sight: Sight = Sight(), now: Date) -> [Command] {
+    public mutating func follow(_ ask: SpokenAskState?, sight: Sight = Sight(), now: Date) -> [Command] {
         guard let ask else { return stop() }
         guard ask.id == followed else {
             // An older ask shows again once he cancels a newer one: its outcome is no news, unless work goes on for it.
@@ -182,7 +182,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
     /// A state the Mac pushed to the followed ask's activity, as the app sees it (adopted, or a later content update).
     /// A push alone never settles coverage or overwrites active speech or a newer entry; otherwise his phone-local live
     /// words are merged back in so they never blank.
-    public mutating func pushed(_ state: HeyLifeState, now: Date) -> [Command] {
+    public mutating func pushed(_ state: SpokenAskState, now: Date) -> [Command] {
         guard mode == .activity, state.id == followed, let current = sent else { return [] }
         if let entry = state.entry, entry >= computers?.entry ?? 0 { computers = state }
         // Never let a push for an earlier entry overwrite active listening, an active continuation, or a newer entry.

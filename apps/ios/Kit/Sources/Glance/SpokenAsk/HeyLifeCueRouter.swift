@@ -1,7 +1,7 @@
 import Foundation
 
 /// Pure decision and deduplication logic for eyes-free Hey Life cues (`HeyLifeCue`).
-/// Maps real `HeyLifeState` transitions to at most one cue per `(askID, kind)`, prevents repeat cues on fallback
+/// Maps real `SpokenAskState` transitions to at most one cue per `(askID, kind)`, prevents repeat cues on fallback
 /// notifications, respects quiet/recording states, and limits main-thread feedback to haptics.
 public struct HeyLifeCueRouter: Equatable, Sendable {
     public enum Kind: String, Hashable, CaseIterable, Sendable {
@@ -56,7 +56,7 @@ public struct HeyLifeCueRouter: Equatable, Sendable {
     /// notice, when the ask is not in a wake-eligible state, when quiet/recording is active, or when `.wake` was
     /// already played for this ask.
     public mutating func shouldAttachWakeSound(
-        for ask: HeyLifeState, isFirst: Bool, isInForeground: Bool, context: Context
+        for ask: SpokenAskState, isFirst: Bool, isInForeground: Bool, context: Context
     ) -> Bool {
         guard isFirst, !isInForeground, Self.kind(for: ask) == .wake, !context.isQuiet, !context.isRecording else {
             return false
@@ -67,8 +67,8 @@ public struct HeyLifeCueRouter: Equatable, Sendable {
         return true
     }
 
-    /// Evaluates one `HeyLifeState` change and returns the cue to emit (sound, main-thread haptic, or silent).
-    public mutating func follow(_ ask: HeyLifeState?, context: Context) -> Output {
+    /// Evaluates one `SpokenAskState` change and returns the cue to emit (sound, main-thread haptic, or silent).
+    public mutating func follow(_ ask: SpokenAskState?, context: Context) -> Output {
         guard let ask, let kind = Self.kind(for: ask) else { return .silent }
         let key = Key(askID: ask.id, kind: kind)
         guard played.insert(key).inserted else { return .silent }
@@ -86,9 +86,9 @@ public struct HeyLifeCueRouter: Equatable, Sendable {
         return .sound(kind)
     }
 
-    /// Maps a `HeyLifeState` to its cue kind, or `nil` when no cue should fire (continuations, stopped asks, guest/voice
+    /// Maps a `SpokenAskState` to its cue kind, or `nil` when no cue should fire (continuations, stopped asks, guest/voice
     /// refusals, and temporary delays).
-    public static func kind(for ask: HeyLifeState) -> Kind? {
+    public static func kind(for ask: SpokenAskState) -> Kind? {
         switch ask.phase {
         case .listening where ask.sent == nil && ask.isContinuation != true:
             return .wake

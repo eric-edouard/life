@@ -6,13 +6,13 @@ private let wakeStart = Date(timeIntervalSince1970: 1_760_000_000)
 
 private func makeAsk(
     wake: Date = wakeStart,
-    phase: HeyLifeState.Phase = .listening,
+    phase: SpokenAskState.Phase = .listening,
     sent: String? = nil,
     sendHeld: String? = nil,
     isContinuation: Bool? = nil
-) -> HeyLifeState {
-    var ask = HeyLifeState(
-        wakes: [HeyLifeState.Wake(start: wake, end: wake.addingTimeInterval(1))],
+) -> SpokenAskState {
+    var ask = SpokenAskState(
+        wakes: [SpokenAskState.Wake(start: wake, end: wake.addingTimeInterval(1))],
         phase: phase,
         joinsUntil: wake.addingTimeInterval(10)
     )
@@ -78,7 +78,7 @@ private func makeAsk(
 
 @Test func meaningfulDefinitiveFailuresPlayFailureCueOffMainThread() {
     let away = HeyLifeCueRouter.Context(isOnMainThread: false)
-    let cases: [HeyLifeState] = [
+    let cases: [SpokenAskState] = [
         makeAsk(wake: wakeStart.addingTimeInterval(10), phase: .ended(.transcriptionOff)),
         makeAsk(wake: wakeStart.addingTimeInterval(20), phase: .ended(.noNews)),
         makeAsk(
@@ -107,7 +107,7 @@ private func makeAsk(
 
 @Test func stoppedGuestRefusedAndTemporaryFailuresNeverPlayFailureCue() {
     let away = HeyLifeCueRouter.Context(isOnMainThread: false)
-    let silentCases: [HeyLifeState] = [
+    let silentCases: [SpokenAskState] = [
         // Temporary phone-local delays
         makeAsk(wake: wakeStart.addingTimeInterval(1), phase: .ended(.pendantDropped)),
         makeAsk(wake: wakeStart.addingTimeInterval(2), phase: .ended(.liveLost)),

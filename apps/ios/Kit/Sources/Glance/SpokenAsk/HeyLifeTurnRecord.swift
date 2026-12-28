@@ -52,7 +52,7 @@ public struct HeyLifeTurnRecord: Sendable, Equatable {
         guard !levels.isEmpty else { return }
         let pageEnd = start.addingTimeInterval(duration ?? Double(levels.count) * HeyLifeSpeechEnd.frame)
         guard pageEnd > start, !isSpanCovered(start: start, end: pageEnd) else { return }
-        for (index, level) in levels.enumerated() where level >= HeyLifeState.speechLevel {
+        for (index, level) in levels.enumerated() where level >= SpokenAskState.speechLevel {
             let frameStart = start.addingTimeInterval(Double(index) * HeyLifeSpeechEnd.frame)
             let frameEnd = min(start.addingTimeInterval(Double(index + 1) * HeyLifeSpeechEnd.frame), pageEnd)
             let width = frameEnd.timeIntervalSince(frameStart)

@@ -256,7 +256,7 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
         #"{"id":4,"at":"2026-03-01T10:00:00Z","words":"Compare the two offers","error":"Interrupted","canContinue":true,"handed":[{"kind":"research","running":false}],"refs":[],"reactions":[]}"#
     let ended = try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(failed.utf8))
     thread.adopt([ended])
-    #expect(HeyLifeAsks.phase(of: ended) == .entryEnded(entry: 4, line: "Interrupted", canContinue: true))
+    #expect(SpokenAsks.phase(of: ended) == .entryEnded(entry: 4, line: "Interrupted", canContinue: true))
     #expect(thread.entries.first?.handed?.first?.presentation == .assigned)
     thread.askAgain(cut, screen: MainSessionScreen())
     #expect(thread.entries.map(\.phase) == [.failed])
@@ -295,7 +295,7 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
     thread.adopt([blockedWire])
     #expect(thread.entries.first?.isBlocked == true && thread.entries.first?.isInterrupted == false)
     #expect(
-        HeyLifeAsks.phase(of: blockedWire)
+        SpokenAsks.phase(of: blockedWire)
             == .entryEnded(entry: 12, line: "Codex reached its 5-hour limit until today at 18:00.", canContinue: false))
     let unlockedJson =
         #"{"id":12,"at":"2026-03-01T10:00:00Z","words":"Check calendar","error":"Codex reached its 5-hour limit until today at 18:00. Continue to try again.","canContinue":true,"handed":[],"refs":[],"reactions":[]}"#

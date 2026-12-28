@@ -118,7 +118,7 @@ private let allQuiet = page { _ in false }
     let silence = [Int16](repeating: 0, count: 1_600)
     let levels = HeyLifeSpeechEnd.levels(of: speech + silence + Array(speech.prefix(800)), sampleRate: sampleRate)
     #expect(levels.count == 3)
-    #expect(levels[0] >= HeyLifeState.speechLevel)
+    #expect(levels[0] >= SpokenAskState.speechLevel)
     #expect(levels[1] == 0)
     #expect(levels[2] == levels[0])
 }

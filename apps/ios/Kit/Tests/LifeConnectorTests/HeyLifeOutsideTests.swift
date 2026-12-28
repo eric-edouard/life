@@ -8,8 +8,8 @@ import Testing
 
 private let t0 = Date(timeIntervalSinceReferenceDate: 787_924_900)
 
-private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? = nil) -> HeyLifeState {
-    HeyLifeState(
+private func ask(id: UUID = UUID(), _ phase: SpokenAskState.Phase, level: Double? = nil) -> SpokenAskState {
+    SpokenAskState(
         id: id, wakes: [.init(start: t0, end: t0.addingTimeInterval(1))], phase: phase,
         joinsUntil: t0.addingTimeInterval(16), level: level)
 }
@@ -39,7 +39,7 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
     var answering = listening
     answering.phase = .answering(entry: 3, step: "Reading mail")
     let now = t0.addingTimeInterval(30)
-    let endsAt = now.addingTimeInterval(HeyLifeState.answeringStaleAfter + HeyLifeActivityStep.endStays)
+    let endsAt = now.addingTimeInterval(SpokenAskState.answeringStaleAfter + HeyLifeActivityStep.endStays)
     #expect(outside.follow(answering, now: now) == [.update(answering), .expireAt(endsAt)])
     // A timer firing early does nothing; once due, the activity goes as it shows stale.
     #expect(outside.expire(now: endsAt.addingTimeInterval(-1)) == [])
@@ -139,9 +139,9 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
 }
 
 @Test func aLateVerdictCannotReplaceNewSpeech() {
-    var asks = HeyLifeAsks()
-    let wake = HeyLifeState.Wake(start: t0, end: t0.addingTimeInterval(1))
-    let id = HeyLifeState.id(wakeStart: t0)
+    var asks = SpokenAsks()
+    let wake = SpokenAskState.Wake(start: t0, end: t0.addingTimeInterval(1))
+    let id = SpokenAskState.id(wakeStart: t0)
     let cut = t0.addingTimeInterval(4)
     asks.heard(wake, joinGap: 15)
     asks.speechEnded(wakeStart: t0, at: cut)
@@ -190,8 +190,8 @@ func aPushArrivingMidCheckKeepsTheCheckSaid(wait: HeyLifeWait) {
 }
 
 @Test func theSameWakeTakenUpAgainKeepsWhatTheComputerHas() {
-    var asks = HeyLifeAsks()
-    let wake = HeyLifeState.Wake(start: t0, end: t0.addingTimeInterval(1))
+    var asks = SpokenAsks()
+    let wake = SpokenAskState.Wake(start: t0, end: t0.addingTimeInterval(1))
     asks.heard(wake, joinGap: 15)
     asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(4))
     asks.uploaded(through: t0.addingTimeInterval(4))
@@ -201,8 +201,8 @@ func aPushArrivingMidCheckKeepsTheCheckSaid(wait: HeyLifeWait) {
 }
 
 @Test func newSpeechInTheSameWakeIsSentToTheComputerAgain() {
-    var asks = HeyLifeAsks()
-    let wake = HeyLifeState.Wake(start: t0, end: t0.addingTimeInterval(1))
+    var asks = SpokenAsks()
+    let wake = SpokenAskState.Wake(start: t0, end: t0.addingTimeInterval(1))
     asks.heard(wake, joinGap: 15)
     asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(4))
     asks.uploaded(through: t0.addingTimeInterval(4))
@@ -223,8 +223,8 @@ func aPushArrivingMidCheckKeepsTheCheckSaid(wait: HeyLifeWait) {
 }
 
 @Test func aSecondWakeForgetsTheFirstSpeechsCheckAndUpload() {
-    var asks = HeyLifeAsks()
-    let id = HeyLifeState.id(wakeStart: t0)
+    var asks = SpokenAsks()
+    let id = SpokenAskState.id(wakeStart: t0)
     asks.heard(.init(start: t0, end: t0.addingTimeInterval(1)), joinGap: 15)
     asks.checking(ask: id, .confirming, t0.addingTimeInterval(4))
     asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(4))
@@ -246,7 +246,7 @@ func aPushArrivingMidCheckKeepsTheCheckSaid(wait: HeyLifeWait) {
 }
 
 @Test func sendingEndsWhenTheUploadsReachThePastOfHisSpeechOrTheComputerSaysSo() {
-    var asks = HeyLifeAsks()
+    var asks = SpokenAsks()
     asks.heard(.init(start: t0, end: t0.addingTimeInterval(1)), joinGap: 15)
     asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(4))
     #expect(asks.shown?.waitingOn == .sending)
@@ -255,7 +255,7 @@ func aPushArrivingMidCheckKeepsTheCheckSaid(wait: HeyLifeWait) {
     var byUpload = asks
     byUpload.uploaded(through: t0.addingTimeInterval(4))
     #expect(byUpload.shown?.phase == .transcribing && byUpload.shown?.waitingOn == nil)
-    asks.computerTranscribing(ask: HeyLifeState.id(wakeStart: t0))
+    asks.computerTranscribing(ask: SpokenAskState.id(wakeStart: t0))
     #expect(asks.shown?.waitingOn == nil)
 }
 
