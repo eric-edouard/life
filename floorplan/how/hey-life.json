@@ -21,7 +21,7 @@
       "details": "The pendant hears everybody near it. It sends its compressed sound in pages of about a second and a half. The phone stores each page first and then passes a copy to the detector, so detection never delays the recording.\n\nThe phone also keeps the last 4 seconds in memory. Without them the first words would be lost, because the phrase is detected only after it was said.\n\nA Limitless pendant sends these pages. An Omi must be in its live streaming mode. If detection is still busy with one page, it skips the next one; the recording still has it.",
       "code": [
         "apps/ios/Life/Pendant/Phone/HeyLifeDetector.swift",
-        "apps/ios/Kit/Sources/AudioPipeline/HeyLifeLiveWords.swift",
+        "apps/ios/Kit/Sources/AudioPipeline/HeyLife/HeyLifeLiveWords.swift",
         "apps/ios/Kit/Sources/Capture/DrainCoordinator.swift",
         "apps/ios/Kit/Sources/Capture/DrainCoordinator+OmiLive.swift"
       ]
@@ -34,7 +34,7 @@
       "details": "The model knows only this phrase. On iPhone it runs on the main processor, because iOS does not let an app in the background use the graphics or neural processor. The phone downloads the model from the paired computer and checks its fingerprint before use.\n\nThe threshold is a setting from 0.50 to 0.99. A lower value hears quieter calls and makes more mistakes. After one detection, the next 2 seconds cannot start another one. Detection is ignored while the owner dictates on the phone or the phone plays a recording.\n\nDetection only opens a request. It does not say whose voice it was, and it gives no permission to act. The phone shows that it listens, and the time of the phrase is kept for the recording.",
       "code": [
         "apps/ios/Life/Pendant/Phone/HeyLifeDetector.swift",
-        "apps/ios/Kit/Sources/AudioPipeline/HeyLifeWakeGate.swift",
+        "apps/ios/Kit/Sources/AudioPipeline/HeyLife/HeyLifeWakeGate.swift",
         "apps/ios/Life/Root/LifeApp.swift",
         "apps/server/src/wire/settings/setting-rows.json"
       ]
@@ -46,7 +46,7 @@
       "summary": "Transcribes live audio since “Hey Life” repeatedly on the computer while the owner speaks.",
       "details": "The phone sends the sound from half a second before “Hey Life” up to now. New sound arrives in pages, so this happens about once a second. The Parakeet speech model on the computer writes the words, with the time of each one. This sound never goes to a cloud service.\n\nText before “Hey Life” is removed. The words are shown on the phone and may still change. A Send button lets the owner send the visible words at once, without waiting for the end.\n\nThese words prove nothing about the speaker, so they are never sent by themselves. If the computer has no local speech service, no live words appear.",
       "code": [
-        "apps/ios/Kit/Sources/AudioPipeline/HeyLifeLiveWords.swift",
+        "apps/ios/Kit/Sources/AudioPipeline/HeyLife/HeyLifeLiveWords.swift",
         "apps/voice-server/src/routes/field-dictation.ts",
         "apps/voice-server/src/transcribe/speech-service.ts",
         "apps/voice-identity/app.py"
@@ -74,9 +74,9 @@
       "details": "Two rules run side by side. The first is silence: a small voice detector on the phone says for each tenth of a second whether it holds a voice. At least half a second of voice followed by 1.2 seconds without one ends the request. Loudness is not used, because a noisy room would keep the request open for ever. In a test on 42 recorded requests, a limit of 1.2 seconds cut 2 of them short, the same as 2 seconds; 0.8 seconds cut 6.\n\nThe pendant may stop sending sound during silence. A timer on the phone then ends the request. Any voice keeps it open, also a television. That is why the second rule, the AI model, exists.\n\nThe two ends mean different things. After silence, the owner may go on and Life listens again. After the AI model's decision the request is closed: nothing said later joins it without a new “Hey Life”. Listening stops in any case 120 seconds after the first “Hey Life”. If the voice detector cannot load, loudness is used instead.",
       "code": [
         "apps/ios/Kit/Sources/HeyLife/HeyLifeRun.swift",
-        "apps/ios/Kit/Sources/Glance/HeyLifeSpeechEnd.swift",
+        "apps/ios/Kit/Sources/Glance/HeyLife/HeyLifeSpeechEnd.swift",
         "apps/ios/Kit/Sources/HeyLife/HeyLifeVoice.swift",
-        "apps/ios/Kit/Sources/Glance/HeyLife.swift"
+        "apps/ios/Kit/Sources/Glance/SpokenAsk/SpokenAskState.swift"
       ]
     },
     {
@@ -102,7 +102,7 @@
       "details": "Only the words returned by the voice check are sent, not the live words on the screen. If the owner started to speak again during the check, the phone drops the result, listens on and checks the longer request at its new end.\n\nThe message carries the start of “Hey Life”, the start and end of the sound, whether the AI model closed the request, and whether uncertain words remained (which keeps any outgoing message as a draft). These times are how the computer later recognises the same words in the recording.\n\nA tap on Send skips the voice check: the tap itself is the approval of the visible words. The × before that cancels the whole request, on the computer too. Once a request was sent, × only drops the words said after it.",
       "code": [
         "apps/ios/Kit/Sources/HeyLife/HeyLifeRun.swift",
-        "apps/ios/Kit/Sources/LifeThreadState/Thread/HeyLifeAsks.swift",
+        "apps/ios/Kit/Sources/LifeThreadState/Thread/SpokenAsk/SpokenAsks.swift",
         "apps/ios/Kit/Sources/LifeThreadState/Thread/LifeThread.swift"
       ]
     },
@@ -113,7 +113,7 @@
       "summary": "Keeps listening for 15 seconds after speech ends so the owner can add to the request without repeating “Hey Life”.",
       "details": "When a request ended by silence, the phone keeps listening, also while Life already works or has answered. Two tenths of a second of new voice open a follow-up. Each new speech moves the 15 seconds forward, up to 120 seconds after the first “Hey Life”.\n\nA follow-up has its own end and its own voice check, this time from its very first word, because no “Hey Life” marks its start. It refers to the first request and carries its own start time. If Life is still working, the new words go into the running work instead of a queue.\n\nThere is no follow-up after a request closed by the AI model, after a cancelled one, or after one that ended in an error. A new “Hey Life” always starts a new request once the earlier one was sent.",
       "code": [
-        "apps/ios/Kit/Sources/LifeThreadState/Thread/HeyLifeAsks.swift",
+        "apps/ios/Kit/Sources/LifeThreadState/Thread/SpokenAsk/SpokenAsks.swift",
         "apps/ios/Kit/Sources/HeyLife/HeyLifeRun.swift",
         "apps/server/src/core/quiet.ts",
         "apps/server/src/agent-service/main-session/main-session.ts"
@@ -179,9 +179,9 @@
       "summary": "Displays the answer in the conversation and updates the Lock Screen from listening to the first line.",
       "details": "The request is an ordinary one from here: the same agent, tools and conversation as a typed question. The answer comes back as text.\n\nOn iPhone a Live Activity on the Lock Screen follows the request: listening, writing the words, working, answered. If iOS does not let the app start one in the background, one notification takes its place and changes with the state.\n\nA request always ends with something visible: an answer, a refusal with its reason, or a delay such as no connection. If nothing arrives for 3 minutes after listening ended, the phone says so.",
       "code": [
-        "apps/ios/Kit/Sources/Glance/HeyLifeOutside.swift",
+        "apps/ios/Kit/Sources/Glance/SpokenAsk/HeyLifeOutside.swift",
         "apps/ios/Life/LiveActivity/HeyLifeLiveActivity.swift",
-        "apps/ios/Kit/Sources/Glance/HeyLife.swift",
+        "apps/ios/Kit/Sources/Glance/SpokenAsk/SpokenAskState.swift",
         "apps/server/src/agent-service/main-session/live-activities.ts"
       ],
       "see": "answer"

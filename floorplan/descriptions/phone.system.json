@@ -4,19 +4,19 @@
       "name": "Typed request outside app",
       "description": "Decides which Lock Screen commands to issue as a typed request to Life progresses."
     },
-    "apps/ios/Kit/Sources/Glance/HeyLife.swift": {
+    "apps/ios/Kit/Sources/Glance/SpokenAsk/SpokenAskState.swift": {
       "name": "Hey Life request states",
       "description": "Defines the states of a Hey Life request from wake to answer or failure and the words each surface shows."
     },
-    "apps/ios/Kit/Sources/Glance/HeyLifeOutside.swift": {
+    "apps/ios/Kit/Sources/Glance/SpokenAsk/HeyLifeOutside.swift": {
       "name": "Hey Life outside app",
       "description": "Decides when a Hey Life request updates the Live Activity, a notification or a timer."
     },
-    "apps/ios/Kit/Sources/Glance/HeyLifeSpeechEnd.swift": {
+    "apps/ios/Kit/Sources/Glance/HeyLife/HeyLifeSpeechEnd.swift": {
       "name": "Speech end detection",
       "description": "Finds where the owner stopped speaking after the wake words by watching for a quiet stretch."
     },
-    "apps/ios/Kit/Sources/Glance/HeyLifeTurnRecord.swift": {
+    "apps/ios/Kit/Sources/Glance/SpokenAsk/HeyLifeTurnRecord.swift": {
       "name": "Request ending measurements",
       "description": "Records as numbers how one Hey Life request's listening ended, for tuning the speech end rule."
     },

@@ -36,7 +36,7 @@
       "name": "Question field target",
       "description": "Names what a text field writes to, such as the Life conversation or one fixed chat."
     },
-    "apps/ios/Kit/Sources/LifeThreadState/Thread/HeyLifeAsks.swift": {
+    "apps/ios/Kit/Sources/LifeThreadState/Thread/SpokenAsk/SpokenAsks.swift": {
       "name": "Spoken question state reducer",
       "description": "Tracks each “Hey Life” question from speech to answer by its audio time span, including follow-ups and cancels."
     },

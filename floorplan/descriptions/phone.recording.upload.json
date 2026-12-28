@@ -24,11 +24,11 @@
       "name": "Capture audio interface",
       "description": "Defines how uploads and voice samples read decoded audio for a time range."
     },
-    "apps/ios/Kit/Sources/AudioPipeline/HeyLifeLiveWords.swift": {
+    "apps/ios/Kit/Sources/AudioPipeline/HeyLife/HeyLifeLiveWords.swift": {
       "name": "Hey Life live words",
       "description": "Sends recent pendant audio to the paired computer about once a second during a request and returns the words."
     },
-    "apps/ios/Kit/Sources/AudioPipeline/HeyLifeWakeGate.swift": {
+    "apps/ios/Kit/Sources/AudioPipeline/HeyLife/HeyLifeWakeGate.swift": {
       "name": "Wake word candidate filter",
       "description": "Drops Hey Life detections that fall too soon after another or overlap playback or dictation."
     },
@@ -63,6 +63,10 @@
     "apps/ios/Kit/Sources/AudioPipeline/SourceAudio.swift": {
       "name": "Stored audio reader",
       "description": "Scans stored pages and decodes any stretch of captured audio straight from the packs."
+    },
+    "apps/ios/Kit/Sources/AudioPipeline/SpokenAsk/SpokenAskLiveAudio.swift": {
+      "name": "Spoken ask live audio",
+      "description": "Keeps the last seconds of pendant audio in memory for a spoken request, without the parts the owner keeps quiet."
     },
     "apps/ios/Kit/Sources/BackgroundWork/BackgroundBudget.swift": {
       "name": "Background work limits",

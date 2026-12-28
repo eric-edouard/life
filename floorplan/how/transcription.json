@@ -49,7 +49,7 @@
       "summary": "During a Hey Life request, produces provisional words from live audio. They are not the stored transcript.",
       "details": "When the phone detects “Hey Life”, it sends the live sound to the computer in small parts. The local word model alone answers, without speaker or language detection, so the words can appear while the owner still speaks.\n\nThese words are only a preview. The stored transcript comes later from the same audio through full recording transcription, where that part of the recording goes first. Detection on the phone is off by default.",
       "code": [
-        "apps/ios/Kit/Sources/AudioPipeline/HeyLifeLiveWords.swift",
+        "apps/ios/Kit/Sources/AudioPipeline/HeyLife/HeyLifeLiveWords.swift",
         "apps/voice-server/src/transcribe/field-dictation.ts",
         "apps/voice-server/src/routes/field-dictation.ts"
       ],

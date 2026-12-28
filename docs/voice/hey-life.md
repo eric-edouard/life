@@ -4,15 +4,16 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 
 | Part | Job | Code |
 | --- | --- | --- |
-| Wake | hears "Hey Life" on the Pendant's live pages, on the phone | `apps/ios/Life/Pendant/HeyLifeDetector.swift` |
+| Wake | hears "Hey Life" on the Pendant's live pages, on the phone | `apps/ios/Life/Pendant/Phone/HeyLifeDetector.swift` |
 | Run | where his request ends, the cut there, the voice check, the send by itself | `apps/ios/Kit/Sources/HeyLife/HeyLifeRun.swift` |
 | Voice | which live frames are speech: the voice check's word (Silero), never loudness | Kit `HeyLife/HeyLifeVoice.swift` |
-| Speech end | the rule: 1.2 s with no voice ends it; both numbers live here | Kit `Glance/HeyLifeSpeechEnd.swift` |
-| Live words | the audio kept in memory, his words as he speaks | Kit `AudioPipeline/HeyLifeLiveWords.swift` |
+| Speech end | the rule: 1.2 s with no voice ends it; both numbers live here | Kit `Glance/HeyLife/HeyLifeSpeechEnd.swift` |
+| Live audio | the audio kept in memory, without his quiet ranges, shared by every spoken ask | Kit `AudioPipeline/SpokenAsk/SpokenAskLiveAudio.swift` |
+| Live words | his words as he speaks | Kit `AudioPipeline/HeyLife/HeyLifeLiveWords.swift` |
 | Request end, read | whether the wake is a request (and its last line), a spoken cancel, or no request, by his provider's fastest model | `apps/server/src/host/status/hey-life-request-end.ts` |
 | Request end, weighed | what his phone asks, and when two answers close the ask | Kit `HeyLife/HeyLifeRequestEnd.swift` |
-| Ask state | the one place that says what an ask is doing; every surface draws it | Kit `LifeThreadState/Thread/HeyLifeAsks.swift` |
-| Outside Life | leads Life's Live Activity, else a notification | Kit `Glance/HeyLifeOutside.swift` (the rules), `apps/ios/Life/LiveActivity/HeyLifeLiveActivity.swift` (carries them out on `LifeActivityHost`) |
+| Ask state | the one place that says what an ask is doing; every surface draws it | Kit `LifeThreadState/Thread/SpokenAsk/SpokenAsks.swift` |
+| Outside Life | leads Life's Live Activity, else a notification | Kit `Glance/SpokenAsk/HeyLifeOutside.swift` (the rules), `apps/ios/Life/LiveActivity/HeyLifeLiveActivity.swift` (carries them out on `LifeActivityHost`) |
 | Voice check | which words are his, for the send by itself | `apps/voice-server/src/naming/hey-life/hey-life-verified.ts` |
 | Recording | the slower way, when the phone sent nothing | `apps/server/src/host/watcher/spoken-ask/wake/hear-wake-words.ts` |
 | Entry | one ask, one entry in the thread | `apps/server/src/agent-service/main-session/spoken-and-told-ask-intake.ts` |
