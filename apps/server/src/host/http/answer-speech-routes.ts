@@ -60,20 +60,22 @@ function readerOf({ wakeStart, afterEntry }: z.infer<typeof Query>) {
   return (): State => {
     const read = readAgentServiceStore<State>((db) => {
       const rows = wakeCandidatesOf(db);
-      let id = rows.find((row) => matches(row.wakeStart))?.id;
-      if (id === undefined) {
-        const missing = rows.filter(
-          (row) =>
-            row.wakeStart === null &&
-            row.askKey !== null &&
-            !recorded.has(row.askKey)
-        );
-        if (missing.length) {
-          for (const [key, ask] of spokenAsksOf(missing, { busyMs: 0 }))
-            recorded.set(key, ask);
-        }
-        id = rows.find((row) => matches(rootWakeOf(row, recorded)))?.id;
+      const direct = rows.findIndex((row) => matches(row.wakeStart));
+      // Newest first: only a recorded follow-up newer than the phone's own entry can take its place.
+      const newer = direct === -1 ? rows : rows.slice(0, direct);
+      const missing = newer.filter(
+        (row) =>
+          row.wakeStart === null &&
+          row.askKey !== null &&
+          !recorded.has(row.askKey)
+      );
+      if (missing.length) {
+        for (const [key, ask] of spokenAsksOf(missing, { busyMs: 0 }))
+          recorded.set(key, ask);
       }
+      const id = (
+        newer.find((row) => matches(rootWakeOf(row, recorded))) ?? rows[direct]
+      )?.id;
       if (id === undefined) return "missing";
       const shown = threadEntriesShownOf(
         db,

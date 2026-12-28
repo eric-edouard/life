@@ -513,9 +513,8 @@ class PluginProcess implements SubprocessHandle {
       let progress = this.replies;
       let stopSpeech: (() => void) | undefined;
       const timer = setTimeout(() => {
-        // Give overlapping calls their own silence window. Kill only a silent process.
-        if (stopSpeech && (progress !== this.replies || this.pending.size > 1))
-          return stopSpeech();
+        // Another call was answered meanwhile: only this one is stuck. Else the whole process is.
+        if (stopSpeech && progress !== this.replies) return stopSpeech();
         this.killCurrent(
           `plugin "${this.id}" timed out after ${ms}ms on "${method}"`
         );

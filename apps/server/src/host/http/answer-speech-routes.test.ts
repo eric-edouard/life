@@ -173,7 +173,8 @@ test("phone ask waits for the answer, streams before completion, ignores unknown
 });
 test("recorded follow-up inherits its wake, shares once, then answers separately", async () => {
   await start();
-  insert("short", "entry_aaaaaa111111");
+  // The phone sent the first ask itself; the computer found the follow-up in the recording.
+  insert("short");
   const key = "entry_abcdef123456";
   const asks = spyOn(ledger, "readLedgerAsksByIds").mockReturnValue([
     {
@@ -201,6 +202,37 @@ test("recorded follow-up inherits its wake, shares once, then answers separately
       { ...sound, entry: 3 },
       { ...end, entry: 3 },
     ]);
+  } finally {
+    asks.mockRestore();
+  }
+});
+test("a recorded follow-up with its own answer wins over the phone's older entry", async () => {
+  await start();
+  insert("hold");
+  const key = "entry_abcdef654321";
+  const asks = spyOn(ledger, "readLedgerAsksByIds").mockReturnValue([
+    {
+      id: key,
+      at,
+      after: { rootWakeStart: at },
+      kind: "ask",
+      result: "ok",
+      via: "watch",
+      schemaVersion: 1,
+      target: "ask",
+      why: "recorded continuation",
+    },
+  ]);
+  try {
+    insert("short", key, 2);
+    const own = [
+      { ...sound, entry: 2 },
+      { ...end, entry: 2 },
+    ];
+    expect(await frames(await request())).toEqual(own);
+    expect(
+      await frames(await request(undefined, `${path}&afterEntry=1`))
+    ).toEqual(own);
   } finally {
     asks.mockRestore();
   }
