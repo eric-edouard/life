@@ -1,0 +1,65 @@
+<figure class="scene" id="recording-to-transcript" aria-label="One minute of sound with a long silence is cut to 24 seconds, read by three models on the computer, and put back on the clock. The followed turn is Mia saying “I booked it for eight” in Japanese at 19:02:38. The owner’s setting here is “on this computer and cloud”.">
+<style>
+#recording-to-transcript .line { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 0 1rem; align-items: center; }
+#recording-to-transcript .line + .line { margin-top: 0.375rem; }
+#recording-to-transcript .line > p { font-size: 0.8125rem; }
+#recording-to-transcript .line > p b { display: block; font-size: 0.9375rem; }
+#recording-to-transcript.plays .line > p[data-at]:not(.on) { transform: none; }
+#recording-to-transcript .pages { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+#recording-to-transcript .pages span { padding: 0.375rem 0; border-radius: 6px; background: var(--tile); font-size: 0.8125rem; text-align: center; transition: opacity var(--move); }
+#recording-to-transcript:not(.plays) .pages span, #recording-to-transcript .pages.off span { opacity: 0.4; }
+#recording-to-transcript.plays .pages span { transition-delay: 0.5s; }
+#recording-to-transcript .sound { display: flex; gap: 2px; height: 2.25rem; align-items: center; }
+#recording-to-transcript .sound i { flex: 1; height: var(--h); border-radius: 2px; background: var(--blume-muted-foreground); transition: opacity var(--move), background-color var(--move); }
+#recording-to-transcript .sound i.trace { background: var(--blume-accent); }
+#recording-to-transcript:not(.plays) .cut, #recording-to-transcript .sound.off .cut { opacity: 0.35; }
+#recording-to-transcript .times { position: relative; height: 1.25rem; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+#recording-to-transcript .times span { position: absolute; left: var(--x, 0); }
+#recording-to-transcript .times .end { left: auto; right: 0; }
+/* The map: which seconds of the clock became which seconds of the block. */
+#recording-to-transcript .map { display: block; width: 100%; height: 3rem; margin: 0.25rem 0; fill: var(--tile); transform-origin: top; }
+#recording-to-transcript .map .its { fill: color-mix(in srgb, var(--blume-accent) 24%, transparent); }
+#recording-to-transcript.plays .map:not(.on) { transform: scaleY(0); }
+#recording-to-transcript .cells { display: grid; grid-template-columns: 10fr 0.4fr 7fr 7fr; }
+#recording-to-transcript .cells > * { grid-column: 4; min-width: 0; }
+#recording-to-transcript .cells > :first-child { grid-column: 1; }
+#recording-to-transcript .cells > .trace { grid-column: 3; margin-right: 3px; }
+#recording-to-transcript .cells .node { padding: 0.375rem 0.625rem; border-radius: 8px; color: var(--blume-foreground); }
+#recording-to-transcript .cells .node.trace { color: var(--blume-accent); }
+#recording-to-transcript .cells .cloud { grid-column: 3; }
+#recording-to-transcript.plays .cloud:not(.on) { transform: translateY(1rem); }
+#recording-to-transcript .wrong { transition: opacity var(--move); }
+#recording-to-transcript:not(.plays) .wrong, #recording-to-transcript .wrong.off { opacity: 0.5; text-decoration: line-through; }
+#recording-to-transcript .result { margin-top: 1.25rem !important; align-items: start; }
+#recording-to-transcript .result li { display: grid; grid-template-columns: 4.5rem 5rem 1fr; padding: 0.1875rem 0; font-variant-numeric: tabular-nums; }
+#recording-to-transcript .result li span:last-child { color: var(--blume-foreground); }
+#recording-to-transcript .result li.trace span { color: inherit; }
+@media (max-width: 640px) {
+  #recording-to-transcript .line { grid-template-columns: minmax(0, 1fr); gap: 0.1875rem; }
+  #recording-to-transcript .line > p b { display: inline; margin-right: 0.375rem; font-size: 0.875rem; }
+  #recording-to-transcript .line > p:empty { display: none; }
+  #recording-to-transcript .map { height: 2rem; }
+  #recording-to-transcript .cells .node { padding: 0.3125rem 0.5rem; font-size: 0.8125rem; }
+}
+</style>
+<div class="line"><p data-at="1"><b>Pendant</b>Erased once copied</p><div class="pages" data-at="1" data-until="2"><span>41</span><span>42</span><span>43</span><span>44</span><span>45</span><span>46</span><span>47</span><span>48</span></div></div>
+<div class="line"><p data-at="2"><b>iPhone</b>One minute of sound</p><div data-at="2"><div class="sound" data-at="2" data-until="3"><i class="cut" style="--h:9%"></i><i style="--h:10%"></i><i style="--h:48%"></i><i style="--h:85%"></i><i style="--h:96%"></i><i style="--h:54%"></i><i style="--h:46%"></i><i style="--h:43%"></i><i style="--h:37%"></i><i style="--h:86%"></i><i style="--h:12%"></i><i class="cut" style="--h:10%"></i><i class="cut" style="--h:14%"></i><i class="cut" style="--h:14%"></i><i class="cut" style="--h:8%"></i><i class="cut" style="--h:9%"></i><i class="cut" style="--h:12%"></i><i class="cut" style="--h:12%"></i><i class="cut" style="--h:10%"></i><i class="cut" style="--h:10%"></i><i class="cut" style="--h:14%"></i><i class="cut" style="--h:9%"></i><i class="cut" style="--h:14%"></i><i class="cut" style="--h:8%"></i><i class="cut" style="--h:10%"></i><i class="cut" style="--h:9%"></i><i class="cut" style="--h:8%"></i><i class="cut" style="--h:14%"></i><i class="cut" style="--h:13%"></i><i class="cut" style="--h:14%"></i><i class="cut" style="--h:10%"></i><i class="cut" style="--h:14%"></i><i class="cut" style="--h:10%"></i><i class="cut" style="--h:9%"></i><i class="cut" style="--h:9%"></i><i class="cut" style="--h:10%"></i><i class="cut" style="--h:10%"></i><i class="trace" style="--h:13%"></i><i class="trace" style="--h:82%"></i><i class="trace" style="--h:46%"></i><i class="trace" style="--h:78%"></i><i class="trace" style="--h:84%"></i><i class="trace" style="--h:99%"></i><i class="trace" style="--h:66%"></i><i style="--h:57%"></i><i style="--h:66%"></i><i style="--h:95%"></i><i style="--h:70%"></i><i style="--h:46%"></i><i style="--h:73%"></i><i style="--h:8%"></i><i class="cut" style="--h:10%"></i><i class="cut" style="--h:12%"></i><i class="cut" style="--h:13%"></i><i class="cut" style="--h:10%"></i><i class="cut" style="--h:14%"></i><i class="cut" style="--h:14%"></i><i class="cut" style="--h:12%"></i><i class="cut" style="--h:9%"></i><i class="cut" style="--h:11%"></i></div></div></div>
+<div class="line"><p></p><div class="times" data-at="2"><span>19:02:00</span><span class="trace" style="--x:63.3%">19:02:38</span><span class="end">19:03:00</span></div></div>
+<div class="line"><p data-at="4"><b>One block</b>24.4 seconds</p><div><svg class="map" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" data-at="4"><path d="M1.67 0H18.33L40.98 100H0.00Z"/><path class="its" d="M61.67 0H73.33L71.31 100H42.62Z"/><path d="M73.33 0H85.00L100.00 100H71.31Z"/></svg><div class="cells" data-at="4"><div class="sound"><i style="--h:12%"></i><i style="--h:10%"></i><i style="--h:80%"></i><i style="--h:38%"></i><i style="--h:94%"></i><i style="--h:66%"></i><i style="--h:41%"></i><i style="--h:55%"></i><i style="--h:49%"></i><i style="--h:82%"></i><i style="--h:95%"></i><i style="--h:66%"></i><i style="--h:83%"></i><i style="--h:48%"></i><i style="--h:66%"></i><i style="--h:36%"></i><i style="--h:62%"></i><i style="--h:87%"></i><i style="--h:10%"></i><i style="--h:9%"></i></div><div class="sound trace"><i class="trace" style="--h:14%"></i><i class="trace" style="--h:12%"></i><i class="trace" style="--h:45%"></i><i class="trace" style="--h:97%"></i><i class="trace" style="--h:68%"></i><i class="trace" style="--h:39%"></i><i class="trace" style="--h:35%"></i><i class="trace" style="--h:53%"></i><i class="trace" style="--h:95%"></i><i class="trace" style="--h:82%"></i><i class="trace" style="--h:75%"></i><i class="trace" style="--h:37%"></i><i class="trace" style="--h:69%"></i><i class="trace" style="--h:97%"></i></div><div class="sound"><i style="--h:76%"></i><i style="--h:54%"></i><i style="--h:85%"></i><i style="--h:41%"></i><i style="--h:44%"></i><i style="--h:47%"></i><i style="--h:81%"></i><i style="--h:42%"></i><i style="--h:99%"></i><i style="--h:62%"></i><i style="--h:39%"></i><i style="--h:46%"></i><i style="--h:11%"></i><i style="--h:11%"></i></div></div></div></div>
+<div class="line"><p data-at="5"><b>Who</b>Nemotron 3</p><div class="cells" data-at="5"><div class="node">Speaker 0</div><div class="node trace">Speaker 1</div><div class="node">Speaker 0</div></div></div>
+<div class="line"><p data-at="6"><b>Language</b>VoxLingua107</p><div class="cells" data-at="6"><div class="node">English</div><div class="node trace">Japanese</div><div class="node">English</div></div></div>
+<div class="line"><p data-at="7"><b>Words</b>Parakeet Ultra</p><div class="cells" data-at="7"><div class="node">Dinner at 8, with Theo?</div><div class="node trace"><span class="wrong" data-at="7" data-until="8">hatch any yo</span></div><div class="node">Great, see you</div></div></div>
+<div class="line"><p data-at="8"><b>Cloud</b>MAI Transcribe 2.5</p><div class="cells"><span></span><div class="node trace cloud" lang="ja" data-at="8">八時に予約したよ</div></div></div>
+<div class="line result"><p data-at="9"><b>Transcript</b>Voice server</p><ul data-at="9"><li class="row"><span>19:02:02</span><span>Speaker 0</span><span>Dinner at 8, with Theo?</span></li><li class="row trace"><span>19:02:38</span><span>Speaker 1</span><span lang="ja">八時に予約したよ</span></li><li class="row"><span>19:02:44</span><span>Speaker 0</span><span>Great, see you</span></li></ul></div>
+<ol class="beats">
+<li>The pendant stores sound in numbered pages.</li>
+<li>The phone saves each page to disk. Only then may the pendant erase it.</li>
+<li>The phone finds the seconds with speech and leaves out the long silences.</li>
+<li>The computer joins what is left into one block. A map keeps the clock times.</li>
+<li>One model marks who speaks when.</li>
+<li>If the cloud is allowed, a second model names the language of each turn.</li>
+<li>A third writes the words. It has no Japanese, so one turn is wrong.</li>
+<li>Only that turn goes to the cloud. Its words replace the wrong ones.</li>
+<li>The map turns block seconds back into clock time, and the transcript is stored.</li>
+</ol>
+</figure>
