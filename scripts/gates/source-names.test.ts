@@ -83,8 +83,8 @@ const BRANCH_REASONS: Record<string, { reason: string; times: number }> = {
   },
   "apps/server/src/host/windows/setup/setup-state.js": {
     reason:
-      "AI engine (`claude`) and device (`phone`) ids in browser-side Windows setup JS.",
-    times: 2,
+      "Legacy step id (`phone` -> `pair`) in browser-side Windows setup JS.",
+    times: 1,
   },
   "apps/server/src/host/windows/setup/setup-steps.js": {
     reason: "WhatsApp setup step in browser-side Windows setup JS.",
