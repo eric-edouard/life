@@ -80,6 +80,7 @@ macOS gives a child process the permissions of its **responsible app**. Life (`a
 | `opening` | Spinner, Opening | The pane or dialog is up |
 | `waiting` | Spinner, Waiting for you. A System Settings row unfolds with its steps, Open again and "Life isn't listed?" | A read says on, or the person says no |
 | `restart` | Needs a reopen, and one banner: Reopen Life | Life has opened again |
+| `refused` | Still off after the reopen (or back from System Settings, for the ones that need none): Fix it (28 Dec) | Life cleared its old entry and asked again, or he went back to System Settings |
 | `reverified` | Sage check, "On. Life looked again after reopening" | After a moment, as `on` |
 | `on` | Sage check. The row folds | A later read says off |
 | `denied` | Open Settings, straight to the exact pane, with what doesn't work in `flag` | A read says on |

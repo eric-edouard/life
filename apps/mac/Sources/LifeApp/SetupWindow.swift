@@ -247,6 +247,9 @@ extension SetupHost {
             openLoginItems: { SMAppService.openSystemSettingsLoginItems() },
             readPermissions: { await readMacPermissions(includeQuick: $0) },
             askPermission: { id, state in await askMacPermission(id, currentState: state) },
+            clearPermission: { await clearMacPermission($0) },
+            systemSettingsVisits: { systemSettingsVisits },
+            launchID: launchID,
             reopenApp: { relaunchLifeApp() })
     }
 
@@ -314,6 +317,38 @@ extension SetupHost {
 
     @MainActor
     private static var promptedPermissions: Set<PermissionID> = []
+
+    private static let launchID = UUID().uuidString
+    @MainActor
+    private static var systemSettingsVisits = 0
+
+    /// Called once as Life opens, before any window: a visit made with no window open counts too.
+    @MainActor
+    static func countSystemSettingsVisits() -> any NSObjectProtocol {
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard app?.bundleIdentifier == "com.apple.systempreferences" else { return }
+            MainActor.assumeIsolated { systemSettingsVisits += 1 }
+        }
+    }
+
+    /// Clears Life's own entry, by its own bundle id, for one permission: the next ask starts fresh.
+    @MainActor
+    private static func clearMacPermission(_ id: PermissionID) async -> Bool {
+        guard let args = id.clearArguments(bundleID: Bundle.main.bundleIdentifier) else { return false }
+        let ran = await Helper.runCancellable(
+            executable: URL(filePath: "/usr/bin/tccutil"), args,
+            environment: Helper.toolEnvironment, timeout: .seconds(10))
+        guard ran.code == 0 else {
+            Logger(subsystem: "app.life.mac", category: "setup")
+                .error("Could not clear \(id.rawValue, privacy: .public): \(ran.code)")
+            return false
+        }
+        promptedPermissions.remove(id)
+        return true
+    }
 
     /// Prompts for or opens System Settings for a single permission row from Life.app's own runtime.
     @MainActor

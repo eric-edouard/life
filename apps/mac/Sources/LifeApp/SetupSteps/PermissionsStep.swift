@@ -306,6 +306,10 @@ struct PermissionsStep: View {
             Text("Reopen to check")
                 .font(Brand.sans(Brand.TextSize.line))
                 .foregroundStyle(Brand.muted)
+        case .refused:
+            permissionChip("Fix it", isCream: isCream) {
+                Task { await setup.repairPermission(id) }
+            }
         case .fail:
             permissionChip("Check again", isCream: isCream) {
                 Task { await setup.actOnPermission(id) }
@@ -350,6 +354,11 @@ struct PermissionsStep: View {
                 )
             case .fail:
                 Sentence("It may already be on. Life looks again when you come back to this window.")
+            case .refused:
+                Sentence(Setup.refusedRowDetail)
+                permissionChip("Open Settings", isCream: false) {
+                    Task { await setup.actOnPermission(id) }
+                }
             case .restart:
                 Sentence(Setup.restartRowDetail)
                 HStack(spacing: Brand.Spacing.s) {
@@ -466,6 +475,8 @@ struct PermissionsStep: View {
 
     private func subtitleFor(id: PermissionID, state: PermissionState) -> (String, Bool) {
         switch state {
+        case .refused:
+            return ("Still off. Life can fix it", true)
         case .denied:
             return (id.deniedLine, true)
         case .fail:

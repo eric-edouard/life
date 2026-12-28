@@ -90,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if origin == .person && links.isEmpty { showLife() }
                 let center = NSWorkspace.shared.notificationCenter
                 workspaceObservers = [
+                    SetupHost.countSystemSettingsVisits(),
                     center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
                         Task { _ = await Helper.runSatellite(["satellite", "heartbeat", "sleeping"]) }
                     },
@@ -132,6 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let center = NSWorkspace.shared.notificationCenter
         workspaceObservers = [
+            SetupHost.countSystemSettingsVisits(),
             center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.supervisor.willSleep()
