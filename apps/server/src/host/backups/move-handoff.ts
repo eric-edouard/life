@@ -21,6 +21,7 @@ import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { syncPiOpenRouterAuth } from "../../core/pi-login";
+import { PLUGIN_SECRET_KEY_PATTERN, PluginId } from "../../core/plugin-id";
 import type { exec } from "../../core/proc";
 import {
   interpretResticBackup,
@@ -39,10 +40,11 @@ import { askWebRelay, signWithMacLinkKey } from "../connector/mac-link";
 import {
   exportMoveOAuthHandoff,
   hasPairedPhone,
-  readConnectedApps,
+  readAppPairingIds,
   mergeMoveOAuthHandoff,
   MoveOAuthHandoff,
 } from "../connector/oauth-store";
+import { readOnePasswordConnection } from "../site-sign-in/one-password-vault";
 import type { HandoffPart } from "./move-receipt";
 import { MoveUsed } from "./move-receipt";
 
@@ -113,22 +115,12 @@ export function readHeldAddress(stateDir = LIFE_STATE_DIR) {
   };
 }
 
-/** Whether a sign-in's file holds what it needs: one emptied or broken signs in to nothing. */
-const isSignedIn = (path: string, keys?: readonly string[]): boolean => {
-  const held = readJsonObject(path);
-  const isHeld = (value: unknown) =>
-    typeof value === "string" && value.trim() !== "";
-  return keys
-    ? keys.every((key) => isHeld(held[key]))
-    : Object.values(held).some(isHeld);
-};
-
-/** The apps paired with this computer, by client, but for his phone. */
+/** The apps paired with this computer but for his phone, each by its pairing. */
 export const readPairedAppIds = (stateDir = LIFE_STATE_DIR): string[] =>
-  readConnectedApps(
+  readAppPairingIds(
     clock().getTime(),
     statePathOf(stateDir, SECRETS.oauth, "oauth/state.json")
-  ).map(({ client }) => client);
+  );
 
 /** What a computer is signed in to that no backup or handoff brings, as plain facts. */
 export function readMoveUsed(
@@ -145,21 +137,29 @@ export function readMoveUsed(
       activeConnectedLifeNames(
         statePathOf(stateDir, SECRET_DIRS.peers, "peers")
       ).length > 0,
-    onePassword: isSignedIn(
-      statePathOf(stateDir, SECRETS.onePassword, "1password.json"),
-      ["token", "vaultId"]
-    ),
+    onePassword:
+      readOnePasswordConnection(
+        statePathOf(stateDir, SECRETS.onePassword, "1password.json")
+      ) !== undefined,
     phone: hasPairedPhone(
       now,
       statePathOf(stateDir, SECRETS.oauth, "oauth/state.json")
     ),
     plugins: existsSync(pluginsDir)
       ? readdirSync(pluginsDir)
-          .filter(
-            (file) =>
-              file.endsWith(".json") && isSignedIn(join(pluginsDir, file))
-          )
+          .filter((file) => file.endsWith(".json"))
           .map((file) => file.slice(0, -".json".length))
+          .filter(
+            (id) =>
+              PluginId.safeParse(id).success &&
+              Object.entries(
+                readJsonObject(join(pluginsDir, `${id}.json`))
+              ).some(
+                ([key, value]) =>
+                  PLUGIN_SECRET_KEY_PATTERN.test(key) &&
+                  typeof value === "string"
+              )
+          )
           .toSorted()
       : [],
   };

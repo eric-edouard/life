@@ -36,6 +36,7 @@ import {
   cancelRelayTransferBestEffort,
   collectMoveHandoff,
   readMoveUsed,
+  readPairedAppIds,
   snapshotMoveHandoff,
   unpackMoveHandoffFromRepo,
 } from "./move-handoff";
@@ -314,9 +315,16 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
 
   test("an emptied or broken sign-in counts as none", () => {
     const dir = makeTemp("life-used-");
-    writePrivate(join(dir, "1password.json"), "{}");
+    writePrivate(
+      join(dir, "1password.json"),
+      JSON.stringify({ token: "made-up", vaultId: "v" })
+    );
     writePrivate(join(dir, "plugin-secrets", "empty.json"), "{}");
     writePrivate(join(dir, "plugin-secrets", "broken.json"), "not json");
+    writePrivate(
+      join(dir, "plugin-secrets", "wrong.json"),
+      JSON.stringify({ "not a key": "made-up" })
+    );
     expect(readMoveUsed(dir)).toMatchObject({
       onePassword: false,
       plugins: [],
@@ -333,6 +341,29 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
       onePassword: true,
       plugins: ["github"],
     });
+  });
+
+  test("the same app paired again is a new pairing", () => {
+    const dir = makeTemp("life-paired-");
+    const app = "https://example.com/app.json";
+    const pair = (pairingId: string) =>
+      writePrivate(
+        join(dir, "oauth", "state.json"),
+        JSON.stringify({
+          clients: {},
+          refresh: {
+            [pairingId]: {
+              client: app,
+              expires: Date.now() + 60_000,
+              pairingId,
+            },
+          },
+        })
+      );
+    pair("first");
+    expect(readPairedAppIds(dir)).toEqual(["first"]);
+    pair("second");
+    expect(readPairedAppIds(dir)).toEqual(["second"]);
   });
 
   test("a handoff that was never made and one that can't be read are told apart", async () => {

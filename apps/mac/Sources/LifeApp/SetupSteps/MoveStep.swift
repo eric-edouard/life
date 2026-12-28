@@ -335,7 +335,7 @@ struct MoveStep: View {
             Part(at: 0) { Mark() }
             Part(at: 1) { Question("Your Life is here") }
             if let summary = setup.moveSummary, let lines = setup.moveLines {
-                Part(at: 2) { Lead(Self.lead(summary.brought, lines)) }
+                Part(at: 2) { Lead(Self.lead(summary.brought, lines, isDone: setup.isMoveDone)) }
                 if !lines.isEmpty {
                     Part(at: 3) {
                         Tile { ForEach(lines) { line in moveRow(line) } }
@@ -369,9 +369,9 @@ struct MoveStep: View {
         }
     }
 
-    static func lead(_ brought: String, _ lines: [MoveLine]) -> String {
+    static func lead(_ brought: String, _ lines: [MoveLine], isDone: Bool) -> String {
         guard !lines.isEmpty else { return brought }
-        if lines.allSatisfy({ $0.state == .done }) { return "\(brought) Everything is reconnected." }
+        if isDone { return "\(brought) Everything is reconnected." }
         let count = NumberFormatter.localizedString(from: NSNumber(value: lines.count), number: .spellOut)
         return
             "\(brought) \(count.prefix(1).uppercased() + count.dropFirst()) \(lines.count == 1 ? "thing" : "things") to reconnect."

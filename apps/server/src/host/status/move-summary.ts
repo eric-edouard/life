@@ -38,7 +38,7 @@ export interface MoveSummary {
 /** What works here now, beside the integrations. */
 export interface MoveChecks {
   address: string | undefined;
-  /** The apps paired here, by client. */
+  /** The apps paired here, each by its pairing. */
   apps: readonly string[];
   hasOpenRouterKey: boolean;
   isAddressWaiting: boolean;

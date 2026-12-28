@@ -2144,6 +2144,8 @@ func moveListOpensEachPageAndComesBack() async throws {
     replay.holdRun = { args in
         if args.prefix(2) == ["move", "restore"] {
             replay.info = try! answer(started: true, paired: false, wanted: [], fullDiskAccess: false)
+            // The read right after the restore fails: what this Mac had before never stands for it.
+            replay.replies["settings"] = (1, "", "")
         }
     }
 
@@ -2159,6 +2161,11 @@ func moveListOpensEachPageAndComesBack() async throws {
     #expect(setup.moveStage == 4)
     #expect(setup.effectiveMoveMode == .restored)
     #expect(setup.moveLines == nil, "nothing is said before it was read")
+    setup.moveSummary = MoveSummary(brought: "Memory came with it.", lines: [])
+    setup.movePermissions = Dictionary(uniqueKeysWithValues: setup.applicablePermissions.map { ($0, .on) })
+    #expect(!setup.isMoveDone, "which permissions count isn't known yet")
+    setup.moveSummary = nil
+    replay.replies["settings"] = (0, #"{"engine":"claude","sources":["notes"]}"#, "")
 
     // The list: what the helper read, then this Mac's own permissions.
     replay.replies["move summary"] = (
@@ -2170,6 +2177,7 @@ func moveListOpensEachPageAndComesBack() async throws {
         """, ""
     )
     await setup.refresh()
+    #expect(setup.hasReadSettings, "a failed read is tried again")
     let lines = try #require(setup.moveLines)
     #expect(lines.prefix(2).map(\.id) == ["google", "apps"])
     #expect(lines[1].state == .failed)

@@ -199,6 +199,8 @@ public final class Setup {
     public internal(set) var moveStage = 0
     public internal(set) var moveStageDetail: String?
     public internal(set) var moveSummary: MoveSummary?
+    /// Whether his settings were read since setup opened or a Life was restored: which permissions count rests on them.
+    var hasReadSettings = false
     var movePermissions: [PermissionID: PermissionState] = [:]
     /// The page shown was opened from the move's list: its end, or Back, returns there.
     var returnsToMoveList = false
@@ -527,6 +529,7 @@ public final class Setup {
         let becameReady = ready && !hasBackup
         hasBackup = ready
         backupRepository = read.backup?.repository
+        hasReadSettings = true
         configuredEngine = read.engine
         sources = read.sources ?? []
         screenOnPhone = read.host?.screenOnPhone

@@ -222,6 +222,8 @@ extension Setup {
         moveStageDetail = nil
         moveKey = ""
         moveSummary = nil
+        // What this Mac had before says nothing of the Life that just came.
+        hasReadSettings = false
         moveMode = .restored
         await supervisor.resumeFromMove()
         await readSettings(refreshVoice: false)
@@ -249,7 +251,7 @@ extension Setup {
     /// Whether everything the old computer used works here. Which permissions count is known only once his settings were
     /// read.
     public var isMoveDone: Bool {
-        configuredEngine != nil && moveLines?.allSatisfy { $0.state == .done } == true
+        hasReadSettings && moveLines?.allSatisfy { $0.state == .done } == true
     }
 
     /// Reads the list again while it shows: what he reconnected ticks by itself.
@@ -257,6 +259,7 @@ extension Setup {
         guard step == .move, effectiveMoveMode == .restored, moveBusy == nil else { return }
         let ran = await host.run(["move", "summary"])
         guard ran.code == 0 else { return }
+        if !hasReadSettings { await readSettings(refreshVoice: false) }
         do {
             let read = try HelperRead.decode(MoveSummary?.self, from: Data(ran.out.utf8))
             // Before the list, so a permission's line never shows unread.

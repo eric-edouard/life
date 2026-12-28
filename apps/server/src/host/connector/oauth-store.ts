@@ -490,6 +490,23 @@ export function readConnectedApps(
   });
 }
 
+/** The connected apps' pairings: the same app paired again is a new one. */
+export function readAppPairingIds(
+  now = clock().getTime(),
+  oauthPath = SECRETS.oauth
+): string[] {
+  const apps = new Set(
+    readConnectedApps(now, oauthPath).map(({ client }) => client)
+  );
+  return [
+    ...new Set(
+      Object.values(readOAuthStateAt(oauthPath).refresh)
+        .filter((r) => r.expires >= now && apps.has(r.client))
+        .map((r) => r.pairingId ?? r.client)
+    ),
+  ];
+}
+
 /**
  * What became of the pairing codes, each told by when it runs out, never by the code: the one waiting to be typed
  * (`open`), the one `PAIRING_TRIES` wrong tries ended before its time (`locked`), and the one last used (`used`).
