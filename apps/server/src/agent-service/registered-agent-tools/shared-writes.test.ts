@@ -606,6 +606,7 @@ test("chat-marks-his-words: the agent tool server's change_local_chat_state writ
   const askLife = {
     acted: (a: unknown) => acted.push(a),
     byOf: (said?: string) => ({ from: "spoken", said: said ?? "" }),
+    can: callerForRole("main").can,
   } as never;
   try {
     await CHANGE_LOCAL_CHAT_STATE.run(
@@ -670,23 +671,29 @@ test("a deletion asks for his words as consent, which an answer he only tapped n
   ).rejects.toThrow("asked for consent");
 });
 
-test("worker-chat-marks-scoped: a worker muting spam logs from=agent and is refused non-notification marks", async () => {
+test("worker-chat-marks-scoped: a worker muting spam logs from=agent, requires assignment words, and is refused non-notification marks", async () => {
   const spamChat = "chat:whatsapp|spam1@s.whatsapp.net";
-  const workerCaller: WriteCaller = {
-    ...callerForRole("worker"),
-    byOf: (said?: string) => ({
-      from: "agent" as const,
-      said: said ?? "",
-    }),
-    hisWords: (said?: string) => said ?? "",
-  };
+  const assignmentWords = "Disable notifications for spam contacts";
+  const workerCaller = callerForRole("worker", assignmentWords);
   try {
+    // Refuses words not quoting the assignment.
+    await expect(
+      CHANGE_LOCAL_CHAT_STATE.run(
+        {
+          chats: [{ chat: spamChat }],
+          notify: "off",
+          said: "Words he never gave this worker",
+        },
+        workerCaller
+      )
+    ).rejects.toThrow("quote his words from this assignment");
+
     // Allowed: batch notify off, mutedUntil, archived, filter.
     await CHANGE_LOCAL_CHAT_STATE.run(
       {
         chats: [{ chat: spamChat }],
         notify: "off",
-        said: "Disable notifications for spam contacts",
+        said: assignmentWords,
       },
       workerCaller
     );
@@ -695,7 +702,7 @@ test("worker-chat-marks-scoped: a worker muting spam logs from=agent and is refu
       rowsOf(OWNER_CHANGES, OwnerChange)
         .filter((c) => c.act === "chat-marks")
         .map((c) => [c.allowedBy, c.from, c.ref])
-    ).toEqual([["Disable notifications for spam contacts", "agent", spamChat]]);
+    ).toEqual([[assignmentWords, "agent", spamChat]]);
 
     // Refused for workers: pinned, markedUnread, hide, unhide, readInLifeThrough.
     for (const forbidden of [
@@ -707,7 +714,7 @@ test("worker-chat-marks-scoped: a worker muting spam logs from=agent and is refu
     ]) {
       await expect(
         CHANGE_LOCAL_CHAT_STATE.run(
-          { ...forbidden, said: "Disable notifications for spam contacts" },
+          { ...forbidden, said: assignmentWords },
           workerCaller
         )
       ).rejects.toThrow("workers may only change notify");

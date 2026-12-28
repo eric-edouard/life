@@ -199,13 +199,12 @@ const changeLocalChatStateOf = (
     isOffered,
     name: "change_local_chat_state",
     run: async ({ said, ...change }, caller) => {
-      const by = caller.byOf(said);
-      if ("from" in by && by.from === "agent") {
+      if (caller.can.word === "agent") {
         assertWorkerChatMarksAllowed(change);
       }
       const { changed, ...done } = await changeLocalChatState(
         change,
-        by,
+        caller.byOf(said),
         messagingOf
       );
       if (changed) {

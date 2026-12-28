@@ -36,6 +36,11 @@ export const READ_SETTINGS = connectorTool({
   run: async (q, caller) => {
     const view = await readSettingsView(q);
     // Compact summary of Life-only chat notification overrides, mutes, draft levels, and filters (`chat-marks.json`).
+    let cachedMarks: ReturnType<typeof readChatMarks> | undefined;
+    const marksNow = () => {
+      cachedMarks ??= readChatMarks();
+      return cachedMarks;
+    };
     const wantsChatNotifications =
       q.key === undefined &&
       (q.section === "messaging" ||
@@ -43,7 +48,7 @@ export const READ_SETTINGS = connectorTool({
         (q.section === undefined && caller.isBudgeted !== true));
     const chatNotificationsField = wantsChatNotifications
       ? (() => {
-          const marks = readChatMarks();
+          const marks = marksNow();
           return {
             chatNotifications: {
               chatOverrides: Object.values(marks.chats).filter(
@@ -92,7 +97,7 @@ export const READ_SETTINGS = connectorTool({
         q.section === "profile");
     const hiddenInLife = wantsHidden
       ? await (async () => {
-          const marks = readChatMarks();
+          const marks = marksNow();
           if (!hasAnyHidden(hiddenSubjectsOf(marks))) {
             return { affectedMatters: [], chats: [], matters: [], people: [] };
           }

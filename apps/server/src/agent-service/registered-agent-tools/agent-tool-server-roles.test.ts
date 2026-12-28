@@ -460,6 +460,7 @@ test("new-reads-by-role: his conversation is the main session's alone, the calen
   });
   const NEW = [
     "read_calendar",
+    "read_chat_list",
     "read_life_conversation",
     "search_chat_messages",
   ];
@@ -470,7 +471,7 @@ test("new-reads-by-role: his conversation is the main session's alone, the calen
       .toSorted();
   try {
     expect(await heldBy(ofRole("main"), "full")).toEqual(NEW);
-    const shared = ["read_calendar", "search_chat_messages"];
+    const shared = ["read_calendar", "read_chat_list", "search_chat_messages"];
     expect(await heldBy(agent(), "full")).toEqual(shared);
     expect(await heldBy(agent(), "reads")).toEqual(shared);
     for (const narrow of ["reminders", "peers", "host_update"] as const) {
@@ -478,6 +479,7 @@ test("new-reads-by-role: his conversation is the main session's alone, the calen
     }
     // What he hid in Life stays hidden, even asked for by name.
     for (const [name, args] of [
+      ["read_chat_list", { includeHidden: true }],
       ["search_chat_messages", { includeHidden: true, q: "dinner" }],
       ["read_life_conversation", { includeHidden: true }],
     ] as const) {
