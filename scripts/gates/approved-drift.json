@@ -91,6 +91,12 @@
     "ruling": "split, no behaviour change (PR #4281): the frozen GAP_MS key held two constants; 15000 is ASK_JOIN_GAP_MS (core/quiet.ts), 40000 is PAGE_GAP_MS (apps/voice-server/scripts/page-fixture.ts), both unchanged"
   },
   {
+    "after": ["4"],
+    "before": ["3"],
+    "key": "const:ATTEMPTS",
+    "ruling": "28 Dec 2026 (#6381, e23fb2bfc): bumped pinned download retry attempts from 3 to 4 with busy-wait backoff (429/5xx) after a GitHub 429 on a source archive cost 1.6.0's checks a rerun."
+  },
+  {
     "after": null,
     "before": ["[\"openrouter\",\"allmodels\"]"],
     "key": "const:BILLED_ENGINES",

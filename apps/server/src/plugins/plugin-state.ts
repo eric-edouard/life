@@ -398,10 +398,10 @@ export function installPluginFromDir(
         ...(manifest.settings ? { settings: manifest.settings } : {}),
       };
     });
-    rmSync(previousDir, { force: true, recursive: true });
+    rmSync(previousDir, { force: true, maxRetries: 3, recursive: true });
     return installed;
   } finally {
-    rmSync(stagingDir, { force: true, recursive: true });
+    rmSync(stagingDir, { force: true, maxRetries: 3, recursive: true });
   }
 }
 
@@ -430,7 +430,8 @@ export function removeInstalledPlugin(
     const state = readPluginState(pluginsDir);
     changeEnabled(state, pluginId, false);
     writeState(pluginsDir, state);
-    if (existed) rmSync(targetDir, { force: true, recursive: true });
+    if (existed)
+      rmSync(targetDir, { force: true, maxRetries: 3, recursive: true });
     delete state.installs?.[pluginId];
     changeEnabled(state, pluginId, true);
     writeState(pluginsDir, state);

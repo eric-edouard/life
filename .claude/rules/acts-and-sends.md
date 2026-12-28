@@ -89,9 +89,11 @@ Models return JSON that zod validates; every quote is checked against its source
   delete for everyone (`deleteLineOf`, never a table of Life's).
 - His chat marks (`change_local_chat_state`, his token only): Life-only state of a chat, person or network, and his
   chat filters (`filter`, a scope alone, his words), written by `changeLocalChatState` alone, never the
-  network's own marks and never memory. Its three doors: his tap in his app (the
-  connector), his words at Ask Life (the main session's agent tool server, `said`) and `bun life chat-marks '<change>' --said '…'`
-  (`host/commands/chat-marks-command.ts`, one of `OWNER_WRITES`: never a registered agent); each mark one action-log line naming the
+  network's own marks and never memory. Its four doors: his tap in his app (the
+  connector), his words at Ask Life (the main session's agent tool server, `said`), a registered worker quoting his
+  assignment's words (scoped strictly to `notify`, `mutedUntil`, `archived` and `filter`, logged as `from: "agent"`, his
+  ruling of 28 Dec 2026) and `bun life chat-marks '<change>' --said '…'` (`bun life chat-marks show` reads them;
+  `host/commands/chat-marks-command.ts`, one of `OWNER_WRITES`: never a registered agent); each mark one action-log line naming the
   app or his words.
 - Whose voice is his: setup's "That's me" on a clip he played (`confirmOwnerVoice`, `life voice owner-confirm`, one of
   `OWNER_WRITES`: never an agent, which could save another person's voice as his) or his iPhone app. Finding and
@@ -256,9 +258,11 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - Messaging's reads, `read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `search_chat_messages`,
   `adapt_message_to_chat_language` and `read_voice_note_transcript` (his token:
   any of his apps, a model's connector included, never a paired agent; `SECURITY.md`, "What leaves the Mac"; his registered
-  agents have `search_chat_messages` alone, never its `includeHidden`, and `read_calendar`), and
-  `change_local_chat_state`, a write of Life-only state (`changeLocalChatState`, `host/messaging/chat-marks.ts`), his token or the main
-  session through the agent tool server on his words (`bun life chat-marks` too), never a network; each mark one line in the action log
+  agents have `search_chat_messages` and budgeted, redacted `read_chat_list` (never their `includeHidden`, excluded from
+  narrow roles) and `read_calendar`), and
+  `change_local_chat_state`, a write of Life-only state (`changeLocalChatState`, `host/messaging/chat-marks.ts`), his token, the main
+  session through the agent tool server on his words, or a registered worker quoting his assignment's words (scoped to `notify`,
+  `mutedUntil`, `archived` and `filter`) (`bun life chat-marks` too), never a network; each mark one line in the action log
   naming the app that set it or his words
 - `sleep_host` (his yes of 21 Dec 2026, "we should be able to put to sleep"): an owner app (`isOwnersApp`)
   with `confirmed`, never an agent, the main session or another paired app; lifts never sleep and puts his computer to

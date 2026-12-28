@@ -149,7 +149,7 @@ class Uploader(
             val conflict = json.decodeFromString<ServerConflict>(response.body as String)
             if (conflict.error == ServerConflict.Error.page_conflict && batch.any { it.first == conflict.page }) throw PageConflict(conflict.page)
         }
-        check(response.statusCode != 401) { "Your computer does not know this phone any more. Pair again." }
+        check(response.statusCode != 401) { "Your computer doesn’t know this phone right now." }
         check(response.statusCode == 200 && response is Success &&
             (response.data?.highestPage ?: -1L) >= batch.last().first) { "Pages unconfirmed (HTTP ${response.statusCode})" }
     }

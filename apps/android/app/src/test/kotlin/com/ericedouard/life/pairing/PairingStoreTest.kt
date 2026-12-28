@@ -177,7 +177,7 @@ class PairingStoreTest {
                 old.token = { exchange, _ -> exchange.answer(400, """{"error":"invalid_grant"}""") }
                 val http = MCPClient(store).voiceHttp(address, held, okhttp3.OkHttpClient())
                 assertTrue(runCatching { LocationRecorder.sendFixes(fixes, address, http) }.isFailure)
-                assertNull(restarted().load())
+                assertEquals(held, restarted().load())
                 waiting()
 
                 Kept(prefs, seal).put("sealedVoicePairing", """{"server":"${address.server}","token":"old"}""")
@@ -347,7 +347,7 @@ class PairingStoreTest {
             val both = Half.entries.toSet()
             assertEquals(PairingStatus(unread = both, unknown = both), started.status.value)
             assertFalse("a restart changes nothing", "restart" in started.status.value.unreadWords(Half.Life))
-            assertFalse(started.swap("one", null))
+            assertFalse(started.swap("one", credentials()))
             assertEquals(setOf(stored), prefs.all.values.toSet())
         }
         restarted().save(credentials())
@@ -403,7 +403,7 @@ class PairingStoreTest {
             assertEquals("access-2", client.bearer(initial.pairingId, "access-1"))
             assertEquals("access-2", client.bearer(initial.pairingId, null))
             assertEquals(1, life.refreshes)
-            assertFalse(store.swap("another", null))
+            assertFalse(store.swap("another", credentials("another")))
             seal.isBusy = false
             prefs.isFull = true
             assertEquals("access-2", client.bearer(initial.pairingId, "access-2"))
@@ -464,14 +464,17 @@ class PairingStoreTest {
         assertEquals("what goes with a pairing stays with it", setOf("${AnswerStore.PREFIX}one/dec/send"), prefs.all.keys)
     }
 
-    /** Life refused the pairing for good and the disk is full: the call says not paired, and nothing crashes. */
-    @Test fun aRefusedPairingThatCannotBeClearedStillReadsNotPaired() = FakeLife().use { life ->
+    /** Life refused the refresh and the disk is full: the call says unknown phone, keeps the pairing, and nothing crashes. */
+    @Test fun aRefusedPairingKeepsItsPairingOnAFullDisk() = FakeLife().use { life ->
         val held = life.pair()
-        store.save(held.copy(tokens = held.tokens.copy(refresh = "unknown", expiresAt = 0)))
+        val saved = held.copy(tokens = held.tokens.copy(refresh = "unknown", expiresAt = 0))
+        store.save(saved)
         life.token = { exchange, _ -> exchange.answer(400, """{"error":"invalid_grant"}""") }
         prefs.isFull = true
         val failure = runBlocking { runCatching { MCPClient(store).call(held.pairingId, "read_life_conversation") }.exceptionOrNull() }
-        assertEquals(LifeError.NotPaired, failure)
+        assertEquals(LifeError.UnknownPhone, failure)
+        prefs.isFull = false
+        assertEquals(saved, restarted().load())
     }
 
     @Test fun aBrokenKeyIsReplacedAsHePairsAndABusyOneIsKept() {

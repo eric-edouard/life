@@ -102,7 +102,7 @@ struct ConnectedAppSheet: View {
     }
 
     private func confirm(_ app: PairedApp) {
-        let prompt = AppUse.revokePrompt(isThisPhone: app.client == life.pairedClientID)
+        let prompt = AppUse.revokePrompt(isThisPhone: app.client == life.pairedClientID, isPhone: app.isPhone)
         door.open(
             .confirm(
                 .init(

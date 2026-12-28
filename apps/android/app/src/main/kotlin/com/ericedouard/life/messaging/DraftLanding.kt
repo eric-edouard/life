@@ -91,7 +91,7 @@ class DraftLanding<Landing>(
                 throw e
             } catch (t: Throwable) {
                 val err = t as? LifeError
-                val isUnreachable = err is LifeError.Unreachable || (err as? LifeError.Failed)?.isGateways == true
+                val isUnreachable = err is LifeError.Unreachable || err is LifeError.UnknownPhone || (err as? LifeError.Failed)?.isGateways == true
                 val reason = err?.reason ?: t.message?.takeIf { it.isNotBlank() } ?: "Life didn’t answer."
                 val seamWhy = whyOutOfReach()
                 when {

@@ -65,6 +65,7 @@ import {
   trackActiveTurn,
   unwatchTurn,
 } from "./active-turns";
+import { recordFailedTurn, recordRan } from "./cannot-run-notices";
 import { readFailedStandingAsk } from "./failed-standing-ask";
 import { turnRuleOf } from "./turn-modes";
 
@@ -226,6 +227,8 @@ function applyUsage(
 export interface SettleOptions {
   /** Why Life refused the turn before its prompt, in words he reads. */
   ownerLine?: string;
+  /** Why Life refused the turn, when its caller tells him itself: kept as why its agent couldn't run (`recordFailedTurn`). */
+  refusedFor?: string;
   /** Runs inside the winning terminal transaction after `turn.ended_at` and events are updated (e.g. atomic `thread_entry` write). */
   settleInTx?: (
     db: AgentService["db"],
@@ -291,6 +294,9 @@ export function closeTurnInTx(
     return false;
   }
   options?.settleInTx?.(db, t, outcome);
+  if (outcome !== "failed" && outcome !== "cut") {
+    recordRan(db, t.agent_id);
+  }
   // Cut by a restart, a look before a ring has had its one go all the same.
   const cut = outcome === "cut" ? assignmentOf(db, t.assignment_id) : null;
   if (cut) {
@@ -343,13 +349,13 @@ const STILL_FAILING =
 const NO_RESULT = "The agent on this stopped without giving a result.";
 const NOT_STARTED = "The agent on this could not start.";
 
-/** Tells him, once, where the work he handed on is owed (a card of it that is to tell him counts), else of the standing ask it was for (`tellAsk`). */
+/** Tells him, once, where the work he handed on is owed (a card of it that is to tell him counts), else of the standing ask it was for (`tellAsk`). Whether he was. */
 const reportNoResult = (
   db: AgentService["db"],
   assignment: string,
   text: string,
   tellAsk?: (why: string) => void
-): void => {
+): boolean => {
   const told = deliverHandedWork(db, assignment, {
     isFailure: true,
     // Only a matter's work, or one that never began, ends here: it withdraws none.
@@ -360,6 +366,7 @@ const reportNoResult = (
   if (told === undefined) {
     tellAsk?.(text);
   }
+  return told !== undefined || tellAsk !== undefined;
 };
 
 /** Safe user-facing failure line for a worker's provider error (never exposes raw provider prose). */
@@ -388,7 +395,8 @@ function workerFailureLineOf(end: RunEnd): string | undefined {
  * renewal timer. A Matter's run of failures where no turn began (its runtime never started it) is not the agent's: the
  * assignment stays open on its own wait and watch, untouched (a default wait would silence it in requests-only mode),
  * tried again once its next wake comes due (`nextWakeOf`'s floor after spent retries). Work his standing ask
- * (`tellAsk`) started ends there instead, and he is told: nobody else would.
+ * (`tellAsk`) started ends there instead, and he is told: nobody else would. Once its retries are spent, whether he
+ * was told where he asked (`isToldThere`).
  */
 function afterFailure(
   { db }: AgentService,
@@ -396,7 +404,7 @@ function afterFailure(
   s: AssignmentRow,
   tellAsk?: (why: string) => void,
   providerLine?: string
-) {
+): { isToldThere: boolean } | undefined {
   const turns = lastTurns(db, s.id);
   const failures = failuresOf(turns);
   if (s.reminder_id !== null) {
@@ -404,7 +412,7 @@ function afterFailure(
     if (failures >= MAX_HANDED) {
       tellUnchecked(db, s, "ai");
     }
-    return;
+    return undefined;
   }
   if (isWaiting(a, s) && failures >= MAX_HANDED) {
     if (
@@ -412,10 +420,20 @@ function afterFailure(
       s.matter_id !== null &&
       turns.slice(0, failures).every((t) => t.begun_at === null)
     ) {
-      return;
+      return {
+        isToldThere: tellStillFailing(db, s.id, {
+          stopped: providerLine ?? NOT_STARTED,
+          text: providerLine ?? NOT_STARTED,
+        }),
+      };
     }
     if (s.matter_id !== null) {
-      reportNoResult(db, s.id, providerLine ?? KEPT_FAILING, tellAsk);
+      const isToldThere = reportNoResult(
+        db,
+        s.id,
+        providerLine ?? KEPT_FAILING,
+        tellAsk
+      );
       closeOpenAssignment(db, s.id, {
         outcome: "failed: released compute without default timer",
       });
@@ -425,14 +443,16 @@ function afterFailure(
         matter: s.matter_id,
         what: "matter.released_after_failure",
       });
-      return;
+      return { isToldThere };
     }
-    tellStillFailing(db, s.id, {
+    const isToldThere = tellStillFailing(db, s.id, {
       stopped: providerLine ?? KEPT_FAILING,
       text: providerLine ?? STILL_FAILING,
     });
     writeWait(db, s.id, defaultWaitOf(s, clock().getTime()), true);
+    return { isToldThere };
   }
+  return undefined;
 }
 
 /**
@@ -665,8 +685,18 @@ export async function settleAgentTurn(
       if (isNotStarted && (providerLine !== undefined || tell)) {
         reportNoResult(db, s.id, providerLine ?? NOT_STARTED, tell);
       }
-      if (ok && !isNotStarted) {
-        afterFailure(agentService, a, s, tell, providerLine);
+      const spent =
+        ok && !isNotStarted
+          ? afterFailure(agentService, a, s, tell, providerLine)
+          : undefined;
+      if (ok) {
+        const { refusedFor } = options ?? {};
+        recordFailedTurn(db, a, s, {
+          end,
+          hasBegun: t.begun_at !== null,
+          spent,
+          ...(refusedFor !== undefined && { reason: refusedFor }),
+        });
       }
       return ok;
     })();

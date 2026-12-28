@@ -26,6 +26,7 @@ import {
   openAssignmentsOf,
   runSelectionOf,
 } from "../../agent-service-reads/agent-service-read";
+import { readCannotRun } from "../../agent-service-reads/cannot-run";
 import {
   isWaitingSwitch,
   latestMoveOf,
@@ -307,9 +308,11 @@ function healthOf(
   f: Pick<HealthFacts, "amber" | "notStarted" | "status">
 ) {
   const isActive = f.status === "running" || f.status === "waiting";
+  const cannotRun = readCannotRun(db, a.id);
   return agentHealthOf(
     {
       ...f,
+      cannotRun: cannotRun?.toldAt === undefined ? null : cannotRun.reason,
       failedInARow: failedInARowOf(db, a.id),
       runtime: a.runtime,
       runtimeBlock: around.blocks[a.runtime],

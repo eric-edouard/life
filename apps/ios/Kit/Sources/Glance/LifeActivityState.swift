@@ -106,7 +106,7 @@ public struct AskedState: Codable, Hashable, Sendable {
         /// On its way to his computer. The phone's alone.
         case sending
         /// His computer, or this phone, is out of reach: this ask and the others go once it is back. The phone's alone.
-        case waiting(count: Int, isOffline: Bool)
+        case waiting(count: Int, reach: AskedAsk.Reach)
         case answering(entry: Int?, step: String?)
         case answered(entry: Int?, firstLine: String?)
         /// It ended without an answer, in the thread's own words.

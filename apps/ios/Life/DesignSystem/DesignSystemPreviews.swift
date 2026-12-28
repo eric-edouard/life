@@ -6,7 +6,7 @@ import SwiftUI
     #Preview("Draft-ready landing: out of reach, then where it ends") {
         // The tap's out-of-reach notice; the lines a gone or failed landing leaves atop Messaging.
         VStack(alignment: .leading, spacing: 0) {
-            let notice = OutOfReachNotice.of(isOffline: false)
+            let notice = OutOfReachNotice.of(.computerNotAnswering)
             NoticeBlock(title: notice.title, message: notice.messagingLine(since: .now), mark: notice.mark)
             NoticeBlock(title: "Couldn’t open that draft: Life did not answer in time.", mark: .alert)
         }

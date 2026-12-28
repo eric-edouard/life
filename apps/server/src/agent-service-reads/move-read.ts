@@ -62,7 +62,7 @@ export const MOVE_REASONS = {
   agentEnded: (name: string) => `The ${name} agent has ended.`,
   already: (runtime: string) => `It is already on ${runtimeWordOf(runtime)}.`,
   blocked: (runtime: string) =>
-    `${runtimeWordOf(runtime)} can't run on your Mac right now.`,
+    `${runtimeWordOf(runtime)} can’t run on your computer right now.`,
   closed: "The matter closed before it moved.",
   fixedSubject: (name: string) => `The ${name} agent takes no other matter.`,
   full: "Too many agents are at work.",
@@ -101,8 +101,16 @@ export const moveLatestTurnOf = (db: Database, m: MoveRow) =>
     )
     .get(m.to_agent ?? m.agent_id, m.ask) ?? null;
 
+/** When move `m`'s first turn was launched, begun or not, if one was. */
+export const firstMoveTurnStartOf = (db: Database, m: MoveRow) =>
+  db
+    .query<{ at: string | null }, [string, string]>(
+      "select min(started_at) as at from turn where agent_id = ? and move = ?"
+    )
+    .get(m.to_agent ?? m.agent_id, m.ask)?.at ?? null;
+
 /** The words of why move `m` failed after apply (`MoveFailure`). */
-function failureWordsOf(db: Database, m: MoveRow) {
+export function failureWordsOf(db: Database, m: MoveRow) {
   const to =
     m.to_agent !== null && m.to_agent.length > 0
       ? agentOf(db, m.to_agent)

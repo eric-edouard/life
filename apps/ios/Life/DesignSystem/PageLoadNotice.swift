@@ -1,3 +1,4 @@
+import Glance
 import LifeReadState
 import LifeWire
 import LifeUI
@@ -14,13 +15,22 @@ struct PageLoadNotice: View {
     var isUnderToast = false
     let retry: () -> Void
     @Environment(HostUpdates.self) private var hostUpdates: HostUpdates?
+    @Environment(\.lifeReach) private var reach
 
     var body: some View {
-        let isUpdating = title == GlanceCopy.canTReachYourComputer && hostUpdates?.isUpdatingComputer == true
+        let isUnreachableTitle = title == GlanceCopy.canTReachYourComputer
+        let isUpdating = isUnreachableTitle && hostUpdates?.isUpdatingComputer == true
+        let isUnknownPhone = isUnreachableTitle && reach == .unknownPhone
+        let resolvedTitle =
+            isUpdating
+            ? "Your computer is updating"
+            : isUnknownPhone ? "Your computer doesn’t know this \(DestinationCopy.phone) right now." : title
+        let resolvedMessage =
+            isUpdating
+            ? "It’ll open once your computer is back."
+            : isUnknownPhone ? "It’ll open once your computer knows it again." : message
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            NoticeBlock(
-                title: isUpdating ? "Your computer is updating" : title,
-                message: isUpdating ? "It’ll open once your computer is back." : message)
+            NoticeBlock(title: resolvedTitle, message: resolvedMessage)
             Button(PhoneCopy.tryAgain, action: retry)
                 .buttonStyle(.pill(.quiet))
                 .disabled(isDisabled)

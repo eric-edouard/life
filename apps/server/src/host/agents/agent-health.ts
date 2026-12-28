@@ -27,6 +27,8 @@ const FAILED_BROKEN = 3;
 /** What an agent's health reads. */
 export interface HealthFacts {
   amber: string[];
+  /** Why it can't run, once he was told (`CannotRun`); null: it can, or he was not. */
+  cannotRun: string | null;
   failedInARow: number;
   notStarted: string | null;
   runtime: string;
@@ -70,6 +72,9 @@ export function agentHealthOf(f: HealthFacts, now: number): Health {
   const attention: string[] = [];
   if (f.runtimeBlock) {
     broken.push(`${f.runtime} can't run: ${f.runtimeBlock}`);
+  }
+  if (f.cannotRun !== null) {
+    broken.push(`It can’t run: ${f.cannotRun}`);
   }
   if (f.notStarted) {
     broken.push(`It never started: ${f.notStarted}`);

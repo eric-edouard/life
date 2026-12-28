@@ -306,7 +306,8 @@ private func everyAlert() -> [SettingsAlert] {
         switch alert {
         case .leftTyped: .offline
         case .offline: .outOfReach
-        case .outOfReach: .memoryAIStopped(.usedUp(name: "Claude", until: now))
+        case .outOfReach: .unknownPhone
+        case .unknownPhone: .memoryAIStopped(.usedUp(name: "Claude", until: now))
         case .memoryAIStopped(.usedUp): .memoryAIStopped(.signedOut(name: "Claude"))
         case .memoryAIStopped(.signedOut): .memoryAIStopped(.other(why: nil))
         case .memoryAIStopped(.other): .accessGone
@@ -346,6 +347,7 @@ private func everyStep() throws -> [String] {
             case .ai, .reconnectNetwork, .messagingNetworks: break
             // His computer's page draws this very card, with its Try again, in the keys' place.
             case .area(.computer) where alert == .leftTyped: break
+            case .phone(.connection) where alert == .unknownPhone: break
             default: Issue.record("\(alert.id) lands on a general page, \(path)")
             }
         }

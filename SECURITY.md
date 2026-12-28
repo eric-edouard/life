@@ -302,7 +302,7 @@ error details and records no phone or pendant activity. Audio and writes stay ph
 bearer with the computer's `voiceProxyToken` only for the managed loopback server. That server checks the token hash
 and route permissions, trusts `x-life-client-id` only with `voiceProxyToken`, and stores it in `heartbeats.client_id`
 (never in the heartbeat body phones read).
-The map page is never forwarded. Revoking a phone blocks its next request, including voice, without affecting other phones.
+The map page is never forwarded. Revoking a phone blocks its next request, including voice, without affecting other phones. What Life already kept on a removed phone (cached thread, chat list, widget, reminders, waiting answers, and the saved computer password behind biometrics) stays there until someone taps Forget on that phone, pairs it again, deletes the app, or erases the phone.
 
 The one page Life serves to anyone is a web page he asked to publish (`GET /p/<token>`, below); the app's local port needs a local key and is never exposed. The connector is
 on unless set off (`connector.off: true`); without a tunnel its origin is this Mac's loopback. Exposure is through the Mac
@@ -494,7 +494,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   as administrator. The password is written only to sudo's stdin after sudo printed that run's own random prompt
   (`run-admin-command.ts`), and reaches no worker, model, log, card, event or file on the computer. His phone keeps it in
   its Keychain only once macOS accepted it: this device only, behind the Touch ID or Face ID enrolled then, never synced, deleted
-  when refused, on his Delete in Saved logins, on Unlock's Turn off, and on unpairing (`MacPassword`; Unlock from
+  when refused, on his Delete in Saved logins, on Unlock's Turn off, and on Forget on that phone or pairing again
+  (`MacPassword`; removing the phone at the computer does not delete it; Unlock from
   iPhone keeps its typed password in this same item before macOS has checked it). The command and the last of its output
   are kept on the card and reach the asking worker's AI provider. **This is not a sandbox:** code already running as his
   macOS user can replace Life, or imitate what it reads, and catch the password on its next use. A command a sudoers rule
@@ -725,12 +726,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   scanning.
 - The Android app keeps the last page of his thread, its newest 300 entries and his design on the phone, to show before Life
   answers again (`apps/android/app/src/main/kotlin/com/ericedouard/life/ReadCache.kt`), his words not sent yet, and his asks until Life's record holds
-  them (`thread/ThreadRecord.kt` beside it): in the app's own files, never backed up, deleted as the pairing ends (if Android
+  them (`thread/ThreadRecord.kt` beside it): in the app's own files, never backed up, deleted on Forget or pairing again (if Android
   stops the app at that very moment, when it next opens).
   The Android app also keeps the first page of his unarchived chat list on the phone to show at launch before Life answers again
   (`messaging/Chats.kt`, through `ReadCache.kt`): metadata only (names, networks, counts, marks, and message times, with
   `last.preview` and `draft.preview` stripped so no message words are stored on disk), in the app's own private files, excluded
-  from cloud backups and device transfers (`res/xml/no_backup.xml`, `allowBackup="false"`), and deleted as the pairing ends or changes.
+  from cloud backups and device transfers (`res/xml/no_backup.xml`, `allowBackup="false"`), and deleted on Forget or pairing again.
   The photos and files he puts in a field, or shares into it, are kept there too (`files/PhoneFiles.kt` beside it) and go at once
   to his own computer, before he sends. Nothing reads them there until his ask carries them. One he removes, or never sends, is
   deleted there about a day after its upload. A copy of those he sent stays in the app's cache while his thread shows them.
@@ -738,7 +739,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`apps/android/app/src/main/kotlin/com/ericedouard/life/share/SharedInbox.kt`).
   The Home Screen widget keeps its last copy (clipped drafts, calendar titles and places, and agent work) in
   `home-glance/home-glance.json` in the app's private files, excluded from cloud backups and device transfers via
-  `res/xml/no_backup.xml` and `allowBackup="false"`, and deleted on unpair or pairing change
+  `res/xml/no_backup.xml` and `allowBackup="false"`, and deleted on Forget or pairing again
   (`apps/android/app/src/main/kotlin/com/ericedouard/life/home/HomeGlance.kt`).
   What he deletes goes from the entries kept at the next read. A link he taps in Life's words opens in the phone's app for it (a browser, mail, the
   dialer), which then sees its address.
@@ -778,7 +779,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   words, style and related records the worker reads, like any matter. Turn it off in Messaging settings or by asking Life.
   The same explicit approval is required before a send.
 - His chats in Messaging (`read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `search_chat_messages`,
-  `adapt_message_to_chat_language`, `/chat-files`, chat pictures, voice-note timings: `read_voice_note_transcript`): to his apps on his token only, never a paired agent, except that his registered agents (the main session, workers and read-only turns) also search exact words with `search_chat_messages`, whose results reach their model's provider like any read, without deleted or hidden chats (`includeHidden` is refused to them; his yes of 28 Dec 2026; off: his `agentService` switch): his phone over
+  `adapt_message_to_chat_language`, `/chat-files`, chat pictures, voice-note timings: `read_voice_note_transcript`): to his apps on his token only, never a paired agent, except that his registered agents (the main session, workers and read-only turns, excluding narrow roles) also read budgeted, redacted chat lists with `read_chat_list` (previews, drafts and filter reasons passed through `redact()`, UI fields stripped, `includeHidden` refused) and search exact words with `search_chat_messages`, whose results reach their model's provider like any read, without deleted or hidden chats (`includeHidden` is refused to them; his yes of 28 Dec 2026; off: his `agentService` switch): his phone over
   the Mac link (end to end encrypted), and any app on his token that is a chat with a model (his Claude or ChatGPT
   connector), which passes what it reads, unredacted, to that model's provider, as for the IBAN above. Off: don't
   connect that app, or remove its sign-in. Only the chat list's first page is cached on the phone's disk (his yes of 10 Dec 2026; the website
@@ -786,7 +787,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Face ID or the passcode; on Android in Life's own private storage, encrypted with a key the phone's Keystore gives only after his
   fingerprint, face or screen lock, and lost if he removes the screen lock; the site and account of each are shown on a matching card without that check, and Settings lists them only after it, on both; each leaves the phone only into `POST /sign-in` like a typed login, on his tap: his word of 19 Dec 2026):
   encrypted with a pairing-specific key derived from this install's Keychain secret, protected with
-  NSFileProtectionComplete and excluded from backups; edits, marks, rereads, local hides and pairing changes clear it. Chats' own pictures
+  NSFileProtectionComplete and excluded from backups; edits, marks, rereads, local hides, Forget and pairing again clear it. Chats' own pictures
   (a group's photo) are kept on the phone as people's pictures are (his ruling of 23 Dec 2026): out of backups, readable
   only after the phone's first unlock, removed when it pairs with another Life. Messages and the images in them stay in memory; chat-file HTTP responses use a memory-only URLCache cleared on a deletion or hide; a GIF's video or a file he opens full page goes to a protected temp file deleted
   when its page closes and at every launch. One exception: a draft-ready notification (an agent's draft card into a chat) keeps its title, its network's name ("WhatsApp") and the draft's words, which iOS stores with the notification until it is
@@ -808,7 +809,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   on a stranger's words included, read that calendar's events between two days (`read_calendar`: title, times, place, the notes' first 500 characters, who is invited and their answer; up to 92 days, never changing one), which go to their model's provider (his yes of 28 Dec 2026; off: no calendar in `appointmentsCalendar`, or his `agentService` switch). The phone keeps two files in the app group's
   caches, the latest copy (`home-glance.json`) and the one the widget last drew (`home-glance-drawn.json`): out of
   backups, readable only after the phone's first unlock, gone when it pairs with another Life. Anyone who sees the Home
-  Screen sees it. Off: remove the widget from the Home Screen, and unpair the phone to delete both.
+  Screen sees it. Off: remove the widget from the Home Screen, and tap Forget on the phone to delete both.
 - To an assistant he connected, and to his agents: what they read through the connector or on the Mac; a wait's own
   coordinates (`near` in `wakesOn`) are in the reads `read_registered_agents` and `read_matter`. People's pictures, to any app he paired, never to a paired agent
   (`read_people_and_organization_pictures`; his word of 20 Nov 2026).
@@ -899,7 +900,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   from, the phone's model, brand, kind and Android version, and the versions of Firebase's code in the app. Switched off in the app:
   Firebase starting by itself and collecting data by default, Analytics and the delivery statistics export; neither
   Firebase Analytics nor Crashlytics is in it. Off: turn off Life's notifications in Android's
-  settings, or end the pairing: the phone then has Google delete the token and the installation id, once it is online.
+  settings, or tap Forget on the phone: the phone then has Google delete the token and the installation id, once it is online.
 - To Life's push relay (`life-push.fly.dev`, `apps/push-relay`), from any install without the app's
   own APNs key, and from every install for an Android phone: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's
   kind, its ids and its level and the token, signs them with that key and sends them to Apple's push service (or Google's), keeping
@@ -1037,7 +1038,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   own back when he turns it off or uninstalls Life; a value it can't read holds nothing, so none is ever made up.
 - Unlock from phone (`host.unlockFromPhone`, off by default, Mac host only, works from iPhone and Android; the owner's yes of 23 Dec 2026). His phone keeps
   his Mac's password, typed there once, in one device-only secret behind Touch ID, Face ID, or Android biometrics (iPhone Keychain or Android Keystore, never synced to iCloud or a backup), named for the one computer it is paired with: the same item "Run once" on an admin command uses, so
-  either one can use what the other kept, and Turn off forgets it for both. For one unlock it goes to the Mac over the Mac link only,
+  either one can use what the other kept, and Turn off forgets it for both (removing the phone at the computer leaves it on the phone until Forget, pairing again, or remote erase). For one unlock it goes to the Mac over the Mac link only,
   sealed (HPKE) to a key that `life-unlock`, a short-lived helper inside Life.app under its Accessibility permission, made
   in memory for that try: Life's server passes on bytes it can't open. On a Touch ID Mac, macOS hides the password field
   behind Secure Event Input; when `host.unlockFromPhone` is on, Life.app registers an embedded root `SMAppService.daemon`
@@ -1058,7 +1059,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   take his phone's app only (the `phone` claim) and only over the Mac link, checked by the socket the link itself
   opened (`isOverMacLink`): the same phone's token through the web address or the tunnel is refused, and so is every
   agent, connected app and the main session. Whoever holds his unlocked, paired iPhone therefore holds this Mac: revoke
-  a lost one (`revokePairedApp`), which ends an open view within a second. `life-screen` does it, a child of Life.app under Life.app's Screen
+  a lost one (`revokePairedApp`), which ends an open view and all server access within a second, not what is already kept on the phone; erase a lost phone too. `life-screen` does it, a child of Life.app under Life.app's Screen
   Recording and Accessibility grants, and runs only while he watches. It ends on his close, 10 s of the phone's silence,
   Stop, another phone, the token's end, a revoked phone or a locked screen, and lets go of every button first. A
   sign with Stop is in the menu bar for exactly as long. Screen, taps and words are never stored, logged or shown to a model: one

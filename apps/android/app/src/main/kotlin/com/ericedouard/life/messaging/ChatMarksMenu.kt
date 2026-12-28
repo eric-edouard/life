@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.OutOfReachReason
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -85,6 +87,7 @@ internal fun ChatMarksMenu(
     openLink: ((String) -> Unit)? = null,
     hiddenAction: ChatRowHiddenAction? = null,
     onToggleHidden: ((ChatRowHiddenAction) -> Unit)? = null,
+    outOfReachReason: OutOfReachReason? = null,
     mark: (ChatMark) -> Unit,
 ) {
     var submenu by remember(isOpen) { mutableStateOf<Submenu?>(null) }
@@ -97,7 +100,7 @@ internal fun ChatMarksMenu(
             Submenu.Mute -> MuteChoices(::tap)
             Submenu.Notify -> NotifyChoices(row.marks.notify, default = null) { tap(ChatMark.Notify(it)) }
             null -> {
-                if (!isOn) MenuNote(Chats.OUT_OF_REACH)
+                if (!isOn) MenuNote(Chats.outOfReachWords(outOfReachReason))
                 Choice(if (row.isUnread) "Mark as read" else "Mark as unread", isOn, note = receipts.takeIf { row.isUnread }) { tap(row.readOrUnread) }
                 MenuNote("Only in Life")
                 Choice(if (row.marks.pinned == null) "Pin" else "Unpin", isOn) { tap(ChatMark.Pin(row.marks.pinned == null)) }

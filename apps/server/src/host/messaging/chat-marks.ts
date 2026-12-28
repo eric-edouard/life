@@ -7,6 +7,7 @@ import { readJson, writeJson } from "../../core/files";
 import { oneAtATimeAcross } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone } from "../../core/refused";
+import type { GroupNotifications } from "../../core/settings-schema";
 import { SourceName } from "../../core/source-name";
 import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf, parseRef } from "../../memory/refs/refs";
@@ -231,8 +232,8 @@ export function readChatMarks(now = clock(), messaging = messagingNow) {
 }
 
 /**
- * How a chat notifies now (spec §8.2): `off` while Life mutes it (`readChatMarks` drops a lapsed mute), else its own
- * notify, its person's, its network's, else `on`. Pure.
+ * How a chat notifies now for drafts (`chatNotifyOf`, spec §8.2): `off` while Life mutes it (`readChatMarks` drops a
+ * lapsed mute), else its own notify, its person's, its network's, else `on`. Pure.
  */
 export const chatNotifyOf = (
   marks: Pick<ChatMarksFile, "chats" | "people" | "sources">,
@@ -252,6 +253,37 @@ export const chatNotifyOf = (
     marks.sources[source]?.notify ??
     "on"
   );
+};
+
+/**
+ * How a chat notifies for incoming messages (decoupled from the network's draft level `sources[source].notify`):
+ * `off` while Life mutes it, else its own chat pick, else its 1:1 person's pick, else (for groups) `groupDefault`,
+ * else `on`. Caller checks `messaging.messageNotifications[source]` separately. Pure.
+ */
+export const messageNotifyOf = (
+  marks: Pick<ChatMarksFile, "chats" | "people">,
+  ref: string,
+  person: string | null,
+  isGroup: boolean,
+  groupDefault: GroupNotifications = "all"
+): ChatNotify => {
+  const chat = marks.chats[ref];
+  if (chat?.mutedUntil !== undefined && chat.mutedUntil !== "") {
+    return "off";
+  }
+  if (chat?.notify !== undefined) {
+    return chat.notify;
+  }
+  if (!isGroup && person !== null && person !== "") {
+    const personNotify = marks.people[person]?.notify;
+    if (personNotify !== undefined) {
+      return personNotify;
+    }
+  }
+  if (isGroup) {
+    return groupDefault === "all" ? "on" : groupDefault;
+  }
+  return "on";
 };
 
 /** Where Life read each chat through, under its chat ref as its source names it now; two stored keys of one chat take the later. */
@@ -622,7 +654,7 @@ const scopesOf = (c: ChatMarksChange) => {
  */
 export type ChatMarksBy =
   | { clientId: string }
-  | { from: "spoken" | "terminal" | "typed"; said: string };
+  | { from: "agent" | "spoken" | "terminal" | "typed"; said: string };
 
 /** The owner change's `allowedBy` and `from` for `by`: his tap names the app (its registered name, else its id). */
 const allowedOf = (by: ChatMarksBy) =>

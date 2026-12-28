@@ -9,7 +9,7 @@ public enum ReadOutcome: Sendable, Equatable {
     /// and `.offline` (iPhone has no internet) are connectivity failures that retry automatically on reconnect.
     public static func of(_ error: MCPError) -> ReadOutcome {
         switch error {
-        case .unreachable, .offline: .unreachable
+        case .unreachable, .offline, .unknownPhone: .unreachable
         default: .failed(error.readReason)
         }
     }

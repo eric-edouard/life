@@ -52,7 +52,7 @@ interface TokenStore {
 
     /** Replaces (or, null, clears) the held credentials only while they are still pairing `pairingId`'s, in one step:
      * a refresh or a refusal of an earlier pairing never touches a newer one. Whether it did. */
-    fun swap(pairingId: String, credentials: LifeCredentials?): Boolean
+    fun swap(pairingId: String, credentials: LifeCredentials): Boolean
 }
 
 /**
@@ -161,11 +161,11 @@ class MCPClient(
                     throw e
                 }
                 if (result != null) return@failingAsLifeError result
-                if (refreshedBearer) throw LifeError.NotPaired
+                if (refreshedBearer) throw LifeError.UnknownPhone
                 refreshedBearer = true
                 bearer = bearer(pairingId, rejected = bearer)
             }
-            throw LifeError.NotPaired
+            throw LifeError.UnknownPhone
         }
     }
 
@@ -297,11 +297,11 @@ class MCPClient(
                     continue
                 }
                 if (answer != null) return@failingAsLifeError answer.value
-                if (refreshedBearer) throw LifeError.NotPaired
+                if (refreshedBearer) throw LifeError.UnknownPhone
                 refreshedBearer = true
                 bearer = bearer(pairingId, rejected = bearer)
             }
-            throw LifeError.NotPaired
+            throw LifeError.UnknownPhone
         }
     }
 
@@ -366,11 +366,11 @@ class MCPClient(
                     throw if (hasGone && known == LifeError.Unreachable) LifeError.StreamDropped else known
                 }
                 if (answer != null) return@failingAsLifeError answer.value
-                if (refreshedBearer) throw LifeError.NotPaired
+                if (refreshedBearer) throw LifeError.UnknownPhone
                 refreshedBearer = true
                 bearer = bearer(pairingId, rejected = bearer)
             }
-            throw LifeError.NotPaired
+            throw LifeError.UnknownPhone
         }
     }
 
@@ -409,7 +409,7 @@ class MCPClient(
     }
 
     /** The bearer of pairing `pairingId`: the access token held, or a fresh one when it nears its end or Life refused
-     * it. A refresh is kept, and a refusal clears, only while that pairing still holds. */
+     * it. A refresh is kept only while that pairing still holds; a refusal never clears it. */
     internal suspend fun bearer(pairingId: String, rejected: String?): String = refreshing.withLock {
         val held = store.load()?.takeIf { it.pairingId == pairingId } ?: throw LifeError.NotPaired
         // Another call already refreshed past the rejected token, or it still has a minute: it holds.
@@ -417,8 +417,8 @@ class MCPClient(
         if (isFresh) return@withLock held.tokens.access
         val tokens = try {
             oauth.refresh(held)
-        } catch (e: LifeError.NotPaired) {
-            store.swap(pairingId, null)
+        } catch (e: LifeError.UnknownPhone) {
+            if (store.load()?.pairingId != pairingId) throw LifeError.NotPaired
             throw e
         } catch (e: LifeError.Failed) {
             // The call itself never left: nothing of his may have gone.

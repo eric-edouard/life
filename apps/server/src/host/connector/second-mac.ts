@@ -9,7 +9,7 @@ import { z } from "zod";
 import { writeUpload } from "../../agent-service-reads/ask-files";
 import { clock, DAY, MIN, SECOND } from "../../core/clock";
 import { redact } from "../../core/redact";
-import { notDone } from "../../core/refused";
+import { notDone, refusalDetailOf } from "../../core/refused";
 import { LOCAL_PORT } from "./connector-http";
 import { localKey } from "./local-key";
 import type { StoredSatelliteStatus } from "./satellite-status";
@@ -323,7 +323,7 @@ export async function callSecondMac(
     throw new Error(`the gateway refused the ask (HTTP ${response.status}).`);
   }
   if ("error" in answer.data) {
-    throw notDone(answer.data.error.replace(/^Not done: /u, ""));
+    throw notDone(refusalDetailOf(answer.data.error));
   }
   return answer.data.result;
 }

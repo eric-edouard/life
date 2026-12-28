@@ -109,7 +109,7 @@ extension SettingsReminders: RawRepresentable {
 
 /// What the phone holds now, to tell a thing solved from one it only stopped hearing of.
 public struct SolvedNow {
-    let isOffline, isOutOfReach: Bool
+    let isOffline, isOutOfReach, isUnknownPhone: Bool
     let view: SettingsView?
     let integrations: IntegrationList?
     /// Setup's steps left; nil when they can't be known.
@@ -118,10 +118,13 @@ public struct SolvedNow {
     let hasPendantRoom: Bool
 
     public init(
-        isOffline: Bool, isOutOfReach: Bool, view: SettingsView?, integrations: IntegrationList?,
+        isOffline: Bool, isOutOfReach: Bool, isUnknownPhone: Bool = false, view: SettingsView?,
+        integrations: IntegrationList?,
         setup: SetupProgress?, hasPendantRoom: Bool
     ) {
-        (self.isOffline, self.isOutOfReach, self.view) = (isOffline, isOutOfReach, view)
+        (self.isOffline, self.isOutOfReach, self.isUnknownPhone, self.view) = (
+            isOffline, isOutOfReach, isUnknownPhone, view
+        )
         (self.integrations, self.setup, self.hasPendantRoom) = (integrations, setup, hasPendantRoom)
     }
 
@@ -138,6 +141,7 @@ public struct SolvedNow {
         case SettingsAlert.offline.id: return isOffline ? nil : .working
         case SettingsAlert.pendantFull.id: return hasPendantRoom ? .working : nil
         case SettingsAlert.outOfReach.id: return isOutOfReach ? nil : .working
+        case SettingsAlert.unknownPhone.id: return isUnknownPhone ? nil : .working
         default: break
         }
         // What the computer said before it went away may no longer be so.

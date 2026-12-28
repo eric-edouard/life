@@ -27,9 +27,9 @@ class VoiceHttpTest {
     private class DiskStore(private val file: File) : TokenStore {
         override fun load(): LifeCredentials? = if (file.exists()) Json.decodeFromString<LifeCredentials>(file.readText()) else null
         override fun save(credentials: LifeCredentials) = file.writeText(Json.encodeToString(credentials))
-        override fun swap(pairingId: String, credentials: LifeCredentials?): Boolean {
+        override fun swap(pairingId: String, credentials: LifeCredentials): Boolean {
             if (load()?.pairingId != pairingId) return false
-            if (credentials == null) file.delete() else save(credentials)
+            save(credentials)
             return true
         }
     }

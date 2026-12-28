@@ -28,7 +28,13 @@ test("a corrupt settings file throws instead of switching engine; a missing one 
   expect(readSettings(path)).toEqual({
     agentReportSenders: [],
     memoryLanguage: "English",
-    messaging: { agentReplies: false, readReceipts: {}, typing: {} },
+    messaging: {
+      agentReplies: false,
+      groupNotifications: "all",
+      messageNotifications: {},
+      readReceipts: {},
+      typing: {},
+    },
     sources: [],
   });
   writeFileSync(path, '{"engine": "co');

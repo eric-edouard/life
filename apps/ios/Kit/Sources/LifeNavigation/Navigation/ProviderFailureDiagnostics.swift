@@ -44,7 +44,7 @@ public struct ProviderFailureContext: Equatable, Sendable {
         if !usedUpAccounts.isEmpty { return true }
         return alerts.contains { alert in
             switch alert {
-            case .memoryAIStopped, .offline, .outOfReach: true
+            case .memoryAIStopped, .offline, .outOfReach, .unknownPhone: true
             case .stepStopped(let id, _, _): id == "ai" || id == "agents"
             default: false
             }
@@ -112,7 +112,8 @@ public struct ProviderFailureContext: Equatable, Sendable {
                 lines.append("Alert: Memory AI stopped (\(why ?? "unknown reason"))")
             case .stepStopped(let id, let name, let about):
                 lines.append("Alert: Step \(id) (\(name)) stopped (\(about ?? "no details"))")
-            case .offline, .outOfReach, .leftTyped, .accessGone, .backupStopped, .signedOut, .pendantFull:
+            case .offline, .outOfReach, .unknownPhone, .leftTyped, .accessGone, .backupStopped, .signedOut,
+                .pendantFull:
                 break
             }
         }

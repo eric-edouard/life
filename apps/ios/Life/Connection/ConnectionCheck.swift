@@ -36,6 +36,7 @@ enum CheckOutcome: Equatable {
 extension LifeStore {
     var outcome: CheckOutcome {
         guard isPaired else { return .notPaired }
+        if reachability.isUnknownPhone { return .notPaired }
         return switch cards.read.phase {
         case .unreachable: .unreachable
         case .notPaired: .notPaired
@@ -84,7 +85,9 @@ enum ConnectionCheck {
                 ? "Your computer did not answer. It may be asleep or offline."
                 : "The server did not answer. Audio waits on this \(DestinationCopy.phone)."
         case .notPaired:
-            "\(connection.answerer) does not know this \(DestinationCopy.phone) any more. Pair again."
+            connection == .life
+                ? "Your computer doesn’t know this \(DestinationCopy.phone) right now. Life keeps trying. If this stays, or you removed this \(DestinationCopy.phone), pair again."
+                : "Your computer doesn’t know this \(DestinationCopy.phone) right now. Life keeps trying. If this stays, or you removed this \(DestinationCopy.phone), pair again. Recordings wait on this \(DestinationCopy.phone)."
         case .unreadable(let reason): reason
         }
     }

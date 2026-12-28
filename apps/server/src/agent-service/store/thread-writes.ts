@@ -250,10 +250,14 @@ export function insertLateReplyEntry(
   return r.changes > 0 ? Number(r.lastInsertRowid) : null;
 }
 
-/** Inserts a `thread_entry` of Life's own that answers no words of his (`words` and `follows` null), on a message and its matter (`noticesOf`). Returns its id. */
+/** Inserts a `thread_entry` of Life's own that answers no words of his (`words` and `follows` null), on a message and its matter (`noticesOf`) or on none. Returns its id. */
 export const insertNoticeEntry = (
   db: Database,
-  e: { answer: string; at: string; refs: [message: string, matter: string] }
+  e: {
+    answer: string;
+    at: string;
+    refs: [] | [message: string, matter: string];
+  }
 ) =>
   Number(
     runWrite(

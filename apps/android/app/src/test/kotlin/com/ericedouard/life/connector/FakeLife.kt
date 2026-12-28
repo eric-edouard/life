@@ -50,7 +50,7 @@ class FakeLife : AutoCloseable {
     class Memory(var held: LifeCredentials? = null) : TokenStore {
         override fun load() = held
         override fun save(credentials: LifeCredentials) { held = credentials }
-        override fun swap(pairingId: String, credentials: LifeCredentials?): Boolean {
+        override fun swap(pairingId: String, credentials: LifeCredentials): Boolean {
             if (held?.pairingId != pairingId) return false
             held = credentials
             return true

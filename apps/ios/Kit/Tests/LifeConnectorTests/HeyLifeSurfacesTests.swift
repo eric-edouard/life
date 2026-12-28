@@ -49,6 +49,7 @@ private func opens(_ url: URL) -> ScreenLink? {
         .liveLost: "Live listening stopped. Life will hear it once your pendant syncs.",
         .offline: "You’re offline. Life will hear this when you’re back.",
         .macNotAnswering: "Your computer isn’t answering. Life will hear this when it’s back.",
+        .unknownPhone: "Your computer doesn’t know this phone. Open Life.",
         .uploadFailed: "This phone couldn’t send your words. It will try again.",
         .transcriptionOff: "Transcription is off, so Life can’t hear requests.",
         .wakeRefused: "Hey Life is off on your computer.",
@@ -268,11 +269,11 @@ private func opens(_ url: URL) -> ScreenLink? {
     var reach = SpokenAsks()
     reach.heard(wake(0), joinGap: 15)
     // However late it is asked about, a try from before the wake says nothing of it.
-    reach.outOfReach(isOffline: false, since: before, triedAt: before, now: t0.addingTimeInterval(25))
+    reach.outOfReach(reach: .computerNotAnswering, since: before, triedAt: before, now: t0.addingTimeInterval(25))
     #expect(reach.shown?.phase == .listening)
     // Tried again since, and still out of reach: said at once.
     reach.outOfReach(
-        isOffline: false, since: before, triedAt: t0.addingTimeInterval(2), now: t0.addingTimeInterval(2))
+        reach: .computerNotAnswering, since: before, triedAt: t0.addingTimeInterval(2), now: t0.addingTimeInterval(2))
     #expect(reach.shown?.phase == .ended(.macNotAnswering))
 
     var uploads = SpokenAsks()
@@ -287,16 +288,24 @@ private func opens(_ url: URL) -> ScreenLink? {
     var asks = SpokenAsks()
     asks.heard(wake(0), joinGap: 15)
     let since = t0.addingTimeInterval(3)
-    asks.outOfReach(isOffline: false, since: since, triedAt: since, now: since)
-    asks.outOfReach(isOffline: false, since: since, triedAt: since, now: since.addingTimeInterval(HeyLifeEnd.holds - 1))
+    asks.outOfReach(reach: .computerNotAnswering, since: since, triedAt: since, now: since)
+    asks.outOfReach(
+        reach: .computerNotAnswering, since: since, triedAt: since, now: since.addingTimeInterval(HeyLifeEnd.holds - 1))
     #expect(asks.shown?.phase == .listening)
-    asks.outOfReach(isOffline: false, since: since, triedAt: since, now: since.addingTimeInterval(HeyLifeEnd.holds))
+    asks.outOfReach(
+        reach: .computerNotAnswering, since: since, triedAt: since, now: since.addingTimeInterval(HeyLifeEnd.holds))
     #expect(asks.shown?.phase == .ended(.macNotAnswering))
 
     var offline = SpokenAsks()
     offline.heard(wake(0), joinGap: 15)
-    offline.outOfReach(isOffline: true, since: since, triedAt: since, now: since.addingTimeInterval(60))
+    offline.outOfReach(reach: .offline, since: since, triedAt: since, now: since.addingTimeInterval(60))
     #expect(offline.shown?.phase == .ended(.offline))
+
+    var unknown = SpokenAsks()
+    unknown.heard(wake(0), joinGap: 15)
+    unknown.outOfReach(reach: .unknownPhone, since: since, triedAt: since, now: since.addingTimeInterval(60))
+    #expect(unknown.shown?.phase == .ended(.unknownPhone))
+    #expect(!HeyLifeEnd.unknownPhone.isFinal)
 }
 
 @Test func whatHoldsTheVoiceServersWordsEndsAnAskAsItShould() {
