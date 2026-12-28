@@ -103,7 +103,7 @@ The desktop app is the program that watches the others. It opens at login by def
 
    The Mac app has no such separate watcher.
 
-- **Sleep prevented** (Computer): “Never sleep” is on by default. It ends at 10% battery, or when a Mac is too hot.
+- **Sleep prevented** (Computer): Keep awake is off after a fresh desktop setup. It ends at 10% battery, or when a Mac is too hot.
 
    The phone can reach Life only while the computer is awake. The watcher compares the setting with the state of the computer every minute. On a Mac, staying awake with a closed lid needs the owner's password once, for a rule that allows exactly two commands: sleep prevented, and sleep allowed. Without it, Life can only prevent sleep while the Mac is open and connected to power.
 
