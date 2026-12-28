@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { agentToolUrlsOf } from "../../../core/agent-tool-wire";
@@ -8,7 +8,10 @@ import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import type { ModelSelection } from "../../../core/model-selection";
 import { pathInside } from "../../../core/path-inside";
-import { PROJECT_WORK_FOLDERS } from "../../../core/paths";
+import {
+  AGENT_SERVICE_AGENT_FOLDERS,
+  PROJECT_WORK_FOLDERS,
+} from "../../../core/paths";
 import { exec } from "../../../core/proc";
 import type { Agent, RunEnd, Usage } from "../../contracts/contract";
 import { PrePromptCancelled, SessionLive } from "../../contracts/contract";
@@ -243,6 +246,13 @@ export async function prepareT3TurnHost(
   return hostDoors;
 }
 
+/** A move or restore carries files, not empty folders: an agent's own folder is made again, or T3 refuses its every turn. */
+function ensureAgentFolder(folder: string): void {
+  if (pathInside(AGENT_SERVICE_AGENT_FOLDERS, folder)) {
+    mkdirSync(folder, { recursive: true });
+  }
+}
+
 /** Restored one-off project folders lack `.git` (exports skip it, life#1607); give one a fresh repo on start. */
 async function ensureProjectGitRepo(folder: string): Promise<void> {
   const rel = pathInside(PROJECT_WORK_FOLDERS, folder);
@@ -291,6 +301,7 @@ export async function dispatchT3TurnMessage(
 ): Promise<void> {
   const { agentFolder, messageId, modelSelection, ref, text, threadId } =
     params;
+  ensureAgentFolder(agentFolder);
   if (threadId === ref) {
     ctx.retitle(ctx.client, threadId, ctx.title);
     await ctx.client.dispatch({
