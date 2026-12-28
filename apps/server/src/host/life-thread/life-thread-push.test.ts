@@ -20,7 +20,7 @@ import {
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
-import { apply, markPressHandled } from "../../voice-server/voice-server-feed";
+import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, storeFiles } from "../../voice-server/voice-store";
 import { ask as recordAsk, readAskForRef } from "../acts/asks";
 import { endSilentMarkedWakes } from "../watcher/spoken-ask/wake/marked-wake-ends";
