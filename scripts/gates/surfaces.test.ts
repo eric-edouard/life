@@ -49,6 +49,8 @@ const PUBLIC_SERVICE_REASONS: Record<string, string> = {
     "What a chat takes and the one window and mention rules, shared by send paths and asks.",
   "shared/contract":
     "The Descriptor contract and the types every source shares.",
+  "shared/format-message":
+    "Pure messaging AST parser, visible-mention matcher, and capability-gated formatter shared by send paths, asks, previews, and style-sample exclusion.",
   "shared/networks":
     "Static messaging network metadata (labels, links, login flows) shared by host and memory.",
   "shared/normalize":

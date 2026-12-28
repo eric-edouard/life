@@ -21,6 +21,8 @@ struct TextBubble<Media: View>: View {
     /// Flashes a soft tint clipped strictly to this bubble's shape after a quote jump.
     internal var isHighlighted: Bool = false
     internal var mentions: [RequestForOwner.Draft.Mention] = []
+    /// Per-chat formatting capabilities (`ChatTakes.formatting`); nil renders plain text.
+    internal var formatting: [String]?
     /// What it says in his language, on its own inset under the words.
     var translation: ChatTranslation?
     /// The photo or video it captions, drawn edge to edge in the bubble but for a thin rim of its fill.
@@ -65,8 +67,16 @@ struct TextBubble<Media: View>: View {
     }
 
     private var words: some View {
-        Text(Self.linked(text, in: Palette.ai, mentions: mentions, mentionColour: look.mention(tone)))
-            .tint(Palette.ai).textSelection(.disabled)
+        ChatFormattedText(
+            text: text,
+            formatting: formatting,
+            channel: look.channel,
+            linkColour: Palette.ai,
+            ink: look.ink(tone),
+            mentions: mentions,
+            mentionColour: look.mention(tone)
+        )
+        .textSelection(.disabled)
     }
 
     private func quoteView(_ quote: MessageQuote) -> some View {
@@ -93,68 +103,5 @@ struct TextBubble<Media: View>: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Reply to \(quote.sender ?? "a message"): \(quote.preview)")
         .accessibilityHint("Shows the message")
-    }
-
-    /// The words with every link the system finds made a link, in `colour`, and any resolved `@mention` drawn bold in
-    /// `mentionColour`.
-    private static func linked(
-        _ text: String, in colour: Color, mentions: [RequestForOwner.Draft.Mention], mentionColour: Color
-    ) -> AttributedString {
-        TextBubbleLinks.linked(text, in: colour, mentions: mentions, mentionColour: mentionColour)
-    }
-}
-
-private enum TextBubbleLinks {
-    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-
-    private final class CachedLinked: NSObject {
-        let value: AttributedString
-        init(_ value: AttributedString) { self.value = value }
-    }
-
-    private static let cache: NSCache<NSString, CachedLinked> = {
-        let cache = NSCache<NSString, CachedLinked>()
-        cache.countLimit = 600
-        return cache
-    }()
-
-    static func linked(
-        _ text: String, in colour: Color, mentions: [RequestForOwner.Draft.Mention], mentionColour: Color
-    ) -> AttributedString {
-        let canCache = mentions.isEmpty
-        if canCache, let cached = cache.object(forKey: text as NSString) {
-            return cached.value
-        }
-        var words: AttributedString
-        if mentions.isEmpty {
-            words = AttributedString(text)
-        } else {
-            words = AttributedString()
-            for run in RequestForOwner.Draft.TextRun.runs(in: text, mentions: mentions) {
-                var part: AttributedString = .init(run.text)
-                if run.isMention {
-                    part.foregroundColor = mentionColour
-                    part.inlinePresentationIntent = .stronglyEmphasized
-                }
-                words.append(part)
-            }
-        }
-        // Fast path: skip NSDataDetector for plain text that cannot contain a URL or email link.
-        if let detector = linkDetector,
-            text.contains(".") || text.contains("://") || text.contains("@")
-        {
-            for match in detector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-                guard let url = match.url, let range = Range(match.range, in: text),
-                    let start = AttributedString.Index(range.lowerBound, within: words),
-                    let end = AttributedString.Index(range.upperBound, within: words)
-                else { continue }
-                words[start..<end].link = url
-                words[start..<end].foregroundColor = colour
-            }
-        }
-        if canCache {
-            cache.setObject(CachedLinked(words), forKey: text as NSString)
-        }
-        return words
     }
 }

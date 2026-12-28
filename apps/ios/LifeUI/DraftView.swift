@@ -390,7 +390,7 @@ public struct DraftView: View {
                 let (i, bubble) = entry
                 copyable(
                     drafted(
-                        draftBubbleText(Text(bubble), index: i), bubble: i, words: bubble,
+                        draftBubbleText(formattedBubbleText(bubble, mentions: []), index: i), bubble: i, words: bubble,
                         isFirstOfRun: run.isFirst(at: position), isLastOfRun: run.isLast(at: position)
                     ),
                     bubble
@@ -428,7 +428,13 @@ public struct DraftView: View {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                     // Its words, its time at their last line's foot (the prototype's `.tm`).
                     HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
-                        if let text = line.text { Text(text) }
+                        if let text = line.text {
+                            Text(
+                                ChatFormattedText.attributed(
+                                    text, formatting: draft.formatting, channel: draft.channel,
+                                    linkColour: Palette.ai
+                                ))
+                        }
                         Text(line.at.clock(in: calendar.atZone(line.timeZone).timeZone)).font(.meta).foregroundStyle(
                             Palette.muted)
                     }
@@ -622,9 +628,23 @@ public struct DraftView: View {
         .clipShape(.rect(cornerRadius: Metrics.Radius.control))
     }
 
-    /// His first bubble's words, each mention the draft names drawn the platform's way; held, they select.
+    /// His first bubble's words, rendered with the draft's approved formatting contract and mentions; held, they select.
     private var words: Text {
-        look.mentionText(draft.textRuns, tone: isDrafted ? .washed : .sent)
+        formattedBubbleText(draft.bubbleWords.first ?? "", mentions: draft.mentions ?? [])
+    }
+
+    private func formattedBubbleText(_ bubble: String, mentions: [RequestForOwner.Draft.Mention]) -> Text {
+        let tone: BubbleTone = isDrafted ? .washed : .sent
+        return Text(
+            ChatFormattedText.attributed(
+                bubble,
+                formatting: draft.formatting,
+                channel: draft.channel,
+                linkColour: Palette.ai,
+                mentions: mentions,
+                mentionColour: look.mention(tone),
+                showLinkDestinations: true
+            ))
     }
 
     /// A bubble of a draft to copy (`sendBlocked`: Life can't send into its chat) with its copy mark: on his side

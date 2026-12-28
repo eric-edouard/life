@@ -17,6 +17,7 @@ import { OWNER_DATA_DIR } from "../../core/paths";
 import { InferredPerson } from "../../records/inferred-person";
 import { ME } from "../../records/people-file";
 import type { SourceEvent } from "../../records/source";
+import { contentOf } from "../../sources/matrix/matrix-content";
 import type { Outgoing, SendPath } from "../../sources/shared/chat-contract";
 import type { Descriptor } from "../../sources/shared/contract";
 import {
@@ -696,6 +697,122 @@ test("a file still being written while its card is asked is refused, never stamp
     clearInterval(timer);
     rmSync(dir, { force: true, recursive: true });
   }
+});
+
+test("draft-ask formatting: stamps room formatting, normalizes proposals (including blocked copy), preserves literal typed drafts", async () => {
+  const waSource = source("whatsapp", [
+    {
+      ...draftSourceLine("!wa-ana:life.local", "Test Ana"),
+      source: "whatsapp",
+    },
+  ]);
+  if (!waSource.send) {
+    throw new Error("expected waSource.send");
+  }
+  waSource.send = {
+    ...waSource.send,
+    takes: () => ({
+      edit: false,
+      file: true,
+      formatting: ["bold", "italic", "unordered_list"],
+      mentions: true,
+      reaction: true,
+      readReceipts: false,
+      reply: true,
+      typing: false,
+      unsend: false,
+    }),
+  };
+
+  // Agent proposal on WhatsApp: normalizes MD -> native WhatsApp syntax and stamps formatting
+  const proposal = await resolveDraft(
+    {
+      channel: "whatsapp",
+      text: "## Plan\n- **Bring** notes\n- Check [site](https://example.com)",
+      to: "!wa-ana:life.local",
+    },
+    NOW,
+    [waSource],
+    undefined,
+    "proposal"
+  );
+  expect(proposal.formatting).toEqual(["bold", "italic", "unordered_list"]);
+  expect(proposal.text).toBe(
+    "*Plan*\n\n- *Bring* notes\n- Check site (https://example.com)"
+  );
+
+  // Owner-typed card on plain-text platform: preserves literal text untouched
+  const plainSource = source("line", [
+    { ...draftSourceLine("!ana:life.local", "Test Ana"), source: "line" },
+  ]);
+  const typed = await resolveDraft(
+    {
+      channel: "line",
+      text: "Keep **literal** syntax",
+      to: "!ana:life.local",
+    },
+    NOW,
+    [plainSource],
+    undefined,
+    "typed"
+  );
+  expect(typed.formatting).toBeUndefined();
+  expect(typed.text).toBe("Keep **literal** syntax");
+
+  // Agent proposal on blocked plain-text platform (sendBlocked copy): degrades cleanly ready to copy/paste
+  const blockedSource = source("line", [
+    { ...draftSourceLine("!ana:life.local", "Test Ana"), source: "line" },
+  ]);
+  if (!blockedSource.send) {
+    throw new Error("expected blockedSource.send");
+  }
+  blockedSource.send = {
+    ...blockedSource.send,
+    block: () => Promise.resolve("the line bridge isn't on this Mac"),
+  };
+  const blocked = await resolveDraft(
+    {
+      channel: "line",
+      text: "**Hello** see [link](https://example.com)",
+      to: "!ana:life.local",
+    },
+    NOW,
+    [blockedSource],
+    undefined,
+    "proposal"
+  );
+  expect(blocked.sendBlocked).toBe("the line bridge isn't on this Mac");
+  expect(blocked.text).toBe("Hello see link (https://example.com)");
+
+  // Full proposal-to-delivery check for plain room: `**keep**` approved as **keep** stays **keep** verbatim (never
+  // double-parsed and never upgraded even if live room later gains bold).
+  const plainProposal = await resolveDraft(
+    {
+      channel: "line",
+      text: "Keep `**keep**` literal",
+      to: "!ana:life.local",
+    },
+    NOW,
+    [plainSource],
+    undefined,
+    "proposal"
+  );
+  expect(plainProposal.formatting).toBeUndefined();
+  expect(plainProposal.text).toBe("Keep **keep** literal");
+  const { outgoingOf } = await import("./draft-send-parts");
+  const delivered = contentOf(
+    outgoingOf(plainProposal, [], { preserveLiteral: false }),
+    {
+      features: { formatting: { bold: 2, italic: 2 } },
+      syntax: "markdown",
+      users: [],
+    }
+  );
+  if (!("body" in delivered)) {
+    throw new Error("expected text Matrix event");
+  }
+  expect(delivered.body).toBe("Keep **keep** literal");
+  expect("formatted_body" in delivered).toBe(false);
 });
 
 test("a draft in a language he reads keeps no translation, whatever its agent gave; one he can't read keeps it (regression case french-draft-translated)", async () => {

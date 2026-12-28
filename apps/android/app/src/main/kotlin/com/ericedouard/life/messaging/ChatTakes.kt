@@ -31,6 +31,7 @@ data class ChatTakes(
     val readReceipts: Boolean = false,
     @Serializable(with = NullableWindowReader::class) val edit: Window? = null,
     @Serializable(with = NullableWindowReader::class) val unsend: Window? = null,
+    val formatting: List<String> = emptyList(),
 ) {
     sealed interface Reactions {
         data object Any : Reactions

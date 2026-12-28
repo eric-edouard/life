@@ -2,6 +2,10 @@ import type { z } from "zod";
 
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { sizeWords } from "../../core/size-words";
+import {
+  previewDraftLine,
+  syntaxOfChannel,
+} from "../../sources/shared/format-message";
 import { optionRoleOf } from "../../wire/answer-icon";
 import type { StoredDraft } from "../asks/draft";
 import { bubblesOf, quotedWordsOf } from "../asks/draft";
@@ -109,7 +113,12 @@ const draftLinesOf = (d: StoredDraft) => [
   ...(d.cc ? [`  Cc: ${d.cc}`] : []),
   ...(d.subject ? [`  Subject: ${d.subject}`] : []),
   ...(d.files ?? []).map((f) => `  File: ${f.name} (${sizeWords(f.size)})`),
-  ...(d.reaction ? [`  > ${d.reaction}`] : bubblesOf(d).map((b) => `  > ${b}`)),
+  ...(d.reaction
+    ? [`  > ${d.reaction}`]
+    : bubblesOf(d).map(
+        (b) =>
+          `  > ${previewDraftLine(b, d.formatting, syntaxOfChannel(d.channel))}`
+      )),
   ...[d.translation ?? [], d.translations ?? []]
     .flat()
     .map((t) => `  Translation (shown to him, never sent): ${t}`),

@@ -11,9 +11,12 @@ import { thrownErrorOf } from "../../core/thrown-error";
 import type { Outgoing, SendPath } from "../shared/chat-contract";
 import { laterPartFailed, windowProblemOf } from "../shared/chat-takes";
 import { fileWaitMs } from "../shared/file-wait";
+import { syntaxOfChannel } from "../shared/format-message";
+import type { RoomFeatures } from "./matrix-content";
 import {
   chatTakesOf,
   contentOf,
+  editContentOf,
   featureProblemOf,
   partsOf,
 } from "./matrix-content";
@@ -93,10 +96,11 @@ async function sendEvent(
   bridge: string,
   room: string,
   d: Outgoing,
-  ctx: { target?: string; users: string[] },
+  ctx: { features?: RoomFeatures; target?: string; users: string[] },
   txn: string,
   at: SendAt,
-  onHanded?: (event: string, isLast: boolean) => void
+  onHanded?: (event: string, isLast: boolean) => void,
+  onBody?: (body: string) => void
 ) {
   if (!at.token) {
     throw notSent("the homeserver holds no account of his");
@@ -114,11 +118,23 @@ async function sendEvent(
   }
   const parts = partsOf(d);
   const events: string[] = [];
+  const syntax = syntaxOfChannel(bridge);
   for (const [i, part] of parts.entries()) {
     const content = contentOf(part, {
       ...(i === 0 ? ctx : { users: [] }),
+      features: ctx.features,
       mxc: mxcs[i],
+      syntax,
     });
+    if (
+      i === 0 &&
+      typeof part.text === "string" &&
+      part.text.length > 0 &&
+      "body" in content &&
+      typeof content.body === "string"
+    ) {
+      onBody?.(content.body);
+    }
     const event = await putEvent(bridge, id, part, content, {
       at,
       onHanded: (e) => onHanded?.(e, i === parts.length - 1),
@@ -483,15 +499,16 @@ export function matrixSend(
         ? await readBlock(bridge)
         : `the ${bridge} bridge isn't on this Mac`,
     // One m.replace on his event, within the room's edit window, confirmed once the bridge counts the edit.
-    edit: async (chat, id, text) => {
+    edit: async (chat, id, text, options) => {
       const { event, path, token, w } = actAt(chat, id, notSent);
       const edits = editCountOf(bridge, event, w.bridges);
       const sentAt = eventAtOf(event, w.synapse);
+      const liveFeatures = featuresOf(chat);
       const problem =
         edits === undefined || sentAt === undefined
           ? "the bridge holds no record of that message"
           : windowProblemOf(
-              chatTakesOf(featuresOf(chat)),
+              chatTakesOf(liveFeatures),
               "edit",
               sentAt,
               clock(),
@@ -500,19 +517,20 @@ export function matrixSend(
       if (problem) {
         throw notSent(problem);
       }
-      const content = { body: text, msgtype: "m.text" };
+      const built = editContentOf(text, event, {
+        features: liveFeatures,
+        formatting: options?.formatting,
+        preserveLiteral: options?.preserveLiteral ?? true,
+        syntax: syntaxOfChannel(bridge),
+      });
+      options?.onBody?.(built.body);
       // One txn per edit and text: the homeserver answers a repeated txn with the earlier event and sends nothing new.
       const txn = `edit-${edits}-${event}-${Bun.hash(text).toString(36)}`;
       await matrixCall(
         `${path}/send/m.room.message/${encodeURIComponent(txn)}`,
         token,
         {
-          body: JSON.stringify({
-            ...content,
-            body: `* ${text}`,
-            "m.new_content": content,
-            "m.relates_to": { event_id: event, rel_type: "m.replace" },
-          }),
+          body: JSON.stringify(built.event),
           method: "PUT",
         }
       ).catch(throwSendFailure);
@@ -578,7 +596,7 @@ export function matrixSend(
           (typeof named === "string" ? named : undefined)
       );
     },
-    send: async (d, txn, onHanded) => {
+    send: async (d, txn, onHanded, onBody) => {
       const w = where(d);
       const named = namedBy(d, w);
       if (typeof named === "string") {
@@ -600,13 +618,21 @@ export function matrixSend(
       if (!room) {
         throw notSent(`${bridge} holds no room for this chat`);
       }
+      const liveFeatures = roomFeaturesOf(room, w.synapse);
       // Life's own ids, as `unsend` takes them back, a half-sent draft's too (a reaction's stay the network's).
       const ids = (es: string[]) =>
         d.reaction ? es : es.map((e) => idOf(d.chat, e, w.bridges, w.synapse));
       // Each event names its card on his chat page as soon as the homeserver took it: the room shows it from then on,
       // while the bridge's confirmation can take seconds more.
-      const sent = sendEvent(bridge, room, d, named, txn, w, (e, isLast) =>
-        onHanded?.(ids([e]), isLast)
+      const sent = sendEvent(
+        bridge,
+        room,
+        d,
+        { ...named, features: liveFeatures },
+        txn,
+        w,
+        (e, isLast) => onHanded?.(ids([e]), isLast),
+        onBody
       );
       return await sent.then(ids, (e: unknown) => {
         const err = thrownErrorOf(e) as Error & { sentIds?: string[] };

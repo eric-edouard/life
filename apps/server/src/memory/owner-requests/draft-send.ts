@@ -39,6 +39,8 @@ import { cloneToSend, newSendFolder, removeSendFolder } from "./send-files";
 
 /** A send's checks: who hears its steps, where "someone wrote since" counts from, and his own sends it leaves out (`wroteSince`). */
 interface SendSteps {
+  /** Indices of bubbles edited by hand in his own words (`bubblesByOwner`). */
+  bubblesByOwner?: readonly number[];
   /** Host's catch-up of the channel's archive before each bubble after the first (`Freshen`); none: the gap alone. */
   freshen?: Freshen;
   /** Whether "someone wrote since" is checked, before every bubble (`isChatCheckedOf`). */
@@ -47,6 +49,8 @@ interface SendSteps {
   isTyped?: boolean;
   /** Hears every id of the draft once its last message is taken (`sendBubbles`). */
   onAllHanded?: (ids: readonly string[]) => void;
+  /** Hears each bubble's actual emitted wire body (`sendBubbles`). */
+  onBody?: (index: number, body: string) => void;
   onStep?: OnStep;
   ownIds?: ReadonlySet<string>;
   since: Cursor;
@@ -266,10 +270,13 @@ export async function sendDraft(
       }
     );
     const ids = await sendBubbles(draft, txn, {
+      bubblesByOwner: steps.bubblesByOwner,
       check: (sentSoFar) => checkNextBubble(draft, s, steps, sentSoFar),
       // The catch-up is the check's alone.
       freshen: steps.isChatChecked ? steps.freshen : undefined,
+      isTyped: steps.isTyped,
       onAllHanded: steps.onAllHanded,
+      onBody: steps.onBody,
       onStep: steps.onStep,
       path: s.send,
       paths,

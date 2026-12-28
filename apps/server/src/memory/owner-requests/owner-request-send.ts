@@ -300,7 +300,25 @@ async function sendInTurn(
   running.set(key, Date.parse(started.at) + sendLimitMs(draft) + ACT_GRACE);
   try {
     const rev = answerRevisionOf(d);
+    const storedBubbles = bubblesOf(draft);
+    const emittedBodies: (string | null | undefined)[] = [];
+    const sentBodiesField = () => {
+      const differs = emittedBodies.some(
+        (b, i) => typeof b === "string" && b !== storedBubbles[i]
+      );
+      return differs
+        ? {
+            sentBodies: Array.from(
+              { length: emittedBodies.length },
+              (_, i) => emittedBodies[i] ?? null
+            ),
+          }
+        : {};
+    };
     const outcome = await deliver(draft, rev > 0 ? `${d.id}.v${rev}` : d.id, {
+      ...((stored.bubblesByOwner?.length ?? 0) > 0
+        ? { bubblesByOwner: stored.bubblesByOwner }
+        : {}),
       freshen,
       isChatChecked: isChatCheckedOf(
         { ...stored, draft },
@@ -311,11 +329,18 @@ async function sendInTurn(
         handedIds.set(d.id, ids);
         onAllHanded();
       },
+      onBody: (i, body) => {
+        emittedBodies[i] = body;
+      },
       onStep,
       ownIds,
       since,
     }).then(
-      (ids) => ({ ...sentIdsOf(ids), kind: "sent" as const }),
+      (ids) => ({
+        ...sentIdsOf(ids),
+        ...sentBodiesField(),
+        kind: "sent" as const,
+      }),
       (e: unknown) => {
         const fields = typeof e === "object" && e !== null ? e : {};
         const sentIds =
@@ -339,6 +364,7 @@ async function sendInTurn(
             ? { canRetry: false as const }
             : {}),
           ...(sentIds.length > 0 ? sentIdsOf(sentIds) : {}),
+          ...(sentIds.length > 0 ? sentBodiesField() : {}),
           ...(stopped ? { stopped } : {}),
           ...(wrote ? { wrote } : {}),
         };

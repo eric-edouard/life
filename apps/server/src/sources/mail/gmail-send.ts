@@ -12,6 +12,7 @@ import { exec } from "../../core/proc";
 import { mayHaveGone, notSent } from "../../core/refused";
 import type { ChatTakes, Outgoing, SendPath } from "../shared/chat-contract";
 import { NO_MESSAGE_ACTS, takesProblemOf } from "../shared/chat-takes";
+import { formatMailContent, GMAIL_FORMATTING } from "../shared/format-message";
 import { isMailAddress, messageIdOfMail } from "../shared/normalize";
 import { readGmailIdOfSent } from "./gmail-archive";
 import { readOwnMailAddressesNow } from "./mail";
@@ -44,10 +45,11 @@ const MESSAGE_ID = /^\w[\w.#$%&'*+/=?^`~@-]*$/;
 const GMAIL_ID = /^[A-Za-z0-9_-]+$/u;
 /** Gmail takes 35 MB a message, its encoding included. ponytail: 25 MB of file; raise it if one is ever refused wrongly. */
 const FILE_MAX = 25_000_000;
-/** What a mail takes besides text: files, a reply into the thread `onMessage` names; no reaction or mention. */
+/** What a mail takes besides text: HTML formatting, files, a reply into the thread `onMessage` names; no reaction or mention. */
 const TAKES: ChatTakes = {
   ...NO_MESSAGE_ACTS,
   file: true,
+  formatting: GMAIL_FORMATTING,
   mentions: false,
   reaction: false,
   reply: true,
@@ -208,7 +210,7 @@ export function gmailSend({
       }
       return (await lookup(d)).problem;
     },
-    send: async (d, _txn, onHanded) => {
+    send: async (d, _txn, onHanded, onBody) => {
       const found = await lookup(d);
       if (found.problem) {
         throw notSent(found.problem);
@@ -230,6 +232,13 @@ export function gmailSend({
           await copyFile(file.path, path, constants.COPYFILE_FICLONE);
           attach.push(`--attach=${path}`);
         }
+        const formatted = formatMailContent(
+          d.text ?? "",
+          d.preserveLiteral ?? true
+        );
+        if (d.text !== undefined) {
+          onBody?.(formatted.text);
+        }
         const r = await gog(
           from,
           [
@@ -238,7 +247,10 @@ export function gmailSend({
             ...(d.cc ? [`--cc=${d.cc}`] : []),
             `--from=${from}`,
             `--subject=${d.subject}`,
-            `--body=${d.text ?? ""}`,
+            `--body=${formatted.text}`,
+            ...(formatted.html !== undefined
+              ? [`--body-html=${formatted.html}`]
+              : []),
             ...(found.id ? [`--reply-to-message-id=${found.id}`] : []),
             ...attach,
           ],

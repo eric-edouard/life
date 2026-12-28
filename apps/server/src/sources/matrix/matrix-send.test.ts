@@ -852,3 +852,101 @@ test("a large file goes to the homeserver from disk, whole, never held in memory
   expect(lengths).toEqual([String(size)]);
   expect(peak).toBeLessThan(size / 2);
 });
+
+test("matrix-send formatting: sends formatted captions, edits with capability intersection, and reports emitted wire bodies", async () => {
+  const home = fakeHomeserver();
+  const waFeatures = {
+    ...FULL,
+    edit: 2,
+    formatting: {
+      blockquote: 2,
+      bold: 2,
+      code_block: 2,
+      headers: 1,
+      inline_code: 2,
+      inline_link: 1,
+      italic: 2,
+      ordered_list: 2,
+      strikethrough: 2,
+      unordered_list: 2,
+      user_link: 2,
+    },
+  };
+  const bridge = bridgeWith(["$ev1", "$t1"], "whatsapp");
+  const bridgeDb = new Database(join(bridge, "whatsapp", "whatsapp.db"));
+  bridgeDb.run("alter table message add column edit_count integer default 0");
+  bridgeDb.close();
+  const synapse = synapseWith({ "!full": waFeatures }, [
+    [ROOM_, "$t1", 7],
+    [ROOM_, "$ev1", 101],
+  ]);
+  const path = matrixSend("whatsapp", {
+    at: {
+      bridges: bridge,
+      confirmMs: 1000,
+      homeserver: home.server.url.origin,
+      synapse,
+      token: "made-up",
+    },
+    eventOf: (chat, id) =>
+      chat === ROOM_ && id === ref(7) ? "$t1" : undefined,
+    roomOf: (c) => (c === ROOM_ ? ROOM_ : undefined),
+  });
+  const bodies: string[] = [];
+  try {
+    // Formatted caption on a file
+    await path.send(
+      {
+        chat: ROOM_,
+        files: [file("pic")],
+        formatting: ["bold", "italic"],
+        preserveLiteral: false,
+        text: "**Lunch** _special_",
+      },
+      "dec_fmt_1",
+      undefined,
+      (b) => {
+        bodies.push(b);
+      }
+    );
+    const parsePut = (): Record<string, unknown> => {
+      const raw: unknown = JSON.parse(
+        home.seen.findLast((r) => r.method === "PUT")?.body ?? "{}"
+      );
+      return typeof raw === "object" && raw !== null
+        ? Object.fromEntries(Object.entries(raw))
+        : {};
+    };
+    const captionPut = parsePut();
+    expect(captionPut.body).toBe("*Lunch* _special_");
+    expect(captionPut.format).toBe("org.matrix.custom.html");
+    expect(captionPut.formatted_body).toBe(
+      "<strong>Lunch</strong> <em>special</em>"
+    );
+    expect(bodies).toEqual(["*Lunch* _special_"]);
+
+    // Formatted edit (m.replace) with narrowed approved formatting (bold only, italic omitted)
+    const editBodies: string[] = [];
+    await path
+      .edit?.(ROOM_, ref(7), "**Updated** _plain_", {
+        formatting: ["bold"],
+        onBody: (b) => {
+          editBodies.push(b);
+        },
+        preserveLiteral: false,
+      })
+      .catch(() => undefined);
+    const editPut = parsePut();
+    expect(editPut.body).toBe("* *Updated* plain");
+    expect(editPut.formatted_body).toBe("* <strong>Updated</strong> plain");
+    expect(editPut["m.new_content"]).toEqual({
+      body: "*Updated* plain",
+      format: "org.matrix.custom.html",
+      formatted_body: "<strong>Updated</strong> plain",
+      msgtype: "m.text",
+    });
+    expect(editBodies).toEqual(["*Updated* plain"]);
+  } finally {
+    await home.server.stop();
+  }
+});
