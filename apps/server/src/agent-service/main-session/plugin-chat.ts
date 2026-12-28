@@ -49,10 +49,10 @@ const defaults = {
 };
 const keyOf = (p: ChatPlugin) => readPluginSecrets(p.id)[p.chat.secret] ?? "";
 let catalog: { id: string; models: ChatModel[]; until: number } | undefined;
-async function modelsFor(p: ChatPlugin) {
+async function modelsFor(p: ChatPlugin, signal?: AbortSignal) {
   if (catalog?.id === p.installId && catalog.until > clock().getTime())
     return catalog.models;
-  const models = await readModels(p);
+  const models = await readModels(p, signal);
   catalog = { id: p.installId, models, until: clock().getTime() + 60000 };
   return models;
 }
@@ -60,13 +60,27 @@ async function prepare(
   p: ChatPlugin,
   models: ChatModel[],
   model: string,
-  access: boolean
+  access: boolean,
+  signal?: AbortSignal
 ) {
   const client = await T3_RUNTIMES.chatClient();
   const key = keyOf(p);
-  if (!key || !readChatPlugin(p.installId) || readChat()?.deletion)
+  if (
+    signal?.aborted === true ||
+    !key ||
+    !readChatPlugin(p.installId) ||
+    readChat()?.deletion ||
+    deleting
+  )
     throw new Error(missing);
-  await prepareChatProvider(client, { ...p.chat, key, models, model, access });
+  await prepareChatProvider(client, {
+    ...p.chat,
+    key,
+    models,
+    model,
+    access,
+    signal,
+  });
 }
 
 let active:
@@ -234,103 +248,134 @@ async function send(
   service: AgentService,
   p: ChatPlugin,
   record: ChatRecord | undefined,
-  body: z.infer<typeof Send>,
-  models: ChatModel[],
-  model: ChatModel
+  body: z.infer<typeof Send>
 ) {
-  const switches = record?.switches ?? body.switches;
-  const context = await chatPrompt(service, switches, !record, record?.told);
-  await prepare(p, models, model.id, switches.accessToLife);
-  if (!readChatPlugin(p.installId)) return text(unavailable, 409);
-  const threadId =
-    record?.threadId ?? chatPrefix(switches.accessToLife) + randomUUID();
-  const chat: ChatRecord = {
-    ...record,
-    threadId,
-    name: p.name,
-    installId: p.installId,
-    model,
-    switches,
-    ids: [...(record?.ids ?? []), body.id],
-    pending: body.id,
-    deletion: null,
-  };
   const abort = new AbortController();
-  const job = { abort, id: body.id, reply: "", done: Promise.resolve() };
-  let submitted = false;
-  const dispatched = Promise.withResolvers<boolean>();
-  const allowed = () =>
-    !abort.signal.aborted && !!readChatPlugin(p.installId) && !!keyOf(p);
-  savePreferences(chat);
+  const done = Promise.withResolvers<void>();
+  const job = { abort, id: body.id, reply: "", done: done.promise };
   active = job;
-  const watch = setInterval(() => {
-    if (!allowed()) abort.abort();
-  }, 500);
-  job.done = runChatTurn(service, {
-    access: switches.accessToLife,
-    messageId: body.id,
-    threadId,
-    switches,
-    fresh: !record,
-    model: model.id,
-    prompt: chatText(context.prefix, body.text),
-    signal: abort.signal,
-    update: (words) => {
-      job.reply += words;
-    },
-    stillAllowed: () => {
-      if (!allowed()) return false;
-      saveChat(chat);
-      submitted = true;
-      return true;
-    },
-    dispatched: () => {
-      dispatched.resolve(true);
-      changed();
-    },
-  })
-    .catch(() => chatFailureOf(""))
-    .then((why) => {
-      if (!submitted) return;
-      const current = readChat();
-      if (current?.threadId !== threadId || current.deletion) return;
-      saveChat({
-        ...current,
-        pending: undefined,
-        told: why !== undefined ? current.told : context.holds,
-        ...(why !== undefined && !abort.signal.aborted
-          ? { failure: { id: body.id, why } }
-          : {}),
-      });
+  let launched = false;
+  const isAborted = () => abort.signal.aborted;
+  const aborted = () =>
+    readChat()?.deletion || deleting ? text(busy, 409) : accepted();
+  try {
+    const models = await modelsFor(p, abort.signal);
+    if (isAborted()) return aborted();
+    const model = models.find((m) => m.id === body.model);
+    if (!model) return text(missing, 409);
+    const switches = record?.switches ?? body.switches;
+    const context = await chatPrompt(service, switches, !record, record?.told);
+    if (isAborted()) return aborted();
+    await prepare(p, models, model.id, switches.accessToLife, abort.signal);
+    if (isAborted()) return aborted();
+    if (!readChatPlugin(p.installId)) return text(unavailable, 409);
+    const threadId =
+      record?.threadId ?? chatPrefix(switches.accessToLife) + randomUUID();
+    const chat: ChatRecord = {
+      ...record,
+      threadId,
+      name: p.name,
+      installId: p.installId,
+      model,
+      switches,
+      ids: [...(record?.ids ?? []), body.id],
+      pending: body.id,
+      deletion: null,
+    };
+    let submitted = false;
+    const dispatched = Promise.withResolvers<boolean>();
+    const allowed = () =>
+      !abort.signal.aborted &&
+      !readChat()?.deletion &&
+      !deleting &&
+      !!readChatPlugin(p.installId) &&
+      !!keyOf(p);
+    savePreferences(chat);
+    const watch = setInterval(() => {
+      if (!allowed()) abort.abort();
+    }, 500);
+    launched = true;
+    void runChatTurn(service, {
+      access: switches.accessToLife,
+      messageId: body.id,
+      threadId,
+      switches,
+      fresh: !record,
+      model: model.id,
+      prompt: chatText(context.prefix, body.text),
+      signal: abort.signal,
+      update: (words) => {
+        job.reply += words;
+      },
+      stillAllowed: () => {
+        if (!allowed()) return false;
+        saveChat(chat);
+        submitted = true;
+        return true;
+      },
+      dispatched: () => {
+        dispatched.resolve(true);
+        changed();
+      },
     })
-    .finally(() => {
-      dispatched.resolve(false);
-      clearInterval(watch);
+      .catch(() => chatFailureOf(""))
+      .then((why) => {
+        if (!submitted) return;
+        const current = readChat();
+        if (current?.threadId !== threadId || current.deletion) return;
+        saveChat({
+          ...current,
+          pending: undefined,
+          told: why !== undefined ? current.told : context.holds,
+          ...(why !== undefined && !abort.signal.aborted
+            ? { failure: { id: body.id, why } }
+            : {}),
+        });
+      })
+      .finally(() => {
+        dispatched.resolve(false);
+        clearInterval(watch);
+        active = undefined;
+        done.resolve();
+        changed();
+      });
+    changed();
+    if (await dispatched.promise) return accepted();
+    return isAborted() ? aborted() : text(missing, 503);
+  } catch (error) {
+    if (isAborted()) return aborted();
+    throw error;
+  } finally {
+    if (!launched) {
       active = undefined;
+      done.resolve();
       changed();
-    });
-  changed();
-  return (await dispatched.promise) ? accepted() : text(missing, 503);
+    }
+  }
+}
+
+async function beginDelete() {
+  const record = readChat();
+  if (record) {
+    if (!record.deletion) saveChat({ ...record, deletion: "deleting" });
+    active?.abort.abort();
+    resumeDelete();
+    changed();
+  } else if (active) {
+    active.abort.abort();
+    await active.done;
+    const after = readChat();
+    if (after) {
+      if (!after.deletion) saveChat({ ...after, deletion: "deleting" });
+      resumeDelete();
+      changed();
+    }
+  }
+  return accepted();
 }
 
 async function mutate(service: AgentService, op: string, raw: unknown) {
   const record = readChat();
-  if (op === "delete") {
-    if (record) {
-      saveChat({ ...record, deletion: "deleting" });
-      active?.abort.abort();
-      resumeDelete();
-      changed();
-    } else if (active) {
-      active.abort.abort();
-      await active.done;
-    }
-    return accepted();
-  }
-  if (op === "stop") {
-    active?.abort.abort();
-    return accepted();
-  }
   const body = op === "send" ? Send.safeParse(raw).data : undefined;
   if (
     body &&
@@ -343,14 +388,16 @@ async function mutate(service: AgentService, op: string, raw: unknown) {
   const p = readChatPlugin(record?.installId);
   if (!p) return text(unavailable, 409);
   if (!keyOf(p)) return text(noKey, 409);
+  if (body) return await send(service, p, record, body);
   const models = await modelsFor(p);
   const model = models.find((m) => m.id === choice.model);
   if (!model) return text(missing, 409);
-  if (body) return await send(service, p, record, body, models, model);
-  if (record) saveChat({ ...record, model });
+  const latest = readChat();
+  if (hasDeletion()) return text(busy, 409);
+  if (latest) saveChat({ ...latest, model });
   savePreferences({
     model,
-    switches: record?.switches ?? readChatPreferences()?.switches ?? defaults,
+    switches: latest?.switches ?? readChatPreferences()?.switches ?? defaults,
   });
   changed();
   return accepted();
@@ -369,6 +416,11 @@ export async function pluginChatFetch(service: AgentService, req: Request) {
         : new Response(null, { status: 204 });
     }
     if (op === "stream") return stream(req.signal);
+    if (op === "stop") {
+      active?.abort.abort();
+      return accepted();
+    }
+    if (op === "delete") return await beginDelete();
     const raw: unknown = await req.json().catch(() => null);
     if (mutating) return text(busy, 409);
     mutating = true;
@@ -381,6 +433,9 @@ export async function pluginChatFetch(service: AgentService, req: Request) {
     return text(missing, 503);
   }
 }
+
+const hasDeletion = () =>
+  Boolean(readChat()?.deletion) || deleting !== undefined;
 
 export async function startPluginChat() {
   const record = readChat();
@@ -395,6 +450,7 @@ export async function startPluginChat() {
   }
   const last = record ?? readChatPreferences();
   const models = await modelsFor(p);
+  if (hasDeletion() || active !== undefined) return;
   await prepare(
     p,
     models,

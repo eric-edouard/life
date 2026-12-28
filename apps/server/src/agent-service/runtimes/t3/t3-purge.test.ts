@@ -14,9 +14,10 @@ test("purge requires the last marker and no messages, and fails closed on a lock
   const db = new Database(join(base, "userdata", "statev2.sqlite"));
   try {
     expect(check()).toBe(false);
-    db.exec(
-      "create table orchestration_v2_projection_threads(thread_id,title,deleted_at);create table orchestration_v2_projection_messages(thread_id)"
+    db.run(
+      "create table orchestration_v2_projection_threads(thread_id,title,deleted_at)"
     );
+    db.run("create table orchestration_v2_projection_messages(thread_id)");
     expect(check()).toBe(false);
     db.run(
       "create table orchestration_v2_projection_provider_sessions(thread_id,payload_json)"
@@ -31,13 +32,13 @@ test("purge requires the last marker and no messages, and fails closed on a lock
       "update orchestration_v2_projection_provider_sessions set thread_id='other'"
     );
     expect(check()).toBe(true);
-    db.exec("insert into orchestration_v2_projection_messages values ('t')");
+    db.run("insert into orchestration_v2_projection_messages values ('t')");
     expect(check()).toBe(false);
-    db.exec(
+    db.run(
       "insert into orchestration_v2_projection_threads values ('t','Deleted thread','now')"
     );
     expect(check()).toBe(false);
-    db.exec("delete from orchestration_v2_projection_messages");
+    db.run("delete from orchestration_v2_projection_messages");
     expect(check(false)).toBe(true);
     db.run(
       "insert into orchestration_v2_projection_provider_sessions values ('t',json_object('lastError','quoted'))"
@@ -49,15 +50,14 @@ test("purge requires the last marker and no messages, and fails closed on a lock
     expect(check(false)).toBe(true);
     db.run("begin exclusive");
     expect(check()).toBe(false);
-    db.exec(
-      "rollback;update orchestration_v2_projection_threads set title='Side chat'"
-    );
+    db.run("rollback");
+    db.run("update orchestration_v2_projection_threads set title='Side chat'");
     expect(check()).toBe(false);
-    db.exec(
+    db.run(
       "update orchestration_v2_projection_threads set title='Deleted thread',deleted_at=null"
     );
     expect(check()).toBe(false);
-    db.exec(
+    db.run(
       "alter table orchestration_v2_projection_threads rename column title to subject"
     );
     expect(check()).toBe(false);

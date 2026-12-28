@@ -42,10 +42,12 @@ export async function prepareChatProvider(
     request?: Record<string, unknown>;
     models: ChatModel[];
     model: string;
+    signal?: AbortSignal;
   },
   home = chatHome,
   binaryPath = Bun.which("pi", { PATH: cliEnv().PATH })
 ) {
+  input.signal?.throwIfAborted();
   if (binaryPath === null) throw new Error("Pi is unavailable.");
   const sessions = join(home, "sessions");
   if (sessions.includes('"')) throw new Error("Invalid session folder.");
@@ -92,6 +94,7 @@ export async function prepareChatProvider(
   };
   const deadline = clock().getTime() + 15000;
   do {
+    input.signal?.throwIfAborted();
     await client.refreshProvider(chatInstance);
     const current = Settings.parse(await client.config()).settings
       .providerInstances[chatInstance];

@@ -20,6 +20,7 @@ import { clock } from "../../../core/clock";
 import { LIFE_STATE_DIR } from "../../../core/paths";
 import { localKey } from "../../../host/connector/local-key";
 import * as secrets from "../../../plugins/plugin-secrets";
+import { reconcileAgentService } from "../../agent-turns/recover-agent-turns";
 import {
   pluginChatFetch,
   startPluginChat,
@@ -27,6 +28,8 @@ import {
 import * as records from "../../main-session/plugin-chat-record";
 import { endEntryWith, openEntry } from "../../main-session/thread-entries";
 import { agentToolRequestHandler } from "../../registered-agent-tools/agent-tool-server";
+import { openAgentServiceStore } from "../../store/agent-service-writes";
+import type { AgentService } from "../../store/agent-service-writes";
 import { holdTurnSession } from "../../store/agent-session-writes";
 import {
   createT3ToolHooksHarness,
@@ -36,7 +39,12 @@ import {
 import { setup } from "../../test-support/test-agent-service";
 import * as connector from "../connector-reads";
 import { guardToolHooksOf } from "../send-guard-env";
-import { readT3Catalog, requireT3Selection } from "./t3-catalog";
+import { delegationRefusalOf } from "../tool-guard";
+import {
+  agentChoicesOf,
+  readT3Catalog,
+  requireT3Selection,
+} from "./t3-catalog";
 import { chatHome } from "./t3-plugin-chat";
 import * as purge from "./t3-purge";
 import { isT3ThreadPurged } from "./t3-purge";
@@ -127,7 +135,9 @@ for (const access of [false, true])
         "situation",
         "both",
         "compact",
-        ...(access ? [] : ["rate", "host", "cut"]),
+        "rate",
+        "host",
+        "cut",
       ];
       mkdirSync(chatHome, { recursive: true });
       writeFileSync(
@@ -172,7 +182,7 @@ for (const access of [false, true])
               object: "chat.completion.chunk",
               model: "example-large",
               created: 123,
-              ...(finishReason &&
+              ...(finishReason !== null &&
               body.includes("madeupownerwordcompact") &&
               !summary(body) &&
               !body.includes("continueafter")
@@ -244,9 +254,55 @@ for (const access of [false, true])
           const normal = await requireT3Selection(client, {
             instanceId: "pi",
           }).catch(() => null);
-          expect(normal?.model?.startsWith("plugin-chat/") ?? false).toBe(
+          const piDefault = await requireT3Selection(client, {
+            instanceId: "pi",
+            model: "default",
+          }).catch(() => null);
+          // When pluginKeyOnly (!access), Pi has no other key so "Pi default" must refuse (null).
+          // When Pi has its own key (access), "Pi default" resolves to pi/default, never plugin-chat.
+          expect(normal).toEqual(
+            access ? { instanceId: "pi", model: "default" } : null
+          );
+          expect(piDefault).toEqual(
+            access ? { instanceId: "pi", model: "default" } : null
+          );
+          await expect(
+            requireT3Selection(client, {
+              instanceId: "plugin-chat",
+              model: "plugin-chat/example-large",
+            })
+          ).rejects.toThrow();
+          await expect(
+            requireT3Selection(client, { instanceId: "plugin-chat" })
+          ).rejects.toThrow();
+          await expect(
+            requireT3Selection(client, {
+              instanceId: "pi",
+              setupProvider: "pi",
+            })
+          ).rejects.toThrow();
+          const catalog = await readT3Catalog(client);
+          expect(catalog.some((p) => p.instanceId === "plugin-chat")).toBe(
             false
           );
+          expect(catalog.some((p) => p.instanceId === "pi")).toBe(access);
+          const choices = JSON.stringify(agentChoicesOf(catalog));
+          expect(choices).not.toContain("plugin-chat");
+          expect(choices).not.toContain("example-large");
+          expect(
+            delegationRefusalOf(
+              "mcp__t3_code_direct__delegate_task",
+              { target: { driverKind: "pi" } },
+              undefined
+            )
+          ).toBeTruthy();
+          expect(
+            delegationRefusalOf(
+              "mcp__t3_code_direct__delegate_task",
+              { target: { providerInstanceId: "plugin-chat" } },
+              undefined
+            )
+          ).toBeTruthy();
           expect(
             config.providers
               .find((p) => p.instanceId === "plugin-chat")
@@ -517,42 +573,46 @@ for (const access of [false, true])
         expect(requests.some((r) => r.body.includes('"role":"tool"'))).toBe(
           access
         );
-        for (const r of requests) {
-          if (summary(r.body)) {
-            const compact = bodySchema.parse(JSON.parse(r.body));
-            expect(compact.tools).toBeUndefined();
-            expect(r.body).toContain("madeupownerwordcompact");
-            continue;
-          }
-          if (!r.body.includes("continueafter"))
-            expect(r.body).toContain("madeupownerword");
+        const summaries = requests.filter((r) => summary(r.body));
+        const turns = requests.filter((r) => !summary(r.body));
+        expect(summaries.length).toBeGreaterThan(0);
+        for (const r of summaries) {
+          const compact = bodySchema.parse(JSON.parse(r.body));
+          expect(compact.tools).toBeUndefined();
+          expect(r.body).toContain("madeupownerwordcompact");
+        }
+        const expectedTools = access
+          ? [
+              "search",
+              "fetch",
+              "read_day",
+              "read_current_situation",
+              "read_people_and_organizations",
+              "read_area_page_by_area_or_project",
+              "read_chat_history",
+              "read_places_visited",
+              "read_observation",
+              "read_memory_changes",
+              "read_matters",
+              "read_matter",
+              "read_pending_owner_requests",
+              "read_open_todo_items",
+              "read_life_calendar_appointment",
+              "search_chat_messages",
+            ]
+              .map((t) => `mcp__life_connector__${t}`)
+              .sort()
+          : undefined;
+        for (const r of turns) {
           const body = bodySchema.parse(JSON.parse(r.body));
-          const tools = body.tools?.map((t) => t.function.name);
-          expect(tools?.sort()).toEqual(
-            access
-              ? [
-                  "search",
-                  "fetch",
-                  "read_day",
-                  "read_current_situation",
-                  "read_people_and_organizations",
-                  "read_area_page_by_area_or_project",
-                  "read_chat_history",
-                  "read_places_visited",
-                  "read_observation",
-                  "read_memory_changes",
-                  "read_matters",
-                  "read_matter",
-                  "read_pending_owner_requests",
-                  "read_open_todo_items",
-                  "read_life_calendar_appointment",
-                  "search_chat_messages",
-                ]
-                  .map((t) => `mcp__life_connector__${t}`)
-                  .sort()
-              : undefined
+          expect(body.tools?.map((t) => t.function.name).sort()).toEqual(
+            expectedTools
           );
-          if (r.body.includes("continueafter")) continue;
+        }
+        for (const r of turns.filter(
+          (req) => !req.body.includes("continueafter")
+        )) {
+          expect(r.body).toContain("madeupownerword");
           const name = cases.find((c) =>
             r.body.includes(`madeupownerword${c}`)
           );
@@ -564,7 +624,6 @@ for (const access of [false, true])
             access || name === "situation" || name === "both"
           );
         }
-        expect(requests.some((r) => summary(r.body))).toBe(true);
         expect(retainedWords(h.dir)).toEqual([]);
       } finally {
         own.mockRestore();
@@ -575,3 +634,656 @@ for (const access of [false, true])
     },
     150000
   );
+
+test.skipIf(T3_HOOKS_BUILT === undefined || T3_HOOKS_PI === null)(
+  "crash at each delete step is finished by Life's start",
+  async () => {
+    const { agentService: s, dir } = setup();
+    setSystemTime();
+    const own = spyOn(connector, "isReadingThisLife").mockReturnValue(true);
+    const door = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: agentToolRequestHandler(s),
+    });
+    const url = door.url.origin;
+    const crashPoints = [
+      "before-delete",
+      "before-accepted",
+      "after-accepted",
+      "after-purge",
+      "after-sessions",
+    ] as const;
+
+    const h = createT3ToolHooksHarness({
+      pluginKeyOnly: false,
+      reply() {
+        const chunk = (delta: object, finishReason: string | null) =>
+          JSON.stringify({
+            id: "test",
+            object: "chat.completion.chunk",
+            model: "example-large",
+            created: 123,
+            choices: [{ index: 0, delta, finish_reason: finishReason }],
+          });
+        return Promise.resolve(
+          new Response(
+            [
+              chunk({ role: "assistant", content: "madeupanswerword" }, null),
+              chunk({}, "stop"),
+              "[DONE]",
+            ]
+              .map((x) => `data: ${x}\n\n`)
+              .join(""),
+            { headers: { "Content-Type": "text/event-stream" } }
+          )
+        );
+      },
+      doors: toolDoorsOf(url),
+      afterRestart() {
+        return Promise.resolve();
+      },
+      async run(client, server, work, base, host) {
+        const proof = purge.isT3ThreadPurged;
+        const model = { id: "example-large", name: "Example Large" };
+        const plugin = {
+          id: "side-chat",
+          name: "Side chat",
+          installId: randomUUID(),
+          chat: {
+            url: host,
+            secret: "CHAT_KEY",
+            model: model.id,
+            request: { provider: { zdr: true } },
+          },
+        };
+        spyOn(T3_RUNTIMES, "chatClient").mockResolvedValue(client);
+        spyOn(records, "readChatPlugin").mockReturnValue(plugin);
+        spyOn(records, "readModels").mockResolvedValue([model]);
+        spyOn(secrets, "readPluginSecrets").mockReturnValue({
+          CHAT_KEY: "synthetic",
+        });
+        const call = (op: string, body?: object) =>
+          pluginChatFetch(
+            s,
+            new Request(`http://127.0.0.1/plugin-chat?op=${op}`, {
+              method: "POST",
+              headers: { authorization: `Bearer ${localKey()}` },
+              body: JSON.stringify(body),
+            })
+          );
+        const runtime = t3RuntimesOf({
+          ...REAL_T3_RUNTIME_DEPS,
+          clientOf: () => client,
+          clearSessionFiles: () => undefined,
+          holdTurnSession: (agent, session) =>
+            holdTurnSession(s.db, agent, session),
+          start: () => Promise.resolve(server),
+        }).runtime("plugin-chat");
+        s.runtimes["plugin-chat"] = {
+          ...runtime,
+          talk: (agent, ...args) =>
+            runtime.talk(
+              {
+                ...agent,
+                folder: work,
+                agentToolConnection: { ...agent.agentToolConnection, url },
+              },
+              ...args
+            ),
+        };
+        const state = async () =>
+          z
+            .object({
+              isReplying: z.boolean(),
+              deletion: z.string().nullable(),
+              messages: z.array(z.object({ text: z.string() })),
+            })
+            .parse(await (await call("state")).json());
+
+        for (const point of crashPoints) {
+          const purgeSpy = spyOn(purge, "isT3ThreadPurged").mockImplementation(
+            (id, accepted) => proof(id, accepted, base)
+          );
+          const switches = {
+            accessToLife: false,
+            knowsSituation: false,
+            continueConversation: false,
+          };
+          expect(
+            (
+              await call("send", {
+                id: randomUUID(),
+                text: `madeupownerword${point}`,
+                model: model.id,
+                switches,
+              })
+            ).status
+          ).toBe(202);
+          const replyDeadline = clock().getTime() + 15000;
+          while (
+            (await state()).isReplying &&
+            clock().getTime() < replyDeadline
+          )
+            await Bun.sleep(70);
+          const record = records.readChat();
+          if (!record) throw new Error(`Missing record for ${point}`);
+          const { threadId } = record;
+          expect(existsSync(join(chatHome, "sessions"))).toBe(true);
+
+          // Inject a real crash at the exact boundary for this step.
+          let crashed = false;
+          const origDispatch = client.dispatch.bind(client);
+          const origSave = records.saveChat;
+          const origFinish = records.finishDelete;
+          const restore: (() => void)[] = [];
+
+          if (point === "before-delete") {
+            const spy = spyOn(client, "dispatch").mockImplementation((cmd) => {
+              if (cmd.type === "thread.delete" && !crashed) {
+                crashed = true;
+                return Promise.reject(new Error("crash before thread.delete"));
+              }
+              return origDispatch(cmd);
+            });
+            restore.push(() => spy.mockRestore());
+          } else if (point === "before-accepted") {
+            const spy = spyOn(records, "saveChat").mockImplementation((val) => {
+              if (val.accepted === true && !crashed) {
+                crashed = true;
+                throw new Error("crash before accepted saved");
+              }
+              return origSave(val);
+            });
+            restore.push(() => spy.mockRestore());
+          } else if (point === "after-accepted") {
+            purgeSpy.mockImplementation((id, accepted) => {
+              if (accepted && !crashed) {
+                crashed = true;
+                throw new Error("crash after accepted");
+              }
+              return proof(id, accepted, base);
+            });
+          } else if (point === "after-purge") {
+            const spy = spyOn(records, "finishDelete").mockImplementation(
+              () => {
+                if (!crashed) {
+                  crashed = true;
+                  throw new Error("crash after purge");
+                }
+                origFinish();
+              }
+            );
+            restore.push(() => spy.mockRestore());
+          } else {
+            const spy = spyOn(records, "finishDelete").mockImplementation(
+              () => {
+                if (!crashed) {
+                  crashed = true;
+                  rmSync(join(chatHome, "sessions"), {
+                    recursive: true,
+                    force: true,
+                  });
+                  throw new Error("crash after sessions, before record");
+                }
+                origFinish();
+              }
+            );
+            restore.push(() => spy.mockRestore());
+          }
+
+          expect((await call("delete")).status).toBe(202);
+          const crashDeadline = clock().getTime() + 10000;
+          while (
+            records.readChat()?.deletion !== "retrying" &&
+            clock().getTime() < crashDeadline
+          )
+            await Bun.sleep(50);
+          expect(crashed).toBe(true);
+          expect(records.readChat()?.deletion).toBe("retrying");
+          expect(records.readChat()?.accepted === true).toBe(
+            point === "after-accepted" ||
+              point === "after-purge" ||
+              point === "after-sessions"
+          );
+          expect(existsSync(join(chatHome, "sessions"))).toBe(
+            point !== "after-sessions"
+          );
+
+          // Restore all crash hooks and let Life's start finish the interrupted delete.
+          for (const fn of restore) fn();
+          purgeSpy.mockImplementation((id, accepted) =>
+            proof(id, accepted, base)
+          );
+          // Give erase()'s finally a microtask to clear `deleting`.
+          await Bun.sleep(20);
+          await startPluginChat();
+          const finishDeadline = clock().getTime() + 10000;
+          while (records.readChat() && clock().getTime() < finishDeadline)
+            await Bun.sleep(50);
+          expect(records.readChat()).toBeUndefined();
+          expect(existsSync(join(chatHome, "sessions"))).toBe(false);
+          expect(proof(threadId, true, base)).toBe(true);
+          purgeSpy.mockRestore();
+        }
+      },
+    });
+    try {
+      h.freshWork();
+      await h.runTurns(
+        "pi",
+        {},
+        {
+          name: "Delete crash",
+          env: { LIFE_SEND_FACTS: "{}" },
+          toolHooks: guardToolHooksOf(),
+        }
+      );
+      expect(retainedWords(LIFE_STATE_DIR)).toEqual([]);
+      expect(retainedWords(dir)).toEqual([]);
+      expect(retainedWords(h.dir)).toEqual([]);
+    } finally {
+      own.mockRestore();
+      mock.restore();
+      void door.stop(true);
+      h.cleanup();
+    }
+  },
+  150000
+);
+
+const CHILD_CFG = z.object({
+  base: z.string(),
+  bootstrapSecret: z.string(),
+  dbPath: z.string(),
+  host: z.string(),
+  installId: z.string(),
+  t3Url: z.string(),
+  work: z.string(),
+});
+
+test.if(process.env.LIFE_PLUGIN_CHAT_CHILD !== undefined)(
+  "__mid_reply_child__",
+  async () => {
+    const cfg = CHILD_CFG.parse(
+      JSON.parse(process.env.LIFE_PLUGIN_CHAT_CHILD ?? "{}")
+    );
+    const { t3ClientOf, REAL_T3_CLIENT_DEPS } = await import("./t3-client");
+    const db = openAgentServiceStore(cfg.dbPath);
+    const s: AgentService = { db, instances: T3_RUNTIMES, runtimes: {} };
+    const own = spyOn(connector, "isReadingThisLife").mockReturnValue(true);
+    const door = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: agentToolRequestHandler(s),
+    });
+    const url = door.url.origin;
+    const client = t3ClientOf(
+      { bootstrapSecret: cfg.bootstrapSecret, url: cfg.t3Url },
+      REAL_T3_CLIENT_DEPS
+    );
+    const model = { id: "example-large", name: "Example Large" };
+    const plugin = {
+      id: "side-chat",
+      name: "Side chat",
+      installId: cfg.installId,
+      chat: {
+        url: cfg.host,
+        secret: "CHAT_KEY",
+        model: model.id,
+        request: { provider: { zdr: true } },
+      },
+    };
+    const proof = purge.isT3ThreadPurged;
+    spyOn(purge, "isT3ThreadPurged").mockImplementation((id, accepted) =>
+      proof(id, accepted, cfg.base)
+    );
+    spyOn(T3_RUNTIMES, "chatClient").mockResolvedValue(client);
+    spyOn(records, "readChatPlugin").mockReturnValue(plugin);
+    spyOn(records, "readModels").mockResolvedValue([model]);
+    spyOn(secrets, "readPluginSecrets").mockReturnValue({
+      CHAT_KEY: "synthetic",
+    });
+    const runtime = t3RuntimesOf({
+      ...REAL_T3_RUNTIME_DEPS,
+      clientOf: () => client,
+      clearSessionFiles: () => undefined,
+      holdTurnSession: (agent, session) =>
+        holdTurnSession(s.db, agent, session),
+      start: () =>
+        Promise.resolve({
+          bootstrapSecret: cfg.bootstrapSecret,
+          exited: new Promise<number>(() => {}),
+          stop: () => Promise.resolve(),
+          url: cfg.t3Url,
+        }),
+    }).runtime("plugin-chat");
+    s.runtimes["plugin-chat"] = {
+      ...runtime,
+      talk: (agent, ...args) =>
+        runtime.talk(
+          {
+            ...agent,
+            folder: cfg.work,
+            agentToolConnection: { ...agent.agentToolConnection, url },
+          },
+          ...args
+        ),
+    };
+    const call = (op: string, body?: object) =>
+      pluginChatFetch(
+        s,
+        new Request(`http://127.0.0.1/plugin-chat?op=${op}`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${localKey()}` },
+          body: JSON.stringify(body),
+        })
+      );
+    const switches = {
+      accessToLife: false,
+      knowsSituation: false,
+      continueConversation: false,
+    };
+    const firstRes = await call("send", {
+      id: randomUUID(),
+      text: "beforekill",
+      model: model.id,
+      switches,
+    });
+    expect(firstRes.status).toBe(202);
+    const state = async () =>
+      z
+        .object({
+          isReplying: z.boolean(),
+          messages: z.array(z.object({ text: z.string() })),
+        })
+        .parse(await (await call("state")).json());
+    const limit = clock().getTime() + 20000;
+    while ((await state()).isReplying && clock().getTime() < limit)
+      await Bun.sleep(70);
+    const secondId = randomUUID();
+    const secondRes = await call("send", {
+      id: secondId,
+      text: "killmidreply",
+      model: model.id,
+      switches,
+    });
+    expect(secondRes.status).toBe(202);
+    // Wait until the streaming reply has started and the turn is live, then signal parent to SIGKILL us.
+    const stream = (await call("stream")).body?.getReader();
+    if (!stream) throw new Error("Missing stream");
+    const dec = new TextDecoder();
+    let sawPartial = false;
+    while (!sawPartial && clock().getTime() < limit) {
+      const { value, done } = await stream.read();
+      if (done) break;
+      if (dec.decode(value).includes("partialreply")) sawPartial = true;
+    }
+    expect(sawPartial).toBe(true);
+    process.stdout.write("READY_TO_KILL\n");
+    await new Promise(() => {});
+    own.mockRestore();
+  },
+  60000
+);
+
+test.skipIf(T3_HOOKS_BUILT === undefined || T3_HOOKS_PI === null)(
+  "Life killed mid-reply reopens with what was said, isReplying is false, and the chat goes on",
+  async () => {
+    const { dir } = setup();
+    setSystemTime();
+    const dbPath = join(dir, "mid-reply.sqlite");
+    openAgentServiceStore(dbPath).close();
+    const installId = randomUUID();
+    const model = { id: "example-large", name: "Example Large" };
+    let savedHost = "";
+    let savedWork = "";
+    const enc = new TextEncoder();
+
+    const h = createT3ToolHooksHarness({
+      pluginKeyOnly: false,
+      reply(_path, body) {
+        const chunk = (delta: object, finishReason: string | null) =>
+          JSON.stringify({
+            id: "test",
+            object: "chat.completion.chunk",
+            model: "example-large",
+            created: 123,
+            choices: [{ index: 0, delta, finish_reason: finishReason }],
+          });
+        if (body.includes("killmidreply") && !body.includes("afterkill")) {
+          // Stream a partial reply and keep the stream open so the parent can SIGKILL Life mid-reply.
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(
+                enc.encode(
+                  `data: ${chunk({ role: "assistant", content: "partialreply" }, null)}\n\n`
+                )
+              );
+            },
+          });
+          return Promise.resolve(
+            new Response(stream, {
+              headers: { "Content-Type": "text/event-stream" },
+            })
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            [
+              chunk({ role: "assistant", content: "madeupanswerword" }, null),
+              chunk({}, "stop"),
+              "[DONE]",
+            ]
+              .map((x) => `data: ${x}\n\n`)
+              .join(""),
+            { headers: { "Content-Type": "text/event-stream" } }
+          )
+        );
+      },
+      doors: {},
+      async run(_client, server, work, base, host) {
+        savedHost = host;
+        savedWork = work;
+        const child = Bun.spawn(
+          [
+            process.execPath,
+            "test",
+            import.meta.path,
+            "-t",
+            "__mid_reply_child__",
+          ],
+          {
+            env: {
+              ...process.env,
+              LIFE_PLUGIN_CHAT_CHILD: JSON.stringify({
+                base,
+                bootstrapSecret: server.bootstrapSecret,
+                dbPath,
+                host,
+                installId,
+                t3Url: server.url,
+                work,
+              }),
+              LIFE_STATE_DIR,
+              LIFE_TEST_SHARES_COPY: "1",
+              NODE_ENV: "test",
+            },
+            stdout: "pipe",
+            stderr: "pipe",
+          }
+        );
+        const reader = child.stdout.getReader();
+        const dec = new TextDecoder();
+        let output = "";
+        const deadline = clock().getTime() + 45000;
+        while (
+          !output.includes("READY_TO_KILL") &&
+          clock().getTime() < deadline
+        ) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          output += dec.decode(value);
+        }
+        if (!output.includes("READY_TO_KILL")) {
+          const err = await new Response(child.stderr).text();
+          child.kill("SIGKILL");
+          throw new Error(
+            `Child did not reach READY_TO_KILL: ${output}\n${err}`
+          );
+        }
+        // Real SIGKILL of Life's process in the middle of the streaming reply.
+        child.kill("SIGKILL");
+        await child.exited;
+      },
+      async afterRestart(client, base) {
+        // Reopen the exact same agent-service store after the SIGKILL + T3 restart.
+        const db2 = openAgentServiceStore(dbPath);
+        const s2: AgentService = {
+          db: db2,
+          instances: T3_RUNTIMES,
+          runtimes: {},
+        };
+        const own = spyOn(connector, "isReadingThisLife").mockReturnValue(true);
+        const door = Bun.serve({
+          port: 0,
+          hostname: "127.0.0.1",
+          fetch: agentToolRequestHandler(s2),
+        });
+        const url = door.url.origin;
+        const proof = purge.isT3ThreadPurged;
+        spyOn(purge, "isT3ThreadPurged").mockImplementation((id, accepted) =>
+          proof(id, accepted, base)
+        );
+        spyOn(T3_RUNTIMES, "chatClient").mockResolvedValue(client);
+        const plugin = {
+          id: "side-chat",
+          name: "Side chat",
+          installId,
+          chat: {
+            url: savedHost,
+            secret: "CHAT_KEY",
+            model: model.id,
+            request: { provider: { zdr: true } },
+          },
+        };
+        spyOn(records, "readChatPlugin").mockReturnValue(plugin);
+        spyOn(records, "readModels").mockResolvedValue([model]);
+        spyOn(secrets, "readPluginSecrets").mockReturnValue({
+          CHAT_KEY: "synthetic",
+        });
+        const runtime = t3RuntimesOf({
+          ...REAL_T3_RUNTIME_DEPS,
+          clientOf: () => client,
+          clearSessionFiles: () => undefined,
+          holdTurnSession: (agent, session) =>
+            holdTurnSession(s2.db, agent, session),
+          start: () =>
+            Promise.resolve({
+              bootstrapSecret: "",
+              exited: new Promise<number>(() => {}),
+              stop: () => Promise.resolve(),
+              url: "",
+            }),
+        }).runtime("plugin-chat");
+        s2.runtimes["plugin-chat"] = {
+          ...runtime,
+          talk: (agent, ...args) =>
+            runtime.talk(
+              {
+                ...agent,
+                folder: savedWork,
+                agentToolConnection: { ...agent.agentToolConnection, url },
+              },
+              ...args
+            ),
+        };
+        const call = (op: string, body?: object) =>
+          pluginChatFetch(
+            s2,
+            new Request(`http://127.0.0.1/plugin-chat?op=${op}`, {
+              method: "POST",
+              headers: { authorization: `Bearer ${localKey()}` },
+              body: JSON.stringify(body),
+            })
+          );
+        const state = async () =>
+          z
+            .object({
+              isReplying: z.boolean(),
+              messages: z.array(
+                z.object({
+                  by: z.string(),
+                  text: z.string(),
+                  ended: z.string(),
+                })
+              ),
+            })
+            .parse(await (await call("state")).json());
+        try {
+          await reconcileAgentService(s2);
+          await startPluginChat();
+          const reopened = await state();
+          expect(reopened.isReplying).toBe(false);
+          expect(
+            reopened.messages.map((m) => [m.by, m.text]).slice(0, 3)
+          ).toEqual([
+            ["owner", "beforekill"],
+            ["model", "madeupanswerword"],
+            ["owner", "killmidreply"],
+          ]);
+          expect(reopened.messages[3]?.ended).not.toBe("done");
+
+          // The chat continues cleanly after the crash.
+          const followRes = await call("send", {
+            id: randomUUID(),
+            text: "afterkill",
+            model: model.id,
+            switches: {
+              accessToLife: false,
+              knowsSituation: false,
+              continueConversation: false,
+            },
+          });
+          expect(followRes.status).toBe(202);
+          const limit = clock().getTime() + 15000;
+          while ((await state()).isReplying && clock().getTime() < limit)
+            await Bun.sleep(70);
+          const continued = await state();
+          expect(continued.isReplying).toBe(false);
+          expect(continued.messages.at(-2)?.text).toBe("afterkill");
+          expect(continued.messages.at(-1)?.text).toBe("madeupanswerword");
+          expect(continued.messages.at(-1)?.ended).toBe("done");
+
+          // Clean up the chat.
+          expect((await call("delete")).status).toBe(202);
+          const delLimit = clock().getTime() + 10000;
+          while (records.readChat() && clock().getTime() < delLimit)
+            await Bun.sleep(50);
+          expect(records.readChat()).toBeUndefined();
+        } finally {
+          own.mockRestore();
+          void door.stop(true);
+          db2.close();
+        }
+      },
+    });
+    try {
+      h.freshWork();
+      await h.runTurns(
+        "pi",
+        {},
+        {
+          name: "Mid-reply kill",
+          env: { LIFE_SEND_FACTS: "{}" },
+          toolHooks: guardToolHooksOf(),
+        }
+      );
+      expect(records.readChat()).toBeUndefined();
+    } finally {
+      mock.restore();
+      h.cleanup();
+    }
+  },
+  150000
+);

@@ -78,11 +78,19 @@ const Models = z.object({
     .array(z.object({ id: z.string().min(1), name: z.string().nullish() }))
     .min(1),
 });
-export async function readModels(plugin: ChatPlugin) {
+export async function readModels(
+  plugin: ChatPlugin,
+  signal?: AbortSignal,
+  timeoutMs = 8000
+) {
   // Privacy: the enabled plugin's chosen host receives a public model-list request. Disable the plugin to stop it.
+  const timeout = AbortSignal.timeout(timeoutMs);
   const response = await fetch(
     `${plugin.chat.url.replace(/\/+$/u, "")}/models`,
-    { redirect: "error", signal: AbortSignal.timeout(8000) }
+    {
+      redirect: "error",
+      signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+    }
   );
   if (!response.ok) throw new Error("Chat models unavailable.");
   return Models.parse(await response.json()).data.map((m) => ({

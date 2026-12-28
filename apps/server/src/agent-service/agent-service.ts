@@ -152,7 +152,7 @@ export async function openAgentService(): Promise<AgentService> {
   };
   resetHelperActivity();
   await reconcileAgentService(d);
-  await startPluginChat().catch(() =>
+  void startPluginChat().catch(() =>
     log("agent-service.runtime", { what: "plugin_chat.unavailable" })
   );
   startAgentToolServer(d);
