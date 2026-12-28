@@ -349,3 +349,41 @@ export function allowlistEnv(
   }
   return { ...env, ...overrides };
 }
+
+export function forceStopGroup(pid: number) {
+  if (WINDOWS) killTree(pid);
+  else killGroup(pid, "SIGKILL");
+}
+export function stopGroupedChild(proc: Bun.Subprocess, stopped: () => void) {
+  const { pid } = proc;
+  if (WINDOWS) {
+    if (proc.exitCode === null) forceStopGroup(pid);
+    stopped();
+    return;
+  }
+  killGroup(pid, "SIGTERM");
+  const timer = setTimeout(() => {
+    forceStopGroup(pid);
+    stopped();
+  }, 250);
+  void proc.exited.then(() => {
+    if (!killGroup(pid, 0)) {
+      clearTimeout(timer);
+      stopped();
+    }
+  });
+}
+
+export function spawnGroupedChild(
+  cmd: string[],
+  options: {
+    cwd: string;
+    env: Record<string, string | undefined>;
+    stdin: "pipe";
+    stdout: "pipe";
+    stderr: "ignore";
+    windowsHide: true;
+  }
+) {
+  return Bun.spawn(cmd, { ...options, detached: !WINDOWS });
+}

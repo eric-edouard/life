@@ -175,7 +175,7 @@ export function annotationsForEntities(
   const enabledPlugins = listInstalledPlugins(pluginsDir).filter(
     (p): p is typeof p & { id: string } =>
       p.enabled &&
-      p.mode !== "invalid" &&
+      p.error === undefined &&
       p.id !== undefined &&
       p.capabilities?.includes("annotations") === true
   );

@@ -14,6 +14,7 @@ struct OverviewPane: View {
     let onEscape: @MainActor () -> Void
     let onOpenDestination: @MainActor (OverviewBridge.Destination) -> Void
 
+    @Environment(HostUpdates.self) private var hostUpdates: HostUpdates
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var phase
@@ -30,7 +31,7 @@ struct OverviewPane: View {
     }
 
     private var showsOutOfReachCard: Bool {
-        life.isOutOfReach && !life.hostUpdates.isUpdatingComputer
+        life.isOutOfReach && !hostUpdates.isUpdatingComputer
     }
 
     var body: some View {

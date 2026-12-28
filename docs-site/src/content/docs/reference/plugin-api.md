@@ -3,18 +3,17 @@ title: Plugin API
 description: Plugin manifest, JSON-RPC methods, host calls, error codes and minimal examples. Generated from code.
 ---
 
-A Life plugin is a local folder under `$LIFE_STATE_DIR/plugins/<id>/` with a `plugin.json` manifest and either an in-process ES module (`entry`) or a stdio JSON-RPC 2.0 subprocess (`command`). Life loads enabled plugins once at startup and never fetches plugins over the network.
+A Life plugin is a local folder under `$LIFE_STATE_DIR/plugins/<id>/` with a `plugin.json` manifest and a stdio JSON-RPC 2.0 subprocess (`command`). Life checks for changes every three seconds and never fetches plugins over the network.
 
 ## Manifest (`plugin.json`)
 
-Every plugin declares `id` (matching its folder name and runtime `id`), `name`, and exactly one of `entry` or `command`.
+Every plugin declares `id` (matching its folder name and runtime `id`), `name`, and `command`.
 
 | Field | Required | Format and limits |
 | --- | --- | --- |
 | `id` | Yes | Matches `^[a-z0-9][a-z0-9-]{0,39}$` (1 to 40 chars). Cannot match a built-in source name on install. |
 | `name` | Yes | Display name, 1 to 80 characters. |
-| `entry` | One of `entry` or `command` | Relative path to an in-process ES module exporting `default` or `plugin` (confined inside the plugin folder). |
-| `command` | One of `entry` or `command` | Non-empty argv array for a stdio JSON-RPC 2.0 subprocess, such as `["bun", "server.ts"]`. Path-qualified `command[0]` must stay inside the plugin folder; bare names resolve via `PATH`. |
+| `command` | Yes | Non-empty argv array for a stdio JSON-RPC 2.0 subprocess, such as `["bun", "server.ts"]`. Path-qualified `command[0]` must stay inside the plugin folder; bare names resolve via `PATH`. |
 | `capabilities` | No | Up to 10 values. When present, Life refuses registrations outside this list; `host.submitCard`, `host.setAnnotation` and `host.deleteAnnotation` always require their capability to be listed. |
 | `events` | No | Up to 4 subscribed domain events: `day.closed`, `draft.created`, `exchange.settled`, `message.received`. |
 | `permissions` | No | Optional `dataDir` (boolean, default `true`), `memoryRead` (up to 10 scopes), `network` (up to 20 strings, 1 to 120 chars each, informational only), and `secrets` (up to 20 keys matching `^[A-Z][A-Z0-9_]{0,63}$`). |
@@ -27,17 +26,16 @@ Every plugin declares `id` (matching its folder name and runtime `id`), `name`, 
 | --- | --- |
 | `actions` | Propose card-gated actions (`actions.propose`), submit proactive cards (`host.submitCard`), and execute once on owner approval (`actions.execute`). |
 | `annotations` | Attach and remove read-time entity annotations via `host.setAnnotation` and `host.deleteAnnotation`. |
-| `events` | Receive domain notifications (`events.notify` or `onEvent`). |
-| `payments` | Supply a payments backend (`payments.between`, `payments.readSync`). |
-| `source` | Ingest records as a data source (`source.sync`, `source.newest`, or in-process `read`). |
-| `todoList` | Accepted in the manifest, but does not register a to-do list backend yet. |
+| `events` | Receive domain notifications (`events.notify`). |
+| `payments` | Supply payments when exactly one provider is registered (`payments.between`, `payments.readSync`). |
+| `source` | Ingest records as a data source (`source.sync`, `source.newest`). |
 | `tools` | Expose read-only MCP tools prefixed `<plugin_id>_` (hyphens become underscores) (`tools.call`). |
 
 - Memory read scopes (`permissions.memoryRead`): `chat`, `day`, `matters`, `messages`, `observations`, `people`, `places`.
 - Source kinds (`source.kind`): `chat`, `mail`, `own_writing`, `photos`.
 - Holding nouns (`source.holding.noun`): `calls`, `commits`, `conversations`, `events`, `items`, `messages`, `notes`, `photos`, `readings`, `tasks`.
 - Domain events (`events`): `day.closed`, `draft.created`, `exchange.settled`, `message.received`.
-- Annotation entity kinds (`entity.kind`): `chat`, `day`, `draft`, `matter`, `message`, `person` (`day` is accepted on write but not projected on any read surface yet).
+- Annotation entity kinds (`entity.kind`): `chat`, `draft`, `matter`, `message`, `person`.
 - Annotation tones (`tone`): `caution`, `info`, `neutral`, `warning` (default `neutral`).
 
 ## Subprocess protocol (Life to plugin)
@@ -79,7 +77,7 @@ Record shapes validated at the boundary:
 
 ## Host reverse-RPC calls (plugin to Life)
 
-Subprocess plugins can send JSON-RPC 2.0 requests back to Life over stdout and read replies from stdin (at most 4 concurrent in-flight calls per plugin). In-process (`entry`) modules do not have a reverse-RPC channel.
+Subprocess plugins can send JSON-RPC 2.0 requests back to Life over stdout and read replies from stdin (at most 4 concurrent in-flight calls per plugin).
 
 | Method | Required declaration | Params | Result |
 | --- | --- | --- | --- |
@@ -111,57 +109,6 @@ Subprocess plugins can send JSON-RPC 2.0 requests back to Life over stdout and r
 | `-32601` | Unknown `host.*` method name. |
 | `-32602` | Invalid params: schema validation failed, `query.chat` missing for `chat`, or unknown action name. |
 | `-32603` | Unexpected internal host error. |
-
-## In-process (`entry`) module contract and example
-
-An in-process plugin exports a `LifePlugin` object as `default` or named `plugin`: `{ id, name, source?, tools?, actions?, payments?, onEvent? }`. It may also export `configure({ dataDir, settings })`, which Life calls after validation and before registering capabilities. In-process plugins run directly inside Life's process without environment scrubbing, `permissions.secrets` injection, or `host.*` reverse-RPC calls.
-
-Manifest (`plugin.json`):
-
-```json
-{
-  "capabilities": [
-    "tools"
-  ],
-  "entry": "./index.ts",
-  "id": "hello-esm",
-  "name": "Hello ESM",
-  "permissions": {
-    "dataDir": false
-  }
-}
-```
-
-Module (`index.ts`):
-
-```ts
-let greeting = "hello";
-
-export function configure({
-  settings,
-}: {
-  dataDir: string;
-  settings: Record<string, unknown>;
-}) {
-  if (typeof settings.greeting === "string" && settings.greeting.length > 0) {
-    greeting = settings.greeting;
-  }
-}
-
-export default {
-  id: "hello-esm",
-  name: "Hello ESM",
-  tools: [
-    {
-      description: "Return a greeting.",
-      name: "greet",
-      async run() {
-        return { greeting };
-      },
-    },
-  ],
-};
-```
 
 ## Subprocess (`command`) minimal example
 
@@ -223,7 +170,7 @@ LIFE_STATE_DIR="$STATE_DIR" bun life plugin status
 LIFE_STATE_DIR="$STATE_DIR" bun life plugin remove hello-example --purge-data
 ```
 
-When installing into a running Life instance, restart Life after installing, approving, disabling, or changing manifest settings or secrets so running services load the new state. For a complete multi-capability example (`source`, `tools`, `actions`, `settings`, `secrets`), see [`examples/plugins/github`](https://github.com/eric-edouard/life/tree/main/examples/plugins/github).
+Life reloads approved installs, settings and secrets automatically. Disabling or replacing a plugin blocks its next call. For a complete multi-capability example (`source`, `tools`, `actions`, `settings`, `secrets`), see [`examples/plugins/github`](https://github.com/eric-edouard/life/tree/main/examples/plugins/github).
 
 ## Privacy and security
 
@@ -231,7 +178,7 @@ When installing into a running Life instance, restart Life after installing, app
 - Stored: Plugin code lives in `$LIFE_STATE_DIR/plugins/<id>/`; plugin data, settings and annotations live in `$LIFE_STATE_DIR/plugin-data/<id>/`; secrets live in `$LIFE_STATE_DIR/plugin-secrets/<id>.json` (mode 0700/0600, excluded from exports and backups).
 - Leaves the computer: Whatever the plugin sends over the network. `permissions.network` is informational metadata and is not enforced by the OS.
 - Who approves: `bun life plugin install` and `enable` send an approval card unless `--yes` is passed, though a valid folder placed directly in `$LIFE_STATE_DIR/plugins/` can run at the next startup without a card. The owner approves each action card once over `/mcp`, and a connected assistant with owner access can answer these cards in the owner's name.
-- Turn it off: Run `bun life plugin disable <id>` or `bun life plugin remove <id> --purge-data`, then restart Life.
+- Turn it off: Run `bun life plugin disable <id>` or `bun life plugin remove <id> --purge-data`, and Life blocks the next call.
 - Limits: Plugins run as the owner's OS user with no OS sandbox, including tools declared as reads. Built-in sources, built-in MCP tools and duplicate payments backend ids cannot be overwritten.
 
 How it works: [Plugin system](../how-its-built/agents/plugins.md). Owner guide: [Install a plugin](../devices-and-connections/install-a-plugin.md).

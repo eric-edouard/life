@@ -12,6 +12,10 @@ import { readsOf } from "../../memory/runs/run";
 import { registeredSourcesOf } from "../../memory/units/source-registry";
 import { appHere, registerSource, SOURCES } from "../../memory/units/sources";
 import { askOnce, providerOf, readEngineCheck } from "../../models/llm";
+import {
+  registerPaymentsBackend,
+  unregisterPaymentsBackend,
+} from "../../payments/backend";
 import { writeCopierCheckpoint } from "../../sources/archive/archive-checkpoints";
 import { hasCopiedGmail } from "../../sources/mail/gmail-copy";
 import { hasCopiedNotes } from "../../sources/notes/notes-copy";
@@ -23,6 +27,7 @@ import type {
 } from "../../sources/shared/contract";
 import { NETWORKS } from "../../sources/shared/networks";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
 import { networkReachOf } from "../messaging/network-reach";
 import type { HoldingSource } from "./backfill-estimate";
@@ -1254,4 +1259,37 @@ test("runtime-registered plugin source is served over sourceIntegrationsOf with 
     ask: "What did I jot down in Acme Notes?",
   });
   expect(wire?.appearance).toEqual({ accent, symbol: "note.text" });
+});
+
+test("payments explain conflicting plugins and read fresh sync health when one remains", async () => {
+  const row = async () =>
+    (await integrationsWith(() => new Map())).find((i) => i.id === "payments");
+  const bank = { ...PAYMENTS_FIXTURE, between: () => Promise.resolve([]) };
+  try {
+    expect(await row()).toBeUndefined();
+    let enabled = true;
+    registerPaymentsBackend("first", bank, "First", () => enabled);
+    expect(await row()).toMatchObject({ name: "First", state: "connecting" });
+    enabled = false;
+    expect(await row()).toBeUndefined();
+    enabled = true;
+    registerPaymentsBackend(
+      "second",
+      {
+        ...bank,
+        readSync: () =>
+          Promise.resolve({ okAt: "2026-11-28T11:00:00Z", error: null }),
+      },
+      "Second"
+    );
+    expect(await row()).toMatchObject({
+      state: "broken",
+      why: "More than one payments plugin is on. Keep just one on to read payments.",
+    });
+    unregisterPaymentsBackend("first");
+    expect(await row()).toMatchObject({ name: "Second", state: "working" });
+  } finally {
+    unregisterPaymentsBackend("first");
+    unregisterPaymentsBackend("second");
+  }
 });

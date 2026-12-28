@@ -177,7 +177,8 @@ async function handleMemoryRead(
 async function handleSubmitCard(
   pluginId: PluginId,
   capabilities: readonly PluginCapability[] | undefined,
-  params: unknown
+  params: unknown,
+  installId?: string
 ): Promise<unknown> {
   if (capabilities?.includes("actions") !== true) {
     throw new PluginHostRpcError(
@@ -217,6 +218,7 @@ async function handleSubmitCard(
   submitCardTimestamps.set(pluginId, recent);
   const submitted = await cardSubmitter.submit({
     action: parsed.data.action,
+    installId,
     ...(parsed.data.approveLabel !== undefined
       ? { approveLabel: parsed.data.approveLabel }
       : {}),
@@ -331,13 +333,14 @@ export async function dispatchPluginHostCall(
   method: string,
   params: unknown,
   capabilities?: readonly PluginCapability[],
-  dataRoot?: string
+  dataRoot?: string,
+  installId?: string
 ): Promise<unknown> {
   if (method === "host.memoryRead") {
     return await handleMemoryRead(pluginId, permissions, params, dataRoot);
   }
   if (method === "host.submitCard") {
-    return await handleSubmitCard(pluginId, capabilities, params);
+    return await handleSubmitCard(pluginId, capabilities, params, installId);
   }
   if (method === "host.setAnnotation") {
     return handleSetAnnotation(pluginId, capabilities, params, dataRoot);

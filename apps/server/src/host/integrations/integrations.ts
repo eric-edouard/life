@@ -29,7 +29,11 @@ import {
   readEngineCheck,
   readPortraitEngine,
 } from "../../models/llm";
-import { payments, paymentsBackendName } from "../../payments/backend";
+import {
+  hasPaymentsConflict,
+  payments,
+  paymentsBackendName,
+} from "../../payments/backend";
 import { archiveDb } from "../../sources/archive/archived";
 import type {
   Descriptor,
@@ -407,9 +411,7 @@ export interface Integration {
   howFarBack?: HowFarBack;
   icon: string;
   id: string;
-  /** On payments: true when the local `money` helper itself failed to run (missing/unrunnable), never for bank consent/sync errors. */
-  isHelperUnavailable?: true;
-  /** Setup never offers it: Gmail (Google's row turns it on), Apple Health (the phone does), Payments (its own setting), an export source not imported. */
+  /** Setup never offers it: Gmail (Google's row turns it on), Apple Health (the phone does), Payments (its plugin switch), an export source not imported. */
   isHiddenInSetup?: true;
   /** On a messaging integration: true while the homeserver isn't installed, so its first sign-in downloads it first. */
   isHomeserverMissing?: true;
@@ -434,7 +436,6 @@ export function integrationOf(
   o: Omit<
     Integration,
     | "canReconnectFromPhone"
-    | "isHelperUnavailable"
     | "isHiddenInSetup"
     | "privacy"
     | "requirements"
@@ -462,9 +463,6 @@ export function integrationOf(
     ...(o.howFarBack ? { howFarBack: o.howFarBack } : {}),
     icon: o.icon,
     id: o.id,
-    ...(o.facts.kind === "payments" && !o.facts.sync.ok
-      ? { isHelperUnavailable: true as const }
-      : {}),
     ...(o.isHiddenInSetup ? { isHiddenInSetup: true } : {}),
     ...(o.isHomeserverMissing ? { isHomeserverMissing: true } : {}),
     name: o.name,
@@ -493,6 +491,7 @@ export async function readPayments(
   const sync = await cached("payments sync", MIN, () =>
     safe(() => backend.readSync({ timeoutMs: 10_000 }))
   );
+  if (payments() !== backend) return;
   const facts: IntegrationFacts = {
     kind: "payments",
     now: now.getTime(),
@@ -1069,18 +1068,33 @@ export async function integrationsNow(
     name: "Google",
     terms: GOOGLE_TERMS,
   });
-  const paymentsRow = paymentsRead
+  const paymentsRow: Integration[] = hasPaymentsConflict()
     ? [
-        integrationOf({
-          ...paymentsRead,
+        {
           group: "sources",
           icon: "payments",
           id: "payments",
           isHiddenInSetup: true,
-          name: paymentsBackendName() ?? "Payments",
-        }),
+          name: "Payments",
+          privacy: "",
+          requirements: [],
+          state: "broken",
+          value: { answer: "", ask: "" },
+          why: "More than one payments plugin is on. Keep just one on to read payments.",
+        },
       ]
-    : [];
+    : paymentsRead
+      ? [
+          integrationOf({
+            ...paymentsRead,
+            group: "sources",
+            icon: "payments",
+            id: "payments",
+            isHiddenInSetup: true,
+            name: paymentsBackendName() ?? "Payments",
+          }),
+        ]
+      : [];
   return [
     currentSettings.aiDeferred
       ? {

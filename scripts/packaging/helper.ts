@@ -40,13 +40,8 @@ export const COMPILE_FLAGS = [
 ];
 /**
  * Native-host compile flags (`--aot` compiles JS/TS ahead of time; Bun 1.5 does not support cross-compiling `--aot`).
- * Without the last flag an AOT binary refuses every module on disk, so no `entry` plugin loads (`plugins/loader.ts`).
  */
-export const NATIVE_COMPILE_FLAGS = [
-  ...COMPILE_FLAGS,
-  "--aot",
-  "--aot-allow-code-from-disk",
-];
+export const NATIVE_COMPILE_FLAGS = [...COMPILE_FLAGS, "--aot"];
 /** Life's own bundles the helper runs as separate processes: the send guard's hook. */
 export const BUNDLES = ["agent-service/runtimes/send-guard-hook"];
 

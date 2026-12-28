@@ -73,19 +73,19 @@ it.each([
   ["cross-built", COMPILE_FLAGS],
   ["native", NATIVE_COMPILE_FLAGS],
 ])(
-  "a %s Life loads an owner's plugin from disk",
+  "a %s Life starts a plugin command over stdio",
   async (_name, flags) => {
     const dir = await mkdtemp(join(tmpdir(), "life-compile-"));
     try {
       const probe = join(dir, "probe.ts");
       await writeFile(
         probe,
-        "console.log((await import(process.argv[2])).default.id)"
+        'const child=Bun.spawn(process.argv.slice(2),{stdin:"pipe",stdout:"pipe"}); child.stdin.write(JSON.stringify({id:1,method:"initialize"})+"\\n"); child.stdin.end(); console.log(JSON.parse(await new Response(child.stdout).text()).result.id);'
       );
       const plugin = join(dir, "index.mjs");
       await writeFile(
         plugin,
-        'import { execFile } from "node:child_process";\nexport default { id: "weather", run: execFile };\n'
+        'const request=JSON.parse(await Bun.stdin.text());if(request.method==="initialize")console.log(JSON.stringify({id:request.id,result:{id:"weather"}}));'
       );
       const binary = join(dir, "probe");
       const built = await Bun.spawn([
@@ -97,7 +97,7 @@ it.each([
         binary,
       ]).exited;
       expect(built).toBe(0);
-      const ran = Bun.spawn([binary, plugin]);
+      const ran = Bun.spawn([binary, process.execPath, plugin]);
       expect((await new Response(ran.stdout).text()).trim()).toBe("weather");
     } finally {
       await rm(dir, { force: true, recursive: true });

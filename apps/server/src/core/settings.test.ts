@@ -382,3 +382,30 @@ test.each([
     }
   }
 );
+
+test("drop a provider selection once, backing up the old file and preserving payment apps", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-payments-"));
+  const file = join(dir, "settings.json");
+  const payWith = [
+    {
+      app: { name: "Example", url: "https://example.test/pay" },
+      currency: "EUR",
+    },
+  ];
+  try {
+    const old = JSON.stringify({
+      payments: { backend: "other-bank", payWith },
+    });
+    writeFileSync(file, old);
+    expect(migrateSettingsFile(file, dir).changed).toBe(true);
+    expect(readSettings(file).payments).toEqual({ payWith });
+    expect(migrateSettingsFile(file, dir).changed).toBe(false);
+    expect(
+      readdirSync(dir)
+        .filter((name) => name !== "settings.json")
+        .map((name) => readFileSync(join(dir, name), "utf8"))
+    ).toEqual([old]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

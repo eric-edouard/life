@@ -5,33 +5,29 @@ code:
   - apps/server/src/plugins/**
 ---
 
-At startup, Life reads enabled plugin folders from `$LIFE_STATE_DIR/plugins/`, starts either an in-process module or a stdio JSON-RPC subprocess, and registers the plugin's sources, tools, actions, payments backend, or event listener. Life never downloads or updates plugins over the network.
+Local plugins run on the owner’s computer, separately from the Life plugin for Claude. Life reads enabled plugin folders from `$LIFE_STATE_DIR/plugins/`, starts a stdio JSON-RPC subprocess, and registers the plugin's sources, tools, actions, payments backend, or event listener. Life never downloads or updates plugins over the network.
 
 ## Storage and layout
 
-Each plugin lives in its own immediate folder at `$LIFE_STATE_DIR/plugins/<id>/` with a `plugin.json` manifest. The folder name, `manifest.id`, and the runtime `id` returned by the plugin must match. Life skips symlinked plugin folders. An `entry` path, or a `command` that names a file, must resolve to a file inside the plugin folder.
+Each plugin lives in its own immediate folder at `$LIFE_STATE_DIR/plugins/<id>/` with a `plugin.json` manifest. The folder name, `manifest.id`, and the runtime `id` returned by the plugin must match. Life skips symlinked plugin folders. A path-qualified `command[0]` must resolve to a file inside the plugin folder.
 
 | Path | Contents |
 | --- | --- |
 | `$LIFE_STATE_DIR/plugins/<id>/` | Plugin manifest and code |
-| `$LIFE_STATE_DIR/plugins/state.json` | Disabled plugin ids and pending phone approval requests |
+| `$LIFE_STATE_DIR/plugins/state.json` | Installation ids, disabled plugin ids and pending phone approval requests |
 | `$LIFE_STATE_DIR/plugins/pending-actions.json` | Card-bound plugin actions waiting on the owner's answer |
 | `$LIFE_STATE_DIR/plugin-data/<id>/` | Plugin working data, `settings.json`, and `annotations.json` |
 | `$LIFE_STATE_DIR/plugin-secrets/<id>.json` | Per-plugin secrets (mode 0700/0600, excluded from exports and backups) |
 
-## In-process modules and subprocesses
-
-Each manifest specifies either `entry` or `command`, never both.
-
-An `entry` plugin is an ES module imported directly into Life's process. It exports a `LifePlugin` object as `default` or `plugin`, and may export a `configure({ dataDir, settings })` function called at load time before registration. It has access to Life's own environment and cannot make `host.*` calls.
+## Plugin process
 
 A `command` plugin is a child process speaking newline-delimited JSON-RPC 2.0 over stdin and stdout, with stderr ignored and the plugin folder as working directory. Its environment contains only a fixed list of base variables (`MODEL_ENV`), `LIFE_PLUGIN_ID`, `LIFE_PLUGIN_DATA_DIR` (omitted when `permissions.dataDir` is `false`), and any keys declared in `permissions.secrets`. Stored plugin secrets are injected when those keys are not already set in the host environment.
 
 ## Load and approval state
 
-The main process and the search worker each load plugins once, at startup. Installing, approving, enabling, disabling, or removing a plugin, or changing its manifest settings or secrets, takes effect for running Life services after Life restarts.
+The host and each search worker check every three seconds. They restart only plugins whose installation, settings or secrets changed. Each install gets a random id. Life checks that id, the switch and pending approval before each call, launch, queued write, reply, host request and cached source read. Unreadable state closes the child. Replacement invalidates earlier cards. Work already done outside Life cannot be undone.
 
-When the owner runs `bun life plugin install <folder>` or `bun life plugin enable <id>` without `--yes`, Life records the plugin in both `disabled` and `pendingApproval` in `state.json` and sends a 24-hour approval card to the owner's phone listing its mode, capabilities, and declared permissions. `loadPlugins()` skips any plugin in `disabled` or `pendingApproval`. **Allow** enables the plugin for the next start. **Deny** leaves it disabled.
+When the owner runs `bun life plugin install <folder>` or `bun life plugin enable <id>` without `--yes`, Life records the plugin in both `disabled` and `pendingApproval` in `state.json` and sends a 24-hour approval card to the owner's phone listing its capabilities and declared permissions. `loadPlugins()` skips any plugin in `disabled` or `pendingApproval`. **Allow** enables the plugin automatically. **Deny** leaves it disabled.
 
 Passing `--yes` enables the plugin in `state.json` without a card. A valid folder placed directly in `$LIFE_STATE_DIR/plugins/` with no entry in `state.json` is treated as enabled on the next start without a card. If `state.json` or a plugin manifest is malformed, Life logs the error and skips loading rather than crashing.
 
@@ -45,9 +41,8 @@ If `capabilities` is present in `plugin.json`, Life rejects a plugin that regist
 | `tools` | Mounts read-only MCP tools on `/mcp` and `/reads` named `<plugin_id>_<tool_name>` (hyphens become underscores). Built-in tool names cannot be shadowed. Answers and errors (up to 2,000 characters) are wrapped as data. |
 | `actions` | Mounts read-only proposal tools on `/mcp` and `/reads` named `<plugin_id>_<action_name>`, enables `host.submitCard`, and enables 1-tap annotation actions (`POST /plugins/propose-action`). Up to 20 actions per plugin. |
 | `events` | Subscribes to `day.closed`, `draft.created`, `exchange.settled`, or `message.received`. Life sends each event to all subscribed plugins in parallel. One plugin's error is logged and does not affect the others. |
-| `annotations` | Allows `host.setAnnotation` and `host.deleteAnnotation`. Life stores up to 1,000 annotations per plugin, removes the least recently used first, and shows them on chats, drafts, matters, messages and people. It accepts annotations on a day but does not show them yet. |
-| `payments` | Adds a payments source under the plugin's id. Life reads the one named in the `payments.backend` setting. The switch in **Settings** only selects a plugin whose id is `money`. |
-| `todoList` | Accepted in `plugin.json` validation, but does not register a to-do list backend yet. |
+| `annotations` | Allows `host.setAnnotation` and `host.deleteAnnotation`. Life stores up to 1,000 annotations per plugin, removes the least recently used first, and shows them on chats, drafts, matters, messages and people. |
+| `payments` | Life reads transactions from the sole registered provider. With multiple providers it reads none and explains why in Integrations. |
 
 ## Action approval and single execution
 
@@ -71,7 +66,7 @@ Life stops a subprocess when a call exceeds `timeoutMs` (10 seconds by default, 
 
 ## Trust limits
 
-Plugins are not sandboxed. Both in-process modules and subprocesses run as the owner's OS user and can read local files or contact any network host regardless of `permissions.network`, including inside tools declared as read-only.
+Plugins are not sandboxed. Plugin processes run as the owner's OS user and can read local files or contact any network host regardless of `permissions.network`, including inside tools declared as read-only.
 
 Plugin CLI mutations (`install`, `enable`, `disable`, `remove`, `secret`) are refused when a registered agent runs them. Plugin settings (`_enabled`, `_chats`, and manifest fields) cannot be changed by voice or by an agent. A connected assistant with owner access calling `answer_request_for_owner` can approve a plugin install card or action card in the owner's name.
 

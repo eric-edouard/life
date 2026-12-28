@@ -1244,7 +1244,6 @@ export function unreadyAgentOf(
   return { kind, provider: primary.effective, scope };
 }
 
-/** Emits `helper: "money"` only when the `money` binary itself failed; bank consent/sync errors keep their real `why`. */
 export function paymentsHelperOf(
   paymentsIntegration: Integration | undefined
 ): NonNullable<HelpersRead["payments"]> {
@@ -1256,9 +1255,6 @@ export function paymentsHelperOf(
   }
   if (paymentsIntegration.state !== "broken") {
     return { state: "ok" };
-  }
-  if (paymentsIntegration.isHelperUnavailable === true) {
-    return { helper: "money", state: "broken" };
   }
   return {
     state: "broken",

@@ -204,7 +204,6 @@ describe("examples/plugins/github E2E", () => {
     expect(info).toMatchObject({
       capabilities: ["source", "tools", "actions"],
       id: "github-example",
-      mode: "subprocess",
       permissions: {
         dataDir: true,
         network: ["api.github.com"],
@@ -227,12 +226,14 @@ describe("examples/plugins/github E2E", () => {
       ["plugin.github-example.includeRead", "plugins"],
     ]);
     expect(
-      preparePluginSettingChange(
-        "plugin.github-example.repo",
-        "octocat/hello-world",
-        pluginsDir,
-        dataRoot
-      ).commit().after
+      (
+        await preparePluginSettingChange(
+          "plugin.github-example.repo",
+          "octocat/hello-world",
+          pluginsDir,
+          dataRoot
+        ).commit()
+      ).after
     ).toBe("octocat/hello-world");
 
     // 4. loadPlugins spawns the real subprocess and passes settings.repo in initialize.
@@ -332,12 +333,13 @@ describe("examples/plugins/github E2E", () => {
 
     // 9b. Settling with "deny" never invokes fake gh.
     const deniedProposal = consumePluginActionProposal(proposed.proposalId);
-    registerPendingPluginAction(
+    await registerPendingPluginAction(
       "dec_ghdeny000001",
       {
         actionName: deniedProposal.actionName,
         payload: deniedProposal.payload,
         pluginId: deniedProposal.pluginId,
+        installId: deniedProposal.installId,
         requestedAt: "2026-12-25T12:00:00.000Z",
       },
       pluginsDir
@@ -362,12 +364,13 @@ describe("examples/plugins/github E2E", () => {
     const allowedProposal = consumePluginActionProposal(
       proposedAgain.proposalId
     );
-    registerPendingPluginAction(
+    await registerPendingPluginAction(
       "dec_ghallow00001",
       {
         actionName: allowedProposal.actionName,
         payload: allowedProposal.payload,
         pluginId: allowedProposal.pluginId,
+        installId: allowedProposal.installId,
         requestedAt: "2026-12-25T12:01:00.000Z",
       },
       pluginsDir

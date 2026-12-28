@@ -37,7 +37,6 @@ function installed(
     dir: "/tmp/plugins/acme",
     enabled: true,
     id: "acme",
-    mode: "subprocess",
     name: "Acme",
     ...overrides,
   };

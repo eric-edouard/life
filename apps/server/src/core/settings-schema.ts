@@ -10,7 +10,6 @@ import {
   SelectionOption,
   SettingSelection,
 } from "./model-selection";
-import { PluginId } from "./plugin-id";
 import { Preferences } from "./preferences";
 import { Reporting } from "./reporting-consent";
 import { SourceName } from "./source-name";
@@ -313,14 +312,9 @@ export const Settings = z
       .object({ account: z.string().optional(), calendar: z.string() })
       .strict()
       .optional(),
-    /**
-     * His payments. `backend`, where they come from (`apps/server/src/payments/`): built-in `"money"` or an installed
-     * payments plugin id; on, `read_day` and `read_payments` place each payment in his day; absent (the default), Life
-     * shows none. `payWith`, the apps he pays with (`PayWith`, set by his word through `change_setting`).
-     */
+    /** The apps the owner pays with, independent of transaction reads. */
     payments: z
       .object({
-        backend: PluginId.optional(),
         payWith: PayWith.optional(),
       })
       .strict()

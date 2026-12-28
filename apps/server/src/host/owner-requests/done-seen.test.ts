@@ -141,9 +141,9 @@ const testMoneyBackend: PaymentsBackend = {
 beforeEach(async () => {
   rmSync(OWNER_REQUESTS, { force: true });
   await seedPaymentSource();
-  unregisterPaymentsBackend("money");
-  registerPaymentsBackend("money", testMoneyBackend, "Money");
-  setSettings({ payments: { backend: "money" }, sources: ["whatsapp"] });
+  unregisterPaymentsBackend("demo-bank");
+  registerPaymentsBackend("demo-bank", testMoneyBackend, "Demo Bank");
+  setSettings({ sources: ["whatsapp"] });
   booked = [];
   reads = spyOn(testMoneyBackend, "between").mockImplementation(() =>
     Promise.resolve(booked)
@@ -171,8 +171,7 @@ beforeEach(async () => {
 afterEach(() => {
   reads.mockRestore();
   listed.mockRestore();
-  setSettings({ payments: null });
-  unregisterPaymentsBackend("money");
+  unregisterPaymentsBackend("demo-bank");
 });
 afterAll(async () => {
   rmSync(OWNER_REQUESTS, { force: true });
@@ -572,7 +571,7 @@ test("payments off: a tap card, its looks option a plain answer; his words added
   await expect(answerSubmittedRequest(off.id, ["paid"])).rejects.toThrow(
     "Life looks for a step done only on his own answer"
   );
-  setSettings({ payments: null });
+  unregisterPaymentsBackend("demo-bank");
   const card = agentQuestionsNow().find((d) => d.id === off.id);
   expect(card && doneSeenByOf(card)).toBe("tap");
   await answerSubmittedRequest(off.id, ["paid"]);

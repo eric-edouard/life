@@ -68,7 +68,8 @@ export interface AskCardHooks {
   ask: (
     card: z.infer<typeof OwnerRequestSubmission>,
     isRecentMailAcknowledged: boolean | undefined,
-    settled: boolean
+    settled: boolean,
+    requestId?: string
   ) => Promise<Record<string, unknown>>;
   /** His typed card, for his paired phone or Mac app; else refused. */
   typed?: (
@@ -86,7 +87,8 @@ export const requestSubmitterOf =
   ({ addedTo, ask, typed: askTyped }: AskCardHooks) =>
   async (
     { keep, withdraw, why, typed, ...card }: OwnerRequestCard,
-    isRecentMailAcknowledged: boolean | undefined
+    isRecentMailAcknowledged: boolean | undefined,
+    requestId?: string
   ): Promise<Record<string, unknown>> => {
     if (typed) {
       if (!askTyped) {
@@ -98,7 +100,8 @@ export const requestSubmitterOf =
     const asked = await ask(
       settled ?? card,
       isRecentMailAcknowledged,
-      settled !== undefined
+      settled !== undefined,
+      requestId
     );
     return "warning" in asked
       ? asked
@@ -114,7 +117,8 @@ export const requestSubmitterOf =
 export function submitRequestAtConnector(
   caller: Caller,
   card: OwnerRequestCard,
-  isRecentMailAcknowledged: boolean | undefined
+  isRecentMailAcknowledged: boolean | undefined,
+  requestId?: string
 ): Promise<Record<string, unknown>> {
   const { agent } = caller;
   // Taken before the ask, so its answer is past the cursor.
@@ -127,7 +131,12 @@ export function submitRequestAtConnector(
         : {}),
       ...(cursor === undefined ? {} : { cursor }),
     }),
-    ask: async (ask, isAcknowledged): Promise<Record<string, unknown>> => {
+    ask: async (
+      ask,
+      isAcknowledged,
+      _settled,
+      reservedId
+    ): Promise<Record<string, unknown>> => {
       const files = await withDraftFilesOf(ask.draft, agent);
       const asked = await askedOrRecentMailWarningOf(
         submitOwnerRequest(
@@ -137,11 +146,12 @@ export function submitRequestAtConnector(
           undefined,
           agent
             ? {
+                requestId: reservedId,
                 acknowledgeRecentMail: isAcknowledged,
                 alsoRefuses: askFieldsProblemOf,
                 refuseOwnerSteered: true,
               }
-            : undefined
+            : { requestId: reservedId }
         )
       );
       if (
@@ -158,7 +168,7 @@ export function submitRequestAtConnector(
       return asked;
     },
     ...(isOwnersApp(caller) ? { typed: submitOwnerComposedMessage } : {}),
-  })(card, isRecentMailAcknowledged);
+  })(card, isRecentMailAcknowledged, requestId);
 }
 
 /** A withdraw or keep alone with its `why`, as `submitOwnerRequest` takes it (`Withdrawal`, `Keep` are strict); none for a card to ask. */

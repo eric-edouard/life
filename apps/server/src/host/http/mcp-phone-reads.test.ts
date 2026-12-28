@@ -6,7 +6,6 @@ import { z } from "zod";
 
 import { readChangeStamp } from "../../core/file-stamp";
 import { writeJson } from "../../core/files";
-import { setSettings } from "../../core/settings";
 import { PERSON_PICTURES, pictureFileOf } from "../../memory/identity/party";
 import { MATTER_BRIEFINGS_DIR } from "../../memory/pages/matter-briefing-pass";
 import {
@@ -107,9 +106,9 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
   const { registerPaymentsBackend, unregisterPaymentsBackend } =
     await import("../../payments/backend");
   // On: the transfer's look is a payment's (`doneSeenByOf`).
-  unregisterPaymentsBackend("money");
+  unregisterPaymentsBackend("demo-bank");
   registerPaymentsBackend(
-    "money",
+    "demo-bank",
     {
       between: () => Promise.resolve([]),
       integration: {
@@ -119,9 +118,9 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
       },
       readSync: () => Promise.resolve({ error: null, okAt: null }),
     },
-    "Money"
+    "Demo Bank"
   );
-  setSettings({ payments: { backend: "money" } });
+
   const agent = {
     amber: [],
     branch: "fix-the-gate",
@@ -762,8 +761,8 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     );
   } finally {
     rmSync(MATTER_LOG, { force: true });
-    setSettings({ payments: null });
-    unregisterPaymentsBackend("money");
+
+    unregisterPaymentsBackend("demo-bank");
     for (const spy of spies) {
       spy.mockRestore();
     }
