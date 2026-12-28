@@ -338,7 +338,7 @@ const STEP_ANSWERS = {
   ai: aiStepAnswerOf,
   backup: ({ S }) => backupAnswerOf(S),
   computer: ({ S }) => computerAnswerOf(S),
-  done: ({ S }) => (S.app?.phonePaired === true ? "Done" : "Close for now"),
+  done: ({ S }) => (S.app?.phonePaired === true ? "Done" : "Show Life"),
   far: farAnswerOf,
   langs: ({ S }) => langsAnswerOf(S),
   sources: ({ S, sources }) => sourcesStepAnswerOf(S, sources),
@@ -1005,15 +1005,15 @@ export function createStepsUI(ctx) {
         isPairedAtEntry && connectorAddress !== ""
           ? `<div class="tile"><div class="kv"><span>Connector address</span><button type="button" class="chip sm" data-copy-text="${esc(connectorAddress)}">Copy</button></div><div class="addr-val">${esc(connectorAddress)}</div></div>`
           : "";
-      const late = `<div class="tile late" hidden data-show-after="${state.pairSince + PAIR_LATE_MS}"><div class="say"><b>Not paired yet.</b> Check that:</div><ul class="checks"><li>Life is open on your phone and you scanned this code from it</li><li>The app says it’s connected to this PC</li><li>The code is less than 5 minutes old</li></ul><div class="chips"><button type="button" class="chip" data-code>New code</button><button type="button" class="chip" data-pair-later>Skip, pair later from the tray</button></div></div>`;
+      const late = `<div class="tile late" hidden data-show-after="${state.pairSince + PAIR_LATE_MS}"><div class="say"><b>Not paired yet.</b> Check that:</div><ul class="checks"><li>Life is open on your phone and you scanned this code from it</li><li>The app says it’s connected to this PC</li><li>The code is less than 5 minutes old</li></ul><div class="chips"><button type="button" class="chip" data-code>New code</button></div></div>`;
       const checkNote =
         typeof state.pairCheckNote === "string" && state.pairCheckNote !== ""
           ? state.pairCheckNote
-          : "Scan this code with Life on your phone. Once paired, Life sets up your web address in the background.";
+          : "Once paired, Life sets up your web address in the background.";
       const waiting =
         isPairedAtEntry || !hasLink
           ? ""
-          : `<div class="kv"><div class="num"><span class="spin"></span>${state.checkingPair === true ? "Checking pairing…" : "Waiting for your phone…"}${elapsedClock(state.pairSince)}</div><div class="chips"><button type="button" class="chip sm" data-check-pair${state.checkingPair === true ? " disabled" : ""}>Check again</button><button type="button" class="chip sm quiet" data-pair-later${state.checkingPair === true ? " disabled" : ""}>Pair later</button></div></div><div class="say">${esc(checkNote)}</div>${late}`;
+          : `<div class="kv"><div class="num"><span class="spin"></span>${state.checkingPair === true ? "Checking pairing…" : "Waiting for your phone…"}${elapsedClock(state.pairSince)}</div><div class="chips"><button type="button" class="chip sm" data-check-pair${state.checkingPair === true ? " disabled" : ""}>Check again</button></div></div><div class="say">${esc(checkNote)}</div>${late}`;
       const codeLine = hasCode
         ? `<div class="code-row"><span class="code">Pairing code: <b>${esc(state.code)}</b></span><button type="button" class="chip sm" data-copy-text="${esc(state.code)}">Copy</button></div>`
         : "";
@@ -1021,25 +1021,22 @@ export function createStepsUI(ctx) {
         state.qrFailed === true
           ? '<div class="tile"><div class="why">Couldn’t draw the QR image. Your pairing code is still valid.</div><div class="chips"><button type="button" class="chip sm" data-reload-qr>Reload QR</button></div></div>'
           : '<div class="qr" id="qr"></div>';
-      const fallbackLater = isPairedAtEntry
-        ? ""
-        : '<button type="button" class="chip quiet" data-pair-later>Pair later</button>';
       let qrBlock;
       if (hasLink) {
         qrBlock = `${qrBox}${codeLine}`;
       } else if (state.loadingCode === true) {
-        qrBlock = `<div class="num"><span class="spin"></span>Preparing pairing code…</div>${fallbackLater !== "" ? `<div class="chips">${fallbackLater}</div>` : ""}`;
+        qrBlock = `<div class="num"><span class="spin"></span>Preparing pairing code…</div>`;
       } else if (state.codeExpired === true) {
-        qrBlock = `<div class="say">Code expired after 5 minutes.</div><div class="chips"><button type="button" class="chip" data-code>Show a new code</button>${fallbackLater}</div>`;
+        qrBlock = `<div class="say">Code expired after 5 minutes.</div><div class="chips"><button type="button" class="chip" data-code>Show a new code</button></div>`;
       } else {
         const retryLabel = hasSaveWhy ? "Try again" : "Show the code";
         const check = hasSaveWhy
           ? '<div class="say">Check that Life is running on this PC, then try again.</div>'
           : "";
-        qrBlock = `${whyLine(state.saveWhy)}${check}<div class="chips"><button type="button" class="chip" data-code>${retryLabel}</button>${fallbackLater}</div>`;
+        qrBlock = `${whyLine(state.saveWhy)}${check}<div class="chips"><button type="button" class="chip" data-code>${retryLabel}</button></div>`;
       }
       const scan = originWhy
-        ? `<div class="tile"><div class="say"><b>Set a reachable HTTPS address first</b></div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(state.origin)}" autocomplete="off"></div><div class="chips chips-start"><button type="button" class="chip" data-save-origin>Save address</button>${isPairedAtEntry ? "" : '<button type="button" class="chip quiet" data-pair-later>Pair later</button>'}</div>${whyLine(state.originWhy)}</div>`
+        ? `<div class="tile"><div class="say"><b>Set a reachable HTTPS address first</b></div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(state.origin)}" autocomplete="off"></div><div class="chips chips-start"><button type="button" class="chip" data-save-origin>Save address</button></div>${whyLine(state.originWhy)}</div>`
         : `<div class="qrw">${qrBlock}</div>`;
       if (isPairedAtEntry) {
         return `${mark()}<h2 class="q">Pair an app</h2><p class="lead">Scan with Life on your phone. Any other app takes the connector address, then the pairing code.</p>${connectorBlock}${scan}`;
@@ -1055,7 +1052,7 @@ export function createStepsUI(ctx) {
          *   backupWhy?: string,
          *   hasBackup?: boolean,
          *   ints?: { state?: string }[],
-         *   settings?: { sources?: string[], voice?: { transcriber?: string } } | null,
+         *   settings?: { aiDeferred?: boolean, sources?: string[], voice?: { transcriber?: string } } | null,
          *   web?: { address?: string | null, canChange?: boolean, expires?: string | null, pendingName?: string | null } | null,
          *   webState?: string
          * }} */ (/** @type {unknown} */ (S));
@@ -1068,7 +1065,8 @@ export function createStepsUI(ctx) {
       );
       const isPaired = state.app?.phonePaired === true;
       const aiInt = readAiIntegration?.();
-      const readiness = aiReadinessOf(S, aiInt, true);
+      const deferred = state.settings?.aiDeferred === true;
+      const readiness = deferred ? null : aiReadinessOf(S, aiInt, true);
       const voice = (state.settings?.sources ?? []).includes("voice");
       const transcriber = state.settings?.voice?.transcriber;
       const voiceWhere =
@@ -1114,15 +1112,18 @@ export function createStepsUI(ctx) {
           : esc(
               readiness?.memory.detail ??
                 readiness?.memory.label ??
-                "Setting up"
+                (deferred ? "Not set up" : "Checking…")
             );
       const agentStatus =
         readiness?.agents.kind === "ready"
           ? `<span class="ok">${esc(readiness.agents.label)}</span>`
           : esc(
-              readiness?.agents.detail ?? readiness?.agents.label ?? "Checking…"
+              readiness?.agents.detail ??
+                readiness?.agents.label ??
+                (deferred ? "Not set up" : "Checking…")
             );
       const agentUnready =
+        deferred ||
         readiness?.agents.kind === "memory_only" ||
         readiness?.agents.kind === "not_ready";
       const transcriptionNeeded =
@@ -1180,12 +1181,13 @@ export function createStepsUI(ctx) {
         : hasBrokenCapability
           ? "Life is running on this PC, but a few things still need your attention."
           : "Life is running on this PC. Go on with your phone.";
-      const phoneRow = isPaired
-        ? ""
-        : '<div class="kv"><span>Phone</span><b>Not paired yet</b></div>';
       const voiceNote =
         voice && !transcriptionNeeded
           ? `<div class="say">${voiceWhere}</div>`
+          : "";
+      const readyTile =
+        isPaired || readiness !== null
+          ? `<div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : ""}${voiceNote}</div>`
           : "";
       const aiNeedsSetup =
         readiness === null ||
@@ -1224,7 +1226,7 @@ export function createStepsUI(ctx) {
           ? ""
           : '<button type="button" class="chip sm quiet" data-web="open">Web address</button>';
       const moreSettings = `<details class="more-opts"><summary>More settings</summary><div class="chips chips-start">${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-open-step="computer_screen">Screen and remote control</button><button type="button" class="chip sm quiet" data-open-step="move">Move to another computer</button><button type="button" class="chip sm quiet" data-review>Review setup</button></div></details>`;
-      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${deferredActions}${nextTile}<div class="chips chips-start"><a class="chip" href="/overview">Show Life</a>${finishMoveAction}</div><div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>Open Life</b>, <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></div>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
+      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p>${readyTile}${deferredActions}${nextTile}<div class="chips chips-start">${isPaired ? '<a class="chip" href="/overview">Show Life</a>' : '<button type="button" class="chip quiet" data-close-page>Close for now</button>'}${finishMoveAction}</div><details class="more-opts"><summary>Where Life lives</summary><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>Open Life</b>, <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></details>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
       const sourceRows =

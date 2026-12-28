@@ -2205,7 +2205,7 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
-  "D5 Windows pair-first closing state: Pair later shows Almost ready, pairing confirms into You're connected with honest background web address and next action",
+  "D5 Windows pair-first closing state: Pair later shows Life is running, pairing confirms into You're connected with honest background web address and next action",
   async () => {
     if (!browser) {
       return;
@@ -2298,13 +2298,13 @@ test.skipIf(!browser)(
         });
       }
 
-      // 2. Pair later -> Life is running (neutral, exposes AI, Connect apps, Backup and Pair directly, Close for now primary).
+      // 2. Pair later -> Life is running (neutral, exposes AI, Connect apps, Backup and Pair directly, Show Life primary).
       await page.locator("[data-pair-later]").first().click();
       await page.locator("h2.q", { hasText: "Life is running" }).waitFor();
       expect(await page.locator("body").innerText()).not.toContain(
         "You’re connected"
       );
-      await page.locator("#go", { hasText: "Close for now" }).waitFor();
+      await page.locator("#go", { hasText: "Show Life" }).waitFor();
       if (captureDir !== undefined && captureDir !== "") {
         await page.waitForTimeout(750);
         await page.screenshot({
@@ -4189,7 +4189,11 @@ test.skipIf(!browser)(
       await page.route("**/app", (route) =>
         route.fulfill({ json: { started, phonePaired: false } })
       );
-      await page.route("**/settings", (route) => route.fulfill({ json: {} }));
+      await page.route("**/settings", (route) =>
+        route.fulfill({
+          json: started ? { aiDeferred: true, engine: "claude" } : {},
+        })
+      );
       await page.route("**/integrations", (route) =>
         route.fulfill({ json: [] })
       );
@@ -4204,7 +4208,29 @@ test.skipIf(!browser)(
       await page.locator("#name").fill("Sample Owner");
       await page.locator("#go", { hasText: "That’s me" }).click();
       await page.locator("[data-defer-ai]").click();
-      await page.locator("[data-pair-later]").waitFor();
+      await page.locator(".foot [data-pair-later]").waitFor();
+      expect(await page.locator("[data-pair-later]").count()).toBe(1);
+      expect(
+        (await page.locator("body").innerText()).match(/Scan this code/g)
+      ).toHaveLength(1);
+      await page.locator("[data-pair-later]").click();
+      await page.locator("#go", { hasText: "Show Life" }).waitFor();
+      expect(await page.locator("body").innerText()).not.toContain(
+        "Setting up"
+      );
+      expect(await page.locator(".done-actions").innerText()).toContain(
+        "Memory and Ask Life need an account."
+      );
+      expect(await page.locator("body").innerText()).not.toContain(
+        "What’s ready"
+      );
+      await page.locator("[data-close-page]").waitFor();
+      await captureOf(page, "windows-ai-and-phone-later");
+      await page.route("**/overview", (route) =>
+        route.fulfill({ body: "Overview" })
+      );
+      await page.locator("#go").click();
+      await page.waitForURL("**/overview");
       expect(calls.filter((a) => a[0] === "init")).toHaveLength(1);
       expect(calls.find((a) => a[0] === "init")).toContain("later");
       expect(
