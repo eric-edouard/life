@@ -29,6 +29,7 @@ const INTERVIEW_VISIBILITY =
 // The views around the thread: each layer they draw is listed below.
 const HOLD_THE_THREAD = [
   "Root/RootView.swift",
+  "Root/Mac/MacShell.swift",
   "Root/RoutePageContent.swift",
   "Root/ConnectionToast.swift",
   "Thread/ThreadView.swift",
@@ -194,9 +195,12 @@ test("the views holding the thread layer only its fixed frame", () => {
   expect(layered).toEqual([
     "Root/RootView.swift: .overlay(alignment: .bottom) { CompactTabs() }",
     "Root/RootView.swift: .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine) }",
+    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page) }",
     "Root/RootView.swift: .safeAreaInset(edge: .bottom, spacing: Metrics.Spacing.zero) {",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }",
-    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page) }",
+    // The Mac's: the ask field on a page in the pane, and the count on a sidebar tab.
+    "Root/Mac/MacShell.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {",
+    "Root/Mac/MacShell.swift: .overlay(alignment: .topTrailing) {",
   ]);
 });
 

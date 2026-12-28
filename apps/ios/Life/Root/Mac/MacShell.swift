@@ -19,6 +19,12 @@ extension RootView {
                 lifeEnvironment(DesktopPage(page: page, life: life, bottomBar: { bottomBar(under: $0) }))
             })
     }
+
+    func lifeRoot<Content: View, Phone: View>(content: () -> Content, phone _: () -> Phone) -> some View {
+        content()
+            .safeAreaPadding(.top, MainSessionPillHost.desktopTop + MainSessionPill.height)
+            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+    }
 }
 
 extension Binding where Value == [OutsideThreadDoor.Shown] {
