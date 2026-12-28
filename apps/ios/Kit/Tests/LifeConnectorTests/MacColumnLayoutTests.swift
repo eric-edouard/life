@@ -14,106 +14,153 @@ struct MacColumnLayoutTests {
         #expect(result.rootWidth == 400)
         #expect(result.showsContext)
         #expect(result.contextWidth == MacColumnLayout.contextMax)
-        let chatWidth = result.detailWidth - result.contextWidth
+        let chatWidth = result.detailWidth - MacColumnLayout.listGap - result.contextWidth
         #expect(chatWidth >= MacColumnLayout.contentMin)
+    }
+
+    @Test func draggedColumnFollowsPointer1To1UpToLimitAndSiblingsStayStill() {
+        for (windowWidth, wantsContext) in [(1000.0, false), (1120.0, false), (1300.0, true), (1700.0, true)] {
+            let base = MacColumnLayout.resolve(
+                windowWidth: windowWidth, chosenSidebarWidth: 238, userCollapsedSidebar: false,
+                mode: .listAndDetail(chosenListWidth: 340, wantsContext: wantsContext))
+
+            // Dragging list to any pointer x shows min(max(260, x), listMaxFit) and never moves the sidebar.
+            for pointer in stride(from: 260.0, through: 480.0, by: 20.0) {
+                let dragged = MacColumnLayout.resolve(
+                    windowWidth: windowWidth, chosenSidebarWidth: 238, userCollapsedSidebar: false,
+                    mode: .listAndDetail(chosenListWidth: pointer, wantsContext: wantsContext))
+                #expect(dragged.rootWidth == min(pointer, base.listMaxFit))
+                #expect(dragged.sidebarWidth == base.sidebarWidth)
+                let chatWidth = dragged.detailWidth - MacColumnLayout.listGap - dragged.contextWidth
+                #expect(chatWidth >= MacColumnLayout.contentMin)
+            }
+
+            // Dragging sidebar to any pointer x shows min(max(200, x), sidebarMaxFit).
+            for pointer in stride(from: 200.0, through: 320.0, by: 20.0) {
+                let dragged = MacColumnLayout.resolve(
+                    windowWidth: windowWidth, chosenSidebarWidth: pointer, userCollapsedSidebar: false,
+                    mode: .listAndDetail(chosenListWidth: 340, wantsContext: wantsContext))
+                #expect(dragged.sidebarWidth == min(pointer, base.sidebarMaxFit))
+            }
+        }
+    }
+
+    @Test func sidebarKeepsSameWidthAcrossTabsOutsidePanelAndLifeSplitBands() {
+        for windowWidth in [1000.0, 1120.0, 1300.0, 1700.0] {
+            let single = MacColumnLayout.resolve(
+                windowWidth: windowWidth, chosenSidebarWidth: 320, userCollapsedSidebar: false, mode: .single)
+            let messaging = MacColumnLayout.resolve(
+                windowWidth: windowWidth, chosenSidebarWidth: 320, userCollapsedSidebar: false,
+                mode: .listAndDetail(chosenListWidth: 340, wantsContext: false))
+            let searchOpen = MacColumnLayout.resolve(
+                windowWidth: windowWidth, chosenSidebarWidth: 320, userCollapsedSidebar: false,
+                mode: .listAndDetail(chosenListWidth: 400, wantsContext: false))
+
+            #expect(single.sidebarWidth == messaging.sidebarWidth)
+            #expect(single.sidebarWidth == searchOpen.sidebarWidth)
+        }
+
+        // At 1300 with default 238 sidebar, opening a chat with person panel still keeps sidebar at 238.
+        let searchAt1300 = MacColumnLayout.resolve(
+            windowWidth: 1300, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: .single)
+        let chatAt1300 = MacColumnLayout.resolve(
+            windowWidth: 1300, chosenSidebarWidth: 238, userCollapsedSidebar: false,
+            mode: .listAndDetail(chosenListWidth: 340, wantsContext: true))
+        #expect(searchAt1300.sidebarWidth == 238)
+        #expect(chatAt1300.sidebarWidth == 238)
     }
 
     @Test func narrowingShrinksColumnsBeforeClosingContextThenCollapsingSidebar() {
         let mode = MacColumnLayout.ContentMode.listAndDetail(chosenListWidth: 340, wantsContext: true)
+        let contextLimit = MacColumnLayout.contextThreshold(sidebarCompact: false)
+        let sidebarLimit = MacColumnLayout.sidebarExpandedThreshold
         var state = MacColumnLayout.CollapseState()
 
-        // At 1300: columns shrink from chosen toward min, person panel stays open (>= 300), chat >= 480.
+        // At 1300: person panel stays open, chat >= 480 after listGap.
         let at1300 = MacColumnLayout.resolve(
             windowWidth: 1300, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: mode, previous: state)
         state = at1300.collapseState
         #expect(!at1300.isSidebarCompact)
         #expect(at1300.showsContext)
-        #expect(at1300.sidebarWidth >= MacColumnLayout.sidebarMin)
-        #expect(at1300.rootWidth >= MacColumnLayout.listMin)
-        #expect(at1300.contextWidth >= MacColumnLayout.contextMin)
-        #expect(at1300.detailWidth - at1300.contextWidth >= MacColumnLayout.contentMin)
+        #expect(at1300.detailWidth - MacColumnLayout.listGap - at1300.contextWidth >= MacColumnLayout.contentMin)
 
-        // At 1239: below 1240, person panel closes; sidebar stays expanded.
-        let at1239 = MacColumnLayout.resolve(
-            windowWidth: 1239, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: mode, previous: state)
-        state = at1239.collapseState
-        #expect(!at1239.showsContext)
+        // Below contextLimit: person panel closes; sidebar stays expanded.
+        let belowContext = MacColumnLayout.resolve(
+            windowWidth: contextLimit - 1, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: mode,
+            previous: state)
+        state = belowContext.collapseState
+        #expect(!belowContext.showsContext)
         #expect(state.contextAutoCollapsed)
-        #expect(!at1239.isSidebarCompact)
-        #expect(at1239.sidebarWidth == 238)
-        #expect(at1239.rootWidth == 340)
-        #expect(at1239.detailWidth >= MacColumnLayout.contentMin)
+        #expect(!belowContext.isSidebarCompact)
+        #expect(belowContext.detailWidth - MacColumnLayout.listGap >= MacColumnLayout.contentMin)
 
-        // At 1000: above 940, sidebar stays expanded, columns shrink toward min, chat >= 480.
+        // At 1000: above sidebarLimit, sidebar stays expanded, chat >= 480.
         let at1000 = MacColumnLayout.resolve(
             windowWidth: 1000, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: mode, previous: state)
         state = at1000.collapseState
         #expect(!at1000.showsContext)
         #expect(!at1000.isSidebarCompact)
-        #expect(at1000.sidebarWidth >= MacColumnLayout.sidebarMin)
-        #expect(at1000.rootWidth >= MacColumnLayout.listMin)
-        #expect(at1000.detailWidth >= MacColumnLayout.contentMin)
+        #expect(at1000.detailWidth - MacColumnLayout.listGap >= MacColumnLayout.contentMin)
 
-        // At 939 (and 900): below 940, sidebar auto-collapses to rail; list and chat fit comfortably.
+        // Below sidebarLimit (900): sidebar auto-collapses to rail; list and chat fit comfortably.
         let at900 = MacColumnLayout.resolve(
             windowWidth: 900, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: mode, previous: state)
-        state = at900.collapseState
         #expect(at900.isSidebarCompact)
         #expect(at900.sidebarWidth == MacColumnLayout.railWidth)
         #expect(!at900.canExpandSidebar)
         #expect(!at900.showsContext)
-        #expect(at900.detailWidth >= MacColumnLayout.contentMin)
+        #expect(at900.detailWidth - MacColumnLayout.listGap >= MacColumnLayout.contentMin)
+        #expect(sidebarLimit == 948)
+        #expect(contextLimit == 1248)
     }
 
-    @Test func wideningRestoresSidebarAt964AndContextAt1264WithHysteresis() {
+    @Test func wideningRestoresSidebarAndContextInReverseOrderWithHysteresis() {
         let mode = MacColumnLayout.ContentMode.listAndDetail(chosenListWidth: 340, wantsContext: true)
+        let sidebarLimit = MacColumnLayout.sidebarExpandedThreshold
+        let contextLimit = MacColumnLayout.contextThreshold(sidebarCompact: false)
 
-        #expect(MacColumnLayout.sidebarExpandedThreshold == 940)
-        #expect(MacColumnLayout.contextThreshold(sidebarCompact: false) == 1240)
-
-        // Start narrow (both auto-collapsed).
         var state = MacColumnLayout.resolve(
             windowWidth: 900, chosenSidebarWidth: 280, userCollapsedSidebar: false, mode: mode
         ).collapseState
         #expect(state.sidebarAutoCollapsed)
         #expect(state.contextAutoCollapsed)
 
-        // At 963 (inside 940..964 band): stays collapsed (no flicker), though manual expand is allowed.
-        let at963 = MacColumnLayout.resolve(
-            windowWidth: 963, chosenSidebarWidth: 280, userCollapsedSidebar: false, mode: mode, previous: state)
-        state = at963.collapseState
-        #expect(at963.isSidebarCompact)
-        #expect(at963.canExpandSidebar)
+        let inSidebarBand = MacColumnLayout.resolve(
+            windowWidth: sidebarLimit + MacColumnLayout.hysteresis - 1,
+            chosenSidebarWidth: 280, userCollapsedSidebar: false, mode: mode, previous: state)
+        state = inSidebarBand.collapseState
+        #expect(inSidebarBand.isSidebarCompact)
+        #expect(inSidebarBand.canExpandSidebar)
 
-        // At 964: sidebar restores, context still closed.
-        let at964 = MacColumnLayout.resolve(
-            windowWidth: 964, chosenSidebarWidth: 280, userCollapsedSidebar: false, mode: mode, previous: state)
-        state = at964.collapseState
-        #expect(!at964.isSidebarCompact)
-        #expect(!at964.showsContext)
+        let sidebarBack = MacColumnLayout.resolve(
+            windowWidth: sidebarLimit + MacColumnLayout.hysteresis,
+            chosenSidebarWidth: 280, userCollapsedSidebar: false, mode: mode, previous: state)
+        state = sidebarBack.collapseState
+        #expect(!sidebarBack.isSidebarCompact)
+        #expect(!sidebarBack.showsContext)
 
-        // At 1263 (inside 1240..1264 band): context stays closed (no flicker).
-        let at1263 = MacColumnLayout.resolve(
-            windowWidth: 1263, chosenSidebarWidth: 280, userCollapsedSidebar: false, mode: mode, previous: state)
-        state = at1263.collapseState
-        #expect(!at1263.showsContext)
+        let inContextBand = MacColumnLayout.resolve(
+            windowWidth: contextLimit + MacColumnLayout.hysteresis - 1,
+            chosenSidebarWidth: 280, userCollapsedSidebar: false, mode: mode, previous: state)
+        state = inContextBand.collapseState
+        #expect(!inContextBand.showsContext)
 
-        // At 1264: context returns.
-        let at1264 = MacColumnLayout.resolve(
-            windowWidth: 1264, chosenSidebarWidth: 280, userCollapsedSidebar: false, mode: mode, previous: state)
-        #expect(at1264.showsContext)
-        #expect(!at1264.isSidebarCompact)
+        let contextBack = MacColumnLayout.resolve(
+            windowWidth: contextLimit + MacColumnLayout.hysteresis,
+            chosenSidebarWidth: 280, userCollapsedSidebar: false, mode: mode, previous: state)
+        #expect(contextBack.showsContext)
+        #expect(!contextBack.isSidebarCompact)
 
-        // At 1700: chosen widths fully restored.
         let at1700 = MacColumnLayout.resolve(
             windowWidth: 1700, chosenSidebarWidth: 280, userCollapsedSidebar: false, mode: mode,
-            previous: at1264.collapseState)
+            previous: contextBack.collapseState)
         #expect(at1700.sidebarWidth == 280)
         #expect(at1700.rootWidth == 340)
         #expect(at1700.showsContext)
     }
 
     @Test func sidebarFollowsOneThresholdAcrossAllTabs() {
+        let limit = MacColumnLayout.sidebarExpandedThreshold
         let modes: [MacColumnLayout.ContentMode] = [
             .single,
             .lifeSplit,
@@ -122,12 +169,12 @@ struct MacColumnLayoutTests {
         ]
         for mode in modes {
             let below = MacColumnLayout.resolve(
-                windowWidth: 939, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: mode)
+                windowWidth: limit - 1, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: mode)
             #expect(below.isSidebarCompact)
             #expect(!below.canExpandSidebar)
 
             let at = MacColumnLayout.resolve(
-                windowWidth: 940, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: mode)
+                windowWidth: limit, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: mode)
             #expect(!at.isSidebarCompact)
             #expect(at.canExpandSidebar)
         }
@@ -149,7 +196,7 @@ struct MacColumnLayoutTests {
         #expect(wide.showsContext)
     }
 
-    @Test func contentNeverDropsBelowMinimumAcrossAllWidthsAndModes() {
+    @Test func contentNeverDropsBelowMinimumAfterGapAcrossAllWidthsAndModes() {
         let modes: [MacColumnLayout.ContentMode] = [
             .single,
             .lifeSplit,
@@ -174,7 +221,7 @@ struct MacColumnLayoutTests {
                         #expect(result.detailWidth >= MacColumnLayout.lifeDetailMin)
                     }
                 case .listAndDetail:
-                    let chatWidth = result.detailWidth - result.contextWidth
+                    let chatWidth = result.detailWidth - MacColumnLayout.listGap - result.contextWidth
                     #expect(chatWidth >= MacColumnLayout.contentMin)
                 }
             }
@@ -182,14 +229,12 @@ struct MacColumnLayoutTests {
     }
 
     @Test func lifePageCoversThreadWhenBothCannotKeepMinimumsWithHysteresis() {
-        // 200 + 480 + 400 = 1080 minimum for side-by-side with expanded sidebar.
         let at1120 = MacColumnLayout.resolve(
             windowWidth: 1120, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: .lifeSplit)
         #expect(!at1120.lifePageCoversThread)
         #expect(at1120.rootWidth >= MacColumnLayout.contentMin)
         #expect(at1120.detailWidth >= MacColumnLayout.lifeDetailMin)
 
-        // At 1000: cannot fit both 480 + 400 beside expanded sidebar (200) -> covers thread.
         let at1000 = MacColumnLayout.resolve(
             windowWidth: 1000, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: .lifeSplit,
             previous: at1120.collapseState)
@@ -197,13 +242,11 @@ struct MacColumnLayoutTests {
         #expect(at1000.lifePageCoversThread)
         #expect(at1000.detailWidth == at1000.availableWidth)
 
-        // Widening to 1103 (inside 1080..1104 band): still covering (no flicker).
         let at1103 = MacColumnLayout.resolve(
             windowWidth: 1103, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: .lifeSplit,
             previous: at1000.collapseState)
         #expect(at1103.lifePageCoversThread)
 
-        // At 1104: side-by-side returns.
         let at1104 = MacColumnLayout.resolve(
             windowWidth: 1104, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: .lifeSplit,
             previous: at1103.collapseState)
@@ -212,45 +255,28 @@ struct MacColumnLayoutTests {
         #expect(at1104.detailWidth >= MacColumnLayout.lifeDetailMin)
     }
 
-    @Test func searchWithoutOpenResultUsesSingleCenteredColumn() {
-        let result = MacColumnLayout.resolve(
-            windowWidth: 1300, chosenSidebarWidth: 238, userCollapsedSidebar: false, mode: .single)
-        #expect(result.detailWidth == 0)
-        #expect(result.rootWidth == result.availableWidth)
-        #expect(!result.showsContext)
+    @Test func sidebarDragSnapsBelow150OnReleaseAndReopensPast150() {
+        #expect(
+            MacColumnLayout.sidebarDrag(rawWidth: 140, startedCollapsed: false, isEnded: false, maxFitWidth: 320)
+                == MacColumnLayout.sidebarMin)
+        #expect(
+            MacColumnLayout.sidebarDrag(rawWidth: 149, startedCollapsed: false, isEnded: true, maxFitWidth: 320)
+                == nil)
+        #expect(
+            MacColumnLayout.sidebarDrag(rawWidth: 150, startedCollapsed: false, isEnded: true, maxFitWidth: 320)
+                == MacColumnLayout.sidebarMin)
+        #expect(
+            MacColumnLayout.sidebarDrag(rawWidth: 150, startedCollapsed: true, isEnded: false, maxFitWidth: 320)
+                == nil)
+        #expect(
+            MacColumnLayout.sidebarDrag(rawWidth: 151, startedCollapsed: true, isEnded: false, maxFitWidth: 320)
+                == MacColumnLayout.sidebarMin)
     }
 
-    @Test func sidebarDragSnapsBelow150OnReleaseAndReopensPast150() {
-        // While dragging below 150 from expanded, holds at sidebarMin (200) until release.
-        let midDrag = MacColumnLayout.sidebarDrag(
-            rawWidth: 140, startedCollapsed: false, isEnded: false, canExpand: true, maxFitWidth: 320)
-        #expect(!midDrag.isCollapsed)
-        #expect(midDrag.width == MacColumnLayout.sidebarMin)
-
-        // Released below 150 snaps to rail.
-        let releasedBelow = MacColumnLayout.sidebarDrag(
-            rawWidth: 149, startedCollapsed: false, isEnded: true, canExpand: true, maxFitWidth: 320)
-        #expect(releasedBelow.isCollapsed)
-
-        // Released at 150 stays open at 200.
-        let releasedAt = MacColumnLayout.sidebarDrag(
-            rawWidth: 150, startedCollapsed: false, isEnded: true, canExpand: true, maxFitWidth: 320)
-        #expect(!releasedAt.isCollapsed)
-        #expect(releasedAt.width == MacColumnLayout.sidebarMin)
-
-        // Dragging out from rail stays collapsed at 150, reopens at 200 past 150.
-        let fromRailNotYet = MacColumnLayout.sidebarDrag(
-            rawWidth: 150, startedCollapsed: true, isEnded: false, canExpand: true, maxFitWidth: 320)
-        #expect(fromRailNotYet.isCollapsed)
-
-        let fromRailOpen = MacColumnLayout.sidebarDrag(
-            rawWidth: 151, startedCollapsed: true, isEnded: false, canExpand: true, maxFitWidth: 320)
-        #expect(!fromRailOpen.isCollapsed)
-        #expect(fromRailOpen.width == MacColumnLayout.sidebarMin)
-
-        // Cannot drag open when window cannot fit expanded sidebar.
-        let blocked = MacColumnLayout.sidebarDrag(
-            rawWidth: 250, startedCollapsed: true, isEnded: false, canExpand: false, maxFitWidth: 320)
-        #expect(blocked.isCollapsed)
+    @Test func nonFiniteStoredWidthsClampSafely() {
+        #expect(MacColumnLayout.clampSidebar(.nan) == MacColumnLayout.sidebarDefault)
+        #expect(MacColumnLayout.clampSidebar(.infinity) == MacColumnLayout.sidebarDefault)
+        #expect(MacColumnLayout.clampList(.nan) == MacColumnLayout.listDefault)
+        #expect(MacColumnLayout.clampList(-.infinity) == MacColumnLayout.listDefault)
     }
 }

@@ -7,7 +7,6 @@ public enum MacColumnLayout {
     public static let windowMinHeight: Double = 620
 
     public static let railWidth: Double = 72
-    /// Narrowest expanded sidebar where "Messaging" + "99+" fits on one line.
     public static let sidebarMin: Double = 200
     public static let sidebarDefault: Double = 238
     public static let sidebarMax: Double = 320
@@ -21,21 +20,19 @@ public enum MacColumnLayout {
     public static let contextMin: Double = 300
     public static let contextMax: Double = 360
 
+    /// Extra leading inset between a list edge and adjacent page content (8 pt + ChatPage's 16 pt = 24 pt).
+    public static let listGap: Double = 8
     /// Margin between auto-collapsing and auto-expanding so dragging the window across a threshold never flickers.
     public static let hysteresis: Double = 24
-
     /// Sidebar drag threshold: released below 150 snaps to rail; dragged out past 150 reopens at `sidebarMin`.
     public static let sidebarSnapThreshold: Double = 150
-
-    /// Gap between a list column's right edge and the adjacent page's text.
-    public static let listToPageGap: Double = 24
-
     /// VoiceOver adjustment step in points.
     public static let accessibilityStep: Double = 20
 
-    /// Single sidebar auto-collapse threshold used on every tab so switching tabs never collapses the sidebar.
-    /// Derived from the three-column minimum: sidebar (200) + list (260) + content (480) = 940.
-    public static let sidebarExpandedThreshold: Double = sidebarMin + listMin + contentMin
+    /// Right-of-sidebar room reserved on ordinary tabs so the sidebar keeps one width across tabs.
+    public static let standardRightNeed: Double = listMin + listGap + contentMin
+    /// Single sidebar auto-collapse threshold used on every tab: 200 + 260 + 8 + 480 = 948 (back at 972).
+    public static let sidebarExpandedThreshold: Double = sidebarMin + standardRightNeed
 
     public enum ContentMode: Equatable, Sendable {
         /// One main pane: Life alone, Search without an open result, Settings or Pendant.
@@ -64,10 +61,12 @@ public enum MacColumnLayout {
 
     public struct Result: Equatable, Sendable {
         public let sidebarWidth: Double
+        public let sidebarMaxFit: Double
         public let isSidebarCompact: Bool
         public let canExpandSidebar: Bool
         public let availableWidth: Double
         public let rootWidth: Double
+        public let listMaxFit: Double
         public let detailWidth: Double
         public let contextWidth: Double
         public let showsContext: Bool
@@ -75,31 +74,26 @@ public enum MacColumnLayout {
         public let collapseState: CollapseState
     }
 
-    public struct SidebarDragResult: Equatable, Sendable {
-        public let width: Double
-        public let isCollapsed: Bool
-    }
-
     public static func clampSidebar(_ width: Double) -> Double {
-        min(sidebarMax, max(sidebarMin, width))
+        guard width.isFinite else { return sidebarDefault }
+        return min(sidebarMax, max(sidebarMin, width))
     }
 
     public static func clampList(_ width: Double) -> Double {
-        min(listMax, max(listMin, width))
+        guard width.isFinite else { return listDefault }
+        return min(listMax, max(listMin, width))
     }
 
-    /// Minimum window width needed to show the person panel beside a chat.
-    /// With expanded sidebar: 200 + 260 + 480 + 300 = 1240 (returns at 1264).
     public static func contextThreshold(sidebarCompact: Bool) -> Double {
-        (sidebarCompact ? railWidth : sidebarMin) + listMin + contentMin + contextMin
+        (sidebarCompact ? railWidth : sidebarMin) + standardRightNeed + contextMin
     }
 
-    /// Minimum window width needed for Life thread and a detail page side by side.
     public static func lifeSplitThreshold(sidebarCompact: Bool) -> Double {
         (sidebarCompact ? railWidth : sidebarMin) + contentMin + lifeDetailMin
     }
 
-    /// Computes all visible column widths from window width, saved user choices, what is open, and prior collapse state.
+    /// Computes all visible column widths in fixed priority order (sidebar -> list -> context panel -> content)
+    /// so dragging any column tracks 1:1 up to its limit without moving sibling columns.
     public static func resolve(
         windowWidth: Double,
         chosenSidebarWidth: Double,
@@ -108,223 +102,114 @@ public enum MacColumnLayout {
         mode: ContentMode,
         previous: CollapseState = CollapseState()
     ) -> Result {
-        let width = max(0, windowWidth)
-        let targetSidebar = clampSidebar(chosenSidebarWidth)
+        let width = windowWidth.isFinite ? max(0, windowWidth) : 0
         let canExpandSidebar = !forcesCompactForTypeSize && width >= sidebarExpandedThreshold
-
-        let sidebarAutoCollapsed: Bool
-        if forcesCompactForTypeSize {
-            sidebarAutoCollapsed = true
-        } else if userCollapsedSidebar {
-            sidebarAutoCollapsed = false
-        } else if previous.sidebarAutoCollapsed {
-            sidebarAutoCollapsed = width < sidebarExpandedThreshold + hysteresis
-        } else {
-            sidebarAutoCollapsed = width < sidebarExpandedThreshold
-        }
-
+        let sidebarAutoCollapsed =
+            forcesCompactForTypeSize
+            || (!userCollapsedSidebar
+                && isClosed(width, below: sidebarExpandedThreshold, wasClosed: previous.sidebarAutoCollapsed))
         let isSidebarCompact = forcesCompactForTypeSize || userCollapsedSidebar || sidebarAutoCollapsed
-        let minSidebar = isSidebarCompact ? railWidth : sidebarMin
+
+        let wantsContext: Bool =
+            if case .listAndDetail(_, let wants) = mode { wants } else { false }
+        let contextAutoCollapsed =
+            wantsContext
+            && isClosed(
+                width, below: contextThreshold(sidebarCompact: isSidebarCompact),
+                wasClosed: previous.contextAutoCollapsed)
+        let showsContext = wantsContext && !contextAutoCollapsed
+
+        let lifePageCoversThread =
+            mode == .lifeSplit
+            && isClosed(
+                width, below: lifeSplitThreshold(sidebarCompact: isSidebarCompact),
+                wasClosed: previous.lifePageCoversThread)
+
+        let rightNeed: Double =
+            if showsContext {
+                standardRightNeed + contextMin
+            } else if mode == .lifeSplit && !lifePageCoversThread {
+                contentMin + lifeDetailMin
+            } else {
+                standardRightNeed
+            }
+
+        let sidebarMaxFit = clampSidebar(width - rightNeed)
+        let sidebarWidth = isSidebarCompact ? railWidth : min(clampSidebar(chosenSidebarWidth), sidebarMaxFit)
+        let available = max(0, width - sidebarWidth)
+
+        let rootWidth: Double
+        let listMaxFit: Double
+        let detailWidth: Double
+        let contextWidth: Double
 
         switch mode {
         case .single:
-            let availableSlack = max(0, width - (minSidebar + contentMin))
-            let sidebarWidth = isSidebarCompact ? railWidth : min(targetSidebar, sidebarMin + availableSlack)
-            let available = max(0, width - sidebarWidth)
-            return Result(
-                sidebarWidth: sidebarWidth,
-                isSidebarCompact: isSidebarCompact,
-                canExpandSidebar: canExpandSidebar,
-                availableWidth: available,
-                rootWidth: available,
-                detailWidth: 0,
-                contextWidth: 0,
-                showsContext: false,
-                lifePageCoversThread: false,
-                collapseState: CollapseState(
-                    contextAutoCollapsed: false,
-                    sidebarAutoCollapsed: sidebarAutoCollapsed,
-                    lifePageCoversThread: false))
+            rootWidth = available
+            listMaxFit = listMin
+            detailWidth = 0
+            contextWidth = 0
 
         case .lifeSplit:
-            let splitThreshold = lifeSplitThreshold(sidebarCompact: isSidebarCompact)
-            let lifePageCoversThread: Bool
-            if previous.lifePageCoversThread {
-                lifePageCoversThread = width < splitThreshold + hysteresis
-            } else {
-                lifePageCoversThread = width < splitThreshold
-            }
-
+            listMaxFit = listMin
+            contextWidth = 0
             if lifePageCoversThread {
-                let availableSlack = max(0, width - (minSidebar + contentMin))
-                let sidebarWidth = isSidebarCompact ? railWidth : min(targetSidebar, sidebarMin + availableSlack)
-                let available = max(0, width - sidebarWidth)
-                return Result(
-                    sidebarWidth: sidebarWidth,
-                    isSidebarCompact: isSidebarCompact,
-                    canExpandSidebar: canExpandSidebar,
-                    availableWidth: available,
-                    rootWidth: available,
-                    detailWidth: available,
-                    contextWidth: 0,
-                    showsContext: false,
-                    lifePageCoversThread: true,
-                    collapseState: CollapseState(
-                        contextAutoCollapsed: false,
-                        sidebarAutoCollapsed: sidebarAutoCollapsed,
-                        lifePageCoversThread: true))
-            }
-
-            let availableSlack = max(0, width - splitThreshold)
-            let sidebarWidth = isSidebarCompact ? railWidth : min(targetSidebar, sidebarMin + availableSlack)
-            let available = max(0, width - sidebarWidth)
-            let rootWidth = lifeSplitRootWidth(available: available)
-            let detailWidth = max(0, available - rootWidth)
-            return Result(
-                sidebarWidth: sidebarWidth,
-                isSidebarCompact: isSidebarCompact,
-                canExpandSidebar: canExpandSidebar,
-                availableWidth: available,
-                rootWidth: rootWidth,
-                detailWidth: detailWidth,
-                contextWidth: 0,
-                showsContext: false,
-                lifePageCoversThread: false,
-                collapseState: CollapseState(
-                    contextAutoCollapsed: false,
-                    sidebarAutoCollapsed: sidebarAutoCollapsed,
-                    lifePageCoversThread: false))
-
-        case .listAndDetail(let chosenListWidth, let wantsContext):
-            let targetList = clampList(chosenListWidth)
-            let contextAutoCollapsed: Bool
-            if !wantsContext {
-                contextAutoCollapsed = false
+                rootWidth = available
+                detailWidth = available
             } else {
-                let threshold = contextThreshold(sidebarCompact: isSidebarCompact)
-                if previous.contextAutoCollapsed {
-                    contextAutoCollapsed = width < threshold + hysteresis
-                } else {
-                    contextAutoCollapsed = width < threshold
-                }
-            }
-            let showsContext = wantsContext && !contextAutoCollapsed
-
-            let minContext = showsContext ? contextMin : 0
-            let minTotal = minSidebar + listMin + contentMin + minContext
-            let availableSlack = max(0, width - minTotal)
-
-            let sidebarSlack = isSidebarCompact ? 0 : max(0, targetSidebar - sidebarMin)
-            let listSlack = max(0, targetList - listMin)
-            let contextSlack = showsContext ? max(0, contextMax - contextMin) : 0
-            let totalDesiredSlack = sidebarSlack + listSlack + contextSlack
-
-            let sidebarWidth: Double
-            let listWidth: Double
-            let contextWidth: Double
-
-            if availableSlack >= totalDesiredSlack {
-                sidebarWidth = isSidebarCompact ? railWidth : targetSidebar
-                listWidth = targetList
-                contextWidth = showsContext ? contextMax : 0
-            } else if totalDesiredSlack > 0 {
-                let ratio = availableSlack / totalDesiredSlack
-                sidebarWidth = isSidebarCompact ? railWidth : (sidebarMin + sidebarSlack * ratio).rounded(.down)
-                listWidth = (listMin + listSlack * ratio).rounded(.down)
-                contextWidth = showsContext ? (contextMin + contextSlack * ratio).rounded(.down) : 0
-            } else {
-                sidebarWidth = minSidebar
-                listWidth = min(listMin, max(0, width - minSidebar - contentMin - minContext))
-                contextWidth = minContext
+                let ideal = (available * 0.52).rounded()
+                rootWidth = min(available, max(contentMin, min(ideal, available - lifeDetailMin)))
+                detailWidth = max(0, available - rootWidth)
             }
 
-            let available = max(0, width - sidebarWidth)
-            let detailWidth = max(0, available - listWidth)
-            return Result(
-                sidebarWidth: sidebarWidth,
-                isSidebarCompact: isSidebarCompact,
-                canExpandSidebar: canExpandSidebar,
-                availableWidth: available,
-                rootWidth: listWidth,
-                detailWidth: detailWidth,
-                contextWidth: contextWidth,
-                showsContext: showsContext,
-                lifePageCoversThread: false,
-                collapseState: CollapseState(
-                    contextAutoCollapsed: contextAutoCollapsed,
-                    sidebarAutoCollapsed: sidebarAutoCollapsed,
-                    lifePageCoversThread: false))
-        }
-    }
-
-    /// Width of a mounted tab's root pane when it is not the active tab, keeping inactive tabs from squeezing.
-    public static func inactiveRootWidth(
-        mode: ContentMode,
-        availableWidth: Double
-    ) -> Double {
-        let available = max(0, availableWidth)
-        switch mode {
-        case .single:
-            return available
-        case .lifeSplit:
-            if available < contentMin + lifeDetailMin {
-                return available
-            }
-            return lifeSplitRootWidth(available: available)
         case .listAndDetail(let chosenListWidth, _):
-            let maxList = max(listMin, available - contentMin)
-            return min(clampList(chosenListWidth), maxList)
+            listMaxFit = clampList(available - listGap - contentMin - (showsContext ? contextMin : 0))
+            rootWidth = min(clampList(chosenListWidth), listMaxFit)
+            detailWidth = max(0, available - rootWidth)
+            contextWidth =
+                showsContext
+                ? min(contextMax, max(contextMin, detailWidth - listGap - contentMin))
+                : 0
         }
+
+        return Result(
+            sidebarWidth: sidebarWidth,
+            sidebarMaxFit: sidebarMaxFit,
+            isSidebarCompact: isSidebarCompact,
+            canExpandSidebar: canExpandSidebar,
+            availableWidth: available,
+            rootWidth: rootWidth,
+            listMaxFit: listMaxFit,
+            detailWidth: detailWidth,
+            contextWidth: contextWidth,
+            showsContext: showsContext,
+            lifePageCoversThread: lifePageCoversThread,
+            collapseState: CollapseState(
+                contextAutoCollapsed: contextAutoCollapsed,
+                sidebarAutoCollapsed: sidebarAutoCollapsed,
+                lifePageCoversThread: lifePageCoversThread))
     }
 
-    /// Resolves a live or finished drag of the sidebar edge.
+    /// Resolves a live or finished drag of the sidebar edge. Returns `nil` for the icon rail.
     /// Released below 150 snaps to rail; dragged out past 150 reopens at `sidebarMin` (200).
     public static func sidebarDrag(
         rawWidth: Double,
         startedCollapsed: Bool,
         isEnded: Bool,
-        canExpand: Bool,
         maxFitWidth: Double
-    ) -> SidebarDragResult {
-        if !canExpand {
-            return SidebarDragResult(width: sidebarMin, isCollapsed: true)
-        }
+    ) -> Double? {
         let upper = min(sidebarMax, max(sidebarMin, maxFitWidth))
-        guard startedCollapsed else {
-            if isEnded && rawWidth < sidebarSnapThreshold {
-                return SidebarDragResult(width: sidebarMin, isCollapsed: true)
-            }
-            return SidebarDragResult(width: min(upper, max(sidebarMin, rawWidth)), isCollapsed: false)
+        if startedCollapsed {
+            guard rawWidth > sidebarSnapThreshold else { return nil }
+            return min(upper, max(sidebarMin, rawWidth))
         }
-        if rawWidth > sidebarSnapThreshold {
-            return SidebarDragResult(width: min(upper, max(sidebarMin, rawWidth)), isCollapsed: false)
+        if isEnded && rawWidth < sidebarSnapThreshold {
+            return nil
         }
-        return SidebarDragResult(width: sidebarMin, isCollapsed: true)
+        return min(upper, max(sidebarMin, rawWidth))
     }
 
-    /// Maximum width the sidebar can take in the current window without pushing content below `contentMin`.
-    public static func maxSidebarWidth(windowWidth: Double, mode: ContentMode) -> Double {
-        let reserved: Double =
-            switch mode {
-            case .single:
-                contentMin
-            case .lifeSplit:
-                contentMin
-            case .listAndDetail:
-                listMin + contentMin
-            }
-        return min(sidebarMax, max(sidebarMin, windowWidth - reserved))
-    }
-
-    /// Maximum width the list column (Messaging or Search) can take without pushing content below `contentMin`.
-    public static func maxListWidth(availableWidth: Double) -> Double {
-        min(listMax, max(listMin, availableWidth - contentMin))
-    }
-
-    private static func lifeSplitRootWidth(available: Double) -> Double {
-        guard available > 0 else { return 0 }
-        let ideal = (available * 0.52).rounded()
-        let capped = min(ideal, available - lifeDetailMin)
-        return min(available, max(contentMin, capped))
+    private static func isClosed(_ width: Double, below limit: Double, wasClosed: Bool) -> Bool {
+        width < limit + (wasClosed ? hysteresis : 0)
     }
 }

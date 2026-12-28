@@ -1,6 +1,5 @@
 import LifeNavigation
 import LifeUI
-import ObjectiveC.runtime
 import SwiftUI
 
 /// Draggable invisible column edge shared by the sidebar, Messaging list and Search results list.
@@ -15,17 +14,20 @@ struct ColumnResizeEdge: View {
 
     let label: String
     let accessibilityValue: String
+    let currentWidth: Double
     let coordinateSpace: String
     let onDragStart: () -> Void
     let onDragChanged: (Double) -> Void
     let onDragEnded: (Double) -> Void
+    let onDragCancelled: () -> Void
     let onReset: () -> Void
     let onAdjust: (Double) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState private var isDragging = false
     @State private var isHovering = false
     @State private var showHoverGrip = false
-    @State private var isDragging = false
+    @State private var dragStartWidth: Double?
     @State private var hoverTask: Task<Void, Never>?
     @State private var cursor = ResizeCursor()
 
@@ -37,7 +39,7 @@ struct ColumnResizeEdge: View {
 
     var body: some View {
         ZStack {
-            Palette.bg.opacity(0.001)
+            Color.clear
             Capsule()
                 .fill(Palette.fg.opacity(gripOpacity))
                 .frame(width: Self.gripWidth, height: Self.gripHeight)
@@ -61,25 +63,39 @@ struct ColumnResizeEdge: View {
                 showHoverGrip = false
             }
         }
+        .onChange(of: isDragging) { _, active in
+            cursor.setActive(active || isHovering)
+            if !active, dragStartWidth != nil {
+                dragStartWidth = nil
+                onDragCancelled()
+            }
+        }
         .onDisappear {
             hoverTask?.cancel()
             hoverTask = nil
+            if dragStartWidth != nil {
+                dragStartWidth = nil
+                onDragCancelled()
+            }
             cursor.setActive(false)
         }
         .gesture(
             DragGesture(minimumDistance: 1, coordinateSpace: .named(coordinateSpace))
+                .updating($isDragging) { _, state, _ in
+                    state = true
+                }
                 .onChanged { value in
-                    if !isDragging {
-                        isDragging = true
-                        cursor.setActive(true)
+                    if dragStartWidth == nil {
+                        dragStartWidth = currentWidth
                         onDragStart()
                     }
-                    onDragChanged(Double(value.location.x))
+                    let start = dragStartWidth ?? currentWidth
+                    onDragChanged(start + Double(value.translation.width))
                 }
                 .onEnded { value in
-                    isDragging = false
-                    cursor.setActive(isHovering)
-                    onDragEnded(Double(value.location.x))
+                    let start = dragStartWidth ?? currentWidth
+                    dragStartWidth = nil
+                    onDragEnded(start + Double(value.translation.width))
                 }
         )
         .onTapGesture(count: 2) {

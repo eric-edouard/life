@@ -66,8 +66,6 @@ private struct MacShell<Root: View, Detail: View>: View {
     @AppStorage("mac.messaging.listWidth") private var savedMessagingListWidth = MacColumnLayout.listDefault
     @AppStorage("mac.search.listWidth") private var savedSearchListWidth = MacColumnLayout.listDefault
     @State private var draggingSidebarWidth: Double?
-    @State private var draggingMessagingListWidth: Double?
-    @State private var draggingSearchListWidth: Double?
     @State private var sidebarDragStartedCollapsed = false
     @State private var collapseState = MacColumnLayout.CollapseState()
     @State private var hiddenContext: UUID?
@@ -84,19 +82,18 @@ private struct MacShell<Root: View, Detail: View>: View {
     private var settingsIndex: Int? { door.settingsHomeIndex }
     private var selectedSidebarTab: AppTab? { door.coverIndex == nil ? tab : nil }
 
-    private var activeSidebarWidth: Double { draggingSidebarWidth ?? savedSidebarWidth }
-    private var activeMessagingListWidth: Double { draggingMessagingListWidth ?? savedMessagingListWidth }
-    private var activeSearchListWidth: Double { draggingSearchListWidth ?? savedSearchListWidth }
-
-    private var hasSearchSplit: Bool {
-        door.path(of: .search).first.map { !$0.what.coversRoot } ?? false
-    }
-
-    private var activeChatNeedsContext: Bool {
+    private var activeChatHasPushedPage: Bool {
         guard door.coverIndex == nil, let index = door.visibleChatIndex,
             case .chatPage = path[index].what
         else { return false }
-        return path.count == index + 1 && hiddenContext != path[index].id
+        return path.count > index + 1
+    }
+
+    private var activeChatWantsContext: Bool {
+        guard door.coverIndex == nil, let index = door.visibleChatIndex,
+            case .chatPage = path[index].what
+        else { return false }
+        return path.count > index + 1 || hiddenContext != path[index].id
     }
 
     private func contentMode(for item: AppTab, isCover: Bool) -> MacColumnLayout.ContentMode {
@@ -107,9 +104,9 @@ private struct MacShell<Root: View, Detail: View>: View {
             return first.what.coversRoot ? .single : .lifeSplit
         case .search:
             guard let first = door.path(of: .search).first, !first.what.coversRoot else { return .single }
-            return .listAndDetail(chosenListWidth: activeSearchListWidth, wantsContext: false)
+            return .listAndDetail(chosenListWidth: savedSearchListWidth, wantsContext: false)
         case .messaging:
-            return .listAndDetail(chosenListWidth: activeMessagingListWidth, wantsContext: activeChatNeedsContext)
+            return .listAndDetail(chosenListWidth: savedMessagingListWidth, wantsContext: activeChatWantsContext)
         }
     }
 
@@ -120,13 +117,14 @@ private struct MacShell<Root: View, Detail: View>: View {
             let activeMode = contentMode(for: tab, isCover: door.coverIndex != nil)
             let layout = MacColumnLayout.resolve(
                 windowWidth: windowWidth,
-                chosenSidebarWidth: activeSidebarWidth,
+                chosenSidebarWidth: draggingSidebarWidth ?? savedSidebarWidth,
                 userCollapsedSidebar: isSidebarCollapsed,
                 forcesCompactForTypeSize: forcesCompactForTypeSize,
                 mode: activeMode,
                 previous: collapseState)
-            let hasListColumn = door.coverIndex == nil && (tab == .messaging || (tab == .search && hasSearchSplit))
+            let isListMode: Bool = if case .listAndDetail = activeMode { true } else { false }
             let detailLeading = layout.lifePageCoversThread ? 0 : layout.rootWidth
+            let chatCovered = activeChatHasPushedPage && !layout.showsContext
 
             ZStack(alignment: .leading) {
                 HStack(spacing: Metrics.Spacing.zero) {
@@ -142,13 +140,20 @@ private struct MacShell<Root: View, Detail: View>: View {
                         // Each mounted tab keeps its own width so switching tabs or opening Settings never squeezes
                         // ThreadView (preventing re-wrapping and scroll resets).
                         ForEach(AppTab.allCases, id: \.self) { item in
-                            let visible = item == tab && door.coverIndex == nil
+                            let visible =
+                                item == tab && door.coverIndex == nil
+                                && !(item == .life && layout.lifePageCoversThread)
                             let itemRootWidth =
                                 item == tab
                                 ? layout.rootWidth
-                                : MacColumnLayout.inactiveRootWidth(
+                                : MacColumnLayout.resolve(
+                                    windowWidth: windowWidth,
+                                    chosenSidebarWidth: draggingSidebarWidth ?? savedSidebarWidth,
+                                    userCollapsedSidebar: isSidebarCollapsed,
+                                    forcesCompactForTypeSize: forcesCompactForTypeSize,
                                     mode: contentMode(for: item, isCover: false),
-                                    availableWidth: layout.availableWidth)
+                                    previous: collapseState
+                                ).rootWidth
                             root(item)
                                 .frame(maxWidth: item == .search ? Metrics.desktopReadingWidth : .infinity)
                                 .frame(width: itemRootWidth)
@@ -158,7 +163,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                         }
 
                         if door.coverIndex == nil, layout.detailWidth > 0 {
-                            detailArea(layout: layout, besideList: hasListColumn)
+                            detailArea(layout: layout, besideList: isListMode)
                                 .frame(width: layout.detailWidth)
                                 .frame(maxHeight: .infinity)
                                 .background(layout.lifePageCoversThread ? Palette.bg : .clear)
@@ -172,38 +177,12 @@ private struct MacShell<Root: View, Detail: View>: View {
                                 .background(Palette.bg)
                         }
 
-                        if door.coverIndex == nil, tab == .messaging {
+                        if isListMode {
                             listResizeEdge(
-                                label: "Resize conversations list",
+                                label: tab == .messaging ? "Resize conversations list" : "Resize search results",
                                 currentWidth: layout.rootWidth,
-                                availableWidth: layout.availableWidth,
-                                onChanged: { draggingMessagingListWidth = $0 },
-                                onEnded: {
-                                    savedMessagingListWidth = $0
-                                    draggingMessagingListWidth = nil
-                                },
-                                onReset: {
-                                    Motion.animate(Motion.rise) {
-                                        savedMessagingListWidth = MacColumnLayout.listDefault
-                                        draggingMessagingListWidth = nil
-                                    }
-                                })
-                        } else if door.coverIndex == nil, tab == .search, hasSearchSplit {
-                            listResizeEdge(
-                                label: "Resize search results",
-                                currentWidth: layout.rootWidth,
-                                availableWidth: layout.availableWidth,
-                                onChanged: { draggingSearchListWidth = $0 },
-                                onEnded: {
-                                    savedSearchListWidth = $0
-                                    draggingSearchListWidth = nil
-                                },
-                                onReset: {
-                                    Motion.animate(Motion.rise) {
-                                        savedSearchListWidth = MacColumnLayout.listDefault
-                                        draggingSearchListWidth = nil
-                                    }
-                                })
+                                maxFit: layout.listMaxFit,
+                                savedWidth: tab == .messaging ? $savedMessagingListWidth : $savedSearchListWidth)
                         }
                     }
                     .frame(width: layout.availableWidth, alignment: .leading)
@@ -212,15 +191,29 @@ private struct MacShell<Root: View, Detail: View>: View {
                     .clipped()
                 }
 
-                if layout.canExpandSidebar || !layout.isSidebarCompact {
-                    sidebarResizeEdge(windowWidth: windowWidth, mode: activeMode, layout: layout)
+                if layout.canExpandSidebar {
+                    sidebarResizeEdge(layout: layout)
                 }
             }
             .coordinateSpace(name: "macShell")
             .onChange(of: layout.collapseState) { _, newState in
                 collapseState = newState
             }
-            .motion(Motion.rise, value: hasSearchSplit)
+            .onChange(of: layout.lifePageCoversThread, initial: true) { _, covered in
+                door.isLifeRootCovered = covered
+                if covered {
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
+            }
+            .onChange(of: chatCovered, initial: true) { _, covered in
+                door.isChatCovered = covered
+            }
+            .onDisappear {
+                door.isLifeRootCovered = false
+                door.isChatCovered = false
+            }
+            .motion(Motion.rise, value: isListMode && tab == .search)
             .motion(Motion.rise, value: layout.isSidebarCompact)
             .motion(Motion.rise, value: layout.showsContext)
             .motion(Motion.rise, value: layout.lifePageCoversThread)
@@ -235,47 +228,42 @@ private struct MacShell<Root: View, Detail: View>: View {
         .task(id: phase != .background ? pairing : nil) { await refreshPendantStatus() }
     }
 
-    private func sidebarResizeEdge(
-        windowWidth: Double, mode: MacColumnLayout.ContentMode, layout: MacColumnLayout.Result
-    ) -> some View {
-        let maxFit = MacColumnLayout.maxSidebarWidth(windowWidth: windowWidth, mode: mode)
+    private func sidebarResizeEdge(layout: MacColumnLayout.Result) -> some View {
         let value = layout.isSidebarCompact ? "Collapsed" : "\(Int(layout.sidebarWidth.rounded())) points"
         return ColumnResizeEdge(
             label: "Resize sidebar",
             accessibilityValue: value,
+            currentWidth: layout.sidebarWidth,
             coordinateSpace: "macShell",
             onDragStart: {
                 sidebarDragStartedCollapsed = layout.isSidebarCompact
             },
             onDragChanged: { raw in
-                let result = MacColumnLayout.sidebarDrag(
+                let next = MacColumnLayout.sidebarDrag(
                     rawWidth: raw,
                     startedCollapsed: sidebarDragStartedCollapsed,
                     isEnded: false,
-                    canExpand: layout.canExpandSidebar,
-                    maxFitWidth: maxFit)
-                if result.isCollapsed != isSidebarCollapsed {
-                    Motion.animate(Motion.rise) {
-                        isSidebarCollapsed = result.isCollapsed
-                        if !result.isCollapsed { collapseState.sidebarAutoCollapsed = false }
+                    maxFitWidth: layout.sidebarMaxFit)
+                if let next {
+                    if isSidebarCollapsed || collapseState.sidebarAutoCollapsed {
+                        Motion.animate(Motion.rise) {
+                            isSidebarCollapsed = false
+                            collapseState.sidebarAutoCollapsed = false
+                        }
                     }
+                    draggingSidebarWidth = next
+                } else {
+                    draggingSidebarWidth = nil
                 }
-                draggingSidebarWidth = result.isCollapsed ? nil : result.width
             },
             onDragEnded: { raw in
-                let result = MacColumnLayout.sidebarDrag(
+                let next = MacColumnLayout.sidebarDrag(
                     rawWidth: raw,
                     startedCollapsed: sidebarDragStartedCollapsed,
                     isEnded: true,
-                    canExpand: layout.canExpandSidebar,
-                    maxFitWidth: maxFit)
-                if result.isCollapsed {
-                    Motion.animate(Motion.rise) {
-                        isSidebarCollapsed = true
-                        draggingSidebarWidth = nil
-                    }
-                } else {
-                    savedSidebarWidth = result.width
+                    maxFitWidth: layout.sidebarMaxFit)
+                if let next {
+                    savedSidebarWidth = next
                     draggingSidebarWidth = nil
                     if isSidebarCollapsed || collapseState.sidebarAutoCollapsed {
                         Motion.animate(Motion.rise) {
@@ -283,32 +271,41 @@ private struct MacShell<Root: View, Detail: View>: View {
                             collapseState.sidebarAutoCollapsed = false
                         }
                     }
+                } else {
+                    draggingSidebarWidth = nil
+                    if !sidebarDragStartedCollapsed {
+                        Motion.animate(Motion.rise) { isSidebarCollapsed = true }
+                    }
+                }
+            },
+            onDragCancelled: {
+                if let live = draggingSidebarWidth {
+                    savedSidebarWidth = live
+                    draggingSidebarWidth = nil
                 }
             },
             onReset: {
                 Motion.animate(Motion.rise) {
                     savedSidebarWidth = MacColumnLayout.sidebarDefault
                     draggingSidebarWidth = nil
-                    if layout.canExpandSidebar {
-                        isSidebarCollapsed = false
-                        collapseState.sidebarAutoCollapsed = false
-                    }
+                    isSidebarCollapsed = false
+                    collapseState.sidebarAutoCollapsed = false
                 }
             },
             onAdjust: { delta in
                 Motion.animate(Motion.rise) {
                     if layout.isSidebarCompact {
-                        if delta > 0, layout.canExpandSidebar {
+                        if delta > 0 {
                             isSidebarCollapsed = false
                             collapseState.sidebarAutoCollapsed = false
                             savedSidebarWidth = MacColumnLayout.sidebarMin
                         }
                     } else {
-                        let next = savedSidebarWidth + delta
+                        let next = layout.sidebarWidth + delta
                         if next < MacColumnLayout.sidebarMin {
                             isSidebarCollapsed = true
                         } else {
-                            savedSidebarWidth = min(maxFit, MacColumnLayout.clampSidebar(next))
+                            savedSidebarWidth = min(layout.sidebarMaxFit, MacColumnLayout.clampSidebar(next))
                         }
                     }
                 }
@@ -320,27 +317,30 @@ private struct MacShell<Root: View, Detail: View>: View {
     private func listResizeEdge(
         label: String,
         currentWidth: Double,
-        availableWidth: Double,
-        onChanged: @escaping (Double) -> Void,
-        onEnded: @escaping (Double) -> Void,
-        onReset: @escaping () -> Void
+        maxFit: Double,
+        savedWidth: Binding<Double>
     ) -> some View {
-        let maxFit = MacColumnLayout.maxListWidth(availableWidth: availableWidth)
-        return ColumnResizeEdge(
+        ColumnResizeEdge(
             label: label,
             accessibilityValue: "\(Int(currentWidth.rounded())) points",
+            currentWidth: currentWidth,
             coordinateSpace: "macContent",
             onDragStart: {},
             onDragChanged: { raw in
-                onChanged(min(maxFit, MacColumnLayout.clampList(raw)))
+                savedWidth.wrappedValue = min(maxFit, MacColumnLayout.clampList(raw))
             },
             onDragEnded: { raw in
-                onEnded(min(maxFit, MacColumnLayout.clampList(raw)))
+                savedWidth.wrappedValue = min(maxFit, MacColumnLayout.clampList(raw))
             },
-            onReset: onReset,
+            onDragCancelled: {},
+            onReset: {
+                Motion.animate(Motion.rise) {
+                    savedWidth.wrappedValue = MacColumnLayout.listDefault
+                }
+            },
             onAdjust: { delta in
                 Motion.animate(Motion.rise) {
-                    onEnded(min(maxFit, MacColumnLayout.clampList(currentWidth + delta)))
+                    savedWidth.wrappedValue = min(maxFit, MacColumnLayout.clampList(currentWidth + delta))
                 }
             }
         )
@@ -348,18 +348,36 @@ private struct MacShell<Root: View, Detail: View>: View {
     }
 
     @ViewBuilder private func detailArea(layout: MacColumnLayout.Result, besideList: Bool) -> some View {
-        let listGap = besideList ? max(0, MacColumnLayout.listToPageGap - Metrics.Spacing.l) : 0
+        let listGap = besideList ? MacColumnLayout.listGap : 0
         if !path.isEmpty {
             if let index = door.visibleChatIndex,
                 case .chatPage(let chat) = path[index].what
             {
-                HStack(spacing: Metrics.Spacing.zero) {
-                    stack(from: 0, through: index)
-                        .padding(.leading, listGap)
-                    if path.count > index + 1 {
-                        stack(from: index + 1).frame(width: max(MacColumnLayout.contextMin, layout.contextWidth))
-                    } else if layout.showsContext, hiddenContext != path[index].id {
-                        context(chat, id: path[index].id).frame(width: layout.contextWidth)
+                if path.count > index + 1 {
+                    if layout.showsContext {
+                        HStack(spacing: Metrics.Spacing.zero) {
+                            stack(from: 0, through: index)
+                                .padding(.leading, listGap)
+                            stack(from: index + 1).frame(width: layout.contextWidth)
+                        }
+                    } else {
+                        ZStack {
+                            stack(from: 0, through: index)
+                                .padding(.leading, listGap)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                            stack(from: index + 1)
+                                .padding(.leading, listGap)
+                                .background(Palette.bg)
+                        }
+                    }
+                } else {
+                    HStack(spacing: Metrics.Spacing.zero) {
+                        stack(from: 0, through: index)
+                            .padding(.leading, listGap)
+                        if layout.showsContext, hiddenContext != path[index].id {
+                            context(chat, id: path[index].id).frame(width: layout.contextWidth)
+                        }
                     }
                 }
             } else {
@@ -591,7 +609,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                         .fixedSize(horizontal: true, vertical: false)
                         .font(isSelected ? .lineStrong : .line)
                         .foregroundStyle(isSelected ? Palette.fg : Palette.muted)
-                    Spacer(minLength: 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     if count > 0 {
                         CountBadge(count: count, color: Palette.unread)
                             .appears(.scale.combined(with: .opacity))

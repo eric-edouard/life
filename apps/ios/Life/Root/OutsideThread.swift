@@ -271,9 +271,12 @@ extension OutsideThread: TabbedPage {
         return messagingPath.lastIndex { if case .chatPage = $0.what { true } else { false } }
     }
 
+    var isLifeRootCovered = false
+    var isChatCovered = false
+
     func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool {
         if pages.isTopLayer(page, in: tab) { return true }
-        guard RootView.showsDetailBesideRoot, tab == .messaging, modals.isEmpty,
+        guard RootView.showsDetailBesideRoot, tab == .messaging, modals.isEmpty, !isChatCovered,
             let index = visibleChatIndex
         else { return false }
         return messagingPath[index].id == page
@@ -285,7 +288,8 @@ extension OutsideThread: TabbedPage {
 
     func isRootVisible(_ tab: AppTab) -> Bool {
         // Settings replaces the root, so a hidden thread must still receive notifications.
-        pages.isTopLayer(nil, in: tab, besideRoot: RootView.showsDetailBesideRoot && coverIndex == nil)
+        let beside = RootView.showsDetailBesideRoot && coverIndex == nil && !(tab == .life && isLifeRootCovered)
+        return pages.isTopLayer(nil, in: tab, besideRoot: beside)
     }
 
     func isUncovered(_ path: SettingsPath) -> Bool { pages.isUncovered(path) }
@@ -300,7 +304,7 @@ extension OutsideThread: TabbedPage {
     private var pageInFront: OutsideThread? { modals.isEmpty ? path(of: selectedTab).last?.what : nil }
     /// The chat in front of him, nothing over it.
     var chatInFront: ChatPageTarget? {
-        if RootView.showsDetailBesideRoot, modals.isEmpty, let index = visibleChatIndex,
+        if RootView.showsDetailBesideRoot, modals.isEmpty, !isChatCovered, let index = visibleChatIndex,
             case .chatPage(let chat) = messagingPath[index].what
         {
             return chat.target
