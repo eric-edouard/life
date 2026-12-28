@@ -12,7 +12,7 @@ import { z } from "zod";
 
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import type { SpeculativeRelease } from "./release-cut-state";
-import { readSpeculative, writeSpeculative } from "./release-cut-state";
+import { readSpeculative } from "./release-cut-state";
 import type { RemoteTagDetails } from "./release-notes";
 import { readRemoteTagDetailsIn, speculativeTagParts } from "./release-notes";
 
@@ -216,10 +216,6 @@ interface ApprovalIo {
   readRunJobs?: (runId: number) => RunJob[];
   readSpeculative?: () => Promise<SpeculativeRelease | undefined>;
   readTagRuns: (version: string) => TagRun[];
-  recordSpeculativeRunId?: (
-    runId: number,
-    expected: { candidate: string; rcTag: string; version: string }
-  ) => Promise<void>;
   sleep: (ms: number) => Promise<void>;
 }
 
@@ -474,7 +470,7 @@ const approveSpeculativePending = async (
  * 1. `speculative.json` matches exact `{ rcTag, candidate, intendedVersion }` with completed audit evidence,
  * 2. Remote annotated `<rcTag>` carries the speculative header, commit, intended version, and safe audit,
  * 3. The single `push` run of `release.yml` for `<rcTag>` has exact `headSha === candidate`,
- * 4. `speculative.json` is revalidated immediately before every deployment approval and state update.
+ * 4. `speculative.json` is revalidated immediately before every deployment approval (read-only: never mutates `speculative.json`).
  */
 const approveSpeculativeTagRun = async (
   io: ApprovalIo,
@@ -507,7 +503,6 @@ const approveSpeculativeTagRun = async (
   );
   const deadline = io.now() + limits.runWaitMs;
   let approved = 0;
-  let recordedRunId = false;
   for (;;) {
     try {
       await assertSpeculativeAuthorized(io, args);
@@ -520,11 +515,6 @@ const approveSpeculativeTagRun = async (
       }
       if (lookup.status === "found") {
         const { run } = lookup;
-        if (!recordedRunId && io.recordSpeculativeRunId !== undefined) {
-          await assertSpeculativeAuthorized(io, args);
-          await io.recordSpeculativeRunId(run.id, args);
-          recordedRunId = true;
-        }
         const count = await approveSpeculativePending(io, run, args);
         if (count > 0) {
           approved += count;
@@ -629,23 +619,6 @@ const realApprovalIo = (
     ? {
         readSpeculative: (): Promise<SpeculativeRelease | undefined> =>
           readSpeculative(common),
-        recordSpeculativeRunId: async (
-          runId: number,
-          expected: { candidate: string; rcTag: string; version: string }
-        ): Promise<void> => {
-          const current = await readSpeculative(common);
-          const state = classifySpeculativeRecord(current, expected);
-          if (state.status !== "authorized") {
-            throw new ApprovalRefused(
-              state.status === "refused"
-                ? state.reason
-                : `speculative.json for ${expected.rcTag} is not completed; nothing approved`
-            );
-          }
-          if (state.spec.runId !== runId) {
-            await writeSpeculative(common, { ...state.spec, runId });
-          }
-        },
       }
     : {}),
   readTagRuns: (version: string): TagRun[] => readTagRunsIn(cwd, version),

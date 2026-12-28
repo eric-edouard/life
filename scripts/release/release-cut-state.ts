@@ -13,6 +13,7 @@ const RELEASE_PAUSE_MARKER = "paused-promotion";
 const PROMOTION_STATE_FILE = "life-promotion.json";
 
 const PendingReleaseSchema = z.strictObject({
+  awaitingApproval: z.boolean().optional(),
   awaitingTestFlight: z.boolean().optional(),
   changesFile: z.string().min(1),
   commit: z.string().min(1),
@@ -67,7 +68,6 @@ const SpeculativeReleaseSchema = z.strictObject({
     .regex(
       /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.0-rc\.[0-9a-f]{8}(?:-[1-9]\d*)?$/u
     ),
-  runId: z.number().int().positive().optional(),
   thread: z.string().min(1).optional(),
   tokenHash: z.string().min(1).optional(),
   verifierReceiptHash: z.string(),
@@ -176,6 +176,7 @@ export const clearAwaitingTestFlight = async (
   pending: PendingRelease
 ): Promise<void> => {
   const {
+    awaitingApproval: _approved,
     awaitingTestFlight: _cleared,
     testFlightRepair: _settled,
     ...rest

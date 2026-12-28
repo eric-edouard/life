@@ -925,4 +925,90 @@ describe("speculative release notes reuse and invalidation", () => {
     },
     TEST_TIMEOUT_MS
   );
+
+  it(
+    "preserves resumable approval path and alerts owner when automatic reconciliation finds a landed reused tag awaiting approval",
+    async () => {
+      using dir = testWorkspace();
+      const run = initRepo(dir.path);
+      run("tag", "v0.9.0", "HEAD^");
+      run("commit", "--allow-empty", "-m", "Candidate for bg reconcile");
+      const candidate = run("rev-parse", "HEAD");
+      const { io, launches } = fakeIo(dir.path);
+      const sentMails: { subject: string; text: string }[] = [];
+      io.mail = (subject, text) => {
+        sentMails.push({ subject, text });
+        return true;
+      };
+
+      const specStart = await startSpeculativeRelease(io, { candidate });
+      await writeFile(
+        specStart.notesPath,
+        "Speculative notes for bg recovery."
+      );
+      await completeSpeculativeRelease(io, {
+        audit: "safe",
+        notesFile: specStart.notesPath,
+        token: tokenFrom(launches[0]?.brief),
+        version: specStart.rcTag,
+      });
+      run("tag", "v0.9.1", candidate);
+      run("update-ref", "refs/remotes/origin/production", candidate);
+
+      io.pushTag = () => ({ code: 1, stderr: "connection reset", stdout: "" });
+      io.readRemoteTag = () => ({ error: "offline", status: "unreadable" });
+      await expect(startRelease(io)).rejects.toThrow(
+        "Push outcome for v0.10.0 is unknown"
+      );
+
+      // Remote tag actually landed on origin, and GitHub workflow run is `waiting` for approval (readReleaseRun returns undefined).
+      const localTagMsg = run("tag", "-l", "--format=%(contents)", "v0.10.0");
+      io.readRemoteTag = () => ({ oid: "deadbeef", status: "present" });
+      io.readRemoteTagDetails = () => ({
+        isAnnotated: true,
+        message: localTagMsg,
+        peeledCommit: candidate,
+      });
+      io.readReleaseRun = () => undefined;
+
+      // Background step reconciles pending state, clears speculative.json, and alerts owner once.
+      const bgResult = await resumePromotionIfPublished(io);
+      expect(bgResult).toBeUndefined();
+      const reconciledPending = await readPending(io.common);
+      expect(reconciledPending?.completedAt).toBeDefined();
+      expect(reconciledPending?.awaitingApproval).toBe(true);
+      expect(reconciledPending?.reusedSpeculative).toBe(true);
+      expect(await readSpeculative(io.common)).toBeUndefined();
+      expect(sentMails).toHaveLength(1);
+      expect(sentMails[0]?.subject).toContain("v0.10.0");
+      expect(sentMails[0]?.text).toContain("release-approve v0.10.0");
+
+      // Another background tick does NOT duplicate the alert.
+      await resumePromotionIfPublished(io);
+      expect(sentMails).toHaveLength(1);
+
+      // A different version is still refused while v0.10.0 awaits approval.
+      await expect(startRelease(io, "v0.11.0")).rejects.toThrow(
+        "v0.10.0 is still waiting for your approval in GitHub"
+      );
+
+      // Re-running `promote.sh release` (startRelease) resumes cleanly so promote.sh proceeds directly to `release-run.ts approve v0.10.0`.
+      const resumedStart = await startRelease(io);
+      expect(resumedStart.version).toBe("v0.10.0");
+      expect(resumedStart.reusedSpeculative).toBe(true);
+
+      // Once approved & published on GitHub, automatic resume unpauses promotion and clears awaitingApproval.
+      io.readPublished = () => ["v0.9.0", "v0.10.0"];
+      const publishedResume = await resumePromotionIfPublished(io);
+      expect(publishedResume).toEqual({
+        outcome: "published",
+        version: "v0.10.0",
+      });
+      expect(
+        await Bun.file(join(io.common, "life-promotion-paused")).exists()
+      ).toBe(false);
+      expect((await readPending(io.common))?.awaitingApproval).toBeUndefined();
+    },
+    TEST_TIMEOUT_MS
+  );
 });

@@ -373,7 +373,6 @@ describe("explicit speculative approval", () => {
   });
 
   it("approves speculative RC run only when speculative.json, remote RC tag, and single push run head SHA all match", async () => {
-    const recorded: number[] = [];
     const { approvals, io } = fakeApproval(
       [
         { pending: [releaseTags(1)], runs: [run({ headBranch: RC_TAG })] },
@@ -390,10 +389,6 @@ describe("explicit speculative approval", () => {
       { isAnnotated: true, message: specTagMessage(), peeledCommit: COMMIT }
     );
     io.readSpeculative = () => Promise.resolve(validSpecRecord);
-    io.recordSpeculativeRunId = (id) => {
-      recorded.push(id);
-      return Promise.resolve();
-    };
     const res = await approveSpeculativeTagRun(
       io,
       { candidate: COMMIT, rcTag: RC_TAG, version: VERSION },
@@ -401,7 +396,6 @@ describe("explicit speculative approval", () => {
     );
     expect(res).toEqual({ approved: 1, conclusion: "success", runId: 7 });
     expect(approvals).toEqual([[1]]);
-    expect(recorded).toEqual([7]);
   });
 
   it("refuses speculative approval when speculative.json is missing/mismatched, RC tag lacks audit, or run headSha differs", async () => {
@@ -542,15 +536,6 @@ describe("explicit speculative approval", () => {
       { isAnnotated: true, message: specTagMessage(), peeledCommit: COMMIT }
     );
     io.readSpeculative = () => readSpeculative(common);
-    io.recordSpeculativeRunId = async (runId, expected) => {
-      const current = await readSpeculative(common);
-      if (
-        current?.candidate === expected.candidate &&
-        current.rcTag === expected.rcTag
-      ) {
-        await writeSpeculative(common, { ...current, runId });
-      }
-    };
     const origApprove = io.approve;
     io.approve = (runId, ids) => {
       origApprove(runId, ids);
@@ -572,9 +557,8 @@ describe("explicit speculative approval", () => {
       )
     ).rejects.toThrow("speculative.json does not authorize");
     expect(approvals).toEqual([[1]]);
+    // Approver is strictly read-only on speculative.json and never overwrites the newer candidate.
     const latest = await readSpeculative(common);
-    expect(latest?.candidate).toBe(OTHER);
-    expect(latest?.rcTag).toBe(newerRcTag);
-    expect(latest?.runId).toBeUndefined();
+    expect(latest).toEqual(newerRecord);
   });
 });

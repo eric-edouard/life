@@ -347,7 +347,7 @@ const triggerPilotsIfApproved = async (
 };
 
 const reconcileUncertainReusedPending = async (
-  io: Pick<ReleaseIo, "common" | "now"> &
+  io: Pick<ReleaseIo, "common" | "mail" | "now"> &
     Partial<
       Pick<
         ReleaseIo,
@@ -397,8 +397,15 @@ const reconcileUncertainReusedPending = async (
   ) {
     return "still-uncertain";
   }
-  await finishRelease(io, pending, expectedMessage, "paused");
+  await finishRelease(io, pending, expectedMessage, "paused", {
+    awaitingApproval: true,
+    reusedSpeculative: true,
+  });
   await clearSpeculative(io.common);
+  io.mail(
+    `Life ${pending.version} release tag landed — approval needed`,
+    `Release tag ${pending.version} landed after an uncertain push and is awaiting GitHub release-tags approval. Run tools/promote.sh release-approve ${pending.version} (or tools/promote.sh release) to approve it and resume promotion.`
+  );
   return "completed";
 };
 
@@ -880,7 +887,6 @@ const startSpeculativeRelease = async (
             ...existing,
             authorizedAt: io.now(),
             rcTag: picked.rcTag,
-            runId: undefined,
           };
           await writeSpeculative(io.common, updated);
           return {
@@ -1101,6 +1107,25 @@ const startRelease = async (
       return reconciled;
     }
   }
+  if (
+    existingPending?.awaitingApproval === true &&
+    existingPending.completedAt !== undefined &&
+    !published.includes(existingPending.version)
+  ) {
+    if (tag !== undefined && tag !== existingPending.version) {
+      throw new Error(
+        `${existingPending.version} is still waiting for your approval in GitHub`
+      );
+    }
+    return {
+      changesFile: existingPending.changesFile,
+      commit: existingPending.commit,
+      previous: existingPending.previous,
+      reusedSpeculative: true,
+      thread: existingPending.thread ?? "speculative-reused",
+      version: existingPending.version,
+    };
+  }
   await assertNoOutstandingRelease(io, published);
   const reused = await tryReuseSpeculativeNotes(io, tag, published);
   if (reused !== undefined) {
@@ -1303,9 +1328,11 @@ const finishRelease = async (
   io: Pick<ReleaseIo, "common" | "now">,
   pending: PendingRelease,
   message: string,
-  pauseStatus: PauseStatus
+  pauseStatus: PauseStatus,
+  extra?: { awaitingApproval?: boolean; reusedSpeculative?: boolean }
 ): Promise<CompleteResult> => {
   await writePending(io.common, {
+    ...(extra?.awaitingApproval === true ? { awaitingApproval: true } : {}),
     awaitingTestFlight: true,
     changesFile: pending.changesFile,
     commit: pending.commit,
@@ -1313,6 +1340,7 @@ const finishRelease = async (
     header: pending.header,
     launchedAt: pending.launchedAt,
     previous: pending.previous,
+    ...(extra?.reusedSpeculative === true ? { reusedSpeculative: true } : {}),
     thread: pending.thread,
     version: pending.version,
   });
