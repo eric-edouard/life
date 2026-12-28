@@ -60,9 +60,10 @@ describe("promotion rehearsal: repair", () => {
     expect(failed.repair?.batch).toBe(failed.candidate);
     expect(repairs(r)).toHaveLength(1);
     expect(repairs(r)[0]).toContain("[coordinate]");
-    expect(repairs(r)[0]).toContain(
-      "Land each fix on focused proof, list hosted runs as pending, and never wait on them before landing."
-    );
+    expect(repairs(r)[0]).toContain("Static checks (Linux)");
+    expect(repairs(r)[0]).toContain("repair-history.md");
+    expect(repairs(r)[0]).toContain("repaired|unrepaired|retry");
+    expect(repairs(r)[0]).not.toContain("never wait on them before landing");
     // repair-adds-no-type-errors: round-1 repairs that skipped the one-second type check cost a whole round.
     expect(repairs(r)[0]).toContain(
       "each fix adds no type or lint error in the files it touches"
@@ -861,5 +862,112 @@ describe("promotion rehearsal: repair cause log across rounds", () => {
         workers: [],
       },
     ]);
+    const history = await Bun.file(
+      join(r.common, "life-promotion", `${batch}-repair`, "repair-history.md")
+    ).text();
+    expect(history).toContain("Round 1");
+    expect(history).toContain("Round 2");
+    expect(history).toContain("server-test(fixed:");
+  });
+});
+
+describe("promotion rehearsal: full proof on repair and flake retry", () => {
+  it("dispatches full 4-group proof directly on repair without a scoped precheck", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "app.txt", "broken\n");
+    advance(r);
+    await step(r);
+    expect(r.runs.at(-1)?.group).toBe("all");
+    finishRun(r, "failure", "iOS & macOS Swift checks (macOS)");
+    expect((await step(r)).phase).toBe("repairing");
+
+    const fix = await landReviewed(r, "app.txt", "fixed\n");
+    await coordinate(r, "coord-1", "repaired", [
+      { id: "swift-fix", landed: [fix], status: "fixed" },
+    ]);
+
+    const recheck = await step(r);
+    expect(recheck.phase).toBe("hosted");
+    expect(r.runs.at(-1)?.group).toBe("all");
+
+    finishRun(r, "success");
+    const done = await step(r);
+    expect(done.phase).toBe("idle");
+    expect(tip(r, "production")).toBe(recheck.candidate ?? "");
+  });
+
+  it("handles flake retry: persists flakeRetriedFor, cancels still-running run, dispatches full proof, is idempotent, and refuses 2nd retry or exhausted cause", async () => {
+    await using r = await rehearsalOf();
+    const candidate = await landReviewed(r, "flake.md", "flake");
+    advance(r);
+    await step(r);
+    const firstRunId = r.runs.at(-1)?.id ?? 0;
+    // Fail one job early while the run is still running.
+    failJobEarly(r, "Voice tests (Linux)");
+    const repairing = await step(r);
+    expect(repairing.phase).toBe("repairing");
+    expect(repairing.note).toContain(RUN_STILL_RUNNING);
+    const batch = repairing.repair?.batch ?? "";
+
+    await claimRepair(r.common, batch, "coord-flake", r.clock);
+    const retryReport = {
+      batch,
+      by: "coord-flake",
+      causes: JSON.stringify([{ id: "voice-flake", status: "unfixed" }]),
+      outcome: "retry",
+    };
+    await reportRepair(r.common, retryReport);
+    // Duplicate identical retry report is an idempotent no-op.
+    await reportRepair(r.common, retryReport);
+
+    const dispatched = await step(r);
+    expect(dispatched.phase).toBe("hosted");
+    expect(dispatched.candidate).toBe(candidate);
+    expect(dispatched.flakeRetriedFor).toBe(candidate);
+    expect(dispatched.repair?.rounds).toBe(1);
+    expect(dispatched.repair?.causes).toStrictEqual([]);
+    expect(r.cancelledRuns).toContain(firstRunId);
+    expect(r.runs.at(-1)?.group).toBe("all");
+    expect(r.logs.some((line) => line.startsWith("flake retry "))).toBe(true);
+
+    // If the exact same candidate fails again, a 2nd flake retry is refused.
+    finishRun(r, "failure", "Voice tests (Linux)");
+    const repairing2 = await step(r);
+    expect(repairing2.phase).toBe("repairing");
+    expect(repairing2.flakeRetriedFor).toBe(candidate);
+    await claimRepair(r.common, batch, "coord-flake-2", r.clock);
+    await expect(
+      reportRepair(r.common, { ...retryReport, by: "coord-flake-2" })
+    ).rejects.toThrow("Flake retry already used");
+
+    // A cause that already exhausted MAX_REPAIR_ATTEMPTS is also refused for retry on a new candidate.
+    if (repairing2.repair === undefined) {
+      throw new Error("expected active repair");
+    }
+    await writeState(
+      r.common,
+      {
+        ...repairing2,
+        candidate: fakeSha("c"),
+        flakeRetriedFor: undefined,
+        repair: {
+          ...repairing2.repair,
+          causes: [
+            { attempts: 2, failed: 1, id: "exhausted-cause", status: "fixed" },
+          ],
+          claimedBy: "coord-flake-2",
+          reported: undefined,
+        },
+      },
+      r.clock
+    );
+    await expect(
+      reportRepair(r.common, {
+        batch,
+        by: "coord-flake-2",
+        causes: JSON.stringify([{ id: "exhausted-cause", status: "unfixed" }]),
+        outcome: "retry",
+      })
+    ).rejects.toThrow("Cannot retry exhausted cause");
   });
 });

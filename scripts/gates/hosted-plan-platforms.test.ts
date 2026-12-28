@@ -3,7 +3,7 @@ import { describe, expect, test as it } from "bun:test";
 import {
   isMacPackagedPlanned,
   isWindowsCheckPlanned,
-  MAC_PROMOTE_SLOT_GROUP,
+  MAC_PROMOTE_PACKAGED_SLOT_GROUP,
   macConcurrencyGroupOf,
   planHostedMatrix,
 } from "./hosted-plan";
@@ -188,7 +188,7 @@ describe("hosted CI Mac packaged onboarding proof planning (M5)", () => {
     expect(isMacPackagedPlanned(input)).toBe(planned);
   });
 
-  it("plans empty matrix for mac-e2e alone and binds promote/* to mac-slot-promote", () => {
+  it("plans empty matrix for mac-e2e alone and binds promote/* macOS runner to mac-slot-promote-packaged", () => {
     expect(
       planHostedMatrix({
         dispatchGroup: "mac-e2e",
@@ -198,8 +198,8 @@ describe("hosted CI Mac packaged onboarding proof planning (M5)", () => {
     expect(
       macConcurrencyGroupOf({
         ref: "refs/heads/promote/v0.15.0",
-        runner: "macos-15",
+        runner: "macos-26",
       })
-    ).toBe(MAC_PROMOTE_SLOT_GROUP);
+    ).toBe(MAC_PROMOTE_PACKAGED_SLOT_GROUP);
   });
 });

@@ -9,7 +9,8 @@ import { z } from "zod";
 
 import {
   ALL_HOSTED_MATRIX,
-  MAC_PROMOTE_SLOT_GROUP,
+  MAC_PROMOTE_APPLE_SLOT_GROUP,
+  MAC_PROMOTE_PACKAGED_SLOT_GROUP,
   macConcurrencyGroupOf,
 } from "./hosted-plan";
 
@@ -321,7 +322,8 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     for (const group of audit.plannedMacGroups) {
       expect(group).toContain("needs.plan.outputs.mac_packaged_concurrency");
       expect(group).toContain("unbounded-{0}-mac-packaged");
-      expect(group).not.toContain(MAC_PROMOTE_SLOT_GROUP);
+      expect(group).not.toContain(MAC_PROMOTE_APPLE_SLOT_GROUP);
+      expect(group).not.toContain(MAC_PROMOTE_PACKAGED_SLOT_GROUP);
     }
     // Off main, the Windows stages take the next free Mac: in main's group a branch run held main's only place (23 Dec 2026).
     const windowsStageGroup = expr(

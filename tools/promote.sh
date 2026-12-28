@@ -1,9 +1,9 @@
 #!/bin/zsh
 # promote.sh [step|now|status|pause <promotion|admissions>|resume <promotion|admissions>|approve <sha> <reviewer> <token> [note]|
-#             claim <batch> <thread>|report <batch> <thread> repaired|unrepaired <causes json>|
+#             claim <batch> <thread>|report <batch> <thread> repaired|unrepaired|retry <causes json>|
 #             release [vX.Y.0]|ship [vX.Y.0]|release-approve vX.Y.0|release-notes <version> <file> --audit safe --token <token>|testflight|testflight-retry vX.Y.0|install|mail <subject> <text>]
 # Verifies main snapshots and moves production, which releases ship (scripts/doors/promotion.ts). Its LaunchAgent runs
-# every 5 min (one step); a new batch starts at most every 30 min (LIFE_PROMOTION_INTERVAL_MIN) when main has unverified work.
+# every 60s (fast-exiting when idle within the interval); a new batch starts at most every 10 min (LIFE_PROMOTION_INTERVAL_MIN) when main has unverified work.
 # Each step runs production's own promoter from a clean production checkout, never the code it verifies. The live
 # checkout follows main (personal delivery), so every subcommand runs production's code: the LaunchAgent runs a copy of
 # production's promote.sh ($ST/promote.sh), and status, approve, claim, report and mail run from that trusted checkout.
@@ -100,6 +100,18 @@ ready() { [[ -f $ST/promote.sh && -d $TRUSTED ]] || trusted; }
 case ${1:-step} in
 step|now)
   take_lock || exit 0
+  # Fast-path idle exit on scheduled ticks before refreshing the trusted checkout (never for `now`).
+  if [[ ${1:-step} == step && -f $COMMON/life-promotion.json && ! -f $COMMON/life-release/paused-promotion ]] &&
+    ! grep -q '"awaitingTestFlight"[[:space:]]*:[[:space:]]*true' "$COMMON/life-release/pending.json" 2>/dev/null &&
+    [[ ! -f $COMMON/life-release/testflight.json ]]; then
+    interval_ms=$(( ${LIFE_PROMOTION_INTERVAL_MIN:-10} * 60000 ))
+    now_ms=$(( $(date +%s) * 1000 ))
+    if jq -e --argjson now "$now_ms" --argjson interval "$interval_ms" \
+      '.phase == "idle" and (.recheck // null) == null and ((.lastStart // 0) | type == "number" and . > 0) and (($now - .lastStart) < $interval)' \
+      "$COMMON/life-promotion.json" >/dev/null 2>&1; then
+      exit 0
+    fi
+  fi
   trusted || { print "could not refresh the production checkout" >&2; exit 1 }
   # Apple can approve or withdraw an external build without a release. Never hold promotion on Apple.
   pilot_pid=
@@ -120,7 +132,7 @@ step|now)
   fi
   cd $TRUSTED && bun scripts/doors/promotion.ts step ${${1:#step}:+--now}
   result=$?
-  [[ ! -f $COMMON/life-promotion-paused ]] && bun scripts/doors/promotion-swift.ts needs-worker >/dev/null 2>&1 && kick_worker swift
+  [[ ! -f $COMMON/life-promotion-paused || -f $COMMON/life-release/paused-promotion ]] && bun scripts/doors/promotion-swift.ts needs-worker >/dev/null 2>&1 && kick_worker swift
   # Release the promotion lock before waiting. Keep launchd from reaping the worker on exit.
   release_lock
   [[ -z $pilot_pid ]] || wait "$pilot_pid" || true
@@ -230,7 +242,7 @@ install)
 <plist version="1.0"><dict>
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key><array><string>/bin/zsh</string><string>$ST/promote.sh</string><string>step</string></array>
-  <key>StartInterval</key><integer>300</integer>
+  <key>StartInterval</key><integer>60</integer>
   <key>StandardOutPath</key><string>$ST/agent.log</string>
   <key>StandardErrorPath</key><string>$ST/agent.log</string>
 </dict></plist>
