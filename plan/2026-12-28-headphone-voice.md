@@ -19,7 +19,8 @@ The first idea streamed the pendant's sound to a live voice model and the voice 
 gets speech back:
 
 1. Nothing changes in how an ask is heard, checked, sent or answered.
-2. He stops talking: the phone plays a fixed first line from its own files, and opens one request to Life naming the wake.
+2. He stops talking: the phone opens one request to Life naming the wake. Life says at once whether a voice is on, and
+   the phone then plays a fixed first line from its own files.
 3. Life finds that wake's entry, whether the phone sent the words or the computer found them in the recording, and waits
    for its answer.
 4. Life gives the answer to the voice plugin, and passes its sound on to the phone as it is made.
@@ -84,7 +85,8 @@ Life's tools. Live audio input can be added to the same capability later if text
   voice plugins on; a token that isn't his phone's; an ask sent by the phone and one found in the recording; a follow-up
   sharing an answer and one with its own; an entry removed before the first sound and during speech; the plugin page,
   approval card and `SECURITY.md`.
-- [ ] iPhone and Android playback, with the setting · D04. The control's look is his pick. Checks: first line before a slow
+- [ ] iPhone and Android playback · D04. No new setting: turning the plugin on is the choice, and its switch in Settings
+  turns the voice off. The phone opens its request and plays the first line once Life says a voice is on. Checks: no voice on; first line before a slow
   voice check, and once when he goes on talking; notifications absent; a recording already running; headphones pulled with
   sound buffered; dictation and a call during speech; an ask stopped or replaced during speech; the pendant recording
   uninterrupted; a failed route plays today's cue.
