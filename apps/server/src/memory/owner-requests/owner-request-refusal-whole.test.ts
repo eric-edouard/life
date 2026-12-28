@@ -115,6 +115,18 @@ describe("an agent's or a whole card", () => {
     expect(why).toContain("deadline");
   });
 
+  test("with a draft may leave its context empty: the draft and its chat say it all", async () => {
+    const why = await refusalOf({
+      deadline: PAST,
+      draft: { channel: "whatsapp", text: "See you there", to: "Mai" },
+      options: [{ id: "send", label: "Send", outgoing: true }, OPTIONS[1]],
+      question: "Send this to Mai?",
+      title: "Lunch with Mai",
+    });
+    expect(why).toContain("the deadline must be in the future");
+    expect(why).not.toContain("`context`");
+  });
+
   test("is still asked once whole: nothing loosened, nothing added", async () => {
     const why = await refusalOf({
       context: "He asked for a test.",

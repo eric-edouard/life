@@ -3479,7 +3479,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 | [ask-sign-in-page](#ask-sign-in-page) | v3 | An agent opens the `signin` need's page with `fetch("ask/signin")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-visual-backfill](#ask-visual-backfill) | v2 | On host startup and watcher ticks for open agent requests without a visual (`backfillOpenAskVisuals`, `memory/owner-requests/ask-visual-backfill.ts`). |
 | [event-revision-asked](#event-revision-asked) | v3 | An agent's card he asked to change: the `requestForOwner.revision_asked` event's line (`OWNER_REQUEST_EVENT_OF`, `events/events.ts`). |
-| [owner-request-rules](#owner-request-rules) | v7 | Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch("ask/owner_request")` (`OWNER_REQUEST_RULES`, `memory/owner-requests/owner-request-pages.ts`). |
+| [owner-request-rules](#owner-request-rules) | v8 | Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch("ask/owner_request")` (`OWNER_REQUEST_RULES`, `memory/owner-requests/owner-request-pages.ts`). |
 | [owner-request-self-check](#owner-request-self-check) | v2 | First in the card's rules, and in the preview of a card an agent asks (`OWNER_REQUEST_SELF_CHECK`, `memory/owner-requests/owner-request-pages.ts`; `memory/owner-requests/owner-request-preview.ts`). |
 
 #### ask-access-page
@@ -3701,9 +3701,9 @@ Return JSON only: `{"visual": null}` or `{"visual": {"html": "...", "fallback": 
 
 | | |
 |---|---|
-| File | [prompts/owner-request-rules.v7.md](../prompts/owner-request-rules.v7.md), v7 |
+| File | [prompts/owner-request-rules.v8.md](../prompts/owner-request-rules.v8.md), v8 |
 | Used when | Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch("ask/owner_request")` (`OWNER_REQUEST_RULES`, `memory/owner-requests/owner-request-pages.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: q4-owner-request-rules-required-fields, q4-owner-request-rules-no-silence-act; 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: 4/4 passed (live claude/haiku, fabricated inputs, 28 Dec 2026). v8, the owner's ask of 28 Dec 2026: the words above a draft are straight to the point (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fills: the self-check (`selfCheck`), the `changes`, the kinds of need (`needKinds`) and `doneSeenBy`. |
@@ -3713,7 +3713,7 @@ Return JSON only: `{"visual": null}` or `{"visual": {"html": "...", "fallback": 
 <details><summary>Full text</summary>
 
 ````md
-{{selfCheck}} One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what {{owner}} decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars: why, what you tried, evidence; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (in the future), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after {{owner}} explicitly approves the draft. Silence never sends) and `edits`; `changed` ({{changes}}: what changed since an earlier card on this subject); `plan`, steps after {{owner}}'s yes; `needs`, each `{kind, …}`: {{needKinds}}; `doneSeenBy` ({{doneSeenBy}}); option marks (`outgoing`, `ends`, `looks`, `takes`); `multiSelect: true` when {{owner}} may pick several (`fetch("ask/options")`); `push`, how to tell {{owner}} (`now`, `good_moment` or `none`). Read `fetch("ask/<name>")` before using one (`draft`, `options`, `payment`, `plan`, `push`, a need's kind). {{owner}} can always answer in {{owner}}'s own words (`note`).
+{{selfCheck}} One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what {{owner}} decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars; without a `draft`: why, what you tried, evidence; with one, {{owner}} already sees the message and its chat: only what could change {{owner}}'s answer (who a stranger is, a date, a risk), usually in a sentence, or empty; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (in the future), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after {{owner}} explicitly approves the draft. Silence never sends) and `edits`; `changed` ({{changes}}: what changed since an earlier card on this subject); `plan`, steps after {{owner}}'s yes; `needs`, each `{kind, …}`: {{needKinds}}; `doneSeenBy` ({{doneSeenBy}}); option marks (`outgoing`, `ends`, `looks`, `takes`); `multiSelect: true` when {{owner}} may pick several (`fetch("ask/options")`); `push`, how to tell {{owner}} (`now`, `good_moment` or `none`). Read `fetch("ask/<name>")` before using one (`draft`, `options`, `payment`, `plan`, `push`, a need's kind). {{owner}} can always answer in {{owner}}'s own words (`note`).
 ````
 
 </details>
