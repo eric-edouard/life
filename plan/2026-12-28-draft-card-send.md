@@ -111,7 +111,7 @@ An answer that needs his words is an ordinary button, never greyed for missing w
 Extend `LifeThread.ReplyTarget` with one case: request, option id, its label and the `cardVersion` he saw. `FieldBar` already
 draws the bar. No second mechanism.
 
-- Never a loose ask: while the bar shows, Send goes only to `answer_request_for_owner`. Never a send: an outgoing option refuses words.
+- Never a loose ask: while the bar shows, Send goes only to `answer_request_for_owner`. Never a send: the server sends only on the outgoing option picked alone with no words (`submitted-request-state.ts:563`).
 - He leaves with ✕, Escape on the Mac, Back, or by tapping another answer. His words stay as the field's draft.
 - The card changes meanwhile: the bar closes, his words stay, and nothing is sent. He taps again on the new card.
 - Several open requests: one target at a time. A new tap replaces it. The bar always names the request.
