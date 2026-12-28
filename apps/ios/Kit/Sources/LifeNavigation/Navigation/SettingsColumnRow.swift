@@ -152,12 +152,35 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
     }
 }
 
-/// Prevents one Escape keypress inside `WKWebView` from acting twice if both JS `keydown` and SwiftUI's
-/// `.cancelAction` shortcut deliver it in the same keystroke window.
-public struct SettingsEscapeDeduplicator: Sendable, Equatable {
-    public enum Source: Sendable, Equatable { case webView, shortcut }
+/// Routes and setting keys that are phone-only on Mac (single source of truth for Mac search filtering and
+/// `PhoneOnlyPage`).
+public enum MacSettingsAvailability {
+    public static let phoneOnlyPaths: Set<SettingsPath> = [
+        .area(.pendant), .more(.pendant), .phone(.phoneBackup), .phone(.permissions),
+        .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice,
+    ]
 
-    public static let dualDeliveryWindow: TimeInterval = 0.15
+    public static let phoneOnlySettingKeys: Set<String> = [
+        SettingsMap.unlockFromPhone
+    ]
+
+    public static func isPathAvailable(_ path: SettingsPath) -> Bool {
+        !phoneOnlyPaths.contains(path)
+    }
+
+    public static func isSettingAvailable(_ key: String) -> Bool {
+        !phoneOnlySettingKeys.contains(key)
+    }
+}
+
+/// Prevents one Escape keypress inside `WKWebView` or the search `TextField` from acting twice if both its handler
+/// and SwiftUI's `.cancelAction` shortcut deliver it in the same keystroke window.
+public struct SettingsEscapeDeduplicator: Sendable, Equatable {
+    public enum Source: Sendable, Equatable { case webView, searchField, shortcut }
+
+    /// Same-keypress dual delivery arrives within a single event dispatch (< 30 ms), whereas a fast real double Escape
+    /// (where press 1 drops field focus and press 2 arrives as `.shortcut`) is ~80-150 ms apart.
+    public static let dualDeliveryWindow: TimeInterval = 0.03
     private var lastSource: Source?
     private var lastTime: TimeInterval?
 
