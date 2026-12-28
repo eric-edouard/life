@@ -102,7 +102,8 @@ After landing, read the live install once: no choice stored, no holding store, t
     a held word always lies inside speech that timeline has, so held words would add nothing. One match to the owner sends the whole conversation on, and later blocks of it as they come. A block
     wholly inside it goes byte for byte. One that spans a boundary, such as a 10 second pause of the pendant, is first cut there with `cutOggOpus`,
     so the owner's words before a pause never let in strangers after it. This is decided for each recording, not each block, and one that spans a boundary (0.9% of 39,806 real ones) waits
-    until the conversations on both sides are decided, then is cut once: up to 24 hours late, 7 days when part of it can't be heard. Nothing enters before the source is grouped that far.
+    until the conversations on both sides are decided, then is cut once: up to 24 hours late, 7 days when part of it can't be heard. Nothing is heard or enters before the source is grouped that far (a phone sends speech before its timeline), and the grouping is
+    checked again in the transaction that lets it in. A turn across a boundary is measured on each side. The holding store remembers when the owner was heard (times only), so what comes later of that conversation follows, and a split parts it rightly.
     What was recorded under "Everyone" doesn't count: at a change of choice mid-conversation, the owner has to speak once after it.
   - *People who agreed*: `cutOggOpus` makes a new file with only the 20 ms packets of that voice's spans, and the map comes from that file.
     Never a map alone. The speech service returns, when asked, the overlaps it finds before `exclusive()` drops them; every overlap with a voice

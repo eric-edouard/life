@@ -386,7 +386,13 @@ test("cut off right after it entered, a start only deletes what waited: it is in
     throw new Error("nothing waits");
   }
   const enters = () =>
-    releaseHeld(db, s.audio, recording, { audio, map: recording.map });
+    releaseHeld(
+      db,
+      s.audio,
+      recording,
+      { audio, map: recording.map },
+      () => true
+    );
   expect(await enters()).toBe(true);
   expect(await enters()).toBe(false);
   expect(heldRecordings(db)).toHaveLength(1);
@@ -398,6 +404,78 @@ test("cut off right after it entered, a start only deletes what waited: it is in
   expect(await s.audio.get(fragment?.objectKey ?? "")).toEqual(audio);
   // Sent again, it is known.
   expect(await send(1, 0)).toBe(id);
+});
+
+test("speech that comes before any timeline of its source isn't even heard until it does", async () => {
+  db.delete(sources).run();
+  voice = 0;
+  const id = await send(1, 0, 130);
+  await s.held.pass();
+  setSystemTime(at(60 + 6 * 24 * 60));
+  await s.held.pass();
+  expect(speech.blocks).toBe(0);
+  expect(outcomes()).toEqual({ [id]: null });
+  heardThrough(60);
+  await s.held.pass();
+  expect(outcomes()).toEqual({ [id]: "released" });
+});
+
+// A conversation of 0:00 to 10:00 becomes two, parted at `minute`.
+const splitAt = (minute: number) => {
+  db.update(conversations)
+    .set({ captureEndedAt: at(minute) })
+    .run();
+  talk("2", minute, 10);
+};
+
+test("a conversation split after its owner's part entered: what comes late of the other part isn't theirs", async () => {
+  talk("1", 0, 10);
+  voice = 0;
+  await send(1, 1);
+  await s.held.pass();
+  voice = 3;
+  const inside = await send(20, 6);
+  await s.held.pass();
+  expect(outcomes()[inside]).toBe("released");
+  splitAt(4);
+  const [stranger, near] = [await send(40, 8), await send(60, 2)];
+  await s.held.pass();
+  expect(outcomes()).toMatchObject({ [near]: "released", [stranger]: null });
+});
+
+test("a conversation split while its audio is written: the stranger's part doesn't enter", async () => {
+  talk("1", 0, 10);
+  voice = 3;
+  const stranger = await send(20, 6);
+  await s.held.pass();
+  voice = 0;
+  await send(1, 1);
+  const put = s.audio.put.bind(s.audio);
+  const writing = spyOn(s.audio, "put").mockImplementation(async (...file) => {
+    writing.mockRestore();
+    await put(...file);
+    splitAt(4);
+  });
+  await s.held.pass();
+  await s.held.pass();
+  expect(outcomes()[stranger]).toBeNull();
+  const others = Object.values({ ...outcomes(), [stranger]: undefined });
+  expect(others.filter(Boolean)).toEqual(["released"]);
+});
+
+test("the owner speaking on across a split is heard on both sides of it: nothing is cut", async () => {
+  pauseWorker();
+  talk("1", 0, 10);
+  splitAt(9 / 60);
+  voice = 0;
+  const id = await send(1, 0);
+  await s.held.pass();
+  expect(speech.ranges).toContainEqual([
+    [0.5, 9],
+    [9, 19.8],
+  ]);
+  expect(outcomes()).toEqual({ [id]: "released" });
+  expect(db.select().from(speechFragments).all()[0]?.map).toEqual(mapOf(0, 20));
 });
 
 test("where conversations part isn't known yet: the owner's recording waits for it", async () => {

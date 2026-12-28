@@ -103,6 +103,8 @@ export function withHolding<T>(db: Db, read: (client: Database) => T): T {
           audio_sha256 text not null, block_id text)`);
         client.run(`create table blocks (
           id text primary key not null, checked_at integer, refused_at integer, voices text)`);
+        client.run(`create table owner_heard (
+          source_id text not null, at integer not null, primary key (source_id, at)) without rowid`);
       })();
     }
     const out = read(client);
@@ -257,6 +259,31 @@ export const saveHeldVoices = (
         voices && JSON.stringify(voices),
         blockId
       )
+  );
+
+/** Remembers when the owner was heard, past the recordings that showed it: what comes later of that conversation follows. */
+export const saveOwnerHeard = (db: Db, sourceId: string, at: number[]) =>
+  withHolding(db, (client) =>
+    client
+      .query(
+        "insert or ignore into owner_heard select ?, value from json_each(?)"
+      )
+      .run(sourceId, JSON.stringify(at.map(Math.round)))
+  );
+
+export const ownerHeardAt = (
+  db: Db,
+  sourceId: string,
+  { end, start }: { end: number; start: number }
+) =>
+  withHolding(
+    db,
+    (client) =>
+      client
+        .query(
+          "select 1 from owner_heard where source_id = ? and at between ? and ? limit 1"
+        )
+        .get(sourceId, start, end) !== null
   );
 
 /** The first time a block's voices could be told from the owner's. */

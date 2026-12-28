@@ -54,6 +54,7 @@ const emptyHolding = (db: Db) =>
     client.transaction(() => {
       client.run("delete from recordings");
       client.run("delete from blocks");
+      client.run("delete from owner_heard");
       client.run(`pragma application_id = ${archiveIdOf(db)}`);
     })()
   );
@@ -184,13 +185,14 @@ export async function settleHeld(db: Db, ids: string[], outcome: Outcome) {
 /**
  * Lets what is kept of a recording into the archive, under its own id: the fragment and the ledger's word in one transaction,
  * so it is in one place or the other whatever stops here. `eraseSettled` then deletes what waited. False when it didn't
- * enter now: the audio store failed, or a quiet range came over it.
+ * enter now: the audio store failed, or while its audio was written the reason it may enter stopped being true.
  */
 export async function releaseHeld(
   db: Db,
   audio: AudioStore,
   recording: HeldRecording,
-  kept: { audio: Uint8Array; map: JobMap }
+  kept: { audio: Uint8Array; map: JobMap },
+  mayStill: () => boolean
 ) {
   const { id, pages, sourceId } = recording;
   const audioSha256 = sha256Hex(kept.audio);
@@ -201,6 +203,9 @@ export async function releaseHeld(
   }
   try {
     return db.transaction((tx) => {
+      if (!mayStill()) {
+        return false;
+      }
       const settled = tx
         .update(heldPages)
         .set({ outcome: "released", settledAt: clock() })

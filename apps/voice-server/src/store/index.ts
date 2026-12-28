@@ -147,7 +147,7 @@ export {
   refreshOwnerTimeZone,
   storeHeartbeat,
 } from "./heartbeats";
-export { heldAlready, isPartReleased, wasHeld } from "./held-pages";
+export { heldAlready, wasHeld } from "./held-pages";
 export {
   closeHeldBlock,
   type HeldBlock,
@@ -157,6 +157,8 @@ export {
   heldSince,
   type HeldVoice,
   markHeldChecked,
+  ownerHeardAt,
+  saveOwnerHeard,
   saveHeldVoices,
   waitingRecordings,
   withHeldPages,

@@ -9,10 +9,11 @@ import type { Db } from "@voice/db";
 
 import { blockFrom, cutToCapture, joinOggOpus, spanOf } from "../cut/index";
 import type { Interval } from "../shared/index";
-import { captureRange, singleFlight } from "../shared/index";
+import { captureRange, singleFlight, startsOf } from "../shared/index";
 import {
   match,
   type ProfilesByModel,
+  RECOGNITION,
   readProfiles,
   sampleRange,
 } from "../speakers/index";
@@ -32,15 +33,16 @@ import {
   heldAudio,
   heldBlocks,
   heldSince,
-  isPartReleased,
   keepsOnlyAgreed,
   markHeldChecked,
   modelKey,
+  ownerHeardAt,
   pendingPressesForSource,
   record,
   releaseHeld,
   reportError,
   saveHeldVoices,
+  saveOwnerHeard,
   settleHeld,
   touchesQuiet,
   waitingRecordings,
@@ -64,11 +66,14 @@ type KeepingConfig = TranscriptionConfig & {
 };
 type Answer = "no" | "not checked" | "yes";
 
-/** Whether the owner speaks among a block's voices, by the rules and thresholds that name any voice (never a nearby guess). */
+/**
+ * Whether the owner speaks among a block's voices, by the rules and thresholds that name any voice (never a nearby guess),
+ * and when.
+ */
 export function hasOwner(
   voices: HeldVoice[],
   profiles: ProfilesByModel
-): Answer {
+): { answer: Answer; at: number[] } {
   const ownerIn = (model: string) =>
     profiles.get(model)?.people.find((p) => p.isOwner)?.personId;
   const models =
@@ -79,20 +84,25 @@ export function hasOwner(
     known.length === 0 ||
     (voices.length > 0 && known.length < voices.length)
   ) {
-    return "not checked";
+    return { answer: "not checked", at: [] };
   }
-  const isOwner = [...Map.groupBy(voices, (v) => v.speakerLabel).values()].some(
+  const at = [...Map.groupBy(voices, (v) => v.speakerLabel).values()].flatMap(
     (samples) => {
       const { personId, turns } = match(samples, profiles);
       const owner = ownerIn(
         modelKey(samples[0] ?? { modelId: "", modelRevision: "" })
       );
-      return (
-        personId === owner || turns.some((turn) => turn.personId === owner)
+      const own = new Set(
+        turns.flatMap((turn) =>
+          turn.personId === owner ? [turn.turnIndex] : []
+        )
+      );
+      return samples.flatMap((sample) =>
+        personId === owner || own.has(sample.turnIndex) ? [sample.at] : []
       );
     }
   );
-  return isOwner ? "yes" : "no";
+  return { answer: at.length > 0 ? "yes" : "no", at };
 }
 
 // Busy or not running: every block waits. Any other answer is about this audio, which steps aside for the next.
@@ -133,6 +143,15 @@ const partsOf = (places: Place[]) =>
       };
     });
 
+// Where a moment falls in a mapped audio, in seconds: the next kept one, or its end.
+const secondsAt = (map: HeldRecording["map"], at: number) => {
+  const i = map.segments.findIndex(([, to]) => to > at);
+  const [from = 0] = map.segments[i] ?? [];
+  return i === -1
+    ? Number.POSITIVE_INFINITY
+    : ((startsOf(map)[i] ?? 0) + Math.max(0, at - from)) / 1000;
+};
+
 export function heldVoices(
   db: Db,
   config: KeepingConfig,
@@ -163,6 +182,22 @@ export function heldVoices(
       onSettled();
     }
   }
+
+  const placesOf = (r: HeldRecording): Place[] => {
+    const over = conversationsOver(db, r.sourceId, rangeOf([r]));
+    return over.length > 0 ? over : [{ ...rangeOf([r]), id: r.id }];
+  };
+  const allPlacesOf = (recordings: HeldRecording[]) => [
+    ...new Map(recordings.flatMap(placesOf).map((p) => [p.id, p])).values(),
+  ];
+  // Whether it is known where conversations part among these: a phone sends speech before the timeline it is in.
+  const isGrouped = (recordings: HeldRecording[]) => {
+    const source = groupingSource(db, recordings[0]?.sourceId ?? "");
+    return (
+      source?.dirtyFrom === null &&
+      (source.heardThrough?.getTime() ?? 0) >= rangeOf(recordings).end
+    );
+  };
 
   // Closes what is due, and says when the clock may close the next.
   function closeBlocks(now: number) {
@@ -228,12 +263,29 @@ export function heldVoices(
       return refusalOf(said);
     }
     const { transcript } = parseTranscript(transcriptOf(said.heard, [], null));
-    const wanted = transcript.turns.flatMap(({ speakerId }, turnIndex) => {
-      const range = sampleRange(transcript, turnIndex);
-      return range && speakerId !== null
-        ? [{ range, speakerLabel: speakerId, turnIndex }]
-        : [];
-    });
+    // A turn that goes on across two conversations is measured in each on its own.
+    const talks = partsOf(allPlacesOf(recordings)).map(
+      ({ range: [from, to] }): Interval => [
+        secondsAt(joined.map, from),
+        secondsAt(joined.map, to),
+      ]
+    );
+    const wanted = transcript.turns
+      .flatMap(({ speakerId }, i) => {
+        const whole = sampleRange(transcript, i);
+        return whole && speakerId !== null
+          ? talks.flatMap(([from, to]) => {
+              const range: Interval = [
+                Math.max(whole[0], from),
+                Math.min(whole[1], to),
+              ];
+              return range[1] - range[0] >= RECOGNITION.minTurnSeconds
+                ? [{ range, speakerLabel: speakerId }]
+                : [];
+            })
+          : [];
+      })
+      .map((turn, turnIndex) => ({ ...turn, turnIndex }));
     const result = await embedRanges(
       config,
       joined.audio,
@@ -271,11 +323,11 @@ export function heldVoices(
     block: HeldBlock | undefined,
     voices: HeldVoice[] | null | undefined,
     profiles: ProfilesByModel
-  ): Answer {
-    const answer = voices ? hasOwner(voices, profiles) : "not checked";
-    return answer === "yes" || block?.refusedAt === null
-      ? answer
-      : "not checked";
+  ): ReturnType<typeof hasOwner> {
+    const said = voices ? hasOwner(voices, profiles) : null;
+    return said && (said.answer === "yes" || block?.refusedAt === null)
+      ? said
+      : { answer: "not checked", at: [] };
   }
 
   // Each block not heard yet, one at a time. One that was refused, or some of its voices, is tried again each hour.
@@ -293,7 +345,7 @@ export function heldVoices(
         continue;
       }
       const own = recordings.get(id);
-      if (!own) {
+      if (!own || !isGrouped(own)) {
         continue;
       }
       const said = await hear(own);
@@ -311,20 +363,6 @@ export function heldVoices(
     }
   }
 
-  const placesOf = (r: HeldRecording): Place[] => {
-    const over = conversationsOver(db, r.sourceId, rangeOf([r]));
-    return over.length > 0 ? over : [{ ...rangeOf([r]), id: r.id }];
-  };
-  // Where conversations part is known for this time, or never will be.
-  const isGrouped = ({ sourceId }: HeldRecording, end: number) => {
-    const source = groupingSource(db, sourceId);
-    return (
-      !source ||
-      (source.dirtyFrom === null &&
-        (source.heardThrough?.getTime() ?? 0) >= end)
-    );
-  };
-
   // What becomes of each waiting recording now: which times of it enter the archive, none of it (it is deleted), or null
   // (it waits).
   function decide(now: number) {
@@ -335,7 +373,7 @@ export function heldVoices(
       if (
         !block.checkedAt &&
         block.refusedAt === null &&
-        answerOf(block, block.voices, profiles) !== "not checked"
+        answerOf(block, block.voices, profiles).answer !== "not checked"
       ) {
         markHeldChecked(db, block.id);
       }
@@ -346,12 +384,9 @@ export function heldVoices(
     const said = [...Map.groupBy(waiting, (r) => r.blockId ?? r.id)].flatMap(
       ([key, recordings]) => {
         const block = blocks.get(key);
-        const places = new Map(
-          recordings.flatMap(placesOf).map((place) => [place.id, place])
-        );
-        return partsOf([...places.values()]).map(
+        return partsOf(allPlacesOf(recordings)).map(
           ({ id, range: [from, to] }) => ({
-            answer: answerOf(
+            ...answerOf(
               block,
               block?.voices?.filter(({ at }) => at >= from && at < to),
               profiles
@@ -359,16 +394,20 @@ export function heldVoices(
             checkedAt: block?.checkedAt?.getTime() ?? now,
             id,
             key,
+            sourceId: recordings[0]?.sourceId ?? "",
           })
         );
       }
     );
+    for (const { at, sourceId } of said.filter((one) => one.at.length > 0)) {
+      saveOwnerHeard(db, sourceId, at);
+    }
     const byPlace = Map.groupBy(said, ({ id }) => id);
     const verdictOf = (sourceId: string, place: Place) => {
       const all = byPlace.get(place.id) ?? [];
       if (
         all.some(({ answer }) => answer === "yes") ||
-        isPartReleased(db, sourceId, place)
+        ownerHeardAt(db, sourceId, place)
       ) {
         return "kept";
       }
@@ -401,7 +440,7 @@ export function heldVoices(
       // Of a recording for people who agreed only each voice may enter, never a conversation: it waits.
       const canEnter =
         kept.length === 0 ||
-        (!keepsOnlyAgreed(range) && (isGrouped(recording, range.end) || isOld));
+        (!keepsOnlyAgreed(range) && isGrouped([recording]));
       return {
         isOld,
         kept:
@@ -410,6 +449,7 @@ export function heldVoices(
               ? ("all" as const)
               : kept.map((part) => part.range)
             : null,
+        places,
         recording,
       };
     });
@@ -417,9 +457,8 @@ export function heldVoices(
 
   // Whether something of it entered.
   async function release(
-    recording: HeldRecording,
-    kept: Interval[] | "all",
-    isOld: boolean
+    { isOld, places, recording }: ReturnType<typeof decide>[number],
+    kept: Interval[] | "all"
   ) {
     const bytes = await heldAudio(db, recording);
     if (!bytes) {
@@ -435,12 +474,17 @@ export function heldVoices(
       await settleHeld(db, [recording.id], "deleted");
       return false;
     }
-    if (isQuiet(recording)) {
-      // It came while the audio was read: the next round takes the recording back.
-      poke();
-      return false;
-    }
-    const isIn = await releaseHeld(db, audio, recording, part);
+    // A quiet range or a regroup may come while its audio is read and written: the next round decides again.
+    const isIn = await releaseHeld(
+      db,
+      audio,
+      recording,
+      part,
+      () =>
+        !isQuiet(recording) &&
+        isGrouped([recording]) &&
+        JSON.stringify(placesOf(recording)) === JSON.stringify(places)
+    );
     if (isIn) {
       record(db, "held.released", { recording: recording.id });
     }
@@ -473,11 +517,11 @@ export function heldVoices(
       onSettled();
     }
     let entered = 0;
-    for (const { isOld, kept, recording } of decided) {
+    for (const one of decided) {
       const entersNow =
-        kept !== null &&
-        kept.length > 0 &&
-        (await release(recording, kept, isOld));
+        one.kept !== null &&
+        one.kept.length > 0 &&
+        (await release(one, one.kept));
       if (entersNow) {
         entered += 1;
       }
