@@ -49,7 +49,7 @@ export const newVoiceRoutes = ({ held }: Pick<Services, "held">) => {
         responses: {
           200: json(
             NewVoices,
-            "What waits to be deleted, newest first; none while everyone's voice is kept"
+            "What waits to be deleted, newest first; none when no choice ever kept only some voices"
           ),
         },
       }),

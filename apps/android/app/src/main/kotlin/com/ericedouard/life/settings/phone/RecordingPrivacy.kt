@@ -68,6 +68,7 @@ import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.text
 import com.ericedouard.life.shell.PageFrame
+import com.ericedouard.life.signin.OutOfRecents
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
@@ -246,10 +247,11 @@ internal fun RecordingPrivacyRows(app: App, view: SettingsView) {
             }
             isSaving = false
             if (outcome == null) return@launch
-            val (result, _) = outcome
+            val (result, read) = outcome
             result.fold(
                 onSuccess = {
-                    draft = null
+                    // Saved, it stays shown until the settings are read again: `saved` may still be the old one.
+                    draft = target.takeIf { read == null }
                     if (keepsLess) app.store.clearClipCache()
                     if (target.voices == KeptVoices.Everyone) app.newVoices.forget()
                 },
@@ -482,6 +484,9 @@ internal fun NewVoicesContent(app: App) {
         isLoadingClip = false
         clipProblem = null
     }
+
+    // A waiting voice's words never stay in the picture among the recent apps.
+    if (openedId != null) OutOfRecents()
 
     // Drop any loaded clip and stop audio immediately when leaving the page or changing pairing.
     DisposableEffect(voicePairingId) {

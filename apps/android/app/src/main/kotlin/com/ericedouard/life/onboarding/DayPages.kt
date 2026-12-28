@@ -63,6 +63,8 @@ import com.ericedouard.life.settings.phone.KeptAudio
 import com.ericedouard.life.settings.phone.KeptVoices
 import com.ericedouard.life.settings.phone.RecordingPrivacyChoice
 import com.ericedouard.life.settings.phone.RecordingPrivacyExample
+import com.ericedouard.life.settings.phone.currentRecordingPrivacy
+import com.ericedouard.life.settings.phone.hasCustomRecordingPrivacy
 import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.settings.with
 import com.ericedouard.life.ui.Brand
@@ -661,8 +663,11 @@ fun RecordingPrivacyOnboardingPage(
 ) {
     val scope = rememberCoroutineScope()
     val model = app.store.settingsModel
-    var voices by remember { mutableStateOf(KeptVoices.MyConversations) }
-    var keepAudio by remember { mutableStateOf(true) }
+    // Back on this page, what he saved, here or in Settings; My conversations is only the first suggestion.
+    val saved = app.setup.recordingPrivacyAnswer
+        ?: currentRecordingPrivacy(model.view, model::shown)?.takeIf { hasCustomRecordingPrivacy(model.view) }
+    var voices by remember { mutableStateOf(saved?.voices ?: KeptVoices.MyConversations) }
+    var keepAudio by remember { mutableStateOf(saved?.audio != KeptAudio.Words) }
     var isSaving by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
 
@@ -710,7 +715,7 @@ fun RecordingPrivacyOnboardingPage(
                     result.fold(
                         onSuccess = {
                             if (!choice.isEverythingKept) app.store.clearClipCache()
-                            app.setup.hasAnsweredRecordingPrivacy = true
+                            app.setup.recordingPrivacyAnswer = choice
                             leave(DayLeave.Next)
                         },
                         onFailure = { error ->

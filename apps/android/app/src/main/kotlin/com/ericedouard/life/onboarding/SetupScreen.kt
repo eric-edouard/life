@@ -533,6 +533,6 @@ private fun buildWalk(
         hasNoPendant = app.setup.record.hasNoPendant || !application.hasBluetoothLe(),
         myConversationsNeeds = view?.myConversationsNeeds,
         hasCustomRecordingPrivacy = hasCustomRecordingPrivacy(view),
-        hasAnsweredRecordingPrivacy = app.setup.hasAnsweredRecordingPrivacy,
+        hasAnsweredRecordingPrivacy = app.setup.recordingPrivacyAnswer != null,
     )
 }

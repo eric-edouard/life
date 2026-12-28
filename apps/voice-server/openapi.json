@@ -7588,7 +7588,7 @@
       "get": {
         "responses": {
           "200": {
-            "description": "What waits to be deleted, newest first; none while everyone's voice is kept",
+            "description": "What waits to be deleted, newest first; none when no choice ever kept only some voices",
             "content": {
               "application/json": {
                 "schema": {

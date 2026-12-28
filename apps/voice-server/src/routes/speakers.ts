@@ -17,7 +17,7 @@ import {
 import type { Services } from "../services";
 import { Instant, OffsetInstant } from "../shared/index";
 import { merge, personRow, RECOGNITION, renamePerson } from "../speakers/index";
-import { byteRange, readJobObjectKey } from "../store/index";
+import { byteRange, isInHolding, readJobObjectKey } from "../store/index";
 import {
   ApiError,
   IdParam,
@@ -342,8 +342,11 @@ export function speakerRoutes({
           }
         }
         const objectKey = readJobObjectKey(db, jobId);
+        // Audio waiting to go (`keeping/words-only.ts`) is never played: a phone would keep its own copy.
         const bytes =
-          typeof objectKey === "string" && objectKey.length > 0
+          typeof objectKey === "string" &&
+          objectKey.length > 0 &&
+          !isInHolding(objectKey)
             ? await audio.get(objectKey).catch(() => undefined)
             : null;
         if (bytes === undefined) {

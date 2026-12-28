@@ -110,7 +110,12 @@ struct RecordingPrivacyPage: View {
         isSaving = true
         Task {
             failure = await actions.savePrivacy(choice, from: old)
-            if failure == nil || !choice.keepsLess(than: old) { picked = nil }
+            if failure == nil {
+                // Saved, it stays shown when the settings couldn't be read again after it.
+                picked = settings.value?.recordingPrivacy == old ? choice : nil
+            } else if !choice.keepsLess(than: old) {
+                picked = nil
+            }
             isSaving = false
         }
     }
