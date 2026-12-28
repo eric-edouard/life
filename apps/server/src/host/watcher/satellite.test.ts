@@ -2888,13 +2888,40 @@ if (out !== "ok") throw new Error("expected ok");
       ],
       descPath
     );
-    const satSentinelPath = join(r, "sat-descs.sqlite");
+    const satSentinelPath = satellitePaths(r).photoDescriptions;
     writeDescriptions(
-      [{ model: "primary", outcome: "described", uuid: "UUID-1" }],
+      [
+        { model: "primary", outcome: "described", uuid: "UUID-1" },
+        {
+          model: "qwen",
+          outcome: "described",
+          text: "Local kept description",
+          uuid: "UUID-LOCAL",
+        },
+      ],
       satSentinelPath
     );
     expect(readHandled(satSentinelPath).has("UUID-1")).toBe(true);
     expect(readDescriptionDetails(["UUID-1"], satSentinelPath).size).toBe(0);
+    // Switching primary hosts purges primary-owned sentinels while preserving genuine local descriptions.
+    writeSatelliteConfig(
+      {
+        collectors: { photos: true, screenWords: true },
+        origin: "https://a.example.com",
+      },
+      r
+    );
+    writeSatelliteConfig(
+      {
+        collectors: { photos: true, screenWords: true },
+        origin: "https://b.example.com",
+      },
+      r
+    );
+    expect(readHandled(satSentinelPath).has("UUID-1")).toBe(false);
+    expect(readDescriptionDetails(["UUID-LOCAL"], satSentinelPath).size).toBe(
+      1
+    );
 
     const prevSources = settings().sources;
     const prevPhotos = settings().photos;

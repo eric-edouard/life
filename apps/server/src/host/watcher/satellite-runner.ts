@@ -609,6 +609,18 @@ export async function syncPhotosPass(
           satellite: true,
         });
       }
+      // Recheck pairing identity, disable, and pause after the lookup before launching local Qwen.
+      const preQwenCheck = checkPairingIdentity(expected, root, "photos");
+      if (preQwenCheck !== "ok") {
+        return {
+          removed: 0,
+          state:
+            preQwenCheck === "disabled" || preQwenCheck === "paused"
+              ? preQwenCheck
+              : "reauth_required",
+          upserted: 0,
+        };
+      }
     }
     try {
       await (opts.describe ?? describePhotos)(from, {

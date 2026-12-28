@@ -83,9 +83,9 @@ const SatelliteDescribedCheckBody = z
       .array(
         z
           .object({
-            cloudGuid: z.string().min(1).max(128).optional(),
-            fingerprint: z.string().min(1).max(128).optional(),
-            uuid: z.string().min(1).max(128),
+            cloudGuid: z.string().min(1).max(200).optional(),
+            fingerprint: z.string().min(1).max(400).optional(),
+            uuid: z.string().min(1).max(200),
           })
           .strict()
       )

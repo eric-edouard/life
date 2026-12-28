@@ -467,3 +467,21 @@ export function writeDescriptions(rows: Description[], path = DESCRIPTIONS) {
     db.close();
   }
 }
+
+/** Deletes primary-owned sentinel rows (`model = 'primary' and text is null`) while keeping all local descriptions. */
+export function purgePrimarySentinelDescriptions(path = DESCRIPTIONS): number {
+  if (!existsSync(path)) {
+    return 0;
+  }
+  const db = openWritable(path, 30_000);
+  try {
+    ensureSchema(db);
+    return db
+      .query(
+        "delete from descriptions where model = 'primary' and text is null"
+      )
+      .run().changes;
+  } finally {
+    db.close();
+  }
+}
