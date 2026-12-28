@@ -943,4 +943,92 @@ describe("a press beside a wake of another shape", (): void => {
       await rm(LEDGER, { force: true });
     }
   });
+
+  /** The pendant's turns, then the computer's of the same speech, each `[from s, to s, text]`. */
+  const recordedTwice = (
+    pendant: readonly [number, number, string][],
+    mac: readonly [number, number, string][]
+  ) => {
+    const end = "2026-10-19T10:00:09.000Z";
+    const iso = (s: number) =>
+      new Date(Date.parse("2026-10-19T10:00:00.000Z") + s * 1000).toISOString();
+    const words = (of: typeof mac) => () => ({
+      turns: of.map((t) => ({ text: t[2] })),
+    });
+    const server = voiceServer({
+      "/transcription-jobs/job-1/transcript": words(pendant),
+      "/transcription-jobs/job-mac/transcript": words(mac),
+    });
+    const turnsOf = (of: typeof mac, conversationId: string, jobId: string) =>
+      of.map(([from, to], i) => ({
+        ...fed(i, iso(from), NONE, NONE, conversationId, true),
+        endAt: iso(to),
+        jobId,
+      }));
+    const store = voiceStore();
+    apply(
+      store,
+      pageFixture({
+        conversations: [conversation("c1"), conversation("c-mac")],
+        jobs: [
+          jobRow("job-1", "pendant-1", end),
+          jobRow("job-mac", "mac-1", end),
+        ],
+        turns: [
+          ...turnsOf(pendant, "c1", "job-1"),
+          ...turnsOf(mac, "c-mac", "job-mac"),
+        ],
+      }),
+      end
+    );
+    return { server, store };
+  };
+  const quotesOf = () =>
+    readTasks()
+      .map((t) => t.ask.instruction.quote)
+      .filter((q) => q !== "");
+
+  test("a request of two turns the computer asked is not asked again by the press", async (): Promise<void> => {
+    const { server, store } = recordedTwice(
+      [
+        [0, 2, "Hey Life, I'm hungry."],
+        [5, 7.1, "Book the table."],
+      ],
+      [
+        [0, 2, "Hey Life, I'm hungry."],
+        [5, 7, "Book the table."],
+      ]
+    );
+    try {
+      await hear(store, "c-mac", "", NOW);
+      await hearPress(store, pressOf("two", "2026-10-19T10:00:08.000Z"), NOW);
+      expect(quotesOf()).toStrictEqual([
+        "Hey Life, I'm hungry. Book the table.",
+      ]);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+
+  test("a wake only the computer heard, just after a press, is asked", async (): Promise<void> => {
+    const { server, store } = recordedTwice(
+      [[0, 4, "Send Ana the plan."]],
+      [
+        [0.2, 3.9, "Send Ana the plan."],
+        [5, 7, "Hey Life, what time is it?"],
+      ]
+    );
+    try {
+      await hearPress(store, pressOf("near", "2026-10-19T10:00:04.500Z"), NOW);
+      await hear(store, "c-mac", "", NOW);
+      expect(quotesOf()).toStrictEqual([
+        "Send Ana the plan.",
+        "Hey Life, what time is it?",
+      ]);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
 });

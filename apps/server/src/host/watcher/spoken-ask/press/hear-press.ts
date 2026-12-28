@@ -348,14 +348,21 @@ const askedIn = (
     const twins = turn
       ? readAsksForRefs(twinTurnRefs(store, turn.jobId, turn.turnIndex))
       : [];
+    const until = Math.max(
+      ...twins.filter(hasAsked).map((a) => Date.parse(a.timing?.ended ?? a.at))
+    );
     // Two sources cut the same words a little apart: a turn mostly before the twin's end was asked whole.
-    const middle = (Date.parse(t.at) + Date.parse(t.end)) / 2;
-    if (
-      twins.some(
-        (a) => hasAsked(a) && Date.parse(a.timing?.ended ?? "") >= middle
-      )
-    ) {
-      return { ended: Date.parse(t.end), index: t.index, trigger: undefined };
+    const covered = span.filter(
+      (s) =>
+        s.index >= t.index &&
+        (Date.parse(s.at) + Date.parse(s.end)) / 2 <= until
+    );
+    if (covered.length > 0) {
+      return {
+        ended: Math.max(...covered.map((s) => Date.parse(s.end))),
+        index: t.index,
+        trigger: undefined,
+      };
     }
   }
   return undefined;

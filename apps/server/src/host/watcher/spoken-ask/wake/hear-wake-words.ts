@@ -510,15 +510,16 @@ const hasPendingMisheardWake = (turns: readonly Turn[], now: number): boolean =>
  */
 const twinAskOf = (
   store: Store,
-  ref: string,
-  pressed: ReadonlySet<string>
+  { at, ref }: { at: string; ref: string },
+  pressed: ReadonlyMap<string, number>
 ): "asked" | "refused" | undefined => {
   const turn = parseTurnRef(ref);
   if (!turn) {
     return undefined;
   }
   const twins = twinTurnRefs(store, turn.jobId, turn.turnIndex);
-  if (twins.some((twin) => pressed.has(twin))) {
+  // A twin may be up to 2 s away: words begun after the press's own ended are new.
+  if (twins.some((twin) => Date.parse(at) < (pressed.get(twin) ?? 0))) {
     return "asked";
   }
   const asks = readAsksForRefs(twins);
@@ -540,7 +541,7 @@ const PressCover = z.object({
 
 /**
  * The turns a press already asked, under its own id: a lookup by a wake's first turn alone would ask them again
- * (`pressed`; `others`: another conversation's, whose turns may be these words heard twice). A press takes a turn only
+ * (`pressed`; `others`: another conversation's, whose turns may be these words heard twice, and when its words ended). A press takes a turn only
  * up to its instant, so a wake said later in that turn is still his to ask: the turn then keeps only the words from
  * that wake on. Counted by wakes, since a deletion or a new transcript can change the words around them.
  */
@@ -548,8 +549,8 @@ const takeOutPressed = (
   store: Store,
   conversation: string,
   turns: Turn[]
-): { others: Set<string>; pressed: Set<string> } => {
-  const others = new Set<string>();
+): { others: Map<string, number>; pressed: Set<string> } => {
+  const others = new Map<string, number>();
   const pressed = new Set<string>();
   const [first] = turns;
   const last = turns.at(-1);
@@ -562,14 +563,16 @@ const takeOutPressed = (
     new Date(Date.parse(last.end) + ASK_JOIN_GAP_MS).toISOString()
   );
   const taken = new Map<string, string[]>();
-  for (const { after } of refs.length > 0 ? readAsksForRefs(refs) : []) {
+  for (const { after, at, timing } of refs.length > 0
+    ? readAsksForRefs(refs)
+    : []) {
     const cover = PressCover.safeParse(after).data;
     for (const [i, ref] of (cover?.pressRefs ?? []).entries()) {
       if (after.conversation === conversation) {
         const text = cover?.pressTurns[i]?.text ?? "";
         taken.set(ref, [...(taken.get(ref) ?? []), text]);
       } else {
-        others.add(ref);
+        others.set(ref, Date.parse(timing?.ended ?? at));
       }
     }
   }
@@ -672,7 +675,7 @@ export const hear = async (
       (prior.instruction?.quote ?? "") === ""
     )
       return false;
-    const twin = prior ? undefined : twinAskOf(store, span.ref, others);
+    const twin = prior ? undefined : twinAskOf(store, span, others);
     if (twin === "asked" || (twin && span.confidence === "low")) {
       askedElsewhere.push(span);
       return false;
