@@ -2,9 +2,11 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { wakeAnchoredTextOf } from "@life/server/src/core/wake-words";
 
 import {
+  hearPress,
   hearVerifiedHeyLife,
   NOT_VERIFIED,
   prepareVerifiedHeyLife,
+  PRESS_WHO,
 } from "../naming/index";
 import type { Services } from "../services";
 import { OffsetInstant } from "../shared/index";
@@ -56,21 +58,28 @@ const HEY_LIFE_DESCRIPTION =
 
 // The longest stretch one preview names: the 10 minutes a short Ogg holds.
 const MAX_SPAN_MS = 10 * 60_000;
+// A pendant press clip is at most 30 s, with a 2 s tolerance for one packet page.
+const MAX_PRESS_SECONDS = 32;
+const MAX_PRESS_SPAN_MS = MAX_PRESS_SECONDS * 1000;
 // How much longer than `from`..`to` its audio may run (Opus framing, clock rounding) before the
 // stamps can't be trusted to bound it.
 const SPAN_SLACK_MS = 1000;
 
-// Why a preview of the pendant's `from`..`to` may not reach the speech service now, or null: the pipeline's own
+// Why a live clip of the pendant's `from`..`to` may not reach the speech service now, or null: the pipeline's own
 // rule, so no quiet range is heard.
 // Audio longer than `from`..`to` is held too: its stamps would not bound what it holds.
-function heyLifePreviewHeld(
+function dictationClipHeld(
   db: Services["db"],
   [from, to]: [number, number],
-  seconds: number | null
+  seconds: number | null,
+  { requireHeyLife }: { requireHeyLife: boolean }
 ): { error: "held" | "transcription_off"; message: string } | null {
   const { heyLife, transcription } = switches();
-  if (!(heyLife && transcription)) {
-    return { error: "transcription_off", message: "Hey Life is off" };
+  if (!transcription || (requireHeyLife && !heyLife)) {
+    return {
+      error: "transcription_off",
+      message: requireHeyLife ? "Hey Life is off" : "Transcription is off",
+    };
   }
   if (seconds !== null && seconds * 1000 > to - from + SPAN_SLACK_MS) {
     return { error: "held", message: "its audio runs past from..to" };
@@ -79,6 +88,33 @@ function heyLifePreviewHeld(
     ? { error: "held", message: "a stretch to leave out touches it" }
     : null;
 }
+
+const heyLifePreviewHeld = (
+  db: Services["db"],
+  span: [number, number],
+  seconds: number | null
+) => dictationClipHeld(db, span, seconds, { requireHeyLife: true });
+
+const PRESS_DESCRIPTION =
+  "A pendant press's live clip (Ogg Opus, at most 30 s with one packet page of slack), bounded by `from`..`to`. " +
+  "Heard once on this computer's local speech service at interactive priority, never MAI. One clean sample per " +
+  "speaker is compared against his voice profile: `owner` only when confirmed his, `other` when clearly not his, " +
+  "and `unsure` for everything else (short, overlapping, unplaced, or no profile). Neighbouring turns of the same " +
+  "`who` are joined; silence returns `turns: []`. Held (503 `held`) when a quiet range touches it before or during " +
+  "hearing or audio runs past `from`..`to`; refused (503 `transcription_off`) while transcription is off; recording " +
+  "choices in force over the clip drop disallowed turns. Nothing is kept: only numbers are logged in `press.heard`. " +
+  "Device token only.";
+
+const PressDictationTurns = z
+  .object({
+    turns: z.array(
+      z.object({
+        text: z.string(),
+        who: z.enum(PRESS_WHO),
+      })
+    ),
+  })
+  .openapi("PressDictationTurns");
 
 const DictationWords = z
   .object({
@@ -220,6 +256,16 @@ export function dictationRoutes({
   const heyLifeVerifiedQuery = heyLifePreviewQueryBase
     .extend({ partlyUnconfirmed: z.literal("1").optional() })
     .refine(spanValid, spanMsg);
+  const pressQuery = z
+    .object({ from: OffsetInstant, to: OffsetInstant })
+    .refine(
+      (q) =>
+        Date.parse(q.from) <= Date.parse(q.to) &&
+        Date.parse(q.to) - Date.parse(q.from) <= MAX_PRESS_SPAN_MS,
+      {
+        message: `from must be before to, at most ${MAX_PRESS_SECONDS} seconds`,
+      }
+    );
   const composer = composerDictation({ config, db, worker });
   const held = heldRecordings();
   const routes = router();
@@ -334,6 +380,80 @@ export function dictationRoutes({
       }
       if ("why" in said) {
         return c.json({ text: null, why: said.why }, HTTP_OK, NOT_KEPT);
+      }
+      return said.error === "invalid_audio"
+        ? c.json(
+            { error: "invalid_audio" as const, message: said.message },
+            STATUS.invalid_audio,
+            NOT_KEPT
+          )
+        : c.json(
+            {
+              error: "identity_busy" as const,
+              message: "local speech service unavailable",
+            },
+            STATUS.identity_busy,
+            NOT_KEPT
+          );
+    }
+  );
+  routes.openapi(
+    createRoute({
+      description: PRESS_DESCRIPTION,
+      method: "post",
+      middleware: [shortOggLimit] as const,
+      path: "/dictation/press",
+      request: { body: ShortOggBody, query: pressQuery },
+      responses: {
+        200: json(PressDictationTurns, "Time-ordered turns by speaker"),
+        ...shortOggRefusals,
+        400: json(ApiError, "Not Ogg Opus, or longer than 30 seconds"),
+        503: json(
+          ApiError,
+          "Not now, nothing kept: `held` (a stretch to leave out touches it, or its audio runs past from..to), " +
+            "`transcription_off`, or `identity_busy`"
+        ),
+      },
+    }),
+    async (c) => {
+      const { from, to } = c.req.valid("query");
+      const span: [number, number] = [Date.parse(from), Date.parse(to)];
+      const bytes = new Uint8Array(await c.req.arrayBuffer());
+      const seconds = shortOggSecondsOf(bytes);
+      if (seconds === null || seconds > MAX_PRESS_SECONDS) {
+        return c.json(
+          {
+            error: "invalid_audio" as const,
+            message: "audio must be Ogg Opus of at most 30 seconds",
+          },
+          STATUS.invalid_audio,
+          NOT_KEPT
+        );
+      }
+      const held = dictationClipHeld(db, span, seconds, {
+        requireHeyLife: false,
+      });
+      if (held) {
+        return c.json(held, STATUS[held.error], NOT_KEPT);
+      }
+      const said = await hearPress(
+        { config, db },
+        bytes,
+        span,
+        c.req.raw.signal
+      );
+      if ("turns" in said) {
+        return c.json({ turns: said.turns }, HTTP_OK, NOT_KEPT);
+      }
+      if (said.error === "held") {
+        return c.json(
+          {
+            error: "held" as const,
+            message: "a stretch to leave out touches it",
+          },
+          STATUS.held,
+          NOT_KEPT
+        );
       }
       return said.error === "invalid_audio"
         ? c.json(

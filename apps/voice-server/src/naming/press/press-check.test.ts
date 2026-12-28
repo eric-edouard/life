@@ -175,11 +175,11 @@ describe("press-check: candidate selection and turn labeling", () => {
 
     // Short turn (< 1.5 s), overlapping word, unplaced word -> all unsure, neighbours joined
     const messy = heardOf(
-      [turn("0", 0, 1.0), turn("1", 0.8, 1.6)],
+      [turn("0", 0, 1), turn("1", 0.8, 1.6)],
       [
         spokenWord(0.1, "quick"),
         spokenWord(0.85, "overlap"),
-        spokenWord(4.0, "unplaced"),
+        spokenWord(4, "unplaced"),
       ]
     );
     const sampledMessy = pressCandidatesOf(messy);
@@ -314,6 +314,8 @@ describe("hearPress: speech service, quiet ranges, recording choices and events"
       expect(raw).not.toContain("alpha");
       expect(raw).not.toContain("gamma");
     } finally {
+      env.db.delete(recordingChoices).run();
+      loadRecordingChoices(env.db);
       await speech.server.stop(true);
     }
   });
@@ -329,13 +331,14 @@ describe("hearPress: speech service, quiet ranges, recording choices and events"
         IDENTITY_URL: `http://127.0.0.1:${speech.server.port}`,
       });
       // Added while transcribing: speech service transcribes, then quiet range appears before embed/answer.
-      speech.meanwhile = async () => {
+      speech.meanwhile = () => {
         addQuietRange(env.db, {
           endedAt: new Date(TO).toISOString(),
           id: "q-mid",
           source: "com.example.dictation",
           startedAt: new Date(FROM).toISOString(),
         });
+        return Promise.resolve();
       };
       const mid = await hearPress(
         { config, db: env.db },
@@ -359,6 +362,8 @@ describe("hearPress: speech service, quiet ranges, recording choices and events"
       expect(before).toEqual({ error: "held" });
       expect(speech.blocks).toBe(blocksBefore);
     } finally {
+      env.db.delete(recordingChoices).run();
+      loadRecordingChoices(env.db);
       await speech.server.stop(true);
     }
   });
@@ -400,6 +405,8 @@ describe("hearPress: speech service, quiet ranges, recording choices and events"
         turns: [{ text: "my words", who: "owner" }],
       });
     } finally {
+      env.db.delete(recordingChoices).run();
+      loadRecordingChoices(env.db);
       await speech.server.stop(true);
     }
   });
@@ -424,6 +431,8 @@ describe("hearPress: speech service, quiet ranges, recording choices and events"
         await hearPress({ config, db: env.db }, pendantOgg(3), [FROM, TO])
       ).toMatchObject({ error: "identity_unavailable" });
     } finally {
+      env.db.delete(recordingChoices).run();
+      loadRecordingChoices(env.db);
       await speech.server.stop(true);
     }
   });
