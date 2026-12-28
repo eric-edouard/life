@@ -181,6 +181,7 @@
         "items": [
           "devices-and-connections/pair-or-remove-a-device",
           "devices-and-connections/connect-chatgpt-or-claude",
+          "devices-and-connections/connect-t3-code",
           "devices-and-connections/connect-another-life",
           "devices-and-connections/add-a-second-mac",
           "devices-and-connections/install-a-plugin"

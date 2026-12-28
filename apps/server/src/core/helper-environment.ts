@@ -202,8 +202,32 @@ if (IS_COMPILED_HELPER && PLATFORM === "win32" && isMainThread) {
     process.exit(child.exitCode ?? 1);
   }
 }
+/**
+ * The commands the Mac's packaged helper runs by hand, on the app's own folders: they need no secret an older Life left
+ * in the Keychain, which only the app hands over. Any other stops below.
+ */
+export const isHandCommand = ([command]: readonly string[]) =>
+  command === "events" || command === "pair";
+if (
+  (process.env.LIFE_CODE_DIR ?? "").length === 0 &&
+  IS_COMPILED_HELPER &&
+  isMainThread &&
+  PLATFORM === "darwin" &&
+  isHandCommand(process.argv.slice(2))
+) {
+  const app = appMachineDir(PLATFORM, process.env, homedir());
+  // As `Helper.swift` sets them; the path may be a link the owner made to the helper.
+  process.env.LIFE_CODE_DIR = join(
+    dirname(realpathSync(process.execPath)),
+    "..",
+    "Resources",
+    "life"
+  );
+  process.env.LIFE_OWNER_DATA_DIR = join(app, "data");
+  process.env.LIFE_STATE_DIR = join(app, "state");
+}
 if ((process.env.LIFE_CODE_DIR ?? "").length === 0 && IS_COMPILED_HELPER) {
   throw new Error(
-    "Life's helper runs from Life.app only; by hand, use `bun life` in a checkout"
+    "By hand, Life.app's helper runs only `events` and `pair`; for the rest, use `bun life` in a checkout"
   );
 }

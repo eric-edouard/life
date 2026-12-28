@@ -12,7 +12,7 @@ something personal, request my Face ID first") and it will ask for Face ID on yo
 
 The agents run outside Life's boundary, with this Mac's access: [SECURITY.md](../../SECURITY.md) explains the risk.
 
-A ChatGPT or Claude chat you [connect](connect.md) reads your memory. Paired as an agent (`bun life pair <name>`
-prints a code to type on the app's approval page), it can also ask you decisions as itself.
+A ChatGPT or Claude chat you [connect](connect.md) reads your memory. Paired as an agent (`bun life pair <name>`,
+or `/Applications/Life.app/Contents/Helpers/life pair <name>` on an installed Mac, prints a code to type on the app's approval page), it can also ask you decisions as itself.
 
 Next: [voice](voice.md) says what Life records when you say "hey Life".

@@ -38,4 +38,4 @@ Open **Settings**, **Security**, **Connected apps**, tap the assistant, then tap
 - Turn it off: Tap **Revoke** in **Settings**, **Security**, **Connected apps**, or turn off **Away from home** (**Remote access** on Android) in **Settings**, **Computer**, **Connection and setup**, **Connection**.
 - Limits: A malicious text in a chat with the assistant could make it read your memory, answer a draft or give Life a task in your name. Life cannot check that the words are yours.
 
-Next: [Connect another Life](connect-another-life.md).
+Next: [Connect T3 Code](connect-t3-code.md).

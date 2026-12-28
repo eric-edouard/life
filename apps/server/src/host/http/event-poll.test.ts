@@ -404,6 +404,58 @@ test("outside-agent-wait: waiting holds again from the cursor it reached until a
   }
 });
 
+// Regression case: outside-agent-card-wait (28 Dec 2026). The owner's own thread waits on one card it asked, by its id.
+test("outside-agent-card-wait: an answer given before the wait is news, another card's is not, and only the owner may ask", async () => {
+  const at = new Date(Date.now() - 60_000);
+  const [mine, other] = ["dec_0000000000e1", "dec_0000000000e2"];
+  for (const [id, asker] of [
+    [mine, "owner"],
+    [other, "t3-test"],
+  ] as const) {
+    appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+      {
+        asker,
+        at: at.toISOString(),
+        context: "",
+        deadline: new Date(Date.now() + 86_400_000).toISOString(),
+        id,
+        kind: "asked",
+        links: [],
+        onSilence: null,
+        options: [
+          { id: "yes", label: "Yes" },
+          { id: "no", label: "No" },
+        ],
+        question: `Go ${id}?`,
+        schemaVersion: OWNER_REQUESTS_VERSION,
+        title: "Go",
+      },
+    ]);
+    recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, at);
+  }
+  const card = { arguments: {}, cursor: null, name: mine };
+  const owner = { kind: "owner" } as const;
+  await answerSubmittedRequest(other, ["no"], undefined, { via: "connector" });
+  expect((await pollEvents(card, undefined, owner)).events).toEqual([]);
+  await answerSubmittedRequest(mine, ["yes"], undefined, { via: "connector" });
+  await Bun.sleep(2);
+  const news = await waitForEvents(card, 50);
+  expect(news.events.map((e) => [e.name, e.data])).toMatchObject([
+    ["requestForOwner.answered", { answer: { options: ["yes"] }, id: mine }],
+  ]);
+  // Past its cursor the same answer is old.
+  expect(
+    (await pollEvents({ ...card, cursor: news.cursor }, undefined, owner))
+      .events
+  ).toEqual([]);
+  await expect(pollEvents(card, "t3-test", T3_TEST)).rejects.toThrow(
+    "No event"
+  );
+  await expect(
+    pollEvents({ ...card, name: "dec_0000000000ff" }, undefined, owner)
+  ).rejects.toThrow("No card");
+});
+
 // Regression case: event-replay-max-age.
 test("event-replay-max-age: age filtering advances old pages, keeps the boundary and reports a held gap", async () => {
   const now = Date.parse("2026-01-02T03:04:05Z");

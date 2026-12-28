@@ -31,9 +31,11 @@ export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 /** The environment variable naming the embedded T3 server's `userdata/environment-id` file (set from the launch base). */
 export const T3_ENVIRONMENT_ID_FILE_ENV = "LIFE_T3_ENVIRONMENT_ID_FILE";
 
-/** The `bun life` commands that write as him (`OWNER_WRITES`, `host/cli.ts`, read here), by the CLI's name or its entry file; dash tokens before the command or verb never bypass it. */
+/** The `bun life` commands that write as him (`OWNER_WRITES`, `host/cli.ts`, read here), by the CLI's name, its entry file or the installed app's helper, its path quoted or not; dash tokens before the command or verb never bypass it. */
 const LIFE_OWNER_WRITE = new RegExp(
-  `\\blife(-entry\\.ts)?(?:\\s+-\\S+)*\\s+(${Object.entries(OWNER_WRITES)
+  `\\blife(-entry\\.ts|\\.exe)?["']?(?:\\s+-\\S+)*\\s+(${Object.entries(
+    OWNER_WRITES
+  )
     .map(([command, verbs]) =>
       verbs === true
         ? command
