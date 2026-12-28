@@ -85,7 +85,7 @@ struct PlatformFilterBar: View {
             label()
                 .foregroundStyle(isOn ? Palette.on : Palette.fg)
                 .frame(width: Metrics.filter, height: Metrics.filter)
-                .networkFilterSurface(isOn: isOn)
+                .filterSurface(isOn: isOn, in: .circle)
                 .frame(minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
         }

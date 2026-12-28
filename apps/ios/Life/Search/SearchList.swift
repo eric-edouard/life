@@ -381,7 +381,7 @@ struct SearchChips: View {
                 .foregroundStyle(isOn ? Palette.on : Palette.fg)
                 .padding(.horizontal, Metrics.Spacing.l)
                 .frame(minHeight: Metrics.Search.chip)
-                .glassEffect(isOn ? .regular.tint(Palette.fg).interactive() : .regular.interactive(), in: .capsule)
+                .filterSurface(isOn: isOn, in: .capsule)
                 .frame(minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
         }
