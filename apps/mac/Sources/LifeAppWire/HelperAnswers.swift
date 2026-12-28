@@ -129,3 +129,50 @@ public struct SatelliteUnpairReply: Decodable, Equatable, Sendable {
     public let note: String
     public let remoteRevoked: Bool
 }
+
+/// A parsed `LIFE1-...` pairing key copied from the owner's main Mac.
+public struct SatellitePairKey: Equatable, Sendable {
+    private struct Payload: Decodable {
+        let o: String
+        let c: String
+        let p: String
+        let n: String?
+    }
+
+    public enum ParseError: Error, Equatable, Sendable {
+        case invalidFormat
+        case invalidPayload
+    }
+
+    public let raw: String
+    public let origin: String
+    public let host: String
+    public let name: String
+
+    public static func parse(_ raw: String) throws -> SatellitePairKey {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("LIFE1-") else { throw ParseError.invalidFormat }
+        let b64url = String(trimmed.dropFirst("LIFE1-".count))
+        var b64 = b64url.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        let rem = b64.count % 4
+        if rem != 0 { b64 += String(repeating: "=", count: 4 - rem) }
+        guard let data = Data(base64Encoded: b64) else { throw ParseError.invalidFormat }
+        let payload: Payload
+        do {
+            payload = try JSONDecoder().decode(Payload.self, from: data)
+        } catch {
+            throw ParseError.invalidPayload
+        }
+        guard !payload.c.isEmpty,
+            !payload.p.isEmpty,
+            let url = URL(string: payload.o),
+            url.scheme?.lowercased() == "https",
+            let host = url.host, !host.isEmpty
+        else {
+            throw ParseError.invalidPayload
+        }
+        let trimmedName = payload.n?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = (trimmedName?.isEmpty == false ? trimmedName : nil) ?? host
+        return SatellitePairKey(raw: trimmed, origin: payload.o, host: host, name: name)
+    }
+}
