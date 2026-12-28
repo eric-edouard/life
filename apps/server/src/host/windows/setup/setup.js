@@ -841,7 +841,7 @@ async function startVoice() {
       return;
     }
   }
-  // Only offer voice training when a pendant is paired or computer calls are enabled.
+  // Only offer voice training when a pendant is paired.
   if (S.app?.showTeachVoice === true || hasPairedPendantIn(S.ints)) {
     await offerVoiceOr(() => go(1));
   } else {
