@@ -15,11 +15,7 @@ import type { Cursor, StoredDraft } from "../asks/draft";
 import { latestCursorOf } from "../asks/draft";
 import { adminNeedOf, signInNeedOf } from "../asks/needs";
 import type { ReviewFileInput, StoredReviewFile } from "../asks/review-files";
-import {
-  BLANK_CONTEXT,
-  readRequestRefsProblem,
-  readsOnce,
-} from "../lookups/find-refs";
+import { readRequestRefsProblem, readsOnce } from "../lookups/find-refs";
 import { effectOf } from "../matters/instructions";
 import {
   isAwaitingHisWord,
@@ -341,7 +337,7 @@ async function resolveAskDraft(
 
 /**
  * A card's ask, checked whole: every problem found goes back in one refusal (its shape's, the rules beyond it, a blank
- * `context`, `alsoRefuses`'), so the asker fixes them all in one more call, never one per call.
+ * `context` without a draft, `alsoRefuses`'), so the asker fixes them all in one more call, never one per call.
  */
 /** Whether raw `request.options` carries a `verifiesOwner` or `unlocksHost` field (checked even when another field fails schema parse). */
 const hasRawVerifiesOwner = (request: Record<string, unknown>): boolean =>
@@ -381,9 +377,9 @@ function parseAsk(
     !verifiesOwner &&
       hasRawVerifiesOwner(request) &&
       VERIFIES_OWNER_ONLY_REFUSAL,
-    typeof request.context === "string" && request.context.trim() !== ""
-      ? undefined
-      : BLANK_CONTEXT,
+    request.draft === undefined &&
+      !(typeof request.context === "string" && request.context.trim() !== "") &&
+      "`context` is required without a `draft`, in Markdown: why you ask, what you tried, with links",
     Array.isArray(request.changed) &&
       request.changed.includes("edit:hand") &&
       "`edit:hand` is his own edit, never an asker's",
