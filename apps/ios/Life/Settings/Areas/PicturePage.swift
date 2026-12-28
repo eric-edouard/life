@@ -11,31 +11,43 @@ extension EnvironmentValues {
 struct PicturePage<Lead: View, Picture: View, Choices: View>: View {
     let title: String
     let subtitle: String?
+    /// Area pages opt in to the two-column desktop layout; deeper pages stay one column (max 560 pt).
+    let isWide: Bool
     private let lead: Lead
     private let picture: Picture
     private let choices: Choices
     @Environment(\.settingsAsk) private var ask
 
     init(
-        title: String, subtitle: String? = nil, @ViewBuilder lead: () -> Lead, @ViewBuilder picture: () -> Picture,
-        @ViewBuilder choices: () -> Choices
+        title: String, subtitle: String? = nil, isWide: Bool = false, @ViewBuilder lead: () -> Lead,
+        @ViewBuilder picture: () -> Picture, @ViewBuilder choices: () -> Choices
     ) {
-        (self.title, self.subtitle) = (title, subtitle)
+        (self.title, self.subtitle, self.isWide) = (title, subtitle, isWide)
         (self.lead, self.picture, self.choices) = (lead(), picture(), choices())
     }
 
     init(
-        title: String, subtitle: String? = nil, @ViewBuilder picture: () -> Picture,
+        title: String, subtitle: String? = nil, isWide: Bool = false, @ViewBuilder picture: () -> Picture,
         @ViewBuilder choices: () -> Choices
     ) where Lead == EmptyView {
-        self.init(title: title, subtitle: subtitle, lead: { EmptyView() }, picture: picture, choices: choices)
+        self.init(
+            title: title, subtitle: subtitle, isWide: isWide, lead: { EmptyView() }, picture: picture,
+            choices: choices)
     }
 
     var body: some View {
-        SettingsPageScaffold(title: title, question: subtitle, ask: ask ?? .home) {
+        SettingsPageScaffold(title: title, question: subtitle, ask: ask ?? .home, isWide: isWide) {
             part(lead, gap: Metrics.Spacing.xl)
-            part(picture, gap: Metrics.Spacing.l)
-            choices
+            if isWide {
+                settingsColumns(firstGap: Metrics.Spacing.l) {
+                    picture
+                } second: {
+                    choices
+                }
+            } else {
+                part(picture, gap: Metrics.Spacing.l)
+                choices
+            }
         }
     }
 

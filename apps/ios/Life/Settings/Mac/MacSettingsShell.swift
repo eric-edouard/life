@@ -129,6 +129,7 @@ struct MacSettingsShell<StackView: View>: View {
                     onOpenDestination: { door.openSettingsFromOverview($0) },
                     stack: { stack(currentSettingsIndex + 1) }
                 )
+                .environment(\.macSettingsPaneWidth, layout.settingsPaneWidth)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 

@@ -23,7 +23,7 @@ struct InterruptionsPage: View {
     var body: some View {
         let view = settingsRead.value
         let level = pending ?? .now(in: view)
-        PicturePage(title: SettingsArea.interruptions.title, subtitle: "When can Life interrupt you?") {
+        PicturePage(title: SettingsArea.interruptions.title, subtitle: "When can Life interrupt you?", isWide: true) {
             if let onboarding { NotificationsOffRow(permissions: onboarding.permissions) }
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 let choices = InterruptionLevel.all(in: view)
