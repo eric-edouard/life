@@ -1888,6 +1888,17 @@ test.skipIf(!browser)(
       await page.locator("#go", { hasText: "That’s me" }).waitFor();
       expect(await page.locator("#go").isDisabled()).toBe(false);
 
+      expect(await page.locator("#email").getAttribute("autocomplete")).toBe(
+        "email"
+      );
+      await page.locator("#email").fill("sample@example.com");
+      await page.locator("#go").click();
+      await page.getByRole("button", { name: "Edit details" }).click();
+      expect(await page.locator("#email").inputValue()).toBe(
+        "sample@example.com"
+      );
+      expect(initCommands).toHaveLength(0);
+
       // Back and reload must both return to identity without a sleep decision.
       await page.locator("#go").click();
       await page.locator('[data-ai="claude"]').waitFor();

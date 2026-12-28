@@ -480,6 +480,20 @@ const claudeFlow = (
 };
 
 describe("windows-setup-claude", (): void => {
+  it("shows refreshed AI descriptions without platform overrides", () => {
+    const saved = S.app;
+    try {
+      const picks = aiPicks().map((pick) => ({
+        ...pick,
+        line: `Updated ${pick.name}`,
+      }));
+      S.app = { setup: { aiPicks: picks }, started: false };
+      expect(aiPicks()).toEqual(picks);
+    } finally {
+      S.app = saved;
+    }
+  });
+
   it("uses the chosen memory account, with Claude and DeepSeek under More options", () => {
     S.app = { started: true };
     S.settings = { engine: "claude" };
@@ -489,6 +503,7 @@ describe("windows-setup-claude", (): void => {
     expect(html).toContain('data-ai="claude"');
     expect(html).not.toContain("In use");
     expect(html).not.toContain('role="radio"');
+    expect(html).not.toContain("Edit details");
     expect(html).toContain("Claude Pro or Max");
     expect(html).toContain("ChatGPT");
     expect(html).toContain("OpenRouter");
