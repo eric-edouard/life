@@ -9,6 +9,10 @@
         "sha256": "beb83702da2b17cef03a9b714ece776ccdc4cc424c21d6403e4f5d12d9a74ce8",
         "url": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-x64.tar.gz"
       },
+      "linux-x64": {
+        "sha256": "a7fa9204c3f21869de0e3e6658ad8fbd119ade99de373d5791c3b72a7f34341c",
+        "url": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.gz"
+      },
       "win-x64": {
         "sha256": "3a86e25cddbf8d669289f91130c59ba6b0d4a0f4726a5a1d85f26ea50806920c",
         "url": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-win-x64.zip"
@@ -25,6 +29,10 @@
       "darwin-x64": {
         "sha256": "120ec0e03e0c68fd202ef4b5b560f1695bec29b377542b637593bee4770ef558",
         "url": "https://registry.npmjs.org/@pnpm/exe.darwin-x64/-/exe.darwin-x64-12.26.0.tgz"
+      },
+      "linux-x64": {
+        "sha256": "672f6842cc67f2141b1d452f456d8dcb262d091e4671afaa3c612667806e54ce",
+        "url": "https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.26.0.tgz"
       },
       "win-x64": {
         "sha256": "236fb7491950115a2207c3b58e52a3fc48e7120bbb1169180ada37a85ddd3194",

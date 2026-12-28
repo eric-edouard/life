@@ -78,12 +78,8 @@ jobs:
   warm-windows-t3:
     name: Warm Windows T3 release runtime cache
     if: github.ref == 'refs/heads/main'
-    # Runs in parallel with warm-mac (~3m vs ~35m), sharing the release stage slot so an active release stage takes priority.
-    concurrency:
-      group: mac-slot-release-stage
-      queue: max
-    runs-on: macos-26
-    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,8 +103,8 @@ jobs:
       - name: Build pinned T3 and stage its Windows runtime
         if: steps.windows-saved.outputs.cache-hit != 'true'
         run: |
-          bun scripts/packaging/embedded-t3-build.ts --root "$RUNNER_TEMP/t3-build" --out "$RUNNER_TEMP/embedded-t3-mac"
-          bun scripts/packaging/windows-t3.ts --from "$RUNNER_TEMP/embedded-t3-mac" --out embedded-t3-win
+          bun scripts/packaging/embedded-t3-build.ts --root "$RUNNER_TEMP/t3-build" --out "$RUNNER_TEMP/embedded-t3-linux"
+          bun scripts/packaging/windows-t3.ts --from "$RUNNER_TEMP/embedded-t3-linux" --out embedded-t3-win
       - if: steps.windows-saved.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
