@@ -90,6 +90,19 @@ class ThreadUxDriftAT0bTest {
         assertEquals("GPT-5", fallback.modelTitle)
         assertTrue(fallback.hasKnownModel)
         assertEquals("GPT-5", fallback.talkBackLabel)
+
+        val blankProvider = MainSessionPillPresentation.of(
+            status = MainSessionStatus(providerName = "", model = "Example Main", effort = "  "),
+            settings = null,
+            now = now,
+        )
+        assertNull(blankProvider.providerName)
+        assertEquals("Example Main", blankProvider.detailsHeader)
+        assertEquals("Example Main", blankProvider.talkBackLabel)
+
+        val directBlank = blankProvider.copy(providerName = "  ", effort = "")
+        assertEquals("Example Main", directBlank.detailsHeader)
+        assertEquals("Example · Example Main · high effort", blankProvider.copy(providerName = "Example", effort = "high").detailsHeader)
     }
 
     @Test

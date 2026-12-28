@@ -1,8 +1,10 @@
 package com.ericedouard.life.thread
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,10 +18,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +60,13 @@ data class MainSessionPillPresentation(
 
     val contextText: String get() = context?.summary ?: "Unknown"
 
+    val detailsHeader: String
+        get() = listOfNotNull(
+            providerName?.trim()?.ifEmpty { null },
+            modelTitle.trim().ifEmpty { null },
+            effort?.trim()?.ifEmpty { null }?.let { "$it effort" },
+        ).joinToString(" · ")
+
     val talkBackLabel: String
         get() {
             if (isCompacting) return "Compacting conversation"
@@ -78,7 +89,7 @@ data class MainSessionPillPresentation(
             val overview = settings?.aiOverview?.askLife
             val overviewAccount = overview?.instanceId?.let { id -> settings.aiOverview.account(id) }
             val resolvedDriver = status?.provider ?: overviewAccount?.driver
-            val resolvedProviderName = status?.providerName ?: overviewAccount?.label
+            val resolvedProviderName = (status?.providerName ?: overviewAccount?.label)?.trim()?.ifEmpty { null }
 
             val rawModel = status?.model?.trim()?.ifEmpty { null }
             val fallbackModel = overview?.effective
@@ -243,31 +254,38 @@ internal fun MainSessionDetails(
     modifier: Modifier = Modifier,
 ) {
     val brand = Brand.current
+    val panelColor = if (isSystemInDarkTheme()) brand.wash.compositeOver(brand.card) else brand.page
     AnimatedVisibility(visible = isExpanded, modifier = modifier) {
-        Column(
-            Modifier
+        Surface(
+            modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .clip(RoundedCornerShape(Brand.block))
-                .background(brand.card)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            shape = RoundedCornerShape(Brand.panel),
+            color = panelColor,
+            shadowElevation = 10.dp,
+            border = BorderStroke(1.dp, brand.glass),
         ) {
-            val head = listOfNotNull(presentation.providerName, presentation.modelTitle, presentation.effort?.let { "$it effort" }).joinToString(" · ")
-            BasicText(head, style = small(brand.ink))
-            BasicText("Context: ${presentation.contextText}", style = small(brand.muted))
-            presentation.context?.fraction?.let { fraction ->
-                Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(brand.tint)) {
-                    Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(brand.ai))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BasicText(presentation.detailsHeader, style = small(brand.ink))
+                BasicText("Context: ${presentation.contextText}", style = small(brand.muted))
+                presentation.context?.fraction?.let { fraction ->
+                    Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(brand.tint)) {
+                        Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(brand.ai))
+                    }
                 }
-            }
-            BasicText("Cache: ${presentation.cacheText}", style = small(brand.muted))
-            presentation.pendingSwitchText?.let { BasicText(it, style = small(brand.ai)) }
-            if (onChangeModel != null) {
-                PillActionRow("Change model", onChangeModel)
-            }
-            if (!pluginChatName.isNullOrBlank() && onOpenPluginChat != null) {
-                PillActionRow(pluginChatName, onOpenPluginChat)
+                BasicText("Cache: ${presentation.cacheText}", style = small(brand.muted))
+                presentation.pendingSwitchText?.let { BasicText(it, style = small(brand.ai)) }
+                if (onChangeModel != null) {
+                    PillActionRow("Change model", onChangeModel)
+                }
+                if (!pluginChatName.isNullOrBlank() && onOpenPluginChat != null) {
+                    PillActionRow(pluginChatName, onOpenPluginChat)
+                }
             }
         }
     }
