@@ -20,6 +20,7 @@ import type { PickFailure } from "./promotion-candidate";
 import {
   firstFixedSnapshot,
   heldCasesRecheckOf,
+  isValidHunkPickPath,
   isValidPickPath,
 } from "./promotion-candidate";
 import type { Io } from "./promotion-io";
@@ -212,7 +213,7 @@ const coordinatorBriefOf = (
           `Hosted run: https://github.com/${repository}/actions/runs/${state.run}.${state.note?.includes(RUN_STILL_RUNNING) === true ? " It is still running: repair started on its first failed job. Check it for other failures while you work and repair them in this same batch, but do not wait on slow remaining jobs once all known failures are fixed: report repaired so the next round starts and cancels the doomed run." : ""}`,
         ]),
     `Goal: every failure of this batch fixed, fast and cheap. The formatters already ran and landed what they could. Reproduce each failure on the batch's pinned snapshot ${state.pinned ?? state.candidate} (focused tests and gates, never the full suite), not on current main: main keeps moving and its newer breakage is not this batch's. How you triage, group, and order the work is yours.`,
-    'The recheck is that snapshot plus only this batch\'s fixes, each picked onto it in main\'s order. So land each fix on main as a self-contained commit that also applies to the pinned snapshot: it must not rely on a helper or change main gained after it. The batch stays frozen on the pinned snapshot: a fix that cannot be picked fails back into repair with pick-conflict.md naming the rejected commit and cause id(s) instead of importing newer main. To supersede a rejected commit, report the complete remaining fix list under the same cause id(s) so unrelated successful fixes stay intact. When a main commit already fixes a pinned file alongside unrelated post-batch files, include `"paths":["<repo-relative file>"]` on that cause so only those files are picked.',
+    'The recheck is that snapshot plus only this batch\'s fixes, each picked onto it in main\'s order. So land each fix on main as a self-contained commit that also applies to the pinned snapshot: it must not rely on a helper or change main gained after it. The batch stays frozen on the pinned snapshot: a fix that cannot be picked fails back into repair with pick-conflict.md naming the rejected commit and cause id(s) instead of importing newer main. To supersede a rejected commit, report the complete remaining fix list under the same cause id(s) so unrelated successful fixes stay intact. When a main commit already fixes a pinned file alongside unrelated post-batch files, include `"paths":["<repo-relative file>"]` on that cause so only those files are picked; when it also bundles unrelated post-batch edits inside the same text file, include `"hunks":{"<repo-relative file>":[<1-indexed --unified=0 hunk numbers>]}`.',
     `Capabilities: hosted CI is yours and your workers' (push the branch, then gh workflow run portable.yml --ref <branch> -f group=<${PROMOTION_GROUPS.join("|")}>; read it with gh run view). The Mac is shared with the owner's live services: locally run at most single test files; repo-wide gates, Swift builds and suites go to hosted CI. Tell every worker so.`,
     `Limits: at most ${MAX_WORKERS} concurrent workers, each in its own worktree from origin/main. No two workers edit the same file at once (a scope map of cause → owned files is the easy way; a shared baseline or fixture has one owner).`,
     "Before starting a worker on a cause, check main and open PRs (gh pr list --search) for a fix already landed or in flight, and reuse it. A cause you can fix in a line or two, fix yourself (still its own PR); workers are for the rest.",
@@ -376,7 +377,7 @@ const failPickConflict = async (
       `Cause id(s) holding rejected commit: ${causeList}`,
       "",
       "## How to supersede",
-      'Land an adapted fix on main that applies cleanly to the pinned snapshot above (without relying on changes main gained after it), or — when the rejected main commit already fixes the needed file(s) alongside unrelated post-batch files — scope that cause with `"paths": ["<repo-relative file>"]`.',
+      'Land an adapted fix on main that applies cleanly to the pinned snapshot above (without relying on changes main gained after it), or — when the rejected main commit already fixes the needed file(s) alongside unrelated post-batch files — scope that cause with `"paths": ["<repo-relative file>"]` (or `"hunks": {"<repo-relative file>": [<1-indexed --unified=0 hunk numbers>]}` when the same text file also holds post-batch edits).',
       "Report the replacement under the exact same cause id(s) with that cause's complete remaining fix list so `mergeCauses` replaces the rejected commit while unrelated successful fixes stay intact.",
       "",
       "## Git output",
@@ -669,16 +670,45 @@ const claimRepair = async (
 };
 
 const REPORTED_CAUSES = z.array(
-  z.object({
-    id: z.string().min(1),
-    landed: z.array(z.string()).optional(),
-    paths: z
-      .array(z.string().refine(isValidPickPath, "invalid repo-relative path"))
-      .min(1)
-      .optional(),
-    status: z.enum(["fixed", "unfixed"]),
-    workers: z.array(z.string()).optional(),
-  })
+  z
+    .object({
+      hunks: z
+        .record(
+          z.string().refine(isValidHunkPickPath, "invalid hunk pick path"),
+          z
+            .array(
+              z
+                .number()
+                .int()
+                .positive()
+                .refine(Number.isSafeInteger, "unsafe hunk index")
+            )
+            .min(1)
+        )
+        .refine(
+          (map: Record<string, number[]>): boolean =>
+            Object.keys(map).length > 0,
+          "hunks must not be empty"
+        )
+        .optional(),
+      id: z.string().min(1),
+      landed: z.array(z.string()).optional(),
+      paths: z
+        .array(z.string().refine(isValidPickPath, "invalid repo-relative path"))
+        .min(1)
+        .optional(),
+      status: z.enum(["fixed", "unfixed"]),
+      workers: z.array(z.string()).optional(),
+    })
+    .refine((cause): boolean => {
+      if (cause.paths === undefined || cause.hunks === undefined) {
+        return true;
+      }
+      const pathSet = new Set(cause.paths);
+      return Object.keys(cause.hunks).every(
+        (p: string): boolean => !pathSet.has(p)
+      );
+    }, "paths and hunks must be disjoint on the same cause")
 );
 
 /** Merges a round's reported causes: a cause reported again after being fixed recurred, so that fix failed. */

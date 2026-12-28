@@ -28,6 +28,8 @@ interface RepairCause {
   landed?: string[];
   /** Optional repo-relative file paths to pick from `landed` when a main commit also touches post-batch files. */
   paths?: string[];
+  /** Optional 1-indexed `--unified=0` hunk numbers per repo-relative file path when a file bundles post-batch edits. */
+  hunks?: Record<string, number[]>;
   status: "fixed" | "unfixed";
   /** The workers (thread ids) the coordinator dispatched for it. */
   workers?: string[];

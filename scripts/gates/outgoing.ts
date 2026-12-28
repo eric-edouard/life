@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,6 +8,13 @@ import process from "node:process";
 import { gitOut } from "@life/server/src/core/git";
 
 import policy from "../../.work-on-code.json" with { type: "json" };
+import {
+  HUNK_DIFF_ARGS,
+  parsePickHunks,
+  parsePickPaths,
+  REGULAR_FILE_MODES,
+  spliceSelectedHunks,
+} from "../doors/promotion-candidate";
 import { execSyncResult } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
 import { readChangedPaths } from "./check-scope";
@@ -110,48 +118,36 @@ const isVerifiedPromotion = (
 
 const PICK_SOURCE = "%(trailers:key=Picked-from-main,valueonly)";
 const PICK_PATHS_SOURCE = "%(trailers:key=Picked-paths,separator=%x1f)";
-const INVALID_PICK_PATH = /^(?:\/)|(?:\/$)|(?:\/\/)|[,\r\n\t\0\\]/u;
-const isValidPickPath = (path: string): boolean =>
-  path.length > 0 &&
-  !INVALID_PICK_PATH.test(path) &&
-  !path
-    .split("/")
-    .some((seg: string): boolean => seg === "" || seg === "." || seg === "..");
+const PICK_HUNKS_SOURCE = "%(trailers:key=Picked-hunks,separator=%x1f)";
+const MAX_RAW_GIT_BYTES = 64 * 1024 * 1024;
 
-const parsePickPaths = (rawTrailer: string): string[] | false | undefined => {
-  if (rawTrailer === "") {
-    return undefined;
+const rawTrailerOf = (dir: string, format: string, commit: string): string => {
+  const res = execSyncResult(
+    ["git", "log", "-1", `--format=${format}`, commit],
+    {
+      cwd: dir,
+    }
+  );
+  if (res.code !== 0) {
+    return "\u001F";
   }
-  if (
-    rawTrailer.includes("\u001F") ||
-    rawTrailer.includes("\n") ||
-    rawTrailer.includes("\r")
-  ) {
-    return false;
-  }
-  const prefix = "picked-paths:";
-  if (!rawTrailer.toLowerCase().startsWith(prefix)) {
-    return false;
-  }
-  const value = rawTrailer.slice(prefix.length).trim();
-  if (value === "") {
-    return false;
-  }
-  const paths = value.split(",").map((p: string): string => p.trim());
-  if (
-    paths.length === 0 ||
-    paths.some((p: string): boolean => !isValidPickPath(p))
-  ) {
-    return false;
-  }
-  const canonical = [...new Set(paths)].toSorted();
-  if (
-    canonical.length !== paths.length ||
-    canonical.some((p: string, i: number): boolean => p !== paths[i])
-  ) {
-    return false;
-  }
-  return paths;
+  return res.stdout.endsWith("\n") ? res.stdout.slice(0, -1) : res.stdout;
+};
+
+const gitRawIn = (
+  dir: string,
+  args: string[],
+  input?: Buffer
+): { code: number; stdout: Buffer } => {
+  const res = spawnSync("git", args, {
+    cwd: dir,
+    input,
+    maxBuffer: MAX_RAW_GIT_BYTES,
+  });
+  return {
+    code: res.status ?? 1,
+    stdout: res.stdout,
+  };
 };
 
 const treeEntryOf = (
@@ -192,7 +188,8 @@ const scopedTreeOf = (
   dir: string,
   sourceParent: string,
   source: string,
-  paths: string[]
+  paths: string[],
+  hunks: [string, number[]][] = []
 ): string | undefined => {
   const indexFile = join(
     tmpdir(),
@@ -234,6 +231,60 @@ const scopedTreeOf = (
         return undefined;
       }
     }
+    for (const [path, selected] of hunks) {
+      const inFix = treeEntryOf(dir, source, path);
+      const inParent = treeEntryOf(dir, sourceParent, path);
+      if (
+        inFix === undefined ||
+        inParent === undefined ||
+        inFix.type !== "blob" ||
+        inParent.type !== "blob" ||
+        inFix.mode !== inParent.mode ||
+        !REGULAR_FILE_MODES.has(inParent.mode)
+      ) {
+        return undefined;
+      }
+      const parentBlob = gitRawIn(dir, ["cat-file", "blob", inParent.oid]);
+      const fixBlob = gitRawIn(dir, ["cat-file", "blob", inFix.oid]);
+      const diff = gitRawIn(dir, [
+        ...HUNK_DIFF_ARGS,
+        sourceParent,
+        source,
+        "--",
+        path,
+      ]);
+      if (parentBlob.code !== 0 || fixBlob.code !== 0 || diff.code !== 0) {
+        return undefined;
+      }
+      const spliced = spliceSelectedHunks(
+        parentBlob.stdout,
+        fixBlob.stdout,
+        diff.stdout,
+        selected
+      );
+      if (spliced === undefined) {
+        return undefined;
+      }
+      const hashed = gitRawIn(dir, ["hash-object", "-w", "--stdin"], spliced);
+      if (hashed.code !== 0) {
+        return undefined;
+      }
+      const blobOid = hashed.stdout.toString("utf8").trim();
+      if (
+        execSyncResult(
+          [
+            "git",
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            `${inParent.mode},${blobOid},${path}`,
+          ],
+          { cwd: dir, env }
+        ).code !== 0
+      ) {
+        return undefined;
+      }
+    }
     const written = execSyncResult(["git", "write-tree"], { cwd: dir, env });
     return written.code === 0 ? written.stdout.trim() : undefined;
   } finally {
@@ -253,7 +304,7 @@ const isAncestor = (dir: string, ancestor: string, head: string): boolean =>
 
 /**
  * A verified pick: one parent, a Picked-from-main source that is a one-parent main commit, and exactly that source's
- * change (or its declared Picked-paths subset) rebuilt onto the pick's parent. A trailer alone, or edited content, is no pick.
+ * change (or its declared Picked-paths / Picked-hunks subset) rebuilt onto the pick's parent. A trailer alone, or edited content, is no pick.
  */
 const isVerifiedPick = (dir: string, main: string, commit: string): boolean => {
   const source = gitOut(dir, ["log", "-1", `--format=${PICK_SOURCE}`, commit]);
@@ -270,20 +321,24 @@ const isVerifiedPick = (dir: string, main: string, commit: string): boolean => {
   if (sourceParent === undefined || sourceOthers.length > 0) {
     return false;
   }
-  const rawPaths = gitOut(dir, [
-    "log",
-    "-1",
-    `--format=${PICK_PATHS_SOURCE}`,
-    commit,
-  ]);
-  const paths = parsePickPaths(rawPaths);
+  const paths = parsePickPaths(rawTrailerOf(dir, PICK_PATHS_SOURCE, commit));
   if (paths === false) {
     return false;
   }
+  const hunks = parsePickHunks(rawTrailerOf(dir, PICK_HUNKS_SOURCE, commit));
+  if (hunks === false) {
+    return false;
+  }
+  if (paths !== undefined && hunks !== undefined) {
+    const pathSet = new Set(paths);
+    if (hunks.some(([p]): boolean => pathSet.has(p))) {
+      return false;
+    }
+  }
   const pickSource =
-    paths === undefined
+    paths === undefined && hunks === undefined
       ? source
-      : scopedTreeOf(dir, sourceParent, source, paths);
+      : scopedTreeOf(dir, sourceParent, source, paths ?? [], hunks ?? []);
   if (pickSource === undefined) {
     return false;
   }

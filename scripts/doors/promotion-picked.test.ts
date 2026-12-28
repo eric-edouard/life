@@ -7,9 +7,11 @@ import { stepPromotion } from "./promotion";
 import { approve } from "./promotion-approval";
 import {
   heldCaseFixesOf,
+  PICK_HUNKS_TRAILER,
   PICK_PATHS_TRAILER,
   PICK_TRAILER,
   PICKED_REF,
+  spliceSelectedHunks,
 } from "./promotion-candidate";
 import type { Rehearsal } from "./promotion-rehearsal-fixture";
 import {
@@ -793,5 +795,176 @@ describe("promotion rehearsal: path-scoped picks", () => {
       "utf-8"
     );
     expect(conflictDoc).toContain("does-not-exist.md");
+  });
+});
+
+describe("promotion rehearsal: hunk-scoped picks", () => {
+  it("picks only the declared --unified=0 hunk from a same-file bundled commit (even under conflicting git diff config and -diff attribute), then promotes and folds", async () => {
+    await using r = await rehearsalOf();
+    const initial = [
+      "line 1",
+      "line 2",
+      "line 3",
+      "line 4",
+      "line 5",
+      "line 6",
+      'for ref in ["voice", "watcher", "computer/night"]',
+      "line 8",
+      "",
+    ].join("\n");
+    await landReviewed(r, "setup.swift", initial);
+    // Add .gitattributes with -diff and conflicting repo diff config to prove determinism.
+    await landReviewed(r, ".gitattributes", "*.swift -diff\n");
+    const batch = (await failNextBatch(r)).candidate ?? "";
+    git(r.trusted, "config", "diff.interHunkContext", "10");
+    git(r.trusted, "config", "core.bigFileThreshold", "1");
+
+    // A single post-batch commit adds a post-batch line 5 lines above AND fixes the pre-batch typo.
+    const bundledText = [
+      "line 1",
+      "post-batch feature line",
+      "line 2",
+      "line 3",
+      "line 4",
+      "line 5",
+      "line 6",
+      'for ref in ["voice", "watcher", "card/night"]',
+      "line 8",
+      "",
+    ].join("\n");
+    const bundled = await landReviewed(r, "setup.swift", bundledText);
+
+    // Even when parent === onto (batch is directly bundled^), scoped hunks must NOT take the whole commit as-is.
+    await coordinate(r, "thread-1", "repaired", [
+      {
+        hunks: { "setup.swift": [2] },
+        id: "setup-line-test",
+        landed: [bundled],
+        status: "fixed",
+      },
+    ]);
+    const recheck = await step(r);
+    const picked = recheck.candidate ?? "";
+    expect(recheck).toMatchObject({ phase: "hosted", pinned: batch });
+    const pickedContent = git(r.trusted, "show", `${picked}:setup.swift`);
+    expect(pickedContent).toContain("card/night");
+    expect(pickedContent).not.toContain("post-batch feature line");
+    const msg = git(r.trusted, "log", "-1", "--format=%B", picked);
+    expect(msg).toContain(`${PICK_TRAILER}: ${bundled}`);
+    expect(msg).toContain(`${PICK_HUNKS_TRAILER}: setup.swift#2`);
+
+    await finishRecheck(r);
+    expect(tip(r, "production")).toBe(picked);
+    const { before, fold } = await foldNext(r);
+    expect(parentsOf(r, fold)).toStrictEqual([fold, before, picked]);
+    expect(treeOf(r, fold)).toBe(treeOf(r, before));
+  });
+
+  it("splices skipped insertions/deletions, repeated lines, nonconsecutive hunks, CRLF, missing final LF, and Unicode paths byte-for-byte", async () => {
+    await using r = await rehearsalOf();
+    const initial = "dup\r\ndup\r\nkeep\r\ndup\r\nold-mid\r\nkeep2\r\nold-tail";
+    await landReviewed(r, "café.txt", initial);
+    const batch = (await failNextBatch(r)).candidate ?? "";
+
+    // Hunk 1: insert 2 lines + delete/replace line 1; Hunk 2: replace dup at line 4; Hunk 3: replace tail (no final LF).
+    const updated =
+      "inserted-1\r\ninserted-2\r\ndup\r\nkeep\r\nfixed-4\r\nold-mid\r\nkeep2\r\nfixed-tail";
+    const bundled = await landReviewed(r, "café.txt", updated);
+
+    // Two causes union hunks [2] and [3] (skipping hunk 1's net +1 line shift).
+    await coordinate(r, "thread-1", "repaired", [
+      {
+        hunks: { "café.txt": [2] },
+        id: "cause-a",
+        landed: [bundled],
+        status: "fixed",
+      },
+      {
+        hunks: { "café.txt": [3] },
+        id: "cause-b",
+        landed: [bundled],
+        status: "fixed",
+      },
+    ]);
+    const recheck = await step(r);
+    const picked = recheck.candidate ?? "";
+    expect(recheck).toMatchObject({ phase: "hosted", pinned: batch });
+    const raw = Bun.spawnSync(
+      ["git", "-C", r.trusted, "cat-file", "blob", `${picked}:café.txt`],
+      { stdout: "pipe" }
+    ).stdout;
+    const expected =
+      "dup\r\ndup\r\nkeep\r\nfixed-4\r\nold-mid\r\nkeep2\r\nfixed-tail";
+    expect(Buffer.from(raw)).toStrictEqual(Buffer.from(expected, "utf8"));
+    const msg = git(r.trusted, "log", "-1", "--format=%B", picked);
+    expect(msg).toContain(`${PICK_HUNKS_TRAILER}: café.txt#2+3`);
+  });
+
+  it("merges whole-file paths over hunks and whole-commit over scoped causes, and classifies invalid hunk picks as conflict", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "a.txt", "1\n2\n3\n");
+    await landReviewed(r, "b.txt", "x\ny\nz\n");
+    const batch = (await failNextBatch(r)).candidate ?? "";
+
+    git(r.writer, "fetch", "-q", "origin", "main");
+    git(r.writer, "checkout", "-q", "--detach", "origin/main");
+    await Bun.write(join(r.writer, "a.txt"), "1a\n2\n3a\n");
+    await Bun.write(join(r.writer, "b.txt"), "x1\ny\nz1\n");
+    git(r.writer, "add", "a.txt", "b.txt");
+    git(
+      r.writer,
+      "commit",
+      "-q",
+      "-m",
+      "Multi-file bundled\n\nReviewed-landing: deadbeef0000 deadbeef0000 clear\nShown-outcome: #100"
+    );
+    git(r.writer, "push", "-q", "origin", "HEAD:refs/heads/main");
+    const bundled = tip(r, "main");
+
+    // Out-of-range hunk index is a pick conflict (not infra).
+    await coordinate(r, "thread-1", "repaired", [
+      {
+        hunks: { "a.txt": [99] },
+        id: "hunk-oob",
+        landed: [bundled],
+        status: "fixed",
+      },
+    ]);
+    const oob = await step(r);
+    expect(oob).toMatchObject({ phase: "repairing", pinned: batch });
+    expect(oob.note).toContain("pick conflict");
+
+    // Cause 1 requests a.txt whole-file; Cause 2 requests a.txt#1 and b.txt#2 -> a.txt subsumed into paths, b.txt stays in hunks.
+    await coordinate(r, "thread-2", "repaired", [
+      {
+        id: "hunk-oob",
+        landed: [bundled],
+        paths: ["a.txt"],
+        status: "fixed",
+      },
+      {
+        hunks: { "a.txt": [1], "b.txt": [2] },
+        id: "hunk-b",
+        landed: [bundled],
+        status: "fixed",
+      },
+    ]);
+    const merged = await step(r);
+    const picked = merged.candidate ?? "";
+    expect(merged).toMatchObject({ phase: "hosted", pinned: batch });
+    expect(git(r.trusted, "show", `${picked}:a.txt`)).toBe("1a\n2\n3a");
+    expect(git(r.trusted, "show", `${picked}:b.txt`)).toBe("x\ny\nz1");
+    const msg = git(r.trusted, "log", "-1", "--format=%B", picked);
+    expect(msg).toContain(`${PICK_PATHS_TRAILER}: a.txt`);
+    expect(msg).toContain(`${PICK_HUNKS_TRAILER}: b.txt#2`);
+  });
+
+  it("rejects binary NUL blobs in spliceSelectedHunks", () => {
+    const parentBuf = Buffer.from([0x61, 0x00, 0x0a]);
+    const fixBuf = Buffer.from([0x62, 0x00, 0x0a]);
+    const diffBuf = Buffer.from("--- a/f\n+++ b/f\n@@ -1 +1 @@\n-a\n+b\n");
+    expect(
+      spliceSelectedHunks(parentBuf, fixBuf, diffBuf, [1])
+    ).toBeUndefined();
   });
 });

@@ -153,7 +153,8 @@ as a repair.
    batch's pinned snapshot C (state `pinned`): each fix not already in C is picked onto it in main's first-parent
    order (`git merge-tree --write-tree --merge-base`, then `commit-tree` with the fix's message and a
    `Picked-from-main: <sha>` trailer, plus `Picked-paths: <paths>` when a cause scopes a multi-file main commit to
-   specific repo-relative files), and a whole-commit fix whose parent is the commit so far is taken as is. Main's other
+   specific repo-relative files and/or `Picked-hunks: <path>#<h1+h2+...>` when a cause scopes a modified text file to
+   specific 1-indexed `--unified=0` hunks), and a whole-commit fix whose parent is the commit so far is taken as is. Main's other
    landings, broken or not, wait for the next batch. The patched commit S is persisted as the candidate, so a restart
    keeps it. The promoter pushes S to its `promote/v<version>` branch before the run, then requests any required
    approval or starts the full hosted run; an approval of C narrows the review to C..S. A pick that conflicts, or a fix

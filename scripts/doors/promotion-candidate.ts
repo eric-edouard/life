@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,8 +15,45 @@ import { nextVersionOf, promotionTitleOf } from "./promotion-version";
 const PICK_TRAILER = "Picked-from-main";
 /** Optional trailer when a pick is scoped to specific repo-relative file paths of the main commit. */
 const PICK_PATHS_TRAILER = "Picked-paths";
+/** Optional trailer when a pick is scoped to specific 1-indexed `--unified=0` hunks of modified text files. */
+const PICK_HUNKS_TRAILER = "Picked-hunks";
 
 const INVALID_PICK_PATH = /^(?:\/)|(?:\/$)|(?:\/\/)|[,\r\n\t\0\\]/u;
+const POSITIVE_INT_TOKEN = /^[1-9]\d*$/u;
+const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u;
+const REGULAR_FILE_MODES = new Set(["100644", "100755"]);
+const MAX_RAW_GIT_BYTES = 64 * 1024 * 1024;
+const NEWLINE_BYTE = 0x0a;
+
+/** Pinned diff flags so hunk numbering is identical across TS/Python regardless of local `.gitconfig` or `.gitattributes`. */
+const HUNK_DIFF_ARGS = [
+  "-c",
+  "diff.algorithm=myers",
+  "-c",
+  "diff.interHunkContext=0",
+  "-c",
+  "diff.indentHeuristic=true",
+  "-c",
+  "diff.noprefix=false",
+  "-c",
+  "core.quotePath=false",
+  "--literal-pathspecs",
+  "diff",
+  "--text",
+  "--diff-algorithm=myers",
+  "--inter-hunk-context=0",
+  "--indent-heuristic",
+  "--unified=0",
+  "--no-ext-diff",
+  "--no-textconv",
+  "--no-renames",
+  "--no-color",
+  "--src-prefix=a/",
+  "--dst-prefix=b/",
+] as const;
+
+const compareUtf8 = (a: string, b: string): number =>
+  Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
 
 const isValidPickPath = (path: string): boolean =>
   path.length > 0 &&
@@ -24,8 +62,254 @@ const isValidPickPath = (path: string): boolean =>
     .split("/")
     .some((seg: string): boolean => seg === "" || seg === "." || seg === "..");
 
+const isValidHunkPickPath = (path: string): boolean =>
+  isValidPickPath(path) && !path.includes("#");
+
 const canonicalPickPaths = (paths: string[]): string[] =>
-  [...new Set(paths)].toSorted();
+  [...new Set(paths)].toSorted(compareUtf8);
+
+const canonicalPickHunks = (
+  hunks: Record<string, number[]>
+): [string, number[]][] =>
+  Object.entries(hunks)
+    .map(([path, nums]): [string, number[]] => [
+      path,
+      [...new Set(nums)].toSorted((a: number, b: number): number => a - b),
+    ])
+    .toSorted(([a], [b]): number => compareUtf8(a, b));
+
+const formatPickHunks = (hunks: [string, number[]][]): string =>
+  hunks.map(([path, nums]): string => `${path}#${nums.join("+")}`).join(", ");
+
+const parsePickPaths = (rawTrailer: string): string[] | false | undefined => {
+  if (rawTrailer === "") {
+    return undefined;
+  }
+  if (
+    rawTrailer.includes("\u001F") ||
+    rawTrailer.includes("\n") ||
+    rawTrailer.includes("\r")
+  ) {
+    return false;
+  }
+  const prefix = `${PICK_PATHS_TRAILER.toLowerCase()}:`;
+  if (!rawTrailer.toLowerCase().startsWith(prefix)) {
+    return false;
+  }
+  const value = rawTrailer.slice(prefix.length).trim();
+  if (value === "") {
+    return false;
+  }
+  const paths = value.split(",").map((p: string): string => p.trim());
+  if (
+    paths.length === 0 ||
+    paths.some((p: string): boolean => !isValidPickPath(p))
+  ) {
+    return false;
+  }
+  const canonical = canonicalPickPaths(paths);
+  if (
+    canonical.length !== paths.length ||
+    canonical.some((p: string, i: number): boolean => p !== paths[i])
+  ) {
+    return false;
+  }
+  return paths;
+};
+
+const parsePickHunks = (
+  rawTrailer: string
+): [string, number[]][] | false | undefined => {
+  if (rawTrailer === "") {
+    return undefined;
+  }
+  if (
+    rawTrailer.includes("\u001F") ||
+    rawTrailer.includes("\n") ||
+    rawTrailer.includes("\r")
+  ) {
+    return false;
+  }
+  const prefix = `${PICK_HUNKS_TRAILER.toLowerCase()}:`;
+  if (!rawTrailer.toLowerCase().startsWith(prefix)) {
+    return false;
+  }
+  const value = rawTrailer.slice(prefix.length).trim();
+  if (value === "") {
+    return false;
+  }
+  const entries: [string, number[]][] = [];
+  for (const part of value.split(",")) {
+    const trimmed = part.trim();
+    const hash = trimmed.lastIndexOf("#");
+    if (hash <= 0 || hash === trimmed.length - 1) {
+      return false;
+    }
+    const path = trimmed.slice(0, hash);
+    if (!isValidHunkPickPath(path)) {
+      return false;
+    }
+    const nums: number[] = [];
+    for (const token of trimmed.slice(hash + 1).split("+")) {
+      if (!POSITIVE_INT_TOKEN.test(token)) {
+        return false;
+      }
+      const n = Number(token);
+      if (
+        !Number.isSafeInteger(n) ||
+        (nums.length > 0 && n <= (nums.at(-1) ?? 0))
+      ) {
+        return false;
+      }
+      nums.push(n);
+    }
+    entries.push([path, nums]);
+  }
+  if (entries.length === 0) {
+    return false;
+  }
+  const paths = entries.map(([p]): string => p);
+  const canonicalPaths = canonicalPickPaths(paths);
+  if (
+    canonicalPaths.length !== paths.length ||
+    canonicalPaths.some((p: string, i: number): boolean => p !== paths[i])
+  ) {
+    return false;
+  }
+  return entries;
+};
+
+/** Splits raw bytes on `\n` (0x0a) only, matching Git's line definition (preserving `\r\n`, bare `\r`, and missing final LF). */
+const splitLinesKeepEnds = (buf: Buffer): Buffer[] => {
+  const lines: Buffer[] = [];
+  let pos = 0;
+  while (pos < buf.length) {
+    const nl = buf.indexOf(NEWLINE_BYTE, pos);
+    if (nl === -1) {
+      lines.push(buf.subarray(pos));
+      break;
+    }
+    lines.push(buf.subarray(pos, nl + 1));
+    pos = nl + 1;
+  }
+  return lines;
+};
+
+interface DiffHunk {
+  newCount: number;
+  newStart: number;
+  oldCount: number;
+  oldStart: number;
+}
+
+const parseDiffHunks = (diffBuf: Buffer): DiffHunk[] | undefined => {
+  const lines = splitLinesKeepEnds(diffBuf).map((line: Buffer): string =>
+    line.toString("latin1")
+  );
+  let sawMinus = false;
+  let sawPlus = false;
+  const hunks: DiffHunk[] = [];
+  for (const line of lines) {
+    if (!sawPlus) {
+      if (line.startsWith("--- a/")) {
+        sawMinus = true;
+      } else if (sawMinus && line.startsWith("+++ b/")) {
+        sawPlus = true;
+      }
+      continue;
+    }
+    const match = HUNK_HEADER.exec(line);
+    if (match === null) {
+      continue;
+    }
+    hunks.push({
+      newCount: match[4] === undefined ? 1 : Number(match[4]),
+      newStart: Number(match[3]),
+      oldCount: match[2] === undefined ? 1 : Number(match[2]),
+      oldStart: Number(match[1]),
+    });
+  }
+  return sawPlus && hunks.length > 0 ? hunks : undefined;
+};
+
+/** Splices exact 1-indexed `--unified=0` hunks from `fixBuf` into `parentBuf` with zero line-shift ambiguity. */
+const spliceSelectedHunks = (
+  parentBuf: Buffer,
+  fixBuf: Buffer,
+  diffBuf: Buffer,
+  selected: number[]
+): Buffer | undefined => {
+  if (parentBuf.includes(0) || fixBuf.includes(0) || selected.length === 0) {
+    return undefined;
+  }
+  const hunks = parseDiffHunks(diffBuf);
+  if (hunks === undefined) {
+    return undefined;
+  }
+  const parentLines = splitLinesKeepEnds(parentBuf);
+  const fixLines = splitLinesKeepEnds(fixBuf);
+  const out: Buffer[] = [];
+  let cursor = 0;
+  let prevIdx = 0;
+  for (const idx of selected) {
+    if (!Number.isSafeInteger(idx) || idx <= prevIdx || idx > hunks.length) {
+      return undefined;
+    }
+    prevIdx = idx;
+    const hunk = hunks[idx - 1];
+    if (hunk === undefined) {
+      return undefined;
+    }
+    const oldFrom = hunk.oldCount === 0 ? hunk.oldStart : hunk.oldStart - 1;
+    const oldTo = oldFrom + hunk.oldCount;
+    const newFrom = hunk.newCount === 0 ? hunk.newStart : hunk.newStart - 1;
+    const newTo = newFrom + hunk.newCount;
+    if (
+      oldFrom < cursor ||
+      oldTo > parentLines.length ||
+      newFrom < 0 ||
+      newTo > fixLines.length
+    ) {
+      return undefined;
+    }
+    for (let i = cursor; i < oldFrom; i += 1) {
+      const line = parentLines[i];
+      if (line !== undefined) {
+        out.push(line);
+      }
+    }
+    for (let i = newFrom; i < newTo; i += 1) {
+      const line = fixLines[i];
+      if (line !== undefined) {
+        out.push(line);
+      }
+    }
+    cursor = oldTo;
+  }
+  for (let i = cursor; i < parentLines.length; i += 1) {
+    const line = parentLines[i];
+    if (line !== undefined) {
+      out.push(line);
+    }
+  }
+  return Buffer.concat(out);
+};
+
+const gitRaw = (
+  gitDir: string,
+  args: string[],
+  input?: Buffer
+): { code: number; stderr: string; stdout: Buffer } => {
+  const res = spawnSync("git", ["--git-dir", gitDir, ...args], {
+    input,
+    maxBuffer: MAX_RAW_GIT_BYTES,
+  });
+  return {
+    code: res.status ?? 1,
+    stderr: res.stderr.toString("utf8").trim(),
+    stdout: res.stdout,
+  };
+};
 
 /** Keeps the batch's picked candidate reachable in the promoter's checkout until the batch ends. */
 const PICKED_REF = "refs/life-promotion/picked";
@@ -229,13 +513,22 @@ const treeEntryOf = (
     : undefined;
 };
 
-/** Builds a synthetic tree equal to `parent^{tree}` except at `paths`, which take `fix^{tree}` (or deletion). */
+/** Builds a synthetic tree equal to `parent^{tree}` except at whole-file `paths` and hunk-spliced `hunks`. */
 const scopedTreeOf = (
   io: Io,
   parent: string,
   fix: string,
-  paths: string[]
+  paths: string[],
+  hunks: [string, number[]][] = []
 ): string => {
+  const pathSet = new Set(paths);
+  for (const [hunkPath] of hunks) {
+    if (pathSet.has(hunkPath)) {
+      throw new PickConflictError(
+        `path ${hunkPath} cannot be in both paths and hunks`
+      );
+    }
+  }
   const indexFile = join(
     tmpdir(),
     `life-pick-${process.pid}-${randomUUID()}.idx`
@@ -287,6 +580,83 @@ const scopedTreeOf = (
         throw new PickConflictError(String(error));
       }
     }
+    for (const [path, selected] of hunks) {
+      if (!isValidHunkPickPath(path) || selected.length === 0) {
+        throw new PickConflictError(`invalid hunk pick target: ${path}`);
+      }
+      const inFix = treeEntryOf(io, fix, path);
+      const inParent = treeEntryOf(io, parent, path);
+      if (inFix === undefined || inParent === undefined) {
+        throw new PickConflictError(
+          `hunk pick requires ${path} to exist in both ${fix} and its parent`
+        );
+      }
+      if (
+        inFix.type !== "blob" ||
+        inParent.type !== "blob" ||
+        inFix.mode !== inParent.mode ||
+        !REGULAR_FILE_MODES.has(inParent.mode)
+      ) {
+        throw new PickConflictError(
+          `hunk pick requires unchanged regular file mode for ${path}`
+        );
+      }
+      const parentBlob = gitRaw(io.common, ["cat-file", "blob", inParent.oid]);
+      if (parentBlob.code !== 0) {
+        throw new Error(
+          `git cat-file blob ${inParent.oid}: ${parentBlob.stderr}`
+        );
+      }
+      const fixBlob = gitRaw(io.common, ["cat-file", "blob", inFix.oid]);
+      if (fixBlob.code !== 0) {
+        throw new Error(`git cat-file blob ${inFix.oid}: ${fixBlob.stderr}`);
+      }
+      const diff = gitRaw(io.common, [
+        ...HUNK_DIFF_ARGS,
+        parent,
+        fix,
+        "--",
+        path,
+      ]);
+      if (diff.code !== 0) {
+        throw new Error(`git diff ${parent} ${fix} -- ${path}: ${diff.stderr}`);
+      }
+      const spliced = spliceSelectedHunks(
+        parentBlob.stdout,
+        fixBlob.stdout,
+        diff.stdout,
+        selected
+      );
+      if (spliced === undefined) {
+        throw new PickConflictError(
+          `invalid or non-textual hunk selection ${path}#${selected.join("+")} in ${fix}`
+        );
+      }
+      const hashed = gitRaw(
+        io.common,
+        ["hash-object", "-w", "--stdin"],
+        spliced
+      );
+      if (hashed.code !== 0) {
+        throw new Error(`git hash-object: ${hashed.stderr}`);
+      }
+      const blobOid = hashed.stdout.toString("utf8").trim();
+      try {
+        io.git(
+          [
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            `${inParent.mode},${blobOid},${path}`,
+          ],
+          undefined,
+          undefined,
+          env
+        );
+      } catch (error) {
+        throw new PickConflictError(String(error));
+      }
+    }
     return io.git(["write-tree"], undefined, undefined, env);
   } finally {
     rmSync(indexFile, { force: true });
@@ -298,18 +668,29 @@ const pickOnto = (
   io: Io,
   onto: string,
   fix: string,
-  paths?: string[]
+  paths?: string[],
+  hunks?: Record<string, number[]>
 ): string => {
   const parent = io.git(["rev-parse", `${fix}^`]);
-  const scoped =
+  const scopedPaths =
     paths !== undefined && paths.length > 0
       ? canonicalPickPaths(paths)
       : undefined;
-  if (parent === onto && scoped === undefined) {
+  const scopedHunks =
+    hunks !== undefined && Object.keys(hunks).length > 0
+      ? canonicalPickHunks(hunks)
+      : undefined;
+  if (
+    parent === onto &&
+    scopedPaths === undefined &&
+    scopedHunks === undefined
+  ) {
     return fix;
   }
   const source =
-    scoped === undefined ? fix : scopedTreeOf(io, parent, fix, scoped);
+    scopedPaths === undefined && scopedHunks === undefined
+      ? fix
+      : scopedTreeOf(io, parent, fix, scopedPaths ?? [], scopedHunks ?? []);
   let treeOut: string;
   try {
     treeOut = io.git([
@@ -333,12 +714,22 @@ const pickOnto = (
   const [an = "", ae = "", ad = "", cn = "", ce = "", cd = ""] = io
     .git(["log", "-1", "--format=%an%x1f%ae%x1f%aI%x1f%cn%x1f%ce%x1f%cI", fix])
     .split("\x1f");
-  const trailers =
-    scoped === undefined
-      ? `${PICK_TRAILER}: ${fix}`
-      : `${PICK_TRAILER}: ${fix}\n${PICK_PATHS_TRAILER}: ${scoped.join(", ")}`;
+  const trailerLines = [`${PICK_TRAILER}: ${fix}`];
+  if (scopedPaths !== undefined) {
+    trailerLines.push(`${PICK_PATHS_TRAILER}: ${scopedPaths.join(", ")}`);
+  }
+  if (scopedHunks !== undefined) {
+    trailerLines.push(`${PICK_HUNKS_TRAILER}: ${formatPickHunks(scopedHunks)}`);
+  }
   return io.git(
-    ["commit-tree", tree, "-p", onto, "-m", `${message}\n\n${trailers}`],
+    [
+      "commit-tree",
+      tree,
+      "-p",
+      onto,
+      "-m",
+      `${message}\n\n${trailerLines.join("\n")}`,
+    ],
     undefined,
     undefined,
     {
@@ -352,6 +743,11 @@ const pickOnto = (
   );
 };
 
+interface FixScope {
+  hunks: Map<string, Set<number>>;
+  paths: Set<string>;
+}
+
 /**
  * The repaired batch's own candidate: its pin plus only its fixes, picked in main's first-parent order (a fix already in
  * the pin is skipped). Returns `conflict` for genuine merge conflicts / merge commits / off-first-parent fixes, and
@@ -363,8 +759,8 @@ const pickedCandidateOf = (
   causes: RepairCause[],
   main: string
 ): PickResult => {
-  // null = whole commit; Set<string> = union of requested repo-relative paths for that commit.
-  const scopeBySha = new Map<string, Set<string> | null>();
+  // null = whole commit; FixScope = union of whole-file paths and per-file hunks (whole-file subsumes hunks on same path).
+  const scopeBySha = new Map<string, FixScope | null>();
   for (const cause of causes) {
     if (cause.status !== "fixed") {
       continue;
@@ -372,6 +768,10 @@ const pickedCandidateOf = (
     const causePaths =
       cause.paths !== undefined && cause.paths.length > 0
         ? cause.paths
+        : undefined;
+    const causeHunks =
+      cause.hunks !== undefined && Object.keys(cause.hunks).length > 0
+        ? cause.hunks
         : undefined;
     for (const raw of cause.landed ?? []) {
       let sha: string;
@@ -387,18 +787,33 @@ const pickedCandidateOf = (
       if (io.gitOk(["merge-base", "--is-ancestor", sha, pin])) {
         continue;
       }
-      if (causePaths === undefined) {
+      if (causePaths === undefined && causeHunks === undefined) {
         scopeBySha.set(sha, null);
-      } else {
-        const existing = scopeBySha.get(sha);
-        if (existing === undefined) {
-          scopeBySha.set(sha, new Set(causePaths));
-        } else if (existing !== null) {
-          for (const path of causePaths) {
-            existing.add(path);
-          }
-        }
+        continue;
       }
+      const existing = scopeBySha.get(sha);
+      if (existing === null) {
+        continue;
+      }
+      const scope: FixScope = existing ?? {
+        hunks: new Map<string, Set<number>>(),
+        paths: new Set<string>(),
+      };
+      for (const path of causePaths ?? []) {
+        scope.paths.add(path);
+        scope.hunks.delete(path);
+      }
+      for (const [path, nums] of Object.entries(causeHunks ?? {})) {
+        if (scope.paths.has(path)) {
+          continue;
+        }
+        const bucket = scope.hunks.get(path) ?? new Set<number>();
+        for (const n of nums) {
+          bucket.add(n);
+        }
+        scope.hunks.set(path, bucket);
+      }
+      scopeBySha.set(sha, scope);
     }
   }
   const uniqueFixes = [...scopeBySha.keys()];
@@ -447,9 +862,20 @@ const pickedCandidateOf = (
   for (const fix of ordered) {
     const scope = scopeBySha.get(fix);
     const paths =
-      scope === null || scope === undefined ? undefined : [...scope];
+      scope === null || scope === undefined || scope.paths.size === 0
+        ? undefined
+        : [...scope.paths];
+    const hunks =
+      scope === null || scope === undefined || scope.hunks.size === 0
+        ? undefined
+        : Object.fromEntries(
+            [...scope.hunks.entries()].map(([p, nums]): [string, number[]] => [
+              p,
+              [...nums],
+            ])
+          );
     try {
-      candidate = pickOnto(io, candidate, fix, paths);
+      candidate = pickOnto(io, candidate, fix, paths, hunks);
     } catch (error) {
       return {
         detail: String(error),
@@ -578,16 +1004,26 @@ const pinCandidate = async (
 
 export type { PickFailure };
 export {
+  canonicalPickHunks,
   canonicalPickPaths,
+  compareUtf8,
   dropPickedRef,
   firstFixedSnapshot,
+  formatPickHunks,
   heldCaseFixesOf,
   heldCasesRecheckOf,
+  HUNK_DIFF_ARGS,
+  isValidHunkPickPath,
   isValidPickPath,
+  parsePickHunks,
+  parsePickPaths,
+  PICK_HUNKS_TRAILER,
   PICK_PATHS_TRAILER,
   PICK_TRAILER,
   PICKED_REF,
   pinCandidate,
   promotionRecheckOf,
   pushCandidate,
+  REGULAR_FILE_MODES,
+  spliceSelectedHunks,
 };
