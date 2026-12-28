@@ -3,14 +3,15 @@ import { describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { z } from "zod";
 
 import { HOUR } from "../../core/clock";
+import { CHARS_PER_TOKEN } from "../../core/engine";
 import {
   OPENROUTER_MODEL_PATTERN,
   setSettings,
   settings,
 } from "../../core/settings";
 import fixture from "../../test-data/openrouter-catalog-fixture.json" with { type: "json" };
-import { llmFor, llmSpec, providerOf } from "../llm";
-import { OPENROUTER_MODELS } from "./api-engines";
+import { callCharsOf, llmFor, llmSpec, providerOf } from "../llm";
+import { OPENROUTER_MODELS, piRouteOf } from "./api-engines";
 import { askRoutes } from "./api-routes";
 import type { OpenRouterCatalogSnapshot } from "./openrouter-catalog";
 import {
@@ -18,6 +19,7 @@ import {
   ensureModelEndpoints,
   openRouterCatalogList,
   openRouterHostsOf,
+  openRouterLimits,
   openRouterSettingOverlay,
   readOpenRouterCatalog,
   readOpenRouterRoute,
@@ -146,6 +148,7 @@ describe("openrouter catalog discovery", (): void => {
       expect([...(catalog?.zdrByModel.get(model) ?? [])]).toStrictEqual([
         "modal/fast",
       ]);
+      expect(piRouteOf({ speed: "cheapest" }).hosts).toEqual([]);
       // No endpoints loaded: the fixed hosts must not bring an excluded one back.
       expect(
         openRouterHostsOf(model, "cheapest", false, catalog)
@@ -344,10 +347,11 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
         if (init?.method === "POST" && typeof init.body === "string") {
           const body = z
             .object({
+              max_tokens: z.number(),
               provider: z.object({ only: z.array(z.string()) }).passthrough(),
             })
             .parse(JSON.parse(init.body));
-          sent.push(body.provider);
+          sent.push({ ...body.provider, max_tokens: body.max_tokens });
           const data = JSON.stringify({
             choices: [{ delta: { content: "{}" }, finish_reason: "stop" }],
             provider: body.provider.only[0],
@@ -361,6 +365,7 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
               {
                 id: model,
                 name: "Large",
+                top_provider: { max_completion_tokens: 32000 },
                 context_length: 300_000,
                 architecture: { input_modalities: ["text", "image"] },
                 supported_parameters: ["reasoning"],
@@ -381,7 +386,8 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
             endpoints: tags.map((tag, i) => ({
               tag,
               status: i === 1 && down ? 1 : 0,
-              context_length: 300_000,
+              context_length: 240_000,
+              max_completion_tokens: i === 1 ? 24000 : 48000,
               supported_parameters: ["reasoning"],
             })),
           },
@@ -393,6 +399,8 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
   try {
     setSettings({ openrouter: { model } });
     const llm = llmFor("main", "openrouter");
+    setSystemTime(nextColdTime());
+    expect(callCharsOf(llm)).toBe((200000 - 16384) * CHARS_PER_TOKEN);
     const ask = (spec = llm.model) =>
       askRoutes({
         llm: { ...llm, model: spec },
@@ -445,6 +453,7 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
                 {
                   allow_fallbacks: false,
                   data_collection: "deny",
+                  max_tokens: host === "openai" ? 24000 : 32000,
                   only: [host],
                   order: [host],
                   ...(retention === "nothing" ? { zdr: true } : {}),
@@ -454,6 +463,12 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
       }
       await expect(ask(`${model}@anthropic`)).rejects.toMatchObject({
         name: "no_host",
+      });
+      expect(callCharsOf(llm)).toBe((240000 - 24000) * CHARS_PER_TOKEN);
+      expect(openRouterLimits(model, 230000).output).toBe(10000);
+      expect(openRouterLimits(DEFAULT_OPENROUTER_MODEL)).toEqual({
+        context: 1048576,
+        output: 131072,
       });
       down = true;
       sent.length = 0;
@@ -473,4 +488,39 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
     if (key === undefined) delete process.env.OPENROUTER_API_KEY;
     else process.env.OPENROUTER_API_KEY = key;
   }
+});
+
+it("Flash uses only fixed hosts still explicitly allowed when the host read fails", async () => {
+  await withColdClock(async () => {
+    const model = DEFAULT_OPENROUTER_MODEL;
+    const fetcher = (url: string) =>
+      url.endsWith("/endpoints")
+        ? Promise.reject(new Error("offline"))
+        : url.endsWith("/zdr")
+          ? Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  data: [
+                    {
+                      model_id: model,
+                      tag: "morph/fp8",
+                      safety_retention: false,
+                    },
+                  ],
+                }),
+            })
+          : mockFetcher(url);
+    expect(
+      (await readOpenRouterRoute(model, "balanced", { fetcher })).hosts
+    ).toEqual(["morph/fp8"]);
+    expect(
+      (
+        await readOpenRouterRoute(model, "balanced", {
+          fetcher,
+          pin: "deepinfra/fp8",
+        })
+      ).hosts
+    ).toEqual([]);
+  });
 });

@@ -754,12 +754,14 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
     ) ?? {};
   const epoch = Date.parse("2028-04-04T00:00:00Z");
   setSystemTime(epoch);
+  let hostsOffline = false;
   let offline = false;
   const fetcher = spyOn(globalThis, "fetch").mockImplementation(
     Object.assign(async (input: Parameters<typeof fetch>[0]) => {
       const url = typeof input === "string" ? input : "";
       await Promise.resolve();
-      if (offline) throw new Error("offline");
+      if (offline || (hostsOffline && url.endsWith("/endpoints")))
+        throw new Error("offline");
       if (url.endsWith("/models"))
         return Response.json({
           data: [id, other].map((model) => ({
@@ -831,12 +833,21 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
       until: epoch + HOUR,
       provider: { only: ["example"], zdr: true },
     });
+    hostsOffline = true;
+    const stopUnresolved = renewPiRoute(pick(id).model);
+    await Bun.sleep(15);
+    stopUnresolved();
+    expect(read()[id]).toBeUndefined();
+    hostsOffline = false;
+    await requireT3Selection(client, pick(id));
+    const expires = epoch + 2 * HOUR - 100;
+    setSystemTime(expires - 100);
     offline = true;
     const stop = renewPiRoute(pick(id).model);
     try {
       await Bun.sleep(10);
-      expect(read()[id]?.until).toBe(epoch + HOUR);
-      setSystemTime(epoch + HOUR);
+      expect(read()[id]?.until).toBe(expires);
+      setSystemTime(expires);
       await expect(requireT3Selection(client, pick(id))).rejects.toMatchObject({
         refusal: { reason: "check_unavailable" },
       });

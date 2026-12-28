@@ -39,6 +39,7 @@ import * as unlockMac from "../platform/unlock-mac";
 import * as voice from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { readSettingsView } from "../setup/settings-view";
+import { clearDisplayProbes } from "./display-probes";
 import {
   changeSetting,
   reportSettingToggle,
@@ -1338,6 +1339,21 @@ test("Settings explains a paused choice and keeps a missing choice by name", asy
       ).rejects.toThrow("Choose this model in Settings");
     await changeSetting([], "tap", "tap", undefined, undefined, model);
     expect((await view()).openRouterPauses).toBeUndefined();
+    const snapshot = await auth.readOpenRouterCatalog();
+    snapshot?.endpointsByModel.delete(model);
+    clearDisplayProbes();
+    const unavailable = spyOn(auth, "ensureModelEndpoints").mockResolvedValue(
+      undefined
+    );
+    try {
+      expect((await view()).openRouterPauses).toMatchObject([
+        { use: "memory", reason: "unchecked" },
+        { use: "agents", reason: "unchecked" },
+      ]);
+    } finally {
+      unavailable.mockRestore();
+      snapshot?.endpointsByModel.set(model, []);
+    }
     setSettings({ openrouter: { model: missing, mayKeepCopy: [model] } });
     const lost = await view();
     expect(lost.openRouterPauses).toEqual([

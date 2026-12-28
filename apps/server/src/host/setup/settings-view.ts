@@ -197,6 +197,12 @@ const loadOpenRouterOverlay = async (
       pauses.push({ use, model, name, reason: "unchecked" });
     } else if (row.retention !== "nothing" && !row.isAccepted)
       pauses.push({ use, model, name, reason: "retention" });
+    else if (
+      catalog &&
+      !catalog.endpointsByModel.has(model) &&
+      row.hosts.length === 0
+    )
+      pauses.push({ use, model, name, reason: "unchecked" });
   };
   if (usesMemory) check("memory", activeModel);
   for (const id of agents) check("agents", id);

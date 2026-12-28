@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { MIN } from "../../core/clock";
+import { CHARS_PER_TOKEN } from "../../core/engine";
 import { linesFrom } from "../../core/line-stream";
 import { log } from "../../core/log";
 import { readOpenRouterKey } from "../../core/secret";
@@ -21,6 +22,8 @@ import {
 } from "../contract/model-call";
 import {
   providerOfHosts,
+  openRouterLimits,
+  MAX_TOKENS,
   readOpenRouterRoute,
   pausedModelLine,
 } from "./openrouter-catalog";
@@ -86,8 +89,7 @@ export const readRouterKey = (
 };
 const isRouter = (r: string): r is Router => Object.hasOwn(ROUTERS, r);
 export const routingOf = providerOfHosts;
-/** Room for a day's episodes and their reasoning: every host of its tier models allows at least this (28 Oct 2026). */
-export const MAX_TOKENS = 131_072;
+export { MAX_TOKENS } from "./openrouter-catalog";
 /** A host that sends no chunk for this long has died mid-reply (a router's keepalives are not chunks). */
 const STALL_MS = 5 * MIN;
 
@@ -166,15 +168,15 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
       };
     })
   );
+  const text = JSON.stringify(call.input);
+  const inputTokens = Math.ceil(
+    (call.system.length + text.length) / CHARS_PER_TOKEN
+  );
   const body = {
-    max_tokens: MAX_TOKENS,
     messages: [
       { content: call.system, role: "system" },
       {
-        content: [
-          { text: JSON.stringify(call.input), type: "text" },
-          ...pictures,
-        ],
+        content: [{ text, type: "text" }, ...pictures],
         role: "user",
       },
     ],
@@ -229,6 +231,10 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
         route,
         {
           ...body,
+          max_tokens:
+            router === "openrouter"
+              ? openRouterLimits(route.model, inputTokens, host).output
+              : MAX_TOKENS,
           reasoning_effort: effort,
           provider,
         },

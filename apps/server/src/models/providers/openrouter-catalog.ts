@@ -51,6 +51,7 @@ interface TokenPricing {
 
 interface OpenRouterModelEntry extends TokenPricing {
   contextLength: number;
+  maxOutputTokens?: number;
   created: number;
   id: string;
   name: string;
@@ -146,6 +147,7 @@ const fetchJson = async (
 
 const parseModelEntry = (row: RawRecord): OpenRouterModelEntry | undefined => {
   const id = stringOf(row.id);
+  const top = recordOf(row.top_provider);
   const ctx = numberOf(row[WIRE_KEYS.contextLength]) ?? 0;
   const mods = stringListOf(
     recordOf(row.architecture)?.[WIRE_KEYS.inputModalities]
@@ -165,6 +167,7 @@ const parseModelEntry = (row: RawRecord): OpenRouterModelEntry | undefined => {
   const pricing = recordOf(row.pricing);
   return {
     contextLength: ctx,
+    maxOutputTokens: numberOf(top?.[WIRE_KEYS.maxCompletionTokens]),
     created: numberOf(row.created) ?? 0,
     id,
     inputPerM: toPerM(stringOf(pricing?.prompt)),
@@ -435,14 +438,18 @@ const openRouterHostsOf = (
         outputPerM: picked.primary?.outputPerM,
       };
     }
-    return undefined;
+    if (endpoints || model !== FLASH_MODEL || !keepsNothing) return undefined;
   }
   if (model !== FLASH_MODEL) return undefined;
   const hosts = [
     ...(isFastPreferred || speed === "fastest"
       ? STATIC_FLASH_FAST_HOSTS
       : STATIC_FLASH_CHEAP_HOSTS),
-  ].filter((h) => pin === undefined || h === pin);
+  ].filter(
+    (h) =>
+      (pin === undefined || h === pin) &&
+      (!catalog || catalog.zdrByModel.get(model)?.has(h) === true)
+  );
   return hosts.length > 0
     ? { concreteModel: model, hosts, isStaticFallback: true }
     : undefined;
@@ -500,12 +507,16 @@ export async function readOpenRouterRoute(
     return {
       pause: "unchecked",
       name,
-      missing: catalog !== undefined,
+      catalogUnavailable: catalog === undefined,
     } as const;
   const accepted = settings().openrouter?.mayKeepCopy?.includes(model) === true;
   if (retention !== "nothing" && !fallback && !accepted)
     return { pause: "retention", name } as const;
-  if (catalog && !(await ensureModelEndpoints(model, catalog, options.fetcher)))
+  if (
+    catalog &&
+    !(await ensureModelEndpoints(model, catalog, options.fetcher)) &&
+    !openRouterHostsOf(model, speed, false, catalog)
+  )
     return { pause: "unchecked", name } as const;
   if (
     accepted &&
@@ -528,10 +539,50 @@ export async function readOpenRouterRoute(
   };
 }
 
+export const MAX_TOKENS = 131_072;
+
+/** Every permitted retry must fit. Cold choices fit the smallest eligible host. Flash retains the measured baseline. */
+export function openRouterLimits(
+  model: string,
+  inputTokens = 0,
+  host?: string
+) {
+  const catalog = cachedOpenRouterCatalog();
+  const row = catalog?.models.find((m) => m.id === model);
+  const endpoints =
+    catalog?.endpointsByModel
+      .get(model)
+      ?.filter(
+        (e) =>
+          (host === undefined || e.tag === host) &&
+          (!catalog.zdrByModel.has(model) || e.isZdr)
+      ) ?? [];
+  if (model === FLASH_MODEL) return { context: 1_048_576, output: MAX_TOKENS };
+  if (!endpoints.length)
+    return { context: LIMITS.minContextTokens, output: LIMITS.minOutputTokens };
+  const context = Math.min(
+    row?.contextLength ?? LIMITS.minContextTokens,
+    ...endpoints.map((e) => e.contextLength)
+  );
+  const output = Math.min(
+    // A cold batch may already fill all but the minimum reply on a newly discovered host.
+    Math.max(1, context - inputTokens),
+    MAX_TOKENS,
+    row?.maxOutputTokens ?? MAX_TOKENS,
+    ...endpoints.map((e) => e.maxOutputTokens ?? LIMITS.minOutputTokens)
+  );
+  return { context, output };
+}
+
 export const pausedModelLine = (name: string) =>
   `${name} may now keep a copy. Life stopped using it.`;
 export const isModelPaused = (error: unknown) =>
   error instanceof Error && error.name === "model_paused";
+
+/** Never let a provider pause consume a content retry or advance a cursor. */
+export function rethrowModelPause(error: unknown) {
+  if (isModelPaused(error)) throw error;
+}
 
 export async function isMemoryModelPaused(engine: string) {
   if (engine !== "openrouter") return false;

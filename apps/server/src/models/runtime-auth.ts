@@ -48,5 +48,6 @@ export {
   retentionLabel,
   isMemoryModelPaused,
   isModelPaused,
+  rethrowModelPause,
   pausedModelLine,
 } from "./providers/openrouter-catalog";

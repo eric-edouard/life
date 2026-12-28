@@ -35,7 +35,7 @@ export async function preparePiRoute(model: string, refresh = false) {
     if (
       !refresh ||
       route.pause !== "unchecked" ||
-      ("missing" in route && route.missing === true)
+      route.catalogUnavailable !== true
     )
       publish(model);
     return route.pause ? route : { pause: "unchecked" as const, name: model };
