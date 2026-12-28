@@ -731,6 +731,7 @@ def main():
         "report_work_result",
         "request_host_update",
         "request_owner_face_id",
+        "run_read_only_on_second_mac",
         "search_phone",
         "sleep_host",
         "take_down_web_page",

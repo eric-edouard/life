@@ -12,6 +12,7 @@ struct SatelliteHelperView: View {
     @State private var pendingKey: SatellitePairKey?
     @State private var connectPhotos = true
     @State private var connectScreen = true
+    @State private var connectFiles = false
     @State private var busy: String?
     @State private var notice: String?
     @State private var errorText: String?
@@ -54,7 +55,7 @@ struct SatelliteHelperView: View {
             Button("Disconnect", role: .destructive, action: startDisconnect)
         } message: {
             Text(
-                "This Mac stops sending photos and screen words, and can run Life by itself again. What \(hostDisplayName(status)) already has stays."
+                "This Mac stops sending anything, and can run Life by itself again. What \(hostDisplayName(status)) already has stays."
             )
         }
     }
@@ -102,7 +103,7 @@ struct SatelliteHelperView: View {
                 }
             }
             PrivacyLine(
-                "Only photo descriptions and screen words are sent, never pictures. Life itself stays on your main Mac."
+                "You choose what this Mac shares. Life itself stays on your main Mac."
             )
         }
     }
@@ -130,6 +131,11 @@ struct SatelliteHelperView: View {
                             title: "Remember the screen",
                             detail: "Replaces \(key.name)’s screen.",
                             isOn: $connectScreen
+                        )
+                        confirmToggleRow(
+                            title: "Files",
+                            detail: "Life on \(key.name) can find and read any file here, never change one.",
+                            isOn: $connectFiles
                         )
                     }
                 }
@@ -183,7 +189,9 @@ struct SatelliteHelperView: View {
         let missing = Set(st.missingPermissions ?? [])
         let photosOn = st.collectors?.photos == true
         let screenOn = st.collectors?.screenWords == true
+        let filesOn = st.files == true
         let photosMissing = photosOn && missing.contains("full_disk_access")
+        let filesMissing = filesOn && missing.contains("full_disk_access")
         let screenMissing = screenOn && missing.contains("screen_recording")
         let isSendingPhotos =
             photosOn && !st.paused && !photosMissing
@@ -196,7 +204,7 @@ struct SatelliteHelperView: View {
             : st.paused ? "Paused" : "Connected to \(hostName)"
         let subtitle: String =
             if st.tokenStatus == "reauth_required" {
-                "This Mac stopped reading your photos and screen. Pair again to resume."
+                "This Mac stopped sharing. Pair again to resume."
             } else if st.paused {
                 "Nothing is read or sent until you resume."
             } else if isSendingPhotos {
@@ -231,7 +239,21 @@ struct SatelliteHelperView: View {
                 "Up to date"
             }
 
-        let flowing = !st.paused && (photosOn || screenOn) && !photosMissing && !screenMissing
+        let filesDetail: String =
+            if !filesOn {
+                "Off"
+            } else if filesMissing {
+                "Allow files. Click Allow, then switch on Life in the list that opens."
+            } else if st.tokenStatus == "reauth_required" {
+                "Pair again to resume"
+            } else if st.paused {
+                "Paused"
+            } else {
+                "\(hostName) can find and read any file here"
+            }
+
+        let flowing =
+            !st.paused && (photosOn || screenOn || filesOn) && !photosMissing && !screenMissing && !filesMissing
         return SetupPage(setup: setup, answer: nil, act: {}) {
             Part(at: 0) { Mark() }
             Part(at: 1) { Question(title) }
@@ -268,6 +290,15 @@ struct SatelliteHelperView: View {
                             isMissingPermission: screenMissing,
                             target: "screen-words",
                             settingsURL: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+                        )
+                        collectorToggleRow(
+                            title: "Files",
+                            detail: filesDetail,
+                            isOn: filesOn,
+                            isNeutral: filesOn && (st.paused || filesMissing),
+                            isMissingPermission: filesMissing,
+                            target: "files",
+                            settingsURL: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
                         )
                     }
                 }
@@ -377,6 +408,7 @@ struct SatelliteHelperView: View {
             let parsed = try SatellitePairKey.parse(raw)
             connectPhotos = true
             connectScreen = true
+            connectFiles = false
             pendingKey = parsed
         } catch {
             errorText = "There’s no key to paste yet. Click Copy key on your main Mac first."
@@ -402,6 +434,7 @@ struct SatelliteHelperView: View {
         var args = ["satellite", "pair-url"]
         if !connectPhotos { args.append("--no-photos") }
         if !connectScreen { args.append("--no-screen") }
+        if connectFiles { args.append("--files") }
         let res = await Helper.runSatellite(args, input: key.raw)
         await refreshStatus()
         if res.code == 0 {

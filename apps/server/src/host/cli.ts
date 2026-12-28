@@ -91,13 +91,13 @@ import {
 import { macLinkAddress } from "./connector/mac-link";
 import { pair } from "./connector/oauth";
 import { gateway } from "./gateway";
-import type { NonHostRole } from "./host-role";
-import { nonHostRole } from "./host-role";
 import { waitForEvents } from "./http/event-poll";
 import { askLifeMainSession } from "./http/tools/agent-tools";
 import { createPluginMessagingReader } from "./messaging/plugin-messaging-read";
 import { duration } from "./outputs/report";
 import { hostPlatform } from "./platform/host-platform";
+import type { NonHostRole } from "./platform/host-role";
+import { nonHostRole } from "./platform/host-role";
 import {
   mintVoiceSecrets,
   pairLinkOf,

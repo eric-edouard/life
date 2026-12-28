@@ -86,7 +86,10 @@ test("desktop first run shares the same decisions and leaves power out of identi
   );
   const source = (path: string) =>
     readFileSync(new URL(`../../apps/${path}`, import.meta.url), "utf8");
-  const windows = source("server/src/host/windows/setup/setup-steps.js");
+  const windows = [
+    source("server/src/host/windows/setup/setup-steps.js"),
+    source("server/src/host/windows/setup/index.html"),
+  ].join("\n");
   for (const [view, words] of [
     ["Computer", ["Welcome to Life", "Share setup progress", "PostHog EU"]],
     [

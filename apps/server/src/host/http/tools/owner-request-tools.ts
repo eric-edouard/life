@@ -80,7 +80,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
         "Server-minted proposal token (`pp_…`) from a plugin action's propose tool: binds this card's `allow` option to execute that plugin action strictly once on owner tap."
       ),
     push: OwnerRequestSubmission.shape.push.describe(
-      "Your call on telling {{owner}}, required of an agent: `now` (push at once), `good_moment` (when {{owner}}'s moment allows), `none` (no push: it waits quietly in Life). {{owner}}'s settings and moment still decide (`ask/push`). Left out by the main session or {{owner}}'s app: `now` when due within 12 h, else `none`."
+      "Your call on telling {{owner}} (required of an agent): `now` (push now), `good_moment` (when moment allows), `none` (wait quietly). {{owner}}'s settings and moment still decide (`ask/push`). Left out by main session or {{owner}}'s app: `now` if due within 12 h, else `none`."
     ),
     revises: OwnerRequestSubmission.shape.revises.describe(
       "The id of your own card this one takes the place of; it withdraws that card whole and merges nothing: an agent, one {{owner}} asked to change (`changed` with it); the main session, any open one of its own, and only this repeats a draft it already asked in this turn."

@@ -11,10 +11,10 @@ import {
   readOwnerVoiceClip,
 } from "../../voice-server/teach-owner-voice";
 import { isMoveParked } from "../backups/move-lease";
-import { nonHostRole } from "../host-role";
 import { readBackupTarget } from "../platform/backup-target";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import { nonHostRole } from "../platform/host-role";
 import {
   hasVoiceJobs,
   removeRetiredVoiceJob,
