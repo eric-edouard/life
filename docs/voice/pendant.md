@@ -226,7 +226,7 @@ timing notes.
 
 | Gesture                                             | Effect                                                                                                                                                                                                                                          |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Quick press                                         | Submits the preceding spoken request to Life without a wake phrase: accelerates the covering page, posts `POST /sources/{sourceId}/presses`, and asks about the preceding speech by speaker. Never pauses or resumes recording, even while paused |
+| Quick press                                         | Asks Life about what was just heard, without a wake phrase: from live audio first, with the recording's `POST /sources/{sourceId}/presses` under the same id as the fallback. Never pauses or resumes recording, even while paused |
 | Hold ~2 s                                           | Recording on/off. The Pendant does this itself; the app only reflects it, never reverses it                                                                                                                                                     |
 | Hold until red, release                             | Recovery mode; hold again until off to leave                                                                                                                                                                                                    |
 | Hold until red, release, hold until off, then press | 🟢 Restart: keeps every page; red ×3 until the phone sets the clock. A Pendant that stopped advertising after a link timeout came back at once. The "Pendant not answering" notice gives these steps                                            |
@@ -257,16 +257,16 @@ intake then trims any words spoken after the press (`captureTiming.words`), dedu
 spoken "Hey Life" wake, and runs the same main-session spoken-ask path (never typed-ask authority and never the cut
 `POST /quick-transcriptions` shortcut). The firmware's `double` event (raw 3) does nothing.
 
-The iPhone saves the latest button stamp and counter, the last accepted press time and presses still owed
+Both phones do the same from here. The phone saves the latest button stamp and counter, the last accepted press time and presses still owed
 to the uploader for this pairing. If the write fails, the same press continues in memory.
 A repeated status after restart or a press less than one second after the last accepted press gets no new id. A clock change breaks
-the previous audio boundary. During a listening wake the iPhone saves the press under the wake before ending
+the previous audio boundary. During a listening wake the phone saves the press under the wake before ending
 speech there. After a restart it restores the wake mark and speech end and waits for the thread. Only
 `markedWakeEnd` of `noRequest` releases that press. If the computer refuses the mark, the phone checks history once
 and drops an unresolved press because an earlier registration may still produce an answer.
 A press still waiting after a day is dropped.
 A restored upload keeps the original id and skips the live ask. Reconnecting to the same computer keeps pending presses, including those waiting for a wake. Pairing another clears them.
-Otherwise the iPhone shows “On it” at once and waits up to two seconds for live audio. The last 30 seconds stop
+Otherwise the phone shows “On it” at once, as Life's line in the thread until his words are known, and waits up to two seconds for live audio. The last 30 seconds stop
 at the press and start no earlier than the previous one. A packet crossing the press stays out. If a page is missing or the start is unknown, the recording answers. If the check or
 ask fails, the recording still carries the same id.
 

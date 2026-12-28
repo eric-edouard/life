@@ -3,7 +3,7 @@
 Created: 2026-12-28
 Updated: 2026-12-28 (three reviews; passed with one change, made here)
 Branch: t3/omi-onepress-button-behavior
-PRs: #6346 (P01), #6354 (P02)
+PRs: #6346 (P01), #6354, #6357 (P02), #6377 (P03, P04)
 
 ## Goal
 
@@ -163,8 +163,8 @@ The two triggers import the shared folder, never each other. A `Press/` folder a
 
 - [x] Shared structure, no change in behavior · P01
 - [x] Servers: clip timing first, then press check, press key, mark, prompt line, setting · P02
-- [ ] iPhone and Android: fast press, live display, setting row · P03
-- [ ] Rules and docs: `SECURITY.md`, `agent-service.md`, `hey-life.md`, `pendant.md`, `decisions.md`, glossary · P04
+- [x] iPhone and Android: fast press, live display, setting row · P03
+- [x] Rules and docs: `SECURITY.md`, `agent-service.md`, `hey-life.md`, `pendant.md`, `decisions.md`, glossary · P04
 - [ ] Live proof on a Limitless and an Omi · P05
 
 P01 lands alone, so its review asks only "did anything change". P02 lands before P03, since phones need it. P04's lines
