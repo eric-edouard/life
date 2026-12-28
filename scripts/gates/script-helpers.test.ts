@@ -20,8 +20,6 @@ const ARGV_EXEMPT = new Set([
 ]);
 const SPAWN_SYNC_EXEMPT = new Set([
   "scripts/gates/run-step.ts",
-  // Copied beside the install page's server, which runs alone and imports nothing of Life.
-  "scripts/release/ota-host.ts",
   "scripts/shared/script-cli.ts",
 ]);
 const BUN_SHELL =
