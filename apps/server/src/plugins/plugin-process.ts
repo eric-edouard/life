@@ -230,6 +230,10 @@ class PluginProcess implements SubprocessHandle {
     });
     this.proc = proc;
     this.inFlightHostCalls = 0;
+    void proc.exited.then(() => {
+      if (this.proc === proc)
+        this.killCurrent(`plugin "${this.id}" exited unexpectedly`);
+    });
     void this.readLoop(proc);
     return proc;
   }

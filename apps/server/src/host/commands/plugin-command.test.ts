@@ -153,8 +153,8 @@ test.each(["install", "enable", "action"])(
         enabled: false,
       });
       pending.resolve({ id: "dec_example00001" });
-      const result = await attempt.catch((error: unknown) => String(error));
-      expect(String(result)).toMatch(
+      const result = await attempt.catch(String);
+      expect(typeof result === "object" ? result.id : String(result)).toMatch(
         kind === "action" ? /disabled|replaced/ : /^2$/
       );
       expect(readPluginState().installs?.[id]).toBe(replacement.installId);

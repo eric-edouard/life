@@ -369,40 +369,61 @@ test("missing installation ids cannot authorize replacement code", async () => {
   await reconcilePlugins();
   expect(registeredPluginActions()[0]?.installId).toBeString();
 });
-test("revocation ends a child and descendant ignoring termination", async () => {
-  const src = fixture();
-  const file = join(src, "server.mjs");
-  writeFileSync(
-    file,
-    [
-      'process.on("SIGTERM",()=>{});const child=Bun.spawn([process.execPath,"-e","process.on(\'SIGTERM\',()=>{});setInterval(()=>{},1000)"],{stdout:"ignore"});\n',
-      readFileSync(file, "utf8").replace(
-        "pid:process.pid",
-        "pid:process.pid,child:child.pid"
-      ),
-    ].join("")
-  );
-  installPluginFromDir(src);
-  await loadPlugins();
-  const ids = z
-    .object({ pid: z.number(), child: z.number() })
-    .parse(await tool()?.run({}));
-  await Bun.sleep(100);
-  try {
-    await setPluginEnabled("probe", false);
-    await reconcilePlugins();
-    await Bun.sleep(850);
-    for (const pid of [ids.pid, ids.child])
-      expect(() => process.kill(pid, 0)).toThrow();
-  } finally {
-    for (const pid of [ids.pid, ids.child])
-      try {
-        process.kill(pid, "SIGKILL");
-      } catch {
-        /* gone */
+for (const stop of ["revocation", "stdout closing", "host exit"])
+  test(`${stop} ends a child and descendant ignoring termination`, async () => {
+    const src = fixture();
+    const file = join(src, "server.mjs");
+    writeFileSync(
+      file,
+      [
+        'process.on("SIGTERM",()=>{});const child=Bun.spawn([process.execPath,"-e","process.on(\'SIGTERM\',()=>{});setInterval(()=>{},1000)"],{stdout:"ignore"});\n',
+        readFileSync(file, "utf8")
+          .replace(
+            "const req=JSON.parse(line);",
+            'const req=JSON.parse(line);if(req.params?.args?.closeOutput){(await import("node:fs")).closeSync(1);return;}'
+          )
+          .replace("pid:process.pid", "pid:process.pid,child:child.pid"),
+      ].join("")
+    );
+    installPluginFromDir(src);
+    const report = join(root, "exit-pids");
+    if (stop === "host exit") {
+      elsewhere(`import {loadPlugins,registeredPluginTools} from "./loader.ts";
+      await loadPlugins();
+      const ids=await registeredPluginTools()[0].run({});
+      await Bun.sleep(100);
+      await Bun.write(${JSON.stringify(report)},JSON.stringify(ids));
+      process.exit(0);`);
+    } else await loadPlugins();
+    const ids = z
+      .object({ pid: z.number(), child: z.number() })
+      .parse(
+        stop === "host exit"
+          ? JSON.parse(readFileSync(report, "utf8"))
+          : await tool()?.run({})
+      );
+    await Bun.sleep(100);
+    try {
+      if (stop === "revocation") {
+        await setPluginEnabled("probe", false);
+        await reconcilePlugins();
+      } else if (stop === "stdout closing") {
+        await tool()
+          ?.run({ closeOutput: true })
+          .catch(() => undefined);
       }
-  }
-});
+      await Bun.sleep(850);
+      for (const pid of [ids.pid, ids.child])
+        expect(() => process.kill(pid, 0)).toThrow();
+    } finally {
+      for (const pid of [ids.pid, ids.child])
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {
+          /* gone */
+        }
+    }
+  });
 test("an unrelated answer ignores a held plugin lock and settlement yields", async () => {
   const first = installPluginFromDir(fixture(), { enabled: false });
   setPluginPendingApproval("probe", "mine", "now", dir, first.installId);

@@ -1267,8 +1267,12 @@ test("payments explain conflicting plugins and read fresh sync health when one r
   const bank = { ...PAYMENTS_FIXTURE, between: () => Promise.resolve([]) };
   try {
     expect(await row()).toBeUndefined();
-    registerPaymentsBackend("first", bank, "First");
+    let enabled = true;
+    registerPaymentsBackend("first", bank, "First", () => enabled);
     expect(await row()).toMatchObject({ name: "First", state: "connecting" });
+    enabled = false;
+    expect(await row()).toBeUndefined();
+    enabled = true;
     registerPaymentsBackend(
       "second",
       {

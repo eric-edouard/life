@@ -226,12 +226,14 @@ describe("examples/plugins/github E2E", () => {
       ["plugin.github-example.includeRead", "plugins"],
     ]);
     expect(
-      preparePluginSettingChange(
-        "plugin.github-example.repo",
-        "octocat/hello-world",
-        pluginsDir,
-        dataRoot
-      ).commit().after
+      (
+        await preparePluginSettingChange(
+          "plugin.github-example.repo",
+          "octocat/hello-world",
+          pluginsDir,
+          dataRoot
+        ).commit()
+      ).after
     ).toBe("octocat/hello-world");
 
     // 4. loadPlugins spawns the real subprocess and passes settings.repo in initialize.

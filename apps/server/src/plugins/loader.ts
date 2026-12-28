@@ -82,7 +82,10 @@ interface LoadedPlugin {
   available: () => boolean;
 }
 const active = new Map<string, LoadedPlugin>();
-const failures = new Map<string, { inputs: string; retryAt: number }>();
+const failures = new Map<
+  string,
+  { inputs: string; retryAt: number; delay: number }
+>();
 let timer: ReturnType<typeof setInterval> | undefined;
 let generation = 0;
 let running: Promise<PluginLoadResult> | undefined;
@@ -411,9 +414,11 @@ async function reconcile(
   const result: PluginLoadResult = { loaded: [], skipped: [] };
   const skip = (id: string, reason: string, inputs: string) => {
     result.skipped.push({ dir: id, reason });
-    if (failures.get(id)?.inputs !== inputs)
-      log("plugins.skip", { dir: id, reason });
-    failures.set(id, { inputs, retryAt: performance.now() + 1000 });
+    const previous = failures.get(id);
+    const repeated = previous?.inputs === inputs;
+    if (!repeated) log("plugins.skip", { dir: id, reason });
+    const delay = repeated ? Math.min(previous.delay * 2, 15000) : 1000;
+    failures.set(id, { inputs, delay, retryAt: performance.now() + delay });
   };
   const drop = (id: string) => {
     active.get(id)?.close();

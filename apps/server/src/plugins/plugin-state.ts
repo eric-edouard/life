@@ -189,6 +189,7 @@ export function settlePluginApproval(
       entry.installId === undefined ||
       entry.installId !== state.installs?.[id]
     ) {
+      if (state.installs?.[id] === undefined) changeEnabled(state, id, false);
       writeState(dir, state);
       throw new Error(
         "This approval has no matching plugin installation. Enable the plugin again."
@@ -270,6 +271,7 @@ export function listInstalledPlugins(
   );
   const results: InstalledPluginInfo[] = [];
   for (const entry of entries) {
+    if (entry.name.startsWith(".")) continue;
     if (entry.isSymbolicLink() || entry.isDirectory()) {
       results.push(
         inspectPluginEntry(
@@ -337,7 +339,7 @@ export function installPluginFromDir(
     } catch (error) {
       copyError = error instanceof Error ? error : new Error(String(error));
     }
-    return locked(realPluginsDir, () => {
+    const installed = locked(realPluginsDir, () => {
       const alreadyInstalled =
         lstatSync(targetDir, { throwIfNoEntry: false }) !== undefined;
       if (alreadyInstalled && opts?.force !== true)
@@ -351,7 +353,12 @@ export function installPluginFromDir(
       purgePendingPluginActions(manifest.id, realPluginsDir);
       if (copyError !== undefined) throw copyError;
       if (alreadyInstalled) renameSync(targetDir, previousDir);
-      renameSync(stagingDir, targetDir);
+      try {
+        renameSync(stagingDir, targetDir);
+      } catch (error) {
+        if (alreadyInstalled) renameSync(previousDir, targetDir);
+        throw error;
+      }
       const enabled = opts?.enabled ?? true;
       if (enabled) {
         changeEnabled(state, manifest.id, true);
@@ -370,9 +377,10 @@ export function installPluginFromDir(
         ...(manifest.settings ? { settings: manifest.settings } : {}),
       };
     });
+    rmSync(previousDir, { force: true, recursive: true });
+    return installed;
   } finally {
     rmSync(stagingDir, { force: true, recursive: true });
-    rmSync(previousDir, { force: true, recursive: true });
   }
 }
 
