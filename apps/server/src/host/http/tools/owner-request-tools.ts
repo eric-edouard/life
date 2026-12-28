@@ -80,10 +80,10 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
         "Server-minted proposal token (`pp_…`) from a plugin action's propose tool: binds this card's `allow` option to execute that plugin action strictly once on owner tap."
       ),
     push: OwnerRequestSubmission.shape.push.describe(
-      "Your call on telling {{owner}}, required of an agent: `now` (push at once), `good_moment` (when {{owner}}'s moment allows), `none` (no push: {{owner}} learns of it only by opening Life). {{owner}}'s settings and moment still decide (`ask/push`). Left out by the main session or {{owner}}'s app: `now` when due within 12 h, else `none`."
+      "Your call on telling {{owner}}, required of an agent: `now` (push at once), `good_moment` (when {{owner}}'s moment allows), `none` (no push: {{owner}} learns of it only by opening Life). A card you replace with `revises` takes its notification off {{owner}}'s phone, so `none` on the new one leaves {{owner}} with no notification at all. {{owner}}'s settings and moment still decide (`ask/push`). Left out by the main session or {{owner}}'s app: `now` when due within 12 h, else `none`."
     ),
     revises: OwnerRequestSubmission.shape.revises.describe(
-      "The id of your own card this one takes the place of; it withdraws that card whole and merges nothing: an agent (`changed` says what changed), one {{owner}} asked to change, or one the work moved past that holds no message draft or carries `reviewFiles`; the old card's notification leaves {{owner}}'s phone with it, so `push: none` leaves {{owner}} with none; the main session, any open one of its own, and only this repeats a draft it already asked in this turn."
+      "The id of your own card this one replaces whole, merging nothing: an agent (`changed` with it), one {{owner}} asked to change or the work moved past (no message draft, or `reviewFiles`); the main session, any open one, and only this repeats a draft it already asked in this turn."
     ),
     said: z
       .string()
