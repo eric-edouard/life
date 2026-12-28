@@ -81,9 +81,13 @@ class PressTest {
         val epoch = audio.epoch
         audio.transcription(null)
         assertNotNull(audio.encodeWindow(1_000, null, false))
-        audio.transcription(true)
-        audio.transcription(true)
+        audio.transcription(true, 2_000)
+        audio.transcription(true, 2_500)
         assertEquals(epoch, audio.epoch)
+        append(2_000, 3_000)
+        assertNotNull(audio.encodeWindow(1_000, null, false))
+        assertNull(audio.pressWindow(3_000, null, "p"))
+        assertEquals(2_000L, audio.pressWindow(3_000, 2_000, "p")!!.fromMs)
         audio.transcription(false)
         assertNull(audio.encodeWindow(1_000, null, false))
         append(2_000, 3_000)
@@ -92,7 +96,8 @@ class PressTest {
         audio.transcription(true, 3_000)
         assertNull(audio.encodeWindow(2_000, null, false))
         append(2_980, 4_000)
-        assertEquals(3_000L, audio.pressWindow(4_000, 2_980, "p")!!.fromMs)
+        assertNull(audio.pressWindow(4_000, 2_900, "p"))
+        assertEquals(3_000L, audio.pressWindow(4_000, 3_000, "p")!!.fromMs)
     }
 
     @Test fun waitsForCoverageAndSendsOnlyPressAndScreen() = runBlocking {

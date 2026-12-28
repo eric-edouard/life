@@ -3,7 +3,10 @@ import LifeWire
 import Wire
 
 extension ServerClient {
-    public func pressTurns(_ ogg: Data, from: Date, to: Date) async throws -> [MainSessionRequest.Press.Turn] {
+    /// `maySend` is asked again right before the sound leaves, on each try: signing in may take seconds, in which he can pause.
+    public func pressTurns(
+        _ ogg: Data, from: Date, to: Date, maySend: @Sendable () -> Bool
+    ) async throws -> [MainSessionRequest.Press.Turn] {
         struct Hearing: Decodable { let turns: [MainSessionRequest.Press.Turn] }
         var request = try request("dictation/press", method: "POST")
         request.url?.append(queryItems: [
@@ -12,6 +15,13 @@ extension ServerClient {
         ])
         request.setValue("audio/ogg", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 30
-        return try decode(Hearing.self, try await send(request, body: ogg)).turns
+        let answer = try await reporting {
+            let (data, response) = try await authorized(request) { signed in
+                guard maySend() else { throw CancellationError() }
+                return try await session.upload(for: signed, from: ogg)
+            }
+            return try Self.check(data, response)
+        }
+        return try decode(Hearing.self, answer).turns
     }
 }

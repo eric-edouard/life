@@ -13,7 +13,7 @@ import Wire
     let audio = try #require(
         try DictationRecording.oggOpus(
             pendantPackets: Array(repeating: Data([0xF8, 0xFF, 0xFE]), count: 50)))
-    let turns = try await client.pressTurns(audio, from: from, to: to)
+    let turns = try await client.pressTurns(audio, from: from, to: to) { true }
     #expect(turns.map(\.who.rawValue) == ["other", "unsure"])
     #expect(turns.map(\.text) == ["Lunch?", "Noon."])
     let requests = RebuildServer.recordedRequests(host, "POST", "/dictation/press")
@@ -28,7 +28,15 @@ import Wire
     let path = "/dictation/press"
     RebuildServer.hosts.withLock { $0[host, default: .init()].failures[path] = [status] }
     await #expect(throws: (any Error).self) {
-        try await RebuildServer.client(host).pressTurns(Data([1]), from: .now, to: .now)
+        try await RebuildServer.client(host).pressTurns(Data([1]), from: .now, to: .now) { true }
     }
     #expect(RebuildServer.requests(host, "POST", path).count == 1)
+}
+
+@Test func pressUploadSendsNothingOnceTheClipMayNotLeave() async {
+    let host = "press-\(UUID().uuidString).test"
+    await #expect(throws: CancellationError.self) {
+        try await RebuildServer.client(host).pressTurns(Data([1]), from: .now, to: .now) { false }
+    }
+    #expect(RebuildServer.requests(host, "POST", "/dictation/press").isEmpty)
 }

@@ -88,12 +88,15 @@ extension AppDelegate {
                         at: press.at, previous: press.previous,
                         held: {
                             try await library.isQuietOrDictating(overlapping: $0)
-                        }), pairing == pressPairing, audio.isCurrent(clip),
-                    !library.isQuietOrDictatingNow(overlapping: CaptureInstant(clip.from)..<CaptureInstant(clip.to))
+                        }), pairing == pressPairing
                 else { return }
-                let turns = try await client.pressTurns(clip.ogg, from: clip.from, to: clip.to)
-                guard pairing == pressPairing, audio.isCurrent(clip),
-                    !library.isQuietOrDictatingNow(overlapping: CaptureInstant(clip.from)..<CaptureInstant(clip.to)),
+                let maySend: @Sendable () -> Bool = {
+                    audio.isCurrent(clip)
+                        && !library.isQuietOrDictatingNow(
+                            overlapping: CaptureInstant(clip.from)..<CaptureInstant(clip.to))
+                }
+                let turns = try await client.pressTurns(clip.ogg, from: clip.from, to: clip.to, maySend: maySend)
+                guard pairing == pressPairing, maySend(),
                     let request = MainSessionRequest.Press(id: press.id, at: press.at.date, turns: turns)
                 else { return }
                 await life.thread.sendPress(request, screen: screen)

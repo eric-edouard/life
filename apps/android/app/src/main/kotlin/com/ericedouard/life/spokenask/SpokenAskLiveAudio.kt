@@ -82,21 +82,20 @@ class SpokenAskLiveAudio(
 
     @Volatile var transcriptionOn: Boolean? = null
         private set
-    private var enabledAt = Long.MIN_VALUE
+    @Volatile private var enabledAt = Long.MIN_VALUE
 
     fun resetTranscription() {
         transcriptionOn = null
         enabledAt = Long.MIN_VALUE
     }
 
-    /** Settings may arrive after wake detection starts. Only a known transition invalidates live audio. */
+    /** Settings may arrive after wake detection starts. Only a known transition clears live audio, but a press takes none
+     * from before the first reading that says on: it may have been off until then. */
     fun transcription(enabled: Boolean?, now: Long = System.currentTimeMillis()) {
         val old = transcriptionOn
         if (enabled == null || enabled == old) return
-        if (old != null) {
-            clear()
-            if (enabled) enabledAt = now
-        }
+        if (old != null) clear()
+        if (enabled) enabledAt = now
         transcriptionOn = enabled
     }
 
@@ -154,6 +153,8 @@ class SpokenAskLiveAudio(
                 if (pages != 1L) return null
                 break
             }
+            // What he said may start before transcription was known to be on: the recording knows.
+            if (a.startMs < enabledAt) return null
             if (a.startMs < from) break
             first--
         }
