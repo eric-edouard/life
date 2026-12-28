@@ -592,6 +592,7 @@ struct RootView: View {
     @ViewBuilder private var lifeStack: some View {
         if phoneLayout == .desktop {
             lifeContent
+                .safeAreaPadding(.top, MainSessionPillHost.desktopTop + MainSessionPill.height)
                 .scrollEdgeEffectHidden(phoneLayout == .desktop, for: .top)
                 .scrollEdgeEffectStyle(.soft, for: .bottom)
                 .overlay(alignment: .top) {
