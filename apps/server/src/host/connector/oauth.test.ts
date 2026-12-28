@@ -618,14 +618,9 @@ test("the `phone` claim: set by a Mac-link-proved pairing on a new or a stored c
   expect(await phoneOf(agent.access_token)).toBe(false);
 });
 
-test("phone refresh survives lost responses and a failed save until the successor is used", async () => {
-  const client = await registered("Life for Android");
-  const code = pair(undefined, undefined, PHONE_PROOF);
-  const initial = await signIn(client, code, CALLBACK, PHONE_PROOF);
-  if (!("refresh_token" in initial)) throw new Error("phone pairing failed");
-  const original = initial.refresh_token;
-  const started = Date.now();
-  const refresh = async (token: string, days = 0, status = 200) => {
+const phoneRefresh =
+  (client: string, started: number) =>
+  async (token: string, days = 0, status = 200) => {
     const issuer = createIssuer(ORIGIN, RESOURCE, {
       now: () => started + days * DAY,
     });
@@ -645,6 +640,62 @@ test("phone refresh survives lost responses and a failed save until the successo
       .object({ refresh_token: z.string().min(1) })
       .parse(await res.json()).refresh_token;
   };
+
+test("upgrade and restore preserve the saved successor and exactly one remaining grace retry in either order", async () => {
+  const client = await registered("Life for iPhone");
+  const signed = await signIn(
+    client,
+    pair(undefined, undefined, PHONE_PROOF),
+    CALLBACK,
+    PHONE_PROOF
+  );
+  if (!("refresh_token" in signed)) throw new Error("phone pairing failed");
+  const saved = signed.refresh_token;
+  const old = "synthetic-previous-refresh";
+  const digest = (raw: string) =>
+    createHash("sha256").update(raw).digest("hex");
+  const started = Date.now();
+  const state = readOAuthState();
+  const successor = state.refresh[digest(saved)];
+  if (!successor) throw new Error("missing saved successor");
+  state.refresh[digest(old)] = {
+    ...successor,
+    uses: 1,
+    expires: started + 30_000,
+  };
+  writeSecret("oauth", JSON.stringify(state));
+  const backup = readFileSync(SECRETS.oauth, "utf8");
+  const refresh = phoneRefresh(client, started);
+  // Every request starts a new issuer. Restore the exact previous-version file between runs.
+  for (const savedFirst of [false, true]) {
+    writeSecret("oauth", backup);
+    const first = await refresh(savedFirst ? saved : old);
+    const second = await refresh(savedFirst ? old : saved);
+    await refresh(old, 0, 400);
+    const retry = savedFirst ? second : first;
+    const current = savedFirst ? first : second;
+    const renewed = await refresh(retry, 1);
+    expect(await refresh(saved, 1)).toBe(current);
+    const next = await refresh(current, 1);
+    await refresh(saved, 1, 400);
+    expect(await refresh(retry, 1)).toBe(renewed);
+    revokePairedApp(client, "remove phone", "tap");
+    for (const token of [retry, renewed, current, next])
+      await refresh(token, 1, 400);
+  }
+  writeSecret("oauth", backup);
+  await phoneRefresh(client, started + 30_001)(old, 0, 400);
+  await refresh(saved, 1);
+});
+
+test("phone refresh survives lost responses and a failed save until the successor is used", async () => {
+  const client = await registered("Life for Android");
+  const code = pair(undefined, undefined, PHONE_PROOF);
+  const initial = await signIn(client, code, CALLBACK, PHONE_PROOF);
+  if (!("refresh_token" in initial)) throw new Error("phone pairing failed");
+  const original = initial.refresh_token;
+  const started = Date.now();
+  const refresh = phoneRefresh(client, started);
   const [first, concurrent] = await Promise.all([
     refresh(original),
     refresh(original),

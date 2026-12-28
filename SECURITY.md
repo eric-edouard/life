@@ -295,8 +295,9 @@ under the OAuth lock. Another kind cannot take the ids. Every stream checks admi
 Revocation closes open links (another process's change is checked before each stream and every second while idle).
 Codes, refreshes and signed access tokens belong to one pairing. Issuance rechecks it under the lock after signing.
 An already stored refresh still needs its exact live hash. Phones can retry a lost refresh until the successor is first used or the original 90-day deadline passes.
-The issuer keeps only the two hashes and a random nonce. A retry returns the same successor without extending either deadline.
-Revocation removes both. Other clients have one retry within a minute.
+The issuer keeps two hashes and a random nonce per rotation chain. Older grants can have independent successors.
+A previously spent token keeps only its remaining retry within its original minute. It cannot displace another successor. A retry returns the same successor without extending either deadline.
+Revocation removes every chain. Other clients have one retry within a minute.
 
 The link proves possession, not the hardware. Anyone with the phone link during its five minutes can pair as a phone.
 The server also recognizes a separate Mac app proof (`macAppProof`, prefixed with `macApp:` on the proof stream).

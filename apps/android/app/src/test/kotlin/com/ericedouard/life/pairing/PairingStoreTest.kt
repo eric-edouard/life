@@ -254,13 +254,27 @@ class PairingStoreTest {
         assertEquals(credentials(), restarted().load())
     }
 
-    /** Life spent the last refresh token when it gave these: they serve on, though the phone cannot store them. */
-    @Test fun refreshedTokensThatCannotBeStoredStillServe() {
-        store.save(credentials())
-        seal.isBusy = true
-        assertTrue(store.swap("one", credentials(access = "access-2")))
-        assertEquals("access-2", store.load()?.tokens?.access)
-        assertFalse(store.swap("two", null))
+    @Test fun twoFailedSavesAndARestartNeverSpendAnUnsavedRefresh() = runBlocking {
+        FakeLife().use { life ->
+            val initial = life.pair()
+            store.save(initial)
+            val client = MCPClient(store)
+            seal.isBusy = true
+            assertEquals("access-2", client.bearer(initial.pairingId, "access-1"))
+            assertEquals("access-2", client.bearer(initial.pairingId, null))
+            assertEquals(1, life.refreshes)
+            assertFalse(store.swap("another", null))
+            seal.isBusy = false
+            prefs.isFull = true
+            assertEquals("access-2", client.bearer(initial.pairingId, "access-2"))
+            assertEquals(initial.tokens.refresh, store.load()?.tokens?.refresh)
+            prefs.isFull = false
+            val afterDeath = restarted()
+            assertEquals(initial, afterDeath.load())
+            assertEquals("access-2", MCPClient(afterDeath).bearer(initial.pairingId, "access-1"))
+            assertEquals(3, life.refreshes)
+            assertEquals("refresh-2", restarted().load()?.tokens?.refresh)
+        }
     }
 
     @Test fun forgettingAHalfLeavesTheOther() {

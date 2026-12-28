@@ -545,13 +545,25 @@ export function createIssuer(
         return { result: undefined };
       const live = Object.fromEntries(
         Object.entries(s.refresh).filter(
-          ([, r]) => r.expires >= now() && (!isPhone || r.client !== client)
+          ([id, r]) =>
+            r.expires >= now() &&
+            (!isPhone ||
+              r.client !== client ||
+              (source !== undefined &&
+                id !== source.predecessor &&
+                id !== refreshKey))
         )
       );
+      // Retire only the presented token's predecessor. Existing grants can have more than
+      // one live branch after a lost reply. Each branch stays bounded to two generations.
+      let predecessor: string | undefined;
       let nextToken = randomBytes(32).toString("base64url");
       if (
         isPhone &&
         source &&
+        // A pre-upgrade grant with one use left consumes that last use here, atomically.
+        // Its existing successor is independent and must survive either presentation order.
+        (source.uses ?? 0) === 0 &&
         refreshKey !== undefined &&
         presented !== undefined
       ) {
@@ -564,16 +576,17 @@ export function createIssuer(
           .update(rotationNonce)
           .digest("base64url");
         if (source.rotationNonce !== undefined) {
+          const successor = s.refresh[hash(nextToken)];
           return {
             result:
-              s.refresh[hash(nextToken)]?.expires >= now()
-                ? nextToken
-                : undefined,
+              successor && successor.expires >= now() ? nextToken : undefined,
           };
         }
-        live[refreshKey] = { ...source, rotationNonce };
+        live[refreshKey] = { ...source, predecessor: undefined, rotationNonce };
+        predecessor = refreshKey;
       }
       live[hash(nextToken)] = {
+        predecessor,
         agent,
         client,
         pairingId,

@@ -108,14 +108,17 @@ class PairingStore(
     override fun save(credentials: LifeCredentials) = synchronized(prefs) { write(credentials) }
 
     override fun swap(pairingId: String, credentials: LifeCredentials?): Boolean = synchronized(prefs) {
-        if (load()?.pairingId != pairingId) return false
+        val durable = load()?.takeIf { it.pairingId == pairingId } ?: return false
         val value = credentials?.let { Json.encodeToString(it) }
         try {
             if (credentials == null) write(null) else put(LIFE, value)
         } catch (_: Kept.NotKept) {
-            // Life already spent the last refresh token: tokens the phone cannot store still serve until the app ends.
-            // A pairing it cannot clear stays, and Life refuses it again at the next call.
-            if (value != null) kept.hold(LIFE, value)
+            // Spending an unsaved successor would strand the only refresh token a restart can read.
+            // Keep the new access and expiry, but recover that same successor on the next renewal.
+            if (credentials != null) {
+                val usable = credentials.tokens.copy(refresh = durable.tokens.refresh)
+                kept.hold(LIFE, Json.encodeToString(credentials.copy(tokens = usable)))
+            }
         }
         true
     }
