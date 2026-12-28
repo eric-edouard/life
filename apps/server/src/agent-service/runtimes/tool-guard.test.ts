@@ -449,7 +449,14 @@ test("send-guard-owner-writes-all-forms: every OWNER_WRITES entry is refused in 
     "'/Applications/Life.app/Contents/Helpers/life'",
     '"C:/Life/life.exe"',
   ]) {
-    for (const inv of ["pair", '"pair"', "'pair' chief", '"memory" "delete"']) {
+    for (const inv of [
+      "pair",
+      '"pair"',
+      "'pair' chief",
+      '"memory" "delete"',
+      '"--" "pair" "chief"',
+      '"memory" "--" "delete"',
+    ]) {
       expect(sendRefusalOf(bash(`${prefix} ${inv}`), facts), inv).toBeTruthy();
     }
     expect(
