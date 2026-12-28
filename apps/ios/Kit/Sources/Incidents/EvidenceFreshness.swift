@@ -9,6 +9,9 @@ public enum EvidenceFreshness: Sendable, Equatable {
     /// Never observed.
     case unknown
 
+    /// Phones send changes immediately and otherwise report at this interval.
+    public static let heartbeatPeriod: TimeInterval = 6 * 3600
+
     /// A connected Pendant speaks every couple of minutes; a connection silent longer has stalled
     /// (`CaptureConfiguration.stallTimeout`), so anything younger is current.
     /// ponytail: one threshold for every fact; split per fact when live audio indicators need tighter ones.

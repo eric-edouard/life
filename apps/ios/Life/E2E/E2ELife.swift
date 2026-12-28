@@ -628,7 +628,8 @@ import SwiftUI
                 guard let pose = held.scenario.voice?.pendant, pose != "unknown" else {
                     return json(["pendant": NSNull()])
                 }
-                let at = Date.now.addingTimeInterval(pose == "stale" ? -3600 : -5).formatted(.iso8601)
+                let age: TimeInterval = pose == "stale" ? 7 * 3600 : (pose == "low" ? 60 : 78 * 60)
+                let at = Date.now.addingTimeInterval(-age).formatted(.iso8601)
                 let pendant: [String: Any] = [
                     "connection": "ready", "recording": pose == "idle" ? "not_recording" : "recording",
                     "batteryPercent": pose == "low" ? 12 : 76, "charging": pose == "low" ? "unverified" : "charging",

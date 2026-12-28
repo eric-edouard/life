@@ -10,7 +10,8 @@ import SwiftUI
 /// The Mac reads through its own Life session. There is no phone pairing or capture service here.
 @Observable @MainActor final class DesktopPendant {
     private(set) var client: ServerClient?
-    private var report: ReportedPendant?
+    private var reports = PendantReports()
+    var isHostAway: Bool { reports.isHostAway }
     private(set) var facts: ReportedPendant.Facts?
     private var pairing: PairedLife?
 
@@ -19,7 +20,7 @@ import SwiftUI
     func follow(_ next: PairedLife?, visible: Bool) async {
         if next != pairing {
             client = nil
-            report = nil
+            reports = PendantReports()
             facts = nil
             pairing = next
         }
@@ -31,12 +32,12 @@ import SwiftUI
                     .init(server: endpoint.origin.appending(path: "voice"), macLink: endpoint.macLink),
                     life: LifeStore.sharedSession)
             }
-            facts = report?.facts(at: .now)
+            facts = reports.facts(at: .now)
             if let client {
-                let nextReport = await client.reportedPendant(keeping: report)
+                let nextReports = await reports.refreshed(from: client)
                 guard !Task.isCancelled else { return }
-                report = nextReport
-                facts = report?.facts(at: .now)
+                reports = nextReports
+                facts = reports.facts(at: .now)
             }
             try? await Task.sleep(for: .seconds(5))
         }
@@ -50,11 +51,23 @@ struct ReportedPendantView: View {
     @Environment(\.isTopLayer) private var isTopLayer
     @State private var latest: LatestTurns?
 
+    @State private var health = PullHealth()
+
+    private var isAway: Bool { pendant.isHostAway || health.isEstablished }
+
+    private var heyLife: String {
+        guard !isAway, case .loaded(let settings) = life.settings.shown(),
+            let enabled = settings.setting(SettingsMap.heyLife)?.value.isOn
+        else { return HeyLifeSetup.Step.unread.line }
+        return enabled ? "On" : "Off"
+    }
+
     var body: some View {
         let facts = pendant.facts
-        let isOn = life.settings.value?.setting(SettingsMap.heyLife)?.value.isOn
         PendantScreen(
-            isOn: pendant.status == .recording, isFlag: false, line: line, latest: latest,
+            isOn: pendant.status == .recording, isFlag: false, line: line,
+            latest: isAway ? latest?.withoutProgress : latest,
+            isVoiceServerReachable: !isAway,
             allowsVoiceConfirmation: false
         ) {
             if let facts, let level = facts.battery {
@@ -69,17 +82,22 @@ struct ReportedPendantView: View {
             Text("Manage your pendant and sync recordings in Life on your phone.")
                 .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
             SettingsBlock {
-                SettingsFactRow(title: "Hey Life", detail: isOn.map { $0 ? "On" : "Off" } ?? "Unknown right now")
+                SettingsFactRow(title: "Hey Life", detail: heyLife)
             }
             .padding(.top, Metrics.Spacing.s)
         } details: {
-            EmptyView()
+            if isAway {
+                Text(HeyLifeSetup.Step.computerAway.line).font(.line).foregroundStyle(Palette.muted)
+            }
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .accessibilityIdentifier("pendant.sheet")
-        .task { await life.refreshSettings() }
-        .onChange(of: life.pairedLife) { latest = nil }
+        .task(id: isAway) { if !isAway { await life.refreshSettings() } }
+        .onChange(of: life.pairedLife) {
+            latest = nil
+            health = PullHealth()
+        }
         .task(id: isTopLayer && phase != .background && pendant.client != nil ? life.pairedLife : nil) {
             await followLatestTurns()
         }
@@ -88,7 +106,15 @@ struct ReportedPendantView: View {
     private func followLatestTurns() async {
         guard isTopLayer, phase != .background, let client = pendant.client else { return }
         while !Task.isCancelled {
-            if let words = try? await client.latestTurns(), !Task.isCancelled { latest = words }
+            do {
+                let words = try await client.latestTurns()
+                guard !Task.isCancelled else { return }
+                latest = words
+                health.succeeded()
+            } catch {
+                guard !Task.isCancelled else { return }
+                health.failed(error)
+            }
             try? await Task.sleep(for: .seconds(2))
         }
     }

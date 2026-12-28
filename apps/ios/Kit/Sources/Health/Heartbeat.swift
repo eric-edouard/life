@@ -196,7 +196,7 @@ public struct Heartbeat: Codable, Sendable, Equatable {
 /// once per occurrence), on each change of the Pendant's connection or recording that the server reads, or when the
 /// phone's time zone changes. Persist it between launches so a restart neither repeats nor forgets a change.
 public struct HeartbeatSchedule: Codable, Sendable, Equatable {
-    public static let period: TimeInterval = 6 * 3600
+    public static let period = EvidenceFreshness.heartbeatPeriod
 
     /// What the server reads of the Pendant: connected or not, and recording as the server decides it, `lastKnown ??
     /// state` (`pendantRecording`, docs/processing.md).
