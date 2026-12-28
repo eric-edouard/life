@@ -58,6 +58,7 @@ class PhoneAndComputerTest {
             val power = SettingsView.HostPower(state, isHeld = true, isPluggedInOnly = true, hasBattery = hasBattery)
             return ComputerSleep.of(view.copy(hostPower = power)) { JsonPrimitive(it.key == SettingsMap.NEVER_SLEEP && never) }
         }
+        assertEquals("Sleep is still disabled", standard("stillHeld").line)
         val plugged = standard("pluggedIn")
         assertEquals("Awake while plugged in", plugged.line)
         assertNull(plugged.exception)

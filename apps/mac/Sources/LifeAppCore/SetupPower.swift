@@ -17,6 +17,7 @@ extension Setup {
         return canChooseClosedLid && hostPower.isGranted ? .closedLid : nil
     }
 
+    public var hasLidHold: Bool { hostPower?.isHeld == true && hostPower?.hasBattery != false }
     public var canChooseClosedLid: Bool { hostPower?.hasBattery == true }
     public var needsPowerApproval: Bool { powerMode == .closedLid && hostPower?.isGranted != true }
 

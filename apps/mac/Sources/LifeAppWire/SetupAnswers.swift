@@ -260,6 +260,7 @@ public struct AgentSignIn: Decodable, Sendable, Equatable {
 
 /// The current mode and hardware reported by `settings never-sleep status`.
 public struct MacPowerStatus: Decodable, Sendable {
+    public let isHeld: Bool?
     public let hasBattery: Bool?
     public let isPluggedInOnly: Bool
     public let isGranted: Bool

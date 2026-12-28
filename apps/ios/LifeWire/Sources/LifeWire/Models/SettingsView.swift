@@ -628,7 +628,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     /// `read_settings`' `hostPower` (`readHostPower`, `host/platform/never-sleep.ts`).
     public struct HostPower: Decodable, Sendable, Equatable {
-        /// `on`, `off`, `battery`, `heat`, `pluggedIn` or `unplugged`.
+        /// `on`, `off`, `battery`, `heat`, `pluggedIn`, `unplugged` or `stillHeld`.
         public let state: String
         public let isHeld: Bool
         public let isOnBattery: Bool?

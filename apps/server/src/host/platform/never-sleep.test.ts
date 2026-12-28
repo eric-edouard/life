@@ -9,6 +9,7 @@ import {
   isLeftAsleepOf,
   liftNeverSleep,
   neverSleepOf,
+  readHostPower,
   reconcileNeverSleep,
   sleepHostNow,
 } from "./never-sleep";
@@ -250,4 +251,25 @@ test("Sleep now does not remove another tool's hold", async () => {
   const other = fakeHost(at({ isHeld: true }));
   await sleepHostNow(other.power);
   expect(other.acts).toEqual(["sleep"]);
+});
+
+test("downgrading from closed lid reports the real hold until macOS releases it", async () => {
+  const now = at({ hasBattery: true });
+  const laptop = fakeHost(now);
+  await reconcileNeverSleep(laptop.power);
+  writeSettings(SETTINGS, {
+    ...readSettings(),
+    host: { neverSleep: true, pluggedInOnly: true },
+  });
+  expect((await readHostPower(laptop.power)).state).toBe("stillHeld");
+  const stuck = fakeHost(now, true);
+  expect(await reconcileNeverSleep(stuck.power)).toBe("stillHeld");
+  expect(stuck.acts).toEqual(["lift"]);
+  now.isOnBattery = true;
+  expect((await readHostPower(stuck.power)).state).toBe("stillHeld");
+  expect(await reconcileNeverSleep(laptop.power)).toBe("unplugged");
+  expect((await readHostPower(laptop.power)).state).toBe("unplugged");
+  const other = fakeHost(at({ hasBattery: true, isHeld: true }));
+  expect(await reconcileNeverSleep(other.power)).toBe("stillHeld");
+  expect(other.acts).toEqual([]);
 });

@@ -35,7 +35,10 @@ struct ComputerSleep: Equatable {
     var exception: String?
 
     var isPluggedInOnly: Bool { power?.isPluggedInOnly == true }
-    var line: String? { choice == .never && isPluggedInOnly ? "Awake while plugged in" : choice?.title }
+    var line: String? {
+        if power?.state == "stillHeld" { return "Sleep is still disabled" }
+        return choice == .never && isPluggedInOnly ? "Awake while plugged in" : choice?.title
+    }
 
     init(choice: Choice?) { self.choice = choice }
 
@@ -51,6 +54,7 @@ struct ComputerSleep: Equatable {
             switch power?.state {
             case "battery": "The battery is low, so it can sleep for now."
             case "heat": "It’s too hot, so it can sleep for now."
+            case "stillHeld": "Sleep is still disabled. Check before closing the lid."
             case "unplugged": "Life lets your Mac sleep until it detects power."
             case "on" where power?.isHeld != true: "Life hasn’t confirmed that the computer will stay awake."
             case "on", "pluggedIn", nil: nil
@@ -177,7 +181,9 @@ struct ComputerSleepPicture: View {
     var pending: ComputerSleep.Choice?
 
     var body: some View {
-        if (pending ?? sleep.choice) == .never && sleep.isPluggedInOnly {
+        if sleep.power?.state == "stillHeld" {
+            EmptyView()
+        } else if (pending ?? sleep.choice) == .never && sleep.isPluggedInOnly {
             Text(
                 sleep.power?.hasBattery == true
                     ? "The screen can turn off. Closing the lid still lets your Mac sleep."

@@ -3,7 +3,7 @@
 Created: 2026-12-28
 Updated: 2026-12-28
 Branch: t3/mac-optional-access
-PRs: pending
+PRs: #6289
 
 ## Outcome
 
@@ -33,4 +33,4 @@ Keep host.neverSleep for on/off. Distinguish plugged-in and closed-lid intent in
 
 The Mac menu now opens Keep Mac awake and Unlock from phone. The Mac waits for a verified helper and Accessibility before offering activation, so there is no early switch to undo. Cancellation requests cleanup only for a helper staged during that visit. The optional host.pluggedInOnly preference is saved with the power switch by the settings gate. Local setup uses no Life password field. Phone biometrics and per-use approvals are unchanged.
 
-The independent plan review passed. The Mac mini passed 103 setup logic and 32 rendered tests. Synthetic power, Windows policy, settings command, overview, Mac step and finish-window tests passed. Signed hardware prompts, phone pairing and the fresh VM recording remain separate live checks. No credentials were used.
+The independent plan review passed. Review found a stale init probe and a risk of claiming that a Mac can sleep before its hold is lifted. The shared policy helper now serves init tests and runtime. A remaining sleep hold takes precedence over the requested mode on the Mac and both phone clients. The Mac mini passed 103 setup logic and 32 rendered tests and 22 shared phone tests. Synthetic power, Windows policy, settings command, overview, Mac step and finish-window tests passed. Signed hardware prompts, phone pairing and the fresh VM recording remain separate live checks. No credentials were used.

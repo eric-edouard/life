@@ -23,6 +23,10 @@ export type NeverSleepState =
   | "pluggedIn"
   | "unplugged";
 
+/** Fresh Macs explicitly opt out at init. Existing machines without an answer keep their policy. */
+export const isNeverSleepWanted = (host = settings().host) =>
+  host?.neverSleep !== false;
+
 /** Windows manages its own power plan. A Mac can use idle prevention without installing or removing a rule. */
 export const isPluggedInOnly = (now: PowerNow, preference?: boolean) =>
   !now.isGranted || (now.hasBattery !== undefined && preference === true);
@@ -51,6 +55,18 @@ export function neverSleepOf(
     return "battery";
   }
   return "on";
+}
+
+/** A saved choice isn't proof that macOS has released a lid hold yet. */
+export function liveSleepOf(
+  isWanted: boolean,
+  now: PowerNow,
+  pluggedInOnly?: boolean
+) {
+  const state = neverSleepOf(isWanted, now, pluggedInOnly);
+  return now.hasBattery !== undefined && now.isHeld && state !== "on"
+    ? "stillHeld"
+    : state;
 }
 
 /**
@@ -87,23 +103,28 @@ export async function reconcileNeverSleep(
   const now = await power.read();
   const host = settings().host;
   const state = neverSleepOf(
-    host?.neverSleep !== false,
+    isNeverSleepWanted(host),
     now,
     host?.pluggedInOnly
   );
   const kept = readKept();
+  const observed = liveSleepOf(
+    isNeverSleepWanted(host),
+    now,
+    host?.pluggedInOnly
+  );
   const isLeftAsleep = isLeftAsleepOf(kept.idleAtSleep, now.idleSeconds);
   power.stayAwake(state === "pluggedIn" && !isLeftAsleep);
   if (isLeftAsleep) {
     // Each untouched tick keeps its own reading: his input anywhere after it reads lower at the next tick.
     keep({ ...kept, idleAtSleep: now.idleSeconds ?? undefined });
-    return state;
+    return observed;
   }
   if (!now.isGranted) {
     if (kept.idleAtSleep !== undefined) {
       keep({ held: kept.held });
     }
-    return state;
+    return observed;
   }
   if (state === "on") {
     // A hold already in place (his own, another tool's) stays theirs: Life never lifts it, so either keeps the host awake.
@@ -116,9 +137,12 @@ export async function reconcileNeverSleep(
       }
       keep({ held: true });
     }
-  } else if (kept.held && (!now.isHeld || (await power.hold(false)))) {
+  } else if (kept.held) {
+    if (now.isHeld && !(await power.hold(false))) return "stillHeld";
     // Cleared by someone else counts as lifted: a later hold is theirs, never Life's to lift.
     keep({ held: false });
+  } else {
+    return observed;
   }
   return state;
 }
@@ -144,11 +168,11 @@ export async function readHostPower(power: HostPower = hostPlatform.power) {
     battery: now.battery,
     hasBattery: now.hasBattery,
     isGranted: now.isGranted,
-    isWanted: host?.neverSleep !== false,
+    isWanted: isNeverSleepWanted(host),
     isPluggedInOnly: isPluggedInOnly(now, host?.pluggedInOnly),
     isHeld: now.isHeld,
     isOnBattery: now.isOnBattery,
-    state: neverSleepOf(host?.neverSleep !== false, now, host?.pluggedInOnly),
+    state: liveSleepOf(isNeverSleepWanted(host), now, host?.pluggedInOnly),
   };
 }
 

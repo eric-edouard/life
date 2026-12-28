@@ -861,10 +861,10 @@ func savedPowerModes() async throws {
     await power.submitPower()
     #expect(power.closingState == nil)
     replay.replies["settings never-sleep status"] = (
-        0, #"{"isWanted":true,"hasBattery":true,"isPluggedInOnly":true,"isGranted":true}"#, ""
+        0, #"{"isWanted":true,"hasBattery":true,"isPluggedInOnly":true,"isGranted":true,"isHeld":true}"#, ""
     )
     await power.readPower()
-    #expect(power.powerMode == .pluggedIn)
+    #expect(power.powerMode == .pluggedIn && power.hasLidHold)
     power.choosePower(.closedLid)
     #expect(power.powerMode == .closedLid && !power.needsPowerApproval)
     power.jump(to: .power)

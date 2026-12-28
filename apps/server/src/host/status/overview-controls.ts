@@ -35,7 +35,7 @@ import type {
   HostPlatform,
   PowerNow,
 } from "../platform/host-platform-contract";
-import { isPluggedInOnly, neverSleepOf } from "../platform/never-sleep";
+import { isPluggedInOnly, liveSleepOf } from "../platform/never-sleep";
 import { changeSetting } from "../settings/settings-gate";
 import { countWordsOf, momentOf, onThisComputer } from "./overview-words";
 
@@ -362,7 +362,7 @@ function sleepOf({ power, settings: now }: ControlsRead): Control[] {
   const hasAgents = isOn("agentService");
   const isKept = hasAgents && now.agentService?.keepAwake !== false;
   const pluggedIn = isPluggedInOnly(power, now.host?.pluggedInOnly);
-  const state = neverSleepOf(isNever, power, now.host?.pluggedInOnly);
+  const state = liveSleepOf(isNever, power, now.host?.pluggedInOnly);
   const setTo = (never: boolean, keeps?: boolean): Act => ({
     saves: [
       ...(isNever === never ? [] : [{ key: "host.neverSleep", value: never }]),
@@ -382,6 +382,7 @@ function sleepOf({ power, settings: now }: ControlsRead): Control[] {
   const why = {
     battery: "The battery is low, so it can sleep for now.",
     heat: "It’s too hot, so it can sleep for now.",
+    stillHeld: "Sleep is still disabled. Check before closing the lid.",
     pluggedIn: "The screen can still turn off.",
     unplugged: "Life keeps this Mac awake only when it detects external power.",
     // Life lifts its own hold a moment after the choice: until then it is no other app's.

@@ -592,7 +592,11 @@ data class ComputerSleep(
     }
 
     val isPluggedInOnly: Boolean get() = power?.isPluggedInOnly == true
-    val line: String? get() = if (choice == Choice.Never && isPluggedInOnly) "Awake while plugged in" else choice?.title
+    val line: String? get() = when {
+        power?.state == "stillHeld" -> "Sleep is still disabled"
+        choice == Choice.Never && isPluggedInOnly -> "Awake while plugged in"
+        else -> choice?.title
+    }
 
     companion object {
         fun of(view: SettingsView, shown: (Setting) -> JsonElement?): ComputerSleep {
@@ -613,6 +617,7 @@ data class ComputerSleep(
                 exception = when (power?.state) {
                     "battery" -> "The battery is low, so it can sleep for now."
                     "heat" -> "It’s too hot, so it can sleep for now."
+                    "stillHeld" -> "Sleep is still disabled. Check before closing the lid."
                     "unplugged" -> "Life lets your Mac sleep until it detects power."
                     "on" -> if (power.isHeld) null else "Life hasn’t confirmed that the computer will stay awake."
                     "pluggedIn", null -> null
@@ -675,12 +680,12 @@ internal fun SleepRows(app: App, view: SettingsView) {
     if (sleep.choice == ComputerSleep.Choice.Never && sleep.power?.offersClosedLid == true) {
         if (sleep.isWaiting) Said("Waiting for your computer") else OnComputer(app, "power", "Closed lid options", isPrimary = false)
     }
-    if (shown == ComputerSleep.Choice.Never && sleep.isPluggedInOnly) {
+    if (shown == ComputerSleep.Choice.Never && sleep.isPluggedInOnly && sleep.exception == null) {
         Said(
             if (sleep.power?.hasBattery == true) "The screen can turn off. Closing the lid still lets your Mac sleep."
             else "Life keeps your Mac awake while plugged in. The screen can turn off.",
         )
-    } else if (shown != null && (shown != ComputerSleep.Choice.Never || (!isMac && sleep.power != null && sleep.exception == null))) {
+    } else if (sleep.power?.state != "stillHeld" && shown != null && (shown != ComputerSleep.Choice.Never || (!isMac && sleep.power != null && sleep.exception == null))) {
         DayExample(shown)
     }
     view.setting(SettingsMap.NEVER_SLEEP)?.let {

@@ -5,6 +5,9 @@ struct PowerStep: View {
     let setup: Setup
 
     private var note: String? {
+        if setup.hasLidHold && setup.powerMode != .closedLid {
+            return "Sleep is still disabled. After saving, check Computer sleep before closing the lid."
+        }
         switch setup.powerMode {
         case .closedLid:
             let warning = "This also uses battery power. Your Mac can sleep at 10% battery or if it gets too hot."
