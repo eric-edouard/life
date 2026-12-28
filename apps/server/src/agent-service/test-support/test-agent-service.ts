@@ -520,8 +520,8 @@ export async function askedOf(
     typeof words === "string" ? { key, words } : words,
     (l) => lines.push(l)
   );
-  // Let the ask reach the runtime.
-  for (let i = 0; i < 20 && t.fake.said.length === before; i += 1) {
+  // Let the ask reach the runtime (covers async screen-name lookup up to NAME_WAIT_MS).
+  for (let i = 0; i < 100 && t.fake.said.length === before; i += 1) {
     await Bun.sleep(5);
   }
   const ref = t.fake.said.at(-1)?.ref ?? "";
