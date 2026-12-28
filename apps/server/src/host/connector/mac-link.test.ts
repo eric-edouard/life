@@ -767,3 +767,40 @@ test("a revoke on disk refuses the next stream before the timer runs", async () 
 test("an unfinished proof expiring on disk closes its idle connection", async () => {
   expect(await externalCut("expiry")).toEqual([401n]);
 });
+
+test("an early refusal reaches a phone still uploading", async () => {
+  const socket = new Duplex({
+    read() {},
+    write(_chunk, _encoding, done) {
+      this.push(Buffer.from("HTTP/1.1 413 Too Large\r\n\r\n"));
+      done();
+    },
+  });
+  const stream = streamOf(
+    Buffer.from("POST / HTTP/1.0\r\nContent-Length: 5000000\r\n\r\na")
+  );
+  const pending = Promise.withResolvers<number[]>();
+  const read = stream.recv.read.bind(stream.recv);
+  stream.recv.read = (size) => {
+    stream.recv.read = () => pending.promise;
+    return read(size);
+  };
+  stream.send.stopped = () => Promise.withResolvers<number | null>().promise;
+  stream.send.writeAll = (bytes) => {
+    stream.answer.push(...bytes);
+    socket.destroy(new Error("reset on unread body"));
+    return Promise.resolve();
+  };
+  try {
+    await pipe(stream, PUBLIC_PORT, () => {
+      queueMicrotask(() => {
+        socket.emit("connect");
+      });
+      return socket;
+    });
+    expect(Buffer.from(stream.answer).toString()).toContain("413");
+    expect(stream.ends).toEqual(["finish"]);
+  } finally {
+    pending.resolve([]);
+  }
+});

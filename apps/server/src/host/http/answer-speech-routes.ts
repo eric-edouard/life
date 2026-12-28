@@ -52,24 +52,29 @@ function speechWordsOf(answer: string) {
 
 // The connector owns the plugin. Only the agent service writes the thread.
 function readerOf({ wakeStart, afterEntry }: z.infer<typeof Query>) {
-  let latest: number | undefined;
-  let matched: number | undefined;
+  const recorded: ReturnType<typeof spokenAsksOf> = new Map();
+  const matches = (start?: string | null) =>
+    start !== undefined &&
+    start !== null &&
+    Math.abs(Date.parse(start) - Date.parse(wakeStart)) <= WAKE_TOLERANCE_MS;
   return (): State => {
     const read = readAgentServiceStore<State>((db) => {
       const rows = wakeCandidatesOf(db);
-      if (latest !== rows[0]?.id) {
-        const recorded = spokenAsksOf(rows.filter((r) => r.wakeStart === null));
-        matched = rows.find(
+      let id = rows.find((row) => matches(row.wakeStart))?.id;
+      if (id === undefined) {
+        const missing = rows.filter(
           (row) =>
-            Math.abs(
-              Date.parse(rootWakeOf(row, recorded) ?? "") -
-                Date.parse(wakeStart)
-            ) <= WAKE_TOLERANCE_MS
-        )?.id;
-        latest = rows[0]?.id;
+            row.wakeStart === null &&
+            row.askKey !== null &&
+            !recorded.has(row.askKey)
+        );
+        if (missing.length) {
+          for (const [key, ask] of spokenAsksOf(missing, { busyMs: 0 }))
+            recorded.set(key, ask);
+        }
+        id = rows.find((row) => matches(rootWakeOf(row, recorded)))?.id;
       }
-      if (matched === undefined) return "missing";
-      const id = matched;
+      if (id === undefined) return "missing";
       const shown = threadEntriesShownOf(
         db,
         afterEntry !== undefined ? [id, afterEntry] : [id]

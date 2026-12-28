@@ -1,6 +1,10 @@
 ---
 title: Plugin API
 description: Plugin manifest, JSON-RPC methods, host calls, error codes and minimal examples. Generated from code.
+code:
+  - apps/server/src/plugins/**
+  - apps/server/src/host/http/answer-speech-routes.ts
+  - examples/plugins/gemini-voice/**
 ---
 
 A Life plugin is a local folder under `$LIFE_STATE_DIR/plugins/<id>/` with a `plugin.json` manifest and a stdio JSON-RPC 2.0 subprocess (`command`). Life checks for changes every three seconds and never fetches plugins over the network.

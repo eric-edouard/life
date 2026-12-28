@@ -5,7 +5,7 @@ import { LedgerEntry } from "../../records/ledger-entry";
 import { syncLogInDb, withMemoryStore } from "../index/memory-store";
 import { askLinesIn } from "../store/agent-tasks";
 import { INDEX, LEDGER } from "../store/memory-paths";
-import { readProjectionStamp } from "../store/projection";
+import { isBusy, readProjectionStamp } from "../store/projection";
 
 // Incremental ledger store inside `LIFE_STATE_DIR/memory/index.sqlite` (`ledger_lines`): one read path for whole-set
 // `readLedger` (in-process fold fed by `seq > lastSeq`, 1 append parses 1 row) and required-bound ledger queries.
@@ -141,16 +141,30 @@ export function readLedgerForTodoPrefix(
 }
 
 /** One indexed read for the turn and press identities in a bounded speech span. */
-export const readLedgerAsksByIds = (ids: readonly string[]): LedgerEntry[] =>
-  withMemoryStore((db) => {
-    syncLedgerInDb(db);
-    return db
-      .query<{ line: string }, [string]>(
-        "select raw_json as line from ledger_lines where kind = 'ask' and id in (select value from json_each(?)) order by seq desc"
-      )
-      .all(JSON.stringify(ids))
-      .map((row) => LedgerEntry.parse(JSON.parse(row.line)));
-  });
+export const readLedgerAsksByIds = (
+  ids: readonly string[],
+  busyMs?: number
+): LedgerEntry[] => {
+  try {
+    return withMemoryStore(
+      (db) => {
+        syncLedgerInDb(db);
+        return db
+          .query<{ line: string }, [string]>(
+            "select raw_json as line from ledger_lines where kind = 'ask' and id in (select value from json_each(?)) order by seq desc"
+          )
+          .all(JSON.stringify(ids))
+          .map((row) => LedgerEntry.parse(JSON.parse(row.line)));
+      },
+      INDEX,
+      busyMs
+    );
+  } catch (error) {
+    // Live readers retry unresolved keys on the next change.
+    if (busyMs === 0 && isBusy(error)) return [];
+    throw error;
+  }
+};
 
 /** Narrow ledger query for a single ask by `id`. */
 export function readLedgerAskById(

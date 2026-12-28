@@ -190,6 +190,7 @@ class PluginProcess implements SubprocessHandle {
   private initPromise: Promise<unknown> | null = null;
   private closed = false;
   private nextId = 1;
+  private replies = 0;
   private readonly pending = new Map<number, PendingCall>();
   private readonly permissions: PluginPermissions | undefined;
   private proc: Bun.Subprocess<"pipe", "pipe", "ignore"> | null = null;
@@ -412,6 +413,7 @@ class PluginProcess implements SubprocessHandle {
     if (!entry) {
       return;
     }
+    this.replies++;
     this.pending.delete(parsed.id);
     clearTimeout(entry.timer);
     if (
@@ -508,7 +510,12 @@ class PluginProcess implements SubprocessHandle {
 
     let cleanup: (() => void) | undefined;
     return new Promise<unknown>((resolvePromise, rejectPromise) => {
+      let progress = this.replies;
+      let stopSpeech: (() => void) | undefined;
       const timer = setTimeout(() => {
+        // Give overlapping calls their own silence window. Kill only a silent process.
+        if (stopSpeech && (progress !== this.replies || this.pending.size > 1))
+          return stopSpeech();
         this.killCurrent(
           `plugin "${this.id}" timed out after ${ms}ms on "${method}"`
         );
@@ -536,6 +543,7 @@ class PluginProcess implements SubprocessHandle {
             if (this.proc === proc) this.killCurrent("voice stop failed");
           });
         };
+        stopSpeech = stop;
         const call = this.pending.get(id);
         if (call)
           call.audio = (pcm) => {
@@ -551,6 +559,7 @@ class PluginProcess implements SubprocessHandle {
               stop();
               return;
             }
+            progress = ++this.replies;
             timer.refresh();
           };
         speech.signal.addEventListener("abort", stop, { once: true });

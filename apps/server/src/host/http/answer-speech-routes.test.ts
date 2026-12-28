@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
+  appendFileSync,
   mkdirSync,
   mkdtempSync,
   writeFileSync,
@@ -17,7 +18,9 @@ import { clock } from "../../core/clock";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import * as corrections from "../../memory/corrections/corrections";
+import { openMemoryStore } from "../../memory/index/memory-store";
 import * as ledger from "../../memory/ledger/ledger-store";
+import { LEDGER } from "../../memory/store/memory-paths";
 import { PluginManifest } from "../../plugins/contract";
 import { loadPlugins, closePlugins } from "../../plugins/loader";
 import { soleVoice } from "../../plugins/voice-backend";
@@ -70,6 +73,7 @@ function install(id = "reader", timeoutMs = 10000) {
  const done=()=>{send({id,result:null});sound(id,"AQI=")};
  sound(id-1,"AQI=");
  switch(params.words){
+ case "overlap":sound(id);setTimeout(()=>sound(id),400);setTimeout(done,850);return;
  case "stall":return;
  case "hold":sound(id);return;
  case "twice":sound(id);sound(id);done();return;
@@ -169,7 +173,7 @@ test("phone ask waits for the answer, streams before completion, ignores unknown
 });
 test("recorded follow-up inherits its wake, shares once, then answers separately", async () => {
   await start();
-  insert();
+  insert("short", "entry_aaaaaa111111");
   const key = "entry_abcdef123456";
   const asks = spyOn(ledger, "readLedgerAsksByIds").mockReturnValue([
     {
@@ -336,4 +340,174 @@ test("a failed entry does not send its words to a provider", async () => {
   db.run("update thread_entry set error='failed'");
   expect(await frames(await request())).toEqual([{ kind: "stop" }]);
   expect(existsSync(join(root, "reader", "started"))).toBe(false);
+});
+
+test("one silent call leaves an overlapping stream alive", async () => {
+  await start(650);
+  const voice = soleVoice();
+  if (!voice) throw new Error("missing provider");
+  const signal = new AbortController().signal;
+  const results = await Promise.allSettled([
+    voice("stall", signal, () => true),
+    voice("overlap", signal, () => true),
+  ]);
+  expect(results.map((r) => r.status)).toEqual(["rejected", "fulfilled"]);
+  await marker("stopped");
+});
+
+test("phone disconnect through pipe before sound cancels the wait", async () => {
+  await start();
+  insert(null);
+  const stopped = Promise.withResolvers<number | null>();
+  const opened = Promise.withResolvers<void>();
+  const closed = Promise.withResolvers<void>();
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(req) {
+      const result = await new Hono<Admitted>()
+        .use((c, next) => {
+          c.set("auth", {
+            clientId: "test",
+            extra: { phone: true },
+            scopes: [],
+            token: "t",
+          });
+          return next();
+        })
+        .route("/", answerSpeechRoutes())
+        .fetch(req);
+      req.signal.addEventListener("abort", () => closed.resolve());
+      opened.resolve();
+      return result;
+    },
+  });
+  let sent = false;
+  const run = macLink.pipe(
+    {
+      recv: {
+        read: () => {
+          const bytes = sent
+            ? []
+            : [
+                ...Buffer.from(
+                  `GET ${path} HTTP/1.0\r\nHost: life\r\nConnection: close\r\n\r\n`
+                ),
+              ];
+          sent = true;
+          return Promise.resolve(bytes);
+        },
+        stop: () => Promise.resolve(),
+      },
+      send: {
+        stopped: () => stopped.promise,
+        writeAll: () => Promise.resolve(),
+        finish: () => Promise.resolve(),
+        reset: () => Promise.resolve(),
+      },
+    },
+    server.port
+  );
+  try {
+    await opened.promise;
+    stopped.resolve(0);
+    await Promise.race([closed.promise, Bun.sleep(300)]);
+    db.run("update thread_entry set answer='short',answered_at=?", [at]);
+    await run;
+    await Bun.sleep(200);
+    expect(existsSync(join(root, "reader", "started"))).toBe(false);
+  } finally {
+    await server.stop(true);
+  }
+});
+
+test("direct wake skips recording lookup with a locked ledger", async () => {
+  await start();
+  insert("short", "entry_aaaaaa000000");
+  insert();
+  const lock = openMemoryStore().db;
+  const asks = spyOn(ledger, "readLedgerAsksByIds");
+  try {
+    lock.run("begin immediate");
+    expect(await frames(await request())).toEqual([
+      { ...sound, entry: 2 },
+      { ...end, entry: 2 },
+    ]);
+    expect(asks).not.toHaveBeenCalled();
+  } finally {
+    lock.close();
+    asks.mockRestore();
+  }
+});
+
+test("recorded wake retries unresolved keys without a newer entry", async () => {
+  await start();
+  const key = "entry_123456789abc";
+  insert("short", key);
+  const lock = openMemoryStore().db;
+  const asks = spyOn(ledger, "readLedgerAsksByIds");
+  try {
+    lock.run("begin immediate");
+    mkdirSync(dirname(LEDGER), { recursive: true });
+    appendFileSync(
+      LEDGER,
+      `${JSON.stringify({ id: key, at, kind: "ask", after: { wakeStart: at }, result: "ok", schemaVersion: 1, target: "ask", via: "watch", why: "recorded" })}\n`
+    );
+    const before = performance.now();
+    const response = await request();
+    expect(performance.now() - before).toBeLessThan(500);
+    expect(asks).toHaveBeenCalledWith([key], 0);
+    lock.run("commit");
+    db.run("update thread_entry set words='changed'");
+    expect(await frames(response)).toEqual([sound, end]);
+    expect(asks).toHaveBeenCalledTimes(2);
+  } finally {
+    lock.close();
+    asks.mockRestore();
+  }
+}, 15000);
+
+test("an unrelated new entry looks up only its own recording key", async () => {
+  await start();
+  const first = "entry_666666666666";
+  const next = "entry_777777777777";
+  insert(null, first);
+  const asks = spyOn(ledger, "readLedgerAsksByIds")
+    .mockReturnValueOnce([
+      {
+        id: first,
+        at,
+        kind: "ask",
+        after: { wakeStart: at },
+        result: "ok",
+        schemaVersion: 1,
+        target: "ask",
+        via: "watch",
+        why: "recorded",
+      },
+    ])
+    .mockReturnValue([
+      {
+        id: next,
+        at,
+        kind: "ask",
+        after: { wakeStart: new Date(Date.parse(at) - 60000).toISOString() },
+        result: "ok",
+        schemaVersion: 1,
+        target: "ask",
+        via: "watch",
+        why: "another recording",
+      },
+    ]);
+  try {
+    const response = await request();
+    insert("other", next, 2);
+    db.run("update thread_entry set answer='short',answered_at=? where id=1", [
+      at,
+    ]);
+    expect(await frames(response)).toEqual([sound, end]);
+    expect(asks.mock.calls.map((args) => args[0])).toEqual([[first], [next]]);
+  } finally {
+    asks.mockRestore();
+  }
 });

@@ -339,7 +339,10 @@ export const STALLED = "Life did not answer.";
  */
 export function spokenAsksOf(
   rows: readonly Pick<ThreadEntryRow, "askKey">[],
-  { withTurnEnds = false }: { withTurnEnds?: boolean } = {}
+  {
+    withTurnEnds = false,
+    busyMs,
+  }: { withTurnEnds?: boolean; busyMs?: number } = {}
 ) {
   const keys = rows.flatMap((e) =>
     e.askKey !== null && SPOKEN_KEY.test(e.askKey) ? [e.askKey] : []
@@ -364,7 +367,7 @@ export function spokenAsksOf(
   >();
   // Newest line first: an ask's own line wins over any later reading of it.
   withVoiceTurnLookup((turnsOfJob) => {
-    for (const a of keys.length > 0 ? readLedgerAsksByIds(keys) : []) {
+    for (const a of keys.length > 0 ? readLedgerAsksByIds(keys, busyMs) : []) {
       if (asks.has(a.id) || a.via !== "watch") continue;
       const ownWakeStart =
         typeof a.after.wakeStart === "string" ? a.after.wakeStart : undefined;
