@@ -103,8 +103,7 @@ extension Setup {
         let returned = host.defaults.string(forKey: Self.keptScreenUse).flatMap(ScreenUse.init(rawValue:))
         await readScreenAccess()
         let settings = await readAnswer(["settings"], as: SetupSettings.self, operation: .settings)
-        guard !Task.isCancelled, screenOperation == operation, permissionAttempt == attempt, step == .computerScreen
-        else { return }
+        guard !Task.isCancelled, screenOperation == operation, permissionAttempt == attempt else { return }
         if let settings {
             screenOnPhone = settings.host?.screenOnPhone
             remembersWords = settings.screen?.remembersWords
