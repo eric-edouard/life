@@ -94,7 +94,7 @@ struct AlertsAndWordingTiles: View {
 /// Agents and apps: who works for him, how far, then the apps Life uses.
 struct AgentsAndAppsTiles: View {
     private static let calendars = ["appointmentsCalendar", "pastCalendar"]
-    private static let payments = ["payments.payWith", "payments.backend"]
+    private static let payments = ["payments.payWith"]
     private static let reminder = "preferences.calendarReminderMinutes"
     private static let todoList = "todoList"
     private static let works = "agentService"

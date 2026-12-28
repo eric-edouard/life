@@ -97,7 +97,7 @@ export function agentToolCallerOf(
   const askHisCard = (
     { changed, ...ask }: z.infer<typeof OwnerRequestSubmission>,
     cards: Map<string, string>,
-    more: { silent?: true } = {}
+    more: { silent?: true; requestId?: string } = {}
   ) =>
     submitOwnerRequest(
       OWNER_ASKER,
@@ -186,17 +186,23 @@ export function agentToolCallerOf(
       ask: (
         ask,
         isRecentMailAcknowledged,
-        settled
+        settled,
+        requestId
       ): Promise<Record<string, unknown>> => {
         if (word !== "his") {
           return askedOrRecentMailWarningOf(
-            submitAgentRequest(agentService, s, ask, isRecentMailAcknowledged)
+            submitAgentRequest(agentService, s, ask, isRecentMailAcknowledged, {
+              requestId,
+            })
           );
         }
         return askCardInTurn(agentService, turn?.id, async (cards) => {
           if (!settled) {
-            return (await withAskedOutcomeOf(await askHisCard(ask, cards)))
-              .asked;
+            return (
+              await withAskedOutcomeOf(
+                await askHisCard(ask, cards, { requestId })
+              )
+            ).asked;
           }
           const done = await submitOwnerRequest(OWNER_ASKER, ask);
           // Its own withdrawal ends the retry: the same draft asked again is a new card.

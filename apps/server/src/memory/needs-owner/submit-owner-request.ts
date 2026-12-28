@@ -275,6 +275,8 @@ export interface AgentChecks {
 }
 
 interface Held {
+  /** Internally reserved for a plugin action saved before its card becomes visible. */
+  requestId?: string;
   /** Agent acknowledged a recent-owner-mail warning and still wants to submit this mail draft. */
   acknowledgeRecentMail?: boolean;
   /** What else refuses this asker's card, read from its raw arguments, reported with the rest in the one refusal (`parseAsk`): an agent's missing `ask` or `recommended`. */
@@ -501,6 +503,7 @@ async function submitRequestForOwner(
     mainSession,
     prefer,
     resolveReviewFiles,
+    requestId,
     seen = cardsSeenNow(),
     seenUpTo,
     silent,
@@ -621,7 +624,7 @@ async function submitRequestForOwner(
       "interrupt",
       "quiet"
     ) !== true;
-  const id = newId("dec");
+  const id = requestId ?? newId("dec");
   const { draft: _asked, reviewFiles: _reviewInput, ...given } = ask; // Stored as Life resolved it.
   // The contest, the claim and the write in one turn across processes, the cards read again in it: a card it
   // withdraws, merges or replaces that changed since the first read (his edit, his answer, a send) refuses it, and

@@ -17,7 +17,6 @@ export const PluginCapability = z.enum([
   "events",
   "payments",
   "source",
-  "todoList",
   "tools",
 ]);
 export type PluginCapability = z.infer<typeof PluginCapability>;
@@ -66,6 +65,7 @@ export interface PluginHostReader {
 
 /** Validated proactive approval card request submitted by a plugin via `host.submitCard`. */
 export interface PluginCardSubmission {
+  installId?: string;
   action: string;
   approveLabel?: string;
   body?: string;
@@ -132,8 +132,7 @@ export type PluginPermissions = z.infer<typeof PluginPermissions>;
 export const PluginManifest = z
   .object({
     capabilities: z.array(PluginCapability).max(10).optional(),
-    command: z.array(z.string().min(1)).min(1).optional(),
-    entry: z.string().min(1).optional(),
+    command: z.array(z.string().min(1)).min(1),
     events: z.array(PluginDomainEventType).max(4).optional(),
     id: PluginId,
     name: z.string().min(1).max(80),
@@ -148,10 +147,7 @@ export const PluginManifest = z
       .optional(),
     timeoutMs: z.int().min(500).max(60_000).optional(),
   })
-  .refine(
-    (m) => (m.entry !== undefined) !== (m.command !== undefined),
-    'manifest must specify exactly one of "entry" or "command"'
-  );
+  .strict();
 
 export type PluginManifest = z.infer<typeof PluginManifest>;
 
@@ -299,7 +295,7 @@ export function parsePluginToolAnswer(
   return value as PluginToolAnswer;
 }
 
-/** Runtime module contract exported as `default` or `plugin` by a plugin's entry module. */
+/** Validated capabilities bound to one command process. */
 export interface LifePlugin {
   actions?: readonly PluginAction[];
   id: PluginId;

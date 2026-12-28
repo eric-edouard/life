@@ -92,7 +92,7 @@ export const pluginActionRoutes = (
       if (installed === undefined) {
         return text(`plugin "${pluginId}" is not installed`, NOT_FOUND);
       }
-      if (!installed.enabled || installed.mode === "invalid") {
+      if (!installed.enabled || installed.error !== undefined) {
         return text(`plugin "${pluginId}" is disabled`, FORBIDDEN);
       }
       if (installed.capabilities?.includes("actions") !== true) {
@@ -150,6 +150,7 @@ export const pluginActionRoutes = (
       );
       const submitted = await submitter.submit({
         action: registered.actionName,
+        installId: registered.installId,
         ...(proposal.confirmLabel !== undefined
           ? { approveLabel: proposal.confirmLabel }
           : {}),

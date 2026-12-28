@@ -58,7 +58,7 @@ homeserver only once double puppeting is on for that network (`bridgeConfigOf`, 
 proof, LinkedIn first); until then a bridged chat's unread is bounded by his own newest message. A chat with no message
 in the last 30 days shows read: no network read through is asked of it, unless marked in Life.
 
-The calendar is not a source: his registered agents read it with `read_calendar` (`host/outputs/read-calendar.ts`). Nor are his payments: with the `payments` setting and a registered payments plugin (`apps/server/src/payments/backend.ts`), `read_day` and
+The calendar is not a source: his registered agents read it with `read_calendar` (`host/outputs/read-calendar.ts`). Nor are his payments: with exactly one registered payments plugin (`apps/server/src/payments/backend.ts`), `read_day` and
 `read_payments` read them from the active payments backend (`between`) and place each one in his day,
 at read time, and the agent service reads them for agents' waits; no model reads them. Its Payments row in the menu bar reads the backend's last good sync (`readSync`, local) and goes red, into the health mail, after 12 hours without one; the payments plugin or its underlying app, outside Life, does the syncing. (The Past calendar and the appointments are Life's output, `docs/tasks.md`; of its
 own events Life reads back only whether one is confirmed or gone.)

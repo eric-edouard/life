@@ -28,6 +28,7 @@ import {
   settlePluginAction,
 } from "./plugin-actions";
 import { pluginSettingsPath } from "./plugin-settings";
+import { setPluginEnabled } from "./plugin-state";
 
 const createdDirs: string[] = [];
 
@@ -584,7 +585,6 @@ process.stdin.on("data", (chunk) => {
 
   test("host.submitCard validates capability, schema, action, rate-limit, and settles strictly-once via registerPendingPluginAction", async () => {
     const root = makeTempDir();
-    const pendingDir = makeTempDir("life-pending-actions-");
     const executedPayloads: unknown[] = [];
 
     const CARD_PLUGIN_SERVER = `
@@ -660,6 +660,7 @@ process.stdin.on("data", (chunk) => {
       CARD_PLUGIN_SERVER
     );
 
+    await setPluginEnabled("card-plugin", true, root);
     const loaded = await loadPlugins(root);
     expect(loaded.loaded).toEqual(["card-plugin"]);
 
@@ -674,20 +675,21 @@ process.stdin.on("data", (chunk) => {
     setFakeNow(currentMs);
 
     registerPluginCardSubmitter({
-      submit: (card) => {
+      submit: async (card) => {
         cardSeq += 1;
         const id = `dec_plugin_${cardSeq}`;
-        registerPendingPluginAction(
+        await registerPendingPluginAction(
           id,
           {
             actionName: card.action,
+            installId: card.installId,
             payload: card.params,
             pluginId: card.pluginId,
             requestedAt: new Date(currentMs).toISOString(),
           },
-          pendingDir
+          root
         );
-        return Promise.resolve({ id });
+        return { id };
       },
     });
 
@@ -742,11 +744,7 @@ process.stdin.on("data", (chunk) => {
     expect(seventh.result.id).toBe("dec_plugin_6");
 
     // Tap Allow on phone settles strictly once and executes the plugin action.
-    const settled = await settlePluginAction(
-      "dec_plugin_1",
-      ["allow"],
-      pendingDir
-    );
+    const settled = await settlePluginAction("dec_plugin_1", ["allow"], root);
     expect(settled).toEqual({
       actionName: "approve_item",
       executed: true,
@@ -754,11 +752,7 @@ process.stdin.on("data", (chunk) => {
       result: { executed: { itemId: 42 } },
     });
     // Second tap is a no-op (strictly once).
-    const repeat = await settlePluginAction(
-      "dec_plugin_1",
-      ["allow"],
-      pendingDir
-    );
+    const repeat = await settlePluginAction("dec_plugin_1", ["allow"], root);
     expect(repeat).toBeNull();
     expect(executedPayloads).toEqual([]);
   });

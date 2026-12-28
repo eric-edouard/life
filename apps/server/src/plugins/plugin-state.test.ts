@@ -63,9 +63,9 @@ describe("plugin-state lifecycle", () => {
     const markerPath = join(makeTempDir(), "should-not-run.txt");
     const src = makeSourcePlugin(
       {
-        entry: "index.mjs",
-        id: "lifecycle-esm",
-        name: "Lifecycle ESM",
+        command: ["bun", "index.mjs"],
+        id: "lifecycle-demo",
+        name: "Lifecycle Demo",
         permissions: {
           dataDir: true,
           network: ["api.example.com"],
@@ -76,18 +76,19 @@ describe("plugin-state lifecycle", () => {
         "index.mjs": `
 import { writeFileSync } from "node:fs";
 writeFileSync(${JSON.stringify(markerPath)}, "executed");
-export default { id: "lifecycle-esm", name: "Lifecycle ESM" };
+export default { id: "lifecycle-demo", name: "Lifecycle Demo" };
 `,
       }
     );
 
     const installed = installPluginFromDir(src, { dir: pluginsDir });
+    expect(installed.installId).toBeString();
     expect(installed).toEqual({
-      dir: "lifecycle-esm",
+      dir: "lifecycle-demo",
       enabled: true,
-      id: "lifecycle-esm",
-      mode: "esm",
-      name: "Lifecycle ESM",
+      id: "lifecycle-demo",
+      installId: installed.installId,
+      name: "Lifecycle Demo",
       permissions: {
         dataDir: true,
         network: ["api.example.com"],
@@ -108,14 +109,14 @@ export default { id: "lifecycle-esm", name: "Lifecycle ESM" };
     writeFileSync(
       join(src, "plugin.json"),
       JSON.stringify({
-        entry: "index.mjs",
-        id: "lifecycle-esm",
-        name: "Lifecycle ESM v2",
+        command: ["bun", "index.mjs"],
+        id: "lifecycle-demo",
+        name: "Lifecycle Demo v2",
       })
     );
     const updated = installPluginFromDir(src, { dir: pluginsDir, force: true });
-    expect(updated.name).toBe("Lifecycle ESM v2");
-    expect(listInstalledPlugins(pluginsDir)[0]?.name).toBe("Lifecycle ESM v2");
+    expect(updated.name).toBe("Lifecycle Demo v2");
+    expect(listInstalledPlugins(pluginsDir)[0]?.name).toBe("Lifecycle Demo v2");
   });
 
   test("setPluginEnabled(false) causes loadPlugins to skip disabled plugin without executing it, and setPluginEnabled(true) re-enables it", async () => {
@@ -123,7 +124,7 @@ export default { id: "lifecycle-esm", name: "Lifecycle ESM" };
     const markerPath = join(makeTempDir(), "loaded.txt");
     const src = makeSourcePlugin(
       {
-        entry: "index.mjs",
+        command: ["bun", "index.mjs"],
         id: "lifecycle-toggle",
         name: "Lifecycle Toggle",
       },
@@ -131,14 +132,14 @@ export default { id: "lifecycle-esm", name: "Lifecycle ESM" };
         "index.mjs": `
 import { writeFileSync } from "node:fs";
 writeFileSync(${JSON.stringify(markerPath)}, "loaded");
-export default { id: "lifecycle-toggle", name: "Lifecycle Toggle" };
+process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "lifecycle-toggle", name: "Lifecycle Toggle" }})));
 `,
       }
     );
 
     installPluginFromDir(src, { dir: pluginsDir });
-    setPluginEnabled("lifecycle-toggle", false, pluginsDir);
-    expect(readPluginState(pluginsDir)).toEqual({
+    await setPluginEnabled("lifecycle-toggle", false, pluginsDir);
+    expect(readPluginState(pluginsDir)).toMatchObject({
       disabled: ["lifecycle-toggle"],
     });
     expect(listInstalledPlugins(pluginsDir)[0]?.enabled).toBe(false);
@@ -150,8 +151,8 @@ export default { id: "lifecycle-toggle", name: "Lifecycle Toggle" };
     ]);
     expect(existsSync(markerPath)).toBe(false);
 
-    setPluginEnabled("lifecycle-toggle", true, pluginsDir);
-    expect(readPluginState(pluginsDir)).toEqual({ disabled: [] });
+    await setPluginEnabled("lifecycle-toggle", true, pluginsDir);
+    expect(readPluginState(pluginsDir)).toMatchObject({ disabled: [] });
     expect(listInstalledPlugins(pluginsDir)[0]?.enabled).toBe(true);
 
     const loadedRes = await loadPlugins(pluginsDir);
@@ -160,7 +161,7 @@ export default { id: "lifecycle-toggle", name: "Lifecycle Toggle" };
     expect(readFileSync(markerPath, "utf-8")).toBe("loaded");
   });
 
-  test("removeInstalledPlugin removes plugin folder, clears disabled state, and honours purgeData", () => {
+  test("removeInstalledPlugin removes plugin folder, clears disabled state, and honours purgeData", async () => {
     const pluginsDir = makeTempDir();
     const dataRoot = makeTempDir();
     const src = makeSourcePlugin(
@@ -173,7 +174,7 @@ export default { id: "lifecycle-toggle", name: "Lifecycle Toggle" };
     );
 
     installPluginFromDir(src, { dir: pluginsDir });
-    setPluginEnabled("lifecycle-sub", false, pluginsDir);
+    await setPluginEnabled("lifecycle-sub", false, pluginsDir);
     const pluginDataDir = join(dataRoot, "lifecycle-sub");
     mkdirSync(pluginDataDir, { recursive: true });
     writeFileSync(join(pluginDataDir, "cache.json"), "{}");
@@ -187,7 +188,7 @@ export default { id: "lifecycle-toggle", name: "Lifecycle Toggle" };
       })
     ).toBe(true);
     expect(existsSync(join(pluginsDir, "lifecycle-sub"))).toBe(false);
-    expect(readPluginState(pluginsDir)).toEqual({ disabled: [] });
+    expect(readPluginState(pluginsDir)).toMatchObject({ disabled: [] });
     expect(existsSync(pluginDataDir)).toBe(true);
 
     // Removing a non-existent plugin returns false, still purges data when requested.
@@ -201,20 +202,27 @@ export default { id: "lifecycle-toggle", name: "Lifecycle Toggle" };
     expect(existsSync(pluginDataDir)).toBe(false);
   });
 
-  test("allows money plugin id while refusing built-in source ids like notes", () => {
+  test("allows example-bank plugin id while refusing built-in source ids like notes", () => {
     const pluginsDir = makeTempDir();
-    const moneySrc = makeSourcePlugin(
-      { entry: "index.mjs", id: "money", name: "Money" },
-      { "index.mjs": "export default { id: 'money', name: 'Money' };" }
+    const bankSrc = makeSourcePlugin(
+      {
+        command: ["bun", "index.mjs"],
+        id: "example-bank",
+        name: "Example Bank",
+      },
+      {
+        "index.mjs":
+          "export default { id: 'example-bank', name: 'Example Bank' };",
+      }
     );
-    const installed = installPluginFromDir(moneySrc, {
+    const installed = installPluginFromDir(bankSrc, {
       dir: pluginsDir,
       enabled: true,
     });
-    expect(installed.id).toBe("money");
+    expect(installed.id).toBe("example-bank");
 
     const notesSrc = makeSourcePlugin(
-      { entry: "index.mjs", id: "notes", name: "Fake Notes" },
+      { command: ["bun", "index.mjs"], id: "notes", name: "Fake Notes" },
       { "index.mjs": "export default { id: 'notes', name: 'Fake Notes' };" }
     );
     expect(() => installPluginFromDir(notesSrc, { dir: pluginsDir })).toThrow(
@@ -229,7 +237,7 @@ export default { id: "lifecycle-toggle", name: "Lifecycle Toggle" };
     writeFileSync(evilPath, "export default {};\n");
 
     const traversalSrc = makeSourcePlugin({
-      entry: "../evil.mjs",
+      command: ["../evil.mjs"],
       id: "evil-traversal",
       name: "Evil Traversal",
     });
@@ -239,7 +247,7 @@ export default { id: "lifecycle-toggle", name: "Lifecycle Toggle" };
     expect(existsSync(join(pluginsDir, "evil-traversal"))).toBe(false);
 
     const symlinkSrc = makeSourcePlugin({
-      entry: "link.mjs",
+      command: ["./link.mjs"],
       id: "evil-symlink",
       name: "Evil Symlink",
     });
@@ -250,11 +258,34 @@ export default { id: "lifecycle-toggle", name: "Lifecycle Toggle" };
     expect(existsSync(join(pluginsDir, "evil-symlink"))).toBe(false);
   });
 
+  test("a failed force copy revokes the existing installation before replacing any files", () => {
+    const dir = makeTempDir();
+    const src = makeSourcePlugin({
+      id: "copy-demo",
+      name: "Demo",
+      command: ["bun", "server.mjs"],
+    });
+    const old = installPluginFromDir(src, { dir });
+    const outside = join(makeTempDir(), "outside");
+    writeFileSync(outside, "example");
+    symlinkSync(outside, join(src, "unexpected"));
+    expect(() => installPluginFromDir(src, { dir, force: true })).toThrow(
+      /escapes plugin folder/
+    );
+    const state = readPluginState(dir);
+    expect(state.disabled).toContain("copy-demo");
+    expect(state.installs?.["copy-demo"]).not.toBe(old.installId);
+  });
+
   test("loadPlugins fails closed without throwing when state.json is malformed", async () => {
     const pluginsDir = makeTempDir();
     const markerPath = join(pluginsDir, "should-not-run.txt");
     const src = makeSourcePlugin(
-      { entry: "index.mjs", id: "corrupt-state-probe", name: "Probe" },
+      {
+        command: ["bun", "index.mjs"],
+        id: "corrupt-state-probe",
+        name: "Probe",
+      },
       {
         "index.mjs": `import { writeFileSync } from "node:fs";
 writeFileSync(${JSON.stringify(markerPath)}, "ran");
@@ -276,19 +307,27 @@ export default { id: "corrupt-state-probe", name: "Probe" };`,
     const markerA = join(makeTempDir(), "ran-a.txt");
     const markerB = join(makeTempDir(), "ran-b.txt");
     const srcA = makeSourcePlugin(
-      { entry: "index.mjs", id: "pending-alpha", name: "Pending Alpha" },
+      {
+        command: ["bun", "index.mjs"],
+        id: "pending-alpha",
+        name: "Pending Alpha",
+      },
       {
         "index.mjs": `import { writeFileSync } from "node:fs";
 writeFileSync(${JSON.stringify(markerA)}, "ran");
-export default { id: "pending-alpha", name: "Pending Alpha" };`,
+process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "pending-alpha", name: "Pending Alpha" }})));`,
       }
     );
     const srcB = makeSourcePlugin(
-      { entry: "index.mjs", id: "pending-beta", name: "Pending Beta" },
+      {
+        command: ["bun", "index.mjs"],
+        id: "pending-beta",
+        name: "Pending Beta",
+      },
       {
         "index.mjs": `import { writeFileSync } from "node:fs";
 writeFileSync(${JSON.stringify(markerB)}, "ran");
-export default { id: "pending-beta", name: "Pending Beta" };`,
+process.stdin.once("data",()=>console.log(JSON.stringify({id:1,result:{ id: "pending-beta", name: "Pending Beta" }})));`,
       }
     );
 
@@ -298,13 +337,15 @@ export default { id: "pending-beta", name: "Pending Beta" };`,
       "pending-alpha",
       "dec_111111111111",
       "2026-12-25T10:00:00.000Z",
-      pluginsDir
+      pluginsDir,
+      readPluginState(pluginsDir).installs?.["pending-alpha"]
     );
     setPluginPendingApproval(
       "pending-beta",
       "dec_222222222222",
       "2026-12-25T10:01:00.000Z",
-      pluginsDir
+      pluginsDir,
+      readPluginState(pluginsDir).installs?.["pending-beta"]
     );
 
     // listInstalledPlugins reports pendingApproval + requestId without executing either plugin.
@@ -332,14 +373,14 @@ export default { id: "pending-beta", name: "Pending Beta" };`,
 
     // Fast-path no-op for unrelated requestId.
     expect(
-      settlePluginApproval("dec_999999999999", ["allow"], pluginsDir)
+      await settlePluginApproval("dec_999999999999", ["allow"], pluginsDir)
     ).toBeNull();
 
     // Settling alpha with "allow" enables alpha and preserves beta's pendingApproval.
     expect(
-      settlePluginApproval("dec_111111111111", ["allow"], pluginsDir)
+      await settlePluginApproval("dec_111111111111", ["allow"], pluginsDir)
     ).toEqual({ approved: true, id: "pending-alpha" });
-    expect(readPluginState(pluginsDir)).toEqual({
+    expect(readPluginState(pluginsDir)).toMatchObject({
       disabled: ["pending-beta"],
       pendingApproval: {
         "pending-beta": {
@@ -350,20 +391,20 @@ export default { id: "pending-beta", name: "Pending Beta" };`,
     });
 
     // Explicitly toggling alpha preserves beta's pendingApproval.
-    setPluginEnabled("pending-alpha", false, pluginsDir);
-    expect(readPluginState(pluginsDir).pendingApproval).toEqual({
+    await setPluginEnabled("pending-alpha", false, pluginsDir);
+    expect(readPluginState(pluginsDir).pendingApproval).toMatchObject({
       "pending-beta": {
         requestedAt: "2026-12-25T10:01:00.000Z",
         requestId: "dec_222222222222",
       },
     });
-    setPluginEnabled("pending-alpha", true, pluginsDir);
+    await setPluginEnabled("pending-alpha", true, pluginsDir);
 
     // Settling beta with "deny" clears pendingApproval and keeps beta disabled.
     expect(
-      settlePluginApproval("dec_222222222222", ["deny"], pluginsDir)
+      await settlePluginApproval("dec_222222222222", ["deny"], pluginsDir)
     ).toEqual({ approved: false, id: "pending-beta" });
-    expect(readPluginState(pluginsDir)).toEqual({
+    expect(readPluginState(pluginsDir)).toMatchObject({
       disabled: ["pending-beta"],
     });
 
@@ -381,18 +422,20 @@ export default { id: "pending-beta", name: "Pending Beta" };`,
       "pending-alpha",
       "dec_333333333333",
       "2026-12-25T10:02:00.000Z",
-      pluginsDir
+      pluginsDir,
+      readPluginState(pluginsDir).installs?.["pending-alpha"]
     );
     setPluginPendingApproval(
       "pending-beta",
       "dec_444444444444",
       "2026-12-25T10:03:00.000Z",
-      pluginsDir
+      pluginsDir,
+      readPluginState(pluginsDir).installs?.["pending-beta"]
     );
     expect(removeInstalledPlugin("pending-beta", { dir: pluginsDir })).toBe(
       true
     );
-    expect(readPluginState(pluginsDir)).toEqual({
+    expect(readPluginState(pluginsDir)).toMatchObject({
       disabled: ["pending-alpha"],
       pendingApproval: {
         "pending-alpha": {

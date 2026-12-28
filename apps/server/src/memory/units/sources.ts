@@ -118,7 +118,7 @@ const BY_NAME = new Map(SOURCES.map((s) => [s.name, s]));
 export const sourceByName = (name: string): Descriptor | undefined =>
   BY_NAME.get(name);
 /** Registers a plugin source descriptor at runtime; built-ins and duplicates cannot be overwritten. */
-export function registerSource(descriptor: Descriptor): void {
+export function registerSource(descriptor: Descriptor): () => void {
   const id = PluginId.parse(descriptor.name);
   if (BY_NAME.has(id)) {
     throw new Error(`source already registered: ${id}`);
@@ -129,6 +129,12 @@ export function registerSource(descriptor: Descriptor): void {
   if (isArchived(wrapped)) {
     ARCHIVED.push(wrapped);
   }
+  return () => {
+    if (BY_NAME.get(id) !== wrapped) return;
+    BY_NAME.delete(id);
+    SOURCES.splice(SOURCES.indexOf(wrapped), 1);
+    if (isArchived(wrapped)) ARCHIVED.splice(ARCHIVED.indexOf(wrapped), 1);
+  };
 }
 /** A stored source name's descriptor: every name has one (`sources.test.ts`). */
 export const sourceOf = (name: SourceName) => BY_NAME.get(name) as Descriptor;

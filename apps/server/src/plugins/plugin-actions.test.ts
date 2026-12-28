@@ -135,46 +135,26 @@ describe("plugin-actions proposal tokens and pending settlement", () => {
     const src = makeSourcePlugin(
       {
         capabilities: ["actions"],
-        entry: "index.mjs",
+        command: ["bun", "index.mjs"],
         id: "act-demo",
         name: "Act Demo",
       },
       {
         "index.mjs": `
 import { appendFileSync } from "node:fs";
-export default {
-  id: "act-demo",
-  name: "Act Demo",
-  actions: [
-    {
-      description: "Succeeds and logs execution.",
-      name: "succeed",
-      async propose(args) {
-        return { payload: args, summary: "Succeed", title: "Succeed" };
-      },
-      async execute(payload) {
-        appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ op: "succeed", payload }) + "\\n");
-        return { ok: true, echoed: payload };
-      },
-    },
-    {
-      description: "Logs execution then fails.",
-      name: "fail_once",
-      async propose(args) {
-        return { payload: args, summary: "Fail", title: "Fail" };
-      },
-      async execute(payload) {
-        appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ op: "fail_once", payload }) + "\\n");
-        throw new Error("remote write failed");
-      },
-    },
-  ],
-};
+import {createInterface} from "node:readline";
+createInterface({input:process.stdin}).on("line",line=>{
+ const {id,method,params}=JSON.parse(line);
+ if(method==="initialize")return console.log(JSON.stringify({id,result:{id:"act-demo",name:"Act Demo",actions:["succeed","fail_once"].map(name=>({name,description:name}))}}));
+ const {name:op,payload}=params;
+ appendFileSync(${JSON.stringify(logPath)},JSON.stringify({op,payload})+"\\n");
+ console.log(JSON.stringify(op==="fail_once"?{id,error:{message:"remote write failed"}}:{id,result:{ok:true,echoed:payload}}));
+});
 `,
       }
     );
 
-    installPluginFromDir(src, { dir: pluginsDir });
+    const installed = installPluginFromDir(src, { dir: pluginsDir });
     expect(await loadPlugins(pluginsDir)).toEqual({
       loaded: ["act-demo"],
       skipped: [],
@@ -186,12 +166,13 @@ export default {
     ).toBeNull();
 
     // 1. Deny never invokes execute and removes pending entry.
-    registerPendingPluginAction(
+    await registerPendingPluginAction(
       "dec_deny00000001",
       {
         actionName: "succeed",
         payload: { step: "denied" },
         pluginId: "act-demo",
+        installId: installed.installId,
         requestedAt: "2026-12-25T12:00:00.000Z",
       },
       pluginsDir
@@ -209,12 +190,13 @@ export default {
     ).toBeNull();
 
     // 2. Allow executes strictly once; repeat returns null and never re-executes.
-    registerPendingPluginAction(
+    await registerPendingPluginAction(
       "dec_allow0000001",
       {
         actionName: "succeed",
         payload: { step: "allowed" },
         pluginId: "act-demo",
+        installId: installed.installId,
         requestedAt: "2026-12-25T12:01:00.000Z",
       },
       pluginsDir
@@ -232,12 +214,13 @@ export default {
     ).toBeNull();
 
     // 3. Failure deletes pending entry BEFORE executing so a second settle never retries.
-    registerPendingPluginAction(
+    await registerPendingPluginAction(
       "dec_fail00000001",
       {
         actionName: "fail_once",
         payload: { step: "boom" },
         pluginId: "act-demo",
+        installId: installed.installId,
         requestedAt: "2026-12-25T12:02:00.000Z",
       },
       pluginsDir
@@ -266,41 +249,43 @@ export default {
     ).rejects.toThrow(/is not loaded/);
   });
 
-  test("removeInstalledPlugin purges pending actions for that plugin while preserving others", () => {
+  test("removeInstalledPlugin purges pending actions for that plugin while preserving others", async () => {
     const pluginsDir = makeTempDir();
     const srcA = makeSourcePlugin(
-      { entry: "index.mjs", id: "purge-alpha", name: "Purge Alpha" },
+      { command: ["bun", "index.mjs"], id: "purge-alpha", name: "Purge Alpha" },
       {
         "index.mjs":
           'export default { id: "purge-alpha", name: "Purge Alpha" };',
       }
     );
     const srcB = makeSourcePlugin(
-      { entry: "index.mjs", id: "purge-beta", name: "Purge Beta" },
+      { command: ["bun", "index.mjs"], id: "purge-beta", name: "Purge Beta" },
       {
         "index.mjs": 'export default { id: "purge-beta", name: "Purge Beta" };',
       }
     );
 
-    installPluginFromDir(srcA, { dir: pluginsDir });
-    installPluginFromDir(srcB, { dir: pluginsDir });
+    const installedA = installPluginFromDir(srcA, { dir: pluginsDir });
+    const installedB = installPluginFromDir(srcB, { dir: pluginsDir });
 
-    registerPendingPluginAction(
+    await registerPendingPluginAction(
       "dec_alpha0000001",
       {
         actionName: "do_a",
         payload: { n: 1 },
         pluginId: "purge-alpha",
+        installId: installedA.installId,
         requestedAt: "2026-12-25T12:00:00.000Z",
       },
       pluginsDir
     );
-    registerPendingPluginAction(
+    await registerPendingPluginAction(
       "dec_beta00000001",
       {
         actionName: "do_b",
         payload: { n: 2 },
         pluginId: "purge-beta",
+        installId: installedB.installId,
         requestedAt: "2026-12-25T12:00:00.000Z",
       },
       pluginsDir

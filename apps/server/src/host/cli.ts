@@ -41,7 +41,7 @@ import {
   registerPluginHostReader,
 } from "../plugins/host-rpc";
 import { closePlugins, loadPlugins } from "../plugins/loader";
-import { registerPendingPluginAction } from "../plugins/plugin-actions";
+import { submitPluginAction } from "../plugins/plugin-actions";
 import { entryLine } from "../records/ledger-entry";
 import { checks } from "../todo-list/backend";
 import type { SettingChange } from "../wire/settings/setting-definitions";
@@ -777,20 +777,26 @@ export function pluginProactiveCardAskOf(
   };
 }
 
-const pluginCardSubmitter: PluginCardSubmitter = {
+export const pluginCardSubmitter: PluginCardSubmitter = {
   async submit(card: PluginCardSubmission): Promise<{ id: string }> {
     const now = clock();
-    const submitted = await submitOwnerRequest(
-      `plugin:${card.pluginId}`,
-      pluginProactiveCardAskOf(card, now),
-      now
+    const submitted = await submitPluginAction(
+      {
+        actionName: card.action,
+        installId: card.installId,
+        payload: card.params,
+        pluginId: card.pluginId,
+        requestedAt: now.toISOString(),
+      },
+      (requestId) =>
+        submitOwnerRequest(
+          `plugin:${card.pluginId}`,
+          pluginProactiveCardAskOf(card, now),
+          now,
+          undefined,
+          { requestId }
+        )
     );
-    registerPendingPluginAction(submitted.id, {
-      actionName: card.action,
-      payload: card.params,
-      pluginId: card.pluginId,
-      requestedAt: now.toISOString(),
-    });
     return { id: submitted.id };
   },
 };
@@ -933,7 +939,7 @@ export async function main(
   registerPluginHostReader(pluginHostReader);
   registerPluginCardSubmitter(pluginCardSubmitter);
   // Owner-installed local plugins (`$LIFE_STATE_DIR/plugins/`): errors are logged and skipped, never fatal.
-  await loadPlugins();
+  if (rawArgs[0] !== "plugin") await loadPlugins();
   // On Windows no command is the host itself: Life.app's Swift supervisor has no Windows twin, so `life.exe` is it.
   const userArgs = hostPlatform.defaultArgs(rawArgs);
 

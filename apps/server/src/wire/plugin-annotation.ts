@@ -4,7 +4,6 @@ import { PluginId } from "../core/plugin-id";
 
 export const EntityRefKindSchema = z.enum([
   "chat",
-  "day",
   "draft",
   "matter",
   "message",
