@@ -47,7 +47,7 @@ Life also judges how close each person is to the owner, because only some people
 
 5. **Possible duplicate** (Computer): Finds two records with the same full name and no common number. Life does not join them by itself.
 
-   Two people can have the same name, so a name is only a hint. A pair is a candidate when a guessed person has the same full name as somebody else Life knows. An equal first name is not enough. It also counts when the owner's word already connected that name to another person.
+   Two people can have the same name, so a name is only a hint. A pair is a candidate when a guessed person has the same full name as somebody else Life knows. A guess with a confidence of 0.85 or more is not a candidate: it stays a separate person, without a question. An equal first name is not enough. It also counts when the owner's word already connected that name to another person.
 
    Organizations are left out. A pair that the owner already judged is never proposed again. The list is worked out when the owner's requests are read and is not stored.
 

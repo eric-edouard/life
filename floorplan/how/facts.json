@@ -145,7 +145,7 @@
       "label": "Search by words and meaning",
       "runs": "computer",
       "summary": "Runs two searches and combines their order, so both an exact name and a different wording can be found.",
-      "details": "Searching by words finds a name or a number exactly. Searching by meaning finds “rent a van” when the owner asks about moving house. The scores of the two methods cannot be compared, so Life combines the positions: a result found by both comes before a result found by one.\n\nIf the search by meaning is not available, Life searches by words only and says so with the results.",
+      "details": "Searching by words finds a name or a number exactly. Searching by meaning finds “rent a van” when the owner asks about moving house. The scores of the two methods cannot be compared, so Life combines the positions: a result near the top of both comes before a result found by one.\n\nIf the search by meaning is not available, Life searches by words only and says so with the results.",
       "code": [
         "apps/server/src/memory/search/search.ts",
         "apps/server/src/core/fusion.ts",

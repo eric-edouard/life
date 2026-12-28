@@ -81,7 +81,7 @@ The work is done every half hour during the day, and in a longer run once a day 
 
 10. **Search by words and meaning** (Computer): Runs two searches and combines their order, so both an exact name and a different wording can be found.
 
-   Searching by words finds a name or a number exactly. Searching by meaning finds “rent a van” when the owner asks about moving house. The scores of the two methods cannot be compared, so Life combines the positions: a result found by both comes before a result found by one.
+   Searching by words finds a name or a number exactly. Searching by meaning finds “rent a van” when the owner asks about moving house. The scores of the two methods cannot be compared, so Life combines the positions: a result near the top of both comes before a result found by one.
 
    If the search by meaning is not available, Life searches by words only and says so with the results. See [From a question to an answer](answer.md).
 
