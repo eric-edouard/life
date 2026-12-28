@@ -10,12 +10,12 @@
         func areaPreview(
             _ values: [String: String] = [:], unknown: Set<String> = [], cloudStep: String = "done",
             isRead: Bool = true,
-            nightlyReport: String = "null"
+            nightlyReport: String = "null", needs: String = "nothing"
         ) -> some View {
             let life = LifeStore(path: NetworkPath())
             if isRead,
                 let view = AreaSample.view(
-                    values, unknown: unknown, cloudStep: cloudStep, nightlyReport: nightlyReport)
+                    values, unknown: unknown, cloudStep: cloudStep, nightlyReport: nightlyReport, needs: needs)
             {
                 life.settings.apply(.succeeded(view, .now))
             }
@@ -53,6 +53,14 @@
                 pills([("Dim", "10"), ("Low", "35"), ("Medium", "65"), ("Bright", "100")]), "65"
             ),
             ("phone.pendantLightOff", "Light off", "developer", onOff, "false"),
+            (
+                "voice.keptVoices", "Whose voices are kept?", "pendant",
+                pills([("Everyone", #""everyone""#), ("My conversations", #""my_conversations""#)]), #""everyone""#
+            ),
+            (
+                "voice.keptAudio", "What is kept?", "pendant",
+                pills([("Audio and words", #""audio_and_words""#), ("Words only", #""words""#)]), #""audio_and_words""#
+            ),
             ("voice.heyLife", "Hey Life", "pendant", onOff, "true"),
             (
                 "voice.transcriber", "Transcriber", "developer",
@@ -121,7 +129,9 @@
             #""control":{"kind":"page","editor":{"kind":"object","fields":[\#(field(key, label))]}}"#
         }
 
-        static func view(_ values: [String: String], unknown: Set<String>, cloudStep: String, nightlyReport: String)
+        static func view(
+            _ values: [String: String], unknown: Set<String>, cloudStep: String, nightlyReport: String, needs: String
+        )
             -> SettingsView?
         {
             let rows = settings.map { row in
@@ -136,7 +146,7 @@
             return madeUp {
                 try SettingsView.parsed(
                     """
-                    {"sections":[],"nightlyReport":\(nightlyReport),"settings":[\(rows.joined(separator: ","))],
+                    {"sections":[],"myConversationsNeeds":"\(needs)","nightlyReport":\(nightlyReport),"settings":[\(rows.joined(separator: ","))],
                     "macSteps":[{"id":"transcription","label":"Cloud transcription","section":"pendant",
                     "status":"\(cloudStep)","canOpen":false}],
                     "macStepWords":{"button":"Set up","buttonCaption":"On your computer","statuses":{"needed":"Not set up"}}}

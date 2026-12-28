@@ -6,6 +6,7 @@ import AudioPipeline
 import Library
 import Observation
 import Timeline
+import ServerAPI
 
 /// Plays one recording, app-wide, on one `AVPlayer`: the cut of a voice a card asks about (a file), or a chat's voice
 /// note (its bytes, from memory: nothing of it on disk). Played out loud, the Pendant hears
@@ -120,14 +121,12 @@ final class PlaybackStore {
         if phraseID == id { stop() }
     }
 
-    /// A voice's cut on the phone (`ClipAudio`), fetched from the paired server when it isn't yet.
-    private func clipFile(_ job: UUID) async -> URL? { await ClipAudio.file(job, client: sync?.client) }
-
     /// Plays a read-along's audio from `seconds` into its passage, the one loader for a card's clip (its job's file) and a
     /// chat's voice note (`read` gives its bytes, played from memory). Already playing as `id`, it seeks there instead.
     /// `false` when the audio can't be had or played.
     func play(
-        _ source: ReadAlongSource, at seconds: Double, id: String, read: ((String) async throws -> Data)? = nil
+        _ source: ReadAlongSource, at seconds: Double, id: String, read: ((String) async throws -> Data)? = nil,
+        notKept: () -> Void = {}
     ) async -> Bool {
         if playingID == id {
             seek(to: source.start + seconds)
@@ -136,7 +135,16 @@ final class PlaybackStore {
         }
         switch source.audio {
         case .clip(let job, let from, let to):
-            guard let file = await clipFile(job), !Task.isCancelled else { return false }
+            let file: URL
+            do {
+                guard let url = try await ClipAudio.file(job, client: sync?.client), !Task.isCancelled else {
+                    return false
+                }
+                file = url
+            } catch ServerClient.ClientError.server(404, _, _) {
+                if !Task.isCancelled { notKept() }
+                return false
+            } catch { return false }
             duration = nil
             let length = to > from ? max(0, to - from - seconds) : nil
             return play(file, from: from + seconds, for: length, id: id)

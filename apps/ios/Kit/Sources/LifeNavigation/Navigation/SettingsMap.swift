@@ -226,7 +226,7 @@ public enum SettingsMap {
             "instruction.loudness": .more(.interruptions),
         ]
         for key in computerPages.keys { homes[key] = .page(.computer) }
-        for key in [light, heyLife, transcriber] + speechToText { homes[key] = .page(.pendant) }
+        for key in [light, heyLife, transcriber] + speechToText + RecordingPrivacy.keys { homes[key] = .page(.pendant) }
         for key in [appearance, haptics] { homes[key] = .page(.phone) }
         for (area, groups) in more {
             for key in groups.flatMap(\.entries).flatMap(\.keys) { homes[key] = .more(area) }
@@ -298,7 +298,8 @@ public enum SettingsMap {
 
     /// Whether a setting is changed on its page alone, never in a sheet of its own.
     public static func isInPlace(_ key: String) -> Bool {
-        key == interruptionLevel || key == heyLifeCheck || privacyInPlace[key] != nil
+        RecordingPrivacy.keys.contains(key) || key == interruptionLevel || key == heyLifeCheck
+            || privacyInPlace[key] != nil
     }
 
     /// Where a link or a search result opens: the pages under the first screen, and the setting to open over them.
@@ -314,6 +315,8 @@ public enum SettingsMap {
         guard let view else { return nil }
         if let setting = view.setting(raw) {
             switch home(of: raw, in: setting.section) {
+            case .page where RecordingPrivacy.keys.contains(raw):
+                return Place(path: [.area(.pendant), .recordingPrivacy])
             case .page where raw == transcriber: return Place(path: [.area(.pendant), .speechToText])
             case .page where speechToText.contains(raw):
                 return Place(path: [.area(.pendant), .speechToText], setting: raw)

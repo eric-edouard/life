@@ -81,6 +81,8 @@ struct SettingsPageView: View {
         case .voiceRecognition: VoiceRecognitionPage()
         case .lightGuide: LightGuidePage()
         case .speechToText: SpeechToTextPage()
+        case .recordingPrivacy: RecordingPrivacyPage().task { await life.refreshSettings() }
+        case .newVoices: NewVoicesPage()
         case .textAndSpacing: TextSizePage()
         case .profile(let part): ProfilePage(part: part)
         case .privacy(let part): PrivacyPartView(part: part)
@@ -115,7 +117,7 @@ extension SettingsPath {
         case .ai: .aiUsage
         case .value(SettingsMap.notificationWording), .value(SettingsMap.nightlyReport): .interruptions
         case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .lightGuide,
-            .speechToText:
+            .speechToText, .recordingPrivacy, .newVoices:
             .pendant
         case .phone, .textAndSpacing: .phone
         case .privacy(.connectedApps), .vault: .security
